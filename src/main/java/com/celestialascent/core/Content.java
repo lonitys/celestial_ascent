@@ -33,6 +33,32 @@ public final class Content {
         return item;
     }
 
+    /**
+     * Item with a custom model, shown in the creative tab right after {@code after} (or after the last item placed
+     * behind it, so several items keep their order).
+     */
+    public static <I extends Item> DeferredItem<I> customItemAfter(String name, Supplier<I> sup, Supplier<? extends Item> after) {
+        DeferredItem<I> item = CAReg.ITEMS.register(name, sup);
+        int at = CAReg.TAB_ORDER.indexOf(after);
+        if (at < 0) {
+            CAReg.TAB_ORDER.add(item);
+        } else {
+            while (at + 1 < CAReg.TAB_ORDER.size() && AFTER.get(CAReg.TAB_ORDER.get(at + 1)) == after) at++;
+            CAReg.TAB_ORDER.add(at + 1, item);
+            AFTER.put(item, after);
+        }
+        return item;
+    }
+
+    private static final java.util.Map<Supplier<?>, Supplier<?>> AFTER = new java.util.IdentityHashMap<>();
+
+    /** Flat-sprite item shown in the creative tab right after {@code after}. */
+    public static <I extends Item> DeferredItem<I> itemAfter(String name, Supplier<I> sup, Supplier<? extends Item> after) {
+        DeferredItem<I> item = customItemAfter(name, sup, after);
+        FLAT_ITEMS.add(item);
+        return item;
+    }
+
     public static <B extends Block> DeferredBlock<B> block(String name, Supplier<B> sup) {
         return block(name, sup, new Item.Properties());
     }

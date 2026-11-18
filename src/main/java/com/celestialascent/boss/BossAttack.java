@@ -28,6 +28,7 @@ public final class BossAttack {
     double maxRange = 64;
     boolean locksMovement = true;
     boolean animated = true;
+    boolean ultimate = false;
     String animation;
     Check extra = (b, t) -> true;
     Tick onStart = (b, t, i) -> {};
@@ -54,6 +55,9 @@ public final class BossAttack {
     /** Plays another animation of the model (e.g. "attack.slam" or "phase") instead of "attack.&lt;id&gt;". */
     public BossAttack animation(String name) { this.animation = name; return this; }
     public BossAttack when(Check c) { this.extra = c; return this; }
+    /** The boss's stage-3 ultimate: damage it deals counts as ultimate damage (Potion of Steadfastness). */
+    public BossAttack ultimate() { this.ultimate = true; return this; }
+    public boolean isUltimate() { return ultimate; }
     public BossAttack onStart(Tick t) { this.onStart = t; return this; }
     public BossAttack onTick(Tick t) { this.onTick = t; return this; }
     public BossAttack onEnd(Tick t) { this.onEnd = t; return this; }

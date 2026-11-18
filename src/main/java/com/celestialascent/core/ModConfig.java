@@ -10,6 +10,9 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue BOSS_DAMAGE_MULT;
     public static final ModConfigSpec.DoubleValue BOSS_SCALE_PER_PLAYER;
     public static final ModConfigSpec.DoubleValue BOSS_LOOT_SHARE;
+    public static final ModConfigSpec.DoubleValue WEAKNESS_MULT;
+    public static final ModConfigSpec.DoubleValue RESISTANCE_MULT;
+    public static final ModConfigSpec.IntValue OIL_SECONDS;
     public static final ModConfigSpec.DoubleValue ABYSS_CRUMBLE_SPEED;
     public static final ModConfigSpec.IntValue EMERALD_TO_COPPER;
     public static final ModConfigSpec.BooleanValue PROJECTE_REPAIR;
@@ -25,6 +28,13 @@ public final class ModConfig {
         BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage").defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
         BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each)").defineInRange("scalePerPlayer", 0.5, 0.0, 5.0);
         BOSS_LOOT_SHARE = b.comment("Fraction of a boss's max health a player must deal to receive loot").defineInRange("lootShare", 0.05, 0.0, 1.0);
+        b.pop();
+        b.push("combat");
+        WEAKNESS_MULT = b.comment("Damage multiplier when a weapon hits a boss weak to it (element or tier, see the codex)")
+                .defineInRange("weaknessMultiplier", 1.5, 1.0, 10.0);
+        RESISTANCE_MULT = b.comment("Damage multiplier when a titan weapon hits the titan of its own element")
+                .defineInRange("resistanceMultiplier", 0.5, 0.0, 1.0);
+        OIL_SECONDS = b.comment("How long Celestial Oil lasts on a weapon, in seconds").defineInRange("oilSeconds", 300, 10, 36000);
         b.pop();
         b.push("abyss");
         ABYSS_CRUMBLE_SPEED = b.comment("Multiplier for how fast abyssal blocks crumble").defineInRange("crumbleSpeed", 1.0, 0.0, 10.0);

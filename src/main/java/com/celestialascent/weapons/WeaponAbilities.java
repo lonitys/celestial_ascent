@@ -1,0 +1,411 @@
+package com.celestialascent.weapons;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.SetId;
+import com.celestialascent.core.Fx;
+import com.celestialascent.core.Scheduler;
+import com.celestialascent.core.Travel;
+import com.celestialascent.stars.Stars;
+import com.celestialascent.titans.Element;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
+import net.neoforged.neoforge.event.level.BlockDropsEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * What the weapons do. Sword and battleaxe: titan elements, Ender Strike (Imperial), falling stars on critical
+ * hits (Stellar), armor pierce and lifesteal (Void), and all of them at once (Ascendant). Multitool: 3x3 mining
+ * (Imperial+), ore sense (Stellar+), drops into the inventory (Void+). Values grow with the evolution stage.
+ */
+@EventBusSubscriber(modid = CelestialAscent.MODID)
+public final class WeaponAbilities {
+    private WeaponAbilities() {}
+
+    public enum Ability { FROST, TIDE, STORM, MAGMA, ENDER_STRIKE, FALLING_STAR, VOID, AREA_MINING, ORE_SENSE, DIRECT_DROPS }
+
+    // ---- values per stage (I, II, III) --------------------------------------------------------
+    private static final int[] FROST_TICKS = {60, 80, 100};
+    private static final double[] TIDE_KNOCKBACK = {1, 1.5, 2};
+    public static final float TIDE_WET_BONUS = 2;
+    public static final float STORM_CHANCE = 0.2f;
+    private static final int[] STORM_TARGETS = {2, 3, 4};
+    private static final float[] STORM_SHARE = {0.3f, 0.4f, 0.5f};
+    private static final int[] MAGMA_SECONDS = {4, 6, 8};
+    private static final int[] ENDER_RANGE = {6, 8, 10};
+    private static final int[] ENDER_COOLDOWN = {160, 140, 120};
+    private static final float[] STAR_DAMAGE = {4, 6, 8};
+    public static final int STAR_COOLDOWN = 60;
+    public static final double STAR_RADIUS = 2;
+    private static final float[] VOID_PIERCE = {0.2f, 0.3f, 0.4f};
+    private static final float[] VOID_HEAL = {0.05f, 0.08f, 0.12f};
+    private static final int[] ORE_RADIUS = {5, 7, 9};
+    public static final int ORE_GLOW_TICKS = 100;
+
+    private static int i(int stage) {
+        return Mth.clamp(stage, 1, 3) - 1;
+    }
+
+    public static int frostTicks(int stage) { return FROST_TICKS[i(stage)]; }
+    public static double tideKnockback(int stage) { return TIDE_KNOCKBACK[i(stage)]; }
+    public static int stormTargets(int stage) { return STORM_TARGETS[i(stage)]; }
+    public static float stormShare(int stage) { return STORM_SHARE[i(stage)]; }
+    public static int magmaSeconds(int stage) { return MAGMA_SECONDS[i(stage)]; }
+    public static int enderRange(int stage) { return ENDER_RANGE[i(stage)]; }
+    public static int enderCooldown(int stage) { return ENDER_COOLDOWN[i(stage)]; }
+    public static float starDamage(int stage) { return STAR_DAMAGE[i(stage)]; }
+    public static float voidPierce(int stage) { return VOID_PIERCE[i(stage)]; }
+    public static float voidHeal(int stage) { return VOID_HEAL[i(stage)]; }
+    public static int oreRadius(int stage) { return ORE_RADIUS[i(stage)]; }
+
+    /** Showcase only: every storm hit arcs. */
+    public static boolean alwaysArc;
+
+    /** Abilities of a weapon or tool (empty for anything else). */
+    public static Set<Ability> abilities(ItemStack s) {
+        CelestialWeapon w = CelestialWeapon.of(s);
+        Set<Ability> out = EnumSet.noneOf(Ability.class);
+        if (w == null) return out;
+        SetId set = w.set();
+        if (w.kind() == WeaponKind.MULTITOOL) {
+            if (set.ordinal() >= SetId.IMPERIAL.ordinal()) out.add(Ability.AREA_MINING);
+            if (set.ordinal() >= SetId.STELLAR.ordinal()) out.add(Ability.ORE_SENSE);
+            if (set.ordinal() >= SetId.VOID.ordinal()) out.add(Ability.DIRECT_DROPS);
+            return out;
+        }
+        switch (set) {
+            case TITAN -> {
+                Element el = CelestialWeapon.element(s);
+                if (el != null) out.add(switch (el) {
+                    case FROST -> Ability.FROST;
+                    case TIDE -> Ability.TIDE;
+                    case STORM -> Ability.STORM;
+                    case MAGMA -> Ability.MAGMA;
+                });
+            }
+            case IMPERIAL -> out.add(Ability.ENDER_STRIKE);
+            case STELLAR -> out.add(Ability.FALLING_STAR);
+            case VOID -> out.add(Ability.VOID);
+            case ASCENDANT -> out.addAll(List.of(Ability.FROST, Ability.MAGMA, Ability.ENDER_STRIKE, Ability.FALLING_STAR, Ability.VOID));
+        }
+        return out;
+    }
+
+    public static boolean has(ItemStack s, Ability a) {
+        return abilities(s).contains(a);
+    }
+
+    static int stage(ItemStack s) {
+        return Math.max(1, ArmorStages.stage(s));
+    }
+
+    // ------------------------------------------------------------------ hits
+
+    /** Tide: +2 damage on wet targets. Void: part of the hit ignores armor. */
+    @SubscribeEvent
+    public static void incoming(LivingIncomingDamageEvent e) {
+        ItemStack weapon = BossCounters.meleeWeapon(e.getSource());
+        if (weapon.isEmpty() || CelestialWeapon.of(weapon) == null) return;
+        Set<Ability> abilities = abilities(weapon);
+        int st = stage(weapon);
+        if (abilities.contains(Ability.TIDE) && e.getEntity().isInWaterOrRain()) e.setAmount(e.getAmount() + TIDE_WET_BONUS);
+        if (abilities.contains(Ability.VOID)) {
+            float keep = 1 - voidPierce(st);
+            // Neo: scale the armor reduction, which is the same as that share of the hit ignoring armor.
+            e.addReductionModifier(DamageContainer.Reduction.ARMOR, (container, reduction) -> reduction * keep);
+        }
+    }
+
+    /** Frost slows, Magma burns, Storm arcs, Void heals the attacker. */
+    @SubscribeEvent
+    public static void damaged(LivingDamageEvent.Post e) {
+        ItemStack weapon = BossCounters.meleeWeapon(e.getSource());
+        if (weapon.isEmpty() || CelestialWeapon.of(weapon) == null || !(e.getSource().getEntity() instanceof ServerPlayer p)) return;
+        LivingEntity target = e.getEntity();
+        Set<Ability> abilities = abilities(weapon);
+        int st = stage(weapon);
+        if (abilities.contains(Ability.FROST)) target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, frostTicks(st), 1), p);
+        if (abilities.contains(Ability.MAGMA)) target.igniteForSeconds(magmaSeconds(st));
+        if (abilities.contains(Ability.STORM) && (alwaysArc || p.getRandom().nextFloat() < STORM_CHANCE)) {
+            arc(p, target, e.getOriginalDamage() * stormShare(st), stormTargets(st));
+        }
+        if (abilities.contains(Ability.VOID) && e.getNewDamage() > 0) p.heal(e.getNewDamage() * voidHeal(st));
+    }
+
+    /** Chain lightning from the target to the nearest other enemies around it. */
+    static void arc(ServerPlayer p, LivingEntity from, float damage, int count) {
+        ServerLevel level = p.serverLevel();
+        List<LivingEntity> near = level.getEntitiesOfClass(LivingEntity.class, from.getBoundingBox().inflate(6),
+                        e -> e != from && e != p && e.isAlive() && e instanceof Enemy && !p.isAlliedTo(e)).stream()
+                .sorted(Comparator.comparingDouble(e -> e.distanceToSqr(from))).limit(count).toList();
+        if (near.isEmpty()) return;
+        DamageSource src = new DamageSource(level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.LIGHTNING_BOLT), p);
+        Vec3 a = from.position().add(0, from.getBbHeight() * 0.6, 0);
+        for (LivingEntity e : near) {
+            Vec3 b = e.position().add(0, e.getBbHeight() * 0.6, 0);
+            Fx.bolt(level, a, b, Element.STORM.color, 6);
+            e.hurt(src, damage);
+            a = b;
+        }
+        level.playSound(null, from.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 0.7f, 1.7f);
+    }
+
+    // ------------------------------------------------------------------ falling stars
+
+    private static final Map<UUID, Long> LAST_STAR = new HashMap<>();
+
+    /** Stellar weapons at night (or in the Fallen Stars), Ascendant ones any time: a critical hit calls a falling star. */
+    @SubscribeEvent
+    public static void crit(CriticalHitEvent e) {
+        if (!e.isCriticalHit() || !(e.getEntity() instanceof ServerPlayer p) || !(e.getTarget() instanceof LivingEntity target)) return;
+        ItemStack weapon = p.getMainHandItem();
+        if (!has(weapon, Ability.FALLING_STAR)) return;
+        CelestialWeapon w = CelestialWeapon.of(weapon);
+        if (w.set() != SetId.ASCENDANT && !starrySky(p.level())) return;
+        long now = p.level().getGameTime();
+        if (now - LAST_STAR.getOrDefault(p.getUUID(), -1000L) < STAR_COOLDOWN) return;
+        LAST_STAR.put(p.getUUID(), now);
+        starfall(p, target.position(), starDamage(stage(weapon)));
+    }
+
+    public static boolean starrySky(Level level) {
+        return level.dimension() == Travel.FALLEN_STARS || Stars.nightSky(level);
+    }
+
+    /** A star crystal falls onto {@code at} and hurts everything but players within 2 blocks when it lands. */
+    public static void starfall(ServerPlayer p, Vec3 at, float damage) {
+        ServerLevel level = p.serverLevel();
+        Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);
+        Scheduler.later(level, 10, () -> {
+            AABB box = new AABB(at, at).inflate(STAR_RADIUS + 1);
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e))) {
+                if (e.position().distanceTo(at) > STAR_RADIUS + e.getBbWidth() / 2) continue;
+                e.hurt(p.damageSources().indirectMagic(p, p), damage);
+            }
+            level.playSound(null, BlockPos.containing(at), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 1.2f, 0.9f);
+            level.playSound(null, BlockPos.containing(at), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.8f, 0.7f);
+        });
+    }
+
+    // ------------------------------------------------------------------ right-click
+
+    /** Right-click: Ender Strike on swords and battleaxes, the 3x3 switch on multitools. Null = not handled. */
+    static InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        CelestialWeapon w = CelestialWeapon.of(stack);
+        if (w == null) return null;
+        if (w.kind() == WeaponKind.MULTITOOL) {
+            if (!player.isSecondaryUseActive() || !has(stack, Ability.AREA_MINING)) return null;
+            if (!level.isClientSide) {
+                boolean on = !stack.getOrDefault(Weapons.AREA_MINING.get(), false);
+                stack.set(Weapons.AREA_MINING.get(), on);
+                player.displayClientMessage(Component.translatable("message.celestialascent.area_mining." + (on ? "on" : "off"))
+                        .withStyle(on ? ChatFormatting.AQUA : ChatFormatting.GRAY), true);
+                level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5f, on ? 1.4f : 0.9f);
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+        if (hand != InteractionHand.MAIN_HAND || !has(stack, Ability.ENDER_STRIKE)) return null;
+        int st = stage(stack);
+        LivingEntity target = lookTarget(player, enderRange(st));
+        if (target == null) return null;
+        if (player instanceof ServerPlayer sp) {
+            if (!enderStrike(sp, target)) return InteractionResultHolder.fail(stack);
+            player.getCooldowns().addCooldown(stack.getItem(), enderCooldown(st));
+        }
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+    }
+
+    /** The living thing the player looks at within range (blocks stop the look). */
+    public static LivingEntity lookTarget(Player player, double range) {
+        Level level = player.level();
+        Vec3 eye = player.getEyePosition(), look = player.getViewVector(1f);
+        Vec3 end = eye.add(look.scale(range));
+        BlockHitResult block = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
+        AABB box = player.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
+        EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, player, eye, end, box,
+                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e));
+        return hit != null && hit.getEntity() instanceof LivingEntity le ? le : null;
+    }
+
+    /** Dash to the near side of the target, face it and strike it with the held weapon. False if there is no room. */
+    public static boolean enderStrike(ServerPlayer p, LivingEntity target) {
+        ServerLevel level = p.serverLevel();
+        Vec3 dir = new Vec3(p.getX() - target.getX(), 0, p.getZ() - target.getZ());
+        dir = dir.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, p.getYRot()).scale(-1) : dir.normalize();
+        double gap = target.getBbWidth() / 2 + p.getBbWidth() / 2 + 0.4;
+        Vec3 dest = null;
+        for (double up : new double[]{0, 1, -1}) {
+            Vec3 at = target.position().add(dir.scale(gap)).add(0, up, 0);
+            if (level.noCollision(p, p.getDimensions(p.getPose()).makeBoundingBox(at))) {
+                dest = at;
+                break;
+            }
+        }
+        if (dest == null) return false;
+        Vec3 from = p.position();
+        Vec3 face = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(dest.add(0, p.getEyeHeight(), 0));
+        float yaw = (float) (Mth.atan2(face.z, face.x) * Mth.RAD_TO_DEG) - 90f;
+        float pitch = (float) -(Mth.atan2(face.y, Math.sqrt(face.x * face.x + face.z * face.z)) * Mth.RAD_TO_DEG);
+        level.playSound(null, BlockPos.containing(from), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 1.3f);
+        p.teleportTo(level, dest.x, dest.y, dest.z, yaw, pitch);
+        p.setYHeadRot(yaw);
+        p.resetFallDistance();
+        p.attack(target);
+        p.swing(InteractionHand.MAIN_HAND, true);
+        level.playSound(null, BlockPos.containing(dest), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1f, 0.7f);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ multitool
+
+    private static final Set<UUID> AREA_BREAKING = new HashSet<>();
+    /** Ore positions that glow right now, with the tick their glow ends (one glow per ore). */
+    private static final Map<BlockPos, Long> GLOWING = new HashMap<>();
+
+    @SubscribeEvent
+    public static void broke(BlockEvent.BreakEvent e) {
+        if (!(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)) return;
+        ItemStack tool = p.getMainHandItem();
+        CelestialWeapon w = CelestialWeapon.of(tool);
+        if (w == null || w.kind() != WeaponKind.MULTITOOL) return;
+        BlockState state = e.getState();
+        boolean nested = AREA_BREAKING.contains(p.getUUID());
+        if (state.is(Tags.Blocks.ORES)) {
+            ArmorStages.resonateHeld(p, tool, ArmorStages.ORE_RESONANCE);
+            if (!nested && has(tool, Ability.ORE_SENSE)) senseOres(level, e.getPos(), oreRadius(stage(tool)));
+        }
+        if (!nested && has(tool, Ability.AREA_MINING) && tool.getOrDefault(Weapons.AREA_MINING.get(), false) && tool.isCorrectToolForDrops(state)) {
+            AREA_BREAKING.add(p.getUUID());
+            try {
+                mineArea(p, level, e.getPos(), state);
+            } finally {
+                AREA_BREAKING.remove(p.getUUID());
+            }
+        }
+    }
+
+    /** Breaks the 8 blocks around {@code center} in the plane of the face being mined (as if mined one by one). */
+    static void mineArea(ServerPlayer p, ServerLevel level, BlockPos center, BlockState centerState) {
+        HitResult hit = p.pick(p.blockInteractionRange() + 1, 0, false);
+        Direction face = hit instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK && bh.getBlockPos().equals(center)
+                ? bh.getDirection() : Direction.orderedByNearest(p)[0];
+        float centerHardness = centerState.getDestroySpeed(level, center);
+        for (int a = -1; a <= 1; a++) {
+            for (int b = -1; b <= 1; b++) {
+                if (a == 0 && b == 0) continue;
+                BlockPos pos = switch (face.getAxis()) {
+                    case X -> center.offset(0, a, b);
+                    case Y -> center.offset(a, 0, b);
+                    case Z -> center.offset(a, b, 0);
+                };
+                BlockState s = level.getBlockState(pos);
+                if (s.isAir()) continue;
+                float hardness = s.getDestroySpeed(level, pos);
+                // Never unbreakable blocks, and nothing much harder than the block mined (no obsidian around stone).
+                if (hardness < 0 || hardness > centerHardness * 3 + 1 || !p.getMainHandItem().isCorrectToolForDrops(s)) continue;
+                if (CelestialWeapon.of(p.getMainHandItem()) == null) return; // the tool broke
+                p.gameMode.destroyBlock(pos);
+            }
+        }
+    }
+
+    /** Every ore within the radius glows through walls for 5 seconds (block display copies with an outline). */
+    static void senseOres(ServerLevel level, BlockPos center, int radius) {
+        long now = level.getGameTime();
+        GLOWING.values().removeIf(end -> end <= now);
+        int shown = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
+            if (pos.equals(center) || pos.distSqr(center) > (double) radius * radius) continue;
+            BlockState s = level.getBlockState(pos);
+            if (!s.is(Tags.Blocks.ORES) || GLOWING.containsKey(pos)) continue;
+            BlockPos at = pos.immutable();
+            GLOWING.put(at, now + ORE_GLOW_TICKS);
+            Fx.glowBlock(level, at, s, oreColor(s), ORE_GLOW_TICKS);
+            if (++shown >= 128) break;
+        }
+    }
+
+    /** Outline colour of an ore: the colour of what it drops. */
+    public static int oreColor(BlockState s) {
+        if (s.is(Tags.Blocks.ORES_DIAMOND)) return 0x5CF2E8;
+        if (s.is(Tags.Blocks.ORES_EMERALD)) return 0x3CE070;
+        if (s.is(Tags.Blocks.ORES_GOLD)) return 0xFFD23C;
+        if (s.is(Tags.Blocks.ORES_IRON)) return 0xE8B898;
+        if (s.is(Tags.Blocks.ORES_COPPER)) return 0xE8783C;
+        if (s.is(Tags.Blocks.ORES_REDSTONE)) return 0xFF3030;
+        if (s.is(Tags.Blocks.ORES_LAPIS)) return 0x3C64FF;
+        if (s.is(Tags.Blocks.ORES_COAL)) return 0x707070;
+        if (s.is(Tags.Blocks.ORES_QUARTZ)) return 0xF4ECE0;
+        if (s.is(Tags.Blocks.ORES_NETHERITE_SCRAP)) return 0xB07AE0;
+        if (s.is(Stars.STARDUST_ORE.get())) return 0x9CC8FF;
+        if (s.is(com.celestialascent.abyss.Abyss.VOID_ESSENCE_ORE.get())) return 0xE040FF;
+        return 0xFFFFFF;
+    }
+
+    /** Void and Ascendant multitools: drops go into the inventory; what does not fit drops as usual. */
+    @SubscribeEvent
+    public static void drops(BlockDropsEvent e) {
+        if (!(e.getBreaker() instanceof ServerPlayer p) || !has(e.getTool(), Ability.DIRECT_DROPS)) return;
+        boolean any = false;
+        for (var it = e.getDrops().iterator(); it.hasNext(); ) {
+            ItemStack s = it.next().getItem();
+            int before = s.getCount();
+            p.getInventory().add(s);
+            if (s.getCount() != before) any = true;
+            if (s.isEmpty()) it.remove();
+        }
+        if (any) p.level().playSound(null, p.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2f, 1.4f + p.getRandom().nextFloat() * 0.4f);
+    }
+
+    /** True if the entity is a valid Ender Strike target for the player (tests). */
+    public static boolean strikeable(Player p, Entity e) {
+        return e instanceof LivingEntity le && le.isAlive() && !(e instanceof ArmorStand) && !p.isAlliedTo(e);
+    }
+}

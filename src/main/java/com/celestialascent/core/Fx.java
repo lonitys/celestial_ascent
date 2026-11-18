@@ -79,6 +79,75 @@ public final class Fx {
         Scheduler.later(level, lifeTicks, d::discard);
     }
 
+    /**
+     * A short jagged lightning arc from {@code a} to {@code b}: a chain of thin white-hot segments with a coloured
+     * outline glow, gone after {@code lifeTicks}. Halfway through its life the zigzag jumps once, like a real arc.
+     */
+    public static void bolt(ServerLevel level, Vec3 a, Vec3 b, int glowColor, int lifeTicks) {
+        java.util.List<Display.BlockDisplay> first = zigzag(level, a, b, glowColor);
+        int half = Math.max(1, lifeTicks / 2);
+        Scheduler.later(level, half, () -> {
+            first.forEach(Display.BlockDisplay::discard);
+            java.util.List<Display.BlockDisplay> second = zigzag(level, a, b, glowColor);
+            Scheduler.later(level, Math.max(1, lifeTicks - half), () -> second.forEach(Display.BlockDisplay::discard));
+        });
+    }
+
+    private static java.util.List<Display.BlockDisplay> zigzag(ServerLevel level, Vec3 a, Vec3 b, int glowColor) {
+        Vec3 d = b.subtract(a);
+        double len = d.length();
+        int n = Math.max(2, (int) Math.ceil(len / 0.9));
+        Vec3 side = d.cross(new Vec3(0, 1, 0));
+        if (side.lengthSqr() < 1e-6) side = new Vec3(1, 0, 0);
+        side = side.normalize();
+        Vec3 up = side.cross(d).normalize();
+        java.util.List<Vec3> pts = new java.util.ArrayList<>();
+        pts.add(a);
+        for (int i = 1; i < n; i++) {
+            double j = Math.min(0.45, len * 0.08);
+            pts.add(a.add(d.scale(i / (double) n)).add(side.scale((level.random.nextDouble() - 0.5) * 2 * j))
+                    .add(up.scale((level.random.nextDouble() - 0.5) * 2 * j)));
+        }
+        pts.add(b);
+        java.util.List<Display.BlockDisplay> out = new java.util.ArrayList<>();
+        for (int i = 0; i + 1 < pts.size(); i++) out.add(segment(level, pts.get(i), pts.get(i + 1), 0.06f, glowColor));
+        return out;
+    }
+
+    /** A thin glowing box from {@code p0} to {@code p1}. */
+    private static Display.BlockDisplay segment(ServerLevel level, Vec3 p0, Vec3 p1, float width, int glowColor) {
+        Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        d.setBlockState(net.minecraft.world.level.block.Blocks.WHITE_CONCRETE.defaultBlockState());
+        d.setPos(p0.x, p0.y, p0.z);
+        Vec3 dir = p1.subtract(p0);
+        Quaternionf q = new Quaternionf().rotationTo(0, 0, 1, (float) dir.x, (float) dir.y, (float) dir.z);
+        Vector3f t = new Vector3f(-width / 2f, -width / 2f, 0).rotate(q);
+        d.setTransformation(new Transformation(t, q, new Vector3f(width, width, (float) dir.length()), new Quaternionf()));
+        d.setBrightnessOverride(new Brightness(15, 15));
+        d.setGlowingTag(true);
+        d.setGlowColorOverride(glowColor);
+        d.setViewRange(2.0f);
+        level.addFreshEntity(d);
+        return d;
+    }
+
+    /**
+     * A copy of a block at its own position with a coloured outline that shows through walls (ore sense),
+     * removed after {@code lifeTicks}.
+     */
+    public static void glowBlock(ServerLevel level, net.minecraft.core.BlockPos pos, BlockState state, int glowColor, int lifeTicks) {
+        Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        d.setBlockState(state);
+        d.setPos(pos.getX(), pos.getY(), pos.getZ());
+        d.setTransformation(new Transformation(new Vector3f(0.04f, 0.04f, 0.04f), new Quaternionf(), new Vector3f(0.92f, 0.92f, 0.92f), new Quaternionf()));
+        d.setBrightnessOverride(new Brightness(15, 15));
+        d.setGlowingTag(true);
+        d.setGlowColorOverride(glowColor);
+        d.setViewRange(1.5f);
+        level.addFreshEntity(d);
+        Scheduler.later(level, lifeTicks, d::discard);
+    }
+
     /** Ring of particles. */
     public static void ring(ServerLevel level, ParticleOptions p, Vec3 c, double radius, int count, double dy) {
         for (int i = 0; i < count; i++) {

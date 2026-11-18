@@ -127,7 +127,7 @@ public class NebulaLeviathan extends FlyingBoss {
                 }));
     
         // Stage 3: it holds still and inhales everything toward its maw, then bites.
-        attacks.add(BossAttack.of("devour").phase(2).range(0, 26).cooldown(380).duration(70).weight(9).animation("attack.nebula_breath")
+        attacks.add(BossAttack.of("devour").ultimate().phase(2).range(0, 26).cooldown(380).duration(70).weight(9).animation("attack.nebula_breath")
                 .onStart((b, t, i) -> {
                     hint("devour");
                     playSound(SoundEvents.WARDEN_SONIC_CHARGE, 3f, 0.4f);

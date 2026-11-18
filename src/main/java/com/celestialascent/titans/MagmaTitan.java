@@ -156,7 +156,7 @@ public class MagmaTitan extends TitanBoss {
                 }));
     
         // Stage 3: the ground splits in six glowing fissures that erupt, then again, turned.
-        attacks.add(BossAttack.of("cataclysm").phase(2).range(0, 18).cooldown(380).duration(72).weight(9).animation("attack.eruption")
+        attacks.add(BossAttack.of("cataclysm").ultimate().phase(2).range(0, 18).cooldown(380).duration(72).weight(9).animation("attack.eruption")
                 .onStart((b, t, i) -> {
                     hint("cataclysm");
                     fissureAngle = random.nextDouble() * Math.PI * 2;

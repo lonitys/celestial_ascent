@@ -166,7 +166,7 @@ public class AstralSeraph extends FlyingBoss {
                 }));
     
         // Stage 3: three star crystals rise from the ground and heal it until they are broken.
-        attacks.add(BossAttack.of("crystal_choir").phase(2).range(0, 30).cooldown(600).duration(30).weight(9).animation("attack.radiant_nova")
+        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).duration(30).weight(9).animation("attack.radiant_nova")
                 .when((b, t) -> choir.isEmpty())
                 .onTick((b, t, i) -> {
                     if (i != 15) return;

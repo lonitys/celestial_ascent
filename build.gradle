@@ -92,6 +92,9 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // The GameTest server takes level-name from run/server.properties (devworld) and overwrites that world's
+            // level.dat with its seed-0 superflat settings; keep it in run/world.
+            programArguments.addAll '--world', 'world'
         }
 
         data {
