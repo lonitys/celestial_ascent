@@ -1,3 +1,23 @@
+## Celestial Ascent 1.1.0
+
+Weapons, tools and boss counters.
+
+- 15 new weapons and tools: a sword, a battleaxe and a multitool for each of the five tiers (Titan, Imperial, Stellar, Void, Ascendant), forged at the same stations as the armor from netherite upward
+- The battleaxe is a real axe (disables shields, strips logs); the multitool is a pickaxe, an axe and a shovel in one
+- Weapons evolve through three stages like armor: more damage, a stronger ability and a new look at each stage
+- Abilities: Titan elements (Frost slows, Tide knocks back, Storm arcs lightning, Magma burns), Imperial Ender Strike, Stellar falling stars on critical hits at night, Void armor pierce and lifesteal, Ascendant all at once
+- Multitools: 3x3 mining (Imperial+), ore sense (Stellar+), drops straight into the inventory (Void+)
+- Boss weaknesses and resistances: each boss takes 1.5x damage from the right weapon and half from the wrong element; Ascendant weapons do 1.25x against every boss
+- Four treasure enchantments from boss loot and the Relic Dealer: Celestial Bane, Stage Breaker, Starward and Resonance
+- Celestial Oil: coats a weapon for 5 minutes, 1.25x damage against bosses
+- Potion of Steadfastness: 40% less damage from boss ultimates
+- New codex chapter "Weapons & Tools", a "Weak to" line for every boss, JEI info pages for weapons, weaknesses, the oil and the potion
+- Config: combat.weaknessMultiplier, combat.resistanceMultiplier, combat.oilSeconds
+
+## Celestial Ascent 1.0.1
+
+- Fixed: the Ascendant armor's wings were invisible from the front; the Stellar star crown and star wings and the Void crystal shards could only be seen from one side
+
 ## Celestial Ascent 1.0.0
 
 First release for Minecraft 1.21.1 (NeoForge 21.1.219+, requires GeckoLib 4.9.3+).
