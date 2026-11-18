@@ -13,6 +13,9 @@ Weapons, tools and boss counters.
 - Potion of Steadfastness: 40% less damage from boss ultimates
 - New codex chapter "Weapons & Tools", a "Weak to" line for every boss, JEI info pages for weapons, weaknesses, the oil and the potion
 - Config: combat.weaknessMultiplier, combat.resistanceMultiplier, combat.oilSeconds
+- Fixed (ProjectE): crafted items were worth more EMC than their ingredients, so crafting and selling them made EMC. Now only boss drops, world blocks and coins have fixed values; everything crafted, brewed or made at a station is worth what goes into it
+- Fixed: the Sky Altar's "Needs the open night sky" line covered the screen title; it now sits below the output slot
+- Development: GameTests no longer disturb each other (boss tests remove their boss and mock player and the Storm Titan's thunderstorm; the titan kill test runs alone)
 
 ## Celestial Ascent 1.0.1
 
