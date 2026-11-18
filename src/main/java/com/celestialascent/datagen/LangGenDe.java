@@ -210,7 +210,7 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.herald_altar", "Herold-Altar");
         de("block.celestialascent.sky_altar", "Himmelsaltar");
         de("container.celestialascent.sky_altar", "Himmelsaltar");
-        de("gui.celestialascent.needs_night_sky", "Braucht den offenen Nachthimmel");
+        de("gui.celestialascent.needs_night_sky", "Braucht freien Nachthimmel");
         de("item.celestialascent.stardust", "Sternenstaub");
         de("item.celestialascent.dormant_star_core", "Ruhender Sternkern");
         de("item.celestialascent.star_core", "Sternkern");

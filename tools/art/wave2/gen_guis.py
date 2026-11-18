@@ -334,7 +334,7 @@ def arrow_mask():
     return m
 
 
-def station(theme, mats, ghosts, glyphs, arrow_stops, seed, gui_cls=Gui, extra=None):
+def station(theme, mats, ghosts, glyphs, arrow_stops, seed, gui_cls=Gui, extra=None, text_corner=False):
     """Titan-forge layout: base (30,35), materials at x=66, output frame (124,35),
     empty arrow (90,35), filled arrow at u=176 v=0, inventory y=84, hotbar y=142."""
     g = gui_cls(176, 166, theme)
@@ -391,7 +391,11 @@ def station(theme, mats, ghosts, glyphs, arrow_stops, seed, gui_cls=Gui, extra=N
     if extra:
         extra(g)
     g.keep_clear(7, 71, 90, 81)
-    g.keep_clear(30, 60, 146, 70)          # condition text line (y=62)
+    g.keep_clear(30, 60, 146, 70)          # quiet band under the machine
+    if text_corner:
+        # StationScreen draws an unmet condition here: right of the lowest material slot (x>=86), centred,
+        # up to two lines ending on the inventory label line (y=63 and y=72).
+        g.keep_clear(85, 62, 169, 81)
     g.player_inventory(84, 142, 72)
     g.specks(seed)
     return g
@@ -425,7 +429,7 @@ def sky_altar():
     return station('sky', [(66, 17), (66, 53)],
                    [GHOST_ARMOR, GHOST_STAR, GHOST_DUST],
                    [(G_MOON, 156, 20, '#fff2c8'), (G_STAR, 10, 56, '#a8c8ff'), (G_STAR, 156, 56, '#fff2c8')],
-                   ['#2a5cb0', '#4a88dc', '#a8d4ff', '#fff2c8', '#e0bd5a'], 12, extra=sky_extra)
+                   ['#2a5cb0', '#4a88dc', '#a8d4ff', '#fff2c8', '#e0bd5a'], 12, extra=sky_extra, text_corner=True)
 
 
 def void_infuser():
@@ -547,8 +551,9 @@ def mock(img, name):
             d.rectangle((118, y, 167, y + 17), fill='#6b6b6b', outline='#000000')
     else:
         d.text((8, 72), 'Inventory', fill='#BFB49A', font=f)
-        if name == 'sky_altar':
-            d.text((48, 62), 'Needs the night sky', fill='#FF8080', font=f)
+        if name == 'sky_altar':  # as StationScreen.drawCondition places it
+            for y, t in ((63, 'Needs the open'), (72, 'night sky')):
+                d.text((127 - d.textlength(t, font=f) / 2, y), t, fill='#FF8080', font=f)
     return im
 
 

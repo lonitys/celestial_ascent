@@ -126,7 +126,7 @@
   "gui.celestialascent.deliver": "Abgeben",
   "gui.celestialascent.deposit_all": "Alle Münzen einzahlen",
   "gui.celestialascent.in_stock": "Vorrat: %s",
-  "gui.celestialascent.needs_night_sky": "Braucht den offenen Nachthimmel",
+  "gui.celestialascent.needs_night_sky": "Braucht freien Nachthimmel",
   "gui.celestialascent.price": "Preis pro Bündel",
   "gui.celestialascent.quest_done": "Erledigt",
   "gui.celestialascent.quest_line": "Bring %s × %s",

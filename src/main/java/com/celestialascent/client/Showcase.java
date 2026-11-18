@@ -235,18 +235,30 @@ public final class Showcase {
                 {"quest_board", "gui_quest_board"}, {"imperial_forge", "gui_imperial_forge"}, {"sky_altar", "gui_sky_altar"},
                 {"void_infuser", "gui_void_infuser"}, {"ascension_altar", "gui_ascension_altar"}};
         for (String[] g : guis) {
-            STEPS.add(new Step(30, p -> {
-                p.closeContainer();
-                BlockPos at = new BlockPos(0, 200, 2);
-                var block = BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, g[0]));
-                p.serverLevel().setBlockAndUpdate(at, block.defaultBlockState());
-                if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.economy.ShopStallBlockEntity be) be.setOwner(p);
-                cmd(p, "tp @s 0 200 0 0 30");
-                p.serverLevel().getBlockState(at).useWithoutItem(p.serverLevel(), p,
-                        new BlockHitResult(Vec3.atCenterOf(at), Direction.NORTH, at, false));
-            }, g[1], 0, 30, CameraType.FIRST_PERSON));
+            STEPS.add(new Step(30, p -> openGui(p, g[0]), g[1], 0, 30, CameraType.FIRST_PERSON));
         }
-        STEPS.add(new Step(10, ServerPlayer::closeContainer, null, 0, 0, CameraType.FIRST_PERSON));
+        // The Sky Altar's condition line (daytime: "Needs the open night sky") in German, where it is longest: the
+        // client switches language for the shot and the next step switches back. At night under open sky it is gone.
+        STEPS.add(new Step(40, p -> {
+            cmd(p, "time set 6000");
+            openGui(p, "sky_altar");
+            client(() -> {
+                languageBefore = Minecraft.getInstance().options.languageCode;
+                language("de_de");
+            });
+        }, "gui_sky_altar_de", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(30, p -> {
+            cmd(p, "time set 18000");
+            openGui(p, "sky_altar");
+        }, "gui_sky_altar_night", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> {
+            p.closeContainer();
+            cmd(p, "time set 6000");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
         // JEI pages (only in runs with JEI; the JEI classes are only touched from jeiSteps)
         if (net.neoforged.fml.ModList.get().isLoaded("jei")) jeiSteps();
         // The codex: front page at two stages of progress, then one spread per chapter section
@@ -423,6 +435,28 @@ public final class Showcase {
         }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
+    /** Places one of our blocks in front of the player and opens its GUI. */
+    private static void openGui(ServerPlayer p, String block) {
+        p.closeContainer();
+        BlockPos at = new BlockPos(0, 200, 2);
+        var b = BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, block));
+        p.serverLevel().setBlockAndUpdate(at, b.defaultBlockState());
+        if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.economy.ShopStallBlockEntity be) be.setOwner(p);
+        cmd(p, "tp @s 0 200 0 0 30");
+        p.serverLevel().getBlockState(at).useWithoutItem(p.serverLevel(), p, new BlockHitResult(Vec3.atCenterOf(at), Direction.NORTH, at, false));
+    }
+
+    /** The language before the German Sky Altar shot, restored right after it (null when that shot was skipped). */
+    private static String languageBefore;
+
+    /** Switches the client language. The resource reload shows an overlay, and the tour waits until it is gone. */
+    private static void language(String code) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.options.languageCode = code;
+        mc.getLanguageManager().setSelected(code);
+        mc.reloadResourcePacks();
+    }
+
     /** Opens the codex on the client; {@code kills} (if given) replaces the player's progress first. */
     static void codex(String shot, List<String> kills, String chapter, String anchor) {
         STEPS.add(new Step(25, p -> {
@@ -457,6 +491,7 @@ public final class Showcase {
         if (mc.player == null || mc.getSingleplayerServer() == null) return;
         if (STEPS.isEmpty()) build();
         if (startDelay-- > 0) return;
+        if (mc.getOverlay() != null) return; // resources reloading (a language switch): the tour waits
         if (index >= 0 && --timer > 0) return;
         if (index >= 0) {
             Step done = STEPS.get(index);

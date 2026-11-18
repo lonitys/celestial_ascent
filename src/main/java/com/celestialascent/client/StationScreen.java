@@ -4,7 +4,10 @@ import com.celestialascent.core.station.StationMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
+
+import java.util.List;
 
 public class StationScreen extends AbstractContainerScreen<StationMenu> {
     public StationScreen(StationMenu menu, Inventory inv, Component title) {
@@ -27,11 +30,27 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
         g.drawString(font, title, titleLabelX, titleLabelY, 0xF2E6C9, false);
         g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xBFB49A, false);
-        if (!menu.conditionOk() && menu.type.conditionKey() != null) {
-            Component c = Component.translatable(menu.type.conditionKey());
-            g.drawString(font, c, imageWidth - 8 - font.width(c), titleLabelY, 0xFF8080, false);
+        if (!menu.conditionOk() && menu.type.conditionKey() != null) drawCondition(g, Component.translatable(menu.type.conditionKey()));
+    }
+
+    /**
+     * An unmet condition ("Needs the open night sky") in the free corner below the output: right of the lowest
+     * material slot, centred, wrapped and ending on the inventory label's line. The GUI art keeps that corner free
+     * of specks (tools/art/wave2/gen_guis.py). The title row has no room for it next to the title.
+     */
+    private void drawCondition(GuiGraphics g, Component text) {
+        int left = 0;
+        for (int[] m : menu.type.mats) left = Math.max(left, m[0] + 18 + 2);
+        int right = imageWidth - 8;
+        List<FormattedCharSequence> lines = font.split(text, right - left);
+        int y = inventoryLabelY - (lines.size() - 1) * LINE;
+        for (FormattedCharSequence line : lines) {
+            g.drawString(font, line, (left + right - font.width(line)) / 2, y, 0xFF8080, false);
+            y += LINE;
         }
     }
+
+    private static final int LINE = 9;
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
