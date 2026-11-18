@@ -109,7 +109,7 @@ public final class Empire {
         e.enqueueWork(Empire::recipes);
     }
 
-    static void recipes() {
+    public static void recipes() {
         List<Item> titan = List.of(Titans.HELMET.get(), Titans.CHESTPLATE.get(), Titans.LEGGINGS.get(), Titans.BOOTS.get());
         List<DeferredItem<CelestialArmorItem>> imperial = List.of(HELMET, CHESTPLATE, LEGGINGS, BOOTS);
         for (int i = 0; i < 4; i++) {
@@ -161,15 +161,11 @@ public final class Empire {
         Professions.trade(Professions.RELIC_DEALER, 4, Professions.coin(CoinTier.ENDER), 1, IMPERIAL_PLATING, 2, 6, 25);
         Professions.trade(Professions.RELIC_DEALER, 5, DRAGON_HEART, 1, Professions.coin(CoinTier.ENDER), 4, 2, 40);
 
+        // Boss drops only: armor and the forge take their EMC from the recipe (see Emc).
         Emc.set(DRAGON_HEART, 5_000_000);
         Emc.set(IMPERIAL_PLATING, 1_500_000);
         Emc.set(ENDER_GEAR, 1_000_000);
         Emc.set(COLOSSUS_CORE, 15_000_000);
         Emc.set(IMPERIAL_SEAL, 25_000_000);
-        Emc.set(HELMET, 40_000_000);
-        Emc.set(CHESTPLATE, 64_000_000);
-        Emc.set(LEGGINGS, 56_000_000);
-        Emc.set(BOOTS, 32_000_000);
-        Emc.set(IMPERIAL_FORGE, 6_000_000);
     }
 }

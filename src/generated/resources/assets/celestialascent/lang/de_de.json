@@ -250,7 +250,7 @@
   "guide.celestialascent.next.titans": "Jage die Elementar-Titanen",
   "guide.celestialascent.next.titans.desc": "Stell ein Elementarsiegel her und benutze es am Altar des passenden Schreins.",
   "guide.celestialascent.projecte": "ProjectE",
-  "guide.celestialascent.projecte.emc": "Jedes Item aus Celestial Ascent hat einen EMC-Wert, du kannst es also in einem Transmutationstisch lernen. Die Werte sind hoch: Ein Titanensplitter ist 250.000 EMC wert, ein Aufgestiegener Harnisch 1,6 Milliarden.",
+  "guide.celestialascent.projecte.emc": "Jedes Item aus Celestial Ascent hat einen EMC-Wert und lässt sich im Transmutationstisch lernen. Bossbeute ist viel wert (ein Titanensplitter 250.000 EMC), Hergestelltes so viel wie seine Zutaten.",
   "guide.celestialascent.projecte.intro": "ProjectE ist optional. Wenn es installiert ist:",
   "guide.celestialascent.projecte.repair": "Beschädigte Rüstung aus dieser Mod repariert sich einmal pro Sekunde mit EMC aus deinem Transmutationswissen. Serverbetreiber können das in der Konfiguration abschalten (emcRepair).",
   "guide.celestialascent.projecte.without": "Ohne ProjectE gilt nichts davon. Alles andere funktioniert genauso.",

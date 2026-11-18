@@ -1,7 +1,6 @@
 package com.celestialascent.guide;
 
 import com.celestialascent.CelestialAscent;
-import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
 import com.celestialascent.core.ModConfig;
@@ -48,6 +47,6 @@ public final class Guide {
     }
 
     public static void init() {
-        Emc.set(CODEX, 512);
+        // Crafted from a book: no fixed EMC (see compat.Emc).
     }
 }

@@ -1,5 +1,1245 @@
 {
-  "comment": "Celestial Ascent fixed EMC values",
+  "comment": "Celestial Ascent EMC: fixed values only for found and dropped items; crafted and station-made items take their value from their recipe",
+  "groups": {
+    "stations": {
+      "comment": "Celestial Ascent station recipes, which ProjectE cannot see on its own",
+      "conversions": [
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_battleaxe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_boots"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_heart"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_multitool"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_sword"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_battleaxe"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_boots"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 6,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 3,
+              "id": "celestialascent:ender_gear"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:colossus_core"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_multitool"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_sword"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:dormant_star_core"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:star_core"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_battleaxe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_boots"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 24,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_multitool"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_sword"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_axe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_axe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_axe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_axe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_boots"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_boots"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_boots"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_boots"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_pickaxe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_pickaxe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_pickaxe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_pickaxe"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_sword"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_sword"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_sword"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:netherite_sword"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_sword"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_battleaxe"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_battleaxe"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_boots"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_boots"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_chestplate"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 12,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_helmet"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_helmet"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_leggings"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_leggings"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_multitool"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_multitool"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_sword"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_sword"
+          }
+        }
+      ]
+    }
+  },
   "values": {
     "before": [
       {
@@ -39,26 +1279,6 @@
       },
       {
         "type": "projecte:item",
-        "emc_value": 2048,
-        "id": "celestialascent:bank_counter"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1024,
-        "id": "celestialascent:shop_stall"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 512,
-        "id": "celestialascent:quest_board"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 12000,
-        "id": "celestialascent:titan_anvil"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 250000,
         "id": "celestialascent:titan_shard"
       },
@@ -69,18 +1289,8 @@
       },
       {
         "type": "projecte:item",
-        "emc_value": 150000,
-        "id": "celestialascent:frost_sigil"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 2000000,
         "id": "celestialascent:tide_core"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 150000,
-        "id": "celestialascent:tide_sigil"
       },
       {
         "type": "projecte:item",
@@ -89,43 +1299,8 @@
       },
       {
         "type": "projecte:item",
-        "emc_value": 150000,
-        "id": "celestialascent:storm_sigil"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 2000000,
         "id": "celestialascent:magma_core"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 150000,
-        "id": "celestialascent:magma_sigil"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 12000000,
-        "id": "celestialascent:titan_helmet"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 19200000,
-        "id": "celestialascent:titan_chestplate"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 16800000,
-        "id": "celestialascent:titan_leggings"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 9600000,
-        "id": "celestialascent:titan_boots"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1500000,
-        "id": "celestialascent:titan_forge"
       },
       {
         "type": "projecte:item",
@@ -154,48 +1329,13 @@
       },
       {
         "type": "projecte:item",
-        "emc_value": 40000000,
-        "id": "celestialascent:imperial_helmet"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 64000000,
-        "id": "celestialascent:imperial_chestplate"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 56000000,
-        "id": "celestialascent:imperial_leggings"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 32000000,
-        "id": "celestialascent:imperial_boots"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 6000000,
-        "id": "celestialascent:imperial_forge"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 800000,
         "id": "celestialascent:stardust"
       },
       {
         "type": "projecte:item",
-        "emc_value": 20000000,
-        "id": "celestialascent:dormant_star_core"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 40000000,
-        "id": "celestialascent:star_core"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 6000000,
-        "id": "celestialascent:star_compass"
+        "id": "celestialascent:dormant_star_core"
       },
       {
         "type": "projecte:item",
@@ -209,38 +1349,8 @@
       },
       {
         "type": "projecte:item",
-        "emc_value": 64,
-        "id": "celestialascent:starstone_bricks"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 4096,
         "id": "celestialascent:star_crystal"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 120000000,
-        "id": "celestialascent:stellar_helmet"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 192000000,
-        "id": "celestialascent:stellar_chestplate"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 168000000,
-        "id": "celestialascent:stellar_leggings"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 96000000,
-        "id": "celestialascent:stellar_boots"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 24000000,
-        "id": "celestialascent:sky_altar"
       },
       {
         "type": "projecte:item",
@@ -254,158 +1364,8 @@
       },
       {
         "type": "projecte:item",
-        "emc_value": 30000000,
-        "id": "celestialascent:primordial_core"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 90000000,
-        "id": "celestialascent:abyssal_beacon"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 6000000,
-        "id": "celestialascent:ascension_pearl"
-      },
-      {
-        "type": "projecte:item",
         "emc_value": 64,
         "id": "celestialascent:abyssal_stone"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 250000000,
-        "id": "celestialascent:void_helmet"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 400000000,
-        "id": "celestialascent:void_chestplate"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 350000000,
-        "id": "celestialascent:void_leggings"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 200000000,
-        "id": "celestialascent:void_boots"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1000000000,
-        "id": "celestialascent:ascendant_helmet"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1600000000,
-        "id": "celestialascent:ascendant_chestplate"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1400000000,
-        "id": "celestialascent:ascendant_leggings"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 800000000,
-        "id": "celestialascent:ascendant_boots"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 40000000,
-        "id": "celestialascent:void_infuser"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 150000000,
-        "id": "celestialascent:ascension_altar"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 12000000,
-        "id": "celestialascent:titan_sword"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 12000000,
-        "id": "celestialascent:titan_battleaxe"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 12000000,
-        "id": "celestialascent:titan_multitool"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 40000000,
-        "id": "celestialascent:imperial_sword"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 40000000,
-        "id": "celestialascent:imperial_battleaxe"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 40000000,
-        "id": "celestialascent:imperial_multitool"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 120000000,
-        "id": "celestialascent:stellar_sword"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 120000000,
-        "id": "celestialascent:stellar_battleaxe"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 120000000,
-        "id": "celestialascent:stellar_multitool"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 250000000,
-        "id": "celestialascent:void_sword"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 250000000,
-        "id": "celestialascent:void_battleaxe"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 250000000,
-        "id": "celestialascent:void_multitool"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1000000000,
-        "id": "celestialascent:ascendant_sword"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1000000000,
-        "id": "celestialascent:ascendant_battleaxe"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 1000000000,
-        "id": "celestialascent:ascendant_multitool"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 130000,
-        "id": "celestialascent:celestial_oil"
-      },
-      {
-        "type": "projecte:item",
-        "emc_value": 512,
-        "id": "celestialascent:celestial_codex"
       }
     ]
   }

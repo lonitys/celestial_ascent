@@ -170,7 +170,7 @@ public final class ArmorStages {
         e.enqueueWork(ArmorStages::recipes);
     }
 
-    static void recipes() {
+    public static void recipes() {
         EVOLUTIONS.put(SetId.TITAN, new Evolution(Titans.FORGE, Titans.TITAN_FORGE, List.of(), List.of()));
         EVOLUTIONS.put(SetId.IMPERIAL, new Evolution(Empire.FORGE, Empire.IMPERIAL_FORGE,
                 List.of(mat(Empire.IMPERIAL_PLATING, 3), mat(Empire.ENDER_GEAR, 2)),

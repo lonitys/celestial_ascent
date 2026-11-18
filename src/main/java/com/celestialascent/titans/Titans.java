@@ -186,7 +186,7 @@ public final class Titans {
     }
 
     /** Station recipes need resolved items, so they are built after registration. */
-    static void recipes() {
+    public static void recipes() {
         List<Supplier<Item>> netherite = List.of(() -> Items.NETHERITE_HELMET, () -> Items.NETHERITE_CHESTPLATE, () -> Items.NETHERITE_LEGGINGS, () -> Items.NETHERITE_BOOTS);
         List<DeferredItem<TitanArmorItem>> titan = List.of(HELMET, CHESTPLATE, LEGGINGS, BOOTS);
         for (int i = 0; i < 4; i++) {
@@ -219,15 +219,8 @@ public final class Titans {
             Professions.trade(Professions.RELIC_DEALER, 3, CORES.get(e), 1, Professions.coin(CoinTier.TITAN), 2, 4, 20);
         }
 
+        // Boss drops only: sigils, armor and the forge are crafted and take their EMC from the recipe (see Emc).
         Emc.set(TITAN_SHARD, 250_000);
-        for (Element e : Element.values()) {
-            Emc.set(CORES.get(e), 2_000_000);
-            Emc.set(SIGILS.get(e), 150_000);
-        }
-        Emc.set(HELMET, 12_000_000);
-        Emc.set(CHESTPLATE, 19_200_000);
-        Emc.set(LEGGINGS, 16_800_000);
-        Emc.set(BOOTS, 9_600_000);
-        Emc.set(TITAN_FORGE, 1_500_000);
+        for (Element e : Element.values()) Emc.set(CORES.get(e), 2_000_000);
     }
 }

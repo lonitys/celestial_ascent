@@ -592,8 +592,8 @@ public final class GuideChapters {
                             "ProjectE is optional. If it is installed:",
                             "ProjectE ist optional. Wenn es installiert ist:")
                     .p("emc",
-                            "Every Celestial Ascent item has an EMC value, so you can learn it in a Transmutation Table. The values are high: a Titan Shard is worth 250,000 EMC, an Ascendant Chestplate 1.6 billion.",
-                            "Jedes Item aus Celestial Ascent hat einen EMC-Wert, du kannst es also in einem Transmutationstisch lernen. Die Werte sind hoch: Ein Titanensplitter ist 250.000 EMC wert, ein Aufgestiegener Harnisch 1,6 Milliarden.")
+                            "Every Celestial Ascent item has an EMC value, so you can learn it in a Transmutation Table. Boss drops are worth a lot (a Titan Shard 250,000 EMC), crafted items what goes into them.",
+                            "Jedes Item aus Celestial Ascent hat einen EMC-Wert und lässt sich im Transmutationstisch lernen. Bossbeute ist viel wert (ein Titanensplitter 250.000 EMC), Hergestelltes so viel wie seine Zutaten.")
                     .p("repair",
                             "Damaged Celestial armor repairs itself once a second using EMC from your transmutation knowledge. Server owners can turn this off in the config (emcRepair).",
                             "Beschädigte Rüstung aus dieser Mod repariert sich einmal pro Sekunde mit EMC aus deinem Transmutationswissen. Serverbetreiber können das in der Konfiguration abschalten (emcRepair).")

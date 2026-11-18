@@ -136,7 +136,7 @@ public final class Stars {
         e.enqueueWork(Stars::recipes);
     }
 
-    static void recipes() {
+    public static void recipes() {
         // Charge a Dormant Star Core under the night sky (no materials).
         SKY_ALTAR_TYPE.add(StationRecipe.of(s -> s.is(DORMANT_STAR_CORE.get()), List.of(), s -> new ItemStack(STAR_CORE.get()),
                 () -> List.of(new ItemStack(DORMANT_STAR_CORE.get()))));
@@ -155,18 +155,12 @@ public final class Stars {
         ArmorSets.ability(SetId.STELLAR, new StellarAbilities());
         Professions.trade(Professions.RELIC_DEALER, 5, Professions.coin(CoinTier.STAR), 1, STARDUST, 8, 6, 40);
 
+        // Drops and world blocks only (see Emc). A charged Star Core is worth its Dormant Star Core, which therefore
+        // carries the Star Core's value; the compass, bricks, altar and armor take theirs from the recipe.
         Emc.set(STARDUST, 800_000);
-        Emc.set(DORMANT_STAR_CORE, 20_000_000);
-        Emc.set(STAR_CORE, 40_000_000);
-        Emc.set(STAR_COMPASS, 6_000_000);
+        Emc.set(DORMANT_STAR_CORE, 40_000_000);
         Emc.set(STARSTONE, 64);
         Emc.set(STARLIT_STARSTONE, 96);
-        Emc.set(STARSTONE_BRICKS, 64);
         Emc.set(STAR_CRYSTAL, 4_096);
-        Emc.set(HELMET, 120_000_000);
-        Emc.set(CHESTPLATE, 192_000_000);
-        Emc.set(LEGGINGS, 168_000_000);
-        Emc.set(BOOTS, 96_000_000);
-        Emc.set(SKY_ALTAR, 24_000_000);
     }
 }

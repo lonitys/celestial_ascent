@@ -4,7 +4,6 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.SetId;
-import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
 import com.celestialascent.core.station.StationRecipe;
@@ -151,7 +150,7 @@ public final class Weapons {
         };
     }
 
-    static void recipes() {
+    public static void recipes() {
         SetId[] sets = SetId.values();
         for (WeaponKind kind : WeaponKind.values()) {
             Item titan = get(SetId.TITAN, kind).get(), base = netherite(kind);
@@ -212,9 +211,6 @@ public final class Weapons {
     }
 
     public static void init() {
-        long[] emc = {12_000_000, 40_000_000, 120_000_000, 250_000_000, 1_000_000_000L};
-        for (SetId set : SetId.values()) {
-            for (WeaponKind kind : WeaponKind.values()) Emc.set(get(set, kind), emc[set.ordinal()]);
-        }
+        // Weapons are made at stations and take their EMC from those recipes (see compat.Emc), so no fixed values here.
     }
 }

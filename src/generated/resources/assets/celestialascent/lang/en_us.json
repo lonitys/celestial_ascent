@@ -250,7 +250,7 @@
   "guide.celestialascent.next.titans": "Hunt the Elemental Titans",
   "guide.celestialascent.next.titans.desc": "Craft an Elemental Sigil and use it on the altar of the matching shrine.",
   "guide.celestialascent.projecte": "ProjectE",
-  "guide.celestialascent.projecte.emc": "Every Celestial Ascent item has an EMC value, so you can learn it in a Transmutation Table. The values are high: a Titan Shard is worth 250,000 EMC, an Ascendant Chestplate 1.6 billion.",
+  "guide.celestialascent.projecte.emc": "Every Celestial Ascent item has an EMC value, so you can learn it in a Transmutation Table. Boss drops are worth a lot (a Titan Shard 250,000 EMC), crafted items what goes into them.",
   "guide.celestialascent.projecte.intro": "ProjectE is optional. If it is installed:",
   "guide.celestialascent.projecte.repair": "Damaged Celestial armor repairs itself once a second using EMC from your transmutation knowledge. Server owners can turn this off in the config (emcRepair).",
   "guide.celestialascent.projecte.without": "Without ProjectE none of this applies. Everything else works the same.",

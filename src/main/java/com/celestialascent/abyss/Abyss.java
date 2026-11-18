@@ -118,7 +118,7 @@ public final class Abyss {
         e.enqueueWork(Abyss::recipes);
     }
 
-    static void recipes() {
+    public static void recipes() {
         List<Item> stellar = List.of(Stars.HELMET.get(), Stars.CHESTPLATE.get(), Stars.LEGGINGS.get(), Stars.BOOTS.get());
         List<Item> voidSet = List.of(VOID_HELMET.get(), VOID_CHESTPLATE.get(), VOID_LEGGINGS.get(), VOID_BOOTS.get());
         List<Item> asc = List.of(ASC_HELMET.get(), ASC_CHESTPLATE.get(), ASC_LEGGINGS.get(), ASC_BOOTS.get());
@@ -181,21 +181,9 @@ public final class Abyss {
 
         Professions.trade(Professions.RELIC_DEALER, 5, Professions.coin(CoinTier.VOID), 1, VOID_ESSENCE, 6, 4, 50);
 
+        // Drops and world blocks only: cores, beacon, pearls, stations and armor take their EMC from the recipe (see Emc).
         Emc.set(VOID_ESSENCE, 5_000_000);
         Emc.set(VOID_HEART, 250_000_000);
-        Emc.set(PRIMORDIAL_CORE, 30_000_000);
-        Emc.set(ABYSSAL_BEACON, 90_000_000);
-        Emc.set(ASCENSION_PEARL, 6_000_000);
         Emc.set(ABYSSAL_STONE, 64);
-        Emc.set(VOID_HELMET, 250_000_000);
-        Emc.set(VOID_CHESTPLATE, 400_000_000);
-        Emc.set(VOID_LEGGINGS, 350_000_000);
-        Emc.set(VOID_BOOTS, 200_000_000);
-        Emc.set(ASC_HELMET, 1_000_000_000L);
-        Emc.set(ASC_CHESTPLATE, 1_600_000_000L);
-        Emc.set(ASC_LEGGINGS, 1_400_000_000L);
-        Emc.set(ASC_BOOTS, 800_000_000L);
-        Emc.set(VOID_INFUSER, 40_000_000);
-        Emc.set(ASCENSION_ALTAR, 150_000_000);
     }
 }

@@ -2,7 +2,6 @@ package com.celestialascent.weapons;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
-import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
 import com.celestialascent.core.ModConfig;
@@ -162,10 +161,18 @@ public final class Consumables {
 
     // ------------------------------------------------------------------ steadfast
 
+    /** A brewing mix: base potion + ingredient -> potion. */
+    public record Mix(net.minecraft.core.Holder<Potion> from, java.util.function.Supplier<? extends net.minecraft.world.level.ItemLike> ingredient,
+                      net.minecraft.core.Holder<Potion> to) {}
+
+    /** Our brewing mixes, registered below and checked by the EMC GameTest. */
+    public static final List<Mix> MIXES = List.of(
+            new Mix(Potions.AWKWARD, Titans.TITAN_SHARD, STEADFAST_POTION),
+            new Mix(STEADFAST_POTION, () -> Items.REDSTONE, LONG_STEADFAST_POTION));
+
     @SubscribeEvent
     public static void brewing(RegisterBrewingRecipesEvent e) {
-        e.getBuilder().addMix(Potions.AWKWARD, Titans.TITAN_SHARD.get(), STEADFAST_POTION);
-        e.getBuilder().addMix(STEADFAST_POTION, Items.REDSTONE, LONG_STEADFAST_POTION);
+        for (Mix m : MIXES) e.getBuilder().addMix(m.from(), m.ingredient().get().asItem(), m.to());
     }
 
     /** Particle-free: steadfast shows its icon, never swirls. Neo: EffectParticleModificationEvent. */
@@ -182,6 +189,6 @@ public final class Consumables {
     }
 
     public static void init() {
-        Emc.set(CELESTIAL_OIL, 130_000);
+        // Crafted: the oil takes its EMC from its recipe, the steadfast potions from their brewing (see compat.Emc).
     }
 }
