@@ -57,3 +57,28 @@ It was built and verified on develop (MC 1.21.1, NeoForge 21.1.219).
   - what you verified visually;
   - anything that differs from develop, and why;
   - the jar path.
+
+## Polish fixes (part of 1.1.0, required too)
+
+After the feature merge, develop got the polish fixes `3002089..8965c1b`. They are described in `git show develop:docs/ports/NOTES-polish.md`.
+
+**Bring over:**
+- **Sky Altar:** the "open night sky" line moves below the output slot; shorter DE text; regenerated GUI art.
+- **Client event handlers:** handlers that shared a name and an event in one package get distinct names. Forge's EventBus collides on them.
+- **GameTests:**
+  - boss clean-up;
+  - clear the Storm Titan's thunderstorm at run start, after boss tests and in `weaknessResistanceAndCap`;
+  - `titanKillRecordsProgressAndOwnedLoot` alone in its own batch or environment.
+
+**Only where ProjectE exists** (develop and forge-1.20.1):
+- **EMC values:**
+  - fixed values only on boss drops, world blocks and coins;
+  - station recipes become `pe_custom_conversions`;
+  - armor repair asks ProjectE for the value;
+  - `test/EmcTests` checks output ≤ inputs for every recipe.
+
+Skip whatever your branch already has in equivalent form.
+
+**Check:**
+- Take a Sky Altar screenshot with the warning showing, in EN and DE.
+- Run the full GameTest suite 3 times in a row; it must pass every time.
