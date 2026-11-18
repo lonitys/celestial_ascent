@@ -499,7 +499,7 @@ def make_shaders():
 
     def ray(ctx):
         keep = ctx.params.get("plane")
-        if ctx.face != keep:
+        if not M.plane_face(ctx, keep):
             return np.zeros((ctx.N, 3)), np.zeros(ctx.N), np.zeros(ctx.N, dtype=bool)
         t = 1 - ctx.t
         u = np.abs(ctx.s - 0.5) * 2
@@ -509,10 +509,10 @@ def make_shaders():
         return rgb, np.where(inside, 255, 0), inside
 
     def wing(ctx):
-        """Angelic light wing on a single-face plane (south face painted, north face transparent)."""
+        """Angelic light wing on a zero-thickness plane (both faces painted from the same 3D pattern)."""
         side = ctx.params.get("side", -1)
         tier = ctx.params.get("tier", 0)
-        if ctx.face != "south":
+        if not M.plane_face(ctx, "south"):
             return np.zeros((ctx.N, 3)), np.zeros(ctx.N), np.zeros(ctx.N, dtype=bool)
         x, y = ctx.p[:, 0], ctx.p[:, 1]
         lo, hi = ctx.lo, ctx.hi
@@ -534,9 +534,9 @@ def make_shaders():
         return rgb, np.where(inside, 255, 0), inside
 
     def hwing(ctx):
-        """Small feathered wing ornament (helm temples / ankles) on a single-face YZ plane (east face)."""
+        """Small feathered wing ornament (helm temples / ankles) on a zero-thickness YZ plane (both faces)."""
         side = ctx.params.get("side", -1)
-        if ctx.face != "east":
+        if not M.plane_face(ctx, "east"):
             return np.zeros((ctx.N, 3)), np.zeros(ctx.N), np.zeros(ctx.N, dtype=bool)
         z, y = ctx.p[:, 2], ctx.p[:, 1]
         lo, hi = ctx.lo, ctx.hi
@@ -564,9 +564,9 @@ def make_shaders():
         return rgb, np.where(inside, 255, 0), tips
 
     def lwing(ctx):
-        """Luminous light wing folded upright (single-face plane, south face painted): a fan of glowing
+        """Luminous light wing folded upright (zero-thickness plane, both faces painted): a fan of glowing
         primaries rising from the root with element-tinted tips, a few coverts over the root."""
-        if ctx.face != "south":
+        if not M.plane_face(ctx, "south"):
             return np.zeros((ctx.N, 3)), np.zeros(ctx.N), np.zeros(ctx.N, dtype=bool)
         x, y = ctx.p[:, 0], ctx.p[:, 1]
         u = np.abs(x) - 1.8                       # outward from the root

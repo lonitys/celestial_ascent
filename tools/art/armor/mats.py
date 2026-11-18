@@ -42,6 +42,18 @@ def side_face(ctx):
     return ctx.face not in ("up", "down")
 
 
+OPPOSITE = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "down", "down": "up"}
+
+
+def plane_face(ctx, keep):
+    """True on both faces of a zero-thickness plane whose art is defined for face `keep`.
+
+    GeckoLib bakes both faces of a flat cube. If only one is painted, the plane is invisible from the
+    other side (Ascendant wings were invisible from the front). Shaders evaluate in 3D, so the twin face
+    shows the same pattern seen from behind."""
+    return ctx.face == keep or ctx.face == OPPOSITE[keep]
+
+
 def edist(ctx):
     """dl, dr, dt, db: texel distance to the left/right/top/bottom border of the face."""
     return ctx.i, ctx.tw - 1 - ctx.i, ctx.j, ctx.th - 1 - ctx.j
