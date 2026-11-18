@@ -21,6 +21,7 @@ public class ItemModelGen extends ItemModelProvider {
             if (BlockStateGen.LENIENT && !existingFileHelper.exists(modLoc("item/" + id.getPath()), net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".png", "textures")) continue;
             basicItem(item.get());
         }
+        weapons();
         for (var block : Content.BLOCKS) {
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block.get());
             if (BlockStateGen.SKIPPED.contains(id.getPath())) continue;
@@ -30,5 +31,27 @@ public class ItemModelGen extends ItemModelProvider {
                 withExistingParent(id.getPath(), modLoc("block/" + id.getPath()));
             }
         }
+    }
+
+    /**
+     * Weapons: held like tools, one sprite per evolution stage (textures/item/weapons/&lt;id&gt;_&lt;stage&gt;.png) picked by
+     * the item property celestialascent:stage. Titan swords and battleaxes add a gem layer tinted with the element.
+     */
+    private void weapons() {
+        ResourceLocation stage = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "stage");
+        for (net.minecraft.world.item.Item item : com.celestialascent.weapons.Weapons.all()) {
+            String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+            boolean gem = com.celestialascent.weapons.CelestialWeapon.infusable(new net.minecraft.world.item.ItemStack(item));
+            var base = weaponModel(id, id, 1, gem);
+            for (int st = 2; st <= 3; st++) {
+                base.override().predicate(stage, st).model(weaponModel(id + "_stage" + st, id, st, gem)).end();
+            }
+        }
+    }
+
+    private net.neoforged.neoforge.client.model.generators.ItemModelBuilder weaponModel(String name, String id, int st, boolean gem) {
+        var b = withExistingParent(name, mcLoc("item/handheld")).texture("layer0", modLoc("item/weapons/" + id + "_" + st));
+        if (gem) b.texture("layer1", modLoc("item/weapons/" + id + "_gem_" + st));
+        return b;
     }
 }

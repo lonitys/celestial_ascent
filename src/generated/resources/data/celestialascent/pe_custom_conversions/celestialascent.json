@@ -324,6 +324,86 @@
       },
       {
         "type": "projecte:item",
+        "emc_value": 12000000,
+        "id": "celestialascent:titan_sword"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 12000000,
+        "id": "celestialascent:titan_battleaxe"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 12000000,
+        "id": "celestialascent:titan_multitool"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 40000000,
+        "id": "celestialascent:imperial_sword"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 40000000,
+        "id": "celestialascent:imperial_battleaxe"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 40000000,
+        "id": "celestialascent:imperial_multitool"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 120000000,
+        "id": "celestialascent:stellar_sword"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 120000000,
+        "id": "celestialascent:stellar_battleaxe"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 120000000,
+        "id": "celestialascent:stellar_multitool"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 250000000,
+        "id": "celestialascent:void_sword"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 250000000,
+        "id": "celestialascent:void_battleaxe"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 250000000,
+        "id": "celestialascent:void_multitool"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 1000000000,
+        "id": "celestialascent:ascendant_sword"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 1000000000,
+        "id": "celestialascent:ascendant_battleaxe"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 1000000000,
+        "id": "celestialascent:ascendant_multitool"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 130000,
+        "id": "celestialascent:celestial_oil"
+      },
+      {
+        "type": "projecte:item",
         "emc_value": 512,
         "id": "celestialascent:celestial_codex"
       }

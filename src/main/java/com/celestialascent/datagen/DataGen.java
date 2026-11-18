@@ -24,7 +24,11 @@ public final class DataGen {
         DataGenerator gen = e.getGenerator();
         PackOutput out = gen.getPackOutput();
         ExistingFileHelper files = e.getExistingFileHelper();
-        CompletableFuture<HolderLookup.Provider> lookup = e.getLookupProvider();
+        // Our data-driven entries (the four enchantments) on top of vanilla's, so tags and loot can refer to them.
+        var datapack = gen.addProvider(e.includeServer(), new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(out, e.getLookupProvider(),
+                new net.minecraft.core.RegistrySetBuilder().add(net.minecraft.core.registries.Registries.ENCHANTMENT, com.celestialascent.weapons.Enchants::bootstrap),
+                Set.of(CelestialAscent.MODID)));
+        CompletableFuture<HolderLookup.Provider> lookup = datapack.getRegistryProvider();
 
         gen.addProvider(e.includeClient(), new LangGen(out));
         gen.addProvider(e.includeClient(), new LangGenDe(out));
@@ -38,5 +42,7 @@ public final class DataGen {
         BlockTagGen blockTags = gen.addProvider(e.includeServer(), new BlockTagGen(out, lookup, files));
         gen.addProvider(e.includeServer(), new ItemTagGen(out, lookup, blockTags.contentsGetter(), files));
         gen.addProvider(e.includeServer(), new EmcGen(out));
+        gen.addProvider(e.includeServer(), new WeaponTagGen.Entities(out, lookup, files));
+        gen.addProvider(e.includeServer(), new WeaponTagGen.Enchantments(out, lookup, files));
     }
 }

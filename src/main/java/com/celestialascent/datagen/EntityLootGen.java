@@ -35,6 +35,19 @@ public class EntityLootGen extends EntityLootSubProvider {
                         .apply(EnchantedCountIncreaseFunction.lootingMultiplier(registries, UniformGenerator.between(0, 1))));
     }
 
+    /** At the book's chance: an enchanted book with one of the four enchantments, each equally likely. */
+    protected LootPool.Builder book(BossDrops.Book book) {
+        var enchantments = registries.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        LootPool.Builder pool = LootPool.lootPool().setRolls(ConstantValue.exactly(1))
+                .when(net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition.randomChance(book.chance()));
+        for (var key : com.celestialascent.weapons.Enchants.ALL) {
+            int max = com.celestialascent.weapons.Enchants.lootMaxLevel(key, book.lowerHalf());
+            pool.add(LootItem.lootTableItem(net.minecraft.world.item.Items.BOOK).apply(new net.minecraft.world.level.storage.loot.functions.SetEnchantmentsFunction.Builder()
+                    .withEnchantment(enchantments.getOrThrow(key), UniformGenerator.between(1, max))));
+        }
+        return pool;
+    }
+
     @Override
     public void generate() {
         // Boss tables come from the shared BossDrops list, which JEI shows as well.
@@ -43,6 +56,7 @@ public class EntityLootGen extends EntityLootSubProvider {
             for (BossDrops.Drop d : e.drops()) {
                 table.withPool(d.looting() ? looted(d.item().get(), d.min(), d.max()) : fixed(d.item().get(), d.min(), d.max()));
             }
+            if (e.book() != null) table.withPool(book(e.book()));
             add(e.type().get(), table);
         }
         add(com.celestialascent.abyss.Abyss.VOID_WRAITH.get(), LootTable.lootTable()

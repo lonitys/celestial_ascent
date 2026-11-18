@@ -32,6 +32,23 @@ public class ItemTagGen extends ItemTagsProvider {
                 java.util.List.of(com.celestialascent.stars.Stars.HELMET.get(), com.celestialascent.stars.Stars.CHESTPLATE.get(), com.celestialascent.stars.Stars.LEGGINGS.get(), com.celestialascent.stars.Stars.BOOTS.get()),
                 java.util.List.of(com.celestialascent.abyss.Abyss.VOID_HELMET.get(), com.celestialascent.abyss.Abyss.VOID_CHESTPLATE.get(), com.celestialascent.abyss.Abyss.VOID_LEGGINGS.get(), com.celestialascent.abyss.Abyss.VOID_BOOTS.get()),
                 java.util.List.of(com.celestialascent.abyss.Abyss.ASC_HELMET.get(), com.celestialascent.abyss.Abyss.ASC_CHESTPLATE.get(), com.celestialascent.abyss.Abyss.ASC_LEGGINGS.get(), com.celestialascent.abyss.Abyss.ASC_BOOTS.get()));
+        // Weapons and tools: vanilla tool tags so enchantments and tool checks apply (the multitool is all three tools).
+        var weapons = tag(com.celestialascent.weapons.Weapons.WEAPONS);
+        for (var tier : com.celestialascent.armor.SetId.values()) {
+            var sword = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.SWORD).get();
+            var axe = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get();
+            var multi = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.MULTITOOL).get();
+            weapons.add(sword, axe, multi);
+            tag(ItemTags.SWORDS).add(sword);
+            tag(ItemTags.AXES).add(axe, multi);
+            tag(ItemTags.PICKAXES).add(multi);
+            tag(ItemTags.SHOVELS).add(multi);
+            tag(net.neoforged.neoforge.common.Tags.Items.MELEE_WEAPON_TOOLS).add(sword, axe);
+            tag(net.neoforged.neoforge.common.Tags.Items.MINING_TOOL_TOOLS).add(multi);
+        }
+        tag(com.celestialascent.weapons.Weapons.WEAPON_ENCHANTABLE).addTags(ItemTags.SWORDS, ItemTags.AXES, com.celestialascent.weapons.Weapons.WEAPONS);
+        tag(com.celestialascent.weapons.Weapons.RESONANCE_ENCHANTABLE).addTags(ItemTags.ARMOR_ENCHANTABLE, com.celestialascent.weapons.Weapons.WEAPONS);
+
         for (var set : sets) {
             var all = set.toArray(net.minecraft.world.item.Item[]::new);
             tag(ItemTags.HEAD_ARMOR).add(set.get(0));

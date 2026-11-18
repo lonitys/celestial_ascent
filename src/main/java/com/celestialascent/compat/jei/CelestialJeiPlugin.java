@@ -110,6 +110,16 @@ public final class CelestialJeiPlugin implements IModPlugin {
         info(registration, List.of(new ItemStack(Economy.BANK_COUNTER.get())), "bank_counter");
         info(registration, List.of(new ItemStack(Guide.CODEX.get())), "codex");
         info(registration, ArmorStages.pieces().stream().map(ItemStack::new).toList(), "armor");
+        List<ItemStack> weapons = com.celestialascent.weapons.Weapons.all().stream().map(ItemStack::new).toList();
+        info(registration, weapons, "weapons");
+        info(registration, weapons, "weaknesses");
+        info(registration, List.of(new ItemStack(com.celestialascent.weapons.Consumables.CELESTIAL_OIL.get())), "celestial_oil");
+        info(registration, List.of(
+                net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, com.celestialascent.weapons.Consumables.STEADFAST_POTION),
+                net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, com.celestialascent.weapons.Consumables.LONG_STEADFAST_POTION),
+                net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.SPLASH_POTION, com.celestialascent.weapons.Consumables.STEADFAST_POTION),
+                net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.LINGERING_POTION, com.celestialascent.weapons.Consumables.STEADFAST_POTION)),
+                "steadfast");
         // The Celestial Crystal belongs to the trade city update; look it up so this builds without it.
         Optional<Item> crystal = BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "celestial_crystal"));
         crystal.ifPresent(item -> info(registration, List.of(new ItemStack(item)), "celestial_crystal"));
