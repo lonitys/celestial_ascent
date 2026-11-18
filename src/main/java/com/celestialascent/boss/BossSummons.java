@@ -44,6 +44,11 @@ public final class BossSummons {
         return BossDrops.of(type).map(BossDrops.Entry::drops).orElse(List.of());
     }
 
+    /** The enchanted-book drop of the boss, or null (the Ender Dragon). */
+    public static BossDrops.Book book(Summon s) {
+        return BossDrops.of(s.type().get()).map(BossDrops.Entry::book).orElse(null);
+    }
+
     private static Supplier<ItemStack> stack(Supplier<? extends ItemLike> item, int count) {
         return () -> new ItemStack(item.get(), count);
     }

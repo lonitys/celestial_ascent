@@ -93,7 +93,7 @@ public class SentinelConstruct extends CelestialBoss {
                 }));
     
         // Stage 3: it plants itself and sweeps an ankle-high beam once around. Jump it.
-        attacks.add(BossAttack.of("overload").phase(2).range(0, 12).cooldown(320).duration(84).weight(9).animation("attack.laser")
+        attacks.add(BossAttack.of("overload").ultimate().phase(2).range(0, 12).cooldown(320).duration(84).weight(9).animation("attack.laser")
                 .onStart((b, t, i) -> {
                     hint("overload");
                     sweepHits.clear();

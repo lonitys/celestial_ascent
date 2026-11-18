@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "celestialascent:item/weapons/ascendant_multitool_2"
+  }
+}

@@ -144,7 +144,7 @@ public class TideTitan extends TitanBoss {
                 }));
     
         // Stage 3: a wall of water rolls across the arena. Only a jump clears it.
-        attacks.add(BossAttack.of("tsunami").phase(2).range(0, 22).cooldown(360).duration(66).weight(9).animation("attack.tidal_wave")
+        attacks.add(BossAttack.of("tsunami").ultimate().phase(2).range(0, 22).cooldown(360).duration(66).weight(9).animation("attack.tidal_wave")
                 .onStart((b, t, i) -> {
                     hint("tsunami");
                     waveHits.clear();

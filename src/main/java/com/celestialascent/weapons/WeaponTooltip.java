@@ -1,0 +1,82 @@
+package com.celestialascent.weapons;
+
+import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.SetId;
+import com.celestialascent.titans.Element;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.List;
+import java.util.Set;
+
+/** Tooltip of a weapon or tool: element, abilities at its stage, the bosses it counters, evolution. */
+public final class WeaponTooltip {
+    private WeaponTooltip() {}
+
+    private static final String K = "tooltip.celestialascent.";
+
+    static String num(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    static String pct(float v) {
+        return String.valueOf(Math.round(v * 100));
+    }
+
+    public static void append(ItemStack s, List<Component> lines) {
+        CelestialWeapon w = CelestialWeapon.of(s);
+        if (w == null) return;
+        int st = WeaponAbilities.stage(s);
+        if (CelestialWeapon.infusable(s)) {
+            Element e = CelestialWeapon.element(s);
+            lines.add(e == null ? Component.translatable(K + "no_element").withStyle(ChatFormatting.DARK_GRAY)
+                    : Component.translatable(K + "element", Component.translatable("element.celestialascent." + e.key)).withColor(e.color));
+        }
+        Set<WeaponAbilities.Ability> abilities = WeaponAbilities.abilities(s);
+        if (w.kind() == WeaponKind.MULTITOOL) {
+            lines.add(line("ability.multitool"));
+            if (st >= 2) lines.add(line("ability.multitool_speed", st - 1));
+        }
+        for (WeaponAbilities.Ability a : abilities) {
+            lines.add(switch (a) {
+                case FROST -> line("ability.frost", num(WeaponAbilities.frostTicks(st) / 20.0));
+                case TIDE -> line("ability.tide", num(WeaponAbilities.tideKnockback(st)), num(WeaponAbilities.TIDE_WET_BONUS));
+                case STORM -> line("ability.storm", pct(WeaponAbilities.STORM_CHANCE), WeaponAbilities.stormTargets(st), pct(WeaponAbilities.stormShare(st)));
+                case MAGMA -> line("ability.magma", WeaponAbilities.magmaSeconds(st));
+                case ENDER_STRIKE -> line("ability.ender_strike", WeaponAbilities.enderRange(st), WeaponAbilities.enderCooldown(st) / 20);
+                case FALLING_STAR -> line(w.set() == SetId.ASCENDANT ? "ability.falling_star_any" : "ability.falling_star",
+                        num(WeaponAbilities.starDamage(st)), WeaponAbilities.STAR_COOLDOWN / 20);
+                case VOID -> line("ability.void", pct(WeaponAbilities.voidPierce(st)), pct(WeaponAbilities.voidHeal(st)));
+                case AREA_MINING -> line("ability.area_mining", Component.translatable(K + (s.getOrDefault(Weapons.AREA_MINING.get(), false) ? "on" : "off"))
+                        .withStyle(s.getOrDefault(Weapons.AREA_MINING.get(), false) ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY));
+                case ORE_SENSE -> line("ability.ore_sense", WeaponAbilities.oreRadius(st), WeaponAbilities.ORE_GLOW_TICKS / 20);
+                case DIRECT_DROPS -> line("ability.direct_drops");
+            });
+        }
+        if (w.set() == SetId.ASCENDANT) {
+            lines.add(Component.translatable(K + "strong_all", pct(BossCounters.ASCENDANT_BONUS - 1)).withStyle(ChatFormatting.GREEN));
+        } else {
+            List<String> strong = BossCounters.strongAgainst(s);
+            if (!strong.isEmpty()) lines.add(Component.translatable(K + "strong_against", bosses(strong)).withStyle(ChatFormatting.GREEN));
+            List<String> resisted = BossCounters.resistedBy(s);
+            if (!resisted.isEmpty()) lines.add(Component.translatable(K + "resisted_by", bosses(resisted)).withStyle(ChatFormatting.RED));
+        }
+        ArmorStages.tooltip(s, lines);
+    }
+
+    private static Component line(String key, Object... args) {
+        return Component.literal(" ").append(Component.translatable(K + key, args)).withStyle(ChatFormatting.GRAY);
+    }
+
+    /** "Magma Titan, Sentinel Construct" in the player's language. */
+    static Component bosses(List<String> paths) {
+        MutableComponent out = Component.empty();
+        for (int i = 0; i < paths.size(); i++) {
+            if (i > 0) out.append(", ");
+            out.append(Component.translatable("entity.celestialascent." + paths.get(i)));
+        }
+        return out;
+    }
+}

@@ -111,6 +111,27 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
                         if (d.looting()) tooltip.add(Component.translatable("jei.celestialascent.drop_looting").withStyle(ChatFormatting.GRAY));
                     });
         }
+        BossDrops.Book book = BossSummons.book(s);
+        if (book != null) {
+            int i = drops.size();
+            // One book per enchantment at the highest level this boss can roll; JEI cycles through them.
+            List<ItemStack> books = new java.util.ArrayList<>();
+            for (var key : com.celestialascent.weapons.Enchants.ALL) {
+                ItemStack b = com.celestialascent.weapons.Enchants.displayBook(key, com.celestialascent.weapons.Enchants.lootMaxLevel(key, book.lowerHalf()));
+                if (!b.isEmpty()) books.add(b);
+            }
+            if (!books.isEmpty()) {
+                // Below the drops while they fit in three rows, otherwise under the inputs (clear of the name).
+                int bx = i < 6 ? WIDTH - 37 + (i % 2) * 18 : 4, by = i < 6 ? 4 + (i / 2) * 18 : 10 + s.inputs().size() * 20;
+                builder.addSlot(RecipeIngredientRole.OUTPUT, bx, by).setStandardSlotBackground()
+                        .addItemStacks(books)
+                        .addRichTooltipCallback((view, tooltip) -> {
+                            tooltip.add(Component.translatable("jei.celestialascent.drop_book", Math.round(book.chance() * 100)).withStyle(ChatFormatting.GOLD));
+                            tooltip.add(Component.translatable(book.lowerHalf() ? "jei.celestialascent.drop_book_low" : "jei.celestialascent.drop_book_high")
+                                    .withStyle(ChatFormatting.GRAY));
+                        });
+            }
+        }
     }
 
     @Override

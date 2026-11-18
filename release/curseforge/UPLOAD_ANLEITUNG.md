@@ -4,13 +4,13 @@ Alles, was du brauchst, liegt in diesem Ordner (`release/curseforge`):
 
 | Datei | Wofür |
 |---|---|
-| `celestialascent-1.0.0.jar` | die Mod-Datei, die du hochlädst |
+| `celestialascent-1.1.0.jar` | die Mod-Datei, die du hochlädst |
 | `logo.png` | Projekt-Logo (1024×1024) |
 | `banner.png` | Banner oben in der Beschreibung (1920×600) |
 | `summary.txt` | Kurzbeschreibung für die Projektliste |
 | `description.md` / `description.html` | lange Beschreibung (Englisch) |
-| `changelog.md` | Changelog für die Datei 1.0.0 |
-| `gallery/` + `gallery_captions.txt` | 28 Screenshots mit Titel und Beschreibung |
+| `changelog.md` | Changelog (oberster Abschnitt: 1.1.0) |
+| `gallery/` + `gallery_captions.txt` | 33 Screenshots mit Titel und Beschreibung |
 
 CurseForge verlangt Englisch für Titel, Kurzbeschreibung und Beschreibung. Deshalb sind diese Texte englisch. Dass die Mod auch Deutsch kann, steht in der Beschreibung.
 
@@ -62,11 +62,11 @@ Das erste Bild (`01_astral_seraph.png`) als **Featured** markieren, falls diese 
 
 ## 5. Die Mod-Datei hochladen
 
-Im Projekt **Files → Upload File** öffnen und `celestialascent-1.0.0.jar` hineinziehen.
+Im Projekt **Files → Upload File** öffnen und `celestialascent-1.1.0.jar` hineinziehen.
 
 | Feld | Eintrag |
 |---|---|
-| Display Name | **Celestial Ascent 1.0.0** |
+| Display Name | **Celestial Ascent 1.1.0** |
 | Release Type | **Release** |
 | Changelog | Inhalt von `changelog.md`; als Format **Markdown** wählen |
 | Game Version | **1.21.1** |

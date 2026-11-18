@@ -34,6 +34,10 @@ public class BlockTagGen extends BlockTagsProvider {
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.DRAGON_IMMUNE).add(a.get()));
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.WITHER_IMMUNE).add(a.get()));
 
+        // The multitool mines what a pickaxe, an axe and a shovel mine; our ores count as ores (ore sense, mods).
+        tag(com.celestialascent.weapons.Weapons.MULTITOOL_MINEABLE).addTags(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.MINEABLE_WITH_AXE, BlockTags.MINEABLE_WITH_SHOVEL);
+        tag(Tags.Blocks.ORES).add(com.celestialascent.stars.Stars.STARDUST_ORE.get(), com.celestialascent.abyss.Abyss.VOID_ESSENCE_ORE.get());
+
         // Blocks that only exist where someone built (or inside structures): the retrogen never builds over them.
         tag(com.celestialascent.retrogen.SiteCheck.PLAYER_MADE)
                 .addTags(BlockTags.BEDS, BlockTags.PLANKS, BlockTags.WOOL, BlockTags.WOOL_CARPETS, BlockTags.DOORS, BlockTags.TRAPDOORS,

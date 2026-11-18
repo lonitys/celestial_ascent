@@ -1,6 +1,6 @@
 # Celestial Ascent
 
-An endgame ladder past netherite and the Ender Dragon: four Elemental Titans, the Lost Ender Empire, the Fallen Stars, the Abyss, and the Ascendant armor, which outclasses everything, including creative flight. Also adds an economy (Aster coins, banks, player shops, quest boards, growing villages, trade cities). JEI and ProjectE support are optional.
+An endgame ladder past netherite and the Ender Dragon: four Elemental Titans, the Lost Ender Empire, the Fallen Stars, the Abyss, and the Ascendant armor, which outclasses everything, including creative flight. Every tier has its own sword, battleaxe and multitool, and every boss a weakness. Also adds an economy (Aster coins, banks, player shops, quest boards, growing villages, trade cities). JEI and ProjectE support are optional.
 
 **Minecraft 1.21.1 · NeoForge 21.1.219+ · requires GeckoLib 4.9.3+ · JEI and ProjectE optional**
 
@@ -10,7 +10,7 @@ An endgame ladder past netherite and the Ender Dragon: four Elemental Titans, th
 2. Put these in `.minecraft/mods`:
    - `celestialascent-<version>.jar` (from `build/libs/` after `./gradlew build`)
    - GeckoLib for NeoForge 1.21.1 (4.9.3 or newer)
-   - optional: Just Enough Items (JEI) for 1.21.1, which shows every station recipe, armor evolution, boss summon with its drops and villager trade
+   - optional: Just Enough Items (JEI) for 1.21.1, which shows every station recipe, armor and weapon evolution, boss summon with its drops and villager trade
    - optional: ProjectE for 1.21.1, which gives every Celestial item an EMC value and adds EMC armor repair
 
 ## The ladder
@@ -60,9 +60,45 @@ Every armor piece evolves through three stages:
 
 Each stage adds armor and toughness and shows new parts on the armor. A full set counts as its lowest piece's stage and strengthens its ability: Titan elements one level higher and then permanent Resistance; Imperial blink 16 and then 20 blocks with an arrival shockwave; Stellar Regeneration II and then falling stars that strike attackers; Void dash every 3 and then 2 seconds, tearing through monsters; Ascendant faster blink and dash, then regeneration for allies nearby. Upgrading a piece into the next set starts its evolution over.
 
+## Weapons and tools
+
+Each tier has a **sword**, a **battleaxe** (a real axe: disables shields, strips logs) and a **multitool** (pickaxe, axe and shovel in one). They are forged at the tier's station, from a netherite sword, axe or pickaxe upward, each step costing what that tier's helmet costs; enchantments and names carry over. Titan swords and battleaxes take on the core's element.
+
+| Tier | Sword / Battleaxe / Multitool damage | Mining speed | Durability | Station and cost |
+|---|---|---|---|---|
+| Titan | 9 / 11 / 7 | 10 | 2,600 | Titan Forge: titan core + 4 Titan Shards |
+| Imperial | 10 / 12 / 8 | 11 | 3,000 | Imperial Forge: 4 Imperial Plating + 2 Ender Gears |
+| Stellar | 11 / 13 / 9 | 12 | 3,600 | Sky Altar (night): Star Core + 16 Stardust |
+| Void | 12 / 14 / 10 | 13 | 4,400 | Void Infuser: 8 Void Essence + 8 Stardust |
+| Ascendant | 14 / 16 / 12 | 15 | unbreakable | Ascension Altar: Primordial Core + Star Core + 16 Void Essence |
+
+Weapons **evolve** like armor (resonance from kills with the weapon in your main hand, 2 per ore for multitools; the same station materials as the tier's armor evolution). Each stage adds 1 damage (multitool: 1 mining speed), strengthens the ability and changes the sprite.
+
+- **Titan** (by element): Frost Slowness II 3/4/5 s · Tide +1/1.5/2 knockback and +2 damage in water or rain · Storm 20% chance to arc to 2/3/4 enemies for 30/40/50% · Magma fire 4/6/8 s
+- **Imperial:** Ender Strike, right-click to dash 6/8/10 blocks to the enemy you look at and strike (cooldown 8/7/6 s)
+- **Stellar:** critical hits at night (or in the Fallen Stars) call a falling star, 4/6/8 damage in a radius of 2 (every 3 s)
+- **Void:** 20/30/40% of each hit ignores armor, heal 5/8/12% of the damage dealt
+- **Ascendant:** all of these, falling stars at any time of day
+- **Multitools:** 3x3 mining toggled with sneak + right-click in the air (Imperial+), ore sense within 5/7/9 blocks (Stellar+), drops into the inventory (Void+)
+
+### Boss counters
+
+| Boss | Weak to (x1.5) | Resists (x0.5) |
+|---|---|---|
+| Frost / Magma / Tide / Storm Titan | Magma / Frost / Storm / Tide element | its own element |
+| Sentinel Construct, Ender Colossus | Storm element | |
+| Astral Seraph, Nebula Leviathan, Sun Herald | Imperial weapons | |
+| Void Sovereign | Stellar weapons | |
+
+Ascendant weapons do x1.25 against every boss. Only the main-hand melee hit counts, and the 8% single-hit cap still applies after the multipliers.
+
+**Enchantments** (treasure only: boss loot at 35% and the Relic Dealer): Celestial Bane I-V (+2.5 damage per level against bosses, the dragon and the wither), Stage Breaker I-III (+20/35/50% for 6/8/10 s after a boss changes stage), Starward I-IV (armor, 6% less boss damage per level, at most 40%), Resonance I-III (+25% resonance per level).
+
+**Celestial Oil** (Titan Shard + blaze powder + glass bottle = 2): right-click with a weapon in the other hand, x1.25 against bosses for 5 minutes. **Potion of Steadfastness** (awkward potion + Titan Shard, + redstone for 8:00): 40% less damage from boss ultimates.
+
 ## The Celestial Codex
 
-Every player gets the **Celestial Codex** the first time they join (craft another from a book and an amethyst shard). Its first page shows your next step, worked out from the bosses you have defeated, and a click takes you to the right chapter. Twelve chapters explain every step with the real crafting and station recipes. The whole mod, codex included, is translated into German.
+Every player gets the **Celestial Codex** the first time they join (craft another from a book and an amethyst shard). Its first page shows your next step, worked out from the bosses you have defeated, and a click takes you to the right chapter. Thirteen chapters explain every step with the real crafting and station recipes. The whole mod, codex included, is translated into German.
 
 ## Existing worlds
 
@@ -111,7 +147,7 @@ Both can be rebound under *Options → Controls → Celestial Ascent*.
 
 ## Config (`config/celestialascent-common.toml`)
 
-You can tune boss health and damage, how much health bosses gain per extra player (default +50% each), the share of damage a player must deal to get loot, Abyss crumble speed, the emerald→coin rate, ProjectE EMC repair, whether new players get the codex, and the existing-world options (`buildIntoExploredLand`, `checkRadiusChunks`, `avoidChunksVisitedMinutes`).
+You can tune boss health and damage, how much health bosses gain per extra player (default +50% each), the share of damage a player must deal to get loot, Abyss crumble speed, the emerald→coin rate, the weakness and resistance multipliers and how long Celestial Oil lasts (`combat.*`), ProjectE EMC repair, whether new players get the codex, and the existing-world options (`buildIntoExploredLand`, `checkRadiusChunks`, `avoidChunksVisitedMinutes`).
 
 ## Development
 

@@ -368,11 +368,13 @@ public class GuideScreen extends Screen {
         g.drawString(font, contents, x + (PAGE_W - font.width(contents)) / 2, y, HEADING, false);
         sprite(g, x + (PAGE_W - ORNAMENT_W) / 2, y + 12, ORNAMENT_U, ORNAMENT_V, ORNAMENT_W, ORNAMENT_H);
         y += 24;
+        // Rows shrink a little when there are more chapters than fit at 11 pixels.
+        int rowPitch = Math.min(11, (PAGE_H - 24) / GuideChapters.ALL.size());
         for (int i = 0; i < GuideChapters.ALL.size(); i++) {
             Chapter c = GuideChapters.ALL.get(i);
-            int rowY = y + i * 11;
-            boolean hov = over(mx, my, x, rowY - 1, PAGE_W, 11);
-            if (hov) g.fill(x - 2, rowY - 1, x + PAGE_W + 2, rowY + 10, HOVER_ROW);
+            int rowY = y + i * rowPitch;
+            boolean hov = over(mx, my, x, rowY - 1, PAGE_W, rowPitch);
+            if (hov) g.fill(x - 2, rowY - 1, x + PAGE_W + 2, rowY + rowPitch - 1, HOVER_ROW);
             g.pose().pushPose();
             g.pose().translate(x + 1, rowY - 1, 0);
             g.pose().scale(0.65f, 0.65f, 1f);
@@ -381,7 +383,7 @@ public class GuideScreen extends Screen {
             Component name = Component.translatable(c.titleKey()).withStyle(hov ? Style.EMPTY.withUnderlined(true) : Style.EMPTY);
             g.drawString(font, ellipsize(name, PAGE_W - 16), x + 16, rowY + 1, hov ? LINK : INK, false);
             int index = i;
-            hits.add(new Hit(x, rowY - 1, x + PAGE_W, rowY + 10, () -> {
+            hits.add(new Hit(x, rowY - 1, x + PAGE_W, rowY + rowPitch - 1, () -> {
                 chapter = index;
                 spread = 0;
                 turn();

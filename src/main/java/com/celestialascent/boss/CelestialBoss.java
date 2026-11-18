@@ -319,8 +319,34 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
     }
 
+    /** Game time of the last stage change on the server (Stage Breaker), or a long time ago. */
+    private long stageChangedAt = Long.MIN_VALUE / 2;
+    /** Set while a delayed hit scheduled by an ultimate lands (see {@link #asUltimate}). */
+    private boolean ultimateHit;
+
+    /** Ticks since this boss last changed stage (server). */
+    public long ticksSinceStageChange() {
+        return level().getGameTime() - stageChangedAt;
+    }
+
+    /** True while damage this boss deals belongs to its ultimate: the running attack is one, or a delayed hit of one lands. */
+    public boolean dealingUltimate() {
+        return ultimateHit || (current != null && current.ultimate);
+    }
+
+    /** Runs a delayed part of an ultimate (scheduled after the attack itself may have ended) as ultimate damage. */
+    protected void asUltimate(Runnable r) {
+        ultimateHit = true;
+        try {
+            r.run();
+        } finally {
+            ultimateHit = false;
+        }
+    }
+
     private void beginPhase(int newPhase) {
         entityData.set(PHASE, newPhase);
+        stageChangedAt = level().getGameTime();
         if (current != null) endAttack(getTarget());
         transitionTicks = PHASE_TICKS;
         triggerAnim("attack", "phase");
@@ -470,6 +496,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         boolean bypass = src.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
         if (!bypass) {
             if (transitionTicks > 0 || isDeadOrDying()) return false;
+            // Weaknesses, resistances, Celestial Oil and Stage Breaker scale a player's melee hit before the cap.
+            amount *= com.celestialascent.weapons.BossCounters.bossHit(this, src);
             // A single hit can never take more than 8% of max health (one-shot weapons, exploits).
             amount = Math.min(amount, getMaxHealth() * 0.08f * damageScale) / damageScale;
         }

@@ -138,7 +138,7 @@ public class StormTitan extends TitanBoss {
                 .onEnd((b, t, i) -> dashHits.clear()));
     
         // Stage 3: a ring of lightning spreads outward. Two gaps drift around it; stand in one.
-        attacks.add(BossAttack.of("tempest").phase(2).range(0, 20).cooldown(360).duration(82).weight(9).animation("attack.lightning_call")
+        attacks.add(BossAttack.of("tempest").ultimate().phase(2).range(0, 20).cooldown(360).duration(82).weight(9).animation("attack.lightning_call")
                 .onStart((b, t, i) -> {
                     hint("tempest");
                     tempestHits.clear();

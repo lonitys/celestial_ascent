@@ -117,7 +117,7 @@ public class EnderColossus extends CelestialBoss {
                     playSound(SoundEvents.SHULKER_SHOOT, 2f, 0.7f);
                 }));
 
-        attacks.add(BossAttack.of("gravity_well").phase(2).range(0, 18).cooldown(160).duration(50).weight(10)
+        attacks.add(BossAttack.of("gravity_well").ultimate().phase(2).range(0, 18).cooldown(160).duration(50).weight(10)
                 .onTick((b, t, i) -> {
                     Vec3 c = position();
                     if (i < 34) {

@@ -40,6 +40,8 @@ public final class CAReg {
     public static final DeferredRegister<PoiType> POI = DeferredRegister.create(Registries.POINT_OF_INTEREST_TYPE, M);
     public static final DeferredRegister<VillagerProfession> PROFESSIONS = DeferredRegister.create(Registries.VILLAGER_PROFESSION, M);
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, M);
+    public static final DeferredRegister<net.minecraft.world.effect.MobEffect> MOB_EFFECTS = DeferredRegister.create(Registries.MOB_EFFECT, M);
+    public static final DeferredRegister<net.minecraft.world.item.alchemy.Potion> POTIONS = DeferredRegister.create(Registries.POTION, M);
     public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.StructureType<?>> STRUCTURE_TYPES =
             DeferredRegister.create(Registries.STRUCTURE_TYPE, M);
 
@@ -50,12 +52,17 @@ public final class CAReg {
 
     /** Items shown in the creative tab, in registration order. */
     public static final List<Supplier<? extends net.minecraft.world.level.ItemLike>> TAB_ORDER = new ArrayList<>();
+    /** Extra stacks (potions) shown in the creative tab right after an item of {@link #TAB_ORDER}. */
+    public static final java.util.Map<Supplier<? extends net.minecraft.world.level.ItemLike>, List<Supplier<ItemStack>>> TAB_EXTRAS = new java.util.HashMap<>();
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.celestialascent"))
             .icon(() -> new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
                     net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(M, "ascendant_chestplate"))))
-            .displayItems((params, out) -> TAB_ORDER.forEach(s -> out.accept(s.get())))
+            .displayItems((params, out) -> TAB_ORDER.forEach(s -> {
+                out.accept(s.get());
+                for (Supplier<ItemStack> extra : TAB_EXTRAS.getOrDefault(s, List.of())) out.accept(extra.get());
+            }))
             .build());
 
     public static void register(IEventBus bus) {
@@ -71,6 +78,8 @@ public final class CAReg {
         POI.register(bus);
         PROFESSIONS.register(bus);
         SOUNDS.register(bus);
+        MOB_EFFECTS.register(bus);
+        POTIONS.register(bus);
         STRUCTURE_TYPES.register(bus);
     }
 }

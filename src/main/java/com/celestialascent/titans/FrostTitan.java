@@ -143,7 +143,7 @@ public class FrostTitan extends TitanBoss {
                 }));
     
         // Stage 3: the floor freezes over. Anyone who stands still is frozen solid.
-        attacks.add(BossAttack.of("absolute_zero").phase(2).range(0, 24).cooldown(400).duration(100).weight(9).animation("attack.blizzard")
+        attacks.add(BossAttack.of("absolute_zero").ultimate().phase(2).range(0, 24).cooldown(400).duration(100).weight(9).animation("attack.blizzard")
                 .onStart((b, t, i) -> {
                     hint("absolute_zero");
                     stillCheck.clear();

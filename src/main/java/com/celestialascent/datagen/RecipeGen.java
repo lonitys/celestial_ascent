@@ -56,6 +56,10 @@ public class RecipeGen extends RecipeProvider {
                 .define('F', Items.BLAST_FURNACE).define('O', Items.OBSIDIAN)
                 .unlockedBy("has_shard", has(Titans.TITAN_SHARD)).save(out);
 
+        ShapelessRecipeBuilder.shapeless(RecipeCategory.COMBAT, com.celestialascent.weapons.Consumables.CELESTIAL_OIL.get(), 2)
+                .requires(Titans.TITAN_SHARD).requires(Items.BLAZE_POWDER).requires(Items.GLASS_BOTTLE)
+                .unlockedBy("has_shard", has(Titans.TITAN_SHARD)).save(out);
+
         ShapedRecipeBuilder.shaped(RecipeCategory.TOOLS, com.celestialascent.stars.Stars.STAR_COMPASS.get())
                 .pattern("EHE").pattern("ECE").pattern(" E ")
                 .define('E', Items.ENDER_EYE).define('H', com.celestialascent.empire.Empire.DRAGON_HEART).define('C', Items.COMPASS)

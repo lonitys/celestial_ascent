@@ -11,6 +11,10 @@ import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.TitanArmorItem;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.Enchants;
+import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.Weapons;
 import com.mojang.serialization.Codec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponentType;
@@ -46,11 +50,12 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Armor evolution. Every piece of the five sets has a stage (1 to 3). Fighting while wearing it fills
- * its resonance (monsters a third of their health, bosses half of theirs); once full, the evolution is
- * completed at the set's station with a boss material. Each stage adds armor and toughness, shows new
- * model parts (bones named stage2_/stage3_) and, for a full set, strengthens the set ability by the
- * lowest stage among the four pieces.
+ * Armor and weapon evolution. Every piece of the five sets, and every weapon and tool of the five tiers, has a
+ * stage (1 to 3). Fighting fills its resonance (monsters a third of their health, bosses half of theirs: worn
+ * armor and the weapon in the main hand; multitools also from ores); once full, the evolution is completed at
+ * the set's station with a boss material. Each armor stage adds armor and toughness, shows new model parts
+ * (bones named stage2_/stage3_) and, for a full set, strengthens the set ability by the lowest stage among the
+ * four pieces. Weapon stages add damage, a stronger ability and a new sprite (weapons.Weapons).
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class ArmorStages {
@@ -66,7 +71,18 @@ public final class ArmorStages {
             CAReg.COMPONENTS.registerComponentType("resonance", b -> b.persistent(Codec.intRange(0, Integer.MAX_VALUE)).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     public static boolean evolves(ItemStack s) {
-        return s.getItem() instanceof CelestialArmorItem;
+        return setOf(s.getItem()) != null;
+    }
+
+    /** The set (tier) of an evolving armor piece or weapon, or null. */
+    public static SetId setOf(Item item) {
+        if (item instanceof CelestialArmorItem a) return a.set;
+        if (item instanceof CelestialWeapon w) return w.set();
+        return null;
+    }
+
+    public static SetId setOf(ItemStack s) {
+        return setOf(s.getItem());
     }
 
     public static int stage(ItemStack s) {
@@ -133,15 +149,20 @@ public final class ArmorStages {
 
     /** Materials to evolve this piece from its current stage (titan pieces need cores of their own element). */
     public static List<StationRecipe.Mat> matsFor(ItemStack s) {
-        if (!(s.getItem() instanceof CelestialArmorItem a) || stage(s) >= MAX_STAGE) return List.of();
-        if (a instanceof TitanArmorItem && TitanArmorItem.element(s) != null) return titanMats(TitanArmorItem.element(s), stage(s));
-        Evolution ev = EVOLUTIONS.get(a.set);
+        SetId set = setOf(s);
+        if (set == null || stage(s) >= MAX_STAGE) return List.of();
+        if (s.getItem() instanceof TitanArmorItem && TitanArmorItem.element(s) != null) return titanMats(TitanArmorItem.element(s), stage(s));
+        if (CelestialWeapon.element(s) != null) return titanMats(CelestialWeapon.element(s), stage(s));
+        if (set == SetId.TITAN && s.getItem() instanceof CelestialWeapon) return titanMats(null, stage(s));
+        Evolution ev = EVOLUTIONS.get(set);
         return ev == null ? List.of() : ev.mats(stage(s));
     }
 
+    /** Cores of the element and shards; a null element (the titan multitool) takes cores of any element. */
     private static List<StationRecipe.Mat> titanMats(Element e, int fromStage) {
-        return fromStage == 1 ? List.of(mat(Titans.CORES.get(e), 1), mat(Titans.TITAN_SHARD, 3))
-                : List.of(mat(Titans.CORES.get(e), 2), mat(Titans.TITAN_SHARD, 6));
+        Ingredient core = e == null ? Weapons.anyCore() : Ingredient.of(Titans.CORES.get(e).get());
+        return fromStage == 1 ? List.of(new StationRecipe.Mat(core, 1), mat(Titans.TITAN_SHARD, 3))
+                : List.of(new StationRecipe.Mat(core, 2), mat(Titans.TITAN_SHARD, 6));
     }
 
     @SubscribeEvent
@@ -165,13 +186,20 @@ public final class ArmorStages {
                 List.of(mat(Abyss.PRIMORDIAL_CORE, 1), mat(Stars.STAR_CORE, 1), mat(Empire.DRAGON_HEART, 1))));
 
         for (var holder : CAReg.ITEMS.getEntries()) {
-            if (!(holder.get() instanceof CelestialArmorItem piece)) continue;
-            Evolution ev = EVOLUTIONS.get(piece.set);
+            Item piece = holder.get();
+            SetId set = setOf(piece);
+            if (set == null) continue;
+            Evolution ev = EVOLUTIONS.get(set);
+            boolean elemental = piece instanceof TitanArmorItem || (piece instanceof CelestialWeapon w && set == SetId.TITAN && w.kind().fights());
+            boolean anyCore = piece instanceof CelestialWeapon w2 && set == SetId.TITAN && w2.kind() == WeaponKind.MULTITOOL;
             for (int from = 1; from < MAX_STAGE; from++) {
                 int stageFrom = from;
-                if (piece instanceof TitanArmorItem) {
+                if (anyCore) {
+                    ev.station().add(StationRecipe.of(s -> s.is(piece) && stage(s) == stageFrom && ready(s), titanMats(null, stageFrom), ArmorStages::evolve,
+                            () -> List.of(sample(piece, null, stageFrom))));
+                } else if (elemental) {
                     for (Element el : Element.values()) {
-                        ev.station().add(StationRecipe.of(s -> s.is(piece) && TitanArmorItem.element(s) == el && stage(s) == stageFrom && ready(s),
+                        ev.station().add(StationRecipe.of(s -> s.is(piece) && s.get(Titans.ELEMENT.get()) == el && stage(s) == stageFrom && ready(s),
                                 titanMats(el, stageFrom), ArmorStages::evolve, () -> List.of(sample(piece, el, stageFrom))));
                     }
                 } else {
@@ -201,19 +229,43 @@ public final class ArmorStages {
         return 0;
     }
 
+    /** Resonance a multitool gains per ore block mined. */
+    public static final int ORE_RESONANCE = 2;
+
     /** Adds resonance to every worn piece that can still grow. Returns the pieces that just became ready. */
     public static List<ItemStack> addResonance(Player p, int amount) {
         List<ItemStack> ready = new ArrayList<>();
         if (amount <= 0) return ready;
         for (ItemStack s : ArmorSets.pieces(p)) {
-            if (!evolves(s) || stage(s) >= MAX_STAGE) continue;
-            int need = required(s), before = resonance(s);
-            if (before >= need) continue;
-            int after = Math.min(need, before + amount);
-            s.set(RESONANCE.get(), after);
-            if (after >= need) ready.add(s);
+            if (resonate(s, amount, p.level())) ready.add(s);
         }
         return ready;
+    }
+
+    /**
+     * Adds resonance to one evolving stack, up to what its next stage needs; the Resonance enchantment adds 25%
+     * per level. True if the stack just became ready to evolve.
+     */
+    public static boolean resonate(ItemStack s, int amount, net.minecraft.world.level.Level level) {
+        if (amount <= 0 || !evolves(s) || stage(s) >= MAX_STAGE) return false;
+        int need = required(s), before = resonance(s);
+        if (before >= need) return false;
+        int gained = Math.round(amount * Enchants.resonanceFactor(s, level));
+        int after = Math.min(need, before + gained);
+        s.set(RESONANCE.get(), after);
+        return after >= need;
+    }
+
+    /** Resonance for a held weapon or tool; tells the player when it is full. */
+    public static void resonateHeld(ServerPlayer p, ItemStack s, int amount) {
+        if (resonate(s, amount, p.level())) announceFull(p, s);
+    }
+
+    private static void announceFull(ServerPlayer p, ItemStack s) {
+        Evolution ev = setOf(s) == null ? null : EVOLUTIONS.get(setOf(s));
+        Component station = ev == null ? Component.empty() : new ItemStack(ev.stationBlock().get()).getHoverName();
+        p.sendSystemMessage(Component.translatable("message.celestialascent.resonance_full", s.getHoverName(), station).withStyle(ChatFormatting.LIGHT_PURPLE));
+        p.level().playSound(null, p.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 1.2f);
     }
 
     @SubscribeEvent
@@ -229,13 +281,12 @@ public final class ArmorStages {
         } else if (e.getSource().getEntity() instanceof ServerPlayer killer) {
             earners.add(killer);
         }
+        boolean boss = victim instanceof CelestialBoss || victim instanceof EnderDragon;
         for (ServerPlayer p : earners) {
-            for (ItemStack s : addResonance(p, worth)) {
-                Evolution ev = s.getItem() instanceof CelestialArmorItem a ? EVOLUTIONS.get(a.set) : null;
-                Component station = ev == null ? Component.empty() : new ItemStack(ev.stationBlock().get()).getHoverName();
-                p.sendSystemMessage(Component.translatable("message.celestialascent.resonance_full", s.getHoverName(), station).withStyle(ChatFormatting.LIGHT_PURPLE));
-                p.level().playSound(null, p.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 1.2f);
-            }
+            for (ItemStack s : addResonance(p, worth)) announceFull(p, s);
+            // The weapon in the main hand: the one that landed the kill, or for bosses whatever each player fights with.
+            ItemStack held = p.getMainHandItem();
+            if (held.getItem() instanceof CelestialWeapon && (boss || e.getSource().getDirectEntity() == p)) resonateHeld(p, held, worth);
         }
     }
 
@@ -277,8 +328,8 @@ public final class ArmorStages {
                 .append(Component.literal("|".repeat(20 - filled)).withStyle(ChatFormatting.DARK_GRAY));
         lines.add(Component.literal(" ").append(bar).append(Component.literal(" ")).append(
                 Component.translatable("tooltip.celestialascent.resonance", res, need).withStyle(ChatFormatting.GRAY)));
-        if (res >= need && s.getItem() instanceof CelestialArmorItem a && EVOLUTIONS.containsKey(a.set)) {
-            Component station = new ItemStack(EVOLUTIONS.get(a.set).stationBlock().get()).getHoverName();
+        if (res >= need && setOf(s) != null && EVOLUTIONS.containsKey(setOf(s))) {
+            Component station = new ItemStack(EVOLUTIONS.get(setOf(s)).stationBlock().get()).getHoverName();
             lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.ready", station)).withStyle(ChatFormatting.GREEN));
             for (StationRecipe.Mat m : matsFor(s)) {
                 ItemStack[] options = m.ingredient().getItems();
@@ -286,7 +337,8 @@ public final class ArmorStages {
                 lines.add(Component.literal("   " + m.count() + " × ").append(options[0].getHoverName()).withStyle(ChatFormatting.GRAY));
             }
         } else {
-            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.resonance_hint")).withStyle(ChatFormatting.DARK_GRAY));
+            String hint = !(s.getItem() instanceof CelestialWeapon w) ? "resonance_hint" : w.kind() == WeaponKind.MULTITOOL ? "resonance_hint_tool" : "resonance_hint_weapon";
+            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent." + hint)).withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 

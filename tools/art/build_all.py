@@ -22,8 +22,8 @@ ANGLES = {-45, -22.5, 0, 22.5, 45}
 
 
 def generate():
-    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers
-    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers):
+    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons
+    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons):
         m.main()
 
 
@@ -83,6 +83,15 @@ def validate():
 
     for n in ITEMS:
         run(check_png, f'textures/item/{n}.png', (16, 16))
+    import gen_weapons
+    for tier in gen_weapons.TIERS:
+        for kind in gen_weapons.KINDS:
+            for st in (1, 2, 3):
+                run(check_png, f'textures/item/weapons/{tier}_{kind}_{st}.png', (16, 16))
+                if tier == 'titan' and kind != 'multitool':
+                    run(check_png, f'textures/item/weapons/{tier}_{kind}_gem_{st}.png', (16, 16))
+    run(check_png, 'textures/item/celestial_oil.png', (16, 16))
+    run(check_png, 'textures/mob_effect/steadfast.png', (18, 18))
     for n in MODELS:
         run(check_model, n)
     for n in ('frost_altar', 'tide_altar', 'storm_altar', 'magma_altar'):
@@ -90,7 +99,7 @@ def validate():
         if not any(f.startswith(n + '_') and f.endswith('.png') for f in os.listdir(d)):
             errors.append(f'no textures/block/{n}_*.png')
     for f in os.listdir(os.path.join(ASSETS, 'textures', 'block')):
-        if f.endswith('.png'):
+        if f.endswith('.png') and not os.path.exists(os.path.join(ASSETS, 'textures', 'block', f + '.mcmeta')):  # animated strips are taller
             run(check_png, f'textures/block/{f}', (16, 16))
     for n in GUIS:
         run(check_png, f'textures/gui/{n}.png', (256, 256))

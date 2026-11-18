@@ -22,6 +22,9 @@ public final class CelestialAscent {
         com.celestialascent.empire.Empire.init();
         com.celestialascent.stars.Stars.init();
         com.celestialascent.abyss.Abyss.init();
+        com.celestialascent.weapons.Weapons.init();
+        com.celestialascent.weapons.Consumables.init();
+        com.celestialascent.weapons.Enchants.init();
         com.celestialascent.guide.Guide.init();
         com.celestialascent.core.DisplayBlockEntity.TYPE.getClass();
         com.celestialascent.retrogen.Retrogen.MOVED.getClass();

@@ -34,21 +34,21 @@ public final class Showcase {
     private static final boolean ENABLED = Boolean.getBoolean("celestialascent.showcase");
     private static final String ONLY = System.getProperty("celestialascent.showcase.only", "");
 
-    private record Step(int ticks, Consumer<ServerPlayer> server, String shot, float yaw, float pitch, CameraType camera) {}
+    record Step(int ticks, Consumer<ServerPlayer> server, String shot, float yaw, float pitch, CameraType camera) {}
 
-    private static final List<Step> STEPS = new ArrayList<>();
+    static final List<Step> STEPS = new ArrayList<>();
     private static int index = -1, timer = 0, startDelay = 100;
 
-    private static void cmd(ServerPlayer p, String c) {
+    static void cmd(ServerPlayer p, String c) {
         MinecraftServer s = p.server;
         s.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4).withSuppressedOutput(), c);
     }
 
-    private static void step(int wait, String shot, float yaw, float pitch, String... commands) {
+    static void step(int wait, String shot, float yaw, float pitch, String... commands) {
         STEPS.add(new Step(wait, p -> { for (String c : commands) cmd(p, c); }, shot, yaw, pitch, CameraType.FIRST_PERSON));
     }
 
-    private static void step(int wait, String shot, float yaw, float pitch, CameraType cam, Consumer<ServerPlayer> action) {
+    static void step(int wait, String shot, float yaw, float pitch, CameraType cam, Consumer<ServerPlayer> action) {
         STEPS.add(new Step(wait, action, shot, yaw, pitch, cam));
     }
 
@@ -79,7 +79,7 @@ public final class Showcase {
         return "summon celestialascent:" + id + " " + x + " " + y + " " + z + " {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b}";
     }
 
-    private static final String CLEAR = "tp @e[type=!player] 0 -500 0";
+    static final String CLEAR = "tp @e[type=!player] 0 -500 0";
 
     private static void build() {
         String stage = "fill -24 199 -12 24 199 24 minecraft:smooth_quartz";
@@ -195,6 +195,8 @@ public final class Showcase {
             cmd(p, "tp @s 0 200 0 180 15");
         });
         step(30, null, 0, 0, "clear @s");
+        // Weapons and tools: lineups, element tints, abilities in action, tooltips, oil and potion
+        WeaponShowcase.build();
         // Every block on a shelf
         STEPS.add(new Step(60, p -> {
             cmd(p, CLEAR);
@@ -250,9 +252,9 @@ public final class Showcase {
         // The codex: front page at two stages of progress, then one spread per chapter section
         codex("codex_front", List.of("celestialascent:frost_titan", "celestialascent:tide_titan"), null, null);
         codex("codex_front_late", Constellations.ALL.stream().map(c -> c.boss().toString()).toList(), null, null);
-        String[][] spreads = {{"intro", null}, {"economy", null}, {"titans", "titans"}, {"titans", "titan_armor"}, {"dragon", null},
+        String[][] spreads = {{"intro", null}, {"economy", null}, {"titans", "titans"}, {"titans", "titan_fight"}, {"titans", "titan_armor"}, {"dragon", null},
                 {"empire", "empire"}, {"empire", "imperial_armor"}, {"stargate", null}, {"stars", "celestials"}, {"stars", "stellar_armor"},
-                {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"constellations", null}, {"projecte", null}};
+                {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
         for (String[] sp : spreads) codex("codex_" + sp[0] + (sp[1] == null ? "" : "_" + sp[1]), null, sp[0], sp[1]);
         STEPS.add(new Step(10, p -> Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
         // Constellations
@@ -362,7 +364,7 @@ public final class Showcase {
     }
 
     /** Runs on the client thread. */
-    private static void client(Runnable r) {
+    static void client(Runnable r) {
         Minecraft.getInstance().execute(r);
     }
 
@@ -422,7 +424,7 @@ public final class Showcase {
     }
 
     /** Opens the codex on the client; {@code kills} (if given) replaces the player's progress first. */
-    private static void codex(String shot, List<String> kills, String chapter, String anchor) {
+    static void codex(String shot, List<String> kills, String chapter, String anchor) {
         STEPS.add(new Step(25, p -> {
             // No closeContainer() here: its packet can arrive after the screen opens and close it again.
             if (kills != null) {
@@ -476,6 +478,7 @@ public final class Showcase {
             s = STEPS.get(index);
         }
         Step step = s;
+        mc.getToasts().clear(); // advancement and recipe toasts would cover the shots
         mc.options.hideGui = step.shot() == null || !step.shot().startsWith("hud_"); // HUD shots keep the HUD
         mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN); // no chat in screenshots
         mc.options.fov().set(step.shot() != null && step.shot().startsWith("gallery_") ? 45 : 70); // gallery: tighter framing

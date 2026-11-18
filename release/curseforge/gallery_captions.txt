@@ -111,3 +111,23 @@
 28_jei_trades.png
   Title: JEI: villager trades
   Description: All Banker, Titansmith and Relic Dealer trades by level.
+
+29_weapons_wall.png
+  Title: Weapons and tools - every tier, every stage
+  Description: A sword, a battleaxe and a multitool for each of the five tiers, shown at evolution stages I, II and III.
+
+30_weapons_elements.png
+  Title: Titan weapons - four elements
+  Description: Titan swords and battleaxes take on the element of their core: Frost slows, Tide knocks back, Storm arcs lightning, Magma burns.
+
+31_weapons_ascendant.png
+  Title: Ascendant arsenal
+  Description: Ascendant weapons do 1.25x damage against every boss and carry every ability of the ladder.
+
+32_jei_weapons.png
+  Title: JEI: forging weapons
+  Description: Weapons are forged and evolved at the same stations as the armor; JEI shows every step.
+
+33_codex_weapons.png
+  Title: Codex: Weapons & Tools
+  Description: A new codex chapter with the real station recipes, abilities, boss weaknesses, enchantments, Celestial Oil and the Potion of Steadfastness.

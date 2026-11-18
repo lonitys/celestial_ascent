@@ -1,6 +1,6 @@
 ![Celestial Ascent](BANNER_IMAGE_URL)
 
-**An endgame adventure that begins where netherite and the Ender Dragon end.** Climb a ladder of ten bosses that evolve as you fight them, forge five armor sets that grow with you, open the Star Gate to the Fallen Stars, survive the Abyss, and ascend.
+**An endgame adventure that begins where netherite and the Ender Dragon end.** Climb a ladder of ten bosses that evolve as you fight them, forge five armor sets and fifteen weapons that grow with you, open the Star Gate to the Fallen Stars, survive the Abyss, and ascend.
 
 ## The ladder
 
@@ -21,6 +21,21 @@ A boss bar made for each boss shows the stage thresholds, the health you just to
 
 Each piece of the five sets evolves through three stages. Fight while wearing it to fill its **resonance** (bosses give a lot, to everyone at the fight), then complete the evolution at the set's station with a boss material. Every stage adds armor and toughness, shows new parts on the armor, and makes the full set's ability stronger: a longer Ender Blink with a shockwave, falling stars that strike your attackers, a Void Dash that tears through monsters, and more.
 
+## Weapons and tools
+
+Every tier also has its own **sword, battleaxe and multitool**, forged at the same station as its armor, from a netherite sword, axe or pickaxe upward. They keep their enchantments and evolve through three stages like the armor, getting stronger and changing their look.
+
+- **Titan:** infused with an element like the armor. Frost slows, Tide knocks back, Storm arcs lightning to nearby enemies, Magma burns.
+- **Imperial: Ender Strike.** Right-click to dash to the enemy you look at and strike it.
+- **Stellar:** a critical hit at night calls a **falling star** onto your target.
+- **Void:** part of every hit ignores armor, and you heal from the damage you deal.
+- **Ascendant:** all of the above.
+- **Multitools** are a pickaxe, an axe and a shovel in one, with **3x3 mining**, **ore sense** (ores glow through the rock) and drops straight into your inventory in the later tiers.
+
+## Boss counters
+
+Every boss has a **weakness**: the Frost Titan fears Magma, the Celestials fear Imperial weapons, the Void Sovereign fears Stellar ones. The right weapon does 1.5x damage, the titan's own element only half. Four new treasure enchantments drop from bosses and are sold by the Relic Dealer (**Celestial Bane, Stage Breaker, Starward, Resonance**), **Celestial Oil** makes a weapon hit bosses harder for five minutes, and the **Potion of Steadfastness** takes 40% off the ultimate attacks.
+
 ## Economy
 
 - **Aster coins** in seven tiers and a **bank account** that survives death and works at every bank
@@ -37,7 +52,7 @@ Each piece of the five sets evolves through three stages. Fight while wearing it
 - **Multiplayer:** boss health scales with the players nearby, and everyone who helps gets their own loot.
 - Animated 3D bosses and armor, floating altars, two new dimensions.
 - **Languages:** English and German.
-- **Optional JEI support:** every station recipe and armor evolution, every boss summon with its drops, every villager trade, and info pages for coins, the Dragon Heart and more.
+- **Optional JEI support:** every station recipe and armor and weapon evolution, every boss summon with its drops, every villager trade, brewing, and info pages for coins, the Dragon Heart, boss weaknesses and more.
 - **Optional ProjectE support:** every item has a high EMC value, and Celestial armor repairs itself with your EMC.
 
 ## Requirements
@@ -53,7 +68,7 @@ Join a world and open the **Celestial Codex** in your inventory. If you lose it,
 
 ## Configuration
 
-`config/celestialascent-common.toml` lets you tune boss health and damage, how much bosses scale per player, the share of damage needed for loot, the Abyss crumble speed, the emerald-to-coin rate, EMC repair, whether new players get the codex, and how the mod handles existing worlds.
+`config/celestialascent-common.toml` lets you tune boss health and damage, how much bosses scale per player, the share of damage needed for loot, the Abyss crumble speed, the emerald-to-coin rate, the weakness and resistance multipliers, how long Celestial Oil lasts, EMC repair, whether new players get the codex, and how the mod handles existing worlds.
 
 ## Modpacks
 

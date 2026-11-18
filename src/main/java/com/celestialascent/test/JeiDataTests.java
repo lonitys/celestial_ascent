@@ -74,11 +74,17 @@ public final class JeiDataTests {
             Map<Item, BossDrops.Drop> listed = new HashMap<>();
             for (BossDrops.Drop d : e.drops()) listed.put(d.item().get().asItem(), d);
             Set<Item> inTable = new HashSet<>();
+            int books = 0;
             // Every boss pool is guaranteed, so rolling often sees every item and checks the counts.
             for (int i = 0; i < 64; i++) {
                 Map<Item, Integer> roll = new HashMap<>();
                 for (ItemStack s : table.getRandomItems(params)) roll.merge(s.getItem(), s.getCount(), Integer::sum);
                 for (var r : roll.entrySet()) {
+                    if (r.getKey() == net.minecraft.world.item.Items.ENCHANTED_BOOK) {
+                        h.assertTrue(e.book() != null, type.getDescriptionId() + " drops a book it does not list");
+                        books++;
+                        continue;
+                    }
                     inTable.add(r.getKey());
                     BossDrops.Drop d = listed.get(r.getKey());
                     if (d != null) h.assertTrue(r.getValue() >= d.min() && r.getValue() <= d.max(),
@@ -86,6 +92,8 @@ public final class JeiDataTests {
                 }
             }
             h.assertTrue(inTable.equals(listed.keySet()), type.getDescriptionId() + ": JEI lists " + listed.keySet() + " but the table drops " + inTable);
+            // 35% per kill: in 64 rolls a book must turn up (and not every time).
+            h.assertTrue(books > 5 && books < 50, type.getDescriptionId() + ": " + books + " books in 64 rolls");
         }
         h.assertTrue(BossSummons.all().size() == 11, "ten bosses and the Ender Dragon can be summoned, got " + BossSummons.all().size());
         for (BossSummons.Summon s : BossSummons.all()) {

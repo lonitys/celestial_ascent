@@ -26,7 +26,16 @@ public final class BossDrops {
 
     public record Drop(Supplier<? extends ItemLike> item, int min, int max, boolean looting) {}
 
-    public record Entry(Supplier<? extends EntityType<?>> type, List<Drop> drops) {}
+    /**
+     * An enchanted book with one of the four Celestial enchantments (equal odds) at {@code chance}; titans roll the
+     * lower half of each enchantment's levels, later bosses up to the maximum.
+     */
+    public record Book(float chance, boolean lowerHalf) {}
+
+    public record Entry(Supplier<? extends EntityType<?>> type, List<Drop> drops, Book book) {}
+
+    public static final float BOOK_CHANCE = 0.35f;
+    private static final Book TITAN_BOOK = new Book(BOOK_CHANCE, true), BOOK = new Book(BOOK_CHANCE, false);
 
     private static final Supplier<List<Entry>> ALL = Suppliers.memoize(BossDrops::build);
 
@@ -58,31 +67,31 @@ public final class BossDrops {
                     fixed(Titans.CORES.get(e), 1, 1),
                     looted(Titans.TITAN_SHARD, 3, 5),
                     fixed(coin(CoinTier.TITAN), 1, 3),
-                    fixed(coin(CoinTier.GOLD), 4, 9))));
+                    fixed(coin(CoinTier.GOLD), 4, 9)), TITAN_BOOK));
         }
         out.add(new Entry(Empire.SENTINEL, List.of(
                 looted(Empire.IMPERIAL_PLATING, 2, 4),
                 looted(Empire.ENDER_GEAR, 1, 3),
-                fixed(coin(CoinTier.TITAN), 1, 2))));
+                fixed(coin(CoinTier.TITAN), 1, 2)), BOOK));
         out.add(new Entry(Empire.COLOSSUS, List.of(
                 fixed(Empire.COLOSSUS_CORE, 1, 1),
                 fixed(Empire.IMPERIAL_SEAL, 1, 1),
                 looted(Empire.ENDER_GEAR, 3, 6),
                 looted(Empire.IMPERIAL_PLATING, 4, 8),
                 fixed(coin(CoinTier.ENDER), 1, 2),
-                fixed(coin(CoinTier.TITAN), 3, 6))));
+                fixed(coin(CoinTier.TITAN), 3, 6)), BOOK));
         for (Supplier<? extends EntityType<?>> type : List.of(Stars.SERAPH, Stars.LEVIATHAN, Stars.HERALD)) {
             out.add(new Entry(type, List.of(
                     fixed(Stars.DORMANT_STAR_CORE, 1, 1),
                     looted(Stars.STARDUST, 8, 16),
                     fixed(coin(CoinTier.STAR), 1, 1),
-                    fixed(coin(CoinTier.ENDER), 2, 4))));
+                    fixed(coin(CoinTier.ENDER), 2, 4)), BOOK));
         }
         out.add(new Entry(Abyss.VOID_SOVEREIGN, List.of(
                 fixed(Abyss.VOID_HEART, 1, 1),
                 looted(Abyss.VOID_ESSENCE, 12, 24),
                 fixed(coin(CoinTier.VOID), 1, 2),
-                fixed(coin(CoinTier.STAR), 3, 6))));
+                fixed(coin(CoinTier.STAR), 3, 6)), BOOK));
         return List.copyOf(out);
     }
 }

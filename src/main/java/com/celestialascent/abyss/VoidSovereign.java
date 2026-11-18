@@ -153,7 +153,7 @@ public class VoidSovereign extends CelestialBoss {
                     }
                     playSound(SoundEvents.DEEPSLATE_BREAK, 3f, 0.4f);
                 }));
-        attacks.add(BossAttack.of("unmaking").phase(2).range(0, 40).cooldown(200).duration(60).weight(10).mobile()
+        attacks.add(BossAttack.of("unmaking").ultimate().phase(2).range(0, 40).cooldown(200).duration(60).weight(10).mobile()
                 .onTick((b, t, i) -> {
                     if (i % 18 != 4) return;
                     var ps = playersNear(40);
@@ -164,7 +164,7 @@ public class VoidSovereign extends CelestialBoss {
                     faceTowards(v.position());
                     Scheduler.later(sl(), 8, () -> {
                         if (!isAlive()) return;
-                        hitArea(position(), 5, 22, 1.6);
+                        asUltimate(() -> hitArea(position(), 5, 22, 1.6));
                         sl().sendParticles(VOID, getX(), getY() + 0.5, getZ(), 80, 2.5, 0.3, 2.5, 0);
                         playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.4f);
                     });

@@ -115,7 +115,7 @@ public class SunHerald extends CelestialBoss {
                         }
                     }
                 }));
-        attacks.add(BossAttack.of("supernova").phase(2).range(0, 40).cooldown(320).duration(80).weight(8)
+        attacks.add(BossAttack.of("supernova").ultimate().phase(2).range(0, 40).cooldown(320).duration(80).weight(8)
                 .onTick((b, t, i) -> {
                     if (i < 60) {
                         Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, getBbHeight() / 2, 0), 6 - i * 0.09, 30, 0);
