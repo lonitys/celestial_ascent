@@ -202,6 +202,10 @@ public final class GuideChapters {
                             "Loot: its core, %s (3 to 5) and coins.",
                             "Beute: sein Kern, %s (3 bis 5) und Münzen.",
                             i(Titans.TITAN_SHARD))
+                    .tip("fight.weak",
+                            "Weak to (1.5x damage):\n%s: Magma weapons, resists Frost\n%s: Storm weapons, resists Tide\n%s: Tide weapons, resists Storm\n%s: Frost weapons, resists Magma",
+                            "Schwach gegen (1,5-facher Schaden):\n%s: Magmawaffen, widersteht Frost\n%s: Sturmwaffen, widersteht Gezeiten\n%s: Gezeitenwaffen, widersteht Sturm\n%s: Frostwaffen, widersteht Magma",
+                            e(Titans.FROST_TITAN), e(Titans.TIDE_TITAN), e(Titans.STORM_TITAN), e(Titans.MAGMA_TITAN))
                     .anchor("titan_armor")
                     .h("armor", "Titan armor", "Titanenrüstung")
                     .p("armor.forge",
@@ -262,6 +266,7 @@ public final class GuideChapters {
                             "Jedes %s, das die Stadt bewacht, hat 300 Lebenspunkte. Beute: %s und %s.",
                             e(Empire.SENTINEL), i(Empire.IMPERIAL_PLATING), i(Empire.ENDER_GEAR))
                     .items(st(Empire.IMPERIAL_PLATING, 1), st(Empire.ENDER_GEAR, 1))
+                    .tip("sentinels.weak", "Weak to: Storm weapons (1.5x damage).", "Schwach gegen: Sturmwaffen (1,5-facher Schaden).")
                     .h("pylons", "Restoring the pylons", "Die Pylonen wiederherstellen")
                     .p("pylons.text",
                             "Three pylons (%s) stand in the city. You can't touch one while a Sentinel is within 24 blocks. Right-click a pylon while carrying 4 × %s, 16 Purpur Blocks and 3,000 coins (your bank balance counts).",
@@ -281,6 +286,7 @@ public final class GuideChapters {
                             "Loot: %s, %s, Imperial Plating, Ender Gears and coins.",
                             "Beute: %s, %s, Imperiale Panzerplatten, Enderzahnräder und Münzen.",
                             i(Empire.COLOSSUS_CORE), i(Empire.IMPERIAL_SEAL))
+                    .tip("colossus.weak", "Weak to: Storm weapons (1.5x damage).", "Schwach gegen: Sturmwaffen (1,5-facher Schaden).")
                     .tip("colossus.seal",
                             "Keep your %s! It opens the Star Gate and you need it again for the Ascension Altar.",
                             "Behalte dein %s! Es öffnet das Sternentor, und du brauchst es noch einmal für den Aufstiegsaltar.",
@@ -353,6 +359,8 @@ public final class GuideChapters {
                             "Loot: a %s, 8 to 16 Stardust and coins. Each altar can be used again after 10 minutes.",
                             "Beute: ein %s, 8 bis 16 Sternenstaub und Münzen. Jeder Altar ist nach 10 Minuten wieder bereit.",
                             i(Stars.DORMANT_STAR_CORE))
+                    .tip("celestials.weak", "Weak to: Imperial weapons, all three of them (1.5x damage).",
+                            "Schwach gegen: Imperiale Waffen, alle drei (1,5-facher Schaden).")
                     .anchor("stellar_armor")
                     .h("armor", "Stellar armor", "Stellare Rüstung")
                     .p("armor.altar",
@@ -407,6 +415,7 @@ public final class GuideChapters {
                             "Loot: the %s, 12 to 24 Void Essence and coins.",
                             "Beute: das %s, 12 bis 24 Leerenessenz und Münzen.",
                             i(Abyss.VOID_HEART))
+                    .tip("sovereign.weak", "Weak to: Stellar weapons (1.5x damage).", "Schwach gegen: Stellare Waffen (1,5-facher Schaden).")
                     .anchor("void_armor")
                     .h("armor", "Void armor", "Leerenrüstung")
                     .p("armor.text",
@@ -489,6 +498,75 @@ public final class GuideChapters {
                     .p("sets.text",
                             "A full set counts as the lowest stage among its four pieces:\n\nTitan: II every element one level higher, III permanent Resistance.\n\nImperial: II blink 16 blocks, III 20 blocks with a shockwave.\n\nStellar: II Regeneration II at night, III falling stars strike attackers.\n\nVoid: II dash every 3 s, III every 2 s, tearing through monsters.\n\nAscendant: II farther blink and faster dash, III allies near you regenerate.",
                             "Ein volles Set zählt als die niedrigste Stufe seiner vier Teile:\n\nTitan: II jedes Element eine Stufe höher, III dauerhaft Resistenz.\n\nImperial: II Blink 16 Blöcke, III 20 Blöcke mit Druckwelle.\n\nStellar: II Regeneration II bei Nacht, III Sternschnuppen treffen Angreifer.\n\nLeere: II Sprint alle 3 s, III alle 2 s, reißt Monster mit.\n\nAufgestiegen: II weiterer Blink und schnellerer Sprint, III Verbündete in deiner Nähe regenerieren.")
+                    .build(),
+
+            // ------------------------------------------------------------------ weapons and tools
+            chapter("weapons", com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.STELLAR, com.celestialascent.weapons.WeaponKind.SWORD), "Weapons & Tools", "Waffen & Werkzeuge")
+                    .anchor("weapons")
+                    .p("intro",
+                            "Every armor tier has three weapons of its own: a sword, a battleaxe and a multitool. They are forged at the same stations as the armor, keep their enchantments and names, and evolve like it.",
+                            "Jede Rüstungsstufe hat drei eigene Waffen: ein Schwert, eine Kampfaxt und ein Multiwerkzeug. Sie werden an denselben Stationen wie die Rüstung geschmiedet, behalten Verzauberungen und Namen und entwickeln sich wie sie.")
+                    .items(st(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.SWORD), 1), st(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.BATTLEAXE), 1), st(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.STELLAR, com.celestialascent.weapons.WeaponKind.MULTITOOL), 1),
+                            st(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.VOID, com.celestialascent.weapons.WeaponKind.SWORD), 1), st(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.ASCENDANT, com.celestialascent.weapons.WeaponKind.BATTLEAXE), 1))
+                    .p("stats",
+                            "Damage (sword / battleaxe / multitool):\nTitan 9 / 11 / 7\nImperial 10 / 12 / 8\nStellar 11 / 13 / 9\nVoid 12 / 14 / 10\nAscendant 14 / 16 / 12 (unbreakable)\n\nThe battleaxe is a real axe (it disables shields and strips logs). The multitool is a pickaxe, an axe and a shovel in one.",
+                            "Schaden (Schwert / Kampfaxt / Multiwerkzeug):\nTitan 9 / 11 / 7\nImperial 10 / 12 / 8\nStellar 11 / 13 / 9\nLeere 12 / 14 / 10\nAufstieg 14 / 16 / 12 (unzerstörbar)\n\nDie Kampfaxt ist eine echte Axt (sie schaltet Schilde aus und entrindet Stämme). Das Multiwerkzeug ist Spitzhacke, Axt und Schaufel in einem.")
+                    .h("forge", "Forging", "Schmieden")
+                    .p("forge.text",
+                            "Start from a netherite sword, axe or pickaxe (for the multitool) and upgrade it tier by tier. Each step costs what that tier's helmet costs.",
+                            "Fang mit einem Netheritschwert, einer Netheritaxt oder einer Netheritspitzhacke (für das Multiwerkzeug) an und werte sie Stufe für Stufe auf. Jeder Schritt kostet so viel wie der Helm dieser Stufe.")
+                    .station(Titans.TITAN_FORGE, () -> Titans.FORGE, () -> Items.NETHERITE_SWORD,
+                            List.of(st(Titans.CORES.get(Element.FROST), 1), st(Titans.TITAN_SHARD, 4)), () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.SWORD).get())
+                    .station(Titans.TITAN_FORGE, () -> Titans.FORGE, () -> Items.NETHERITE_PICKAXE,
+                            List.of(st(Titans.CORES.get(Element.STORM), 1), st(Titans.TITAN_SHARD, 4)), () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.MULTITOOL).get())
+                    .station(Empire.IMPERIAL_FORGE, () -> Empire.FORGE, () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get(),
+                            List.of(st(Empire.IMPERIAL_PLATING, 4), st(Empire.ENDER_GEAR, 2)), () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get())
+                    .station(Stars.SKY_ALTAR, () -> Stars.SKY_ALTAR_TYPE, () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.SWORD).get(),
+                            List.of(st(Stars.STAR_CORE, 1), st(Stars.STARDUST, 16)), () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.STELLAR, com.celestialascent.weapons.WeaponKind.SWORD).get())
+                    .station(Abyss.VOID_INFUSER, () -> Abyss.INFUSER, () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.STELLAR, com.celestialascent.weapons.WeaponKind.MULTITOOL).get(),
+                            List.of(st(Abyss.VOID_ESSENCE, 8), st(Stars.STARDUST, 8)), () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.VOID, com.celestialascent.weapons.WeaponKind.MULTITOOL).get())
+                    .station(Abyss.ASCENSION_ALTAR, () -> Abyss.ASCENSION, () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.VOID, com.celestialascent.weapons.WeaponKind.SWORD).get(),
+                            List.of(st(Abyss.PRIMORDIAL_CORE, 1), st(Stars.STAR_CORE, 1), st(Abyss.VOID_ESSENCE, 16)), () -> com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.ASCENDANT, com.celestialascent.weapons.WeaponKind.SWORD).get())
+                    .tip("forge.element",
+                            "Titan swords and battleaxes take on the element of the core, like titan armor. Re-infuse them with another core and 2 shards. The titan multitool takes any core and has no element.",
+                            "Titanenschwerter und -kampfäxte nehmen wie die Titanenrüstung das Element des Kerns an. Mit einem anderen Kern und 2 Splittern lassen sie sich neu durchdringen. Das Titanen-Multiwerkzeug nimmt jeden Kern und hat kein Element.")
+                    .h("abilities", "Abilities", "Fähigkeiten")
+                    .p("abilities.list",
+                            "Swords and battleaxes (values for stage I / II / III):\n\nTitan, by element: Frost slows (Slowness II, 3 / 4 / 5 s). Tide knocks back further (+1 / 1.5 / 2) and does +2 damage in water or rain. Storm: 20%% chance that lightning arcs to 2 / 3 / 4 enemies for 30 / 40 / 50%% of the damage. Magma burns (4 / 6 / 8 s).\n\nImperial: Ender Strike. Right-click to dash up to 6 / 8 / 10 blocks to the enemy you look at and strike it (cooldown 8 / 7 / 6 s).\n\nStellar: a critical hit at night, or anywhere in the Fallen Stars, calls a falling star onto the target: 4 / 6 / 8 damage around it (every 3 s at most).\n\nVoid: 20 / 30 / 40%% of each hit ignores armor, and you heal 5 / 8 / 12%% of the damage you deal.\n\nAscendant: Frost's slow, Magma's fire, Ender Strike, falling stars by day too, and the Void's pierce and healing.",
+                            "Schwerter und Kampfäxte (Werte für Stufe I / II / III):\n\nTitan, je nach Element: Frost verlangsamt (Langsamkeit II, 3 / 4 / 5 s). Gezeiten stößt weiter zurück (+1 / 1,5 / 2) und macht in Wasser oder Regen +2 Schaden. Sturm: Mit 20 %% Chance springt ein Blitz auf 2 / 3 / 4 Gegner über (30 / 40 / 50 %% des Schadens). Magma setzt in Brand (4 / 6 / 8 s).\n\nImperial: Enderstoß. Rechtsklick, um bis zu 6 / 8 / 10 Blöcke zum anvisierten Gegner zu sprinten und zuzuschlagen (Abklingzeit 8 / 7 / 6 s).\n\nStellar: Ein kritischer Treffer bei Nacht, oder überall in den Gefallenen Sternen, ruft eine Sternschnuppe auf das Ziel: 4 / 6 / 8 Schaden um es herum (höchstens alle 3 s).\n\nLeere: 20 / 30 / 40 %% jedes Treffers ignorieren Rüstung, und du heilst 5 / 8 / 12 %% des verursachten Schadens.\n\nAufstieg: die Verlangsamung von Frost, das Feuer von Magma, Enderstoß, Sternschnuppen auch am Tag und Durchschlag und Heilung der Leere.")
+                    .p("abilities.multitool",
+                            "Multitools: from Imperial on, sneak and right-click in the air to switch 3x3 mining on or off. From Stellar on, mining an ore makes every ore within 5 / 7 / 9 blocks glow through the rock for 5 seconds. From Void on, what you mine goes straight into your inventory.",
+                            "Multiwerkzeuge: Ab Imperial schaltest du mit Schleichen und Rechtsklick in die Luft den 3×3-Abbau ein oder aus. Ab Stellar leuchten beim Abbau eines Erzes alle Erze im Umkreis von 5 / 7 / 9 Blöcken 5 Sekunden lang durch den Stein. Ab Leere landet Abgebautes direkt in deinem Inventar.")
+                    .h("evolution", "Evolution", "Entwicklung")
+                    .p("evolution.text",
+                            "Weapons evolve through three stages like armor. Defeat monsters with the weapon in your main hand to fill its resonance (a boss counts for everyone at the fight; a multitool also gains 2 per ore). Stage II needs 600, stage III 1,800. Then complete the evolution at the tier's station with the same materials as that tier's armor evolution (titan weapons: cores of their own element).",
+                            "Waffen entwickeln sich wie Rüstung in drei Stufen. Besiege Monster mit der Waffe in deiner Haupthand, um ihre Resonanz zu füllen (ein Boss zählt für alle, die mitkämpfen; ein Multiwerkzeug bekommt außerdem 2 pro Erz). Stufe II braucht 600, Stufe III 1.800. Schließ die Entwicklung dann an der Station ihrer Stufe ab, mit denselben Materialien wie bei der Rüstung dieser Stufe (Titanenwaffen: Kerne ihres eigenen Elements).")
+                    .p("evolution.gains",
+                            "Each stage adds 1 damage (the multitool: 1 mining speed), strengthens the ability and changes the weapon's look.",
+                            "Jede Stufe bringt 1 Schaden mehr (beim Multiwerkzeug: 1 Abbautempo), stärkt die Fähigkeit und verändert das Aussehen der Waffe.")
+                    .anchor("counters")
+                    .h("counters", "Boss weaknesses", "Schwächen der Bosse")
+                    .p("counters.text",
+                            "A boss takes 1.5x damage from what it is weak to and half from what it resists:\n\nFrost Titan: Magma; resists Frost\nMagma Titan: Frost; resists Magma\nTide Titan: Storm; resists Tide\nStorm Titan: Tide; resists Storm\nSentinel, Ender Colossus: Storm\nThe three Celestials: Imperial weapons\nVoid Sovereign: Stellar weapons\n\nAscendant weapons do 1.25x against every boss. Only the weapon in your main hand counts, not projectiles, and one hit still takes at most 8%% of a boss's health.",
+                            "Ein Boss nimmt 1,5-fachen Schaden von dem, wogegen er schwach ist, und halben von dem, dem er widersteht:\n\nFrosttitan: Magma; widersteht Frost\nMagmatitan: Frost; widersteht Magma\nGezeitentitan: Sturm; widersteht Gezeiten\nSturmtitan: Gezeiten; widersteht Sturm\nWächter, Ender-Koloss: Sturm\nDie drei Himmlischen: Imperiale Waffen\nLeerenherrscher: Stellare Waffen\n\nAufstiegswaffen verursachen gegen jeden Boss 1,25-fachen Schaden. Es zählt nur die Waffe in deiner Haupthand, keine Geschosse, und ein Treffer nimmt weiterhin höchstens 8 %% der Lebenspunkte eines Bosses.")
+                    .h("enchantments", "Celestial enchantments", "Himmlische Verzauberungen")
+                    .p("enchantments.list",
+                            "Celestial Bane (I-V): +2.5 damage per level against bosses, the Ender Dragon and the Wither.\n\nStage Breaker (I-III): for 6 / 8 / 10 s after a boss reaches a new stage, your hits on it do 20 / 35 / 50%% more.\n\nStarward (I-IV, armor): 6%% less damage per level from the attacks of this mod's bosses, at most 40%% for all pieces together.\n\nResonance (I-III, armor and these weapons): 25%% more resonance per level.",
+                            "Himmelsbann (I-V): +2,5 Schaden pro Stufe gegen Bosse, den Enderdrachen und den Wither.\n\nStufenbrecher (I-III): 6 / 8 / 10 s, nachdem ein Boss eine neue Stufe erreicht, verursachen deine Treffer an ihm 20 / 35 / 50 %% mehr.\n\nSternenwehr (I-IV, Rüstung): 6 %% weniger Schaden pro Stufe durch die Angriffe der Bosse dieser Mod, höchstens 40 %% für alle Teile zusammen.\n\nResonanz (I-III, Rüstung und diese Waffen): 25 %% mehr Resonanz pro Stufe.")
+                    .tip("enchantments.where",
+                            "You won't find them at an enchanting table or a librarian. Every boss has a 35%% chance to drop one as a book (titans the lower levels), and a Relic Dealer sells them at level I (Journeyman) and II (Master).",
+                            "Am Zaubertisch oder beim Bibliothekar findest du sie nicht. Jeder Boss lässt mit 35 %% Chance eines als Buch fallen (Titanen die niedrigeren Stufen), und ein Reliquienhändler verkauft sie auf Stufe I (Geselle) und II (Meister).")
+                    .h("oil", "Celestial Oil", "Himmelsöl")
+                    .p("oil.text",
+                            "Right-click with %s while your other hand holds a weapon or tool. For 5 minutes it does 25%% more damage against bosses; it glints while the oil lasts and its tooltip shows the time left.",
+                            "Rechtsklicke mit %s, während die andere Hand eine Waffe oder ein Werkzeug hält. 5 Minuten lang verursacht sie 25 %% mehr Schaden gegen Bosse; solange das Öl hält, glänzt sie, und ihr Tooltip zeigt die Restzeit.",
+                            i(com.celestialascent.weapons.Consumables.CELESTIAL_OIL))
+                    .craft("celestial_oil")
+                    .h("steadfast", "Potion of Steadfastness", "Trank der Standhaftigkeit")
+                    .p("steadfast.text",
+                            "Takes 40%% off the damage of boss ultimates, the big stage-3 attacks your action bar warns you about (other attacks are not affected). Brew a %s into an Awkward Potion for 3:00, then add redstone for 8:00.",
+                            "Nimmt 40 %% des Schadens von Ultimate-Angriffen der Bosse weg, den großen Angriffen der dritten Stufe, vor denen dich die Aktionsleiste warnt (andere Angriffe sind nicht betroffen). Braue einen %s in einen Seltsamen Trank für 3:00, dann mit Redstone für 8:00.",
+                            i(Titans.TITAN_SHARD))
                     .build(),
 
             // ------------------------------------------------------------------ constellations
