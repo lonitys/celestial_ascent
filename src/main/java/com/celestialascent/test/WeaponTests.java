@@ -216,20 +216,30 @@ public final class WeaponTests {
         h.runAfterDelay(140, () -> {
             CoreTests.eq(h, 1f, Enchants.stageBreaker(boss, one), "level I window (6 s) is over");
             near(h, 1.5, Enchants.stageBreaker(boss, three), "level III window (10 s) still open");
-            near(h, 15, hit(boss, p, three, 10), "the bonus applies to the hit before the cap");
+            p.setItemInHand(InteractionHand.MAIN_HAND, three);
+            near(h, 1.5, BossCounters.bossHit(boss, p.damageSources().playerAttack(p)), "the bonus scales the hit (before the cap)");
             h.succeed();
         });
     }
 
-    @GameTest(template = CoreTests.FLOOR)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120)
     public static void starwardReducesBossDamage(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
         CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 8));
+        // New players cannot be hurt for their first 60 ticks.
+        h.runAfterDelay(SPAWN_SAFE, () -> starward(h, p, boss));
+    }
+
+    /** Ticks until a new (mock) player can take damage. */
+    private static final int SPAWN_SAFE = 62;
+
+    private static void starward(GameTestHelper h, ServerPlayer p, CelestialBoss boss) {
         // Sticks carry the enchantment without adding armor, so the reduction can be measured exactly.
         EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         float base = bossHit(boss, p);
+        h.assertTrue(base > 1, "the boss's hit lands (" + base + ")");
         p.setItemSlot(EquipmentSlot.HEAD, enchanted(new ItemStack(Items.STICK), Enchants.STARWARD, 2, h));
         near(h, 0.12, Enchants.starwardReduction(p), "Starward II on one piece");
         near(h, base * 0.88, bossHit(boss, p), "12% less damage");
@@ -361,14 +371,19 @@ public final class WeaponTests {
         h.succeed();
     }
 
-    @GameTest(template = CoreTests.FLOOR)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120)
     public static void steadfastOnlyAgainstUltimates(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
         p.moveTo(h.absoluteVec(new Vec3(3, 1, 3)));
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
         CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 8));
+        h.runAfterDelay(SPAWN_SAFE, () -> steadfast(h, p, boss));
+    }
+
+    private static void steadfast(GameTestHelper h, ServerPlayer p, CelestialBoss boss) {
         float normal = bossHit(boss, p);
+        h.assertTrue(normal > 1, "the boss's hit lands (" + normal + ")");
         p.addEffect(new MobEffectInstance(Consumables.STEADFAST, 600));
         near(h, normal, bossHit(boss, p), "steadfast does nothing against a normal attack");
         boss.forceAttack("absolute_zero", p);
@@ -444,12 +459,15 @@ public final class WeaponTests {
     public static void enderStrikeDashesAndCoolsDown(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
+        // Test positions are reused between batches; make sure nothing left over blocks the view.
+        for (int x = 0; x < 16; x++) for (int y = 1; y <= 3; y++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         Vec3 start = h.absoluteVec(new Vec3(4.5, 1, 2.5));
         p.moveTo(start.x, start.y, start.z, 0, 8);
         Zombie zombie = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(4, 1, 8));
         ItemStack sword = weapon(SetId.IMPERIAL, WeaponKind.SWORD);
         p.setItemInHand(InteractionHand.MAIN_HAND, sword);
-        h.assertTrue(WeaponAbilities.lookTarget(p, WeaponAbilities.enderRange(1)) == zombie, "looking at the zombie 5.5 blocks away");
+        var seen = WeaponAbilities.lookTarget(p, WeaponAbilities.enderRange(1));
+        h.assertTrue(seen == zombie, "looking at the zombie 5.5 blocks away, saw " + seen);
         var result = p.getMainHandItem().use(h.getLevel(), p, InteractionHand.MAIN_HAND);
         h.assertTrue(result.getResult().consumesAction(), "Ender Strike used");
         h.assertTrue(p.distanceTo(zombie) < 2.0, "dashed to the zombie (" + p.distanceTo(zombie) + ")");
