@@ -80,7 +80,7 @@ public final class WeaponShowcase {
             armor.append(item(tier + "_" + pieces[i], stage, el));
         }
         return "summon armor_stand " + x + " 200 " + z + " {ShowArms:1b,NoBasePlate:1b,NoGravity:1b,Invulnerable:1b,Rotation:[" + yaw + "f,0f],"
-                + "Pose:{RightArm:[-100f,30f,0f],LeftArm:[-10f,0f,-10f]},HandItems:[" + item(tier + "_" + kind, stage, element) + ",{}],ArmorItems:[" + armor + "]}";
+                + "Pose:{RightArm:[-145f,0f,0f],LeftArm:[-10f,0f,-10f]},HandItems:[" + item(tier + "_" + kind, stage, element) + ",{}],ArmorItems:[" + armor + "]}";
     }
 
     private static String frame(int x, int y, int z, String itemNbt) {
@@ -88,7 +88,7 @@ public final class WeaponShowcase {
     }
 
     static void build() {
-        // ---- lineups: one shot per tier, nine stands (sword, battleaxe, multitool at stages I, II, III), the weapon held up beside each
+        // ---- lineups: one shot per tier, nine stands (sword, battleaxe, multitool at stages I, II, III), the weapon raised over each head (seen from the side the sprite faces the camera)
         // Leftover bosses in the dev world would keep boss bars and stage banners on screen.
         step(100, null, 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "time set 6000", "weather clear");
@@ -304,15 +304,16 @@ public final class WeaponShowcase {
             cmd(p, CLEAR);
             cmd(p, "gamemode creative");
             CelestialBoss boss = Titans.FROST_TITAN.get().create(p.serverLevel());
-            boss.moveTo(0.5, 200, 7.5, 180, 0);
+            boss.moveTo(0.5, 200, 8.5, 180, 0);
             boss.setYBodyRot(180);
             boss.setYHeadRot(180);
             p.serverLevel().addFreshEntity(boss);
             boss.setHealth(boss.getMaxHealth() * 0.6f); // stage II on its next tick
             enchantBoss = boss;
-            cmd(p, "tp @s 0.5 200 0.5 0 -4");
+            cmd(p, "tp @s 0.5 200 -2.5 0 -4");
         }, null, 0, -4, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(20, p -> {
+          try {
             CelestialBoss boss = enchantBoss;
             boss.setNoAi(true);
             var level = p.serverLevel();
@@ -339,7 +340,13 @@ public final class WeaponShowcase {
                             + "Starward IV on all four pieces: boss hit %.1f -> %.1f (-%d%%).  Resonance III: +100 resonance became +%d.",
                     baneDmg, breakerMult, plain, starward, Math.round((1 - starward / plain) * 100), ArmorStages.resonance(res));
             cmd(p, "gamemode creative");
-        }, "hud_enchantments", 0, -4, CameraType.FIRST_PERSON));
+            cmd(p, "tp @s 0.5 200 -2.5 0 -4");
+          } catch (Throwable t) {
+            com.mojang.logging.LogUtils.getLogger().error("[showcase] enchantments step failed", t);
+          }
+        }, null, 0, -4, CameraType.FIRST_PERSON));
+        // (outside the ring of ice spikes the stage change raised around the boss)
+        step(20, "hud_enchantments", 0, -2, "tp @s 0.5 200 -5.5 0 -2");
         STEPS.add(new Showcase.Step(5, p -> {
             if (enchantBoss != null) enchantBoss.discard();
             cmd(p, "clear @s");
@@ -489,12 +496,11 @@ public final class WeaponShowcase {
         int w = 0;
         for (String l : lines) w = Math.max(w, font.width(l));
         int x = (g.guiWidth() - w) / 2;
-        // GUI layers stack upwards in z; draw above all of them (boss bars, the stage banner).
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 4000);
-        g.fill(x - 6, 6, x + w + 6, 12 + lines.length * 10, 0xC0101018);
-        for (int i = 0; i < lines.length; i++) g.drawString(font, lines[i], x, 10 + i * 10, 0xFFFFE9A0, false);
-        g.pose().popPose();
+        // Below the middle of the screen: the boss bars and the stage banner (with its edge glow) cover the top,
+        // and GUI layers drawn there sit higher in z, so a caption at the top would be hidden behind them.
+        int y = (int) (g.guiHeight() * 0.64f);
+        g.fill(x - 6, y - 4, x + w + 6, y + 2 + lines.length * 10, 0xC0101018);
+        for (int i = 0; i < lines.length; i++) g.drawString(font, lines[i], x, y + i * 10, 0xFFFFE9A0, false);
     }
 
     /** Dev-only screen: the real tooltips of a few stacks side by side, each under its item. */

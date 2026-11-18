@@ -59,7 +59,7 @@ public final class Consumables {
 
     /** The steadfast effect has no behaviour of its own; the damage event below reads it. */
     public static final DeferredHolder<MobEffect, MobEffect> STEADFAST = CAReg.MOB_EFFECTS.register("steadfast",
-            () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xE8C46A) {});
+            () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xFFC83C) {});
 
     public static final int STEADFAST_TICKS = 3 * 60 * 20, LONG_STEADFAST_TICKS = 8 * 60 * 20;
     public static final float STEADFAST_REDUCTION = 0.40f;
