@@ -13,7 +13,7 @@ public final class ContentClient {
     private ContentClient() {}
 
     @SubscribeEvent
-    public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
+    public static void entityRenderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(Titans.FROST_TITAN.get(), ctx -> new BossRenderer<>(ctx, "frost_titan", 1.4f));
         e.registerEntityRenderer(Titans.TIDE_TITAN.get(), ctx -> new BossRenderer<>(ctx, "tide_titan", 1.4f));
         e.registerEntityRenderer(Titans.STORM_TITAN.get(), ctx -> new BossRenderer<>(ctx, "storm_titan", 1.2f));

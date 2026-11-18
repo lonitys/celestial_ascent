@@ -43,7 +43,7 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
-    public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
+    public static void blockEntityRenderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerBlockEntityRenderer(Economy.SHOP_STALL_BE.get(), ShopStallRenderer::new);
         e.registerBlockEntityRenderer(com.celestialascent.titans.Titans.ALTAR_BE.get(), FloatingRenderer::new);
         e.registerBlockEntityRenderer(com.celestialascent.boss.SummonAltarBlock.BE.get(), FloatingRenderer::new);
@@ -62,7 +62,7 @@ public final class ClientSetup {
         private GameEvents() {}
 
         @SubscribeEvent
-        public static void tick(ClientTickEvent.Post e) {
+        public static void abilityKeys(ClientTickEvent.Post e) {
             while (ABILITY.consumeClick()) PacketDistributor.sendToServer(new AbilityKey(0));
             while (TOGGLE.consumeClick()) PacketDistributor.sendToServer(new AbilityKey(1));
         }

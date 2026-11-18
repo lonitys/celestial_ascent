@@ -470,7 +470,7 @@ public final class Showcase {
     }
 
     @SubscribeEvent
-    public static void tick(ClientTickEvent.Post e) {
+    public static void showcaseTick(ClientTickEvent.Post e) {
         if (!ENABLED) return;
         Minecraft mc = Minecraft.getInstance();
         // The dev world was made by the dedicated server, so NeoForge asks once about experimental settings.
