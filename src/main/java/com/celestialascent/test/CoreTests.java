@@ -28,6 +28,29 @@ public final class CoreTests {
 
     static final String FLOOR = "test_floor";
 
+    /**
+     * Removes a finished boss test's boss and mock player. The framework leaves both behind, and the boss keeps
+     * fighting the player while the next batch runs on the same ground: the player's death changed the player count
+     * around the next batch's titan (titanKillRecordsProgressAndOwnedLoot failed now and then).
+     * Ported from port/forge-1.20.1 (65a1044).
+     */
+    static void cleanUp(GameTestHelper h, net.minecraft.world.entity.Entity boss, ServerPlayer player) {
+        boss.discard();
+        h.getLevel().getServer().getPlayerList().remove(player);
+        clearWeather(h.getLevel()); // the Storm Titan's stage change starts a thunderstorm
+    }
+
+    /**
+     * Clear sky right now. The Storm Titan starts a thunderstorm when it changes stage, and with the weather cycle off
+     * (GameTest worlds) it never ends: on Forge 1.20.x, whose test world is saved, not even between runs. Rain makes
+     * targets "wet" (Tide's +2 damage). Setting the levels too ends the rain this tick instead of fading it out.
+     */
+    static void clearWeather(net.minecraft.server.level.ServerLevel level) {
+        level.setWeatherParameters(20_000_000, 0, false, false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
+    }
+
     static void eq(GameTestHelper h, Object expected, Object actual, String what) {
         if (!java.util.Objects.equals(expected, actual)) h.fail(what + ": expected " + expected + " but was " + actual);
     }

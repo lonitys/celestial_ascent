@@ -150,6 +150,7 @@ public final class WeaponTests {
 
     @GameTest(template = CoreTests.FLOOR)
     public static void weaknessResistanceAndCap(GameTestHelper h) {
+        CoreTests.clearWeather(h.getLevel()); // a leftover thunderstorm would add Tide's wet bonus to the "neutral" hit
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         CelestialBoss boss = bareTitan(h, new BlockPos(8, 1, 8));
         near(h, 10, hit(boss, p, new ItemStack(Items.NETHERITE_SWORD), 10), "plain weapon");
@@ -218,6 +219,7 @@ public final class WeaponTests {
             near(h, 1.5, Enchants.stageBreaker(boss, three), "level III window (10 s) still open");
             p.setItemInHand(InteractionHand.MAIN_HAND, three);
             near(h, 1.5, BossCounters.bossHit(boss, p.damageSources().playerAttack(p)), "the bonus scales the hit (before the cap)");
+            CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
     }
@@ -251,6 +253,7 @@ public final class WeaponTests {
         p.invulnerableTime = 0;
         p.hurt(p.damageSources().mobAttack(zombie), 4);
         near(h, 16, p.getHealth(), "no reduction against other mobs");
+        CoreTests.cleanUp(h, boss, p);
         h.succeed();
     }
 
@@ -391,6 +394,7 @@ public final class WeaponTests {
         near(h, normal * 0.6, bossHit(boss, p), "40% less from the ultimate");
         p.removeEffect(Consumables.STEADFAST);
         near(h, normal, bossHit(boss, p), "full damage from the ultimate without the potion");
+        CoreTests.cleanUp(h, boss, p); // the forced ultimate would keep running
         h.succeed();
     }
 

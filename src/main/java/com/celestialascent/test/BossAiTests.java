@@ -55,6 +55,7 @@ public final class BossAiTests {
             h.assertTrue(seen.size() >= 2, "boss used at least two attacks, saw " + seen);
             h.assertTrue(boss.phase() == 2, "boss reached its third stage, was " + boss.phase());
             h.assertTrue(boss.effectiveMaxHealth() >= boss.baseMaxHealth() - 0.5, "effective health not capped at 1024");
+            CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
     }
@@ -94,6 +95,7 @@ public final class BossAiTests {
         }
         h.runAfterDelay(202, () -> {
             h.assertTrue(boss.isAlive(), "boss survived its own ultimate");
+            CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
     }

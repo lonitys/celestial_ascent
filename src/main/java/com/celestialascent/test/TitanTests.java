@@ -71,7 +71,12 @@ public final class TitanTests {
         h.succeed();
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200)
+    /**
+     * In a batch of its own: the titan scales its health by the players within 64 blocks on its first tick, and the
+     * check counts them again at tick 5. Mock players that parallel tests add in between made it fail now and then
+     * (seen on NeoForge 1.21.5 and Forge 1.21.3: 3 players, then 7).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "titan_kill")
     public static void titanKillRecordsProgressAndOwnedLoot(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.moveTo(h.absoluteVec(new net.minecraft.world.phys.Vec3(8, 1, 3)));
