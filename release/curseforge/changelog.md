@@ -1,3 +1,8 @@
+## Celestial Ascent 1.0.1
+
+- Fixed: the Ascendant armor's wings were invisible from the front
+- Fixed: the Stellar star crown and star wings and the Void crystal shards could only be seen from one side
+
 ## Celestial Ascent 1.0.0
 
 First release for Minecraft 1.21.1 (NeoForge 21.1.219+, requires GeckoLib 4.9.3+).
