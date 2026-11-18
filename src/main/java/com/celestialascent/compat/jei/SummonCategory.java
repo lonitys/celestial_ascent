@@ -121,7 +121,9 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
                 if (!b.isEmpty()) books.add(b);
             }
             if (!books.isEmpty()) {
-                builder.addSlot(RecipeIngredientRole.OUTPUT, WIDTH - 37 + (i % 2) * 18, 4 + (i / 2) * 18).setStandardSlotBackground()
+                // Below the drops while they fit in three rows, otherwise under the inputs (clear of the name).
+                int bx = i < 6 ? WIDTH - 37 + (i % 2) * 18 : 4, by = i < 6 ? 4 + (i / 2) * 18 : 10 + s.inputs().size() * 20;
+                builder.addSlot(RecipeIngredientRole.OUTPUT, bx, by).setStandardSlotBackground()
                         .addItemStacks(books)
                         .addRichTooltipCallback((view, tooltip) -> {
                             tooltip.add(Component.translatable("jei.celestialascent.drop_book", Math.round(book.chance() * 100)).withStyle(ChatFormatting.GOLD));

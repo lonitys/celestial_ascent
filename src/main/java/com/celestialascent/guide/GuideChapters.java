@@ -511,6 +511,7 @@ public final class GuideChapters {
                     .p("stats",
                             "Damage (sword / battleaxe / multitool):\nTitan 9 / 11 / 7\nImperial 10 / 12 / 8\nStellar 11 / 13 / 9\nVoid 12 / 14 / 10\nAscendant 14 / 16 / 12 (unbreakable)\n\nThe battleaxe is a real axe (it disables shields and strips logs). The multitool is a pickaxe, an axe and a shovel in one.",
                             "Schaden (Schwert / Kampfaxt / Multiwerkzeug):\nTitan 9 / 11 / 7\nImperial 10 / 12 / 8\nStellar 11 / 13 / 9\nLeere 12 / 14 / 10\nAufstieg 14 / 16 / 12 (unzerstörbar)\n\nDie Kampfaxt ist eine echte Axt (sie schaltet Schilde aus und entrindet Stämme). Das Multiwerkzeug ist Spitzhacke, Axt und Schaufel in einem.")
+                    .anchor("forge")
                     .h("forge", "Forging", "Schmieden")
                     .p("forge.text",
                             "Start from a netherite sword, axe or pickaxe (for the multitool) and upgrade it tier by tier. Each step costs what that tier's helmet costs.",

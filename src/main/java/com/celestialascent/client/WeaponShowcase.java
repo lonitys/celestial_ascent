@@ -85,17 +85,19 @@ public final class WeaponShowcase {
 
     static void build() {
         // ---- lineups: one shot per tier, nine stands (sword, battleaxe, multitool at stages I, II, III)
-        step(40, null, 0, 0, CLEAR, "fill -24 200 -12 24 212 24 minecraft:air", "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "time set 6000");
+        // Leftover bosses in the dev world would keep boss bars and stage banners on screen.
+        step(100, null, 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air",
+                "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "time set 6000", "weather clear");
         for (String tier : TIERS) {
             List<String> cmds = new ArrayList<>(List.of(CLEAR));
             for (int k = 0; k < 3; k++) {
                 for (int st = 1; st <= 3; st++) {
-                    double z = -4.8 + (k * 3 + st - 1) * 1.2;
+                    double z = -6.4 + (k * 3 + st - 1) * 1.6;
                     cmds.add(stand(4, z, tier, KINDS[k], st, tier.equals("titan") && k < 2 ? "frost" : null));
                 }
             }
-            cmds.add("tp @s -1.2 201.3 0 -90 8");
-            step(50, "weapons_lineup_" + tier, -90, 8, cmds.toArray(String[]::new));
+            cmds.add("tp @s -2.9 201.6 0 -90 9");
+            step(50, "weapons_lineup_" + tier, -90, 9, cmds.toArray(String[]::new));
         }
         // ---- the wall: every sprite at every stage in item frames (rows: tiers, columns: kind x stage)
         STEPS.add(new Showcase.Step(60, p -> {
@@ -111,7 +113,7 @@ public final class WeaponShowcase {
                     }
                 }
             }
-            cmd(p, "tp @s 0 202.6 1.6 0 4");
+            cmd(p, "tp @s 0 202.6 3.6 0 4");
         }, "weapons_wall", 0, 4, CameraType.FIRST_PERSON));
         // ---- titan elements: sword and battleaxe in each element (and none) at stage III, frames and stands
         STEPS.add(new Showcase.Step(50, p -> {
@@ -125,11 +127,13 @@ public final class WeaponShowcase {
                     cmd(p, frame(4 - i * 2, 203 - k, 8, item("titan_" + KINDS[k], 1, els[i])));
                 }
             }
-            cmd(p, "tp @s -1 202.4 2.6 0 0");
+            cmd(p, "tp @s -1 202.4 4.2 0 0");
         }, "weapons_elements", 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(40, p -> {
             cmd(p, CLEAR);
             cmd(p, "kill @e[type=item_frame]");
+            cmd(p, "fill -10 199 9 10 206 9 minecraft:air");
+            cmd(p, "fill -10 199 9 10 199 9 minecraft:polished_deepslate");
             String[] els = {"frost", "tide", "storm", "magma"};
             for (int i = 0; i < 4; i++) {
                 cmd(p, stand(4, -2.4 + i * 1.6, "titan", "sword", 3, els[i]));
@@ -177,27 +181,27 @@ public final class WeaponShowcase {
             zombie(p, 0, 200, 8);
             cmd(p, "tp @s 0 200 0 0 4");
             caption = "Imperial Sword II: the zombie is 8 blocks away (Ender Strike reaches " + WeaponAbilities.enderRange(2) + ")";
-        }, "hud_ability_ender_strike_before", 0, 4, CameraType.FIRST_PERSON));
+        }, "hud_ability_ender_strike_before", 0, 4, CameraType.THIRD_PERSON_BACK));
         STEPS.add(new Showcase.Step(8, p -> {
             Vec3 from = p.position();
             var result = p.getMainHandItem().use(p.serverLevel(), p, InteractionHand.MAIN_HAND);
             boolean cd = p.getCooldowns().isOnCooldown(p.getMainHandItem().getItem());
             caption = "Ender Strike: " + (result.getResult().consumesAction() ? "dashed " + String.format("%.1f", p.position().distanceTo(from)) + " blocks and struck" : "FAILED")
                     + ", cooldown " + (cd ? WeaponAbilities.enderCooldown(2) / 20 + " s" : "missing!");
-        }, "hud_ability_ender_strike", 0, 4, CameraType.FIRST_PERSON));
+        }, "hud_ability_ender_strike", 0, 4, CameraType.THIRD_PERSON_BACK));
         // Falling star: night, a critical hit with a stellar sword
-        STEPS.add(new Showcase.Step(6, p -> {
-            cmd(p, CLEAR);
-            cmd(p, "time set 18000");
+        // Night first: time packets go out once a second.
+        step(30, null, 0, 0, CLEAR, "time set 18000", "tp @s 0 200 -4 0 -22");
+        STEPS.add(new Showcase.Step(7, p -> {
             hold(p, "stellar_sword", 3, null);
             Zombie z = zombie(p, 0, 200, 4);
-            cmd(p, "tp @s 0 200.6 0 0 -2");
+            cmd(p, "tp @s 0 200 -4 0 -22");
             var crit = new CriticalHitEvent(p, z, 1.5f, true);
             NeoForge.EVENT_BUS.post(crit);
             later(p, 12, () -> caption = "Stellar Sword III critical hit at night: falling star dealt " + String.format("%.0f", z.getMaxHealth() - z.getHealth())
                     + " damage (" + WeaponAbilities.starDamage(3) + " at stage III)");
-        }, "hud_ability_falling_star", 0, -2, CameraType.FIRST_PERSON));
-        step(12, "hud_ability_falling_star_impact", 0, -2, "tp @s 0 200.6 0 0 -2");
+        }, "hud_ability_falling_star", 0, -22, CameraType.FIRST_PERSON));
+        step(10, "hud_ability_falling_star_impact", 0, -6, "tp @s 0 200 -2 0 -6");
         // Void: lifesteal shown on the hearts
         STEPS.add(new Showcase.Step(20, p -> {
             cmd(p, CLEAR);
@@ -229,7 +233,8 @@ public final class WeaponShowcase {
             int cobble = p.getInventory().countItem(Items.COBBLESTONE);
             int ground = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(8)).size();
             caption = "Void Multitool (3x3 on): mined " + (9 - countStone(p)) + " blocks with one break; " + cobble + " cobblestone went into the inventory, " + ground + " items on the ground";
-        }, "hud_ability_area_mining", 0, 10, CameraType.FIRST_PERSON));
+            cmd(p, "tp @s 0.5 200 -1.5 0 6");
+        }, "hud_ability_area_mining", 0, 6, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(30, p -> {
             cmd(p, CLEAR);
             cmd(p, "fill -6 199 2 6 205 12 minecraft:stone");
@@ -277,6 +282,7 @@ public final class WeaponShowcase {
             boss.hitTarget(p, 4);
             float ult = 20 - p.getHealth();
             p.setHealth(20);
+            boss.discard();
             caption = String.format("Steadfastness: a normal frost titan hit did %.1f, the same hit during its ultimate %.1f (-%d%%)", normal, ult,
                     Math.round((1 - ult / normal) * 100));
             cmd(p, "tp @s 0 200 0 0 0");
@@ -356,8 +362,11 @@ public final class WeaponShowcase {
     }
 
     private static Zombie zombie(ServerPlayer p, double x, double y, double z) {
-        Zombie zb = EntityType.ZOMBIE.create(p.serverLevel());
+        // Husks: zombies that do not burn in the sun (any fire in these shots comes from a weapon)
+        Zombie zb = EntityType.HUSK.create(p.serverLevel());
         zb.moveTo(x + 0.5, y, z + 0.5, 180, 0);
+        zb.setYBodyRot(180);
+        zb.setYHeadRot(180);
         zb.setNoAi(true);
         zb.setPersistenceRequired();
         p.serverLevel().addFreshEntity(zb);
@@ -403,6 +412,8 @@ public final class WeaponShowcase {
         String c = caption;
         if (c == null || !Boolean.getBoolean("celestialascent.showcase")) return;
         GuiGraphics g = e.getGuiGraphics();
+        // The action bar fade can leave the shader colour transparent.
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         var font = Minecraft.getInstance().font;
         int w = font.width(c), x = (g.guiWidth() - w) / 2;
         g.fill(x - 6, 6, x + w + 6, 22, 0xC0101018);
@@ -421,17 +432,28 @@ public final class WeaponShowcase {
         @Override
         public void render(GuiGraphics g, int mx, int my, float pt) {
             g.fill(0, 0, width, height, 0xFF1C1E26);
-            int col = width / Math.max(1, stacks.size());
-            for (int i = 0; i < stacks.size(); i++) {
-                ItemStack s = stacks.get(i);
+            int n = Math.max(1, stacks.size()), col = width / n;
+            List<List<Component>> all = stacks.stream().map(st -> Screen.getTooltipFromItem(Minecraft.getInstance(), st)).toList();
+            int widest = 1;
+            for (List<Component> lines : all) for (Component c : lines) widest = Math.max(widest, font.width(c));
+            float scale = Math.min(1f, (col - 12) / (float) (widest + 8));
+            for (int i = 0; i < n; i++) {
                 int x = i * col + 6;
                 g.pose().pushPose();
-                g.pose().translate(x + col / 2f - 22, 8, 0);
+                g.pose().translate(x + col / 2f - 30, 6, 0);
                 g.pose().scale(3, 3, 1);
-                g.renderItem(s, 0, 0);
+                g.renderItem(stacks.get(i), 0, 0);
                 g.pose().popPose();
-                List<Component> lines = Screen.getTooltipFromItem(Minecraft.getInstance(), s);
-                g.renderComponentTooltip(font, lines, x - 12, 76);
+                List<Component> lines = all.get(i);
+                int h = lines.size() * 10 + 6, w = 0;
+                for (Component c : lines) w = Math.max(w, font.width(c));
+                g.pose().pushPose();
+                g.pose().translate(x, 62, 0);
+                g.pose().scale(scale, scale, 1);
+                g.fill(-3, -3, w + 5, h, 0xF0100010);
+                g.renderOutline(-4, -4, w + 10, h + 5, 0xFF5000A0);
+                for (int l = 0; l < lines.size(); l++) g.drawString(font, lines.get(l), 1, l * 10 + (l > 0 ? 2 : 0), 0xFFFFFFFF);
+                g.pose().popPose();
             }
         }
 

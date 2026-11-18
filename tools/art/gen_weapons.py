@@ -378,7 +378,8 @@ def sparkles(R, tier, kind, stage):
 
 # ----------------------------------------------------------------------------- rendering
 
-GEM_ROLES = {'g': 205, 'G': 255, 'f': 225}
+# Grey values of the element layer: gem, gem highlight, fuller, and the cutting edge (the infusion shows along it).
+GEM_ROLES = {'g': 205, 'G': 255, 'f': 225, 'e': 245, 'E': 255}
 
 
 def render(tier, kind, stage):
@@ -399,12 +400,6 @@ def render(tier, kind, stage):
                 gem.put(x, y, (v, v, v, 255))
                 c = mix(c, '#ffffff', 0.3)
             base.put(x, y, c)
-    if tinted and stage == 3:
-        # the edge also catches the element's light
-        for y in range(16):
-            for x in range(16):
-                if R.get(x, y) == 'E':
-                    gem.put(x, y, (255, 255, 255, 120))
     return base, (gem if tinted else None)
 
 
