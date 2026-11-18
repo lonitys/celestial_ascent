@@ -193,6 +193,7 @@ public final class GuideChapters {
                     .tip("summon.cooldown",
                             "Each altar rests for 10 minutes after a summon. A Titansmith at level 5 (Master) also sells sigils.",
                             "Jeder Altar ruht nach einer Beschwörung 10 Minuten. Ein Titanenschmied auf Stufe 5 (Meister) verkauft auch Siegel.")
+                    .anchor("titan_fight")
                     .h("fight", "The fight", "Der Kampf")
                     .p("fight.text",
                             "%s 400, %s 450, %s 500 and %s 600 health. At two thirds and at one third of its health each titan evolves and unlocks new attacks, ending with an ultimate.",

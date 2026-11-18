@@ -35,7 +35,10 @@ public final class WeaponTooltip {
                     : Component.translatable(K + "element", Component.translatable("element.celestialascent." + e.key)).withColor(e.color));
         }
         Set<WeaponAbilities.Ability> abilities = WeaponAbilities.abilities(s);
-        if (w.kind() == WeaponKind.MULTITOOL) lines.add(line("ability.multitool"));
+        if (w.kind() == WeaponKind.MULTITOOL) {
+            lines.add(line("ability.multitool"));
+            if (st >= 2) lines.add(line("ability.multitool_speed", st - 1));
+        }
         for (WeaponAbilities.Ability a : abilities) {
             lines.add(switch (a) {
                 case FROST -> line("ability.frost", num(WeaponAbilities.frostTicks(st) / 20.0));

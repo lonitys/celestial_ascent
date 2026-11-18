@@ -343,6 +343,7 @@ public class LangGen extends LanguageProvider {
         add("enchantment.celestialascent.starward.desc", "Less damage from the attacks of Celestial Ascent bosses (6% per level, at most 40% for all pieces together).");
         add("enchantment.celestialascent.resonance.desc", "The item gains 25% more resonance per level, so it evolves sooner.");
         add("tooltip.celestialascent.ability.multitool", "Mines like a pickaxe, an axe and a shovel");
+        add("tooltip.celestialascent.ability.multitool_speed", "Evolution: +%s mining speed");
         add("tooltip.celestialascent.ability.frost", "Frost: hits slow the target (Slowness II, %s s)");
         add("tooltip.celestialascent.ability.tide", "Tide: +%s knockback, +%s damage to wet targets");
         add("tooltip.celestialascent.ability.storm", "Storm: %s%% chance to arc to %s enemies (%s%% damage)");

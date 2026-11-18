@@ -68,6 +68,10 @@ public final class WeaponShowcase {
 
     /** An armor stand seen from its right side, wearing a tier's armor at a stage and holding a weapon at the same stage. */
     private static String stand(double x, double z, String tier, String kind, int stage, String element) {
+        return stand(x, z, tier, kind, stage, element, 0);
+    }
+
+    private static String stand(double x, double z, String tier, String kind, int stage, String element, int yaw) {
         String[] pieces = {"boots", "leggings", "chestplate", "helmet"};
         StringBuilder armor = new StringBuilder();
         for (int i = 0; i < 4; i++) {
@@ -75,7 +79,7 @@ public final class WeaponShowcase {
             String el = tier.equals("titan") ? (element == null ? "frost" : element) : null;
             armor.append(item(tier + "_" + pieces[i], stage, el));
         }
-        return "summon armor_stand " + x + " 200 " + z + " {ShowArms:1b,NoBasePlate:1b,NoGravity:1b,Invulnerable:1b,Rotation:[0f,0f],"
+        return "summon armor_stand " + x + " 200 " + z + " {ShowArms:1b,NoBasePlate:1b,NoGravity:1b,Invulnerable:1b,Rotation:[" + yaw + "f,0f],"
                 + "Pose:{RightArm:[-70f,0f,0f],LeftArm:[-10f,0f,-10f]},HandItems:[" + item(tier + "_" + kind, stage, element) + ",{}],ArmorItems:[" + armor + "]}";
     }
 
@@ -93,7 +97,7 @@ public final class WeaponShowcase {
             for (int k = 0; k < 3; k++) {
                 for (int st = 1; st <= 3; st++) {
                     double z = -6.4 + (k * 3 + st - 1) * 1.6;
-                    cmds.add(stand(4, z, tier, KINDS[k], st, tier.equals("titan") && k < 2 ? "frost" : null));
+                    cmds.add(stand(4, z, tier, KINDS[k], st, tier.equals("titan") && k < 2 ? "frost" : null, 35));
                 }
             }
             cmds.add("tp @s -2.9 201.6 0 -90 9");
@@ -193,6 +197,7 @@ public final class WeaponShowcase {
         // Night first: time packets go out once a second.
         step(30, null, 0, 0, CLEAR, "time set 18000", "tp @s 0 200 -4 0 -22");
         STEPS.add(new Showcase.Step(7, p -> {
+            caption = "Stellar Sword III critical hit at night: a star crystal falls onto the target";
             hold(p, "stellar_sword", 3, null);
             Zombie z = zombie(p, 0, 200, 4);
             cmd(p, "tp @s 0 200 -4 0 -22");
@@ -293,6 +298,51 @@ public final class WeaponShowcase {
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(new InventoryScreen(Minecraft.getInstance().player)));
         }, "hud_steadfast_inventory", 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(5, p -> Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
+        // ---- the four enchantments at work on a frost titan that has just changed stage
+        STEPS.add(new Showcase.Step(30, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "gamemode creative");
+            CelestialBoss boss = Titans.FROST_TITAN.get().create(p.serverLevel());
+            boss.moveTo(0.5, 200, 7.5, 180, 0);
+            boss.setYBodyRot(180);
+            boss.setYHeadRot(180);
+            p.serverLevel().addFreshEntity(boss);
+            boss.setHealth(boss.getMaxHealth() * 0.6f); // stage II on its next tick
+            enchantBoss = boss;
+            cmd(p, "tp @s 0.5 200 0.5 0 -4");
+        }, null, 0, -4, CameraType.FIRST_PERSON));
+        STEPS.add(new Showcase.Step(20, p -> {
+            CelestialBoss boss = enchantBoss;
+            var level = p.serverLevel();
+            var src = p.damageSources().playerAttack(p);
+            ItemStack bane = enchant(new ItemStack(Items.NETHERITE_SWORD), Enchants.CELESTIAL_BANE, 5, level);
+            float baneDmg = net.minecraft.world.item.enchantment.EnchantmentHelper.modifyDamage(level, bane, boss, src, 8);
+            ItemStack breaker = enchant(new ItemStack(Items.NETHERITE_SWORD), Enchants.STAGE_BREAKER, 3, level);
+            p.setItemInHand(InteractionHand.MAIN_HAND, breaker);
+            float breakerMult = com.celestialascent.weapons.BossCounters.bossHit(boss, src);
+            ItemStack res = enchant(staged("void_sword", 1, null, 0), Enchants.RESONANCE, 3, level);
+            ArmorStages.resonate(res, 100, level);
+            cmd(p, "gamemode survival");
+            cmd(p, "effect clear @s");
+            String[] slots = {"head", "chest", "legs", "feet"}, pieces = {"helmet", "chestplate", "leggings", "boots"};
+            for (int i = 0; i < 4; i++) cmd(p, "item replace entity @s armor." + slots[i] + " with minecraft:netherite_" + pieces[i]);
+            float plain = hitFrom(boss, p);
+            for (var slot : new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                    net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET}) {
+                enchant(p.getItemBySlot(slot), Enchants.STARWARD, 4, level);
+            }
+            float starward = hitFrom(boss, p);
+            p.setItemInHand(InteractionHand.MAIN_HAND, bane);
+            caption = String.format("Celestial Bane V: 8 -> %.1f damage on the boss.  Stage Breaker III right after its stage change: x%.2f.\n"
+                            + "Starward IV on all four pieces: boss hit %.1f -> %.1f (-%d%%).  Resonance III: +100 resonance became +%d.",
+                    baneDmg, breakerMult, plain, starward, Math.round((1 - starward / plain) * 100), ArmorStages.resonance(res));
+            cmd(p, "gamemode creative");
+        }, "hud_enchantments", 0, -4, CameraType.FIRST_PERSON));
+        STEPS.add(new Showcase.Step(5, p -> {
+            if (enchantBoss != null) enchantBoss.discard();
+            cmd(p, "clear @s");
+            cmd(p, "effect give @s minecraft:resistance 600 4 true");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
 
         // ---- tooltip boards (real tooltips of real stacks)
         board("tooltips_titan", () -> List.of(staged("titan_sword", 1, "frost", 120), staged("titan_battleaxe", 2, "storm", 1800), staged("titan_multitool", 3, null, 0),
@@ -324,6 +374,24 @@ public final class WeaponShowcase {
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null));
         }, null, 0, 0, CameraType.FIRST_PERSON));
         if (net.neoforged.fml.ModList.get().isLoaded("jei")) jei();
+    }
+
+    private static CelestialBoss enchantBoss;
+
+    private static ItemStack enchant(ItemStack s, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key, int lvl,
+                                     net.minecraft.server.level.ServerLevel level) {
+        Enchants.holder(level, key).ifPresent(h -> s.enchant(h, lvl));
+        return s;
+    }
+
+    /** Damage one boss hit does to the player (health restored afterwards). */
+    private static float hitFrom(CelestialBoss boss, ServerPlayer p) {
+        p.setHealth(20);
+        p.invulnerableTime = 0;
+        boss.hitTarget(p, 6);
+        float d = 20 - p.getHealth();
+        p.setHealth(20);
+        return d;
     }
 
     private static int countStone(ServerPlayer p) {
@@ -388,8 +456,8 @@ public final class WeaponShowcase {
                 new ItemStack(Weapons.get(SetId.TITAN, WeaponKind.SWORD).get()))), "jei_weapon_titan_forge", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(40, p -> Showcase.client(() -> com.celestialascent.compat.jei.JeiShowcase.showStationRecipes(com.celestialascent.abyss.Abyss.ASCENSION,
                 new ItemStack(Weapons.get(SetId.ASCENDANT, WeaponKind.BATTLEAXE).get()))), "jei_weapon_ascension", 0, 30, CameraType.FIRST_PERSON));
-        STEPS.add(new Showcase.Step(40, p -> Showcase.client(() -> com.celestialascent.compat.jei.JeiShowcase.showUses(
-                ArmorStages.sample(Weapons.get(SetId.IMPERIAL, WeaponKind.MULTITOOL).get(), null, 1))), "jei_weapon_evolution", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Showcase.Step(40, p -> Showcase.client(() -> com.celestialascent.compat.jei.JeiShowcase.showStationRecipes(com.celestialascent.empire.Empire.FORGE,
+                new ItemStack(Weapons.get(SetId.IMPERIAL, WeaponKind.MULTITOOL).get()))), "jei_weapon_evolution", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(40, p -> Showcase.client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(
                 new ItemStack(Weapons.get(SetId.STELLAR, WeaponKind.SWORD).get()))), "jei_info_weapons", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(40, p -> Showcase.client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(
@@ -415,9 +483,12 @@ public final class WeaponShowcase {
         // The action bar fade can leave the shader colour transparent.
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         var font = Minecraft.getInstance().font;
-        int w = font.width(c), x = (g.guiWidth() - w) / 2;
-        g.fill(x - 6, 6, x + w + 6, 22, 0xC0101018);
-        g.drawString(font, c, x, 10, 0xFFFFE9A0, false);
+        String[] lines = c.split("\n");
+        int w = 0;
+        for (String l : lines) w = Math.max(w, font.width(l));
+        int x = (g.guiWidth() - w) / 2;
+        g.fill(x - 6, 6, x + w + 6, 12 + lines.length * 10, 0xC0101018);
+        for (int i = 0; i < lines.length; i++) g.drawString(font, lines[i], x, 10 + i * 10, 0xFFFFE9A0, false);
     }
 
     /** Dev-only screen: the real tooltips of a few stacks side by side, each under its item. */
@@ -434,9 +505,6 @@ public final class WeaponShowcase {
             g.fill(0, 0, width, height, 0xFF1C1E26);
             int n = Math.max(1, stacks.size()), col = width / n;
             List<List<Component>> all = stacks.stream().map(st -> Screen.getTooltipFromItem(Minecraft.getInstance(), st)).toList();
-            int widest = 1;
-            for (List<Component> lines : all) for (Component c : lines) widest = Math.max(widest, font.width(c));
-            float scale = Math.min(1f, (col - 12) / (float) (widest + 8));
             for (int i = 0; i < n; i++) {
                 int x = i * col + 6;
                 g.pose().pushPose();
@@ -447,6 +515,7 @@ public final class WeaponShowcase {
                 List<Component> lines = all.get(i);
                 int h = lines.size() * 10 + 6, w = 0;
                 for (Component c : lines) w = Math.max(w, font.width(c));
+                float scale = Math.min(1f, (col - 12) / (float) (w + 8));
                 g.pose().pushPose();
                 g.pose().translate(x, 62, 0);
                 g.pose().scale(scale, scale, 1);

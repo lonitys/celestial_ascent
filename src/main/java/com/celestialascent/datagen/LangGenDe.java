@@ -383,6 +383,7 @@ public class LangGenDe extends LanguageProvider {
         de("enchantment.celestialascent.starward.desc", "Weniger Schaden durch die Angriffe der Bosse von Celestial Ascent (6 % pro Stufe, höchstens 40 % für alle Teile zusammen).");
         de("enchantment.celestialascent.resonance.desc", "Der Gegenstand bekommt pro Stufe 25 % mehr Resonanz und entwickelt sich so schneller.");
         de("tooltip.celestialascent.ability.multitool", "Baut ab wie Spitzhacke, Axt und Schaufel");
+        de("tooltip.celestialascent.ability.multitool_speed", "Entwicklung: +%s Abbautempo");
         de("tooltip.celestialascent.ability.frost", "Frost: Treffer verlangsamen das Ziel (Langsamkeit II, %s s)");
         de("tooltip.celestialascent.ability.tide", "Gezeiten: +%s Rückstoß, +%s Schaden an nassen Zielen");
         de("tooltip.celestialascent.ability.storm", "Sturm: %s %% Chance auf Blitz zu %s Gegnern (%s %% Schaden)");

@@ -64,11 +64,11 @@ public final class Consumables {
     public static final int STEADFAST_TICKS = 3 * 60 * 20, LONG_STEADFAST_TICKS = 8 * 60 * 20;
     public static final float STEADFAST_REDUCTION = 0.40f;
 
-    // Particle-free: the effect shows its icon but no swirls.
+    // Visible instances, so the potion takes the effect's gold colour; the swirls are switched off below.
     public static final DeferredHolder<Potion, Potion> STEADFAST_POTION = CAReg.POTIONS.register("steadfast",
-            () -> new Potion("steadfast", new MobEffectInstance(STEADFAST, STEADFAST_TICKS, 0, false, false, true)));
+            () -> new Potion("steadfast", new MobEffectInstance(STEADFAST, STEADFAST_TICKS)));
     public static final DeferredHolder<Potion, Potion> LONG_STEADFAST_POTION = CAReg.POTIONS.register("long_steadfast",
-            () -> new Potion("steadfast", new MobEffectInstance(STEADFAST, LONG_STEADFAST_TICKS, 0, false, false, true)));
+            () -> new Potion("steadfast", new MobEffectInstance(STEADFAST, LONG_STEADFAST_TICKS)));
 
     static {
         // The potions follow the oil in the creative tab.
@@ -166,6 +166,12 @@ public final class Consumables {
     public static void brewing(RegisterBrewingRecipesEvent e) {
         e.getBuilder().addMix(Potions.AWKWARD, Titans.TITAN_SHARD.get(), STEADFAST_POTION);
         e.getBuilder().addMix(STEADFAST_POTION, Items.REDSTONE, LONG_STEADFAST_POTION);
+    }
+
+    /** Particle-free: steadfast shows its icon, never swirls. Neo: EffectParticleModificationEvent. */
+    @SubscribeEvent
+    public static void noSwirls(net.neoforged.neoforge.event.entity.living.EffectParticleModificationEvent e) {
+        if (e.getEffect().is(STEADFAST)) e.setVisible(false);
     }
 
     /** Steadfast: 40% less damage from a boss ultimate (nothing else). */

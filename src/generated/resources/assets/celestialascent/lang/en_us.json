@@ -508,6 +508,7 @@
   "tooltip.celestialascent.ability.frost": "Frost: hits slow the target (Slowness II, %s s)",
   "tooltip.celestialascent.ability.magma": "Magma: hits set the target on fire for %s s",
   "tooltip.celestialascent.ability.multitool": "Mines like a pickaxe, an axe and a shovel",
+  "tooltip.celestialascent.ability.multitool_speed": "Evolution: +%s mining speed",
   "tooltip.celestialascent.ability.ore_sense": "Mining an ore reveals ores within %s blocks (%s s)",
   "tooltip.celestialascent.ability.storm": "Storm: %s%% chance to arc to %s enemies (%s%% damage)",
   "tooltip.celestialascent.ability.tide": "Tide: +%s knockback, +%s damage to wet targets",
