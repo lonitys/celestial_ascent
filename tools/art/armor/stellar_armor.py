@@ -445,12 +445,12 @@ def make_shaders():
         return rgb, alpha, glow
 
     def sprite(ctx):
-        """4-point star sprite on one face of a zero-thickness plane; twin face transparent."""
+        """4-point star sprite on both faces of a zero-thickness plane."""
         keep = ctx.params.get("plane")
         alpha = np.zeros(ctx.N)
         rgb = np.zeros((ctx.N, 3))
         glow = np.zeros(ctx.N, dtype=bool)
-        if ctx.face != keep:
+        if not M.plane_face(ctx, keep):
             return rgb, alpha, glow
         ox = np.abs(ctx.i - (ctx.tw - 1) / 2)
         oy = np.abs(ctx.j - (ctx.th - 1) / 2)
@@ -467,12 +467,12 @@ def make_shaders():
         return rgb, alpha, glow
 
     def wingplane(ctx):
-        """Star-wing on a single-face plane: three faceted blades fanning from the root."""
+        """Star-wing on a zero-thickness plane (both faces): three faceted blades fanning from the root."""
         side = ctx.params.get("side", -1)
         alpha = np.zeros(ctx.N)
         rgb = np.zeros((ctx.N, 3))
         glow = np.zeros(ctx.N, dtype=bool)
-        if ctx.face != "south":
+        if not M.plane_face(ctx, "south"):
             return rgb, alpha, glow
         x, y = ctx.p[:, 0], ctx.p[:, 1]
         u = np.abs(x) - 1.5                      # distance out from the root

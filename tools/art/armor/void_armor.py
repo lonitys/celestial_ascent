@@ -336,7 +336,7 @@ def make_shaders():
     def sshard(ctx):
         """Crossed-plane crystal shard: pointed faceted silhouette, magenta core ridge, glowing tip."""
         keep = ctx.params.get("plane")
-        if ctx.face != keep:
+        if not M.plane_face(ctx, keep):
             return np.zeros((ctx.N, 3)), np.zeros(ctx.N), np.zeros(ctx.N, dtype=bool)
         prm = ctx.params
         L = prm["spike_len"]
