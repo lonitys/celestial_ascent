@@ -80,7 +80,7 @@ public final class WeaponShowcase {
             armor.append(item(tier + "_" + pieces[i], stage, el));
         }
         return "summon armor_stand " + x + " 200 " + z + " {ShowArms:1b,NoBasePlate:1b,NoGravity:1b,Invulnerable:1b,Rotation:[" + yaw + "f,0f],"
-                + "Pose:{RightArm:[-70f,0f,0f],LeftArm:[-10f,0f,-10f]},HandItems:[" + item(tier + "_" + kind, stage, element) + ",{}],ArmorItems:[" + armor + "]}";
+                + "Pose:{RightArm:[-100f,30f,0f],LeftArm:[-10f,0f,-10f]},HandItems:[" + item(tier + "_" + kind, stage, element) + ",{}],ArmorItems:[" + armor + "]}";
     }
 
     private static String frame(int x, int y, int z, String itemNbt) {
@@ -88,7 +88,7 @@ public final class WeaponShowcase {
     }
 
     static void build() {
-        // ---- lineups: one shot per tier, nine stands (sword, battleaxe, multitool at stages I, II, III)
+        // ---- lineups: one shot per tier, nine stands (sword, battleaxe, multitool at stages I, II, III), the weapon held up beside each
         // Leftover bosses in the dev world would keep boss bars and stage banners on screen.
         step(100, null, 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "time set 6000", "weather clear");
@@ -97,7 +97,7 @@ public final class WeaponShowcase {
             for (int k = 0; k < 3; k++) {
                 for (int st = 1; st <= 3; st++) {
                     double z = -6.4 + (k * 3 + st - 1) * 1.6;
-                    cmds.add(stand(4, z, tier, KINDS[k], st, tier.equals("titan") && k < 2 ? "frost" : null, 35));
+                    cmds.add(stand(4, z, tier, KINDS[k], st, tier.equals("titan") && k < 2 ? "frost" : null));
                 }
             }
             cmds.add("tp @s -2.9 201.6 0 -90 9");
@@ -257,10 +257,11 @@ public final class WeaponShowcase {
             caption = "Stellar Multitool III mined an iron ore: every ore within " + WeaponAbilities.oreRadius(3) + " blocks glows through the rock for 5 s";
         }, "hud_ability_ore_sense", 0, 12, CameraType.FIRST_PERSON));
 
+        // Remove the mining scenes and mend the floor (an unnamed step, so it also runs when shots are skipped).
+        step(10, null, 0, 0, CLEAR, "fill -6 199 2 6 205 12 minecraft:air", "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "time set 6000");
         // ---- oil and potion
         STEPS.add(new Showcase.Step(20, p -> {
             cmd(p, CLEAR);
-            cmd(p, "fill -6 199 2 6 205 12 minecraft:air");
             cmd(p, "clear @s");
             hold(p, "ascendant_sword", 1, null);
             p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Consumables.CELESTIAL_OIL.get(), 3));
@@ -313,6 +314,7 @@ public final class WeaponShowcase {
         }, null, 0, -4, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(20, p -> {
             CelestialBoss boss = enchantBoss;
+            boss.setNoAi(true);
             var level = p.serverLevel();
             var src = p.damageSources().playerAttack(p);
             ItemStack bane = enchant(new ItemStack(Items.NETHERITE_SWORD), Enchants.CELESTIAL_BANE, 5, level);
@@ -487,8 +489,12 @@ public final class WeaponShowcase {
         int w = 0;
         for (String l : lines) w = Math.max(w, font.width(l));
         int x = (g.guiWidth() - w) / 2;
+        // GUI layers stack upwards in z; draw above all of them (boss bars, the stage banner).
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 4000);
         g.fill(x - 6, 6, x + w + 6, 12 + lines.length * 10, 0xC0101018);
         for (int i = 0; i < lines.length; i++) g.drawString(font, lines[i], x, 10 + i * 10, 0xFFFFE9A0, false);
+        g.pose().popPose();
     }
 
     /** Dev-only screen: the real tooltips of a few stacks side by side, each under its item. */
