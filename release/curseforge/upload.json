@@ -1,0 +1,35 @@
+{
+  "name": "Celestial Ascent",
+  "projectId": 0,
+  "modVersionFrom": "../../gradle.properties",
+  "changelog": "changelog.md",
+  "releaseType": "release",
+  "displayName": "Celestial Ascent {version} ({loader} {mc})",
+  "environments": ["Client", "Server"],
+  "relations": [
+    {"slug": "geckolib", "type": "requiredDependency"}
+  ],
+  "files": [
+    {"jar": "files/celestialascent-{version}+1.20.1-forge.jar",     "mc": ["1.20.1"],           "loader": "Forge",    "java": 17, "optional": ["jei", "projecte"]},
+    {"jar": "files/celestialascent-{version}+1.20.4-forge.jar",     "mc": ["1.20.4"],           "loader": "Forge",    "java": 17, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.20.4-neoforge.jar",  "mc": ["1.20.4"],           "loader": "NeoForge", "java": 17, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.21.1-forge.jar",     "mc": ["1.21.1"],           "loader": "Forge",    "java": 21, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.21.1-neoforge.jar",  "mc": ["1.21.1"],           "loader": "NeoForge", "java": 21, "optional": ["jei", "projecte"]},
+    {"jar": "files/celestialascent-{version}+1.21.3-forge.jar",     "mc": ["1.21.3"],           "loader": "Forge",    "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.3-neoforge.jar",  "mc": ["1.21.3"],           "loader": "NeoForge", "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.4-forge.jar",     "mc": ["1.21.4"],           "loader": "Forge",    "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.4-neoforge.jar",  "mc": ["1.21.4"],           "loader": "NeoForge", "java": 21, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.21.5-forge.jar",     "mc": ["1.21.5"],           "loader": "Forge",    "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.5-neoforge.jar",  "mc": ["1.21.5"],           "loader": "NeoForge", "java": 21, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.21.8-forge.jar",     "mc": ["1.21.8"],           "loader": "Forge",    "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.8-neoforge.jar",  "mc": ["1.21.7", "1.21.8"], "loader": "NeoForge", "java": 21, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.21.10-forge.jar",    "mc": ["1.21.10"],          "loader": "Forge",    "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.10-neoforge.jar", "mc": ["1.21.10"],          "loader": "NeoForge", "java": 21, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+1.21.11-forge.jar",    "mc": ["1.21.11"],          "loader": "Forge",    "java": 21},
+    {"jar": "files/celestialascent-{version}+1.21.11-neoforge.jar", "mc": ["1.21.11"],          "loader": "NeoForge", "java": 21, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+26.1.2-forge.jar",     "mc": ["26.1.2"],           "loader": "Forge",    "java": 25},
+    {"jar": "files/celestialascent-{version}+26.1.2-neoforge.jar",  "mc": ["26.1.2"],           "loader": "NeoForge", "java": 25, "optional": ["jei"]},
+    {"jar": "files/celestialascent-{version}+26.2-forge.jar",       "mc": ["26.2"],             "loader": "Forge",    "java": 25},
+    {"jar": "files/celestialascent-{version}+26.2-neoforge.jar",    "mc": ["26.2"],             "loader": "NeoForge", "java": 25, "optional": ["jei"]}
+  ]
+}

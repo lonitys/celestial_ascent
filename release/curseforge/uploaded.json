@@ -1,0 +1,109 @@
+{
+  "files": {
+    "celestialascent-1.1.0+1.20.1-forge.jar": {
+      "fileId": null,
+      "sha256": "8e845d531701493e6d81854340cc72303520fc0ea071d795c51ee4db737dc299",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.20.4-forge.jar": {
+      "fileId": null,
+      "sha256": "db51206bbf6c4cdc1f8b140b0e368b0d70afd8ad5c2e3c98d279143dff42a8bf",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.20.4-neoforge.jar": {
+      "fileId": null,
+      "sha256": "8e19ffaa938f4bd477d3e75d00e5fedb662b3eebbac6df01618252b6297d2528",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.1-forge.jar": {
+      "fileId": null,
+      "sha256": "2c684ff347bf7f8eae021f67c57023e4ecc3313fb39870d4bb0f28adbad9cfcf",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.1-neoforge.jar": {
+      "fileId": null,
+      "sha256": "04482c0f0f13aa7cda6ab2baea23fd916f15071b836ddc3426664d12a7199932",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.3-forge.jar": {
+      "fileId": null,
+      "sha256": "ad30e08fa96e5c4d37e789caab3a138786e3669ce3dcd6cdf9e081aced909d90",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.3-neoforge.jar": {
+      "fileId": null,
+      "sha256": "69ba4c407f157a770196d57a3c9fe13e7e5d8078160a2d59da168846c59cfcdc",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.4-forge.jar": {
+      "fileId": null,
+      "sha256": "a1cc0765a75a5302e9b5cc3b78dda69030e3ba201bb192b3ebc48648d933d925",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.4-neoforge.jar": {
+      "fileId": null,
+      "sha256": "6a58b9c8010024c20c8564c8a94b43643a652b26f122a0979526a8d3063cbb41",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.5-forge.jar": {
+      "fileId": null,
+      "sha256": "b65e88b89c10d113c5737ef6a5b3fc5548e88bf323545c0a33a1da36758ef91e",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.5-neoforge.jar": {
+      "fileId": null,
+      "sha256": "4720e907b3c37990dfb560b65a4fcc5e21c7de36a9fd2c99f0dc6cc14094b884",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.8-forge.jar": {
+      "fileId": null,
+      "sha256": "2b43562d57a57df0b421c335e51449384e22c7851cb50764f4f1e4ce3ab63a1e",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.8-neoforge.jar": {
+      "fileId": null,
+      "sha256": "9614c03eef193521065ac6cf7604d04fb0acbb232b7a194ebfb29e771b5cbab1",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.10-forge.jar": {
+      "fileId": null,
+      "sha256": "8c46cabf9f1812da90d406ee789226cd6ef478dcfec30d675e1fac52468412bd",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.10-neoforge.jar": {
+      "fileId": null,
+      "sha256": "616bcdaa197eaffff94a8e9ad607ac8084cdaa66889fcd63c97a0ee0a0cdf49c",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.11-forge.jar": {
+      "fileId": null,
+      "sha256": "bc8464680e1cada2279e7559b204bcdb77c7d78caddbcc000e48eccc731a3c3c",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+1.21.11-neoforge.jar": {
+      "fileId": null,
+      "sha256": "1dc3502abcb197715901e5e2b921ba20fa43ea93bc030da12d1ee258167660d4",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+26.1.2-forge.jar": {
+      "fileId": null,
+      "sha256": "afbea11d8746a433e5d13e38dd109171b658c467888358e81188fcaf884316e4",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+26.1.2-neoforge.jar": {
+      "fileId": null,
+      "sha256": "72159018aff40c63b4cda8907aadd80b51516c77d2d9755382de6764322a8bcd",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+26.2-forge.jar": {
+      "fileId": null,
+      "sha256": "0c6f6dc2899e89ab6dda9a3822ba33e63fc134bbde0e1b07da3f6410d3603f31",
+      "date": "von Hand"
+    },
+    "celestialascent-1.1.0+26.2-neoforge.jar": {
+      "fileId": null,
+      "sha256": "88d05f1c65235937f83998331db9c6db913fc508da244ec97c47dc1e98532f5e",
+      "date": "von Hand"
+    }
+  }
+}

@@ -122,7 +122,22 @@ Danach jeweils auf **Submit** bzw. **Upload** klicken.
 
 ## 7. Spätere Updates
 
-Jede Änderung wird zuerst in der Hauptversion (NeoForge 1.21.1) gemacht und getestet. Danach wird sie in alle 21 Versionen übertragen, und jede wird neu gebaut und getestet. Die fertigen Jars landen wieder in `files/`. Lade sie dann wie in Schritt 5 hoch, mit derselben Tabelle und dem neuen Changelog-Abschnitt.
+Jede Änderung wird zuerst in der Hauptversion (NeoForge 1.21.1) gemacht und getestet. Danach wird sie in alle 21 Versionen übertragen, und jede wird neu gebaut und getestet. Die fertigen Jars landen wieder in `files/`.
+
+Hochladen geht dann automatisch, alle 21 Dateien mit einem Befehl:
+
+Einmalig: API-Token im Author-Portal unter **API Tokens** erstellen und in
+`C:\Users\thesk\.gradle\gradle.properties` als `curseforge_token=…` speichern. Die Project ID steht in `upload.json`.
+
+Für jede neue Version:
+
+1. `mod_version` in `gradle.properties` (develop) erhöhen; die Jars in `files/` tragen dieselbe Version im Namen.
+2. In `changelog.md` einen neuen Abschnitt **oben** einfügen; die Überschrift muss die neue Version nennen.
+3. Prüfen: `python C:\modwork\tools\cf_upload.py C:\modwork\celestial_ascent`
+4. Hochladen: dasselbe mit `--upload` am Ende (nur einzelne Dateien: zusätzlich `--only 1.21.1-neoforge`).
+
+`upload.json` enthält die Tabelle aus Schritt 5 (Versionen, Loader, Java, GeckoLib/JEI/ProjectE). Kommt eine neue Minecraft-Version dazu, dort eine Zeile ergänzen.
+Das Skript prüft vor dem Hochladen jede Jar (Version, Loader, Minecraft-Bereich in der mods.toml) und den Changelog. Hochgeladene Dateien merkt es sich in `uploaded.json` und lädt keine doppelt hoch. Beschreibung und Bilder ändert es nicht.
 
 ## Kurz-Check vor dem Absenden
 
