@@ -4,7 +4,7 @@ Alles, was du brauchst, liegt in diesem Ordner (`release/curseforge`):
 
 | Datei | Wofür |
 |---|---|
-| `celestialascent-1.1.0.jar` | die Mod-Datei, die du hochlädst |
+| `files/` | die 21 Mod-Dateien (eine pro Minecraft-Version und Loader), siehe Schritt 5 |
 | `logo.png` | Projekt-Logo (1024×1024) |
 | `banner.png` | Banner oben in der Beschreibung (1920×600) |
 | `summary.txt` | Kurzbeschreibung für die Projektliste |
@@ -60,31 +60,59 @@ Im Tab **Images** die Bilder aus `gallery/` in der Reihenfolge der Nummern hochl
 
 Das erste Bild (`01_astral_seraph.png`) als **Featured** markieren, falls diese Option angeboten wird. Es erscheint dann als Vorschaubild.
 
-## 5. Die Mod-Datei hochladen
+## 5. Die Mod-Dateien hochladen
 
-Im Projekt **Files → Upload File** öffnen und `celestialascent-1.1.0.jar` hineinziehen.
+Im Ordner `files/` liegen 21 Jar-Dateien. Alle haben denselben Inhalt (Version 1.1.0). Jede ist für eine Minecraft-Version und einen Loader gebaut. Jede wird **einzeln** hochgeladen, mit eigenen Einstellungen.
+
+Lade sie in der Reihenfolge der Tabelle hoch, von alt nach neu. Dann steht die neueste Version im Projekt oben.
+
+Für jede Datei: im Projekt **Files → Upload File** öffnen und die Jar hineinziehen.
+
+**Gleich für alle Dateien:**
 
 | Feld | Eintrag |
 |---|---|
-| Display Name | **Celestial Ascent 1.1.0** |
+| Display Name | **Celestial Ascent 1.1.0 (Loader MC-Version)**, zum Beispiel `Celestial Ascent 1.1.0 (NeoForge 1.21.1)` |
 | Release Type | **Release** |
 | Changelog | Inhalt von `changelog.md`; als Format **Markdown** wählen |
-| Game Version | **1.21.1** |
-| Mod Loader | **NeoForge** |
 | Environment | **Client** und **Server** |
-| Java | **Java 21** |
+| Related Projects | **GeckoLib** als **Required Dependency** |
 
-Unter **Related Projects** drei Einträge hinzufügen. Dafür jeweils nach dem Namen suchen:
+Wähle bei GeckoLib das Projekt von *Gecko*. Der CurseForge-Launcher installiert dann automatisch die passende GeckoLib-Version mit.
 
-| Projekt | Art |
-|---|---|
-| **GeckoLib** | **Required Dependency** |
-| **Just Enough Items (JEI)** | **Optional Dependency** |
-| **ProjectE** | **Optional Dependency** |
+**Pro Datei verschieden:**
 
-Wichtig: Wähle bei GeckoLib das richtige Projekt. Es ist das von *Gecko*, mit Dateien für 1.21.1 und NeoForge. Der CurseForge-Launcher installiert es dann automatisch mit.
+| # | Datei in `files/` | Game Version ankreuzen | Mod Loader | Java | zusätzlich als Optional Dependency |
+|---|---|---|---|---|---|
+| 1 | `celestialascent-1.1.0+1.20.1-forge.jar` | 1.20.1 | Forge | 17 | JEI, ProjectE |
+| 2 | `celestialascent-1.1.0+1.20.4-forge.jar` | 1.20.4 | Forge | 17 | JEI |
+| 3 | `celestialascent-1.1.0+1.20.4-neoforge.jar` | 1.20.4 | NeoForge | 17 | JEI |
+| 4 | `celestialascent-1.1.0+1.21.1-forge.jar` | 1.21.1 | Forge | 21 | JEI |
+| 5 | `celestialascent-1.1.0+1.21.1-neoforge.jar` | 1.21.1 | NeoForge | 21 | JEI, ProjectE |
+| 6 | `celestialascent-1.1.0+1.21.3-forge.jar` | 1.21.3 | Forge | 21 | – |
+| 7 | `celestialascent-1.1.0+1.21.3-neoforge.jar` | 1.21.3 | NeoForge | 21 | – |
+| 8 | `celestialascent-1.1.0+1.21.4-forge.jar` | 1.21.4 | Forge | 21 | – |
+| 9 | `celestialascent-1.1.0+1.21.4-neoforge.jar` | 1.21.4 | NeoForge | 21 | JEI |
+| 10 | `celestialascent-1.1.0+1.21.5-forge.jar` | 1.21.5 | Forge | 21 | – |
+| 11 | `celestialascent-1.1.0+1.21.5-neoforge.jar` | 1.21.5 | NeoForge | 21 | JEI |
+| 12 | `celestialascent-1.1.0+1.21.8-forge.jar` | 1.21.8 | Forge | 21 | – |
+| 13 | `celestialascent-1.1.0+1.21.8-neoforge.jar` | **1.21.7 und 1.21.8** | NeoForge | 21 | JEI |
+| 14 | `celestialascent-1.1.0+1.21.10-forge.jar` | 1.21.10 | Forge | 21 | – |
+| 15 | `celestialascent-1.1.0+1.21.10-neoforge.jar` | 1.21.10 | NeoForge | 21 | JEI |
+| 16 | `celestialascent-1.1.0+1.21.11-forge.jar` | 1.21.11 | Forge | 21 | – |
+| 17 | `celestialascent-1.1.0+1.21.11-neoforge.jar` | 1.21.11 | NeoForge | 21 | JEI |
+| 18 | `celestialascent-1.1.0+26.1.2-forge.jar` | 26.1.2 | Forge | 25 | – |
+| 19 | `celestialascent-1.1.0+26.1.2-neoforge.jar` | 26.1.2 | NeoForge | 25 | JEI |
+| 20 | `celestialascent-1.1.0+26.2-forge.jar` | 26.2 | Forge | 25 | – |
+| 21 | `celestialascent-1.1.0+26.2-neoforge.jar` | 26.2 | NeoForge | 25 | JEI |
 
-Danach auf **Submit** bzw. **Upload** klicken.
+**Hinweise:**
+- Kreuze nur die Versionen aus der Tabelle an. Jede Datei wurde genau auf diesen Versionen getestet. Nur die NeoForge-1.21.8-Datei läuft zusätzlich auf 1.21.7.
+- JEI heißt auf CurseForge **Just Enough Items (JEI)**. Wo in der Tabelle „–“ steht, gibt es für diese Version kein JEI bzw. kein ProjectE. Dann nur GeckoLib verknüpfen.
+- Bietet CurseForge beim Feld *Java* die Version 25 noch nicht an, lass das Feld leer.
+- Den Haken **NeoForge** nie bei einer Forge-Datei setzen und umgekehrt. Die beiden Loader brauchen jeweils ihre eigene Datei.
+
+Danach jeweils auf **Submit** bzw. **Upload** klicken.
 
 ## 6. Prüfung durch CurseForge
 
@@ -94,9 +122,7 @@ Danach auf **Submit** bzw. **Upload** klicken.
 
 ## 7. Spätere Updates
 
-1. In `gradle.properties` die Version erhöhen (zum Beispiel `mod_version=1.0.1`).
-2. Mit `./gradlew build` bauen. Die neue Jar liegt dann in `build/libs/`.
-3. In CurseForge unter **Files → Upload File** die neue Jar hochladen, mit einem kurzen Changelog und den gleichen Einstellungen wie in Schritt 5.
+Jede Änderung wird zuerst in der Hauptversion (NeoForge 1.21.1) gemacht und getestet. Danach wird sie in alle 21 Versionen übertragen, und jede wird neu gebaut und getestet. Die fertigen Jars landen wieder in `files/`. Lade sie dann wie in Schritt 5 hoch, mit derselben Tabelle und dem neuen Changelog-Abschnitt.
 
 ## Kurz-Check vor dem Absenden
 
@@ -104,5 +130,5 @@ Danach auf **Submit** bzw. **Upload** klicken.
 - [ ] Logo hochgeladen
 - [ ] Banner-Link in der Beschreibung ersetzt (kein `BANNER_IMAGE_URL` mehr sichtbar)
 - [ ] Hauptkategorie und 4 Zusatzkategorien gewählt, Lizenz *All Rights Reserved*
-- [ ] Datei: Release, 1.21.1, NeoForge, Client + Server
-- [ ] GeckoLib als *Required*, JEI und ProjectE als *Optional* verknüpft
+- [ ] Alle 21 Dateien aus `files/` hochgeladen, jede mit der Game Version und dem Loader aus der Tabelle in Schritt 5
+- [ ] Bei jeder Datei GeckoLib als *Required* verknüpft, dazu JEI und ProjectE als *Optional*, wo die Tabelle sie nennt

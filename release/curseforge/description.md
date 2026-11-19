@@ -57,10 +57,27 @@ Every boss has a **weakness**: the Frost Titan fears Magma, the Celestials fear 
 
 ## Requirements
 
-- Minecraft **1.21.1** with **NeoForge 21.1.219** or newer
-- **GeckoLib** 4.9.3 or newer (required)
-- Just Enough Items (optional)
-- ProjectE (optional)
+- **GeckoLib** (required): the build for your Minecraft version and loader
+- **Just Enough Items** (optional): NeoForge 1.20.4, 1.21.1 and 1.21.4 to 26.2; Forge 1.20.1, 1.20.4 and 1.21.1
+- **ProjectE** (optional): NeoForge 1.21.1 and Forge 1.20.1
+
+## Supported versions
+
+Every file has the same content (version 1.1.0). Pick the one for your Minecraft version and loader.
+
+| Minecraft | NeoForge | Forge |
+|---|---|---|
+| 26.2 | ✔ | ✔ |
+| 26.1.2 | ✔ | ✔ |
+| 1.21.11 | ✔ | ✔ |
+| 1.21.10 | ✔ | ✔ |
+| 1.21.8 | ✔ (also 1.21.7) | ✔ |
+| 1.21.5 | ✔ | ✔ |
+| 1.21.4 | ✔ | ✔ |
+| 1.21.3 | ✔ | ✔ |
+| 1.21.1 | ✔ | ✔ |
+| 1.20.4 | ✔ | ✔ |
+| 1.20.1 | – | ✔ |
 
 ## Getting started
 
