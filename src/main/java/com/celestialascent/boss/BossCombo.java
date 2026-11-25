@@ -11,13 +11,15 @@ import net.minecraft.world.entity.LivingEntity;
  * first link could start on its own right then (allowed in this phase, in range, its {@code when} check passing, off
  * cooldown) and every link is allowed in this phase. From then on the chain is committed: each next link starts on the
  * tick the previous one ended, with no global cooldown in between, even if the target has left that link's range or
- * the link is on cooldown. Each link still starts its own cooldown when it ends; the combo's own starts when it
- * starts.
+ * the link is on cooldown. Each link still starts its own cooldown when it ends, and the combo's own cooldown starts
+ * when the combo ends, whether its last link completed or it was cut short: it counts from the end of the chain, not
+ * from its start.
  *
  * <p>Every link is a normal attack run with its own zones and delayed hits. If one ends early (target lost, stage
- * change, an attack forced over it), the combo ends with it: no further link starts, while the links already done
- * keep their delayed hits. A chained link plays its WINDUP (its telegraph) like any attack unless it has
- * {@link BossAttack#chainSkipsWindup()}.
+ * change, an attack forced over it, {@link CelestialBoss#abortAttack()}, a stagger), the combo ends with it: no
+ * further link starts, while the links already done keep their delayed hits. A chained link plays its WINDUP (its
+ * telegraph) like any attack unless it has {@link BossAttack#chainSkipsWindup()}. An {@link BossAttack#ultimate()}
+ * exhausts the boss when it completes, so it can only be the last link.
  */
 public final class BossCombo {
     public final String id;
@@ -55,8 +57,10 @@ public final class BossCombo {
     /** First phase the combo is used in (0 by default); at least the first phase of each of its links. */
     public BossCombo phase(int min) { this.minPhase = min; return this; }
     public BossCombo weight(int w) { this.weight = w; return this; }
-    /** Ticks before the combo may be picked again, counted from its start (200 by default). */
+    /** Ticks before the combo may be picked again, counted from its end (200 by default). */
     public BossCombo cooldown(int ticks) { this.cooldown = ticks; return this; }
+    /** Ticks before the combo may be picked again, counted from its end. */
+    public int cooldownTicks() { return cooldown; }
     /** Distance to the target in which the combo may start; its first link's own range applies too. */
     public BossCombo range(double min, double max) { this.minRange = min; this.maxRange = max; return this; }
 
@@ -70,19 +74,46 @@ public final class BossCombo {
 
     /**
      * Checks the combo against its boss; the boss calls it for each of its combos once they are registered (its
-     * constructor): every link is an attack of the boss, there are at least 2, and the combo's phase is no lower than
-     * the first phase of any link.
+     * constructor), so a mistake fails at once instead of in a fight:
+     * <ul>
+     *   <li>there are at least 2 links, each an attack of the boss (or, made with {@link #ofAttacks}, the attack
+     *       given);</li>
+     *   <li>its weight is at least 1, or the AI's weighted draw would break;</li>
+     *   <li>its phase is no lower than any link's first phase, no higher than any link's last phase and no higher
+     *       than the boss's last phase, so there is a phase in which it can run;</li>
+     *   <li>no link follows itself: GeckoLib may not restart an animation that is still playing;</li>
+     *   <li>an ultimate is only the last link, since it exhausts the boss;</li>
+     *   <li>no other combo of the boss has its id (cooldowns and {@link CelestialBoss#forceCombo} go by id).</li>
+     * </ul>
      */
     public void validate(CelestialBoss boss) {
         String where = "combo " + id + " on " + EntityType.getKey(boss.getType());
         if (size() < 2) throw new IllegalStateException(where + ": a combo chains at least 2 attacks, has " + size());
+        if (weight < 1) throw new IllegalStateException(where + ": weight must be at least 1, was " + weight);
+        int lastPhase = boss.phaseThresholds().length;
+        if (minPhase > lastPhase) {
+            throw new IllegalStateException(where + ": starts in phase " + minPhase + " but the boss's last phase is " + lastPhase);
+        }
         for (int i = 0; i < size(); i++) {
-            if (boss.attack(attackIds[i]) == null) throw new IllegalStateException(where + ": the boss has no attack " + attackIds[i]);
             BossAttack a = link(i, boss);
+            if (a == null) throw new IllegalStateException(where + ": the boss has no attack " + attackIds[i]);
             if (a.minPhase > minPhase) {
                 throw new IllegalStateException(where + ": starts in phase " + minPhase + " but its link " + a.id
                         + " only from phase " + a.minPhase + "; raise the combo's phase");
             }
+            if (a.maxPhase < minPhase) {
+                throw new IllegalStateException(where + ": starts in phase " + minPhase + " but its link " + a.id
+                        + " is only used up to phase " + a.maxPhase + ", so the combo can never run");
+            }
+            if (i > 0 && attackIds[i].equals(attackIds[i - 1])) {
+                throw new IllegalStateException(where + ": link " + i + " (" + a.id + ") repeats the link before it; GeckoLib may not restart its animation");
+            }
+            if (a.ultimate && i < size() - 1) {
+                throw new IllegalStateException(where + ": the ultimate " + a.id + " exhausts the boss, so it can only be the last link");
+            }
+        }
+        for (BossCombo other : boss.combos) {
+            if (other != this && other.id.equals(id)) throw new IllegalStateException(where + ": the boss already has a combo " + id);
         }
     }
 

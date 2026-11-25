@@ -335,6 +335,7 @@ public class LangGenDe extends LanguageProvider {
 
         // ---- stages: banner, armor evolution ----
         de("boss.celestialascent.banner", "STUFE %s");
+        de("boss.celestialascent.exhausted", "Erschöpft");
         de("tooltip.celestialascent.stage", "Stufe %s");
         de("tooltip.celestialascent.max_stage", "Voll entwickelt");
         de("tooltip.celestialascent.resonance", "%s / %s Resonanz");

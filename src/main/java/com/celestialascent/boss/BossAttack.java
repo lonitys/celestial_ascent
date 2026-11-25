@@ -128,7 +128,11 @@ public final class BossAttack {
     /** Plays another animation of the model (e.g. "attack.slam" or "phase") instead of "attack.&lt;id&gt;". */
     public BossAttack animation(String name) { this.animation = name; return this; }
     public BossAttack when(Check c) { this.extra = c; return this; }
-    /** The boss's stage-3 ultimate: damage it deals counts as ultimate damage (Potion of Steadfastness). */
+    /**
+     * The boss's stage-3 ultimate: damage it deals counts as ultimate damage (Potion of Steadfastness), and when it
+     * completes (not when it is cut short) the boss is exhausted: it staggers ({@link CelestialBoss#isStaggered()}).
+     * In a {@link BossCombo} it can only be the last link.
+     */
     public BossAttack ultimate() { this.ultimate = true; return this; }
     public boolean isUltimate() { return ultimate; }
     /** The boss's answer to a target that keeps its distance (ranged cheese, AI rules). */
@@ -168,6 +172,13 @@ public final class BossAttack {
      * here instead of checking a hardcoded tick in onTick, so it stays in sync with the windows and the animation.
      */
     public BossAttack onImpact(Tick t) { this.onImpact = t; return this; }
+    /**
+     * Runs once when the attack ends, normally or early ({@link CelestialBoss#abortAttack()}, a lost target, a stage
+     * change, another attack forced over it), with the attack tick it ended on; not at all when the target is gone.
+     * It counts as after the attack's work: damage dealt here is ordinary damage, never ultimate damage
+     * ({@link CelestialBoss#dealingUltimate()}), even for an ultimate cut short in its windup. It cannot end the attack
+     * a second time (abortAttack does nothing in it).
+     */
     public BossAttack onEnd(Tick t) { this.onEnd = t; return this; }
 
     public int windupTicks() { return windup; }
@@ -201,7 +212,8 @@ public final class BossAttack {
      * <ul>
      *   <li>an attack with windows (windup or recovery) names its ACTIVE time with active(n) instead of silently
      *       getting the default 20 ticks;</li>
-     *   <li>{@link #chainSkipsWindup()} needs a windup to skip.</li>
+     *   <li>{@link #chainSkipsWindup()} needs a windup to skip;</li>
+     *   <li>its weight is at least 1, or the AI's weighted draw would break.</li>
      * </ul>
      */
     public void validate() {
@@ -211,6 +223,7 @@ public final class BossAttack {
         if (chainSkipsWindup && windup == 0) {
             throw new IllegalStateException("attack " + id + ": chainSkipsWindup() without a windup to skip");
         }
+        if (weight < 1) throw new IllegalStateException("attack " + id + ": weight must be at least 1, was " + weight);
     }
 
     /** Fails at registration (the boss's constructor) so a timing typo never becomes a silent no-op attack. */

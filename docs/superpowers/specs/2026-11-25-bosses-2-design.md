@@ -56,7 +56,7 @@ Each sub-project gets its own spec, approval, plan and in-game verification. The
 
 ### 1.3 Combos
 
-- A combo is a fixed chain of 2–3 attacks, run back to back without the global cooldown. A chained attack skips its own WINDUP if the previous one ended in its RECOVERY pose.
+- A combo is a fixed chain of 2–3 attacks, run back to back without the global cooldown. A chained attack skips its own WINDUP if the previous one ended in its RECOVERY pose. Chained links keep their windup unless the attack opts in with `chainSkipsWindup()` and provides an `attack.<id>_chain` animation.
 - A combo starts like an attack: it has a weight, a minimum phase, a range check and a cooldown of its own.
 - Each attack in a chain still starts its own cooldown.
 

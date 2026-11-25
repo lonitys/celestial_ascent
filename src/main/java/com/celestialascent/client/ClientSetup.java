@@ -29,6 +29,12 @@ public final class ClientSetup {
             GLFW.GLFW_KEY_G, "key.categories.celestialascent");
 
     @SubscribeEvent
+    public static void setup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) {
+        // Which boss animations exist, so missing ones fall back (stagger to phase) instead of failing.
+        com.celestialascent.boss.BossAnimations.install(BossAnimationLookup::has);
+    }
+
+    @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent e) {
         e.register(ABILITY);
         e.register(TOGGLE);

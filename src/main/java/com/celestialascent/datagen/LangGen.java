@@ -295,6 +295,7 @@ public class LangGen extends LanguageProvider {
 
         // ---- stages: banner, armor evolution ----
         add("boss.celestialascent.banner", "STAGE %s");
+        add("boss.celestialascent.exhausted", "Exhausted");
         add("tooltip.celestialascent.stage", "Stage %s");
         add("tooltip.celestialascent.max_stage", "Fully evolved");
         add("tooltip.celestialascent.resonance", "%s / %s resonance");

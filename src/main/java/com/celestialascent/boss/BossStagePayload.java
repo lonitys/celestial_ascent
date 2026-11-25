@@ -12,10 +12,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.UUID;
 
 /**
- * Server to client: which boss a boss bar belongs to and its stage (for the custom boss bar);
- * {@code announce} plays the stage banner because the boss has just evolved.
+ * Server to client: which boss a boss bar belongs to, its stage and whether it is exhausted (staggered), for the
+ * custom boss bar; {@code announce} plays the stage banner because the boss has just evolved. Sent when the player
+ * starts seeing the boss, when it evolves, and when a stagger begins or ends.
  */
-public record BossStagePayload(UUID bar, ResourceLocation boss, int stage, int color, boolean announce) implements CustomPacketPayload {
+public record BossStagePayload(UUID bar, ResourceLocation boss, int stage, int color, boolean announce, boolean staggered) implements CustomPacketPayload {
     public static final Type<BossStagePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "boss_stage"));
     public static final StreamCodec<ByteBuf, BossStagePayload> STREAM_CODEC = StreamCodec.composite(
             UUIDUtil.STREAM_CODEC, BossStagePayload::bar,
@@ -23,6 +24,7 @@ public record BossStagePayload(UUID bar, ResourceLocation boss, int stage, int c
             ByteBufCodecs.VAR_INT, BossStagePayload::stage,
             ByteBufCodecs.INT, BossStagePayload::color,
             ByteBufCodecs.BOOL, BossStagePayload::announce,
+            ByteBufCodecs.BOOL, BossStagePayload::staggered,
             BossStagePayload::new);
 
     @Override

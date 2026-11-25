@@ -30,6 +30,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
@@ -66,13 +67,27 @@ import java.util.UUID;
  *
  * Animation contract (GeckoLib): "idle", "walk" (or {@link #moveAnimation()}), "death",
  * "phase" and "attack.&lt;attackId&gt;" for every animated attack, plus "attack.&lt;attackId&gt;_chain" for every
- * animated attack with {@link BossAttack#chainSkipsWindup()}.
+ * animated attack with {@link BossAttack#chainSkipsWindup()}. "stagger" is optional: without it a stagger plays
+ * "phase" ({@link BossAnimations}).
  */
 public abstract class CelestialBoss extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> ATTACKING = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> STAGGERED = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
     public static final int DEATH_TICKS = 60;
     public static final int PHASE_TICKS = 40;
+
+    // ---- exhaustion (stagger) ----
+    /** Ticks a stagger lasts. */
+    public static final int STAGGER_TICKS = 50;
+    /** Ticks of damage that count as poise: the last 3 s. */
+    public static final int POISE_WINDOW = 60;
+    /** Share of max health that, lost within {@link #POISE_WINDOW}, staggers the boss (it must be exceeded). */
+    public static final float POISE_SHARE = 0.06f;
+    /** Ticks from one stagger until poise can stagger the boss again (20 s): no stun-lock. */
+    public static final int STAGGER_LOCKOUT = 400;
+    /** Damage multiplier while staggered, applied before the 8% per-hit cap like a weakness. */
+    public static final float STAGGER_DAMAGE = 1.25f;
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final ServerBossEvent bossEvent;
@@ -109,6 +124,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** A zone of this boss: the attack run that spawned it and the game time of its hit (a steady zone's: its spawn). */
     private record OwnedZone(WarningZone zone, AttackRun run, long hitAt) {}
     private int transitionTicks;
+    /**
+     * Share of max health lost per game tick, a ring buffer over the last {@link #POISE_WINDOW} ticks (slot gameTime %
+     * window). Shares, not health, so a rescale of max health (players arriving or leaving) does not change the poise.
+     */
+    private final float[] poiseLost = new float[POISE_WINDOW];
+    /** Game time each poise slot holds; a slot from an older round of the ring counts as empty. */
+    private final long[] poiseTime = new long[POISE_WINDOW];
+    /** Ticks of the running stagger left, or 0. */
+    private int staggerTicks;
+    /** Game time the last stagger began, or a long time ago. */
+    private long lastStaggerTime = Long.MIN_VALUE / 2;
+    /** Set while the ending attack's onEnd runs: its damage is ordinary, and it cannot end the attack again. */
+    private boolean endingAttack;
     private int globalCooldown = 40;
     private int unreachableTicks;
     private boolean scaledOnce;
@@ -123,6 +151,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         registerAttacks();
         for (BossAttack a : attacks) a.validate();
         for (BossCombo c : combos) c.validate(this);
+        clearPoise();
     }
 
     // ---- subclass contract -------------------------------------------------------------
@@ -232,6 +261,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.defineSynchedData(b);
         b.define(PHASE, 0);
         b.define(ATTACKING, false);
+        b.define(STAGGERED, false);
     }
 
     @Override
@@ -247,6 +277,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public int phase() { return entityData.get(PHASE); }
     public boolean isAttacking() { return entityData.get(ATTACKING); }
     public boolean inTransition() { return transitionTicks > 0; }
+    /**
+     * True while the boss is exhausted (staggered, {@link #STAGGER_TICKS}): after losing more than
+     * {@link #POISE_SHARE} of its max health within {@link #POISE_WINDOW} ticks (at most once per
+     * {@link #STAGGER_LOCKOUT} ticks), and after every ultimate that completes. It then starts nothing, stands still,
+     * does not turn and takes {@link #STAGGER_DAMAGE} times the damage; its cooldowns, auras and ambient hazards
+     * ({@link #passiveTick}) keep going. Synced: true on the client too.
+     */
+    public boolean isStaggered() { return entityData.get(STAGGERED); }
     /** The running attack (a combo's current link included), or null. Server only: always null on the client. */
     public BossAttack currentAttack() { return current; }
     /**
@@ -279,8 +317,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Ticks until the attack may be picked again; a variant shares its base's cooldown. Server only. */
     public int cooldownLeft(BossAttack a) { return cooldowns.getOrDefault(a.baseId(), 0); }
 
-    /** Ticks until the combo may be picked again. Server only. */
+    /** Ticks until the combo may be picked again; its cooldown starts when it ends. Server only. */
     public int cooldownLeft(BossCombo c) { return comboCooldowns.getOrDefault(c.id, 0); }
+
+    /** GameTest hook: puts an attack's cooldown lane (its {@link BossAttack#baseId()}) on cooldown for that many ticks. */
+    public void setCooldown(BossAttack a, int ticks) { cooldowns.put(a.baseId(), ticks); }
+
+    /** GameTest hook: adds a combo to this boss's pool, so the AI may pick it; checked like the boss's own ({@link BossCombo#validate}). */
+    public void addCombo(BossCombo c) {
+        c.validate(this);
+        combos.add(c);
+    }
 
     /** Whether the attack could be picked against this target now: off cooldown, in its phases, range and check. */
     public boolean canStart(BossAttack a, LivingEntity target) {
@@ -338,6 +385,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (target != null && !target.isAlive()) target = null;
         passiveTick(target);
 
+        // Exhaustion: a staggered boss reels. It starts nothing, stands still and does not turn (updateControlFlags);
+        // its cooldowns (the global one too), auras and ambient hazards keep going.
+        if (staggerTicks > 0) {
+            if (globalCooldown > 0) globalCooldown--;
+            getNavigation().stop();
+            if (--staggerTicks == 0) endStagger();
+            return;
+        }
+        if (poiseBroken()) {
+            stagger();
+            return;
+        }
+
         if (current != null) {
             if (target == null) {
                 endAttack(null);
@@ -346,9 +406,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 // its target, its attack logic is over (current.tick), and no new attack starts until endAttack.
                 if (current.locksMovement || inRecovery()) getNavigation().stop();
                 getLookControl().setLookAt(target, 30f, 30f);
+                BossAttack ticking = current;
                 current.tick(this, target, attackTick);
-                attackTick++;
-                if (attackTick >= current.duration()) endAttack(target);
+                // The attack's own logic may have ended it (abortAttack) or started another one.
+                if (current == ticking) {
+                    attackTick++;
+                    if (attackTick >= current.duration()) endAttack(target);
+                }
             }
         } else if (target != null) {
             if (globalCooldown > 0) globalCooldown--;
@@ -402,6 +466,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** GameTest hook: starts any attack right away, even one that is not in this boss's moveset. */
     public void forceAttack(BossAttack a, LivingEntity target) {
         if (current != null) endAttack(target);
+        endStagger(); // a forced attack runs right away, also out of a stagger
         globalCooldown = 0;
         startAttack(a, target, 0);
     }
@@ -419,22 +484,26 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * GameTest hook: starts any combo right away, ignoring cooldowns, phase and range, even one that is not among this
-     * boss's combos. Its links by id must be attacks of this boss ({@link BossCombo#ofAttacks} takes any attacks).
+     * boss's combos and one {@link BossCombo#validate} would refuse. Its links by id must be attacks of this boss
+     * ({@link BossCombo#ofAttacks} takes any attacks).
      */
     public void forceCombo(BossCombo c, LivingEntity target) {
         for (int i = 0; i < c.size(); i++) {
             if (c.link(i, this) == null) throw new IllegalArgumentException(c + ": link " + i + " is no attack of " + bossId());
         }
         if (current != null) endAttack(target);
+        endStagger();
         globalCooldown = 0;
         startCombo(c, target);
     }
 
-    /** Starts a combo's first link; {@link #endAttack} starts the others. The combo's cooldown starts now. */
+    /**
+     * Starts a combo's first link; {@link #endAttack} starts the others. The combo's cooldown starts when it ends
+     * ({@link #finishCombo}).
+     */
     private void startCombo(BossCombo c, LivingEntity target) {
         combo = c;
         comboLink = 0;
-        comboCooldowns.put(c.id, c.cooldown);
         startAttack(c.link(0, this), target, 0);
     }
 
@@ -452,30 +521,146 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         a.onStart.run(this, target, fromTick);
     }
 
+    /**
+     * Cancels the running attack (a combo's current link included) as an early end, on whatever tick it is, even its
+     * last: the combo ends with it, the attack's warning zones whose hit is still to come and its delayed hits
+     * ({@link #later}) go, onEnd runs (with a target), its cooldown starts and the global cooldown follows. An
+     * ultimate cut short does not exhaust the boss. Nothing happens when no attack runs, or inside the attack's onEnd.
+     * Safe from the attack's own callbacks. Used by the stagger and stage changes.
+     */
+    public void abortAttack() {
+        if (current == null || endingAttack) return;
+        finishCombo();
+        endAttack(getTarget(), true);
+    }
+
+    /** Ends the running attack, early if it has not reached its last tick (target lost, another attack forced over it). */
     private void endAttack(LivingEntity target) {
-        if (current == null) return;
-        // Ended early (cancelled, target lost, another attack forced, stage change): the hits still to come won't,
-        // so their telegraphs go and its delayed hits (later) are dropped.
-        boolean early = attackTick < current.duration();
+        endAttack(target, false);
+    }
+
+    /**
+     * Ends the running attack: normally after its last tick, or early when {@code abort} is set or it has not reached
+     * its last tick. A completed ultimate exhausts the boss (it staggers), and a combo never chains past it.
+     */
+    private void endAttack(LivingEntity target, boolean abort) {
+        if (current == null || endingAttack) return;
+        BossAttack ended = current;
+        // Ended early (aborted, target lost, another attack forced, stage change): the hits still to come won't, so
+        // their telegraphs go and its delayed hits (later) are dropped.
+        boolean early = abort || attackTick < ended.duration();
         if (early) {
             run.endedEarly = true;
             discardTelegraphs(run);
         }
-        if (target != null) current.onEnd.run(this, target, attackTick);
-        cooldowns.put(current.baseId(), current.cooldown);
+        if (target != null) {
+            endingAttack = true;
+            try {
+                ended.onEnd.run(this, target, attackTick);
+            } finally {
+                endingAttack = false;
+            }
+        }
+        cooldowns.put(ended.baseId(), ended.cooldown);
         current = null;
         run = null;
-        // A combo goes on with its next link on this very tick, without the global cooldown, unless this link ended
-        // early: then the combo ends here, and the links already done keep their delayed hits.
-        if (combo != null && !early && target != null && comboLink + 1 < combo.size()) {
+        if (ended.ultimate && !early) {
+            // Every ultimate that completes exhausts the boss, even within the poise lockout; nothing chains past it.
+            finishCombo();
+            stagger();
+        } else if (combo != null && !early && target != null && comboLink + 1 < combo.size()) {
+            // A combo goes on with its next link on this very tick, without the global cooldown, unless this link ended
+            // early: then the combo ends here, and the links already done keep their delayed hits.
             comboLink++;
             BossAttack next = combo.link(comboLink, this);
             startAttack(next, target, next.skipsWindupInChain() ? next.impactTick() : 0);
             return;
         }
-        combo = null;
+        finishCombo();
         entityData.set(ATTACKING, false);
         globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
+    }
+
+    /** Ends the running combo, if any: its cooldown starts now, when it ends, whether it completed or was cut short. */
+    private void finishCombo() {
+        if (combo == null) return;
+        comboCooldowns.put(combo.id, combo.cooldown);
+        combo = null;
+    }
+
+    // ---- exhaustion (stagger) ------------------------------------------------------------------
+
+    /** Records health this boss lost for its poise, as a share of its max health now (server). */
+    private void recordPoise(float lost) {
+        if (lost <= 0) return;
+        float share = lost / getMaxHealth();
+        long now = level().getGameTime();
+        int slot = (int) Math.floorMod(now, (long) POISE_WINDOW);
+        if (poiseTime[slot] != now) {
+            poiseTime[slot] = now;
+            poiseLost[slot] = 0;
+        }
+        poiseLost[slot] += share;
+    }
+
+    /**
+     * Share of its max health (0 to 1) this boss lost in the last {@link #POISE_WINDOW} ticks, this one included, each
+     * hit counted against the max health it had then. Server only.
+     */
+    public float poise() {
+        long now = level().getGameTime();
+        float sum = 0;
+        for (int i = 0; i < POISE_WINDOW; i++) {
+            if (now - poiseTime[i] < POISE_WINDOW) sum += poiseLost[i];
+        }
+        return sum;
+    }
+
+    /** Forgets the poise (a new boss; a stage change starts it afresh). */
+    private void clearPoise() {
+        java.util.Arrays.fill(poiseTime, Long.MIN_VALUE / 2);
+    }
+
+    /** Whether the poise exceeds {@link #POISE_SHARE} of max health and the last stagger lies far enough back. */
+    private boolean poiseBroken() {
+        return !isDeadOrDying() && level().getGameTime() - lastStaggerTime >= STAGGER_LOCKOUT
+                && poise() > POISE_SHARE;
+    }
+
+    /**
+     * Staggers the boss for {@link #STAGGER_TICKS}: aborts what runs ({@link #abortAttack}), stops it, plays "stagger"
+     * (the client falls back to "phase") and shows the "Exhausted" tag on the boss bar. Poise can stagger it again
+     * only {@link #STAGGER_LOCKOUT} ticks later; damage while staggered does not extend it.
+     */
+    private void stagger() {
+        if (isDeadOrDying()) return;
+        lastStaggerTime = level().getGameTime();
+        staggerTicks = STAGGER_TICKS;
+        abortAttack();
+        entityData.set(STAGGERED, true);
+        getNavigation().stop();
+        updateControlFlags();
+        triggerAnim("attack", "stagger");
+        syncBar();
+    }
+
+    /** Ends a running stagger (its time is up, a stage change, a forced attack). */
+    private void endStagger() {
+        staggerTicks = 0;
+        if (!isStaggered()) return;
+        entityData.set(STAGGERED, false);
+        updateControlFlags();
+        syncBar();
+    }
+
+    /** A staggered boss neither walks nor turns: the goals that move it or turn its head are switched off. */
+    @Override
+    protected void updateControlFlags() {
+        super.updateControlFlags();
+        if (isStaggered()) {
+            goalSelector.setControlFlag(Goal.Flag.MOVE, false);
+            goalSelector.setControlFlag(Goal.Flag.LOOK, false);
+        }
     }
 
     // ---- warning zones ------------------------------------------------------------------------
@@ -584,10 +769,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * True while damage this boss deals belongs to its ultimate: the running attack is one and has not reached
      * RECOVERY (its work is done there, so other hits then, e.g. from an aura, are ordinary damage), or a delayed hit
-     * of one lands.
+     * of one lands. Damage in the ultimate's onEnd is ordinary too: onEnd counts as after the attack's work, also when
+     * the ultimate is cut short.
      */
     public boolean dealingUltimate() {
-        return ultimateHit || (current != null && current.ultimate && !inRecovery());
+        return ultimateHit || (current != null && current.ultimate && !inRecovery() && !endingAttack);
     }
 
     /** Runs a delayed part of an ultimate (scheduled after the attack itself may have ended) as ultimate damage. */
@@ -603,7 +789,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void beginPhase(int newPhase) {
         entityData.set(PHASE, newPhase);
         stageChangedAt = level().getGameTime();
-        if (current != null) endAttack(getTarget());
+        abortAttack();
+        // The stage change takes over from a stagger, and poise starts afresh after it (the lockout stays).
+        endStagger();
+        clearPoise();
         transitionTicks = PHASE_TICKS;
         triggerAnim("attack", "phase");
         playSound(SoundEvents.WITHER_SPAWN, 2.0f, 0.6f + 0.1f * newPhase);
@@ -637,10 +826,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, true);
     }
 
-    /** Tells a client which boss its bar belongs to and the current stage, for the custom boss bar. */
+    /** Tells a client which boss its bar belongs to, the current stage and the exhaustion, for the custom boss bar. */
     private void sendStage(ServerPlayer p, boolean announce) {
         if (p.connection == null || !p.connection.hasChannel(BossStagePayload.TYPE)) return; // mock players, vanilla clients
-        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p, new BossStagePayload(bossEvent.getId(), bossId(), phase(), stageColor(), announce));
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,
+                new BossStagePayload(bossEvent.getId(), bossId(), phase(), stageColor(), announce, isStaggered()));
+    }
+
+    /** Sends the boss bar's state (stage, exhaustion) again to everyone watching it, without the banner. */
+    private void syncBar() {
+        for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, false);
     }
 
     // ---- client: growth when evolving ----
@@ -754,16 +949,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (transitionTicks > 0 || isDeadOrDying()) return false;
             // Weaknesses, resistances, Celestial Oil and Stage Breaker scale a player's melee hit before the cap.
             amount *= com.celestialascent.weapons.BossCounters.bossHit(this, src);
+            // An exhausted boss takes more damage of every kind, also before the cap.
+            if (isStaggered()) amount *= STAGGER_DAMAGE;
             // A single hit can never take more than 8% of max health (one-shot weapons, exploits).
             amount = Math.min(amount, getMaxHealth() * 0.08f * damageScale) / damageScale;
         }
         float before = getHealth();
         boolean hit = super.hurt(src, amount);
         if (hit && !level().isClientSide) {
+            float lost = Math.max(0, before - getHealth());
             Entity attacker = src.getEntity();
             if (attacker instanceof Player p) {
-                damageBy.merge(p.getUUID(), Math.max(0, before - getHealth()), Float::sum);
+                damageBy.merge(p.getUUID(), lost, Float::sum);
             }
+            recordPoise(lost); // the AI step staggers the boss when its poise breaks
         }
         return hit;
     }
@@ -939,6 +1138,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }));
         AnimationController<CelestialBoss> attack = new AnimationController<>(this, "attack", 2, state -> PlayState.STOP);
         attack.triggerableAnim("phase", RawAnimation.begin().thenPlay("phase"));
+        // Triggered by the server; resolved here on the client, where the model's animations are known.
+        String stagger = BossAnimations.resolve(this, "stagger", "phase");
+        if (stagger != null) attack.triggerableAnim("stagger", RawAnimation.begin().thenPlay(stagger));
         for (BossAttack a : attacks) {
             if (!a.animated) continue;
             attack.triggerableAnim(a.id, RawAnimation.begin().thenPlay(a.animation));

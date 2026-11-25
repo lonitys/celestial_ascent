@@ -169,6 +169,16 @@ public final class Showcase {
         step(95, "hud_stage2", 0, 5, "tp @s 0 202 -3 0 5");
         step(14, "hud_banner3", 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
         step(95, "hud_stage3", 0, 5, "tp @s 0 202 -3 0 5");
+        // Exhaustion: a 7% hit staggers a fresh titan; its bar shows the "Exhausted" tag (and the titan the "phase" pose
+        // until it has its own "stagger" animation). The killed stage-3 titan's bar is gone after its death (60 ticks).
+        step(90, "hud_boss2_stagger_clear", 0, 0, "kill @e[type=!minecraft:player]");
+        step(40, "hud_boss2_stagger_bar", 0, 5, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b}",
+                "tp @s 0 202 -3 0 5");
+        step(12, "hud_boss2_stagger", 0, 5, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().magic(), (float) (0.07 * b.effectiveMaxHealth()));
+            }
+        });
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},

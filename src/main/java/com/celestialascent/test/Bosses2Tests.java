@@ -15,8 +15,11 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -26,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tests for the boss overhaul (2.0): the attack timeline, warning zones, combos and, later, the rest of the combat framework. */
+/** Tests for the boss overhaul (2.0): the attack timeline, warning zones, combos, exhaustion and, later, the rest of the combat framework. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class Bosses2Tests {
@@ -106,6 +109,9 @@ public final class Bosses2Tests {
         BossAttack min = BossAttack.of("x").windup(0).active(1).recovery(0);
         CoreTests.eq(h, 1, min.duration(), "shortest attack");
         CoreTests.eq(h, 1, BossAttack.of("x").windup(0).recovery(0).duration(1).duration(), "duration after zero windows");
+        // A weight below 1 would break the AI's weighted draw.
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").duration(30).weight(0).validate(), "weight 0");
+        BossAttack.of("x").duration(30).weight(1).validate();
         h.succeed();
     }
 
@@ -130,7 +136,11 @@ public final class Bosses2Tests {
         h.succeed();
     }
 
-    /** A combo is checked when its boss registers it: its links exist, there are at least two, and its phase allows them. */
+    /**
+     * A combo is checked when its boss registers it: its links exist, there are at least two, its phase allows them and
+     * leaves a phase in which all of them run, its weight can be drawn, its id is unique, no link follows itself, and
+     * an ultimate (which exhausts the boss) can only be the last link.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "boss_combos")
     public static void comboIsValidated(GameTestHelper h) {
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
@@ -143,6 +153,28 @@ public final class Bosses2Tests {
         assertThrows(h, IllegalArgumentException.class, () -> boss.forceCombo("no_such_combo", null), "forceCombo of an unknown combo");
         assertThrows(h, IllegalArgumentException.class, () -> boss.forceCombo(BossCombo.of("test_missing", "slam", "no_such_attack"), null),
                 "forceCombo with an unknown link");
+
+        // A weight below 1 would break the AI's weighted draw.
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_weight", "slam", "ice_spikes").weight(0).validate(boss), "weight 0");
+        // A phase window no phase can satisfy: a link ends before the combo starts, or the boss has no such phase.
+        BossAttack early = BossAttack.of("test_early_only").phases(0, 0).active(2).noAnimation();
+        BossAttack any = BossAttack.of("test_any").active(2).noAnimation();
+        BossCombo.ofAttacks("test_window_ok", early, any).validate(boss);
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.ofAttacks("test_window", early, any).phase(1).validate(boss),
+                "a link that ends in phase 0, in a combo from phase 1");
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_phase3", "slam", "ice_spikes").phase(3).validate(boss),
+                "phase 3 on a boss with phases 0 to 2");
+        // The same attack twice in a row: GeckoLib would not restart its animation.
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_twice", "slam", "slam").validate(boss), "a link twice in a row");
+        BossCombo.of("test_again", "slam", "ice_spikes", "slam").validate(boss);
+        // An ultimate exhausts the boss, so nothing can follow it.
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_ult_first", "absolute_zero", "slam").phase(2).validate(boss),
+                "an ultimate before another link");
+        BossCombo.of("test_ult_last", "slam", "absolute_zero").phase(2).validate(boss);
+        // Combo ids are unique on a boss (cooldowns and forceCombo go by id).
+        boss.addCombo(BossCombo.of("test_dup", "slam", "ice_spikes"));
+        assertThrows(h, IllegalStateException.class, () -> boss.addCombo(BossCombo.of("test_dup", "ice_spikes", "slam")), "a second combo test_dup");
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_dup", "ice_spikes", "slam").validate(boss), "validate a duplicate id");
         boss.discard();
         h.succeed();
     }
@@ -154,7 +186,9 @@ public final class Bosses2Tests {
 
     /**
      * The test hook runs a combo of real Frost Titan attacks: each link starts as the previous one ends, with no tick
-     * without an attack in between (no global cooldown), and the combo is reported while it runs.
+     * without an attack in between (no global cooldown), and the combo is reported while it runs. The synced
+     * isAttacking() stays true from the first link to the end of the last, so clients never see the boss idle between
+     * links.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
     public static void comboRunsFullChain(GameTestHelper h) {
@@ -176,6 +210,7 @@ public final class Bosses2Tests {
             if (now != null && now != last[0]) order.add(now.id);
             if (now == null && order.size() < 2) problems.add("no attack at tick " + h.getTick() + " after " + order);
             if (now != null && boss.currentCombo() != combo) problems.add("currentCombo at tick " + h.getTick() + " was " + boss.currentCombo());
+            if (now != null && !boss.isAttacking()) problems.add("isAttacking() false at tick " + h.getTick() + " during " + now.id);
             if (now == null) recording[0] = false;
             last[0] = now;
         });
@@ -280,10 +315,14 @@ public final class Bosses2Tests {
             boss.setTarget(p[0]);
             boss.forceCombo(BossCombo.ofAttacks("test_cut", quick, slow, after), p[0]);
         });
+        BossCombo[] cut = {null};
         h.runAfterDelay(9, () -> {
             h.assertTrue(boss.currentAttack() == slow, "the second link runs");
+            cut[0] = boss.currentCombo();
+            CoreTests.eq(h, 0, boss.cooldownLeft(cut[0]), "no combo cooldown while the combo runs");
             boss.forceAttack(other, p[0]);
             h.assertTrue(boss.currentCombo() == null, "the forced attack ended the combo");
+            CoreTests.eq(h, cut[0].cooldownTicks(), boss.cooldownLeft(cut[0]), "a combo cut short starts its cooldown when it ends");
         });
         h.runAfterDelay(30, () -> {
             CoreTests.eq(h, List.of("test_quick", "test_slow", "test_other"), started, "attacks started");
@@ -315,7 +354,7 @@ public final class Bosses2Tests {
     /**
      * A combo is picked like an attack: by its phase, range and cooldown, and only when its first link could start
      * on its own right then (in range, off cooldown); later links may be out of range. Its cooldown starts when it
-     * starts, and each link's when that link ends. Every link must be allowed in the current phase.
+     * ends, and each link's when that link ends. Every link must be allowed in the current phase.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
     public static void comboStartsLikeAnAttack(GameTestHelper h) {
@@ -341,8 +380,7 @@ public final class Bosses2Tests {
             boss.forceCombo(spikesFirst, p[0]);
         });
         h.runAfterDelay(4, () -> {
-            h.assertTrue(boss.cooldownLeft(spikesFirst) > 0, "the combo's cooldown starts when it starts");
-            h.assertFalse(boss.canStart(spikesFirst, p[0]), "a combo on cooldown");
+            CoreTests.eq(h, 0, boss.cooldownLeft(spikesFirst), "the combo's cooldown waits for its end");
             CoreTests.eq(h, 0, boss.cooldownLeft(boss.attack("ice_spikes")), "a link's cooldown starts when the link ends");
         });
         h.runAfterDelay(40, () -> {
@@ -353,6 +391,11 @@ public final class Bosses2Tests {
         h.runAfterDelay(66, () -> {
             h.assertTrue(boss.currentCombo() == null, "the combo is over");
             h.assertTrue(boss.cooldownLeft(boss.attack("slam")) > 0, "the second link set its own cooldown");
+            int left = boss.cooldownLeft(spikesFirst);
+            // It ended on tick 62 (ice_spikes and slam run 30 ticks each from tick 2), give or take the tick order.
+            h.assertTrue(left > spikesFirst.cooldownTicks() - 6 && left <= spikesFirst.cooldownTicks() - 3,
+                    "the combo's cooldown started when it ended, " + left + " of " + spikesFirst.cooldownTicks() + " left");
+            h.assertFalse(boss.canStart(spikesFirst, p[0]), "a combo on cooldown");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
         h.runAfterDelay(68, () -> {
@@ -397,6 +440,255 @@ public final class Bosses2Tests {
             h.succeed();
         });
     }
+
+    /**
+     * The AI's own weighted draw picks a combo. Every attack of the moveset is on cooldown and the combo's links are
+     * no attacks of the boss (so its first link cannot be drawn on its own): the combo is the only option, and the
+     * boss starts it by itself once its global cooldown is over. The combo's cooldown starts when it ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
+    public static void aiDrawPicksACombo(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        List<String> started = new ArrayList<>();
+        BossCombo combo = BossCombo.ofAttacks("test_drawn", recorder("test_drawn_a", 3, started), recorder("test_drawn_b", 3, started));
+        int[] cooldownWhileRunning = {-1};
+        h.runAfterDelay(1, () -> {
+            for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            boss.addCombo(combo);
+        });
+        h.onEachTick(() -> {
+            if (boss.currentCombo() == combo && cooldownWhileRunning[0] < 0) cooldownWhileRunning[0] = boss.cooldownLeft(combo);
+        });
+        h.runAfterDelay(90, () -> {
+            h.assertTrue(cooldownWhileRunning[0] >= 0, "the AI started the combo by itself");
+            CoreTests.eq(h, List.of("test_drawn_a", "test_drawn_b"), started, "attacks started");
+            CoreTests.eq(h, 0, cooldownWhileRunning[0], "no combo cooldown while it runs");
+            h.assertTrue(boss.currentCombo() == null, "the combo is over");
+            h.assertTrue(boss.cooldownLeft(combo) > 0, "the combo's cooldown runs after its end");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * abortAttack ends the running attack early on any tick, even its last: called from the attack's own last tick, its
+     * zone whose hit is still to come and its delayed hit go, onEnd runs once, its cooldown starts and the boss is free.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "warning_zones")
+    public static void abortOnTheLastTick(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
+        int[] hits = {0}, ends = {0};
+        WarningZone[] zone = {null};
+        BossAttack quick = BossAttack.of("test_abort").windup(2).active(3).recovery(0).cooldown(77).noAnimation()
+                .onImpact((b, t, i) -> {
+                    zone[0] = b.telegraph(Telegraph.circle(at, 2), CelestialBoss.accentColor("frost_titan"), 12);
+                    b.later(12, () -> hits[0]++);
+                })
+                .onTick((b, t, i) -> {
+                    if (i == 4) b.abortAttack(); // its last tick
+                })
+                .onEnd((b, t, i) -> ends[0]++);
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(quick, p[0]);
+        });
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "the attack is over");
+            h.assertTrue(zone[0] != null && zone[0].isRemoved(), "its zone whose hit was still to come is gone");
+            CoreTests.eq(h, 1, ends[0], "onEnd runs once");
+            h.assertTrue(boss.cooldownLeft(quick) > 70, "its cooldown started, " + boss.cooldownLeft(quick) + " left");
+        });
+        h.runAfterDelay(30, () -> {
+            CoreTests.eq(h, 0, hits[0], "its delayed hit was dropped");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ exhaustion (stagger)
+
+    /** A target and a Frost Titan without armor, so the health it loses is the damage after its own rules. */
+    private static CelestialBoss staggerBoss(GameTestHelper h, ServerPlayer[] target) {
+        CelestialBoss boss = bossWithTarget(h, target);
+        boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+        return boss;
+    }
+
+    /** The player hits the boss for a share of its true max health; returns the share of its max health it lost. */
+    private static float hitShare(CelestialBoss boss, ServerPlayer p, float share) {
+        boss.invulnerableTime = 0;
+        float before = boss.getHealth();
+        boss.hurt(boss.damageSources().playerAttack(p), (float) (share * boss.effectiveMaxHealth()));
+        return (before - boss.getHealth()) / boss.getMaxHealth();
+    }
+
+    private static void near(GameTestHelper h, double expected, double actual, String what) {
+        if (Math.abs(expected - actual) > 1e-4) h.fail(what + ": expected " + expected + " but was " + actual);
+    }
+
+    /**
+     * Poise: 7% of max health lost within 3 s staggers the boss; 5%, or damage older than 3 s, does not. The stagger
+     * aborts the running attack (its zone and delayed hit go with it) and lasts 50 ticks, in which the boss starts
+     * nothing, stands still, does not walk or turn toward a player beside it and takes 25% more damage (compared by health
+     * lost). More damage neither extends it nor starts another; its bonus ends with it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_stagger")
+    public static void staggerOnPoise(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = staggerBoss(h, p);
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
+        int[] hits = {0};
+        WarningZone[] zone = {null};
+        BossAttack slow = BossAttack.of("test_slow").windup(30).active(1).noAnimation()
+                .onStart((b, t, i) -> {
+                    zone[0] = b.telegraph(Telegraph.circle(at, 2));
+                    b.later(20, () -> hits[0]++);
+                });
+        float[] normal = {0}, yaw = {0};
+        Vec3[] pos = {null};
+        List<Long> staggered = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (!boss.isStaggered()) return;
+            staggered.add(h.getTick());
+            if (boss.currentAttack() != null) problems.add("attack " + boss.currentAttack().id + " at tick " + h.getTick());
+            if (boss.isAttacking()) problems.add("isAttacking() at tick " + h.getTick());
+            if (!boss.getNavigation().isDone()) problems.add("walking at tick " + h.getTick());
+            // Goals stop on the goal selector's next full tick (every other tick), so from the third staggered tick on
+            // nothing may walk the boss or turn its head. (Bosses cannot path on the test floor, so this checks the
+            // mechanism rather than the position alone.)
+            if (staggered.size() > 2) {
+                for (var g : boss.goalSelector.getAvailableGoals()) {
+                    if (g.isRunning() && (g.getFlags().contains(Goal.Flag.MOVE) || g.getFlags().contains(Goal.Flag.LOOK))) {
+                        problems.add(g.getGoal().getClass().getSimpleName() + " running at tick " + h.getTick());
+                    }
+                }
+            }
+        });
+        h.runAfterDelay(2, () -> {
+            near(h, 0.025, hitShare(boss, p[0], 0.025f), "a 2.5% hit");
+            hitShare(boss, p[0], 0.025f);
+        });
+        h.runAfterDelay(4, () -> h.assertFalse(boss.isStaggered(), "5% within 3 s does not stagger"));
+        h.runAfterDelay(65, () -> normal[0] = hitShare(boss, p[0], 0.02f));
+        h.runAfterDelay(70, () -> hitShare(boss, p[0], 0.025f));
+        h.runAfterDelay(72, () -> h.assertFalse(boss.isStaggered(), "4.5% within 3 s does not stagger (the first 5% are older)"));
+        h.runAfterDelay(76, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(slow, p[0]);
+        });
+        h.runAfterDelay(80, () -> hitShare(boss, p[0], 0.025f)); // 7% within 15 ticks
+        h.runAfterDelay(81, () -> {
+            h.assertTrue(boss.isStaggered(), "7% within 3 s staggers");
+            h.assertTrue(boss.currentAttack() == null, "the stagger aborted the running attack");
+            h.assertTrue(zone[0] != null && zone[0].isRemoved(), "the aborted attack's zone is gone");
+            near(h, normal[0] * CelestialBoss.STAGGER_DAMAGE, hitShare(boss, p[0], 0.02f), "the same hit while staggered");
+            // Beside the boss on its own level (the mock player does not fall): a free boss would walk and turn to it.
+            p[0].moveTo(boss.position().add(-6.5, 0, 0));
+        });
+        h.runAfterDelay(84, () -> {
+            pos[0] = boss.position();
+            yaw[0] = boss.yBodyRot;
+        });
+        h.runAfterDelay(100, () -> {
+            hitShare(boss, p[0], 0.03f);
+            hitShare(boss, p[0], 0.03f);
+        });
+        h.runAfterDelay(128, () -> {
+            h.assertTrue(boss.isStaggered(), "still staggered");
+            h.assertTrue(boss.position().distanceTo(pos[0]) < 0.05, "the boss stood still, moved " + boss.position().distanceTo(pos[0]));
+            float turned = Math.abs(Mth.wrapDegrees(boss.yBodyRot - yaw[0]));
+            h.assertTrue(turned < 2, "the boss did not turn to the player beside it, turned " + turned);
+        });
+        h.runAfterDelay(140, () -> {
+            h.assertFalse(boss.isStaggered(), "the stagger is over");
+            CoreTests.eq(h, CelestialBoss.STAGGER_TICKS, staggered.size(), "ticks staggered (more damage did not extend it)");
+            CoreTests.eq(h, List.of(), problems, "problems while staggered");
+        });
+        h.runAfterDelay(170, () -> near(h, normal[0], hitShare(boss, p[0], 0.02f), "the same hit after the stagger"));
+        h.runAfterDelay(172, () -> {
+            h.assertFalse(boss.isStaggered(), "no second stagger");
+            CoreTests.eq(h, 0, hits[0], "the aborted attack's delayed hit was dropped");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** No stun-lock: a second 7% burst within 20 s of a stagger does not stagger the boss again; one after 20 s does. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 500, batch = "boss_stagger")
+    public static void staggerLockout(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = staggerBoss(h, p);
+        // GameTestInfo keys scheduled tasks by the Runnable: every call below needs its own lambda.
+        Runnable burst = () -> {
+            hitShare(boss, p[0], 0.025f);
+            hitShare(boss, p[0], 0.025f);
+            hitShare(boss, p[0], 0.02f);
+        };
+        h.runAfterDelay(2, () -> burst.run());
+        h.runAfterDelay(3, () -> h.assertTrue(boss.isStaggered(), "the first burst staggers"));
+        h.runAfterDelay(70, () -> {
+            h.assertFalse(boss.isStaggered(), "the first stagger is over");
+            burst.run();
+        });
+        h.runAfterDelay(72, () -> h.assertFalse(boss.isStaggered(), "a second burst within 20 s does not stagger"));
+        h.runAfterDelay(380, () -> burst.run());
+        h.runAfterDelay(382, () -> h.assertFalse(boss.isStaggered(), "nor one 19 s after the stagger"));
+        h.runAfterDelay(450, () -> burst.run());
+        h.runAfterDelay(452, () -> {
+            h.assertTrue(boss.isStaggered(), "a burst 22 s after the stagger staggers again");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Every ultimate that completes exhausts the boss: it staggers as the ultimate ends, also within 20 s of an earlier
+     * stagger, and a combo never chains past it. An ultimate cut short does not stagger it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_stagger")
+    public static void staggerAfterUltimate(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = staggerBoss(h, p);
+        BossAttack ultimate = boss.attack("absolute_zero");
+        h.assertTrue(ultimate != null && ultimate.isUltimate(), "the Frost Titan has its ultimate");
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(ultimate, p[0]);
+        });
+        h.runAfterDelay(50, () -> h.assertTrue(boss.currentAttack() == ultimate && !boss.isStaggered(), "the ultimate runs"));
+        h.runAfterDelay(2 + ultimate.duration() + 2, () -> {
+            h.assertTrue(boss.currentAttack() == null, "the ultimate ended");
+            h.assertTrue(boss.isStaggered(), "the boss is exhausted after its ultimate");
+        });
+        List<String> started = new ArrayList<>();
+        BossAttack shortUlt = BossAttack.of("test_ult").ultimate().windup(10).active(3).noAnimation()
+                .onStart((b, t, i) -> started.add("test_ult"));
+        BossAttack after = recorder("test_after_ult", 3, started);
+        // Cut short in its windup: no stagger.
+        h.runAfterDelay(170, () -> {
+            h.assertFalse(boss.isStaggered(), "the first stagger is over");
+            boss.forceAttack(shortUlt, p[0]);
+        });
+        h.runAfterDelay(175, boss::abortAttack);
+        h.runAfterDelay(177, () -> h.assertFalse(boss.isStaggered(), "an ultimate cut short does not exhaust the boss"));
+        // As a combo's first link (forceCombo takes combos that validate refuses): no link follows the ultimate.
+        BossCombo chain = BossCombo.ofAttacks("test_ult_chain", shortUlt, after);
+        h.runAfterDelay(180, () -> boss.forceCombo(chain, p[0]));
+        h.runAfterDelay(180 + shortUlt.duration() + 3, () -> {
+            h.assertTrue(boss.isStaggered(), "staggered after the ultimate link, within 20 s of the last stagger");
+            h.assertTrue(boss.currentCombo() == null && boss.currentAttack() == null, "the combo ended with the ultimate");
+            h.assertTrue(boss.cooldownLeft(chain) > 0, "the combo's cooldown started");
+            CoreTests.eq(h, List.of("test_ult", "test_ult"), started, "attacks started (no link after the ultimate)");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
 
     private static void assertThrows(GameTestHelper h, Class<? extends RuntimeException> type, Runnable r, String what) {
         try {

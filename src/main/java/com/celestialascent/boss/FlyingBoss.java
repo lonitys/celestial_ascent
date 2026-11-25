@@ -40,8 +40,9 @@ public abstract class FlyingBoss extends CelestialBoss {
         super.customServerAiStep();
         LivingEntity t = getTarget();
         BossAttack a = currentAttack();
-        // Hovers in place while an attack pins it and in every attack's RECOVERY (the player's opening).
-        if (inTransition() || (a != null && a.locksMovement) || inRecovery()) {
+        // Hovers in place while an attack pins it, in every attack's RECOVERY (the player's opening) and while
+        // staggered (without turning to its target).
+        if (inTransition() || isStaggered() || (a != null && a.locksMovement) || inRecovery()) {
             setDeltaMovement(getDeltaMovement().scale(0.6));
             return;
         }
