@@ -170,6 +170,18 @@ public final class Bosses2Tests {
             if (t.size() > 0) h.assertTrue(t.sanitized().problem(1) == null, "sanitized " + t + " passes the strict check");
         }
         h.assertTrue(circle.problem(1) == null, "a valid zone has no problem");
+        Telegraph[] broken = {Telegraph.circle(at, Double.NaN), Telegraph.circle(new Vec3(Double.NaN, at.y, at.z), 2),
+                Telegraph.line(at, at.add(Double.POSITIVE_INFINITY, 0, 0), 1), Telegraph.circle(at, 70)};
+        for (Telegraph t : broken) {
+            assertThrows(h, IllegalArgumentException.class, () -> new WarningZone(level, t, 10, 0xFFFFFF), "strict: " + t);
+        }
+        h.assertFalse(broken[0].isFinite(), "a NaN size is not finite");
+        Telegraph big = Telegraph.circle(at, 70).sanitized();
+        h.assertTrue(big.reach() <= Telegraph.MAX_REACH && big.problem(1) == null, "a too big circle shrinks to the reach cap");
+        Telegraph longLine = Telegraph.line(at, at.add(100, 0, 0), 2).sanitized();
+        h.assertTrue(longLine.reach() <= Telegraph.MAX_REACH && longLine.problem(1) == null, "a too long line shrinks to the reach cap");
+        Telegraph edgeRing = Telegraph.ring(at, 69.95, 70).sanitized();
+        h.assertTrue(edgeRing.problem(1) == null, "a shrunk ring keeps a band");
         h.assertTrue(level.getEntitiesOfClass(WarningZone.class, AABB.ofSize(at, 8, 8, 8)).isEmpty(), "rejected zones are not spawned");
         h.succeed();
     }
@@ -182,8 +194,8 @@ public final class Bosses2Tests {
         in(h, circle, 11, 64, 10, true, "circle inside");
         in(h, circle, 12, 64, 10, true, "circle rim");
         in(h, circle, 12.01, 64, 10, false, "circle outside");
-        in(h, circle, 10, 66.4, 10, true, "circle, 2.4 above");
-        in(h, circle, 10, 61.4, 10, false, "circle, 2.6 below");
+        in(h, circle, 10, 66.9, 10, true, "circle, 2.9 above");
+        in(h, circle, 10, 60.9, 10, false, "circle, 3.1 below");
 
         Telegraph ring = Telegraph.ring(o, 1, 3);
         in(h, ring, 10.5, 64, 10, false, "ring hole");
@@ -242,6 +254,48 @@ public final class Bosses2Tests {
         h.assertTrue(Math.abs(Telegraph.square(o, null, 2).reach() - 2 * Math.sqrt(2)) < 1e-5, "square reach");
         h.assertTrue(Telegraph.circle(o, 2).steady().isSteady(), "steady copy");
         h.succeed();
+    }
+
+    /**
+     * Which surface a big zone lies on, per block column (the client's carpet): steps up through at most two solid
+     * blocks, down into pits, never onto a roof above it or a fence beside it, nothing on a wall or under a low ledge.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void zoneGroundSurfaces(GameTestHelper h) {
+        var level = h.getLevel();
+        net.minecraft.world.level.block.state.BlockState stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        // The template's stone floor ends up at relative y 1 (air from y 2), so the zone's ground is y 2.
+        h.setBlock(new BlockPos(3, 2, 2), stone);                                      // a 1-block step
+        h.setBlock(new BlockPos(4, 2, 2), stone);                                      // a 2-block step
+        h.setBlock(new BlockPos(4, 3, 2), stone);
+        for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(5, y, 2), stone);         // a wall
+        h.setBlock(new BlockPos(6, 5, 2), stone);                                      // a roof three blocks up
+        h.setBlock(new BlockPos(7, 2, 2), net.minecraft.world.level.block.Blocks.OAK_FENCE.defaultBlockState());
+        h.setBlock(new BlockPos(8, 2, 2), net.minecraft.world.level.block.Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
+        h.setBlock(new BlockPos(9, 3, 2), stone);                                      // a ledge one block up: no headroom
+        double base = h.absoluteVec(new Vec3(0, 2, 0)).y;                             // the floor's top
+        surfaceIs(h, 2, base, 0, "plain floor");
+        surfaceIs(h, 3, base, 1, "1-block step");
+        surfaceIs(h, 4, base, 2, "2-block step");
+        surfaceIs(h, 5, base, Float.NaN, "3-block wall");
+        surfaceIs(h, 6, base, 0, "under a roof three blocks up");
+        surfaceIs(h, 7, base, 0, "beside a fence, on the ground");
+        surfaceIs(h, 8, base, 0.5f, "a bottom slab");
+        surfaceIs(h, 9, base, Float.NaN, "under a ledge with one block of headroom");
+        surfaceIs(h, 2, base + 1, -1, "a zone one block higher looks down");
+        surfaceIs(h, 2, base + 3, -3, "three blocks down is still in range");
+        surfaceIs(h, 2, base + 3.5, Float.NaN, "deeper is out of range");
+        h.succeed();
+    }
+
+    private static void surfaceIs(GameTestHelper h, int x, double baseY, float expected, String what) {
+        BlockPos at = h.absolutePos(new BlockPos(x, 2, 2));
+        float got = com.celestialascent.boss.ZoneGround.surface(h.getLevel(), at.getX(), at.getZ(), baseY);
+        boolean ok = Float.isNaN(expected) ? Float.isNaN(got) : Math.abs(got - expected) < 1e-4;
+        if (!ok) {
+            h.fail(what + ": expected " + expected + " but was " + got + " (column " + at + ", baseY " + baseY + ", blocks "
+                    + h.getLevel().getBlockState(at.below()) + " / " + h.getLevel().getBlockState(at) + ")");
+        }
     }
 
     /** A boss and a survival target for the attack tests; the target is kept alive and targeted every tick. */
@@ -319,6 +373,8 @@ public final class Bosses2Tests {
                     if (i == 0) z[2] = b.telegraph(Telegraph.square(at, null, 2));
                 });
         BossAttack other = BossAttack.of("test_other").active(5).noAnimation();
+        h.runAfterDelay(1, () -> assertThrows(h, IllegalStateException.class, () -> boss.telegraph(Telegraph.circle(at, 2)),
+                "telegraph(t) with no attack running"));
         h.runAfterDelay(2, () -> {
             boss.setTarget(p[0]);
             boss.forceAttack(slow, p[0]);
@@ -335,6 +391,48 @@ public final class Bosses2Tests {
         });
         h.runAfterDelay(10, () -> {
             h.assertTrue(z[1].isRemoved(), "the boss's zones go with the boss");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Delayed hits belong to their attack like its zones: three hits scheduled with boss.later, each with a zone full on
+     * its tick. Cancelled in the WINDUP, no hit lands and no zone remains; run to the end, all three land.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "warning_zones")
+    public static void delayedHitsFollowTheirAttack(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        Vec3 at = h.absoluteVec(new Vec3(3.5, 1, 4.5));
+        int[] hits = {0};
+        List<WarningZone> zones = new ArrayList<>();
+        BossAttack volley = BossAttack.of("test_volley").windup(10).active(1).recovery(25).noAnimation()
+                .onStart((b, t, i) -> {
+                    for (int k = 0; k < 3; k++) {
+                        int delay = 14 + 5 * k;
+                        zones.add(b.telegraph(Telegraph.circle(at.add(2 * k, 0, 0), 1.5), CelestialBoss.accentColor("frost_titan"), delay));
+                        b.later(delay, () -> hits[0]++);
+                    }
+                });
+        BossAttack other = BossAttack.of("test_other").active(5).noAnimation();
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(volley, p[0]);
+        });
+        h.runAfterDelay(6, () -> boss.forceAttack(other, p[0])); // cancelled in its WINDUP
+        h.runAfterDelay(7, () -> {
+            for (WarningZone z : zones) h.assertTrue(z.isRemoved(), "the cancelled volley's zones are gone");
+        });
+        h.runAfterDelay(40, () -> {
+            CoreTests.eq(h, 0, hits[0], "hits of the cancelled volley");
+            zones.clear();
+            boss.setTarget(p[0]);
+            boss.forceAttack(volley, p[0]);
+        });
+        h.runAfterDelay(85, () -> {
+            CoreTests.eq(h, 3, hits[0], "hits of the volley run to its end");
+            for (WarningZone z : zones) h.assertTrue(z.isRemoved(), "its zones expired on their hits");
             CoreTests.cleanUp(h, boss, p[0]);
             h.succeed();
         });

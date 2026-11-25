@@ -2,27 +2,19 @@ package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.ZoneGround;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.shapes.VoxelShape;
-
-import java.util.Arrays;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Draws a {@link WarningZone} as a decal just above the ground, in four layers:
@@ -38,9 +30,10 @@ import java.util.WeakHashMap;
  * A steady zone (lingering hazard) shows base, full fill and rim from the start, without crest or pulse, and fades
  * out over its last ticks. The crest and rim are strips of constant world width cut from the 1-D profiles in
  * textures/entity/warning_zone.png (tools/art/gen_warning.py), so a 1-block spot and a 12-block circle get the same
- * crisp edge. Zones reaching past {@value #DRAPE_REACH} blocks are cut into cells of half a block (a block far away)
- * whose corners follow the ground (steps, slabs, craters, within {@link WarningZone#DRAPE_RANGE} blocks), sloping
- * over edges instead of sinking into them; smaller ones stay flat.
+ * crisp edge. A zone reaching past {@value #CARPET_REACH} blocks over uneven ground is laid like a carpet: every
+ * piece is cut along the block columns and drawn flat on its column's surface ({@link ZoneGround}), with a riser up
+ * each step of at most {@value #MAX_RISER} block so the zone folds over the edge; deeper drops (crater walls,
+ * pillars) stay open. Exact on blocky terrain, no slopes or shards. Over flat ground it is drawn in one piece.
  * Full bright and translucent; the layer constants are mirrored in gen_warning.py's preview.
  */
 public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
@@ -48,9 +41,9 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
     /**
      * Translucent without depth writes, full bright (the beacon-beam shader: no lighting, no alpha cut-off, fog),
-     * pulled a constant share toward the camera (view-offset layering, like block outlines) so it never z-fights the
-     * ground; polygon offset grows with the slope and pushed steep draped cells through nearby blocks. The quads keep
-     * their submission order (no sorting): the layers lie in one plane and must draw base, fill, crest, rim.
+     * pulled a constant share toward the camera (view-offset layering, like block outlines) so neither the flat pieces
+     * nor the risers z-fight the blocks they lie on. The quads keep their submission order (no sorting): the layers
+     * lie in one plane and must draw base, fill, crest, rim.
      */
     private static final RenderType TYPE = RenderType.create(CelestialAscent.MODID + "_warning_zone", DefaultVertexFormat.BLOCK,
             VertexFormat.Mode.QUADS, 4096, false, false, RenderType.CompositeState.builder()
@@ -92,16 +85,12 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
     private static final float SHARP_CORNER_COS = Mth.cos(25 * Mth.DEG_TO_RAD);
     private static final float ROUND_STEP = 12 * Mth.DEG_TO_RAD;
 
-    /** Zones reaching farther than this (blocks) follow the ground; smaller ones are drawn flat. */
-    private static final float DRAPE_REACH = 3;
-    /**
-     * Largest side of a draped cell up close, and farther than {@link #COARSE_DISTANCE} blocks. Every corner of a cell
-     * takes the highest ground within {@link #GROUND_REACH} blocks, which covers every column a half-block cell
-     * touches: no part of a cell sinks into a step or slab, it slopes over the edge instead.
-     */
-    private static final float CELL = 0.5f, COARSE_CELL = 1, COARSE_DISTANCE = 32, GROUND_REACH = 0.75f;
-    /** Ground heights under a draped zone are sampled again this often (arena edits). */
-    private static final int DRAPE_REFRESH_TICKS = 10;
+    /** Zones reaching farther than this (blocks) are laid on the ground column by column; smaller ones stay flat. */
+    private static final float CARPET_REACH = 3;
+    /** Steps up to this high (blocks) get a riser, so the zone visibly folds over the edge; higher drops get none. */
+    private static final float MAX_RISER = 1;
+    /** A riser stands this far in front of the step's face. */
+    private static final float RISER_INSET = 0.02f;
     /** Closer than this (blocks) a zone gets full detail; farther away it uses fewer segments. */
     private static final float DETAIL_DISTANCE = 24;
     private static final int MAX_SEGMENTS = 128;
@@ -110,8 +99,12 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
     /** Unit circle per segment count: {cos[], sin[]} of 2 pi i / n, filled on first use (render thread only). */
     private static final float[][][] UNIT = new float[MAX_SEGMENTS + 1][][];
 
+    /** Dev (showcase runs only): time spent in render() and zones drawn, read and reset by the showcase's perf shot. */
+    static final boolean PROFILE = Boolean.getBoolean("celestialascent.showcase");
+    static long profileNanos;
+    static int profileZones;
+
     private final Painter painter = new Painter();
-    private final Map<WarningZone, Drape> drapes = new WeakHashMap<>();
 
     public WarningZoneRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
@@ -124,6 +117,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
     @Override
     public void render(WarningZone zone, float entityYaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int packedLight) {
+        long started = PROFILE ? System.nanoTime() : 0;
         int life = zone.life();
         float age = zone.age() + partialTick;
         if (age > life + LINGER_TICKS) return;
@@ -134,24 +128,24 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         if (steady) {
             appear *= Math.min(1f, left / PULSE_TICKS); // a hazard ending fades out instead of pulsing
         } else if (left < PULSE_TICKS) {
-            // Last ticks: the rim drops to a trough, then peaks twice, the last peak on the hit.
+            // Last ticks: the rim sinks to a trough, then peaks twice, the last peak on the hit. It blends in over the
+            // window's first tick, so the pulse starts without a pop.
             float pulse = 0.5f + 0.5f * Mth.cos(left / PULSE_TICKS * 3 * Mth.PI);
-            rimAlpha = PULSE_LOW + (1 - PULSE_LOW) * pulse;
-            rimWhite = RIM_WHITE + (PULSE_WHITE - RIM_WHITE) * pulse;
+            float onset = Math.min(1f, PULSE_TICKS - left);
+            rimAlpha = 1 + (PULSE_LOW + (1 - PULSE_LOW) * pulse - 1) * onset;
+            rimWhite = RIM_WHITE + (PULSE_WHITE - RIM_WHITE) * pulse * onset;
         }
         float distance = (float) Math.sqrt(entityRenderDispatcher.distanceToSqr(zone));
         float detail = Mth.clamp(DETAIL_DISTANCE / Math.max(distance, 1f), 0.3f, 1f);
-        Drape drape = null;
-        if (zone.reach() > DRAPE_REACH) {
-            drape = drapes.computeIfAbsent(zone, Drape::new);
-            drape.refresh(zone);
+        ZoneGround ground = null;
+        if (zone.reach() > CARPET_REACH) {
+            ZoneGround g = zone.ground();
+            if (!g.isFlat()) ground = g;
         }
         pose.pushPose();
-        pose.translate(0, LIFT, 0);
-        pose.mulPose(Axis.YP.rotationDegrees(-zone.yaw()));
+        pose.translate(0, LIFT, 0); // no turn: the painter turns the zone's corners into world axes (block columns)
         Painter p = painter;
-        p.begin(buffers.getBuffer(TYPE), pose.last(), zone, drape, rimWhite, appear, appear * rimAlpha, detail,
-                distance > COARSE_DISTANCE ? COARSE_CELL : CELL);
+        p.begin(buffers.getBuffer(TYPE), pose.last(), zone, ground, rimWhite, appear, appear * rimAlpha, detail);
         float fill = zone.fill(partialTick);
         switch (zone.shape()) {
             case CIRCLE -> p.circle(zone.size(), fill, !steady);
@@ -161,6 +155,10 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
             case SQUARE -> p.square(zone.size(), fill, !steady);
         }
         pose.popPose();
+        if (PROFILE) {
+            profileNanos += System.nanoTime() - started;
+            profileZones++;
+        }
     }
 
     private static float[][] unit(int n) {
@@ -177,90 +175,16 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         return u;
     }
 
-    // ------------------------------------------------------------------ ground under big zones
-
-    /** Top surfaces under a draped zone, per block column, sampled lazily and dropped every few ticks. */
-    private static final class Drape {
-        final int minX, minZ, size;
-        final double baseY;
-        final float[] tops;
-        /** Zone age when the heights were last dropped. */
-        int sampledAt;
-
-        Drape(WarningZone zone) {
-            int r = Mth.ceil(zone.reach()) + 2;
-            minX = Mth.floor(zone.getX()) - r;
-            minZ = Mth.floor(zone.getZ()) - r;
-            size = 2 * r + 1;
-            baseY = zone.getY();
-            tops = new float[size * size];
-            Arrays.fill(tops, Float.NaN);
-            sampledAt = zone.age();
-        }
-
-        void refresh(WarningZone zone) {
-            int since = zone.age() - sampledAt;
-            if (since >= DRAPE_REFRESH_TICKS || since < 0) {
-                Arrays.fill(tops, Float.NaN);
-                sampledAt = zone.age();
-            }
-        }
-
-        /**
-         * Height a draped corner at a world position sits at, relative to the zone: the highest ground within
-         * {@link #GROUND_REACH} blocks (nine samples), so the cells around it never dip into a block.
-         */
-        float offset(Level level, double x, double z) {
-            float best = column(level, x, z);
-            for (int i = -1; i <= 1; i++) {
-                for (int j = -1; j <= 1; j++) {
-                    if (i != 0 || j != 0) best = Math.max(best, column(level, x + i * GROUND_REACH, z + j * GROUND_REACH));
-                }
-            }
-            return best;
-        }
-
-        /** Ground height of the block column at a world position, relative to the zone (0 off the sampled area). */
-        private float column(Level level, double x, double z) {
-            int bx = Mth.floor(x), bz = Mth.floor(z), ix = bx - minX, iz = bz - minZ;
-            if (ix < 0 || iz < 0 || ix >= size || iz >= size) return 0;
-            int i = iz * size + ix;
-            float v = tops[i];
-            if (Float.isNaN(v)) tops[i] = v = surface(level, bx, bz);
-            return v;
-        }
-
-        /** The highest uncovered top of a solid block within DRAPE_RANGE of the zone's height, or the zone's own height. */
-        private float surface(Level level, int bx, int bz) {
-            double max = baseY + WarningZone.DRAPE_RANGE;
-            int top = Mth.floor(max), bottom = Mth.floor(baseY - WarningZone.DRAPE_RANGE);
-            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, top + 1, bz);
-            boolean covered = !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
-            for (int y = top; y >= bottom; y--) {
-                p.setY(y);
-                VoxelShape shape = level.getBlockState(p).getCollisionShape(level, p);
-                if (shape.isEmpty()) {
-                    covered = false;
-                    continue;
-                }
-                double h = y + shape.max(Direction.Axis.Y);
-                if (!covered && h <= max) return (float) (h - baseY);
-                covered = true;
-            }
-            return 0;
-        }
-    }
-
     // ------------------------------------------------------------------ geometry
 
     /** Emits the layers of one zone; one instance, reused (scratch arrays), on the render thread. */
     private static final class Painter {
         VertexConsumer vc;
         PoseStack.Pose pose;
-        Level level;
-        Drape drape;
+        /** Uneven ground to lay the zone on, or null to draw it flat. */
+        ZoneGround ground;
         double zoneX, zoneZ;
-        float cos, sin, appear, rimAlpha, detail, cell;
+        float cos, sin, appear, rimAlpha, detail;
         final float[] accent = new float[3], dark = new float[3], rim = new float[3], front = new float[3];
 
         /** Outline and fill-front points ({x}, {z}); strip work arrays; the corners of the quad being emitted. */
@@ -270,13 +194,17 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         final int[] before = new int[MAX_POINTS], after = new int[MAX_POINTS];
         final boolean[] round = new boolean[MAX_POINTS];
         final float[] qx = new float[4], qz = new float[4], qu = new float[4], qa = new float[4];
+        /**
+         * Clipping scratch, each {x, z, u, alpha} x 16 corners: the quad, its part in one block row, a temporary, and
+         * its part in one column (a convex quad cut by four sides has at most 8 corners).
+         */
+        final float[][] quadPoly = new float[4][16], rowPoly = new float[4][16], tmpPoly = new float[4][16], cellPoly = new float[4][16];
 
-        void begin(VertexConsumer vc, PoseStack.Pose pose, WarningZone zone, Drape drape, float rimWhite, float appear,
-                   float rimAlpha, float detail, float cell) {
+        void begin(VertexConsumer vc, PoseStack.Pose pose, WarningZone zone, ZoneGround ground, float rimWhite, float appear,
+                   float rimAlpha, float detail) {
             this.vc = vc;
             this.pose = pose;
-            this.level = zone.level();
-            this.drape = drape;
+            this.ground = ground;
             this.zoneX = zone.getX();
             this.zoneZ = zone.getZ();
             float yaw = zone.yaw() * Mth.DEG_TO_RAD;
@@ -285,7 +213,6 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
             this.appear = appear;
             this.rimAlpha = rimAlpha;
             this.detail = detail;
-            this.cell = cell;
             int rgb = zone.color();
             accent[0] = ((rgb >> 16) & 255) / 255f;
             accent[1] = ((rgb >> 8) & 255) / 255f;
@@ -336,7 +263,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         /** From the zone's position along the direction; fills from there to the end. */
         void line(float halfWidth, float length, float fill, boolean crest) {
             rect(ax, az, -halfWidth, 0, halfWidth, length);
-            fan(0, length / 2, ax, az, 4, true, BASE_ALPHA, BASE_ALPHA, dark);
+            gradient(-halfWidth, 0, halfWidth, length, BASE_ALPHA, BASE_ALPHA, dark);
             float zf = fill * length;
             if (zf > MIN_FILL) {
                 gradient(-halfWidth, 0, halfWidth, zf, FILL_ALPHA_START, FILL_ALPHA_FRONT, accent);
@@ -375,7 +302,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
         void square(float half, float fill, boolean crest) {
             rect(ax, az, -half, -half, half, half);
-            fan(0, 0, ax, az, 4, true, BASE_ALPHA, BASE_ALPHA, dark);
+            gradient(-half, -half, half, half, BASE_ALPHA, BASE_ALPHA, dark);
             float hf = fill * half;
             if (hf > MIN_FILL) {
                 rect(bx, bz, -hf, -hf, hf, hf);
@@ -538,53 +465,161 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
             }
         }
 
+        /** Sets corner i of the next quad; zone space (x across, z along the direction) is turned into world axes here. */
         void corner(int i, float x, float z, float u, float a) {
-            qx[i] = x;
-            qz[i] = z;
+            qx[i] = x * cos - z * sin;
+            qz[i] = x * sin + z * cos;
             qu[i] = u;
             qa[i] = a;
         }
 
         /**
-         * Emits the quad in corners 0..3 (0-1 and 3-2 opposite sides). Flat zones send it as it is; draped ones cut it
-         * into cells of at most {@code cell} blocks, each corner on the ground below it ({@link Drape#offset}).
+         * Emits the quad in corners 0..3 (0-1 and 3-2 opposite sides). Over flat ground it goes out as it is; over
+         * uneven ground it is laid as a carpet ({@link #carpet}).
          */
         void quad(float[] c, float v) {
-            if (drape == null) {
+            if (ground == null) {
                 for (int i = 0; i < 4; i++) vertex(qx[i], 0, qz[i], c, qa[i], qu[i], v);
                 return;
             }
-            int m = cells(dist(0, 1), dist(3, 2), cell), k = cells(dist(0, 3), dist(1, 2), cell);
-            for (int i = 0; i < m; i++) {
-                float s0 = i / (float) m, s1 = (i + 1) / (float) m;
-                for (int j = 0; j < k; j++) {
-                    float t0 = j / (float) k, t1 = (j + 1) / (float) k;
-                    draped(s0, t0, c, v);
-                    draped(s1, t0, c, v);
-                    draped(s1, t1, c, v);
-                    draped(s0, t1, c, v);
+            carpet(c, v);
+        }
+
+        /**
+         * The current quad laid on the block columns it covers. Every quad here carries attributes that are affine over
+         * it (strips and bands with parallel sides, fan pieces that are triangles, linear gradients), so it is cut as
+         * one convex polygon: first into block rows, then each row into the columns it actually reaches, and each piece
+         * lies flat on its column. Where all columns under the quad share a height it goes out in one piece.
+         */
+        private void carpet(float[] c, float v) {
+            float minX = Math.min(Math.min(qx[0], qx[1]), Math.min(qx[2], qx[3])), maxX = Math.max(Math.max(qx[0], qx[1]), Math.max(qx[2], qx[3]));
+            float minZ = Math.min(Math.min(qz[0], qz[1]), Math.min(qz[2], qz[3])), maxZ = Math.max(Math.max(qz[0], qz[1]), Math.max(qz[2], qz[3]));
+            int x0 = Mth.floor(zoneX + minX), x1 = Mth.floor(zoneX + maxX), z0 = Mth.floor(zoneZ + minZ), z1 = Mth.floor(zoneZ + maxZ);
+            float h0 = ground.top(x0, z0);
+            boolean same = true;
+            for (int bz = z0; bz <= z1 && same; bz++) {
+                for (int bx = x0; bx <= x1; bx++) {
+                    if (Float.compare(ground.top(bx, bz), h0) != 0) {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+            if (same) { // the common case away from edges: no cut, nothing can fold
+                if (!Float.isNaN(h0)) for (int i = 0; i < 4; i++) vertex(qx[i], h0, qz[i], c, qa[i], qu[i], v);
+                return;
+            }
+            float[][] quad = quadPoly;
+            for (int i = 0; i < 4; i++) {
+                quad[0][i] = qx[i];
+                quad[1][i] = qz[i];
+                quad[2][i] = qu[i];
+                quad[3][i] = qa[i];
+            }
+            for (int bz = z0; bz <= z1; bz++) {
+                float north = (float) (bz - zoneZ), south = north + 1;
+                int n = clip(quad, 4, tmpPoly, false, north, true);
+                n = clip(tmpPoly, n, rowPoly, false, south, false);
+                if (n < 3) continue;
+                float[] rx = rowPoly[0];
+                float lo = rx[0], hi = rx[0];
+                for (int i = 1; i < n; i++) {
+                    lo = Math.min(lo, rx[i]);
+                    hi = Math.max(hi, rx[i]);
+                }
+                for (int bx = Mth.floor(zoneX + lo), last = Mth.floor(zoneX + hi); bx <= last; bx++) {
+                    float h = ground.top(bx, bz);
+                    if (Float.isNaN(h)) continue; // a wall or a pit too deep: nothing drawn on it
+                    float west = (float) (bx - zoneX), east = west + 1;
+                    int m = clip(rowPoly, n, tmpPoly, true, west, true);
+                    m = clip(tmpPoly, m, cellPoly, true, east, false);
+                    if (m < 3) continue;
+                    float[] px = cellPoly[0], pz = cellPoly[1], pu = cellPoly[2], pa = cellPoly[3];
+                    for (int k = 1; k < m - 1; k += 2) { // the piece as a fan, two triangles per quad
+                        int e = Math.min(k + 2, m - 1);
+                        vertex(px[0], h, pz[0], c, pa[0], pu[0], v);
+                        vertex(px[k], h, pz[k], c, pa[k], pu[k], v);
+                        vertex(px[k + 1], h, pz[k + 1], c, pa[k + 1], pu[k + 1], v);
+                        vertex(px[e], h, pz[e], c, pa[e], pu[e], v);
+                    }
+                    risers(m, bx, bz, h, west, east, north, south, c, v);
                 }
             }
         }
 
-        private float dist(int a, int b) {
-            float x = qx[b] - qx[a], z = qz[b] - qz[a];
-            return Mth.sqrt(x * x + z * z);
+        /**
+         * One Sutherland-Hodgman step: the part of polygon {@code src} (n corners) on one side of x = bound (or
+         * z = bound) into {@code dst}; returns its corner count. New corners lie exactly on the bound, so the risers can
+         * find the column's edges.
+         */
+        private static int clip(float[][] src, int n, float[][] dst, boolean alongX, float bound, boolean keepAbove) {
+            if (n < 3) return 0;
+            float[] sx = src[0], sz = src[1], su = src[2], sa = src[3], dx = dst[0], dz = dst[1], du = dst[2], da = dst[3];
+            float[] axis = alongX ? sx : sz;
+            int m = 0;
+            for (int i = 0; i < n; i++) {
+                int j = i + 1 == n ? 0 : i + 1;
+                float ci = axis[i] - bound, cj = axis[j] - bound;
+                if (!keepAbove) {
+                    ci = -ci;
+                    cj = -cj;
+                }
+                if (ci >= 0) {
+                    dx[m] = sx[i];
+                    dz[m] = sz[i];
+                    du[m] = su[i];
+                    da[m] = sa[i];
+                    m++;
+                }
+                if ((ci >= 0) != (cj >= 0)) {
+                    float t = ci / (ci - cj);
+                    dx[m] = alongX ? bound : sx[i] + (sx[j] - sx[i]) * t;
+                    dz[m] = alongX ? sz[i] + (sz[j] - sz[i]) * t : bound;
+                    du[m] = su[i] + (su[j] - su[i]) * t;
+                    da[m] = sa[i] + (sa[j] - sa[i]) * t;
+                    m++;
+                }
+            }
+            return m;
         }
 
-        private static int cells(float d1, float d2, float cell) {
-            return Math.max(1, Mth.ceil(Math.max(d1, d2) / cell));
+        /**
+         * Where the piece reaches its column's edge and the neighbour column is a little higher (at most MAX_RISER), a
+         * vertical strip up the step's face with the same layers, so the zone folds over the edge. Only the lower side
+         * draws it, so each step gets one.
+         */
+        private void risers(int n, int bx, int bz, float h, float west, float east, float north, float south, float[] c, float v) {
+            float[] px = cellPoly[0], pz = cellPoly[1], pu = cellPoly[2], pa = cellPoly[3];
+            for (int i = 0; i < n; i++) {
+                int j = i + 1 == n ? 0 : i + 1;
+                float x = Float.NaN, z = Float.NaN, up;
+                if (on(px[i], east) && on(px[j], east)) {
+                    up = ground.top(bx + 1, bz) - h;
+                    x = east - RISER_INSET;
+                } else if (on(px[i], west) && on(px[j], west)) {
+                    up = ground.top(bx - 1, bz) - h;
+                    x = west + RISER_INSET;
+                } else if (on(pz[i], south) && on(pz[j], south)) {
+                    up = ground.top(bx, bz + 1) - h;
+                    z = south - RISER_INSET;
+                } else if (on(pz[i], north) && on(pz[j], north)) {
+                    up = ground.top(bx, bz - 1) - h;
+                    z = north + RISER_INSET;
+                } else {
+                    continue;
+                }
+                if (!(up > 1e-4f && up <= MAX_RISER + 1e-4f)) continue;
+                float xi = Float.isNaN(x) ? px[i] : x, xj = Float.isNaN(x) ? px[j] : x;
+                float zi = Float.isNaN(z) ? pz[i] : z, zj = Float.isNaN(z) ? pz[j] : z;
+                vertex(xi, h, zi, c, pa[i], pu[i], v);
+                vertex(xj, h, zj, c, pa[j], pu[j], v);
+                vertex(xj, h + up, zj, c, pa[j], pu[j], v);
+                vertex(xi, h + up, zi, c, pa[i], pu[i], v);
+            }
         }
 
-        /** The point (s along 0-1, t along 0-3) of the current quad, bilinear, lifted onto the ground. */
-        private void draped(float s, float t, float[] c, float v) {
-            float w0 = (1 - s) * (1 - t), w1 = s * (1 - t), w2 = s * t, w3 = (1 - s) * t;
-            float x = qx[0] * w0 + qx[1] * w1 + qx[2] * w2 + qx[3] * w3;
-            float z = qz[0] * w0 + qz[1] * w1 + qz[2] * w2 + qz[3] * w3;
-            float u = qu[0] * w0 + qu[1] * w1 + qu[2] * w2 + qu[3] * w3;
-            float a = qa[0] * w0 + qa[1] * w1 + qa[2] * w2 + qa[3] * w3;
-            float y = drape.offset(level, zoneX + x * cos - z * sin, zoneZ + x * sin + z * cos);
-            vertex(x, y, z, c, a, u, v);
+        private static boolean on(float value, float edge) {
+            return Math.abs(value - edge) < 1e-4f;
         }
 
         private void vertex(float x, float y, float z, float[] c, float a, float u, float v) {

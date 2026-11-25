@@ -1,6 +1,7 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
@@ -44,6 +45,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLEnvironment;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -75,19 +77,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private final ServerBossEvent bossEvent;
     private final Map<UUID, Float> damageBy = new HashMap<>();
     protected final List<BossAttack> attacks = new ArrayList<>();
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private final Map<String, Integer> cooldowns = new HashMap<>();
 
     private BossAttack current;
     private int attackTick;
     /** Game time on which the running attack's hit lands: startAttack's tick + 1 + windup (see {@link #telegraph}). */
     private long impactGameTime;
-    /** Counts started attacks, so a cancelled attack only takes its own warning zones with it. */
-    private int attackSerial;
+    /** The running attack, for the zones and delayed hits it owns; null between attacks. */
+    private AttackRun run;
     /** Warning zones spawned through {@link #telegraph}, while they live. */
     private final List<OwnedZone> telegraphs = new ArrayList<>();
 
-    /** A zone of this boss: the attack that spawned it and the game time of its hit (a steady zone's: its spawn). */
-    private record OwnedZone(WarningZone zone, int attack, long hitAt) {}
+    /** One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped. */
+    private static final class AttackRun {
+        boolean endedEarly;
+    }
+
+    /** A zone of this boss: the attack run that spawned it and the game time of its hit (a steady zone's: its spawn). */
+    private record OwnedZone(WarningZone zone, AttackRun run, long hitAt) {}
     private int transitionTicks;
     private int globalCooldown = 40;
     private int unreachableTicks;
@@ -324,7 +332,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void startAttack(BossAttack a, LivingEntity target) {
         current = a;
         attackTick = 0;
-        attackSerial++;
+        run = new AttackRun();
         impactGameTime = level().getGameTime() + 1 + a.impactTick();
         entityData.set(ATTACKING, true);
         if (a.animated) triggerAnim("attack", a.id);
@@ -333,11 +341,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     private void endAttack(LivingEntity target) {
         if (current == null) return;
-        // Ended before its hit (cancelled, target lost, another attack forced, stage change): its telegraphs lie.
-        if (attackTick <= current.impactTick()) discardTelegraphs(true);
+        // Ended early (cancelled, target lost, another attack forced, stage change): the hits still to come won't,
+        // so their telegraphs go and its delayed hits (later) are dropped.
+        if (attackTick < current.duration()) {
+            run.endedEarly = true;
+            discardTelegraphs(run);
+        }
         if (target != null) current.onEnd.run(this, target, attackTick);
         cooldowns.put(current.id, current.cooldown);
         current = null;
+        run = null;
         entityData.set(ATTACKING, false);
         globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
     }
@@ -346,11 +359,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Shows where the running attack lands: spawns the telegraph's warning zone in this boss's accent colour, timed to
-     * be full on the attack's impact tick whether it is called in onStart or in onTick. Keep the telegraph for the hit
-     * test ({@link Telegraph#contains} in onImpact). The zone belongs to the attack: if the attack ends before its hit
-     * the zone goes with it, and with the boss. A line or cone without a direction faces where the boss faces.
+     * be full on the attack's impact tick whether it is called in onStart or in onTick. Only during the WINDUP, at
+     * least 2 ticks before the impact; other zones (after the impact, between attacks, staggered hits) take their own
+     * time with {@link #telegraph(Telegraph, int, int)}. Outside that it fails in development and logs (no zone) in
+     * production. A line or cone without a direction faces where the boss faces.
      *
-     * @return the zone, or null on a production server for a zone without size (see {@link Fx#warn})
+     * <p>Keep the telegraph for the hit test ({@link Telegraph#contains}). The zone belongs to the attack: if the
+     * attack ends early, its zones whose hit is still to come go with it, and all of them go with the boss. So the
+     * hits of an owned zone must come from onImpact or onTick, or from {@link #later}, never from a bare
+     * Scheduler.later, or a cancelled attack would still hit where its warning vanished.
+     *
+     * @return the zone, or null on a production server for a zone that cannot be shown (see {@link Fx#warn})
      */
     public WarningZone telegraph(Telegraph t) {
         return telegraph(t, stageColor());
@@ -358,12 +377,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** {@link #telegraph(Telegraph)} in another colour (0xRRGGBB). */
     public WarningZone telegraph(Telegraph t, int color) {
-        return telegraph(t, color, (int) (impactGameTime - level().getGameTime()));
+        long ticks = current == null ? -1 : impactGameTime - level().getGameTime();
+        if (ticks < 2) {
+            String what = "telegraph(" + t + ") on " + bossId() + " outside an attack's windup ("
+                    + (current == null ? "no attack running" : ticks + " ticks to the impact")
+                    + "): use telegraph(t, color, ticks) for a zone with its own timing";
+            LOGGER.warn(what);
+            if (!FMLEnvironment.production) throw new IllegalStateException(what);
+            return null;
+        }
+        return telegraph(t, color, (int) ticks);
     }
 
     /**
-     * {@link #telegraph(Telegraph, int)} full after {@code ticks} instead of on the attack's impact (staggered hits of
-     * one attack, or a steady hazard's duration). Still owned by the running attack.
+     * A zone full after {@code ticks} instead of on the attack's impact: staggered hits of one attack (land them with
+     * {@link #later} after the same ticks), or a steady hazard's duration. Owned like {@link #telegraph(Telegraph)}.
      */
     public WarningZone telegraph(Telegraph t, int color, int ticks) {
         if (!(level() instanceof ServerLevel sl)) return null;
@@ -372,20 +400,33 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (zone != null) {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
-            telegraphs.add(new OwnedZone(zone, attackSerial, t.isSteady() ? now : now + zone.life()));
+            telegraphs.add(new OwnedZone(zone, run, t.isSteady() ? now : now + zone.life()));
         }
         return zone;
     }
 
     /**
-     * Removes this boss's warning zones: with {@code cancelledAttack} only the running attack's zones whose hit is
-     * still to come (a hit that already happened, or a steady hazard already shown, stays), else every zone.
+     * Runs a delayed part of the running attack (a staggered hit) after {@code ticks}, unless that attack ended early
+     * or the boss is dead or gone by then. Use it instead of Scheduler.later for every hit an owned zone shows.
      */
-    private void discardTelegraphs(boolean cancelledAttack) {
+    public void later(int ticks, Runnable r) {
+        if (!(level() instanceof ServerLevel sl)) return;
+        AttackRun owner = run;
+        Scheduler.later(sl, ticks, () -> {
+            if (isRemoved() || !isAlive() || (owner != null && owner.endedEarly)) return;
+            r.run();
+        });
+    }
+
+    /**
+     * Removes this boss's warning zones: those of an attack run that ended early whose hit is still to come (a hit
+     * that already landed, or a steady hazard already shown, stays), or with {@code of} null every zone.
+     */
+    private void discardTelegraphs(AttackRun of) {
         long now = level().getGameTime();
         telegraphs.removeIf(o -> {
             if (o.zone().isRemoved()) return true;
-            if (cancelledAttack && (o.attack() != attackSerial || o.hitAt() <= now)) return false;
+            if (of != null && (o.run() != of || o.hitAt() <= now)) return false;
             o.zone().discard();
             return true;
         });
@@ -611,7 +652,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** A boss that leaves the level (killed, discarded, unloaded) takes its warning zones with it. */
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide) discardTelegraphs(false);
+        if (!level().isClientSide) discardTelegraphs(null);
         super.remove(reason);
     }
 
@@ -634,7 +675,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public void die(DamageSource src) {
         if (!level().isClientSide) {
-            discardTelegraphs(false);
+            discardTelegraphs(null);
             List<ServerPlayer> players = eligiblePlayers();
             Constellations.Entry entry = Constellations.ALL.stream().filter(e -> e.boss().equals(bossId())).findFirst().orElse(null);
             for (ServerPlayer sp : players) {

@@ -318,8 +318,9 @@ public final class Showcase {
 
     /**
      * Warning zones: one of each shape, frozen at about 60 % fill, on grass (plus a close-up, and one frozen 3 ticks
-     * before the hit: nearly full, rim pulsing), snow, dark abyssal stone at night, sand / end stone, and uneven ground
-     * (a step, slabs, a pit) with a steady hazard. Each ground gets the accent colours that are hardest to read on it.
+     * before the hit: nearly full, rim pulsing), snow, dark abyssal stone at night, sand / end stone, uneven ground
+     * (crater, terrace, roof, slabs) with a steady hazard, and the renderer's cost on bumpy ground. Each ground gets the
+     * accent colours that are hardest to read on it.
      * Everything happens in the named steps (skipped by other -PshowcaseOnly runs); the last, unnamed step unfreezes
      * and restores the stage.
      */
@@ -335,6 +336,7 @@ public final class Showcase {
         zoneShot("boss2_warning_sand_end", 6000, "sand", "end_stone", ZONE_FREEZE,
                 p -> warningShapes(p, new String[]{"astral_seraph", "sun_herald", "ender_colossus", "storm_titan", "sentinel_construct"}));
         zoneShot("boss2_warning_drape", 6000, "grass_block", null, ZONE_FREEZE, Showcase::drapedZones);
+        perfShots();
         step(5, null, 0, 0, "tick unfreeze", "kill @e[type=celestialascent:warning_zone]", "fill -24 200 -12 24 212 24 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 197 -12 24 198 24 minecraft:air", "time set 6000");
     }
@@ -372,20 +374,119 @@ public final class Showcase {
     }
 
     /**
-     * Draping: a 1-block step (x >= 0, z >= 4), bottom slabs (front right), a 2-deep pit, and zones across them: a big
-     * circle over the step edge and the pit, a line and a square climbing the step, and a steady hazard on the slabs.
+     * Uneven ground (the zone is laid on the block columns): a 5x5, 2-deep crater; a 1-block terrace at the back; a
+     * glass roof on 3-high pillars half over a zone, which must stay on the ground; a 40-block line over a slab patch,
+     * a bump, a dip and the terrace; a steady hazard on slabs, overhanging their edge; a square on the terrace edge.
      */
     private static void drapedZones(ServerPlayer p) {
-        cmd(p, "fill 0 200 4 24 200 24 minecraft:grass_block");
-        cmd(p, "fill -13 200 -5 -5 200 1 minecraft:smooth_stone_slab[type=bottom]");
-        cmd(p, "fill -5 197 6 -1 198 10 minecraft:dirt"); // walls and floor below the barrier layer
-        cmd(p, "fill -4 198 7 -2 199 9 minecraft:air");
+        cmd(p, "fill -24 200 15 24 200 24 minecraft:grass_block");
+        cmd(p, "fill 4 197 5 10 198 11 minecraft:dirt"); // crater walls and floor below the barrier layer
+        cmd(p, "fill 5 198 6 9 199 10 minecraft:air");
+        for (int[] c : new int[][]{{11, -2}, {17, -2}, {11, 4}, {17, 4}}) cmd(p, "fill " + c[0] + " 200 " + c[1] + " " + c[0] + " 202 " + c[1] + " minecraft:oak_log");
+        cmd(p, "fill 11 203 -2 17 203 4 minecraft:glass");
+        cmd(p, "fill -17 200 -3 -11 200 1 minecraft:smooth_stone_slab[type=bottom]");
+        cmd(p, "fill -12 200 2 -6 200 3 minecraft:stone");
+        cmd(p, "fill -5 199 9 0 199 10 minecraft:air");
+        cmd(p, "fill -5 198 9 0 198 10 minecraft:dirt");
+        cmd(p, "fill -14 200 5 -9 200 11 minecraft:smooth_stone_slab[type=bottom]");
         var level = p.serverLevel();
-        Vec3 lineFrom = new Vec3(2, 200, -3);
-        Fx.warn(level, Telegraph.circle(new Vec3(-0.5, 200, 5.5), 5), ZONE_LIFE, CelestialBoss.accentColor("magma_titan"));
-        Fx.warn(level, Telegraph.line(lineFrom, new Vec3(7, 200, 14), 1.1), ZONE_LIFE, CelestialBoss.accentColor("storm_titan"));
-        Fx.warn(level, Telegraph.square(new Vec3(11, 200, 4), null, 2.5), ZONE_LIFE, CelestialBoss.accentColor("frost_titan"));
-        Fx.warn(level, Telegraph.circle(new Vec3(-9, 200, -2), 3.5).steady(), ZONE_LIFE, CelestialBoss.accentColor("sun_herald"));
+        Fx.warn(level, Telegraph.circle(new Vec3(7, 200, 8), 4.5), ZONE_LIFE, CelestialBoss.accentColor("magma_titan"));
+        Fx.warn(level, Telegraph.circle(new Vec3(14, 200, 1), 4), ZONE_LIFE, CelestialBoss.accentColor("frost_titan"));
+        Fx.warn(level, Telegraph.line(new Vec3(-16, 200, -4), new Vec3(12, 200, 24), 1.1), ZONE_LIFE, CelestialBoss.accentColor("storm_titan"));
+        Fx.warn(level, Telegraph.square(new Vec3(-10, 200, 17), new Vec3(0.3, 0, 1), 3), ZONE_LIFE, CelestialBoss.accentColor("void_sovereign"));
+        Fx.warn(level, Telegraph.circle(new Vec3(-11, 200, 8), 3.2).steady(), ZONE_LIFE, CelestialBoss.accentColor("sun_herald"));
+    }
+
+    // ---- dev: renderer cost (perf shots) ----
+    private static boolean measuring;
+    private static long lastFrame, frameNanos, frames;
+    private static int fpsBefore = -1;
+    private static boolean vsyncBefore;
+
+    /**
+     * Renderer cost: 20 zones of radius 4 and one of radius 12 on bumpy ground (blocks, slabs, dips everywhere: every
+     * zone is laid as a carpet). Frame time and the warning-zone renderer's share are logged over 100 ticks with the
+     * zones and 100 without, frame rate unlocked.
+     */
+    private static void perfShots() {
+        zoneShot("boss2_warning_perf", 6000, "grass_block", null, ZONE_FREEZE, Showcase::perfZones);
+        STEPS.add(new Step(100, p -> client(Showcase::startMeasuring), "boss2_warning_perf_zones", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(100, p -> {
+            client(() -> {
+                report("21 carpet zones (20 r=4, one r=12) on bumpy ground");
+                startMeasuring();
+            });
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        }, "boss2_warning_perf_base", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> {
+            if (!measuring) return;
+            report("the same view without zones");
+            measuring = false;
+            Minecraft mc = Minecraft.getInstance();
+            mc.options.framerateLimit().set(fpsBefore);
+            mc.options.enableVsync().set(vsyncBefore);
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    private static void perfZones(ServerPlayer p) {
+        var level = p.serverLevel();
+        for (int x = -22; x <= 22; x++) {
+            for (int z = -10; z <= 24; z++) {
+                int k = Math.floorMod(x * 73 + z * 151 + x * z * 7, 11);
+                BlockPos at = new BlockPos(x, 200, z);
+                if (k < 2) level.setBlock(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+                else if (k < 4) level.setBlock(at, net.minecraft.world.level.block.Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), 2);
+                else if (k < 5) {
+                    level.setBlock(at.below(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+                    level.setBlock(at.below(2), net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState(), 2);
+                }
+            }
+        }
+        String[] bosses = {"frost_titan", "tide_titan", "storm_titan", "magma_titan", "sentinel_construct", "ender_colossus",
+                "astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign"};
+        int i = 0;
+        for (int gx = 0; gx < 5; gx++) {
+            for (int gz = 0; gz < 4; gz++) {
+                Fx.warn(level, Telegraph.circle(new Vec3(-16 + gx * 8, 200, -4 + gz * 8), 4), ZONE_LIFE,
+                        CelestialBoss.accentColor(bosses[i++ % bosses.length]));
+            }
+        }
+        Fx.warn(level, Telegraph.circle(new Vec3(0, 200, 8), 12), ZONE_LIFE, CelestialBoss.accentColor("void_sovereign"));
+    }
+
+    private static void startMeasuring() {
+        Minecraft mc = Minecraft.getInstance();
+        if (fpsBefore < 0) {
+            fpsBefore = mc.options.framerateLimit().get();
+            vsyncBefore = mc.options.enableVsync().get();
+        }
+        mc.options.framerateLimit().set(260); // unlimited
+        mc.options.enableVsync().set(false);
+        lastFrame = frameNanos = frames = 0;
+        WarningZoneRenderer.profileNanos = 0;
+        WarningZoneRenderer.profileZones = 0;
+        measuring = true;
+    }
+
+    private static void report(String what) {
+        double frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
+        double zoneMs = frames == 0 ? 0 : WarningZoneRenderer.profileNanos / 1e6 / frames;
+        double zones = frames == 0 ? 0 : WarningZoneRenderer.profileZones / (double) frames;
+        com.mojang.logging.LogUtils.getLogger().info("[showcase] warning zone perf, {}: {} frames, {} ms per frame ({} fps), "
+                        + "zone renderer {} ms per frame for {} zones ({} ms per zone)", what, frames, String.format("%.2f", frameMs),
+                String.format("%.0f", frameMs > 0 ? 1000 / frameMs : 0), String.format("%.3f", zoneMs), String.format("%.1f", zones),
+                String.format("%.4f", zones > 0 ? zoneMs / zones : 0));
+    }
+
+    @SubscribeEvent
+    public static void frame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+        if (!measuring) return;
+        long now = System.nanoTime();
+        if (lastFrame != 0) {
+            frameNanos += now - lastFrame;
+            frames++;
+        }
+        lastFrame = now;
     }
 
     // ------------------------------------------------------------------ trade cities

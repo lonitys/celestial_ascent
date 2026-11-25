@@ -32,8 +32,8 @@ import net.minecraft.world.phys.AABB;
 public class WarningZone extends Entity {
     /** Farthest a zone is drawn, in blocks (scaled by the entity distance setting). */
     private static final double RENDER_DISTANCE = 96;
-    /** How far the drawn decal may follow the ground up or down from the zone's height (client: draping). */
-    public static final double DRAPE_RANGE = 3;
+    /** The client samples the ground under a big zone again this often (arena edits), staggered by entity id. */
+    private static final int GROUND_REFRESH_TICKS = 10;
 
     private static final EntityDataAccessor<Byte> DATA_SHAPE = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Float> DATA_SIZE = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.FLOAT);
@@ -45,6 +45,8 @@ public class WarningZone extends Entity {
 
     /** Ticks lived. */
     private int age;
+    /** Client only: the ground the renderer lays a big zone on ({@link #ground()}); never used on the server. */
+    private transient ZoneGround ground;
 
     public WarningZone(EntityType<? extends WarningZone> type, Level level) {
         super(type, level);
@@ -135,10 +137,24 @@ public class WarningZone extends Entity {
         return Telegraph.reach(shape(), size(), length());
     }
 
+    /**
+     * Client: the ground under the zone, one height per block column, sampled on first use and again every
+     * {@value #GROUND_REFRESH_TICKS} ticks (zones refresh on different ticks, by entity id).
+     */
+    public ZoneGround ground() {
+        if (ground == null) {
+            ground = new ZoneGround(getX(), getY(), getZ(), reach());
+            ground.sample(level(), age);
+        } else if (age != ground.sampledAge() && Math.floorMod(age + getId(), GROUND_REFRESH_TICKS) == 0) {
+            ground.sample(level(), age);
+        }
+        return ground;
+    }
+
     /** The decal reaches well past the (empty) hitbox and may follow the ground up or down: cull by all of it. */
     @Override
     public AABB getBoundingBoxForCulling() {
-        double r = reach() + 1, h = DRAPE_RANGE + 0.5;
+        double r = Math.min(reach(), Telegraph.MAX_REACH) + 1, h = Telegraph.HEIGHT_RANGE + 0.5;
         return new AABB(getX() - r, getY() - h, getZ() - r, getX() + r, getY() + h, getZ() + r);
     }
 

@@ -20,8 +20,14 @@ public final class Telegraph {
     /** Outline of a zone in zone space, where +z is its direction (see the factories for what size and length are). */
     public enum Shape { CIRCLE, RING, LINE, CONE, SQUARE }
 
-    /** How far above or below the zone's height a point still counts as inside, in blocks (uneven ground, jumps). */
-    public static final double VERTICAL_TOLERANCE = 2.5;
+    /**
+     * The one height constant: a point this far above or below the zone still counts as inside ({@link #contains}),
+     * and the drawn zone follows the ground this far down (client carpet, {@link ZoneGround}), so the shown area and
+     * the hit area agree.
+     */
+    public static final double HEIGHT_RANGE = 3;
+    /** Farthest a zone may reach from its origin, in blocks. */
+    public static final float MAX_REACH = 64;
     /** Shortest line or cone a zone draws, and the narrowest ring band, when it fixes bad values. */
     static final float MIN_LENGTH = 0.1f, MIN_RING_WIDTH = 0.05f;
 
@@ -101,11 +107,11 @@ public final class Telegraph {
     }
 
     /**
-     * Whether a point lies in the zone: inside the outline (edges count), at most {@link #VERTICAL_TOLERANCE} above or
+     * Whether a point lies in the zone: inside the outline (edges count), at most {@link #HEIGHT_RANGE} above or
      * below it. A line or cone without a direction answers as if facing +z.
      */
     public boolean contains(Vec3 p) {
-        if (Math.abs(p.y - origin.y) > VERTICAL_TOLERANCE) return false;
+        if (Math.abs(p.y - origin.y) > HEIGHT_RANGE) return false;
         double dx = p.x - origin.x, dz = p.z - origin.z;
         double d2 = dx * dx + dz * dz;
         double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw), cos = Math.cos(a), sin = Math.sin(a);
@@ -139,12 +145,15 @@ public final class Telegraph {
     }
 
     /**
-     * What makes this zone impossible to show for {@code life} ticks, or null if nothing does: life under 1 tick, no
-     * size, a line or cone shorter than {@value #MIN_LENGTH}, a cone wider than 90 degrees, a ring without width.
+     * What makes this zone impossible to show for {@code life} ticks, or null if nothing does: life under 1 tick,
+     * values that are not finite, no size, a line or cone shorter than {@value #MIN_LENGTH}, a cone wider than 90
+     * degrees, a ring without width, a reach beyond {@value #MAX_REACH} blocks.
      */
     public String problem(int life) {
         if (life < 1) return "life must be at least 1 tick";
+        if (!isFinite()) return "position, size and length must be finite numbers";
         if (!(size > 0)) return "size must be positive";
+        if (reach() > MAX_REACH) return "it reaches " + reach() + " blocks, more than " + MAX_REACH;
         return switch (shape) {
             case LINE -> length >= MIN_LENGTH ? null : "a line needs a length of at least " + MIN_LENGTH;
             case CONE -> length < MIN_LENGTH ? "a cone needs a reach of at least " + MIN_LENGTH
@@ -155,19 +164,32 @@ public final class Telegraph {
         };
     }
 
+    /** Origin, size and length are finite numbers (a missing direction, NaN yaw, is allowed: see needsDirection). */
+    public boolean isFinite() {
+        return Double.isFinite(origin.x) && Double.isFinite(origin.y) && Double.isFinite(origin.z) && Float.isFinite(size)
+                && Float.isFinite(length) && !Float.isInfinite(yaw);
+    }
+
     /**
      * The nearest zone that can be shown (what a production server draws instead of crashing on a bad one): lines and
      * cones at least {@value #MIN_LENGTH} long, cones at most 90 degrees, the ring's inner radius in
-     * [0, size - {@value #MIN_RING_WIDTH}]. A zone without size cannot be fixed (check {@code size() > 0}).
+     * [0, size - {@value #MIN_RING_WIDTH}], shrunk to reach at most {@value #MAX_REACH} blocks. A zone without size or
+     * with values that are not finite cannot be fixed (check {@code size() > 0 && isFinite()}).
      */
     public Telegraph sanitized() {
         float len = length, sz = size;
-        switch (shape) {
-            case LINE -> len = Math.max(MIN_LENGTH, len);
-            case CONE -> {
-                len = Math.max(MIN_LENGTH, len);
-                sz = Math.min(90, sz);
+        if (shape == Shape.CONE) sz = Math.min(90, sz);
+        float reach = reach(shape, sz, len);
+        if (reach > MAX_REACH) { // shrink first, so the clamps below still hold afterwards
+            float k = MAX_REACH / reach * 0.99f;
+            if (shape == Shape.CONE) len *= k;
+            else {
+                sz *= k;
+                len *= k;
             }
+        }
+        switch (shape) {
+            case LINE, CONE -> len = Math.max(MIN_LENGTH, len);
             case RING -> len = Mth.clamp(len, 0, Math.max(0, sz - MIN_RING_WIDTH));
             default -> {}
         }

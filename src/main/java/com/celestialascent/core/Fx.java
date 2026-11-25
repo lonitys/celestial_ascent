@@ -98,13 +98,14 @@ public final class Fx {
      * spawned in onStart wants {@code windup + 1}, or it fills one tick early.
      *
      * <p>Bad values never crash a server: a zone that cannot be shown ({@link Telegraph#problem}) is logged once and
-     * drawn fixed ({@link Telegraph#sanitized}; life at least 1), or not at all without a size. In a development run it
+     * drawn fixed ({@link Telegraph#sanitized}; life at least 1), or not at all without a size or with values that
+     * are not finite (NaN, infinity). In a development run it
      * throws instead, so the mistake surfaces at once (GameTests run in development). A line or cone without a
      * direction is logged and drawn facing south.
      *
      * @param ticks life in ticks
      * @param color 0xRRGGBB, the boss's accent colour (CelestialBoss#stageColor, CelestialBoss.accentColor)
-     * @return the zone, already in the level, or null if it had no size
+     * @return the zone, already in the level, or null if it could not be fixed
      */
     public static WarningZone warn(ServerLevel level, Telegraph t, int ticks, int color) {
         String problem = t.problem(ticks);
@@ -112,7 +113,7 @@ public final class Fx {
             String what = "warning zone " + t + " for " + ticks + " ticks: " + problem;
             LOGGER.warn(what);
             if (!FMLEnvironment.production) throw new IllegalArgumentException(what);
-            if (!(t.size() > 0)) return null;
+            if (!(t.size() > 0) || !t.isFinite()) return null;
             t = t.sanitized();
             ticks = Math.max(1, ticks);
         }
