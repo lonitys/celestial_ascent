@@ -143,7 +143,7 @@ public class WarningZone extends Entity {
      */
     public ZoneGround ground() {
         if (ground == null) {
-            ground = new ZoneGround(getX(), getY(), getZ(), reach());
+            ground = new ZoneGround(telegraph());
             ground.sample(level(), age);
         } else if (age != ground.sampledAge() && Math.floorMod(age + getId(), GROUND_REFRESH_TICKS) == 0) {
             ground.sample(level(), age);

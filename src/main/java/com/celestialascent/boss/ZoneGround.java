@@ -4,46 +4,55 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * The ground under a warning zone, one height per block column: what the client draws a big zone on (a carpet laid
- * flat on every column, see client/WarningZoneRenderer). One grid per zone, sampled all at once on the client and
- * again every few ticks, so arena edits are followed.
+ * flat on every column, see client/WarningZoneRenderer). One grid per zone, covering the zone's turned bounding box,
+ * sampled all at once on the client and again every few ticks, so arena edits are followed.
  *
  * <p>Which surface a column gets ({@link #surface}): the exposed top closest to the zone's height. It looks down
  * from the zone's height (at most {@link Telegraph#HEIGHT_RANGE} blocks) and climbs only through solid blocks, at
- * most two (a step up). A surface needs two blocks of headroom, so roofs and canopies above the zone never take it,
- * and blocks taller than a full block (fences, walls) are passed through, so the zone lies on the ground around them.
+ * most {@value #MAX_STEP} (a step up). A surface needs two blocks of headroom, so roofs and canopies above the zone
+ * never take it, and blocks taller than a full block (fences, walls) are passed through, so the zone lies on the
+ * ground around them. The height is what one sees ({@link #standingHeight}): the drawn top of the block, and a thin
+ * cover lying on it without collision (one snow layer, petals) lifts it further, so nothing hides the zone.
  */
 public final class ZoneGround {
     /** Highest step a zone climbs onto, in blocks. */
     public static final int MAX_STEP = 2;
+    /** Covers without collision this thin or thinner (one snow layer: 2 px) lie on the ground; zones go on top of them. */
+    public static final double MAX_COVER = 3 / 16.0;
+    /** Columns sampled around the outline: the rim's dark edge reaches past it, and risers look at the next column. */
+    private static final int MARGIN = 2;
 
-    private final int minX, minZ, size;
+    private final int minX, minZ, sizeX, sizeZ;
     private final double baseY;
     private final float[] tops;
     private boolean flat;
     private int sampledAge;
 
-    /** A grid covering a zone at (x, y, z) reaching {@code reach} blocks; its size is bounded whatever the input. */
-    public ZoneGround(double x, double y, double z, float reach) {
-        float r = Float.isFinite(reach) ? Mth.clamp(reach, 0, Telegraph.MAX_REACH) : 0;
-        int cells = Mth.ceil(r) + 2;
-        minX = Double.isFinite(x) ? Mth.floor(x) - cells : 0;
-        minZ = Double.isFinite(z) ? Mth.floor(z) - cells : 0;
-        size = 2 * cells + 1;
-        baseY = Double.isFinite(y) ? y : 0;
-        tops = new float[size * size];
+    /** A grid covering a zone's outline (its turned bounding box) and a margin; bounded whatever the input. */
+    public ZoneGround(Telegraph t) {
+        double[] b = t.bounds();
+        double ox = t.origin().x, oz = t.origin().z, cap = Telegraph.MAX_REACH;
+        boolean ok = t.isFinite() && Double.isFinite(b[0]) && Double.isFinite(b[1]) && Double.isFinite(b[2]) && Double.isFinite(b[3]);
+        minX = ok ? Mth.floor(Math.max(b[0], ox - cap)) - MARGIN : 0;
+        minZ = ok ? Mth.floor(Math.max(b[1], oz - cap)) - MARGIN : 0;
+        sizeX = ok ? Mth.floor(Math.min(b[2], ox + cap)) + MARGIN - minX + 1 : 1;
+        sizeZ = ok ? Mth.floor(Math.min(b[3], oz + cap)) + MARGIN - minZ + 1 : 1;
+        baseY = ok ? t.origin().y : 0;
+        tops = new float[sizeX * sizeZ];
     }
 
     /** Samples every column now (zone age {@code age}). */
     public void sample(BlockGetter level, int age) {
         boolean allBase = true;
-        for (int iz = 0; iz < size; iz++) {
-            for (int ix = 0; ix < size; ix++) {
+        for (int iz = 0; iz < sizeZ; iz++) {
+            for (int ix = 0; ix < sizeX; ix++) {
                 float h = surface(level, minX + ix, minZ + iz, baseY);
-                tops[iz * size + ix] = h;
+                tops[iz * sizeX + ix] = h;
                 if (h != 0) allBase = false;
             }
         }
@@ -60,11 +69,16 @@ public final class ZoneGround {
         return sampledAge;
     }
 
+    /** Columns in the grid (for measuring). */
+    public int columns() {
+        return tops.length;
+    }
+
     /** Height of a column's surface relative to the zone, or NaN where nothing is drawn (wall, deep pit, off the grid). */
     public float top(int bx, int bz) {
         int ix = bx - minX, iz = bz - minZ;
-        if (ix < 0 || iz < 0 || ix >= size || iz >= size) return Float.NaN;
-        return tops[iz * size + ix];
+        if (ix < 0 || iz < 0 || ix >= sizeX || iz >= sizeZ) return Float.NaN;
+        return tops[iz * sizeX + ix];
     }
 
     /**
@@ -75,30 +89,65 @@ public final class ZoneGround {
     public static float surface(BlockGetter level, int bx, int bz, double baseY) {
         int y0 = Mth.floor(baseY + 1e-3); // the block the zone's surface lies in (air above the ground, or a slab)
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, y0, bz);
-        // A step up: climb through solid blocks only, at most MAX_STEP of them.
+        // A step up: climb through solid blocks only, at most MAX_STEP of them; a solid block at the zone's own height
+        // that cannot be climbed is a wall or pillar.
+        boolean blocked = false;
         for (int y = y0; y < y0 + MAX_STEP; y++) {
-            double top = standableTop(level, p.setY(y));
-            if (Double.isNaN(top)) break;
-            if (clear(level, p.setY(y + 1)) && clear(level, p.setY(y + 2))) return (float) (y + top - baseY);
+            if (!standable(level, p.setY(y))) break;
+            blocked = true;
+            if (clear(level, p.setY(y + 1)) && clear(level, p.setY(y + 2))) return (float) (standingHeight(level, p.setY(y)) - baseY);
         }
-        if (!Double.isNaN(standableTop(level, p.setY(y0)))) return Float.NaN; // a wall or pillar
+        if (blocked) return Float.NaN;
         // Otherwise down: the first solid block below, if it has headroom.
         int bottom = Mth.floor(baseY - Telegraph.HEIGHT_RANGE) - 1; // the block whose top is HEIGHT_RANGE down
         for (int y = y0 - 1; y >= bottom; y--) {
-            double top = standableTop(level, p.setY(y));
-            if (Double.isNaN(top)) continue; // air, or a fence or wall passed through
-            if (y + top < baseY - Telegraph.HEIGHT_RANGE - 1e-3) return Float.NaN;
-            return clear(level, p.setY(y + 1)) && clear(level, p.setY(y + 2)) ? (float) (y + top - baseY) : Float.NaN;
+            if (!standable(level, p.setY(y))) continue; // air, a thin cover, or a fence or wall passed through
+            double top = standingHeight(level, p);
+            if (top < baseY - Telegraph.HEIGHT_RANGE - 1e-3) return Float.NaN;
+            return clear(level, p.setY(y + 1)) && clear(level, p.setY(y + 2)) ? (float) (top - baseY) : Float.NaN;
         }
         return Float.NaN;
     }
 
-    /** Top of a block one can stand on (collision at most a full block high), within the block; NaN otherwise. */
-    private static double standableTop(BlockGetter level, BlockPos pos) {
+    /**
+     * Where to put something on the ground at a column, scanning down from {@code fromY + 3} for at most
+     * {@code depth} blocks: the {@link #standingHeight} of the first block one can stand on, NaN if there is none
+     * (CelestialBoss#ground, zone origins).
+     */
+    public static double groundY(BlockGetter level, int bx, int bz, double fromY, int depth) {
+        int start = Mth.floor(fromY + 3) - 1;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, start, bz);
+        for (int i = 0; i < depth; i++) {
+            if (standable(level, p.setY(start - i))) return standingHeight(level, p);
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * The height one sees on top of a block one can stand on: its drawn top (two-layer snow is drawn higher than it
+     * collides, soul sand too), lifted to the top of a thin cover lying on it without collision (one snow layer).
+     */
+    public static double standingHeight(BlockGetter level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        double top = state.getCollisionShape(level, pos).max(Direction.Axis.Y);
+        VoxelShape drawn = state.getShape(level, pos);
+        if (!drawn.isEmpty()) top = Math.max(top, Math.min(1, drawn.max(Direction.Axis.Y)));
+        double h = pos.getY() + top;
+        BlockPos above = pos.above();
+        BlockState cover = level.getBlockState(above);
+        if (cover.getCollisionShape(level, above).isEmpty()) {
+            VoxelShape coverShape = cover.getShape(level, above);
+            if (!coverShape.isEmpty() && coverShape.max(Direction.Axis.Y) <= MAX_COVER + 1e-6) {
+                h = Math.max(h, above.getY() + coverShape.max(Direction.Axis.Y));
+            }
+        }
+        return h;
+    }
+
+    /** A block one can stand on: it collides, at most a full block high. */
+    private static boolean standable(BlockGetter level, BlockPos pos) {
         VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
-        if (shape.isEmpty()) return Double.NaN;
-        double top = shape.max(Direction.Axis.Y);
-        return top <= 1 + 1e-6 ? top : Double.NaN;
+        return !shape.isEmpty() && shape.max(Direction.Axis.Y) <= 1 + 1e-6;
     }
 
     /** Headroom: no collision, or a block taller than a full one (fence, wall) that the zone shows around. */

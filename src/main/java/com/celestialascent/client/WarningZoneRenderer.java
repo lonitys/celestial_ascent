@@ -1,6 +1,7 @@
 package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CarpetCut;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -178,7 +179,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
     // ------------------------------------------------------------------ geometry
 
     /** Emits the layers of one zone; one instance, reused (scratch arrays), on the render thread. */
-    private static final class Painter {
+    private static final class Painter implements CarpetCut.Sink {
         VertexConsumer vc;
         PoseStack.Pose pose;
         /** Uneven ground to lay the zone on, or null to draw it flat. */
@@ -194,11 +195,11 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         final int[] before = new int[MAX_POINTS], after = new int[MAX_POINTS];
         final boolean[] round = new boolean[MAX_POINTS];
         final float[] qx = new float[4], qz = new float[4], qu = new float[4], qa = new float[4];
-        /**
-         * Clipping scratch, each {x, z, u, alpha} x 16 corners: the quad, its part in one block row, a temporary, and
-         * its part in one column (a convex quad cut by four sides has at most 8 corners).
-         */
-        final float[][] quadPoly = new float[4][16], rowPoly = new float[4][16], tmpPoly = new float[4][16], cellPoly = new float[4][16];
+        /** The quad being laid as a carpet ({x, z, u, alpha} per corner), the cutter, and the colour and row it is drawn with. */
+        final float[][] quadPoly = new float[4][CarpetCut.MAX_CORNERS];
+        final CarpetCut cutter = new CarpetCut();
+        float[] pieceColor;
+        float pieceV;
 
         void begin(VertexConsumer vc, PoseStack.Pose pose, WarningZone zone, ZoneGround ground, float rimWhite, float appear,
                    float rimAlpha, float detail) {
@@ -488,8 +489,8 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         /**
          * The current quad laid on the block columns it covers. Every quad here carries attributes that are affine over
          * it (strips and bands with parallel sides, fan pieces that are triangles, linear gradients), so it is cut as
-         * one convex polygon: first into block rows, then each row into the columns it actually reaches, and each piece
-         * lies flat on its column. Where all columns under the quad share a height it goes out in one piece.
+         * one convex polygon ({@link CarpetCut}) and each piece lies flat on its column ({@link #piece}). Where all
+         * columns under the quad share a height it goes out in one piece.
          */
         private void carpet(float[] c, float v) {
             float minX = Math.min(Math.min(qx[0], qx[1]), Math.min(qx[2], qx[3])), maxX = Math.max(Math.max(qx[0], qx[1]), Math.max(qx[2], qx[3]));
@@ -509,78 +510,32 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
                 if (!Float.isNaN(h0)) for (int i = 0; i < 4; i++) vertex(qx[i], h0, qz[i], c, qa[i], qu[i], v);
                 return;
             }
-            float[][] quad = quadPoly;
             for (int i = 0; i < 4; i++) {
-                quad[0][i] = qx[i];
-                quad[1][i] = qz[i];
-                quad[2][i] = qu[i];
-                quad[3][i] = qa[i];
+                quadPoly[0][i] = qx[i];
+                quadPoly[1][i] = qz[i];
+                quadPoly[2][i] = qu[i];
+                quadPoly[3][i] = qa[i];
             }
-            for (int bz = z0; bz <= z1; bz++) {
-                float north = (float) (bz - zoneZ), south = north + 1;
-                int n = clip(quad, 4, tmpPoly, false, north, true);
-                n = clip(tmpPoly, n, rowPoly, false, south, false);
-                if (n < 3) continue;
-                float[] rx = rowPoly[0];
-                float lo = rx[0], hi = rx[0];
-                for (int i = 1; i < n; i++) {
-                    lo = Math.min(lo, rx[i]);
-                    hi = Math.max(hi, rx[i]);
-                }
-                for (int bx = Mth.floor(zoneX + lo), last = Mth.floor(zoneX + hi); bx <= last; bx++) {
-                    float h = ground.top(bx, bz);
-                    if (Float.isNaN(h)) continue; // a wall or a pit too deep: nothing drawn on it
-                    float west = (float) (bx - zoneX), east = west + 1;
-                    int m = clip(rowPoly, n, tmpPoly, true, west, true);
-                    m = clip(tmpPoly, m, cellPoly, true, east, false);
-                    if (m < 3) continue;
-                    float[] px = cellPoly[0], pz = cellPoly[1], pu = cellPoly[2], pa = cellPoly[3];
-                    for (int k = 1; k < m - 1; k += 2) { // the piece as a fan, two triangles per quad
-                        int e = Math.min(k + 2, m - 1);
-                        vertex(px[0], h, pz[0], c, pa[0], pu[0], v);
-                        vertex(px[k], h, pz[k], c, pa[k], pu[k], v);
-                        vertex(px[k + 1], h, pz[k + 1], c, pa[k + 1], pu[k + 1], v);
-                        vertex(px[e], h, pz[e], c, pa[e], pu[e], v);
-                    }
-                    risers(m, bx, bz, h, west, east, north, south, c, v);
-                }
-            }
+            pieceColor = c;
+            pieceV = v;
+            cutter.cut(quadPoly, 4, zoneX, zoneZ, this);
         }
 
-        /**
-         * One Sutherland-Hodgman step: the part of polygon {@code src} (n corners) on one side of x = bound (or
-         * z = bound) into {@code dst}; returns its corner count. New corners lie exactly on the bound, so the risers can
-         * find the column's edges.
-         */
-        private static int clip(float[][] src, int n, float[][] dst, boolean alongX, float bound, boolean keepAbove) {
-            if (n < 3) return 0;
-            float[] sx = src[0], sz = src[1], su = src[2], sa = src[3], dx = dst[0], dz = dst[1], du = dst[2], da = dst[3];
-            float[] axis = alongX ? sx : sz;
-            int m = 0;
-            for (int i = 0; i < n; i++) {
-                int j = i + 1 == n ? 0 : i + 1;
-                float ci = axis[i] - bound, cj = axis[j] - bound;
-                if (!keepAbove) {
-                    ci = -ci;
-                    cj = -cj;
-                }
-                if (ci >= 0) {
-                    dx[m] = sx[i];
-                    dz[m] = sz[i];
-                    du[m] = su[i];
-                    da[m] = sa[i];
-                    m++;
-                }
-                if ((ci >= 0) != (cj >= 0)) {
-                    float t = ci / (ci - cj);
-                    dx[m] = alongX ? bound : sx[i] + (sx[j] - sx[i]) * t;
-                    dz[m] = alongX ? sz[i] + (sz[j] - sz[i]) * t : bound;
-                    du[m] = su[i] + (su[j] - su[i]) * t;
-                    da[m] = sa[i] + (sa[j] - sa[i]) * t;
-                    m++;
-                }
+        /** One piece of the carpet: flat on its column's surface, with risers where it meets a slightly higher column. */
+        @Override
+        public void piece(float[][] poly, int m, int bx, int bz, float west, float east, float north, float south) {
+            float h = ground.top(bx, bz);
+            if (Float.isNaN(h)) return; // a wall or a pit too deep: nothing drawn on it
+            float[] px = poly[0], pz = poly[1], pu = poly[2], pa = poly[3], c = pieceColor;
+            float v = pieceV;
+            for (int k = 1; k < m - 1; k += 2) { // the piece as a fan, two triangles per quad
+                int e = Math.min(k + 2, m - 1);
+                vertex(px[0], h, pz[0], c, pa[0], pu[0], v);
+                vertex(px[k], h, pz[k], c, pa[k], pu[k], v);
+                vertex(px[k + 1], h, pz[k + 1], c, pa[k + 1], pu[k + 1], v);
+                vertex(px[e], h, pz[e], c, pa[e], pu[e], v);
             }
-            return m;
+            risers(poly, m, bx, bz, h, west, east, north, south, c, v);
         }
 
         /**
@@ -588,8 +543,8 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
          * vertical strip up the step's face with the same layers, so the zone folds over the edge. Only the lower side
          * draws it, so each step gets one.
          */
-        private void risers(int n, int bx, int bz, float h, float west, float east, float north, float south, float[] c, float v) {
-            float[] px = cellPoly[0], pz = cellPoly[1], pu = cellPoly[2], pa = cellPoly[3];
+        private void risers(float[][] poly, int n, int bx, int bz, float h, float west, float east, float north, float south, float[] c, float v) {
+            float[] px = poly[0], pz = poly[1], pu = poly[2], pa = poly[3];
             for (int i = 0; i < n; i++) {
                 int j = i + 1 == n ? 0 : i + 1;
                 float x = Float.NaN, z = Float.NaN, up;

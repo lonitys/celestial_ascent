@@ -165,11 +165,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 p -> p.isAlive() && !p.isSpectator() && !p.isCreative());
     }
 
-    /** Ground position (top of the first solid block at or below y+3). */
+    /**
+     * Ground position: the top of the first block one can stand on at or below y + 3 (16 blocks deep at most), as one
+     * sees it, so a zone placed there sits on one snow layer or a carpet instead of under it ({@link ZoneGround#groundY}).
+     * Without ground there, the given height.
+     */
     public Vec3 ground(double x, double z, double fromY) {
-        BlockPos.MutableBlockPos m = BlockPos.containing(x, fromY + 3, z).mutable();
-        for (int i = 0; i < 16 && !level().getBlockState(m.below()).isSolid(); i++) m.move(0, -1, 0);
-        return new Vec3(x, m.getY(), z);
+        double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, 16);
+        return new Vec3(x, Double.isNaN(y) ? fromY : y, z);
     }
 
     /** Position of an attack origin in front of the boss at a height fraction of its body. */
@@ -367,7 +370,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * <p>Keep the telegraph for the hit test ({@link Telegraph#contains}). The zone belongs to the attack: if the
      * attack ends early, its zones whose hit is still to come go with it, and all of them go with the boss. So the
      * hits of an owned zone must come from onImpact or onTick, or from {@link #later}, never from a bare
-     * Scheduler.later, or a cancelled attack would still hit where its warning vanished.
+     * Scheduler.later, or a cancelled attack would still hit where its warning vanished. A steady hazard already shown
+     * stays when its attack is cancelled: its damage goes through {@link #laterUnlessDead}.
      *
      * @return the zone, or null on a production server for a zone that cannot be shown (see {@link Fx#warn})
      */
@@ -407,7 +411,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Runs a delayed part of the running attack (a staggered hit) after {@code ticks}, unless that attack ended early
-     * or the boss is dead or gone by then. Use it instead of Scheduler.later for every hit an owned zone shows.
+     * or the boss is dead or gone by then. Use it for every hit an owned zone shows, so a cancelled attack never hits
+     * where its warning vanished; a call past the attack's normal end still runs. For what must happen even after an
+     * early end (a steady hazard's damage, cleanup scheduled from onEnd) use {@link #laterUnlessDead}.
      */
     public void later(int ticks, Runnable r) {
         if (!(level() instanceof ServerLevel sl)) return;
@@ -415,6 +421,18 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         Scheduler.later(sl, ticks, () -> {
             if (isRemoved() || !isAlive() || (owner != null && owner.endedEarly)) return;
             r.run();
+        });
+    }
+
+    /**
+     * Runs {@code r} after {@code ticks} unless the boss is dead or gone by then, whatever happens to the attack that
+     * scheduled it: for the damage of a steady hazard already shown (it stays when its attack is cancelled) and for
+     * cleanup scheduled from onEnd. Hits of an attack's own telegraphs go through {@link #later}.
+     */
+    public void laterUnlessDead(int ticks, Runnable r) {
+        if (!(level() instanceof ServerLevel sl)) return;
+        Scheduler.later(sl, ticks, () -> {
+            if (!isRemoved() && isAlive()) r.run();
         });
     }
 

@@ -194,7 +194,9 @@ public final class Bosses2Tests {
         in(h, circle, 11, 64, 10, true, "circle inside");
         in(h, circle, 12, 64, 10, true, "circle rim");
         in(h, circle, 12.01, 64, 10, false, "circle outside");
-        in(h, circle, 10, 66.9, 10, true, "circle, 2.9 above");
+        in(h, circle, 10, 66.4, 10, true, "circle, 2.4 above");
+        in(h, circle, 10, 66.6, 10, false, "circle, 2.6 above (higher than the zone can climb)");
+        in(h, circle, 10, 61.1, 10, true, "circle, 2.9 below");
         in(h, circle, 10, 60.9, 10, false, "circle, 3.1 below");
 
         Telegraph ring = Telegraph.ring(o, 1, 3);
@@ -273,6 +275,11 @@ public final class Bosses2Tests {
         h.setBlock(new BlockPos(7, 2, 2), net.minecraft.world.level.block.Blocks.OAK_FENCE.defaultBlockState());
         h.setBlock(new BlockPos(8, 2, 2), net.minecraft.world.level.block.Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
         h.setBlock(new BlockPos(9, 3, 2), stone);                                      // a ledge one block up: no headroom
+        h.setBlock(new BlockPos(10, 4, 2), stone);                                     // a roof whose top is exactly 3 up
+        var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
+        h.setBlock(new BlockPos(11, 2, 2), snow);                                      // one snow layer: no collision
+        h.setBlock(new BlockPos(12, 2, 2), snow.setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 2));
+        h.setBlock(new BlockPos(13, 2, 2), net.minecraft.world.level.block.Blocks.WHITE_CARPET.defaultBlockState());
         double base = h.absoluteVec(new Vec3(0, 2, 0)).y;                             // the floor's top
         surfaceIs(h, 2, base, 0, "plain floor");
         surfaceIs(h, 3, base, 1, "1-block step");
@@ -282,6 +289,13 @@ public final class Bosses2Tests {
         surfaceIs(h, 7, base, 0, "beside a fence, on the ground");
         surfaceIs(h, 8, base, 0.5f, "a bottom slab");
         surfaceIs(h, 9, base, Float.NaN, "under a ledge with one block of headroom");
+        surfaceIs(h, 10, base, 0, "under a roof whose top is exactly 3 up");
+        surfaceIs(h, 11, base, 2 / 16f, "on top of one snow layer");
+        surfaceIs(h, 12, base, 4 / 16f, "on top of two snow layers (drawn higher than they collide)");
+        surfaceIs(h, 13, base, 1 / 16f, "on top of a carpet");
+        BlockPos snowColumn = h.absolutePos(new BlockPos(11, 2, 2));
+        double ground = com.celestialascent.boss.ZoneGround.groundY(level, snowColumn.getX(), snowColumn.getZ(), base, 16);
+        h.assertTrue(Math.abs(ground - (base + 2 / 16.0)) < 1e-6, "zone origins (boss.ground) sit on one snow layer, was " + (ground - base));
         surfaceIs(h, 2, base + 1, -1, "a zone one block higher looks down");
         surfaceIs(h, 2, base + 3, -3, "three blocks down is still in range");
         surfaceIs(h, 2, base + 3.5, Float.NaN, "deeper is out of range");
@@ -296,6 +310,58 @@ public final class Bosses2Tests {
             h.fail(what + ": expected " + expected + " but was " + got + " (column " + at + ", baseY " + baseY + ", blocks "
                     + h.getLevel().getBlockState(at.below()) + " / " + h.getLevel().getBlockState(at) + ")");
         }
+    }
+
+    /**
+     * Laying a zone on uneven ground cuts its quads along the block columns: the pieces add up to the quad (no gap, no
+     * overlap), stay in their columns, an edge on a column edge leaves no sliver in the next column, and attributes
+     * are interpolated exactly at the cuts.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void carpetCutCoversTheQuad(GameTestHelper h) {
+        double c = Math.cos(Math.toRadians(30)), s = Math.sin(Math.toRadians(30));
+        float[][] rect = {{-1.5f, 1.5f, 1.5f, -1.5f}, {-0.6f, -0.6f, 0.6f, 0.6f}};
+        float[] rx = new float[4], rz = new float[4];
+        for (int i = 0; i < 4; i++) {
+            rx[i] = (float) (rect[0][i] * c - rect[1][i] * s);
+            rz[i] = (float) (rect[0][i] * s + rect[1][i] * c);
+        }
+        checkCut(h, 100.37, -20.81, rx, rz, -1, "turned rectangle");
+        checkCut(h, 5.5, 7.25, new float[]{0, 2.6f, 1.1f, 0}, new float[]{0, 1.3f, 3.7f, 0}, -1, "fan triangle (a corner twice)");
+        checkCut(h, 10, 10, new float[]{0.25f, 1, 1, 0.25f}, new float[]{0.25f, 0.25f, 1.75f, 1.75f}, 11, "edge on a column edge");
+        checkCut(h, 10, 10, new float[]{-1, 1.5f, 0.5f}, new float[]{-1, -0.25f, 2}, -1, "corner on a column corner");
+        h.succeed();
+    }
+
+    /** An affine attribute the cut must carry over exactly. */
+    private static float affine(float x, float z) {
+        return 0.3f * x - 0.7f * z + 2;
+    }
+
+    private static void checkCut(GameTestHelper h, double ox, double oz, float[] xs, float[] zs, int noColumnX, String what) {
+        int n = xs.length;
+        float[][] poly = new float[4][com.celestialascent.boss.CarpetCut.MAX_CORNERS];
+        for (int i = 0; i < n; i++) {
+            poly[0][i] = xs[i];
+            poly[1][i] = zs[i];
+            poly[2][i] = affine(xs[i], zs[i]);
+            poly[3][i] = 0.5f;
+        }
+        float want = com.celestialascent.boss.CarpetCut.area(poly, n);
+        float[] got = {0};
+        new com.celestialascent.boss.CarpetCut().cut(poly, n, ox, oz, (pp, m, bx, bz, west, east, north, south) -> {
+            got[0] += com.celestialascent.boss.CarpetCut.area(pp, m);
+            if (bx == noColumnX) h.fail(what + ": a sliver in column " + bx);
+            for (int k = 0; k < m; k++) {
+                float x = pp[0][k], z = pp[1][k];
+                if (x < west - 1e-4f || x > east + 1e-4f || z < north - 1e-4f || z > south + 1e-4f) {
+                    h.fail(what + ": corner (" + x + ", " + z + ") outside its column " + bx + "/" + bz);
+                }
+                if (Math.abs(pp[2][k] - affine(x, z)) > 1e-4f) h.fail(what + ": attribute at a cut is " + pp[2][k] + ", not " + affine(x, z));
+                if (Math.abs(pp[3][k] - 0.5f) > 1e-6f) h.fail(what + ": alpha changed at a cut");
+            }
+        });
+        if (Math.abs(got[0] - want) > 1e-4f) h.fail(what + ": pieces add up to " + got[0] + ", the quad is " + want);
     }
 
     /** A boss and a survival target for the attack tests; the target is kept alive and targeted every tick. */
@@ -405,7 +471,7 @@ public final class Bosses2Tests {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
         Vec3 at = h.absoluteVec(new Vec3(3.5, 1, 4.5));
-        int[] hits = {0};
+        int[] hits = {0}, hazard = {0};
         List<WarningZone> zones = new ArrayList<>();
         BossAttack volley = BossAttack.of("test_volley").windup(10).active(1).recovery(25).noAnimation()
                 .onStart((b, t, i) -> {
@@ -414,6 +480,7 @@ public final class Bosses2Tests {
                         zones.add(b.telegraph(Telegraph.circle(at.add(2 * k, 0, 0), 1.5), CelestialBoss.accentColor("frost_titan"), delay));
                         b.later(delay, () -> hits[0]++);
                     }
+                    b.laterUnlessDead(16, () -> hazard[0]++); // a steady hazard's damage: only the boss's death stops it
                 });
         BossAttack other = BossAttack.of("test_other").active(5).noAnimation();
         h.runAfterDelay(2, () -> {
@@ -426,6 +493,7 @@ public final class Bosses2Tests {
         });
         h.runAfterDelay(40, () -> {
             CoreTests.eq(h, 0, hits[0], "hits of the cancelled volley");
+            CoreTests.eq(h, 1, hazard[0], "laterUnlessDead runs although the attack was cancelled");
             zones.clear();
             boss.setTarget(p[0]);
             boss.forceAttack(volley, p[0]);
@@ -433,6 +501,26 @@ public final class Bosses2Tests {
         h.runAfterDelay(85, () -> {
             CoreTests.eq(h, 3, hits[0], "hits of the volley run to its end");
             for (WarningZone z : zones) h.assertTrue(z.isRemoved(), "its zones expired on their hits");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** boss.later scheduled past the attack's normal end still runs: only an early end drops it. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "warning_zones")
+    public static void laterPastTheEndStillLands(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        int[] hits = {0};
+        BossAttack quick = BossAttack.of("test_quick").windup(2).active(1).recovery(0).noAnimation()
+                .onStart((b, t, i) -> b.later(12, () -> hits[0]++));
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(quick, p[0]);
+        });
+        h.runAfterDelay(8, () -> h.assertTrue(boss.currentAttack() != quick, "the attack ended normally before its delayed hit"));
+        h.runAfterDelay(25, () -> {
+            CoreTests.eq(h, 1, hits[0], "the delayed hit after the attack's end");
             CoreTests.cleanUp(h, boss, p[0]);
             h.succeed();
         });

@@ -21,11 +21,16 @@ public final class Telegraph {
     public enum Shape { CIRCLE, RING, LINE, CONE, SQUARE }
 
     /**
-     * The one height constant: a point this far above or below the zone still counts as inside ({@link #contains}),
-     * and the drawn zone follows the ground this far down (client carpet, {@link ZoneGround}), so the shown area and
-     * the hit area agree.
+     * How far below the zone the drawn zone follows the ground (client carpet, {@link ZoneGround}) and a point still
+     * counts as inside ({@link #contains}): the shown area and the hit area agree.
      */
     public static final double HEIGHT_RANGE = 3;
+    /**
+     * How far above the zone a point still counts as inside: the highest step the drawn zone climbs onto
+     * ({@link ZoneGround#MAX_STEP}) plus half a block. Anyone higher, on a 3-high pillar say, is neither shown the zone
+     * nor hit by it; the boss AI's anti-pillar rules deal with that.
+     */
+    public static final double REACH_UP = ZoneGround.MAX_STEP + 0.5;
     /** Farthest a zone may reach from its origin, in blocks. */
     public static final float MAX_REACH = 64;
     /** Shortest line or cone a zone draws, and the narrowest ring band, when it fixes bad values. */
@@ -107,11 +112,13 @@ public final class Telegraph {
     }
 
     /**
-     * Whether a point lies in the zone: inside the outline (edges count), at most {@link #HEIGHT_RANGE} above or
-     * below it. A line or cone without a direction answers as if facing +z.
+     * Whether a point lies in the zone: inside the outline (edges count), at most {@link #REACH_UP} above it and
+     * {@link #HEIGHT_RANGE} below it, the heights the drawn zone covers. A line or cone without a direction answers as
+     * if facing +z.
      */
     public boolean contains(Vec3 p) {
-        if (Math.abs(p.y - origin.y) > HEIGHT_RANGE) return false;
+        double dy = p.y - origin.y;
+        if (dy > REACH_UP || dy < -HEIGHT_RANGE) return false;
         double dx = p.x - origin.x, dz = p.z - origin.z;
         double d2 = dx * dx + dz * dz;
         double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw), cos = Math.cos(a), sin = Math.sin(a);
@@ -128,6 +135,51 @@ public final class Telegraph {
 
     private static double sq(double v) {
         return v * v;
+    }
+
+    /**
+     * The outline's horizontal bounding box in world coordinates, turned with the zone: {minX, minZ, maxX, maxZ}. A
+     * 64-block line gets a box along it, not a 128-block square.
+     */
+    public double[] bounds() {
+        double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw), cos = Math.cos(a), sin = Math.sin(a);
+        double[] b = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        switch (shape) {
+            case CIRCLE, RING -> {
+                return new double[]{origin.x - size, origin.z - size, origin.x + size, origin.z + size};
+            }
+            case SQUARE -> {
+                for (int i = 0; i < 4; i++) include(b, cos, sin, (i & 1) == 0 ? -size : size, (i & 2) == 0 ? -size : size);
+            }
+            case LINE -> {
+                for (int i = 0; i < 4; i++) include(b, cos, sin, (i & 1) == 0 ? -size : size, (i & 2) == 0 ? 0 : length);
+            }
+            case CONE -> {
+                include(b, cos, sin, 0, 0);
+                double half = Math.toRadians(size);
+                int n = Math.max(2, (int) Math.ceil(2 * half / Math.toRadians(10)));
+                for (int i = 0; i <= n; i++) {
+                    double t = -half + 2 * half * i / n;
+                    include(b, cos, sin, Math.sin(t) * length, Math.cos(t) * length);
+                }
+                // The arc between samples bulges outward by at most length * (1 - cos(step / 2)).
+                double bulge = length * (1 - Math.cos(half / n));
+                b[0] -= bulge;
+                b[1] -= bulge;
+                b[2] += bulge;
+                b[3] += bulge;
+            }
+        }
+        return new double[]{origin.x + b[0], origin.z + b[1], origin.x + b[2], origin.z + b[3]};
+    }
+
+    /** Grows box b (relative to the origin) by zone-space point (x, z) turned into world axes. */
+    private static void include(double[] b, double cos, double sin, double x, double z) {
+        double wx = x * cos - z * sin, wz = x * sin + z * cos;
+        b[0] = Math.min(b[0], wx);
+        b[1] = Math.min(b[1], wz);
+        b[2] = Math.max(b[2], wx);
+        b[3] = Math.max(b[3], wz);
     }
 
     /** Farthest horizontal distance of the outline from the origin, in blocks. */

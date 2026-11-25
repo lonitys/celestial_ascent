@@ -16,6 +16,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -329,6 +330,13 @@ public final class Showcase {
         zoneShot("boss2_warning_shapes", 6000, "grass_block", null, ZONE_FREEZE, p -> warningShapes(p, grass));
         step(15, "boss2_warning_close", 0, 34, "tp @s -6 204 -11 0 34");
         zoneShot("boss2_warning_end", 6000, "grass_block", null, ZONE_LIFE - 3, p -> warningShapes(p, grass));
+        // Real snow cover: one layer (no collision, drawn 2 px high), two layers on the left half; zone origins as a boss
+        // places them, on top of the snow. The ring sits across both.
+        zoneShot("boss2_warning_snow_layer", 6000, "grass_block", null, ZONE_FREEZE, p -> {
+            cmd(p, "fill -24 200 -12 24 200 24 minecraft:snow[layers=1]");
+            cmd(p, "fill 0 200 -12 24 200 24 minecraft:snow[layers=2]");
+            warningShapes(p, new String[]{"frost_titan", "astral_seraph", "tide_titan", "storm_titan", "sentinel_construct"}, true);
+        });
         zoneShot("boss2_warning_snow", 6000, "snow_block", null, ZONE_FREEZE,
                 p -> warningShapes(p, new String[]{"frost_titan", "astral_seraph", "tide_titan", "storm_titan", "sentinel_construct"}));
         zoneShot("boss2_warning_dark", 18000, "celestialascent:abyssal_stone", null, ZONE_FREEZE,
@@ -363,13 +371,22 @@ public final class Showcase {
 
     /** Back row: circle, ring, square (turned); front row: cone and line, both angled. One accent colour each. */
     private static void warningShapes(ServerPlayer p, String[] bosses) {
+        warningShapes(p, bosses, false);
+    }
+
+    /** The five shapes; with {@code onGround} each one's origin sits on the ground there, as a boss places it (boss.ground). */
+    private static void warningShapes(ServerPlayer p, String[] bosses, boolean onGround) {
         var level = p.serverLevel();
         int[] c = java.util.Arrays.stream(bosses).mapToInt(com.celestialascent.boss.CelestialBoss::accentColor).toArray();
-        Vec3 lineFrom = new Vec3(4, 200, -5);
-        Fx.warn(level, Telegraph.circle(new Vec3(-9, 200, 9), 3), ZONE_LIFE, c[0]);
-        Fx.warn(level, Telegraph.ring(new Vec3(0, 200, 9), 1.6, 3.5), ZONE_LIFE, c[1]);
-        Fx.warn(level, Telegraph.square(new Vec3(9, 200, 9), new Vec3(0.3, 0, 1), 2.6), ZONE_LIFE, c[2]);
-        Fx.warn(level, Telegraph.cone(new Vec3(-6, 200, -5), new Vec3(-0.35, 0, 1), 30, 8), ZONE_LIFE, c[3]);
+        java.util.function.BiFunction<Double, Double, Vec3> at = (x, z) -> {
+            double y = onGround ? com.celestialascent.boss.ZoneGround.groundY(level, Mth.floor(x), Mth.floor(z), 200, 16) : 200;
+            return new Vec3(x, Double.isNaN(y) ? 200 : y, z);
+        };
+        Vec3 lineFrom = at.apply(4.0, -5.0);
+        Fx.warn(level, Telegraph.circle(at.apply(-9.0, 9.0), 3), ZONE_LIFE, c[0]);
+        Fx.warn(level, Telegraph.ring(at.apply(0.0, 9.0), 1.6, 3.5), ZONE_LIFE, c[1]);
+        Fx.warn(level, Telegraph.square(at.apply(9.0, 9.0), new Vec3(0.3, 0, 1), 2.6), ZONE_LIFE, c[2]);
+        Fx.warn(level, Telegraph.cone(at.apply(-6.0, -5.0), new Vec3(-0.35, 0, 1), 30, 8), ZONE_LIFE, c[3]);
         Fx.warn(level, Telegraph.line(lineFrom, lineFrom.add(new Vec3(0.35, 0, 1).normalize().scale(10)), 1.1), ZONE_LIFE, c[4]);
     }
 
@@ -410,7 +427,10 @@ public final class Showcase {
      */
     private static void perfShots() {
         zoneShot("boss2_warning_perf", 6000, "grass_block", null, ZONE_FREEZE, Showcase::perfZones);
-        STEPS.add(new Step(100, p -> client(Showcase::startMeasuring), "boss2_warning_perf_zones", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(100, p -> client(() -> {
+            measureSampling();
+            startMeasuring();
+        }), "boss2_warning_perf_zones", 0, 50, CameraType.FIRST_PERSON));
         STEPS.add(new Step(100, p -> {
             client(() -> {
                 report("21 carpet zones (20 r=4, one r=12) on bumpy ground");
@@ -452,6 +472,23 @@ public final class Showcase {
             }
         }
         Fx.warn(level, Telegraph.circle(new Vec3(0, 200, 8), 12), ZONE_LIFE, CelestialBoss.accentColor("void_sovereign"));
+    }
+
+    /** One refresh of the ground under a 40-block line and an r=12 circle on the bumpy ground, on the client level. */
+    private static void measureSampling() {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        Telegraph[] zones = {Telegraph.line(new Vec3(-16, 200, -8), new Vec3(16, 200, 16), 1.1), Telegraph.circle(new Vec3(0, 200, 8), 12)};
+        for (Telegraph t : zones) {
+            var ground = new com.celestialascent.boss.ZoneGround(t);
+            for (int i = 0; i < 5; i++) ground.sample(level, 0);
+            int runs = 40;
+            long started = System.nanoTime();
+            for (int i = 0; i < runs; i++) ground.sample(level, 0);
+            double micros = (System.nanoTime() - started) / 1e3 / runs;
+            com.mojang.logging.LogUtils.getLogger().info("[showcase] warning zone ground refresh, {} (reach {}): {} columns, {} us",
+                    t.shape(), String.format("%.1f", t.reach()), ground.columns(), String.format("%.0f", micros));
+        }
     }
 
     private static void startMeasuring() {
