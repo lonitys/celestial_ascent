@@ -296,10 +296,23 @@ public final class Bosses2Tests {
         BlockPos snowColumn = h.absolutePos(new BlockPos(11, 2, 2));
         double ground = com.celestialascent.boss.ZoneGround.groundY(level, snowColumn.getX(), snowColumn.getZ(), base, 16);
         h.assertTrue(Math.abs(ground - (base + 2 / 16.0)) < 1e-6, "zone origins (boss.ground) sit on one snow layer, was " + (ground - base));
+        // A small zone whose origin is the ground's top under a cover is lifted onto it (renderer), at most 0.25.
+        liftIs(h, 11, base, 2 / 16f, "one snow layer");
+        liftIs(h, 12, base, 4 / 16f, "two snow layers");
+        liftIs(h, 13, base, 1 / 16f, "a carpet");
+        liftIs(h, 8, base, 0, "a slab is a step, not a cover");
+        liftIs(h, 2, base, 0, "bare ground");
+        liftIs(h, 11, base + 2 / 16.0, 0, "an origin already on the snow");
         surfaceIs(h, 2, base + 1, -1, "a zone one block higher looks down");
         surfaceIs(h, 2, base + 3, -3, "three blocks down is still in range");
         surfaceIs(h, 2, base + 3.5, Float.NaN, "deeper is out of range");
         h.succeed();
+    }
+
+    private static void liftIs(GameTestHelper h, int x, double originY, float expected, String what) {
+        BlockPos at = h.absolutePos(new BlockPos(x, 2, 2));
+        float got = com.celestialascent.boss.ZoneGround.originLift(h.getLevel(), at.getX(), at.getZ(), originY);
+        if (Math.abs(got - expected) > 1e-4) h.fail("origin lift, " + what + ": expected " + expected + " but was " + got);
     }
 
     private static void surfaceIs(GameTestHelper h, int x, double baseY, float expected, String what) {

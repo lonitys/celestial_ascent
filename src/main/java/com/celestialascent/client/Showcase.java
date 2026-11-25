@@ -331,11 +331,14 @@ public final class Showcase {
         step(15, "boss2_warning_close", 0, 34, "tp @s -6 204 -11 0 34");
         zoneShot("boss2_warning_end", 6000, "grass_block", null, ZONE_LIFE - 3, p -> warningShapes(p, grass));
         // Real snow cover: one layer (no collision, drawn 2 px high), two layers on the left half; zone origins as a boss
-        // places them, on top of the snow. The ring sits across both.
+        // places them, on top of the snow (the ring sits across both), plus two small zones placed on the grass under it.
         zoneShot("boss2_warning_snow_layer", 6000, "grass_block", null, ZONE_FREEZE, p -> {
             cmd(p, "fill -24 200 -12 24 200 24 minecraft:snow[layers=1]");
             cmd(p, "fill 0 200 -12 24 200 24 minecraft:snow[layers=2]");
             warningShapes(p, new String[]{"frost_titan", "astral_seraph", "tide_titan", "storm_titan", "sentinel_construct"}, true);
+            // Small zones whose origin is the grass top under the snow (not from boss.ground): lifted on top when drawn.
+            Fx.warn(p.serverLevel(), Telegraph.circle(new Vec3(-15, 200, 2), 1.5), ZONE_LIFE, CelestialBoss.accentColor("frost_titan"));
+            Fx.warn(p.serverLevel(), Telegraph.square(new Vec3(15, 200, 2), null, 1.2), ZONE_LIFE, CelestialBoss.accentColor("tide_titan"));
         });
         zoneShot("boss2_warning_snow", 6000, "snow_block", null, ZONE_FREEZE,
                 p -> warningShapes(p, new String[]{"frost_titan", "astral_seraph", "tide_titan", "storm_titan", "sentinel_construct"}));

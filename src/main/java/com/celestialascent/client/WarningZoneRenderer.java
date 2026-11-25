@@ -139,12 +139,15 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         float distance = (float) Math.sqrt(entityRenderDispatcher.distanceToSqr(zone));
         float detail = Mth.clamp(DETAIL_DISTANCE / Math.max(distance, 1f), 0.3f, 1f);
         ZoneGround ground = null;
+        float lift = LIFT;
         if (zone.reach() > CARPET_REACH) {
             ZoneGround g = zone.ground();
             if (!g.isFlat()) ground = g;
+        } else {
+            lift += zone.originLift(); // a small zone whose origin is the ground under snow or a carpet goes on top
         }
         pose.pushPose();
-        pose.translate(0, LIFT, 0); // no turn: the painter turns the zone's corners into world axes (block columns)
+        pose.translate(0, lift, 0); // no turn: the painter turns the zone's corners into world axes (block columns)
         Painter p = painter;
         p.begin(buffers.getBuffer(TYPE), pose.last(), zone, ground, rimWhite, appear, appear * rimAlpha, detail);
         float fill = zone.fill(partialTick);

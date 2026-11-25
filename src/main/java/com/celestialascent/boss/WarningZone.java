@@ -47,6 +47,10 @@ public class WarningZone extends Entity {
     private int age;
     /** Client only: the ground the renderer lays a big zone on ({@link #ground()}); never used on the server. */
     private transient ZoneGround ground;
+    /** Client only: a small zone's lift onto snow or carpet at its origin ({@link #originLift()}), and when it was looked up. */
+    private transient float originLift;
+    private transient int liftSampledAge;
+    private transient boolean liftSampled;
 
     public WarningZone(EntityType<? extends WarningZone> type, Level level) {
         super(type, level);
@@ -149,6 +153,20 @@ public class WarningZone extends Entity {
             ground.sample(level(), age);
         }
         return ground;
+    }
+
+    /**
+     * Client: how far a small zone (drawn flat, not laid on the columns) is lifted to show on top of snow layers or a
+     * carpet on its origin's column, for origins not placed with CelestialBoss#ground (ZoneGround#originLift). One
+     * lookup, refreshed like {@link #ground()}.
+     */
+    public float originLift() {
+        if (!liftSampled || (age != liftSampledAge && Math.floorMod(age + getId(), GROUND_REFRESH_TICKS) == 0)) {
+            originLift = ZoneGround.originLift(level(), Mth.floor(getX()), Mth.floor(getZ()), getY());
+            liftSampledAge = age;
+            liftSampled = true;
+        }
+        return originLift;
     }
 
     /** The decal reaches well past the (empty) hitbox and may follow the ground up or down: cull by all of it. */

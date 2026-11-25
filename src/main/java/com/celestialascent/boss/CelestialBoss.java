@@ -168,11 +168,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Ground position: the top of the first block one can stand on at or below y + 3 (16 blocks deep at most), as one
      * sees it, so a zone placed there sits on one snow layer or a carpet instead of under it ({@link ZoneGround#groundY}).
-     * Without ground there, the given height.
+     * Without ground there it keeps its old answer, the bottom of the search ({@code floor(y + 3) - 16}), so bosses
+     * not yet converted behave as before; code that must tell "no ground" apart calls ZoneGround.groundY (NaN), and
+     * each converted boss picks its own fallback.
      */
     public Vec3 ground(double x, double z, double fromY) {
         double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, 16);
-        return new Vec3(x, Double.isNaN(y) ? fromY : y, z);
+        return new Vec3(x, Double.isNaN(y) ? Mth.floor(fromY + 3) - 16 : y, z);
     }
 
     /** Position of an attack origin in front of the boss at a height fraction of its body. */
@@ -365,7 +367,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * be full on the attack's impact tick whether it is called in onStart or in onTick. Only during the WINDUP, at
      * least 2 ticks before the impact; other zones (after the impact, between attacks, staggered hits) take their own
      * time with {@link #telegraph(Telegraph, int, int)}. Outside that it fails in development and logs (no zone) in
-     * production. A line or cone without a direction faces where the boss faces.
+     * production. A line or cone without a direction faces where the boss faces. Put its origin on the ground with
+     * {@link #ground}, so it sits on snow layers and carpets.
      *
      * <p>Keep the telegraph for the hit test ({@link Telegraph#contains}). The zone belongs to the attack: if the
      * attack ends early, its zones whose hit is still to come go with it, and all of them go with the boss. So the

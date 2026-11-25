@@ -24,6 +24,8 @@ public final class ZoneGround {
     public static final int MAX_STEP = 2;
     /** Covers without collision this thin or thinner (one snow layer: 2 px) lie on the ground; zones go on top of them. */
     public static final double MAX_COVER = 3 / 16.0;
+    /** Most a small zone is lifted onto what lies on its origin's column ({@link #originLift}): two snow layers. */
+    public static final double MAX_ORIGIN_LIFT = 0.25;
     /** Columns sampled around the outline: the rim's dark edge reaches past it, and risers look at the next column. */
     private static final int MARGIN = 2;
 
@@ -111,8 +113,8 @@ public final class ZoneGround {
 
     /**
      * Where to put something on the ground at a column, scanning down from {@code fromY + 3} for at most
-     * {@code depth} blocks: the {@link #standingHeight} of the first block one can stand on, NaN if there is none
-     * (CelestialBoss#ground, zone origins).
+     * {@code depth} blocks: the {@link #standingHeight} of the first block one can stand on. NaN if there is none,
+     * so new code can tell "no ground" apart (CelestialBoss#ground keeps its old fallback instead).
      */
     public static double groundY(BlockGetter level, int bx, int bz, double fromY, int depth) {
         int start = Mth.floor(fromY + 3) - 1;
@@ -142,6 +144,19 @@ public final class ZoneGround {
             }
         }
         return h;
+    }
+
+    /**
+     * How far a small zone drawn flat at {@code originY} must be lifted to show on top of what lies on its origin's
+     * column: one or two snow layers or a carpet when the origin is the ground's top under them. Between 0 and
+     * {@value #MAX_ORIGIN_LIFT}; 0 for anything else (an origin already on top, a slab, a step).
+     */
+    public static float originLift(BlockGetter level, int bx, int bz, double originY) {
+        int y0 = Mth.floor(originY + 1e-3);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, y0, bz);
+        if (!standable(level, p) && !standable(level, p.setY(y0 - 1))) return 0;
+        double lift = standingHeight(level, p) - originY;
+        return lift > 1e-4 && lift <= MAX_ORIGIN_LIFT + 1e-4 ? (float) lift : 0;
     }
 
     /** A block one can stand on: it collides, at most a full block high. */
