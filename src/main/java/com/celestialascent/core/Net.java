@@ -19,5 +19,7 @@ public final class Net {
         r.playToServer(AbilityKey.TYPE, AbilityKey.STREAM_CODEC, AbilityKey::handle);
         r.playToClient(com.celestialascent.boss.BossStagePayload.TYPE, com.celestialascent.boss.BossStagePayload.STREAM_CODEC,
                 com.celestialascent.boss.BossStagePayload::handle);
+        r.playToClient(com.celestialascent.boss.BossScenePayload.TYPE, com.celestialascent.boss.BossScenePayload.STREAM_CODEC,
+                com.celestialascent.boss.BossScenePayload::handle);
     }
 }

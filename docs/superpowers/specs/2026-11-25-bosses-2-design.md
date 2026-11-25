@@ -67,8 +67,8 @@ Each sub-project gets its own spec, approval, plan and in-game verification. The
 
 ### 1.5 Exhaustion (stagger)
 
-- **Poise:** damage the boss took in the last 3 s. When it exceeds 6 % of max health, the boss is staggered.
-- **After every ultimate** the boss is staggered.
+- **Poise:** damage the boss took in the last 3 s. When it exceeds 6 % of max health, the boss is staggered. Only damage with an attacker entity counts (a player, the owner of a projectile, pet or TNT); lava, fire and other environmental damage never stagger a boss.
+- **After every ultimate** the boss is staggered. This also applies inside the 20 s lockout, and it starts the lockout again.
 - **While staggered** (50 ticks):
   - plays `stagger`;
   - does not attack;

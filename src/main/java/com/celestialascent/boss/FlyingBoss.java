@@ -41,8 +41,8 @@ public abstract class FlyingBoss extends CelestialBoss {
         LivingEntity t = getTarget();
         BossAttack a = currentAttack();
         // Hovers in place while an attack pins it, in every attack's RECOVERY (the player's opening) and while
-        // staggered (without turning to its target).
-        if (inTransition() || isStaggered() || (a != null && a.locksMovement) || inRecovery()) {
+        // staggered (without turning to its target), and during a scene.
+        if (inScene() || isStaggered() || (a != null && a.locksMovement) || inRecovery()) {
             setDeltaMovement(getDeltaMovement().scale(0.6));
             return;
         }

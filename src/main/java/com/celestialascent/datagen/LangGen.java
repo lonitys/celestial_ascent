@@ -283,6 +283,17 @@ public class LangGen extends LanguageProvider {
         add("boss.celestialascent.sun_herald.stage3", "Supernova");
         add("boss.celestialascent.void_sovereign.stage2", "The Deep Calls");
         add("boss.celestialascent.void_sovereign.stage3", "The Unmaking");
+        // Each boss's own entries (epithet, ...) in its own method below, so parallel work on bosses does not conflict.
+        frostTitan();
+        tideTitan();
+        stormTitan();
+        magmaTitan();
+        sentinelConstruct();
+        enderColossus();
+        astralSeraph();
+        nebulaLeviathan();
+        sunHerald();
+        voidSovereign();
 
         // ---- attack hints ----
         add("message.celestialascent.hint.absolute_zero", "Keep moving or freeze!");
@@ -296,6 +307,7 @@ public class LangGen extends LanguageProvider {
         // ---- stages: banner, armor evolution ----
         add("boss.celestialascent.banner", "STAGE %s");
         add("boss.celestialascent.exhausted", "Exhausted");
+        add("boss.celestialascent.defeated", "Defeated");
         add("tooltip.celestialascent.stage", "Stage %s");
         add("tooltip.celestialascent.max_stage", "Fully evolved");
         add("tooltip.celestialascent.resonance", "%s / %s resonance");
@@ -414,5 +426,47 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.info.codex", "Every player receives the Celestial Codex when first joining. It always shows your next step on the ladder, with recipes.\n\nLost it? Craft a new one from a book and an amethyst shard.");
         add("jei.celestialascent.info.armor", "This armor evolves through three stages. Fight while wearing it: every monster you defeat adds a third of its health as resonance, a boss half of its health.\n\nWith full resonance (600 for stage II, 1,800 for stage III) complete the evolution at the set's station. Each stage adds armor and toughness.");
         add("jei.celestialascent.info.celestial_crystal", "A floating, turning crystal that lights up its surroundings (light level 15). It crowns the Star Spire in trade cities.\n\nCrafted from 4 amethyst shards, a gold ingot and glowstone dust.");
+    }
+
+    // ---- per boss (the title card of its intro shows its epithet) ----
+
+    private void frostTitan() {
+        add("boss.celestialascent.frost_titan.epithet", "Lord of the Endless Winter");
+    }
+
+    private void tideTitan() {
+        add("boss.celestialascent.tide_titan.epithet", "Keeper of the Drowned Deep");
+    }
+
+    private void stormTitan() {
+        add("boss.celestialascent.storm_titan.epithet", "Voice of the Thunderhead");
+    }
+
+    private void magmaTitan() {
+        add("boss.celestialascent.magma_titan.epithet", "Heart of the Molten Core");
+    }
+
+    private void sentinelConstruct() {
+        add("boss.celestialascent.sentinel_construct.epithet", "Last Guard of the Empire");
+    }
+
+    private void enderColossus() {
+        add("boss.celestialascent.ender_colossus.epithet", "Warden of the Shattered End");
+    }
+
+    private void astralSeraph() {
+        add("boss.celestialascent.astral_seraph.epithet", "Choir of the Fallen Light");
+    }
+
+    private void nebulaLeviathan() {
+        add("boss.celestialascent.nebula_leviathan.epithet", "Devourer Between the Stars");
+    }
+
+    private void sunHerald() {
+        add("boss.celestialascent.sun_herald.epithet", "Herald of the Dying Sun");
+    }
+
+    private void voidSovereign() {
+        add("boss.celestialascent.void_sovereign.epithet", "Sovereign of the Unmade");
     }
 }

@@ -41,6 +41,16 @@ public final class Progress {
         return get(player).kills.contains(bossId);
     }
 
+    /**
+     * Whether every one of these players has defeated that boss before (a boss's short intro). False for no players:
+     * nobody has seen it yet.
+     */
+    public static boolean allDefeated(java.util.Collection<? extends Player> players, ResourceLocation bossId) {
+        if (players.isEmpty()) return false;
+        for (Player p : players) if (!has(p, bossId)) return false;
+        return true;
+    }
+
     /** Records a boss kill. Returns true the first time this player defeats that boss. */
     public static boolean recordKill(ServerPlayer player, ResourceLocation bossId) {
         Progress p = get(player);

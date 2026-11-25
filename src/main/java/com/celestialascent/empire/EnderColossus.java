@@ -149,6 +149,7 @@ public class EnderColossus extends CelestialBoss {
                 if (guard == null || !isAlive()) return;
                 Vec3 p = ground(getX() + random.nextGaussian() * 6, getZ() + random.nextGaussian() * 6, getY());
                 guard.moveTo(p.x, p.y, p.z, random.nextFloat() * 360, 0);
+                guard.skipIntro(); // the Colossus's guards join its fight: no scene of their own over the Colossus's
                 s.addFreshEntity(guard);
                 s.sendParticles(ParticleTypes.REVERSE_PORTAL, p.x, p.y + 1.5, p.z, 60, 0.6, 1.2, 0.6, 0.1);
             });

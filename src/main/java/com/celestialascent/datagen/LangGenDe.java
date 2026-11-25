@@ -323,6 +323,17 @@ public class LangGenDe extends LanguageProvider {
         de("boss.celestialascent.sun_herald.stage3", "Supernova");
         de("boss.celestialascent.void_sovereign.stage2", "Die Tiefe ruft");
         de("boss.celestialascent.void_sovereign.stage3", "Die Auslöschung");
+        // Each boss's own entries (epithet, ...) in its own method below, so parallel work on bosses does not conflict.
+        frostTitan();
+        tideTitan();
+        stormTitan();
+        magmaTitan();
+        sentinelConstruct();
+        enderColossus();
+        astralSeraph();
+        nebulaLeviathan();
+        sunHerald();
+        voidSovereign();
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");
@@ -336,6 +347,7 @@ public class LangGenDe extends LanguageProvider {
         // ---- stages: banner, armor evolution ----
         de("boss.celestialascent.banner", "STUFE %s");
         de("boss.celestialascent.exhausted", "Erschöpft");
+        de("boss.celestialascent.defeated", "Besiegt");
         de("tooltip.celestialascent.stage", "Stufe %s");
         de("tooltip.celestialascent.max_stage", "Voll entwickelt");
         de("tooltip.celestialascent.resonance", "%s / %s Resonanz");
@@ -453,5 +465,47 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.info.codex", "Jeder Spieler bekommt den Himmelskodex, wenn er zum ersten Mal beitritt. Er zeigt immer deinen nächsten Schritt auf dem Weg nach oben, mit Rezepten.\n\nVerloren? Stell aus einem Buch und einem Amethystsplitter einen neuen her.");
         de("jei.celestialascent.info.armor", "Diese Rüstung entwickelt sich in drei Stufen. Kämpfe damit: Jedes besiegte Monster bringt ein Drittel seiner Lebenspunkte als Resonanz, ein Boss die Hälfte seiner Lebenspunkte.\n\nMit voller Resonanz (600 für Stufe II, 1.800 für Stufe III) schließt du die Entwicklung an der Station des Sets ab. Jede Stufe bringt mehr Rüstung und Härte.");
         de("jei.celestialascent.info.celestial_crystal", "Ein schwebender, sich drehender Kristall, der seine Umgebung erhellt (Lichtstufe 15). Er krönt den Sternenturm in Handelsstädten.\n\nHergestellt aus 4 Amethystsplittern, einem Goldbarren und Glowstonestaub.");
+    }
+
+    // ---- per boss (the title card of its intro shows its epithet) ----
+
+    private static void frostTitan() {
+        de("boss.celestialascent.frost_titan.epithet", "Herr des ewigen Winters");
+    }
+
+    private static void tideTitan() {
+        de("boss.celestialascent.tide_titan.epithet", "Hüter der versunkenen Tiefe");
+    }
+
+    private static void stormTitan() {
+        de("boss.celestialascent.storm_titan.epithet", "Stimme der Gewitterfront");
+    }
+
+    private static void magmaTitan() {
+        de("boss.celestialascent.magma_titan.epithet", "Herz des glühenden Kerns");
+    }
+
+    private static void sentinelConstruct() {
+        de("boss.celestialascent.sentinel_construct.epithet", "Letzte Wache des Imperiums");
+    }
+
+    private static void enderColossus() {
+        de("boss.celestialascent.ender_colossus.epithet", "Wächter des zerbrochenen Endes");
+    }
+
+    private static void astralSeraph() {
+        de("boss.celestialascent.astral_seraph.epithet", "Chor des gefallenen Lichts");
+    }
+
+    private static void nebulaLeviathan() {
+        de("boss.celestialascent.nebula_leviathan.epithet", "Verschlinger zwischen den Sternen");
+    }
+
+    private static void sunHerald() {
+        de("boss.celestialascent.sun_herald.epithet", "Bote der sterbenden Sonne");
+    }
+
+    private static void voidSovereign() {
+        de("boss.celestialascent.void_sovereign.epithet", "Herrscher über das Ungeschaffene");
     }
 }

@@ -4,22 +4,35 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
 import com.celestialascent.boss.BossCombo;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.ModConfig;
+import com.celestialascent.progress.Progress;
+import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.BossCounters;
+import com.celestialascent.weapons.Enchants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -520,9 +533,14 @@ public final class Bosses2Tests {
 
     /** The player hits the boss for a share of its true max health; returns the share of its max health it lost. */
     private static float hitShare(CelestialBoss boss, ServerPlayer p, float share) {
+        return hitShare(boss, boss.damageSources().playerAttack(p), share);
+    }
+
+    /** {@link #hitShare(CelestialBoss, ServerPlayer, float)} with any damage source. */
+    private static float hitShare(CelestialBoss boss, DamageSource src, float share) {
         boss.invulnerableTime = 0;
         float before = boss.getHealth();
-        boss.hurt(boss.damageSources().playerAttack(p), (float) (share * boss.effectiveMaxHealth()));
+        boss.hurt(src, (float) (share * boss.effectiveMaxHealth()));
         return (before - boss.getHealth()) / boss.getMaxHealth();
     }
 
@@ -689,6 +707,397 @@ public final class Bosses2Tests {
         });
     }
 
+    /**
+     * A stage change takes over from a stagger: the TRANSITION ends it at once, and poise starts afresh (K5).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "boss_stagger")
+    public static void stageChangeEndsStagger(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = staggerBoss(h, p);
+        h.runAfterDelay(2, () -> {
+            hitShare(boss, p[0], 0.025f);
+            hitShare(boss, p[0], 0.025f);
+            hitShare(boss, p[0], 0.02f);
+        });
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(boss.isStaggered(), "7% within 3 s staggers");
+            h.assertTrue(boss.poise() > CelestialBoss.POISE_SHARE, "the poise is broken");
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(5, () -> {
+            CoreTests.eq(h, 1, boss.phase(), "stage changed");
+            h.assertTrue(boss.inTransition(), "the stage change plays its transition");
+            h.assertFalse(boss.isStaggered(), "the stage change ended the stagger");
+            near(h, 0, boss.poise(), "poise after the stage change");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Only damage with an attacker entity counts toward poise: lava, fire and unowned magic hurt the boss but never
+     * stagger it (no lava traps), while the same damage from a player, or owned by one, does.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_stagger")
+    public static void poiseOnlyFromAttackers(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = staggerBoss(h, p);
+        h.runAfterDelay(2, () -> {
+            var ds = boss.damageSources();
+            float lost = hitShare(boss, ds.lava(), 0.03f) + hitShare(boss, ds.inFire(), 0.03f) + hitShare(boss, ds.magic(), 0.03f);
+            h.assertTrue(lost > 0.08f, "environmental damage hurts the boss, it lost " + lost);
+            near(h, 0, boss.poise(), "poise from damage without an attacker");
+        });
+        h.runAfterDelay(4, () -> {
+            h.assertFalse(boss.isStaggered(), "lava, fire and unowned magic never stagger");
+            hitShare(boss, boss.damageSources().indirectMagic(p[0], p[0]), 0.03f); // a potion the player threw
+            hitShare(boss, p[0], 0.025f);
+            hitShare(boss, p[0], 0.02f);
+        });
+        h.runAfterDelay(6, () -> {
+            h.assertTrue(boss.isStaggered(), "7% with an attacker within 3 s staggers");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ attack callbacks (review fixes)
+
+    /**
+     * abortAttack from the attack's own onStart ends it right there (onEnd once, its cooldown), and from one of its
+     * delayed parts (later) on that tick, which drops its other delayed hits (K5).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "warning_zones")
+    public static void abortFromOnStartAndLater(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        int[] ends = {0, 0}, hits = {0};
+        BossAttack fromStart = BossAttack.of("test_abort_start").windup(5).active(5).cooldown(66).noAnimation()
+                .onStart((b, t, i) -> b.abortAttack())
+                .onEnd((b, t, i) -> ends[0]++);
+        BossAttack fromLater = BossAttack.of("test_abort_later").windup(20).active(5).cooldown(55).noAnimation()
+                .onStart((b, t, i) -> {
+                    b.later(5, b::abortAttack);
+                    b.later(10, () -> hits[0]++);
+                })
+                .onEnd((b, t, i) -> ends[1]++);
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(fromStart, p[0]);
+            h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "aborted from its own onStart");
+            CoreTests.eq(h, 1, ends[0], "onEnd ran once");
+            CoreTests.eq(h, 66, boss.cooldownLeft(fromStart), "its cooldown started");
+        });
+        h.runAfterDelay(4, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(fromLater, p[0]);
+        });
+        h.runAfterDelay(6, () -> h.assertTrue(boss.currentAttack() == fromLater, "it runs until its delayed abort"));
+        h.runAfterDelay(13, () -> {
+            h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "aborted from a delayed part");
+            CoreTests.eq(h, 1, ends[1], "onEnd ran once");
+            h.assertTrue(boss.cooldownLeft(fromLater) > 45, "its cooldown started, " + boss.cooldownLeft(fromLater) + " left");
+        });
+        h.runAfterDelay(22, () -> {
+            CoreTests.eq(h, 0, hits[0], "its other delayed hit was dropped");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * An ending attack's onEnd cannot start another attack or combo (K1): the start is refused, the end completes (no
+     * attack left running, its cooldown set) and in development throws afterwards. The boss is not stuck: the next
+     * forced attack runs.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "warning_zones")
+    public static void onEndCannotStartAnAttack(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        List<String> started = new ArrayList<>();
+        BossAttack other = recorder("test_other", 5, started);
+        BossAttack second = recorder("test_second", 5, started);
+        BossAttack startsAttack = BossAttack.of("test_end_attack").windup(10).active(2).cooldown(44).noAnimation()
+                .onEnd((b, t, i) -> b.forceAttack(other, t));
+        BossAttack startsCombo = BossAttack.of("test_end_combo").windup(10).active(2).cooldown(33).noAnimation()
+                .onEnd((b, t, i) -> b.forceCombo(BossCombo.ofAttacks("test_from_end", other, second), t));
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(startsAttack, p[0]);
+            assertThrows(h, IllegalStateException.class, boss::abortAttack, "forceAttack from onEnd");
+            h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "the attack ended, nothing started from its end");
+            CoreTests.eq(h, 44, boss.cooldownLeft(startsAttack), "its cooldown started");
+            boss.forceAttack(startsCombo, p[0]);
+            assertThrows(h, IllegalStateException.class, boss::abortAttack, "forceCombo from onEnd");
+            h.assertTrue(boss.currentAttack() == null && boss.currentCombo() == null, "no combo started from its end");
+            CoreTests.eq(h, 33, boss.cooldownLeft(startsCombo), "its cooldown started");
+            CoreTests.eq(h, List.of(), started, "attacks started from an onEnd");
+            boss.forceAttack(other, p[0]);
+            h.assertTrue(boss.currentAttack() == other, "the next forced attack runs");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** An attack that restarts itself from its own onTick runs again from its tick 0 (K2): the run counts, not the attack. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "warning_zones")
+    public static void restartFromOwnTickStartsAtZero(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        List<Integer> ticks = new ArrayList<>();
+        boolean[] restarted = {false};
+        BossAttack[] self = {null};
+        self[0] = BossAttack.of("test_restart").active(6).noAnimation()
+                .onTick((b, t, i) -> {
+                    ticks.add(i);
+                    if (i == 3 && !restarted[0]) {
+                        restarted[0] = true;
+                        b.forceAttack(self[0], t);
+                    }
+                });
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(self[0], p[0]);
+        });
+        h.runAfterDelay(20, () -> {
+            CoreTests.eq(h, List.of(0, 1, 2, 3, 0, 1, 2, 3, 4, 5), ticks, "attack ticks run");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ scenes
+
+    /** The INTRO's length: none without scenes, short when every player around has defeated the boss before. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void introLengthRules(GameTestHelper h) {
+        ServerPlayer a = h.makeMockServerPlayerInLevel(), b = h.makeMockServerPlayerInLevel();
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        h.assertFalse(Progress.allDefeated(List.of(), id), "nobody around: nobody has seen it");
+        h.assertFalse(Progress.allDefeated(List.of(a, b), id), "two new players");
+        a.setData(Progress.TYPE, new Progress(List.of(id)));
+        h.assertFalse(Progress.allDefeated(List.of(a, b), id), "one veteran and one new player");
+        b.setData(Progress.TYPE, new Progress(List.of(id)));
+        h.assertTrue(Progress.allDefeated(List.of(a, b), id), "two veterans");
+        CoreTests.eq(h, CelestialBoss.INTRO_TICKS, CelestialBoss.introTicks(true, false), "the full intro");
+        CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, CelestialBoss.introTicks(true, true), "the short intro");
+        CoreTests.eq(h, 120, CelestialBoss.INTRO_TICKS, "full intro ticks");
+        CoreTests.eq(h, 40, CelestialBoss.INTRO_TICKS_SEEN, "short intro ticks");
+        CoreTests.eq(h, 0, CelestialBoss.introTicks(false, false), "no intro without scenes");
+        CoreTests.eq(h, 0, CelestialBoss.introTicks(false, true), "no intro without scenes, veterans");
+        h.getLevel().getServer().getPlayerList().remove(a);
+        h.getLevel().getServer().getPlayerList().remove(b);
+        h.succeed();
+    }
+
+    /**
+     * A fresh boss plays its INTRO from its first tick: no damage (tick 10), no attack, no forced attack, its cooldowns
+     * wait; afterwards (tick 130) it can be hurt.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    public static void introBlocksDamage(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p, false);
+        BossAttack slam = boss.attack("slam");
+        h.runAfterDelay(2, () -> boss.setCooldown(slam, 50));
+        h.runAfterDelay(10, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "a fresh boss plays its intro");
+            int left = boss.sceneTicksLeft();
+            h.assertTrue(left > CelestialBoss.INTRO_TICKS - 12 && left <= CelestialBoss.INTRO_TICKS - 9, "intro ticks left at tick 10: " + left);
+            CoreTests.eq(h, 0f, hitShare(boss, p[0], 0.02f), "damage during the intro");
+            h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "no attack during the intro");
+            CoreTests.eq(h, 50, boss.cooldownLeft(slam), "cooldown during the intro");
+            assertThrows(h, IllegalStateException.class, () -> boss.forceAttack(slam, p[0]), "a forced attack during the intro");
+        });
+        h.runAfterDelay(130, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the intro is over");
+            h.assertTrue(hitShare(boss, p[0], 0.02f) > 0.01f, "the boss can be hurt after its intro");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** A boss loaded from disk plays no intro; a summoned one (only the tags given) does. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
+    public static void loadedBossPlaysNoIntro(GameTestHelper h) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.setGameMode(GameType.SURVIVAL);
+        p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
+        CompoundTag saved = Titans.FROST_TITAN.get().create(h.getLevel()).saveWithoutId(new CompoundTag());
+        h.assertTrue(saved.getBoolean("IntroDone"), "a saved boss is marked");
+        CelestialBoss loaded = Titans.FROST_TITAN.get().create(h.getLevel());
+        loaded.load(saved);
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 11.5));
+        loaded.moveTo(at.x, at.y, at.z);
+        h.getLevel().addFreshEntity(loaded);
+        CelestialBoss summoned = Titans.FROST_TITAN.get().create(h.getLevel());
+        summoned.load(new CompoundTag());
+        Vec3 at2 = h.absoluteVec(new Vec3(12.5, 1, 11.5));
+        summoned.moveTo(at2.x, at2.y, at2.z);
+        h.getLevel().addFreshEntity(summoned);
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, BossScene.NONE, loaded.scene(), "scene of a boss loaded from disk");
+            CoreTests.eq(h, BossScene.INTRO, summoned.scene(), "scene of a summoned boss");
+            loaded.discard();
+            CoreTests.cleanUp(h, summoned, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A stage change plays its TRANSITION for 70 ticks: no damage, no stagger however hard it is hit, no attack, the
+     * cooldowns wait; a shockwave pushes the target back as it starts. Afterwards the boss can be hurt again.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_scenes")
+    public static void transitionBlocksDamage(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = staggerBoss(h, p);
+        BossAttack slam = boss.attack("slam");
+        int[] inTransition = {0};
+        Vec3[] push = {null};
+        h.onEachTick(() -> {
+            if (!boss.inTransition()) return;
+            if (inTransition[0]++ == 0) push[0] = p[0].getDeltaMovement();
+        });
+        h.runAfterDelay(2, () -> {
+            boss.setCooldown(slam, 50);
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(6, () -> {
+            h.assertTrue(boss.inTransition(), "the stage change plays its transition");
+            h.assertTrue(push[0] != null && push[0].horizontalDistance() > 0.5, "the shockwave pushed the target, " + push[0]);
+            float before = boss.getHealth();
+            for (int k = 0; k < 4; k++) CoreTests.eq(h, 0f, hitShare(boss, p[0], 0.03f), "damage during the transition");
+            CoreTests.eq(h, before, boss.getHealth(), "health during the transition");
+        });
+        h.runAfterDelay(8, () -> h.assertFalse(boss.isStaggered(), "no stagger during the transition"));
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(boss.inTransition(), "still in the transition");
+            h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "no attack during the transition");
+            CoreTests.eq(h, 50, boss.cooldownLeft(slam), "cooldown during the transition");
+        });
+        h.runAfterDelay(80, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the transition is over");
+            CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS, inTransition[0], "ticks in the transition");
+            h.assertTrue(hitShare(boss, p[0], 0.02f) > 0.01f, "the boss can be hurt after the transition");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The boss dies into its DEATH scene: the kill counts at once, but its loot and XP appear only at the end (none at
+     * deathTime 100), when it is removed (deathTime 140).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "boss_scenes")
+    public static void deathSceneDelaysLoot(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        h.runAfterDelay(2, () -> {
+            boss.creditDamage(p[0], boss.getMaxHealth()); // eligible for loot
+            hitShare(boss, p[0], 0.01f); // hurt by the player: XP
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the boss dies into its death scene");
+            h.assertTrue(Progress.has(p[0], boss.bossId()), "the kill counts right away");
+            h.assertTrue(boss.sceneTicksLeft() > CelestialBoss.DEATH_TICKS - 5, "death scene ticks left: " + boss.sceneTicksLeft());
+        });
+        boolean[] checked = {false};
+        AABB around = new AABB(boss.blockPosition()).inflate(14);
+        h.onEachTick(() -> {
+            if (checked[0] || boss.deathTime != 100) return;
+            checked[0] = true;
+            h.assertFalse(boss.isRemoved(), "still dying at deathTime 100");
+            CoreTests.eq(h, List.of(), h.getLevel().getEntitiesOfClass(ItemEntity.class, around), "items at deathTime 100");
+            CoreTests.eq(h, List.of(), h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around), "XP orbs at deathTime 100");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(checked[0], "checked at deathTime 100");
+            h.assertTrue(boss.isRemoved(), "removed after its death scene");
+            List<ItemEntity> drops = h.getLevel().getEntitiesOfClass(ItemEntity.class, around);
+            h.assertTrue(drops.stream().anyMatch(d -> d.getItem().is(Titans.CORES.get(Element.FROST).get())), "the loot appears at the end");
+            h.assertFalse(h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around).isEmpty(), "the XP appears at the end");
+            for (ItemEntity d : drops) d.discard();
+            for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
+            h.getLevel().getServer().getPlayerList().remove(p[0]);
+        });
+    }
+
+    /**
+     * Stage Breaker's window opens when the TRANSITION ends, when the boss can be hurt again: not during it, in full
+     * right after it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_scenes")
+    public static void stageBreakerStartsAfterTransition(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        ItemStack three = new ItemStack(Items.NETHERITE_SWORD);
+        three.enchant(Enchants.holder(h.getLevel(), Enchants.STAGE_BREAKER).orElseThrow(), 3);
+        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(boss.inTransition(), "in the transition");
+            CoreTests.eq(h, 1f, Enchants.stageBreaker(boss, three), "Stage Breaker during the transition");
+        });
+        h.runAfterDelay(76, () -> {
+            h.assertFalse(boss.inScene(), "the transition is over");
+            h.assertTrue(boss.ticksSinceStageChange() <= 5, "the window counts from the transition's end, " + boss.ticksSinceStageChange());
+            near(h, 1.5f, Enchants.stageBreaker(boss, three), "Stage Breaker III right after the transition");
+            p[0].setItemInHand(InteractionHand.MAIN_HAND, three);
+            near(h, 1.5f, BossCounters.bossHit(boss, p[0].damageSources().playerAttack(p[0])), "the bonus scales the hit");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * {@code fights.cinematicScenes=false}: no intro, a 30-tick transition, an 80-tick death. In a batch of its own,
+     * since the config is global; it is restored afterwards, also when a check fails.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes_off")
+    public static void scenesOffSkipsIntro(GameTestHelper h) {
+        boolean before = ModConfig.CINEMATIC_SCENES.get();
+        Runnable restore = () -> ModConfig.CINEMATIC_SCENES.set(before);
+        ModConfig.CINEMATIC_SCENES.set(false);
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p, false);
+        int[] inTransition = {0};
+        h.onEachTick(() -> {
+            if (boss.inTransition()) inTransition[0]++;
+        });
+        h.runAfterDelay(3, () -> restoring(restore, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "no intro without scenes");
+            h.assertTrue(hitShare(boss, p[0], 0.02f) > 0.01f, "the boss can be hurt right away");
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        }));
+        h.runAfterDelay(6, () -> restoring(restore, () -> h.assertTrue(boss.inTransition(), "a stage change still plays its transition")));
+        h.runAfterDelay(45, () -> restoring(restore, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the short transition is over");
+            CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS_PLAIN, inTransition[0], "ticks in the transition without scenes");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        }));
+        h.runAfterDelay(46, () -> {
+            restore.run();
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the boss dies into its death scene");
+            h.assertTrue(boss.sceneTicksLeft() <= CelestialBoss.DEATH_TICKS_PLAIN, "a short death scene: " + boss.sceneTicksLeft() + " ticks left");
+        });
+        h.runAfterDelay(118, () -> h.assertFalse(boss.isRemoved(), "still dying 73 ticks after its death"));
+        h.runAfterDelay(132, () -> {
+            h.assertTrue(boss.isRemoved(), "removed 80 ticks after its death");
+            h.getLevel().getServer().getPlayerList().remove(p[0]);
+            h.succeed();
+        });
+    }
+
+    /** Runs a check of a test that changed the config, putting the config back if the check fails. */
+    private static void restoring(Runnable restore, Runnable check) {
+        try {
+            check.run();
+        } catch (RuntimeException e) {
+            restore.run();
+            throw e;
+        }
+    }
 
     private static void assertThrows(GameTestHelper h, Class<? extends RuntimeException> type, Runnable r, String what) {
         try {
@@ -980,12 +1389,21 @@ public final class Bosses2Tests {
         if (Math.abs(got[0] - want) > 1e-4f) h.fail(what + ": pieces add up to " + got[0] + ", the quad is " + want);
     }
 
-    /** A boss and a survival target for the attack tests; the target is kept alive and targeted every tick. */
+    /**
+     * A boss and a survival target for the attack tests; the target is kept alive and targeted every tick. The boss
+     * plays no intro (these tests are not about scenes).
+     */
     private static CelestialBoss bossWithTarget(GameTestHelper h, ServerPlayer[] target) {
+        return bossWithTarget(h, target, true);
+    }
+
+    /** {@link #bossWithTarget(GameTestHelper, ServerPlayer[])}, with its intro unless {@code skipIntro}. */
+    private static CelestialBoss bossWithTarget(GameTestHelper h, ServerPlayer[] target, boolean skipIntro) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
         p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        if (skipIntro) boss.skipIntro();
         target[0] = p;
         h.onEachTick(() -> {
             p.setHealth(p.getMaxHealth());

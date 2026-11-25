@@ -57,4 +57,15 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     protected float getDeathMaxRotation(T animatable) {
         return 0f; // the model's own death animation plays instead of the vanilla tip-over
     }
+
+    /** The red hurt tint: on a hit, and as the killing blow lands, not through the whole death scene. */
+    @Override
+    public int getPackedOverlay(T animatable, float u, float partialTick) {
+        boolean red = animatable.hurtTime > 0 || (animatable.deathTime > 0 && animatable.deathTime <= DEATH_FLASH);
+        return net.minecraft.client.renderer.texture.OverlayTexture.pack(net.minecraft.client.renderer.texture.OverlayTexture.u(u),
+                net.minecraft.client.renderer.texture.OverlayTexture.v(red));
+    }
+
+    /** Ticks a dying boss stays tinted red, like a hit. */
+    private static final int DEATH_FLASH = 10;
 }

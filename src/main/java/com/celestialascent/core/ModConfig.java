@@ -10,6 +10,11 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue BOSS_DAMAGE_MULT;
     public static final ModConfigSpec.DoubleValue BOSS_SCALE_PER_PLAYER;
     public static final ModConfigSpec.DoubleValue BOSS_LOOT_SHARE;
+    public static final ModConfigSpec.BooleanValue CINEMATIC_SCENES;
+    /** Read by the arena edits (a later task of the boss overhaul). */
+    public static final ModConfigSpec.BooleanValue ARENA_CHANGES;
+    /** Read by the boss minions (a later task of the boss overhaul). */
+    public static final ModConfigSpec.BooleanValue BOSS_MINIONS;
     public static final ModConfigSpec.DoubleValue WEAKNESS_MULT;
     public static final ModConfigSpec.DoubleValue RESISTANCE_MULT;
     public static final ModConfigSpec.IntValue OIL_SECONDS;
@@ -28,6 +33,18 @@ public final class ModConfig {
         BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage").defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
         BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each)").defineInRange("scalePerPlayer", 0.5, 0.0, 5.0);
         BOSS_LOOT_SHARE = b.comment("Fraction of a boss's max health a player must deal to receive loot").defineInRange("lootShare", 0.05, 0.0, 1.0);
+        b.pop();
+        b.push("fights");
+        CINEMATIC_SCENES = b.comment("Boss scenes: letterbox bars and a title card when a boss appears, changes stage and dies; the boss cannot be hurt",
+                        "while one plays. When false, no intro plays, a stage change pauses the boss for 1.5 s instead of 3.5 s,",
+                        "and a defeated boss leaves its loot after 4 s instead of 7 s")
+                .define("cinematicScenes", true);
+        ARENA_CHANGES = b.comment("Bosses change the terrain of their arena during the fight (every change is restored afterwards; blocks with",
+                        "contents such as chests are never touched). When false, those attacks only mark the ground with warning zones and",
+                        "damage players there, without changing any block")
+                .define("arenaChanges", true);
+        BOSS_MINIONS = b.comment("Bosses call minions when they change stage and with some attacks (at most 4 per boss at a time)")
+                .define("bossMinions", true);
         b.pop();
         b.push("combat");
         WEAKNESS_MULT = b.comment("Damage multiplier when a weapon hits a boss weak to it (element or tier, see the codex)")

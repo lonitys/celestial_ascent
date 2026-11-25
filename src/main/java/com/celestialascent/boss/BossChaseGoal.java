@@ -7,7 +7,7 @@ import java.util.EnumSet;
 
 /**
  * Walks the boss towards its target unless the current attack pins it in place or is in its RECOVERY (the player's
- * opening), and never while the boss changes stage or is staggered.
+ * opening), and never during a scene (intro, stage change, death) or while the boss is staggered.
  */
 public class BossChaseGoal extends Goal {
     private final CelestialBoss boss;
@@ -21,7 +21,7 @@ public class BossChaseGoal extends Goal {
     @Override
     public boolean canUse() {
         LivingEntity t = boss.getTarget();
-        return t != null && t.isAlive() && !boss.inTransition() && !boss.isStaggered();
+        return t != null && t.isAlive() && !boss.inScene() && !boss.isStaggered();
     }
 
     @Override

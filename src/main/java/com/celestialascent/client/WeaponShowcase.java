@@ -300,13 +300,15 @@ public final class WeaponShowcase {
         }, "hud_steadfast_inventory", 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(5, p -> Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
         // ---- the four enchantments at work on a frost titan that has just changed stage
-        STEPS.add(new Showcase.Step(30, p -> {
+        // 80 ticks: Stage Breaker's window opens when the stage change's 70-tick transition scene ends.
+        STEPS.add(new Showcase.Step(80, p -> {
             cmd(p, CLEAR);
             cmd(p, "gamemode creative");
             CelestialBoss boss = Titans.FROST_TITAN.get().create(p.serverLevel());
             boss.moveTo(0.5, 200, 8.5, 180, 0);
             boss.setYBodyRot(180);
             boss.setYHeadRot(180);
+            boss.skipIntro();
             p.serverLevel().addFreshEntity(boss);
             boss.setHealth(boss.getMaxHealth() * 0.6f); // stage II on its next tick
             enchantBoss = boss;

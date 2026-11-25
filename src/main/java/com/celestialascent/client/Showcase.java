@@ -153,32 +153,43 @@ public final class Showcase {
         step(90, "gallery_cleanup", 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "time set 6000");
         STEPS.add(new Step(60, p -> {
-            cmd(p, "summon celestialascent:magma_titan 0 200 9 {Rotation:[180f,0f],PersistenceRequired:1b}");
+            cmd(p, "summon celestialascent:magma_titan 0 200 9 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
             cmd(p, "tp @s 0 202 -4 0 4");
         }, "hud_gallery_bar", 0, 4, CameraType.FIRST_PERSON));
-        step(14, "hud_gallery_banner", 0, 4, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:340f}");
+        step(30, "hud_gallery_banner", 0, 4, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:340f}");
         step(10, "gallery_end", 0, 0, "kill @e[type=!minecraft:player]");
-        // HUD: the custom boss bar and the stage banner (a real stage change: the titan loses health)
+        // HUD: the custom boss bar and the stage change's title card (a real stage change: the titan loses health; its
+        // card, shown 30 ticks in, takes the place of the stage banner for players near the boss)
         // Earlier shots leave bosses whose bars would fill the screen (named so it only runs with the HUD shots).
         step(90, "hud_clear", 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air");
         STEPS.add(new Step(50, p -> {
-            cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b}");
+            cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
             cmd(p, "tp @s 0 202 -3 0 5");
         }, "hud_bar", 0, 5, CameraType.FIRST_PERSON));
-        step(14, "hud_banner", 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:220f}");
-        step(95, "hud_stage2", 0, 5, "tp @s 0 202 -3 0 5");
-        step(14, "hud_banner3", 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
-        step(95, "hud_stage3", 0, 5, "tp @s 0 202 -3 0 5");
+        step(30, "hud_banner", 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:220f}");
+        step(80, "hud_stage2", 0, 5, "tp @s 0 202 -3 0 5");
+        step(30, "hud_banner3", 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
+        step(80, "hud_stage3", 0, 5, "tp @s 0 202 -3 0 5");
         // Exhaustion: a 7% hit staggers a fresh titan; its bar shows the "Exhausted" tag (and the titan the "phase" pose
-        // until it has its own "stagger" animation). The killed stage-3 titan's bar is gone after its death (60 ticks).
-        step(90, "hud_boss2_stagger_clear", 0, 0, "kill @e[type=!minecraft:player]");
-        step(40, "hud_boss2_stagger_bar", 0, 5, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b}",
+        // until it has its own "stagger" animation). The killed stage-3 titan's bar is gone after its death scene (140
+        // ticks). Only damage with an attacker counts toward poise, so the hit is the player's: magic, which its armor does
+        // not reduce below 6%.
+        step(150, "hud_boss2_stagger_clear", 0, 0, "kill @e[type=!minecraft:player]");
+        step(40, "hud_boss2_stagger_bar", 0, 5, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}",
                 "tp @s 0 202 -3 0 5");
         step(12, "hud_boss2_stagger", 0, 5, CameraType.FIRST_PERSON, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
-                b.hurt(b.damageSources().magic(), (float) (0.07 * b.effectiveMaxHealth()));
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // magic: past its armor
             }
         });
+        // Boss scenes: the intro, a stage change and the death of a fresh titan, each with its letterbox and title card,
+        // in English and in German (longer words). The creative player is no target, so the titan stands still.
+        sceneShots("");
+        sceneShots("_de");
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -326,6 +337,57 @@ public final class Showcase {
 
     /** Life of the showcase warning zones, and the tick they are frozen on (/tick freeze) for most shots: about 60 % full. */
     private static final int ZONE_LIFE = 100, ZONE_FREEZE = 60;
+
+    /**
+     * The three boss scenes on one frost titan, shot mid-card, plus a shot after the intro and after the death (no bars
+     * left). {@code "_de"} switches the client to German first: the resource reload pauses the tour (not the server), so
+     * it happens before the titan appears; the step after both runs switches back.
+     */
+    private static void sceneShots(String suffix) {
+        STEPS.add(new Step(150, p -> {
+            cmd(p, "kill @e[type=!minecraft:player]");
+            cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+            cmd(p, "time set 6000");
+            cmd(p, "tp @s 0 202 -3 0 5");
+            if (suffix.equals("_de")) client(() -> {
+                if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                language("de_de");
+            });
+        }, "hud_boss2_scene_clear" + suffix, 0, 5, CameraType.FIRST_PERSON));
+        // Intro (120 ticks): the card holds from tick 22 to 94.
+        step(45, "hud_boss2_scene_intro" + suffix, 0, 5, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b}",
+                "tp @s 0 202 -3 0 5");
+        step(85, "hud_boss2_scene_intro_end" + suffix, 0, 5, "tp @s 0 202 -3 0 5");
+        // Stage change (70 ticks): the card holds from tick 22 to 44.
+        step(30, "hud_boss2_scene_transition" + suffix, 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:220f}");
+        step(60, "hud_boss2_scene_transition_end" + suffix, 0, 5, "tp @s 0 202 -3 0 5");
+        // Death (140 ticks): the card holds from tick 22 to 114; the titan is removed at 140. A fresh titan in the open
+        // (the stage change's ice spikes hide the first one).
+        step(20, "hud_boss2_scene_death_setup" + suffix, 0, 5, CameraType.FIRST_PERSON, p -> {
+            discardBosses(p); // no death scene: gone at once, with its bar
+            cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 0 202 -3 0 5");
+        });
+        step(50, "hud_boss2_scene_death" + suffix, 0, 5, "kill @e[type=celestialascent:frost_titan,distance=..40]");
+        step(100, "hud_boss2_scene_death_end" + suffix, 0, 5, "tp @s 0 202 -3 0 5");
+        // The widest title and the longest epithets must fit too.
+        for (String[] b : new String[][]{{"sentinel_construct", "200"}, {"nebula_leviathan", "204"}}) {
+            step(45, "hud_boss2_scene_long_" + b[0] + suffix, 0, 5, CameraType.FIRST_PERSON, p -> {
+                discardBosses(p);
+                cmd(p, "summon celestialascent:" + b[0] + " 0 " + b[1] + " 12 {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tp @s 0 202 -3 0 5");
+            });
+        }
+        step(5, "hud_boss2_scene_long_end" + suffix, 0, 5, CameraType.FIRST_PERSON, Showcase::discardBosses);
+    }
+
+    /** Removes the bosses (and effect displays) around the player at once, without a death scene. */
+    private static void discardBosses(ServerPlayer p) {
+        for (var e : p.serverLevel().getEntities((net.minecraft.world.entity.Entity) null, p.getBoundingBox().inflate(48),
+                e -> e instanceof CelestialBoss || e instanceof net.minecraft.world.entity.Display)) {
+            e.discard();
+        }
+    }
 
     /**
      * Warning zones: one of each shape, frozen at about 60 % fill, on grass (plus a close-up, and one frozen 3 ticks
