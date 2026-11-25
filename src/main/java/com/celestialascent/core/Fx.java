@@ -1,6 +1,8 @@
 package com.celestialascent.core;
 
+import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.mojang.logging.LogUtils;
 import com.mojang.math.Transformation;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
@@ -9,12 +11,15 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Server-side visual effects built from vanilla display entities and particles, plus warning zones ({@link #warn}). */
 public final class Fx {
     private Fx() {}
+
+    private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
 
     /**
      * A block that grows out of the ground (scale 0 to full height over {@code riseTicks}),
@@ -81,31 +86,43 @@ public final class Fx {
     }
 
     /**
-     * Telegraphs an area attack: spawns a {@link WarningZone}, a flat decal at {@code center} (put it on the ground,
-     * e.g. with CelestialBoss#ground) that fills up over {@code ticks} and is full on its last tick, then disappears.
-     * It spawns no particles.
+     * Spawns the warning zone of a {@link Telegraph} for {@code ticks}: a flat decal (put the telegraph on the ground,
+     * e.g. with CelestialBoss#ground) that fills up and is full on its last tick, then disappears. It spawns no
+     * particles. Inside an attack prefer {@link com.celestialascent.boss.CelestialBoss#telegraph}: it picks the colour,
+     * times the zone to the impact and removes it if the attack is cancelled. A telegraph that should appear later is
+     * spawned later, with {@link Scheduler#later}.
      *
      * <p>Timing: make the zone full on the tick the hit lands. An attack starts (and its animation with it) on the tick
      * of startAttack, where onStart runs; onTick(k) runs on tick start + 1 + k, so onImpact lands on start + 1 + windup.
      * A zone spawned in onTick(k) therefore wants {@code ticks = windup - k} (in onTick(0): {@code windup}), and one
      * spawned in onStart wants {@code windup + 1}, or it fills one tick early.
      *
-     * @param shape  what size and length mean per shape: see {@link WarningZone.Shape}
-     * @param dir    the zone's direction (line, cone, and the turn of a square); only its horizontal part counts. May be
-     *               null or vertical for circles and rings.
-     * @param size   a half measure: radius, half side, half width, or the cone's half angle in degrees (at most 90)
-     * @param length line length, cone reach or ring inner radius; ignored for circles and squares
-     * @param ticks  life in ticks, at least 1
-     * @param color  0xRRGGBB, the boss's accent colour (CelestialBoss#stageColor, CelestialBoss.accentColor)
-     * @return the zone, already in the level
-     * @throws IllegalArgumentException for a zone that could never show (see the WarningZone constructor)
+     * <p>Bad values never crash a server: a zone that cannot be shown ({@link Telegraph#problem}) is logged once and
+     * drawn fixed ({@link Telegraph#sanitized}; life at least 1), or not at all without a size. In a development run it
+     * throws instead, so the mistake surfaces at once (GameTests run in development). A line or cone without a
+     * direction is logged and drawn facing south.
+     *
+     * @param ticks life in ticks
+     * @param color 0xRRGGBB, the boss's accent colour (CelestialBoss#stageColor, CelestialBoss.accentColor)
+     * @return the zone, already in the level, or null if it had no size
      */
-    public static WarningZone warn(ServerLevel level, WarningZone.Shape shape, Vec3 center, Vec3 dir, float size, float length,
-                                   int ticks, int color) {
-        boolean flat = dir == null || dir.horizontalDistanceSqr() < 1e-8;
-        float yaw = flat ? 0f : (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
-        WarningZone zone = new WarningZone(level, shape, center, yaw, size, length, ticks, color);
+    public static WarningZone warn(ServerLevel level, Telegraph t, int ticks, int color) {
+        String problem = t.problem(ticks);
+        if (problem != null) {
+            String what = "warning zone " + t + " for " + ticks + " ticks: " + problem;
+            LOGGER.warn(what);
+            if (!FMLEnvironment.production) throw new IllegalArgumentException(what);
+            if (!(t.size() > 0)) return null;
+            t = t.sanitized();
+            ticks = Math.max(1, ticks);
+        }
+        if (t.needsDirection()) {
+            LOGGER.warn("warning zone {} has no horizontal direction; drawn facing south", t);
+            t = t.facing(0);
+        }
+        WarningZone zone = new WarningZone(level, t, ticks, color);
         level.addFreshEntity(zone);
+        Scheduler.later(level, ticks + 1, zone::discard); // backstop, should the zone ever stop ticking
         return zone;
     }
 

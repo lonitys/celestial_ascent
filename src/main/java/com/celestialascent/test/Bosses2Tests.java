@@ -4,13 +4,17 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
-import com.celestialascent.boss.WarningZone.Shape;
 import com.celestialascent.core.Fx;
+import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -113,12 +117,13 @@ public final class Bosses2Tests {
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void warningZoneExpires(GameTestHelper h) {
-        WarningZone zone = Fx.warn(h.getLevel(), Shape.CIRCLE, h.absoluteVec(new Vec3(2.5, 1, 2.5)), null, 2f, 0f, 20,
-                CelestialBoss.accentColor("frost_titan"));
+        Telegraph t = Telegraph.circle(h.absoluteVec(new Vec3(2.5, 1, 2.5)), 2);
+        WarningZone zone = Fx.warn(h.getLevel(), t, 20, CelestialBoss.accentColor("frost_titan"));
         h.assertFalse(zone.shouldBeSaved(), "a warning zone is never saved");
         h.assertFalse(zone.save(new CompoundTag()), "a warning zone writes no save data");
         CoreTests.eq(h, 20, zone.life(), "life");
         CoreTests.eq(h, 0x7FE6F5, zone.color(), "colour (frost accent)");
+        CoreTests.eq(h, t.reach(), zone.reach(), "zone reach = telegraph reach");
         h.runAtTickTime(10, () -> {
             h.assertTrue(zone.isAlive(), "zone alive halfway through its life");
             h.assertFalse(zone.shouldBeSaved(), "a live warning zone is never saved");
@@ -133,19 +138,205 @@ public final class Bosses2Tests {
         });
     }
 
-    /** A telegraph that could never show (no life, no size, an empty line or cone) fails when the boss spawns it. */
+    /**
+     * A zone that cannot be shown: the strict constructor and (in development, where GameTests run) Fx.warn throw;
+     * a production server draws the sanitized zone instead, which always passes the strict check.
+     */
     @GameTest(template = CoreTests.FLOOR)
     public static void warningZoneArgumentsAreValidated(GameTestHelper h) {
+        var level = h.getLevel();
         Vec3 at = h.absoluteVec(new Vec3(2.5, 1, 2.5));
         Vec3 dir = new Vec3(0, 0, 1);
-        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.CIRCLE, at, dir, 2f, 0f, 0, 0xFFFFFF), "life 0");
-        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.SQUARE, at, dir, 0f, 0f, 10, 0xFFFFFF), "size 0");
-        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.LINE, at, dir, 1f, 0f, 10, 0xFFFFFF), "line without length");
-        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.CONE, at, dir, 30f, 0f, 10, 0xFFFFFF), "cone without reach");
-        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.CONE, at, dir, 120f, 8f, 10, 0xFFFFFF), "cone wider than 90 degrees");
-        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.RING, at, dir, 3f, 3f, 10, 0xFFFFFF), "ring without width");
-        h.assertTrue(h.getLevel().getEntitiesOfClass(WarningZone.class, AABB.ofSize(at, 8, 8, 8)).isEmpty(),
-                "rejected zones are not spawned");
+        Telegraph circle = Telegraph.circle(at, 2);
+        Telegraph[] bad = {Telegraph.square(at, dir, 0), Telegraph.line(at, at, 1), Telegraph.cone(at, dir, 30, 0),
+                Telegraph.cone(at, dir, 120, 8), Telegraph.ring(at, 3, 3)};
+        assertThrows(h, IllegalArgumentException.class, () -> new WarningZone(level, circle, 0, 0xFFFFFF), "life 0");
+        for (Telegraph t : bad) {
+            assertThrows(h, IllegalArgumentException.class, () -> new WarningZone(level, t, 10, 0xFFFFFF), "strict: " + t);
+        }
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(level, Telegraph.cone(at, dir, 120, 8), 10, 0xFFFFFF),
+                "Fx.warn throws in development");
+        assertThrows(h, IllegalArgumentException.class, () -> new WarningZone(level, Telegraph.cone(at, null, 30, 5), 10, 0xFFFFFF),
+                "strict: a cone without direction");
+
+        Telegraph cone = Telegraph.cone(at, dir, 120, 0).sanitized();
+        CoreTests.eq(h, 90f, cone.size(), "sanitized cone angle");
+        CoreTests.eq(h, 0.1f, cone.length(), "sanitized cone reach");
+        Telegraph ring = Telegraph.ring(at, 3, 3).sanitized();
+        CoreTests.eq(h, 2.95f, ring.length(), "sanitized ring inner radius");
+        CoreTests.eq(h, 0f, Telegraph.ring(at, -1, 3).sanitized().length(), "negative inner radius");
+        CoreTests.eq(h, 0.1f, Telegraph.line(at, at, 1).sanitized().length(), "sanitized line length");
+        for (Telegraph t : bad) {
+            if (t.size() > 0) h.assertTrue(t.sanitized().problem(1) == null, "sanitized " + t + " passes the strict check");
+        }
+        h.assertTrue(circle.problem(1) == null, "a valid zone has no problem");
+        h.assertTrue(level.getEntitiesOfClass(WarningZone.class, AABB.ofSize(at, 8, 8, 8)).isEmpty(), "rejected zones are not spawned");
         h.succeed();
+    }
+
+    /** The hit test of every shape: inside, outside, on the rim, the ring's safe hole, turned shapes, height. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void telegraphContains(GameTestHelper h) {
+        Vec3 o = new Vec3(10, 64, 10);
+        Telegraph circle = Telegraph.circle(o, 2);
+        in(h, circle, 11, 64, 10, true, "circle inside");
+        in(h, circle, 12, 64, 10, true, "circle rim");
+        in(h, circle, 12.01, 64, 10, false, "circle outside");
+        in(h, circle, 10, 66.4, 10, true, "circle, 2.4 above");
+        in(h, circle, 10, 61.4, 10, false, "circle, 2.6 below");
+
+        Telegraph ring = Telegraph.ring(o, 1, 3);
+        in(h, ring, 10.5, 64, 10, false, "ring hole");
+        in(h, ring, 11, 64, 10, true, "ring inner rim");
+        in(h, ring, 12, 64, 10, true, "ring band");
+        in(h, ring, 10, 64, 13, true, "ring outer rim");
+        in(h, ring, 13.1, 64, 10, false, "ring outside");
+
+        Telegraph south = Telegraph.line(o, o.add(0, 0, 5), 1);
+        in(h, south, 10.9, 64, 14, true, "line inside");
+        in(h, south, 10, 64, 15, true, "line end rim");
+        in(h, south, 11.1, 64, 12, false, "line beside");
+        in(h, south, 10, 64, 9.9, false, "line behind its origin");
+        in(h, south, 10, 64, 15.1, false, "line past its end");
+        Telegraph east = Telegraph.line(o, o.add(5, 0, 0), 1);
+        in(h, east, 14, 64, 10.9, true, "east line inside");
+        in(h, east, 14, 64, 11.1, false, "east line beside");
+        in(h, east, 10, 64, 14, false, "east line, where a south line would be");
+
+        Telegraph cone = Telegraph.cone(o, new Vec3(1, 0, 0), 30, 4);
+        in(h, cone, 13, 64, 10, true, "cone inside");
+        in(h, cone, 10, 64, 10, true, "cone apex");
+        in(h, cone, 10 + 2 * Math.cos(Math.toRadians(29)), 64, 10 + 2 * Math.sin(Math.toRadians(29)), true, "cone at 29 degrees");
+        in(h, cone, 10 + 2 * Math.cos(Math.toRadians(31)), 64, 10 + 2 * Math.sin(Math.toRadians(31)), false, "cone at 31 degrees");
+        in(h, cone, 14, 64, 10, true, "cone reach rim");
+        in(h, cone, 14.1, 64, 10, false, "cone past its reach");
+        in(h, cone, 9, 64, 10, false, "cone behind its apex");
+
+        Telegraph square = Telegraph.square(o, null, 2);
+        in(h, square, 11.9, 64, 11.9, true, "square inside");
+        in(h, square, 12, 64, 12, true, "square corner");
+        in(h, square, 12.1, 64, 10, false, "square outside");
+        Telegraph turned = Telegraph.square(o, new Vec3(1, 0, 1), 2);
+        in(h, turned, 12.5, 64, 10, true, "turned square, toward its corner");
+        in(h, turned, 11.9, 64, 11.9, false, "turned square, past its side");
+        h.succeed();
+    }
+
+    private static void in(GameTestHelper h, Telegraph t, double x, double y, double z, boolean expected, String what) {
+        if (t.contains(new Vec3(x, y, z)) != expected) h.fail(what + ": expected " + (expected ? "inside" : "outside") + " of " + t);
+    }
+
+    @GameTest(template = CoreTests.FLOOR)
+    public static void telegraphYawAndReach(GameTestHelper h) {
+        Vec3 o = new Vec3(10, 64, 10);
+        CoreTests.eq(h, -90f, Telegraph.yawOf(new Vec3(1, 0, 0)), "yaw of +x");
+        CoreTests.eq(h, 0f, Telegraph.yawOf(new Vec3(0, 0, 1)), "yaw of +z");
+        h.assertTrue(Float.isNaN(Telegraph.yawOf(new Vec3(0, 1, 0))), "a vertical direction has no yaw");
+        CoreTests.eq(h, -90f, Telegraph.cone(o, new Vec3(1, 0, 0), 30, 4).yaw(), "cone yaw");
+        h.assertTrue(Telegraph.cone(o, null, 30, 4).needsDirection(), "a cone without direction needs one");
+        h.assertFalse(Telegraph.circle(o, 2).needsDirection(), "a circle needs no direction");
+        CoreTests.eq(h, 2f, Telegraph.circle(o, 2).reach(), "circle reach");
+        CoreTests.eq(h, 3f, Telegraph.ring(o, 1, 3).reach(), "ring reach");
+        CoreTests.eq(h, (float) Math.hypot(5, 1), Telegraph.line(o, o.add(0, 0, 5), 1).reach(), "line reach");
+        CoreTests.eq(h, 4f, Telegraph.cone(o, new Vec3(1, 0, 0), 30, 4).reach(), "cone reach");
+        h.assertTrue(Math.abs(Telegraph.square(o, null, 2).reach() - 2 * Math.sqrt(2)) < 1e-5, "square reach");
+        h.assertTrue(Telegraph.circle(o, 2).steady().isSteady(), "steady copy");
+        h.succeed();
+    }
+
+    /** A boss and a survival target for the attack tests; the target is kept alive and targeted every tick. */
+    private static CelestialBoss bossWithTarget(GameTestHelper h, ServerPlayer[] target) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.setGameMode(GameType.SURVIVAL);
+        p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        target[0] = p;
+        h.onEachTick(() -> {
+            p.setHealth(p.getMaxHealth());
+            p.removeAllEffects();
+            p.clearFire();
+            p.setTicksFrozen(0);
+            if (boss.isAlive()) boss.setTarget(p);
+        });
+        return boss;
+    }
+
+    /**
+     * The timing contract: a zone from boss.telegraph is full and removed on the attack's onImpact tick, whether it was
+     * spawned in onStart or in onTick(k).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "warning_zones")
+    public static void telegraphFullOnImpactTick(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
+        WarningZone[] zones = new WarningZone[2];
+        long[] removedAt = {-1, -1};
+        long[] impactAt = {-1};
+        BossAttack attack = BossAttack.of("test_telegraph").windup(10).active(2).recovery(0).noAnimation()
+                .onStart((b, t, i) -> zones[0] = b.telegraph(Telegraph.circle(at, 2)))
+                .onTick((b, t, i) -> {
+                    if (i == 3) zones[1] = b.telegraph(Telegraph.ring(at, 1, 3));
+                })
+                .onImpact((b, t, i) -> impactAt[0] = b.level().getGameTime());
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(attack, p[0]);
+        });
+        h.onEachTick(() -> {
+            for (int k = 0; k < 2; k++) {
+                if (zones[k] != null && removedAt[k] < 0 && zones[k].isRemoved()) removedAt[k] = h.getLevel().getGameTime();
+            }
+        });
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(impactAt[0] > 0, "the attack hit");
+            h.assertTrue(zones[0] != null && zones[1] != null, "both zones spawned");
+            CoreTests.eq(h, 11, zones[0].life(), "onStart zone life (windup + 1)");
+            CoreTests.eq(h, 7, zones[1].life(), "onTick(3) zone life (windup - 3)");
+            CoreTests.eq(h, impactAt[0], removedAt[0], "onStart zone removed on the impact tick");
+            CoreTests.eq(h, impactAt[0], removedAt[1], "onTick(3) zone removed on the impact tick");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Zones belong to their attack: cancelled in WINDUP (another attack forced over it), its pending zones are gone
+     * within a tick while an already shown steady hazard stays; when the boss is removed, every zone goes.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "warning_zones")
+    public static void telegraphsGoWithTheirAttack(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
+        WarningZone[] z = new WarningZone[3];
+        BossAttack slow = BossAttack.of("test_slow").windup(30).active(1).noAnimation()
+                .onStart((b, t, i) -> {
+                    z[0] = b.telegraph(Telegraph.circle(at, 2));
+                    z[1] = b.telegraph(Telegraph.circle(at.add(4, 0, 0), 2).steady(), CelestialBoss.accentColor("frost_titan"), 200);
+                })
+                .onTick((b, t, i) -> {
+                    if (i == 0) z[2] = b.telegraph(Telegraph.square(at, null, 2));
+                });
+        BossAttack other = BossAttack.of("test_other").active(5).noAnimation();
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(slow, p[0]);
+        });
+        h.runAfterDelay(8, () -> {
+            for (WarningZone zone : z) h.assertTrue(zone != null && zone.isAlive(), "zones live during the windup");
+            boss.forceAttack(other, p[0]);
+        });
+        h.runAfterDelay(9, () -> {
+            h.assertTrue(z[0].isRemoved(), "onStart zone of the cancelled attack removed");
+            h.assertTrue(z[2].isRemoved(), "onTick zone of the cancelled attack removed");
+            h.assertTrue(z[1].isAlive(), "a steady hazard already shown stays");
+            boss.discard();
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(z[1].isRemoved(), "the boss's zones go with the boss");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
     }
 }

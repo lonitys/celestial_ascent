@@ -1,0 +1,181 @@
+package com.celestialascent.boss;
+
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Where an attack lands: an immutable shape on the ground. The same value draws the warning zone players read
+ * ({@link CelestialBoss#telegraph}, {@link com.celestialascent.core.Fx#warn}) and answers the attack's hit test
+ * ({@link #contains}), so what is shown and what hits always agree:
+ * <pre>{@code
+ * Telegraph t = Telegraph.circle(ground(x, z, getY()), 4);
+ * telegraph(t);                                        // in onStart or onTick: full on the impact tick
+ * ... onImpact: if (t.contains(e.position())) hitTarget(e, 9);
+ * }</pre>
+ * {@code size} is always a half measure, like a hit check: a radius, a half side, a half width or a half angle.
+ * There is no delay property (spec 1.2's "optional delay"): a telegraph that should appear later is spawned later,
+ * with {@link com.celestialascent.core.Scheduler#later}.
+ */
+public final class Telegraph {
+    /** Outline of a zone in zone space, where +z is its direction (see the factories for what size and length are). */
+    public enum Shape { CIRCLE, RING, LINE, CONE, SQUARE }
+
+    /** How far above or below the zone's height a point still counts as inside, in blocks (uneven ground, jumps). */
+    public static final double VERTICAL_TOLERANCE = 2.5;
+    /** Shortest line or cone a zone draws, and the narrowest ring band, when it fixes bad values. */
+    static final float MIN_LENGTH = 0.1f, MIN_RING_WIDTH = 0.05f;
+
+    private final Shape shape;
+    private final Vec3 origin;
+    /** Degrees like an entity's yaw (0 = +z); NaN for a line or cone built without a horizontal direction. */
+    private final float yaw;
+    private final float size;
+    private final float length;
+    private final boolean steady;
+
+    Telegraph(Shape shape, Vec3 origin, float yaw, float size, float length, boolean steady) {
+        this.shape = shape;
+        this.origin = origin;
+        this.yaw = yaw;
+        this.size = size;
+        this.length = length;
+        this.steady = steady;
+    }
+
+    /** A disc of radius {@code radius} around {@code center}. */
+    public static Telegraph circle(Vec3 center, double radius) {
+        return new Telegraph(Shape.CIRCLE, center, 0, (float) radius, 0, false);
+    }
+
+    /** A band from {@code inner} to {@code outer} around {@code center}; the hole inside {@code inner} is safe. */
+    public static Telegraph ring(Vec3 center, double inner, double outer) {
+        return new Telegraph(Shape.RING, center, 0, (float) outer, (float) inner, false);
+    }
+
+    /** A strip from {@code from} to {@code to} (its horizontal length), {@code halfWidth} wide on each side. */
+    public static Telegraph line(Vec3 from, Vec3 to, double halfWidth) {
+        Vec3 d = to.subtract(from);
+        return new Telegraph(Shape.LINE, from, yawOf(d), (float) halfWidth, (float) d.horizontalDistance(), false);
+    }
+
+    /** A wedge from its {@code apex} along {@code dir}, {@code reach} long, opening {@code halfAngleDeg} to each side. */
+    public static Telegraph cone(Vec3 apex, Vec3 dir, double halfAngleDeg, double reach) {
+        return new Telegraph(Shape.CONE, apex, yawOf(dir), (float) halfAngleDeg, (float) reach, false);
+    }
+
+    /** A square of half side {@code half} around {@code center}, turned to {@code dir} (null: not turned). */
+    public static Telegraph square(Vec3 center, Vec3 dir, double half) {
+        float yaw = yawOf(dir);
+        return new Telegraph(Shape.SQUARE, center, Float.isNaN(yaw) ? 0 : yaw, (float) half, 0, false);
+    }
+
+    /**
+     * The same area as a lingering hazard (lava pool, static field): the zone shows the whole area at once, with no
+     * fill and no flash, until its life ends or its owner discards it.
+     */
+    public Telegraph steady() {
+        return new Telegraph(shape, origin, yaw, size, length, true);
+    }
+
+    /** The same shape turned to {@code yawDeg} (CelestialBoss#telegraph uses the boss's facing for a missing direction). */
+    public Telegraph facing(float yawDeg) {
+        return new Telegraph(shape, origin, yawDeg, size, length, steady);
+    }
+
+    /** Yaw in degrees of a direction's horizontal part, like an entity's (0 = +z, -90 = +x); NaN if it has none. */
+    public static float yawOf(Vec3 dir) {
+        if (dir == null || dir.horizontalDistanceSqr() < 1e-8) return Float.NaN;
+        return (float) Math.toDegrees(Math.atan2(-dir.x, dir.z)) + 0f; // + 0f: south is 0, not -0
+    }
+
+    public Shape shape() { return shape; }
+    public Vec3 origin() { return origin; }
+    public float yaw() { return yaw; }
+    public float size() { return size; }
+    public float length() { return length; }
+    public boolean isSteady() { return steady; }
+
+    /** A line or cone that was given no horizontal direction: it cannot be drawn or hit-tested as meant. */
+    public boolean needsDirection() {
+        return Float.isNaN(yaw) && (shape == Shape.LINE || shape == Shape.CONE);
+    }
+
+    /**
+     * Whether a point lies in the zone: inside the outline (edges count), at most {@link #VERTICAL_TOLERANCE} above or
+     * below it. A line or cone without a direction answers as if facing +z.
+     */
+    public boolean contains(Vec3 p) {
+        if (Math.abs(p.y - origin.y) > VERTICAL_TOLERANCE) return false;
+        double dx = p.x - origin.x, dz = p.z - origin.z;
+        double d2 = dx * dx + dz * dz;
+        double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw), cos = Math.cos(a), sin = Math.sin(a);
+        double side = dx * cos + dz * sin, ahead = -dx * sin + dz * cos; // zone space: x across, z along the direction
+        double eps = 1e-6;
+        return switch (shape) {
+            case CIRCLE -> d2 <= sq(size) + eps;
+            case RING -> d2 >= sq(length) - eps && d2 <= sq(size) + eps;
+            case LINE -> ahead >= -eps && ahead <= length + eps && Math.abs(side) <= size + eps;
+            case CONE -> d2 <= sq(length) + eps && (d2 < eps || ahead >= Math.sqrt(d2) * Math.cos(Math.toRadians(size)) - eps);
+            case SQUARE -> Math.abs(side) <= size + eps && Math.abs(ahead) <= size + eps;
+        };
+    }
+
+    private static double sq(double v) {
+        return v * v;
+    }
+
+    /** Farthest horizontal distance of the outline from the origin, in blocks. */
+    public float reach() {
+        return reach(shape, size, length);
+    }
+
+    static float reach(Shape shape, float size, float length) {
+        return switch (shape) {
+            case CIRCLE, RING -> size;
+            case SQUARE -> size * Mth.SQRT_OF_TWO;
+            case LINE -> (float) Math.hypot(length, size);
+            case CONE -> length;
+        };
+    }
+
+    /**
+     * What makes this zone impossible to show for {@code life} ticks, or null if nothing does: life under 1 tick, no
+     * size, a line or cone shorter than {@value #MIN_LENGTH}, a cone wider than 90 degrees, a ring without width.
+     */
+    public String problem(int life) {
+        if (life < 1) return "life must be at least 1 tick";
+        if (!(size > 0)) return "size must be positive";
+        return switch (shape) {
+            case LINE -> length >= MIN_LENGTH ? null : "a line needs a length of at least " + MIN_LENGTH;
+            case CONE -> length < MIN_LENGTH ? "a cone needs a reach of at least " + MIN_LENGTH
+                    : size > 90 ? "a cone's half angle is at most 90 degrees" : null;
+            case RING -> length >= 0 && length <= Math.max(0, size - MIN_RING_WIDTH) ? null
+                    : "a ring's inner radius lies in [0, size - " + MIN_RING_WIDTH + "]";
+            default -> null;
+        };
+    }
+
+    /**
+     * The nearest zone that can be shown (what a production server draws instead of crashing on a bad one): lines and
+     * cones at least {@value #MIN_LENGTH} long, cones at most 90 degrees, the ring's inner radius in
+     * [0, size - {@value #MIN_RING_WIDTH}]. A zone without size cannot be fixed (check {@code size() > 0}).
+     */
+    public Telegraph sanitized() {
+        float len = length, sz = size;
+        switch (shape) {
+            case LINE -> len = Math.max(MIN_LENGTH, len);
+            case CONE -> {
+                len = Math.max(MIN_LENGTH, len);
+                sz = Math.min(90, sz);
+            }
+            case RING -> len = Mth.clamp(len, 0, Math.max(0, sz - MIN_RING_WIDTH));
+            default -> {}
+        }
+        return new Telegraph(shape, origin, yaw, sz, len, steady);
+    }
+
+    @Override
+    public String toString() {
+        return shape + (steady ? " (steady)" : "") + " at " + origin + " yaw " + yaw + " size " + size + " length " + length;
+    }
+}

@@ -1,5 +1,6 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.core.Fx;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
@@ -78,6 +79,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     private BossAttack current;
     private int attackTick;
+    /** Game time on which the running attack's hit lands: startAttack's tick + 1 + windup (see {@link #telegraph}). */
+    private long impactGameTime;
+    /** Counts started attacks, so a cancelled attack only takes its own warning zones with it. */
+    private int attackSerial;
+    /** Warning zones spawned through {@link #telegraph}, while they live. */
+    private final List<OwnedZone> telegraphs = new ArrayList<>();
+
+    /** A zone of this boss: the attack that spawned it and the game time of its hit (a steady zone's: its spawn). */
+    private record OwnedZone(WarningZone zone, int attack, long hitAt) {}
     private int transitionTicks;
     private int globalCooldown = 40;
     private int unreachableTicks;
@@ -117,24 +127,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             "sentinel_construct", 0xC77DFF, "ender_colossus", 0x8E6BFF, "astral_seraph", 0xFFECAA,
             "nebula_leviathan", 0xC86EFF, "sun_herald", 0xFFBE32, "void_sovereign", 0x963CFF);
 
-    /** Accent colour (0xRRGGBB) of a boss by its id path, e.g. "frost_titan": its warning zones, boss bar and banner. White if unknown. */
+    /**
+     * Accent colour (0xRRGGBB) of a boss by its id path, e.g. "frost_titan": its warning zones, boss bar, banner and
+     * hints. White for a boss without an entry. The one colour source: {@link #stageColor()} reads it too.
+     */
     public static int accentColor(String bossPath) {
         return ACCENT.getOrDefault(bossPath, 0xFFFFFF);
     }
 
-    /** Colour of the boss bar, stage banner and hints. */
+    /** Colour of the boss bar, stage banner, hints and warning zones: {@link #accentColor(String)}. */
     protected int stageColor() {
-        Integer accent = ACCENT.get(bossId().getPath());
-        if (accent != null) return accent;
-        return switch (barColor()) {
-            case PINK -> 0xFF8AD8;
-            case BLUE -> 0x6FB7FF;
-            case RED -> 0xFF6A3D;
-            case GREEN -> 0x7CFF7C;
-            case YELLOW -> 0xFFD24C;
-            case PURPLE -> 0xC77DFF;
-            case WHITE -> 0xFFFFFF;
-        };
+        return accentColor(bossId().getPath());
     }
 
 
@@ -304,18 +307,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public void forceAttack(String id, LivingEntity target) {
         for (BossAttack a : attacks) {
             if (a.id.equals(id)) {
-                if (current != null) endAttack(target);
-                globalCooldown = 0;
-                startAttack(a, target);
+                forceAttack(a, target);
                 return;
             }
         }
         throw new IllegalArgumentException("no attack " + id + " on " + bossId());
     }
 
+    /** GameTest hook: starts any attack right away, even one that is not in this boss's moveset. */
+    public void forceAttack(BossAttack a, LivingEntity target) {
+        if (current != null) endAttack(target);
+        globalCooldown = 0;
+        startAttack(a, target);
+    }
+
     private void startAttack(BossAttack a, LivingEntity target) {
         current = a;
         attackTick = 0;
+        attackSerial++;
+        impactGameTime = level().getGameTime() + 1 + a.impactTick();
         entityData.set(ATTACKING, true);
         if (a.animated) triggerAnim("attack", a.id);
         a.onStart.run(this, target, 0);
@@ -323,11 +333,62 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     private void endAttack(LivingEntity target) {
         if (current == null) return;
+        // Ended before its hit (cancelled, target lost, another attack forced, stage change): its telegraphs lie.
+        if (attackTick <= current.impactTick()) discardTelegraphs(true);
         if (target != null) current.onEnd.run(this, target, attackTick);
         cooldowns.put(current.id, current.cooldown);
         current = null;
         entityData.set(ATTACKING, false);
         globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
+    }
+
+    // ---- warning zones ------------------------------------------------------------------------
+
+    /**
+     * Shows where the running attack lands: spawns the telegraph's warning zone in this boss's accent colour, timed to
+     * be full on the attack's impact tick whether it is called in onStart or in onTick. Keep the telegraph for the hit
+     * test ({@link Telegraph#contains} in onImpact). The zone belongs to the attack: if the attack ends before its hit
+     * the zone goes with it, and with the boss. A line or cone without a direction faces where the boss faces.
+     *
+     * @return the zone, or null on a production server for a zone without size (see {@link Fx#warn})
+     */
+    public WarningZone telegraph(Telegraph t) {
+        return telegraph(t, stageColor());
+    }
+
+    /** {@link #telegraph(Telegraph)} in another colour (0xRRGGBB). */
+    public WarningZone telegraph(Telegraph t, int color) {
+        return telegraph(t, color, (int) (impactGameTime - level().getGameTime()));
+    }
+
+    /**
+     * {@link #telegraph(Telegraph, int)} full after {@code ticks} instead of on the attack's impact (staggered hits of
+     * one attack, or a steady hazard's duration). Still owned by the running attack.
+     */
+    public WarningZone telegraph(Telegraph t, int color, int ticks) {
+        if (!(level() instanceof ServerLevel sl)) return null;
+        if (t.needsDirection()) t = t.facing(getYRot());
+        WarningZone zone = Fx.warn(sl, t, ticks, color);
+        if (zone != null) {
+            telegraphs.removeIf(o -> o.zone().isRemoved());
+            long now = level().getGameTime();
+            telegraphs.add(new OwnedZone(zone, attackSerial, t.isSteady() ? now : now + zone.life()));
+        }
+        return zone;
+    }
+
+    /**
+     * Removes this boss's warning zones: with {@code cancelledAttack} only the running attack's zones whose hit is
+     * still to come (a hit that already happened, or a steady hazard already shown, stays), else every zone.
+     */
+    private void discardTelegraphs(boolean cancelledAttack) {
+        long now = level().getGameTime();
+        telegraphs.removeIf(o -> {
+            if (o.zone().isRemoved()) return true;
+            if (cancelledAttack && (o.attack() != attackSerial || o.hitAt() <= now)) return false;
+            o.zone().discard();
+            return true;
+        });
     }
 
     /** Game time of the last stage change on the server (Stage Breaker), or a long time ago. */
@@ -547,6 +608,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     // ---- death, loot, progression ----------------------------------------------------------
 
+    /** A boss that leaves the level (killed, discarded, unloaded) takes its warning zones with it. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) discardTelegraphs(false);
+        super.remove(reason);
+    }
+
     /** Players who dealt at least the configured share of max health. */
     public List<ServerPlayer> eligiblePlayers() {
         List<ServerPlayer> out = new ArrayList<>();
@@ -566,6 +634,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public void die(DamageSource src) {
         if (!level().isClientSide) {
+            discardTelegraphs(false);
             List<ServerPlayer> players = eligiblePlayers();
             Constellations.Entry entry = Constellations.ALL.stream().filter(e -> e.boss().equals(bossId())).findFirst().orElse(null);
             for (ServerPlayer sp : players) {
