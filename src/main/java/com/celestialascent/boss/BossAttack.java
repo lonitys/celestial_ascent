@@ -10,6 +10,8 @@ import net.minecraft.world.entity.LivingEntity;
  * <p>An attack runs through three windows: WINDUP (the telegraph, which players read and dodge), ACTIVE (the hit,
  * {@link #onImpact(Tick)}, lands on its first tick) and RECOVERY (the player's opening: the boss holds still, only turns
  * toward its target and starts nothing new). The animation is authored to the same timing.
+ *
+ * <p>Attacks can also run as links of a {@link BossCombo}.
  */
 public final class BossAttack {
     /** Part of an attack's timeline; see {@link #window(int)}. */
@@ -40,6 +42,13 @@ public final class BossAttack {
     boolean ultimate = false;
     boolean gapCloser = false;
     boolean antiAir = false;
+    boolean chainSkipsWindup = false;
+    /** Set by duration(n): the legacy single window, so windup/recovery may no longer be set. */
+    private boolean singleWindow = false;
+    /** Set by active(n) or duration(n): the ACTIVE time was named, not left at its default. */
+    private boolean activeSet = false;
+    /** Set by windup(n) or recovery(n): the attack uses windows, so it must name its ACTIVE time. */
+    private boolean usesWindows = false;
     String variantOf;
     String animation;
     Check extra = (b, t) -> true;
@@ -60,29 +69,56 @@ public final class BossAttack {
     public BossAttack phase(int min) { this.minPhase = min; return this; }
     public BossAttack phases(int min, int max) { this.minPhase = min; this.maxPhase = max; return this; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
-    /** Telegraph time before the hit (0 or more ticks): onTick runs, so telegraph logic lives here. */
-    public BossAttack windup(int ticks) { this.windup = atLeast(0, ticks, "windup"); return this; }
+    /**
+     * Telegraph time before the hit (0 or more ticks): onTick runs, so telegraph logic lives here. An attack with
+     * windows must also call {@link #active(int)} ({@link #validate()}).
+     */
+    public BossAttack windup(int ticks) {
+        this.windup = window(ticks, "windup");
+        return this;
+    }
     /**
      * Time the attack does its work (at least 1 tick, so the impact tick always runs); the hit lands on its first
      * tick ({@link #impactTick()}, {@link #onImpact(Tick)}).
      */
-    public BossAttack active(int ticks) { this.active = atLeast(1, ticks, "active"); return this; }
+    public BossAttack active(int ticks) {
+        this.active = atLeast(1, ticks, "active");
+        this.activeSet = true;
+        return this;
+    }
     /**
      * Time after the work (0 or more ticks): the player's opening. onTick no longer runs, the boss holds still (even
-     * in a {@link #mobile()} attack) and only turns toward its target, and no other attack starts.
+     * in a {@link #mobile()} attack) and only turns toward its target, and no other attack starts. An attack with
+     * windows must also call {@link #active(int)} ({@link #validate()}).
      */
-    public BossAttack recovery(int ticks) { this.recovery = atLeast(0, ticks, "recovery"); return this; }
+    public BossAttack recovery(int ticks) {
+        this.recovery = window(ticks, "recovery");
+        return this;
+    }
     /**
      * Single-window timing of attacks not yet converted to windows (at least 1 tick): the whole duration is ACTIVE,
      * so they behave exactly as before (onTick on every tick, no opening). Use either this or windup/active/recovery,
-     * never both: it throws if a non-zero windup or recovery is already set.
+     * never both: it throws if a non-zero windup or recovery is already set, and a non-zero windup or recovery set
+     * after it throws too.
      */
     public BossAttack duration(int ticks) {
         if (windup != 0 || recovery != 0) {
             throw new IllegalStateException("attack " + id + ": duration(n) is the single-window form; use either it or windup/active/recovery");
         }
         this.active = atLeast(1, ticks, "duration");
+        this.activeSet = true;
+        this.singleWindow = true;
         return this;
+    }
+
+    /** A windup or recovery length: 0 or more ticks, and nothing but 0 after duration(n). */
+    private int window(int ticks, String what) {
+        atLeast(0, ticks, what);
+        if (singleWindow && ticks != 0) {
+            throw new IllegalStateException("attack " + id + ": " + what + "(" + ticks + ") after duration(n), the single-window form; use either it or windup/active/recovery");
+        }
+        usesWindows = true;
+        return ticks;
     }
     public BossAttack weight(int w) { this.weight = w; return this; }
     public BossAttack range(double min, double max) { this.minRange = min; this.maxRange = max; return this; }
@@ -105,7 +141,26 @@ public final class BossAttack {
     public BossAttack variantOf(String baseId) { this.variantOf = baseId; return this; }
     /** The id of the attack this one is a variant of, or its own id if it is no variant. */
     public String baseId() { return variantOf != null ? variantOf : id; }
+    /**
+     * As a chained link of a {@link BossCombo} (not as a combo's first link, nor on its own), the attack skips its
+     * WINDUP: it starts at {@link #impactTick()} and hits on its first tick, because the previous link's recovery
+     * pose already leads into the hit. Off by default: a chained link plays its windup like any attack, since that is
+     * its telegraph and its animation always starts from the first frame.
+     *
+     * <p>An animated attack using it needs a second animation, {@code "attack.<id>_chain"} (named by its id even if
+     * {@link #animation(String)} plays another one), that starts at the impact; the boss's author provides it. Setup
+     * belongs in onStart, which still runs (its tick is then the impact tick), since onTick never sees the skipped
+     * windup ticks. A skipped windup leaves no time for {@link CelestialBoss#telegraph(Telegraph)}.
+     */
+    public BossAttack chainSkipsWindup() { this.chainSkipsWindup = true; return this; }
+    public boolean skipsWindupInChain() { return chainSkipsWindup; }
+    /** Suffix of the triggerable animation a chained link that skips its windup plays: "&lt;id&gt;_chain". */
+    static final String CHAIN_SUFFIX = "_chain";
 
+    /**
+     * Runs once when the attack starts, with the attack tick it starts on: 0, or {@link #impactTick()} for a chained
+     * link that skips its windup ({@link #chainSkipsWindup()}).
+     */
     public BossAttack onStart(Tick t) { this.onStart = t; return this; }
     public BossAttack onTick(Tick t) { this.onTick = t; return this; }
     /**
@@ -138,6 +193,24 @@ public final class BossAttack {
         if (window(tick) == Window.RECOVERY) return;
         if (tick == impactTick()) onImpact.run(boss, target, tick);
         onTick.run(boss, target, tick);
+    }
+
+    /**
+     * Checks what the builder cannot check call by call. The boss calls it for each of its attacks once they are
+     * registered (its constructor), so a mistake fails at once instead of in a fight:
+     * <ul>
+     *   <li>an attack with windows (windup or recovery) names its ACTIVE time with active(n) instead of silently
+     *       getting the default 20 ticks;</li>
+     *   <li>{@link #chainSkipsWindup()} needs a windup to skip.</li>
+     * </ul>
+     */
+    public void validate() {
+        if (usesWindows && !activeSet) {
+            throw new IllegalStateException("attack " + id + ": an attack with windup/recovery must set active(n); it would get the default " + active + " ticks");
+        }
+        if (chainSkipsWindup && windup == 0) {
+            throw new IllegalStateException("attack " + id + ": chainSkipsWindup() without a windup to skip");
+        }
     }
 
     /** Fails at registration (the boss's constructor) so a timing typo never becomes a silent no-op attack. */

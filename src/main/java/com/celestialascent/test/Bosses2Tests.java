@@ -3,17 +3,20 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
+import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.Fx;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -23,7 +26,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tests for the boss overhaul (2.0): the attack timeline, warning zones and, later, the rest of the combat framework. */
+/** Tests for the boss overhaul (2.0): the attack timeline, warning zones, combos and, later, the rest of the combat framework. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class Bosses2Tests {
@@ -80,11 +83,319 @@ public final class Bosses2Tests {
         assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").windup(5).duration(30), "windup then duration");
         assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").recovery(5).duration(30), "recovery then duration");
 
+        // ...and the other way round: windows after duration(n) would silently make a longer attack.
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").duration(30).windup(5), "duration then windup");
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").duration(30).recovery(5), "duration then recovery");
+        CoreTests.eq(h, 30, BossAttack.of("x").duration(30).windup(0).recovery(0).duration(), "zero windows after duration");
+
+        // An attack with windows names its ACTIVE time (checked once the boss has registered its attacks): it must
+        // not silently get the default 20 ticks.
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").windup(10).recovery(5).validate(), "windup + recovery without active(n)");
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").recovery(5).validate(), "recovery without active(n)");
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").windup(0).validate(), "windup(0) without active(n)");
+        BossAttack.of("x").windup(10).active(20).recovery(5).validate();
+        BossAttack.of("x").active(20).windup(10).validate();
+        BossAttack.of("x").duration(30).validate();
+        BossAttack.of("x").validate();
+        // Skipping the windup in a chain needs a windup to skip.
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").duration(30).chainSkipsWindup().validate(), "chainSkipsWindup without windup");
+        BossAttack.of("x").windup(10).active(5).chainSkipsWindup().validate();
+        h.assertFalse(BossAttack.of("x").windup(10).active(5).skipsWindupInChain(), "a chained attack keeps its windup by default");
+
         // The smallest valid timings are accepted.
         BossAttack min = BossAttack.of("x").windup(0).active(1).recovery(0);
         CoreTests.eq(h, 1, min.duration(), "shortest attack");
         CoreTests.eq(h, 1, BossAttack.of("x").windup(0).recovery(0).duration(1).duration(), "duration after zero windows");
         h.succeed();
+    }
+
+    /**
+     * Every boss of the mod registers attacks that pass validation (its constructor checks them) and only names a
+     * {@code variantOf} base that exists on the same boss, since a variant shares its base's cooldown.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void variantsNameAnAttackOfTheirBoss(GameTestHelper h) {
+        int bosses = 0;
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(type.create(h.getLevel()) instanceof CelestialBoss boss)) continue;
+            bosses++;
+            for (BossAttack a : boss.moveset()) {
+                if (!a.baseId().equals(a.id) && boss.attack(a.baseId()) == null) {
+                    h.fail(EntityType.getKey(type) + ": attack " + a.id + " is a variant of " + a.baseId() + ", which this boss does not have");
+                }
+            }
+        }
+        h.assertTrue(bosses >= 10, "found every boss type, found " + bosses);
+        h.succeed();
+    }
+
+    /** A combo is checked when its boss registers it: its links exist, there are at least two, and its phase allows them. */
+    @GameTest(template = CoreTests.FLOOR, batch = "boss_combos")
+    public static void comboIsValidated(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        BossCombo.of("test_ok", "slam", "ice_spikes").validate(boss);
+        BossCombo.of("test_late", "slam", "blizzard").phase(1).validate(boss);
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_missing", "slam", "no_such_attack").validate(boss), "missing attack id");
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_single", "slam").validate(boss), "a single link");
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_early", "slam", "blizzard").validate(boss),
+                "combo phase lower than a link's (blizzard is phase 1)");
+        assertThrows(h, IllegalArgumentException.class, () -> boss.forceCombo("no_such_combo", null), "forceCombo of an unknown combo");
+        assertThrows(h, IllegalArgumentException.class, () -> boss.forceCombo(BossCombo.of("test_missing", "slam", "no_such_attack"), null),
+                "forceCombo with an unknown link");
+        boss.discard();
+        h.succeed();
+    }
+
+    /** Attacks that only record when they start, for the combo tests; each runs for {@code ticks}. */
+    private static BossAttack recorder(String id, int ticks, List<String> started) {
+        return BossAttack.of(id).active(ticks).noAnimation().onStart((b, t, i) -> started.add(id));
+    }
+
+    /**
+     * The test hook runs a combo of real Frost Titan attacks: each link starts as the previous one ends, with no tick
+     * without an attack in between (no global cooldown), and the combo is reported while it runs.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
+    public static void comboRunsFullChain(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        BossCombo combo = BossCombo.of("test_chain", "slam", "ice_spikes");
+        List<String> order = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        boolean[] recording = {false};
+        BossAttack[] last = {null};
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceCombo(combo, p[0]);
+            recording[0] = true;
+        });
+        h.onEachTick(() -> {
+            if (!recording[0]) return;
+            BossAttack now = boss.currentAttack();
+            if (now != null && now != last[0]) order.add(now.id);
+            if (now == null && order.size() < 2) problems.add("no attack at tick " + h.getTick() + " after " + order);
+            if (now != null && boss.currentCombo() != combo) problems.add("currentCombo at tick " + h.getTick() + " was " + boss.currentCombo());
+            if (now == null) recording[0] = false;
+            last[0] = now;
+        });
+        h.runAfterDelay(70, () -> {
+            CoreTests.eq(h, List.of("slam", "ice_spikes"), order, "attacks in the order they started");
+            CoreTests.eq(h, List.of(), problems, "problems while the combo ran");
+            h.assertTrue(boss.currentCombo() == null, "no combo after its last link");
+            h.assertTrue(boss.currentAttack() == null, "no attack right after the combo (the global cooldown is back)");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Chain timing, tick by tick: a link starts on the tick its predecessor ended and runs its first tick on the next
+     * one. A chained link keeps its WINDUP unless it has chainSkipsWindup; then it starts at its impact tick and hits on
+     * its first tick, too late for a telegraph. As first link, such an attack still plays its windup.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "boss_combos")
+    public static void comboChainTiming(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
+        List<String> log = new ArrayList<>();
+        List<String> telegraphs = new ArrayList<>();
+        BossAttack skip = BossAttack.of("test_skip").windup(6).active(3).recovery(2).chainSkipsWindup().noAnimation()
+                .onStart((b, t, i) -> {
+                    log.add("skip start " + i + " @" + b.level().getGameTime());
+                    try {
+                        WarningZone z = b.telegraph(Telegraph.circle(at, 2));
+                        telegraphs.add("zone " + z.life());
+                    } catch (IllegalStateException e) {
+                        telegraphs.add("refused");
+                    }
+                })
+                .onTick((b, t, i) -> log.add("skip tick " + i + " @" + b.level().getGameTime()))
+                .onImpact((b, t, i) -> log.add("skip impact " + i + " @" + b.level().getGameTime()));
+        BossAttack keep = BossAttack.of("test_keep").windup(2).active(2).recovery(1).noAnimation()
+                .onStart((b, t, i) -> log.add("keep start " + i + " @" + b.level().getGameTime()))
+                .onTick((b, t, i) -> log.add("keep tick " + i + " @" + b.level().getGameTime()))
+                .onImpact((b, t, i) -> log.add("keep impact " + i + " @" + b.level().getGameTime()));
+        long[] t0 = {0};
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            t0[0] = h.getLevel().getGameTime();
+            boss.forceCombo(BossCombo.ofAttacks("test_timing", skip, keep, skip), p[0]);
+        });
+        h.runAfterDelay(30, () -> {
+            long s = t0[0];
+            List<String> want = new ArrayList<>();
+            // First link: starts at s with its full windup; ticks 0..8 run on s+1..s+9, the impact on tick 6, then
+            // RECOVERY (ticks 9, 10 on s+10, s+11) runs no attack logic. It ends on s+11.
+            want.add("skip start 0 @" + s);
+            for (int i = 0; i <= 8; i++) {
+                if (i == 6) want.add("skip impact 6 @" + (s + 7));
+                want.add("skip tick " + i + " @" + (s + 1 + i));
+            }
+            // Second link: starts on s+11, the tick the first ended (no global cooldown), keeps its windup.
+            long k = s + 11;
+            want.add("keep start 0 @" + k);
+            for (int i = 0; i <= 3; i++) {
+                if (i == 2) want.add("keep impact 2 @" + (k + 3));
+                want.add("keep tick " + i + " @" + (k + 1 + i));
+            }
+            // Third link: starts on k+5 at its impact tick, so it hits on its very next tick.
+            long c = k + 5;
+            want.add("skip start 6 @" + c);
+            want.add("skip impact 6 @" + (c + 1));
+            for (int i = 6; i <= 8; i++) want.add("skip tick " + i + " @" + (c + 1 + i - 6));
+            CoreTests.eq(h, want, log, "attack callbacks");
+            CoreTests.eq(h, List.of("zone 7", "refused"), telegraphs, "telegraph with a full windup, then with the windup skipped");
+            h.assertTrue(boss.currentCombo() == null, "the combo is over");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A link that ends early ends its combo: no further link starts. The links already done keep their delayed hits,
+     * the cut one loses its own. Shown for an attack forced over the combo and for a stage change.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
+    public static void comboAbortsWhenALinkEndsEarly(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        List<String> started = new ArrayList<>();
+        int[] hits = {0, 0, 0};
+        BossAttack quick = BossAttack.of("test_quick").windup(1).active(1).noAnimation()
+                .onStart((b, t, i) -> {
+                    started.add("test_quick");
+                    b.later(25, () -> hits[0]++); // lands after the combo was cut: this link completed
+                });
+        BossAttack slow = BossAttack.of("test_slow").windup(20).active(1).noAnimation()
+                .onStart((b, t, i) -> {
+                    started.add("test_slow");
+                    b.later(15, () -> hits[1]++); // dropped: this link is cut first
+                });
+        BossAttack after = recorder("test_after", 5, started);
+        BossAttack other = recorder("test_other", 3, started);
+        // Forced attack over the second link.
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceCombo(BossCombo.ofAttacks("test_cut", quick, slow, after), p[0]);
+        });
+        h.runAfterDelay(9, () -> {
+            h.assertTrue(boss.currentAttack() == slow, "the second link runs");
+            boss.forceAttack(other, p[0]);
+            h.assertTrue(boss.currentCombo() == null, "the forced attack ended the combo");
+        });
+        h.runAfterDelay(30, () -> {
+            CoreTests.eq(h, List.of("test_quick", "test_slow", "test_other"), started, "attacks started");
+            CoreTests.eq(h, 1, hits[0], "delayed hit of the completed link");
+            CoreTests.eq(h, 0, hits[1], "delayed hit of the cut link");
+            started.clear();
+            BossAttack windup = BossAttack.of("test_windup").windup(20).active(1).noAnimation()
+                    .onStart((b, t, i) -> {
+                        started.add("test_windup");
+                        b.later(10, () -> hits[2]++);
+                    });
+            boss.setTarget(p[0]);
+            boss.forceCombo(BossCombo.ofAttacks("test_staged", windup, after), p[0]);
+        });
+        // Stage change during the first link.
+        h.runAfterDelay(33, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(35, () -> {
+            CoreTests.eq(h, 1, boss.phase(), "stage changed");
+            h.assertTrue(boss.currentAttack() == null && boss.currentCombo() == null, "the stage change ended the combo");
+        });
+        h.runAfterDelay(70, () -> {
+            CoreTests.eq(h, List.of("test_windup"), started, "attacks started after the stage change");
+            CoreTests.eq(h, 0, hits[2], "delayed hit of the link cut by the stage change");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A combo is picked like an attack: by its phase, range and cooldown, and only when its first link could start
+     * on its own right then (in range, off cooldown); later links may be out of range. Its cooldown starts when it
+     * starts, and each link's when that link ends. Every link must be allowed in the current phase.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
+    public static void comboStartsLikeAnAttack(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        // ice_spikes reaches 3 to 18 blocks, slam 0 to 5.5; the target stands about 7 blocks away.
+        BossCombo spikesFirst = BossCombo.of("test_spikes_first", "ice_spikes", "slam");
+        BossAttack free = BossAttack.of("test_free").active(2).noAnimation();
+        BossAttack early = BossAttack.of("test_early_only").phases(0, 0).active(2).noAnimation();
+        h.runAfterDelay(1, () -> {
+            boss.setTarget(p[0]);
+            double d = boss.distanceTo(p[0]);
+            h.assertTrue(d > 5.5 && d < 18, "the target stands where only ice_spikes reaches, was " + d);
+            h.assertTrue(boss.canStart(spikesFirst, p[0]), "first link in range, the second needn't be");
+            h.assertFalse(boss.canStart(BossCombo.of("test_slam_first", "slam", "ice_spikes"), p[0]), "first link out of range");
+            h.assertFalse(boss.canStart(BossCombo.of("test_late", "ice_spikes", "slam").phase(1), p[0]), "combo phase not reached");
+            h.assertFalse(boss.canStart(BossCombo.of("test_near", "ice_spikes", "slam").range(0, d - 1), p[0]), "beyond the combo's range");
+            h.assertFalse(boss.canStart(BossCombo.of("test_far", "ice_spikes", "slam").range(d + 1, 64), p[0]), "inside the combo's minimum range");
+            h.assertTrue(boss.canStart(BossCombo.ofAttacks("test_phase0", free, early), p[0]), "every link allowed in phase 0");
+        });
+        h.runAfterDelay(2, () -> {
+            boss.setTarget(p[0]);
+            boss.forceCombo(spikesFirst, p[0]);
+        });
+        h.runAfterDelay(4, () -> {
+            h.assertTrue(boss.cooldownLeft(spikesFirst) > 0, "the combo's cooldown starts when it starts");
+            h.assertFalse(boss.canStart(spikesFirst, p[0]), "a combo on cooldown");
+            CoreTests.eq(h, 0, boss.cooldownLeft(boss.attack("ice_spikes")), "a link's cooldown starts when the link ends");
+        });
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(boss.currentAttack() == boss.attack("slam"), "the second link runs");
+            h.assertTrue(boss.cooldownLeft(boss.attack("ice_spikes")) > 0, "the first link set its own cooldown");
+            h.assertFalse(boss.canStart(BossCombo.of("test_spikes_again", "ice_spikes", "frost_breath"), p[0]), "first link on cooldown");
+        });
+        h.runAfterDelay(66, () -> {
+            h.assertTrue(boss.currentCombo() == null, "the combo is over");
+            h.assertTrue(boss.cooldownLeft(boss.attack("slam")) > 0, "the second link set its own cooldown");
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(68, () -> {
+            CoreTests.eq(h, 1, boss.phase(), "stage changed");
+            h.assertFalse(boss.canStart(BossCombo.ofAttacks("test_phase1", free, early), p[0]), "a link no longer allowed in phase 1");
+            h.assertTrue(boss.canStart(BossCombo.ofAttacks("test_phase1_ok", free, free), p[0]), "links allowed in phase 1");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** An attack and its variant share one cooldown, whichever of them ran, so the boss never fires them back to back. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "boss_combos")
+    public static void variantSharesItsBaseCooldown(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        BossAttack base = BossAttack.of("test_base").active(3).cooldown(100).noAnimation();
+        BossAttack variant = BossAttack.of("test_base_strong").variantOf("test_base").active(3).cooldown(100).noAnimation();
+        BossAttack base2 = BossAttack.of("test_base2").active(3).cooldown(100).noAnimation();
+        BossAttack variant2 = BossAttack.of("test_base2_strong").variantOf("test_base2").active(3).cooldown(100).noAnimation();
+        BossAttack unrelated = BossAttack.of("test_unrelated").active(3).noAnimation();
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(boss.canStart(base, p[0]) && boss.canStart(variant2, p[0]), "all free before any ran");
+            boss.setTarget(p[0]);
+            boss.forceAttack(variant, p[0]); // the variant ran: its base waits
+        });
+        h.runAfterDelay(10, () -> {
+            boss.setTarget(p[0]);
+            boss.forceAttack(base2, p[0]); // the base ran: its variant waits
+        });
+        h.runAfterDelay(18, () -> {
+            h.assertTrue(boss.currentAttack() == null, "both attacks ended");
+            h.assertTrue(boss.cooldownLeft(variant) > 0, "the variant is on cooldown");
+            CoreTests.eq(h, boss.cooldownLeft(variant), boss.cooldownLeft(base), "the base's cooldown after its variant");
+            h.assertFalse(boss.canStart(base, p[0]), "the base waits for its variant's cooldown");
+            h.assertTrue(boss.cooldownLeft(base2) > 0, "the second base is on cooldown");
+            CoreTests.eq(h, boss.cooldownLeft(base2), boss.cooldownLeft(variant2), "the variant's cooldown after its base");
+            h.assertFalse(boss.canStart(variant2, p[0]), "the variant waits for its base's cooldown");
+            CoreTests.eq(h, 0, boss.cooldownLeft(unrelated), "an unrelated attack's cooldown");
+            h.assertTrue(boss.canStart(unrelated, p[0]), "an unrelated attack is free");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
     }
 
     private static void assertThrows(GameTestHelper h, Class<? extends RuntimeException> type, Runnable r, String what) {

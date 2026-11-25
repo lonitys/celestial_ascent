@@ -65,7 +65,8 @@ import java.util.UUID;
  * per-player loot, progression recording and anti-cheese rules. Subclasses declare attacks.
  *
  * Animation contract (GeckoLib): "idle", "walk" (or {@link #moveAnimation()}), "death",
- * "phase" and "attack.&lt;attackId&gt;" for every animated attack.
+ * "phase" and "attack.&lt;attackId&gt;" for every animated attack, plus "attack.&lt;attackId&gt;_chain" for every
+ * animated attack with {@link BossAttack#chainSkipsWindup()}.
  */
 public abstract class CelestialBoss extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.INT);
@@ -77,12 +78,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private final ServerBossEvent bossEvent;
     private final Map<UUID, Float> damageBy = new HashMap<>();
     protected final List<BossAttack> attacks = new ArrayList<>();
+    /** Chains of {@link #attacks}, filled in {@link #registerAttacks()} too. */
+    protected final List<BossCombo> combos = new ArrayList<>();
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    /** Ticks left per attack lane: an attack's {@link BossAttack#baseId()}, so a variant shares its base's cooldown. */
     private final Map<String, Integer> cooldowns = new HashMap<>();
+    /** Ticks left per combo id. */
+    private final Map<String, Integer> comboCooldowns = new HashMap<>();
 
     private BossAttack current;
     private int attackTick;
-    /** Game time on which the running attack's hit lands: startAttack's tick + 1 + windup (see {@link #telegraph}). */
+    /** The running combo, or null; {@link #current} is then its link number {@link #comboLink}. */
+    private BossCombo combo;
+    private int comboLink;
+    /**
+     * Game time on which the running attack's hit lands: startAttack's tick + 1 + the ticks left to its impact (the
+     * windup, or none for a chained link that skips it; see {@link #telegraph}).
+     */
     private long impactGameTime;
     /** The running attack, for the zones and delayed hits it owns; null between attacks. */
     private AttackRun run;
@@ -109,6 +121,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         this.bossEvent.setDarkenScreen(false);
         this.xpReward = 500;
         registerAttacks();
+        for (BossAttack a : attacks) a.validate();
+        for (BossCombo c : combos) c.validate(this);
     }
 
     // ---- subclass contract -------------------------------------------------------------
@@ -151,7 +165,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     protected abstract BossEvent.BossBarColor barColor();
 
-    /** Fill {@link #attacks}. Called from the constructor; lambdas run later. */
+    /**
+     * Fill {@link #attacks} (and {@link #combos}). Called from the constructor, which then validates them
+     * ({@link BossAttack#validate()}, {@link BossCombo#validate}); lambdas run later.
+     */
     protected abstract void registerAttacks();
 
     protected void onPhaseChange(int newPhase) {}
@@ -230,11 +247,54 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public int phase() { return entityData.get(PHASE); }
     public boolean isAttacking() { return entityData.get(ATTACKING); }
     public boolean inTransition() { return transitionTicks > 0; }
+    /** The running attack (a combo's current link included), or null. Server only: always null on the client. */
     public BossAttack currentAttack() { return current; }
-    /** Window of the running attack at its current tick, or null when no attack runs. */
+    /**
+     * Window of the running attack at its current tick, or null when no attack runs. Server only: always null on the
+     * client.
+     */
     public BossAttack.Window currentWindow() { return current == null ? null : current.window(attackTick); }
-    /** True in the running attack's RECOVERY: the player's opening, in which the boss holds still and starts nothing. */
+    /**
+     * True in the running attack's RECOVERY: the player's opening, in which the boss holds still and starts nothing.
+     * Server only: always false on the client.
+     */
     public boolean inRecovery() { return currentWindow() == BossAttack.Window.RECOVERY; }
+    /**
+     * The running combo, or null. It stays set from its first link to the end of its last: each next link starts on
+     * the tick the previous one ends. Server only: always null on the client.
+     */
+    public BossCombo currentCombo() { return combo; }
+
+    /** This boss's attacks, read-only. */
+    public List<BossAttack> moveset() { return java.util.Collections.unmodifiableList(attacks); }
+
+    /** This boss's attack with that id, or null. */
+    public BossAttack attack(String id) {
+        for (BossAttack a : attacks) {
+            if (a.id.equals(id)) return a;
+        }
+        return null;
+    }
+
+    /** Ticks until the attack may be picked again; a variant shares its base's cooldown. Server only. */
+    public int cooldownLeft(BossAttack a) { return cooldowns.getOrDefault(a.baseId(), 0); }
+
+    /** Ticks until the combo may be picked again. Server only. */
+    public int cooldownLeft(BossCombo c) { return comboCooldowns.getOrDefault(c.id, 0); }
+
+    /** Whether the attack could be picked against this target now: off cooldown, in its phases, range and check. */
+    public boolean canStart(BossAttack a, LivingEntity target) {
+        return cooldownLeft(a) == 0 && a.usable(this, target, phase());
+    }
+
+    /**
+     * Whether the combo could be picked against this target now: off cooldown, in its phase and range, every link
+     * allowed in this phase, and its first link could start on its own ({@link #canStart(BossAttack, LivingEntity)}).
+     * The later links' range and cooldown don't matter: once started, the chain is committed.
+     */
+    public boolean canStart(BossCombo c, LivingEntity target) {
+        return cooldownLeft(c) == 0 && c.usable(this, target, phase()) && canStart(c.link(0, this), target);
+    }
 
     public void setHome(BlockPos pos) { this.home = pos; }
 
@@ -273,6 +333,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             return;
         }
         cooldowns.replaceAll((k, v) -> Math.max(0, v - 1));
+        comboCooldowns.replaceAll((k, v) -> Math.max(0, v - 1));
         LivingEntity target = getTarget();
         if (target != null && !target.isAlive()) target = null;
         passiveTick(target);
@@ -296,21 +357,36 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         antiCheese(target);
     }
 
+    /** Picks by weight among the attacks and combos that could start now ({@link #canStart}). */
     private void pickAttack(LivingEntity target) {
         int total = 0;
         List<BossAttack> options = new ArrayList<>();
         for (BossAttack a : attacks) {
-            if (cooldowns.getOrDefault(a.id, 0) == 0 && a.usable(this, target, phase())) {
+            if (canStart(a, target)) {
                 options.add(a);
                 total += a.weight;
             }
         }
-        if (options.isEmpty()) return;
+        List<BossCombo> comboOptions = new ArrayList<>();
+        for (BossCombo c : combos) {
+            if (canStart(c, target)) {
+                comboOptions.add(c);
+                total += c.weight;
+            }
+        }
+        if (options.isEmpty() && comboOptions.isEmpty()) return;
         int roll = random.nextInt(total);
         for (BossAttack a : options) {
             roll -= a.weight;
             if (roll < 0) {
-                startAttack(a, target);
+                startAttack(a, target, 0);
+                return;
+            }
+        }
+        for (BossCombo c : comboOptions) {
+            roll -= c.weight;
+            if (roll < 0) {
+                startCombo(c, target);
                 return;
             }
         }
@@ -318,44 +394,86 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** Starts an attack right away, ignoring cooldowns (GameTests and the screenshot tour). */
     public void forceAttack(String id, LivingEntity target) {
-        for (BossAttack a : attacks) {
-            if (a.id.equals(id)) {
-                forceAttack(a, target);
-                return;
-            }
-        }
-        throw new IllegalArgumentException("no attack " + id + " on " + bossId());
+        BossAttack a = attack(id);
+        if (a == null) throw new IllegalArgumentException("no attack " + id + " on " + bossId());
+        forceAttack(a, target);
     }
 
     /** GameTest hook: starts any attack right away, even one that is not in this boss's moveset. */
     public void forceAttack(BossAttack a, LivingEntity target) {
         if (current != null) endAttack(target);
         globalCooldown = 0;
-        startAttack(a, target);
+        startAttack(a, target, 0);
     }
 
-    private void startAttack(BossAttack a, LivingEntity target) {
+    /** Starts one of this boss's combos right away, ignoring cooldowns, phase and range (GameTests). */
+    public void forceCombo(String id, LivingEntity target) {
+        for (BossCombo c : combos) {
+            if (c.id.equals(id)) {
+                forceCombo(c, target);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("no combo " + id + " on " + bossId());
+    }
+
+    /**
+     * GameTest hook: starts any combo right away, ignoring cooldowns, phase and range, even one that is not among this
+     * boss's combos. Its links by id must be attacks of this boss ({@link BossCombo#ofAttacks} takes any attacks).
+     */
+    public void forceCombo(BossCombo c, LivingEntity target) {
+        for (int i = 0; i < c.size(); i++) {
+            if (c.link(i, this) == null) throw new IllegalArgumentException(c + ": link " + i + " is no attack of " + bossId());
+        }
+        if (current != null) endAttack(target);
+        globalCooldown = 0;
+        startCombo(c, target);
+    }
+
+    /** Starts a combo's first link; {@link #endAttack} starts the others. The combo's cooldown starts now. */
+    private void startCombo(BossCombo c, LivingEntity target) {
+        combo = c;
+        comboLink = 0;
+        comboCooldowns.put(c.id, c.cooldown);
+        startAttack(c.link(0, this), target, 0);
+    }
+
+    /**
+     * Starts an attack at attack tick {@code fromTick}: 0, or the impact tick for a chained link that skips its windup
+     * (it then plays its "&lt;id&gt;_chain" animation, and its hit lands on its first tick).
+     */
+    private void startAttack(BossAttack a, LivingEntity target, int fromTick) {
         current = a;
-        attackTick = 0;
+        attackTick = fromTick;
         run = new AttackRun();
-        impactGameTime = level().getGameTime() + 1 + a.impactTick();
+        impactGameTime = level().getGameTime() + 1 + a.impactTick() - fromTick;
         entityData.set(ATTACKING, true);
-        if (a.animated) triggerAnim("attack", a.id);
-        a.onStart.run(this, target, 0);
+        if (a.animated) triggerAnim("attack", fromTick > 0 ? a.id + BossAttack.CHAIN_SUFFIX : a.id);
+        a.onStart.run(this, target, fromTick);
     }
 
     private void endAttack(LivingEntity target) {
         if (current == null) return;
         // Ended early (cancelled, target lost, another attack forced, stage change): the hits still to come won't,
         // so their telegraphs go and its delayed hits (later) are dropped.
-        if (attackTick < current.duration()) {
+        boolean early = attackTick < current.duration();
+        if (early) {
             run.endedEarly = true;
             discardTelegraphs(run);
         }
         if (target != null) current.onEnd.run(this, target, attackTick);
-        cooldowns.put(current.id, current.cooldown);
+        cooldowns.put(current.baseId(), current.cooldown);
         current = null;
         run = null;
+        // A combo goes on with its next link on this very tick, without the global cooldown, unless this link ended
+        // early: then the combo ends here, and the links already done keep their delayed hits.
+        if (combo != null && !early && target != null && comboLink + 1 < combo.size()) {
+            comboLink++;
+            BossAttack next = combo.link(comboLink, this);
+            startAttack(next, target, next.skipsWindupInChain() ? next.impactTick() : 0);
+            return;
+        }
+        combo = null;
         entityData.set(ATTACKING, false);
         globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
     }
@@ -822,7 +940,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         AnimationController<CelestialBoss> attack = new AnimationController<>(this, "attack", 2, state -> PlayState.STOP);
         attack.triggerableAnim("phase", RawAnimation.begin().thenPlay("phase"));
         for (BossAttack a : attacks) {
-            if (a.animated) attack.triggerableAnim(a.id, RawAnimation.begin().thenPlay(a.animation));
+            if (!a.animated) continue;
+            attack.triggerableAnim(a.id, RawAnimation.begin().thenPlay(a.animation));
+            if (a.skipsWindupInChain()) {
+                attack.triggerableAnim(a.id + BossAttack.CHAIN_SUFFIX, RawAnimation.begin().thenPlay("attack." + a.id + BossAttack.CHAIN_SUFFIX));
+            }
         }
         controllers.add(attack);
     }
