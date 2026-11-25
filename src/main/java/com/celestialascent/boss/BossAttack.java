@@ -4,10 +4,17 @@ import net.minecraft.world.entity.LivingEntity;
 
 /**
  * One boss attack. Built fluently, e.g.
- * {@code BossAttack.of("slam").phase(0).cooldown(80).duration(40).range(0, 6).onTick((b, t, i) -> ...)}.
+ * {@code BossAttack.of("slam").phase(0).cooldown(80).windup(15).active(10).recovery(15).range(0, 6).onTick((b, t, i) -> ...)}.
  * The attack's id is also the name of its triggerable animation ("attack.&lt;id&gt;").
+ *
+ * <p>An attack runs through three windows: WINDUP (the telegraph, which players read and dodge), ACTIVE (the hit
+ * lands on its first tick) and RECOVERY (the boss only turns and starts nothing new: the player's opening).
+ * The animation is authored to the same timing.
  */
 public final class BossAttack {
+    /** Part of an attack's timeline; see {@link #window(int)}. */
+    public enum Window { WINDUP, ACTIVE, RECOVERY }
+
     @FunctionalInterface
     public interface Tick {
         void run(CelestialBoss boss, LivingEntity target, int tick);
@@ -22,13 +29,18 @@ public final class BossAttack {
     int minPhase = 0;
     int maxPhase = Integer.MAX_VALUE;
     int cooldown = 60;
-    int duration = 20;
+    int windup = 0;
+    int active = 20;
+    int recovery = 0;
     int weight = 10;
     double minRange = 0;
     double maxRange = 64;
     boolean locksMovement = true;
     boolean animated = true;
     boolean ultimate = false;
+    boolean gapCloser = false;
+    boolean antiAir = false;
+    String variantOf;
     String animation;
     Check extra = (b, t) -> true;
     Tick onStart = (b, t, i) -> {};
@@ -47,7 +59,17 @@ public final class BossAttack {
     public BossAttack phase(int min) { this.minPhase = min; return this; }
     public BossAttack phases(int min, int max) { this.minPhase = min; this.maxPhase = max; return this; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
-    public BossAttack duration(int ticks) { this.duration = ticks; return this; }
+    /** Telegraph time before the hit: onTick runs, so telegraph logic lives here. */
+    public BossAttack windup(int ticks) { this.windup = ticks; return this; }
+    /** Time the attack does its work; the hit lands on its first tick ({@link #impactTick()}). */
+    public BossAttack active(int ticks) { this.active = ticks; return this; }
+    /** Time after the work in which onTick no longer runs and no other attack starts: the player's opening. */
+    public BossAttack recovery(int ticks) { this.recovery = ticks; return this; }
+    /**
+     * Single-window timing of attacks not yet converted to windows: the whole duration is ACTIVE, so they behave
+     * exactly as before (onTick on every tick, no opening). Resets windup and recovery to 0.
+     */
+    public BossAttack duration(int ticks) { this.windup = 0; this.active = ticks; this.recovery = 0; return this; }
     public BossAttack weight(int w) { this.weight = w; return this; }
     public BossAttack range(double min, double max) { this.minRange = min; this.maxRange = max; return this; }
     public BossAttack mobile() { this.locksMovement = false; return this; }
@@ -58,9 +80,40 @@ public final class BossAttack {
     /** The boss's stage-3 ultimate: damage it deals counts as ultimate damage (Potion of Steadfastness). */
     public BossAttack ultimate() { this.ultimate = true; return this; }
     public boolean isUltimate() { return ultimate; }
+    /** The boss's answer to a target that keeps its distance (ranged cheese, AI rules). */
+    public BossAttack gapCloser() { this.gapCloser = true; return this; }
+    public boolean isGapCloser() { return gapCloser; }
+    /** The ground boss's answer to a flying or gliding target (AI rules). */
+    public BossAttack antiAir() { this.antiAir = true; return this; }
+    public boolean isAntiAir() { return antiAir; }
+    /** Marks a stronger later-phase form of another attack (e.g. slam_triple of slam), so the AI and tests can relate them. */
+    public BossAttack variantOf(String baseId) { this.variantOf = baseId; return this; }
+    /** The id of the attack this one is a variant of, or its own id if it is no variant. */
+    public String baseId() { return variantOf != null ? variantOf : id; }
+
     public BossAttack onStart(Tick t) { this.onStart = t; return this; }
     public BossAttack onTick(Tick t) { this.onTick = t; return this; }
     public BossAttack onEnd(Tick t) { this.onEnd = t; return this; }
+
+    public int windupTicks() { return windup; }
+    public int activeTicks() { return active; }
+    public int recoveryTicks() { return recovery; }
+    /** Total length of the attack in ticks: windup + active + recovery. */
+    public int duration() { return windup + active + recovery; }
+    /** Attack tick on which the hit lands: the first ACTIVE tick. */
+    public int impactTick() { return windup; }
+
+    /** The window an attack tick (0-based, as passed to onTick) falls in; ticks past the end count as RECOVERY. */
+    public Window window(int tick) {
+        if (tick < windup) return Window.WINDUP;
+        if (tick < windup + active) return Window.ACTIVE;
+        return Window.RECOVERY;
+    }
+
+    /** Runs one attack tick: onTick in WINDUP and ACTIVE, nothing in RECOVERY. Called by the boss every tick of the attack. */
+    public void tick(CelestialBoss boss, LivingEntity target, int tick) {
+        if (window(tick) != Window.RECOVERY) onTick.run(boss, target, tick);
+    }
 
     boolean usable(CelestialBoss boss, LivingEntity target, int phase) {
         if (phase < minPhase || phase > maxPhase) return false;

@@ -256,11 +256,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (target == null) {
                 endAttack(null);
             } else {
+                // In RECOVERY the boss still turns toward its target, but its attack logic is over (current.tick)
+                // and no new attack can start until endAttack clears current: the player's opening.
                 if (current.locksMovement) getNavigation().stop();
                 getLookControl().setLookAt(target, 30f, 30f);
-                current.onTick.run(this, target, attackTick);
+                current.tick(this, target, attackTick);
                 attackTick++;
-                if (attackTick >= current.duration) endAttack(target);
+                if (attackTick >= current.duration()) endAttack(target);
             }
         } else if (target != null) {
             if (globalCooldown > 0) globalCooldown--;
