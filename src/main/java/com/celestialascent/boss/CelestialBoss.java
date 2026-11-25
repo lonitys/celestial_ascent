@@ -210,6 +210,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public boolean isAttacking() { return entityData.get(ATTACKING); }
     public boolean inTransition() { return transitionTicks > 0; }
     public BossAttack currentAttack() { return current; }
+    /** Window of the running attack at its current tick, or null when no attack runs. */
+    public BossAttack.Window currentWindow() { return current == null ? null : current.window(attackTick); }
+    /** True in the running attack's RECOVERY: the player's opening, in which the boss holds still and starts nothing. */
+    public boolean inRecovery() { return currentWindow() == BossAttack.Window.RECOVERY; }
 
     public void setHome(BlockPos pos) { this.home = pos; }
 
@@ -256,9 +260,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (target == null) {
                 endAttack(null);
             } else {
-                // In RECOVERY the boss still turns toward its target, but its attack logic is over (current.tick)
-                // and no new attack can start until endAttack clears current: the player's opening.
-                if (current.locksMovement) getNavigation().stop();
+                // RECOVERY is the player's opening: the boss holds still even in a mobile attack and only turns toward
+                // its target, its attack logic is over (current.tick), and no new attack starts until endAttack.
+                if (current.locksMovement || inRecovery()) getNavigation().stop();
                 getLookControl().setLookAt(target, 30f, 30f);
                 current.tick(this, target, attackTick);
                 attackTick++;
@@ -331,9 +335,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return level().getGameTime() - stageChangedAt;
     }
 
-    /** True while damage this boss deals belongs to its ultimate: the running attack is one, or a delayed hit of one lands. */
+    /**
+     * True while damage this boss deals belongs to its ultimate: the running attack is one and has not reached
+     * RECOVERY (its work is done there, so other hits then, e.g. from an aura, are ordinary damage), or a delayed hit
+     * of one lands.
+     */
     public boolean dealingUltimate() {
-        return ultimateHit || (current != null && current.ultimate);
+        return ultimateHit || (current != null && current.ultimate && !inRecovery());
     }
 
     /** Runs a delayed part of an ultimate (scheduled after the attack itself may have ended) as ultimate damage. */

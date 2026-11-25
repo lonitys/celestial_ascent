@@ -5,7 +5,7 @@ import net.minecraft.world.entity.ai.goal.Goal;
 
 import java.util.EnumSet;
 
-/** Walks the boss towards its target unless the current attack pins it in place. */
+/** Walks the boss towards its target unless the current attack pins it in place or is in its RECOVERY (the player's opening). */
 public class BossChaseGoal extends Goal {
     private final CelestialBoss boss;
     private int repath;
@@ -31,7 +31,7 @@ public class BossChaseGoal extends Goal {
         LivingEntity t = boss.getTarget();
         if (t == null) return;
         BossAttack a = boss.currentAttack();
-        if (a != null && a.locksMovement) return;
+        if (a != null && (a.locksMovement || boss.inRecovery())) return; // the boss's AI step stops the navigation
         if (boss.distanceTo(t) < 2.5 + boss.getBbWidth() / 2) {
             boss.getNavigation().stop();
             return;

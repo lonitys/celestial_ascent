@@ -7,9 +7,9 @@ import net.minecraft.world.entity.LivingEntity;
  * {@code BossAttack.of("slam").phase(0).cooldown(80).windup(15).active(10).recovery(15).range(0, 6).onTick((b, t, i) -> ...)}.
  * The attack's id is also the name of its triggerable animation ("attack.&lt;id&gt;").
  *
- * <p>An attack runs through three windows: WINDUP (the telegraph, which players read and dodge), ACTIVE (the hit
- * lands on its first tick) and RECOVERY (the boss only turns and starts nothing new: the player's opening).
- * The animation is authored to the same timing.
+ * <p>An attack runs through three windows: WINDUP (the telegraph, which players read and dodge), ACTIVE (the hit,
+ * {@link #onImpact(Tick)}, lands on its first tick) and RECOVERY (the player's opening: the boss holds still, only turns
+ * toward its target and starts nothing new). The animation is authored to the same timing.
  */
 public final class BossAttack {
     /** Part of an attack's timeline; see {@link #window(int)}. */
@@ -45,6 +45,7 @@ public final class BossAttack {
     Check extra = (b, t) -> true;
     Tick onStart = (b, t, i) -> {};
     Tick onTick = (b, t, i) -> {};
+    Tick onImpact = (b, t, i) -> {};
     Tick onEnd = (b, t, i) -> {};
 
     private BossAttack(String id) {
@@ -59,19 +60,33 @@ public final class BossAttack {
     public BossAttack phase(int min) { this.minPhase = min; return this; }
     public BossAttack phases(int min, int max) { this.minPhase = min; this.maxPhase = max; return this; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
-    /** Telegraph time before the hit: onTick runs, so telegraph logic lives here. */
-    public BossAttack windup(int ticks) { this.windup = ticks; return this; }
-    /** Time the attack does its work; the hit lands on its first tick ({@link #impactTick()}). */
-    public BossAttack active(int ticks) { this.active = ticks; return this; }
-    /** Time after the work in which onTick no longer runs and no other attack starts: the player's opening. */
-    public BossAttack recovery(int ticks) { this.recovery = ticks; return this; }
+    /** Telegraph time before the hit (0 or more ticks): onTick runs, so telegraph logic lives here. */
+    public BossAttack windup(int ticks) { this.windup = atLeast(0, ticks, "windup"); return this; }
     /**
-     * Single-window timing of attacks not yet converted to windows: the whole duration is ACTIVE, so they behave
-     * exactly as before (onTick on every tick, no opening). Resets windup and recovery to 0.
+     * Time the attack does its work (at least 1 tick, so the impact tick always runs); the hit lands on its first
+     * tick ({@link #impactTick()}, {@link #onImpact(Tick)}).
      */
-    public BossAttack duration(int ticks) { this.windup = 0; this.active = ticks; this.recovery = 0; return this; }
+    public BossAttack active(int ticks) { this.active = atLeast(1, ticks, "active"); return this; }
+    /**
+     * Time after the work (0 or more ticks): the player's opening. onTick no longer runs, the boss holds still (even
+     * in a {@link #mobile()} attack) and only turns toward its target, and no other attack starts.
+     */
+    public BossAttack recovery(int ticks) { this.recovery = atLeast(0, ticks, "recovery"); return this; }
+    /**
+     * Single-window timing of attacks not yet converted to windows (at least 1 tick): the whole duration is ACTIVE,
+     * so they behave exactly as before (onTick on every tick, no opening). Use either this or windup/active/recovery,
+     * never both: it throws if a non-zero windup or recovery is already set.
+     */
+    public BossAttack duration(int ticks) {
+        if (windup != 0 || recovery != 0) {
+            throw new IllegalStateException("attack " + id + ": duration(n) is the single-window form; use either it or windup/active/recovery");
+        }
+        this.active = atLeast(1, ticks, "duration");
+        return this;
+    }
     public BossAttack weight(int w) { this.weight = w; return this; }
     public BossAttack range(double min, double max) { this.minRange = min; this.maxRange = max; return this; }
+    /** The boss may keep moving during WINDUP and ACTIVE; it still holds still in RECOVERY. */
     public BossAttack mobile() { this.locksMovement = false; return this; }
     public BossAttack noAnimation() { this.animated = false; return this; }
     /** Plays another animation of the model (e.g. "attack.slam" or "phase") instead of "attack.&lt;id&gt;". */
@@ -93,6 +108,11 @@ public final class BossAttack {
 
     public BossAttack onStart(Tick t) { this.onStart = t; return this; }
     public BossAttack onTick(Tick t) { this.onTick = t; return this; }
+    /**
+     * The hit: runs once, on {@link #impactTick()} (the first ACTIVE tick), before that tick's onTick. Put the damage
+     * here instead of checking a hardcoded tick in onTick, so it stays in sync with the windows and the animation.
+     */
+    public BossAttack onImpact(Tick t) { this.onImpact = t; return this; }
     public BossAttack onEnd(Tick t) { this.onEnd = t; return this; }
 
     public int windupTicks() { return windup; }
@@ -110,9 +130,20 @@ public final class BossAttack {
         return Window.RECOVERY;
     }
 
-    /** Runs one attack tick: onTick in WINDUP and ACTIVE, nothing in RECOVERY. Called by the boss every tick of the attack. */
+    /**
+     * Runs one attack tick: onTick in WINDUP and ACTIVE (plus onImpact first on the impact tick), nothing in RECOVERY.
+     * Called by the boss every tick of the attack.
+     */
     public void tick(CelestialBoss boss, LivingEntity target, int tick) {
-        if (window(tick) != Window.RECOVERY) onTick.run(boss, target, tick);
+        if (window(tick) == Window.RECOVERY) return;
+        if (tick == impactTick()) onImpact.run(boss, target, tick);
+        onTick.run(boss, target, tick);
+    }
+
+    /** Fails at registration (the boss's constructor) so a timing typo never becomes a silent no-op attack. */
+    private int atLeast(int min, int ticks, String what) {
+        if (ticks < min) throw new IllegalArgumentException("attack " + id + ": " + what + " must be at least " + min + ", was " + ticks);
+        return ticks;
     }
 
     boolean usable(CelestialBoss boss, LivingEntity target, int phase) {

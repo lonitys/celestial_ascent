@@ -38,16 +38,51 @@ public final class Bosses2Tests {
         h.succeed();
     }
 
-    /** The attack logic runs through WINDUP (telegraphs) and ACTIVE, and stops in RECOVERY: the player's opening. */
+    /**
+     * The attack logic runs through WINDUP (telegraphs) and ACTIVE, and stops in RECOVERY: the player's opening.
+     * The hit (onImpact) lands once, on the first ACTIVE tick.
+     */
     @GameTest(template = CoreTests.FLOOR)
-    public static void recoverySkipsAttackTicks(GameTestHelper h) {
+    public static void attackTicksFollowWindows(GameTestHelper h) {
         List<Integer> ticked = new ArrayList<>();
-        BossAttack a = BossAttack.of("t").windup(10).active(5).recovery(8).onTick((b, t, i) -> ticked.add(i));
+        List<Integer> impacts = new ArrayList<>();
+        BossAttack a = BossAttack.of("t").windup(10).active(5).recovery(8)
+                .onTick((b, t, i) -> ticked.add(i))
+                .onImpact((b, t, i) -> impacts.add(i));
         for (int i = 0; i < a.duration(); i++) a.tick(null, null, i);
         CoreTests.eq(h, 15, ticked.size(), "ticks run");
         CoreTests.eq(h, 0, ticked.get(0), "first tick");
         CoreTests.eq(h, 14, ticked.get(ticked.size() - 1), "last tick");
+        CoreTests.eq(h, List.of(10), impacts, "impact ticks");
         h.succeed();
+    }
+
+    /** Timing mistakes fail when the boss registers its attacks, not as a silent no-op attack in a fight. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void attackTimingIsValidated(GameTestHelper h) {
+        assertThrows(h, IllegalArgumentException.class, () -> BossAttack.of("x").active(0), "active(0)");
+        assertThrows(h, IllegalArgumentException.class, () -> BossAttack.of("x").duration(0), "duration(0)");
+        assertThrows(h, IllegalArgumentException.class, () -> BossAttack.of("x").windup(-1), "windup(-1)");
+        assertThrows(h, IllegalArgumentException.class, () -> BossAttack.of("x").recovery(-1), "recovery(-1)");
+        // duration(n) is the legacy single window: mixing it with windows that are already set is a mistake.
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").windup(5).duration(30), "windup then duration");
+        assertThrows(h, IllegalStateException.class, () -> BossAttack.of("x").recovery(5).duration(30), "recovery then duration");
+
+        // The smallest valid timings are accepted.
+        BossAttack min = BossAttack.of("x").windup(0).active(1).recovery(0);
+        CoreTests.eq(h, 1, min.duration(), "shortest attack");
+        CoreTests.eq(h, 1, BossAttack.of("x").windup(0).recovery(0).duration(1).duration(), "duration after zero windows");
+        h.succeed();
+    }
+
+    private static void assertThrows(GameTestHelper h, Class<? extends RuntimeException> type, Runnable r, String what) {
+        try {
+            r.run();
+        } catch (RuntimeException e) {
+            if (type.isInstance(e)) return;
+            h.fail(what + ": expected " + type.getSimpleName() + " but got " + e);
+        }
+        h.fail(what + ": expected " + type.getSimpleName() + " but nothing was thrown");
     }
 
     @GameTest(template = CoreTests.FLOOR)
