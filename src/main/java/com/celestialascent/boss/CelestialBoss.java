@@ -117,6 +117,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             "sentinel_construct", 0xC77DFF, "ender_colossus", 0x8E6BFF, "astral_seraph", 0xFFECAA,
             "nebula_leviathan", 0xC86EFF, "sun_herald", 0xFFBE32, "void_sovereign", 0x963CFF);
 
+    /** Accent colour (0xRRGGBB) of a boss by its id path, e.g. "frost_titan": its warning zones, boss bar and banner. White if unknown. */
+    public static int accentColor(String bossPath) {
+        return ACCENT.getOrDefault(bossPath, 0xFFFFFF);
+    }
+
     /** Colour of the boss bar, stage banner and hints. */
     protected int stageColor() {
         Integer accent = ACCENT.get(bossId().getPath());

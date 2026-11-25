@@ -3,15 +3,23 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.WarningZone.Shape;
+import com.celestialascent.core.Fx;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tests for the boss overhaul (2.0): the attack timeline and, later, the rest of the combat framework. */
+/** Tests for the boss overhaul (2.0): the attack timeline, warning zones and, later, the rest of the combat framework. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class Bosses2Tests {
@@ -96,6 +104,48 @@ public final class Bosses2Tests {
         h.assertTrue(variant.isGapCloser(), "gap closer flag");
         h.assertTrue(variant.isAntiAir(), "anti-air flag");
         CoreTests.eq(h, "slam", variant.baseId(), "base id of a variant");
+        h.succeed();
+    }
+
+    /**
+     * A warning zone fills over its life, removes itself when it is full and is never written to disk: a telegraph
+     * must not outlive its attack or come back with a reloaded chunk.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void warningZoneExpires(GameTestHelper h) {
+        WarningZone zone = Fx.warn(h.getLevel(), Shape.CIRCLE, h.absoluteVec(new Vec3(2.5, 1, 2.5)), null, 2f, 0f, 20,
+                CelestialBoss.accentColor("frost_titan"));
+        h.assertFalse(zone.shouldBeSaved(), "a warning zone is never saved");
+        h.assertFalse(zone.save(new CompoundTag()), "a warning zone writes no save data");
+        CoreTests.eq(h, 20, zone.life(), "life");
+        CoreTests.eq(h, 0x7FE6F5, zone.color(), "colour (frost accent)");
+        h.runAtTickTime(10, () -> {
+            h.assertTrue(zone.isAlive(), "zone alive halfway through its life");
+            h.assertFalse(zone.shouldBeSaved(), "a live warning zone is never saved");
+            float fill = zone.fill(0);
+            h.assertTrue(fill > 0.3f && fill < 0.7f, "zone about half full halfway through its life, was " + fill);
+        });
+        h.runAtTickTime(25, () -> {
+            h.assertTrue(zone.isRemoved(), "zone removed after its life");
+            CoreTests.eq(h, Entity.RemovalReason.DISCARDED, zone.getRemovalReason(), "removal reason");
+            h.assertTrue(h.getLevel().getEntity(zone.getId()) == null, "zone gone from the level");
+            h.succeed();
+        });
+    }
+
+    /** A telegraph that could never show (no life, no size, an empty line or cone) fails when the boss spawns it. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void warningZoneArgumentsAreValidated(GameTestHelper h) {
+        Vec3 at = h.absoluteVec(new Vec3(2.5, 1, 2.5));
+        Vec3 dir = new Vec3(0, 0, 1);
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.CIRCLE, at, dir, 2f, 0f, 0, 0xFFFFFF), "life 0");
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.SQUARE, at, dir, 0f, 0f, 10, 0xFFFFFF), "size 0");
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.LINE, at, dir, 1f, 0f, 10, 0xFFFFFF), "line without length");
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.CONE, at, dir, 30f, 0f, 10, 0xFFFFFF), "cone without reach");
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.CONE, at, dir, 120f, 8f, 10, 0xFFFFFF), "cone wider than 90 degrees");
+        assertThrows(h, IllegalArgumentException.class, () -> Fx.warn(h.getLevel(), Shape.RING, at, dir, 3f, 3f, 10, 0xFFFFFF), "ring without width");
+        h.assertTrue(h.getLevel().getEntitiesOfClass(WarningZone.class, AABB.ofSize(at, 8, 8, 8)).isEmpty(),
+                "rejected zones are not spawned");
         h.succeed();
     }
 }

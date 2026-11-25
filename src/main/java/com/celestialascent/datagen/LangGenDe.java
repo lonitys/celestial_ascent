@@ -270,6 +270,7 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.ascendant_boots", "Aufgestiegene Stiefel");
         de("entity.celestialascent.void_wraith", "Leerengeist");
         de("entity.celestialascent.void_sovereign", "Leerenherrscher");
+        de("entity.celestialascent.warning_zone", "Warnzone");
         de("tooltip.celestialascent.set.void", "Leerenset (alle 4 Teile):");
         de("tooltip.celestialascent.set.void.1", "Leerensprint: Taste für Rüstungsfähigkeit drücken (H)");
         de("tooltip.celestialascent.set.void.2", "Immun gegen Ausdörrung und Dunkelheit; +2 Herzen, +10% Tempo");

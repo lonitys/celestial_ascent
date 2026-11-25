@@ -1,5 +1,6 @@
 package com.celestialascent.core;
 
+import com.celestialascent.boss.WarningZone;
 import com.mojang.math.Transformation;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
@@ -11,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Server-side visual effects built from vanilla display entities and particles. */
+/** Server-side visual effects built from vanilla display entities and particles, plus warning zones ({@link #warn}). */
 public final class Fx {
     private Fx() {}
 
@@ -77,6 +78,35 @@ public final class Fx {
                 new Vector3f(size, 0.02f, size), new Quaternionf()));
         level.addFreshEntity(d);
         Scheduler.later(level, lifeTicks, d::discard);
+    }
+
+    /**
+     * Telegraphs an area attack: spawns a {@link WarningZone}, a flat decal at {@code center} (put it on the ground,
+     * e.g. with CelestialBoss#ground) that fills up over {@code ticks} and is full on its last tick, then disappears.
+     * It spawns no particles.
+     *
+     * <p>Timing: make the zone full on the tick the hit lands. An attack starts (and its animation with it) on the tick
+     * of startAttack, where onStart runs; onTick(k) runs on tick start + 1 + k, so onImpact lands on start + 1 + windup.
+     * A zone spawned in onTick(k) therefore wants {@code ticks = windup - k} (in onTick(0): {@code windup}), and one
+     * spawned in onStart wants {@code windup + 1}, or it fills one tick early.
+     *
+     * @param shape  what size and length mean per shape: see {@link WarningZone.Shape}
+     * @param dir    the zone's direction (line, cone, and the turn of a square); only its horizontal part counts. May be
+     *               null or vertical for circles and rings.
+     * @param size   a half measure: radius, half side, half width, or the cone's half angle in degrees (at most 90)
+     * @param length line length, cone reach or ring inner radius; ignored for circles and squares
+     * @param ticks  life in ticks, at least 1
+     * @param color  0xRRGGBB, the boss's accent colour (CelestialBoss#stageColor, CelestialBoss.accentColor)
+     * @return the zone, already in the level
+     * @throws IllegalArgumentException for a zone that could never show (see the WarningZone constructor)
+     */
+    public static WarningZone warn(ServerLevel level, WarningZone.Shape shape, Vec3 center, Vec3 dir, float size, float length,
+                                   int ticks, int color) {
+        boolean flat = dir == null || dir.horizontalDistanceSqr() < 1e-8;
+        float yaw = flat ? 0f : (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+        WarningZone zone = new WarningZone(level, shape, center, yaw, size, length, ticks, color);
+        level.addFreshEntity(zone);
+        return zone;
     }
 
     /**

@@ -205,6 +205,7 @@ public class LangGen extends LanguageProvider {
         add("entity.celestialascent.sun_herald", "Sun Herald");
         add("entity.celestialascent.void_sovereign", "Void Sovereign");
         add("entity.celestialascent.void_wraith", "Void Wraith");
+        add("entity.celestialascent.warning_zone", "Warning Zone");
         add("tooltip.celestialascent.set.stellar", "Stellar Set (all 4 pieces):");
         add("tooltip.celestialascent.set.stellar.1", "Star glide: fall gently (sneak to drop)");
         add("tooltip.celestialascent.set.stellar.2", "Regeneration under the night sky");

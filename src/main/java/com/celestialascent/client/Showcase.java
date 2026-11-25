@@ -94,6 +94,7 @@ public final class Showcase {
                 "gamerule doMobSpawning false", "gamerule doWeatherCycle false", "gamerule sendCommandFeedback false",
                 "gamerule doEntityDrops false", "gamerule doMobLoot false",
                 "fill -24 200 -12 24 212 24 minecraft:air", stage, "tp @s 0 200 -8 0 0");
+        warningZones();
         // Titans
         step(80, "titans", 0, 8, CLEAR, boss("frost_titan", -9, 200, 8), boss("tide_titan", -3, 200, 8),
                 boss("storm_titan", 3, 200, 8), boss("magma_titan", 9, 200, 8), "tp @s 0 202 -10 0 8");
@@ -305,6 +306,59 @@ public final class Showcase {
                     "execute in minecraft:overworld run tp @s " + a[0] + " " + a[1] + " " + a[2] + " " + a[3] + " " + a[4]);
             step(120, "look_at_2", Float.parseFloat(a[3]), Float.parseFloat(a[4]), "tp @s ~ ~ ~ " + a[3] + " " + a[4]);
         }
+    }
+
+    // ------------------------------------------------------------------ boss overhaul
+
+    /** Life of the showcase warning zones, and the tick they are frozen on (/tick freeze) for most shots: about 60 % full. */
+    private static final int ZONE_LIFE = 100, ZONE_FREEZE = 60;
+
+    /**
+     * Warning zones: one of each shape, frozen at about 60 % fill, on grass (plus a close-up, and one frozen 3 ticks
+     * before the hit: nearly full, rim flashing), snow, dark abyssal stone at night, and sand / end stone. Each ground
+     * gets the accent colours that are hardest to read on it. Everything happens in the named steps (skipped by other
+     * -PshowcaseOnly runs); the last, unnamed step unfreezes and restores the stage.
+     */
+    private static void warningZones() {
+        String[] grass = {"frost_titan", "sun_herald", "void_sovereign", "magma_titan", "storm_titan"};
+        zoneShot("boss2_warning_shapes", 6000, new String[]{"grass_block"}, grass, ZONE_FREEZE);
+        step(15, "boss2_warning_close", 0, 34, "tp @s -6 204 -11 0 34");
+        zoneShot("boss2_warning_end", 6000, new String[]{"grass_block"}, grass, ZONE_LIFE - 3); // nearly full, rim flashing
+        zoneShot("boss2_warning_snow", 6000, new String[]{"snow_block"},
+                new String[]{"frost_titan", "astral_seraph", "tide_titan", "storm_titan", "sentinel_construct"}, ZONE_FREEZE);
+        zoneShot("boss2_warning_dark", 18000, new String[]{"celestialascent:abyssal_stone"},
+                new String[]{"void_sovereign", "ender_colossus", "nebula_leviathan", "frost_titan", "magma_titan"}, ZONE_FREEZE);
+        zoneShot("boss2_warning_sand_end", 6000, new String[]{"sand", "end_stone"},
+                new String[]{"astral_seraph", "sun_herald", "ender_colossus", "storm_titan", "sentinel_construct"}, ZONE_FREEZE);
+        step(5, null, 0, 0, "tick unfreeze", "kill @e[type=celestialascent:warning_zone]", "fill -24 199 -12 24 199 24 minecraft:smooth_quartz",
+                "fill -24 198 -12 24 198 24 minecraft:air", "time set 6000");
+    }
+
+    /** New ground (a second block covers the screen's left half, +x), the five shapes, frozen {@code freezeAt} ticks later. */
+    private static void zoneShot(String shot, int time, String[] floor, String[] bosses, int freezeAt) {
+        STEPS.add(new Step(freezeAt + 20, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "fill -24 198 -12 24 198 24 minecraft:barrier"); // holds up sand
+            cmd(p, "fill -24 199 -12 24 199 24 " + floor[0]);
+            if (floor.length > 1) cmd(p, "fill 0 199 -12 24 199 24 " + floor[1]);
+            cmd(p, "time set " + time);
+            cmd(p, "tp @s 0 212 -9 0 50");
+            warningShapes(p, bosses);
+            com.celestialascent.core.Scheduler.later(p.serverLevel(), freezeAt, () -> cmd(p, "tick freeze"));
+        }, shot, 0, 50, CameraType.FIRST_PERSON));
+    }
+
+    /** Back row: circle, ring, square (turned); front row: cone and line, both angled. One accent colour each. */
+    private static void warningShapes(ServerPlayer p, String[] bosses) {
+        var level = p.serverLevel();
+        int[] c = java.util.Arrays.stream(bosses).mapToInt(com.celestialascent.boss.CelestialBoss::accentColor).toArray();
+        Vec3 ahead = new Vec3(0, 0, 1);
+        com.celestialascent.core.Fx.warn(level, com.celestialascent.boss.WarningZone.Shape.CIRCLE, new Vec3(-9, 200, 9), ahead, 3f, 0, ZONE_LIFE, c[0]);
+        com.celestialascent.core.Fx.warn(level, com.celestialascent.boss.WarningZone.Shape.RING, new Vec3(0, 200, 9), ahead, 3.5f, 1.6f, ZONE_LIFE, c[1]);
+        com.celestialascent.core.Fx.warn(level, com.celestialascent.boss.WarningZone.Shape.SQUARE, new Vec3(9, 200, 9), new Vec3(0.3, 0, 1), 2.6f, 0, ZONE_LIFE, c[2]);
+        com.celestialascent.core.Fx.warn(level, com.celestialascent.boss.WarningZone.Shape.CONE, new Vec3(-6, 200, -5), new Vec3(-0.35, 0, 1), 30f, 8f, ZONE_LIFE, c[3]);
+        com.celestialascent.core.Fx.warn(level, com.celestialascent.boss.WarningZone.Shape.LINE, new Vec3(4, 200, -5), new Vec3(0.35, 0, 1), 1.1f, 10f, ZONE_LIFE, c[4]);
     }
 
     // ------------------------------------------------------------------ trade cities

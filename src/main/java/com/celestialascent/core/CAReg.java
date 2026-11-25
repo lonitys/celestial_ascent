@@ -50,6 +50,14 @@ public final class CAReg {
             net.minecraft.world.level.levelgen.structure.StructureType<com.celestialascent.economy.CityStructure>> CITY_STRUCTURE =
             STRUCTURE_TYPES.register("city", () -> () -> com.celestialascent.economy.CityStructure.CODEC);
 
+    /**
+     * A boss attack's warning zone (telegraph decal, {@link com.celestialascent.boss.WarningZone}): no hitbox, never
+     * saved or summoned, tracked as far as it is drawn (96 blocks) and never resent, because it never moves.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<com.celestialascent.boss.WarningZone>> WARNING_ZONE = ENTITIES.register("warning_zone",
+            () -> EntityType.Builder.<com.celestialascent.boss.WarningZone>of(com.celestialascent.boss.WarningZone::new, net.minecraft.world.entity.MobCategory.MISC)
+                    .sized(0f, 0f).noSave().noSummon().fireImmune().clientTrackingRange(6).updateInterval(Integer.MAX_VALUE).build("warning_zone"));
+
     /** Items shown in the creative tab, in registration order. */
     public static final List<Supplier<? extends net.minecraft.world.level.ItemLike>> TAB_ORDER = new ArrayList<>();
     /** Extra stacks (potions) shown in the creative tab right after an item of {@link #TAB_ORDER}. */
