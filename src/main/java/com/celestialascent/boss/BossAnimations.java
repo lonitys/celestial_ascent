@@ -35,9 +35,13 @@ public final class BossAnimations {
      * Whether an entity's animation file has an animation of that name: {@link Found#NO} only when the baked file exists
      * and lacks it; {@link Found#UNKNOWN} when there is no GeckoLib renderer or no baked file to ask.
      */
-    @FunctionalInterface
     public interface Lookup {
         Found has(Entity animatable, String animation);
+
+        /** Length in ticks of that animation in the entity's baked file, or a negative number when it cannot tell. */
+        default double length(Entity animatable, String animation) {
+            return -1;
+        }
     }
 
     private static volatile Lookup lookup;
@@ -78,6 +82,22 @@ public final class BossAnimations {
         if (found == null) report(animatable, name, "playing nothing");
         else if (!found.equals(name)) report(animatable, name, "playing \"" + found + "\" instead");
         return found;
+    }
+
+    /**
+     * Length in ticks of the animation the entity plays for {@code chain} (the first of it its file has): on the client the
+     * baked animation GeckoLib plays, else (the server, or a client that cannot tell) the clip in the mod's animation file
+     * ({@link BossClips}). 0 when it has none of them.
+     */
+    public static <T extends Entity & GeoAnimatable> double length(T animatable, List<String> chain) {
+        Lookup l = lookup;
+        if (l != null && animatable.level().isClientSide()) {
+            String found = resolve(animatable, chain);
+            if (found == null) return 0;
+            double baked = l.length(animatable, found);
+            if (baked >= 0) return baked;
+        }
+        return BossClips.length(EntityType.getKey(animatable.getType()).getPath(), chain);
     }
 
     /**

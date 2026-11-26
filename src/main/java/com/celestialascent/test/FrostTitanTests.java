@@ -311,20 +311,22 @@ public final class FrostTitanTests {
 
     /**
      * The intro's ice shell ({@link FrostTitan#onIntro}): as the intro starts the titan stands in its shell, Fx displays
-     * round it (every slab and cap plate, tagged); the shell bursts on {@link FrostTitan#SHELL_BURST} and no piece is left
+     * round it (every slab and cap plate, tagged); the shell bursts on {@link FrostTitan#shellBurst()} (the clip's burst,
+     * {@link FrostTitan#INTRO_BURST}, plus the clip's lag behind the scene) and no piece is left
      * {@link FrostTitan#SHELL_FLIGHT} ticks later.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "frost_intro_shell")
     public static void introShellBurstsAndClears(GameTestHelper h) {
-        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 8));
+        FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 8));
         AABB around = boss.getBoundingBox().inflate(4);
         java.util.function.IntSupplier pieces = () -> h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around,
                 d -> d.getTags().contains(Fx.TAG)).size();
+        CoreTests.eq(h, FrostTitan.INTRO_BURST + boss.clipLag(), boss.shellBurst(), "the burst: the clip's, shown its lag later");
         h.runAfterDelay(3, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
             CoreTests.eq(h, FrostTitan.SHELL_SLABS + FrostTitan.SHELL_CAPS, pieces.getAsInt(), "pieces of the shell round the titan");
         });
-        h.runAfterDelay(FrostTitan.SHELL_BURST + FrostTitan.SHELL_FLIGHT + 4, () -> {
+        h.runAfterDelay(boss.shellBurst() + FrostTitan.SHELL_FLIGHT + 4, () -> {
             CoreTests.eq(h, 0, pieces.getAsInt(), "pieces of the shell left after the burst");
             boss.discard();
             h.succeed();
@@ -334,16 +336,17 @@ public final class FrostTitanTests {
     /** A titan removed mid-intro takes its shell with it at once ({@link FrostTitan#remove}): nothing stands on. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "frost_intro_shell")
     public static void introShellGoesWithTheTitan(GameTestHelper h) {
-        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 8));
+        FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 8));
         AABB around = boss.getBoundingBox().inflate(4);
         java.util.function.IntSupplier pieces = () -> h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around,
                 d -> d.getTags().contains(Fx.TAG) && !d.isRemoved()).size();
+        int burst = boss.shellBurst();
         h.runAfterDelay(3, () -> {
             CoreTests.eq(h, FrostTitan.SHELL_SLABS + FrostTitan.SHELL_CAPS, pieces.getAsInt(), "pieces of the shell round the titan");
             boss.discard();
             CoreTests.eq(h, 0, pieces.getAsInt(), "pieces of the shell left once the titan is gone");
         });
-        h.runAfterDelay(FrostTitan.SHELL_BURST + 2, () -> {
+        h.runAfterDelay(burst + 2, () -> {
             CoreTests.eq(h, 0, pieces.getAsInt(), "pieces of the shell after its burst time (nothing bursts, nothing comes back)");
             h.succeed();
         });

@@ -1334,6 +1334,7 @@ public final class Bosses2Tests {
             });
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "veterans still see an intro");
             h.assertTrue(boss.sceneTicksLeft() <= CelestialBoss.INTRO_TICKS_SEEN, "a short intro: " + boss.sceneTicksLeft() + " ticks left");
+            CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, boss.sceneLength(), "synced length of the veterans' intro");
         });
         h.runAfterDelay(45, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the short intro is over");

@@ -8,8 +8,6 @@ import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.CelestialBoss.AnimState;
 import com.celestialascent.titans.Titans;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -20,13 +18,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -54,20 +48,7 @@ public final class AnimationTests {
      * mod's own resources (client assets); null without a file.
      */
     static Map<String, Float> animationClips(String model) {
-        Path file = ModList.get().getModFileById(CelestialAscent.MODID).getFile()
-                .findResource("assets", CelestialAscent.MODID, "animations", "entity", model + ".animation.json");
-        if (!Files.exists(file)) return null;
-        try {
-            JsonObject animations = JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonObject("animations");
-            Map<String, Float> clips = new HashMap<>();
-            for (String name : animations.keySet()) {
-                JsonObject a = animations.getAsJsonObject(name);
-                clips.put(name, a.has("animation_length") ? a.get("animation_length").getAsFloat() * 20 : 0f);
-            }
-            return clips;
-        } catch (IOException | RuntimeException e) {
-            throw new IllegalStateException("unreadable animation file of " + model + ": " + e, e);
-        }
+        return com.celestialascent.boss.BossClips.read(model);
     }
 
     /**

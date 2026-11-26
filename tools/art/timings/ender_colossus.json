@@ -1,0 +1,93 @@
+{
+  "boss": "ender_colossus",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "void_slam",
+      "clip": "attack.void_slam",
+      "windup": 0,
+      "active": 32,
+      "recovery": 0,
+      "duration": 32,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "ender_beam",
+      "clip": "attack.ender_beam",
+      "windup": 0,
+      "active": 50,
+      "recovery": 0,
+      "duration": 50,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "rift_blink",
+      "clip": "attack.rift_blink",
+      "windup": 0,
+      "active": 28,
+      "recovery": 0,
+      "duration": 28,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "shulker_barrage",
+      "clip": "attack.shulker_barrage",
+      "windup": 0,
+      "active": 40,
+      "recovery": 0,
+      "duration": 40,
+      "impact": 0,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "gravity_well",
+      "clip": "attack.gravity_well",
+      "windup": 0,
+      "active": 50,
+      "recovery": 0,
+      "duration": 50,
+      "impact": 0,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}

@@ -1,0 +1,93 @@
+{
+  "boss": "storm_titan",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 0,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 1
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "lightning_call",
+      "clip": "attack.lightning_call",
+      "windup": 0,
+      "active": 40,
+      "recovery": 0,
+      "duration": 40,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "wind_gust",
+      "clip": "attack.wind_gust",
+      "windup": 0,
+      "active": 30,
+      "recovery": 0,
+      "duration": 30,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "thunder_clap",
+      "clip": "attack.thunder_clap",
+      "windup": 0,
+      "active": 30,
+      "recovery": 0,
+      "duration": 30,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "storm_dash",
+      "clip": "attack.storm_dash",
+      "windup": 0,
+      "active": 24,
+      "recovery": 0,
+      "duration": 24,
+      "impact": 0,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tempest",
+      "clip": "attack.lightning_call",
+      "windup": 0,
+      "active": 82,
+      "recovery": 0,
+      "duration": 82,
+      "impact": 0,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}

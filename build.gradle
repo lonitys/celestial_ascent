@@ -95,6 +95,9 @@ neoForge {
             // The GameTest server takes level-name from run/server.properties (devworld) and overwrites that world's
             // level.dat with its seed-0 superflat settings; keep it in run/world.
             programArguments.addAll '--world', 'world'
+            // The bosses' timings files the art scripts read (TimingsTests checks them; -PwriteTimings writes them).
+            systemProperty 'celestialascent.timings.dir', file('tools/art/timings').absolutePath
+            if (project.hasProperty('writeTimings')) systemProperty 'celestialascent.timings.write', 'true'
         }
 
         data {

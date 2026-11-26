@@ -101,6 +101,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Boolean> ATTACKING = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> STAGGERED = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Byte> SCENE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BYTE);
+    /** The running scene's whole length in ticks, as it started (not what is left): the clip's speed follows it. */
+    private static final EntityDataAccessor<Integer> SCENE_LENGTH = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> WARDED = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
 
     // ---- scenes (spec 1.6) ----
@@ -115,6 +117,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public static final int DEATH_TICKS_PLAIN = 80;
     /** Players within this many blocks see a scene, and decide how long the intro is. */
     public static final double SCENE_RADIUS = 64;
+    /**
+     * A DEATH or TRANSITION clip plays faster to fit a shorter scene ({@link #sceneSpeed}), at most this much: the plain
+     * 80-tick death plays the 140-tick clip at 1.75.
+     */
+    public static final double MAX_SCENE_SPEED = 2;
     /** The shockwave at the start of a stage change pushes everyone within this radius back. */
     public static final double SHOCKWAVE_RADIUS = 8;
     public static final double SHOCKWAVE_KNOCKBACK = 1.5;
@@ -301,6 +308,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** Called every server tick outside scenes, also while staggered (auras, ambient hazards). Target may be null. */
     protected void passiveTick(LivingEntity target) {}
+
+    /**
+     * What this boss adds to its timings file ({@link BossTimings}, tools/art/timings/&lt;boss&gt;.json): model points that
+     * the gameplay and a clip share, and beats of its clips (several impacts, a throw, a scene clip's moments), each from
+     * the constants the gameplay uses, so the art scripts read them instead of copies.
+     */
+    protected void exportTimings(BossTimings.Extras x) {}
 
     // ---- minions (boss overhaul) ----
 
@@ -541,6 +555,80 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Blend ticks between base animations (0 for models with free-spinning parts). */
     protected int animTransition() { return 5; }
 
+    /**
+     * Blend ticks of the "attack" controller into an attack clip. GeckoLib holds a new clip on its first frame for the
+     * blend, then starts it, so an attack clip shows {@link #attackClipLead()} ticks behind the server.
+     */
+    protected int attackBlend() { return ATTACK_BLEND; }
+
+    /** The default {@link #attackBlend()}. */
+    public static final int ATTACK_BLEND = 4;
+
+    /** {@link #animTransition()}: "main"'s blend ticks (the timings export, tests). */
+    public final int mainBlendTicks() {
+        return animTransition();
+    }
+
+    /** {@link #attackBlend()}: the "attack" controller's blend ticks (the timings export, tests). */
+    public final int attackBlendTicks() {
+        return attackBlend();
+    }
+
+    /**
+     * Ticks an attack clip shows behind the server's attack (tools/art: the art scripts place every beat this much
+     * earlier, so the impact pose lands on the server's impact tick). The trigger goes out a tick before the attack's
+     * tick 0 ({@link #startAttack}) and arrives a tick later, so only the {@link #attackBlend()} is left.
+     */
+    public final int attackClipLead() {
+        return attackBlend();
+    }
+
+    /**
+     * Ticks a scene's or the stagger's clip shows behind the server at speed 1: the state arrives a tick later, then
+     * "main" blends {@link #animTransition()} ticks into the clip's first frame. {@link #sceneTickOf} adds the speed.
+     */
+    public final int clipLag() {
+        return animTransition() + 1;
+    }
+
+    /**
+     * How fast a scene's clip plays: DEATH and TRANSITION fit their clip into the scene ({@code clipTicks / sceneTicks},
+     * from 1 to {@link #MAX_SCENE_SPEED}), so the plain 80-tick death still shows the 140-tick clip's end; everything
+     * else, INTRO included (its veterans' cut at 40 ticks is authored into the clip), plays at 1. GeckoLib multiplies the
+     * time since the clip began by it, blend included, so it stays the same through the scene.
+     */
+    public static double sceneSpeed(BossScene s, double clipTicks, int sceneTicks) {
+        if ((s != BossScene.DEATH && s != BossScene.TRANSITION) || clipTicks <= 0 || sceneTicks <= 0) return 1;
+        return Mth.clamp(clipTicks / sceneTicks, 1, MAX_SCENE_SPEED);
+    }
+
+    /** Length in ticks of the clip this boss plays for a scene: "death", "phase2" / "phase3" by its stage, "intro". */
+    public double sceneClipTicks(BossScene s) {
+        return switch (s) {
+            case DEATH -> BossAnimations.length(this, animationChain("death"));
+            case TRANSITION -> BossAnimations.length(this, animationChain(phase() >= 2 ? "phase3" : "phase2"));
+            case INTRO -> BossAnimations.length(this, animationChain("intro"));
+            case NONE -> 0;
+        };
+    }
+
+    /** The speed of this boss's clip in scene {@code s} ({@link #sceneSpeed}), for the length it has or would have now. */
+    public double sceneSpeed(BossScene s) {
+        if (s != BossScene.DEATH && s != BossScene.TRANSITION) return 1;
+        return sceneSpeed(s, sceneClipTicks(s), sceneLengthFor(s));
+    }
+
+    /**
+     * The scene tick on which the scene's clip shows its tick {@code clipTick}, counted as the scene counts: the DEATH by
+     * {@code deathTime} (1 on its first tick), INTRO and TRANSITION from their start ({@link #onIntro}, {@link
+     * #onPhaseChange}: a {@link #laterUnlessDead} of that many ticks). The state takes a tick to arrive, then "main"
+     * blends {@link #animTransition()} ticks and plays the clip at {@link #sceneSpeed}: both the blend and the clip run
+     * that much faster. Effects in step with a clip's beat ({@link #deathFx}, an intro shell) fire on it in every mode.
+     */
+    public int sceneTickOf(BossScene s, int clipTick) {
+        return (int) Math.round(1 + (animTransition() + clipTick) / sceneSpeed(s));
+    }
+
     /** Flying bosses skip the "pillar up" anti-cheese teleport and the AI's flying rule (they chase instead). */
     protected boolean canFlyToTarget() { return false; }
 
@@ -605,6 +693,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         b.define(ATTACKING, false);
         b.define(STAGGERED, false);
         b.define(SCENE, (byte) 0);
+        b.define(SCENE_LENGTH, 0);
         b.define(WARDED, false);
     }
 
@@ -629,6 +718,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public boolean inScene() { return scene() != BossScene.NONE; }
     /** True during a stage change's TRANSITION scene. */
     public boolean inTransition() { return scene() == BossScene.TRANSITION; }
+    /**
+     * The running scene's whole length in ticks, as it started: {@link #INTRO_TICKS} or {@link #INTRO_TICKS_SEEN},
+     * {@link #TRANSITION_TICKS} or {@link #TRANSITION_TICKS_PLAIN}, {@link #DEATH_TICKS} or {@link #DEATH_TICKS_PLAIN};
+     * 0 outside scenes. Synced, so the client plays a DEATH or TRANSITION clip at the speed that fits it
+     * ({@link #sceneSpeed}), though the config ({@code cinematicScenes}, server side) and a minor boss's plain scenes are
+     * unknown there and no scene payload reaches a player out of range.
+     */
+    public int sceneLength() {
+        return inScene() ? entityData.get(SCENE_LENGTH) : 0;
+    }
+
+    /**
+     * How long a scene of this boss would last if it began now: the running one's {@link #sceneLength()}, else
+     * INTRO {@link #INTRO_TICKS} (the veterans' cut is not known before it starts, and does not change the clip's
+     * speed), TRANSITION and DEATH by the config and {@link #minorBoss()}. Server side (the config).
+     */
+    public int sceneLengthFor(BossScene s) {
+        if (scene() == s && sceneLength() > 0) return sceneLength();
+        return switch (s) {
+            case NONE -> 0;
+            case INTRO -> scenesOn() ? INTRO_TICKS : 0;
+            case TRANSITION -> scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN;
+            case DEATH -> scenesOn() ? DEATH_TICKS : DEATH_TICKS_PLAIN;
+        };
+    }
+
     /** Ticks the running scene still lasts (DEATH: until removal), or 0. Server only. */
     public int sceneTicksLeft() {
         return switch (scene()) {
@@ -1453,6 +1568,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         endStagger();
         ai.interrupt();
         entityData.set(SCENE, (byte) s.ordinal());
+        entityData.set(SCENE_LENGTH, ticks);
         sceneTicks = ticks;
         getNavigation().stop();
         updateControlFlags();
@@ -1465,6 +1581,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void endScene() {
         BossScene was = scene();
         entityData.set(SCENE, (byte) BossScene.NONE.ordinal());
+        entityData.set(SCENE_LENGTH, 0);
         sceneTicks = 0;
         sceneViewers.clear();
         updateControlFlags();
@@ -2084,14 +2201,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The DEATH scene: the "death" animation with a burst of explosions over its first three seconds, the loot on the
-     * last tick but one, removal after {@link #deathTicks} ticks, which restores the arena edits ({@link #remove}).
-     */
-    /**
      * The effects of the DEATH scene, on every tick of it ({@code deathTime} from 1): by default a puff of smoke every 4
      * ticks for the first 60, the 1.x look. A boss with its own "death" animation times its own effects to the clip's
-     * beats instead, so they never hide the body while it breaks apart. Mind that the clip shows about 6 ticks behind the
-     * scene ("main" blends 5 ticks into it, and the state takes a tick to arrive).
+     * beats instead, so they never hide the body while it breaks apart: {@code deathTime == sceneTickOf(DEATH, beat)}
+     * fires on the tick the clip shows that beat ({@link #sceneTickOf}: the lag behind the scene, and the speed of the
+     * plain 80-tick death, which plays the 140-tick clip faster), with cinematic scenes on or off.
      */
     protected void deathFx(ServerLevel sl, int deathTime) {
         if (deathTime % 4 == 0 && deathTime <= 60) {
@@ -2099,6 +2213,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
+    /**
+     * The DEATH scene: the "death" animation and the boss's {@link #deathFx} on every tick, the loot on the last tick but
+     * one, removal after {@link #deathTicks} ticks, which restores the arena edits ({@link #remove}).
+     */
     @Override
     protected void tickDeath() {
         deathTime++;
@@ -2155,6 +2273,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (minorBoss) tag.putBoolean("MinorBoss", true);
         tag.putByte("Scene", (byte) scene().ordinal());
         tag.putInt("SceneTicks", sceneTicks);
+        tag.putInt("SceneLength", entityData.get(SCENE_LENGTH));
         if (lootPending || defeatPending) {
             tag.putBoolean("DeathLootPending", lootPending);
             tag.putBoolean("DefeatPending", defeatPending);
@@ -2199,6 +2318,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             // A crafted tag cannot make it invulnerable for longer than its scene lasts.
             ticks = Math.min(ticks, s == BossScene.INTRO ? INTRO_TICKS : TRANSITION_TICKS);
         }
+        int full = s == BossScene.DEATH ? deathTicks : s == BossScene.NONE ? 0
+                : Mth.clamp(tag.getInt("SceneLength"), ticks, s == BossScene.INTRO ? INTRO_TICKS : TRANSITION_TICKS);
+        entityData.set(SCENE_LENGTH, full);
         entityData.set(SCENE, (byte) s.ordinal());
         sceneTicks = ticks;
         sceneResumed = s != BossScene.NONE;
@@ -2344,8 +2466,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         transition[2] = once(anim("phase3"), idleName[2]);
         String deathName = anim("death");
         RawAnimation death = deathName == null ? null : RawAnimation.begin().thenPlayAndHold(deathName);
+        // The baked lengths of the clips a scene may speed up (sceneSpeed): the death, the stage changes.
+        double deathTicks = sceneClipTicks(BossScene.DEATH);
+        double[] transitionTicks = {0, BossAnimations.length(this, animationChain("phase2")), BossAnimations.length(this, animationChain("phase3"))};
         // Declared first so "main" can see whether it plays anything; added after "main", so it overrides "main".
-        AnimationController<CelestialBoss> attack = new AnimationController<>(this, "attack", 2, state -> PlayState.STOP);
+        AnimationController<CelestialBoss> attack = new AnimationController<>(this, "attack", attackBlend(), state -> PlayState.STOP);
         // The AI's fallback anti-air move, which is in no moveset.
         triggerable(attack, BossAi.GROUNDING_PULSE.id, anim(BossAi.GROUNDING_PULSE.animationName()));
         for (BossAttack a : attacks) {
@@ -2353,7 +2478,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             triggerable(attack, a.id, anim(a.animation));
             if (a.skipsWindupInChain()) triggerable(attack, a.id + BossAttack.CHAIN_SUFFIX, anim(a.chainAnimationName()));
         }
-        controllers.add(new AnimationController<>(this, "main", animTransition(), state -> {
+        AnimationController<CelestialBoss> main = new AnimationController<>(this, "main", animTransition(), state -> {
             int p = Mth.clamp(phase(), 0, 2);
             AnimState now = animState(state.isMoving());
             // Entering a scene or the stagger starts its animation from its first frame, even when the same one played
@@ -2379,7 +2504,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (play != null && mainStoodAside) state.getController().forceAnimationReset();
             mainStoodAside = play == null && now == AnimState.ATTACK;
             return play == null ? PlayState.STOP : state.setAndContinue(play);
-        }));
+        });
+        // A DEATH or TRANSITION clip fits its scene: faster when the scene is short (sceneSpeed, from the synced scene
+        // length). Entering the scene restarts the clip (forceAnimationReset above) on the frame its state and length
+        // arrive together, and the length stays put through the scene, so the speed is constant for the whole clip
+        // (GeckoLib multiplies the time since the clip began by it).
+        main.setAnimationSpeedHandler(b -> switch (b.animState(false)) {
+            case DEATH -> sceneSpeed(BossScene.DEATH, deathTicks, b.sceneLength());
+            case TRANSITION -> sceneSpeed(BossScene.TRANSITION, transitionTicks[Mth.clamp(b.phase(), 1, 2)], b.sceneLength());
+            default -> 1.0;
+        });
+        controllers.add(main);
         controllers.add(attack);
     }
 
@@ -2423,17 +2558,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * head yaw reach the client: body yaw is never sent, and vanilla's {@code BodyRotationControl} keeps a standing mob's
      * body within {@link #getMaxHeadYRot()} (75 degrees) of its head and closes the rest only after the head has been
      * still for 10 ticks. So a scripted turn ({@link #holdFacing}, {@link #faceTowards}: the frozen grasp's half turn, an
-     * aimed breath) would draw the body up to 75 degrees behind where the server faces. In the base state (walking,
-     * idle) vanilla's head turn and body smoothing stay.
+     * aimed breath) would draw the body up to 75 degrees behind where the server faces. It closes in at
+     * {@link #BODY_TURN} degrees a tick, not in one: as an attack starts the body may be up to 75 degrees behind, and a
+     * snap there would pop; that still keeps up with every scripted turn (the grasp's 9 a tick, the look control's 30). In
+     * the base state (walking, idle) vanilla's head turn and body smoothing stay.
      */
     @Override
     protected float tickHeadTurn(float yRot, float animStep) {
         if (isAttacking() || isStaggered() || inScene()) {
-            yBodyRot = yHeadRot;
+            yBodyRot = Mth.approachDegrees(yBodyRot, yHeadRot, BODY_TURN);
             return animStep;
         }
         return super.tickHeadTurn(yRot, animStep);
     }
+
+    /** Degrees a tick the body closes in on the head while acting ({@link #tickHeadTurn}). */
+    public static final float BODY_TURN = 40f;
 
     /** Smooth yaw towards a point (used by attacks that aim). */
     public void faceTowards(Vec3 p) {

@@ -1,0 +1,93 @@
+{
+  "boss": "tide_titan",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "trident_throw",
+      "clip": "attack.trident_throw",
+      "windup": 0,
+      "active": 30,
+      "recovery": 0,
+      "duration": 30,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tidal_wave",
+      "clip": "attack.tidal_wave",
+      "windup": 0,
+      "active": 40,
+      "recovery": 0,
+      "duration": 40,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "whirlpool",
+      "clip": "attack.whirlpool",
+      "windup": 0,
+      "active": 60,
+      "recovery": 0,
+      "duration": 60,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "water_jet",
+      "clip": "attack.water_jet",
+      "windup": 0,
+      "active": 40,
+      "recovery": 0,
+      "duration": 40,
+      "impact": 0,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tsunami",
+      "clip": "attack.tidal_wave",
+      "windup": 0,
+      "active": 66,
+      "recovery": 0,
+      "duration": 66,
+      "impact": 0,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}

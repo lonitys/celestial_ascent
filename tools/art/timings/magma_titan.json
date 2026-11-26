@@ -1,0 +1,93 @@
+{
+  "boss": "magma_titan",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "meteor",
+      "clip": "attack.meteor",
+      "windup": 0,
+      "active": 50,
+      "recovery": 0,
+      "duration": 50,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "eruption",
+      "clip": "attack.eruption",
+      "windup": 0,
+      "active": 36,
+      "recovery": 0,
+      "duration": 36,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "flame_breath",
+      "clip": "attack.flame_breath",
+      "windup": 0,
+      "active": 50,
+      "recovery": 0,
+      "duration": 50,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "lava_pool",
+      "clip": "attack.lava_pool",
+      "windup": 0,
+      "active": 30,
+      "recovery": 0,
+      "duration": 30,
+      "impact": 0,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "cataclysm",
+      "clip": "attack.eruption",
+      "windup": 0,
+      "active": 72,
+      "recovery": 0,
+      "duration": 72,
+      "impact": 0,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}

@@ -31,7 +31,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void setup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) {
         // Which boss animations exist, so missing ones fall back (stagger to phase) instead of failing.
-        com.celestialascent.boss.BossAnimations.install(BossAnimationLookup::has);
+        com.celestialascent.boss.BossAnimations.install(BossAnimationLookup.INSTANCE);
     }
 
     @SubscribeEvent

@@ -5,6 +5,7 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.LineWall;
@@ -733,7 +734,7 @@ public class FrostTitan extends TitanBoss {
     private void raiseWalls() {
         ArenaEdits.Group frost = arena().group(FROST, level().getGameTime() + WALL_TICKS);
         for (WallPlan w : wallPlans) {
-            LineWall wall = LineWall.raise(this, w.columns(), WALL_HEIGHT, r -> r == WALL_HEIGHT - 1 ? BLUE_ICE : PACKED_ICE, 2, frost);
+            LineWall wall = LineWall.raise(this, w.columns(), WALL_HEIGHT, r -> r == WALL_HEIGHT - 1 ? BLUE_ICE : PACKED_ICE, WALL_ROW_DELAY, frost);
             if (wall.refused()) frostLine(w);
         }
         playSound(SoundEvents.GLASS_PLACE, 2.5f, 0.5f);
@@ -809,12 +810,15 @@ public class FrostTitan extends TitanBoss {
     }
 
     /**
-     * Intro tick on which the shell bursts: where the "intro" animation bursts out (its tick 15), plus the ticks the
-     * clip shows behind the scene ("main" blends 5 ticks into it, and the scene takes a tick to arrive).
+     * Ticks of the "intro" clip (tools/art/titans/frost_titan_anims.py reads them from the timings export): the two
+     * strains inside the shell, where the shell cracks, and where the titan bursts out of it.
      */
-    public static final int SHELL_BURST = 21;
-    /** Intro ticks of the shell's two cracks: the animation's strains (its ticks 7 and 11), as late as the burst. */
-    private static final int SHELL_CRACK_1 = 13, SHELL_CRACK_2 = 17;
+    public static final int INTRO_STRAIN_1 = 7, INTRO_STRAIN_2 = 11, INTRO_BURST = 15;
+
+    /** Intro tick on which the shell bursts: the clip's {@link #INTRO_BURST}, shown {@link #clipLag()} ticks behind the scene. */
+    public int shellBurst() {
+        return sceneTickOf(BossScene.INTRO, INTRO_BURST);
+    }
     /** Ticks the shell's pieces take to fly apart and melt away after the burst. */
     public static final int SHELL_FLIGHT = 14;
     /** Pieces of the shell: slabs standing round it, plates over its top. */
@@ -830,7 +834,7 @@ public class FrostTitan extends TitanBoss {
 
     /**
      * The intro: the titan wakes curled up inside a shell of ice (Fx displays round it), which cracks as it strains and
-     * bursts on {@link #SHELL_BURST}, in step with the animation: the pieces fly outward, turned away from the side it
+     * bursts on {@link #shellBurst()}, in step with the animation ({@link #sceneTickOf}): the pieces fly outward, turned away from the side it
      * faces (the players, and the title card under it), tumble, fall and melt away within {@link #SHELL_FLIGHT} ticks.
      * The veterans' short intro gets the same shell, which bursts well before it ends. A titan removed mid-intro takes
      * its pieces with it ({@link #remove}); every piece also has its own lifetime, and Fx displays never survive a reload.
@@ -843,17 +847,18 @@ public class FrostTitan extends TitanBoss {
         playSound(SoundEvents.GLASS_PLACE, 2f, 0.5f);
         // Not laterUnlessDead: a titan killed mid-intro still bursts out of its shell. Gone (discarded), it took the
         // pieces with it (remove).
-        Scheduler.later(s, SHELL_CRACK_1, () -> { if (!isRemoved()) crackShell(pieces, 1); });
-        Scheduler.later(s, SHELL_CRACK_2, () -> { if (!isRemoved()) crackShell(pieces, -1); });
-        Scheduler.later(s, SHELL_BURST, () -> { if (!isRemoved()) burstShell(s, pieces); });
-        Scheduler.later(s, SHELL_BURST + SHELL_FLIGHT + 2, () -> { if (shell == pieces) shell = List.of(); });
+        int burst = shellBurst();
+        Scheduler.later(s, sceneTickOf(BossScene.INTRO, INTRO_STRAIN_1), () -> { if (!isRemoved()) crackShell(pieces, 1); });
+        Scheduler.later(s, sceneTickOf(BossScene.INTRO, INTRO_STRAIN_2), () -> { if (!isRemoved()) crackShell(pieces, -1); });
+        Scheduler.later(s, burst, () -> { if (!isRemoved()) burstShell(s, pieces); });
+        Scheduler.later(s, burst + SHELL_FLIGHT + 2, () -> { if (shell == pieces) shell = List.of(); });
     }
 
     private List<ShellPiece> buildShell(ServerLevel s) {
         List<ShellPiece> out = new ArrayList<>();
         Vec3 front = Vec3.directionFromRotation(0, getYRot());
         Vec3 c = position().add(front.scale(SHELL_FORWARD));
-        int life = SHELL_BURST + SHELL_FLIGHT + 2;
+        int life = shellBurst() + SHELL_FLIGHT + 2;
         for (int k = 0; k < SHELL_SLABS + SHELL_CAPS; k++) {
             boolean cap = k >= SHELL_SLABS;
             double a = cap ? Math.PI * 2 * (k - SHELL_SLABS) / SHELL_CAPS + 0.5 : Math.PI * 2 * k / SHELL_SLABS + random.nextDouble() * 0.3;
@@ -939,25 +944,26 @@ public class FrostTitan extends TitanBoss {
         super.remove(reason);
     }
 
-    /** Ticks the "death" clip shows behind the DEATH scene ("main" blends 5 ticks into it, the state arrives a tick later). */
-    private static final int DEATH_LAG = 6;
-    /** Clip ticks where pieces of its armour crack off (the clip's spasms peak 2 ticks after these) and where it shatters. */
-    private static final int[] DEATH_CRACKS = {34, 44, 52, 58, 64};
-    private static final int DEATH_SHATTER = 96;
+    /**
+     * Ticks of the "death" clip (frost_titan_anims.py reads them from the timings export): where pieces of its armour
+     * crack off (the clip's spasms peak 2 ticks after these) and where it shatters (gone 16 ticks later).
+     */
+    public static final int[] DEATH_CRACKS = {34, 44, 52, 58, 64};
+    public static final int DEATH_SHATTER = 96;
     private static final BlockParticleOption PACKED_BITS = new BlockParticleOption(ParticleTypes.BLOCK, PACKED_ICE);
 
     /**
      * The death, in step with its clip (instead of the default smoke, which hid the body): a puff of snow as the blow
      * rocks it, a crack of ice at each spasm where a piece of armour breaks loose (the shoulders, the head, the chest, in
-     * turn, just outside the body), and at the shatter a burst of ice shards flying out from where it lay.
+     * turn, just outside the body), and at the shatter a burst of ice shards flying out from where it lay. Each fires on
+     * the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too.
      */
     @Override
     protected void deathFx(ServerLevel sl, int deathTime) {
-        int t = deathTime - DEATH_LAG; // the clip's tick
         Vec3 c = position();
-        if (t == 2) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
+        if (deathTime == sceneTickOf(BossScene.DEATH, 2)) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
         for (int k = 0; k < DEATH_CRACKS.length; k++) {
-            if (t != DEATH_CRACKS[k] + 2) continue;
+            if (deathTime != sceneTickOf(BossScene.DEATH, DEATH_CRACKS[k] + 2)) continue;
             // Where the piece comes off on the kneeling titan: right shoulder, left shoulder, head, chest, both arms.
             Vec3[] at = {new Vec3(-22, 34, -6), new Vec3(22, 34, -6), new Vec3(0, 40, -16), new Vec3(0, 28, -14), new Vec3(-20, 22, -12)};
             Vec3 p = modelPoint(at[k]);
@@ -966,7 +972,7 @@ public class FrostTitan extends TitanBoss {
             sl.sendParticles(ParticleTypes.SNOWFLAKE, p.x, p.y, p.z, 4, 0.2, 0.2, 0.2, 0.05);
             playSound(SoundEvents.GLASS_BREAK, 1.2f, 0.7f + 0.1f * k);
         }
-        if (t == DEATH_SHATTER + 1) {
+        if (deathTime == deathShatterTick()) {
             Vec3 mid = c.add(0, 1.0, 0);
             for (int k = 0; k < 10; k++) {
                 double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.4;
@@ -980,6 +986,50 @@ public class FrostTitan extends TitanBoss {
             playSound(SoundEvents.GLASS_BREAK, 3f, 0.4f);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.5f);
         }
+    }
+
+    /** Rows of a glacier wall rise this many ticks apart. */
+    private static final int WALL_ROW_DELAY = 2;
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (frost_titan_anims.py reads them): the grasp's hand,
+     * the impacts, the throw and the checks inside an attack, and the moments of the intro and death clips that the
+     * server times its effects to ({@link #onIntro}, {@link #deathFx}).
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("grasp_grip", GRASP_GRIP);
+        int tripleAt = attack("slam_triple").impactTick();
+        x.beat("attack.slam_triple", "impacts", tripleAt, tripleAt + TRIPLE_GAP, tripleAt + 2 * TRIPLE_GAP);
+        int spikesAt = attack("ice_spikes").impactTick();
+        x.beat("attack.ice_spikes", "wave_end", spikesAt + SPIKE_STEP * (SPIKE_SEGMENTS - 1));
+        BossAttack breath = attack("frost_breath");
+        x.beat("attack.frost_breath", "breath_end", breath.impactTick() + breath.activeTicks() - 1);
+        x.beat("attack.frozen_grasp", "grab", GRASP_WINDUP);
+        x.beat("attack.frozen_grasp", "throw", GRASP_WINDUP + GRASP_HOLD);
+        int volleyAt = attack("icicle_volley").impactTick();
+        x.beat("attack.icicle_volley", "arrive", volleyAt + VOLLEY_FLIGHT);
+        BossAttack storm = attack("blizzard");
+        x.beat("attack.blizzard", "storm_end", storm.impactTick() + storm.activeTicks() - 1);
+        int wallAt = attack("glacier_wall").impactTick();
+        int[] rows = new int[WALL_HEIGHT];
+        for (int r = 0; r < WALL_HEIGHT; r++) rows[r] = wallAt + r * WALL_ROW_DELAY;
+        x.beat("attack.glacier_wall", "rows", rows);
+        int avalancheAt = attack("avalanche").impactTick();
+        x.beat("attack.avalanche", "fall_start", avalancheAt - AVALANCHE_FALL);
+        int zeroAt = attack("absolute_zero").impactTick();
+        int[] checks = new int[ZERO_CHECKS];
+        for (int k = 0; k < ZERO_CHECKS; k++) checks[k] = zeroAt + k * ZERO_STEP;
+        x.beat("attack.absolute_zero", "checks", checks);
+        x.beat("intro", "strains", INTRO_STRAIN_1, INTRO_STRAIN_2);
+        x.beat("intro", "burst", INTRO_BURST);
+        x.beat("death", "cracks", DEATH_CRACKS);
+        x.beat("death", "shatter", DEATH_SHATTER);
+    }
+
+    /** The DEATH scene tick of the shatter's burst (the clip's {@link #DEATH_SHATTER} + 1), in either mode. */
+    public int deathShatterTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_SHATTER + 1);
     }
 
     // ------------------------------------------------------------------ AI rules

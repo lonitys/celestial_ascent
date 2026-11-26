@@ -1,0 +1,210 @@
+{
+  "boss": "frost_titan",
+  "fullAnimationSet": true,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "slam",
+      "clip": "attack.slam",
+      "windup": 18,
+      "active": 4,
+      "recovery": 16,
+      "duration": 38,
+      "impact": 18,
+      "stages": [1, 2],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "ice_spikes",
+      "clip": "attack.ice_spikes",
+      "windup": 14,
+      "active": 24,
+      "recovery": 14,
+      "duration": 52,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "frost_breath",
+      "clip": "attack.frost_breath",
+      "windup": 12,
+      "active": 36,
+      "recovery": 16,
+      "duration": 64,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "frozen_grasp",
+      "clip": "attack.frozen_grasp",
+      "windup": 18,
+      "active": 22,
+      "recovery": 18,
+      "duration": 58,
+      "impact": 18,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "icicle_volley",
+      "clip": "attack.icicle_volley",
+      "windup": 12,
+      "active": 6,
+      "recovery": 14,
+      "duration": 32,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "blizzard",
+      "clip": "attack.blizzard",
+      "windup": 16,
+      "active": 60,
+      "recovery": 20,
+      "duration": 96,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "glacier_wall",
+      "clip": "attack.glacier_wall",
+      "windup": 20,
+      "active": 6,
+      "recovery": 18,
+      "duration": 44,
+      "impact": 20,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "avalanche",
+      "clip": "attack.avalanche",
+      "windup": 20,
+      "active": 4,
+      "recovery": 18,
+      "duration": 42,
+      "impact": 20,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "slam_triple",
+      "clip": "attack.slam_triple",
+      "windup": 16,
+      "active": 30,
+      "recovery": 18,
+      "duration": 64,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "absolute_zero",
+      "clip": "attack.absolute_zero",
+      "windup": 20,
+      "active": 70,
+      "recovery": 10,
+      "duration": 100,
+      "impact": 20,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "shatter",
+      "clip": "attack.shatter",
+      "windup": 20,
+      "active": 4,
+      "recovery": 20,
+      "duration": 44,
+      "impact": 20,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "glacial_shatter",
+      "links": ["slam_triple", "ice_spikes", "shatter"],
+      "fromStage": 3
+    }
+  ],
+  "points": {
+    "grasp_grip": [-4.0, 33.0, -25.0]
+  },
+  "beats": {
+    "attack.slam_triple": {
+      "impacts": [16, 29, 42]
+    },
+    "attack.ice_spikes": {
+      "wave_end": [36]
+    },
+    "attack.frost_breath": {
+      "breath_end": [47]
+    },
+    "attack.frozen_grasp": {
+      "grab": [18],
+      "throw": [38]
+    },
+    "attack.icicle_volley": {
+      "arrive": [17]
+    },
+    "attack.blizzard": {
+      "storm_end": [75]
+    },
+    "attack.glacier_wall": {
+      "rows": [20, 22, 24]
+    },
+    "attack.avalanche": {
+      "fall_start": [12]
+    },
+    "attack.absolute_zero": {
+      "checks": [20, 40, 60, 80]
+    },
+    "intro": {
+      "strains": [7, 11],
+      "burst": [15]
+    },
+    "death": {
+      "cracks": [34, 44, 52, 58, 64],
+      "shatter": [96]
+    }
+  }
+}

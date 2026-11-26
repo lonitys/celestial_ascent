@@ -194,9 +194,10 @@ public final class BossLifecycleTests {
 
     /**
      * The body turns with the head while the boss acts ({@link CelestialBoss#tickHeadTurn}): mid-attack, a head turned 120
-     * degrees takes the body along on the next tick, so a scripted turn draws where the server faces. In the base state
-     * vanilla's body turn stays: the body follows only to within 75 degrees of the head. Both titans stand without AI, so
-     * nothing turns them back (and the forced attack never ticks on: it stays mid-attack).
+     * degrees draws the body along at {@link CelestialBoss#BODY_TURN} degrees a tick, so it neither snaps (a pop as an
+     * attack starts) nor stays behind (it faces where the server faces three ticks later, faster than any scripted turn).
+     * In the base state vanilla's body turn stays: the body follows only to within 75 degrees of the head. Both titans
+     * stand without AI, so nothing turns them back (and the forced attack never ticks on: it stays mid-attack).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
     public static void bodyTurnsWithTheHeadWhileActing(GameTestHelper h) {
@@ -215,12 +216,21 @@ public final class BossLifecycleTests {
                 b.setYHeadRot(120);
             }
         });
+        float step = CelestialBoss.BODY_TURN;
+        for (int k = 1; k <= 3; k++) {
+            int ticks = k;
+            h.runAfterDelay(2 + k, () -> {
+                h.assertTrue(acting.isAttacking(), "still mid-attack");
+                float lag = net.minecraft.util.Mth.wrapDegrees(acting.getYHeadRot() - acting.yBodyRot);
+                float want = Math.max(0, 120 - step * ticks);
+                h.assertTrue(Math.abs(lag - want) < 0.01f, "attacking, " + ticks + " ticks on: the body " + want + " degrees behind the head, was " + lag);
+            });
+        }
         h.runAfterDelay(4, () -> {
-            h.assertTrue(acting.isAttacking(), "still mid-attack");
-            float lag = net.minecraft.util.Mth.wrapDegrees(acting.getYHeadRot() - acting.yBodyRot);
-            h.assertTrue(Math.abs(lag) < 0.01f, "attacking: the body faces where the head does, " + lag + " degrees behind");
             float rest = net.minecraft.util.Mth.wrapDegrees(resting.getYHeadRot() - resting.yBodyRot);
             h.assertTrue(Math.abs(rest - 75) < 1, "at rest: vanilla's body turn, within 75 degrees of the head, was " + rest);
+        });
+        h.runAfterDelay(6, () -> {
             resting.discard();
             CoreTests.cleanUp(h, acting, p);
             h.succeed();

@@ -1,0 +1,93 @@
+{
+  "boss": "nebula_leviathan",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "void_bite",
+      "clip": "attack.void_bite",
+      "windup": 0,
+      "active": 26,
+      "recovery": 0,
+      "duration": 26,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "nebula_breath",
+      "clip": "attack.nebula_breath",
+      "windup": 0,
+      "active": 50,
+      "recovery": 0,
+      "duration": 50,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "coil",
+      "clip": "attack.coil",
+      "windup": 0,
+      "active": 60,
+      "recovery": 0,
+      "duration": 60,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "star_rain",
+      "clip": "attack.star_rain",
+      "windup": 0,
+      "active": 50,
+      "recovery": 0,
+      "duration": 50,
+      "impact": 0,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "devour",
+      "clip": "attack.nebula_breath",
+      "windup": 0,
+      "active": 70,
+      "recovery": 0,
+      "duration": 70,
+      "impact": 0,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}

@@ -1,0 +1,93 @@
+{
+  "boss": "sun_herald",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 0,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 1
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "solar_flare",
+      "clip": "attack.solar_flare",
+      "windup": 0,
+      "active": 40,
+      "recovery": 0,
+      "duration": 40,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sunburst",
+      "clip": "attack.sunburst",
+      "windup": 0,
+      "active": 32,
+      "recovery": 0,
+      "duration": 32,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "corona_ring",
+      "clip": "attack.corona_ring",
+      "windup": 0,
+      "active": 60,
+      "recovery": 0,
+      "duration": 60,
+      "impact": 0,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "eclipse",
+      "clip": "attack.eclipse",
+      "windup": 0,
+      "active": 60,
+      "recovery": 0,
+      "duration": 60,
+      "impact": 0,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "supernova",
+      "clip": "attack.supernova",
+      "windup": 0,
+      "active": 80,
+      "recovery": 0,
+      "duration": 80,
+      "impact": 0,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}
