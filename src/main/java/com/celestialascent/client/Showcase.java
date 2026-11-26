@@ -777,8 +777,9 @@ public final class Showcase {
      * The Frost Titan's 2.0 fight, as a functional check (its animations come later, so its attacks still play stand-in
      * clips): every attack frozen two ticks before its impact, its warning zones nearly full, plus a moment after the
      * impact where the attack goes on (the spike wave, the breath, the grasp's hold, the walls, the storm, the volley in
-     * flight); the arena on grass with stone patches before, frozen at stage 2 and stage 3, and after the titan's death
-     * (it must match "before"); and a stage change seen from in front, the titan clear of the spikes at the frost's edge.
+     * flight); the glacier walls (thick: diagonal walls without corner gaps); the arena on grass with stone patches
+     * before, frozen at stage 2 and stage 3, and after the titan's death (it must match "before"); and a stage change seen
+     * from in front, the titan clear of the spikes at the frost's edge.
      * Every step is named boss2_frost_titan_*, so -PshowcaseOnly=boss2_frost_titan.* runs exactly these.
      */
     private static void frostShots() {
@@ -790,7 +791,7 @@ public final class Showcase {
                 {"frost_breath", 0, "stand", new int[]{-2, 12}},
                 {"frozen_grasp", 0, "pig", new int[]{-2, 10}},
                 {"icicle_volley", 0, "flier", new int[]{-2, 3}},
-                {"blizzard", 1, "stand", new int[]{-2, 19}},
+                {"blizzard", 1, "pig", new int[]{-2, 19}}, // a creature: the storm's spikes come under it
                 {"glacier_wall", 1, "stand_far", new int[]{-2, 8}},
                 {"avalanche", 1, "stand_far", new int[]{-2}},
                 {"shatter", 2, "stand_far", new int[]{-2}},

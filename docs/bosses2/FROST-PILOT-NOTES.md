@@ -5,7 +5,7 @@ The Frost Titan (`titans/FrostTitan.java`) is the first boss on the 2.0 framewor
 - the pitfalls found on the way;
 - the timing table that Task 11b animates to.
 
-Task 12 turns them into `LANE-GUIDE.md`. The tests are in `test/FrostTitanTests.java`.
+Task 12 turns them into `LANE-GUIDE.md`. The tests are in `test/FrostTitanTests.java`, `test/BossLifecycleTests.java` and `test/ArenaTimedTests.java`. The notes include the fix round after the 11a reviews: channel zones, saved timed arena edits, and the helpers `Hazard`, `LineWall`, `SpreadingRings` and `BossArtifacts`.
 
 ## Timing table (11b: animate to these)
 
@@ -24,7 +24,7 @@ All times are in ticks (20 per second). The attack starts on tick 0, which is th
 | `frost_breath` | 1–3 | 12 | 36 | 16 | 64 | Rears back 0–12; breathes from 12 to 47 in one fixed direction (it holds its facing from tick 0) |
 | `frozen_grasp` | 1–3 | 18 | 22 | 18 | 58 | Crouch 0–7. The entity skates forward 8–17; the clip only poses. Grab at 18. Hold 18–37 while the entity turns 180° (yaw, not the clip). Throw at 38 |
 | `icicle_volley` | 1–3 | 12 | 6 | 14 | 32 | Faces the flier and winds up 0–12. Flings icicles up at 12; they arrive at 17 |
-| `blizzard` | 2–3 | 16 | 60 | 20 | 96 | Arms up by 16. Storm 16–75: chip every 5 ticks, spikes under players every 12 |
+| `blizzard` | 2–3 | 16 | 60 | 20 | 96 | Arms up by 16. Storm 16–75: chip every 5 ticks, spikes under the creatures in it every 12 |
 | `glacier_wall` | 2–3 | 20 | 6 | 18 | 44 | Both fists into the ground at 20. Walls rise row by row at 20, 22 and 24 |
 | `avalanche` | 2–3 | 20 | 4 | 18 | 42 | Calls the icicles down. They start falling at 12 and land at 20 |
 | `absolute_zero` | 3 (ultimate) | 20 | 70 | 10 | 100 | Freeze checks at 20, 40, 60 and 80. A stagger always follows |
@@ -86,6 +86,13 @@ All attack state that `onStart`, `onTick` and `onImpact` share lives in fields, 
 - Anything a delayed callback needs is copied into a local first. A later run must not change what an earlier `later()` sees.
 - Per-run sets (for "hit once" checks) are locals created in `onImpact`, never fields.
 
+Framework helpers on `CelestialBoss` (all bosses):
+- `floor(p)`: `ground(p.x, p.z, getY())`, the ground under a point. Use it for every telegraph origin, so zones sit on snow layers and carpets.
+- `holdFacing(p)`: turns the body and head to a point for this tick. Call it from `onTick` while the aim must hold. It wins over the AI step's turn toward the target, which comes first.
+- `enemiesIn(Telegraph)`: the enemies a zone contains, by position, so what is shown is what hits.
+- `isEnemy(e)`: the same test for a single target.
+- `telegraphChannel(t, ticks)`, `artifacts()`.
+
 ### 1. Area hit around the boss (`slam`)
 
 ```java
@@ -94,9 +101,7 @@ All attack state that `onStart`, `onTick` and `onImpact` share lives in fields, 
 .onImpact((b, t, i) -> { for (LivingEntity e : enemiesIn(aimZone)) { hitTarget(e, 14); ... } })
 ```
 
-- `floor(p)` is `ground(p.x, p.z, getY())`, so origins sit on snow layers and carpets.
-- `enemiesIn(Telegraph)` is new. It returns the enemies the zone contains, by their position. What is shown is what hits.
-- Never `hitArea(position(), r, ...)` for a telegraphed hit. It measures distance plus width, not the zone.
+Never use `hitArea(position(), r, ...)` for a telegraphed hit. It measures distance plus width, not the zone.
 
 ### 2. Several waves in one attack (`slam_triple`)
 
@@ -104,7 +109,7 @@ All attack state that `onStart`, `onTick` and `onImpact` share lives in fields, 
 - Each later wave is spawned when the previous one lands:
   - its zone with `telegraph(t, stageColor(), gap)`;
   - its hit with `later(gap, ...)`, with the same `gap`.
-- `later` is owned by the attack. A stagger or stage change mid-attack drops the waves still to come, together with their zones.
+- **`later` carries its owner:** a `later()`, or a zone, made inside a `later()` callback belongs to the outer one's attack run. This holds even when the outer callback runs after its attack ended normally. A stagger cuts the whole chain of waves; another attack cut meanwhile does not take it along.
 - ACTIVE covers every wave (`2 * gap + 4`), so no wave lands in the recovery.
 
 ### 3. A wave travelling along a line (`ice_spikes`)
@@ -118,11 +123,13 @@ All attack state that `onStart`, `onTick` and `onImpact` share lives in fields, 
 
 ### 4. A channelled cone (`frost_breath`)
 
-- **Aim:** the direction is fixed in `onStart`. `holdFacing(point)` in `onTick` keeps the body and head on it during WINDUP and ACTIVE.
-  - It overrides the boss's look-at-target, which the AI step sets before `onTick`.
-- **Zones:** WINDUP shows the cone. At the impact, the same telegraph `.steady()` is shown for the ACTIVE ticks.
-- **Damage:** in `onTick` every 4 ticks, with `enemiesIn(zone)`. It is attack-scoped, so it stops if the attack is cut.
-- **Pitfall:** steady zones stay when their attack is cancelled, which is right for lingering hazards. A channelled zone must go with its attack, so keep it in a field and `discard()` it in `onEnd`.
+- **Aim:** the direction is fixed in `onStart`; `holdFacing` holds it through WINDUP and ACTIVE.
+- **WINDUP:** the cone, via `telegraph(t)`.
+- **At the impact:** `telegraphChannel(aimZone, activeTicks)`, a steady zone owned by the run.
+  - It goes the moment the attack ends, on every path: normal end, early end, abort, target lost or dead, stagger, scene, boss death.
+  - Nothing to discard by hand.
+- **Damage:** in `onTick` every 4 ticks, with `enemiesIn(zone)`. It is attack-scoped, so it stops with the attack.
+- **Do not** use a plain steady zone for this. Steady zones stay when their attack is cut, which is right only for hazards left behind (pattern 8).
 
 ### 5. Gap closer that moves the boss (`frozen_grasp`)
 
@@ -130,39 +137,61 @@ All attack state that `onStart`, `onTick` and `onImpact` share lives in fields, 
 - **Target check:** `when((b, t) -> isEnemy(t))`, so it never skates after a creative player it could not grab.
 - **Skate:** during WINDUP, `move(MoverType.SELF, step)` with the same step every tick.
   - It is blocked by walls and climbs steps.
-  - It keeps no momentum, so the recovery holds still. `setDeltaMovement` would leave the boss drifting into its recovery.
-- **Grab zone:** a circle at the destination, `telegraph(t)` in `onStart`. The grab at the impact takes the nearest enemy that is both in the zone and within reach of where the boss actually is. A boss stopped by a wall grabs nothing far away.
-- **Hold:** in `onTick` (ACTIVE): `teleportTo` the victim in front of the boss each tick, with zero velocity.
-- **Throw:** `later(GRASP_HOLD, ...)`, attack-scoped. If the hold is cut short, the victim is simply released.
-- **Victims:** a player first, then any `Mob`. Armour stands are skipped.
+  - It keeps no momentum, so the recovery holds still.
+  - The slide is shortened so the boss stays within `HOME_LEASH - 4` of home, where the anti-cheese would not pull it back.
+- **Grab:** a circle at the destination. At the impact the boss takes the nearest enemy that is both in the zone and within reach of where the boss actually is.
+  - A player comes first, then any `Mob`. Armour stands are skipped.
+  - The victim is taken off any mount with `stopRiding()`.
+- **Hold:** in `onTick`, `teleportTo` the victim in front of the boss each tick, with zero velocity.
+  - Lets go of a victim that died, logged out or left the level.
+- **Throw:** `later(GRASP_HOLD, ...)`, attack-scoped. If the hold is cut (stagger, stage change, target lost), the victim is let go, not thrown.
+  - `onEnd` clears the hold. It runs on every path, also with a null target.
 
 ### 6. Anti-air (`icicle_volley`)
 
 - `antiAir()`, with a range that covers targets high above (0–40). Distance includes height.
 - `when(airborne)`: gliding, flying, or `ai().airTicks() >= BossAi.HIGH_TICKS`.
   - The last condition is what the flying rule waits for. If `when` refused a merely high target, the rule would ask, `canStart` would fail, and the boss would wait forever. See `antiAirAttack` in `BossAi`.
-- **Visual:** `Fx.fly(from, to, ...)`, a new helper. An icicle display flies there in N ticks.
-- **Hit:** `later(N, ...)` checks that the target is still an enemy, in range and in sight. Then `hitTarget` and `BossAi.groundTarget(this, t)`.
-- **Warning:** as an action-bar hint to the target only, like the framework's grounding pulse. There is no ground zone, since the target is in the air.
+- **Visual:** `Fx.fly(from, to, ...)`, an icicle display that arrives in N ticks.
+- **Hit:** `later(N, ...)` checks the target is still an enemy, in range and in sight, then calls `hitTarget` and `BossAi.groundTarget(this, t)`.
+- **Warning:** an action-bar hint to the target only. There is no ground zone, since the target is in the air.
 
 ### 7. A storm with hits inside it (`blizzard`)
 
-- **The storm's radius:** WINDUP shows it, and its chip damage (in `onTick`) tests that zone.
-- **No steady zone over the storm:** a 14-block steady disc would tint the whole arena and drown the small spike zones inside it.
-- **Spikes:** each spike under a player gets its own zone, `telegraph(circle, color, 14)`, plus `later(14, hit)`. The last volley is spawned so it lands before ACTIVE ends, never in the recovery.
+- **The storm's radius:**
+  - WINDUP shows it.
+  - At the impact it becomes a channel (`telegraphChannel`) for the storm's ACTIVE ticks.
+  - The chip damage in `onTick` tests that zone.
+- **Spikes:** each creature in the storm gets a spike under it: players and mobs, not armour stands, at most 8 per volley.
+  - Each spike has its own zone, `telegraph(circle, color, 14)`, plus `later(14, hit)`.
+  - The last volley lands before ACTIVE ends.
+- **Readability** (checked in `boss2_frost_titan_blizzard_t19`): the channel is an even disc. A spike zone on top of it stands out by its dark rim and its filling centre.
 
-### 8. An arena edit attack (`glacier_wall`)
+### 8. An arena edit attack (`glacier_wall`): `LineWall`, edit groups, `Hazard`
 
-- **Plan in `onStart`:** lines, zones and the block columns along them. The walls are turned so the target stands between two of them, never on one.
-- **At the impact:** each column's bottom block goes through `arena().set(...)`.
-  - Only into free space: air or a replaceable cover without fluid, and no living thing in the block.
-  - Rows 2 and 3 follow via `later(2 * row)`, each only on its own row below, still standing.
+- **Plan in `onStart`:** the wall lines, their zones, and `LineWall.columns(boss, from, to, true)`.
+  - Columns are found on the ground; a cover on it is replaced.
+  - **Thick:** each column touches the next one by a side, so diagonal walls read as solid lines with no stair gaps.
+  - The walls are turned so the target stands between two of them.
+- **At the impact:** `LineWall.raise(boss, columns, height, rowState, rowDelay, arena().group(FROST, now + WALL_TICKS))`.
+  - Row 0 is placed now, higher rows via `later` (a cut attack raises no more rows).
+  - Blocks go only into free space. A creature standing in a column keeps that column free.
   - Packed ice for the body, blue ice on top. Never plain ice.
-- **Melt:** `laterUnlessDead(WALL_TICKS, () -> arena().restore(blocks))`.
-  - `ArenaEdits.restore(Collection<BlockPos>)` is new: a partial restore that keeps every rule of the full one. A player's block put over an edit stays.
-- **Fallback when `set` refuses:** a wall where some column was free but none could be placed (config off, mob griefing, claims) becomes a frost line.
-  - It is a steady line zone (`telegraph(t.steady(), color, ticks)`) for 300 ticks.
-  - It hurts 2 and slows once a second, through `laterUnlessDead` pulses. They keep going if the attack is cut, as the zone stays.
+- **Timed, tagged edits:** `arena().set(pos, state, tag, expiresAt)`, or a `group(tag, expiresAt)`.
+  - Tag and expiry are saved in `ArenaEditData`.
+  - The level's own tick ends them, so they end on time with the boss unloaded and after a restart.
+  - An expiry in an unloaded chunk ends as that chunk loads.
+  - Find a group with `arena().positions(tag)`: the blocks still standing, read from the saved record, so it works after a reload.
+  - End a group early with `arena().expire(tag)`.
+- **Stacking:** the edits at one position are a stack of layers over the original.
+  - When a layer ends, the block becomes the layer under it, or the original once none is left. A wall standing in the freeze's snow layer melts back to the snow.
+  - The original only comes back at the end of the fight.
+  - A plain edit over a plain top replaces it, so nothing piles up.
+- **Fallback when the arena refuses:** if `wall.refused()` (some column was free, none could be placed), start a `Hazard`:
+  - `Hazard.start(boss, Telegraph.line(a, b, 0.75), 300, 20, e -> { hitTarget(e, 2); chill(e); })`;
+  - it is a steady zone with `laterUnlessDead` pulses, so it outlasts a cut attack;
+  - its handle offers `discard()` and `gone()`;
+  - register it with `artifacts().hazard(FROST, h, reach)` so shatter finds it.
 
 ### 9. Something falling from the sky onto a line (`avalanche`)
 
@@ -172,43 +201,55 @@ All attack state that `onStart`, `onTick` and `onImpact` share lives in fields, 
 
 ### 10. Ultimate with a zone per player (`absolute_zero`)
 
-- **Zones:** in `onStart`, every player gets a circle where they stand (`telegraph(t)`, full on the impact). Still inside it when it fills means freezing.
-- **Checks:** each check runs as `asUltimate(...)`. It then spawns new circles (`telegraph(t, color, 20)`) and the next check (`later(20, ...)`).
-- **Timing:** ACTIVE ends after the last check, so no ultimate damage lands in the recovery. The test asserts that `dealingUltimate()` is false there.
+- **Zones:** in `onStart`, every player gets a circle where they stand (`telegraph(t)`, full on the impact).
+- **Checks:** each check runs as `asUltimate(...)`. It then spawns new circles (`telegraph(t, color, 20)`) and the next check, a nested `later(20, ...)`, so a cut ultimate checks no more.
+- **Timing:** ACTIVE ends after the last check, so no ultimate damage lands in the recovery.
 
-### 11. Detonating what the boss left (`shatter` and "frost")
+### 11. Detonating what the boss left (`shatter`): `BossArtifacts`
 
-The Frost Titan keeps a list of its **frost**: things it left standing.
-- glacier walls (their arena-edit blocks);
-- stage-3 ice spikes (`Fx.spike` now returns its display, so it can be discarded early);
-- frost lines (the stand-in for refused walls).
+`artifacts()` keeps what a boss leaves standing, by tag. The Frost Titan uses the tag `FROST`.
 
-Each frost item carries its burst zone: everything within 3 blocks.
+| Kind | How it is registered | Survives a reload |
+|---|---|---|
+| Display spikes | `spikes(tag, list, zone, until)`. The list may grow as a wave rises. | No (by design) |
+| Hazards | `hazard(tag, hazard, reach)` | No (by design) |
+| Edit groups | the arena edits with that tag (`group(tag, …)`), read from the saved record | Yes |
+
+**Calls:**
+- `any(tag)`.
+- `zones(tag, reach)`:
+  - the spikes' and hazards' zones;
+  - for edit groups, one zone per connected run of standing columns (`BossArtifacts.zonesAround`), so a partly broken wall only reaches from what is left.
+- `burst(tag)`: spikes break, hazards end, edit groups end (`expire`, with break particles on the top blocks).
 
 **Shatter:**
 - `when(hasFrost)`;
-- shows every burst zone in WINDUP;
-- at the impact, hits each enemy inside one, once;
-- then bursts everything: discards the spikes, restores the blocks (with break particles on the top blocks) and discards the frost-line zones.
+- shows `zones(FROST, 3)` in WINDUP;
+- at the impact, asks again (only frost still there hits);
+- hits each enemy once;
+- then `burst(FROST)`.
+
+**Zone shape:** `Telegraph.grown(reach)` grows a line by the reach on each side but only half of it past its ends. Its corners sit near 1.1 × reach, not 1.4 ×. A rectangle stands in for the round-ended shape.
 
 **Why frozen ground is not frost:**
 - the stage-3 freeze covers 16 blocks around the titan;
 - if the floor counted, shatter would hit the whole arena, and "stay away from the ice" would be impossible;
-- so frost is what the titan raised or left standing, not the ground it froze.
+- so frost is what the titan raised or left standing, not the ground it froze. The freeze edits are untagged.
 
 **The combo builds its own frost:** in stage 3, `slam_triple`'s last wave leaves a ring of spikes and `ice_spikes` leaves its line.
 
-### 12. Stage change (`onPhaseChange`)
+### 12. Stage change (`onPhaseChange`): `SpreadingRings`
 
 - **No damage and no push.** The scene's shockwave is the only push.
-- **The freeze:** it spreads outward 2 ticks per block (`laterUnlessDead` per ring) during the stage card.
-  - Natural ground only: the new tag `celestialascent:arena_natural_ground` (`ArenaEdits.NATURAL_GROUND`).
-  - Soil and snow get a snow layer on top, so the top block itself is untouched.
-  - Rock, sand and the rest become packed ice.
-  - Columns with a flower, water, a build or an existing snow layer stay as they are.
-- **The spikes:** a ring of small spikes (1.6–2.6 high) rises where the frost stops (radius + 1.5), well clear of the titan's silhouette. The old ring of 4–6-high spikes at radius 9 hid the titan for 10 s.
-- **Fallback:** the first ring with ground to freeze decides. If all its columns are refused, a steady frost field covers the freeze area for 100 ticks.
-  - It slows only, without damage: the frozen ground it stands for does not hurt either, and a 16-block field would be unavoidable.
+- **The freeze:** `SpreadingRings.spread(boss, centre, radius, step, minShare, column, onRefused, onDone)`.
+  - One ring every `step` ticks.
+  - `step = SpreadingRings.step(radius, sceneTicksLeft(), 2)`, so it finishes within the scene: 2 ticks per ring with cinematic scenes, 1 with plain 30-tick ones.
+  - The column function freezes natural ground (tag `arena_natural_ground`): a snow layer on soil and snow, packed ice on rock and sand. It reports CHANGED, NOTHING or REFUSED.
+- **Refusal is decided for the whole area:**
+  - at once if `arena().allowed()` is false (config off, mob griefing);
+  - else at the end, if under 25 % of the columns with ground to change could change (claims).
+  - Then `onRefused` starts a `Hazard` frost field over the area that slows only, for 100 ticks.
+- **The spikes:** `onDone` raises a ring of small spikes (1.6–2.6 high) where the frost stops, well clear of the titan's silhouette.
 
 ### 13. Hiding
 
@@ -217,45 +258,53 @@ Each frost item carries its burst zone: everything within 3 blocks.
 ### 14. Combo and variant
 
 - `slam` uses `phases(0, 1)`; `slam_triple` uses `phase(2)` and `variantOf("slam")`. They share a cooldown lane.
-- The combo names `slam_triple`, the form that exists in its stage. `BossCombo.validate` refuses a stage-3 combo with `slam`, since slam stops at phase 1.
+- The combo names `slam_triple`, the form that exists in its stage. `BossCombo.validate` refuses a stage-3 combo with `slam`.
 
-## Framework changes made in the pilot
+## Framework changes from the pilot and its fix round
 
 | Class | Change |
 |---|---|
-| `CelestialBoss` | `enemiesIn(Telegraph)` (targets of a zone). `isEnemy(LivingEntity)` is now public, for single-target moves. |
-| `CelestialBoss` (anti-cheese) | **Bug fix:** the "unreachable for 160 ticks" teleport now waits for the running attack. It used to fire mid-attack, which teleported the boss out of its own recovery and away from its zones. Its time counts on meanwhile. |
-| `BossAttack` | `allowedIn(phase)`. |
-| `ArenaEdits` | `NATURAL_GROUND` tag; `restore(Collection<BlockPos>)` partial restore. |
-| `Fx` | `fly(...)`. `spike(...)` returns its display. `marker` is documented as 1.x-only. |
-| datagen | `BlockTagGen` writes `arena_natural_ground`. |
+| `CelestialBoss` | `floor(p)`, `holdFacing(p)`, `enemiesIn(Telegraph)`, `isEnemy` public, `stageColor()` public, `artifacts()`. |
+| `CelestialBoss` (lifecycle) | `telegraphChannel(t, ticks)`: a run-owned steady zone, discarded on every end path. `onEnd` runs on every end path, its target may be **null**. `later` carries its owner into nested calls and the zones they make. |
+| `CelestialBoss` (anti-cheese) | The unreachable teleport counts only time without an attack, so a chain held in place never arms it for the opening, and it never fires mid-attack. The home teleport (beyond `HOME_LEASH` = 48) waits for the running attack, at most `HOME_WAIT_MAX` = 60 ticks, then cuts it. |
+| `BossAttack` | `allowedIn(phase)`. The `onEnd` doc states that the target may be null. |
+| `ArenaEdits` / `ArenaEditData` | Layers (stacked edits) with tag and expiry, saved: `set(pos, state, tag, expiresAt)`, `group(tag, expiresAt)`, `positions(tag)`, `expire(tag)`, `allowed()`. The level tick ends due layers; a chunk load ends the ones that were due while it was unloaded. `restore(positions)` and the `NATURAL_GROUND` tag remain. |
+| `Hazard` (new) | A steady zone plus `laterUnlessDead` pulses, with `discard()`, `gone()` and `area()`. |
+| `LineWall` (new) | `columns(…, thick)` and `raise(…)` over an edit group, with the entity-free check and `refused()`. |
+| `SpreadingRings` (new) | Rings by distance, a step, a column function, a whole-area refusal decision, and `step(radius, within, preferred)`. |
+| `BossArtifacts` (new) | Spikes, hazards and edit groups by tag: `any`, `zones`, `burst`, and `zonesAround(blocks, …)`. |
+| `Telegraph` | `grown(reach)`. |
+| `Fx` | Every display gets the tag `celestialascent_fx`. Such displays are dropped when they load from disk (`Fx.Orphans`, `EntityJoinLevelEvent`), so effects never outlive a reload. Also `fly(...)`; `spike(...)` returns its display. |
+| datagen | `arena_natural_ground`, now without terracotta and sandstone. |
 
 ## Pitfalls
 
 **Tests**
-- **Forcing an attack resets its cooldown** to its own value when it ends, overriding a test's long cooldown. Re-idle after the forced attack ends, not before: its end overwrites the cooldown again. (The glacier walls test saw new walls rise 500 ticks later.)
-- **Bosses spawned in the test floor (helper y 1) are sunk into it** and cannot move: step-up fails.
-  - Attacks that move the boss (skates, dashes) need the boss on the floor (y 2).
-  - Give it `setNoAi(true)` until the forced attack, or it walks to its target first. `setNoAi(false)` right before `forceAttack`.
+- **Never register tick callbacks from inside a callback.** `onEachTick` or a helper calling it inside `runAfterDelay` changes the test's schedule while it is being read, and crashes the whole GameTest server. Register everything at setup, and keep entities that change mid-test in a holder (`FrostTitan[] boss`).
+- **An attack object belongs to the boss instance that made it**, since its callbacks capture that `this`. After a reload, force the new titan's attack by id. The old object would run on the old, removed titan and throw.
+- **Forcing an attack resets its cooldown** to its own value when it ends. Re-idle after the forced attack ends.
+- **Bosses spawned in the test floor (helper y 1) are sunk into it** and cannot move.
+  - Attacks that move the boss need it on the floor (y 2), with `setNoAi(true)` until the forced attack.
 - **Survival test players** (`Bosses2Tests.survivalPlayer`):
-  - they have no physics, so a throw is read from the velocity; `frozenGraspThrowsAPig` measures a real flight with a pig;
+  - they have no physics, so a throw is read from their velocity, and "not thrown" means the velocity did not change after the cut;
   - they cannot be hurt for their first 60 ticks;
   - difficulty must not be peaceful.
-- **Reaching past the 16×16 floor:** arena edits and big zones can reach into the neighbouring test (the 16-block freeze, 14-block walls). Give such tests a batch of their own.
+- **A stage change's shockwave sets players' velocity.** Do not mistake it for an attack's push.
+- **Poise staggers on the boss's next AI tick,** not inside `hurt`.
+- **Reaching past the 16×16 floor:** arena edits and big zones reach into the neighbouring tests. Give such tests their own batch. Walls past the floor stand lower, on whatever ground is there.
 - **AI rule tests change** when a boss gets its own gap closer or anti-air:
-  - `AiRuleTests.idle` now leaves anti-air moves free, since the flying rule must be able to start them;
-  - ward tests put the boss's gap closers on cooldown;
-  - `groundingPulseWithoutOwnAntiAir` picks a ground boss without its own anti-air at run time, and forces the pulse once none is left.
-- **The anti-cheese teleport** counts while a boss attacks in place. A test target more than 6 blocks away gets the boss teleported after 160 ticks. It now waits for the attack, but positions still change after it: keep long tests' targets close, or expect the teleport.
+  - `AiRuleTests.idle` leaves anti-air free;
+  - ward tests put gap closers on cooldown;
+  - `groundingPulseWithoutOwnAntiAir` picks an unconverted ground boss at run time.
+- **Simulating a reload:** for the boss, save its NBT, call `setRemoved(UNLOADED_TO_CHUNK)` (not `remove`, which restores the arena), then load a new instance. For the arena data, `save` then `load` it into the level's data storage.
 
 **Attack code**
-- `telegraph(t)` works only in WINDUP, at least 2 ticks before the impact. After that (later waves, hazards), use `telegraph(t, color, ticks)`.
-- Use `later(...)` for the hits of an attack's own zones, and `laterUnlessDead(...)` for steady hazards and cleanup. Never `Scheduler.later`.
-- A steady zone outlives a cancelled attack. Discard channelled ones in `onEnd`.
-- New attacks need a stand-in `.animation(...)` naming an existing clip until their own exists, or `AnimationTests.animationSetsComplete` fails.
+- `telegraph(t)` works only in WINDUP, at least 2 ticks before the impact. After that, use `telegraph(t, color, ticks)`, or `telegraphChannel` for the attack's own lasting area.
+- Use `later(...)` for an attack's own delayed hits (nested ones too), and `laterUnlessDead(...)` for hazards and cleanup. Never `Scheduler.later`.
+- **Survives a reload:** arena edit groups (tag, expiry and stacking).
+- **Does not survive a reload, by design:** spikes (Fx displays are dropped as they load), hazards, channels and every zone. Do not build a mechanic that needs them after a reload; tag the arena edits it needs instead.
+- New attacks need a stand-in `.animation(...)` until their own clip exists.
 - Hint texts go in the boss's own method of `LangGen` / `LangGenDe`, then `runData`.
-- **Frost bookkeeping is in memory only.** After a save and reload during a fight, walls no longer melt early or shatter; they are restored with the rest at the fight's end.
-- **A candidate framework feature** for the lanes: saved, timed arena edits that survive a reload. Colossus pillars and the Void throne need the same thing.
 
 **Particles**
 - Trimmed: the slam burst went from 80 to 24 plus no ring; the breath from 18 to 6 per tick; the blizzard from 12 to 8 per tick; absolute zero from 20 per tick to 6 every other tick; the stage change from 200 to 40.
@@ -267,36 +316,51 @@ Run it with `-PshowcaseOnly=boss2_frost_titan.*`. Every step is named, setups in
 
 **Attack frames**
 - Each attack is shot 2 ticks before its impact: the zones are nearly full and the rim pulses. The game is frozen with `/tick freeze` + `/tick step N`.
-- Some attacks also get a frame after the impact (`_t<ticks>`): the spike wave, the breath, the grasp's hold, the walls, the storm, the volley in flight.
-- Targets are an armour stand, a NoAI pig (for the grasp) and a floating stand with an elytra (for the volley).
+- Some attacks also get frames after the impact (`_t<ticks>`): the spike wave, the breath's channel, the grasp's hold, the thick walls, the storm with its channel disc and a spike under the pig, the volley in flight.
+- Targets: an armour stand, a NoAI pig (for the grasp and the blizzard) and a floating stand with an elytra (for the volley).
 
 **Arena:** `_arena_before`, `_arena_phase2`, `_arena_phase3`, `_arena_after`, on grass with two stone patches. After must match before.
 
-**Stage changes:** `_stage2` and `_stage3`, from in front at eye height. The titan stands clear; the frost-edge spikes are low and far out.
+**Stage changes:** `_stage2` and `_stage3`, from in front at eye height.
 
-**Not visible:** `blizzard`'s spikes and `absolute_zero`'s circles are made for survival players only, and the camera player is creative. The tests cover both.
+**Not visible:** `absolute_zero`'s circles are made for survival players only, and the camera player is creative. The tests cover them.
 
-## Test list (`FrostTitanTests`)
+## Tests
 
-**Every attack:** one test per attack (`slamRuns` ... `shatterRuns`, `glacierWallRuns`).
+**`FrostTitanTests`, every attack:** one test per attack (`slamRuns` ... `shatterRuns`, `glacierWallRuns`).
 - The boss is alive at the end.
-- A survival player inside the zone is hurt.
+- A survival player in the zone is hurt.
 - Through the whole RECOVERY: position unchanged, `currentAttack()` unchanged, `dealingUltimate()` false.
 - `everyAttackIsTested` pins the moveset, the flags and the windows.
 
-**Mechanics**
+**`FrostTitanTests`, mechanics:**
 
 | Test | What it checks |
 |---|---|
 | `comboRunsItsChain` | the chain runs in order; frost is there at `shatter`; `shatter` hurts |
-| `callbacksRunInOrder` | `onStart` / `onTick` / `onImpact` / `onEnd` order through a real boss, one shared log |
-| `frozenGraspHoldsAndThrows` | skate, grab, frozen hold in front, throw velocity of about 10 blocks |
+| `callbacksRunInOrder` | the callback order through a real boss, one shared log |
+| `breathConeGoesWithItsTarget` | target killed mid-breath: the cone is gone one tick later |
+| `frozenGraspHoldsAndThrows` | skate, grab, frozen hold, throw velocity of about 10 blocks |
 | `frozenGraspThrowsAPig` | real flight of 7–13 blocks |
-| `rangedCheeseBringsTheGrasp` | the gap closer answers the ranged rule |
-| `flierMeetsTheVolley` | the titan's own anti-air answers a flier, not the pulse |
-| `glacierWallsRiseAndMelt` | walls through arena edits, melted after 600 ticks |
-| `shatterBurstsOnlyTitanIce` | wall shattered and its neighbour hurt; natural ice and its neighbour untouched |
-| `stageChangesFreezeTheGround` | radius 8, then 16, exact per column; restored after death |
-| `arenaChangesOffFallsBack` | frost field and frost lines appear, hurt and slow; no block changes |
+| `graspLetsGoWhenStaggered`, `graspLetsGoAtAStageChange` | the victim is let go, not thrown |
+| `graspVictimDiesMidHold`, `graspVictimLeavesMidHold` | the hold ends cleanly |
+| `rangedCheeseBringsTheGrasp`, `flierMeetsTheVolley` | the AI rules use the titan's own moves |
+| `glacierWallsRiseAndMelt` | freeze, walls over the snow, titan reloaded halfway, the walls still found by tag, melted on time back to the snow, grass back at the end |
+| `wallLeavesAStandingPlayersColumnFree` | the player's column stays air; the wall stands on both sides |
+| `shatterBurstsOnlyTitanIce` | the wall's neighbour is hurt; natural ice and its neighbour are untouched |
+| `shatterAfterAWallPartlyGone` | zones only from the standing part |
+| `shatterAfterAReloadFindsTheWalls` | the reloaded titan finds its walls by tag and bursts them |
+| `stageChangesFreezeTheGround` | radius 8, then 16, per column; restored after death |
+| `arenaChangesOffFallsBack` | a frost field and frost lines (hazards) appear, hurt and slow; no block changes |
 | `hidingTargetLosesItsCover` | the cover is broken, no teleport, the wall comes back |
-| `realFightRestoresTheArena` | a full AI fight through all stages, then the arena exactly as before |
+| `realFightRestoresTheArena` | a full AI fight, then the arena exactly as before |
+
+**`BossLifecycleTests`:**
+- a channel goes on every end path (target killed, abort, stagger, stage change, death) and with a normal end;
+- `onEnd` runs with a null target;
+- a nested `later` keeps its attack;
+- Fx displays are dropped on a reload;
+- the home teleport waits for the attack, at most 60 ticks;
+- the unreachable counter does not count during attacks.
+
+**`ArenaTimedTests`:** a timed layer expires; it expires with the boss unloaded; tag and expiry survive a save and reload; layers stack (a wall over snow melts back to the snow, a lower layer ends silently, two timed layers end in turn).
