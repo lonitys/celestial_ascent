@@ -1,14 +1,19 @@
-"""Frost Titan animation set (boss overhaul 2.0), authored to the gameplay timings of titans/FrostTitan.java
-(docs/bosses2/FROST-PILOT-NOTES.md: timing table; "Animations" there explains the workflow).
+"""Frost Titan animation set (boss overhaul 2.0), authored to the gameplay timings of titans/FrostTitan.java, read
+from its timings file (tools/art/timings/frost_titan.json; docs/bosses2/FROST-PILOT-NOTES.md, "Animations", explains
+the workflow).
 
-Keys are written in game ticks (``K``/``T``: tick 0 = the attack's first tick, impact = windup ticks), every clip runs
-exactly its attack's ticks, starts and ends in the rest pose (the "attack" controller blends in from whatever the
-stage's idle is), and the impact frame is the hardest pose of the clip. Legs go through animkit.rig.Legs, so the feet stay
-planted (or step where a key says); fists that must touch something are solved with animkit.rig.reach.
+Attack keys are written in server ticks (``K``/``T``: tick 0 = the attack's first tick, impact = windup ticks), as the
+timing table reads; ``attack_clip`` checks those windows against Java's and bakes the clip ``lead`` ticks earlier
+(animkit.clip.Retime), since GeckoLib shows an attack clip that late, so on screen every impact lands on the server's
+impact tick. Every attack clip runs exactly its attack's ticks, starts and ends on the base pose of the lowest stage it
+runs in (``POSE``: rest for stage 1, the stage-2 or stage-3 posture for an attack that only runs from there), and the
+impact frame is the hardest pose of the clip. Legs go through animkit.rig.Legs, so the feet stay planted (or step where
+a key says); fists that must touch something are solved with animkit.rig.reach.
 
 Base loops start on their stage's base pose (``POSE``), so a stage change's clip can end exactly where the new idle
-begins. Scene clips: intro (120 ticks, risen by tick 40 for the veterans' 40-tick intro), phase2/phase3 (70),
-death (140, held), stagger (50).
+begins. Scene clips (their lengths and beats from the timings file too): intro (120 ticks, risen by tick 40 for the
+veterans' 40-tick intro), phase2/phase3 (70), death (140, held), stagger (50). They are not retimed: Java times what
+it does around them to the clip (CelestialBoss.sceneTickOf).
 """
 import math
 
@@ -17,7 +22,7 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import titanlib as tl
-from titanlib import Clip, Track, env, shake
+from titanlib import Clip, Retime, Track, ease, env, shake
 from anim_helpers import TAU
 from animkit import rig as rk
 from animkit import timings
@@ -58,9 +63,101 @@ def rig():
     return _RIG["rig"]
 
 
+class _StageLegs:
+    """The legs' IK, with an attack clip's stage pose added to the pelvis, the stance and the knees (``attack_clip``)."""
+
+    def __init__(self, legs):
+        self.legs = legs
+
+    def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
+        p = getattr(c, "stage", 0)
+        if not p:
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+        b, w = POSE[p], c.stage_w
+        zero = lambda t: (0.0, 0.0, 0.0)
+        hip0, body0 = hip or zero, body_rot or zero
+        feet0, knee0 = feet or (lambda t: {}), knee_out or (lambda t: 0.0)
+        st = stance(b["fx"], b["fz"])
+
+        def feet_s(t):
+            f, k = dict(feet0(t)), w(t)
+            for side in ("right", "left"):
+                a_off, eul = f.get(side, ((0, 0, 0), (0, 0, 0)))
+                f[side] = (tuple(np.asarray(a_off, float) + np.asarray(st[side][0], float) * k), eul)
+            return f
+        return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
+                               lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+
+
 def legs():
     rig()
-    return _RIG["legs"]
+    return _StageLegs(_RIG["legs"])
+
+
+# ------------------------------------------------------------------------------------------------ attack clips
+
+# The last ticks before an attack's (first) impact keep their spacing when the clip is baked earlier by the lead; the
+# opening before them is squeezed instead (Retime's anchor).
+OPENING = 8
+# Retime of every attack clip by its name, for the sheets (their ticks are server ticks).
+RETIMES = {}
+
+
+def attack_clip(attack_id, windup, active, recovery, ends=None):
+    """The clip of an attack, made to Java's timings: written in server ticks for these windows (a changed timing in
+    Java fails here: retime the clip by eye), as long as the attack, baked ``lead`` ticks earlier (Retime: the impact
+    and everything after it on their server tick, the opening squeezed). An attack that runs only from stage 2 or 3
+    starts and ends on that stage's base pose: ``ends`` = (tick its pose has faded out by, tick it fades back in from);
+    keep IK solves between them."""
+    a = TIMINGS.attack(attack_id)
+    assert a.windows() == (windup, active, recovery), (
+        f"{attack_id}: the clip is authored for {windup}+{active}+{recovery}, Java has "
+        f"{a.windup}+{a.active}+{a.recovery}: retime it")
+    c = Clip(a.clip, tk(a.duration))
+    lead = TIMINGS.lead_attack
+    c.retime = Retime(lead, max(lead + 2, a.impact - OPENING))
+    RETIMES[a.clip] = c.retime
+    c.stage = a.min_stage - 1
+    if c.stage:
+        assert ends, f"{attack_id} runs from stage {a.min_stage}: give the ticks its stage pose fades out by and back in from"
+        c.stage_w = stage_weight(ends[0], ends[1], a.duration)
+        stage_base(c)
+    else:
+        assert not ends, f"{attack_id} runs in stage 1: it starts and ends at rest"
+    return c
+
+
+def beat(clip, name, authored):
+    """A beat of a clip from Java's timings (several impacts, a throw, the death's cracks), checked against the ticks the
+    clip is authored to: a beat moved in Java fails here instead of drifting off the clip."""
+    got = TIMINGS.beat(clip, name)
+    assert got == list(authored), f"{clip} {name}: the clip is authored for {list(authored)}, Java has {got}: retime it"
+    return got
+
+
+def stage_weight(t_in, t_out, end):
+    """Weight of the stage pose: 1 at the start, eased to 0 by tick t_in, 0 until t_out, eased back to 1 at the clip's
+    end (and on through the hold the retime adds)."""
+    def w(t):
+        k = t / 0.05
+        if k <= t_in:
+            return 1 - ease("io", k / t_in)
+        if k < t_out:
+            return 0.0
+        return ease("io", (k - t_out) / (end - t_out))
+    return w
+
+
+def stage_base(c):
+    """The clip's stage pose on the trunk, head and arms, weighted (the legs get theirs through ``legs()``)."""
+    b, w = POSE[c.stage], c.stage_w
+    for bone in ("chest", "neck", "jaw"):
+        c.f(bone, "rotation", lambda t, v=np.asarray(b[bone], float): v * w(t))
+    for s, nm in SIDES:
+        c.f(f"{nm}_arm", "rotation", lambda t, v=np.asarray(M(b["arm"], s)): v * w(t))
+        c.f(f"{nm}_forearm", "rotation", lambda t, v=np.asarray(b["fore"], float): v * w(t))
+        c.f(f"{nm}_arm", "position", lambda t, v=np.asarray(MP(b["armpos"], s)): v * w(t))
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -144,12 +241,18 @@ def fist(s, where="bottom"):
     return {"bottom": (18.5 * s, 12.5, -1.0), "front": (18.5 * s, 17.0, -7.0), "grip": (18.5 * s, 15.0, -5.0)}[where]
 
 
-def solve(c, t_tick, s, target, guess, where="bottom", **kw):
-    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed)."""
+def solve(c, t_tick, s, target, guess, where="bottom", strict=None, **kw):
+    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed). A
+    contact the gameplay depends on passes ``strict`` (units): missing it by more fails the build; a looser contact (a
+    fist on the ground) only warns past a unit."""
     nm = "right" if s < 0 else "left"
+    if getattr(c, "stage", 0):
+        assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
     r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],),
                  **kw)
-    if r.err > 1.0:
+    if strict is not None:
+        assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} fist cannot reach its target, misses by {r.err:.2f}"
+    elif r.err > 1.0:
         print(f"  ! {c.name} t{t_tick} {nm} fist misses its target by {r.err:.1f}")
     return r
 
@@ -345,7 +448,7 @@ def finish(c, loop=False):
 
 def anim_slam():
     """slam 18+4+16 = 38: both fists overhead (13-16), down at 18, in the ground through the recovery, up 31-38."""
-    c = Clip("attack.slam", tk(38))
+    c = attack_clip("slam", 18, 4, 16)
     hipT = T((0, (0, 0, 0)), (4, (0, -1.6, 0.4)), (13, (0, -0.2, 1.4)), (16, (0, -0.4, 1.5)),
              (18, (0, -6.4, -1.0), "in3"), (20, (0, -7.4, -1.2), "out"), (30, (0, -6.4, -1.0)), (38, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (13, (-5, 0, 0)), (16, (-6, 0, 0)), (18, (9, 0, 0), "in3"), (20, (10, 0, 0)),
@@ -374,7 +477,8 @@ def anim_slam():
 
 def anim_slam_triple():
     """slam_triple 16+30+18 = 64: right fist down at 16, left (a reach further, the outer ring) at 29, both at 42."""
-    c = Clip("attack.slam_triple", tk(64))
+    c = attack_clip("slam_triple", 16, 30, 18, ends=(12, 56))
+    beat("attack.slam_triple", "impacts", (16, 29, 42))
     hipT = T((0, (0, 0, 0)), (12, (0.8, -1.0, 1.0)), (16, (-1.2, -7.0, -1.8), "in3"), (19, (-1.2, -7.4, -1.8), "out"),
              (26, (1.0, -2.6, 0.2)), (29, (1.6, -7.6, -3.6), "in3"), (32, (1.4, -7.8, -3.6), "out"),
              (39, (0, -2.0, 0.8)), (42, (0, -9.6, -2.4), "in3"), (45, (0, -10.2, -2.6), "out"), (56, (0, -8.2, -2.0)),
@@ -432,7 +536,8 @@ def anim_slam_triple():
 def anim_ice_spikes():
     """ice_spikes 14+24+14 = 52: winds the right arm back (0-10), drives the fist into the ground ahead at 14, holds
     it there while the spikes race out (to 36), rips it out (36-41) and recovers."""
-    c = Clip("attack.ice_spikes", tk(52))
+    c = attack_clip("ice_spikes", 14, 24, 14)
+    beat("attack.ice_spikes", "wave_end", (36,))
     hipT = T((0, (0, 0, 0)), (9, (0.6, -2.4, 1.6)), (14, (-1.2, -7.6, -3.4), "in3"), (16, (-1.2, -8.2, -3.6), "out"),
              (36, (-1.4, -8.8, -4.2)), (41, (-0.6, -4.0, -1.5)), (52, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (9, (-3, 14, 0)), (14, (10, -12, 0), "in3"), (36, (12, -12, 0)), (41, (4, -4, 0)),
@@ -470,7 +575,8 @@ def anim_ice_spikes():
 def anim_frost_breath():
     """frost_breath 12+36+16 = 64: rears back and draws breath (0-11), thrusts the head forward and opens at 12,
     holds the breath steady in its one direction (12-47), closes, shakes it off and recovers."""
-    c = Clip("attack.frost_breath", tk(64))
+    c = attack_clip("frost_breath", 12, 36, 16)
+    beat("attack.frost_breath", "breath_end", (47,))
     hipT = T((0, (0, 0, 0)), (10, (0, -0.8, 1.8)), (12, (0, -3.2, -2.0), "snap"), (47, (0, -3.8, -2.4)),
              (53, (0, -1.4, -0.6)), (64, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (10, (-5, 0, 0)), (12, (3, 0, 0), "snap"), (47, (4, 0, 0)), (64, (0, 0, 0)))
@@ -500,12 +606,14 @@ def anim_frozen_grasp():
     """frozen_grasp 18+22+18 = 58: crouches (0-7), skates in (8-17, the entity slides), grabs at 18 with the right
     hand, holds the victim out at chest height, leaning back against its weight, while the entity turns (18-37),
     hurls it forward at 38."""
-    c = Clip("attack.frozen_grasp", tk(58))
+    c = attack_clip("frozen_grasp", 18, 22, 18)
+    grab_t = beat("attack.frozen_grasp", "grab", (18,))[0]
+    throw_t = beat("attack.frozen_grasp", "throw", (38,))[0]
     hipT = T((0, (0, 0, 0)), (7, (0, -6.4, 0.6)), (12, (0, -6.0, -1.0)), (16, (0, -5.0, -1.4)), (18, (0, -3.6, 0.4), "out"),
              (34, (0, -3.2, 0.8)), (37, (0, -3.7, 0.2)), (38, (0, -3.0, -1.6), "snap"), (44, (0, -3.4, -1.8)),
              (58, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (7, (12, 6, 0)), (16, (12, -4, 0)), (18, (-2, -10, 0), "out"), (34, (-4, -8, 0)),
-              (37, (-4, 2, 0)), (38, (8, -16, 0), "snap"), (44, (10, -14, 0)), (58, (0, 0, 0)))
+              (37, (-4, -3, 0)), (38, (8, -16, 0), "snap"), (44, (10, -14, 0)), (58, (0, 0, 0)))
 
     def feet(t):
         k = t / 0.05
@@ -522,36 +630,54 @@ def anim_frozen_grasp():
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
     legs().apply(c, hip=v3(hipT), body_rot=v3(bodyT), feet=feet, knee_out=lambda t: 8 * env(t, tk(3), tk(7), tk(44), tk(54)))
     c.rot("chest", K((0, (0, 0, 0)), (7, (24, 14, 0)), (12, (27, 4, 0)), (16, (20, -10, 0)), (18, (-4, -18, 0), "out"),
-                     (34, (-8, -16, 0)), (37, (-9, -4, 0)), (38, (16, -24, 0), "snap"), (44, (20, -22, 0)), (58, (0, 0, 0))))
+                     (34, (-8, -16, 0)), (37, (-9, -10, 0)), (38, (16, -24, 0), "snap"), (44, (20, -22, 0)), (58, (0, 0, 0))))
     c.f("chest", "rotation", lambda t: (tremor(t, 18, 19, 34, 36, 0.8, 13), tremor(t, 18, 19, 34, 36, 0.6, 11, 3), 0))
     c.rot("neck", K((0, (0, 0, 0)), (7, (-24, 0, 0)), (16, (-22, 6, 0)), (18, (2, 10, 0)), (34, (4, 8, 0)),
                     (38, (-14, 6, 0)), (44, (-12, 4, 0)), (58, (0, 0, 0))))
     c.rot("jaw", K((0, (0, 0, 0)), (7, (10, 0, 0)), (16, (14, 0, 0)), (18, (30, 0, 0), "out"), (30, (16, 0, 0)),
                    (37, (10, 0, 0)), (38, (34, 0, 0), "snap"), (46, (10, 0, 0)), (58, (0, 0, 0))))
-    # The hand holds still at FrostTitan.GRASP_GRIP from the grab to the throw: the victim is pinned there in game.
-    grab = solve(c, 18, -1, GRASP_GRIP, (5, -5, -16, -80), where="grip")
-    held = solve(c, 34, -1, GRASP_GRIP, tuple(grab.arm) + (grab.fore[0],), where="grip")
-    wind = solve(c, 37, -1, GRASP_GRIP, tuple(held.arm) + (held.fore[0],), where="grip")   # the lean back before the throw
-    if max(grab.err, held.err, wind.err) > 0.6:
-        print(f"  ! frozen_grasp: the hand misses GRASP_GRIP by {grab.err:.2f} / {held.err:.2f} / {wind.err:.2f}")
+    # The hand holds still at FrostTitan.GRASP_GRIP from the grab to the throw: the victim is pinned there in game. The
+    # IK is solved on every tick of the hold (the chest trembles under it at 13 Hz, too fast for keys 2 ticks apart, and
+    # the torso winds up for the throw at the end), so the fist stays on the grip between keys too; a grip out of reach
+    # fails the build, and the finished clip is measured on every tick of the hold (grip_check). The arm itself does not
+    # tremble: it holds.
+    hold = list(range(grab_t, throw_t))
+    grip, guess = [], (5, -5, -16, -80)
+    for k in hold:
+        r = solve(c, k, -1, GRASP_GRIP, guess, where="grip", strict=GRIP_TOL)
+        grip.append((k, r))
+        guess = tuple(r.arm) + (r.fore[0],)
     c.rot("right_arm", K((0, (0, 0, 0)), (7, (48, 0, 24)), (12, (-20, 0, 16)), (16, (-86, 0, 4)),
-                         (18, tuple(grab.arm), "out"), (34, tuple(held.arm)), (37, tuple(wind.arm)),
-                         (38, (-128, 0, -4), "snap"), (44, (-84, 0, -8)), (58, (0, 0, 0))))
+                         *[(k, tuple(r.arm), "out" if k == grab_t else "lin") for k, r in grip],
+                         (throw_t, (-128, 0, -4), "snap"), (44, (-84, 0, -8)), (58, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (7, (-30, 0, 0)), (12, (-20, 0, 0)), (16, (-8, 0, 0)),
-                             (18, tuple(grab.fore), "out"), (34, tuple(held.fore)), (37, tuple(wind.fore)),
-                             (38, (-4, 0, 0), "snap"), (44, (-12, 0, 0)), (58, (0, 0, 0))))
-    c.f("right_arm", "rotation", lambda t: (tremor(t, 18, 19, 34, 36, 1.0, 15, 1), 0, tremor(t, 18, 19, 34, 36, 0.7, 12, 5)))
+                             *[(k, tuple(r.fore), "out" if k == grab_t else "lin") for k, r in grip],
+                             (throw_t, (-4, 0, 0), "snap"), (44, (-12, 0, 0)), (58, (0, 0, 0))))
     c.rot("left_arm", K((0, (0, 0, 0)), (7, M((-52, 0, 12), 1)), (16, M((-30, 0, 18), 1)), (18, M((20, 0, 30), 1), "out"),
                         (34, M((18, 0, 28), 1)), (38, M((40, 0, 26), 1), "snap"), (44, M((26, 0, 20), 1)), (58, (0, 0, 0))))
     c.rot("left_forearm", K((0, (0, 0, 0)), (7, (-34, 0, 0)), (18, (-46, 0, 0)), (34, (-48, 0, 0)), (38, (-20, 0, 0)),
                             (58, (0, 0, 0))))
-    return finish(c)
+    finish(c)
+    grip_check(c, grab_t, throw_t - 1)
+    return c
+
+
+# How far the grasp's fist may be from FrostTitan.GRASP_GRIP through the hold (model pixels).
+GRIP_TOL = 0.6
+
+
+def grip_check(c, first, last):
+    """The grasp's fist (its grip point) on GRASP_GRIP on every tick of the hold, the finished clip measured."""
+    worst = max((float(np.linalg.norm(rk.world_point(rig(), c, tk(k), "right_forearm", fist(-1, "grip")) - GRASP_GRIP)), k)
+                for k in range(first, last + 1))
+    assert worst[0] <= GRIP_TOL, f"{c.name}: the fist leaves GRASP_GRIP by {worst[0]:.2f} at tick {worst[1]}"
 
 
 def anim_icicle_volley():
     """icicle_volley 12+6+14 = 32: gathers both arms down and back (0-9), flings them up at 12 (the icicles leave
     from head height in front), follows through as they fly (to 18), recovers."""
-    c = Clip("attack.icicle_volley", tk(32))
+    c = attack_clip("icicle_volley", 12, 6, 14)
+    beat("attack.icicle_volley", "arrive", (17,))
     hipT = T((0, (0, 0, 0)), (9, (0, -5.2, 1.0)), (12, (0, -0.6, -0.8), "snap"), (18, (0, -0.8, -0.6)), (32, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (9, (10, 0, 0)), (12, (-6, 0, 0), "snap"), (18, (-5, 0, 0)), (32, (0, 0, 0)))
     legs().apply(c, hip=v3(hipT), body_rot=v3(bodyT), knee_out=lambda t: 8 * env(t, tk(3), tk(9), tk(12), tk(20)))
@@ -570,7 +696,8 @@ def anim_icicle_volley():
 def anim_blizzard():
     """blizzard 16+60+20 = 96: crosses its arms and crouches (0-12), throws them up into a V at 16 and calls the
     storm, channels it with circling hands and a slow turning torso (16-75), lowers its arms and recovers."""
-    c = Clip("attack.blizzard", tk(96))
+    c = attack_clip("blizzard", 16, 60, 20, ends=(12, 75))
+    beat("attack.blizzard", "storm_end", (75,))
     chan = lambda t: env(t, tk(16), tk(24), tk(70), tk(76))
     hipT = T((0, (0, 0, 0)), (12, (0, -5.4, 0.4)), (16, (0, -1.4, 0), "snap"), (75, (0, -1.6, 0)), (84, (0, -3.0, 0)),
              (96, (0, 0, 0)))
@@ -606,7 +733,8 @@ def anim_glacier_wall():
     """glacier_wall 20+6+18 = 44: spreads and raises both arms (0-14), drops into a wide squat and drives both fists
     into the ground at its sides at 20, then heaves its arms up as the walls rise row by row (20-26), holds them high,
     fists clenched (to 34), recovers."""
-    c = Clip("attack.glacier_wall", tk(44))
+    c = attack_clip("glacier_wall", 20, 6, 18, ends=(14, 34))
+    beat("attack.glacier_wall", "rows", (20, 22, 24))
     hipT = T((0, (0, 0, 0)), (14, (0, -0.6, 0.6)), (20, (0, -11.6, 0.4), "in3"), (22, (0, -12.2, 0.4), "out"),
              (26, (0, -4.4, 0.2)), (34, (0, -4.0, 0.2)), (44, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (14, (-4, 0, 0)), (20, (6, 0, 0), "in3"), (26, (-4, 0, 0)), (34, (-3, 0, 0)), (44, (0, 0, 0)))
@@ -647,7 +775,8 @@ def anim_glacier_wall():
 def anim_avalanche():
     """avalanche 20+4+18 = 42: raises the right arm to the sky and calls the icicles (0-12; they start falling at
     12), chops the arm down to point along the line as they land at 20, holds, recovers."""
-    c = Clip("attack.avalanche", tk(42))
+    c = attack_clip("avalanche", 20, 4, 18, ends=(10, 30))
+    beat("attack.avalanche", "fall_start", (12,))
     hipT = T((0, (0, 0, 0)), (12, (0.6, -0.4, 1.2)), (20, (-0.6, -5.2, -3.0), "in3"), (22, (-0.6, -5.6, -3.2), "out"),
              (30, (-0.6, -5.0, -2.8)), (42, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (12, (-4, 10, 0)), (20, (8, -10, 0), "in3"), (30, (7, -9, 0)), (42, (0, 0, 0)))
@@ -679,9 +808,10 @@ def anim_absolute_zero():
     """absolute_zero (ultimate) 20+70+10 = 100: draws its arms in over its core, hunched and trembling harder
     (0-17), bursts open at 20 (the first freeze), channels with arms out over the ground, a pulse at every check
     (40, 60, 80), lets go (90-100). A stagger follows."""
-    c = Clip("attack.absolute_zero", tk(100))
+    c = attack_clip("absolute_zero", 20, 70, 10, ends=(17, 90))
+    checks = beat("attack.absolute_zero", "checks", (20, 40, 60, 80))
     chan = lambda t: env(t, tk(20), tk(26), tk(86), tk(92))
-    kick = lambda t: pulse(t, 40) + pulse(t, 60) + pulse(t, 80)
+    kick = lambda t: sum(pulse(t, k) for k in checks[1:])
     hipT = T((0, (0, 0, 0)), (6, (0, 0, 0.4)), (17, (0, -3.6, 0.8)), (20, (0, -6.0, -0.4), "snap"), (90, (0, -6.4, -0.4)),
              (100, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -1.6 * kick(t) + tremor(t, 4, 17, 18, 20, 0.5, 21), 0)),
@@ -713,7 +843,7 @@ def anim_absolute_zero():
 def anim_shatter():
     """shatter 20+4+20 = 44: reaches out with open claws towards all of its frost and slowly closes them (0-14),
     draws back (14-18), crushes both fists together in front of it at 20 (every bit of frost bursts), recovers."""
-    c = Clip("attack.shatter", tk(44))
+    c = attack_clip("shatter", 20, 4, 20, ends=(6, 30))
     hipT = T((0, (0, 0, 0)), (14, (0, -3.0, 0.4)), (18, (0, -2.0, 1.4)), (20, (0, -6.4, -1.4), "in3"), (22, (0, -6.8, -1.6), "out"),
              (30, (0, -6.0, -1.2)), (44, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (14, (4, 0, 0)), (18, (-4, 0, 0)), (20, (9, 0, 0), "in3"), (30, (8, 0, 0)), (44, (0, 0, 0)))
@@ -749,7 +879,8 @@ def _to_pose(p):
 def anim_stagger():
     """stagger (50): rocked back (0-4, a step back), slumps to a half-kneel, one hand on its knee, head hanging,
     heaving (4-38), shakes it off and pushes back up (38-50)."""
-    c = Clip("stagger", tk(50))
+    assert TIMINGS.scene("stagger") == 50, "stagger: authored for 50 ticks"
+    c = Clip("stagger", tk(TIMINGS.scene("stagger")))
     hipT = T((0, (0, 0, 0)), (4, (0, -0.6, 2.2), "out"), (12, (0.6, -9.6, 1.0)), (38, (0.6, -9.2, 1.0)), (48, (0, -0.4, 0)),
              (50, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (4, (-6, 0, 0), "out"), (12, (12, -6, 2)), (38, (12, -6, 2)), (48, (1, 0, 0)), (50, (0, 0, 0)))
@@ -785,7 +916,8 @@ def anim_stagger():
 def _transition(name, frm, to, burst):
     """phase2 / phase3 (70 ticks): from stage ``frm``'s posture into stage ``to``'s; the new parts grow out over its
     first second (the renderer), the clip sells it."""
-    c = Clip(name, tk(70))
+    assert TIMINGS.scene("transition", "cinematic") == 70, f"{name}: authored for a 70-tick stage change"
+    c = Clip(name, tk(TIMINGS.scene("transition", "cinematic")))
     a, b = POSE[frm], POSE[to]
     trem = lambda t: tremor(t, 16, 20, 42, 48, 1.0, 20)
     hipT = T((0, a["hip"]), *burst["hip"], (44, burst["hold"]["hip"]), (60, b["hip"]), (70, b["hip"]))
@@ -856,35 +988,40 @@ def anim_intro():
     """intro (120): curled up inside its ice shell, trembling harder (0-14), bursts out at 15-16 (the shell flies
     apart, FrostTitan#onIntro), rises to its full height into a double flex (16-40: the veterans' 40-tick intro ends
     here), roars at the sky (40-80), brings its fists together and glares (80-106), settles into the idle (106-120)."""
-    c = Clip("intro", tk(120))
-    strain = lambda t: pulse(t, 7, 2, 4) + pulse(t, 11, 2, 4)
-    hipT = T((0, (0, -11.0, 0.6)), (14, (0, -11.4, 0.6)), (16, (0, -8.4, 0.2), "snap"), (40, (0, -0.4, 0)),
+    assert (TIMINGS.scene("intro", "cinematic"), TIMINGS.scene("intro", "veteran")) == (120, 40), "intro: authored for 120 / 40"
+    c = Clip("intro", tk(TIMINGS.scene("intro", "cinematic")))
+    # The shell cracks on the strains and bursts on the burst (FrostTitan.onIntro, in step with these ticks).
+    strains = TIMINGS.beat("intro", "strains")
+    B = TIMINGS.beat("intro", "burst")[0]
+    assert B + 1 < 26, "intro: the burst must come before the rise (tick 26)"
+    strain = lambda t: sum(pulse(t, k, 2, 4) for k in strains)
+    hipT = T((0, (0, -11.0, 0.6)), (B - 1, (0, -11.4, 0.6)), (B + 1, (0, -8.4, 0.2), "snap"), (40, (0, -0.4, 0)),
              (80, (0, -0.6, 0.4)), (92, (0, -2.4, -0.4)), (106, (0, -2.2, -0.4)), (120, (0, 0, 0)))
-    bodyT = T((0, (10, 0, 0)), (14, (10, 0, 0)), (16, (-6, 0, 0), "snap"), (40, (-2, 0, 0)), (80, (-3, 0, 0)),
+    bodyT = T((0, (10, 0, 0)), (B - 1, (10, 0, 0)), (B + 1, (-6, 0, 0), "snap"), (40, (-2, 0, 0)), (80, (-3, 0, 0)),
               (92, (4, 0, 0)), (106, (4, 0, 0)), (120, (0, 0, 0)))
-    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 0, 13, 14, 16, 0.5, 22) + 0.3 * tremor(t, 44, 50, 74, 80, 1, 18), 0)),
+    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 0, B - 2, B - 1, B + 1, 0.5, 22) + 0.3 * tremor(t, 44, 50, 74, 80, 1, 18), 0)),
                  body_rot=v3(bodyT), feet=feet_track((0, (1.6, 0, 0)), (40, (1.6, 0, 0)), (120, (0, 0, 0))),
-                 knee_out=lambda t: float(T((0, (20, 0, 0)), (16, (18, 0, 0)), (40, (4, 0, 0)), (120, (0, 0, 0)))(t)[0]))
-    c.rot("chest", K((0, (26, 0, 0)), (14, (27, 0, 0)), (16, (-18, 0, 0), "snap"), (26, (-10, 0, 0)), (40, (-8, 0, 0)),
+                 knee_out=lambda t: float(T((0, (20, 0, 0)), (B + 1, (18, 0, 0)), (40, (4, 0, 0)), (120, (0, 0, 0)))(t)[0]))
+    c.rot("chest", K((0, (26, 0, 0)), (B - 1, (27, 0, 0)), (B + 1, (-18, 0, 0), "snap"), (26, (-10, 0, 0)), (40, (-8, 0, 0)),
                      (48, (-16, 0, 0)), (80, (-14, 0, 0)), (92, (12, 0, 0)), (106, (11, 0, 0)), (120, (0, 0, 0))))
-    c.f("chest", "rotation", lambda t: (tremor(t, 0, 13, 14, 16, 2.2, 22) - 4 * strain(t) + tremor(t, 44, 50, 74, 80, 1.2, 18),
-                                        tremor(t, 0, 13, 14, 16, 1.4, 19, 4), 0))
-    c.rot("neck", K((0, (26, 0, 0)), (14, (26, 0, 0)), (16, (-24, 0, 0), "snap"), (40, (-12, 0, 0)), (48, (-26, 0, 0)),
+    c.f("chest", "rotation", lambda t: (tremor(t, 0, B - 2, B - 1, B + 1, 2.2, 22) - 4 * strain(t) + tremor(t, 44, 50, 74, 80, 1.2, 18),
+                                        tremor(t, 0, B - 2, B - 1, B + 1, 1.4, 19, 4), 0))
+    c.rot("neck", K((0, (26, 0, 0)), (B - 1, (26, 0, 0)), (B + 1, (-24, 0, 0), "snap"), (40, (-12, 0, 0)), (48, (-26, 0, 0)),
                     (80, (-24, 0, 0)), (92, (-8, 0, 0)), (106, (-8, 0, 0)), (120, (0, 0, 0))))
     c.f("neck", "rotation", lambda t: (tremor(t, 44, 50, 74, 80, 1.4, 21, 5), 0, tremor(t, 44, 50, 74, 80, 1.0, 17, 1)))
-    c.rot("jaw", K((0, (0, 0, 0)), (14, (2, 0, 0)), (16, (36, 0, 0), "snap"), (26, (20, 0, 0)), (40, (24, 0, 0)),
+    c.rot("jaw", K((0, (0, 0, 0)), (B - 1, (2, 0, 0)), (B + 1, (36, 0, 0), "snap"), (26, (20, 0, 0)), (40, (24, 0, 0)),
                    (48, (42, 0, 0)), (78, (40, 0, 0)), (86, (8, 0, 0)), (106, (10, 0, 0)), (120, (0, 0, 0))))
-    sym(c, "{}_arm", (0, (-44, 0, -30)), (14, (-46, 0, -28)), (16, (-44, 0, 112), "snap"), (26, (-24, 40, 92)),
+    sym(c, "{}_arm", (0, (-44, 0, -30)), (B - 1, (-46, 0, -28)), (B + 1, (-44, 0, 112), "snap"), (26, (-24, 40, 92)),
         (36, (-10, 80, 78)), (48, (-8, 84, 82)), (80, (-10, 80, 78)), (92, (-72, 0, -22)), (106, (-70, 0, -20)),
         (120, (0, 0, 0)))
-    sym(c, "{}_forearm", (0, (-112, 0, 0)), (14, (-110, 0, 0)), (16, (-10, 0, 0), "snap"), (26, (-60, 0, 0)), (36, (-100, 0, 0)),
+    sym(c, "{}_forearm", (0, (-112, 0, 0)), (B - 1, (-110, 0, 0)), (B + 1, (-10, 0, 0), "snap"), (26, (-60, 0, 0)), (36, (-100, 0, 0)),
         (48, (-108, 0, 0)), (80, (-102, 0, 0)), (92, (-58, 0, 0)), (106, (-60, 0, 0)), (120, (0, 0, 0)))
     for s, nm in SIDES:
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 0, 13, 14, 16, 2.0, 23, s), 0,
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 0, B - 2, B - 1, B + 1, 2.0, 23, s), 0,
                                                        6 * strain(t) + 4 * pulse(t, 52, 2, 6) + 4 * pulse(t, 64, 2, 6)), s))
         c.f(f"{nm}_forearm", "rotation", lambda t: (-6 * pulse(t, 52, 2, 6) - 6 * pulse(t, 64, 2, 6), 0, 0))
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((0, tremor(t, 94, 96, 104, 106, 1.5, 9, s), 0), s))
-    sym(c, "{}_arm", (0, (1.0, 0.6, -1.0)), (14, (1.0, 0.6, -1.0)), (16, (-1.4, 2.6, 0), "snap"), (36, (-0.8, 1.6, 0)),
+    sym(c, "{}_arm", (0, (1.0, 0.6, -1.0)), (B - 1, (1.0, 0.6, -1.0)), (B + 1, (-1.4, 2.6, 0), "snap"), (36, (-0.8, 1.6, 0)),
         (80, (-0.8, 1.6, 0)), (92, (0, 0.4, 0)), (120, (0, 0, 0)), pos=True)
     return finish(c)
 
@@ -893,12 +1030,17 @@ def anim_death():
     """death (140, held): rocked by the blow (0-8), sinks to its right knee bracing on its right fist (8-30), its ice
     armour cracks apart, the pieces drifting off it with every spasm (30-70), collapses forward (70-86), lies still,
     then shatters: every piece flies apart and vanishes (96-112). Gone by tick 112; removed at 140."""
-    c = Clip("death", tk(140), loop="hold")
-    crack = lambda t: sum(0.2 * pulse(t, a, 2, 10) for a in (34, 44, 52, 58, 64))
-    apart = T((0, (0, 0, 0)), (30, (0, 0, 0)), (34, (0.2, 0, 0)), (44, (0.4, 0, 0)), (52, (0.6, 0, 0)), (58, (0.8, 0, 0)),
-              (64, (1.0, 0, 0)), (140, (1.0, 0, 0)))
+    assert TIMINGS.scene("death", "cinematic") == 140, "death: authored for 140 ticks"
+    c = Clip("death", tk(TIMINGS.scene("death", "cinematic")), loop="hold")
+    # Where the armour cracks off and where it shatters: FrostTitan.deathFx fires its effects on these beats.
+    CR = TIMINGS.beat("death", "cracks")
+    S = TIMINGS.beat("death", "shatter")[0]
+    assert len(CR) == 5 and CR[0] > 30 and CR[-1] + 6 <= 70 and 86 < S and S + 16 < 140, "death: the beats must fit the clip"
+    crack = lambda t: sum(0.2 * pulse(t, a, 2, 10) for a in CR)
+    apart = T((0, (0, 0, 0)), (CR[0] - 4, (0, 0, 0)), *[(a, (0.2 * (i + 1), 0, 0)) for i, a in enumerate(CR)],
+              (140, (1.0, 0, 0)))
     gap = lambda t: float(apart(t)[0])
-    burst = lambda t: 0.0 if t < tk(96) else 1 - (1 - min(1.0, (t - tk(96)) / tk(12))) ** 2
+    burst = lambda t: 0.0 if t < tk(S) else 1 - (1 - min(1.0, (t - tk(S)) / tk(12))) ** 2
     hipT = T((0, (0, 0, 0)), (6, (0, -1.0, 2.4), "out"), (20, (0.4, -8.0, 1.4)), (30, (0.6, -10.4, 0.8)),
              (70, (0.6, -10.8, 0.6)), (86, (0.6, -13.0, -1.6), "in"), (140, (0.6, -13.0, -1.6)))
     bodyT = T((0, (0, 0, 0)), (6, (-8, 0, 0), "out"), (30, (10, -8, 3)), (70, (12, -8, 3)), (86, (30, -4, 2), "in"),
@@ -945,15 +1087,15 @@ def anim_death():
         c.f(bn, "position", lambda t, sv=sv, fv=fv: sv * gap(t) + fv * burst(t))
     for bn in set(wob) | set(spin):
         wv, pv = np.asarray(wob.get(bn, (0, 0, 0)), float), np.asarray(spin.get(bn, (0, 0, 0)), float)
-        c.f(bn, "rotation", lambda t, wv=wv, pv=pv: wv * gap(t) * (1 + 0.4 * math.sin(t * 9)) * (t < tk(96)) + pv * burst(t)
-            + wv * (t >= tk(96)))
+        c.f(bn, "rotation", lambda t, wv=wv, pv=pv: wv * gap(t) * (1 + 0.4 * math.sin(t * 9)) * (t < tk(S)) + pv * burst(t)
+            + wv * (t >= tk(S)))
     gone = lambda t, a, b: 1.0 if t < tk(a) else max(0.0, 1 - min(1.0, (t - tk(a)) / tk(b - a)) ** 2)
     leaf = ("head", "jaw", "right_forearm", "left_forearm", "right_foot", "left_foot", "right_shin", "left_shin")
     for bn in leaf:
-        c.f(bn, "scale", lambda t: (max(0.15, gone(t, 97, 108)),) * 3)
+        c.f(bn, "scale", lambda t: (max(0.15, gone(t, S + 1, S + 12)),) * 3)
     for bn in ("chest", "right_arm", "left_arm", "right_leg", "left_leg", "neck"):
-        c.f(bn, "scale", lambda t: (gone(t, 100, 110),) * 3)
-    c.f("body", "scale", lambda t: (gone(t, 104, 112),) * 3)
+        c.f(bn, "scale", lambda t: (gone(t, S + 4, S + 14),) * 3)
+    c.f("body", "scale", lambda t: (gone(t, S + 8, S + 16),) * 3)
     return finish(c)
 
 
@@ -973,7 +1115,8 @@ def clips():
             anim_shatter()]
 
 
-# Key ticks per clip for the sheets (animkit.sheet) and the stage the clip plays in.
+# Key ticks per clip for the sheets (animkit.sheet) and the stage the clip plays in: an attack's in server ticks (the
+# timing table's), shown at the clip tick that plays then; a scene's or loop's in clip ticks.
 SHEETS = {
     "idle": (1, "0:base,18:breath in,36:,54:breath out"),
     "idle_p2": (2, "0:base,12:,24:,36:"),
@@ -1015,10 +1158,15 @@ def write(names=None):
 def sheets(names=None, views=("front", "3/4", "side")):
     """Renders the key-frame sheet of each clip (preview/clips/), stage parts and texture per its stage."""
     from animkit import sheet
+    if not RETIMES:
+        clips()
     out = []
     for n, (stage, keys) in SHEETS.items():
         if names and n not in names:
             continue
+        keys = sheet.parse_keys(keys)
+        if n in RETIMES:   # an attack clip's keys are server ticks; the clip shows them lead ticks earlier
+            keys = [(RETIMES[n].clip_tick(k), f"{lab} (s{k:g})") for k, lab in keys]
         out.append(sheet.sheet(FAMILY, NAME, n, keys, stage=stage, views=views, scale=3.0, frame=(100, 90)))
     return out
 

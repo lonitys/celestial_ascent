@@ -3,39 +3,51 @@
 The Frost Titan (`titans/FrostTitan.java`) is the first boss on the 2.0 framework. These notes record:
 - the pattern used for each kind of move;
 - the pitfalls found on the way;
-- the timing table its animations are made to, and how they were made (Task 11b, "Animations").
+- the timings its animations are made to, and how they were made (Task 11b, "Animations"), on the shared toolkit and
+  timings file of Task 12a ("Animation framework (Task 12a)").
 
 Task 12 turns them into `LANE-GUIDE.md`. The tests are in `test/FrostTitanTests.java`, `test/BossLifecycleTests.java` and `test/ArenaTimedTests.java`. The notes include the fix round after the 11a reviews: channel zones, saved timed arena edits, and the helpers `Hazard`, `LineWall`, `SpreadingRings` and `BossArtifacts`.
 
-## Timing table (11b: animate to these)
+## Timings (animate to these)
 
-All times are in ticks (20 per second). The attack starts on tick 0, which is the clip's first frame.
+**The numbers live in one file: `tools/art/timings/frost_titan.json`** (Task 12a). Java writes it from the registered
+attacks (`boss/BossTimings`, `./gradlew runGameTestServer -PwriteTimings`), and `TimingsTests.timingsFilesAreCurrent`
+fails while the checked-in file differs from the live values. It holds, per attack, the windup, active and recovery
+ticks, the duration, the impact tick and the stages it runs in; the scene lengths in both modes; the blends and the
+leads; and the boss's own points and beats (`exportTimings`: the grasp's hand, the slam_triple impacts, the throw, the
+absolute_zero checks, the intro's strains and burst, the death's cracks and shatter). `frost_titan_anims.py` and
+`validate.py` read it; nothing copies those numbers by hand any more.
+
+All times are in ticks (20 per second). The attack starts on tick 0.
 
 - **Impact:** tick = windup, the first ACTIVE tick. `onImpact` lands the hit there.
 - **WINDUP:** the telegraph. The wind-up pose is reached at the end of WINDUP.
 - **RECOVERY:** the player's opening. The boss holds still and only turns to its target; ease back to idle here.
-- **Clip length:** at least the total. `AnimationTests` checks this once `fullAnimationSet()` returns true.
+- **Clip length:** exactly the attack. `AnimationTests` checks at least the duration, `validate.py` the timings file's.
 
-| Attack | Stages | Windup | Active | Recovery | Total | What happens when (for the clip) |
-|---|---|---|---|---|---|---|
-| `slam` | 1–2 | 18 | 4 | 16 | 38 | Both fists come down at 18; a ring of spikes; fists stay in the ground through the recovery |
-| `slam_triple` | 3 | 16 | 30 | 18 | 64 | Three slams at 16, 29 and 42. Inner circle, then the outer ring (4.5–8.5), then the inner circle again. Suggested: right, left, both fists |
-| `ice_spikes` | 1–3 | 14 | 24 | 14 | 52 | Arm drives into the ground at 14. Spikes race out along the line, one segment every 2 ticks, until 36 |
-| `frost_breath` | 1–3 | 12 | 36 | 16 | 64 | Rears back 0–12; breathes from 12 to 47 in one fixed direction (it holds its facing from tick 0) |
-| `frozen_grasp` | 1–3 | 18 | 22 | 18 | 58 | Crouch 0–7. The entity skates forward 8–17; the clip only poses. Grab at 18. Hold 18–37 while the entity turns 180° (yaw, not the clip). Throw at 38 |
-| `icicle_volley` | 1–3 | 12 | 6 | 14 | 32 | Faces the flier and winds up 0–12. Flings icicles up at 12; they arrive at 17 |
-| `blizzard` | 2–3 | 16 | 60 | 20 | 96 | Arms up by 16. Storm 16–75: chip every 5 ticks, spikes under the creatures in it every 12 |
-| `glacier_wall` | 2–3 | 20 | 6 | 18 | 44 | Both fists into the ground at 20. Walls rise row by row at 20, 22 and 24 |
-| `avalanche` | 2–3 | 20 | 4 | 18 | 42 | Calls the icicles down. They start falling at 12 and land at 20 |
-| `absolute_zero` | 3 (ultimate) | 20 | 70 | 10 | 100 | Freeze checks at 20, 40, 60 and 80. A stagger always follows |
-| `shatter` | 3 | 20 | 4 | 20 | 44 | Gathers 0–20; every bit of frost bursts at 20 |
+What happens when in each attack, by the beats the file names:
+
+| Attack | Stages | What happens when (for the clip) |
+|---|---|---|
+| `slam` | 1–2 | Both fists come down on the impact; a ring of spikes; fists stay in the ground through the recovery |
+| `slam_triple` | 3 | Three slams (beat `impacts`): inner circle, then the outer ring (4.5–8.5), then the inner circle again; right, left, both fists |
+| `ice_spikes` | 1–3 | Arm drives into the ground on the impact. Spikes race out along the line, one segment every 2 ticks, until `wave_end` |
+| `frost_breath` | 1–3 | Rears back in the windup; breathes from the impact to `breath_end` in one fixed direction (it holds its facing from tick 0) |
+| `frozen_grasp` | 1–3 | Crouch, then the entity skates forward (the clip only poses). Grab on `grab`, hold while the entity turns 180° (yaw, not the clip), throw on `throw` |
+| `icicle_volley` | 1–3 | Faces the flier and winds up. Flings icicles up on the impact; they arrive on `arrive` |
+| `blizzard` | 2–3 | Arms up by the impact. Storm to `storm_end`: chip every 5 ticks, spikes under the creatures in it every 12 |
+| `glacier_wall` | 2–3 | Both fists into the ground on the impact. Walls rise row by row (`rows`) |
+| `avalanche` | 2–3 | Calls the icicles down. They start falling on `fall_start` and land on the impact |
+| `absolute_zero` | 3 (ultimate) | Freeze checks on `checks`. A stagger always follows |
+| `shatter` | 3 | Gathers in the windup; every bit of frost bursts on the impact |
 
 **Combo `glacial_shatter`** (stage 3): `slam_triple` → `ice_spikes` → `shatter`, 160 ticks in all.
 - No link uses `chainSkipsWindup()`, so no `_chain` clips are needed.
 - Weight 10, cooldown 400, range 0–6.
 
 **Clips:** since 11b every attack plays its own `attack.<id>`, as long as the attack, and `fullAnimationSet()` is true
-(see "Animations"). The 11a stand-ins (`.animation(...)` borrowing another attack's clip) are gone.
+(see "Animations"). The 11a stand-ins (`.animation(...)` borrowing another attack's clip) are gone. Since 12a the clips
+are baked `lead.attack` ticks early, so on screen each impact pose lands on the server's impact tick.
 
 ### Numbers
 
@@ -271,6 +283,9 @@ Never use `hitArea(position(), r, ...)` for a telegraphed hit. It measures dista
 | `Fx` (11b) | `block(level, pos, state, shape, life)` and `reshape(display, shape, ticks)`: a display of any shape with its own lifetime, eased into a new shape (a reshape within 2 ticks of the spawn jumps: the client has no first state yet). |
 | `CelestialBoss` (11b fix) | `tickHeadTurn`: the body faces where the head does while attacking, staggered or in a scene (body yaw is never synced, see Animations). `headLooks()`. `deathFx(sl, deathTime)`: the DEATH scene's effects, a hook (default: the 1.x smoke). `stageSize()` and `STAGE_GROWTH`. |
 | `client.HeadLookModel` (11b fix) | The head follows the look direction only while the entity says so: bosses not in a scene or staggered, minions not while appearing or dying. Used by `BossRenderer` and `MinionRenderer`. |
+| `CelestialBoss` (12a) | A synced scene length (`sceneLength()`, set in `startScene`, saved). `sceneSpeed`: DEATH and TRANSITION clips play at `clamp(clipTicks / sceneTicks, 1, 2)` on "main" (GeckoLib's speed handler), INTRO at 1. `clipLag()` = "main"'s blend + 1, `attackBlend()` (4 for a converted boss, whose clips are baked early; 2 for a 1.x set) and `attackClipLead()` = the attack blend. `sceneTickOf(scene, clipTick)`: the scene tick that shows a clip tick, lag and speed included. `exportTimings(Extras)`: a boss's points and beats for the timings file. The body closes in on the head at `BODY_TURN` (40) degrees a tick while acting instead of snapping. |
+| `BossClips`, `BossTimings` (12a) | The clip lengths from the mod's own animation files (server side too); the timings file per boss. `BossAnimations.length` gives the baked length on the client. |
+| `client.HeadLookModel` (12a) | The look fades in and out over 5 ticks per entity, and the head's change markers are cleared after it is set: no pop at a scene's or the stagger's start or end, no reset from a stale snapshot. |
 
 ## Pitfalls
 
@@ -359,6 +374,11 @@ exactly these steps. 11b extended it to the full tour (see "Animations", Showcas
 - the home teleport waits for the attack, at most 60 ticks;
 - the unreachable counter does not count during attacks.
 
+**`SceneTimingTests`** (12a): the synced scene length for every scene kind and mode (full and veterans' intro, cinematic
+and plain stage change and death, a minor boss's plain scenes); the speeds; the lags derived from the blends for every
+boss; the Frost Titan's ice shards flying on the shatter's tick in the plain 80-tick death. **`TimingsTests`**: every
+boss's timings file matches the live values.
+
 **`ArenaTimedTests`:** a timed layer expires; it expires with the boss unloaded; tag and expiry survive a save and reload; layers stack (a wall over snow melts back to the snow, a lower layer ends silently, two timed layers end in turn).
 
 ## Animations (Task 11b)
@@ -378,23 +398,34 @@ strictly (every own clip present, each at least as long as its attack, the whole
 | `phase` | 40 | any | the 1.x clip, kept: the AI's grounding pulse falls back to it (`animationChain`), though this boss has its own anti-air |
 | `attack.<id>` | = duration | | one per attack, the impact on the windup tick (table above) |
 
-**Files** (tools/art/titans):
-- `frost_titan_anims.py`: every clip, the base postures (`POSE`), the key ticks of each sheet (`SHEETS`). `frost_titan.py`
-  keeps the model and shaders byte-identical and only imports `clips()` from it.
-- `rigkit.py` (new, for every titan): `tk(ticks)`, forward kinematics on the built model (`Rig`, the maths geo_preview
-  uses), `Legs` (two-bone leg IK), `step_arc` (a stepping foot), `reach` (numeric arm IK), `clip_pose`.
-- `clip_sheet.py` (new): key-frame sheets (`sheet`) and close multi-view frames (`views_of`), with the stage's parts.
-- `anim_check.py` (new): limb clipping (oriented-box overlap depth beyond the rest pose), sole sink/lift/slide, lowest
-  point, per clip and stage.
-- `validate.py`: the Frost Titan's spec lists the 2.0 set with its lengths; scene clips must not loop.
+**Files:**
+- `tools/art/titans/frost_titan_anims.py`: every clip, the base postures (`POSE`), the bone groups of the clipping check
+  (`CHECK`), the key ticks of each sheet (`SHEETS`). `frost_titan.py` keeps the model and shaders byte-identical and
+  only imports `clips()` from it.
+- `tools/art/animkit/` (12a, shared by titans/, bosses/ and every lane): see "Animation framework (Task 12a)".
+- `tools/art/timings/frost_titan.json`: the timings (above).
+- `validate.py`: the Frost Titan's loops have their lengths there; the attack and scene clips' lengths and the stage
+  poses come from the timings file (`animkit.contract`); scene clips must not loop.
 
 ### How a clip is authored
 
-- **Keys in ticks.** `K((tick, value[, ease]), ...)` and `T(...)` (a Track over ticks) write keys straight from the timing
-  table: `(18, pose, "in3")` is the slam's impact. The clip length is `tk(duration)`: exactly the attack.
-- **Start and end at rest.** The "attack" controller blends in from whatever idle runs (stage 1, 2 or 3) and "main"
-  blends back after, so attack clips start and end on the rest pose (validate.py enforces it). Stage-3-only attacks do
-  too: a combo link starts the next clip from the last one.
+- **Keys in server ticks.** `K((tick, value[, ease]), ...)` and `T(...)` (a Track over ticks) write keys straight from
+  the timings: `(18, pose, "in3")` is the slam's impact. `attack_clip("slam", 18, 4, 16)` makes the clip: it asserts
+  those windows against the timings file (a timing changed in Java fails the build until the clip is retimed by eye),
+  makes it exactly as long as the attack and sets its retime (next point). `beat(clip, name, authored)` does the same for
+  a beat inside the attack.
+- **Placed earlier by the lead.** GeckoLib holds a new attack clip on its first frame for the "attack" controller's blend
+  (4 ticks), so the clip shows `lead.attack` ticks late. The bake (`animkit.clip.Retime`) moves every key from the anchor
+  (8 ticks before the impact, `OPENING`) on that much earlier and squeezes the opening before it; the impact is never
+  moved off its tick, and the clip keeps its length, holding its last pose at the end. Everything is authored and solved
+  in server ticks; only the baked file is in clip ticks.
+- **Start and end on the stage's base pose.** The "attack" controller blends in from the idle of the stage the boss is
+  in, and "main" blends back after. A stage-1 attack starts and ends at rest; an attack that only runs from stage 2 or 3
+  (`stages` in the timings: blizzard, glacier_wall, avalanche from 2; slam_triple, absolute_zero, shatter in 3) starts
+  and ends on that stage's base pose (`POSE[1]` / `POSE[2]`, idle_p2's / idle_p3's first frame), so the crouch does not
+  pop into the attack. `attack_clip(..., ends=(t_in, t_out))` adds the stage pose to the trunk, arms and (through
+  `legs()`) the pelvis, stance and knees, fading out by `t_in` and back in from `t_out`; keep IK solves between them
+  (`solve` asserts it). validate.py checks each attack against the lowest stage it runs in.
 - **Impact = hardest pose.** The move into the impact eases `in3` or `snap` (fast at the end, a smear in 1–2 ticks), the
   pose overshoots 2 ticks later (`out`), a `tremor(t, a, b, c, d, amp)` shakes it, the body drops (`hip`), the jaw opens.
   Then it holds through ACTIVE, and RECOVERY eases back (`io`).
@@ -403,17 +434,18 @@ strictly (every own clip present, each at least as long as its attack, the whole
   point forward (or out by `knee_out` degrees), the hips follow the pelvis when it turns or tilts. `feet(t)` can move a
   foot (`stance(fx, (rz, lz))`, `feet_track(...)`, `rk.step_arc(k, t0, t1, from, to, lift)` for a step). Don't drop the
   hip further than the legs reach: the solver clamps, the foot would lift.
-- **Contacts through reach.** `solve(c, tick, side, target, guess, where="bottom"|"front"|"grip")` gives the arm and
-  forearm rotation that puts that fist point on `target` (model units, Bedrock: front is -Z, the model's right is -X) with
-  every other bone posed as already keyed. Key the body first, then solve. It prints a warning when the fist misses by
-  more than a unit (out of reach: the shoulder moves with the lean). Give a sensible guess: the twist is held hardest
-  (`reg`), a free twist is what makes a reached pose look broken.
+- **Contacts through reach.** `solve(c, tick, side, target, guess, where="bottom"|"front"|"grip", strict=None)` gives the
+  arm and forearm rotation that puts that fist point on `target` (model units, Bedrock: front is -Z, the model's right is
+  -X) with every other bone posed as already keyed. Key the body first, then solve. A contact the gameplay depends on
+  passes `strict` (units): a miss fails the build. A looser one (a fist on the ground) prints a warning past a unit (out
+  of reach: the shoulder moves with the lean). Give a sensible guess: the twist is held hardest (`reg`), a free twist is
+  what makes a reached pose look broken.
 - **Loops start on their base pose** (`POSE[p]`, deltas that are 0 at t=0), so a stage change's clip can end exactly on
   the new idle's first frame and "main" blends without a jump. Every loop term has a whole number of periods in the
   loop.
 - **Secondary motion:** `drag(c, bone, [(src, gain)], lag)` turns a bone against how its sources moved over the last
   `lag` seconds (the beard after the neck and chest, the stage-2 icicle fringe after the arm). It fades out over the last
-  4 ticks of a non-looping clip, so the clip still ends at rest.
+  4 ticks of a non-looping clip, so the clip still ends on its base pose.
 - **Raised arms shrug:** `shrug(c)` moves each arm bone out and up as the arm rises past 60° (full at 140°): the
   pauldron sits above the shoulder pivot and would otherwise swing into the head and the crown. `finish(c)` adds the
   shrug and the secondary motion; call it last in every clip.
@@ -428,26 +460,38 @@ strictly (every own clip present, each at least as long as its attack, the whole
 - **The head's X and Y rotation belong to the look** (GeckoLib's turnsHead sets them every frame, after the clips) in
   every clip that plays while the head looks: the loops, the attacks, `phase` (the grounding pulse). Animate the neck
   there. Scene and stagger clips (and a minion's spawn and death) own the head: `client.HeadLookModel` turns the look
-  off then. `titanlib.Clip.bake` refuses head x/y keys outside `Clip.HEAD_FREE` (`intro`, `phase2`, `phase3`, `death`,
+  off then (12a: it fades). `animkit.clip.Clip.bake` refuses head x/y keys outside `Clip.HEAD_FREE` (`intro`, `phase2`, `phase3`, `death`,
   `stagger`, `spawn`), so such a key can't be lost silently.
 - **Body yaw is never sent to the client.** Vanilla's `BodyRotationControl` keeps a standing mob's body within 75 degrees
   of its head and closes the rest only after the head has been still for 10 ticks, so a scripted turn (`holdFacing`)
   drew the body up to 75 degrees behind the server's facing (the grasp's victim floated beside the hand).
-  `CelestialBoss.tickHeadTurn` sets the body to the head while attacking, staggered or in a scene, on both sides; in the
-  base state vanilla's head turn and body smoothing stay (test: `BossLifecycleTests.bodyTurnsWithTheHeadWhileActing`).
+  `CelestialBoss.tickHeadTurn` turns the body toward the head at 40 degrees a tick while attacking, staggered or in a
+  scene, on both sides (a snap popped up to 75 degrees as an attack started; 40 still keeps up with the grasp's 9 a tick
+  and the look control's 30); in the base state vanilla's head turn and body smoothing stay (test:
+  `BossLifecycleTests.bodyTurnsWithTheHeadWhileActing`).
 - **A gameplay point on the model reads the clip's number.** `FrostTitan.GRASP_GRIP` (model pixels) is where the clip
-  holds the right fist through the hold (`frost_titan_anims.py` reads that Java line, `java_vec3`, and solves the fist
-  onto it at ticks 18, 34 and 37); `FrostTitan.modelPoint(px)` turns it into the world with `yBodyRot` and `stageSize()`,
-  and the victim's chest (`GRASP_HELD_AT` of its height) is pinned there.
+  holds the right fist through the hold: Java exports it as the point `grasp_grip`, and `frost_titan_anims.py` solves the
+  fist onto it on every tick of the hold (18 to 37), strictly, then measures the finished clip on every tick
+  (`grip_check`, at most 0.6 units off). `FrostTitan.modelPoint(px)` turns it into the world with `yBodyRot` and
+  `stageSize()`, and the victim's chest (`GRASP_HELD_AT` of its height) is pinned there.
 - **Stage bones' scale belongs to `StageBones`** (the grow-in sets it every frame). Animate their parents, or rotate them.
-- **Clips show behind the server.** An attack clip starts after the "attack" controller's 2-tick blend: its impact frame
-  shows 2 ticks after the server's impact (the hit, the sound, the particles). Scene and stagger clips start after
-  "main"'s 5-tick blend plus the tick the state takes to arrive: about 6 ticks behind the scene. Anything the server does
-  in step with a scene clip must add those 6 ticks (`SHELL_BURST` = 21 for the clip's burst on its tick 15).
+- **Clips show behind the server, by the blends** (a GeckoLib bytecode check): while a controller blends into a new
+  clip it holds the clip's first frame, then starts it. An attack clip shows `attackClipLead()` = the attack blend
+  (4 ticks) late (the trigger goes out a tick before the attack's tick 0 and arrives a tick later); the art scripts bake
+  attack clips that much earlier. Scene and stagger clips show `clipLag()` = "main"'s blend + 1 behind the scene (6 on
+  Frost, 1 on the bosses with free-spinning parts and no blend); the server times what it does in step with a scene clip
+  with `sceneTickOf(scene, clipTick)` (the shell's cracks and burst, the death's effects), never with a number of its own.
 - **The veterans' intro is 40 ticks** and cuts the intro clip there: the intro is built so the titan has burst out and
-  risen by tick 40, and the shell bursts long before.
-- **Death without cinematic scenes is 80 ticks** (`DEATH_TICKS_PLAIN`): the clip is cut mid-collapse there (the titan is
-  removed). Only the 140-tick scene shows the shatter.
+  risen by tick 40, and the shell bursts long before. INTRO always plays at speed 1.
+- **Short scenes play the clip faster.** Without cinematic scenes, and for a minor boss, the death is 80 ticks and a
+  stage change 30. "main" plays the clip at `clamp(clipTicks / sceneTicks, 1, 2)` (the synced scene length; the clip's
+  length from the baked file): the plain death shows the 140-tick clip at 1.75, shatter included (gone by scene tick
+  ~68, removed at 80); a plain stage change plays the 70-tick clip at 2 and is cut in its last settle. GeckoLib
+  multiplies the time since the clip began, blend included, by the speed, so it must stay constant through the scene:
+  the scene state and its length arrive in one packet and the scene's first frame restarts the clip
+  (`forceAnimationReset`), so it does.
+- **The head look fades.** `HeadLookModel` blends the look out over a scene's or the stagger's first 5 ticks and back in
+  after; a clip that owns the head (`HEAD_FREE`) takes over smoothly.
 - **Euler keys interpolate per angle.** A big change in two axes at once (an arm from a twist to a swing) can pass
   through odd in-between poses. Look at the in-between ticks on the sheet, add a key where it twists wrong.
 - **The animation file was large** (about 1 MB indented): IK and tremors bake to many keys. `export_anims` writes it
@@ -467,8 +511,9 @@ strictly (every own clip present, each at least as long as its attack, the whole
 
 The shell is Fx displays, not model bones (no hidden-by-default bones, no change to the model or the stage
 textures): `CelestialBoss.onIntro(ticks)` (new hook, called as the INTRO scene starts) lets `FrostTitan` build 9 slabs and
-3 cap plates round the crouched titan (`Fx.block`, each with its own lifetime), crack them twice (`Fx.reshape`, 2-tick
-jolts) and burst them on `SHELL_BURST`: out, up, tumbling, then down and shrunk away within `SHELL_FLIGHT` ticks. Pieces on
+3 cap plates round the crouched titan (`Fx.block`, each with its own lifetime), crack them twice on the clip's strains
+(`Fx.reshape`, 2-tick jolts) and burst them on `shellBurst()` (the clip's `INTRO_BURST`, both exported as the intro's
+beats, each at `sceneTickOf(INTRO, tick)`): out, up, tumbling, then down and shrunk away within `SHELL_FLIGHT` ticks. Pieces on
 the side the titan faces fly sideways and a little back, clear of the players and of the title card under the titan.
 The titan keeps its pieces (`shell`) and discards them in `remove()`, so a titan discarded mid-intro leaves nothing
 standing (`FrostTitanTests.introShellGoesWithTheTitan`); the cracks and the burst are scheduled to run unless the titan
@@ -478,22 +523,27 @@ was removed, so one killed mid-intro still bursts out.
 
 `CelestialBoss.deathFx(sl, deathTime)` is the DEATH scene's effects. The default keeps the 1.x smoke (a vanilla explosion
 puff every 4 ticks for 60 ticks), which covered the titan exactly where its armour cracks off. `FrostTitan` overrides it,
-timed to its clip's beats plus the scene lag (`DEATH_LAG` = 6): a puff of snow as the blow lands, at each spasm (clip
-ticks 34, 44, 52, 58, 64, peaking 2 later) a small crack of packed-ice block particles, ice bits and snowflakes where
-that piece comes loose (right shoulder, left shoulder, head, chest, arm: `modelPoint` on the kneeling pose, just
-outside the body) with a glass crack, and at the shatter (clip tick 97) ten ice shards (`Fx.fly`) flying outward plus a
-burst of ice particles. Lanes: override `deathFx` with effects in step with your own death clip, small and outside the
-body; nothing big on the body while it breaks apart.
+timed to its clip's beats with `deathTime == sceneTickOf(DEATH, beat)`, so they fire on the tick the clip shows the beat
+with cinematic scenes on (clip tick + 6) and off (the faster clip): a puff of snow as the blow lands, at each spasm
+(`DEATH_CRACKS`, exported as the death's `cracks`, peaking 2 later) a small crack of packed-ice block particles, ice bits
+and snowflakes where that piece comes loose (right shoulder, left shoulder, head, chest, arm: `modelPoint` on the
+kneeling pose, just outside the body) with a glass crack, and at the shatter (`DEATH_SHATTER` + 1, `deathShatterTick()`)
+ten ice shards (`Fx.fly`) flying outward plus a burst of ice particles (`SceneTimingTests.plainScenesFitTheirClips`
+checks they fly in the plain death). Lanes: override `deathFx` with effects in step with your own death clip, through
+`sceneTickOf`, small and outside the body; nothing big on the body while it breaks apart.
 
 ### Sheet workflow
 
+0. After a timing change in Java: `./gradlew runGameTestServer -PwriteTimings` (the timings files), then retime the
+   clips it names (their `attack_clip` / `beat` asserts fail until then).
 1. `python frost_titan_anims.py [clip ...]` writes the animation file (no texture painting, a few seconds) and the sheets
    of those clips (all without arguments) to `preview/clips/` (git-ignored): front, 3/4 and side, the stage's parts, at
-   the ticks in `SHEETS` (impacts marked).
-2. Look at every sheet. For a key pose, `clip_sheet.views_of(name, clip, [ticks], stage, views, scale)` renders it large
-   from several sides. Front is -Z: in the side view the titan faces right.
-3. `python anim_check.py frost_titan --stage N` for clipping and feet. Arms into the chest at the shoulder show up when
-   the arms go overhead; lift the arm bones a little (`pos`) there.
+   the ticks in `SHEETS` (impacts marked; an attack's ticks are server ticks, drawn at the clip tick that plays then,
+   labelled `t<clip> ... (s<server>)`).
+2. Look at every sheet. For a key pose, `animkit.sheet.views_of(FAMILY, name, clip, [clip ticks], stage, views, scale)`
+   renders it large from several sides. Front is -Z: in the side view the titan faces right.
+3. `python tools/art/animkit/check.py frost_titan [clip ...] --stage N` for clipping and feet (the groups are `CHECK`).
+   Arms into the chest at the shoulder show up when the arms go overhead; lift the arm bones a little (`pos`) there.
 4. `python validate.py` (0 errors), then `python build_all.py` for the full build.
 5. In game: `-PshowcaseOnly=(hud_)?boss2_frost_titan.*`.
 
@@ -509,18 +559,46 @@ body; nothing big on the body while it breaks apart.
   height), named poses (`_pose_t13`, ...) and the wide frames after the impact.
 - `_phase2_t<k>`, `_phase3_t<k>`, `_stagger[_t<k>]`, `_death_1/2/3`, `_idles`, `_idle_p1/2/3`, `_walk_p1/2/3`,
   `_antiair`, `_minion`, `_arena_before/phase2/phase3/during/after`.
-- Frozen shots step `ATTACK_LAG` (2) or `MAIN_LAG` (6) ticks further, so the frame shown is the clip tick named.
+- `_death_1/2/3_plain`: the same clip ticks with cinematic scenes off (the step turns the config off and back on): the
+  80-tick death plays the clip at 1.75, the shatter well before the titan is removed.
+- `_blend_start_t<k>`, `_blend_end_t<k>`, `_blend_stagger_t<k>` (12a): the frames where a pop would show, a fresh titan
+  each: slam_triple forced from the stage-3 crouch (0 = still idle, then 1, 2, 3, 5 ticks), its end back into idle_p3,
+  and the head as a stagger starts with the head turned to the camera (the look fades over 5 ticks).
+- Frozen shots take their timing from the titan, never from offsets of their own: an attack frozen on its impact tick
+  shows the impact pose (the clips lead by the blend), a scene's clip tick is frozen on `sceneTickOf(scene, t)`, the
+  stagger's `clipLag()` after it starts.
 - `boss2_anim_attack_long_*` moved to the Sentinel Construct's overload (84 ticks on a 36-tick clip): the Frost Titan has
   no attack longer than its clip any more.
 
-### Open for Task 12 (not done in 11b)
+## Animation framework (Task 12a)
 
-- A synced scene length plus a speed handler for DEATH and TRANSITION, so a clip can follow a shortened scene (the
-  80-tick plain death cuts the 140-tick clip mid-collapse).
-- Lead constants for the blend lag (the attack controller's 2 ticks, "main"'s 5 plus a tick), instead of each boss
-  adding them by hand (`SHELL_BURST`, `DEATH_LAG`, the showcase's `ATTACK_LAG` / `MAIN_LAG`).
-- One toolkit shared by tools/art/titans and tools/art/bosses (rigkit, clip_sheet, anim_check, the head check).
-- One timings file exported from Java (windups, impacts, grips), read by the art scripts, instead of copying numbers
-  (`java_vec3` reads one constant today).
-- Stage-3-only attacks starting from the `idle_p3` base pose instead of the rest pose.
-- A 4-tick attack blend (the attack controller's 2 ticks pop out of a crouched idle).
+What the pilot taught, made correct by construction for every boss before the lanes convert theirs.
+
+**One toolkit, `tools/art/animkit/`** (titans/titanlib and bosses/bosslib put tools/art on the path):
+- `animkit.clip`: `Clip`, `Track`, the eases, `env`, `shake`, and the bake: the head rule (no head x/y keys outside
+  `Clip.HEAD_FREE`: intro, phase2, phase3, death, stagger, spawn), the key reduction (dense samples, a linear tolerance per
+  channel) and `Retime`. titanlib and bosslib export these; the bosses' 1.x clips keep their old tick-grid bake
+  (`SAMPLE_KEYS = False`), so their files stay as they are. A lane's new clips use `animkit.clip.Clip`.
+- `animkit.rig`: `tk`, `Rig(model, gp)` (forward kinematics on the family's geo_preview), `Legs` (leg IK), `step_arc`,
+  `reach` (arm IK), `clip_pose`, `world_point`.
+- `animkit.check` (limb clipping, feet, lowest point) and `animkit.sheet` (key-frame sheets, close views) take the family
+  (`animkit.family.Family.of(gp, stage_preview, lib)`); the check's bone groups, pairs and feet are the model's `CHECK`
+  in its anim script. Command lines: `python tools/art/animkit/check.py <boss> ...`, `python tools/art/animkit/sheet.py
+  <boss> <clip> "<ticks>"` (the family is found by where the boss's script is).
+- `animkit.timings`: the boss's timings file. `animkit.contract`: what validate.py checks for a converted boss (both
+  families' validate.py use it once the timings say `fullAnimationSet`): attack clips as long as their attacks, scene
+  clips as long as their scenes, attacks starting and ending on the base pose of the lowest stage they run in.
+
+**A lane converting a boss:**
+1. Write `<boss>_anims.py` next to its model script, on animkit (copy the structure of `frost_titan_anims.py`: `TIMINGS`,
+   `CHECK`, `POSE`, `attack_clip`, `beat`, `legs()` with the stage pose, `solve(..., strict=)` for gameplay contacts).
+2. Override `exportTimings` for the points and beats your clips and gameplay share, set `fullAnimationSet()`, then
+   `./gradlew runGameTestServer -PwriteTimings`.
+3. Author attacks in server ticks; the lead is applied in the bake. Chained links that skip their windup
+   (`_chain` clips) start on the impact, so their first frames show `lead` ticks late: keep their impact pose held for a
+   few ticks.
+4. Time scene effects with `sceneTickOf`, override `deathFx` the same way.
+5. In validate.py give the boss `"timings": True` (titans) or let the converted timings switch it (bosses).
+
+**Checked here:** every animation file rebuilt and compared as JSON: the ten non-Frost files are identical to before
+12a; only the Frost Titan's changed (the lead, the stage poses, the grip).

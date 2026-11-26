@@ -128,6 +128,9 @@ public final class SceneTimingTests {
             if (!id.getNamespace().equals(CelestialAscent.MODID) || !(type.create(h.getLevel()) instanceof CelestialBoss boss)) continue;
             bosses++;
             CoreTests.eq(h, boss.attackBlendTicks(), boss.attackClipLead(), id + ": attack lead");
+            // A converted boss's clips are baked early by the lead, so its blend can be the smoother 4 ticks; a 1.x set is not.
+            CoreTests.eq(h, boss.fullAnimationSet() ? CelestialBoss.ATTACK_BLEND : CelestialBoss.LEGACY_ATTACK_BLEND, boss.attackBlendTicks(),
+                    id + ": attack blend");
             CoreTests.eq(h, boss.mainBlendTicks() + 1, boss.clipLag(), id + ": scene lag");
             CoreTests.eq(h, 30 + boss.clipLag(), boss.sceneTickOf(BossScene.INTRO, 30), id + ": an intro beat");
             boss.discard();
@@ -155,7 +158,8 @@ public final class SceneTimingTests {
      * (the stage change as fast as allowed, the death at 1.75), and the Frost Titan's death effects reach the shatter
      * before the titan is removed: its ten ice shards fly on the tick the faster clip shatters
      * ({@link FrostTitan#deathShatterTick()}), not 103 ticks in, after the plain death is long over. In a batch of its
-     * own, since the config is global; it is put back after the batch.
+     * own, since the config is global; it is put back as soon as the death has begun (the death keeps the length it
+     * began with; left off, it broke a later batch's trident test), and after the batch whatever happened.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH_OFF)
     public static void plainScenesFitTheirClips(GameTestHelper h) {

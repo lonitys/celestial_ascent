@@ -779,11 +779,19 @@ public final class Showcase {
     private static final double FT_X = 0, FT_Y = 200, FT_Z = 10;
 
     /**
-     * How many ticks a clip shows behind the server, measured in these shots: an attack clip starts after the "attack"
-     * controller's 2-tick blend (its impact frame shows 2 ticks after the server's impact), a scene's or the stagger's
-     * clip after "main"'s 5-tick blend plus the tick the state takes to arrive.
+     * Frames are frozen on server ticks, and what a clip shows then comes from the titan's own leads, never from offsets
+     * kept here: its attack clips are baked {@link CelestialBoss#attackClipLead()} ticks early (tools/art: Retime), so an
+     * attack frozen on its impact tick shows the impact pose; a scene's clip tick shows on
+     * {@link CelestialBoss#sceneTickOf} (the lag behind the scene, the speed of a short scene), the stagger's
+     * {@link CelestialBoss#clipLag()} after it starts. Each step waits at most this many ticks more than the clip tick.
      */
-    private static final int ATTACK_LAG = 2, MAIN_LAG = 6;
+    private static final int FROZEN_MARGIN = 20;
+
+    /** The Frost Titan near the camera player (the shots summon one at a time), or null. */
+    private static com.celestialascent.titans.FrostTitan frostTitan(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.FrostTitan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
     /** The camera of the scene shots: in front of the titan to its right, above it, the titan clear of the title card. */
     private static void frostClose(ServerPlayer p) {
         look(p, -4.5, 204, 3.2, 0, 199.5, 10);
@@ -794,12 +802,8 @@ public final class Showcase {
         look(p, -4.2, 200, 4.6, 0, 201.3, 10);
     }
 
-    /** Impact tick (windup) of each Frost Titan attack, so a frozen shot waits long enough for its /tick step. */
-    private static final java.util.Map<String, Integer> FT_IMPACT = java.util.Map.ofEntries(
-            java.util.Map.entry("slam", 18), java.util.Map.entry("slam_triple", 16), java.util.Map.entry("ice_spikes", 14),
-            java.util.Map.entry("frost_breath", 12), java.util.Map.entry("frozen_grasp", 18), java.util.Map.entry("icicle_volley", 12),
-            java.util.Map.entry("blizzard", 16), java.util.Map.entry("glacier_wall", 20), java.util.Map.entry("avalanche", 20),
-            java.util.Map.entry("absolute_zero", 20), java.util.Map.entry("shatter", 20));
+    /** The latest impact tick of a Frost Titan attack, so a frozen shot waits long enough for its /tick step. */
+    private static final int FT_LATEST_IMPACT = 24;
 
     /**
      * The Frost Titan's full tour (the 2.0 pilot, with its own animations):
@@ -821,7 +825,8 @@ public final class Showcase {
         frostIntroShots();
         // {attack, phase, target (stand, pig or flier), frames to freeze at: ticks after the impact (negative: before)}
         // Wide frames (the zones): 2 ticks before the impact and moments after it. Close frames ("_impact", and named
-        // ones): the clip's own frame that many ticks after the impact (the impact itself: 0), shown ATTACK_LAG later.
+        // ones): that many ticks after the impact (the impact itself: 0); the clips lead by the blend, so the frame
+        // frozen on the server's impact tick is the clip's impact pose.
         Object[][] attacks = {
                 {"slam", 0, "stand", new int[]{-2, 8}, new int[]{0}},
                 {"slam_triple", 2, "stand", new int[]{-2, 13, 26}, new int[]{0, 13, 26}},
@@ -840,6 +845,7 @@ public final class Showcase {
             for (int frame : (int[]) a[4]) frostAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
         }
         frostSceneShots();
+        frostBlendShots();
         frostLoopShots();
         frostArenaShots();
         STEPS.add(new Step(5, p -> {
@@ -913,10 +919,12 @@ public final class Showcase {
                 forgetKill(p, "frost_titan");
                 frostClose(p);
             });
-            step(t + MAIN_LAG + 12, "boss2_frost_titan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(t + FROZEN_MARGIN, "boss2_frost_titan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + 1 + MAIN_LAG));
+                var titan = frostTitan(p);
+                // The intro starts on the titan's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (titan != null) cmd(p, "tick step " + (1 + titan.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
             });
         }
         STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
@@ -956,6 +964,7 @@ public final class Showcase {
                 else if (frame < 15) look(p, 7, 203.5, 6, 0, 201.5, 3.5);
                 else look(p, 5.5, 203.5, 11, 0, 201.5, 4);
             }
+            else if (close && frame == 0 && shatter) look(p, -7, 206, 1, 0, 201.5, 10); // over its walls, onto its crush
             else if (close && frame == 0 && !walls) frostEye(p);
             else if (close) frostClose(p); // over the walls, or (later frames) over the spikes the impact raised
             else if (id.equals("icicle_volley")) look(p, -12, 205, 0, -1, 203, 6);
@@ -966,13 +975,11 @@ public final class Showcase {
             step(48, shot + "_setup_walls", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "glacier_wall"));
             step(56, shot + "_setup_spikes", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "ice_spikes"));
         }
-        int lag = close ? ATTACK_LAG : 0;
-        int steps = FT_IMPACT.getOrDefault(id, 20) + 1 + frame + lag;
-        step(Math.max(25, steps + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+        step(Math.max(25, FT_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss titan = frostForce(p, id);
             if (titan == null) return;
             cmd(p, "tick freeze");
-            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame + lag));
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
         });
     }
 
@@ -1007,7 +1014,8 @@ public final class Showcase {
     }
 
     /**
-     * The scenes and states, frozen at their moments, in clip ticks (frozen {@link #MAIN_LAG} later): each stage change
+     * The scenes and states, frozen at their moments, in clip ticks (frozen on the scene tick that shows them,
+     * {@link CelestialBoss#sceneTickOf}): each stage change
      * (stage 2 at 10, 18 and 56: doubled over as the crown grows, the roar, settling; stage 3 at 8, 14 and 26: slammed
      * forward by the erupting spikes, rearing up, the crouched roar; earlier frames are hidden by the stage change's
      * burst), the stagger (rocked, slumped, heaving, rising) and the death
@@ -1024,34 +1032,62 @@ public final class Showcase {
                 frostSceneSetup(p, to - 1, true);
                 cmd(p, "gamemode spectator");
             });
-            step(t + MAIN_LAG + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:" + (to == 1 ? 240 : 110) + "f}");
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + 1 + MAIN_LAG));
+                var titan = frostTitan(p);
+                if (titan != null) cmd(p, "tick step " + (1 + titan.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
             });
         }
         step(5, null, 0, 0, "gamemode creative");
         for (int t : new int[]{4, 12, 26, 42}) {
             String shot = "boss2_frost_titan_stagger" + (t == 12 ? "" : "_t" + t);
             step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, 0, true, true));
-            step(t + MAIN_LAG + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + 1 + MAIN_LAG));
+                cmd(p, "tick step " + (t + 1 + lag));
             });
         }
+        frostDeathShots("");
+        // The plain death (fights.cinematicScenes off: 80 ticks): the same clip ticks, played faster to fit (sceneSpeed),
+        // the shatter (clip tick 100) well before the titan is removed. The config is put back right after.
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        frostDeathShots("_plain");
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The cinematic-scenes setting before the plain death's shots turned it off, until they put it back. */
+    private static Boolean scenesBefore;
+
+    /**
+     * The death at clip ticks 28 (on its knee), 56 (the armour cracking apart) and 100 (the shatter), each frozen on the
+     * DEATH tick that shows it ({@link CelestialBoss#sceneTickOf}: the lag behind the scene, and in the plain 80-tick
+     * death the faster clip): {@code suffix} "" with cinematic scenes, "_plain" without.
+     */
+    private static void frostDeathShots(String suffix) {
         String[] deaths = {"death_1", "death_2", "death_3"};
         int[] at = {28, 56, 100};
         for (int k = 0; k < 3; k++) {
             int t = at[k];
-            String shot = "boss2_frost_titan_" + deaths[k];
+            String shot = "boss2_frost_titan_" + deaths[k] + suffix;
             step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, 0, true));
-            step(t + MAIN_LAG + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var titan = frostTitan(p);
                 cmd(p, "kill @e[type=celestialascent:frost_titan]");
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + MAIN_LAG));
+                if (titan != null) cmd(p, "tick step " + titan.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
             });
         }
     }
@@ -1061,6 +1097,47 @@ public final class Showcase {
      * each stage's walk across the view (it has AI and walks to a point; the creative player is no target). The volley
      * from the side (anti-air: icicles in flight to the flier) and the minion beside its titan.
      */
+    /**
+     * The blends, frame by frame, where a pop would show, each sequence one titan frozen and stepped a tick at a time
+     * (consecutive frames of the same animation, from where a fighter stands): a stage-3 attack starting from the crouched
+     * idle_p3 (slam_triple starts and ends on idle_p3's base pose) at 0 (still idle) to 6 ticks after it is forced; its
+     * end back into the idle from its last tick to 6 after; and the head as a stagger starts, the head turned to the camera
+     * (the look fades out over 5 ticks while the stagger clip takes the head over), 0 to 7 ticks.
+     */
+    private static void frostBlendShots() {
+        frostSequence("boss2_frost_titan_blend_start", 2, true, p -> frostForce(p, "slam_triple"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        frostSequence("boss2_frost_titan_blend_end", 2, true, p -> frostForce(p, "slam_triple"), 62, new int[]{64, 65, 66, 68, 70});
+        frostSequence("boss2_frost_titan_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /**
+     * One titan (stage {@code phase}, with its AI, the camera where a fighter stands; with {@code stand} an armour stand to
+     * aim at) frozen idle ({@code <name>_t0}), then {@code start} and the game stepped to each of {@code frames} (ticks
+     * after the start), a shot at each: {@code <name>_t<k>}. With {@code skip} > 0 the first frame comes after that many
+     * ticks without a shot (the end of a long attack).
+     */
+    private static void frostSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            frostSceneSetup(p, phase, true, true);
+            if (stand) cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
     private static void frostLoopShots() {
         step(50, "boss2_frost_titan_idles", 0, 4, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");

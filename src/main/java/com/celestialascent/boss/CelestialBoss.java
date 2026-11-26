@@ -90,7 +90,8 @@ import java.util.UUID;
  * <p>Who plays what, by priority ({@link #animState}, from synced state, so a player who arrives late sees it too):
  * a scene (DEATH, INTRO, TRANSITION) on the "main" controller; else an attack, triggered by the server on the
  * "attack" controller, which overrides "main" (that stands aside meanwhile and blends back into its loop, started
- * afresh, when the clip ends, or keeps the base loop while "attack" plays
+ * afresh, when the clip ends; a converted boss's clip ends with its attack, since it is baked early by the lead), or keeps
+ * the base loop while "attack" plays
  * nothing: a clip shorter than its attack, a player who came within range mid-attack); else the stagger on "main";
  * else the stage's move or idle loop. A scene and the stagger each stop a playing attack animation as they start and
  * play from their first frame, and an attack cut short takes its animation with it; scene and stagger animations end
@@ -559,10 +560,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * Blend ticks of the "attack" controller into an attack clip. GeckoLib holds a new clip on its first frame for the
      * blend, then starts it, so an attack clip shows {@link #attackClipLead()} ticks behind the server.
      */
-    protected int attackBlend() { return ATTACK_BLEND; }
+    protected int attackBlend() { return fullAnimationSet() ? ATTACK_BLEND : LEGACY_ATTACK_BLEND; }
 
-    /** The default {@link #attackBlend()}. */
-    public static final int ATTACK_BLEND = 4;
+    /**
+     * The default {@link #attackBlend()} of a boss with the 2.0 set, whose clips are baked {@link #attackClipLead()} ticks
+     * early, and of an unconverted boss, whose 1.x clips are not (they keep the 2 ticks they were made with).
+     */
+    public static final int ATTACK_BLEND = 4, LEGACY_ATTACK_BLEND = 2;
 
     /** {@link #animTransition()}: "main"'s blend ticks (the timings export, tests). */
     public final int mainBlendTicks() {
@@ -1222,6 +1226,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
         finishCombo();
         entityData.set(ATTACKING, false);
+        // A clip baked earlier by the lead plays on that many ticks past the server's end, holding its last pose: stop it
+        // with the attack, so "main" blends from that pose into the boss's walk or idle at once (no feet sliding under a
+        // held pose when it walks off). A 1.x set's clips are not baked early and keep playing as they always did.
+        if (ended.animated && !early && fullAnimationSet()) stopTriggeredAnim("attack", null);
         globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
     }
 

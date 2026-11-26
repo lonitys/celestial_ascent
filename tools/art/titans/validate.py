@@ -13,18 +13,20 @@ from PIL import Image
 import geo_preview as gp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
+from animkit import contract, timings  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 COMMON_ANIMS = {"idle": 3.0, "walk": 1.6, "death": 2.8, "phase": 2.0}
 TITANS = {
     "frost_titan": {
-        # the 2.0 set (frost_titan_anims.py): every attack clip lasts its attack, the scenes their scene
-        "hitbox": (2.0, 4.0), "legs": True,
+        # the 2.0 set (frost_titan_anims.py): the loops' lengths are the art's; every attack clip lasts its attack and
+        # the scene clips their scene, as the timings file says (animkit.contract), and attacks start and end on the
+        # base pose of the lowest stage they run in
+        "hitbox": (2.0, 4.0), "legs": True, "timings": True,
         "common": {"idle": 3.6, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
-                   "intro": 6.0, "phase2": 3.5, "phase3": 3.5, "death": 7.0, "stagger": 2.5, "phase": 2.0},
-        "anims": {"attack.slam": 1.9, "attack.slam_triple": 3.2, "attack.ice_spikes": 2.6, "attack.frost_breath": 3.2,
-                  "attack.frozen_grasp": 2.9, "attack.icicle_volley": 1.6, "attack.blizzard": 4.8,
-                  "attack.glacier_wall": 2.2, "attack.avalanche": 2.1, "attack.absolute_zero": 5.0, "attack.shatter": 2.2},
+                   "phase": 2.0},
+        "anims": {},
     },
     "tide_titan": {
         "hitbox": (2.0, 4.2), "legs": True,
@@ -227,6 +229,17 @@ def check_titan(name, spec, R):
                 R.err(f"{name}: {an} must not loop")
         if an == "death" and loop not in ("hold_on_last_frame", False):
             R.err(f"{name}: death loop is {loop}")
+    converted = spec.get("timings")
+    if converted:
+        t = timings.load(name)
+        if not t.converted:
+            R.err(f"{name}: validate treats it as converted, its timings say fullAnimationSet is false")
+        for an in contract.expected_lengths(t):
+            a = anims.get(an, {})
+            if a.get("loop") is True:
+                R.err(f"{name}: {an} must not loop")
+        for m in contract.check(anims, t, wrap=lambda bn: bn.startswith("vortex_ring")):
+            R.err(f"{name}: {m}")
     for an, a in anims.items():
         L = a.get("animation_length", 0)
         for bn, bd in a.get("bones", {}).items():
@@ -250,8 +263,8 @@ def check_titan(name, spec, R):
                         R.err(f"{name}: {an}/{bn}/{chan} key {tk} outside 0..{L}")
                     if not is_vec3(v):
                         R.err(f"{name}: {an}/{bn}/{chan}@{tk} is not 3 numbers: {v}")
-        # attacks/phase start and end near the idle (rest) pose
-        if an.startswith("attack") or an == "phase":
+        # attacks/phase start and end near the idle (rest) pose; a converted boss's attacks: its stage's (above)
+        if an == "phase" or (an.startswith("attack") and not converted):
             worst = 0.0
             where = ""
             for bn, bd in a.get("bones", {}).items():

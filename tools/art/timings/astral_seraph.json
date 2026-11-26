@@ -3,10 +3,10 @@
   "fullAnimationSet": false,
   "blend": {
     "main": 0,
-    "attack": 4
+    "attack": 2
   },
   "lead": {
-    "attack": 4,
+    "attack": 2,
     "scene": 1
   },
   "scenes": {
