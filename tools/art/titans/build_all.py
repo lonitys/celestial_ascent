@@ -1,5 +1,5 @@
-"""Regenerate all four titans (geo, animations, textures, glowmasks), their previews, the lineup and
-run the validator.
+"""Regenerate all four titans and their minions (geo, animations, textures, glowmasks), their previews, the
+lineup and run the validator.
 
 python build_all.py [--no-preview]
 """
@@ -12,6 +12,8 @@ import titanlib as tl
 
 NAMES = ["frost_titan", "tide_titan", "storm_titan", "magma_titan"]
 FRAMES = {"frost_titan": (120, 84), "tide_titan": (120, 90), "storm_titan": (120, 92), "magma_titan": (130, 92)}
+# Boss minions: each module builds itself (build(preview) -> preview paths).
+MINIONS = ["frost_shardling"]
 
 
 def main():
@@ -25,6 +27,9 @@ def main():
             for p in tl.previews(n, geo, rgba, glow, anims, mod.HITBOX, mod.POSES, frame=FRAMES[n]):
                 print("  preview", p)
             print("  preview", tl.contact_sheet(n, geo, rgba, glow, anims, mod.POSES))
+    for n in MINIONS:
+        for p in importlib.import_module(n).build(preview):
+            print("  preview", p)
     if preview:
         subprocess.run([sys.executable, os.path.join(here, "lineup.py"), "--hitbox"], check=True, cwd=here)
     r = subprocess.run([sys.executable, os.path.join(here, "validate.py")], cwd=here)

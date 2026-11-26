@@ -30,6 +30,7 @@ public class FrostTitan extends TitanBoss {
     @Override public Element element() { return Element.FROST; }
     @Override public double baseMaxHealth() { return 400; }
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.SNOWFLAKE; }
+    @Override protected EntityType<? extends com.celestialascent.boss.BossMinion> minionType() { return Titans.FROST_SHARDLING.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 

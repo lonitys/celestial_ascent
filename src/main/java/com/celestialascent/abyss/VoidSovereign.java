@@ -178,6 +178,12 @@ public class VoidSovereign extends CelestialBoss {
         }
     }
 
+    /** It keeps its Void Wraiths (its wraith_call): no boss minions at its stage changes. */
+    @Override
+    protected boolean minionsOnStageChange() {
+        return false;
+    }
+
     @Override
     protected void onPhaseChange(int phase) {
         // The stage change's scene pushes everyone back and deals no damage (spec 1.6): this burst is only seen.

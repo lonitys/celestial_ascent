@@ -551,7 +551,7 @@ public final class AiRuleTests {
 
     /**
      * Pulled out of the sky, nothing dies of the fall: a pig grounded 22 blocks up lands with at most the capped damage
-     * (its fall starts afresh at the pull), while the same fall without the effect kills a pig.
+     * (8 of its 10 health; its fall starts afresh at the pull), while the same fall without the effect kills a pig.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
     public static void groundedFallIsNotLethal(GameTestHelper h) {
@@ -559,6 +559,7 @@ public final class AiRuleTests {
         boss.skipIntro();
         Pig pulled = h.spawn(EntityType.PIG, new Vec3(12.5, 24, 8.5)), free = h.spawn(EntityType.PIG, new Vec3(12.5, 24, 3.5));
         float cap = GroundedEffect.MAX_FALL - 3;
+        CoreTests.eq(h, 8f, cap, "the capped landing damage (4 hearts)");
         h.runAfterDelay(1, () -> {
             pulled.fallDistance = 20;
             BossAi.groundTarget(boss, pulled);

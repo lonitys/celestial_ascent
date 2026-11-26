@@ -44,19 +44,32 @@ final class WardShell {
     private static final float SOLID_U = 0.5f, SOLID_V = 40 / 64f;
 
     /**
-     * Translucent without depth writes and without culling, full bright (the beacon-beam shader: no lighting, fog), the
-     * quads sorted back to front so the far side of the shell draws first. Drawn into the item/entity target like
-     * vanilla's translucent entity layers, so Fabulous graphics composite it with water and glass in the right order.
+     * Fast and Fancy graphics: translucent, colour only (no depth writes), without culling, full bright (the beacon-beam
+     * shader: no lighting, fog), the quads sorted back to front so the far side of the shell draws first. Into the main
+     * target, whose depth already holds the boss's body: the body hides the shell's far side and the near side shows
+     * over it.
      */
-    private static final RenderType TYPE = RenderType.create(CelestialAscent.MODID + "_ward_shell", DefaultVertexFormat.BLOCK,
-            VertexFormat.Mode.QUADS, 262144, false, true, RenderType.CompositeState.builder()
-                    .setShaderState(RenderStateShard.RENDERTYPE_BEACON_BEAM_SHADER)
-                    .setTextureState(new RenderStateShard.TextureStateShard(TEXTURE, false, false))
-                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                    .setCullState(RenderStateShard.NO_CULL)
-                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                    .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
-                    .createCompositeState(false));
+    private static final RenderType TYPE = shellType("_ward_shell", RenderStateShard.COLOR_WRITE, RenderStateShard.MAIN_TARGET);
+    /**
+     * Fabulous graphics: the same into the item/entity target, so the transparency pass composites it with water and
+     * glass in the right order, but writing depth too. That target's depth is copied from the main one before entities
+     * draw, so it holds the terrain but not the boss's body; a colour-only shell would carry the terrain's depth there
+     * and be sorted behind the body. With its own depth the composite puts its near side in front of the body.
+     */
+    private static final RenderType TYPE_FABULOUS = shellType("_ward_shell_fabulous", RenderStateShard.COLOR_DEPTH_WRITE,
+            RenderStateShard.ITEM_ENTITY_TARGET);
+
+    private static RenderType shellType(String name, RenderStateShard.WriteMaskStateShard mask, RenderStateShard.OutputStateShard target) {
+        return RenderType.create(CelestialAscent.MODID + name, DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS, 262144, false, true,
+                RenderType.CompositeState.builder()
+                        .setShaderState(RenderStateShard.RENDERTYPE_BEACON_BEAM_SHADER)
+                        .setTextureState(new RenderStateShard.TextureStateShard(TEXTURE, false, false))
+                        .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                        .setCullState(RenderStateShard.NO_CULL)
+                        .setWriteMaskState(mask)
+                        .setOutputState(target)
+                        .createCompositeState(false));
+    }
 
     private static final int SEGMENTS = 64, RINGS = 32;
     /** Alpha where one looks straight through, of the soft glow toward the outline, of the line at the edge, and of the band. */
@@ -191,7 +204,7 @@ final class WardShell {
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(turn));
         PoseStack.Pose pose = poseStack.last();
-        VertexConsumer vc = buffers.getBuffer(TYPE);
+        VertexConsumer vc = buffers.getBuffer(Minecraft.useShaderTransparency() ? TYPE_FABULOUS : TYPE);
         for (int i = 0; i < RINGS; i++) {
             for (int j = 0; j < SEGMENTS; j++) {
                 vertex(vc, pose, px, py, pz, nx, ny, nz, col, i, j);

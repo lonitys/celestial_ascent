@@ -192,6 +192,7 @@ public final class Showcase {
             languageBefore = null;
         }), null, 0, 0, CameraType.FIRST_PERSON));
         aiShots();
+        minionShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -444,6 +445,16 @@ public final class Showcase {
             cmd(p, "tp @s 0 202.5 -1.5 0 6");
             ward(p);
         });
+        // The same under Fabulous graphics (the shell then draws into the item/entity target with its own depth): it must
+        // still show over the body. The graphics mode is restored by the next, unnamed step.
+        step(90, "boss2_ai_ward_fabulous", 0, 6, CameraType.FIRST_PERSON, p -> {
+            client(() -> graphics(net.minecraft.client.GraphicsStatus.FABULOUS));
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 0 202.5 -1.5 0 6");
+            ward(p);
+        });
+        STEPS.add(new Step(40, p -> client(() -> graphics(null)), null, 0, 0, CameraType.FIRST_PERSON));
         step(60, "boss2_ai_ward_side", -55, 8, CameraType.FIRST_PERSON, p -> {
             aiStage(p, "grass_block", 6000);
             cmd(p, "summon celestialascent:frost_titan 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
@@ -512,6 +523,132 @@ public final class Showcase {
             cmd(p, "tp @s 0 202 -4 0 6");
         });
         step(5, null, 0, 0, "effect clear @s");
+    }
+
+    /** The graphics mode before {@link #graphics} changed it, or null. */
+    private static net.minecraft.client.GraphicsStatus graphicsBefore;
+
+    /**
+     * Client thread: switches the graphics mode (and rebuilds the level renderer, as the video settings do), remembering
+     * the one before; {@code null} restores that one, if it was changed.
+     */
+    private static void graphics(net.minecraft.client.GraphicsStatus mode) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mode == null) {
+            if (graphicsBefore == null) return;
+            mode = graphicsBefore;
+            graphicsBefore = null;
+        } else if (graphicsBefore == null) {
+            graphicsBefore = mc.options.graphicsMode().get();
+        }
+        mc.options.graphicsMode().set(mode);
+        mc.levelRenderer.allChanged();
+        com.mojang.logging.LogUtils.getLogger().info("[showcase] graphics {}, shader transparency {}", mode, Minecraft.useShaderTransparency());
+    }
+
+    // ------------------------------------------------------------------ boss minions
+
+    /**
+     * Boss minions: the Frost Shardling up close in a front three-quarter view at its own eye level (a spectator camera,
+     * low over the floor), three of them beside a Frost Titan for scale, and its spawn, swing and shatter in game, caught
+     * mid-way. Every minion belongs to a titan (else it leaves within a second): the close-ups' titan stands behind the
+     * camera. Nothing has AI, so the poses stay; the swing and the death are started by hand.
+     */
+    private static void minionShots() {
+        step(60, "boss2_minion_frost_shardling", 0, 10, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "snow_block", 6000);
+            CelestialBoss titan = showTitan(p, 0.5, 200, -24, 0);
+            showShardling(p, titan, 0.5, 200, 4.5, 158, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.6 2.75 0 10");
+        });
+        step(60, "boss2_minion_frost_shardling_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "snow_block", 6000);
+            CelestialBoss titan = showTitan(p, 0.5, 200, 9.5, 180);
+            showShardling(p, titan, -2.6, 200, 5.4, 200, false);
+            showShardling(p, titan, 3.2, 200, 4.9, 158, false);
+            showShardling(p, titan, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.7 -3.2 0 7");
+        });
+        // Spawn: added already appearing, shot about 0.25 s in (it rises out of the floor, its shards flying in).
+        step(5, "boss2_minion_frost_shardling_spawn", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "snow_block", 6000);
+            CelestialBoss titan = showTitan(p, 0.5, 200, -24, 0);
+            showShardling(p, titan, 0.5, 200, 4.5, 160, true);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.55 1.9 0 8");
+        });
+        // The swing at its tell (the shard high over its head), then at the impact. The waits allow for the trigger's
+        // way to the client (about two ticks).
+        step(30, "boss2_minion_frost_shardling_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "snow_block", 6000);
+            CelestialBoss titan = showTitan(p, 0.5, 200, -24, 0);
+            showShardling(p, titan, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.55 2.0 0 8");
+        });
+        step(8, "boss2_minion_frost_shardling_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_frost_shardling_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(11, "boss2_minion_frost_shardling_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        // The shatter, about 0.4 s after the killing blow (pieces flying apart).
+        step(30, "boss2_minion_frost_shardling_shatter_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "snow_block", 6000);
+            CelestialBoss titan = showTitan(p, 0.5, 200, -24, 0);
+            showShardling(p, titan, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.55 2.0 0 8");
+        });
+        step(10, "boss2_minion_frost_shardling_shatter", 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        // Last (the sky takes a moment to follow a time change), night: the glow (heart, its fractures, the visor, the
+        // shard's vein) beside the titan's.
+        step(60, "boss2_minion_frost_shardling_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "snow_block", 18000);
+            CelestialBoss titan = showTitan(p, 0.5, 200, 9.5, 180);
+            showShardling(p, titan, -2.6, 200, 5.4, 200, false);
+            showShardling(p, titan, 3.2, 200, 4.9, 158, false);
+            showShardling(p, titan, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.7 -3.2 0 7");
+        });
+
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** A Frost Titan without AI (no intro, it stands) for minions to belong to. */
+    private static CelestialBoss showTitan(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss t = com.celestialascent.titans.Titans.FROST_TITAN.get().create(p.serverLevel());
+        t.moveTo(x, y, z, yaw, 0);
+        t.setYHeadRot(yaw);
+        t.setYBodyRot(yaw);
+        t.setNoAi(true);
+        t.skipIntro();
+        t.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(t);
+        return t;
+    }
+
+    /** A Frost Shardling of that titan without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showShardling(ServerPlayer p, CelestialBoss titan, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.titans.Titans.FROST_SHARDLING.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(titan);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    private static void forShardlings(ServerPlayer p, Consumer<com.celestialascent.boss.BossMinion> action) {
+        for (var m : p.serverLevel().getEntitiesOfClass(com.celestialascent.boss.BossMinion.class, p.getBoundingBox().inflate(32))) action.accept(m);
     }
 
     /** A clean stage for the AI shots: no bosses or stands, a fresh floor, the time of day. */

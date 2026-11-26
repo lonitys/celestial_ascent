@@ -109,6 +109,7 @@ public class LangGen extends LanguageProvider {
         add(Titans.BOOTS.get(), "Titan Boots");
         add(Titans.TITAN_FORGE.get(), "Titan Forge");
         add(Titans.COOLED_MAGMA.get(), "Cooled Magma");
+        add(Titans.FROST_SHARDLING.get(), "Frost Shardling");
         add("container.celestialascent.titan_forge", "Titan Forge");
         add("item.celestialascent.titan_infused", "%s-Infused %s");
         add("tooltip.celestialascent.element", "Element: %s");

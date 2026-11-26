@@ -133,6 +133,7 @@ public class LangGenDe extends LanguageProvider {
         de("entity.celestialascent.tide_titan", "Gezeitentitan");
         de("entity.celestialascent.storm_titan", "Sturmtitan");
         de("entity.celestialascent.magma_titan", "Magmatitan");
+        de("entity.celestialascent.frost_shardling", "Frostsplitter");
         de("element.celestialascent.frost", "Frost");
         de("element.celestialascent.tide", "Gezeiten");
         de("element.celestialascent.storm", "Sturm");

@@ -121,6 +121,9 @@ public final class Titans {
             () -> EntityType.Builder.of(StormTitan::new, MobCategory.MONSTER).sized(2.2f, 4.5f).clientTrackingRange(10).build("storm_titan"));
     public static final DeferredHolder<EntityType<?>, EntityType<MagmaTitan>> MAGMA_TITAN = CAReg.ENTITIES.register("magma_titan",
             () -> EntityType.Builder.of(MagmaTitan::new, MobCategory.MONSTER).sized(2.4f, 4.6f).fireImmune().clientTrackingRange(10).build("magma_titan"));
+    /** The Frost Titan's minion (boss/BossMinion). */
+    public static final DeferredHolder<EntityType<?>, EntityType<FrostShardling>> FROST_SHARDLING = CAReg.ENTITIES.register("frost_shardling",
+            () -> EntityType.Builder.of(FrostShardling::new, MobCategory.MONSTER).sized(0.8f, 1.25f).clientTrackingRange(8).build("frost_shardling"));
 
     public static EntityType<? extends TitanBoss> titanType(Element e) {
         return switch (e) {
@@ -137,6 +140,7 @@ public final class Titans {
         e.put(TIDE_TITAN.get(), TitanBoss.titanAttributes(450, 14, 0.25, 14).build());
         e.put(STORM_TITAN.get(), TitanBoss.titanAttributes(500, 15, 0.27, 12).build());
         e.put(MAGMA_TITAN.get(), TitanBoss.titanAttributes(600, 16, 0.23, 18).build());
+        e.put(FROST_SHARDLING.get(), FrostShardling.attributes().build());
     }
 
     public static TagKey<Structure> shrineTag(Element e) {

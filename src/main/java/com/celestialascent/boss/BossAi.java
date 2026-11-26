@@ -69,8 +69,9 @@ import java.util.UUID;
  * request that no longer applies (the target landed, came close, came into sight) is dropped. Only the ward rises at
  * once: it is no attack.
  *
- * <p>Allies ({@link CelestialBoss#isAlly}: the boss, its own projectiles, later its minions) are no evidence: their
- * damage counts neither for the ranged rule nor for poise, and the ward does not reflect their projectiles.
+ * <p>Allies ({@link CelestialBoss#isAlly}: the boss, its minions and the projectiles they own) are no evidence: their
+ * damage counts neither for the ranged rule nor for poise (a minion's never reaches the boss at all), and the ward does
+ * not reflect their projectiles.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BossAi {
@@ -166,7 +167,7 @@ public final class BossAi {
     /**
      * Records health the boss lost for the ranged rule: from a projectile ({@code src.getDirectEntity()}), or from any
      * other attacker. Damage without an attacker (lava, fire, a fall) and an ally's ({@link CelestialBoss#isAlly}: its
-     * own reflected arrow) count for nothing.
+     * own reflected arrow; its minions' never get this far) count for nothing.
      */
     void recordDamage(DamageSource src, float lost) {
         if (lost <= 0) return;
@@ -414,7 +415,7 @@ public final class BossAi {
      * A projectile hits a warded boss: the impact is cancelled, the projectile flies back the way it came at the same
      * speed and belongs to the boss now, so it hurts the shooter as the boss's. Reflected: arrows and tridents, fireballs
      * and wind charges, thrown items (snowballs, potions). Not reflected: ender pearls (they would teleport the boss),
-     * fishing hooks and anything else, nor an ally's projectiles ({@link CelestialBoss#isAlly}: its own). A trident keeps
+     * fishing hooks and anything else, nor an ally's projectiles ({@link CelestialBoss#isAlly}: its own, its minions'). A trident keeps
      * its thrower, so its loyalty brings it home once it has hit something; with its thrower offline or in another
      * dimension it gets no owner at all and lies where it landed (anyone may pick it up), instead of flying back to the
      * boss and hovering there.

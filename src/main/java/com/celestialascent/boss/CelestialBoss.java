@@ -259,6 +259,129 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Called every server tick outside scenes, also while staggered (auras, ambient hazards). Target may be null. */
     protected void passiveTick(LivingEntity target) {}
 
+    // ---- minions (boss overhaul) ----
+
+    /** Most minions of one boss alive at a time. */
+    public static final int MAX_MINIONS = 4;
+    /** Minions appear this far from the boss's centre (blocks, horizontally), plus the part of its half width past a block. */
+    public static final double MINION_MIN_DIST = 3, MINION_MAX_DIST = 6;
+
+    /** Minions the boss calls as the stage change to each stage begins (index: the new phase; stage 2, then stage 3). */
+    private static final int[] STAGE_MINIONS = {0, 2, 3};
+    /** Spots tried per minion before it is left out. */
+    private static final int MINION_SPOT_TRIES = 24;
+
+    /** This boss's minion ({@link #summonMinions}), or null (the default): no minions. */
+    protected EntityType<? extends BossMinion> minionType() {
+        return null;
+    }
+
+    /**
+     * Whether the boss calls minions as a stage change begins (default true): two at the start of the TRANSITION to
+     * stage 2, three to stage 3, still at most {@link #MAX_MINIONS} alive. A boss with adds of its own opts out.
+     */
+    protected boolean minionsOnStageChange() {
+        return true;
+    }
+
+    /** Whether bosses call minions ({@code fights.bossMinions}; the default before the config loads). */
+    public static boolean minionsEnabled() {
+        try {
+            return ModConfig.BOSS_MINIONS.get();
+        } catch (IllegalStateException notLoaded) {
+            return ModConfig.BOSS_MINIONS.getDefault();
+        }
+    }
+
+    /**
+     * Calls up to {@code n} of its minions ({@link #minionType()}), at most {@link #MAX_MINIONS} alive at a time: each on
+     * safe ground {@link #MINION_MIN_DIST} to {@link #MINION_MAX_DIST} blocks from the boss (never inside blocks, in
+     * liquid, fire or other creatures, never over the void or a deep drop: a minion without such a spot is left out),
+     * facing the boss's target or away from the boss, playing its spawn. None from a minor boss, without a minion type,
+     * with {@code fights.bossMinions} off, or from a dying boss. Server only.
+     *
+     * @return how many appeared
+     */
+    public int summonMinions(int n) {
+        if (n <= 0 || !(level() instanceof ServerLevel sl) || minorBoss || isRemoved() || isDeadOrDying() || !minionsEnabled()) return 0;
+        EntityType<? extends BossMinion> type = minionType();
+        if (type == null) return 0;
+        int room = Math.min(n, MAX_MINIONS - minionCount());
+        int made = 0;
+        LivingEntity target = getTarget();
+        for (int i = 0; i < room; i++) {
+            BossMinion m = type.create(sl);
+            if (m == null) break;
+            Vec3 at = minionSpot(m);
+            if (at == null) continue;
+            Vec3 look = target != null && target.isAlive() ? target.position() : at.add(at.subtract(position()));
+            float yaw = (float) (Mth.atan2(look.z - at.z, look.x - at.x) * Mth.RAD_TO_DEG) - 90f;
+            m.moveTo(at.x, at.y, at.z, yaw, 0);
+            m.setYHeadRot(yaw);
+            m.setYBodyRot(yaw);
+            m.setBoss(this);
+            if (target instanceof Player p) m.setTarget(p);
+            m.startEmerging();
+            sl.addFreshEntity(m);
+            made++;
+        }
+        return made;
+    }
+
+    /** A free spot for a minion around the boss ({@link #summonMinions}), or null after {@link #MINION_SPOT_TRIES} tries. */
+    @org.jetbrains.annotations.Nullable
+    private Vec3 minionSpot(BossMinion m) {
+        double extra = Math.max(0, getBbWidth() / 2 - 1);
+        double min = MINION_MIN_DIST + extra, max = MINION_MAX_DIST + extra;
+        // Ground within 3 blocks of the boss's feet; a flying boss looks further down.
+        int depth = canFlyToTarget() ? 16 : 6;
+        for (int k = 0; k < MINION_SPOT_TRIES; k++) {
+            double a = random.nextDouble() * Math.PI * 2, r = min + random.nextDouble() * (max - min);
+            double x = getX() + Math.cos(a) * r, z = getZ() + Math.sin(a) * r;
+            double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), getY(), depth);
+            if (Double.isNaN(y)) continue; // no ground: the void, a pit
+            Vec3 at = new Vec3(x, y, z);
+            if (minionFits(m, at)) return at;
+        }
+        return null;
+    }
+
+    /** Whether a minion can stand at {@code at}: no blocks, liquid, fire or living thing in its box, nothing harmful under it. */
+    private boolean minionFits(BossMinion m, Vec3 at) {
+        AABB box = m.getType().getDimensions().makeBoundingBox(at);
+        if (!level().noCollision(m, box) || level().containsAnyLiquid(box)) return false;
+        boolean harmful = level().getBlockStates(box.expandTowards(0, -0.6, 0)).anyMatch(s -> s.is(net.minecraft.tags.BlockTags.FIRE)
+                || s.is(net.minecraft.tags.BlockTags.CAMPFIRES) || s.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                || s.is(net.minecraft.world.level.block.Blocks.CACTUS) || s.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW)
+                || s.is(net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH) || s.is(net.minecraft.world.level.block.Blocks.WITHER_ROSE));
+        return !harmful && level().getEntities(m, box, e -> e instanceof LivingEntity && e.isAlive()).isEmpty();
+    }
+
+    /** How many of its minions are alive (dying ones do not count). Server only: 0 on the client. */
+    public int minionCount() {
+        return minions().size();
+    }
+
+    /** Its minions alive in its level. Server only: none on the client. */
+    public List<BossMinion> minions() {
+        return minions(false);
+    }
+
+    /** Its minions in its level, the dying ones too if asked. */
+    private List<BossMinion> minions(boolean dying) {
+        if (!(level() instanceof ServerLevel sl)) return List.of();
+        UUID id = getUUID();
+        List<BossMinion> out = new ArrayList<>();
+        sl.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(BossMinion.class),
+                m -> !m.isRemoved() && (dying || m.isAlive()) && id.equals(m.bossId()), out);
+        return out;
+    }
+
+    /** Whether an entity is one of this boss's minions. */
+    private boolean isOwnMinion(Entity e) {
+        return e instanceof BossMinion m && getUUID().equals(m.bossId());
+    }
+
     /** Players within radius (alive, not spectating). */
     public List<Player> playersNear(double radius) {
         return level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(radius),
@@ -308,12 +431,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Whether an entity fights on this boss's side: the boss itself and what it owns or summons. Its damage is no
-     * evidence for the AI's ranged rule and adds no poise, and the projectile ward does not reflect its projectiles.
-     * For now the boss itself and its own projectiles (a reflected arrow); minions join later.
+     * Whether an entity fights on this boss's side: the boss itself, its minions ({@link BossMinion}), and the
+     * projectiles any of them own (a reflected arrow comes home as the boss's). Their damage is no evidence for the AI's
+     * ranged rule and adds no poise, the projectile ward does not reflect their projectiles, a minion's damage never
+     * reaches the boss ({@link #hurt}), and the boss's hits never reach its minions ({@link #hitArea}, {@link #hitTarget}).
      */
     public boolean isAlly(Entity e) {
-        return e == this || (e instanceof net.minecraft.world.entity.projectile.Projectile p && p.getOwner() == this);
+        if (e == null) return false;
+        if (e == this || isOwnMinion(e)) return true;
+        return e instanceof net.minecraft.world.entity.projectile.Projectile p && p.getOwner() != null
+                && (p.getOwner() == this || isOwnMinion(p.getOwner()));
     }
 
     /**
@@ -1067,8 +1194,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * A stage change: the TRANSITION scene (it ends the running attack and a stagger), poise afresh (the stagger
      * lockout stays), "phase2" / "phase3", a shockwave that pushes everyone back without damage, then the boss's own
-     * {@link #onPhaseChange} (visuals, arena, minions; no damage, spec 1.6) and the new stage's name. The Stage Breaker
-     * window opens when the scene ends.
+     * {@link #onPhaseChange} (visuals, arena; no damage, spec 1.6), its minions ({@link #minionsOnStageChange}: two for
+     * stage 2, three for stage 3, at most {@link #MAX_MINIONS} alive) and the new stage's name. The Stage Breaker window
+     * opens when the scene ends.
      */
     private void beginPhase(int newPhase) {
         entityData.set(PHASE, newPhase);
@@ -1080,6 +1208,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
         shockwave(SHOCKWAVE_RADIUS + getBbWidth() / 2, SHOCKWAVE_KNOCKBACK);
         onPhaseChange(newPhase);
+        if (minionsOnStageChange()) summonMinions(STAGE_MINIONS[Math.min(newPhase, STAGE_MINIONS.length - 1)]);
         announceStage(newPhase);
     }
 
@@ -1414,12 +1543,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Scales and caps damage (see below). In a scene, or dying, the boss ignores every damage that does not bypass
-     * invulnerability, without a hurt sound. Only damage with an attacker entity (a player, a projectile's or a pet's
-     * owner, owned TNT) counts toward its poise: lava, fire and unowned magic never stagger it, nor do its allies
-     * ({@link #isAlly}).
+     * invulnerability, without a hurt sound. Its minions' damage (their hits, their projectiles) never reaches it. Only
+     * damage with an attacker entity (a player, a projectile's or a pet's owner, owned TNT) counts toward its poise: lava,
+     * fire and unowned magic never stagger it, nor do its allies ({@link #isAlly}: its own reflected arrow).
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
+        Entity source = src.getEntity();
+        if (source != null && source != this && isAlly(source)) return false;
         boolean bypass = src.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
         if (!bypass) {
             if (inScene() || isDeadOrDying()) return false;
@@ -1445,10 +1576,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return hit;
     }
 
-    /** Applies scaled boss damage to everything (except bosses) within radius of center. */
+    /** Applies scaled boss damage to everything (except bosses and its allies: its minions) within radius of center. */
     public void hitArea(Vec3 center, double radius, float damage, double knockback) {
         AABB box = new AABB(center, center).inflate(radius);
-        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, box, e -> e != this && !(e instanceof CelestialBoss) && e.isAlive())) {
+        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, box,
+                e -> e != this && !(e instanceof CelestialBoss) && !isAlly(e) && e.isAlive())) {
             if (e.position().distanceTo(center) > radius + e.getBbWidth()) continue;
             hitTarget(e, damage);
             if (knockback > 0) {
@@ -1459,7 +1591,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
+    /** Scaled boss damage ({@code bosses.damageMultiplier}) to one target; never to an ally (its minions). */
     public void hitTarget(LivingEntity e, float damage) {
+        if (isAlly(e)) return;
         e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
     }
 
@@ -1468,14 +1602,18 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * A boss that leaves the level (killed, discarded, unloaded) takes its warning zones with it. One removed for good
      * restores its arena edits right away: at the end of its DEATH scene (after the loot, {@link #tickDeath}), or when it
-     * is discarded. A chunk unload never comes here (it goes through setRemoved(UNLOADED_TO_CHUNK)); the reasons are
-     * checked anyway, so an unloaded boss keeps its edits for when it comes back.
+     * is discarded; its minions are discarded with it. A chunk unload never comes here (it goes through
+     * setRemoved(UNLOADED_TO_CHUNK)); the reasons are checked anyway, so an unloaded boss keeps its edits for when it
+     * comes back (its minions leave on their own if they stay loaded without it, {@link BossMinion#BOSS_CHECK_TICKS}).
      */
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
             discardTelegraphs(null);
-            if (reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) arena().restoreForGood();
+            if (reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
+                arena().restoreForGood();
+                for (BossMinion m : minions(true)) m.discard();
+            }
         }
         super.remove(reason);
     }
@@ -1516,8 +1654,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * for a minor boss): the kill counts for the eligible players right away, while the loot, the XP, the constellation
      * message and the "defeated" broadcast come at the end of the scene ({@link #tickDeath}). Who gets them is fixed
      * now and saved with the scene. An eligible player who is offline now still gets loot (at the boss), but no kill
-     * record and so no constellation message. The running attack and a stagger end, and every warning zone of the boss
-     * goes.
+     * record and so no constellation message. The running attack and a stagger end, every warning zone of the boss
+     * goes, and its minions die with it ({@link BossMinion#dieWithBoss}: their death plays, they drop nothing).
      */
     @Override
     public void die(DamageSource src) {
@@ -1526,6 +1664,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (level().isClientSide || wasDead || !dead) return; // an event may cancel the death
         bossEvent.setProgress(0); // the AI step that updates the bar does not run while dying
         discardTelegraphs(null);
+        for (BossMinion m : minions()) m.dieWithBoss();
         lootRecipients = eligibleIds();
         firstKills.clear();
         for (UUID id : lootRecipients) {

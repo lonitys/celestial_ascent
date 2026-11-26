@@ -13,7 +13,7 @@ public final class ModConfig {
     public static final ModConfigSpec.BooleanValue CINEMATIC_SCENES;
     /** Read by the arena edits ({@link com.celestialascent.boss.ArenaEdits#enabled()}). */
     public static final ModConfigSpec.BooleanValue ARENA_CHANGES;
-    /** Read by the boss minions (a later task of the boss overhaul). */
+    /** Read by {@link com.celestialascent.boss.CelestialBoss#summonMinions} (through minionsEnabled). */
     public static final ModConfigSpec.BooleanValue BOSS_MINIONS;
     public static final ModConfigSpec.DoubleValue WEAKNESS_MULT;
     public static final ModConfigSpec.DoubleValue RESISTANCE_MULT;

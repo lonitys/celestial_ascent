@@ -34,6 +34,14 @@ TITANS = {
         "anims": {"attack.meteor": 2.5, "attack.eruption": 1.8, "attack.flame_breath": 2.5, "attack.lava_pool": 1.5},
     },
 }
+# Boss minions (boss/BossMinion): their own animation contract (client.MinionRenderer), fewer cubes.
+MINIONS = {
+    "frost_shardling": {
+        "hitbox": (0.8, 1.25), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.4, "walk": 1.0, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+}
 LOOPING = {"idle", "walk"}
 
 
@@ -94,7 +102,7 @@ def check_titan(name, spec, R):
     if len(set(names)) != len(names):
         R.err(f"{name}: duplicate bone names")
     bmap = {b["name"]: b for b in bones}
-    required = {"root", "body", "head", "right_arm", "left_arm"}
+    required = {"root", "body", "head", "right_arm", "left_arm"}  # "head" also turns with the look direction
     required |= {"right_leg", "left_leg"} if spec["legs"] else {"vortex"}
     for r in sorted(required - set(names)):
         R.err(f"{name}: missing required bone '{r}'")
@@ -157,8 +165,9 @@ def check_titan(name, spec, R):
     over = int((occupancy > 1).sum())
     if over:
         R.warn(f"{name}: {over} texture pixels shared by more than one face")
-    if not (40 <= ncubes <= 120):
-        R.err(f"{name}: {ncubes} base cubes (want 40-120)")
+    lo_c, hi_c = spec.get("cubes", (40, 120))
+    if not (lo_c <= ncubes <= hi_c):
+        R.err(f"{name}: {ncubes} base cubes (want {lo_c}-{hi_c})")
     if nstage > 70:
         R.err(f"{name}: {nstage} stage cubes (want at most 70)")
     head = bmap.get("head")
@@ -194,7 +203,7 @@ def check_titan(name, spec, R):
     if anim.get("format_version") != "1.8.0":
         R.err(f"{name}: animation format_version {anim.get('format_version')}")
     anims = anim.get("animations", {})
-    want = dict(COMMON_ANIMS)
+    want = dict(spec.get("common", COMMON_ANIMS))
     want.update(spec["anims"])
     for an, length in want.items():
         if an not in anims:
@@ -207,7 +216,7 @@ def check_titan(name, spec, R):
         loop = a.get("loop", False)
         if an in LOOPING and loop is not True:
             R.err(f"{name}: {an} should loop")
-        if an.startswith("attack.") or an == "phase":
+        if an.startswith("attack") or an in ("phase", "spawn"):
             if loop is True:
                 R.err(f"{name}: {an} must not loop")
         if an == "death" and loop not in ("hold_on_last_frame", False):
@@ -236,7 +245,7 @@ def check_titan(name, spec, R):
                     if not is_vec3(v):
                         R.err(f"{name}: {an}/{bn}/{chan}@{tk} is not 3 numbers: {v}")
         # attacks/phase start and end near the idle (rest) pose
-        if an.startswith("attack.") or an == "phase":
+        if an.startswith("attack") or an == "phase":
             worst = 0.0
             where = ""
             for bn, bd in a.get("bones", {}).items():
@@ -260,7 +269,7 @@ def check_titan(name, spec, R):
 
 def main():
     R = Report()
-    for name, spec in TITANS.items():
+    for name, spec in {**TITANS, **MINIONS}.items():
         check_titan(name, spec, R)
     for m in R.info:
         print("  info:", m)

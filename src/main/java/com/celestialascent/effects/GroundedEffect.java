@@ -20,7 +20,8 @@ import net.neoforged.neoforge.registries.DeferredHolder;
  *     it);</li>
  * <li>Slow Falling is taken away when it is applied and whenever it comes back;</li>
  * <li>a fall never counts for more than {@link #MAX_FALL} blocks, for any living thing that has it, so being pulled out
- *     of the sky hurts ({@code MAX_FALL - 3} points, 2 hearts, before armour and Feather Falling) but does not kill.</li>
+ *     of the sky hurts ({@code MAX_FALL - 3} points, 4 hearts, before armour and Feather Falling) but does not kill a
+ *     healthy player.</li>
  * </ul>
  * Creative and spectator players are never affected. Enforced every tick from {@link EntityTickEvent.Post} on both
  * sides (the server, and the client for its own player, so a glide it starts stops at once instead of a tick later),
@@ -32,8 +33,8 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 public final class GroundedEffect extends MobEffect {
     /** Effect colour: earth brown. */
     public static final int COLOR = 0xB0703A;
-    /** The most a fall counts for while grounded (blocks): 4 points of landing damage. */
-    public static final float MAX_FALL = 7;
+    /** The most a fall counts for while grounded (blocks): 8 points (4 hearts) of landing damage. */
+    public static final float MAX_FALL = 11;
 
     public static final DeferredHolder<MobEffect, MobEffect> GROUNDED = CAReg.MOB_EFFECTS.register("grounded", GroundedEffect::new);
 

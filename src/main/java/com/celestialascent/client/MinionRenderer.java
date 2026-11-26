@@ -1,0 +1,48 @@
+package com.celestialascent.client;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossMinion;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
+import software.bernie.geckolib.model.DefaultedEntityGeoModel;
+import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
+
+/**
+ * Renderer for any boss minion, keyed by model name like {@link BossRenderer}: geo/entity/&lt;name&gt;.geo.json,
+ * textures/entity/&lt;name&gt;.png (+ _glowmask), animations/entity/&lt;name&gt;.animation.json. The "head" bone tracks
+ * the look direction. Each individual is a little larger or smaller ({@link BossMinion#renderScale()}); its own "death"
+ * animation plays instead of the vanilla tip-over, tinted red only for the first {@link #DEATH_FLASH} ticks.
+ */
+public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
+    /** Ticks a dying minion stays tinted red, like a hit. */
+    private static final int DEATH_FLASH = 3;
+
+    public MinionRenderer(EntityRendererProvider.Context ctx, String name, float shadow) {
+        super(ctx, new DefaultedEntityGeoModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), true));
+        this.shadowRadius = shadow;
+        addRenderLayer(new AutoGlowingGeoLayer<>(this)); // <texture>_glowmask.png
+    }
+
+    @Override
+    public void scaleModelForRender(float widthScale, float heightScale, PoseStack poseStack, T animatable, BakedGeoModel model,
+                                    boolean isReRender, float partialTick, int packedLight, int packedOverlay) {
+        float s = animatable.renderScale();
+        super.scaleModelForRender(widthScale * s, heightScale * s, poseStack, animatable, model, isReRender, partialTick, packedLight, packedOverlay);
+    }
+
+    @Override
+    protected float getDeathMaxRotation(T animatable) {
+        return 0f;
+    }
+
+    @Override
+    public int getPackedOverlay(T animatable, float u, float partialTick) {
+        // The killing blow's hurt tint would last half the shatter: while dying only the first ticks are red.
+        boolean red = animatable.deathTime > 0 ? animatable.deathTime <= DEATH_FLASH : animatable.hurtTime > 0;
+        return OverlayTexture.pack(OverlayTexture.u(u), OverlayTexture.v(red));
+    }
+}
