@@ -11,6 +11,7 @@ import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx;
+import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -34,6 +35,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,6 +64,10 @@ import java.util.UUID;
  * griefing, claims) the same moments become steady hazards that slow (and on a wall's line hurt). Its frost (walls,
  * stage-3 spikes, frost lines) is kept under the artifact tag {@link #FROST}, which shatter bursts. A hidden target's
  * cover is broken.
+ *
+ * <p>It has the full 2.0 animation set ({@link #fullAnimationSet}): a stand and a walk loop per stage, the intro (it
+ * breaks out of an ice shell, {@link #onIntro}), both stage changes, the stagger, the death, and one clip per attack,
+ * each as long as its attack, its hardest pose on the impact tick (tools/art/titans/frost_titan_anims.py).
  */
 public class FrostTitan extends TitanBoss {
     private static final BlockParticleOption ICE_BITS = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLUE_ICE.defaultBlockState());
@@ -206,7 +213,7 @@ public class FrostTitan extends TitanBoss {
 
         // Gap closer: skates to its target, grabs whoever is in reach, swings round and hurls them into the arena.
         attacks.add(BossAttack.of("frozen_grasp").gapCloser().range(0, 20).cooldown(200).weight(8)
-                .windup(GRASP_WINDUP).active(GRASP_HOLD + 2).recovery(18).animation("attack.ice_spikes")
+                .windup(GRASP_WINDUP).active(GRASP_HOLD + 2).recovery(18)
                 .when((b, t) -> isEnemy(t)) // never skates after a target it could not grab (creative)
                 .onStart((b, t, i) -> {
                     hint("frozen_grasp");
@@ -256,7 +263,7 @@ public class FrostTitan extends TitanBoss {
 
         // Anti-air: icicles flung at a flying or perched target, which they pull down (grounded).
         attacks.add(BossAttack.of("icicle_volley").antiAir().range(0, VOLLEY_RANGE).cooldown(120).weight(10)
-                .windup(12).active(VOLLEY_FLIGHT + 1).recovery(14).animation("attack.ice_spikes")
+                .windup(12).active(VOLLEY_FLIGHT + 1).recovery(14)
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f);
@@ -310,7 +317,7 @@ public class FrostTitan extends TitanBoss {
 
         // Three walls of ice rise from it through the arena and split it; they melt after WALL_TICKS.
         attacks.add(BossAttack.of("glacier_wall").phase(1).range(0, 24).cooldown(500).weight(7)
-                .windup(20).active(6).recovery(18).animation("attack.slam")
+                .windup(20).active(6).recovery(18)
                 .onStart((b, t, i) -> {
                     hint("glacier_wall");
                     planWalls(t);
@@ -321,7 +328,7 @@ public class FrostTitan extends TitanBoss {
 
         // A wide line of icicles falling from the sky, toward and past the target.
         attacks.add(BossAttack.of("avalanche").phase(1).range(4, 22).cooldown(110).weight(10)
-                .windup(20).active(4).recovery(18).animation("attack.blizzard")
+                .windup(20).active(4).recovery(18)
                 .onStart((b, t, i) -> {
                     aimDir = flatDirTo(t);
                     Vec3 from = floor(position().add(aimDir.scale(2)));
@@ -349,7 +356,7 @@ public class FrostTitan extends TitanBoss {
     private void registerStageThree() {
         // The slam's stage-3 form: three waves, in, out, in. The last raises frost spikes around it.
         attacks.add(BossAttack.of("slam_triple").variantOf("slam").phase(2).range(0, 6).cooldown(90).weight(14)
-                .windup(16).active(2 * TRIPLE_GAP + 4).recovery(18).animation("attack.slam")
+                .windup(16).active(2 * TRIPLE_GAP + 4).recovery(18)
                 .onStart((b, t, i) -> {
                     aimZone = Telegraph.circle(floor(position()), 4.5);
                     telegraph(aimZone);
@@ -358,7 +365,7 @@ public class FrostTitan extends TitanBoss {
 
         // Ultimate: whoever stands still freezes solid. Each player's circle shows where not to stay.
         attacks.add(BossAttack.of("absolute_zero").ultimate().phase(2).range(0, ZERO_RADIUS).cooldown(400).weight(9)
-                .windup(ZERO_STEP).active(ZERO_STEP * (ZERO_CHECKS - 1) + 10).recovery(10).animation("attack.blizzard")
+                .windup(ZERO_STEP).active(ZERO_STEP * (ZERO_CHECKS - 1) + 10).recovery(10)
                 .onStart((b, t, i) -> {
                     hint("absolute_zero");
                     playSound(SoundEvents.GLASS_BREAK, 3f, 0.3f);
@@ -381,7 +388,7 @@ public class FrostTitan extends TitanBoss {
         // Every bit of frost the titan left standing bursts. Zones for the frost there as it starts; the hit, for the
         // frost still there at the impact.
         attacks.add(BossAttack.of("shatter").phase(2).range(0, 24).cooldown(160).weight(10)
-                .windup(20).active(4).recovery(20).animation("attack.slam")
+                .windup(20).active(4).recovery(20)
                 .when((b, t) -> hasFrost())
                 .onStart((b, t, i) -> {
                     hint("shatter");
@@ -765,6 +772,121 @@ public class FrostTitan extends TitanBoss {
             return done ? SpreadingRings.Result.CHANGED : SpreadingRings.Result.REFUSED;
         }
         return SpreadingRings.Result.NOTHING;
+    }
+
+    // ------------------------------------------------------------------ animations and the intro
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /** Intro tick on which the titan bursts out of its ice shell: the "intro" animation's burst. */
+    public static final int SHELL_BURST = 15;
+    /** Ticks the shell's pieces take to fly apart and melt away after the burst. */
+    public static final int SHELL_FLIGHT = 14;
+    /** Pieces of the shell: slabs standing round it, plates over its top. */
+    public static final int SHELL_SLABS = 9, SHELL_CAPS = 3;
+    /** Radius of the shell (blocks), and how far its centre sits in front of the titan's (it crouches forward in it). */
+    private static final double SHELL_RADIUS = 1.55, SHELL_FORWARD = 0.4;
+
+    /** One piece of the shell: its display, the way it flies, its shape. */
+    private record ShellPiece(Display.BlockDisplay display, Vec3 out, Vector3f offset, Quaternionf rot, Vector3f size, boolean cap) {}
+
+    /**
+     * The intro: the titan wakes curled up inside a shell of ice (Fx displays round it), which cracks as it strains
+     * (ticks 7 and 11) and bursts on {@link #SHELL_BURST}: the pieces fly outward, turned away from the side it faces (the
+     * players, and the title card under it), tumble, fall and melt away within {@link #SHELL_FLIGHT} ticks. The veterans'
+     * short intro gets the same shell, which bursts well before it ends. Every piece has its own lifetime, so a titan
+     * gone mid-intro leaves nothing behind (and Fx displays never survive a reload).
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        List<ShellPiece> shell = buildShell(s);
+        playSound(SoundEvents.GLASS_PLACE, 2f, 0.5f);
+        laterUnlessDead(7, () -> crackShell(shell, 1));
+        laterUnlessDead(11, () -> crackShell(shell, -1));
+        laterUnlessDead(SHELL_BURST, () -> burstShell(s, shell));
+    }
+
+    private List<ShellPiece> buildShell(ServerLevel s) {
+        List<ShellPiece> out = new ArrayList<>();
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 c = position().add(front.scale(SHELL_FORWARD));
+        int life = SHELL_BURST + SHELL_FLIGHT + 2;
+        for (int k = 0; k < SHELL_SLABS + SHELL_CAPS; k++) {
+            boolean cap = k >= SHELL_SLABS;
+            double a = cap ? Math.PI * 2 * (k - SHELL_SLABS) / SHELL_CAPS + 0.5 : Math.PI * 2 * k / SHELL_SLABS + random.nextDouble() * 0.3;
+            Vec3 dir = new Vec3(Math.cos(a), 0, Math.sin(a));
+            float yaw = (float) Math.atan2(dir.x, dir.z);
+            Quaternionf rot;
+            Vector3f size, offset;
+            if (cap) { // plates leaning out over its top: a dome
+                size = new Vector3f(1.5f + random.nextFloat() * 0.3f, 0.45f, 1.4f);
+                rot = new Quaternionf().rotateY(yaw).rotateX(0.35f + random.nextFloat() * 0.15f);
+                offset = new Vector3f((float) dir.x * 0.55f, 2.55f + random.nextFloat() * 0.25f, (float) dir.z * 0.55f);
+            } else { // slabs standing round it, their tops leaning in
+                float r = (float) (SHELL_RADIUS + random.nextDouble() * 0.15);
+                size = new Vector3f(1.25f + random.nextFloat() * 0.35f, 2.4f + random.nextFloat() * 0.7f, 0.42f);
+                rot = new Quaternionf().rotateY(yaw).rotateX(-(0.2f + random.nextFloat() * 0.12f));
+                offset = new Vector3f((float) dir.x * r, 0, (float) dir.z * r);
+            }
+            BlockState state = k % 3 == 0 ? BLUE_ICE : k % 3 == 1 ? PACKED_ICE : Blocks.ICE.defaultBlockState();
+            Display.BlockDisplay d = Fx.block(s, c, state, shellShape(offset, rot, size), life);
+            out.add(new ShellPiece(d, dir, offset, rot, size, cap));
+        }
+        return out;
+    }
+
+    /** A shell piece's shape: the block scaled to {@code size}, centred on its base, turned, moved to {@code offset}. */
+    private static Transformation shellShape(Vector3f offset, Quaternionf rot, Vector3f size) {
+        Vector3f t = new Vector3f(-size.x / 2f, 0, -size.z / 2f).rotate(rot).add(offset);
+        return new Transformation(t, rot, size, new Quaternionf());
+    }
+
+    /** A crack as the titan strains inside: every piece jolts a little ({@code sign}: which way). */
+    private void crackShell(List<ShellPiece> shell, int sign) {
+        for (ShellPiece p : shell) {
+            Quaternionf r = new Quaternionf(p.rot()).rotateZ(sign * 0.05f * (random.nextFloat() + 0.5f));
+            Vector3f o = new Vector3f(p.offset()).add((float) p.out().x * 0.06f, 0, (float) p.out().z * 0.06f);
+            Fx.reshape(p.display(), shellShape(o, r, p.size()), 2);
+        }
+        playSound(SoundEvents.GLASS_HIT, 2f, 0.5f);
+        Vec3 c = position();
+        sl().sendParticles(ICE_BITS, c.x, c.y + 1.5, c.z, 6, 1.0, 1.0, 1.0, 0.05);
+    }
+
+    /**
+     * The burst: each piece flies out and up, tumbling, then falls and shrinks away. Pieces on the side the titan faces
+     * are turned aside, so nothing flies at the players watching.
+     */
+    private void burstShell(ServerLevel s, List<ShellPiece> shell) {
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 side = new Vec3(-front.z, 0, front.x);
+        for (ShellPiece p : shell) {
+            Vec3 dir = p.out();
+            if (dir.dot(front) > 0.35) { // out to the nearer side instead
+                double toSide = dir.dot(side) >= 0 ? 1 : -1;
+                dir = side.scale(toSide).add(front.scale(0.25)).normalize();
+            }
+            float fly = p.cap() ? 1.6f + random.nextFloat() * 0.8f : 2.2f + random.nextFloat() * 1.0f;
+            float up = p.cap() ? 1.6f + random.nextFloat() * 0.6f : 0.7f + random.nextFloat() * 0.6f;
+            Vector3f mid = new Vector3f(p.offset()).add((float) dir.x * fly, up, (float) dir.z * fly);
+            Quaternionf spin = new Quaternionf(p.rot()).rotateX(0.9f + random.nextFloat() * 0.6f).rotateZ((random.nextFloat() - 0.5f) * 0.8f);
+            Fx.reshape(p.display(), shellShape(mid, spin, new Vector3f(p.size()).mul(0.85f)), 6);
+            Display.BlockDisplay d = p.display();
+            Vector3f end = new Vector3f(mid).add((float) dir.x * 0.9f, 0, (float) dir.z * 0.9f);
+            end.y = 0;
+            Quaternionf land = new Quaternionf(spin).rotateX(0.7f);
+            Vector3f gone = new Vector3f(p.size()).mul(0.05f);
+            laterUnlessDead(6, () -> Fx.reshape(d, shellShape(end, land, gone), SHELL_FLIGHT - 7));
+        }
+        Vec3 c = position();
+        s.sendParticles(ICE_BITS, c.x, c.y + 1.5, c.z, 30, 1.4, 1.2, 1.4, 0.25);
+        s.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 1.5, c.z, 16, 1.5, 1.2, 1.5, 0.12);
+        playSound(SoundEvents.GLASS_BREAK, 3f, 0.45f);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.3f);
     }
 
     // ------------------------------------------------------------------ AI rules

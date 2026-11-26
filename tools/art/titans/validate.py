@@ -18,8 +18,13 @@ ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "re
 COMMON_ANIMS = {"idle": 3.0, "walk": 1.6, "death": 2.8, "phase": 2.0}
 TITANS = {
     "frost_titan": {
+        # the 2.0 set (frost_titan_anims.py): every attack clip lasts its attack, the scenes their scene
         "hitbox": (2.0, 4.0), "legs": True,
-        "anims": {"attack.slam": 1.5, "attack.ice_spikes": 1.5, "attack.frost_breath": 2.5, "attack.blizzard": 3.0},
+        "common": {"idle": 3.6, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
+                   "intro": 6.0, "phase2": 3.5, "phase3": 3.5, "death": 7.0, "stagger": 2.5, "phase": 2.0},
+        "anims": {"attack.slam": 1.9, "attack.slam_triple": 3.2, "attack.ice_spikes": 2.6, "attack.frost_breath": 3.2,
+                  "attack.frozen_grasp": 2.9, "attack.icicle_volley": 1.6, "attack.blizzard": 4.8,
+                  "attack.glacier_wall": 2.2, "attack.avalanche": 2.1, "attack.absolute_zero": 5.0, "attack.shatter": 2.2},
     },
     "tide_titan": {
         "hitbox": (2.0, 4.2), "legs": True,
@@ -42,7 +47,8 @@ MINIONS = {
         "anims": {"attack": 0.9, "spawn": 1.0},
     },
 }
-LOOPING = {"idle", "walk"}
+LOOPING = {"idle", "walk", "idle_p2", "idle_p3", "walk_p2", "walk_p3"}
+ONCE = {"phase", "spawn", "intro", "phase2", "phase3", "stagger"}
 
 
 class Report:
@@ -216,7 +222,7 @@ def check_titan(name, spec, R):
         loop = a.get("loop", False)
         if an in LOOPING and loop is not True:
             R.err(f"{name}: {an} should loop")
-        if an.startswith("attack") or an in ("phase", "spawn"):
+        if an.startswith("attack") or an in ONCE:
             if loop is True:
                 R.err(f"{name}: {an} must not loop")
         if an == "death" and loop not in ("hold_on_last_frame", False):

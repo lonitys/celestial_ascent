@@ -290,6 +290,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     protected void onPhaseChange(int newPhase) {}
 
+    /**
+     * Called as the boss's INTRO scene begins ({@link #introTicks}: {@link #INTRO_TICKS}, or {@link #INTRO_TICKS_SEEN}
+     * when every player around has defeated it before), right after the scene started: the place for what the "intro"
+     * animation needs around the boss (a shell it breaks out of). Not called when there is no intro (no cinematic
+     * scenes, {@link #skipIntro}, loaded from disk). Schedule with {@link #laterUnlessDead}; give Fx displays their own
+     * lifetime too, so a boss discarded mid-intro leaves nothing behind.
+     */
+    protected void onIntro(int ticks) {}
+
     /** Called every server tick outside scenes, also while staggered (auras, ambient hazards). Target may be null. */
     protected void passiveTick(LivingEntity target) {}
 
@@ -1430,6 +1439,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         Player nearest = level().getNearestPlayer(this, SCENE_RADIUS);
         if (nearest != null) faceTowards(nearest.position());
         startScene(BossScene.INTRO, ticks);
+        onIntro(ticks);
     }
 
     /**

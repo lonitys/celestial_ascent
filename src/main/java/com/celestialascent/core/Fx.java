@@ -86,6 +86,29 @@ public final class Fx {
         return new Transformation(t, rot, new Vector3f(width, height, width), new Quaternionf());
     }
 
+    /**
+     * A block display shaped by {@code shape} (a slab of a shell, a shard) at {@code pos}, gone after {@code lifeTicks}
+     * whatever happens to whoever placed it. Move it with {@link #reshape}.
+     */
+    public static Display.BlockDisplay block(ServerLevel level, Vec3 pos, BlockState state, Transformation shape, int lifeTicks) {
+        Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        d.setBlockState(state);
+        d.setPos(pos.x, pos.y, pos.z);
+        d.setViewRange(3.0f);
+        d.setTransformation(shape);
+        spawn(level, d);
+        Scheduler.later(level, lifeTicks, d::discard);
+        return d;
+    }
+
+    /** Eases a display into a new shape over {@code ticks} (the client interpolates); nothing once it is gone. */
+    public static void reshape(Display.BlockDisplay d, Transformation to, int ticks) {
+        if (d.isRemoved()) return;
+        d.setTransformationInterpolationDelay(0);
+        d.setTransformationInterpolationDuration(ticks);
+        d.setTransformation(to);
+    }
+
     /** A block that falls from {@code height} above {@code impact} over {@code ticks}, then vanishes. */
     public static void fall(ServerLevel level, Vec3 impact, BlockState state, float size, float height, int ticks) {
         Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
