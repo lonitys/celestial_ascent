@@ -6,6 +6,7 @@ import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.core.Fx;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.titans.FrostTitan;
@@ -306,6 +307,28 @@ public final class FrostTitanTests {
         // The stage-3 spike line toward the player is the frost it bursts.
         attackRuns(h, "shatter", 2, FAR, false, "ice_spikes", true, (b, p) ->
                 h.assertFalse(b.hasFrost(), "everything burst"));
+    }
+
+    /**
+     * The intro's ice shell ({@link FrostTitan#onIntro}): as the intro starts the titan stands in its shell, Fx displays
+     * round it (every slab and cap plate, tagged); the shell bursts on {@link FrostTitan#SHELL_BURST} and no piece is left
+     * {@link FrostTitan#SHELL_FLIGHT} ticks later.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "frost_intro_shell")
+    public static void introShellBurstsAndClears(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(4);
+        java.util.function.IntSupplier pieces = () -> h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around,
+                d -> d.getTags().contains(Fx.TAG)).size();
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
+            CoreTests.eq(h, FrostTitan.SHELL_SLABS + FrostTitan.SHELL_CAPS, pieces.getAsInt(), "pieces of the shell round the titan");
+        });
+        h.runAfterDelay(FrostTitan.SHELL_BURST + FrostTitan.SHELL_FLIGHT + 4, () -> {
+            CoreTests.eq(h, 0, pieces.getAsInt(), "pieces of the shell left after the burst");
+            boss.discard();
+            h.succeed();
+        });
     }
 
     /** glacier_wall runs too ({@link #glacierWallsRiseAndMelt} checks its walls); it hurts nobody by itself. */

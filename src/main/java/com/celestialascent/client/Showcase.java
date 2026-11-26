@@ -777,6 +777,22 @@ public final class Showcase {
     /** Where the Frost Titan stands in its shots, facing north (-z); its target stands north of it. */
     private static final double FT_X = 0, FT_Y = 200, FT_Z = 10;
 
+    /**
+     * How many ticks a clip shows behind the server, measured in these shots: an attack clip starts after the "attack"
+     * controller's 2-tick blend (its impact frame shows 2 ticks after the server's impact), a scene's or the stagger's
+     * clip after "main"'s 5-tick blend plus the tick the state takes to arrive.
+     */
+    private static final int ATTACK_LAG = 2, MAIN_LAG = 6;
+    /** The camera of the scene shots: in front of the titan to its right, above it, the titan clear of the title card. */
+    private static void frostClose(ServerPlayer p) {
+        look(p, -4.5, 204, 3.2, 0, 199.5, 10);
+    }
+
+    /** The camera of the pose shots: where a player fighting it stands, at a player's eye height, in front to its right. */
+    private static void frostEye(ServerPlayer p) {
+        look(p, -4.2, 200, 4.6, 0, 201.3, 10);
+    }
+
     /** Impact tick (windup) of each Frost Titan attack, so a frozen shot waits long enough for its /tick step. */
     private static final java.util.Map<String, Integer> FT_IMPACT = java.util.Map.ofEntries(
             java.util.Map.entry("slam", 18), java.util.Map.entry("slam_triple", 16), java.util.Map.entry("ice_spikes", 14),
@@ -803,21 +819,24 @@ public final class Showcase {
     private static void frostShots() {
         frostIntroShots();
         // {attack, phase, target (stand, pig or flier), frames to freeze at: ticks after the impact (negative: before)}
+        // Wide frames (the zones): 2 ticks before the impact and moments after it. Close frames ("_impact", and named
+        // ones): the clip's own frame that many ticks after the impact (the impact itself: 0), shown ATTACK_LAG later.
         Object[][] attacks = {
-                {"slam", 0, "stand", new int[]{-2, 0, 8}},
-                {"slam_triple", 2, "stand", new int[]{-2, 0, 13, 26}},
-                {"ice_spikes", 0, "stand_far", new int[]{-2, 0, 12}},
-                {"frost_breath", 0, "stand", new int[]{-2, 0, 18}},
-                {"frozen_grasp", 0, "pig", new int[]{-2, 0, 10, 20}},
-                {"icicle_volley", 0, "flier", new int[]{-2, 0, 3}},
-                {"blizzard", 1, "pig", new int[]{-2, 0, 19}}, // a creature: the storm's spikes come under it
-                {"glacier_wall", 1, "stand_far", new int[]{-2, 0, 8}},
-                {"avalanche", 1, "stand_far", new int[]{-2, 0}},
-                {"absolute_zero", 2, "stand", new int[]{-2, 0, 20}},
-                {"shatter", 2, "stand_far", new int[]{-2, 0}},
+                {"slam", 0, "stand", new int[]{-2, 8}, new int[]{0}},
+                {"slam_triple", 2, "stand", new int[]{-2, 13, 26}, new int[]{0, 13, 26}},
+                {"ice_spikes", 0, "stand_far", new int[]{-2, 12}, new int[]{0}},
+                {"frost_breath", 0, "stand", new int[]{-2, 18}, new int[]{0}},
+                {"frozen_grasp", 0, "pig", new int[]{-2, 10, 20}, new int[]{0, 20}},
+                {"icicle_volley", 0, "flier", new int[]{-2, 3}, new int[]{0}},
+                {"blizzard", 1, "pig", new int[]{-2, 19}, new int[]{0}}, // a creature: the storm's spikes come under it
+                {"glacier_wall", 1, "stand_far", new int[]{-2, 8}, new int[]{0}},
+                {"avalanche", 1, "stand_far", new int[]{-2}, new int[]{0}},
+                {"absolute_zero", 2, "stand", new int[]{-2, 20}, new int[]{0, 20}},
+                {"shatter", 2, "stand_far", new int[]{-2}, new int[]{0}},
         };
         for (Object[] a : attacks) {
-            for (int frame : (int[]) a[3]) frostAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame);
+            for (int frame : (int[]) a[3]) frostAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) frostAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
         }
         frostSceneShots();
         frostLoopShots();
@@ -855,28 +874,28 @@ public final class Showcase {
                     if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
                     language("de_de");
                 });
-                look(p, 0, 201.8, -3.5, 0, 202.6, 10);
+                look(p, 0, 204.5, -2, 0, 199.6, 10);
             });
-            step(46, "hud_boss2_frost_titan_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(56, "hud_boss2_frost_titan_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
-                look(p, 0, 201.8, -3.5, 0, 202.6, 10);
+                look(p, 0, 204.5, -2, 0, 199.6, 10);
             });
         }
         STEPS.add(new Step(10, p -> client(() -> {
             if (languageBefore != null) language(languageBefore);
             languageBefore = null;
         }), null, 0, 0, CameraType.FIRST_PERSON));
-        for (int t : new int[]{4, 12, 17, 22, 32, 60, 100}) {
+        for (int t : new int[]{4, 12, 16, 20, 28, 40, 60, 100}) {
             step(20, "boss2_frost_titan_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "tick unfreeze");
                 aiStage(p, "grass_block", 6000);
                 forgetKill(p, "frost_titan");
-                look(p, -7.5, 203.2, 1.5, 0, 201.8, 10);
+                frostClose(p);
             });
-            step(t + 12, "boss2_frost_titan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(t + MAIN_LAG + 12, "boss2_frost_titan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + 1));
+                cmd(p, "tick step " + (t + 1 + MAIN_LAG));
             });
         }
     }
@@ -886,8 +905,8 @@ public final class Showcase {
      * game frozen {@code frame} ticks after its impact (2 before: the zones nearly full). Shatter first gets frost to burst:
      * glacier walls and a stage-3 spike line.
      */
-    private static void frostAttackShot(String id, int phase, String target, int frame) {
-        String shot = "boss2_frost_titan_" + id + (frame < 0 ? "" : "_t" + frame);
+    private static void frostAttackShot(String id, int phase, String target, int frame, boolean close) {
+        String shot = "boss2_frost_titan_" + id + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
         boolean shatter = id.equals("shatter");
         step(shatter ? 30 : 40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
@@ -905,7 +924,11 @@ public final class Showcase {
                 default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
             }
             boolean high = id.equals("glacier_wall") || shatter || id.equals("blizzard") || id.equals("avalanche") || id.equals("absolute_zero");
-            if (id.equals("icicle_volley")) look(p, -12, 205, 0, -1, 203, 6);
+            boolean walls = id.equals("glacier_wall") || shatter; // glacier walls would stand between the eye and the titan
+            if (close && id.equals("frozen_grasp")) look(p, -8, 202.3, 3.5, 0, 201.5, 3.5); // it skates to z 3.5: in profile
+            else if (close && frame == 0 && !walls) frostEye(p);
+            else if (close) frostClose(p); // over the walls, or (later frames) over the spikes the impact raised
+            else if (id.equals("icicle_volley")) look(p, -12, 205, 0, -1, 203, 6);
             else if (high) look(p, -15, 216, -7, 0, 200, 8);
             else look(p, -11, 207, -1, 0, 200, 6);
         });
@@ -913,12 +936,13 @@ public final class Showcase {
             step(48, shot + "_setup_walls", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "glacier_wall"));
             step(56, shot + "_setup_spikes", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "ice_spikes"));
         }
-        int steps = FT_IMPACT.getOrDefault(id, 20) + 1 + frame;
+        int lag = close ? ATTACK_LAG : 0;
+        int steps = FT_IMPACT.getOrDefault(id, 20) + 1 + frame + lag;
         step(Math.max(25, steps + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss titan = frostForce(p, id);
             if (titan == null) return;
             cmd(p, "tick freeze");
-            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame + lag));
         });
     }
 
@@ -938,53 +962,66 @@ public final class Showcase {
 
     /** A Frost Titan for the scene shots: stage {@code phase}, no intro, facing the camera at eye height in front. */
     private static void frostSceneSetup(ServerPlayer p, int phase, boolean ai) {
+        frostSceneSetup(p, phase, ai, false);
+    }
+
+    /** {@link #frostSceneSetup(ServerPlayer, int, boolean)}, seen from a player's eye height with {@code eye} (no card). */
+    private static void frostSceneSetup(ServerPlayer p, int phase, boolean ai, boolean eye) {
         cmd(p, "tick unfreeze");
         aiStage(p, "grass_block", 6000);
         cmd(p, "kill @e[type=celestialascent:warning_zone]");
         cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:"
                 + phase + (ai ? "" : ",NoAI:1b") + "}");
-        look(p, -6.5, 203, 1.5, 0, 202, 10);
+        if (eye) frostEye(p);
+        else frostClose(p);
     }
 
     /**
-     * The scenes and states, frozen at their moments: each stage change (stage 2 at 6, 16 and 50 ticks: doubled over as
-     * the crown grows, the roar, settling; stage 3 at 4, 14 and 30), the stagger (rocked, slumped, heaving) and the death
-     * (death_1 sinking to its knee, death_2 the armour cracking apart, death_3 the shatter). The health change or hit
-     * takes effect on the titan's next tick, hence one tick more of /tick step.
+     * The scenes and states, frozen at their moments, in clip ticks (frozen {@link #MAIN_LAG} later): each stage change
+     * (stage 2 at 10, 18 and 56: doubled over as the crown grows, the roar, settling; stage 3 at 8, 14 and 26: slammed
+     * forward by the erupting spikes, rearing up, the crouched roar; earlier frames are hidden by the stage change's
+     * burst), the stagger (rocked, slumped, heaving, rising) and the death
+     * (death_1 on its knee, death_2 the armour cracking apart, death_3 the shatter). The health change or hit takes effect
+     * on the titan's next tick, hence one tick more of /tick step.
      */
     private static void frostSceneShots() {
-        int[][] stages = {{1, 6}, {1, 16}, {1, 50}, {2, 4}, {2, 14}, {2, 30}};
+        // The camera is a spectator here: the stage change's shockwave pushes every other player back.
+        int[][] stages = {{1, 10}, {1, 18}, {1, 56}, {2, 8}, {2, 14}, {2, 26}};
         for (int[] st : stages) {
             int to = st[0], t = st[1];
             String shot = "boss2_frost_titan_phase" + (to + 1) + "_t" + t;
-            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, to - 1, true));
-            step(t + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                frostSceneSetup(p, to - 1, true);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + MAIN_LAG + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:" + (to == 1 ? 240 : 110) + "f}");
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + 1));
+                cmd(p, "tick step " + (t + 1 + MAIN_LAG));
             });
         }
-        for (int t : new int[]{3, 12, 28}) {
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
             String shot = "boss2_frost_titan_stagger" + (t == 12 ? "" : "_t" + t);
-            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, 0, true));
-            step(t + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, 0, true, true));
+            step(t + MAIN_LAG + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
                 }
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + (t + 1));
+                cmd(p, "tick step " + (t + 1 + MAIN_LAG));
             });
         }
         String[] deaths = {"death_1", "death_2", "death_3"};
-        int[] at = {24, 52, 100};
+        int[] at = {28, 56, 100};
         for (int k = 0; k < 3; k++) {
             int t = at[k];
             String shot = "boss2_frost_titan_" + deaths[k];
             step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, 0, true));
-            step(t + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            step(t + MAIN_LAG + 12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "kill @e[type=celestialascent:frost_titan]");
                 cmd(p, "tick freeze");
-                cmd(p, "tick step " + t);
+                cmd(p, "tick step " + (t + MAIN_LAG));
             });
         }
     }
@@ -1005,7 +1042,7 @@ public final class Showcase {
         });
         for (int k = 0; k < 3; k++) {
             int phase = k;
-            step(40, "boss2_frost_titan_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, phase, false));
+            step(40, "boss2_frost_titan_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> frostSceneSetup(p, phase, false, true));
         }
         for (int k = 0; k < 3; k++) {
             int phase = k;
@@ -1013,15 +1050,15 @@ public final class Showcase {
             step(10, shot + "_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "tick unfreeze");
                 aiStage(p, "grass_block", 6000);
-                cmd(p, "summon celestialascent:frost_titan -14 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
-                cmd(p, "tp @s 0 202.5 -6 0 6");
+                cmd(p, "summon celestialascent:frost_titan -12 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -3.5, 202, 1, -7.5, 201.8, 8);
             });
-            step(34, shot, 0, 6, CameraType.FIRST_PERSON, p -> {
+            step(36, shot, 0, 6, CameraType.FIRST_PERSON, p -> {
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
                     b.getNavigation().moveTo(16, 200, 8, 1.0);
                 }
             });
-            step(7, shot + "_2", 0, 6, CameraType.FIRST_PERSON, p -> {});
+            step(6, shot + "_2", 0, 6, CameraType.FIRST_PERSON, p -> {});
         }
         // Anti-air: the volley 3 ticks after its fling, from the side, the flier 7 blocks up.
         step(40, "boss2_frost_titan_antiair_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
@@ -1031,7 +1068,7 @@ public final class Showcase {
             cmd(p, "summon armor_stand 0 207 3 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
                     + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
                     + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
-            look(p, -14, 204, 6, 0, 204, 7);
+            look(p, -9.5, 203, 5.5, 0, 204.2, 6.5);
         });
         step(26, "boss2_frost_titan_antiair", 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss titan = frostForce(p, "icicle_volley");

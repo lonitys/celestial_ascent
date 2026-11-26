@@ -781,8 +781,13 @@ public class FrostTitan extends TitanBoss {
         return true;
     }
 
-    /** Intro tick on which the titan bursts out of its ice shell: the "intro" animation's burst. */
-    public static final int SHELL_BURST = 15;
+    /**
+     * Intro tick on which the shell bursts: where the "intro" animation bursts out (its tick 15), plus the ticks the
+     * clip shows behind the scene ("main" blends 5 ticks into it, and the scene takes a tick to arrive).
+     */
+    public static final int SHELL_BURST = 21;
+    /** Intro ticks of the shell's two cracks: the animation's strains (its ticks 7 and 11), as late as the burst. */
+    private static final int SHELL_CRACK_1 = 13, SHELL_CRACK_2 = 17;
     /** Ticks the shell's pieces take to fly apart and melt away after the burst. */
     public static final int SHELL_FLIGHT = 14;
     /** Pieces of the shell: slabs standing round it, plates over its top. */
@@ -794,19 +799,19 @@ public class FrostTitan extends TitanBoss {
     private record ShellPiece(Display.BlockDisplay display, Vec3 out, Vector3f offset, Quaternionf rot, Vector3f size, boolean cap) {}
 
     /**
-     * The intro: the titan wakes curled up inside a shell of ice (Fx displays round it), which cracks as it strains
-     * (ticks 7 and 11) and bursts on {@link #SHELL_BURST}: the pieces fly outward, turned away from the side it faces (the
-     * players, and the title card under it), tumble, fall and melt away within {@link #SHELL_FLIGHT} ticks. The veterans'
-     * short intro gets the same shell, which bursts well before it ends. Every piece has its own lifetime, so a titan
-     * gone mid-intro leaves nothing behind (and Fx displays never survive a reload).
+     * The intro: the titan wakes curled up inside a shell of ice (Fx displays round it), which cracks as it strains and
+     * bursts on {@link #SHELL_BURST}, in step with the animation: the pieces fly outward, turned away from the side it
+     * faces (the players, and the title card under it), tumble, fall and melt away within {@link #SHELL_FLIGHT} ticks.
+     * The veterans' short intro gets the same shell, which bursts well before it ends. Every piece has its own lifetime,
+     * so a titan gone mid-intro leaves nothing behind (and Fx displays never survive a reload).
      */
     @Override
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
         List<ShellPiece> shell = buildShell(s);
         playSound(SoundEvents.GLASS_PLACE, 2f, 0.5f);
-        laterUnlessDead(7, () -> crackShell(shell, 1));
-        laterUnlessDead(11, () -> crackShell(shell, -1));
+        laterUnlessDead(SHELL_CRACK_1, () -> crackShell(shell, 1));
+        laterUnlessDead(SHELL_CRACK_2, () -> crackShell(shell, -1));
         laterUnlessDead(SHELL_BURST, () -> burstShell(s, shell));
     }
 
@@ -859,19 +864,20 @@ public class FrostTitan extends TitanBoss {
 
     /**
      * The burst: each piece flies out and up, tumbling, then falls and shrinks away. Pieces on the side the titan faces
-     * are turned aside, so nothing flies at the players watching.
+     * fly out sideways and a little back instead, so nothing flies at the players watching or across the title card
+     * under the titan.
      */
     private void burstShell(ServerLevel s, List<ShellPiece> shell) {
         Vec3 front = Vec3.directionFromRotation(0, getYRot());
         Vec3 side = new Vec3(-front.z, 0, front.x);
         for (ShellPiece p : shell) {
             Vec3 dir = p.out();
-            if (dir.dot(front) > 0.35) { // out to the nearer side instead
+            if (dir.dot(front) > 0) { // out to the nearer side and a little back instead: clear of the card below it
                 double toSide = dir.dot(side) >= 0 ? 1 : -1;
-                dir = side.scale(toSide).add(front.scale(0.25)).normalize();
+                dir = side.scale(toSide).add(front.scale(-0.35)).normalize();
             }
             float fly = p.cap() ? 1.6f + random.nextFloat() * 0.8f : 2.2f + random.nextFloat() * 1.0f;
-            float up = p.cap() ? 1.6f + random.nextFloat() * 0.6f : 0.7f + random.nextFloat() * 0.6f;
+            float up = p.cap() ? 1.8f + random.nextFloat() * 0.6f : 1.1f + random.nextFloat() * 0.6f;
             Vector3f mid = new Vector3f(p.offset()).add((float) dir.x * fly, up, (float) dir.z * fly);
             Quaternionf spin = new Quaternionf(p.rot()).rotateX(0.9f + random.nextFloat() * 0.6f).rotateZ((random.nextFloat() - 0.5f) * 0.8f);
             Fx.reshape(p.display(), shellShape(mid, spin, new Vector3f(p.size()).mul(0.85f)), 6);
