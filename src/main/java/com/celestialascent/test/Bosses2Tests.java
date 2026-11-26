@@ -1654,6 +1654,49 @@ public final class Bosses2Tests {
     }
 
     /**
+     * The zones around a boss's tagged blocks ({@link com.celestialascent.boss.BossArtifacts#zonesAround}): one per run of
+     * touching columns, along the run's own line (a thick diagonal wall too), a circle for a lone column, at the run's
+     * lowest block; and a big blob in one pass (linear: a 64 x 64 square is one zone).
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void artifactZonesFollowTheRuns(GameTestHelper h) {
+        List<BlockPos> blocks = new java.util.ArrayList<>();
+        for (int x = 0; x < 10; x++) {
+            blocks.add(new BlockPos(x, 64, 0));
+            blocks.add(new BlockPos(x, 65, 0)); // a second row: the zone lies at the lowest
+        }
+        for (int k = 0; k < 8; k++) { // a thick diagonal wall: each step shares a side with the next
+            blocks.add(new BlockPos(20 + k, 64, 20 + k));
+            blocks.add(new BlockPos(21 + k, 64, 20 + k));
+        }
+        blocks.add(new BlockPos(40, 66, 0)); // a lone column
+        List<Telegraph> zones = com.celestialascent.boss.BossArtifacts.zonesAround(blocks, 0.6, 3);
+        CoreTests.eq(h, 3, zones.size(), "one zone per run");
+        Telegraph wall = zones.stream().filter(z -> z.contains(new Vec3(5, 64, 0.5))).findFirst().orElse(null);
+        h.assertTrue(wall != null, "the straight wall's zone covers its middle");
+        in(h, wall, 5, 64, 3.9, true, "beside the wall, within its reach");
+        in(h, wall, 5, 64, 5, false, "beside the wall, past its reach");
+        in(h, wall, 11.4, 64, 0.5, true, "past the wall's end, within half its reach");
+        in(h, wall, 13, 64, 0.5, false, "past the wall's end, beyond half its reach");
+        CoreTests.eq(h, 64.0, wall.origin().y, "the zone lies at the run's lowest block");
+        Telegraph diagonal = zones.stream().filter(z -> z.contains(new Vec3(25, 64, 24.5))).findFirst().orElse(null);
+        h.assertTrue(diagonal != null, "the diagonal wall's zone covers its middle");
+        in(h, diagonal, 21, 64, 20.5, true, "the diagonal wall's first step");
+        in(h, diagonal, 28.5, 64, 27.5, true, "the diagonal wall's last step");
+        in(h, diagonal, 31, 64, 21, false, "well off the diagonal wall's line");
+        Telegraph lone = zones.stream().filter(z -> z.contains(new Vec3(40.5, 66, 0.5))).findFirst().orElse(null);
+        h.assertTrue(lone != null, "the lone column's zone");
+        in(h, lone, 40.5, 66, 4, true, "within the lone column's reach");
+        in(h, lone, 40.5, 66, 5, false, "past the lone column's reach");
+        List<BlockPos> blob = new java.util.ArrayList<>();
+        for (int x = 0; x < 64; x++) {
+            for (int z = 0; z < 64; z++) blob.add(new BlockPos(100 + x, 64, z));
+        }
+        CoreTests.eq(h, 1, com.celestialascent.boss.BossArtifacts.zonesAround(blob, 0.6, 3).size(), "a 64 x 64 blob is one run");
+        h.succeed();
+    }
+
+    /**
      * Which surface a big zone lies on, per block column (the client's carpet): steps up through at most two solid
      * blocks, down into pits, never onto a roof above it or a fence beside it, nothing on a wall or under a low ledge.
      */

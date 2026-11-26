@@ -118,9 +118,12 @@ public final class BossArtifacts {
 
     /**
      * The zones within {@code reach} of a set of blocks: the blocks' columns are grouped into runs that touch (by a side
-     * or a corner), and each run gets one zone, {@link Telegraph#grown grown} by reach from the run's line (its two
-     * farthest columns, {@code halfWidth} wide) or, for a single column, from a circle. Built for walls and rows of
-     * pillars; a sprawling blob gets the line through its two farthest columns. Each zone lies at its run's lowest block.
+     * or a corner), and each run gets one zone, {@link Telegraph#grown grown} by reach from the run's line ({@code
+     * halfWidth} wide) or, for a single column, from a circle. The line runs along the run's long axis (the principal
+     * axis of its column centres) from its first column to its last along that axis, half a block past each: along a
+     * wall, a row of pillars or a thick diagonal wall it is the wall's own line; a sprawling blob gets the line along its
+     * longest extent. Linear in the number of columns (a grid search for the runs, one pass for the axis, one for its
+     * ends), so a big tagged area costs no more than its size. Each zone lies at its run's lowest block.
      */
     public static List<Telegraph> zonesAround(List<BlockPos> blocks, double halfWidth, double reach) {
         Map<Long, Integer> lowest = new HashMap<>();
@@ -143,32 +146,41 @@ public final class BossArtifacts {
                     }
                 }
             }
-            int y = Integer.MAX_VALUE;
-            for (long c : run) y = Math.min(y, lowest.get(c));
-            long a = run.get(0), b = run.get(0);
-            double best = -1;
-            for (long p : run) {
-                for (long q : run) {
-                    double d = sq(BlockPos.getX(p) - BlockPos.getX(q)) + sq(BlockPos.getZ(p) - BlockPos.getZ(q));
-                    if (d > best) {
-                        best = d;
-                        a = p;
-                        b = q;
-                    }
-                }
-            }
-            Vec3 pa = new Vec3(BlockPos.getX(a) + 0.5, y, BlockPos.getZ(a) + 0.5), pb = new Vec3(BlockPos.getX(b) + 0.5, y, BlockPos.getZ(b) + 0.5);
-            if (best < 1e-6) {
-                out.add(Telegraph.circle(pa, halfWidth).grown(reach));
-            } else {
-                Vec3 dir = pb.subtract(pa).normalize();
-                out.add(Telegraph.line(pa.subtract(dir.scale(0.5)), pb.add(dir.scale(0.5)), halfWidth).grown(reach));
-            }
+            out.add(runZone(run, lowest, halfWidth, reach));
         }
         return out;
     }
 
-    private static double sq(double v) {
-        return v * v;
+    /** One run's zone ({@link #zonesAround}): a circle for a single column, else the line along its principal axis. */
+    private static Telegraph runZone(List<Long> run, Map<Long, Integer> lowest, double halfWidth, double reach) {
+        int y = Integer.MAX_VALUE;
+        double mx = 0, mz = 0;
+        for (long c : run) {
+            y = Math.min(y, lowest.get(c));
+            mx += BlockPos.getX(c) + 0.5;
+            mz += BlockPos.getZ(c) + 0.5;
+        }
+        mx /= run.size();
+        mz /= run.size();
+        double sxx = 0, szz = 0, sxz = 0;
+        for (long c : run) {
+            double dx = BlockPos.getX(c) + 0.5 - mx, dz = BlockPos.getZ(c) + 0.5 - mz;
+            sxx += dx * dx;
+            szz += dz * dz;
+            sxz += dx * dz;
+        }
+        // The principal axis of the column centres: the direction of their largest spread.
+        double angle = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+        double ux = Math.cos(angle), uz = Math.sin(angle);
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+        for (long c : run) {
+            double along = (BlockPos.getX(c) + 0.5 - mx) * ux + (BlockPos.getZ(c) + 0.5 - mz) * uz;
+            lo = Math.min(lo, along);
+            hi = Math.max(hi, along);
+        }
+        if (hi - lo < 1e-6) return Telegraph.circle(new Vec3(mx, y, mz), halfWidth).grown(reach);
+        Vec3 a = new Vec3(mx + ux * (lo - 0.5), y, mz + uz * (lo - 0.5));
+        Vec3 b = new Vec3(mx + ux * (hi + 0.5), y, mz + uz * (hi + 0.5));
+        return Telegraph.line(a, b, halfWidth).grown(reach);
     }
 }

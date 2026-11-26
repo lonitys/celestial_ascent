@@ -1373,11 +1373,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * most {@code ticks}, and taken away the moment the attack ends, however it ends (normally, early, aborted, its target
      * lost, a stagger, a scene, the boss's death). Hit inside it from onTick ({@link #enemiesIn(Telegraph)}). Unlike a
      * steady hazard ({@link #telegraph(Telegraph, int, int)} with {@link Telegraph#steady()}), it never outlives its
-     * attack. Only while an attack runs (null otherwise).
+     * attack. Only for the attack running now: from its onStart, onTick or onImpact, or a {@link #later} of that same
+     * attack while it still runs. Asked between attacks, or from a later() of an attack that has ended (another one may
+     * run by then), it would belong to a run that is over and never go: it fails in development and logs (null) in
+     * production.
      */
     public WarningZone telegraphChannel(Telegraph t, int ticks) {
-        if (currentRunOwner() == null) {
-            LOGGER.warn("telegraphChannel({}) on {} with no attack running", t, bossId());
+        if (current == null || currentRunOwner() != run) {
+            String what = "telegraphChannel(" + t + ") on " + bossId() + (current == null ? " with no attack running"
+                    : " from a later() of an attack that has ended (" + current.id + " runs now)");
+            LOGGER.warn(what);
+            if (!FMLEnvironment.production) throw new IllegalStateException(what);
             return null;
         }
         return ownedZone(t.isSteady() ? t : t.steady(), stageColor(), ticks, true);

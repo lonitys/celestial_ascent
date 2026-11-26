@@ -18,6 +18,13 @@ import java.util.List;
  *       (claims over most of it).</li>
  * </ul>
  * On refusal {@code onRefused} runs (the stand-in: a {@link Hazard} over the area), else {@code onDone}.
+ *
+ * <p>A refusal decided at the end is not all-or-nothing: the columns that did change stay changed, with the stand-in over
+ * the whole area on top. That is accepted on purpose: each change is an ordinary arena edit in land that allowed it
+ * (restored with the rest after the fight, like any edit), the land that refused is untouched either way, and taking the
+ * changed columns back at the end would flicker the ground back mid-scene while the stand-in appears. A column function
+ * must therefore leave every column in a state that is fine on its own (a snow layer, packed ice), never one that needs
+ * its neighbours (half a structure).
  */
 public final class SpreadingRings {
     private SpreadingRings() {}

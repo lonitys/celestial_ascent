@@ -162,6 +162,52 @@ public final class BossLifecycleTests {
     }
 
     /**
+     * A channel belongs to the attack running now. From a later() of that attack while it still runs it is made, and goes
+     * with the attack's end; from a later() of an attack that has ended (another one runs), or between attacks, it is
+     * refused: it would belong to a run that is over and never go.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    public static void channelOnlyForTheRunningAttack(GameTestHelper h) {
+        CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        Pig target = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
+        target.setNoAi(true);
+        pinned(h, boss, target);
+        List<String> log = new ArrayList<>();
+        BossAttack first = BossAttack.of("test_first_channel").windup(2).active(12).noAnimation()
+                .onImpact((b, t, i) -> {
+                    b.later(3, () -> log.add(tryChannel(b, "own")));
+                    b.later(16, () -> log.add(tryChannel(b, "ended")));
+                });
+        BossAttack second = BossAttack.of("test_second_channel").windup(30).active(2).noAnimation();
+        h.runAfterDelay(1, () -> log.add(tryChannel(boss, "idle")));
+        // first: started on tick 2, its impact on tick 5, the own channel on tick 8, its end on tick 16; second from
+        // tick 17; first's late callback on tick 21, while second runs.
+        h.runAfterDelay(2, () -> boss.forceAttack(first, target));
+        h.runAfterDelay(9, () -> CoreTests.eq(h, 1, channels(h, boss).size(), "the own attack's channel from its later()"));
+        h.runAfterDelay(17, () -> {
+            CoreTests.eq(h, List.of(), channels(h, boss), "that channel went with its attack");
+            boss.forceAttack(second, target);
+        });
+        h.runAfterDelay(23, () -> {
+            CoreTests.eq(h, List.of("idle refused", "own made", "ended refused"), log, "the channels asked for");
+            CoreTests.eq(h, List.of(), channels(h, boss), "no channel left");
+            AiRuleTests.unpin(boss);
+            target.discard();
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /** Asks for a channel now: "made", or "refused" (null, or the development failure). */
+    private static String tryChannel(CelestialBoss b, String what) {
+        try {
+            return what + (b.telegraphChannel(Telegraph.circle(b.floor(b.position()), 3), 100) == null ? " refused" : " made");
+        } catch (IllegalStateException e) {
+            return what + " refused";
+        }
+    }
+
+    /**
      * A later() made inside a later() belongs to the attack of the outer one, also when the outer one runs after its
      * attack ended normally: another attack cut short meanwhile does not take it along.
      */
