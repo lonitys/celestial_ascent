@@ -457,8 +457,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return out;
     }
 
-    /** Whether a boss attack may act on this entity directly ({@link #enemiesIn}). */
-    private boolean isEnemy(LivingEntity e) {
+    /**
+     * {@link #enemiesIn(AABB)} that a telegraph contains ({@link Telegraph#contains}, by their position): the targets of
+     * a zone's hit, exactly the area the zone showed. Keep the telegraph an attack showed and hit with this.
+     */
+    public List<LivingEntity> enemiesIn(Telegraph t) {
+        double[] b = t.bounds();
+        Vec3 o = t.origin();
+        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + Telegraph.REACH_UP + 0.01, b[3]));
+        out.removeIf(e -> !t.contains(e.position()));
+        return out;
+    }
+
+    /**
+     * Whether a boss attack may act on this entity directly: the test {@link #enemiesIn} applies (alive, no ally, no
+     * boss, no spectator or creative player). For moves aimed at one entity (a grab, a volley at its target).
+     */
+    public boolean isEnemy(LivingEntity e) {
         return e.isAlive() && !isAlly(e) && !(e instanceof CelestialBoss) && !e.isSpectator()
                 && !(e instanceof Player p && p.isCreative());
     }
@@ -1611,6 +1626,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
+    /**
+     * The 1.x anti-cheese: a boss more than 48 blocks from home goes back there; one that cannot reach its target (stuck
+     * more than 6 blocks away, or the target pillared up above it) for 160 ticks teleports next to it. That teleport
+     * waits for the running attack to end, so the boss never jumps away from its warning zones or out of its recovery
+     * (the player's opening); the time counts on meanwhile.
+     */
     private void antiCheese(LivingEntity target) {
         if (home != null && distanceToSqr(Vec3.atCenterOf(home)) > 48 * 48) {
             teleportTo(home.getX() + 0.5, home.getY() + 1, home.getZ() + 0.5);
@@ -1624,7 +1645,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         boolean stuck = getNavigation().isDone() && distanceTo(target) > 6;
         boolean above = target.getY() - getY() > 4 && horizontalDistance(target) < 8;
         unreachableTicks = (stuck || above) ? unreachableTicks + 1 : 0;
-        if (unreachableTicks > 160) {
+        if (unreachableTicks > 160 && current == null) {
             unreachableTicks = 0;
             // The anti-cheese keeps its old way out: with no free spot, the random one anyway.
             Vec3 near = randomSpotNear(target);

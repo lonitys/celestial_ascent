@@ -67,7 +67,10 @@ public final class BossAttack {
     }
 
     public BossAttack phase(int min) { this.minPhase = min; return this; }
+    /** Used only from phase {@code min} to phase {@code max}: e.g. a base attack its stage-3 variant replaces. */
     public BossAttack phases(int min, int max) { this.minPhase = min; this.maxPhase = max; return this; }
+    /** Whether the attack is used in that phase ({@link #phase}, {@link #phases}). */
+    public boolean allowedIn(int phase) { return phase >= minPhase && phase <= maxPhase; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
     /**
      * Telegraph time before the hit (0 or more ticks): onTick runs, so telegraph logic lives here. An attack with

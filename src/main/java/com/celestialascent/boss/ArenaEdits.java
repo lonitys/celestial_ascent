@@ -2,6 +2,7 @@ package com.celestialascent.boss;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.ModConfig;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -25,6 +26,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.EventHooks;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -63,6 +65,14 @@ public final class ArenaEdits {
      */
     public static final TagKey<Block> PROTECTED = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arena_protected"));
+    /**
+     * Natural ground of the three dimensions that a boss may cover or replace as the top of its arena (the Frost Titan's
+     * freeze, cracks, crumbling floors): soil, sand, gravel, clay, natural stone, terracotta, snow, nether and end ground.
+     * Never a block someone built. Whatever a boss does with it still goes through {@link #set}, which keeps every other
+     * rule.
+     */
+    public static final TagKey<Block> NATURAL_GROUND = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arena_natural_ground"));
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     private final CelestialBoss boss;
@@ -250,6 +260,20 @@ public final class ArenaEdits {
      */
     public void restoreAll() {
         if (boss.level() instanceof ServerLevel level) ArenaEditData.get(level).restore(level, boss.getUUID(), p -> true);
+    }
+
+    /**
+     * Restores this boss's edits at these positions now, the way the end of the fight does ({@link #restoreAll}): for a
+     * timed part of the arena that goes before the fight ends (an ice wall that melts, a pillar that sinks). Positions
+     * it has not edited, or that are restored already, are skipped; edits in unloaded chunks stay recorded until the end.
+     *
+     * @return the number of edits restored
+     */
+    public int restore(Collection<BlockPos> positions) {
+        if (positions.isEmpty() || !(boss.level() instanceof ServerLevel level)) return 0;
+        LongOpenHashSet keys = new LongOpenHashSet(positions.size());
+        for (BlockPos p : positions) keys.add(p.asLong());
+        return ArenaEditData.get(level).restore(level, boss.getUUID(), keys::contains);
     }
 
     /** Number of positions this boss has changed that are not restored yet. */

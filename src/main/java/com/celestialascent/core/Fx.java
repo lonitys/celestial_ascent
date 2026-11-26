@@ -24,8 +24,10 @@ public final class Fx {
     /**
      * A block that grows out of the ground (scale 0 to full height over {@code riseTicks}),
      * holds, then sinks back and disappears after {@code lifeTicks}.
+     *
+     * @return the spike, so its owner can take it away early (discard it; a Frost Titan's shatter bursts its spikes)
      */
-    public static void spike(ServerLevel level, Vec3 base, BlockState state, float width, float height, float tiltDeg,
+    public static Display.BlockDisplay spike(ServerLevel level, Vec3 base, BlockState state, float width, float height, float tiltDeg,
                              int riseTicks, int lifeTicks, boolean glow) {
         Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
         d.setBlockState(state);
@@ -47,6 +49,7 @@ public final class Fx {
             d.setTransformation(transform(width * 0.6f, 0.01f, tilt));
         });
         Scheduler.later(level, lifeTicks, d::discard);
+        return d;
     }
 
     private static Transformation transform(float width, float height, Quaternionf rot) {
@@ -73,7 +76,42 @@ public final class Fx {
         Scheduler.later(level, ticks + 1, d::discard);
     }
 
-    /** A flat glowing tile on the ground used as an attack warning marker. */
+    /**
+     * A block that flies in a straight line from {@code from} to {@code to} over {@code ticks}, its long side along the
+     * flight (an icicle, a thrown shard, a spear), then vanishes. The flight starts 2 ticks after it appears, once the
+     * client has its first state, so it arrives on tick {@code ticks}: land the hit it carries then (an attack's
+     * {@code later(ticks, ...)}). Nothing for a flight without length or shorter than 3 ticks.
+     */
+    public static void fly(ServerLevel level, Vec3 from, Vec3 to, BlockState state, float width, float length, int ticks) {
+        Vec3 d = to.subtract(from);
+        if (d.lengthSqr() < 1e-6 || ticks < 3) return;
+        Display.BlockDisplay disp = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        disp.setBlockState(state);
+        disp.setPos(from.x, from.y, from.z);
+        disp.setViewRange(3.0f);
+        Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
+        Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f(way).normalize());
+        disp.setTransformation(along(width, length, rot, new Vector3f()));
+        level.addFreshEntity(disp);
+        Scheduler.later(level, 2, () -> {
+            disp.setTransformationInterpolationDelay(0);
+            disp.setTransformationInterpolationDuration(ticks - 2);
+            disp.setTransformation(along(width, length, rot, way));
+        });
+        Scheduler.later(level, ticks + 1, disp::discard);
+    }
+
+    /** A block {@code width x width x length} centred on {@code at} (relative to the entity), its length along rot's +z. */
+    private static Transformation along(float width, float length, Quaternionf rot, Vector3f at) {
+        Vector3f t = new Vector3f(-width / 2f, -width / 2f, -length / 2f).rotate(rot).add(at);
+        return new Transformation(t, rot, new Vector3f(width, width, length), new Quaternionf());
+    }
+
+    /**
+     * A flat glowing tile on the ground: the 1.x attack warning. Bosses converted to 2.0 show their telegraphs as warning
+     * zones instead ({@link com.celestialascent.boss.CelestialBoss#telegraph}, {@link #warn}); this stays until every
+     * boss is converted.
+     */
     public static void marker(ServerLevel level, Vec3 center, BlockState state, float size, int lifeTicks) {
         Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
         d.setBlockState(state);

@@ -290,7 +290,7 @@ public final class BossAi {
         boolean own = false;
         int phase = boss.phase();
         for (BossAttack a : boss.moveset()) {
-            if (!a.isAntiAir() || phase < a.minPhase || phase > a.maxPhase) continue;
+            if (!a.isAntiAir() || !a.allowedIn(phase)) continue;
             own = true;
             if (boss.canStart(a, t)) return a;
         }
