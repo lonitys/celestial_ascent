@@ -15,11 +15,39 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Server-side visual effects built from vanilla display entities and particles, plus warning zones ({@link #warn}). */
+/**
+ * Server-side visual effects built from vanilla display entities and particles, plus warning zones ({@link #warn}).
+ *
+ * <p>Every display entity made here carries the scoreboard tag {@link #TAG}. Displays are saved with their chunk, but
+ * their removal lives in the in-memory {@link Scheduler}: a server stop or a chunk unload in the middle of an effect would
+ * leave a spike standing forever. So a tagged display read back from disk is dropped as it joins the level
+ * ({@link Orphans}): effects never survive a reload, by design.
+ */
 public final class Fx {
     private Fx() {}
 
     private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
+
+    /** Scoreboard tag of every display entity Fx makes ({@code celestialascent_fx}). */
+    public static final String TAG = com.celestialascent.CelestialAscent.MODID + "_fx";
+
+    /** Tags a display as Fx's and adds it to the level. */
+    private static <T extends Display> T spawn(ServerLevel level, T d) {
+        d.addTag(TAG);
+        level.addFreshEntity(d);
+        return d;
+    }
+
+    /** Drops Fx displays read back from disk, which their Scheduler removal no longer reaches. */
+    @net.neoforged.fml.common.EventBusSubscriber(modid = com.celestialascent.CelestialAscent.MODID)
+    public static final class Orphans {
+        private Orphans() {}
+
+        @net.neoforged.bus.api.SubscribeEvent
+        public static void onJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
+            if (e.loadedFromDisk() && e.getEntity() instanceof Display d && d.getTags().contains(TAG)) e.setCanceled(true);
+        }
+    }
 
     /**
      * A block that grows out of the ground (scale 0 to full height over {@code riseTicks}),
@@ -37,7 +65,7 @@ public final class Fx {
         Quaternionf tilt = new Quaternionf().rotateXYZ((float) Math.toRadians(tiltDeg * (level.random.nextFloat() - 0.5f)),
                 (float) Math.toRadians(level.random.nextFloat() * 360), (float) Math.toRadians(tiltDeg * (level.random.nextFloat() - 0.5f)));
         d.setTransformation(transform(width, 0.01f, tilt));
-        level.addFreshEntity(d);
+        spawn(level, d);
         Scheduler.later(level, 2, () -> {
             d.setTransformationInterpolationDelay(0);
             d.setTransformationInterpolationDuration(riseTicks);
@@ -67,7 +95,7 @@ public final class Fx {
         d.setBrightnessOverride(new Brightness(15, 15));
         Quaternionf spin = new Quaternionf().rotateXYZ(0.4f, level.random.nextFloat() * 6f, 0.3f);
         d.setTransformation(new Transformation(new Vector3f(-size / 2f, height, -size / 2f), spin, new Vector3f(size, size, size), new Quaternionf()));
-        level.addFreshEntity(d);
+        spawn(level, d);
         Scheduler.later(level, 2, () -> {
             d.setTransformationInterpolationDelay(0);
             d.setTransformationInterpolationDuration(ticks - 2);
@@ -92,7 +120,7 @@ public final class Fx {
         Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
         Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f(way).normalize());
         disp.setTransformation(along(width, length, rot, new Vector3f()));
-        level.addFreshEntity(disp);
+        spawn(level, disp);
         Scheduler.later(level, 2, () -> {
             disp.setTransformationInterpolationDelay(0);
             disp.setTransformationInterpolationDuration(ticks - 2);
@@ -119,7 +147,7 @@ public final class Fx {
         d.setBrightnessOverride(new Brightness(15, 15));
         d.setTransformation(new Transformation(new Vector3f(-size / 2f, 0, -size / 2f), new Quaternionf(),
                 new Vector3f(size, 0.02f, size), new Quaternionf()));
-        level.addFreshEntity(d);
+        spawn(level, d);
         Scheduler.later(level, lifeTicks, d::discard);
     }
 
@@ -213,7 +241,7 @@ public final class Fx {
         d.setGlowingTag(true);
         d.setGlowColorOverride(glowColor);
         d.setViewRange(2.0f);
-        level.addFreshEntity(d);
+        spawn(level, d);
         return d;
     }
 
@@ -230,7 +258,7 @@ public final class Fx {
         d.setGlowingTag(true);
         d.setGlowColorOverride(glowColor);
         d.setViewRange(1.5f);
-        level.addFreshEntity(d);
+        spawn(level, d);
         Scheduler.later(level, lifeTicks, d::discard);
     }
 
