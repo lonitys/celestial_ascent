@@ -88,20 +88,17 @@ public final class Bosses2Tests {
 
     /**
      * The attack logic runs through WINDUP (telegraphs) and ACTIVE, and stops in RECOVERY: the player's opening.
-     * The hit (onImpact) lands once, on the first ACTIVE tick.
+     * The hit (onImpact) lands once, on the first ACTIVE tick, before that tick's onTick. One shared log pins the order
+     * (FrostTitanTests pins it through a real boss's loop too).
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void attackTicksFollowWindows(GameTestHelper h) {
-        List<Integer> ticked = new ArrayList<>();
-        List<Integer> impacts = new ArrayList<>();
-        BossAttack a = BossAttack.of("t").windup(10).active(5).recovery(8)
-                .onTick((b, t, i) -> ticked.add(i))
-                .onImpact((b, t, i) -> impacts.add(i));
+        List<String> log = new ArrayList<>();
+        BossAttack a = BossAttack.of("t").windup(3).active(2).recovery(2)
+                .onTick((b, t, i) -> log.add("tick " + i))
+                .onImpact((b, t, i) -> log.add("impact " + i));
         for (int i = 0; i < a.duration(); i++) a.tick(null, null, i);
-        CoreTests.eq(h, 15, ticked.size(), "ticks run");
-        CoreTests.eq(h, 0, ticked.get(0), "first tick");
-        CoreTests.eq(h, 14, ticked.get(ticked.size() - 1), "last tick");
-        CoreTests.eq(h, List.of(10), impacts, "impact ticks");
+        CoreTests.eq(h, List.of("tick 0", "tick 1", "tick 2", "impact 3", "tick 3", "tick 4"), log, "callbacks in order");
         h.succeed();
     }
 
@@ -197,10 +194,12 @@ public final class Bosses2Tests {
         // The same attack twice in a row: GeckoLib would not restart its animation.
         assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_twice", "slam", "slam").validate(boss), "a link twice in a row");
         BossCombo.of("test_again", "slam", "ice_spikes", "slam").validate(boss);
-        // An ultimate exhausts the boss, so nothing can follow it.
-        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_ult_first", "absolute_zero", "slam").phase(2).validate(boss),
+        // An ultimate exhausts the boss, so nothing can follow it. (In stage 3 the slam is slam_triple: slam stops at phase 1.)
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_ult_first", "absolute_zero", "slam_triple").phase(2).validate(boss),
                 "an ultimate before another link");
-        BossCombo.of("test_ult_last", "slam", "absolute_zero").phase(2).validate(boss);
+        BossCombo.of("test_ult_last", "slam_triple", "absolute_zero").phase(2).validate(boss);
+        assertThrows(h, IllegalStateException.class, () -> BossCombo.of("test_slam_late", "slam", "absolute_zero").phase(2).validate(boss),
+                "a link that ends in phase 1 (slam), in a combo from phase 2");
         // Combo ids are unique on a boss (cooldowns and forceCombo go by id).
         boss.addCombo(BossCombo.of("test_dup", "slam", "ice_spikes"));
         assertThrows(h, IllegalStateException.class, () -> boss.addCombo(BossCombo.of("test_dup", "ice_spikes", "slam")), "a second combo test_dup");
@@ -220,7 +219,7 @@ public final class Bosses2Tests {
      * isAttacking() stays true from the first link to the end of the last, so clients never see the boss idle between
      * links.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "boss_combos")
     public static void comboRunsFullChain(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
@@ -244,7 +243,7 @@ public final class Bosses2Tests {
             if (now == null) recording[0] = false;
             last[0] = now;
         });
-        h.runAfterDelay(70, () -> {
+        h.runAfterDelay(2 + boss.attack("slam").duration() + boss.attack("ice_spikes").duration() + 4, () -> {
             CoreTests.eq(h, List.of("slam", "ice_spikes"), order, "attacks in the order they started");
             CoreTests.eq(h, List.of(), problems, "problems while the combo ran");
             h.assertTrue(boss.currentCombo() == null, "no combo after its last link");
@@ -386,12 +385,14 @@ public final class Bosses2Tests {
      * on its own right then (in range, off cooldown); later links may be out of range. Its cooldown starts when it
      * ends, and each link's when that link ends. Every link must be allowed in the current phase.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_combos")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "boss_combos")
     public static void comboStartsLikeAnAttack(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
         // ice_spikes reaches 3 to 18 blocks, slam 0 to 5.5; the target stands about 7 blocks away.
         BossCombo spikesFirst = BossCombo.of("test_spikes_first", "ice_spikes", "slam");
+        int spikes = boss.attack("ice_spikes").duration(), slam = boss.attack("slam").duration();
+        int end = 2 + spikes + slam; // forced on tick 2: the first link ends on tick 2 + spikes, the second on end
         BossAttack free = BossAttack.of("test_free").active(2).noAnimation();
         BossAttack early = BossAttack.of("test_early_only").phases(0, 0).active(2).noAnimation();
         h.runAfterDelay(1, () -> {
@@ -413,22 +414,22 @@ public final class Bosses2Tests {
             CoreTests.eq(h, 0, boss.cooldownLeft(spikesFirst), "the combo's cooldown waits for its end");
             CoreTests.eq(h, 0, boss.cooldownLeft(boss.attack("ice_spikes")), "a link's cooldown starts when the link ends");
         });
-        h.runAfterDelay(40, () -> {
+        h.runAfterDelay(2 + spikes + 5, () -> {
             h.assertTrue(boss.currentAttack() == boss.attack("slam"), "the second link runs");
             h.assertTrue(boss.cooldownLeft(boss.attack("ice_spikes")) > 0, "the first link set its own cooldown");
             h.assertFalse(boss.canStart(BossCombo.of("test_spikes_again", "ice_spikes", "frost_breath"), p[0]), "first link on cooldown");
         });
-        h.runAfterDelay(66, () -> {
+        h.runAfterDelay(end + 4, () -> {
             h.assertTrue(boss.currentCombo() == null, "the combo is over");
             h.assertTrue(boss.cooldownLeft(boss.attack("slam")) > 0, "the second link set its own cooldown");
             int left = boss.cooldownLeft(spikesFirst);
-            // It ended on tick 62 (ice_spikes and slam run 30 ticks each from tick 2), give or take the tick order.
+            // It ended on tick `end` (the two links' durations from tick 2), give or take the tick order.
             h.assertTrue(left > spikesFirst.cooldownTicks() - 6 && left <= spikesFirst.cooldownTicks() - 3,
                     "the combo's cooldown started when it ended, " + left + " of " + spikesFirst.cooldownTicks() + " left");
             h.assertFalse(boss.canStart(spikesFirst, p[0]), "a combo on cooldown");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(68, () -> {
+        h.runAfterDelay(end + 6, () -> {
             CoreTests.eq(h, 1, boss.phase(), "stage changed");
             h.assertFalse(boss.canStart(BossCombo.ofAttacks("test_phase1", free, early), p[0]), "a link no longer allowed in phase 1");
             h.assertTrue(boss.canStart(BossCombo.ofAttacks("test_phase1_ok", free, free), p[0]), "links allowed in phase 1");

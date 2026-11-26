@@ -437,6 +437,11 @@ public class LangGen extends LanguageProvider {
 
     private void frostTitan() {
         add("boss.celestialascent.frost_titan.epithet", "Lord of the Endless Winter");
+        // Hints for the moves the player must answer (absolute_zero's is with the 1.x hints above).
+        add("message.celestialascent.hint.frozen_grasp", "Sidestep its grasp!");
+        add("message.celestialascent.hint.glacier_wall", "Ice walls rise: step off the lines!");
+        add("message.celestialascent.hint.shatter", "Stay away from the ice!");
+        add("message.celestialascent.hint.icicle_volley", "Icicle volley: get down!");
     }
 
     private void tideTitan() {

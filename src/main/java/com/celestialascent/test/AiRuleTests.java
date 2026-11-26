@@ -74,11 +74,20 @@ public final class AiRuleTests {
         }
     }
 
+    /** Keeps a boss on one target for the rest of its test (FrostTitanTests uses it too); {@link #unpin} at the end. */
+    static void pin(Entity boss, LivingEntity target) {
+        PINNED.put(boss, target);
+    }
+
+    static void unpin(Entity boss) {
+        PINNED.remove(boss);
+    }
+
     /** A boss without an intro at {@code at}, whose only target is {@code p} (which stays healthy). */
     private static CelestialBoss boss(GameTestHelper h, EntityType<? extends CelestialBoss> type, BlockPos at, ServerPlayer p) {
         CelestialBoss boss = h.spawn(type, at);
         boss.skipIntro();
-        PINNED.put(boss, p);
+        pin(boss, p);
         boss.setTarget(p);
         h.onEachTick(() -> {
             p.setHealth(p.getMaxHealth());
@@ -89,9 +98,14 @@ public final class AiRuleTests {
         return boss;
     }
 
-    /** Puts every attack of the boss's own on a long cooldown, so only what a test starts (or a rule asks for) runs. */
-    private static void idle(CelestialBoss boss) {
-        for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
+    /**
+     * Puts every attack of the boss's own on a long cooldown, so only what a test starts (or a rule asks for) runs. Its
+     * anti-air moves stay free: the flying rule asks for them, and their own check keeps them for targets in the air.
+     */
+    static void idle(CelestialBoss boss) {
+        for (BossAttack a : boss.moveset()) {
+            if (!a.isAntiAir()) boss.setCooldown(a, 100_000);
+        }
     }
 
     /** An arrow of {@code owner} at a position relative to the test, flying along {@code dir} at 2 blocks a tick. */
@@ -129,7 +143,7 @@ public final class AiRuleTests {
 
     /** The end of a test: the boss is unpinned and discarded, the player leaves. */
     private static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
-        PINNED.remove(boss);
+        unpin(boss);
         CoreTests.cleanUp(h, boss, p);
     }
 
@@ -145,13 +159,17 @@ public final class AiRuleTests {
     // ------------------------------------------------------------------ ranged cheese
 
     /**
-     * A survival player 16 blocks away hits the boss with 5 arrows: within 40 ticks the boss answers, with its gap closer
-     * or (the Frost Titan has none yet) its projectile ward. One arrow alone is no cheese.
+     * A survival player 16 blocks away hits the boss with 5 arrows: within 40 ticks the boss answers. Its gap closers are
+     * on cooldown, so the answer is its projectile ward (FrostTitanTests has the gap closer's answer). One arrow alone is
+     * no cheese.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = BATCH)
     public static void rangedCheeseTriggersAnswer(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 2.5));
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(13, 1, 13), p);
+        for (BossAttack a : boss.moveset()) {
+            if (a.isGapCloser()) boss.setCooldown(a, 100_000);
+        }
         long[] answered = {-1};
         h.onEachTick(() -> {
             BossAttack a = boss.currentAttack();
@@ -165,7 +183,7 @@ public final class AiRuleTests {
         volley(h, boss, p, 30);
         h.runAfterDelay(74, () -> {
             h.assertTrue(answered[0] >= 30 && answered[0] <= 74, "the boss answered within 40 ticks of the volley, at tick " + answered[0]);
-            h.assertTrue(boss.isWarded() || boss.ai().wardCooldownLeft() > 0, "the Frost Titan, without a gap closer, raised its ward");
+            h.assertTrue(boss.isWarded() || boss.ai().wardCooldownLeft() > 0, "with its gap closer on cooldown, the boss raised its ward");
             done(h, boss, p);
             h.succeed();
         });
@@ -185,6 +203,9 @@ public final class AiRuleTests {
                 .onStart((b, t, i) -> started.add("test_lunge@" + h.getTick()));
         BossAttack slow = BossAttack.of("test_slow").windup(50).active(1).noAnimation()
                 .onEnd((b, t, i) -> longEnded[0] = (int) h.getTick());
+        for (BossAttack a : boss.moveset()) {
+            if (a.isGapCloser()) boss.setCooldown(a, 100_000); // the boss's own (frozen_grasp): the test's lunge answers
+        }
         boss.addAttack(lunge);
         h.runAfterDelay(1, () -> boss.forceAttack(slow, p));
         volley(h, boss, p, 3);
@@ -246,23 +267,58 @@ public final class AiRuleTests {
     // ------------------------------------------------------------------ flying targets
 
     /**
-     * A survival player flying 8 blocks above the floor: within 120 ticks the ground boss (no anti-air move of its own
-     * yet: the framework's grounding pulse) grounds it. Flight goes off, Slow Falling goes.
+     * A survival player flying 8 blocks above the floor: within 120 ticks the ground boss grounds it with an anti-air
+     * move (the Frost Titan's own icicle volley). Flight goes off, Slow Falling goes.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = BATCH, skyAccess = true)
     public static void flyingTargetGetsGrounded(GameTestHelper h) {
         ServerPlayer p = flyer(h, new Vec3(8.5, 10, 3.5));
         p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 2000));
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(8, 1, 13), p);
+        boolean[] antiAir = {false};
+        h.onEachTick(() -> {
+            if (boss.currentAttack() != null && boss.currentAttack().isAntiAir()) antiAir[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(grounded(p), "grounded");
+            h.assertTrue(antiAir[0], "by an anti-air move");
+            h.assertFalse(p.getAbilities().flying, "no longer flying");
+            h.assertFalse(p.hasEffect(MobEffects.SLOW_FALLING), "Slow Falling is gone");
+            h.assertTrue(h.getTick() <= 120, "within 120 ticks, at " + h.getTick());
+            done(h, boss, p);
+        });
+    }
+
+    /**
+     * A ground boss without an anti-air move of its own in its phase answers a flier with the framework's grounding pulse.
+     * The boss is found at run time among the mod's bosses (the lanes give each one its own move, one after another); once
+     * none is left, the pulse is forced on a Frost Titan instead, so it is still checked that it grounds.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = BATCH, skyAccess = true)
+    public static void groundingPulseWithoutOwnAntiAir(GameTestHelper h) {
+        ServerPlayer p = flyer(h, new Vec3(8.5, 10, 3.5));
+        EntityType<? extends CelestialBoss> type = null;
+        for (EntityType<?> t : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
+            if (!net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(t).getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(t.create(h.getLevel()) instanceof CelestialBoss b) || b instanceof com.celestialascent.boss.FlyingBoss) continue;
+            if (b.moveset().stream().anyMatch(a -> a.isAntiAir() && a.allowedIn(0))) continue;
+            @SuppressWarnings("unchecked")
+            EntityType<? extends CelestialBoss> found = (EntityType<? extends CelestialBoss>) t;
+            type = found;
+            break;
+        }
+        boolean forced = type == null;
+        CelestialBoss boss = boss(h, forced ? Titans.FROST_TITAN.get() : type, new BlockPos(8, 1, 13), p);
+        if (forced) idle(boss);
         boolean[] pulsed = {false};
         h.onEachTick(() -> {
             if (boss.currentAttack() == BossAi.GROUNDING_PULSE) pulsed[0] = true;
         });
+        if (forced) h.runAfterDelay(2, () -> boss.forceAttack(BossAi.GROUNDING_PULSE, p));
         h.succeedWhen(() -> {
             h.assertTrue(grounded(p), "grounded");
             h.assertTrue(pulsed[0], "by the grounding pulse");
             h.assertFalse(p.getAbilities().flying, "no longer flying");
-            h.assertFalse(p.hasEffect(MobEffects.SLOW_FALLING), "Slow Falling is gone");
             h.assertTrue(h.getTick() <= 120, "within 120 ticks, at " + h.getTick());
             done(h, boss, p);
         });
@@ -510,7 +566,7 @@ public final class AiRuleTests {
             CoreTests.eq(h, List.of(), problems, "the rules during the pauses");
             h.assertTrue(grounded(pa), "the first player is grounded after the scene");
             h.assertTrue(grounded(pb), "the second player is grounded after the stagger");
-            PINNED.remove(scene);
+            unpin(scene);
             scene.discard();
             done(h, staggered, pa);
             h.getLevel().getServer().getPlayerList().remove(pb);

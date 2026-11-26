@@ -476,6 +476,11 @@ public class LangGenDe extends LanguageProvider {
 
     private static void frostTitan() {
         de("boss.celestialascent.frost_titan.epithet", "Herr des ewigen Winters");
+        // Hinweise zu Angriffen, auf die man reagieren muss (absolute_zero steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.frozen_grasp", "Weich seinem Griff aus!");
+        de("message.celestialascent.hint.glacier_wall", "Eismauern wachsen: runter von den Linien!");
+        de("message.celestialascent.hint.shatter", "Halt dich vom Eis fern!");
+        de("message.celestialascent.hint.icicle_volley", "Eiszapfensalve: runter mit dir!");
     }
 
     private static void tideTitan() {
