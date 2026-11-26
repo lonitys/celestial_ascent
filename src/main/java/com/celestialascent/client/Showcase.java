@@ -194,6 +194,7 @@ public final class Showcase {
         aiShots();
         minionShots();
         animationShots();
+        frostShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -693,8 +694,9 @@ public final class Showcase {
             }
         });
         step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
-        // The end of the slam, whose 30-tick clip ends with its attack: "main" takes over again and blends from the clip's
-        // last pose into its idle, started afresh, with no cut and no rest pose in between.
+        // The end of the slam's 30-tick clip (the attack itself runs 38 ticks since 2.0, until its own clip exists): "main"
+        // takes over again and blends from the clip's last pose into its idle, started afresh, with no cut and no rest
+        // pose in between.
         step(20, "boss2_anim_attack_end_setup", -60, 6, CameraType.FIRST_PERSON, p -> {
             aiStage(p, "smooth_quartz", 6000);
             cmd(p, "summon celestialascent:frost_titan 0 200 8 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
@@ -764,6 +766,136 @@ public final class Showcase {
         });
         step(3, "boss2_anim_flinch_colossus", 90, 2, CameraType.FIRST_PERSON, p -> hitFrom(p, new Vec3(0.5, 203, -4)));
         STEPS.add(new Step(5, Showcase::discardBosses, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Frost Titan (boss overhaul pilot)
+
+    /** Where the Frost Titan stands in its shots, facing north (-z); its target stands north of it. */
+    private static final double FT_X = 0, FT_Y = 200, FT_Z = 10;
+
+    /**
+     * The Frost Titan's 2.0 fight, as a functional check (its animations come later, so its attacks still play stand-in
+     * clips): every attack frozen two ticks before its impact, its warning zones nearly full, plus a moment after the
+     * impact where the attack goes on (the spike wave, the breath, the grasp's hold, the walls, the storm, the volley in
+     * flight); the arena on grass with stone patches before, frozen at stage 2 and stage 3, and after the titan's death
+     * (it must match "before"); and a stage change seen from in front, the titan clear of the spikes at the frost's edge.
+     * Every step is named boss2_frost_titan_*, so -PshowcaseOnly=boss2_frost_titan.* runs exactly these.
+     */
+    private static void frostShots() {
+        // {attack, phase, target (stand, pig or flier), frames to freeze at: ticks after the impact (negative: before)}
+        Object[][] attacks = {
+                {"slam", 0, "stand", new int[]{-2}},
+                {"slam_triple", 2, "stand", new int[]{-2, 11, 24}},
+                {"ice_spikes", 0, "stand_far", new int[]{-2, 9}},
+                {"frost_breath", 0, "stand", new int[]{-2, 12}},
+                {"frozen_grasp", 0, "pig", new int[]{-2, 10}},
+                {"icicle_volley", 0, "flier", new int[]{-2, 3}},
+                {"blizzard", 1, "stand", new int[]{-2, 19}},
+                {"glacier_wall", 1, "stand_far", new int[]{-2, 8}},
+                {"avalanche", 1, "stand_far", new int[]{-2}},
+                {"shatter", 2, "stand_far", new int[]{-2}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) frostAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame);
+        }
+        frostArenaShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * One attack frame: a fresh stage (grass), the titan in {@code phase} and its target, then the attack forced and the
+     * game frozen {@code frame} ticks after its impact (2 before: the zones nearly full). Shatter first gets frost to burst:
+     * glacier walls and a stage-3 spike line.
+     */
+    private static void frostAttackShot(String id, int phase, String target, int frame) {
+        String shot = "boss2_frost_titan_" + id + (frame < 0 ? "" : "_t" + frame);
+        boolean shatter = id.equals("shatter");
+        step(shatter ? 30 : 40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "pig" -> cmd(p, "summon pig 0 200 1 {NoAI:1b,PersistenceRequired:1b}");
+                case "flier" -> cmd(p, "summon armor_stand -3 207 3 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            boolean high = id.equals("glacier_wall") || shatter || id.equals("blizzard") || id.equals("avalanche");
+            if (id.equals("icicle_volley")) look(p, -12, 205, 0, -1, 203, 6);
+            else if (high) look(p, -15, 216, -7, 0, 200, 8);
+            else look(p, -11, 207, -1, 0, 200, 6);
+        });
+        if (shatter) {
+            step(48, shot + "_setup_walls", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "glacier_wall"));
+            step(56, shot + "_setup_spikes", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "ice_spikes"));
+        }
+        step(25, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = frostForce(p, id);
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Forces one of the Frost Titan's attacks on its target (the stand, pig or flier around it); the titan, or null. */
+    private static CelestialBoss frostForce(ServerPlayer p, String id) {
+        var level = p.serverLevel();
+        CelestialBoss titan = level.getEntitiesOfClass(com.celestialascent.titans.FrostTitan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        net.minecraft.world.entity.LivingEntity target = level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                p.getBoundingBox().inflate(48), e -> e instanceof net.minecraft.world.entity.decoration.ArmorStand
+                        || e instanceof net.minecraft.world.entity.animal.Pig).stream().findFirst().orElse(null);
+        if (titan == null || target == null) return null;
+        titan.setTarget(target);
+        titan.forceAttack(id, target);
+        return titan;
+    }
+
+    /** Puts the camera at (x, y, z), looking at (tx, ty, tz). */
+    private static void look(ServerPlayer p, double x, double y, double z, double tx, double ty, double tz) {
+        double dx = tx - x, dy = ty - y, dz = tz - z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        cmd(p, "tp @s " + x + " " + y + " " + z + " " + yaw + " " + pitch);
+    }
+
+    /**
+     * The arena: grass with two stone patches (one within 8 blocks of the titan, one between 8 and 16), seen from above
+     * before, frozen at stage 2 (snow on the grass, packed ice on the stone within 8) and at stage 3 (within 16), and
+     * after the death scene; then a stage change from in front at eye height, about 1 s in (the frost has reached its
+     * edge, where its small spikes stand, well clear of the titan).
+     */
+    private static void frostArenaShots() {
+        String titan = "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(40, "boss2_frost_titan_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "fill -6 199 4 -2 199 8 minecraft:stone");
+            cmd(p, "fill 4 199 18 9 199 22 minecraft:stone");
+            cmd(p, titan);
+            look(p, -20, 222, -12, 0, 199, 10);
+        });
+        step(40, "boss2_frost_titan_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:240f}");
+        step(60, "boss2_frost_titan_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
+        step(165, "boss2_frost_titan_arena_after", 0, 0, "kill @e[type=celestialascent:frost_titan]");
+        step(30, "boss2_frost_titan_stage_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, titan);
+            look(p, 0, 202, -5, 0, 202, 10);
+        });
+        step(22, "boss2_frost_titan_stage2", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:240f}");
+        step(80, "boss2_frost_titan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(22, "boss2_frost_titan_stage3", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
     }
 
     /** Every boss around the player takes a small magic hit (1% of its health, no stagger) coming from {@code from}. */

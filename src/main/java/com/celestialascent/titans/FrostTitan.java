@@ -448,7 +448,7 @@ public class FrostTitan extends TitanBoss {
         Vec3 dir = aimDir;
         Vec3 origin = aimFrom;
         boolean frost = phase() >= 2;
-        Frost f = frost ? new Frost(lineAround(spikeLine(0, SPIKE_SEGMENTS), SHATTER_REACH), level().getGameTime() + SPIKE_LINGER) : null;
+        Frost f = frost ? new Frost(lineAround(spikeLine(0, SPIKE_SEGMENTS), 0.45, SHATTER_REACH), level().getGameTime() + SPIKE_LINGER) : null;
         if (f != null) this.frost.add(f);
         telegraph(spikeLine(1, SPIKE_SEGMENTS), stageColor(), SPIKE_STEP * (SPIKE_SEGMENTS - 1));
         playSound(SoundEvents.GLASS_BREAK, 2f, 0.7f);
@@ -656,11 +656,14 @@ public class FrostTitan extends TitanBoss {
         return !frost.isEmpty();
     }
 
-    /** A line grown by {@code reach} on every side: what lies within {@code reach} blocks of it. */
-    private static Telegraph lineAround(Telegraph line, double reach) {
+    /**
+     * What lies within {@code reach} blocks of a row of frost along {@code line} (only its course is used), the row
+     * {@code halfWidth} wide on each side: a line grown by {@code reach} on every side.
+     */
+    private static Telegraph lineAround(Telegraph line, double halfWidth, double reach) {
         Vec3 dir = Vec3.directionFromRotation(0, line.yaw());
         Vec3 from = line.origin().subtract(dir.scale(reach));
-        return Telegraph.line(from, from.add(dir.scale(line.length() + 2 * reach)), line.size() + reach);
+        return Telegraph.line(from, from.add(dir.scale(line.length() + 2 * reach)), halfWidth + reach);
     }
 
     /** Shatter's hit: every enemy within reach of any frost it showed, once, then all that frost bursts. */
@@ -756,8 +759,7 @@ public class FrostTitan extends TitanBoss {
     private void raiseWalls() {
         long now = level().getGameTime();
         for (WallPlan w : wallPlans) {
-            Vec3 dir = w.to().subtract(w.from()).multiply(1, 0, 1).normalize();
-            Frost f = new Frost(lineAround(w.zone(), SHATTER_REACH - 0.1), now + WALL_TICKS);
+            Frost f = new Frost(lineAround(w.zone(), 0.5, SHATTER_REACH), now + WALL_TICKS);
             int tried = 0;
             for (BlockPos base : w.columns()) {
                 if (!free(base)) continue;
@@ -765,7 +767,7 @@ public class FrostTitan extends TitanBoss {
                 if (arena().set(base, PACKED_ICE)) f.blocks.add(base);
             }
             if (tried > 0 && f.blocks.isEmpty()) {
-                frostLine(w, dir);
+                frostLine(w);
                 continue;
             }
             if (f.blocks.isEmpty()) continue;
@@ -794,9 +796,9 @@ public class FrostTitan extends TitanBoss {
      * and slows whoever stands on it once a second. Its damage goes through laterUnlessDead, so it lasts as shown even
      * if the attack is cut short; shatter can burst it.
      */
-    private void frostLine(WallPlan w, Vec3 dir) {
+    private void frostLine(WallPlan w) {
         Telegraph line = Telegraph.line(w.from(), w.to(), 0.75).steady();
-        Frost f = new Frost(lineAround(line, SHATTER_REACH), level().getGameTime() + WALL_FALLBACK_TICKS);
+        Frost f = new Frost(lineAround(line, 0.75, SHATTER_REACH), level().getGameTime() + WALL_FALLBACK_TICKS);
         f.hazard = telegraph(line, stageColor(), WALL_FALLBACK_TICKS);
         frost.add(f);
         for (int k = 20; k < WALL_FALLBACK_TICKS; k += 20) {
