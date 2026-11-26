@@ -1,37 +1,27 @@
-"""Pose checks for a titan's clips, sampled every tick or two:
+"""Pose checks for a boss's clips, sampled every tick or two:
 
 * limb clipping: how deep each limb's cubes sink into the trunk, the other arm or the legs (oriented-box overlap,
   SAT depth), beyond what the rest pose already has (shoulders and hips overlap by design);
 * feet: how far each sole sinks below the ground, lifts and slides (planted feet: no slide, no sink);
 * ground: how deep anything else goes below the ground (a fist driven into it may, a little).
 
-python anim_check.py NAME [CLIP ...] [--stage 3] [--depth 1.0] [--every 2]
+The bone groups, the pairs to test and the feet are the model's own: its anim script defines ``CHECK`` (a dict with
+"groups" {group: (bones...)}, "pairs" [(group, group)], "feet" {side: foot bone}; a flier has no feet).
+
+python tools/art/animkit/check.py NAME [CLIP ...] [--stage 3] [--depth 1.0] [--every 2]
 
 Prints one line per clip, then the worst offenders. Stage parts are included per --stage (the claws, the spires).
 """
 import argparse
+import importlib
 import itertools
-import math
+import os
+import sys
 
 import numpy as np
 
-import geo_preview as gp
-import stage_preview as sp
-import titanlib as tl
 
-GROUPS = {
-    "trunk": ("body", "chest", "neck", "head", "jaw", "beard", "stage2_crown", "stage3_glacier", "stage3_core"),
-    "r_arm": ("right_arm", "right_forearm", "stage2_right_pauldron", "stage3_right_claws"),
-    "l_arm": ("left_arm", "left_forearm", "stage2_left_pauldron", "stage3_left_claws"),
-    "r_leg": ("right_leg", "right_shin", "right_foot"),
-    "l_leg": ("left_leg", "left_shin", "left_foot"),
-}
-PAIRS = [("r_arm", "trunk"), ("l_arm", "trunk"), ("r_arm", "l_arm"), ("r_leg", "l_leg"),
-         ("r_arm", "r_leg"), ("l_arm", "l_leg"), ("r_arm", "l_leg"), ("l_arm", "r_leg")]
-FEET = {"right": "right_foot", "left": "left_foot"}
-
-
-def obbs(geo, pose, bones):
+def obbs(gp, geo, pose, bones):
     mats = gp.bone_matrices(geo, pose)
     C, A, Hh, names = [], [], [], []
     for b in geo["bones"]:
@@ -77,10 +67,10 @@ def depth(ca, aa, ha, cb, ab, hb):
     return np.where(tiny, -np.inf, best)
 
 
-def soles(geo, pose):
+def soles(gp, geo, pose, feet):
     mats = gp.bone_matrices(geo, pose)
     out = {}
-    for side, bone in FEET.items():
+    for side, bone in feet.items():
         b = next(x for x in geo["bones"] if x["name"] == bone)
         cube = max(b["cubes"], key=lambda c: c["size"][0] * c["size"][2])
         o = np.array(cube["origin"], float)
@@ -91,47 +81,52 @@ def soles(geo, pose):
     return out
 
 
-def lowest(geo, pose, bones):
+def lowest(gp, geo, pose, bones):
     faces = [f for f in gp.collect_faces(geo, pose) if f[0] in bones]
     if not faces:
         return 0.0
     return float(min(f[2][:, 1].min() for f in faces))
 
 
-def check(name, clips=None, stage=1, depth_tol=1.0, every=2, verbose=True):
-    p = tl.asset_paths(name)
-    geo = sp.stage_geo(gp.load_geo(p["geo"]), stage)
+def check(fam, name, config, clips=None, stage=1, depth_tol=1.0, every=2, verbose=True):
+    """fam: the model's Family; config: its CHECK (groups, pairs, feet). Returns {clip: (bad pairs, feet, ground)}."""
+    gp = fam.gp
+    groups_cfg, pairs, feet_cfg = config["groups"], config["pairs"], config.get("feet", {})
+    p = fam.asset_paths(name)
+    geo = fam.stage_geo(gp.load_geo(p["geo"]), stage)
     anims = gp.load_anims(p["anim"])
     present = {b["name"] for b in geo["bones"]}
-    groups = {g: tuple(b for b in bs if b in present) for g, bs in GROUPS.items()}
-    rest = {g: obbs(geo, {}, groups[g]) for g in groups}
-    base = {pr: depth(*rest[pr[0]][:3], *rest[pr[1]][:3]) for pr in PAIRS}
-    rest_soles = soles(geo, {})
+    unknown = sorted({b for bs in groups_cfg.values() for b in bs} - {b["name"] for b in gp.load_geo(p["geo"])["bones"]})
+    assert not unknown, f"{name}: CHECK names bones the model lacks: {unknown}"
+    groups = {g: tuple(b for b in bs if b in present) for g, bs in groups_cfg.items()}
+    rest = {g: obbs(gp, geo, {}, groups[g]) for g in groups}
+    base = {pr: depth(*rest[pr[0]][:3], *rest[pr[1]][:3]) for pr in pairs}
+    rest_soles = soles(gp, geo, {}, feet_cfg)
     report = {}
     for cn in clips or sorted(anims):
         a = anims[cn]
         L = a.get("animation_length", 0)
         n = max(1, int(round(L * 20)))
         worst = {}
-        feet = {s: dict(sink=0.0, lift=0.0, slide=0.0) for s in FEET}
+        feet = {s: dict(sink=0.0, lift=0.0, slide=0.0) for s in feet_cfg}
         ground = (0.0, 0)
         for k in range(0, n + 1, every):
             pose = gp.sample_anim(a, k / 20.0)
-            cur = {g: obbs(geo, pose, groups[g]) for g in groups}
-            for pr in PAIRS:
+            cur = {g: obbs(gp, geo, pose, groups[g]) for g in groups}
+            for pr in pairs:
                 da = depth(*cur[pr[0]][:3], *cur[pr[1]][:3])
                 ex = da - np.maximum(base[pr], 0)
                 idx = np.unravel_index(np.argmax(ex), ex.shape) if ex.size else None
                 if idx is not None and ex[idx] > worst.get(pr, (0,))[0]:
                     worst[pr] = (float(ex[idx]), k, cur[pr[0]][3][idx[0]], cur[pr[1]][3][idx[1]])
-            so = soles(geo, pose)
-            for s in FEET:
+            so = soles(gp, geo, pose, feet_cfg)
+            for s in feet_cfg:
                 ys = so[s][:, 1]
                 feet[s]["sink"] = min(feet[s]["sink"], float(ys.min()))
                 feet[s]["lift"] = max(feet[s]["lift"], float(ys.min()))
                 dxz = np.linalg.norm((so[s].mean(0) - rest_soles[s].mean(0))[[0, 2]])
                 feet[s]["slide"] = max(feet[s]["slide"], float(dxz))
-            lo = lowest(geo, pose, set(present) - set(FEET.values()))
+            lo = lowest(gp, geo, pose, set(present) - set(feet_cfg.values()))
             if lo < ground[0]:
                 ground = (lo, k)
         bad = {pr: w for pr, w in worst.items() if w[0] > depth_tol}
@@ -144,16 +139,21 @@ def check(name, clips=None, stage=1, depth_tol=1.0, every=2, verbose=True):
     return report
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    from animkit import family
+    ap = argparse.ArgumentParser(description="limb clipping and feet of a boss's clips")
     ap.add_argument("name")
     ap.add_argument("clips", nargs="*")
     ap.add_argument("--stage", type=int, default=1)
     ap.add_argument("--depth", type=float, default=1.0)
     ap.add_argument("--every", type=int, default=2)
-    a = ap.parse_args()
-    check(a.name, a.clips or None, a.stage, a.depth, a.every)
+    a = ap.parse_args(argv)
+    fam = family.load(family.find(a.name))
+    config = importlib.import_module(a.name + "_anims").CHECK
+    check(fam, a.name, config, a.clips or None, a.stage, a.depth, a.every)
 
 
 if __name__ == "__main__":
-    main()
+    # Run as a script: import the package from tools/art, not this folder (a family has a module named rig too).
+    sys.path[0] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    importlib.import_module("animkit.check").main()

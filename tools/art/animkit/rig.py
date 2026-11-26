@@ -1,29 +1,24 @@
-"""Rig toolkit for authoring boss clips to gameplay timings (Bedrock conventions as in anim_helpers.py).
+"""Rig toolkit for authoring boss clips to gameplay timings (Bedrock conventions as in anim_helpers.py), for every boss
+family: the family's geometry module (titans/geo_preview or bosses/geo_preview, same maths) is passed in, never
+imported here.
 
 * Ticks: ``tk(n)`` turns game ticks into clip seconds, so keys read like the timing table (impact = windup ticks).
-* Forward kinematics on the model as built (``Rig``): the same maths geo_preview uses to mirror GeckoLib, so a point
-  solved here lands where the preview and the game draw it.
+* Forward kinematics on the model as built (``Rig(model, gp)``): the same maths geo_preview uses to mirror GeckoLib, so
+  a point solved here lands where the preview and the game draw it.
 * ``Legs``: exact two-bone leg IK. The pelvis moves and turns, each foot stays where it is told (planted by default)
   and flat, the knees point forward (or out by ``knee_out``). Leg bones that hang from the root, as on the titans.
 * ``reach``: numeric arm IK. With every other bone posed as the clip has it at time t, finds the arm and forearm
   angles that put a point of the fist on a target (a fist on the ground, a hand round a victim).
 * ``clip_pose``: a Clip's pose at time t, as geo_preview.bone_matrices takes it.
 
-The checks that use it are in anim_check.py, the preview sheets in clip_sheet.py.
+The checks that use it are in animkit/check.py, the preview sheets in animkit/sheet.py.
 """
 import math
 
 import numpy as np
 from scipy.optimize import least_squares
 
-import geo_preview as gp
-
-TICK = 0.05
-
-
-def tk(n):
-    """Game ticks to clip seconds."""
-    return round(n * TICK, 6)
+from .clip import TICK, tk  # noqa: F401  (re-exported: rig.tk is what the anim scripts write keys with)
 
 
 def clip_pose(clip, t, skip=()):
@@ -36,18 +31,12 @@ def clip_pose(clip, t, skip=()):
     return pose
 
 
-def _rot(e):
-    return gp.rot_b(e)
-
-
-def _euler(m):
-    return np.array(gp.euler_from_matrix(m))
-
-
 class Rig:
-    """Forward kinematics of a built model (tl.Model, or a geo dict as geo_preview.load_geo returns it)."""
+    """Forward kinematics of a built model (a lib's Model, or a geo dict as gp.load_geo returns it); ``gp`` is the
+    family's geo_preview module."""
 
-    def __init__(self, model):
+    def __init__(self, model, gp):
+        self.gp = gp
         if hasattr(model, "to_json"):
             if model.tw is None:
                 model.pack()
@@ -57,6 +46,12 @@ class Rig:
         self.geo = geo
         self.bones = {b["name"]: b for b in geo["bones"]}
 
+    def rot(self, e):
+        return self.gp.rot_b(e)
+
+    def euler(self, m):
+        return np.array(self.gp.euler_from_matrix(m))
+
     def pivot(self, bone):
         return np.array(self.bones[bone].get("pivot", [0, 0, 0]), dtype=float)
 
@@ -64,7 +59,7 @@ class Rig:
         return np.array(self.bones[bone].get("rotation", [0, 0, 0]), dtype=float)
 
     def matrices(self, pose=None):
-        return gp.bone_matrices(self.geo, pose or {})
+        return self.gp.bone_matrices(self.geo, pose or {})
 
     def point(self, mats, bone, p):
         """World (model space) position of a bind-space point that moves with ``bone``."""
@@ -110,14 +105,15 @@ class Legs:
     def solve(self, hip_off, body_rot, feet, knee_out=0.0, hinge_follow=0.5):
         """One pose. hip_off: pelvis offset; body_rot: pelvis euler; feet: {side: (ankle_offset, foot_euler)}.
         Returns {bone: {'position': v, 'rotation': v}}."""
+        rot, euler = self.rig.rot, self.rig.euler
         out = {self.body: {"position": np.asarray(hip_off, float), "rotation": np.asarray(body_rot, float)}}
-        Rb = _rot(body_rot)
+        Rb = rot(body_rot)
         pelvis_yaw = math.degrees(math.atan2(-Rb[2, 0], Rb[0, 0]))  # yaw of the pelvis' x axis
         for sd in self.sides:
             H = self.body_pivot + Rb @ (sd["hip"] - self.body_pivot) + np.asarray(hip_off, float)
             a_off, f_eul = feet.get(sd["name"], ((0, 0, 0), (0, 0, 0)))
             A = sd["ankle"] + np.asarray(a_off, float)
-            Rf = _rot(f_eul)
+            Rf = rot(f_eul)
             foot_yaw = math.degrees(math.atan2(-Rf[2, 0], Rf[0, 0]))
             t_v, s_v = sd["thigh"], sd["shank"]
             v = A - H
@@ -159,9 +155,9 @@ class Legs:
             Rl = dst @ src.T
             Rs = Rx
             R_foot = (Rl @ Rs).T @ Rf
-            out[sd["leg"]] = {"position": H - sd["hip"], "rotation": _euler(Rl)}
-            out[sd["shin"]] = {"rotation": _euler(Rs)}
-            out[sd["foot"]] = {"rotation": _euler(R_foot)}
+            out[sd["leg"]] = {"position": H - sd["hip"], "rotation": euler(Rl)}
+            out[sd["shin"]] = {"rotation": euler(Rs)}
+            out[sd["foot"]] = {"rotation": euler(R_foot)}
         return out
 
     def apply(self, clip, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):

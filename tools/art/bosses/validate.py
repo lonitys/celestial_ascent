@@ -9,6 +9,10 @@ no rest rotation; cube count 40-140; UVs inside the atlas; every animation exist
 length/loop mode, references only existing bones, has finite keys inside its length, and never keys
 head rotation x/y (GeckoLib's look control overwrites it); attacks start and end near the rest pose;
 loops are seamless; the leviathan has a chain of 8+ bones.
+
+A boss converted to the 2.0 set (its timings file, tools/art/timings/<boss>.json, says fullAnimationSet) is checked
+against its timings instead (animkit.contract): every attack clip as long as its attack, the scene clips as long as their
+scenes, and every attack starting and ending on the base pose of the lowest stage it runs in.
 """
 import json
 import math
@@ -19,6 +23,8 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
+from animkit import contract, timings  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 SPEC = {
@@ -211,9 +217,21 @@ def check_anims(name, spec, anim, geo_info, R):
         R.err(f"{name}: animation format_version {anim.get('format_version')}")
     A = anim.get("animations", {})
     move = spec["move"]
-    want = {"idle": (None, "loop"), move: (None, "loop"), "death": (2.8, "hold"), "phase": (2.0, "once")}
-    for aid, L in spec["attacks"].items():
-        want[f"attack.{aid}"] = (L, "once")
+    tm = timings.load(name) if timings.exists(name) else None
+    converted = tm is not None and tm.converted
+    if converted:   # lengths and stage poses from Java's timings
+        want = {"idle": (None, "loop"), move: (None, "loop"), "phase": (None, "once")}
+        for p in (2, 3):
+            want[f"idle_p{p}"] = (None, "loop")
+            want[f"{move}_p{p}"] = (None, "loop")
+        for an in contract.expected_lengths(tm):
+            want[an] = (None, "hold" if an == "death" else "once")
+        for m in contract.check(A, tm):
+            R.err(f"{name}: {m}")
+    else:
+        want = {"idle": (None, "loop"), move: (None, "loop"), "death": (2.8, "hold"), "phase": (2.0, "once")}
+        for aid, L in spec["attacks"].items():
+            want[f"attack.{aid}"] = (L, "once")
     for an, (L, mode) in want.items():
         if an not in A:
             R.err(f"{name}: missing animation '{an}'")
@@ -261,7 +279,7 @@ def check_anims(name, spec, anim, geo_info, R):
                     if any(abs(float(v[0])) > 1e-6 or abs(float(v[1])) > 1e-6 for v in allv if vec3_ok(v)):
                         R.err(f"{name}: {an} keys head rotation x/y (overwritten by GeckoLib look control)")
         # attacks/phase start and end near the idle pose (idle at t=0 is the reference)
-        if an.startswith("attack.") or an == "phase":
+        if an == "phase" or (an.startswith("attack.") and not converted):
             for t in (0.0, length):
                 worst_r = worst_p = 0.0
                 chans_all = set((bn, ch) for bn, chans in bones.items() for ch in chans) | set(idle0)

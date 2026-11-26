@@ -3,8 +3,8 @@
 
 Keys are written in game ticks (``K``/``T``: tick 0 = the attack's first tick, impact = windup ticks), every clip runs
 exactly its attack's ticks, starts and ends in the rest pose (the "attack" controller blends in from whatever the
-stage's idle is), and the impact frame is the hardest pose of the clip. Legs go through rigkit.Legs, so the feet stay
-planted (or step where a key says); fists that must touch something are solved with rigkit.reach.
+stage's idle is), and the impact frame is the hardest pose of the clip. Legs go through animkit.rig.Legs, so the feet stay
+planted (or step where a key says); fists that must touch something are solved with animkit.rig.reach.
 
 Base loops start on their stage's base pose (``POSE``), so a stage change's clip can end exactly where the new idle
 begins. Scene clips: intro (120 ticks, risen by tick 40 for the veterans' 40-tick intro), phase2/phase3 (70),
@@ -14,36 +14,46 @@ import math
 
 import numpy as np
 
+import geo_preview as gp
+import stage_preview as sp
+import titanlib as tl
 from titanlib import Clip, Track, env, shake
 from anim_helpers import TAU
-import rigkit as rk
-from rigkit import tk
+from animkit import rig as rk
+from animkit import timings
+from animkit.family import Family
+from animkit.rig import tk
+
+NAME = "frost_titan"
+FAMILY = Family.of(gp, sp, tl)
+# Java's timings (tools/art/timings/frost_titan.json, exported from FrostTitan and checked by TimingsTests).
+TIMINGS = timings.load(NAME)
 
 SIDES = ((-1, "right"), (1, "left"))
 _RIG = {}
 
+# The grasp's hand (model pixels): the victim is pinned there in game (FrostTitan.GRASP_GRIP, exported as a point).
+GRASP_GRIP = TIMINGS.point("grasp_grip")
 
-def java_vec3(name, cls="titans/FrostTitan.java"):
-    """A model-space constant from the Java side (``static final Vec3 NAME = new Vec3(x, y, z);``), so a pose and the
-    gameplay that matches it read one number (the grasp's hand: FrostTitan.GRASP_GRIP)."""
-    import os
-    import re
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "main", "java", "com",
-                        "celestialascent", *cls.split("/"))
-    src = open(path, encoding="utf-8").read()
-    m = re.search(name + r"\s*=\s*new\s+Vec3\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)", src)
-    assert m, f"{name} not found in {cls}"
-    return tuple(float(g) for g in m.groups())
-
-
-# The grasp's hand (model pixels): the victim is pinned there in game (FrostTitan.graspPin).
-GRASP_GRIP = java_vec3("GRASP_GRIP")
+# anim_check's bone groups for this model (python tools/art/animkit/check.py frost_titan --stage N).
+CHECK = {
+    "groups": {
+        "trunk": ("body", "chest", "neck", "head", "jaw", "beard", "stage2_crown", "stage3_glacier", "stage3_core"),
+        "r_arm": ("right_arm", "right_forearm", "stage2_right_pauldron", "stage3_right_claws"),
+        "l_arm": ("left_arm", "left_forearm", "stage2_left_pauldron", "stage3_left_claws"),
+        "r_leg": ("right_leg", "right_shin", "right_foot"),
+        "l_leg": ("left_leg", "left_shin", "left_foot"),
+    },
+    "pairs": [("r_arm", "trunk"), ("l_arm", "trunk"), ("r_arm", "l_arm"), ("r_leg", "l_leg"),
+              ("r_arm", "r_leg"), ("l_arm", "l_leg"), ("r_arm", "l_leg"), ("l_arm", "r_leg")],
+    "feet": {"right": "right_foot", "left": "left_foot"},
+}
 
 
 def rig():
     if "rig" not in _RIG:
         from frost_titan import build_model
-        _RIG["rig"] = rk.Rig(build_model())
+        _RIG["rig"] = rk.Rig(build_model(), gp)
         _RIG["legs"] = rk.Legs(_RIG["rig"])
     return _RIG["rig"]
 
@@ -319,7 +329,7 @@ def shrug(c):
             a = c.eval(f"{nm}_arm", "rotation", t)
             if a is None:
                 return (0.0, 0.0, 0.0)
-            down = rk.gp.rot_b(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
+            down = rig().rot(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
             raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
             k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
             k = k * k * (3 - 2 * k)
@@ -963,7 +973,7 @@ def clips():
             anim_shatter()]
 
 
-# Key ticks per clip for the sheets (clip_sheet.py) and the stage the clip plays in.
+# Key ticks per clip for the sheets (animkit.sheet) and the stage the clip plays in.
 SHEETS = {
     "idle": (1, "0:base,18:breath in,36:,54:breath out"),
     "idle_p2": (2, "0:base,12:,24:,36:"),
@@ -992,25 +1002,24 @@ SHEETS = {
 
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
-    import titanlib as tl
     cs = clips()
     if names:   # keep the other clips as they are in the file
         import json
-        p = tl.asset_paths("frost_titan")["anim"]
+        p = tl.asset_paths(NAME)["anim"]
         old = json.load(open(p, encoding="utf-8"))["animations"]
         keep = [n for n in old if n not in {c.name for c in cs}]
         assert not keep, keep
-    tl.export_anims(cs, tl.asset_paths("frost_titan")["anim"])
+    tl.export_anims(cs, tl.asset_paths(NAME)["anim"])
 
 
 def sheets(names=None, views=("front", "3/4", "side")):
     """Renders the key-frame sheet of each clip (preview/clips/), stage parts and texture per its stage."""
-    import clip_sheet
+    from animkit import sheet
     out = []
     for n, (stage, keys) in SHEETS.items():
         if names and n not in names:
             continue
-        out.append(clip_sheet.sheet("frost_titan", n, keys, stage=stage, views=views, scale=3.0, frame=(100, 90)))
+        out.append(sheet.sheet(FAMILY, NAME, n, keys, stage=stage, views=views, scale=3.0, frame=(100, 90)))
     return out
 
 
