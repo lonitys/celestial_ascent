@@ -300,6 +300,12 @@ Never use `hitArea(position(), r, ...)` for a telegraphed hit. It measures dista
   - they cannot be hurt for their first 60 ticks;
   - difficulty must not be peaceful.
 - **A stage change's shockwave sets players' velocity.** Do not mistake it for an attack's push.
+- **Keep what a test watches on its floor.** Entities that leave the 16x16 floor can land in a chunk that does not tick
+  (it depends on the test's place in the grid, which every new test shifts) and freeze there. A loyalty trident stuck in a
+  wall keeps its speed and coasts on through the wall when its loyalty frees it (`loyaltyTridentReturnsToThrower` now
+  throws gently, with the wall inside the floor).
+- **A test that turns the config off puts it back as soon as it no longer needs it**, not only in `@AfterBatch`: left off,
+  it broke the next batch.
 - **Poise staggers on the boss's next AI tick,** not inside `hurt`.
 - **Reaching past the 16×16 floor:** arena edits and big zones reach into the neighbouring tests. Give such tests their own batch. Walls past the floor stand lower, on whatever ground is there.
 - **AI rule tests change** when a boss gets its own gap closer or anti-air:

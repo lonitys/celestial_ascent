@@ -681,15 +681,18 @@ public final class AiRuleTests {
 
     /**
      * A loyalty trident reflected by the ward belongs to the boss on its way back, then to its thrower again once it has
-     * hit something (here a wall behind the throw), and its loyalty draws it back to them, not to the boss.
+     * hit something (here a wall behind the throw), and its loyalty draws it back to them, not to the boss. Thrown
+     * gently, with the wall well inside the floor: a trident stuck in a wall keeps its speed, and as its loyalty frees it,
+     * it coasts on through the wall before it turns; a fast one left the floor into a chunk that need not tick (where it
+     * froze, by the test's place in the grid).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
     public static void loyaltyTridentReturnsToThrower(GameTestHelper h) {
         for (int z = 6; z <= 11; z++) {
-            for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(2, y, z), Blocks.STONE);
+            for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(6, y, z), Blocks.STONE);
         }
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 2, 3.5));
-        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
+        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(13, 1, 8), p);
         idle(boss);
         ThrownTrident[] trident = {null};
         h.runAfterDelay(2, () -> {
@@ -697,12 +700,12 @@ public final class AiRuleTests {
             ItemStack stack = new ItemStack(Items.TRIDENT);
             stack.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.LOYALTY), 3);
             ThrownTrident t = new ThrownTrident(h.getLevel(), p, stack);
-            t.setPos(h.absoluteVec(new Vec3(7.5, 3.5, 8.5)));
-            t.shoot(1, 0, 0, 2.5f, 0);
+            t.setPos(h.absoluteVec(new Vec3(10, 3.5, 8.5)));
+            t.shoot(1, 0, 0, 1.2f, 0);
             h.getLevel().addFreshEntity(t);
             trident[0] = t;
         });
-        h.runAfterDelay(5, () -> {
+        h.runAfterDelay(7, () -> {
             h.assertTrue(trident[0].getOwner() == boss, "on its way back it is the boss's, owner " + trident[0].getOwner());
             h.assertTrue(trident[0].getDeltaMovement().x < 0, "it flies back, " + trident[0].getDeltaMovement());
         });
@@ -727,7 +730,7 @@ public final class AiRuleTests {
             h.assertTrue(returning[2] < returning[1] - 2, "it closed in on the thrower: from " + returning[1] + " to " + returning[2]);
             t.discard();
             for (int z = 6; z <= 11; z++) {
-                for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(2, y, z), Blocks.AIR);
+                for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(6, y, z), Blocks.AIR);
             }
             done(h, boss, p);
         }));
