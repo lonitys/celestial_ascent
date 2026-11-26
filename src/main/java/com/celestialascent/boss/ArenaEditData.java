@@ -20,11 +20,14 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
@@ -215,8 +218,9 @@ public final class ArenaEditData extends SavedData {
      * <li>where a player built something else, the player's block stays, and the original drops as an item there (its
      *     drops with no tool; nothing for air): nothing is lost, also when a player rebuilt cover the boss broke.</li>
      * </ul>
-     * Either way the record goes. Fluids next to a restored position are woken, so flow the boss's fluid spread dries up
-     * and water beside a removed wall flows back. Afterwards living things a restored solid block traps are moved out
+     * Either way the record goes. Where a fluid is involved (the block replaced, the original or what the boss placed),
+     * the fluids next to the position are woken, so flow the boss's water spread dries up; otherwise they are left alone,
+     * so no lava pours into a restored opening. Afterwards living things a restored solid block traps are moved out
      * ({@link #unstick}). Edits in unloaded chunks stay recorded: a chunk is never loaded for them.
      *
      * @return the number of records that went
@@ -239,10 +243,11 @@ public final class ArenaEditData extends SavedData {
             BlockPos pos = at.immutable();
             forget(boss, p); // first: the original's drops below are no boss block's
             BlockState original = edit.original();
-            if (stillTheBoss(level.getBlockState(pos), edit)) {
+            BlockState now = level.getBlockState(pos);
+            if (stillTheBoss(now, edit)) {
                 level.setBlock(pos, original, FLAGS);
                 if (original.getBlock() instanceof Fallable) level.getBlockTicks().clearArea(new BoundingBox(pos));
-                wakeFluids(level, pos);
+                if (anyFluid(now, original, edit.placed())) wakeFluids(level, pos);
                 if (!original.getCollisionShape(level, pos).isEmpty()) solid.add(p);
             } else if (!original.isAir() && original.getFluidState().isEmpty()) {
                 for (ItemStack drop : Block.getDrops(original, level, pos, null)) Block.popResource(level, pos, drop);
@@ -250,6 +255,14 @@ public final class ArenaEditData extends SavedData {
         }
         unstick(level, boss, solid);
         return order.length;
+    }
+
+    /** Whether any of the states holds a fluid (water, lava, a waterlogged block): only then are the fluids around woken. */
+    static boolean anyFluid(BlockState... states) {
+        for (BlockState s : states) {
+            if (!s.getFluidState().isEmpty()) return true;
+        }
+        return false;
     }
 
     /** Schedules a fluid tick for every fluid beside {@code at} (in loaded chunks): it then flows or dries up. */
@@ -265,8 +278,11 @@ public final class ArenaEditData extends SavedData {
 
     /**
      * After a restore, once: every living thing (players too, not spectators, not the restoring boss) that a restored
-     * solid block now overlaps is moved straight up onto the first free space of its height, at most
-     * {@link #UNSTICK_UP} blocks up (a player by teleport), else nudged toward the nearest open side.
+     * solid block now overlaps is moved straight up onto the first free and safe space of its height ({@link #roomAbove}),
+     * at most {@link #UNSTICK_UP} blocks up (a player by teleport). Without one it is nudged once toward the nearest open
+     * side ({@code moveTowardsClosestSpace}, the push items get). Repeating the nudge in the same tick would change
+     * nothing, since it only sets a velocity: if every side is closed too, the entity stays buried and suffocates like any
+     * entity in a block until it digs out or is freed.
      */
     private static void unstick(ServerLevel level, UUID boss, LongArrayList solid) {
         if (solid.isEmpty()) return;
@@ -310,38 +326,56 @@ public final class ArenaEditData extends SavedData {
         return false;
     }
 
-    /** The lowest whole-block height above the entity, at most {@link #UNSTICK_UP} up, where its box is free; or NaN. */
+    /**
+     * The lowest whole-block height above the entity, at most {@link #UNSTICK_UP} up and within the build height, where
+     * its box is free and holds nothing harmful ({@link #harmful}); or NaN.
+     */
     private static double roomAbove(ServerLevel level, LivingEntity e) {
         AABB box = e.getBoundingBox();
         for (int i = 1; i <= UNSTICK_UP; i++) {
             double y = Math.floor(e.getY()) + i;
-            if (level.noCollision(e, box.move(0, y - e.getY(), 0))) return y;
+            AABB spot = box.move(0, y - e.getY(), 0);
+            if (spot.maxY > level.getMaxBuildHeight()) break;
+            if (level.noCollision(e, spot) && level.getBlockStates(spot).noneMatch(ArenaEditData::harmful)) return y;
         }
         return Double.NaN;
+    }
+
+    /** No place to set a trapped creature down in: lava, fire, cobwebs, sweet berry bushes, powder snow. */
+    private static boolean harmful(BlockState s) {
+        return s.getFluidState().is(FluidTags.LAVA) || s.is(BlockTags.FIRE) || s.is(Blocks.COBWEB) || s.is(Blocks.SWEET_BERRY_BUSH)
+                || s.is(Blocks.POWDER_SNOW);
     }
 
     // ---- pistons ---------------------------------------------------------------------------------
 
     /**
      * No piston moves or destroys a recorded position, pushes something into one, or extends its head into one: a boss
-     * block pushed out of its position would leave the record (a copy to farm, a block never restored).
+     * block pushed out of its position would leave the record (a copy to farm, a block never restored). Slime and honey
+     * chains count with everything they would carry. A plain piston's retraction moves nothing and is never stopped;
+     * only a sticky piston's pull is checked ({@link #pulled}).
      */
     @SubscribeEvent
     public static void onPiston(PistonEvent.Pre e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;
         ArenaEditData data = get(level);
         if (data.owners.isEmpty()) return;
-        boolean extend = e.getPistonMoveType().isExtend;
         List<BlockPos> touched = new ArrayList<>();
-        if (extend) touched.add(e.getFaceOffsetPos());
-        PistonStructureResolver moved = e.getStructureHelper();
-        if (moved != null && moved.resolve()) {
-            Direction push = extend ? e.getDirection() : e.getDirection().getOpposite();
-            for (BlockPos p : moved.getToPush()) {
-                touched.add(p);
-                touched.add(p.relative(push));
+        if (e.getPistonMoveType().isExtend) {
+            touched.add(e.getFaceOffsetPos());
+            PistonStructureResolver moved = e.getStructureHelper();
+            if (moved != null && moved.resolve()) {
+                for (BlockPos p : moved.getToPush()) {
+                    touched.add(p);
+                    touched.add(p.relative(e.getDirection()));
+                }
+                touched.addAll(moved.getToDestroy());
             }
-            touched.addAll(moved.getToDestroy());
+        } else if (e.getState().is(Blocks.STICKY_PISTON)) {
+            for (BlockPos p : pulled(level, e.getPos(), e.getDirection())) {
+                touched.add(p);
+                touched.add(p.relative(e.getDirection().getOpposite()));
+            }
         }
         for (BlockPos p : touched) {
             if (data.owners.containsKey(p.asLong())) {
@@ -349,6 +383,30 @@ public final class ArenaEditData extends SavedData {
                 return;
             }
         }
+    }
+
+    /**
+     * What a sticky piston's retraction would pull: the block two in front and, through slime and honey, every block
+     * stuck to them (as many as vanilla moves, 12, and one more to be sure). Worked out here, because the piston's own
+     * resolver fails while its head is still in place, and the event comes before the head goes. Generous: it may count a
+     * block a real pull would leave behind, which only matters next to a recorded position.
+     */
+    private static List<BlockPos> pulled(ServerLevel level, BlockPos piston, Direction facing) {
+        BlockPos start = piston.relative(facing, 2);
+        List<BlockPos> out = new ArrayList<>();
+        if (level.getBlockState(start).isAir()) return out;
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(List.of(start));
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>(List.of(start, piston, piston.relative(facing)));
+        while (!queue.isEmpty() && out.size() <= 12) {
+            BlockPos p = queue.poll();
+            out.add(p);
+            if (!level.getBlockState(p).isStickyBlock()) continue;
+            for (Direction d : Direction.values()) {
+                BlockPos n = p.relative(d);
+                if (seen.add(n) && level.isLoaded(n) && !level.getBlockState(n).isAir()) queue.add(n);
+            }
+        }
+        return out;
     }
 
     // ---- safety sweep ----------------------------------------------------------------------------

@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.EventHooks;
 
 import java.util.UUID;
@@ -38,7 +39,9 @@ import java.util.UUID;
  * <li>Change blocks only through {@link #set}. When it returns false (refused, {@code fights.arenaChanges} off, or mob
  *     griefing not allowed there), fall back to a damage zone shown with a warning zone.</li>
  * <li>Fluids: place water sources only into air. Flowing water that physics spreads from them is not recorded, and it
- *     dries up once the sources are taken back or restored (both wake the fluids around).</li>
+ *     dries up once the sources are taken back or restored (both wake the fluids around). set refuses water next to
+ *     lava, and any opening lava beside or above could pour into. Keep water sources well away from lava: their flow
+ *     is not checked, and where it meets lava it makes cobblestone or obsidian outside the record.</li>
  * <li>No fire and no lava, ever: their spread changes blocks outside the record and can burn player bases, so set
  *     refuses them. Burning ground is a warning zone with a damage zone, or the planned non-spreading sun fire block.</li>
  * <li>No gravity blocks (sand, gravel, concrete powder, anvils, pointed dripstone): they would fall out of the record.
@@ -94,13 +97,18 @@ public final class ArenaEdits {
      *     of a two-block thing (a door, a tall plant, an extended piston), or is obsidian next to a portal (its frame);</li>
      * <li>the block there holds a fluid the boss did not place (water, lava, a waterlogged block);</li>
      * <li>{@code state} would leave a gravity block without support (sand above it, a stalactite below it);</li>
+     * <li>lava beside or above could pour in ({@code state} lets fluid through on that side), or {@code state} holds
+     *     water and touches lava (it would make cobblestone or obsidian outside the record);</li>
+     * <li>a land-claim mod refuses the boss's {@link net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent}
+     *     there (the block is put back at once);</li>
      * <li>another boss has changed that position;</li>
      * <li>{@code state} has a block entity, falls, burns or is lava, or is part of a two-block thing (a programming error:
      *     it throws in development).</li>
      * </ul>
      * A block a player put over this boss's edit becomes the ground: the old record goes, and the player's block is what
-     * is restored there. Putting a position's original back drops its record. The fluids around are woken after every
-     * change, so flow from a water source the boss takes back dries up.
+     * is restored there. Putting a position's original back drops its record. When a fluid is involved (the block
+     * replaced, the new one or the recorded original), the fluids around are woken, so flow from a water source the boss
+     * takes back dries up; otherwise they are left alone, so no fluid pours into an opening the boss makes.
      *
      * @return true if the block at {@code pos} is now {@code state}
      */
@@ -122,13 +130,40 @@ public final class ArenaEdits {
         }
         if (edit == null && !changeable(level, pos, now)) return false;
         if (now == state) return true;
-        if (!keepsGravityBlocksUp(level, pos, state)) return false;
+        if (!keepsGravityBlocksUp(level, pos, state) || lavaWouldReach(level, pos, state)) return false;
         BlockState original = edit == null ? now : edit.original();
         if (!level.setBlock(pos, state, ArenaEditData.FLAGS)) return false;
+        // Land-claim mods guard positions through the place event, as for any entity placing a block. A refusal puts the
+        // block back. Posted after the change, so the event shows the new state.
+        if (EventHooks.onBlockPlace(boss, BlockSnapshot.create(level.dimension(), level, pos, ArenaEditData.FLAGS), Direction.UP)) {
+            level.setBlock(pos, now, ArenaEditData.FLAGS);
+            return false;
+        }
         if (state == original) data.forget(id, key);
         else data.put(id, key, new ArenaEditData.Edit(original, state), level.getGameTime());
-        ArenaEditData.wakeFluids(level, pos);
+        if (ArenaEditData.anyFluid(now, state, original)) ArenaEditData.wakeFluids(level, pos);
         return true;
+    }
+
+    /**
+     * Whether putting {@code state} at {@code pos} would let lava in or meet it: lava beside or above, and {@code state}
+     * lets fluid through on that side (free, {@link FallingBlock#isFree}, or that face not sturdy); or {@code state}
+     * holds water and lava touches it on any side, below too (water flowing onto lava turns it into obsidian). A side in
+     * an unloaded chunk counts as lava.
+     */
+    private static boolean lavaWouldReach(ServerLevel level, BlockPos pos, BlockState state) {
+        boolean free = FallingBlock.isFree(state);
+        boolean water = state.getFluidState().is(FluidTags.WATER);
+        BlockPos.MutableBlockPos n = new BlockPos.MutableBlockPos();
+        for (Direction d : Direction.values()) {
+            boolean pourSide = d != Direction.DOWN;
+            if (!water && !pourSide) continue;
+            n.setWithOffset(pos, d);
+            if (!level.isLoaded(n)) return true;
+            if (!level.getFluidState(n).is(FluidTags.LAVA)) continue;
+            if (water || free || !state.isFaceSturdy(level, pos, d)) return true;
+        }
+        return false;
     }
 
     /**
