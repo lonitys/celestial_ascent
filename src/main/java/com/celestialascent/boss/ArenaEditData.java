@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrays;
 import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,15 +20,24 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Fallable;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.PistonEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -44,7 +54,13 @@ import java.util.UUID;
  *
  * <p>Safety sweep: when a chunk loads, the edits in it of every boss that has not been seen for {@link #SWEEP_AFTER}
  * game ticks and is not loaded in this level are restored ({@link #sweep}); a boss removed for good is "released" and
- * its edits left in unloaded chunks go as soon as those load.
+ * its edits left in unloaded chunks go as soon as those load. Entities load after their chunk's blocks, so the sweep can
+ * also run around a boss that is coming back after more than 30 minutes away, before the boss itself is loaded: that
+ * only resets its arena early (the restore is the same as at the end of a fight, and the boss fights on without it).
+ *
+ * <p>While a position is recorded, its boss-placed block drops nothing when broken or blown up ({@link ArenaLoot}), and
+ * no piston may move it, destroy it or push something into it ({@link #onPiston}): boss blocks cannot be farmed or
+ * carried out of the record.
  *
  * <p>Save size: a palette of block states per boss, then three arrays (position, original, placed): 16 bytes per edit
  * before compression, about 50 KB for 3000 edits.
@@ -56,6 +72,8 @@ public final class ArenaEditData extends SavedData {
     public static final long SWEEP_AFTER = 36_000;
     /** lastSeen of a boss removed for good: what is left of its edits (in unloaded chunks) goes when those chunks load. */
     static final long RELEASED = Long.MIN_VALUE / 2;
+    /** How far up a living thing a restored block traps is moved to find room (blocks). */
+    static final int UNSTICK_UP = 8;
     /**
      * Block flags of every edit and every restore: send to clients (2) and skip the neighbours' shape updates (16).
      * Without neighbour updates (1) and shape updates nothing attached pops off and drops, and redstone is not woken.
@@ -101,6 +119,18 @@ public final class ArenaEditData extends SavedData {
         return e == null ? null : e.edits.get(pos);
     }
 
+    /**
+     * Whether {@code broken} is the block a boss placed at this recorded position (whatever its properties): then it drops
+     * nothing ({@link ArenaLoot}). A player's own different block there drops as usual. Counts while the position is
+     * recorded, also while its boss is unloaded.
+     */
+    public boolean isBossPlaced(BlockPos pos, BlockState broken) {
+        long key = pos.asLong();
+        UUID boss = owners.get(key);
+        Edit edit = boss == null ? null : edit(boss, key);
+        return edit != null && broken.is(edit.placed().getBlock());
+    }
+
     /** Records (or updates) the boss's edit at a position; the boss is seen now. */
     void put(UUID boss, long pos, Edit edit, long now) {
         Entry e = entries.computeIfAbsent(boss, k -> new Entry());
@@ -137,8 +167,11 @@ public final class ArenaEditData extends SavedData {
         setDirty();
     }
 
-    /** The boss is removed for good: its edits still recorded (in unloaded chunks) go as soon as their chunks load. */
-    void release(UUID boss) {
+    /**
+     * The boss is removed for good: its edits still recorded (in unloaded chunks) go as soon as their chunks load, without
+     * the 30 minutes' wait. Public as a test hook too.
+     */
+    public void release(UUID boss) {
         Entry e = entries.get(boss);
         if (e == null) return;
         e.lastSeen = RELEASED;
@@ -174,11 +207,17 @@ public final class ArenaEditData extends SavedData {
 
     /**
      * Restores the edits of {@code boss} that {@code which} selects and lie in loaded chunks, from the top down so a
-     * gravity block never lands on a place still to be restored. Where the boss's block still stands or the place is
-     * free ({@link #stillTheBoss}), the original comes back with {@link #FLAGS} (no drops, no neighbour updates); where
-     * a player built something else, the player's block stays. Either way the record goes. Fluids next to a restored
-     * position are woken, so flow the boss's fluid spread dries up and water beside a removed wall flows back. Edits in
-     * unloaded chunks stay recorded: a chunk is never loaded for them.
+     * gravity block never lands on a place still to be restored:
+     * <ul>
+     * <li>where the boss's block still stands or the place is free ({@link #stillTheBoss}), the original comes back with
+     *     {@link #FLAGS} (no drops, no neighbour updates). A restored gravity block (sand) keeps no scheduled tick, so
+     *     sand that floated before floats again;</li>
+     * <li>where a player built something else, the player's block stays, and the original drops as an item there (its
+     *     drops with no tool; nothing for air): nothing is lost, also when a player rebuilt cover the boss broke.</li>
+     * </ul>
+     * Either way the record goes. Fluids next to a restored position are woken, so flow the boss's fluid spread dries up
+     * and water beside a removed wall flows back. Afterwards living things a restored solid block traps are moved out
+     * ({@link #unstick}). Edits in unloaded chunks stay recorded: a chunk is never loaded for them.
      *
      * @return the number of records that went
      */
@@ -193,26 +232,122 @@ public final class ArenaEditData extends SavedData {
         }
         long[] order = todo.toLongArray();
         LongArrays.quickSort(order, (a, b) -> Integer.compare(BlockPos.getY(b), BlockPos.getY(a)));
+        LongArrayList solid = new LongArrayList();
         for (long p : order) {
             Edit edit = e.edits.get(p);
             at.set(p);
-            if (stillTheBoss(level.getBlockState(at), edit)) {
-                level.setBlock(at, edit.original(), FLAGS);
-                wakeFluids(level, at);
+            BlockPos pos = at.immutable();
+            forget(boss, p); // first: the original's drops below are no boss block's
+            BlockState original = edit.original();
+            if (stillTheBoss(level.getBlockState(pos), edit)) {
+                level.setBlock(pos, original, FLAGS);
+                if (original.getBlock() instanceof Fallable) level.getBlockTicks().clearArea(new BoundingBox(pos));
+                wakeFluids(level, pos);
+                if (!original.getCollisionShape(level, pos).isEmpty()) solid.add(p);
+            } else if (!original.isAir() && original.getFluidState().isEmpty()) {
+                for (ItemStack drop : Block.getDrops(original, level, pos, null)) Block.popResource(level, pos, drop);
             }
-            forget(boss, p);
         }
+        unstick(level, boss, solid);
         return order.length;
     }
 
     /** Schedules a fluid tick for every fluid beside {@code at} (in loaded chunks): it then flows or dries up. */
-    private static void wakeFluids(ServerLevel level, BlockPos at) {
+    static void wakeFluids(ServerLevel level, BlockPos at) {
         BlockPos.MutableBlockPos n = new BlockPos.MutableBlockPos();
         for (Direction d : Direction.values()) {
             n.setWithOffset(at, d);
             if (!level.isLoaded(n)) continue;
             FluidState f = level.getFluidState(n);
             if (!f.isEmpty()) level.scheduleTick(n.immutable(), f.getType(), f.getType().getTickDelay(level));
+        }
+    }
+
+    /**
+     * After a restore, once: every living thing (players too, not spectators, not the restoring boss) that a restored
+     * solid block now overlaps is moved straight up onto the first free space of its height, at most
+     * {@link #UNSTICK_UP} blocks up (a player by teleport), else nudged toward the nearest open side.
+     */
+    private static void unstick(ServerLevel level, UUID boss, LongArrayList solid) {
+        if (solid.isEmpty()) return;
+        LongOpenHashSet restored = new LongOpenHashSet(solid);
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (LongIterator it = solid.iterator(); it.hasNext(); ) {
+            long p = it.nextLong();
+            minX = Math.min(minX, BlockPos.getX(p));
+            minY = Math.min(minY, BlockPos.getY(p));
+            minZ = Math.min(minZ, BlockPos.getZ(p));
+            maxX = Math.max(maxX, BlockPos.getX(p));
+            maxY = Math.max(maxY, BlockPos.getY(p));
+            maxZ = Math.max(maxZ, BlockPos.getZ(p));
+        }
+        AABB area = new AABB(minX, minY, minZ, maxX + 1, maxY + 1, maxZ + 1);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area,
+                e -> e.isAlive() && !e.isSpectator() && !e.getUUID().equals(boss))) {
+            if (!overlaps(level, restored, e.getBoundingBox().deflate(1.0E-4))) continue;
+            double y = roomAbove(level, e);
+            if (!Double.isNaN(y)) {
+                e.teleportTo(e.getX(), y, e.getZ()); // a ServerPlayer's teleportTo moves its client too
+            } else {
+                AABB box = e.getBoundingBox();
+                e.moveTowardsClosestSpace(e.getX(), (box.minY + box.maxY) / 2, e.getZ());
+                e.hurtMarked = true; // a player's client gets the push
+            }
+        }
+    }
+
+    /** Whether the box overlaps the collision shape of one of the restored positions. */
+    private static boolean overlaps(ServerLevel level, LongOpenHashSet restored, AABB box) {
+        for (BlockPos p : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ),
+                Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
+            if (!restored.contains(p.asLong())) continue;
+            VoxelShape shape = level.getBlockState(p).getCollisionShape(level, p);
+            for (AABB part : shape.toAabbs()) {
+                if (part.move(p).intersects(box)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The lowest whole-block height above the entity, at most {@link #UNSTICK_UP} up, where its box is free; or NaN. */
+    private static double roomAbove(ServerLevel level, LivingEntity e) {
+        AABB box = e.getBoundingBox();
+        for (int i = 1; i <= UNSTICK_UP; i++) {
+            double y = Math.floor(e.getY()) + i;
+            if (level.noCollision(e, box.move(0, y - e.getY(), 0))) return y;
+        }
+        return Double.NaN;
+    }
+
+    // ---- pistons ---------------------------------------------------------------------------------
+
+    /**
+     * No piston moves or destroys a recorded position, pushes something into one, or extends its head into one: a boss
+     * block pushed out of its position would leave the record (a copy to farm, a block never restored).
+     */
+    @SubscribeEvent
+    public static void onPiston(PistonEvent.Pre e) {
+        if (!(e.getLevel() instanceof ServerLevel level)) return;
+        ArenaEditData data = get(level);
+        if (data.owners.isEmpty()) return;
+        boolean extend = e.getPistonMoveType().isExtend;
+        List<BlockPos> touched = new ArrayList<>();
+        if (extend) touched.add(e.getFaceOffsetPos());
+        PistonStructureResolver moved = e.getStructureHelper();
+        if (moved != null && moved.resolve()) {
+            Direction push = extend ? e.getDirection() : e.getDirection().getOpposite();
+            for (BlockPos p : moved.getToPush()) {
+                touched.add(p);
+                touched.add(p.relative(push));
+            }
+            touched.addAll(moved.getToDestroy());
+        }
+        for (BlockPos p : touched) {
+            if (data.owners.containsKey(p.asLong())) {
+                e.setCanceled(true);
+                return;
+            }
         }
     }
 
@@ -231,6 +366,7 @@ public final class ArenaEditData extends SavedData {
     /**
      * The safety sweep for one loaded chunk: restores the edits in it of every boss gone for {@link #SWEEP_AFTER} game
      * ticks (or released) that is not loaded in this level, and forgets them; a boss with no edits left is forgotten.
+     * (A boss coming back after more than 30 minutes may not be loaded yet when its chunks are: see the class notes.)
      *
      * @return the number of records that went
      */

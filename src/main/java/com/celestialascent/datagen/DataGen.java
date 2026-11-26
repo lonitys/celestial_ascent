@@ -42,6 +42,7 @@ public final class DataGen {
         BlockTagGen blockTags = gen.addProvider(e.includeServer(), new BlockTagGen(out, lookup, files));
         gen.addProvider(e.includeServer(), new ItemTagGen(out, lookup, blockTags.contentsGetter(), files));
         gen.addProvider(e.includeServer(), new EmcGen(out));
+        gen.addProvider(e.includeServer(), new ArenaLootGen(out, lookup));
         gen.addProvider(e.includeServer(), new WeaponTagGen.Entities(out, lookup, files));
         gen.addProvider(e.includeServer(), new WeaponTagGen.Enchantments(out, lookup, files));
     }

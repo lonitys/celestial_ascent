@@ -34,12 +34,15 @@ public class BlockTagGen extends BlockTagsProvider {
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.DRAGON_IMMUNE).add(a.get()));
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.WITHER_IMMUNE).add(a.get()));
 
-        // Blocks no boss ever changes with an arena edit (spec 1.7): what the wither and the dragon cannot break (bedrock,
-        // portals, barriers, command and structure blocks, ...), portals, spawners, and every altar, pedestal, gate and
-        // shrine core of ours. Unbreakable blocks and blocks with a block entity are refused anyway.
+        // Blocks no boss ever changes with an arena edit (spec 1.7): what the wither cannot break (bedrock, end portals,
+        // barriers, command and structure blocks, ...), portals, spawners, respawn anchors and lodestones (players' own
+        // anchors), and every altar, pedestal, gate and shrine core of ours. Not the dragon's list: bosses may change end
+        // stone, obsidian and iron bars (ArenaEdits keeps obsidian beside a portal). Unbreakable blocks and blocks with a
+        // block entity are refused anyway.
         var arena = tag(com.celestialascent.boss.ArenaEdits.PROTECTED)
-                .addTags(BlockTags.WITHER_IMMUNE, BlockTags.DRAGON_IMMUNE, BlockTags.PORTALS)
+                .addTags(BlockTags.WITHER_IMMUNE, BlockTags.PORTALS)
                 .add(Blocks.SPAWNER, Blocks.TRIAL_SPAWNER, Blocks.VAULT, Blocks.REINFORCED_DEEPSLATE, Blocks.END_PORTAL_FRAME,
+                        Blocks.RESPAWN_ANCHOR, Blocks.LODESTONE,
                         com.celestialascent.stars.Stars.STAR_GATE_FRAME.get(), com.celestialascent.stars.Stars.STAR_GATE_PEDESTAL.get(),
                         com.celestialascent.stars.Stars.STAR_PORTAL.get(), com.celestialascent.stars.Stars.SKY_ALTAR.get(),
                         com.celestialascent.abyss.Abyss.ASCENSION_ALTAR.get(), com.celestialascent.empire.Empire.PYLON.get(),

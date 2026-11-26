@@ -44,6 +44,12 @@ public final class CAReg {
     public static final DeferredRegister<net.minecraft.world.item.alchemy.Potion> POTIONS = DeferredRegister.create(Registries.POTION, M);
     public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.StructureType<?>> STRUCTURE_TYPES =
             DeferredRegister.create(Registries.STRUCTURE_TYPE, M);
+    /** Loot conditions (the arena edit condition, {@link com.celestialascent.boss.ArenaLoot}). */
+    public static final DeferredRegister<net.minecraft.world.level.storage.loot.predicates.LootItemConditionType> LOOT_CONDITIONS =
+            DeferredRegister.create(Registries.LOOT_CONDITION_TYPE, M);
+    /** Global loot modifier codecs (no drops from boss-placed blocks, {@link com.celestialascent.boss.ArenaLoot}). */
+    public static final DeferredRegister<com.mojang.serialization.MapCodec<? extends net.neoforged.neoforge.common.loot.IGlobalLootModifier>> LOOT_MODIFIERS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, M);
 
     /** The trade city: a jigsaw structure that only starts on flat, dry ground. */
     public static final DeferredHolder<net.minecraft.world.level.levelgen.structure.StructureType<?>,
@@ -89,5 +95,7 @@ public final class CAReg {
         MOB_EFFECTS.register(bus);
         POTIONS.register(bus);
         STRUCTURE_TYPES.register(bus);
+        LOOT_CONDITIONS.register(bus);
+        LOOT_MODIFIERS.register(bus);
     }
 }

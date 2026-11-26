@@ -3,14 +3,26 @@ package com.celestialascent.boss;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.ModConfig;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.piston.MovingPistonBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.event.EventHooks;
 
 import java.util.UUID;
 
@@ -19,16 +31,20 @@ import java.util.UUID;
  * change is recorded in the level's {@link ArenaEditData} under the boss's UUID, so it survives restarts, and restored
  * afterwards: at the end of the DEATH scene (after the loot), right away when the boss is removed in any other way
  * except a chunk unload (discard, despawn), and by the safety sweep for a boss not seen for 30 minutes of game time.
+ * While recorded, a boss-placed block drops nothing and no piston moves it ({@link ArenaLoot}, {@link ArenaEditData}).
  *
  * <p>Rules for boss code:
  * <ul>
- * <li>Change blocks only through {@link #set}. When it returns false (refused, or {@code fights.arenaChanges} is off),
- *     fall back to a damage zone shown with a warning zone.</li>
- * <li>Fluids: place source blocks only into air. Flowing fluid that physics spreads from them is not recorded, and it
- *     dries up once the sources are restored (the restore wakes the fluids beside each position).</li>
- * <li>Never place gravity blocks (sand, gravel, concrete powder, anvils): they would fall out of the record, so set
- *     refuses them. Don't take away the block under a gravity block either: it would fall on the next update.</li>
- * <li>Blocks with a block entity are never replaced, and never placed.</li>
+ * <li>Change blocks only through {@link #set}. When it returns false (refused, {@code fights.arenaChanges} off, or mob
+ *     griefing not allowed there), fall back to a damage zone shown with a warning zone.</li>
+ * <li>Fluids: place water sources only into air. Flowing water that physics spreads from them is not recorded, and it
+ *     dries up once the sources are taken back or restored (both wake the fluids around).</li>
+ * <li>No fire and no lava, ever: their spread changes blocks outside the record and can burn player bases, so set
+ *     refuses them. Burning ground is a warning zone with a damage zone, or the planned non-spreading sun fire block.</li>
+ * <li>No gravity blocks (sand, gravel, concrete powder, anvils, pointed dripstone): they would fall out of the record.
+ *     set refuses them, and refuses to take away the support of one (sand above, a stalactite below).</li>
+ * <li>Blocks with a block entity and parts of two-block things (doors, tall plants, beds, extended pistons) are never
+ *     replaced, and never placed.</li>
  * </ul>
  * Edits and restores use {@link ArenaEditData#FLAGS}: clients see them, neighbours are not updated, nothing drops.
  */
@@ -37,7 +53,10 @@ public final class ArenaEdits {
     public static final int RADIUS = 32;
     /** A loaded boss tells its arena data it is still around every this many ticks (scenes included). */
     public static final int HEARTBEAT = 100;
-    /** Blocks no boss ever changes: bedrock, portals, command blocks, spawners, our altars, pedestals and gates. */
+    /**
+     * Blocks no boss ever changes: what the wither cannot break (bedrock, end portals, barriers, command and structure
+     * blocks, ...), portals, spawners, respawn anchors, lodestones, and our altars, pedestals and gates.
+     */
     public static final TagKey<Block> PROTECTED = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arena_protected"));
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
@@ -67,21 +86,27 @@ public final class ArenaEdits {
      * Puts {@code state} at {@code pos} for this boss's fight, recording the original the first time the position
      * changes (and what the boss put there). Refused, with false and no change, when:
      * <ul>
-     * <li>arena changes are off in the config, or this is not the server, or the boss is gone;</li>
+     * <li>arena changes are off in the config, mob griefing is not allowed there (the {@code mobGriefing} game rule, or a
+     *     claim mod protecting the land), this is not the server, or the boss is gone;</li>
      * <li>the position lies more than {@link #RADIUS} blocks (horizontally) from the boss's home, or in an unloaded
      *     chunk or outside the build height;</li>
-     * <li>the block there has a block entity (a chest, a spawner), is in {@link #PROTECTED} or cannot be broken;</li>
+     * <li>the block there has a block entity (a chest, a spawner), is in {@link #PROTECTED}, cannot be broken, is part
+     *     of a two-block thing (a door, a tall plant, an extended piston), or is obsidian next to a portal (its frame);</li>
      * <li>the block there holds a fluid the boss did not place (water, lava, a waterlogged block);</li>
+     * <li>{@code state} would leave a gravity block without support (sand above it, a stalactite below it);</li>
      * <li>another boss has changed that position;</li>
-     * <li>{@code state} has a block entity or is a gravity block (a programming error: it throws in development).</li>
+     * <li>{@code state} has a block entity, falls, burns or is lava, or is part of a two-block thing (a programming error:
+     *     it throws in development).</li>
      * </ul>
      * A block a player put over this boss's edit becomes the ground: the old record goes, and the player's block is what
-     * is restored there. Putting a position's original back drops its record.
+     * is restored there. Putting a position's original back drops its record. The fluids around are woken after every
+     * change, so flow from a water source the boss takes back dries up.
      *
      * @return true if the block at {@code pos} is now {@code state}
      */
     public boolean set(BlockPos pos, BlockState state) {
         if (!(boss.level() instanceof ServerLevel level) || boss.isRemoved() || !enabled()) return false;
+        if (!EventHooks.canEntityGrief(level, boss)) return false;
         if (!placeable(state)) return false;
         if (!withinReach(boss.home(), pos) || !level.isLoaded(pos)) return false;
         ArenaEditData data = ArenaEditData.get(level);
@@ -97,22 +122,69 @@ public final class ArenaEdits {
         }
         if (edit == null && !changeable(level, pos, now)) return false;
         if (now == state) return true;
+        if (!keepsGravityBlocksUp(level, pos, state)) return false;
         BlockState original = edit == null ? now : edit.original();
         if (!level.setBlock(pos, state, ArenaEditData.FLAGS)) return false;
         if (state == original) data.forget(id, key);
         else data.put(id, key, new ArenaEditData.Edit(original, state), level.getGameTime());
+        ArenaEditData.wakeFluids(level, pos);
         return true;
     }
 
-    /** Whether a boss may change a block it has not changed yet: no block entity, not protected, breakable, no fluid. */
+    /**
+     * Whether a boss may change a block it has not changed yet: no block entity, not protected, breakable, no fluid, not
+     * part of a two-block thing, and not obsidian next to a portal.
+     */
     private static boolean changeable(ServerLevel level, BlockPos pos, BlockState now) {
         return !now.hasBlockEntity() && !now.is(PROTECTED) && now.getDestroySpeed(level, pos) >= 0
-                && now.getFluidState().isEmpty();
+                && now.getFluidState().isEmpty() && !multiPart(now) && !portalFrame(level, pos, now);
     }
 
-    /** A boss never places a block with a block entity or a gravity block: it fails in development, logs in production. */
+    /**
+     * Part of a thing that spans two blocks or more: a door or tall plant half, a bed part, a piston head or a moving
+     * piston, an extended piston. Changing one part would split it (and breaking the rest could duplicate it).
+     */
+    static boolean multiPart(BlockState s) {
+        Block b = s.getBlock();
+        return s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || s.hasProperty(BlockStateProperties.BED_PART)
+                || b instanceof PistonHeadBlock || b instanceof MovingPistonBlock
+                || (b instanceof PistonBaseBlock && s.getValue(PistonBaseBlock.EXTENDED));
+    }
+
+    /** Obsidian or crying obsidian touching a portal block: a portal's frame, never broken (an unloaded side counts). */
+    private static boolean portalFrame(ServerLevel level, BlockPos pos, BlockState now) {
+        if (!now.is(Blocks.OBSIDIAN) && !now.is(Blocks.CRYING_OBSIDIAN)) return false;
+        BlockPos.MutableBlockPos n = new BlockPos.MutableBlockPos();
+        for (Direction d : Direction.values()) {
+            n.setWithOffset(pos, d);
+            if (!level.isLoaded(n) || level.getBlockState(n).is(BlockTags.PORTALS)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether putting {@code state} at {@code pos} leaves the gravity blocks around supported: a falling block above
+     * needs something under it ({@link FallingBlock#isFree}), a stalactite below needs a sturdy face above it.
+     */
+    private static boolean keepsGravityBlocksUp(ServerLevel level, BlockPos pos, BlockState state) {
+        if (level.getBlockState(pos.above()).getBlock() instanceof Fallable && FallingBlock.isFree(state)) return false;
+        BlockState below = level.getBlockState(pos.below());
+        return !(below.getBlock() instanceof PointedDripstoneBlock
+                && below.getValue(PointedDripstoneBlock.TIP_DIRECTION) == Direction.DOWN
+                && !state.isFaceSturdy(level, pos, Direction.DOWN));
+    }
+
+    /**
+     * A boss never places a block with a block entity, a gravity block, fire or lava (any lava: source, flowing, or a
+     * block holding it), or part of a two-block thing: it fails in development, logs in production.
+     */
     private boolean placeable(BlockState state) {
-        String why = state.hasBlockEntity() ? "has a block entity" : state.getBlock() instanceof FallingBlock ? "falls" : null;
+        String why = state.hasBlockEntity() ? "has a block entity"
+                : state.getBlock() instanceof Fallable ? "falls"
+                : state.getBlock() instanceof BaseFireBlock ? "is fire, which spreads"
+                : state.is(Blocks.LAVA) || state.getFluidState().is(FluidTags.LAVA) ? "is lava, which spreads and burns"
+                : multiPart(state) ? "is part of a two-block thing"
+                : null;
         if (why == null) return true;
         String what = "arena edit of " + boss.bossId() + ": " + state + " " + why + " and could not be restored safely";
         LOGGER.warn(what);
@@ -122,8 +194,9 @@ public final class ArenaEdits {
 
     /**
      * Restores every edit of this boss in loaded chunks, from the top down: where the boss's block still stands or the
-     * place is free again (a player broke it, ice melted), the original comes back; a block a player put there stays.
-     * The records go either way. Edits in unloaded chunks stay recorded (see {@link ArenaEditData#restore}).
+     * place is free again (a player broke it, ice melted), the original comes back; a block a player put there stays,
+     * and the original drops as an item. The records go either way. Edits in unloaded chunks stay recorded (see
+     * {@link ArenaEditData#restore}).
      */
     public void restoreAll() {
         if (boss.level() instanceof ServerLevel level) ArenaEditData.get(level).restore(level, boss.getUUID(), p -> true);

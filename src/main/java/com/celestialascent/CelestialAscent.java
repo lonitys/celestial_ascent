@@ -29,6 +29,7 @@ public final class CelestialAscent {
         com.celestialascent.core.DisplayBlockEntity.TYPE.getClass();
         com.celestialascent.retrogen.Retrogen.MOVED.getClass();
         com.celestialascent.armor.ArmorStages.STAGE.getClass();
+        com.celestialascent.boss.ArenaLoot.init();
         CAReg.register(modBus);
     }
 }
