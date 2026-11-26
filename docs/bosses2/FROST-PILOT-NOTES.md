@@ -411,7 +411,10 @@ strictly (every own clip present, each at least as long as its attack, the whole
   loop.
 - **Secondary motion:** `drag(c, bone, [(src, gain)], lag)` turns a bone against how its sources moved over the last
   `lag` seconds (the beard after the neck and chest, the stage-2 icicle fringe after the arm). It fades out over the last
-  4 ticks of a non-looping clip, so the clip still ends at rest. `finish(c)` adds both.
+  4 ticks of a non-looping clip, so the clip still ends at rest.
+- **Raised arms shrug:** `shrug(c)` moves each arm bone out and up as the arm rises past 60° (full at 140°): the
+  pauldron sits above the shoulder pivot and would otherwise swing into the head and the crown. `finish(c)` adds the
+  shrug and the secondary motion; call it last in every clip.
 
 ### Bedrock and GeckoLib pitfalls found
 

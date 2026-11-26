@@ -293,7 +293,25 @@ def anim_walk_p(p):
 
 # ------------------------------------------------------------------------------------------------ attacks
 
+def shrug(c):
+    """Raised arms lift their shoulders out of the trunk: the pauldron sits above the shoulder pivot, so an arm raised
+    past about 60 degrees would swing it into the head and the crown. The arm bone moves out and up with the raise."""
+    rest = {s: rig().rest_rot(f"{nm}_arm") for s, nm in SIDES}
+    for s, nm in SIDES:
+        def f(t, s=s, nm=nm):
+            a = c.eval(f"{nm}_arm", "rotation", t)
+            if a is None:
+                return (0.0, 0.0, 0.0)
+            down = rk.gp.rot_b(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
+            raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
+            k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
+            k = k * k * (3 - 2 * k)
+            return (s * 3.5 * k, 2.0 * k, 0.0)
+        c.f(f"{nm}_arm", "position", f)
+
+
 def finish(c, loop=False):
+    shrug(c)
     secondary(c, loop)
     return c
 
@@ -797,8 +815,8 @@ def anim_phase3():
         chest=[(4, (34, 0, 0), "snap"), (14, (-14, 0, 0), "out"), (22, hold["chest"])],
         neck=[(4, (16, 0, 0), "snap"), (14, (-28, 0, 0), "out"), (22, hold["neck"])],
         jaw=[(4, (20, 0, 0), "snap"), (14, (38, 0, 0), "out"), (22, hold["jaw"])],
-        arm=[(4, (34, 0, 44), "snap"), (14, (-76, 0, 58), "out"), (22, hold["arm"])],
-        fore=[(4, (-20, 0, 0), "snap"), (14, (-46, 0, 0), "out"), (22, hold["fore"])],
+        arm=[(4, (34, 0, 44), "snap"), (14, (-24, 0, 80), "out"), (22, hold["arm"])],
+        fore=[(4, (-20, 0, 0), "snap"), (14, (-26, 0, 0), "out"), (22, hold["fore"])],
         armpos=[(4, (0, 0.4, 0)), (14, (-0.6, 2.0, 0), "out"), (22, hold["armpos"])],
         knee=16.0, hold=hold))
 
