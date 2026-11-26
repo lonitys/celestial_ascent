@@ -46,6 +46,8 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign"); }
+    /** Its legs hang from "body": the flinch tilts the torso, so the feet stay planted. */
+    @Override public java.util.List<String> flinchBones() { return java.util.List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 3000; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
     @Override protected ParticleOptions ambientParticle() { return VOID; }

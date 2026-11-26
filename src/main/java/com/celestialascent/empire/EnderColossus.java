@@ -42,6 +42,8 @@ public class EnderColossus extends CelestialBoss {
     }
 
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ender_colossus"); }
+    /** Its legs hang from "body": the flinch tilts the torso, so the feet stay planted. */
+    @Override public java.util.List<String> flinchBones() { return java.util.List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 900; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.REVERSE_PORTAL; }

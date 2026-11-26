@@ -631,7 +631,8 @@ public final class Showcase {
      * to a point; the creative player is no target), a slam on the attack controller just before its impact, and the
      * flinch: a side view before a hit from in front of it and
      * 2, 3, 5 and 10 ticks after (it leans back, then settles), a front view of the camera's own hit, a hit from its
-     * right seen from the front (it leans to its left), and an Ender Colossus, whose legs hang from its body.
+     * right seen from the front (it leans to its left), and an Ender Colossus, whose legs hang from its body: it tilts
+     * its torso ({@link CelestialBoss#flinchBones()}), so its feet stay planted. A long attack after its clip keeps the idle.
      */
     private static void animationShots() {
         step(60, "boss2_anim_idle", 0, 6, CameraType.FIRST_PERSON, p -> {
@@ -670,6 +671,25 @@ public final class Showcase {
                 b.forceAttack("slam", stand);
             }
         });
+        step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
+        // An attack longer than its clip (Absolute Zero, 100 ticks, plays the 60-tick blizzard clip): mid-clip, then after
+        // the clip, where "main" keeps the idle loop instead of easing into the rest pose.
+        step(20, "boss2_anim_attack_long_setup", -60, 6, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 8 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            cmd(p, "tp @s -7 202.5 1 -60 6");
+        });
+        step(40, "boss2_anim_attack_long_mid", -60, 6, CameraType.FIRST_PERSON, p -> {
+            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(32))
+                    .stream().findFirst().orElse(null);
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                if (stand == null) continue;
+                b.setTarget(stand);
+                b.forceAttack("absolute_zero", stand);
+            }
+        });
+        step(40, "boss2_anim_attack_long_after", -60, 6, CameraType.FIRST_PERSON, p -> {});
         step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
         // Side view: it faces north (to the camera's right); the hit comes from in front of it.
         step(40, "boss2_anim_flinch_rest", 90, 4, CameraType.FIRST_PERSON, p -> {

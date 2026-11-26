@@ -28,10 +28,16 @@ import java.util.function.Predicate;
 public final class BossAnimations {
     private BossAnimations() {}
 
-    /** Whether an entity's animation file has an animation of that name. */
+    /** What the client knows of an animation: its entity's baked animation file has it, lacks it, or cannot be asked. */
+    public enum Found { YES, NO, UNKNOWN }
+
+    /**
+     * Whether an entity's animation file has an animation of that name: {@link Found#NO} only when the baked file exists
+     * and lacks it; {@link Found#UNKNOWN} when there is no GeckoLib renderer or no baked file to ask.
+     */
     @FunctionalInterface
     public interface Lookup {
-        boolean has(Entity animatable, String animation);
+        Found has(Entity animatable, String animation);
     }
 
     private static volatile Lookup lookup;
@@ -46,8 +52,9 @@ public final class BossAnimations {
 
     /**
      * The first of {@code name} and {@code fallbacks} that the entity's animation file has, or null if it has none of
-     * them (then play nothing). On the server, or before the client installed its lookup, it is {@code name}. A miss
-     * is logged once per entity type and name, at debug level.
+     * them (then play nothing). On the server, before the client installed its lookup, or when the client cannot tell
+     * (no renderer, no baked file), it is {@code name}, as if there were no fallbacks. A miss, and a "cannot tell", is
+     * logged once per entity type and name, at debug level.
      */
     @Nullable
     public static <T extends Entity & GeoAnimatable> String resolve(T animatable, String name, String... fallbacks) {
@@ -63,7 +70,11 @@ public final class BossAnimations {
         Lookup l = lookup;
         String name = chain.get(0);
         if (l == null || !animatable.level().isClientSide()) return name;
-        String found = pick(chain, n -> l.has(animatable, n));
+        if (l.has(animatable, name) == Found.UNKNOWN) {
+            report(animatable, name, "cannot tell (no renderer or animation file to ask): playing it as named");
+            return name;
+        }
+        String found = pick(chain, n -> l.has(animatable, n) == Found.YES);
         if (found == null) report(animatable, name, "playing nothing");
         else if (!found.equals(name)) report(animatable, name, "playing \"" + found + "\" instead");
         return found;

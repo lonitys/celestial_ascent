@@ -49,7 +49,7 @@ public class FrostTitan extends TitanBoss {
                     if (i == 18) {
                         Vec3 c = position();
                         hitArea(c, 5.0, 14, 1.2);
-                        for (LivingEntity e : enemiesIn(new AABB(c, c).inflate(5))) chill(e, 80, 1);
+                        for (LivingEntity e : enemiesIn(c, 5.0)) chill(e, 80, 1); // the same as the hit
                         sl().sendParticles(ICE, c.x, c.y + 0.2, c.z, 80, 2.5, 0.2, 2.5, 0.3);
                         Fx.ring(sl(), ParticleTypes.SNOWFLAKE, c, 4.5, 40, 0.3);
                         for (int k = 0; k < 10; k++) {

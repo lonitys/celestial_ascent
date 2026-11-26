@@ -55,15 +55,15 @@ import java.util.UUID;
  * and never despawns far from players (it leaves with its boss instead). It drops no loot and gives {@link #XP} XP when
  * a player kills it.
  *
- * <p>Animation contract (GeckoLib, models keyed by name, see client.MinionRenderer; {@link #ANIMATIONS}): "idle",
- * "walk", "attack" (the swing: a wind-up, then the hit at {@link #attackImpactTick()} ticks), "spawn" (as it appears,
+ * <p>Animation contract (GeckoLib, models keyed by name, see client.MinionRenderer; {@link #animationNames()}): "idle",
+ * "walk" ({@link #moveAnimation()}; "fly" for a flying minion), "attack" (the swing: a wind-up, then the hit at {@link #attackImpactTick()} ticks), "spawn" (as it appears,
  * {@link #SPAWN_TICKS} ticks, during which it neither moves nor attacks) and "death" (it is removed 20 ticks after it
- * dies). Missing ones fall back ({@link BossAnimations}): "walk" and "spawn" to "idle"; without "attack" or "death"
+ * dies). Missing ones fall back ({@link BossAnimations}): the move loop and "spawn" to "idle"; without "attack" or "death"
  * nothing plays. The animation GameTest requires all five.
  *
  * <p>After a restart a minion may load before its boss. It remembers where its boss was (saved, "BossPos") and is
- * leashed there again on load; a check that does not find its boss gives it up only once the boss's chunk has its
- * entities loaded (the boss is gone), or after {@link #MAX_MISSED_CHECKS} checks in a row.
+ * leashed there again on load; a check that does not find its boss gives it up only once the chunks around the boss's
+ * place have their entities loaded (the boss is gone), or after {@link #MAX_MISSED_CHECKS} checks in a row.
  */
 public abstract class BossMinion extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Boolean> EMERGING = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.BOOLEAN);
@@ -86,8 +86,6 @@ public abstract class BossMinion extends Monster implements GeoEntity {
      * restart the minion's chunk may load first): 5 s of waiting.
      */
     public static final int MAX_MISSED_CHECKS = 5;
-    /** The animations a minion's file has (the contract above). */
-    public static final java.util.List<String> ANIMATIONS = java.util.List.of("idle", "walk", "attack", "spawn", "death");
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     /** Its boss, or null (it then leaves on its next check). Saved ("Boss"). */
@@ -154,6 +152,16 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         return null;
     }
 
+    /** Its move loop: "walk" (a flying minion: "fly"). */
+    protected String moveAnimation() {
+        return "walk";
+    }
+
+    /** The animations its file must have, the contract above: "idle", its move loop, "attack", "spawn", "death". */
+    public final java.util.List<String> animationNames() {
+        return java.util.List.of("idle", moveAnimation(), "attack", "spawn", "death");
+    }
+
     /** How much its model's size varies between individuals (0.06: up to 6% larger or smaller). */
     protected float sizeVariation() {
         return 0.06f;
@@ -184,8 +192,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
 
     /**
      * Every {@link #BOSS_CHECK_TICKS} ticks: its boss alive and loaded here keeps it (and moves its leash); otherwise it
-     * leaves at once if the boss's chunk has its entities loaded (the boss is gone) or it knows no place of its boss, and
-     * else (the boss's chunk not loaded yet, after a restart) only on the {@link #MAX_MISSED_CHECKS}th miss in a row.
+     * leaves at once if the 3x3 chunks around where its boss was all have their entities loaded (the boss is gone, not
+     * just a chunk over, still loading) or it knows no place of its boss, and else (after a restart, the boss's chunks
+     * not loaded yet) only on the {@link #MAX_MISSED_CHECKS}th miss in a row.
      */
     private void checkBoss() {
         CelestialBoss b = boss();
@@ -193,9 +202,20 @@ public abstract class BossMinion extends Monster implements GeoEntity {
             seenBossAt(b.blockPosition());
             return;
         }
-        boolean bossChunkLoaded = bossPos == null || !(level() instanceof ServerLevel sl)
-                || sl.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(bossPos));
-        if (bossChunkLoaded || ++missedChecks >= MAX_MISSED_CHECKS) discard();
+        if (bossPos == null || !(level() instanceof ServerLevel sl) || entitiesLoadedAround(sl, bossPos) || ++missedChecks >= MAX_MISSED_CHECKS) {
+            discard();
+        }
+    }
+
+    /** Whether the 3x3 chunks around {@code pos} all have their entities loaded. */
+    private static boolean entitiesLoadedAround(ServerLevel sl, BlockPos pos) {
+        int cx = pos.getX() >> 4, cz = pos.getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!sl.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(cx + dx, cz + dz))) return false;
+            }
+        }
+        return true;
     }
 
     /** Its boss's UUID, or null. */
@@ -514,10 +534,18 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         return false;
     }
 
+    /** It stays in its boss's dimension (a boss never changes dimension either). */
+    @Override
+    public boolean canChangeDimensions(Level from, Level to) {
+        return false;
+    }
+
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (bossId != null) tag.putUUID("Boss", bossId);
+        CelestialBoss b = boss();
+        if (b != null) bossPos = b.blockPosition().immutable(); // where it is now, not at the last check
         if (bossPos != null) tag.put("BossPos", NbtUtils.writeBlockPos(bossPos));
     }
 
@@ -543,7 +571,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // Resolved here, on the client, where the model's animations are known (BossAnimations).
-        String walkName = BossAnimations.resolve(this, "walk", "idle");
+        String walkName = BossAnimations.resolve(this, moveAnimation(), "idle");
         RawAnimation walk = walkName == null ? IDLE : RawAnimation.begin().thenLoop(walkName);
         String spawnName = BossAnimations.resolve(this, "spawn");
         RawAnimation spawn = spawnName == null ? IDLE : RawAnimation.begin().thenPlay(spawnName).thenLoop("idle");

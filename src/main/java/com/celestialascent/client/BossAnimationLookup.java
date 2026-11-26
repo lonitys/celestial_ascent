@@ -9,18 +9,21 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 
 /**
  * The client half of {@link BossAnimations}: asks the entity's GeckoLib model (through its renderer) whether its baked
- * animation file has an animation. Installed by {@link ClientSetup}.
+ * animation file has an animation. Only a baked file that lacks the name counts as absent; without a GeckoLib renderer
+ * or a baked file the answer is "cannot tell", and the name is played as asked. Installed by {@link ClientSetup}.
  */
 final class BossAnimationLookup {
     private BossAnimationLookup() {}
 
-    static boolean has(Entity entity, String name) {
-        if (!(entity instanceof GeoAnimatable animatable)) return false;
-        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity) instanceof GeoRenderer<?> renderer)) return false;
+    static BossAnimations.Found has(Entity entity, String name) {
+        if (!(entity instanceof GeoAnimatable animatable)) return BossAnimations.Found.UNKNOWN;
+        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity) instanceof GeoRenderer<?> renderer)) {
+            return BossAnimations.Found.UNKNOWN;
+        }
         try {
-            return model(renderer).getAnimation(animatable, name) != null;
-        } catch (RuntimeException missingFile) { // GeckoLib throws when the whole animation file is missing
-            return false;
+            return model(renderer).getAnimation(animatable, name) != null ? BossAnimations.Found.YES : BossAnimations.Found.NO;
+        } catch (RuntimeException missingFile) { // GeckoLib throws when the whole animation file is missing (not baked)
+            return BossAnimations.Found.UNKNOWN;
         }
     }
 

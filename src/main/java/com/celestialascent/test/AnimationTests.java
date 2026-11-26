@@ -28,9 +28,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -43,47 +44,70 @@ import java.util.Set;
 public final class AnimationTests {
     private AnimationTests() {}
 
-    /** Bosses and minions this mod registers; a new one is checked without being listed here. */
-    private static final int BOSSES = 10;
+    /** The bosses of 1.x, at least, must be found (more are checked without being listed here). */
+    private static final int MIN_BOSSES = 10;
 
     // ------------------------------------------------------------------ completeness
 
-    /** The animation names in an entity's animation file, read from the mod's own resources (client assets). */
-    static Set<String> animationNames(String model) {
+    /**
+     * The animations in an entity's animation file and their lengths in ticks (animation_length x 20), read from the
+     * mod's own resources (client assets); null without a file.
+     */
+    static Map<String, Float> animationClips(String model) {
         Path file = ModList.get().getModFileById(CelestialAscent.MODID).getFile()
                 .findResource("assets", CelestialAscent.MODID, "animations", "entity", model + ".animation.json");
         if (!Files.exists(file)) return null;
         try {
-            JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-            return new HashSet<>(root.getAsJsonObject("animations").keySet());
+            JsonObject animations = JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonObject("animations");
+            Map<String, Float> clips = new HashMap<>();
+            for (String name : animations.keySet()) {
+                JsonObject a = animations.getAsJsonObject(name);
+                clips.put(name, a.has("animation_length") ? a.get("animation_length").getAsFloat() * 20 : 0f);
+            }
+            return clips;
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("unreadable animation file of " + model + ": " + e, e);
         }
     }
 
     /**
-     * What a boss's animation file lacks: every animated attack's animation ({@link BossAttack#animationName()}) and, for
-     * one that skips its windup in a chain, its "attack.&lt;id&gt;_chain"; every base and scene animation the main controller
-     * plays must resolve through its fallback chain ({@link CelestialBoss#animationChain}), so must the shared
-     * grounding pulse's; and with {@code strict} (a converted boss, {@link CelestialBoss#fullAnimationSet()}) the whole
-     * 2.0 set must be there itself, no fallbacks.
+     * What a boss's animation file (its clips and their lengths in ticks) lacks for these attacks:
+     * <ul>
+     *   <li>every animated attack's animation ({@link BossAttack#animationName()}) and, for one that skips its windup in
+     *       a chain, its "attack.&lt;id&gt;_chain";</li>
+     *   <li>every base and scene animation the main controller plays must resolve through its fallback chain
+     *       ({@link CelestialBoss#animationChain}), so must the shared grounding pulse's;</li>
+     *   <li>with {@code strict} (a converted boss, {@link CelestialBoss#fullAnimationSet()}): the whole 2.0 set itself, no
+     *       fallbacks; every attack plays its own "attack.&lt;id&gt;" (no other attack's clip, ultimates included, spec 2);
+     *       and every clip lasts its attack ({@code length >= duration()}, a chained clip from the impact on).</li>
+     * </ul>
      */
-    static List<String> missingAnimations(CelestialBoss boss, Set<String> names, boolean strict) {
+    static List<String> missingAnimations(CelestialBoss boss, List<BossAttack> attacks, Map<String, Float> clips, boolean strict) {
         Set<String> missing = new LinkedHashSet<>();
-        for (BossAttack a : boss.moveset()) {
+        for (BossAttack a : attacks) {
             if (!a.isAnimated()) continue;
-            if (!names.contains(a.animationName())) missing.add(a.animationName());
-            if (a.skipsWindupInChain() && !names.contains(a.chainAnimationName())) missing.add(a.chainAnimationName());
+            String clip = a.animationName(), own = "attack." + a.id;
+            if (!clips.containsKey(clip)) missing.add(clip);
+            if (a.skipsWindupInChain() && !clips.containsKey(a.chainAnimationName())) missing.add(a.chainAnimationName());
+            if (!strict) continue;
+            if (!clip.equals(own)) missing.add(own + " (plays " + clip + ")");
+            if (clips.containsKey(clip) && clips.get(clip) < a.duration()) {
+                missing.add(clip + ": " + Math.round(clips.get(clip)) + " < " + a.duration() + " ticks of " + a.id);
+            }
+            int afterImpact = a.duration() - a.impactTick();
+            if (a.skipsWindupInChain() && clips.containsKey(a.chainAnimationName()) && clips.get(a.chainAnimationName()) < afterImpact) {
+                missing.add(a.chainAnimationName() + ": " + Math.round(clips.get(a.chainAnimationName())) + " < " + afterImpact + " ticks");
+            }
         }
         List<String> chained = new ArrayList<>(boss.fullAnimationNames());
         chained.add(BossAi.GROUNDING_PULSE.animationName());
         for (String name : chained) {
             List<String> chain = boss.animationChain(name);
-            if (BossAnimations.pick(chain, names::contains) == null) missing.add(String.join(" / ", chain));
+            if (BossAnimations.pick(chain, clips::containsKey) == null) missing.add(String.join(" / ", chain));
         }
         if (strict) {
             for (String name : boss.fullAnimationNames()) {
-                if (!names.contains(name)) missing.add(name);
+                if (!clips.containsKey(name)) missing.add(name);
             }
         }
         return new ArrayList<>(missing);
@@ -91,9 +115,9 @@ public final class AnimationTests {
 
     /**
      * Every boss's animation file (assets/celestialascent/animations/entity/&lt;entity id&gt;.animation.json) has its attacks'
-     * animations, the chained links', the 1.x base set its fallbacks lead to, and, once converted, the full 2.0 set;
-     * every minion's has the minion set ({@link BossMinion#ANIMATIONS}). Each boss and minion of the mod is found in the
-     * entity registry, so a new one is checked too.
+     * animations, the chained links', the 1.x base set its fallbacks lead to, and, once converted, the full 2.0 set
+     * with an own, long enough clip per attack; every minion's has the minion set ({@link BossMinion#animationNames()}).
+     * Each boss and minion of the mod is found in the entity registry, so a new one is checked too.
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void animationSetsComplete(GameTestHelper h) {
@@ -104,68 +128,81 @@ public final class AnimationTests {
             if (!id.getNamespace().equals(CelestialAscent.MODID)) continue;
             Entity e = type.create(h.getLevel());
             if (!(e instanceof CelestialBoss) && !(e instanceof BossMinion)) continue;
-            Set<String> names = animationNames(id.getPath());
-            if (names == null) {
+            Map<String, Float> clips = animationClips(id.getPath());
+            if (clips == null) {
                 problems.add(id + ": no animation file");
                 continue;
             }
             if (e instanceof CelestialBoss boss) {
                 bosses++;
                 attacks += boss.moveset().size();
-                List<String> missing = missingAnimations(boss, names, boss.fullAnimationSet());
+                List<String> missing = missingAnimations(boss, boss.moveset(), clips, boss.fullAnimationSet());
                 if (!missing.isEmpty()) problems.add(id + (boss.fullAnimationSet() ? " (converted)" : "") + " lacks " + missing);
-            } else {
+            } else if (e instanceof BossMinion minion) {
                 minions++;
-                List<String> missing = new ArrayList<>(BossMinion.ANIMATIONS);
-                missing.removeAll(names);
+                List<String> missing = new ArrayList<>(minion.animationNames());
+                missing.removeAll(clips.keySet());
                 if (!missing.isEmpty()) problems.add(id + " (minion) lacks " + missing);
             }
         }
-        CoreTests.eq(h, BOSSES, bosses, "bosses checked");
+        h.assertTrue(bosses >= MIN_BOSSES, "bosses checked, was " + bosses);
         h.assertTrue(minions >= 1, "at least one minion checked, was " + minions);
-        h.assertTrue(attacks >= 4 * BOSSES, "attacks checked, was " + attacks);
+        h.assertTrue(attacks >= 4 * MIN_BOSSES, "attacks checked, was " + attacks);
         CoreTests.eq(h, List.of(), problems, "animation files");
         h.succeed();
     }
 
     /**
-     * The checker cannot pass by checking nothing: with an animation file of the 1.x set only (idle, the move, death,
-     * phase and the attacks), the strict check of a converted boss reports exactly the rest of the 2.0 set, while the
-     * lenient one is satisfied (every fallback leads somewhere). An unconverted boss's own file fails the strict check. An
-     * attack without its animation is reported, and so is a chained link without its "_chain"; a file without "phase"
-     * breaks the stagger's, the stage changes' and the grounding pulse's fallbacks.
+     * The checker cannot pass by checking nothing, shown on synthetic attacks and clips (not a real moveset, which the
+     * bosses' conversions change): with a 1.x file (idle, the move, death, phase and the attacks), the strict check of a
+     * converted boss reports exactly the rest of the 2.0 set plus an attack reusing another's clip (also too short for
+     * it), while the lenient one is satisfied. Clips shorter than their attack, chained clips shorter than the part after
+     * the impact, missing attack and chain clips and a file without "phase" are reported. An unconverted boss's own file
+     * fails the strict check.
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void strictAnimationCheckIsNotVacuous(GameTestHelper h) {
         CelestialBoss titan = Titans.FROST_TITAN.get().create(h.getLevel());
         String move = titan.moveAnimationName();
-        Set<String> legacy = new HashSet<>(List.of("idle", move, "death", "phase"));
-        for (BossAttack a : titan.moveset()) legacy.add(a.animationName());
+        BossAttack strike = BossAttack.of("probe_strike").windup(10).active(5).recovery(5); // 20 ticks
+        BossAttack link = BossAttack.of("probe_link").windup(6).active(2).recovery(4).chainSkipsWindup(); // 12, 6 after the impact
+        BossAttack ultimate = BossAttack.of("probe_ultimate").ultimate().duration(30).animation("attack.probe_strike");
+        List<BossAttack> attacks = List.of(strike, link, ultimate);
+        Map<String, Float> legacy = new HashMap<>(Map.of("idle", 60f, move, 40f, "death", 140f, "phase", 40f,
+                "attack.probe_strike", 20f, "attack.probe_link", 12f, "attack.probe_link_chain", 6f));
 
-        CoreTests.eq(h, List.of(), missingAnimations(titan, legacy, false), "lenient check of the 1.x set");
-        CoreTests.eq(h, List.of("idle_p2", "idle_p3", move + "_p2", move + "_p3", "intro", "phase2", "phase3", "stagger"),
-                missingAnimations(titan, legacy, true), "strict check of the 1.x set");
+        CoreTests.eq(h, List.of(), missingAnimations(titan, attacks, legacy, false), "lenient check of the 1.x set");
+        CoreTests.eq(h, List.of("attack.probe_ultimate (plays attack.probe_strike)", "attack.probe_strike: 20 < 30 ticks of probe_ultimate",
+                        "idle_p2", "idle_p3", move + "_p2", move + "_p3", "intro", "phase2", "phase3", "stagger"),
+                missingAnimations(titan, attacks, legacy, true), "strict check of the 1.x set");
+
+        Map<String, Float> shortClips = new HashMap<>(legacy);
+        shortClips.put("attack.probe_link", 11f);
+        shortClips.put("attack.probe_link_chain", 5f);
+        CoreTests.eq(h, List.of("attack.probe_link: 11 < 12 ticks of probe_link", "attack.probe_link_chain: 5 < 6 ticks"),
+                missingAnimations(titan, List.of(strike, link), shortClips, true).subList(0, 2), "strict check of short clips");
+
+        Map<String, Float> noClips = new HashMap<>(legacy);
+        noClips.remove("attack.probe_link");
+        noClips.remove("attack.probe_link_chain");
+        CoreTests.eq(h, List.of("attack.probe_link", "attack.probe_link_chain"), missingAnimations(titan, attacks, noClips, false),
+                "an attack without its animations");
+
+        Map<String, Float> noPhase = new HashMap<>(legacy);
+        noPhase.remove("phase");
+        CoreTests.eq(h, List.of("phase2 / phase", "phase3 / phase", "stagger / phase", "attack.grounding_pulse / phase"),
+                missingAnimations(titan, attacks, noPhase, false), "fallbacks without phase");
 
         // While a boss of the mod is still unconverted (until every lane is done), its own file fails the strict check.
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
             ResourceLocation id = EntityType.getKey(type);
             if (!id.getNamespace().equals(CelestialAscent.MODID)) continue;
             if (!(type.create(h.getLevel()) instanceof CelestialBoss boss) || boss.fullAnimationSet()) continue;
-            Set<String> own = animationNames(id.getPath());
-            CoreTests.eq(h, List.of(), missingAnimations(boss, own, false), id + ", lenient");
-            h.assertFalse(missingAnimations(boss, own, true).isEmpty(), id + " fails the strict check");
+            Map<String, Float> own = animationClips(id.getPath());
+            CoreTests.eq(h, List.of(), missingAnimations(boss, boss.moveset(), own, false), id + ", lenient");
+            h.assertFalse(missingAnimations(boss, boss.moveset(), own, true).isEmpty(), id + " fails the strict check");
             break;
         }
-
-        CelestialBoss probe = Titans.FROST_TITAN.get().create(h.getLevel());
-        probe.addAttack(BossAttack.of("anim_probe").windup(5).active(1).chainSkipsWindup());
-        CoreTests.eq(h, List.of("attack.anim_probe", "attack.anim_probe_chain"), missingAnimations(probe, legacy, false),
-                "an attack without its animations");
-
-        Set<String> noPhase = new HashSet<>(legacy);
-        noPhase.remove("phase");
-        CoreTests.eq(h, List.of("phase2 / phase", "phase3 / phase", "stagger / phase", "attack.grounding_pulse / phase"),
-                missingAnimations(titan, noPhase, false), "fallbacks without \"phase\"");
         h.succeed();
     }
 
@@ -234,6 +271,62 @@ public final class AnimationTests {
         });
     }
 
+    /**
+     * Overlaps resolve to one state: a stage threshold crossed mid-attack cuts the attack for the TRANSITION (no longer
+     * attacking); a kill mid-stagger ends the stagger for DEATH; a completed ultimate leaves the boss staggered, not
+     * attacking.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_animation")
+    public static void stageChangeMidAttack(GameTestHelper h) {
+        ServerPlayer[] p = {null};
+        CelestialBoss boss = quietBoss(h, p, true);
+        h.runAfterDelay(2, () -> {
+            boss.forceAttack("slam", p[0]);
+            CoreTests.eq(h, AnimState.ATTACK, boss.animState(false), "attacking");
+        });
+        h.runAfterDelay(4, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(6, () -> {
+            CoreTests.eq(h, AnimState.TRANSITION, boss.animState(false), "a stage change mid-attack");
+            h.assertFalse(boss.isAttacking(), "the stage change cut the attack");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** See {@link #stageChangeMidAttack}: a kill mid-stagger. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_animation")
+    public static void deathMidStagger(GameTestHelper h) {
+        ServerPlayer[] p = {null};
+        CelestialBoss boss = quietBoss(h, p, true);
+        h.runAfterDelay(2, () -> boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth())));
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, AnimState.STAGGER, boss.animState(false), "staggered");
+            boss.hurt(boss.damageSources().genericKill(), Float.MAX_VALUE);
+            CoreTests.eq(h, AnimState.DEATH, boss.animState(false), "killed mid-stagger");
+            h.assertFalse(boss.isStaggered(), "death ended the stagger");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
+    /** See {@link #stageChangeMidAttack}: a completed ultimate. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_animation")
+    public static void staggerAfterCompletedUltimate(GameTestHelper h) {
+        ServerPlayer[] p = {null};
+        CelestialBoss boss = quietBoss(h, p, true);
+        BossAttack ultimate = BossAttack.of("test_ultimate").ultimate().duration(5).noAnimation();
+        h.runAfterDelay(2, () -> {
+            boss.forceAttack(ultimate, p[0]);
+            CoreTests.eq(h, AnimState.ATTACK, boss.animState(false), "the ultimate runs");
+        });
+        h.runAfterDelay(2 + ultimate.duration() + 2, () -> {
+            CoreTests.eq(h, AnimState.STAGGER, boss.animState(false), "after a completed ultimate");
+            h.assertFalse(boss.isAttacking(), "no longer attacking");
+            CoreTests.cleanUp(h, boss, p[0]);
+            h.succeed();
+        });
+    }
+
     /** The base and scene animations a stage plays: "idle_p2" in stage 2, "walk_p3" in stage 3, the plain names in stage 1. */
     @GameTest(template = CoreTests.FLOOR)
     public static void phaseVariantNames(GameTestHelper h) {
@@ -268,11 +361,9 @@ public final class AnimationTests {
         CoreTests.eq(h, 0f, CelestialBoss.flinchCurve(CelestialBoss.FLINCH_TICKS), "the curve at its end");
         h.assertTrue(CelestialBoss.flinchCurve(CelestialBoss.FLINCH_RISE) > 0.99f, "the curve peaks at its rise");
         h.assertTrue(CelestialBoss.FLINCH_TICKS <= CelestialBoss.FLINCH_COOLDOWN, "a flinch ends before the next may start");
-        int[] start = {0};
         h.runAfterDelay(2, () -> {
             CoreTests.eq(h, 0f, boss.flinch(0.5f), "no flinch before a hit");
             boss.handleDamageEvent(src);
-            start[0] = boss.tickCount;
         });
         h.runAfterDelay(3, () -> h.assertTrue(boss.flinch(0.5f) > 0.5f, "flinching just after the hit, " + boss.flinch(0.5f)));
         h.runAfterDelay(6, () -> boss.handleDamageEvent(src)); // within the cooldown: ignored

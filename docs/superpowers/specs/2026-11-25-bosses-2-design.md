@@ -281,10 +281,11 @@ Damage values are relative to that boss's existing attacks (see 1.1). In the tab
 | `phase2`, `phase3` | |
 | `death` | 140-tick sequence |
 | `stagger` | |
-| `hurt` | additive flinch on its own controller |
-| `attack.<id>` | one for every attack, including variants |
+| `attack.<id>` | one for every attack, including variants and the ultimate, each its own clip and at least as long as its attack |
 
-That is about 21 animations per boss.
+That is about 20 animations per boss.
+
+**Hurt flinch:** no `hurt` clip. The flinch on a hit is procedural and additive: the boss renderer tilts the bones the boss names in `flinchBones()` (default `body` and `head`; a model whose legs hang under `body` names its torso instead, so the feet stay planted) a few degrees away from the hit, on top of whatever the animations play, and eases it back within 8 ticks, at most once every 10 ticks. GeckoLib 4 has no additive blending between controllers, so a clip on its own controller would take over the bones it touches.
 
 **Authoring:**
 - Animations are written with the existing procedural pipeline: `tools/art/titans`, `tools/art/bosses`, `anim_helpers`, `Clip`.

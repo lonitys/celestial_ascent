@@ -79,7 +79,8 @@ import java.util.UUID;
  *       "attack.&lt;id&gt;_chain" for every animated attack with {@link BossAttack#chainSkipsWindup()}.</li>
  * </ul>
  * Optional: "attack.grounding_pulse", the AI's fallback anti-air move ({@link BossAi#GROUNDING_PULSE}), else "phase".
- * There is no "hurt" animation: the flinch on a hit is procedural and additive (client.BossRenderer, {@link #flinch}).
+ * There is no "hurt" animation: the flinch on a hit is procedural and additive (client.BossRenderer, {@link #flinch}),
+ * on the bones {@link #flinchBones()} names.
  *
  * <p>Until a boss is converted its file has the 1.x set: "idle", the move loop, "death", "phase" and its attacks. Each
  * missing 2.0 name then falls back along its chain, defined in one place ({@link #animationChain}): "idle_p2" and
@@ -88,9 +89,11 @@ import java.util.UUID;
  *
  * <p>Who plays what, by priority ({@link #animState}, from synced state, so a player who arrives late sees it too):
  * a scene (DEATH, INTRO, TRANSITION) on the "main" controller; else an attack, triggered by the server on the
- * "attack" controller, which overrides "main" (that stands aside meanwhile); else the stagger on "main"; else the
- * stage's move or idle loop. A scene and the stagger each stop a playing attack animation as they start, and an
- * attack cut short takes its animation with it; scene and stagger animations end the moment their state does.
+ * "attack" controller, which overrides "main" (that stands aside meanwhile, or keeps the base loop while "attack" plays
+ * nothing: a clip shorter than its attack, a player who came within range mid-attack); else the stagger on "main";
+ * else the stage's move or idle loop. A scene and the stagger each stop a playing attack animation as they start and
+ * play from their first frame, and an attack cut short takes its animation with it; scene and stagger animations end
+ * the moment their state does.
  */
 public abstract class CelestialBoss extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.INT);
@@ -426,13 +429,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * The living things in a box that a boss attack may push, freeze or debuff directly: alive, and not one of its
-     * allies ({@link #isAlly}: itself, its minions), another boss, a spectator or a creative player. Damage goes through
-     * {@link #hitArea} and {@link #hitTarget}, which spare allies themselves; every other per-entity loop of an attack
-     * (a push, a freeze, an effect, a pull) must take its entities from here, so the boss never knocks its own minions
-     * about, chills them, or touches a creative player.
+     * allies ({@link #isAlly}: itself, its minions), another boss, a spectator or a creative player. {@link #hitArea}
+     * takes its targets from here, and {@link #hitTarget} spares allies itself; every other per-entity loop of an attack
+     * (a push, a freeze, an effect, a pull) must take its entities from here too, so the boss never knocks its own
+     * minions about, chills them, or touches a creative player.
      */
     public List<LivingEntity> enemiesIn(AABB box) {
-        return new ArrayList<>(level().getEntitiesOfClass(LivingEntity.class, box, this::isEnemy));
+        return level().getEntitiesOfClass(LivingEntity.class, box, this::isEnemy); // a fresh list
     }
 
     /**
@@ -1499,6 +1502,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return flinchCurve(tickCount + partialTick - flinchTick);
     }
 
+    /**
+     * The bones the flinch tilts (client.BossRenderer), from the trunk outwards: the first leans as the trunk (a few
+     * degrees), each later one a little more on top (the head). Default "body" and "head". A model whose legs hang from
+     * "body" names its upper-body bone instead (e.g. "torso"), so the feet stay planted. Missing bones are skipped.
+     */
+    public List<String> flinchBones() {
+        return DEFAULT_FLINCH_BONES;
+    }
+
+    private static final List<String> DEFAULT_FLINCH_BONES = List.of("body", "head");
+
     /** The flinch's lean backwards (-1 to 1; forwards when hit from behind), fixed when it starts. */
     public float flinchBack() {
         return flinchBack;
@@ -1510,8 +1524,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The flinch's shape over its age in ticks: 0 at the hit, easing out to 1 at {@link #FLINCH_RISE}, then easing back
-     * to 0 at {@link #FLINCH_TICKS} (no slope at either end, so it never pops), 0 outside.
+     * The flinch's shape over its age in ticks: from 0 at the hit it snaps up (steepest at the start) and eases into 1 at
+     * {@link #FLINCH_RISE}, then eases back to 0 at {@link #FLINCH_TICKS}, with no slope at the peak or at the end, so it
+     * settles without a pop; 0 outside.
      */
     public static float flinchCurve(float age) {
         if (age <= 0 || age >= FLINCH_TICKS) return 0;
@@ -1716,12 +1731,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return hit;
     }
 
-    /** Applies scaled boss damage to everything (except bosses and its allies: its minions) within radius of center. */
+    /**
+     * Applies scaled boss damage and its knockback to everything {@link #enemiesIn(Vec3, double)} finds within radius of
+     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way.
+     */
     public void hitArea(Vec3 center, double radius, float damage, double knockback) {
-        AABB box = new AABB(center, center).inflate(radius);
-        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != this && !(e instanceof CelestialBoss) && !isAlly(e) && e.isAlive())) {
-            if (e.position().distanceTo(center) > radius + e.getBbWidth()) continue;
+        for (LivingEntity e : enemiesIn(center, radius)) {
             hitTarget(e, damage);
             if (knockback > 0) {
                 Vec3 push = e.position().subtract(center).normalize().scale(knockback);
@@ -2047,19 +2062,29 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** What the main animation controller plays ({@link #animState}), highest priority first. */
     public enum AnimState {
         /** The DEATH scene: "death". */
-        DEATH,
+        DEATH(true),
         /** The INTRO scene: "intro", then the idle. */
-        INTRO,
+        INTRO(true),
         /** A stage change's TRANSITION scene: "phase2" or "phase3", then the new stage's idle. */
-        TRANSITION,
-        /** An attack runs: the "attack" controller plays it, "main" stands aside. */
-        ATTACK,
+        TRANSITION(true),
+        /**
+         * An attack runs: the "attack" controller plays it and "main" stands aside, or, while "attack" plays nothing (a
+         * clip shorter than its attack, a late joiner), "main" keeps the move or idle loop.
+         */
+        ATTACK(false),
         /** Exhausted: "stagger", then the stage's idle. */
-        STAGGER,
+        STAGGER(true),
         /** The stage's move loop. */
-        MOVE,
+        MOVE(false),
         /** The stage's idle loop. */
-        IDLE
+        IDLE(false);
+
+        /** Entering it plays its animation from the first frame (a scene, the stagger). */
+        public final boolean playsFromStart;
+
+        AnimState(boolean playsFromStart) {
+            this.playsFromStart = playsFromStart;
+        }
     }
 
     /**
@@ -2156,19 +2181,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         transition[2] = once(anim("phase3"), idleName[2]);
         String deathName = anim("death");
         RawAnimation death = deathName == null ? null : RawAnimation.begin().thenPlayAndHold(deathName);
-        controllers.add(new AnimationController<>(this, "main", animTransition(), state -> {
-            int p = Mth.clamp(phase(), 0, 2);
-            RawAnimation play = switch (animState(state.isMoving())) {
-                case DEATH -> death;
-                case INTRO -> intro;
-                case TRANSITION -> transition[Math.max(1, p)];
-                case ATTACK -> null; // the "attack" controller plays it
-                case STAGGER -> stagger[p];
-                case MOVE -> move[p];
-                case IDLE -> idle[p];
-            };
-            return play == null ? PlayState.STOP : state.setAndContinue(play);
-        }));
+        // Declared first so "main" can see whether it plays anything; added after "main", so it overrides "main".
         AnimationController<CelestialBoss> attack = new AnimationController<>(this, "attack", 2, state -> PlayState.STOP);
         // The AI's fallback anti-air move, which is in no moveset.
         triggerable(attack, BossAi.GROUNDING_PULSE.id, anim(BossAi.GROUNDING_PULSE.animationName()));
@@ -2177,8 +2190,34 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             triggerable(attack, a.id, anim(a.animation));
             if (a.skipsWindupInChain()) triggerable(attack, a.id + BossAttack.CHAIN_SUFFIX, anim(a.chainAnimationName()));
         }
+        controllers.add(new AnimationController<>(this, "main", animTransition(), state -> {
+            int p = Mth.clamp(phase(), 0, 2);
+            AnimState now = animState(state.isMoving());
+            // Entering a scene or the stagger starts its animation from its first frame, even when the same one played
+            // before and "main" only stood aside meanwhile (a second stagger after an attack).
+            if (now != lastAnimState && now.playsFromStart) state.getController().forceAnimationReset();
+            lastAnimState = now;
+            RawAnimation play = switch (now) {
+                case DEATH -> death;
+                case INTRO -> intro;
+                case TRANSITION -> transition[Math.max(1, p)];
+                // The "attack" controller plays the attack. While it plays nothing, "main" keeps the base loop instead
+                // of standing aside, or the boss would ease into the model's rest pose: for a player who came within
+                // range during the attack (triggers are not replayed), after a clip shorter than its attack, and for an
+                // attack without an animation. getTriggeredAnimation() is set from the trigger's arrival until "attack"
+                // finds the clip over; isPlayingTriggeredAnimation() would still read false on the clip's first frame.
+                case ATTACK -> attack.getTriggeredAnimation() != null ? null : state.isMoving() ? move[p] : idle[p];
+                case STAGGER -> stagger[p];
+                case MOVE -> move[p];
+                case IDLE -> idle[p];
+            };
+            return play == null ? PlayState.STOP : state.setAndContinue(play);
+        }));
         controllers.add(attack);
     }
+
+    /** The main controller's state on its last frame (client), so entering a scene or the stagger restarts its animation. */
+    private AnimState lastAnimState;
 
     /** Registers a triggerable animation played once, unless the boss's file has none ({@code animation} null). */
     private static void triggerable(AnimationController<CelestialBoss> controller, String trigger, String animation) {

@@ -43,6 +43,8 @@ public class SunHerald extends CelestialBoss {
     }
 
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald"); }
+    /** Its legs hang from "body": the flinch tilts the torso, so the feet stay planted. */
+    @Override public java.util.List<String> flinchBones() { return java.util.List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 1600; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.YELLOW; }
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.FLAME; }

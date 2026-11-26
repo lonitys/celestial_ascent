@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
@@ -70,39 +71,47 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
         super.scaleModelForRender(widthScale * s, heightScale * s, poseStack, animatable, model, isReRender, partialTick, packedLight, packedOverlay);
     }
 
-    /** The hurt flinch at its peak (radians): the body leans a few degrees, the head (on top of the body) a little more. */
+    /** The hurt flinch at its peak (radians): the trunk leans a few degrees, the head (on top of it) a little more. */
     static final float BODY_PITCH = 4 * Mth.DEG_TO_RAD, BODY_ROLL = 2.5f * Mth.DEG_TO_RAD;
     static final float HEAD_PITCH = 6 * Mth.DEG_TO_RAD, HEAD_ROLL = 3 * Mth.DEG_TO_RAD;
 
     /**
-     * The hurt flinch ({@link CelestialBoss#flinch}): a small decaying tilt of "body" and "head" away from the hit, added
-     * on top of whatever the animations and the head look (the model's setCustomAnimations, after the animations) set.
-     * GeckoLib 4 has no additive blending between controllers, and another controller would take the bones over (a
-     * pop), so the tilt is added here, only while the bone renders (the glow layer's pass included), and taken off right
-     * after: the shared bones never keep it, so it cannot build up over frames in a rotation no animation sets, nor
-     * reach another boss of the same model. A model without one of the bones just never gets that part. Stage parts
-     * ({@link StageBones}, in {@link #preRender}) only show, hide and scale bones, so they compose with it.
+     * The hurt flinch ({@link CelestialBoss#flinch}): a small decaying tilt of the boss's {@link CelestialBoss#flinchBones()}
+     * (default "body" and "head") away from the hit, on top of whatever the animations and the head look set. GeckoLib 4
+     * has no additive blending between controllers, and another controller would take the bones over (a pop), so it is
+     * a rotation about the bone's pivot, in its parent's space, multiplied onto the pose stack around the bone's own
+     * render: the bone, its children and the glow layer's pass get it, and nothing of the shared {@link GeoBone} state
+     * changes (setting its rotation would mark it changed and leak into other entities of the model, and an added Euler
+     * angle would land in the bone's own, possibly yawed, frame). A model without one of the bones just never gets that
+     * part. Stage parts ({@link StageBones}, in {@link #preRender}) set the bones' visibility and grow-in scale, which
+     * this leaves alone.
      */
     @Override
     public void renderRecursively(PoseStack poseStack, T boss, GeoBone bone, RenderType renderType, MultiBufferSource bufferSource,
                                   VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
-        String name = bone.getName();
-        boolean body = name.equals("body");
-        float f = body || name.equals("head") ? boss.flinch(partialTick) : 0;
-        if (f <= 0) {
+        float f = boss.flinch(partialTick);
+        int part = f > 0 ? boss.flinchBones().indexOf(bone.getName()) : -1;
+        if (part < 0) {
             super.renderRecursively(poseStack, boss, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
             return;
         }
-        // GeckoLib's model space faces -Z: a positive X rotation tips a bone's top backwards, a positive Z rotation to the
+        boolean trunk = part == 0;
+        // GeckoLib's model space faces -Z: a positive X rotation tips the top backwards, a positive Z rotation to the
         // model's left (+X is its right).
-        float rotX = bone.getRotX(), rotZ = bone.getRotZ();
-        bone.setRotX(rotX + (body ? BODY_PITCH : HEAD_PITCH) * boss.flinchBack() * f);
-        bone.setRotZ(rotZ + (body ? BODY_ROLL : HEAD_ROLL) * boss.flinchSide() * f);
+        float pitch = (trunk ? BODY_PITCH : HEAD_PITCH) * boss.flinchBack() * f;
+        float roll = (trunk ? BODY_ROLL : HEAD_ROLL) * boss.flinchSide() * f;
+        // The bone's pivot in its parent's space, where RenderUtil.prepMatrixForBone puts it: translateMatrixToBone
+        // (-posX, posY, posZ) then translateToPivotPoint (pivot), in model units of 1/16 block.
+        float px = (bone.getPivotX() - bone.getPosX()) / 16f, py = (bone.getPivotY() + bone.getPosY()) / 16f, pz = (bone.getPivotZ() + bone.getPosZ()) / 16f;
+        poseStack.pushPose();
+        poseStack.translate(px, py, pz);
+        poseStack.mulPose(Axis.ZP.rotation(roll)); // Z outermost, as GeckoLib orders a bone's own rotations
+        poseStack.mulPose(Axis.XP.rotation(pitch));
+        poseStack.translate(-px, -py, -pz);
         try {
             super.renderRecursively(poseStack, boss, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
         } finally {
-            bone.setRotX(rotX);
-            bone.setRotZ(rotZ);
+            poseStack.popPose();
         }
     }
 
