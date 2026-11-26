@@ -298,6 +298,16 @@ public final class Showcase {
                 {"empire", "empire"}, {"empire", "imperial_armor"}, {"stargate", null}, {"stars", "celestials"}, {"stars", "stellar_armor"},
                 {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
         for (String[] sp : spreads) codex("codex_" + sp[0] + (sp[1] == null ? "" : "_" + sp[1]), null, sp[0], sp[1]);
+        // The boss fights chapter page by page, in English and in German (longer words: other line breaks, more pages);
+        // a spread past its end repeats the last one (the log names the count).
+        bossFightSpreads("");
+        germanCodex("codex_front_de", () -> GuideScreen.open(null, null));
+        bossFightSpreads("_de");
+        germanCodex("codex_titans_titan_fight_de", () -> GuideScreen.open("titans", "titan_fight"));
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Step(10, p -> Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
         // Constellations
         STEPS.add(new Step(80, p -> {
@@ -671,6 +681,27 @@ public final class Showcase {
                 b.forceAttack("slam", stand);
             }
         });
+        step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
+        // The end of the slam, whose 30-tick clip ends with its attack: "main" takes over again and blends from the clip's
+        // last pose into its idle, started afresh, with no cut and no rest pose in between.
+        step(20, "boss2_anim_attack_end_setup", -60, 6, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 8 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            cmd(p, "tp @s -7 202.5 1 -60 6");
+        });
+        step(27, "boss2_anim_attack_end_t27", -60, 6, CameraType.FIRST_PERSON, p -> {
+            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(32))
+                    .stream().findFirst().orElse(null);
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                if (stand == null) continue;
+                b.setTarget(stand);
+                b.forceAttack("slam", stand);
+            }
+        });
+        for (int[] t : new int[][]{{2, 29}, {2, 31}, {2, 33}, {3, 36}, {6, 42}}) {
+            step(t[0], "boss2_anim_attack_end_t" + t[1], -60, 6, CameraType.FIRST_PERSON, p -> {});
+        }
         step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
         // An attack longer than its clip (Absolute Zero, 100 ticks, plays the 60-tick blizzard clip): mid-clip, then after
         // the clip, where "main" keeps the idle loop instead of easing into the rest pose.
@@ -1085,6 +1116,22 @@ public final class Showcase {
             STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showSummons(first, first + 1)),
                     "jei_summon_" + (i / 2 + 1), 0, 30, CameraType.FIRST_PERSON));
         }
+        // The Frost Titan's page in German, its longest: five lines of where to go, its minions and its exhaustion. The
+        // setup switches language (JEI reloads with the resources), the shot opens the page, the step after switches back.
+        STEPS.add(new Step(20, p -> client(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(null);
+            if (!"de_de".equals(mc.options.languageCode)) {
+                if (languageBefore == null) languageBefore = mc.options.languageCode;
+                language("de_de");
+            }
+        }), "jei_summon_1_de_setup", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showSummons(0, 1)),
+                "jei_summon_1_de", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showUses(new net.minecraft.world.item.ItemStack(
                 com.celestialascent.titans.Titans.CORES.get(com.celestialascent.titans.Element.STORM).get()))), "jei_uses_storm_core", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showStation(com.celestialascent.stars.Stars.SKY_ALTAR_TYPE)),
@@ -1157,6 +1204,34 @@ public final class Showcase {
             }
             Minecraft.getInstance().execute(() -> GuideScreen.open(chapter, anchor));
         }, shot, 0, 30, CameraType.FIRST_PERSON));
+    }
+
+    /** Spreads of the boss fights chapter shot one by one ({@code suffix} "_de" for the German run). */
+    private static final int BOSS_FIGHT_SPREADS = 7;
+
+    private static void bossFightSpreads(String suffix) {
+        for (int i = 0; i < BOSS_FIGHT_SPREADS; i++) {
+            int spread = i;
+            Runnable open = () -> GuideScreen.openSpread("boss_fights", spread);
+            String shot = "codex_boss_fights" + suffix + "_" + (i + 1);
+            if (suffix.equals("_de")) germanCodex(shot, open);
+            else STEPS.add(new Step(25, p -> client(open), shot, 0, 30, CameraType.FIRST_PERSON));
+        }
+    }
+
+    /**
+     * A codex shot in German: the client switches language first if it is not German yet (the resource reload pauses the
+     * tour), so each such shot also works on its own with -PshowcaseOnly; the step after the German shots switches back.
+     */
+    private static void germanCodex(String shot, Runnable open) {
+        STEPS.add(new Step(25, p -> client(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (!"de_de".equals(mc.options.languageCode)) {
+                if (languageBefore == null) languageBefore = mc.options.languageCode;
+                language("de_de");
+            }
+            open.run();
+        }), shot, 0, 30, CameraType.FIRST_PERSON));
     }
 
     @SubscribeEvent

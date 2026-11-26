@@ -57,6 +57,7 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     public void preRender(PoseStack poseStack, T animatable, BakedGeoModel model, net.minecraft.client.renderer.MultiBufferSource bufferSource,
                           com.mojang.blaze3d.vertex.VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
         super.preRender(poseStack, animatable, model, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
+        flinchNow = animatable.flinch(partialTick); // once per render (and per layer pass), not per bone
         int stage = animatable.phase() + 1;
         float t = animatable.stageGrowth(partialTick);
         float grow2 = animatable.stageBefore() < 1 ? t : 1, grow3 = animatable.stageBefore() < 2 ? t : 1;
@@ -70,6 +71,12 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
         float s = animatable.stageScale(partialTick);
         super.scaleModelForRender(widthScale * s, heightScale * s, poseStack, animatable, model, isReRender, partialTick, packedLight, packedOverlay);
     }
+
+    /**
+     * The flinch of the boss being rendered ({@link CelestialBoss#flinch}), set in {@link #preRender} before its bones are
+     * drawn: entities render one after another, and each pass (the model, the glow layer) starts with preRender.
+     */
+    private float flinchNow;
 
     /** The hurt flinch at its peak (radians): the trunk leans a few degrees, the head (on top of it) a little more. */
     static final float BODY_PITCH = 4 * Mth.DEG_TO_RAD, BODY_ROLL = 2.5f * Mth.DEG_TO_RAD;
@@ -89,7 +96,7 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     @Override
     public void renderRecursively(PoseStack poseStack, T boss, GeoBone bone, RenderType renderType, MultiBufferSource bufferSource,
                                   VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
-        float f = boss.flinch(partialTick);
+        float f = flinchNow;
         int part = f > 0 ? boss.flinchBones().indexOf(bone.getName()) : -1;
         if (part < 0) {
             super.renderRecursively(poseStack, boss, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);

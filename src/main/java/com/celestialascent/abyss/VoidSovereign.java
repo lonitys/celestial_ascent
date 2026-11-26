@@ -186,6 +186,12 @@ public class VoidSovereign extends CelestialBoss {
         return false;
     }
 
+    /** Its Void Wraiths fight at its side (wraith_call), not boss minions. */
+    @Override
+    public EntityType<?> shownMinion() {
+        return Abyss.VOID_WRAITH.get();
+    }
+
     @Override
     protected void onPhaseChange(int phase) {
         // The stage change's scene pushes everyone back and deals no damage (spec 1.6): this burst is only seen.

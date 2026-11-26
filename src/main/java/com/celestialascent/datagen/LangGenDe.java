@@ -452,6 +452,8 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.drop_count", "Beute: %s");
         de("jei.celestialascent.drop_looting", "Plünderung: bis zu +1 pro Stufe");
         de("jei.celestialascent.drop_each", "Jeder Spieler beim Kampf bekommt eigene Beute");
+        de("jei.celestialascent.minions", "Schergen: %s");
+        de("jei.celestialascent.exhaustion", "Erschöpfung: 6 %% Leben in 3 s oder Ultimate → taumelt 2,5 s, +25 %% Schaden");
         de("jei.celestialascent.where.shrine", "Benutze sein Elementarsiegel am Altar in der Mitte seines Schreins. Frost-, Gezeiten- und Sturmschreine liegen in der Oberwelt, der Magmaschrein im Nether.");
         de("jei.celestialascent.where.end", "Besiege ihn im End: Jeder Spieler im Umkreis von 200 Blöcken bekommt ein Drachenherz. Vier Endkristalle auf dem Ausgangsportal rufen ihn erneut.");
         de("jei.celestialascent.where.capital", "Bewacht die Pylonen der verfallenen Hauptstadt auf den äußeren Endinseln. Es erscheint, wenn du einem Pylon nahe kommst, der noch nicht wiederhergestellt ist.");

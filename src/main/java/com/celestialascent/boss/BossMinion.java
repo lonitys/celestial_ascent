@@ -545,7 +545,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         super.addAdditionalSaveData(tag);
         if (bossId != null) tag.putUUID("Boss", bossId);
         CelestialBoss b = boss();
-        if (b != null) bossPos = b.blockPosition().immutable(); // where it is now, not at the last check
+        if (b != null) seenBossAt(b.blockPosition()); // where it is now, not at the last check; the leash follows
         if (bossPos != null) tag.put("BossPos", NbtUtils.writeBlockPos(bossPos));
     }
 

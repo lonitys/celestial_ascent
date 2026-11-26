@@ -89,7 +89,8 @@ import java.util.UUID;
  *
  * <p>Who plays what, by priority ({@link #animState}, from synced state, so a player who arrives late sees it too):
  * a scene (DEATH, INTRO, TRANSITION) on the "main" controller; else an attack, triggered by the server on the
- * "attack" controller, which overrides "main" (that stands aside meanwhile, or keeps the base loop while "attack" plays
+ * "attack" controller, which overrides "main" (that stands aside meanwhile and blends back into its loop, started
+ * afresh, when the clip ends, or keeps the base loop while "attack" plays
  * nothing: a clip shorter than its attack, a player who came within range mid-attack); else the stagger on "main";
  * else the stage's move or idle loop. A scene and the stagger each stop a playing attack animation as they start and
  * play from their first frame, and an attack cut short takes its animation with it; scene and stagger animations end
@@ -298,6 +299,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** This boss's minion ({@link #summonMinions}), or null (the default): no minions. */
     protected EntityType<? extends BossMinion> minionType() {
         return null;
+    }
+
+    /**
+     * The creature that fights at this boss's side, as recipe viewers (JEI) name it: its {@link #minionType()}, or null
+     * for none. A boss with adds of its own instead of boss minions names those (the Void Sovereign its Void Wraiths).
+     */
+    public EntityType<?> shownMinion() {
+        return minionType();
     }
 
     /**
@@ -2211,6 +2220,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 case MOVE -> move[p];
                 case IDLE -> idle[p];
             };
+            // Back from standing aside for an attack clip: start the loop afresh, so GeckoLib blends into it from the pose
+            // the clip left (as at every other change) instead of cutting back into the same loop mid-cycle.
+            if (play != null && mainStoodAside) state.getController().forceAnimationReset();
+            mainStoodAside = play == null && now == AnimState.ATTACK;
             return play == null ? PlayState.STOP : state.setAndContinue(play);
         }));
         controllers.add(attack);
@@ -2218,6 +2231,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** The main controller's state on its last frame (client), so entering a scene or the stagger restarts its animation. */
     private AnimState lastAnimState;
+    /** Whether "main" stood aside for an attack clip on its last frame (client), so its loop restarts when it returns. */
+    private boolean mainStoodAside;
 
     /** Registers a triggerable animation played once, unless the boss's file has none ({@code animation} null). */
     private static void triggerable(AnimationController<CelestialBoss> controller, String trigger, String animation) {

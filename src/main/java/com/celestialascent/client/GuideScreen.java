@@ -112,6 +112,19 @@ public class GuideScreen extends Screen {
         if (chapterId != null) s.jump(chapterId, anchor);
     }
 
+    /**
+     * Opens the codex at one spread of a chapter (dev showcase), or at its last spread if it has fewer; logs how many
+     * it has, so a shot past the end is known to repeat the last one.
+     */
+    public static void openSpread(String chapterId, int spread) {
+        open(chapterId, null);
+        if (!(Minecraft.getInstance().screen instanceof GuideScreen s) || s.chapter < 0) return;
+        int spreads = s.layout(s.chapter).spreads();
+        s.spread = Math.min(spread, spreads - 1);
+        com.mojang.logging.LogUtils.getLogger().info("Showcase: codex chapter {} spread {} of {} ({})", chapterId, s.spread + 1, spreads,
+                Minecraft.getInstance().options.languageCode);
+    }
+
     @Override
     protected void init() {
         left = (width - BOOK_W) / 2;
@@ -486,15 +499,17 @@ public class GuideScreen extends Screen {
         List<FormattedCharSequence> title = font.split(Component.translatable(c.titleKey()).withStyle(ChatFormatting.BOLD), PAGE_W);
         p.add(new TitleBlock(title));
         p.gap(4);
-        for (Element e : c.elements()) {
-            switch (e) {
+        List<Element> elements = c.elements();
+        for (int i = 0; i < elements.size(); i++) {
+            switch (elements.get(i)) {
                 case GuideBook.Heading h -> {
+                    // A heading stays on the page of what follows it: as much of it as would move on as one piece.
                     p.gap(4);
-                    p.add(new HeadingBlock(Component.translatable(h.key()).withStyle(ChatFormatting.BOLD)), 20);
+                    p.add(new HeadingBlock(Component.translatable(h.key()).withStyle(ChatFormatting.BOLD)), 2 + leadHeight(elements, i + 1));
                     p.gap(2);
                 }
                 case GuideBook.Text t -> {
-                    Component text = Component.translatable(t.key(), t.args().stream().map(this::argument).toArray());
+                    Component text = text(t);
                     if (t.tip()) {
                         // Tip cards stay on one page whenever they fit on one.
                         List<FormattedCharSequence> lines = font.split(text, PAGE_W - 9);
@@ -534,6 +549,43 @@ public class GuideScreen extends Screen {
             }
         }
         return layout;
+    }
+
+    private Component text(GuideBook.Text t) {
+        return Component.translatable(t.key(), t.args().stream().map(this::argument).toArray());
+    }
+
+    /**
+     * How much of the element at {@code from} (after any anchors) must share a page with the heading before it, so the
+     * heading is never left alone at the bottom of a page: what {@link #build} moves to the next page as one piece if
+     * it does not fit (a short paragraph or two lines of a long one, a whole tip card, an item row, a recipe).
+     */
+    private int leadHeight(List<Element> elements, int from) {
+        for (int i = from; i < elements.size(); i++) {
+            switch (elements.get(i)) {
+                case GuideBook.Anchor a -> {
+                    continue;
+                }
+                case GuideBook.Text t -> {
+                    if (t.tip()) return 2 + Math.min(PAGE_H, 3 + font.split(text(t), PAGE_W - 9).size() * 10 + 4);
+                    int lines = font.split(text(t), PAGE_W).size();
+                    return lines <= 4 ? lines * 10 : 20;
+                }
+                case GuideBook.Items it -> {
+                    return (it.stacks().size() + 5) / 6 * 20;
+                }
+                case GuideBook.Crafting cr -> {
+                    return 56;
+                }
+                case GuideBook.Station st -> {
+                    return 40;
+                }
+                case GuideBook.Heading h -> {
+                    return 20;
+                }
+            }
+        }
+        return 0;
     }
 
     private Component argument(Arg a) {

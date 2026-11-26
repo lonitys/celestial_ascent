@@ -3,6 +3,7 @@ package com.celestialascent.compat.jei;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossDrops;
 import com.celestialascent.boss.BossSummons;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.stars.Stars;
 import com.mojang.logging.LogUtils;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
@@ -41,15 +42,19 @@ import java.util.Optional;
 
 /**
  * Boss summoning: the altar or throne and the offering on the left, the boss turning slowly in the
- * middle (its tooltip gives health and where to find it), its drops on the right.
+ * middle (its tooltip gives health and where to find it), its drops on the right. Below its name: where to
+ * go, then how the fight goes (the minions that come with it, and what exhausts it).
  */
 final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
     static final RecipeType<BossSummons.Summon> TYPE = RecipeType.create(CelestialAscent.MODID, "summon", BossSummons.Summon.class);
 
-    private static final int WIDTH = 150, HEIGHT = 108;
+    /** Room for the longest page: five lines of where to go (German), a minion line and two lines of exhaustion. */
+    private static final int WIDTH = 150, HEIGHT = 136;
     /** The boss stands in this box (feet on its bottom edge). */
     private static final int BOX_X0 = 24, BOX_X1 = 108, BOX_Y0 = 2, BOX_Y1 = 62;
     private static final int TEXT = 0xFF404040;
+    /** The fight lines (minions, exhaustion): a dark red, set apart from where to go. */
+    private static final int FIGHT = 0xFF7A2E2E;
     private static final float SMALL = 0.75f;
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -140,14 +145,27 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
         entity(s.type().get()).ifPresent(e -> renderBoss(g, e));
         Component name = s.type().get().getDescription();
         g.drawString(font, name, (WIDTH - font.width(name)) / 2, BOX_Y1 + 3, TEXT, false);
-        // Where to go, in small text over the full width.
-        List<FormattedCharSequence> lines = font.split(Component.translatable(s.whereKey()), (int) (WIDTH / SMALL));
+        // Where to go, then (for this mod's bosses) the fight lines, in small text over the full width.
+        int width = (int) (WIDTH / SMALL);
+        List<FormattedCharSequence> lines = font.split(Component.translatable(s.whereKey()), width);
+        List<FormattedCharSequence> fight = new java.util.ArrayList<>();
+        if (entity(s.type().get()).orElse(null) instanceof CelestialBoss boss) {
+            EntityType<?> minion = boss.shownMinion();
+            if (minion != null) fight.addAll(font.split(Component.translatable("jei.celestialascent.minions", minion.getDescription()), width));
+            fight.addAll(font.split(Component.translatable("jei.celestialascent.exhaustion"), width));
+        }
         g.pose().pushPose();
         g.pose().translate(0, BOX_Y1 + 14, 0);
         g.pose().scale(SMALL, SMALL, 1);
-        for (int i = 0; i < lines.size(); i++) {
-            FormattedCharSequence line = lines.get(i);
-            g.drawString(font, line, (int) ((WIDTH / SMALL - font.width(line)) / 2), i * font.lineHeight, TEXT, false);
+        int y = 0;
+        for (FormattedCharSequence line : lines) {
+            g.drawString(font, line, (width - font.width(line)) / 2, y, TEXT, false);
+            y += font.lineHeight;
+        }
+        y += 4; // a little apart from where to go
+        for (FormattedCharSequence line : fight) {
+            g.drawString(font, line, (width - font.width(line)) / 2, y, FIGHT, false);
+            y += font.lineHeight;
         }
         g.pose().popPose();
     }

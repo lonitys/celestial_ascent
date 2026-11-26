@@ -160,6 +160,66 @@ public final class GuideChapters {
                     .craft("celestial_crystal")
                     .build(),
 
+            // ------------------------------------------------------------------ boss fights (before the first boss)
+            // The numbers mirror CelestialBoss (poise, stagger, scenes, minions), BossAi and GroundedEffect; GuideTests checks them.
+            chapter("boss_fights", com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.BATTLEAXE), "Boss Fights", "Bosskämpfe")
+                    .p("intro",
+                            "Every boss in this mod fights by the same rules. Learn them here, and every fight gets a lot easier.",
+                            "Alle Bosse dieser Mod kämpfen nach denselben Regeln. Wer sie kennt, hat in jedem Kampf deutlich bessere Karten.")
+                    .h("zones", "Warning zones", "Warnzonen")
+                    .p("zones.text",
+                            "Before a big attack lands, the ground lights up in the boss's colour where it will hit. The marking fills up, and when it is full, the hit lands. Just before that, its rim flashes. Step out!",
+                            "Bevor ein großer Angriff trifft, leuchtet der Boden in der Farbe des Bosses auf, genau dort, wo es einschlägt. Die Markierung füllt sich, und sobald sie voll ist, kracht es. Kurz davor blinkt ihr Rand auf. Raus da!")
+                    .tip("zones.steady",
+                            "A marking that is full from the start is a lingering hazard. Keep off until it fades.",
+                            "Ist eine Markierung von Anfang an voll, bleibt die Gefahr eine Weile. Halt dich fern, bis sie verblasst.")
+                    .h("rhythm", "Attack rhythm", "Angriffsrhythmus")
+                    .p("rhythm.text",
+                            "Every attack comes in three steps: wind-up, hit, recovery. During the wind-up the boss gets ready and its warning shows. While it recovers, it can't start a new attack: now it's your turn!",
+                            "Jeder Angriff läuft in drei Schritten ab: Ausholen, Treffer, Erholung. Beim Ausholen macht sich der Boss bereit, und seine Warnung erscheint. Während er sich erholt, kann er keinen neuen Angriff beginnen: Jetzt bist du dran!")
+                    .tip("rhythm.combo",
+                            "Careful with combos: some bosses chain two or three attacks back to back. Your best opening comes after the last.",
+                            "Vorsicht bei Kombos: Manche Bosse reihen zwei oder drei Angriffe direkt aneinander. Die beste Gelegenheit kommt nach dem letzten.")
+                    .h("exhaustion", "Exhaustion", "Erschöpfung")
+                    .p("exhaustion.text",
+                            "Hit a boss hard and fast and it reels: losing 6%% of its health within 3 seconds, or finishing an ultimate, exhausts it for 2.5 seconds. Meanwhile it can't attack, takes 25%% more damage, and its bar says \"Exhausted\".",
+                            "Setzt du einem Boss hart und schnell zu, gerät er ins Taumeln: Verliert er 6 %% seiner Lebenspunkte innerhalb von 3 Sekunden oder beendet er einen Ultimate-Angriff, ist er 2,5 Sekunden lang erschöpft. Währenddessen greift er nicht an, nimmt 25 %% mehr Schaden, und auf seiner Leiste steht „Erschöpft“.")
+                    .tip("exhaustion.tip",
+                            "Only your attacks count, not lava or fire. Damage can exhaust a boss at most once every 20 seconds, an ultimate every time.",
+                            "Es zählen nur deine Angriffe, nicht Lava oder Feuer. Schaden kann einen Boss höchstens alle 20 Sekunden erschöpfen, ein Ultimate-Angriff jedes Mal.")
+                    .h("scenes", "Scenes", "Szenen")
+                    .p("scenes.text",
+                            "A boss's entrance, each stage change and its death play as short scenes with black bars and a title card. Meanwhile the boss can't be hurt and doesn't attack. A stage change also pushes everyone back with a shockwave.",
+                            "Der Auftritt eines Bosses, jeder Stufenwechsel und sein Tod laufen als kurze Szenen mit schwarzen Balken und Titeleinblendung ab. Währenddessen ist der Boss unverwundbar und greift nicht an. Ein Stufenwechsel stößt außerdem alle mit einer Druckwelle zurück.")
+                    .tip("scenes.tip",
+                            "Use the pause to heal up. If everyone nearby has beaten the boss before, its entrance is short. Server owners can turn scenes off in the config (cinematicScenes).",
+                            "Nutz die Pause zum Heilen. Haben alle in der Nähe den Boss schon besiegt, ist sein Auftritt kurz. Serverbetreiber können die Szenen in der Konfiguration abschalten (cinematicScenes).")
+                    .h("arena", "The arena", "Die Arena")
+                    .p("arena.text",
+                            "Bosses reshape the land around them: ice, water, pillars, cracks in the floor. Don't worry: everything is put back after the fight, and chests and other containers are never touched.",
+                            "Bosse verändern das Gelände um sich herum: Eis, Wasser, Säulen, Risse im Boden. Keine Sorge: Nach dem Kampf wird alles wiederhergestellt, und Truhen und andere Behälter rühren sie nie an.")
+                    .p("arena.rules",
+                            "Blocks a boss placed drop nothing. Bosses leave the ground alone where mob griefing is off (the mobGriefing game rule, or a land claim) or when server owners turn arena changes off in the config (arenaChanges).",
+                            "Blöcke, die ein Boss gesetzt hat, lassen nichts fallen. Bosse lassen das Gelände in Ruhe, wo Mob-Griefing verboten ist (Spielregel mobGriefing oder ein geschütztes Grundstück) oder wenn Serverbetreiber die Arena-Veränderungen in der Konfiguration abschalten (arenaChanges).")
+                    .h("minions", "Minions", "Schergen")
+                    .p("minions.text",
+                            "From the second stage on, bosses call minions: two at the first stage change, three at the second, and some attacks call more. There are never more than 4 at once. Minions die with their boss and drop nothing.",
+                            "Ab der zweiten Stufe ruft ein Boss Schergen herbei: zwei beim ersten Stufenwechsel, drei beim zweiten, und manche Angriffe rufen weitere. Mehr als 4 sind es nie gleichzeitig. Schergen sterben mit ihrem Boss und lassen nichts fallen.")
+                    .p("minions.sovereign",
+                            "The Void Sovereign calls its own Void Wraiths instead.",
+                            "Der Leerenherrscher ruft stattdessen seine eigenen Leerengeister.")
+                    .h("cheese", "No cheese", "Keine faulen Tricks")
+                    .p("cheese.ranged",
+                            "Bosses see through the usual tricks. Shoot one only from afar, and it comes for you or raises a ward that bounces your arrows back.",
+                            "Bosse durchschauen die üblichen Tricks. Beschießt du einen nur aus sicherer Entfernung, kommt er zu dir oder errichtet einen Schutzschild, der deine Pfeile zurückwirft.")
+                    .p("cheese.air",
+                            "Taking to the sky? A boss on the ground pulls you down, and you are \"Grounded\" for 5 seconds: no gliding, no flying, no Slow Falling. The fall hurts, but never more than 4 hearts. Flying bosses simply follow you.",
+                            "Hoch hinaus? Ein Boss am Boden holt dich herunter, und du bist 5 Sekunden lang „Geerdet“: kein Gleiten, kein Fliegen, kein Sanfter Fall. Der Sturz tut weh, kostet aber nie mehr als 4 Herzen. Fliegende Bosse folgen dir einfach.")
+                    .p("cheese.hide",
+                            "Hiding behind a wall or down a hole? After a few seconds the boss breaks through your cover or suddenly stands right next to you.",
+                            "Versteckst du dich hinter einer Mauer oder in einem Loch? Nach ein paar Sekunden bricht der Boss durch deine Deckung oder steht plötzlich direkt neben dir.")
+                    .build(),
+
             // ------------------------------------------------------------------ titans
             chapter("titans", Titans.CORES.get(Element.FROST), "Elemental Titans", "Elementar-Titanen")
                     .anchor("titans")
@@ -195,6 +255,9 @@ public final class GuideChapters {
                             "Jeder Altar ruht nach einer Beschwörung 10 Minuten. Ein Titanenschmied auf Stufe 5 (Meister) verkauft auch Siegel.")
                     .anchor("titan_fight")
                     .h("fight", "The fight", "Der Kampf")
+                    .tip("fight.rules",
+                            "Your first boss fight? Read the Boss Fights chapter first. It explains warning zones, exhaustion and what bosses do against tricks.",
+                            "Dein erster Bosskampf? Lies vorher das Kapitel Bosskämpfe. Es erklärt Warnzonen, Erschöpfung und was Bosse gegen Tricks unternehmen.")
                     .p("fight.text",
                             "%s 400, %s 450, %s 500 and %s 600 health. At two thirds and at one third of its health each titan evolves and unlocks new attacks, ending with an ultimate.",
                             "%s 400, %s 450, %s 500 und %s 600 Lebenspunkte. Bei zwei Dritteln und bei einem Drittel seiner Lebenspunkte entwickelt sich jeder Titan weiter und setzt neue Angriffe ein, zuletzt einen Ultimate-Angriff.",
