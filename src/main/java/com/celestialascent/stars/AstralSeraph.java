@@ -52,15 +52,24 @@ public class AstralSeraph extends FlyingBoss {
     private ServerLevel sl() { return (ServerLevel) level(); }
 
     private void lance(Vec3 at) {
-        // A star crystal falls from the sky and shatters (no white flash: that is the Storm Titan's language).
-        Fx.marker(sl(), at, Blocks.YELLOW_STAINED_GLASS.defaultBlockState(), 1.8f, 20);
+        lance(at, true);
+    }
+
+    /**
+     * A star crystal falls from the sky and shatters (no white flash: that is the Storm Titan's language). A harmless
+     * lance (the stage change's, during its scene) has no warning marker and hits nothing.
+     */
+    private void lance(Vec3 at, boolean harmful) {
+        if (harmful) Fx.marker(sl(), at, Blocks.YELLOW_STAINED_GLASS.defaultBlockState(), 1.8f, 20);
         Fx.fall(sl(), at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.6f, 18f, 18);
         Scheduler.later(sl(), 18, () -> {
             if (!isAlive()) return;
             sl().sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, Stars.STAR_CRYSTAL.get().defaultBlockState()),
                     at.x, at.y + 0.5, at.z, 40, 0.6, 0.6, 0.6, 0.2);
             sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.5, at.z, 20, 0.8, 0.6, 0.8, 0.5);
-            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(1.8, 2.5, 1.8), e -> e != this)) hitTarget(e, 16);
+            if (harmful) {
+                for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(1.8, 2.5, 1.8), e -> e != this)) hitTarget(e, 16);
+            }
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.8f);
         });
     }
@@ -189,7 +198,8 @@ public class AstralSeraph extends FlyingBoss {
     protected void onPhaseChange(int phase) {
         if (level() instanceof ServerLevel s) {
             s.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.5, getZ(), 200, 3, 3, 3, 0.2);
-            for (Player p : playersNear(40)) lance(ground(p.getX(), p.getZ(), p.getY()));
+            // Crystals rain around the players, harmless: the stage change's scene deals no damage (spec 1.6).
+            for (Player p : playersNear(40)) lance(ground(p.getX(), p.getZ(), p.getY()), false);
         }
     }
 }

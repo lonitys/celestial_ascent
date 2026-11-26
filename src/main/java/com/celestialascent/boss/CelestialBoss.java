@@ -149,12 +149,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private int deathTicks = DEATH_TICKS;
     /** Set from death until the end of the DEATH scene: the loot and XP, and the "defeated" messages, are still to come. Saved. */
     private boolean lootPending, defeatPending;
-    /** What the boss died of, and who last hurt it then, for the loot at the end of the DEATH scene. Not saved. */
+    /** What the boss died of, for the loot at the end of the DEATH scene. Not saved: after a reload it is generic. */
     private DamageSource lootSource;
-    private Player lootPlayer;
+    /**
+     * Snapshot taken at death, saved with the DEATH scene: who gets loot (enough damage dealt), who last hurt the boss
+     * and how recently (the XP), and for whom it was the first kill of this boss (the constellation message).
+     */
+    private List<UUID> lootRecipients;
+    private UUID lootPlayerId;
     private int lootPlayerTime;
-    /** Players for whom this kill was their first of this boss: their constellation message comes with the loot. */
     private final List<UUID> firstKills = new ArrayList<>();
+    /** A minor boss (an add, like the Ender Colossus's guards) plays no scenes of its own. Saved. */
+    private boolean minorBoss;
+    /** Players who have the running scene's payload; newcomers within range get the rest of it. */
+    private final java.util.Set<UUID> sceneViewers = new java.util.HashSet<>();
     /** A forced attack refused inside an ending attack's onEnd, reported when that end is done ({@link #refuseWhileEnding}). */
     private String refusedStart;
     /**
@@ -341,6 +349,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (scene() == BossScene.INTRO) endScene();
     }
 
+    /**
+     * A minor boss (an add that joins another boss's fight, like the Ender Colossus's guards) plays no scenes: no
+     * intro, the plain stage-change and death lengths ({@link #TRANSITION_TICKS_PLAIN}, {@link #DEATH_TICKS_PLAIN}),
+     * no letterbox, title card or stage banner, so it never covers the main boss's. Saved ("MinorBoss").
+     */
+    public void setMinorBoss(boolean minor) {
+        minorBoss = minor;
+        if (minor) skipIntro();
+    }
+
+    public boolean minorBoss() { return minorBoss; }
+
+    /** Whether this boss plays cinematic scenes: they are on in the config and it is no minor boss. */
+    private boolean scenesOn() {
+        return cinematicScenes() && !minorBoss;
+    }
+
     /** Whether boss scenes are on ({@code fights.cinematicScenes}; the default before the config loads). */
     public static boolean cinematicScenes() {
         try {
@@ -463,6 +488,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (sceneTicks > 0) {
                 sceneTicks--;
                 getNavigation().stop();
+                if (sceneTicks % 10 == 0) sendSceneToNewcomers();
                 return;
             }
             endScene();
@@ -553,9 +579,24 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * Starts an attack right away for the boss's own rules (the AI rules' gap closer), past its cooldown, phase and
+     * range. Unlike the test hook {@link #forceAttack} it never throws: during a scene, while dying or staggered, inside
+     * an ending attack's onEnd or without a target it starts nothing and returns false. A running attack ends early
+     * first.
+     */
+    public boolean startAttackInternal(BossAttack a, LivingEntity target) {
+        if (target == null || inScene() || isDeadOrDying() || isStaggered() || endingAttack) return false;
+        if (current != null) endAttack(target);
+        if (current != null) return false; // defensive: the running attack could not end
+        globalCooldown = 0;
+        startAttack(a, target, 0);
+        return true;
+    }
+
+    /**
      * GameTest hook: starts any attack right away, even one that is not in this boss's moveset. Not during a scene (it
      * throws: skip the intro with {@link #skipIntro}, wait out a stage change), and not from an ending attack's onEnd
-     * (see {@link #refuseWhileEnding}).
+     * (see {@link #refuseWhileEnding}). The boss's own rules use {@link #startAttackInternal}.
      */
     public void forceAttack(BossAttack a, LivingEntity target) {
         if (refuseWhileEnding("forceAttack(" + a.id + ")")) return;
@@ -928,22 +969,41 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * A stage change: the TRANSITION scene (it ends the running attack and a stagger), poise afresh (the stagger
      * lockout stays), "phase2" / "phase3", a shockwave that pushes everyone back without damage, then the boss's own
-     * {@link #onPhaseChange} and the new stage's name. The Stage Breaker window opens when the scene ends.
+     * {@link #onPhaseChange} (visuals, arena, minions; no damage, spec 1.6) and the new stage's name. The Stage Breaker
+     * window opens when the scene ends.
      */
     private void beginPhase(int newPhase) {
         entityData.set(PHASE, newPhase);
         clearPoise();
-        startScene(BossScene.TRANSITION, cinematicScenes() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN);
+        startScene(BossScene.TRANSITION, scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN);
         playSound(SoundEvents.WITHER_SPAWN, 2.0f, 0.6f + 0.1f * newPhase);
         if (level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + getBbHeight() / 2, getZ(), 2, 0.5, 0.5, 0.5, 0);
         }
-        hitArea(position(), SHOCKWAVE_RADIUS + getBbWidth() / 2, 0, SHOCKWAVE_KNOCKBACK);
+        shockwave(SHOCKWAVE_RADIUS + getBbWidth() / 2, SHOCKWAVE_KNOCKBACK);
         onPhaseChange(newPhase);
         announceStage(newPhase);
     }
 
     // ---- scenes ------------------------------------------------------------------------------
+
+    /**
+     * The stage change's shockwave: pushes every living thing but bosses within {@code radius} straight away from the
+     * boss, without damage. It sets the push instead of adding it, so it never compounds with movement already under
+     * way (another push, a fall, a sprint).
+     */
+    private void shockwave(double radius, double strength) {
+        Vec3 c = position();
+        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(radius),
+                e -> e != this && !(e instanceof CelestialBoss) && e.isAlive())) {
+            if (e.position().distanceTo(c) > radius + e.getBbWidth()) continue;
+            Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
+            away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
+            e.setDeltaMovement(away.x * strength, Math.max(e.getDeltaMovement().y, 0.35 * strength), away.z * strength);
+            e.hasImpulse = true;
+            e.hurtMarked = true;
+        }
+    }
 
     /**
      * The boss's first AI tick: its INTRO ({@link #introTicks}), which every player within {@link #SCENE_RADIUS} sees,
@@ -953,7 +1013,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         introDone = true;
         List<Player> watching = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(SCENE_RADIUS),
                 p -> !p.isSpectator() && p.isAlive() && p.distanceToSqr(this) <= SCENE_RADIUS * SCENE_RADIUS);
-        int ticks = introTicks(cinematicScenes(), Progress.allDefeated(watching, bossId()));
+        int ticks = introTicks(scenesOn(), Progress.allDefeated(watching, bossId()));
         if (ticks <= 0) return;
         Player nearest = level().getNearestPlayer(this, SCENE_RADIUS);
         if (nearest != null) faceTowards(nearest.position());
@@ -974,9 +1034,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         getNavigation().stop();
         updateControlFlags();
         stopTriggeredAnim("attack", null);
-        if (level() instanceof ServerLevel sl) {
-            for (ServerPlayer p : sl.players()) sendScene(p);
-        }
+        sceneViewers.clear();
+        sendSceneToNewcomers();
     }
 
     /** INTRO or TRANSITION is over: the boss fights again. A stage change is complete now (Stage Breaker). */
@@ -984,25 +1043,36 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         BossScene was = scene();
         entityData.set(SCENE, (byte) BossScene.NONE.ordinal());
         sceneTicks = 0;
+        sceneViewers.clear();
         updateControlFlags();
         if (was == BossScene.TRANSITION) stageChangedAt = level().getGameTime();
     }
 
     /**
-     * Sends the running scene, with the time it has left, to a player within {@link #SCENE_RADIUS}: at its start, and to
-     * a player who starts seeing the boss during it. Nothing without cinematic scenes (no overlay then), or to mock
-     * players and clients without the mod.
+     * Sends the running scene, with the time it has left, to a player within {@link #SCENE_RADIUS}: at its start, to a
+     * player who starts seeing the boss during it, and every 10 ticks to players who came within range meanwhile
+     * ({@link #sendSceneToNewcomers}). Nothing without cinematic scenes or for a minor boss (no overlay then), or to
+     * mock players and clients without the mod.
      */
     private void sendScene(ServerPlayer p) {
         int left = sceneTicksLeft();
         if (left <= 0 || !seesScene(p)) return;
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,
                 new BossScenePayload(getId(), bossId(), scene().ordinal(), phase(), left));
+        sceneViewers.add(p.getUUID());
+    }
+
+    /** The running scene to every player within range who does not have it yet. */
+    private void sendSceneToNewcomers() {
+        if (!(level() instanceof ServerLevel sl)) return;
+        for (ServerPlayer p : sl.players()) {
+            if (!sceneViewers.contains(p.getUUID())) sendScene(p);
+        }
     }
 
     /** Whether this player sees the running scene's title card, which then takes the place of the stage banner. */
     private boolean seesScene(ServerPlayer p) {
-        return inScene() && cinematicScenes() && p.level() == level() && p.distanceToSqr(this) <= SCENE_RADIUS * SCENE_RADIUS
+        return inScene() && scenesOn() && p.level() == level() && p.distanceToSqr(this) <= SCENE_RADIUS * SCENE_RADIUS
                 && p.connection != null && p.connection.hasChannel(BossScenePayload.TYPE);
     }
 
@@ -1025,11 +1095,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Every player watching the boss bar sees the stage banner (client: BossBarOverlay), except those who see the
-     * TRANSITION's title card instead (client: SceneOverlay).
+     * TRANSITION's title card instead (client: SceneOverlay). A minor boss shows no banner, only its bar's flash.
      */
     private void announceStage(int newPhase) {
         refreshBarName();
-        for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, !seesScene(p));
+        for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, !minorBoss && !seesScene(p));
     }
 
     /** Tells a client which boss its bar belongs to, the current stage and the exhaustion, for the custom boss bar. */
@@ -1178,15 +1248,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return hit;
     }
 
-    /**
-     * Applies scaled boss damage to everything (except bosses) within radius of center, and pushes it away. With no
-     * damage (a shockwave) nothing is hurt, only pushed.
-     */
+    /** Applies scaled boss damage to everything (except bosses) within radius of center. */
     public void hitArea(Vec3 center, double radius, float damage, double knockback) {
         AABB box = new AABB(center, center).inflate(radius);
         for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, box, e -> e != this && !(e instanceof CelestialBoss) && e.isAlive())) {
             if (e.position().distanceTo(center) > radius + e.getBbWidth()) continue;
-            if (damage > 0) hitTarget(e, damage);
+            hitTarget(e, damage);
             if (knockback > 0) {
                 Vec3 push = e.position().subtract(center).normalize().scale(knockback);
                 e.push(push.x, 0.35 * knockback, push.z);
@@ -1208,14 +1275,24 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.remove(reason);
     }
 
-    /** Players who dealt at least the configured share of max health. */
-    public List<ServerPlayer> eligiblePlayers() {
-        List<ServerPlayer> out = new ArrayList<>();
-        if (!(level() instanceof ServerLevel sl)) return out;
+    /** The players (online or not) who dealt at least the configured share of max health. */
+    private List<UUID> eligibleIds() {
+        List<UUID> out = new ArrayList<>();
         float need = (float) (getMaxHealth() * ModConfig.BOSS_LOOT_SHARE.get());
         damageBy.forEach((id, dmg) -> {
-            if (dmg >= need && sl.getPlayerByUUID(id) instanceof ServerPlayer sp) out.add(sp);
+            if (dmg >= need) out.add(id);
         });
+        return out;
+    }
+
+    /** Players who dealt at least the configured share of max health and are online, in any dimension. */
+    public List<ServerPlayer> eligiblePlayers() {
+        List<ServerPlayer> out = new ArrayList<>();
+        if (getServer() == null) return out;
+        for (UUID id : eligibleIds()) {
+            ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
+            if (sp != null) out.add(sp);
+        }
         return out;
     }
 
@@ -1225,10 +1302,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The boss dies into its DEATH scene ({@link #DEATH_TICKS}, {@link #DEATH_TICKS_PLAIN} without cinematic scenes):
-     * the kill counts for the eligible players right away, while the loot, the XP, the constellation message and the
-     * "defeated" broadcast come at the end of the scene ({@link #tickDeath}). The running attack and a stagger end, and
-     * every warning zone of the boss goes.
+     * The boss dies into its DEATH scene ({@link #DEATH_TICKS}, {@link #DEATH_TICKS_PLAIN} without cinematic scenes or
+     * for a minor boss): the kill counts for the eligible players right away, while the loot, the XP, the constellation
+     * message and the "defeated" broadcast come at the end of the scene ({@link #tickDeath}). Who gets them is fixed
+     * now and saved with the scene. The running attack and a stagger end, and every warning zone of the boss goes.
      */
     @Override
     public void die(DamageSource src) {
@@ -1237,37 +1314,43 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (level().isClientSide || wasDead || !dead) return; // an event may cancel the death
         bossEvent.setProgress(0); // the AI step that updates the bar does not run while dying
         discardTelegraphs(null);
+        lootRecipients = eligibleIds();
         firstKills.clear();
-        for (ServerPlayer sp : eligiblePlayers()) {
-            if (Progress.recordKill(sp, bossId())) firstKills.add(sp.getUUID());
+        for (UUID id : lootRecipients) {
+            ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
+            if (sp != null && Progress.recordKill(sp, bossId())) firstKills.add(id);
         }
         defeatPending = true;
-        deathTicks = cinematicScenes() ? DEATH_TICKS : DEATH_TICKS_PLAIN;
+        deathTicks = scenesOn() ? DEATH_TICKS : DEATH_TICKS_PLAIN;
         startScene(BossScene.DEATH, deathTicks);
     }
 
-    /** The death loot and XP wait for the end of the DEATH scene: remembered here, dropped by {@link #finishDeath}. */
+    /**
+     * The death loot and XP wait for the end of the DEATH scene: what the boss died of and who last hurt it (and how
+     * recently, for the XP) are remembered here, the drop comes from {@link #finishDeath}.
+     */
     @Override
     protected void dropAllDeathLoot(ServerLevel level, DamageSource src) {
         lootPending = true;
         lootSource = src;
-        lootPlayer = lastHurtByPlayer;
+        lootPlayerId = lastHurtByPlayer == null ? null : lastHurtByPlayer.getUUID();
         lootPlayerTime = lastHurtByPlayerTime;
     }
 
     /**
-     * The end of the DEATH scene: the loot (per player, {@link #dropFromLootTable}) and the XP, as of the moment the boss
-     * died, then the constellation message for those who defeated it for the first time and the "defeated" broadcast.
-     * After a reload during the scene the source of death is gone: then it counts as generic damage.
+     * The end of the DEATH scene: the loot (per recipient, {@link #dropFromLootTable}) and the XP, as of the moment the
+     * boss died, then the constellation message for those who defeated it for the first time and the "defeated"
+     * broadcast. Players are looked up server-wide, so one in another dimension still gets the message. After a reload
+     * during the scene the source of death is gone: then it counts as generic damage.
      */
     private void finishDeath(ServerLevel sl) {
+        net.minecraft.server.players.PlayerList players = sl.getServer().getPlayerList();
         if (lootPending) {
             lootPending = false;
             DamageSource src = lootSource != null ? lootSource : damageSources().generic();
-            lastHurtByPlayer = lootPlayer;
-            lastHurtByPlayerTime = lootPlayerTime;
+            lastHurtByPlayer = lootPlayerId == null ? null : players.getPlayer(lootPlayerId);
+            lastHurtByPlayerTime = lootPlayerTime; // the XP drops if a player hurt it shortly before it died
             lootSource = null;
-            lootPlayer = null;
             super.dropAllDeathLoot(sl, src);
         }
         if (!defeatPending) return;
@@ -1275,7 +1358,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         Constellations.Entry entry = Constellations.ALL.stream().filter(e -> e.boss().equals(bossId())).findFirst().orElse(null);
         if (entry != null) {
             for (UUID id : firstKills) {
-                if (sl.getPlayerByUUID(id) instanceof ServerPlayer sp) {
+                if (players.getPlayer(id) instanceof ServerPlayer sp) {
                     sp.sendSystemMessage(Component.translatable("message.celestialascent.constellation",
                             Component.translatable("constellation.celestialascent." + entry.key())).withColor(entry.color()));
                 }
@@ -1286,33 +1369,47 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 Component.translatable("message.celestialascent.boss_defeated", getDisplayName()).withColor(0xFFD966), false);
     }
 
+    /**
+     * Owned loot for every recipient fixed at death (or, outside the death scene, every eligible player): a recipient
+     * in this level gets it at their feet, rolled with their luck; one who is elsewhere or offline gets it at the boss,
+     * still only theirs. Nobody eligible: the plain loot drop.
+     */
     @Override
     protected void dropFromLootTable(DamageSource src, boolean byPlayer) {
-        List<ServerPlayer> players = eligiblePlayers();
-        if (players.isEmpty() || !(level() instanceof ServerLevel sl)) {
+        List<UUID> recipients = lootRecipients != null ? lootRecipients : eligibleIds();
+        if (recipients.isEmpty() || !(level() instanceof ServerLevel sl)) {
             super.dropFromLootTable(src, byPlayer);
             return;
         }
         LootTable table = sl.getServer().reloadableRegistries().getLootTable(getLootTable());
-        for (ServerPlayer sp : players) {
-            LootParams params = new LootParams.Builder(sl)
+        for (UUID id : recipients) {
+            ServerPlayer sp = sl.getServer().getPlayerList().getPlayer(id);
+            boolean here = sp != null && sp.level() == sl;
+            LootParams.Builder params = new LootParams.Builder(sl)
                     .withParameter(LootContextParams.THIS_ENTITY, this)
                     .withParameter(LootContextParams.ORIGIN, position())
-                    .withParameter(LootContextParams.DAMAGE_SOURCE, src)
-                    .withParameter(LootContextParams.ATTACKING_ENTITY, sp)
-                    .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, sp)
-                    .withLuck(sp.getLuck())
-                    .create(LootContextParamSets.ENTITY);
-            for (ItemStack stack : table.getRandomItems(params)) {
-                giveOwned(sl, sp, stack);
+                    .withParameter(LootContextParams.DAMAGE_SOURCE, src);
+            if (here) {
+                params.withParameter(LootContextParams.ATTACKING_ENTITY, sp)
+                        .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, sp)
+                        .withLuck(sp.getLuck());
+            }
+            for (ItemStack stack : table.getRandomItems(params.create(LootContextParamSets.ENTITY))) {
+                if (here) giveOwned(sl, sp, stack);
+                else dropOwned(sl, id, position(), stack);
             }
         }
     }
 
     /** Drops a stack at the player's feet that only they can pick up. */
     public static void giveOwned(ServerLevel sl, ServerPlayer sp, ItemStack stack) {
-        ItemEntity item = new ItemEntity(sl, sp.getX(), sp.getY() + 0.5, sp.getZ(), stack);
-        item.setTarget(sp.getUUID());
+        dropOwned(sl, sp.getUUID(), sp.position(), stack);
+    }
+
+    /** Drops a stack at a position that only that player can pick up; it glows, so it is found. */
+    public static void dropOwned(ServerLevel sl, UUID owner, Vec3 at, ItemStack stack) {
+        ItemEntity item = new ItemEntity(sl, at.x, at.y + 0.5, at.z, stack);
+        item.setTarget(owner);
         item.setPickUpDelay(10);
         item.setGlowingTag(true);
         sl.addFreshEntity(item);
@@ -1329,6 +1426,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (deathTime % 4 == 0 && deathTime <= 60) {
             sl.sendParticles(ParticleTypes.EXPLOSION, getRandomX(1.5), getRandomY(), getRandomZ(1.5), 1, 0, 0, 0, 0);
         }
+        if (deathTime % 10 == 0) sendSceneToNewcomers();
         if (deathTime >= deathTicks - 1 && (lootPending || defeatPending)) finishDeath(sl);
         if (deathTime >= deathTicks) {
             level().broadcastEntityEvent(this, (byte) 60);
@@ -1375,31 +1473,68 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         tag.putInt("Phase", phase());
         tag.putFloat("DamageScale", damageScale);
         if (home != null) tag.put("Home", NbtUtils.writeBlockPos(home));
-        tag.putBoolean("IntroDone", true); // a boss loaded from disk plays no intro
+        tag.putBoolean("IntroDone", introDone);
+        if (minorBoss) tag.putBoolean("MinorBoss", true);
+        tag.putByte("Scene", (byte) scene().ordinal());
+        tag.putInt("SceneTicks", sceneTicks);
         if (lootPending || defeatPending) {
             tag.putBoolean("DeathLootPending", lootPending);
             tag.putBoolean("DefeatPending", defeatPending);
             tag.putInt("DeathTicks", deathTicks);
+            tag.put("LootRecipients", writeUuids(lootRecipients == null ? List.of() : lootRecipients));
+            tag.put("FirstKills", writeUuids(firstKills));
+            if (lootPlayerId != null) tag.putUUID("LootPlayer", lootPlayerId);
+            tag.putInt("LootPlayerTime", lootPlayerTime);
         }
     }
 
     /**
-     * Also runs for /summon (with only the tags given there) and /data merge. A boss saved before 2.0 has "Phase"
-     * but no "IntroDone": it was loaded from disk too.
+     * Also runs for /summon (with only the tags given there) and /data merge. A boss saved before 2.0 has "Phase" but
+     * no "IntroDone": it was loaded from disk too. A running INTRO or TRANSITION goes on for its saved ticks (the
+     * transition still opens the Stage Breaker window when it ends); a boss saved while dying finishes its DEATH scene,
+     * loot and messages for the players fixed at its death.
      */
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        if (tag.getBoolean("IntroDone") || tag.contains("Phase")) introDone = true;
+        introDone = tag.contains("IntroDone") ? tag.getBoolean("IntroDone") : tag.contains("Phase");
+        minorBoss = tag.getBoolean("MinorBoss");
+        BossScene s = BossScene.byId(tag.getByte("Scene"));
+        int ticks = tag.getInt("SceneTicks");
         if (tag.contains("DeathTicks")) {
             lootPending = tag.getBoolean("DeathLootPending");
             defeatPending = tag.getBoolean("DefeatPending");
             deathTicks = tag.getInt("DeathTicks");
+            lootRecipients = readUuids(tag, "LootRecipients");
+            firstKills.clear();
+            firstKills.addAll(readUuids(tag, "FirstKills"));
+            lootPlayerId = tag.hasUUID("LootPlayer") ? tag.getUUID("LootPlayer") : null;
+            lootPlayerTime = tag.getInt("LootPlayerTime");
+            s = BossScene.DEATH;
+            ticks = 0;
+            bossEvent.setProgress(0);
+        } else if (s == BossScene.DEATH || ticks <= 0) {
+            s = BossScene.NONE;
+            ticks = 0;
         }
+        entityData.set(SCENE, (byte) s.ordinal());
+        sceneTicks = ticks;
         entityData.set(PHASE, tag.getInt("Phase"));
         damageScale = tag.contains("DamageScale") ? Math.max(1f, tag.getFloat("DamageScale")) : 1f;
         NbtUtils.readBlockPos(tag, "Home").ifPresent(p -> home = p);
         refreshBarName();
+    }
+
+    private static net.minecraft.nbt.ListTag writeUuids(List<UUID> ids) {
+        net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+        for (UUID id : ids) list.add(NbtUtils.createUUID(id));
+        return list;
+    }
+
+    private static List<UUID> readUuids(CompoundTag tag, String key) {
+        List<UUID> out = new ArrayList<>();
+        for (net.minecraft.nbt.Tag t : tag.getList(key, net.minecraft.nbt.Tag.TAG_INT_ARRAY)) out.add(NbtUtils.loadUUID(t));
+        return out;
     }
 
     // ---- GeckoLib ----------------------------------------------------------------------------

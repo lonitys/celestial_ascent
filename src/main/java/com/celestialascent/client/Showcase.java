@@ -185,6 +185,7 @@ public final class Showcase {
         // Boss scenes: the intro, a stage change and the death of a fresh titan, each with its letterbox and title card,
         // in English and in German (longer words). The creative player is no target, so the titan stands still.
         sceneShots("");
+        sceneHudShots();
         sceneShots("_de");
         STEPS.add(new Step(10, p -> client(() -> {
             if (languageBefore != null) language(languageBefore);
@@ -379,6 +380,54 @@ public final class Showcase {
             });
         }
         step(5, "hud_boss2_scene_long_end" + suffix, 0, 5, CameraType.FIRST_PERSON, Showcase::discardBosses);
+    }
+
+    /**
+     * Two checks of the scene overlay: a player who comes within 64 blocks during an intro gets its card within 10
+     * ticks; and the card stays clear of the survival HUD (armor, hearts, the action bar, the held item's name) at the
+     * largest GUI scale the window allows.
+     */
+    private static void sceneHudShots() {
+        step(20, "hud_boss2_scene_late_setup", 0, 5, CameraType.FIRST_PERSON, p -> {
+            discardBosses(p);
+            cmd(p, "tp @s 0 202 -80 0 5"); // 90 blocks away: it sees the boss, but no scene
+            cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b}");
+        });
+        step(35, "hud_boss2_scene_late", 0, 5, "tp @s 0 202 -3 0 5");
+        step(30, "hud_boss2_scene_hud_setup", 0, 5, CameraType.FIRST_PERSON, p -> {
+            discardBosses(p);
+            cmd(p, "gamemode survival");
+            cmd(p, "effect give @s minecraft:resistance 60 255 true");
+            for (String[] a : new String[][]{{"head", "iron_helmet"}, {"chest", "iron_chestplate"}, {"legs", "iron_leggings"}, {"feet", "iron_boots"}}) {
+                cmd(p, "item replace entity @s armor." + a[0] + " with minecraft:" + a[1]);
+            }
+            cmd(p, "item replace entity @s hotbar.1 with minecraft:diamond_sword");
+            cmd(p, "tp @s 0 202 -3 0 5");
+            cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b}");
+        });
+        step(15, "hud_boss2_scene_hud", 0, 5, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "title @s actionbar {\"text\":\"The action bar stays clear\"}");
+            client(() -> { // the held item's name shows when the slot changes
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player == null || mc.getConnection() == null) return;
+                mc.player.getInventory().selected = 1;
+                mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(1));
+            });
+        });
+        step(5, "hud_boss2_scene_hud_end", 0, 5, CameraType.FIRST_PERSON, p -> {
+            discardBosses(p);
+            for (String slot : new String[]{"armor.head", "armor.chest", "armor.legs", "armor.feet", "hotbar.1"}) {
+                cmd(p, "item replace entity @s " + slot + " with minecraft:air");
+            }
+            cmd(p, "effect clear @s");
+            cmd(p, "gamemode creative");
+            client(() -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player == null || mc.getConnection() == null) return;
+                mc.player.getInventory().selected = 0;
+                mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(0));
+            });
+        });
     }
 
     /** Removes the bosses (and effect displays) around the player at once, without a death scene. */

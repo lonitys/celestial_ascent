@@ -185,7 +185,7 @@ public class FrostTitan extends TitanBoss {
             Fx.spike(s, ground(c.x + Math.cos(a) * 9, c.z + Math.sin(a) * 9, c.y), Blocks.PACKED_ICE.defaultBlockState(),
                     1.2f, 4f + random.nextFloat() * 2, 10, 8, 200, false);
         }
-        hitArea(c, 7, 6, 2.2);
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): the ring of spikes is only seen.
         s.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2, c.z, 200, 4, 2, 4, 0.2);
     }
 }

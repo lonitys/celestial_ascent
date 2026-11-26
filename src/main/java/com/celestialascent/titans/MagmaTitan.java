@@ -181,7 +181,7 @@ public class MagmaTitan extends TitanBoss {
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel)) return;
         Vec3 c = position();
-        hitArea(c, 7, 8, 2.0);
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): the eruption is only seen.
         sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 2, c.z, 120, 3, 2, 3, 0.5);
         if (phase == 2) {
             AttributeInstance speed = getAttribute(Attributes.MOVEMENT_SPEED);

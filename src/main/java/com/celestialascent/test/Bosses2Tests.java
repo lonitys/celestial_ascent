@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
 import com.celestialascent.boss.BossCombo;
@@ -10,21 +11,34 @@ import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.empire.Empire;
 import com.celestialascent.progress.Progress;
+import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.BossCounters;
 import com.celestialascent.weapons.Enchants;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -40,7 +54,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /** Tests for the boss overhaul (2.0): the attack timeline, warning zones, combos, exhaustion and, later, the rest of the combat framework. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -908,45 +925,70 @@ public final class Bosses2Tests {
             h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "no attack during the intro");
             CoreTests.eq(h, 50, boss.cooldownLeft(slam), "cooldown during the intro");
             assertThrows(h, IllegalStateException.class, () -> boss.forceAttack(slam, p[0]), "a forced attack during the intro");
+            h.assertFalse(boss.startAttackInternal(slam, p[0]), "the boss's own rules start nothing during the intro");
+            h.assertTrue(boss.currentAttack() == null, "no attack after the refused internal start");
         });
         h.runAfterDelay(130, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the intro is over");
             h.assertTrue(hitShare(boss, p[0], 0.02f) > 0.01f, "the boss can be hurt after its intro");
+            h.assertTrue(boss.startAttackInternal(slam, p[0]) && boss.currentAttack() == slam, "an internal start runs after the intro");
             CoreTests.cleanUp(h, boss, p[0]);
             h.succeed();
         });
     }
 
-    /** A boss loaded from disk plays no intro; a summoned one (only the tags given) does. */
+    /**
+     * A boss loaded from disk plays no intro once it has had one, and neither does one saved before 2.0 ("Phase", no
+     * "IntroDone"); a summoned one (only the tags given) and one saved before its first tick do.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
     public static void loadedBossPlaysNoIntro(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
         p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
-        CompoundTag saved = Titans.FROST_TITAN.get().create(h.getLevel()).saveWithoutId(new CompoundTag());
-        h.assertTrue(saved.getBoolean("IntroDone"), "a saved boss is marked");
-        CelestialBoss loaded = Titans.FROST_TITAN.get().create(h.getLevel());
-        loaded.load(saved);
-        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 11.5));
-        loaded.moveTo(at.x, at.y, at.z);
-        h.getLevel().addFreshEntity(loaded);
-        CelestialBoss summoned = Titans.FROST_TITAN.get().create(h.getLevel());
-        summoned.load(new CompoundTag());
-        Vec3 at2 = h.absoluteVec(new Vec3(12.5, 1, 11.5));
-        summoned.moveTo(at2.x, at2.y, at2.z);
-        h.getLevel().addFreshEntity(summoned);
+        CelestialBoss played = Titans.FROST_TITAN.get().create(h.getLevel());
+        played.skipIntro();
+        CompoundTag saved = played.saveWithoutId(new CompoundTag());
+        h.assertTrue(saved.getBoolean("IntroDone"), "a boss past its intro is marked");
+        CompoundTag fresh = Titans.FROST_TITAN.get().create(h.getLevel()).saveWithoutId(new CompoundTag());
+        h.assertFalse(fresh.getBoolean("IntroDone"), "a boss saved before its first tick is not");
+        CompoundTag old = new CompoundTag();
+        old.putInt("Phase", 0);
+        old.putFloat("DamageScale", 1f);
+        CelestialBoss loaded = placed(h, saved, 2.5);
+        CelestialBoss summoned = placed(h, new CompoundTag(), 6.5);
+        CelestialBoss beforeTwo = placed(h, old, 10.5);
+        CelestialBoss unticked = placed(h, fresh, 14.5);
         h.runAfterDelay(3, () -> {
             CoreTests.eq(h, BossScene.NONE, loaded.scene(), "scene of a boss loaded from disk");
             CoreTests.eq(h, BossScene.INTRO, summoned.scene(), "scene of a summoned boss");
+            CoreTests.eq(h, BossScene.NONE, beforeTwo.scene(), "scene of a boss saved before 2.0");
+            CoreTests.eq(h, BossScene.INTRO, unticked.scene(), "scene of a boss saved before its first tick");
             loaded.discard();
+            beforeTwo.discard();
+            unticked.discard();
             CoreTests.cleanUp(h, summoned, p);
             h.succeed();
         });
     }
 
+    /** A frost titan loaded from a tag (a new UUID) and placed at x on the test floor. */
+    private static CelestialBoss placed(GameTestHelper h, CompoundTag tag, double x) {
+        CelestialBoss boss = Titans.FROST_TITAN.get().create(h.getLevel());
+        CompoundTag copy = tag.copy();
+        copy.remove("UUID");
+        boss.load(copy);
+        Vec3 at = h.absoluteVec(new Vec3(x, 1, 11.5));
+        boss.moveTo(at.x, at.y, at.z);
+        h.getLevel().addFreshEntity(boss);
+        return boss;
+    }
+
     /**
-     * A stage change plays its TRANSITION for 70 ticks: no damage, no stagger however hard it is hit, no attack, the
-     * cooldowns wait; a shockwave pushes the target back as it starts. Afterwards the boss can be hurt again.
+     * A stage change plays its TRANSITION for 70 ticks: no damage, no stagger however hard it is hit, no attack (not even
+     * from the boss's own rules), the cooldowns wait. Its shockwave alone pushes the target back, exactly once at full
+     * strength (set, not added: the frost titan's own stage-change burst no longer pushes). Afterwards the boss can be
+     * hurt again.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_scenes")
     public static void transitionBlocksDamage(GameTestHelper h) {
@@ -965,7 +1007,9 @@ public final class Bosses2Tests {
         });
         h.runAfterDelay(6, () -> {
             h.assertTrue(boss.inTransition(), "the stage change plays its transition");
-            h.assertTrue(push[0] != null && push[0].horizontalDistance() > 0.5, "the shockwave pushed the target, " + push[0]);
+            h.assertTrue(push[0] != null && Math.abs(push[0].horizontalDistance() - CelestialBoss.SHOCKWAVE_KNOCKBACK) < 0.05,
+                    "the shockwave pushed the target once at full strength, " + push[0]);
+            h.assertFalse(boss.startAttackInternal(slam, p[0]), "the boss's own rules start nothing during the transition");
             float before = boss.getHealth();
             for (int k = 0; k < 4; k++) CoreTests.eq(h, 0f, hitShare(boss, p[0], 0.03f), "damage during the transition");
             CoreTests.eq(h, before, boss.getHealth(), "health during the transition");
@@ -1011,10 +1055,12 @@ public final class Bosses2Tests {
             h.assertFalse(boss.isRemoved(), "still dying at deathTime 100");
             CoreTests.eq(h, List.of(), h.getLevel().getEntitiesOfClass(ItemEntity.class, around), "items at deathTime 100");
             CoreTests.eq(h, List.of(), h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around), "XP orbs at deathTime 100");
+            h.assertFalse(received(p[0], "message.celestialascent.constellation"), "first-kill message at deathTime 100");
         });
         h.succeedWhen(() -> {
             h.assertTrue(checked[0], "checked at deathTime 100");
             h.assertTrue(boss.isRemoved(), "removed after its death scene");
+            h.assertTrue(received(p[0], "message.celestialascent.constellation"), "the first-kill message comes at the end");
             List<ItemEntity> drops = h.getLevel().getEntitiesOfClass(ItemEntity.class, around);
             h.assertTrue(drops.stream().anyMatch(d -> d.getItem().is(Titans.CORES.get(Element.FROST).get())), "the loot appears at the end");
             h.assertFalse(h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around).isEmpty(), "the XP appears at the end");
@@ -1057,6 +1103,7 @@ public final class Bosses2Tests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes_off")
     public static void scenesOffSkipsIntro(GameTestHelper h) {
         boolean before = ModConfig.CINEMATIC_SCENES.get();
+        scenesBefore = before;
         Runnable restore = () -> ModConfig.CINEMATIC_SCENES.set(before);
         ModConfig.CINEMATIC_SCENES.set(false);
         ServerPlayer[] p = new ServerPlayer[1];
@@ -1087,6 +1134,271 @@ public final class Bosses2Tests {
             h.getLevel().getServer().getPlayerList().remove(p[0]);
             h.succeed();
         });
+    }
+
+    /**
+     * Saved and loaded in the middle of its DEATH scene, a boss finishes it: the loot drops once, owned by the player
+     * fixed at its death, the XP drops, and the first-kill message is sent.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "boss_scenes")
+    public static void deathSurvivesReload(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        CelestialBoss[] copy = {null};
+        AABB around = new AABB(boss.blockPosition()).inflate(14);
+        h.runAfterDelay(2, () -> {
+            boss.creditDamage(p[0], boss.getMaxHealth()); // eligible for loot
+            hitShare(boss, p[0], 0.01f); // hurt by the player: XP
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(30, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "dying");
+            CompoundTag tag = boss.saveWithoutId(new CompoundTag());
+            boss.discard();
+            copy[0] = placed(h, tag, 8.5);
+        });
+        h.runAfterDelay(32, () -> {
+            CoreTests.eq(h, BossScene.DEATH, copy[0].scene(), "the reloaded boss goes on dying");
+            h.assertTrue(copy[0].deathTime >= 28 && copy[0].deathTime < 40, "its death time went on, " + copy[0].deathTime);
+            CoreTests.eq(h, List.of(), h.getLevel().getEntitiesOfClass(ItemEntity.class, around), "items right after the reload");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(copy[0] != null && copy[0].isRemoved(), "the reloaded boss finished its death scene");
+            List<ItemEntity> drops = h.getLevel().getEntitiesOfClass(ItemEntity.class, around);
+            List<ItemEntity> cores = drops.stream().filter(d -> d.getItem().is(Titans.CORES.get(Element.FROST).get())).toList();
+            CoreTests.eq(h, 1, cores.size(), "frost cores (the loot dropped once)");
+            h.assertTrue(drops.stream().allMatch(d -> p[0].getUUID().equals(d.getTarget())), "every drop belongs to the player fixed at death");
+            h.assertFalse(h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around).isEmpty(), "the XP drops after the reload");
+            h.assertTrue(received(p[0], "message.celestialascent.constellation"), "the first-kill message after the reload");
+            for (ItemEntity d : drops) d.discard();
+            for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
+            h.getLevel().getServer().getPlayerList().remove(p[0]);
+        });
+    }
+
+    /**
+     * Saved and loaded in the middle of its TRANSITION, a boss finishes it: it stays invulnerable for the rest, and the
+     * Stage Breaker window opens when it ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_scenes")
+    public static void transitionSurvivesReload(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        CelestialBoss[] copy = {null};
+        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(boss.inTransition(), "in the transition");
+            CompoundTag tag = boss.saveWithoutId(new CompoundTag());
+            boss.discard();
+            copy[0] = placed(h, tag, 8.5);
+        });
+        h.runAfterDelay(22, () -> {
+            h.assertTrue(copy[0].inTransition(), "the reloaded boss goes on with its transition");
+            int left = copy[0].sceneTicksLeft();
+            h.assertTrue(left > 45 && left <= 52, "transition ticks left after the reload: " + left);
+            CoreTests.eq(h, 0f, hitShare(copy[0], p[0], 0.02f), "damage during the reloaded transition");
+        });
+        h.runAfterDelay(76, () -> {
+            CoreTests.eq(h, BossScene.NONE, copy[0].scene(), "the transition is over");
+            h.assertTrue(copy[0].ticksSinceStageChange() <= 5, "Stage Breaker counts from its end, " + copy[0].ticksSinceStageChange());
+            CoreTests.cleanUp(h, copy[0], p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A minor boss (the Ender Colossus's guards) plays no scenes: no intro, the plain 30-tick transition and 80-tick
+     * death. The flag is saved.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    public static void minorBossPlaysNoScenes(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p, false);
+        boss.setMinorBoss(true);
+        int[] inTransition = {0};
+        h.onEachTick(() -> {
+            if (boss.inTransition()) inTransition[0]++;
+        });
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "no intro for a minor boss");
+            h.assertTrue(boss.saveWithoutId(new CompoundTag()).getBoolean("MinorBoss"), "the flag is saved");
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(40, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the transition is over");
+            CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS_PLAIN, inTransition[0], "ticks in a minor boss's transition");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(41, () -> h.assertTrue(boss.sceneTicksLeft() <= CelestialBoss.DEATH_TICKS_PLAIN, "a short death scene"));
+        h.runAfterDelay(114, () -> h.assertFalse(boss.isRemoved(), "still dying 74 ticks after its death"));
+        h.runAfterDelay(125, () -> {
+            h.assertTrue(boss.isRemoved(), "removed 80 ticks after its death");
+            h.getLevel().getServer().getPlayerList().remove(p[0]);
+            h.succeed();
+        });
+    }
+
+    /**
+     * When every player around has defeated the boss before, its intro is short (40 ticks). In a batch of its own: every
+     * player within 64 blocks counts, also mock players earlier tests left here; they are made veterans until the boss
+     * has decided, then put back.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "boss_intro_veteran")
+    public static void shortIntroForVeterans(GameTestHelper h) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 1, 11.5));
+        Map<ServerPlayer, Progress> before = new HashMap<>();
+        for (ServerPlayer other : h.getLevel().getEntitiesOfClass(ServerPlayer.class, new AABB(at, at).inflate(80))) {
+            Progress old = Progress.get(other);
+            before.put(other, old);
+            List<ResourceLocation> kills = new ArrayList<>(old.kills());
+            if (!kills.contains(id)) kills.add(id);
+            other.setData(Progress.TYPE, new Progress(kills));
+        }
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        h.runAfterDelay(3, () -> {
+            before.forEach((pl, old) -> {
+                if (pl != p) pl.setData(Progress.TYPE, old);
+            });
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "veterans still see an intro");
+            h.assertTrue(boss.sceneTicksLeft() <= CelestialBoss.INTRO_TICKS_SEEN, "a short intro: " + boss.sceneTicksLeft() + " ticks left");
+        });
+        h.runAfterDelay(45, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the short intro is over");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Auras and ambient hazards (passiveTick) wait during a scene: the Void Sovereign's darkness aura of its third stage
+     * reaches no one during the stage change, and does right after it. (A survival player: the mock player counts as
+     * creative, and auras skip creative players.)
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    public static void passiveTickPausedInScenes(GameTestHelper h) {
+        ServerPlayer p = survivalPlayer(h, new Vec3(8, 1, 4));
+        CelestialBoss boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        List<Long> darkDuring = new ArrayList<>();
+        boolean[] darkAfter = {false};
+        h.runAfterDelay(1, () -> {
+            for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+        });
+        h.onEachTick(() -> {
+            p.setHealth(p.getMaxHealth());
+            boolean dark = p.hasEffect(MobEffects.DARKNESS);
+            if (boss.inTransition() && dark) darkDuring.add(h.getTick());
+            if (!boss.inScene() && boss.phase() == 2 && dark) darkAfter[0] = true;
+            p.removeEffect(MobEffects.DARKNESS); // only a fresh one counts
+        });
+        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.2f));
+        h.runAfterDelay(4, () -> h.assertTrue(boss.phase() == 2 && boss.inTransition(), "the third stage begins with its transition"));
+        h.runAfterDelay(130, () -> {
+            CoreTests.eq(h, List.of(), darkDuring, "ticks the aura reached the player during the transition");
+            h.assertTrue(darkAfter[0], "the aura works after the transition");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A stage change deals no damage (spec 1.6): nothing the boss itself does during its TRANSITION hurts a survival
+     * player beside it. Its attacks are kept on cooldown, so only its stage change (the shockwave, onPhaseChange) could;
+     * minions it calls fight on their own. The Ender Colossus's guards are minor bosses (no scenes of their own).
+     */
+    private static void transitionHarmless(GameTestHelper h, EntityType<? extends CelestialBoss> type) {
+        h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+        // 5.5 blocks from the boss: inside the reach its stage-change bursts had before (7 to 9 blocks).
+        ServerPlayer p = survivalPlayer(h, new Vec3(8, 1, 6));
+        CelestialBoss boss = h.spawn(type, new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        List<String> hits = new ArrayList<>();
+        int[] inTransition = {0};
+        h.runAfterDelay(1, () -> {
+            for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+        });
+        h.onEachTick(() -> {
+            if (boss.inTransition()) {
+                inTransition[0]++;
+                DamageSource last = p.getLastDamageSource();
+                if (last != null && last.getEntity() == boss) hits.add(last.getMsgId() + " at tick " + h.getTick());
+            }
+            // Kept alive and open to every hit (no damage immunity after one), without taking damage.
+            p.setHealth(p.getMaxHealth());
+            p.invulnerableTime = 0;
+            p.clearFire();
+            p.setTicksFrozen(0);
+            p.removeAllEffects();
+            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 40, 4, false, false));
+        });
+        // New players cannot be hurt for their first 60 ticks: the stage change comes after that.
+        h.runAfterDelay(65, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(65 + CelestialBoss.TRANSITION_TICKS + 5, () -> {
+            CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS, inTransition[0], "ticks in the transition");
+            CoreTests.eq(h, List.of(), hits, "damage the boss dealt during its stage change");
+            if (boss instanceof com.celestialascent.empire.EnderColossus) {
+                List<CelestialBoss> guards = h.getLevel().getEntitiesOfClass(com.celestialascent.empire.SentinelConstruct.class,
+                        boss.getBoundingBox().inflate(12), g -> g != boss).stream().map(g -> (CelestialBoss) g).toList();
+                h.assertFalse(guards.isEmpty(), "the Colossus called its guards");
+                for (CelestialBoss guard : guards) {
+                    h.assertTrue(guard.minorBoss(), "a guard the Colossus called is a minor boss");
+                    guard.discard();
+                }
+            }
+            for (var e : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.Drowned.class, boss.getBoundingBox().inflate(12))) e.discard();
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void frostStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Titans.FROST_TITAN.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void tideStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Titans.TIDE_TITAN.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void stormStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Titans.STORM_TITAN.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void magmaStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Titans.MAGMA_TITAN.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void sentinelStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Empire.SENTINEL.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void colossusStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Empire.COLOSSUS.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void seraphStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Stars.SERAPH.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void leviathanStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Stars.LEVIATHAN.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void heraldStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Stars.HERALD.get()); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void sovereignStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Abyss.VOID_SOVEREIGN.get()); }
+
+    /**
+     * A player that really plays in survival, at a position on the test floor. The GameTest mock player always reports
+     * creative, which auras and other player-only effects skip.
+     */
+    private static ServerPlayer survivalPlayer(GameTestHelper h, Vec3 relative) {
+        var server = h.getLevel().getServer();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "test-survival-player"), false);
+        ServerPlayer p = new ServerPlayer(server, h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, p, cookie);
+        p.setGameMode(GameType.SURVIVAL);
+        p.moveTo(h.absoluteVec(relative));
+        return p;
+    }
+
+    /** Whether a test player was sent a system message with that translation key (its connection keeps every packet). */
+    private static boolean received(ServerPlayer p, String key) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return false;
+        for (Object o : channel.outboundMessages()) {
+            if (o instanceof ClientboundSystemChatPacket chat && chat.content().getContents() instanceof TranslatableContents t
+                    && t.getKey().equals(key)) return true;
+        }
+        return false;
+    }
+
+    /** The config before scenesOffSkipsIntro changed it, or null. */
+    private static Boolean scenesBefore;
+
+    /** After the scenes-off batch, however its test ended (a timeout too): the config is back as it was. */
+    @AfterBatch(batch = "boss_scenes_off")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
     }
 
     /** Runs a check of a test that changed the config, putting the config back if the check fails. */

@@ -180,8 +180,8 @@ public class VoidSovereign extends CelestialBoss {
 
     @Override
     protected void onPhaseChange(int phase) {
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): this burst is only seen.
         if (level() instanceof ServerLevel s) {
-            hitArea(position(), 9, 12, 2.6);
             s.sendParticles(VOID, getX(), getY() + 2, getZ(), 300, 4, 3, 4, 0);
             for (Player p : playersNear(48)) {
                 p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.celestialascent.sovereign_phase_" + (phase == 1 ? 1 : 3)).withColor(0xB45CFF));

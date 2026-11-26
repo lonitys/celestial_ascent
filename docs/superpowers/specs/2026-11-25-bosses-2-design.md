@@ -91,6 +91,8 @@ A scene state machine on `CelestialBoss` has the states NONE, INTRO, TRANSITION 
   - it does not move or attack;
   - attack cooldowns are paused.
 - **Damage taken during INTRO or TRANSITION** is ignored, with no hurt sound.
+- **A stage change deals no damage:** its shockwave only pushes players back, and the bosses' own stage-change effects are visual. Minions it calls fight on their own.
+- **Minor bosses** (adds that join another boss's fight, such as the Ender Colossus's guards) play no scenes: no intro, no letterbox or card, and the plain TRANSITION and DEATH lengths.
 - **Client overlay `SceneOverlay`:**
   - letterbox bars slide in over 10 ticks and out over 10 ticks;
   - a centred title card in the accent colour, using the same style as the existing stage banner;

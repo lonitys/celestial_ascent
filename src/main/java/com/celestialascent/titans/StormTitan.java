@@ -39,6 +39,7 @@ public class StormTitan extends TitanBoss {
     private ServerLevel sl() { return (ServerLevel) level(); }
 
     /** Visual lightning plus our own controlled damage (no fire, no block damage). */
+    /** A visual lightning bolt with sparks that deals {@code damage} within {@code radius}; with no damage, only seen. */
     private void strike(Vec3 at, float damage, double radius) {
         LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(sl());
         if (bolt != null) {
@@ -46,8 +47,10 @@ public class StormTitan extends TitanBoss {
             bolt.setVisualOnly(true);
             sl().addFreshEntity(bolt);
         }
-        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(radius, 3, radius), e -> e != this)) {
-            hitTarget(e, damage);
+        if (damage > 0) {
+            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(radius, 3, radius), e -> e != this)) {
+                hitTarget(e, damage);
+            }
         }
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y + 0.5, at.z, 40, 0.8, 0.8, 0.8, 0.4);
     }
@@ -200,7 +203,8 @@ public class StormTitan extends TitanBoss {
         for (int k = 0; k < 8; k++) {
             double a = Math.PI * 2 * k / 8;
             Vec3 s = ground(c.x + Math.cos(a) * 7, c.z + Math.sin(a) * 7, c.y);
-            Scheduler.later(sl(), 4 + k * 3, () -> strike(s, 8, 1.5));
+            // A ring of lightning, harmless: the stage change's scene deals no damage (spec 1.6).
+            Scheduler.later(sl(), 4 + k * 3, () -> strike(s, 0, 0));
         }
         sl().setWeatherParameters(0, 6000, true, true);
     }

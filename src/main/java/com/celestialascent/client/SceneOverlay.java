@@ -42,12 +42,19 @@ public final class SceneOverlay {
     static final int SLIDE = 10;
     /** Vertical centre of the title card, as a share of the screen height: the lower third, below the boss. */
     private static final float CARD_Y = 0.69f;
+    /**
+     * The card's band ends at least this far above the screen's bottom, clear of the HUD at every GUI scale: the action
+     * bar (68 above the bottom), the held item's name (59), hearts, armor and the hotbar.
+     */
+    private static final int HUD_CLEARANCE = 74;
 
     private static BossScene scene = BossScene.NONE;
     private static ResourceLocation boss;
     private static int entity = -1, stage, length;
-    /** Client level game time when the scene arrived (it pauses with the game). */
-    private static long start;
+    /** Client ticks the scene has been on screen, counted here (paused with the game), so server time jumps do not matter. */
+    private static int ticks;
+    /** How far the bars were in (0 to 1 of their slide) when this scene arrived: a scene right after another keeps them. */
+    private static float barsFrom;
 
     public static void accept(BossScenePayload m) {
         Minecraft mc = Minecraft.getInstance();
@@ -55,12 +62,13 @@ public final class SceneOverlay {
             scene = BossScene.NONE;
             return;
         }
+        barsFrom = scene == BossScene.NONE ? 0 : barsAt(ticks);
         scene = m.sceneType();
         boss = m.boss();
         entity = m.entity();
         stage = m.stage();
         length = m.length();
-        start = mc.level.getGameTime();
+        ticks = 0;
         if (scene == BossScene.DEATH) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 0.7f));
         } else {
@@ -86,14 +94,14 @@ public final class SceneOverlay {
             scene = BossScene.NONE;
             return;
         }
-        long age = mc.level.getGameTime() - start;
-        if (age < 0 || age >= length) {
+        if (!mc.isPaused()) ticks++;
+        if (ticks >= length) {
             scene = BossScene.NONE;
             return;
         }
         // The boss left (out of sight, removed) before its scene's end: the bars slide out now. A dying boss is
         // removed right at the end of its scene anyway.
-        if (scene != BossScene.DEATH && mc.level.getEntity(entity) == null && length - age > SLIDE) length = (int) age + SLIDE;
+        if (scene != BossScene.DEATH && mc.level.getEntity(entity) == null && length - ticks > SLIDE) length = ticks + SLIDE;
     }
 
     @SubscribeEvent
@@ -102,12 +110,16 @@ public final class SceneOverlay {
         e.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "scene_card"), SceneOverlay::card);
     }
 
-    /** Ticks since the scene arrived, with the partial tick, or -1 without a scene. */
+    /** Ticks since the scene arrived, with the partial tick (frozen while paused), or -1 without a scene. */
     private static float age(DeltaTracker delta) {
-        Minecraft mc = Minecraft.getInstance();
-        if (scene == BossScene.NONE || mc.level == null) return -1;
-        float age = mc.level.getGameTime() - start + delta.getGameTimeDeltaPartialTick(false);
-        return age < 0 || age >= length ? -1 : age;
+        if (scene == BossScene.NONE || Minecraft.getInstance().level == null) return -1;
+        float age = ticks + Mth.clamp(delta.getGameTimeDeltaPartialTick(false), 0, 1);
+        return age >= length ? -1 : age;
+    }
+
+    /** How far the bars are in (0 to 1 of their slide, before easing) at that age of the current scene. */
+    private static float barsAt(float age) {
+        return Mth.clamp(Math.min(barsFrom + age / SLIDE, (length - age) / SLIDE), 0, 1);
     }
 
     private static float smooth(float t) {
@@ -120,16 +132,18 @@ public final class SceneOverlay {
     private static void letterbox(GuiGraphics g, DeltaTracker delta) {
         float age = age(delta);
         if (age < 0) return;
-        float t = smooth(Math.min(age / SLIDE, (length - age) / SLIDE));
+        float t = smooth(barsAt(age));
         int w = g.guiWidth(), h = g.guiHeight();
         int bar = Math.round(h * BAR_SHARE * t);
         if (bar <= 0) return;
-        g.fill(0, 0, w, bar, 0xFF000000);
-        g.fill(0, h - bar, w, h, 0xFF000000);
         // A hairline of the boss's colour along the inner edges.
         int line = ((int) (t * 90) << 24) | (CelestialBoss.accentColor(boss.getPath()) & 0xFFFFFF);
-        g.fill(0, bar, w, bar + 1, line);
-        g.fill(0, h - bar - 1, w, h - bar, line);
+        g.drawManaged(() -> {
+            g.fill(0, 0, w, bar, 0xFF000000);
+            g.fill(0, h - bar, w, h, 0xFF000000);
+            g.fill(0, bar, w, bar + 1, line);
+            g.fill(0, h - bar - 1, w, h - bar, line);
+        });
     }
 
     // ------------------------------------------------------------------ title card
@@ -144,11 +158,6 @@ public final class SceneOverlay {
         float a = Math.min(in, out);
         if (a <= 0.02f) return;
         float ease = 1 - (1 - in) * (1 - in);
-
-        Font font = Minecraft.getInstance().font;
-        int w = g.guiWidth(), h = g.guiHeight(), cx = w / 2;
-        int color = CelestialBoss.accentColor(boss.getPath()) & 0xFFFFFF;
-        int cy = Math.round(h * CARD_Y + (1 - ease) * 10); // rises into place
 
         String ns = boss.getNamespace(), path = boss.getPath();
         Component name = Component.translatable("entity." + ns + "." + path);
@@ -169,9 +178,23 @@ public final class SceneOverlay {
             }
         }
         main = main.copy().withStyle(ChatFormatting.BOLD);
+        Component above0 = above, main0 = main, below0 = below;
 
         RenderSystem.enableBlend();
-        BossBarOverlay.band(g, cx, cy - 28, cy + (below == null ? 20 : 38), Math.min(cx, 190), a);
+        g.drawManaged(() -> drawCard(g, above0, main0, below0, a, ease));
+        RenderSystem.disableBlend();
+    }
+
+    /** The card's lines at alpha {@code a}, risen into place by {@code ease} (0 to 1). */
+    private static void drawCard(GuiGraphics g, Component above, Component main, Component below, float a, float ease) {
+        Font font = Minecraft.getInstance().font;
+        int w = g.guiWidth(), h = g.guiHeight(), cx = w / 2;
+        int color = CelestialBoss.accentColor(boss.getPath()) & 0xFFFFFF;
+        int bandBottom = below == null ? 20 : 38; // below the centre line
+        // In the lower third, risen into place, and always clear of the HUD at the bottom.
+        int cy = Math.min(Math.round(h * CARD_Y + (1 - ease) * 10), h - HUD_CLEARANCE - bandBottom);
+
+        BossBarOverlay.band(g, cx, cy - 28, cy + bandBottom, Math.min(cx, 190), a);
         int ta = Math.max(4, (int) (a * 255)) << 24;
 
         // The main line, large and spaced, between gold lines that grow out of it.
@@ -200,7 +223,6 @@ public final class SceneOverlay {
             g.drawString(font, below, -font.width(below) / 2, 0, ta | 0xF4F4F4, true);
             g.pose().popPose();
         }
-        RenderSystem.disableBlend();
     }
 
     private static Component upper(Component c) {

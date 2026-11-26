@@ -140,8 +140,8 @@ public class SunHerald extends CelestialBoss {
 
     @Override
     protected void onPhaseChange(int phase) {
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): this flare is only seen.
         if (level() instanceof ServerLevel s) {
-            hitArea(position(), 8, 10, 2.5);
             s.sendParticles(ParticleTypes.FLAME, getX(), getY() + 2, getZ(), 200, 3, 2, 3, 0.3);
             for (Player p : playersNear(40)) {
                 p.sendSystemMessage(net.minecraft.network.chat.Component.translatable(

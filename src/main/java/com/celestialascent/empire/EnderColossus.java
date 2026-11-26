@@ -142,14 +142,14 @@ public class EnderColossus extends CelestialBoss {
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
-        hitArea(position(), 8, 8, 2.4);
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6); the guards arrive meanwhile.
         for (int k = 0; k < phase + 1; k++) {
             Scheduler.later(s, 10 + k * 10, () -> {
                 SentinelConstruct guard = Empire.SENTINEL.get().create(s);
                 if (guard == null || !isAlive()) return;
                 Vec3 p = ground(getX() + random.nextGaussian() * 6, getZ() + random.nextGaussian() * 6, getY());
                 guard.moveTo(p.x, p.y, p.z, random.nextFloat() * 360, 0);
-                guard.skipIntro(); // the Colossus's guards join its fight: no scene of their own over the Colossus's
+                guard.setMinorBoss(true); // the Colossus's guards join its fight: no scenes of their own over its own
                 s.addFreshEntity(guard);
                 s.sendParticles(ParticleTypes.REVERSE_PORTAL, p.x, p.y + 1.5, p.z, 60, 0.6, 1.2, 0.6, 0.1);
             });
