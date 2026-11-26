@@ -135,10 +135,17 @@ public final class BossAttack {
      */
     public BossAttack ultimate() { this.ultimate = true; return this; }
     public boolean isUltimate() { return ultimate; }
-    /** The boss's answer to a target that keeps its distance (ranged cheese, AI rules). */
+    /**
+     * The boss's answer to a target that keeps its distance: the AI's ranged rule ({@link BossAi}) starts it when it could
+     * start now, else it raises the projectile ward. Give it the range it can close.
+     */
     public BossAttack gapCloser() { this.gapCloser = true; return this; }
     public boolean isGapCloser() { return gapCloser; }
-    /** The ground boss's answer to a flying or gliding target (AI rules). */
+    /**
+     * The ground boss's answer to a flying or gliding target: the AI's flying rule ({@link BossAi}) starts it. Its hit
+     * calls {@link BossAi#groundTarget}. While a boss has one for its current phase, the framework's
+     * {@link BossAi#GROUNDING_PULSE} stands aside.
+     */
     public BossAttack antiAir() { this.antiAir = true; return this; }
     public boolean isAntiAir() { return antiAir; }
     /** Marks a stronger later-phase form of another attack (e.g. slam_triple of slam), so the AI and tests can relate them. */

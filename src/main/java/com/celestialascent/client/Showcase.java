@@ -191,6 +191,7 @@ public final class Showcase {
             if (languageBefore != null) language(languageBefore);
             languageBefore = null;
         }), null, 0, 0, CameraType.FIRST_PERSON));
+        aiShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -428,6 +429,103 @@ public final class Showcase {
                 mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(0));
             });
         });
+    }
+
+    /**
+     * AI rules: the projectile ward's shell on a Frost Titan by day and on a Void Sovereign by night, every boss warded
+     * (the shell's size on each), the grounding pulse's tether at its visible moment (frozen right after it lands on a
+     * flier, an armour stand with an elytra 7 blocks up), and the Grounded icon on the HUD. The bosses stand without AI,
+     * so their wards stay up; the pulse's boss has AI and its stand as target.
+     */
+    private static void aiShots() {
+        step(60, "boss2_ai_ward", 0, 6, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 0 202.5 -1.5 0 6");
+            ward(p);
+        });
+        step(60, "boss2_ai_ward_side", -55, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s -6.5 203 1.5 -55 8");
+            ward(p);
+        });
+        step(60, "boss2_ai_ward_leviathan", 30, 10, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:nebula_leviathan 0 203 6 {NoAI:1b,Rotation:[120f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s -6 206 -6 -30 14");
+            ward(p);
+        });
+        step(20, "boss2_ai_ward_leviathan_top", 0, 90, "tp @s 0 216 6 0 90");
+        step(60, "boss2_ai_ward_night", 0, 4, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "polished_deepslate", 18000);
+            cmd(p, "summon celestialascent:void_sovereign 0 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 0 202.5 -5 0 4");
+            ward(p);
+        });
+        step(70, "boss2_ai_ward_titans", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            String[] titans = {"frost_titan", "tide_titan", "storm_titan", "magma_titan"};
+            for (int i = 0; i < titans.length; i++) {
+                cmd(p, "summon celestialascent:" + titans[i] + " " + (-10.5 + i * 7) + " 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            }
+            cmd(p, "tp @s 0 203 -11 0 8");
+            ward(p);
+        });
+        step(70, "boss2_ai_ward_bosses", 0, 4, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            Object[][] bosses = {{"sentinel_construct", -15, 200, 8}, {"ender_colossus", -7, 200, 12}, {"sun_herald", 1.5, 200, 8},
+                    {"void_sovereign", 9.5, 200, 12}, {"astral_seraph", 17, 203, 8}, {"nebula_leviathan", 0, 209, 20}};
+            for (Object[] b : bosses) {
+                cmd(p, "summon celestialascent:" + b[0] + " " + b[1] + " " + b[2] + " " + b[3] + " {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            }
+            cmd(p, "tp @s 0 204 -15 0 4");
+            ward(p);
+        });
+        // Ambient particles of the bosses above are gone before the tether shot.
+        step(60, "boss2_ai_antiair_clear", 0, 0, CameraType.FIRST_PERSON, p -> aiStage(p, "smooth_quartz", 6000));
+        step(45, "boss2_ai_antiair", 0, -8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 3 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "summon armor_stand -4 207 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],Pose:{LeftArm:[-20f,0f,-30f],RightArm:[-20f,0f,30f]},"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},{id:\"minecraft:elytra\",count:1},"
+                    + "{id:\"minecraft:iron_helmet\",count:1}]}");
+            cmd(p, "tp @s 0 202 -6 0 -8");
+            var level = p.serverLevel();
+            var stand = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(32)).stream().findFirst().orElse(null);
+            for (CelestialBoss b : level.getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                if (stand == null) continue;
+                b.setTarget(stand);
+                b.forceAttack(com.celestialascent.boss.BossAi.GROUNDING_PULSE, stand);
+            }
+            // The pulse lands 16 ticks after it starts; frozen 2 ticks later, the tether shows.
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (com.celestialascent.boss.BossAi.PULSE_WINDUP + 3));
+        });
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_quartz", 6000);
+        });
+        // As an anti-air hit gives it: no particles, the icon shows.
+        step(20, "hud_boss2_grounded", 0, 6, CameraType.FIRST_PERSON, p -> {
+            p.addEffect(new net.minecraft.world.effect.MobEffectInstance(com.celestialascent.effects.GroundedEffect.GROUNDED, 600, 0, false, false, true));
+            cmd(p, "tp @s 0 202 -4 0 6");
+        });
+        step(5, null, 0, 0, "effect clear @s");
+    }
+
+    /** A clean stage for the AI shots: no bosses or stands, a fresh floor, the time of day. */
+    private static void aiStage(ServerPlayer p, String floor, int time) {
+        discardBosses(p);
+        cmd(p, "kill @e[type=minecraft:armor_stand]");
+        cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+        cmd(p, "fill -24 199 -12 24 199 24 minecraft:" + floor);
+        cmd(p, "time set " + time);
+    }
+
+    /** Raises the projectile ward of every boss around the player. */
+    private static void ward(ServerPlayer p) {
+        for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) b.ai().raiseWard();
     }
 
     /** Removes the bosses (and effect displays) around the player at once, without a death scene. */

@@ -68,13 +68,15 @@ import java.util.UUID;
  * Animation contract (GeckoLib): "idle", "walk" (or {@link #moveAnimation()}), "death",
  * "phase" and "attack.&lt;attackId&gt;" for every animated attack, plus "attack.&lt;attackId&gt;_chain" for every
  * animated attack with {@link BossAttack#chainSkipsWindup()}. Optional, each with a fallback ({@link BossAnimations}):
- * "stagger" (else "phase"), "intro" (else "idle"), "phase2" and "phase3" (else "phase").
+ * "stagger" (else "phase"), "intro" (else "idle"), "phase2" and "phase3" (else "phase"), and "attack.grounding_pulse"
+ * (else "phase") for the AI's fallback anti-air move ({@link BossAi#GROUNDING_PULSE}).
  */
 public abstract class CelestialBoss extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> ATTACKING = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> STAGGERED = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Byte> SCENE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> WARDED = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
 
     // ---- scenes (spec 1.6) ----
     /** Ticks of the INTRO; {@link #INTRO_TICKS_SEEN} when every player around has defeated this boss before. */
@@ -188,6 +190,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private ArenaEdits arena;
     /** Loaded from disk in a scene: its goals that walk or turn it are switched off on its first tick. */
     private boolean sceneResumed;
+    /** The AI rules (spec 1.8): ranged cheese, flying targets, hiding. */
+    private final BossAi ai = new BossAi(this);
 
     protected CelestialBoss(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -287,8 +291,30 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Blend ticks between base animations (0 for models with free-spinning parts). */
     protected int animTransition() { return 5; }
 
-    /** Flying bosses skip the "pillar up" anti-cheese teleport. */
+    /** Flying bosses skip the "pillar up" anti-cheese teleport and the AI's flying rule (they chase instead). */
     protected boolean canFlyToTarget() { return false; }
+
+    /**
+     * The AI's hiding rule ({@link BossAi}): the target has been out of sight for {@link BossAi#HIDDEN_TICKS} ticks within
+     * {@link BossAi#HIDDEN_RANGE} blocks. By default the boss teleports next to it ({@link #teleportNear}); a boss may
+     * break the cover instead ({@link #breakCover}, which falls back to the teleport) or pull the target out. Never
+     * called in a scene, while staggered, or for a creative or spectator target.
+     */
+    protected void onTargetHidden(LivingEntity target) {
+        teleportNear(target);
+    }
+
+    /**
+     * Opens the cover between this boss and its target: the blocks on the line from its eyes to the target's, at most
+     * {@link BossAi#COVER_MAX_BLOCKS}, become air through its arena edits ({@link #arena()}), so all of it is restored
+     * after the fight. If the cover is thicker or an edit is refused (protected blocks, claims, mob griefing or arena
+     * changes off), it teleports next to the target instead.
+     *
+     * @return true if the line is open, false if the boss teleported
+     */
+    public boolean breakCover(LivingEntity target) {
+        return BossAi.breakCover(this, target);
+    }
 
     // ---- static helpers (unit-tested) --------------------------------------------------
 
@@ -313,6 +339,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         b.define(ATTACKING, false);
         b.define(STAGGERED, false);
         b.define(SCENE, (byte) 0);
+        b.define(WARDED, false);
     }
 
     @Override
@@ -395,6 +422,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * ({@link #passiveTick}) keep going. Synced: true on the client too.
      */
     public boolean isStaggered() { return entityData.get(STAGGERED); }
+    /**
+     * True while the projectile ward is up ({@link BossAi#raiseWard}): projectiles that hit the boss bounce back as its
+     * own. Synced: the client draws the shell.
+     */
+    public boolean isWarded() { return entityData.get(WARDED); }
+    void setWarded(boolean warded) { entityData.set(WARDED, warded); }
+    /** The AI rules of this boss (spec 1.8). Server only: on the client it holds nothing. */
+    public BossAi ai() { return ai; }
     /** The running attack (a combo's current link included), or null. Server only: always null on the client. */
     public BossAttack currentAttack() { return current; }
     /**
@@ -432,6 +467,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** GameTest hook: puts an attack's cooldown lane (its {@link BossAttack#baseId()}) on cooldown for that many ticks. */
     public void setCooldown(BossAttack a, int ticks) { cooldowns.put(a.baseId(), ticks); }
+
+    /**
+     * GameTest hook: adds an attack to this boss's moveset (server side only: the client's animation controllers never
+     * learn of it, so give it {@link BossAttack#noAnimation()}), checked like the boss's own ({@link BossAttack#validate}).
+     */
+    public void addAttack(BossAttack a) {
+        a.validate();
+        attacks.add(a);
+    }
 
     /** GameTest hook: adds a combo to this boss's pool, so the AI may pick it; checked like the boss's own ({@link BossCombo#validate}). */
     public void addCombo(BossCombo c) {
@@ -547,6 +591,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             return;
         }
 
+        // AI rules (ranged cheese, flying targets, hiding): after the scene and stagger guards, so they wait in both.
+        ai.tick(target);
         if (current != null) {
             if (target == null) {
                 endAttack(null);
@@ -564,7 +610,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                     if (attackTick >= current.duration()) endAttack(target);
                 }
             }
-        } else if (target != null) {
+        } else if (target != null && !ai.startPending(target)) {
+            // An attack a rule asked for comes first when the boss is free; otherwise it picks one of its own.
             if (globalCooldown > 0) globalCooldown--;
             else pickAttack(target);
         }
@@ -834,15 +881,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Staggers the boss for {@link #STAGGER_TICKS}: aborts what runs ({@link #abortAttack}), stops it, plays "stagger"
-     * (the client falls back to "phase") and shows the "Exhausted" tag on the boss bar. Poise can stagger it again
-     * only {@link #STAGGER_LOCKOUT} ticks later; damage while staggered does not extend it. Never dead or in a scene.
+     * Staggers the boss for {@link #STAGGER_TICKS}: aborts what runs ({@link #abortAttack}), drops its projectile ward,
+     * stops it, plays "stagger" (the client falls back to "phase") and shows the "Exhausted" tag on the boss bar. Poise
+     * can stagger it again only {@link #STAGGER_LOCKOUT} ticks later; damage while staggered does not extend it. Never
+     * dead or in a scene.
      */
     private void stagger() {
         if (isDeadOrDying() || inScene()) return;
         lastStaggerTime = level().getGameTime();
         staggerTicks = STAGGER_TICKS;
         abortAttack();
+        ai.interrupt(); // the ward drops: an exhausted boss is open to arrows too
         entityData.set(STAGGERED, true);
         getNavigation().stop();
         updateControlFlags();
@@ -1066,6 +1115,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void startScene(BossScene s, int ticks) {
         abortAttack();
         endStagger();
+        ai.interrupt();
         entityData.set(SCENE, (byte) s.ordinal());
         sceneTicks = ticks;
         getNavigation().stop();
@@ -1151,6 +1201,47 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, false);
     }
 
+    // ---- client: the ward's shell ----
+
+    /** Client tick the ward last rose or dropped, and the last projectile bounced off it. */
+    private int wardChangedTick = -1000, wardHitTick = -1000;
+    /** Ticks the shell takes to appear and to fade, and a hit's flash to fade. */
+    private static final float WARD_IN = 5, WARD_OUT = 7, WARD_FLASH = 8;
+
+    /**
+     * How much of the ward's shell shows (client): 0 to 1, easing in over {@link #WARD_IN} ticks as it rises and out
+     * over {@link #WARD_OUT} ticks after it drops.
+     */
+    public float wardShell(float partialTick) {
+        float age = tickCount + partialTick - wardChangedTick;
+        if (isWarded()) {
+            float t = Mth.clamp(age / WARD_IN, 0, 1);
+            return 1 - (1 - t) * (1 - t) * (1 - t);
+        }
+        float t = Mth.clamp(age / WARD_OUT, 0, 1);
+        return (1 - t) * (1 - t);
+    }
+
+    /** 1 as a projectile bounces off the ward, fading to 0 over {@link #WARD_FLASH} ticks (client). */
+    public float wardFlash(float partialTick) {
+        float t = Mth.clamp((tickCount + partialTick - wardHitTick) / WARD_FLASH, 0, 1);
+        return (1 - t) * (1 - t);
+    }
+
+    /** Ticks since the ward last rose or dropped (client). */
+    public float wardAge(float partialTick) {
+        return tickCount + partialTick - wardChangedTick;
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id == BossAi.WARD_HIT_EVENT) {
+            wardHitTick = tickCount;
+            return;
+        }
+        super.handleEntityEvent(id);
+    }
+
     // ---- client: growth when evolving ----
 
     private int stageChangedTick = -1000;
@@ -1160,6 +1251,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
+        if (key.equals(WARDED) && level().isClientSide) wardChangedTick = tickCount;
         if (key.equals(PHASE) && level().isClientSide) {
             stageBefore = tickCount > 5 ? stageNow : phase();
             stageNow = phase();
@@ -1229,13 +1321,49 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         unreachableTicks = (stuck || above) ? unreachableTicks + 1 : 0;
         if (unreachableTicks > 160) {
             unreachableTicks = 0;
-            Vec3 p = target.position().add((random.nextDouble() - 0.5) * 4, 0, (random.nextDouble() - 0.5) * 4);
-            if (level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 40, 0.6, 1, 0.6, 0.05);
-            }
-            teleportTo(p.x, target.getY(), p.z);
-            playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.6f);
+            teleportNear(target);
         }
+    }
+
+    /**
+     * Teleports the boss next to a target (the anti-cheese rule, the AI's hiding rule): to a random spot up to 2 blocks
+     * from it at its height, as before, if the boss fits there; else to the first spot around it where the boss fits
+     * with ground under it; else to the random spot anyway. A puff of reverse-portal particles where it was, and an
+     * enderman's teleport sound.
+     */
+    public void teleportNear(LivingEntity target) {
+        Vec3 to = spotNear(target);
+        if (level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 40, 0.6, 1, 0.6, 0.05);
+        }
+        teleportTo(to.x, to.y, to.z);
+        getNavigation().stop();
+        playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.6f);
+        ai.teleported();
+    }
+
+    /** Where {@link #teleportNear} puts the boss. */
+    private Vec3 spotNear(LivingEntity target) {
+        Vec3 near = target.position().add((random.nextDouble() - 0.5) * 4, 0, (random.nextDouble() - 0.5) * 4);
+        if (fitsAt(near, false)) return near;
+        double away = getBbWidth() / 2 + target.getBbWidth() / 2 + 0.6;
+        for (double r : new double[]{away, away + 1.5}) {
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI / 4 * i;
+                for (int dy : new int[]{0, 1, -1}) {
+                    Vec3 at = new Vec3(target.getX() + Math.cos(a) * r, Math.floor(target.getY()) + dy, target.getZ() + Math.sin(a) * r);
+                    if (fitsAt(at, true)) return at;
+                }
+            }
+        }
+        return near;
+    }
+
+    /** Whether the boss's box is free at {@code at} (and, if asked, stands on something there). */
+    private boolean fitsAt(Vec3 at, boolean needsGround) {
+        AABB box = getDimensions(getPose()).makeBoundingBox(at);
+        if (!level().noCollision(this, box)) return false;
+        return !needsGround || !level().noCollision(this, box.move(0, -0.5, 0).setMaxY(box.minY));
     }
 
     public double horizontalDistance(Entity e) {
@@ -1281,6 +1409,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 damageBy.merge(p.getUUID(), lost, Float::sum);
             }
             if (attacker != null) recordPoise(lost); // the AI step staggers the boss when its poise breaks
+            ai.recordDamage(src, lost); // the ranged rule
         }
         return hit;
     }
@@ -1631,6 +1760,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         // Triggered by the server; resolved here on the client, where the model's animations are known.
         String stagger = BossAnimations.resolve(this, "stagger", "phase");
         if (stagger != null) attack.triggerableAnim("stagger", RawAnimation.begin().thenPlay(stagger));
+        // The AI's fallback anti-air move, which is in no moveset.
+        String pulse = BossAnimations.resolve(this, BossAi.GROUNDING_PULSE.animation, "phase");
+        if (pulse != null) attack.triggerableAnim(BossAi.GROUNDING_PULSE.id, RawAnimation.begin().thenPlay(pulse));
         for (BossAttack a : attacks) {
             if (!a.animated) continue;
             attack.triggerableAnim(a.id, RawAnimation.begin().thenPlay(a.animation));

@@ -39,9 +39,10 @@ import java.util.UUID;
  * <li>Change blocks only through {@link #set}. When it returns false (refused, {@code fights.arenaChanges} off, or mob
  *     griefing not allowed there), fall back to a damage zone shown with a warning zone.</li>
  * <li>Fluids: place water sources only into air. Flowing water that physics spreads from them is not recorded, and it
- *     dries up once the sources are taken back or restored (both wake the fluids around). set refuses water next to
- *     lava, and any opening lava beside or above could pour into. Keep water sources well away from lava: their flow
- *     is not checked, and where it meets lava it makes cobblestone or obsidian outside the record.</li>
+ *     dries up once the sources are taken back or restored (both wake the fluids around). set refuses water, ice and
+ *     frosted ice next to lava, and any opening lava beside or above could pour into. Keep water sources and ice well
+ *     away from lava: their flow (and the water of ice that a light source melts) is not checked, and where it meets
+ *     lava it makes cobblestone or obsidian outside the record.</li>
  * <li>No fire and no lava, ever: their spread changes blocks outside the record and can burn player bases, so set
  *     refuses them. Burning ground is a warning zone with a damage zone, or the planned non-spreading sun fire block.</li>
  * <li>No gravity blocks (sand, gravel, concrete powder, anvils, pointed dripstone): they would fall out of the record.
@@ -98,9 +99,11 @@ public final class ArenaEdits {
      * <li>the block there holds a fluid the boss did not place (water, lava, a waterlogged block);</li>
      * <li>{@code state} would leave a gravity block without support (sand above it, a stalactite below it);</li>
      * <li>lava beside or above could pour in ({@code state} lets fluid through on that side), or {@code state} holds
-     *     water and touches lava (it would make cobblestone or obsidian outside the record);</li>
-     * <li>a land-claim mod refuses the boss's {@link net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent}
-     *     there (the block is put back at once);</li>
+     *     water, or is ice or frosted ice (which lava's light melts), and touches lava (it would make cobblestone or
+     *     obsidian outside the record);</li>
+     * <li>a land-claim mod refuses the boss's {@link net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent}
+     *     for the block there, or its {@link net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent} for the new
+     *     one (both asked before anything changes);</li>
      * <li>another boss has changed that position;</li>
      * <li>{@code state} has a block entity, falls, burns or is lava, or is part of a two-block thing (a programming error:
      *     it throws in development).</li>
@@ -131,14 +134,9 @@ public final class ArenaEdits {
         if (edit == null && !changeable(level, pos, now)) return false;
         if (now == state) return true;
         if (!keepsGravityBlocksUp(level, pos, state) || lavaWouldReach(level, pos, state)) return false;
+        if (!claimAllows(level, pos, now, state)) return false;
         BlockState original = edit == null ? now : edit.original();
         if (!level.setBlock(pos, state, ArenaEditData.FLAGS)) return false;
-        // Land-claim mods guard positions through the place event, as for any entity placing a block. A refusal puts the
-        // block back. Posted after the change, so the event shows the new state.
-        if (EventHooks.onBlockPlace(boss, BlockSnapshot.create(level.dimension(), level, pos, ArenaEditData.FLAGS), Direction.UP)) {
-            level.setBlock(pos, now, ArenaEditData.FLAGS);
-            return false;
-        }
         if (state == original) data.forget(id, key);
         else data.put(id, key, new ArenaEditData.Edit(original, state), level.getGameTime());
         if (ArenaEditData.anyFluid(now, state, original)) ArenaEditData.wakeFluids(level, pos);
@@ -146,14 +144,29 @@ public final class ArenaEdits {
     }
 
     /**
+     * Asks land-claim mods first, before anything changes, the way they are asked about any mob changing a block: taking
+     * a block away (the block there is not air) posts the {@link net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent}
+     * for it, and putting one there (the new state is not air) the
+     * {@link net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent}, whose snapshot holds the block it replaces.
+     * Either refusal refuses the edit, so nothing has to be put back.
+     */
+    private boolean claimAllows(ServerLevel level, BlockPos pos, BlockState now, BlockState state) {
+        if (!now.isAir() && !EventHooks.onEntityDestroyBlock(boss, pos, now)) return false;
+        if (state.isAir()) return true;
+        BlockSnapshot replaced = BlockSnapshot.create(level.dimension(), level, pos, ArenaEditData.FLAGS);
+        return !EventHooks.onBlockPlace(boss, replaced, Direction.UP);
+    }
+
+    /**
      * Whether putting {@code state} at {@code pos} would let lava in or meet it: lava beside or above, and {@code state}
      * lets fluid through on that side (free, {@link FallingBlock#isFree}, or that face not sturdy); or {@code state}
-     * holds water and lava touches it on any side, below too (water flowing onto lava turns it into obsidian). A side in
-     * an unloaded chunk counts as lava.
+     * holds water, or is ice or frosted ice (the lava's light melts them into water), and lava touches it on any side,
+     * below too (water flowing onto lava turns it into obsidian or cobblestone). A side in an unloaded chunk counts as
+     * lava.
      */
     private static boolean lavaWouldReach(ServerLevel level, BlockPos pos, BlockState state) {
         boolean free = FallingBlock.isFree(state);
-        boolean water = state.getFluidState().is(FluidTags.WATER);
+        boolean water = state.getFluidState().is(FluidTags.WATER) || state.is(Blocks.ICE) || state.is(Blocks.FROSTED_ICE);
         BlockPos.MutableBlockPos n = new BlockPos.MutableBlockPos();
         for (Direction d : Direction.values()) {
             boolean pourSide = d != Direction.DOWN;

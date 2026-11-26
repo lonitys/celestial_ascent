@@ -303,6 +303,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.overload", "Jump over the beam!");
         add("message.celestialascent.hint.crystal_choir", "Break the crystals before they heal it!");
         add("message.celestialascent.hint.devour", "Run from its maw!");
+        add("message.celestialascent.hint.grounding_pulse", "Grounding pulse: get down!");
 
         // ---- stages: banner, armor evolution ----
         add("boss.celestialascent.banner", "STAGE %s");
@@ -344,6 +345,7 @@ public class LangGen extends LanguageProvider {
         add("item.celestialascent.ascendant_multitool", "Ascendant Multitool");
         add("item.celestialascent.celestial_oil", "Celestial Oil");
         add("effect.celestialascent.steadfast", "Steadfastness");
+        add("effect.celestialascent.grounded", "Grounded");
         add("item.minecraft.potion.effect.steadfast", "Potion of Steadfastness");
         add("item.minecraft.splash_potion.effect.steadfast", "Splash Potion of Steadfastness");
         add("item.minecraft.lingering_potion.effect.steadfast", "Lingering Potion of Steadfastness");

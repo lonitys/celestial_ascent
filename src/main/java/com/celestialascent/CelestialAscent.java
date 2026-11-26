@@ -25,6 +25,7 @@ public final class CelestialAscent {
         com.celestialascent.weapons.Weapons.init();
         com.celestialascent.weapons.Consumables.init();
         com.celestialascent.weapons.Enchants.init();
+        com.celestialascent.effects.GroundedEffect.init();
         com.celestialascent.guide.Guide.init();
         com.celestialascent.core.DisplayBlockEntity.TYPE.getClass();
         com.celestialascent.retrogen.Retrogen.MOVED.getClass();

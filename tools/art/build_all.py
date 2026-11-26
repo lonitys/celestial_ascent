@@ -22,8 +22,8 @@ ANGLES = {-45, -22.5, 0, 22.5, 45}
 
 
 def generate():
-    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons
-    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons):
+    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects
+    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects):
         m.main()
 
 
@@ -92,6 +92,7 @@ def validate():
                     run(check_png, f'textures/item/weapons/{tier}_{kind}_gem_{st}.png', (16, 16))
     run(check_png, 'textures/item/celestial_oil.png', (16, 16))
     run(check_png, 'textures/mob_effect/steadfast.png', (18, 18))
+    run(check_png, 'textures/mob_effect/grounded.png', (18, 18))
     for n in MODELS:
         run(check_model, n)
     for n in ('frost_altar', 'tide_altar', 'storm_altar', 'magma_altar'):

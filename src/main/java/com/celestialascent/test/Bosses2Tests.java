@@ -1438,7 +1438,7 @@ public final class Bosses2Tests {
      * A player that really plays in survival, at a position on the test floor. The GameTest mock player always reports
      * creative, which auras and other player-only effects skip.
      */
-    private static ServerPlayer survivalPlayer(GameTestHelper h, Vec3 relative) {
+    static ServerPlayer survivalPlayer(GameTestHelper h, Vec3 relative) {
         var server = h.getLevel().getServer();
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "test-survival-player"), false);
         ServerPlayer p = new ServerPlayer(server, h.getLevel(), cookie.gameProfile(), cookie.clientInformation());

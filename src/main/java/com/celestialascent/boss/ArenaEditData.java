@@ -29,11 +29,13 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -386,24 +388,53 @@ public final class ArenaEditData extends SavedData {
     }
 
     /**
-     * What a sticky piston's retraction would pull: the block two in front and, through slime and honey, every block
-     * stuck to them (as many as vanilla moves, 12, and one more to be sure). Worked out here, because the piston's own
-     * resolver fails while its head is still in place, and the event comes before the head goes. Generous: it may count a
-     * block a real pull would leave behind, which only matters next to a recorded position.
+     * What a sticky piston's retraction would move, worked out here because the piston's own resolver fails while its head
+     * is still in place, and the event comes before the head goes. Like the resolver ({@link PistonStructureResolver}):
+     * <ul>
+     * <li>the block two in front, if a piston can pull it ({@link PistonBaseBlock#isPushable});</li>
+     * <li>through every slime or honey block that moves, each neighbour that really sticks to it (slime and honey do not
+     *     stick to each other) and that a piston can pull;</li>
+     * <li>ahead of every moving block, the line of blocks it pushes in the pull direction, up to the first air (a block
+     *     that breaks when pushed ends the line).</li>
+     * </ul>
+     * At most {@link PistonStructureResolver#MAX_PUSH_DEPTH} blocks, as vanilla moves, and one more to be sure. Generous:
+     * it may count a block a real pull would leave behind (a contraption too big to move), which only matters next to a
+     * recorded position. The caller checks each block and the place it moves to.
      */
-    private static List<BlockPos> pulled(ServerLevel level, BlockPos piston, Direction facing) {
-        BlockPos start = piston.relative(facing, 2);
+    static List<BlockPos> pulled(ServerLevel level, BlockPos piston, Direction facing) {
+        Direction pull = facing.getOpposite();
+        BlockPos head = piston.relative(facing), start = piston.relative(facing, 2);
         List<BlockPos> out = new ArrayList<>();
-        if (level.getBlockState(start).isAir()) return out;
+        if (!level.isLoaded(start)) return out;
+        BlockState first = level.getBlockState(start);
+        if (first.isAir() || !PistonBaseBlock.isPushable(first, level, start, pull, false, facing)) return out;
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>(List.of(start));
-        java.util.Set<BlockPos> seen = new java.util.HashSet<>(List.of(start, piston, piston.relative(facing)));
-        while (!queue.isEmpty() && out.size() <= 12) {
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>(List.of(start, piston, head));
+        while (!queue.isEmpty() && out.size() <= PistonStructureResolver.MAX_PUSH_DEPTH) {
             BlockPos p = queue.poll();
+            BlockState s = level.getBlockState(p);
             out.add(p);
-            if (!level.getBlockState(p).isStickyBlock()) continue;
+            if (s.getPistonPushReaction() == PushReaction.DESTROY) continue; // broken on the way: it pushes and carries nothing
+            // The blocks it pushes ahead of it.
+            BlockPos.MutableBlockPos ahead = p.mutable();
+            for (int i = 0; i < PistonStructureResolver.MAX_PUSH_DEPTH; i++) {
+                ahead.move(pull);
+                if (ahead.equals(head) || ahead.equals(piston) || !level.isLoaded(ahead)) break;
+                BlockState a = level.getBlockState(ahead);
+                if (a.isAir() || !PistonBaseBlock.isPushable(a, level, ahead, pull, true, facing)) break;
+                BlockPos at = ahead.immutable();
+                if (seen.add(at)) queue.add(at);
+                if (a.getPistonPushReaction() == PushReaction.DESTROY) break;
+            }
+            if (!s.isStickyBlock()) continue;
+            // The blocks stuck to it.
             for (Direction d : Direction.values()) {
                 BlockPos n = p.relative(d);
-                if (seen.add(n) && level.isLoaded(n) && !level.getBlockState(n).isAir()) queue.add(n);
+                if (seen.contains(n) || !level.isLoaded(n)) continue;
+                BlockState ns = level.getBlockState(n);
+                if (ns.isAir() || !s.canStickTo(ns) || !ns.canStickTo(s) || !PistonBaseBlock.isPushable(ns, level, n, pull, false, facing)) continue;
+                seen.add(n);
+                queue.add(n);
             }
         }
         return out;

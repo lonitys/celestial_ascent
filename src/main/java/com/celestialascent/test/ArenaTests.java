@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -528,19 +529,33 @@ public final class ArenaTests {
             }
             h.assertFalse(edited, "an edit with mobGriefing off");
             h.assertTrue(level.getBlockState(ground).is(Blocks.STONE), "the floor stays without mob griefing");
-            // A land-claim mod refusing the boss's place event there: the block is put back, nothing is recorded.
-            BlockPos claimed = floorAt(h, 4, 4);
+            // A land-claim mod refusing the boss there: asked before anything changes (the place event's snapshot holds
+            // the block it would replace, and that block is still there), nothing changes and nothing is recorded.
+            // Taking the floor away goes through the destroy event, putting ice on it through both.
+            BlockPos claimed = floorAt(h, 4, 4), claimedAir = h.absolutePos(new BlockPos(4, 2, 6));
             int edits = boss.arena().count();
+            boolean placed, dug, placedInAir;
+            ClaimGuard.snapshotState = null;
+            ClaimGuard.levelState = null;
             ClaimGuard.guarded = claimed;
-            boolean placed;
             try {
                 placed = boss.arena().set(claimed, ICE);
+                dug = boss.arena().set(claimed, Blocks.AIR.defaultBlockState());
+                ClaimGuard.guarded = claimedAir;
+                placedInAir = boss.arena().set(claimedAir, ICE);
             } finally {
                 ClaimGuard.guarded = null;
             }
-            h.assertFalse(placed, "an edit a claim refuses");
-            h.assertTrue(level.getBlockState(claimed).is(Blocks.STONE), "the claimed floor is put back");
-            CoreTests.eq(h, edits, boss.arena().count(), "edits after the claim's refusal");
+            h.assertFalse(placed, "ice on the floor a claim protects");
+            h.assertFalse(dug, "digging the floor a claim protects");
+            h.assertFalse(placedInAir, "ice in the air a claim protects");
+            h.assertTrue(level.getBlockState(claimed).is(Blocks.STONE), "the claimed floor stays");
+            h.assertTrue(level.getBlockState(claimedAir).isAir(), "the claimed air stays");
+            CoreTests.eq(h, edits, boss.arena().count(), "edits after the claim's refusals");
+            h.assertTrue(ClaimGuard.snapshotState != null && ClaimGuard.snapshotState.isAir(),
+                    "the place event's snapshot holds the air it would replace, was " + ClaimGuard.snapshotState);
+            h.assertTrue(ClaimGuard.levelState != null && ClaimGuard.levelState.isAir(),
+                    "nothing was placed before the claim was asked, the level had " + ClaimGuard.levelState);
 
             boss.arena().restoreAll();
             h.assertTrue(level.getBlockState(under).is(Blocks.STONE), "the floor under the sand restored");
@@ -717,15 +732,28 @@ public final class ArenaTests {
         });
     }
 
-    /** Stands in for a land-claim mod: refuses a boss's block placement at one position while a test sets it. */
+    /**
+     * Stands in for a land-claim mod: refuses a boss's block placement and block destruction at one position while a test
+     * sets it, and remembers what the place event reported there (the replaced block in its snapshot, and the block in
+     * the level when it was asked).
+     */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class ClaimGuard {
         static volatile BlockPos guarded;
+        static volatile BlockState snapshotState, levelState;
 
         private ClaimGuard() {}
 
         @SubscribeEvent
         public static void onPlace(BlockEvent.EntityPlaceEvent e) {
+            if (!e.getPos().equals(guarded) || !(e.getEntity() instanceof CelestialBoss)) return;
+            snapshotState = e.getBlockSnapshot().getState();
+            levelState = e.getLevel().getBlockState(e.getPos());
+            e.setCanceled(true);
+        }
+
+        @SubscribeEvent
+        public static void onDestroy(LivingDestroyBlockEvent e) {
             if (e.getPos().equals(guarded) && e.getEntity() instanceof CelestialBoss) e.setCanceled(true);
         }
     }
@@ -750,6 +778,10 @@ public final class ArenaTests {
             h.assertFalse(boss.arena().set(lava.below(), air), "digging the floor under lava");
             h.assertFalse(boss.arena().set(lava.east(), water), "water beside lava");
             h.assertFalse(boss.arena().set(lava.above(), water), "water above lava");
+            h.assertFalse(boss.arena().set(lava.west(), ICE), "ice in the wall beside lava (its light melts ice into water)");
+            h.assertFalse(boss.arena().set(lava.south(), Blocks.FROSTED_ICE.defaultBlockState()), "frosted ice beside lava");
+            h.assertFalse(boss.arena().set(lava.above(), ICE), "ice above lava");
+            h.assertFalse(boss.arena().set(lava.below(), ICE), "ice under lava");
             h.assertTrue(boss.arena().set(lava.north(), Blocks.PACKED_ICE.defaultBlockState()), "a sturdy block in the wall");
             CoreTests.eq(h, 1, boss.arena().count(), "edits");
         });
@@ -852,6 +884,69 @@ public final class ArenaTests {
             level.setBlock(pit.above(), Blocks.AIR.defaultBlockState(), quiet);
             level.getServer().getPlayerList().remove(p);
             boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * A sticky piston's pull carries more than the slime block it pulls: a block stuck to the slime block pushes the
+     * line ahead of it, so a recorded block two deep in that line stops the pull (it stays, and so does the piston's
+     * head). Honey does not stick to slime: a recorded block behind a honey block beside the pulled slime block does not
+     * stop the pull, and it stays where it is.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void arenaStickyPullCarriedLine(GameTestHelper h) {
+        CelestialBoss boss = boss(h, 13);
+        ServerLevel level = h.getLevel();
+        BlockState sticky = Blocks.STICKY_PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.EAST);
+        // In the air (y 4 and 5), so the slime blocks carry no floor with them. Carried line (z 3): piston (4,4), head
+        // (5,4), slime (6,4); stone (6,5) on the slime pushes stone (5,5) and the recorded ice (4,5), above the piston.
+        BlockPos linePiston = h.absolutePos(new BlockPos(4, 4, 3)), lineSlime = h.absolutePos(new BlockPos(6, 4, 3)),
+                lineIce = h.absolutePos(new BlockPos(4, 5, 3));
+        // Honey (z 8): piston (4,4), head (5,4), slime (6,4); honey beside the slime (6,4,9) and the recorded ice behind
+        // it (6,4,10).
+        BlockPos honeyPiston = h.absolutePos(new BlockPos(4, 4, 8)), honeySlime = h.absolutePos(new BlockPos(6, 4, 8)),
+                honey = h.absolutePos(new BlockPos(6, 4, 9)), honeyIce = h.absolutePos(new BlockPos(6, 4, 10));
+        h.runAfterDelay(2, () -> {
+            for (int z : new int[]{3, 8}) {
+                h.setBlock(new BlockPos(4, 4, z), sticky);
+                h.setBlock(new BlockPos(3, 4, z), Blocks.REDSTONE_BLOCK);
+            }
+        });
+        h.runAfterDelay(8, () -> {
+            h.assertTrue(level.getBlockState(linePiston).getValue(PistonBaseBlock.EXTENDED), "the first piston extended");
+            h.assertTrue(level.getBlockState(honeyPiston).getValue(PistonBaseBlock.EXTENDED), "the second piston extended");
+            h.setBlock(new BlockPos(6, 4, 3), Blocks.SLIME_BLOCK);
+            h.setBlock(new BlockPos(6, 5, 3), Blocks.STONE);
+            h.setBlock(new BlockPos(5, 5, 3), Blocks.STONE);
+            h.assertTrue(boss.arena().set(lineIce, ICE), "ice two deep in the line the stone pushes");
+            h.setBlock(new BlockPos(6, 4, 8), Blocks.SLIME_BLOCK);
+            h.setBlock(new BlockPos(6, 4, 9), Blocks.HONEY_BLOCK);
+            h.assertTrue(boss.arena().set(honeyIce, ICE), "ice stuck to the honey block");
+            h.setBlock(new BlockPos(3, 4, 3), Blocks.AIR); // unpowered: both would pull their slime block back
+            h.setBlock(new BlockPos(3, 4, 8), Blocks.AIR);
+        });
+        h.runAfterDelay(18, () -> {
+            h.assertTrue(level.getBlockState(lineIce).is(Blocks.ICE), "the recorded ice in the carried line stays");
+            h.assertTrue(level.getBlockState(lineIce.west()).isAir(), "nothing pushed it out");
+            h.assertTrue(level.getBlockState(lineSlime).is(Blocks.SLIME_BLOCK), "the first slime block was not pulled");
+            h.assertTrue(level.getBlockState(linePiston).getValue(PistonBaseBlock.EXTENDED), "the first piston stays extended");
+            h.assertFalse(level.getBlockState(honeyPiston).getValue(PistonBaseBlock.EXTENDED), "the second piston retracted");
+            h.assertTrue(level.getBlockState(honeySlime.west()).is(Blocks.SLIME_BLOCK), "it pulled its slime block");
+            h.assertTrue(level.getBlockState(honey).is(Blocks.HONEY_BLOCK), "the honey block stayed: it does not stick to slime");
+            h.assertTrue(level.getBlockState(honeyIce).is(Blocks.ICE), "the recorded ice behind the honey stays");
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            List<BlockPos> recorded = List.of(lineIce, honeyIce);
+            for (int z = 2; z <= 11; z++) {
+                for (int y = 4; y <= 5; y++) {
+                    for (int x = 3; x <= 7; x++) {
+                        BlockPos p = h.absolutePos(new BlockPos(x, y, z));
+                        if (!recorded.contains(p)) level.setBlock(p, Blocks.AIR.defaultBlockState(), quiet);
+                    }
+                }
+            }
+            boss.discard();
+            for (BlockPos p : recorded) h.assertTrue(level.getBlockState(p).isAir(), "the recorded ice restored to air at " + p);
             h.succeed();
         });
     }

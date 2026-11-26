@@ -343,6 +343,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.overload", "Spring über den Strahl!");
         de("message.celestialascent.hint.crystal_choir", "Zerschlag die Kristalle, bevor sie ihn heilen!");
         de("message.celestialascent.hint.devour", "Lauf weg von seinem Schlund!");
+        de("message.celestialascent.hint.grounding_pulse", "Erdungsimpuls: runter mit dir!");
 
         // ---- stages: banner, armor evolution ----
         de("boss.celestialascent.banner", "STUFE %s");
@@ -384,6 +385,7 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.ascendant_multitool", "Aufstiegs-Multiwerkzeug");
         de("item.celestialascent.celestial_oil", "Himmelsöl");
         de("effect.celestialascent.steadfast", "Standhaftigkeit");
+        de("effect.celestialascent.grounded", "Geerdet");
         de("item.minecraft.potion.effect.steadfast", "Trank der Standhaftigkeit");
         de("item.minecraft.splash_potion.effect.steadfast", "Wurftrank der Standhaftigkeit");
         de("item.minecraft.lingering_potion.effect.steadfast", "Verweiltrank der Standhaftigkeit");

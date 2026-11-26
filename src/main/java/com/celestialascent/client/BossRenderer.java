@@ -29,6 +29,24 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
                 ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_stage3.png")};
     }
 
+    /** The ward shell fitted to the baked model it was measured on (measured again after a resource reload). */
+    private BakedGeoModel shellModel;
+    private WardShell.Fit shellFit;
+
+    /** The boss, then the shell of its projectile ward while it is up (and fading). */
+    @Override
+    public void render(T entity, float entityYaw, float partialTick, PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource bufferSource,
+                       int packedLight) {
+        super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
+        if (entity.wardShell(partialTick) <= 0) return;
+        BakedGeoModel baked = getGeoModel().getBakedModel(getGeoModel().getModelResource(entity));
+        if (baked != shellModel) {
+            shellModel = baked;
+            shellFit = WardShell.fit(baked);
+        }
+        if (shellFit != null) WardShell.render(entity, shellFit, partialTick, poseStack, bufferSource);
+    }
+
     @Override
     public ResourceLocation getTextureLocation(T animatable) {
         return stageTextures[Math.min(2, Math.max(0, animatable.phase()))];
