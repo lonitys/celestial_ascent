@@ -1177,6 +1177,75 @@ public final class Bosses2Tests {
     }
 
     /**
+     * Loot for a recipient who is not here drops at the boss, owned by them and lasting 20 minutes: one who is offline
+     * (a UUID no player has, put into the recipients through the damage record) and one who is dead when the loot comes,
+     * so it cannot land where they died. A recipient alive in this level gets theirs at their feet.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "boss_scenes")
+    public static void lootForAbsentRecipientsDropsAtTheBoss(GameTestHelper h) {
+        ServerPlayer[] p = new ServerPlayer[1];
+        CelestialBoss boss = bossWithTarget(h, p);
+        ServerPlayer dead = h.makeMockServerPlayerInLevel();
+        dead.moveTo(h.absoluteVec(new Vec3(2, 1, 2)));
+        UUID offline = UUID.randomUUID();
+        Vec3[] at = {null};
+        h.runAfterDelay(2, () -> {
+            boss.creditDamage(p[0], boss.getMaxHealth());
+            boss.creditDamage(dead, boss.getMaxHealth());
+            boss.creditDamage(offline, boss.getMaxHealth());
+            at[0] = boss.position();
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        // Dead (no health) when the loot comes on the last tick but one.
+        h.onEachTick(() -> {
+            if (boss.isDeadOrDying() && boss.deathTime == CelestialBoss.DEATH_TICKS - 4) dead.setHealth(0);
+        });
+        AABB around = new AABB(boss.blockPosition()).inflate(14);
+        h.succeedWhen(() -> {
+            h.assertTrue(boss.isRemoved(), "removed after its death scene");
+            List<ItemEntity> drops = h.getLevel().getEntitiesOfClass(ItemEntity.class, around);
+            for (UUID owner : List.of(offline, dead.getUUID())) {
+                List<ItemEntity> theirs = drops.stream().filter(d -> owner.equals(d.getTarget())).toList();
+                String who = owner == offline ? "the offline recipient" : "the dead recipient";
+                h.assertFalse(theirs.isEmpty(), "loot of " + who);
+                for (ItemEntity d : theirs) {
+                    double dx = d.getX() - at[0].x, dz = d.getZ() - at[0].z;
+                    h.assertTrue(dx * dx + dz * dz < 2.5 * 2.5, "loot of " + who + " at the boss, " + Math.sqrt(dx * dx + dz * dz) + " blocks away");
+                    CoreTests.eq(h, CelestialBoss.OWNED_AT_BOSS_LIFESPAN, d.lifespan, "lifespan of the loot of " + who);
+                }
+            }
+            List<ItemEntity> mine = drops.stream().filter(d -> p[0].getUUID().equals(d.getTarget())).toList();
+            h.assertFalse(mine.isEmpty(), "loot of the recipient who is here");
+            for (ItemEntity d : mine) {
+                h.assertTrue(d.distanceToSqr(p[0]) < 2.5 * 2.5, "loot at the feet of the recipient who is here");
+                CoreTests.eq(h, 6000, d.lifespan, "lifespan of loot at a player's feet (vanilla)");
+            }
+            for (ItemEntity d : drops) d.discard();
+            for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
+            dead.setHealth(dead.getMaxHealth());
+            h.getLevel().getServer().getPlayerList().remove(dead);
+            h.getLevel().getServer().getPlayerList().remove(p[0]);
+        });
+    }
+
+    /** A crafted tag cannot make a boss invulnerable for long: a loaded scene lasts at most that scene's full length. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
+    public static void loadedSceneTicksAreClamped(GameTestHelper h) {
+        CompoundTag intro = new CompoundTag();
+        intro.putBoolean("IntroDone", true);
+        intro.putByte("Scene", (byte) BossScene.INTRO.ordinal());
+        intro.putInt("SceneTicks", 1_000_000);
+        CompoundTag transition = intro.copy();
+        transition.putByte("Scene", (byte) BossScene.TRANSITION.ordinal());
+        CelestialBoss a = placed(h, intro, 4.5), b = placed(h, transition, 12.5);
+        CoreTests.eq(h, CelestialBoss.INTRO_TICKS, a.sceneTicksLeft(), "intro ticks of a crafted tag");
+        CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS, b.sceneTicksLeft(), "transition ticks of a crafted tag");
+        a.discard();
+        b.discard();
+        h.succeed();
+    }
+
+    /**
      * Saved and loaded in the middle of its TRANSITION, a boss finishes it: it stays invulnerable for the rest, and the
      * Stage Breaker window opens when it ends.
      */

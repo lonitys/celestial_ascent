@@ -34,6 +34,20 @@ public class BlockTagGen extends BlockTagsProvider {
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.DRAGON_IMMUNE).add(a.get()));
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.WITHER_IMMUNE).add(a.get()));
 
+        // Blocks no boss ever changes with an arena edit (spec 1.7): what the wither and the dragon cannot break (bedrock,
+        // portals, barriers, command and structure blocks, ...), portals, spawners, and every altar, pedestal, gate and
+        // shrine core of ours. Unbreakable blocks and blocks with a block entity are refused anyway.
+        var arena = tag(com.celestialascent.boss.ArenaEdits.PROTECTED)
+                .addTags(BlockTags.WITHER_IMMUNE, BlockTags.DRAGON_IMMUNE, BlockTags.PORTALS)
+                .add(Blocks.SPAWNER, Blocks.TRIAL_SPAWNER, Blocks.VAULT, Blocks.REINFORCED_DEEPSLATE, Blocks.END_PORTAL_FRAME,
+                        com.celestialascent.stars.Stars.STAR_GATE_FRAME.get(), com.celestialascent.stars.Stars.STAR_GATE_PEDESTAL.get(),
+                        com.celestialascent.stars.Stars.STAR_PORTAL.get(), com.celestialascent.stars.Stars.SKY_ALTAR.get(),
+                        com.celestialascent.abyss.Abyss.ASCENSION_ALTAR.get(), com.celestialascent.empire.Empire.PYLON.get(),
+                        com.celestialascent.empire.Empire.IMPERIAL_BARRIER.get(), com.celestialascent.empire.Empire.THRONE.get(),
+                        Economy.RELIC_PEDESTAL.get());
+        Titans.ALTARS.values().forEach(a -> arena.add(a.get())); // the titans' shrine cores
+        com.celestialascent.boss.SummonAltarBlock.ALL.forEach(a -> arena.add(a.get())); // the Seraph, Leviathan and Herald altars
+
         // The multitool mines what a pickaxe, an axe and a shovel mine; our ores count as ores (ore sense, mods).
         tag(com.celestialascent.weapons.Weapons.MULTITOOL_MINEABLE).addTags(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.MINEABLE_WITH_AXE, BlockTags.MINEABLE_WITH_SHOVEL);
         tag(Tags.Blocks.ORES).add(com.celestialascent.stars.Stars.STARDUST_ORE.get(), com.celestialascent.abyss.Abyss.VOID_ESSENCE_ORE.get());

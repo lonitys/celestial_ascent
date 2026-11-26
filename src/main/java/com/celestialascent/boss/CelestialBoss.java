@@ -182,7 +182,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private int unreachableTicks;
     private boolean scaledOnce;
     private float damageScale = 1f;
+    /** Where the boss belongs: its altar (summoned), else where it appeared (set on its first tick). Saved. */
     private BlockPos home;
+    /** This boss's arena edits, made on first use. */
+    private ArenaEdits arena;
+    /** Loaded from disk in a scene: its goals that walk or turn it are switched off on its first tick. */
+    private boolean sceneResumed;
 
     protected CelestialBoss(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -450,6 +455,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     public void setHome(BlockPos pos) { this.home = pos; }
 
+    /**
+     * Where the boss belongs: its altar or summoning block, else (spawned with /summon, or before 2.0) where it was on its
+     * first tick. The anti-cheese rules pull it back there, and its arena edits stay within reach of it.
+     */
+    public BlockPos home() { return home != null ? home : blockPosition(); }
+
+    /**
+     * This boss's arena edits (spec 1.7): the only way it changes blocks. Every edit is restored after the fight (see
+     * {@link ArenaEdits}).
+     */
+    public ArenaEdits arena() {
+        if (arena == null) arena = new ArenaEdits(this);
+        return arena;
+    }
+
     /** Models reach well past the hitbox (wings, halos, stage parts), so culling uses a larger box. */
     @Override
     public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
@@ -459,8 +479,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     // ---- ticking ---------------------------------------------------------------------------
 
+    /**
+     * Before the AI step, so its rules see them: a boss without a home (spawned with /summon) takes the place it is at as
+     * its home; a boss loaded in a scene switches off its walking and turning goals at once; and every
+     * {@link ArenaEdits#HEARTBEAT} ticks, its first included, it tells its arena data it is loaded. Out here rather than
+     * in the AI step, so all of it runs during scenes (and the DEATH scene) too.
+     */
     @Override
     public void tick() {
+        if (!level().isClientSide) {
+            if (home == null) home = blockPosition();
+            if (sceneResumed) {
+                sceneResumed = false;
+                updateControlFlags();
+            }
+            // The level counts tickCount up before it ticks the entity: 1 on the first tick.
+            if (tickCount % ArenaEdits.HEARTBEAT == 1) arena().heartbeat();
+        }
         super.tick();
         if (level().isClientSide) {
             ParticleOptions p = ambientParticle();
@@ -580,12 +615,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Starts an attack right away for the boss's own rules (the AI rules' gap closer), past its cooldown, phase and
-     * range. Unlike the test hook {@link #forceAttack} it never throws: during a scene, while dying or staggered, inside
-     * an ending attack's onEnd or without a target it starts nothing and returns false. A running attack ends early
-     * first.
+     * range. Unlike the test hook {@link #forceAttack} it refuses quietly: on the client, once removed, during a scene,
+     * while dying or staggered, inside an ending attack's onEnd or without a target it starts nothing and returns false.
+     * A running attack ends early first, and its onEnd runs: if that onEnd tries to start an attack, the end still
+     * throws in development once it is done ({@link #refuseWhileEnding}), as every end does.
      */
     public boolean startAttackInternal(BossAttack a, LivingEntity target) {
-        if (target == null || inScene() || isDeadOrDying() || isStaggered() || endingAttack) return false;
+        if (target == null || level().isClientSide() || isRemoved() || inScene() || isDeadOrDying() || isStaggered()
+                || endingAttack) return false;
         if (current != null) endAttack(target);
         if (current != null) return false; // defensive: the running attack could not end
         globalCooldown = 0;
@@ -988,14 +1025,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     // ---- scenes ------------------------------------------------------------------------------
 
     /**
-     * The stage change's shockwave: pushes every living thing but bosses within {@code radius} straight away from the
-     * boss, without damage. It sets the push instead of adding it, so it never compounds with movement already under
-     * way (another push, a fall, a sprint).
+     * The stage change's shockwave: pushes every living thing but bosses and spectators within {@code radius} straight
+     * away from the boss, without damage. It sets the push instead of adding it, so it never compounds with movement
+     * already under way (another push, a fall, a sprint).
      */
     private void shockwave(double radius, double strength) {
         Vec3 c = position();
         for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(radius),
-                e -> e != this && !(e instanceof CelestialBoss) && e.isAlive())) {
+                e -> e != this && !(e instanceof CelestialBoss) && e.isAlive() && !e.isSpectator())) {
             if (e.position().distanceTo(c) > radius + e.getBbWidth()) continue;
             Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
             away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
@@ -1268,10 +1305,18 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     // ---- death, loot, progression ----------------------------------------------------------
 
-    /** A boss that leaves the level (killed, discarded, unloaded) takes its warning zones with it. */
+    /**
+     * A boss that leaves the level (killed, discarded, unloaded) takes its warning zones with it. One removed for good
+     * restores its arena edits right away: at the end of its DEATH scene (after the loot, {@link #tickDeath}), or when it
+     * is discarded. A chunk unload never comes here (it goes through setRemoved(UNLOADED_TO_CHUNK)); the reasons are
+     * checked anyway, so an unloaded boss keeps its edits for when it comes back.
+     */
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide) discardTelegraphs(null);
+        if (!level().isClientSide) {
+            discardTelegraphs(null);
+            if (reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) arena().restoreForGood();
+        }
         super.remove(reason);
     }
 
@@ -1298,14 +1343,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** Test hook: credits damage to a player as if dealt in combat. */
     public void creditDamage(Player p, float amount) {
-        damageBy.merge(p.getUUID(), amount, Float::sum);
+        creditDamage(p.getUUID(), amount);
+    }
+
+    /** Test hook: credits damage to a player by UUID, who may be offline (or no player at all). */
+    public void creditDamage(UUID player, float amount) {
+        damageBy.merge(player, amount, Float::sum);
     }
 
     /**
      * The boss dies into its DEATH scene ({@link #DEATH_TICKS}, {@link #DEATH_TICKS_PLAIN} without cinematic scenes or
      * for a minor boss): the kill counts for the eligible players right away, while the loot, the XP, the constellation
      * message and the "defeated" broadcast come at the end of the scene ({@link #tickDeath}). Who gets them is fixed
-     * now and saved with the scene. The running attack and a stagger end, and every warning zone of the boss goes.
+     * now and saved with the scene. An eligible player who is offline now still gets loot (at the boss), but no kill
+     * record and so no constellation message. The running attack and a stagger end, and every warning zone of the boss
+     * goes.
      */
     @Override
     public void die(DamageSource src) {
@@ -1340,8 +1392,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * The end of the DEATH scene: the loot (per recipient, {@link #dropFromLootTable}) and the XP, as of the moment the
      * boss died, then the constellation message for those who defeated it for the first time and the "defeated"
-     * broadcast. Players are looked up server-wide, so one in another dimension still gets the message. After a reload
-     * during the scene the source of death is gone: then it counts as generic damage.
+     * broadcast (not for a minor boss: an add's death is no server-wide news). Players are looked up server-wide, so one
+     * in another dimension still gets the message. After a reload during the scene the source of death is gone: then it
+     * counts as generic damage.
      */
     private void finishDeath(ServerLevel sl) {
         net.minecraft.server.players.PlayerList players = sl.getServer().getPlayerList();
@@ -1365,14 +1418,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
         }
         firstKills.clear();
+        if (minorBoss) return;
         sl.getServer().getPlayerList().broadcastSystemMessage(
                 Component.translatable("message.celestialascent.boss_defeated", getDisplayName()).withColor(0xFFD966), false);
     }
 
+    /** Lifespan in ticks of owned loot left at the boss for a recipient who is not there (20 minutes; vanilla 5). */
+    public static final int OWNED_AT_BOSS_LIFESPAN = 24_000;
+
     /**
-     * Owned loot for every recipient fixed at death (or, outside the death scene, every eligible player): a recipient
-     * in this level gets it at their feet, rolled with their luck; one who is elsewhere or offline gets it at the boss,
-     * still only theirs. Nobody eligible: the plain loot drop.
+     * Owned loot for every recipient fixed at death (or, outside the death scene, every eligible player). Every recipient
+     * who is online, in any dimension, rolls with the same odds: as the killer, with their luck. Where it drops is
+     * separate: at the feet of a recipient alive in this level; at the boss for one who is dead (it must not land in
+     * lava or the void), elsewhere or offline, still only theirs and lasting {@link #OWNED_AT_BOSS_LIFESPAN} ticks.
+     * Nobody eligible: the plain loot drop.
      */
     @Override
     protected void dropFromLootTable(DamageSource src, boolean byPlayer) {
@@ -1384,19 +1443,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         LootTable table = sl.getServer().reloadableRegistries().getLootTable(getLootTable());
         for (UUID id : recipients) {
             ServerPlayer sp = sl.getServer().getPlayerList().getPlayer(id);
-            boolean here = sp != null && sp.level() == sl;
+            boolean here = sp != null && sp.level() == sl && sp.isAlive();
             LootParams.Builder params = new LootParams.Builder(sl)
                     .withParameter(LootContextParams.THIS_ENTITY, this)
                     .withParameter(LootContextParams.ORIGIN, position())
                     .withParameter(LootContextParams.DAMAGE_SOURCE, src);
-            if (here) {
+            if (sp != null) {
                 params.withParameter(LootContextParams.ATTACKING_ENTITY, sp)
                         .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, sp)
                         .withLuck(sp.getLuck());
             }
             for (ItemStack stack : table.getRandomItems(params.create(LootContextParamSets.ENTITY))) {
                 if (here) giveOwned(sl, sp, stack);
-                else dropOwned(sl, id, position(), stack);
+                else dropOwned(sl, id, position(), stack).lifespan = OWNED_AT_BOSS_LIFESPAN;
             }
         }
     }
@@ -1407,17 +1466,18 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /** Drops a stack at a position that only that player can pick up; it glows, so it is found. */
-    public static void dropOwned(ServerLevel sl, UUID owner, Vec3 at, ItemStack stack) {
+    public static ItemEntity dropOwned(ServerLevel sl, UUID owner, Vec3 at, ItemStack stack) {
         ItemEntity item = new ItemEntity(sl, at.x, at.y + 0.5, at.z, stack);
         item.setTarget(owner);
         item.setPickUpDelay(10);
         item.setGlowingTag(true);
         sl.addFreshEntity(item);
+        return item;
     }
 
     /**
      * The DEATH scene: the "death" animation with a burst of explosions over its first three seconds, the loot on the
-     * last tick but one, removal after {@link #deathTicks} ticks.
+     * last tick but one, removal after {@link #deathTicks} ticks, which restores the arena edits ({@link #remove}).
      */
     @Override
     protected void tickDeath() {
@@ -1490,9 +1550,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Also runs for /summon (with only the tags given there) and /data merge. A boss saved before 2.0 has "Phase" but
-     * no "IntroDone": it was loaded from disk too. A running INTRO or TRANSITION goes on for its saved ticks (the
-     * transition still opens the Stage Breaker window when it ends); a boss saved while dying finishes its DEATH scene,
-     * loot and messages for the players fixed at its death.
+     * no "IntroDone": it was loaded from disk too. A running INTRO or TRANSITION goes on for its saved ticks, at most its
+     * full length (the transition still opens the Stage Breaker window when it ends); a boss saved while dying finishes
+     * its DEATH scene, loot and messages for the players fixed at its death.
      */
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
@@ -1510,15 +1570,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             firstKills.addAll(readUuids(tag, "FirstKills"));
             lootPlayerId = tag.hasUUID("LootPlayer") ? tag.getUUID("LootPlayer") : null;
             lootPlayerTime = tag.getInt("LootPlayerTime");
+            deathTicks = Mth.clamp(deathTicks, 2, DEATH_TICKS); // a crafted tag cannot keep it dying, untouchable, forever
             s = BossScene.DEATH;
             ticks = 0;
             bossEvent.setProgress(0);
         } else if (s == BossScene.DEATH || ticks <= 0) {
             s = BossScene.NONE;
             ticks = 0;
+        } else {
+            // A crafted tag cannot make it invulnerable for longer than its scene lasts.
+            ticks = Math.min(ticks, s == BossScene.INTRO ? INTRO_TICKS : TRANSITION_TICKS);
         }
         entityData.set(SCENE, (byte) s.ordinal());
         sceneTicks = ticks;
+        sceneResumed = s != BossScene.NONE;
         entityData.set(PHASE, tag.getInt("Phase"));
         damageScale = tag.contains("DamageScale") ? Math.max(1f, tag.getFloat("DamageScale")) : 1f;
         NbtUtils.readBlockPos(tag, "Home").ifPresent(p -> home = p);

@@ -11,7 +11,7 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue BOSS_SCALE_PER_PLAYER;
     public static final ModConfigSpec.DoubleValue BOSS_LOOT_SHARE;
     public static final ModConfigSpec.BooleanValue CINEMATIC_SCENES;
-    /** Read by the arena edits (a later task of the boss overhaul). */
+    /** Read by the arena edits ({@link com.celestialascent.boss.ArenaEdits#enabled()}). */
     public static final ModConfigSpec.BooleanValue ARENA_CHANGES;
     /** Read by the boss minions (a later task of the boss overhaul). */
     public static final ModConfigSpec.BooleanValue BOSS_MINIONS;

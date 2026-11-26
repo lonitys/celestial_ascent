@@ -1,0 +1,28 @@
+{
+  "values": [
+    "#minecraft:wither_immune",
+    "#minecraft:dragon_immune",
+    "#minecraft:portals",
+    "minecraft:spawner",
+    "minecraft:trial_spawner",
+    "minecraft:vault",
+    "minecraft:reinforced_deepslate",
+    "minecraft:end_portal_frame",
+    "celestialascent:star_gate_frame",
+    "celestialascent:star_gate_pedestal",
+    "celestialascent:star_portal",
+    "celestialascent:sky_altar",
+    "celestialascent:ascension_altar",
+    "celestialascent:imperial_pylon",
+    "celestialascent:imperial_barrier",
+    "celestialascent:empty_throne",
+    "celestialascent:relic_pedestal",
+    "celestialascent:frost_altar",
+    "celestialascent:tide_altar",
+    "celestialascent:storm_altar",
+    "celestialascent:magma_altar",
+    "celestialascent:seraph_altar",
+    "celestialascent:leviathan_altar",
+    "celestialascent:herald_altar"
+  ]
+}

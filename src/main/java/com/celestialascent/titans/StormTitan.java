@@ -38,7 +38,6 @@ public class StormTitan extends TitanBoss {
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
-    /** Visual lightning plus our own controlled damage (no fire, no block damage). */
     /** A visual lightning bolt with sparks that deals {@code damage} within {@code radius}; with no damage, only seen. */
     private void strike(Vec3 at, float damage, double radius) {
         LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(sl());

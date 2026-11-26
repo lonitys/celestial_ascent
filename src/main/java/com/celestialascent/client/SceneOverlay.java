@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -55,6 +56,11 @@ public final class SceneOverlay {
     private static int ticks;
     /** How far the bars were in (0 to 1 of their slide) when this scene arrived: a scene right after another keeps them. */
     private static float barsFrom;
+    /**
+     * Set once the boss entity's synced data shows a scene (it may arrive a tick after the payload): from then on, its
+     * scene turning NONE means the scene is over, whatever the client's tick count says (server lag, /tick freeze).
+     */
+    private static boolean bossShowedScene;
 
     public static void accept(BossScenePayload m) {
         Minecraft mc = Minecraft.getInstance();
@@ -69,6 +75,7 @@ public final class SceneOverlay {
         stage = m.stage();
         length = m.length();
         ticks = 0;
+        bossShowedScene = false;
         if (scene == BossScene.DEATH) {
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 0.7f));
         } else {
@@ -101,7 +108,13 @@ public final class SceneOverlay {
         }
         // The boss left (out of sight, removed) before its scene's end: the bars slide out now. A dying boss is
         // removed right at the end of its scene anyway.
-        if (scene != BossScene.DEATH && mc.level.getEntity(entity) == null && length - ticks > SLIDE) length = ticks + SLIDE;
+        Entity shown = mc.level.getEntity(entity);
+        if (scene != BossScene.DEATH && shown == null && length - ticks > SLIDE) length = ticks + SLIDE;
+        // The boss's own scene is over (its synced state went back to NONE) before the counted end: slide out now too.
+        if (shown instanceof CelestialBoss b) {
+            if (b.inScene()) bossShowedScene = true;
+            else if (bossShowedScene && length - ticks > SLIDE) length = ticks + SLIDE;
+        }
     }
 
     @SubscribeEvent
