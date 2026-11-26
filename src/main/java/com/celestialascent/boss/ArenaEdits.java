@@ -27,6 +27,7 @@ import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.EventHooks;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -67,9 +68,10 @@ public final class ArenaEdits {
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arena_protected"));
     /**
      * Natural ground of the three dimensions that a boss may cover or replace as the top of its arena (the Frost Titan's
-     * freeze, cracks, crumbling floors): soil, sand, gravel, clay, natural stone, terracotta, snow, nether and end ground.
-     * Never a block someone built. Whatever a boss does with it still goes through {@link #set}, which keeps every other
-     * rule.
+     * freeze, cracks, crumbling floors): soil, sand, gravel, clay, natural stone, snow, nether and end ground. Terracotta
+     * and sandstone, common in builds, are left out; plain stone or dirt that someone built with can still count, and is
+     * restored after the fight like every edit. Whatever a boss does with it still goes through {@link #set}, which keeps
+     * every other rule.
      */
     public static final TagKey<Block> NATURAL_GROUND = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arena_natural_ground"));
@@ -88,6 +90,14 @@ public final class ArenaEdits {
         } catch (IllegalStateException notLoaded) {
             return ModConfig.ARENA_CHANGES.getDefault();
         }
+    }
+
+    /**
+     * Whether this boss may change its arena at all now: arena changes are on and mob griefing is allowed where it is.
+     * Claims are asked per position ({@link #set}), so a true here can still meet refusals.
+     */
+    public boolean allowed() {
+        return boss.level() instanceof ServerLevel level && !boss.isRemoved() && enabled() && EventHooks.canEntityGrief(level, boss);
     }
 
     /** Whether a position lies within {@link #RADIUS} blocks of home, measured horizontally (any height). */
@@ -126,6 +136,19 @@ public final class ArenaEdits {
      * @return true if the block at {@code pos} is now {@code state}
      */
     public boolean set(BlockPos pos, BlockState state) {
+        return set(pos, state, null, ArenaEditData.FOREVER);
+    }
+
+    /**
+     * {@link #set(BlockPos, BlockState)} as a layer with a {@code tag} (or null) and an expiry: at game time
+     * {@code expiresAt} ({@link ArenaEditData#FOREVER}: with the fight) the layer ends by itself, and the block becomes
+     * what was under it, the boss's earlier edit there (frozen ground under a wall) or the original. Tag and expiry are
+     * saved with the level, and the level's own tick ends the layer, so it ends on time with the boss unloaded and after a
+     * restart; in an unloaded chunk it ends as the chunk loads. Find a group again with {@link #positions(String)} (after
+     * a reload too) and end it early with {@link #expire(String)}. Same rules and refusals as the plain set; a set that
+     * changes nothing (the state is there already) records nothing.
+     */
+    public boolean set(BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable String tag, long expiresAt) {
         if (!(boss.level() instanceof ServerLevel level) || boss.isRemoved() || !enabled()) return false;
         if (!EventHooks.canEntityGrief(level, boss)) return false;
         if (!placeable(state)) return false;
@@ -147,8 +170,10 @@ public final class ArenaEdits {
         if (!claimAllows(level, pos, now, state)) return false;
         BlockState original = edit == null ? now : edit.original();
         if (!level.setBlock(pos, state, ArenaEditData.FLAGS)) return false;
-        if (state == original) data.forget(id, key);
-        else data.put(id, key, new ArenaEditData.Edit(original, state), level.getGameTime());
+        ArenaEditData.Layer layer = new ArenaEditData.Layer(state, tag, expiresAt);
+        // An ordinary edit putting the original back ends the record, unless tagged or timed layers are kept there.
+        if (state == original && layer.plain() && (edit == null || edit.plain())) data.forget(id, key);
+        else data.push(id, key, original, layer, level.getGameTime());
         if (ArenaEditData.anyFluid(now, state, original)) ArenaEditData.wakeFluids(level, pos);
         return true;
     }
@@ -274,6 +299,56 @@ public final class ArenaEdits {
         LongOpenHashSet keys = new LongOpenHashSet(positions.size());
         for (BlockPos p : positions) keys.add(p.asLong());
         return ArenaEditData.get(level).restore(level, boss.getUUID(), keys::contains);
+    }
+
+    /**
+     * A group of edits sharing a tag and an expiry (a wall, a set of pillars): {@code arena().group("frost", now + 600)}
+     * then {@code .set(pos, state)} for each block. See {@link #set(BlockPos, BlockState, String, long)}.
+     */
+    public Group group(String tag, long expiresAt) {
+        return new Group(tag, expiresAt);
+    }
+
+    /** Edits sharing a tag and an expiry ({@link #group}). */
+    public final class Group {
+        private final String tag;
+        private final long expiresAt;
+
+        private Group(String tag, long expiresAt) {
+            this.tag = tag;
+            this.expiresAt = expiresAt;
+        }
+
+        public boolean set(BlockPos pos, BlockState state) {
+            return ArenaEdits.this.set(pos, state, tag, expiresAt);
+        }
+
+        public String tag() {
+            return tag;
+        }
+
+        public long expiresAt() {
+            return expiresAt;
+        }
+    }
+
+    /**
+     * Where this boss's edits with that tag stand now (loaded chunks): the top layer there has the tag and its block was
+     * not broken or built over. Read from the saved record, so it finds a group after a reload too.
+     */
+    public List<BlockPos> positions(String tag) {
+        return boss.level() instanceof ServerLevel level ? ArenaEditData.get(level).positions(level, boss.getUUID(), tag) : List.of();
+    }
+
+    /**
+     * Ends this boss's edits with that tag now, as their expiry would (loaded chunks): each block becomes what was under
+     * that layer. Shatter bursting the walls, a pillar sinking early.
+     *
+     * @return the number of positions that changed
+     */
+    public int expire(String tag) {
+        if (!(boss.level() instanceof ServerLevel level)) return 0;
+        return ArenaEditData.get(level).take(level, boss.getUUID(), p -> true, l -> tag.equals(l.tag()));
     }
 
     /** Number of positions this boss has changed that are not restored yet. */

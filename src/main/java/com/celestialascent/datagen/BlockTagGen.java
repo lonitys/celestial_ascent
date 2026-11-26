@@ -52,13 +52,12 @@ public class BlockTagGen extends BlockTagsProvider {
         com.celestialascent.boss.SummonAltarBlock.ALL.forEach(a -> arena.add(a.get())); // the Seraph, Leviathan and Herald altars
 
         // Natural ground a boss may cover or replace as the top of its arena (the Frost Titan's freeze, ...): what the
-        // world generates as its surface, never what someone builds. Blocks with a block entity (suspicious sand) are
-        // refused by the arena edit anyway.
+        // world generates as its surface. Terracotta and sandstone are left out, as they are common in builds; plain
+        // stone or dirt someone built with still counts (it is restored after the fight like every edit). Blocks with a
+        // block entity (suspicious sand) are refused by the arena edit anyway.
         tag(com.celestialascent.boss.ArenaEdits.NATURAL_GROUND)
-                .addTags(BlockTags.DIRT, BlockTags.SAND, BlockTags.TERRACOTTA, BlockTags.BASE_STONE_OVERWORLD,
-                        BlockTags.BASE_STONE_NETHER, BlockTags.NYLIUM)
-                .add(Blocks.GRAVEL, Blocks.CLAY, Blocks.SANDSTONE, Blocks.RED_SANDSTONE, Blocks.CALCITE, Blocks.SNOW_BLOCK,
-                        Blocks.SOUL_SAND, Blocks.SOUL_SOIL, Blocks.END_STONE);
+                .addTags(BlockTags.DIRT, BlockTags.SAND, BlockTags.BASE_STONE_OVERWORLD, BlockTags.BASE_STONE_NETHER, BlockTags.NYLIUM)
+                .add(Blocks.GRAVEL, Blocks.CLAY, Blocks.CALCITE, Blocks.SNOW_BLOCK, Blocks.SOUL_SAND, Blocks.SOUL_SOIL, Blocks.END_STONE);
 
         // The multitool mines what a pickaxe, an axe and a shovel mine; our ores count as ores (ore sense, mods).
         tag(com.celestialascent.weapons.Weapons.MULTITOOL_MINEABLE).addTags(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.MINEABLE_WITH_AXE, BlockTags.MINEABLE_WITH_SHOVEL);
