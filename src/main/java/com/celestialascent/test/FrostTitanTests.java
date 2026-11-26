@@ -331,6 +331,24 @@ public final class FrostTitanTests {
         });
     }
 
+    /** A titan removed mid-intro takes its shell with it at once ({@link FrostTitan#remove}): nothing stands on. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "frost_intro_shell")
+    public static void introShellGoesWithTheTitan(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(4);
+        java.util.function.IntSupplier pieces = () -> h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around,
+                d -> d.getTags().contains(Fx.TAG) && !d.isRemoved()).size();
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, FrostTitan.SHELL_SLABS + FrostTitan.SHELL_CAPS, pieces.getAsInt(), "pieces of the shell round the titan");
+            boss.discard();
+            CoreTests.eq(h, 0, pieces.getAsInt(), "pieces of the shell left once the titan is gone");
+        });
+        h.runAfterDelay(FrostTitan.SHELL_BURST + 2, () -> {
+            CoreTests.eq(h, 0, pieces.getAsInt(), "pieces of the shell after its burst time (nothing bursts, nothing comes back)");
+            h.succeed();
+        });
+    }
+
     /** glacier_wall runs too ({@link #glacierWallsRiseAndMelt} checks its walls); it hurts nobody by itself. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "frost_walls_run")
     public static void glacierWallRuns(GameTestHelper h) {
@@ -450,6 +468,12 @@ public final class FrostTitanTests {
             h.assertTrue(moved > 4 && moved < 7, "the titan skated up to the player, " + moved + " blocks");
             h.assertTrue(p.isFullyFrozen(), "the player is frozen solid in its grip, " + p.getTicksFrozen());
             h.assertTrue(p.distanceTo(boss) < 3.5, "held in front of the titan, " + p.distanceTo(boss) + " away");
+            // In its hand (FrostTitan.GRASP_GRIP, where the clip holds the fist): its chest at the grip. The titan turns
+            // about 9 degrees a tick, so the side to side position is checked by distance, the height exactly.
+            Vec3 pin = boss.graspPin(p);
+            h.assertTrue(Math.abs(p.getY() - pin.y) < 0.05, "held at the hand's height, " + p.getY() + " for " + pin.y);
+            double want = pin.subtract(boss.position()).horizontalDistance(), got = p.position().subtract(boss.position()).horizontalDistance();
+            h.assertTrue(Math.abs(want - got) < 0.1, "held at the hand's reach, " + got + " blocks out for " + want);
         });
         h.runAfterDelay(impact + FrostTitan.GRASP_HOLD + 2, () -> {
             Vec3 v = p.getDeltaMovement();

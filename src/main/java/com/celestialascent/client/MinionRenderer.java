@@ -7,7 +7,6 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
-import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
@@ -22,7 +21,9 @@ public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
     private static final int DEATH_FLASH = 3;
 
     public MinionRenderer(EntityRendererProvider.Context ctx, String name, float shadow) {
-        super(ctx, new DefaultedEntityGeoModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), true));
+        // The head looks around, except while it appears and while it dies: those clips own the head.
+        super(ctx, new HeadLookModel<T>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name),
+                m -> !m.isEmerging() && !m.isDeadOrDying()));
         this.shadowRadius = shadow;
         addRenderLayer(new AutoGlowingGeoLayer<>(this)); // <texture>_glowmask.png
     }

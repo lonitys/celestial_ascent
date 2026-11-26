@@ -1692,9 +1692,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return stageBefore;
     }
 
-    /** Render scale: the boss grows 8% per stage, easing into its new size over a second. */
+    /** How much bigger the boss is drawn with every stage ({@link #stageScale}): 8 %. */
+    public static final float STAGE_GROWTH = 0.08f;
+
+    /** The render scale the boss settles at in its stage ({@link #stageScale} once grown): for points on the model. */
+    public float stageSize() {
+        return 1 + STAGE_GROWTH * phase();
+    }
+
+    /** Render scale: the boss grows {@link #STAGE_GROWTH} per stage, easing into its new size over a second. */
     public float stageScale(float partialTick) {
-        float to = 1 + 0.08f * phase(), from = 1 + 0.08f * Math.max(0, phase() - 1);
+        float to = stageSize(), from = 1 + STAGE_GROWTH * Math.max(0, phase() - 1);
         float t = Math.min(1, (tickCount + partialTick - stageChangedTick) / 20f);
         t = t * t * (3 - 2 * t);
         return from + (to - from) * t;
@@ -2079,13 +2087,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * The DEATH scene: the "death" animation with a burst of explosions over its first three seconds, the loot on the
      * last tick but one, removal after {@link #deathTicks} ticks, which restores the arena edits ({@link #remove}).
      */
+    /**
+     * The effects of the DEATH scene, on every tick of it ({@code deathTime} from 1): by default a puff of smoke every 4
+     * ticks for the first 60, the 1.x look. A boss with its own "death" animation times its own effects to the clip's
+     * beats instead, so they never hide the body while it breaks apart. Mind that the clip shows about 6 ticks behind the
+     * scene ("main" blends 5 ticks into it, and the state takes a tick to arrive).
+     */
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        if (deathTime % 4 == 0 && deathTime <= 60) {
+            sl.sendParticles(ParticleTypes.EXPLOSION, getRandomX(1.5), getRandomY(), getRandomZ(1.5), 1, 0, 0, 0, 0);
+        }
+    }
+
     @Override
     protected void tickDeath() {
         deathTime++;
         if (!(level() instanceof ServerLevel sl) || isRemoved()) return;
-        if (deathTime % 4 == 0 && deathTime <= 60) {
-            sl.sendParticles(ParticleTypes.EXPLOSION, getRandomX(1.5), getRandomY(), getRandomZ(1.5), 1, 0, 0, 0, 0);
-        }
+        deathFx(sl, deathTime);
         if (deathTime % 10 == 0) sendSceneToNewcomers();
         if (deathTime >= deathTicks - 1 && (lootPending || defeatPending)) finishDeath(sl);
         if (deathTime >= deathTicks) {
@@ -2389,6 +2407,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public AnimatableInstanceCache getAnimatableInstanceCache() {
         return geoCache;
+    }
+
+    /**
+     * Whether the head looks where the boss looks (client.HeadLookModel turns the "head" bone): in its base state and
+     * while it attacks; not in a scene (INTRO, TRANSITION, DEATH), not while staggered, so the scene's and the stagger's
+     * animations own the head.
+     */
+    public boolean headLooks() {
+        return !inScene() && !isStaggered() && !isDeadOrDying();
+    }
+
+    /**
+     * The body turns with the head while the boss attacks, is staggered or is in a scene, on both sides. Only yaw and
+     * head yaw reach the client: body yaw is never sent, and vanilla's {@code BodyRotationControl} keeps a standing mob's
+     * body within {@link #getMaxHeadYRot()} (75 degrees) of its head and closes the rest only after the head has been
+     * still for 10 ticks. So a scripted turn ({@link #holdFacing}, {@link #faceTowards}: the frozen grasp's half turn, an
+     * aimed breath) would draw the body up to 75 degrees behind where the server faces. In the base state (walking,
+     * idle) vanilla's head turn and body smoothing stay.
+     */
+    @Override
+    protected float tickHeadTurn(float yRot, float animStep) {
+        if (isAttacking() || isStaggered() || inScene()) {
+            yBodyRot = yHeadRot;
+            return animStep;
+        }
+        return super.tickHeadTurn(yRot, animStep);
     }
 
     /** Smooth yaw towards a point (used by attacks that aim). */

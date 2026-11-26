@@ -268,7 +268,9 @@ Never use `hitArea(position(), r, ...)` for a telegraphed hit. It measures dista
 | `Fx` | Every display gets the tag `celestialascent_fx`. Such displays are dropped when they load from disk (`Fx.Orphans`, `EntityJoinLevelEvent`), so effects never outlive a reload. Also `fly(...)`; `spike(...)` returns its display. |
 | datagen | `arena_natural_ground`, now without terracotta and sandstone. |
 | `CelestialBoss` (11b) | `onIntro(ticks)`: called as the INTRO scene starts (the place for what the intro animation needs around the boss). |
-| `Fx` (11b) | `block(level, pos, state, shape, life)` and `reshape(display, shape, ticks)`: a display of any shape with its own lifetime, eased into a new shape. |
+| `Fx` (11b) | `block(level, pos, state, shape, life)` and `reshape(display, shape, ticks)`: a display of any shape with its own lifetime, eased into a new shape (a reshape within 2 ticks of the spawn jumps: the client has no first state yet). |
+| `CelestialBoss` (11b fix) | `tickHeadTurn`: the body faces where the head does while attacking, staggered or in a scene (body yaw is never synced, see Animations). `headLooks()`. `deathFx(sl, deathTime)`: the DEATH scene's effects, a hook (default: the 1.x smoke). `stageSize()` and `STAGE_GROWTH`. |
+| `client.HeadLookModel` (11b fix) | The head follows the look direction only while the entity says so: bosses not in a scene or staggered, minions not while appearing or dying. Used by `BossRenderer` and `MinionRenderer`. |
 
 ## Pitfalls
 
@@ -423,8 +425,20 @@ strictly (every own clip present, each at least as long as its attack, the whole
 - **A biceps flex needs the twist.** The elbow hinges about the arm's local X, so an arm raised to the side bends its
   forearm forward. Twist the upper arm `ry` 80° (mirrored on the left) and the forearm bends upward: the intro's flex is
   `arm (-10, 80, 78)`, `forearm (-100)`.
-- **The head's X and Y rotation belong to the look-at** (`DefaultedEntityGeoModel(..., true)` sets them every frame).
-  Animate the neck instead; the head's own position and scale still work (the death moves it).
+- **The head's X and Y rotation belong to the look** (GeckoLib's turnsHead sets them every frame, after the clips) in
+  every clip that plays while the head looks: the loops, the attacks, `phase` (the grounding pulse). Animate the neck
+  there. Scene and stagger clips (and a minion's spawn and death) own the head: `client.HeadLookModel` turns the look
+  off then. `titanlib.Clip.bake` refuses head x/y keys outside `Clip.HEAD_FREE` (`intro`, `phase2`, `phase3`, `death`,
+  `stagger`, `spawn`), so such a key can't be lost silently.
+- **Body yaw is never sent to the client.** Vanilla's `BodyRotationControl` keeps a standing mob's body within 75 degrees
+  of its head and closes the rest only after the head has been still for 10 ticks, so a scripted turn (`holdFacing`)
+  drew the body up to 75 degrees behind the server's facing (the grasp's victim floated beside the hand).
+  `CelestialBoss.tickHeadTurn` sets the body to the head while attacking, staggered or in a scene, on both sides; in the
+  base state vanilla's head turn and body smoothing stay (test: `BossLifecycleTests.bodyTurnsWithTheHeadWhileActing`).
+- **A gameplay point on the model reads the clip's number.** `FrostTitan.GRASP_GRIP` (model pixels) is where the clip
+  holds the right fist through the hold (`frost_titan_anims.py` reads that Java line, `java_vec3`, and solves the fist
+  onto it at ticks 18, 34 and 37); `FrostTitan.modelPoint(px)` turns it into the world with `yBodyRot` and `stageSize()`,
+  and the victim's chest (`GRASP_HELD_AT` of its height) is pinned there.
 - **Stage bones' scale belongs to `StageBones`** (the grow-in sets it every frame). Animate their parents, or rotate them.
 - **Clips show behind the server.** An attack clip starts after the "attack" controller's 2-tick blend: its impact frame
   shows 2 ticks after the server's impact (the hit, the sound, the particles). Scene and stagger clips start after
@@ -436,7 +450,8 @@ strictly (every own clip present, each at least as long as its attack, the whole
   removed). Only the 140-tick scene shows the shatter.
 - **Euler keys interpolate per angle.** A big change in two axes at once (an arm from a twist to a swing) can pass
   through odd in-between poses. Look at the in-between ticks on the sheet, add a key where it twists wrong.
-- **The animation file is large** (about 1 MB): IK and tremors bake to many keys. GeckoLib loads it fine.
+- **The animation file was large** (about 1 MB indented): IK and tremors bake to many keys. `export_anims` writes it
+  compact now (350 KB, about 100 KB in the jar); the key reduction stays linear (GeckoLib interpolates linearly).
 
 ### Timing tricks
 
@@ -455,6 +470,20 @@ textures): `CelestialBoss.onIntro(ticks)` (new hook, called as the INTRO scene s
 3 cap plates round the crouched titan (`Fx.block`, each with its own lifetime), crack them twice (`Fx.reshape`, 2-tick
 jolts) and burst them on `SHELL_BURST`: out, up, tumbling, then down and shrunk away within `SHELL_FLIGHT` ticks. Pieces on
 the side the titan faces fly sideways and a little back, clear of the players and of the title card under the titan.
+The titan keeps its pieces (`shell`) and discards them in `remove()`, so a titan discarded mid-intro leaves nothing
+standing (`FrostTitanTests.introShellGoesWithTheTitan`); the cracks and the burst are scheduled to run unless the titan
+was removed, so one killed mid-intro still bursts out.
+
+### Death effects
+
+`CelestialBoss.deathFx(sl, deathTime)` is the DEATH scene's effects. The default keeps the 1.x smoke (a vanilla explosion
+puff every 4 ticks for 60 ticks), which covered the titan exactly where its armour cracks off. `FrostTitan` overrides it,
+timed to its clip's beats plus the scene lag (`DEATH_LAG` = 6): a puff of snow as the blow lands, at each spasm (clip
+ticks 34, 44, 52, 58, 64, peaking 2 later) a small crack of packed-ice block particles, ice bits and snowflakes where
+that piece comes loose (right shoulder, left shoulder, head, chest, arm: `modelPoint` on the kneeling pose, just
+outside the body) with a glass crack, and at the shatter (clip tick 97) ten ice shards (`Fx.fly`) flying outward plus a
+burst of ice particles. Lanes: override `deathFx` with effects in step with your own death clip, small and outside the
+body; nothing big on the body while it breaks apart.
 
 ### Sheet workflow
 
@@ -472,8 +501,8 @@ the side the titan faces fly sideways and a little back, clear of the players an
 
 `Showcase.frostShots` is the full tour now:
 - `hud_boss2_frost_titan_intro` and `_de`: the player's Frost Titan kill is forgotten first (`forgetKill`), else the
-  showcase player (every boss defeated) gets the 40-tick veterans' intro without a card. Camera above, so the titan
-  stands clear of the card.
+  showcase player (every boss defeated) gets the 40-tick veterans' intro without a card; a step after the intro shots
+  gives it back (`restoreKills`). Camera above, so the titan stands clear of the card.
 - `boss2_frost_titan_intro_t<k>`: the intro at clip ticks 4 to 100 (in the shell, cracking, the burst, rising, risen,
   roaring, glaring).
 - Every attack: the wide shot 2 ticks before the impact (zones), `_impact` (the clip's impact frame, from a player's eye
@@ -483,3 +512,15 @@ the side the titan faces fly sideways and a little back, clear of the players an
 - Frozen shots step `ATTACK_LAG` (2) or `MAIN_LAG` (6) ticks further, so the frame shown is the clip tick named.
 - `boss2_anim_attack_long_*` moved to the Sentinel Construct's overload (84 ticks on a 36-tick clip): the Frost Titan has
   no attack longer than its clip any more.
+
+### Open for Task 12 (not done in 11b)
+
+- A synced scene length plus a speed handler for DEATH and TRANSITION, so a clip can follow a shortened scene (the
+  80-tick plain death cuts the 140-tick clip mid-collapse).
+- Lead constants for the blend lag (the attack controller's 2 ticks, "main"'s 5 plus a tick), instead of each boss
+  adding them by hand (`SHELL_BURST`, `DEATH_LAG`, the showcase's `ATTACK_LAG` / `MAIN_LAG`).
+- One toolkit shared by tools/art/titans and tools/art/bosses (rigkit, clip_sheet, anim_check, the head check).
+- One timings file exported from Java (windups, impacts, grips), read by the art scripts, instead of copying numbers
+  (`java_vec3` reads one constant today).
+- Stage-3-only attacks starting from the `idle_p3` base pose instead of the rest pose.
+- A 4-tick attack blend (the attack controller's 2 ticks pop out of a crouched idle).

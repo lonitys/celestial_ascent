@@ -388,6 +388,7 @@ public final class Showcase {
             cmd(p, "tp @s 0 202 -3 0 5");
         });
         step(85, "hud_boss2_scene_intro_end" + suffix, 0, 5, "tp @s 0 202 -3 0 5");
+        STEPS.add(new Step(1, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
         // Stage change (70 ticks): the card holds from tick 22 to 44.
         step(30, "hud_boss2_scene_transition" + suffix, 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:220f}");
         step(60, "hud_boss2_scene_transition_end" + suffix, 0, 5, "tp @s 0 202 -3 0 5");
@@ -826,7 +827,7 @@ public final class Showcase {
                 {"slam_triple", 2, "stand", new int[]{-2, 13, 26}, new int[]{0, 13, 26}},
                 {"ice_spikes", 0, "stand_far", new int[]{-2, 12}, new int[]{0}},
                 {"frost_breath", 0, "stand", new int[]{-2, 18}, new int[]{0}},
-                {"frozen_grasp", 0, "pig", new int[]{-2, 10, 20}, new int[]{0, 20}},
+                {"frozen_grasp", 0, "pig", new int[]{-2, 10, 20}, new int[]{0, 10, 19, 22}}, // in the hand; just before and after the throw
                 {"icicle_volley", 0, "flier", new int[]{-2, 3}, new int[]{0}},
                 {"blizzard", 1, "pig", new int[]{-2, 19}, new int[]{0}}, // a creature: the storm's spikes come under it
                 {"glacier_wall", 1, "stand_far", new int[]{-2, 8}, new int[]{0}},
@@ -847,11 +848,31 @@ public final class Showcase {
         }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
-    /** Forgets that this player defeated that boss, so its next intro is the full one with the title card. */
+    /** Kills {@link #forgetKill} took from the player, until {@link #restoreKills} gives them back. */
+    private static final java.util.Set<net.minecraft.resources.ResourceLocation> FORGOTTEN = new java.util.LinkedHashSet<>();
+
+    /**
+     * Forgets that this player defeated that boss, so its next intro is the full one with the title card; a step after
+     * the intro shots gives the kill back ({@link #restoreKills}).
+     */
     private static void forgetKill(ServerPlayer p, String boss) {
         net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, boss);
         List<net.minecraft.resources.ResourceLocation> kills = new ArrayList<>(Progress.get(p).kills());
         if (!kills.remove(id)) return;
+        FORGOTTEN.add(id);
+        setKills(p, kills);
+    }
+
+    /** Gives back the kills {@link #forgetKill} took (nothing if none): the world's player is as it was. */
+    private static void restoreKills(ServerPlayer p) {
+        if (FORGOTTEN.isEmpty()) return;
+        List<net.minecraft.resources.ResourceLocation> kills = new ArrayList<>(Progress.get(p).kills());
+        for (var id : FORGOTTEN) if (!kills.contains(id)) kills.add(id);
+        FORGOTTEN.clear();
+        setKills(p, kills);
+    }
+
+    private static void setKills(ServerPlayer p, List<net.minecraft.resources.ResourceLocation> kills) {
         p.setData(Progress.TYPE, new Progress(kills));
         Constellations.apply(p);
         Progress.sync(p);
@@ -898,6 +919,7 @@ public final class Showcase {
                 cmd(p, "tick step " + (t + 1 + MAIN_LAG));
             });
         }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
     }
 
     /**

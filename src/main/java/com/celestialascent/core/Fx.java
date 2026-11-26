@@ -101,7 +101,11 @@ public final class Fx {
         return d;
     }
 
-    /** Eases a display into a new shape over {@code ticks} (the client interpolates); nothing once it is gone. */
+    /**
+     * Eases a display into a new shape over {@code ticks} (the client interpolates); nothing once it is gone. Within 2
+     * ticks of the display's spawn it jumps instead: the client has no first state to interpolate from yet (so
+     * {@link #spike} and {@link #fly} wait 2 ticks before they move).
+     */
     public static void reshape(Display.BlockDisplay d, Transformation to, int ticks) {
         if (d.isRemoved()) return;
         d.setTransformationInterpolationDelay(0);

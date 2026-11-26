@@ -11,6 +11,7 @@ import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.Scheduler;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -106,6 +107,14 @@ public class FrostTitan extends TitanBoss {
     public static final double GRASP_REACH = 4, GRASP_THROW = 10;
     /** Ticks the grasp holds its victim frozen before the throw. */
     public static final int GRASP_HOLD = 20;
+    /**
+     * The grasp's hand, in model pixels (Bedrock axes: +x the model's left, +y up, -z its front): the point of the right
+     * fist the "attack.frozen_grasp" clip holds still through the hold. The clip (tools/art/titans/frost_titan_anims.py)
+     * reads this very line, so the victim and the hand cannot drift apart.
+     */
+    public static final Vec3 GRASP_GRIP = new Vec3(-4, 33, -25);
+    /** The share of the victim's height that sits in the hand (its chest, for a player). */
+    public static final double GRASP_HELD_AT = 0.6;
     private static final int GRASP_WINDUP = 18, GRASP_SLIDE_FROM = 8;
     /** Horizontal and upward speed of the throw: about {@link #GRASP_THROW} blocks through the air and a short slide. */
     private static final double THROW_SPEED = 1.12, THROW_LIFT = 0.5;
@@ -240,8 +249,8 @@ public class FrostTitan extends TitanBoss {
                     // The hold: it turns half round, its victim frozen in its grip.
                     float turn = 180f * Math.min(1f, (i - GRASP_WINDUP + 1) / (float) GRASP_HOLD);
                     Vec3 facing = aimDir.yRot(-turn * Mth.DEG_TO_RAD);
-                    holdFacing(position().add(facing));
-                    if (held != null) pin(held, facing);
+                    holdFacing(position().add(facing)); // turns the body too: the hand goes round with it
+                    if (held != null) pin(held);
                 })
                 .onImpact((b, t, i) -> {
                     setDeltaMovement(0, getDeltaMovement().y, 0); // plants its feet
@@ -561,14 +570,32 @@ public class FrostTitan extends TitanBoss {
         return best;
     }
 
-    /** Holds the grasp's victim in front of the titan, off the ground and frozen; lets go of one gone or out of reach. */
-    private void pin(LivingEntity victim, Vec3 facing) {
+    /**
+     * Where a point of the model ({@code px}, model pixels as {@link #GRASP_GRIP}) is in the world now: turned with the
+     * body ({@code yBodyRot}, which the client draws with: {@link CelestialBoss#tickHeadTurn} keeps it on the head while
+     * attacking) and grown with the stage ({@link #stageSize}). The model's own pose is the clip's business.
+     */
+    public Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // the titan's right
+        double forward = -px.z * s, right = -px.x * s;     // Bedrock: -z is the front, -x the model's right
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /** Where the grasp's victim stands while held: its {@link #GRASP_HELD_AT} share in the hand ({@link #GRASP_GRIP}). */
+    public Vec3 graspPin(LivingEntity victim) {
+        return modelPoint(GRASP_GRIP).subtract(0, victim.getBbHeight() * GRASP_HELD_AT, 0);
+    }
+
+    /** Holds the grasp's victim in the titan's hand, off the ground and frozen; lets go of one gone or out of reach. */
+    private void pin(LivingEntity victim) {
         if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) {
             held = null;
             return;
         }
-        double out = getBbWidth() / 2 + victim.getBbWidth() / 2 + 0.4;
-        Vec3 at = position().add(facing.scale(out)).add(0, 1.0, 0);
+        Vec3 at = graspPin(victim);
         if (level().noCollision(victim, victim.getDimensions(victim.getPose()).makeBoundingBox(at))) {
             victim.teleportTo(at.x, at.y, at.z);
         }
@@ -795,6 +822,9 @@ public class FrostTitan extends TitanBoss {
     /** Radius of the shell (blocks), and how far its centre sits in front of the titan's (it crouches forward in it). */
     private static final double SHELL_RADIUS = 1.55, SHELL_FORWARD = 0.4;
 
+    /** The intro shell's pieces while they stand or fly (server): discarded with the titan. */
+    private List<ShellPiece> shell = List.of();
+
     /** One piece of the shell: its display, the way it flies, its shape. */
     private record ShellPiece(Display.BlockDisplay display, Vec3 out, Vector3f offset, Quaternionf rot, Vector3f size, boolean cap) {}
 
@@ -802,17 +832,21 @@ public class FrostTitan extends TitanBoss {
      * The intro: the titan wakes curled up inside a shell of ice (Fx displays round it), which cracks as it strains and
      * bursts on {@link #SHELL_BURST}, in step with the animation: the pieces fly outward, turned away from the side it
      * faces (the players, and the title card under it), tumble, fall and melt away within {@link #SHELL_FLIGHT} ticks.
-     * The veterans' short intro gets the same shell, which bursts well before it ends. Every piece has its own lifetime,
-     * so a titan gone mid-intro leaves nothing behind (and Fx displays never survive a reload).
+     * The veterans' short intro gets the same shell, which bursts well before it ends. A titan removed mid-intro takes
+     * its pieces with it ({@link #remove}); every piece also has its own lifetime, and Fx displays never survive a reload.
      */
     @Override
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
-        List<ShellPiece> shell = buildShell(s);
+        List<ShellPiece> pieces = buildShell(s);
+        shell = pieces;
         playSound(SoundEvents.GLASS_PLACE, 2f, 0.5f);
-        laterUnlessDead(SHELL_CRACK_1, () -> crackShell(shell, 1));
-        laterUnlessDead(SHELL_CRACK_2, () -> crackShell(shell, -1));
-        laterUnlessDead(SHELL_BURST, () -> burstShell(s, shell));
+        // Not laterUnlessDead: a titan killed mid-intro still bursts out of its shell. Gone (discarded), it took the
+        // pieces with it (remove).
+        Scheduler.later(s, SHELL_CRACK_1, () -> { if (!isRemoved()) crackShell(pieces, 1); });
+        Scheduler.later(s, SHELL_CRACK_2, () -> { if (!isRemoved()) crackShell(pieces, -1); });
+        Scheduler.later(s, SHELL_BURST, () -> { if (!isRemoved()) burstShell(s, pieces); });
+        Scheduler.later(s, SHELL_BURST + SHELL_FLIGHT + 2, () -> { if (shell == pieces) shell = List.of(); });
     }
 
     private List<ShellPiece> buildShell(ServerLevel s) {
@@ -893,6 +927,59 @@ public class FrostTitan extends TitanBoss {
         s.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 1.5, c.z, 16, 1.5, 1.2, 1.5, 0.12);
         playSound(SoundEvents.GLASS_BREAK, 3f, 0.45f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.3f);
+    }
+
+    /** The intro shell goes with the titan (discarded or killed mid-intro); an unloaded one's pieces unload with it. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) {
+            for (ShellPiece p : shell) p.display().discard();
+            shell = List.of();
+        }
+        super.remove(reason);
+    }
+
+    /** Ticks the "death" clip shows behind the DEATH scene ("main" blends 5 ticks into it, the state arrives a tick later). */
+    private static final int DEATH_LAG = 6;
+    /** Clip ticks where pieces of its armour crack off (the clip's spasms peak 2 ticks after these) and where it shatters. */
+    private static final int[] DEATH_CRACKS = {34, 44, 52, 58, 64};
+    private static final int DEATH_SHATTER = 96;
+    private static final BlockParticleOption PACKED_BITS = new BlockParticleOption(ParticleTypes.BLOCK, PACKED_ICE);
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body): a puff of snow as the blow
+     * rocks it, a crack of ice at each spasm where a piece of armour breaks loose (the shoulders, the head, the chest, in
+     * turn, just outside the body), and at the shatter a burst of ice shards flying out from where it lay.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        int t = deathTime - DEATH_LAG; // the clip's tick
+        Vec3 c = position();
+        if (t == 2) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
+        for (int k = 0; k < DEATH_CRACKS.length; k++) {
+            if (t != DEATH_CRACKS[k] + 2) continue;
+            // Where the piece comes off on the kneeling titan: right shoulder, left shoulder, head, chest, both arms.
+            Vec3[] at = {new Vec3(-22, 34, -6), new Vec3(22, 34, -6), new Vec3(0, 40, -16), new Vec3(0, 28, -14), new Vec3(-20, 22, -12)};
+            Vec3 p = modelPoint(at[k]);
+            sl.sendParticles(PACKED_BITS, p.x, p.y, p.z, 14, 0.25, 0.25, 0.25, 0.15);
+            sl.sendParticles(ICE_BITS, p.x, p.y, p.z, 6, 0.2, 0.2, 0.2, 0.2);
+            sl.sendParticles(ParticleTypes.SNOWFLAKE, p.x, p.y, p.z, 4, 0.2, 0.2, 0.2, 0.05);
+            playSound(SoundEvents.GLASS_BREAK, 1.2f, 0.7f + 0.1f * k);
+        }
+        if (t == DEATH_SHATTER + 1) {
+            Vec3 mid = c.add(0, 1.0, 0);
+            for (int k = 0; k < 10; k++) {
+                double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.4;
+                Vec3 out = new Vec3(Math.cos(a), 0.35 + random.nextDouble() * 0.5, Math.sin(a)).normalize();
+                Fx.fly(sl, mid, mid.add(out.scale(3.5 + random.nextDouble() * 1.5)).subtract(0, 1.2, 0), k % 2 == 0 ? BLUE_ICE : PACKED_ICE,
+                        0.3f, 0.7f, 8);
+            }
+            sl.sendParticles(PACKED_BITS, mid.x, mid.y, mid.z, 50, 1.0, 0.6, 1.0, 0.25);
+            sl.sendParticles(ICE_BITS, mid.x, mid.y, mid.z, 30, 1.0, 0.6, 1.0, 0.3);
+            sl.sendParticles(ParticleTypes.SNOWFLAKE, mid.x, mid.y + 0.5, mid.z, 24, 1.4, 0.8, 1.4, 0.1);
+            playSound(SoundEvents.GLASS_BREAK, 3f, 0.4f);
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.5f);
+        }
     }
 
     // ------------------------------------------------------------------ AI rules

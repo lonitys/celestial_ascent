@@ -23,6 +23,23 @@ SIDES = ((-1, "right"), (1, "left"))
 _RIG = {}
 
 
+def java_vec3(name, cls="titans/FrostTitan.java"):
+    """A model-space constant from the Java side (``static final Vec3 NAME = new Vec3(x, y, z);``), so a pose and the
+    gameplay that matches it read one number (the grasp's hand: FrostTitan.GRASP_GRIP)."""
+    import os
+    import re
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "src", "main", "java", "com",
+                        "celestialascent", *cls.split("/"))
+    src = open(path, encoding="utf-8").read()
+    m = re.search(name + r"\s*=\s*new\s+Vec3\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)", src)
+    assert m, f"{name} not found in {cls}"
+    return tuple(float(g) for g in m.groups())
+
+
+# The grasp's hand (model pixels): the victim is pinned there in game (FrostTitan.graspPin).
+GRASP_GRIP = java_vec3("GRASP_GRIP")
+
+
 def rig():
     if "rig" not in _RIG:
         from frost_titan import build_model
@@ -475,10 +492,10 @@ def anim_frozen_grasp():
     hurls it forward at 38."""
     c = Clip("attack.frozen_grasp", tk(58))
     hipT = T((0, (0, 0, 0)), (7, (0, -6.4, 0.6)), (12, (0, -6.0, -1.0)), (16, (0, -5.0, -1.4)), (18, (0, -3.6, 0.4), "out"),
-             (34, (0, -3.2, 0.8)), (37, (0, -4.6, 1.2)), (38, (0, -3.0, -1.6), "snap"), (44, (0, -3.4, -1.8)),
+             (34, (0, -3.2, 0.8)), (37, (0, -3.7, 0.2)), (38, (0, -3.0, -1.6), "snap"), (44, (0, -3.4, -1.8)),
              (58, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (7, (12, 6, 0)), (16, (12, -4, 0)), (18, (-2, -10, 0), "out"), (34, (-4, -8, 0)),
-              (37, (-6, 6, 0)), (38, (8, -16, 0), "snap"), (44, (10, -14, 0)), (58, (0, 0, 0)))
+              (37, (-4, 2, 0)), (38, (8, -16, 0), "snap"), (44, (10, -14, 0)), (58, (0, 0, 0)))
 
     def feet(t):
         k = t / 0.05
@@ -495,19 +512,23 @@ def anim_frozen_grasp():
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
     legs().apply(c, hip=v3(hipT), body_rot=v3(bodyT), feet=feet, knee_out=lambda t: 8 * env(t, tk(3), tk(7), tk(44), tk(54)))
     c.rot("chest", K((0, (0, 0, 0)), (7, (24, 14, 0)), (12, (27, 4, 0)), (16, (20, -10, 0)), (18, (-4, -18, 0), "out"),
-                     (34, (-8, -16, 0)), (37, (-12, 4, 0)), (38, (16, -24, 0), "snap"), (44, (20, -22, 0)), (58, (0, 0, 0))))
+                     (34, (-8, -16, 0)), (37, (-9, -4, 0)), (38, (16, -24, 0), "snap"), (44, (20, -22, 0)), (58, (0, 0, 0))))
     c.f("chest", "rotation", lambda t: (tremor(t, 18, 19, 34, 36, 0.8, 13), tremor(t, 18, 19, 34, 36, 0.6, 11, 3), 0))
     c.rot("neck", K((0, (0, 0, 0)), (7, (-24, 0, 0)), (16, (-22, 6, 0)), (18, (2, 10, 0)), (34, (4, 8, 0)),
                     (38, (-14, 6, 0)), (44, (-12, 4, 0)), (58, (0, 0, 0))))
     c.rot("jaw", K((0, (0, 0, 0)), (7, (10, 0, 0)), (16, (14, 0, 0)), (18, (30, 0, 0), "out"), (30, (16, 0, 0)),
                    (37, (10, 0, 0)), (38, (34, 0, 0), "snap"), (46, (10, 0, 0)), (58, (0, 0, 0))))
-    grab = solve(c, 18, -1, (-4.0, 30.0, -25.0), (-74, -6, -14, -24), where="grip")
-    held = solve(c, 34, -1, (-4.0, 34.0, -25.0), tuple(grab.arm) + (grab.fore[0],), where="grip")
+    # The hand holds still at FrostTitan.GRASP_GRIP from the grab to the throw: the victim is pinned there in game.
+    grab = solve(c, 18, -1, GRASP_GRIP, (5, -5, -16, -80), where="grip")
+    held = solve(c, 34, -1, GRASP_GRIP, tuple(grab.arm) + (grab.fore[0],), where="grip")
+    wind = solve(c, 37, -1, GRASP_GRIP, tuple(held.arm) + (held.fore[0],), where="grip")   # the lean back before the throw
+    if max(grab.err, held.err, wind.err) > 0.6:
+        print(f"  ! frozen_grasp: the hand misses GRASP_GRIP by {grab.err:.2f} / {held.err:.2f} / {wind.err:.2f}")
     c.rot("right_arm", K((0, (0, 0, 0)), (7, (48, 0, 24)), (12, (-20, 0, 16)), (16, (-86, 0, 4)),
-                         (18, tuple(grab.arm), "out"), (34, tuple(held.arm)), (37, tuple(held.arm + (14, 0, 0))),
+                         (18, tuple(grab.arm), "out"), (34, tuple(held.arm)), (37, tuple(wind.arm)),
                          (38, (-128, 0, -4), "snap"), (44, (-84, 0, -8)), (58, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (7, (-30, 0, 0)), (12, (-20, 0, 0)), (16, (-8, 0, 0)),
-                             (18, tuple(grab.fore), "out"), (34, tuple(held.fore)), (37, tuple(held.fore - (16, 0, 0))),
+                             (18, tuple(grab.fore), "out"), (34, tuple(held.fore)), (37, tuple(wind.fore)),
                              (38, (-4, 0, 0), "snap"), (44, (-12, 0, 0)), (58, (0, 0, 0))))
     c.f("right_arm", "rotation", lambda t: (tremor(t, 18, 19, 34, 36, 1.0, 15, 1), 0, tremor(t, 18, 19, 34, 36, 0.7, 12, 5)))
     c.rot("left_arm", K((0, (0, 0, 0)), (7, M((-52, 0, 12), 1)), (16, M((-30, 0, 18), 1)), (18, M((20, 0, 30), 1), "out"),

@@ -680,6 +680,11 @@ class Clip:
                 v = v + np.asarray(fn(t), dtype=float)
         return v
 
+    # Clips that play while GeckoLib's look turns the "head" bone (it sets the head's x and y rotation every frame,
+    # after the animations) cannot rotate the head about x or y: only scene and stagger clips, during which the look is
+    # off (client.HeadLookModel), and a minion's spawn and death may. Key such motion on the neck (the head's parent).
+    HEAD_FREE = ("intro", "phase2", "phase3", "death", "stagger", "spawn")
+
     def bake(self, dt=0.05, tol=None):
         tol = tol or {"rotation": 0.35, "position": 0.04, "scale": 0.006}
         n = int(round(self.length / dt))
@@ -693,6 +698,10 @@ class Clip:
         bones = OrderedDict()
         for (bone, chan) in sorted(self.parts.keys()):
             vals = np.array([self.eval(bone, chan, t) for t in times])
+            if bone == "head" and chan == "rotation" and self.name not in self.HEAD_FREE:
+                worst = float(np.abs(vals[:, :2]).max())
+                assert worst < 1e-6, (f"{self.name}: head rotation x/y (up to {worst:.1f} deg) would be overwritten by "
+                                      f"GeckoLib's look; key it on the neck")
             base = 1.0 if chan == "scale" else 0.0
             if np.all(np.abs(vals - base) < 1e-4):
                 continue
@@ -753,7 +762,7 @@ def export_anims(clips, path):
         data["animations"][c.name] = c.bake()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
+        json.dump(data, f, separators=(",", ":"))  # compact: a third of the indented size
     return data
 
 

@@ -13,13 +13,13 @@ import net.minecraft.resources.ResourceLocation;
 import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
  * Renderer for any Celestial boss: geo/entity/&lt;name&gt;.geo.json, textures/entity/&lt;name&gt;.png
- * (+ _glowmask), animations/entity/&lt;name&gt;.animation.json. The "head" bone tracks the look direction, and a hit
+ * (+ _glowmask), animations/entity/&lt;name&gt;.animation.json. The "head" bone tracks the look direction (not in a scene
+ * or staggered: {@link HeadLookModel}), and a hit
  * makes the boss flinch ({@link #renderRecursively}).
  */
 public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> {
@@ -27,7 +27,7 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     private final ResourceLocation[] stageTextures;
 
     public BossRenderer(EntityRendererProvider.Context ctx, String name, float shadow) {
-        super(ctx, new DefaultedEntityGeoModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), true));
+        super(ctx, new HeadLookModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), CelestialBoss::headLooks));
         this.shadowRadius = shadow;
         addRenderLayer(new AutoGlowingGeoLayer<>(this)); // glow masks follow the stage texture (<texture>_glowmask.png)
         this.stageTextures = new ResourceLocation[]{
