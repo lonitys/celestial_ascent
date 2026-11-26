@@ -148,7 +148,9 @@ public final class ArenaEdits {
      * a block away (the block there is not air) posts the {@link net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent}
      * for it, and putting one there (the new state is not air) the
      * {@link net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent}, whose snapshot holds the block it replaces.
-     * Either refusal refuses the edit, so nothing has to be put back.
+     * Either refusal refuses the edit, so nothing has to be put back. Because the place event is asked before the change,
+     * its {@code getPlacedBlock()} (for an entity other than a player, the snapshot's state) reports the old block, not
+     * the new one, as for an enderman putting down its block: claim mods decide by the position and the entity.
      */
     private boolean claimAllows(ServerLevel level, BlockPos pos, BlockState now, BlockState state) {
         if (!now.isAir() && !EventHooks.onEntityDestroyBlock(boss, pos, now)) return false;

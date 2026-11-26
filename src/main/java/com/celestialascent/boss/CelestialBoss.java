@@ -296,21 +296,33 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * The AI's hiding rule ({@link BossAi}): the target has been out of sight for {@link BossAi#HIDDEN_TICKS} ticks within
-     * {@link BossAi#HIDDEN_RANGE} blocks. By default the boss teleports next to it ({@link #teleportNear}); a boss may
-     * break the cover instead ({@link #breakCover}, which falls back to the teleport) or pull the target out. Never
-     * called in a scene, while staggered, or for a creative or spectator target.
+     * {@link BossAi#HIDDEN_RANGE} blocks, and is still hidden now that the boss is free (no attack runs). By default the
+     * boss teleports next to it ({@link #teleportNear}); a boss may break the cover instead ({@link #breakCover}, which
+     * falls back to the teleport) or pull the target out, also with an attack of its own ({@link #startAttackInternal}).
+     * Never called in a scene, while staggered, or for a creative or spectator target.
+     *
+     * @return true if it answered; false (no free spot to teleport to, say) has the rule ask again on its next check
      */
-    protected void onTargetHidden(LivingEntity target) {
-        teleportNear(target);
+    protected boolean onTargetHidden(LivingEntity target) {
+        return teleportNear(target);
+    }
+
+    /**
+     * Whether an entity fights on this boss's side: the boss itself and what it owns or summons. Its damage is no
+     * evidence for the AI's ranged rule and adds no poise, and the projectile ward does not reflect its projectiles.
+     * For now the boss itself and its own projectiles (a reflected arrow); minions join later.
+     */
+    public boolean isAlly(Entity e) {
+        return e == this || (e instanceof net.minecraft.world.entity.projectile.Projectile p && p.getOwner() == this);
     }
 
     /**
      * Opens the cover between this boss and its target: the blocks on the line from its eyes to the target's, at most
      * {@link BossAi#COVER_MAX_BLOCKS}, become air through its arena edits ({@link #arena()}), so all of it is restored
      * after the fight. If the cover is thicker or an edit is refused (protected blocks, claims, mob griefing or arena
-     * changes off), it teleports next to the target instead.
+     * changes off), it teleports next to the target instead ({@link #teleportNear}).
      *
-     * @return true if the line is open, false if the boss teleported
+     * @return true if it answered (the line is open, or the boss teleported), false if neither was possible
      */
     public boolean breakCover(LivingEntity target) {
         return BossAi.breakCover(this, target);
@@ -1321,18 +1333,30 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         unreachableTicks = (stuck || above) ? unreachableTicks + 1 : 0;
         if (unreachableTicks > 160) {
             unreachableTicks = 0;
-            teleportNear(target);
+            // The anti-cheese keeps its old way out: with no free spot, the random one anyway.
+            Vec3 near = randomSpotNear(target);
+            Vec3 to = spotNear(target, near);
+            blinkTo(to != null ? to : near);
         }
     }
 
     /**
-     * Teleports the boss next to a target (the anti-cheese rule, the AI's hiding rule): to a random spot up to 2 blocks
-     * from it at its height, as before, if the boss fits there; else to the first spot around it where the boss fits
-     * with ground under it; else to the random spot anyway. A puff of reverse-portal particles where it was, and an
-     * enderman's teleport sound.
+     * Teleports the boss next to a target (the AI's hiding rule, the anti-cheese rule): to a random spot up to 2 blocks
+     * from it at its height if the boss fits there, else to the first spot around it where the boss fits with ground
+     * under it. Never into a wall: without a free spot it stays where it is. A puff of reverse-portal particles where it
+     * was, and an enderman's teleport sound.
+     *
+     * @return true if it teleported
      */
-    public void teleportNear(LivingEntity target) {
-        Vec3 to = spotNear(target);
+    public boolean teleportNear(LivingEntity target) {
+        Vec3 to = spotNear(target, randomSpotNear(target));
+        if (to == null) return false;
+        blinkTo(to);
+        return true;
+    }
+
+    /** The teleport itself: particles where the boss was, the move, the sound; the hiding rule counts afresh. */
+    private void blinkTo(Vec3 to) {
         if (level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 40, 0.6, 1, 0.6, 0.05);
         }
@@ -1342,9 +1366,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         ai.teleported();
     }
 
-    /** Where {@link #teleportNear} puts the boss. */
-    private Vec3 spotNear(LivingEntity target) {
-        Vec3 near = target.position().add((random.nextDouble() - 0.5) * 4, 0, (random.nextDouble() - 0.5) * 4);
+    /** A random spot up to 2 blocks from the target, at its height. */
+    private Vec3 randomSpotNear(LivingEntity target) {
+        return target.position().add((random.nextDouble() - 0.5) * 4, 0, (random.nextDouble() - 0.5) * 4);
+    }
+
+    /** Where {@link #teleportNear} puts the boss: {@code near} if it fits there, else a free spot around the target, or null. */
+    @org.jetbrains.annotations.Nullable
+    private Vec3 spotNear(LivingEntity target, Vec3 near) {
         if (fitsAt(near, false)) return near;
         double away = getBbWidth() / 2 + target.getBbWidth() / 2 + 0.6;
         for (double r : new double[]{away, away + 1.5}) {
@@ -1356,7 +1385,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 }
             }
         }
-        return near;
+        return null;
     }
 
     /** Whether the boss's box is free at {@code at} (and, if asked, stands on something there). */
@@ -1386,7 +1415,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Scales and caps damage (see below). In a scene, or dying, the boss ignores every damage that does not bypass
      * invulnerability, without a hurt sound. Only damage with an attacker entity (a player, a projectile's or a pet's
-     * owner, owned TNT) counts toward its poise: lava, fire and unowned magic never stagger it.
+     * owner, owned TNT) counts toward its poise: lava, fire and unowned magic never stagger it, nor do its allies
+     * ({@link #isAlly}).
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
@@ -1408,7 +1438,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (attacker instanceof Player p) {
                 damageBy.merge(p.getUUID(), lost, Float::sum);
             }
-            if (attacker != null) recordPoise(lost); // the AI step staggers the boss when its poise breaks
+            // The AI step staggers the boss when its poise breaks. An ally's damage (its own reflected arrow) adds none.
+            if (attacker != null && !isAlly(attacker)) recordPoise(lost);
             ai.recordDamage(src, lost); // the ranged rule
         }
         return hit;

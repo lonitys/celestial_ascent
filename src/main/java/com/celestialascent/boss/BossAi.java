@@ -13,6 +13,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -54,17 +55,22 @@ import java.util.UUID;
  *     reflects projectiles back at the shooter, at most once per {@link #WARD_COOLDOWN} ticks after the last one. Either
  *     answer forgets the damage seen so far, so the next one needs fresh evidence.</li>
  * <li><b>Flying target:</b> the target glides with an elytra or flies ({@code abilities.flying}), or has been more than
- *     {@link #FLY_HEIGHT} blocks above the ground for {@link #HIGH_TICKS} ticks. A ground boss answers with its anti-air
+ *     {@link #FLY_HEIGHT} blocks above the ground for {@link #HIGH_TICKS} ticks (not while it levitates: a boss's own
+ *     attacks, like the Ender Colossus's shulker barrage, lift players). A ground boss answers with its anti-air
  *     move ({@link BossAttack#antiAir()}), whose hit calls {@link #groundTarget}; a boss without one in its current
  *     phase uses the framework's {@link #GROUNDING_PULSE}. Flying bosses ({@code canFlyToTarget}) skip this rule: they
  *     chase.</li>
  * <li><b>Hiding:</b> no line of sight to a target within {@link #HIDDEN_RANGE} blocks for {@link #HIDDEN_TICKS} ticks
  *     calls the boss's {@link CelestialBoss#onTargetHidden} (by default it teleports next to the target; bosses may
- *     {@link #breakCover} instead).</li>
+ *     {@link #breakCover} instead) once the boss is free, if the target is still hidden then.</li>
  * </ul>
- * An attack a rule asks for never cuts the running attack short (an ultimate's windup must not be cancelled by arrows):
- * it waits, and starts as soon as the boss is free, before anything else. The rule looks again on each check, so a
- * request that no longer applies (the target landed, came close) is dropped.
+ * An answer a rule asks for never cuts the running attack short (an ultimate's windup must not be cancelled by arrows):
+ * it waits, and comes as soon as the boss is free, before anything else. The rule looks again on each check, so a
+ * request that no longer applies (the target landed, came close, came into sight) is dropped. Only the ward rises at
+ * once: it is no attack.
+ *
+ * <p>Allies ({@link CelestialBoss#isAlly}: the boss, its own projectiles, later its minions) are no evidence: their
+ * damage counts neither for the ranged rule nor for poise, and the ward does not reflect their projectiles.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BossAi {
@@ -75,7 +81,7 @@ public final class BossAi {
     /** Share of that damage from projectiles that counts as ranged cheese. */
     public static final float RANGED_SHARE = 0.7f;
     /** Projectile hits in the window it takes at least, so one stray arrow is no cheese. */
-    public static final int RANGED_MIN_HITS = 3;
+    public static final int RANGED_MIN_HITS = 2;
     /** The target must be farther than this (blocks) for the ranged rule. */
     public static final double RANGED_DISTANCE = 12;
     /** Ticks the projectile ward lasts (3 s). */
@@ -103,7 +109,10 @@ public final class BossAi {
     public static final double PULSE_RANGE = 40;
     /** Entity event: a projectile bounced off the ward (the client's shell flashes). */
     static final byte WARD_HIT_EVENT = 101;
-    /** A reflected trident's thrower, kept on the trident so its loyalty brings it back to them, not to the boss. */
+    /**
+     * A reflected trident's thrower, kept on the trident so its loyalty brings it back to them, not to the boss, once it
+     * has hit something.
+     */
     private static final String THROWER = CelestialAscent.MODID + ":reflected_thrower";
 
     /**
@@ -144,6 +153,8 @@ public final class BossAi {
     private BossAttack pending;
     /** How often the hiding rule has called the boss's hook (GameTest hook). */
     private int hiddenAnswers;
+    /** The hiding rule's answer waits for the running attack to end. */
+    private boolean hideRequested;
 
     BossAi(CelestialBoss boss) {
         this.boss = boss;
@@ -154,14 +165,14 @@ public final class BossAi {
 
     /**
      * Records health the boss lost for the ranged rule: from a projectile ({@code src.getDirectEntity()}), or from any
-     * other attacker. Damage without an attacker (lava, fire, a fall) and the boss's own (a reflected arrow) count for
-     * nothing.
+     * other attacker. Damage without an attacker (lava, fire, a fall) and an ally's ({@link CelestialBoss#isAlly}: its
+     * own reflected arrow) count for nothing.
      */
     void recordDamage(DamageSource src, float lost) {
         if (lost <= 0) return;
         boolean projectile = src.getDirectEntity() instanceof Projectile;
         Entity attacker = src.getEntity();
-        if ((!projectile && attacker == null) || attacker == boss) return;
+        if ((!projectile && attacker == null) || (attacker != null && boss.isAlly(attacker))) return;
         long now = boss.level().getGameTime();
         int slot = (int) Math.floorMod(now, (long) WINDOW);
         if (slotTime[slot] != now) {
@@ -235,6 +246,7 @@ public final class BossAi {
         airTicks = 0;
         hiddenTicks = 0;
         pending = null;
+        hideRequested = false;
     }
 
     /** Creative and spectator players: no rule ever reacts to them. */
@@ -261,7 +273,8 @@ public final class BossAi {
             return;
         }
         boolean flying = t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying);
-        boolean airborne = flying || heightAboveGround(t) > FLY_HEIGHT;
+        // Height alone does not count while the target levitates (a boss's own attack may have lifted it).
+        boolean airborne = flying || (!t.hasEffect(MobEffects.LEVITATION) && heightAboveGround(t) > FLY_HEIGHT);
         airTicks = airborne ? airTicks + CHECK_EVERY : 0;
         if (flying || airTicks >= HIGH_TICKS) pending = antiAirAttack(t);
     }
@@ -284,20 +297,43 @@ public final class BossAi {
         return boss.cooldownLeft(GROUNDING_PULSE) == 0 ? GROUNDING_PULSE : null;
     }
 
+    /**
+     * Counts the time the target is out of sight; once it reaches {@link #HIDDEN_TICKS}, the answer waits for the boss
+     * to be free ({@link #startPending}). The timer stops there, so a waiting answer is never doubled; the target coming
+     * into sight drops it.
+     */
     private void checkHidden(LivingEntity t) {
-        boolean hidden = boss.distanceTo(t) <= HIDDEN_RANGE && !boss.hasLineOfSight(t);
-        hiddenTicks = hidden ? hiddenTicks + CHECK_EVERY : 0;
-        if (hiddenTicks < HIDDEN_TICKS) return;
-        hiddenTicks = 0;
-        hiddenAnswers++;
-        boss.onTargetHidden(t);
+        if (!hidden(t)) {
+            hiddenTicks = 0;
+            hideRequested = false;
+            return;
+        }
+        if (hiddenTicks < HIDDEN_TICKS) hiddenTicks += CHECK_EVERY;
+        if (hiddenTicks >= HIDDEN_TICKS) hideRequested = true;
+    }
+
+    /** Whether the target is within {@link #HIDDEN_RANGE} blocks and out of the boss's sight. */
+    private boolean hidden(LivingEntity t) {
+        return boss.distanceTo(t) <= HIDDEN_RANGE && !boss.hasLineOfSight(t);
     }
 
     /**
-     * The boss is free (no attack runs): starts the attack a rule asked for, if any and still off cooldown, before the
-     * boss picks one of its own. True if it started.
+     * The boss is free (no attack runs): first the hiding rule's waiting answer, if the target is still hidden
+     * ({@link CelestialBoss#onTargetHidden}; one that could not answer, e.g. found no spot to teleport to, leaves the
+     * timer where it is, so the next check asks again), then the attack a rule asked for, if any and still off cooldown,
+     * before the boss picks one of its own. True if an attack started (the hook's own included).
      */
     boolean startPending(LivingEntity target) {
+        if (hideRequested) {
+            hideRequested = false;
+            if (hidden(target)) {
+                hiddenAnswers++;
+                if (boss.onTargetHidden(target)) hiddenTicks = 0;
+                if (boss.currentAttack() != null) return true; // the hook started an attack of its own
+            } else {
+                hiddenTicks = 0;
+            }
+        }
         BossAttack a = pending;
         if (a == null) return false;
         pending = null;
@@ -311,6 +347,7 @@ public final class BossAi {
     void interrupt() {
         endWard();
         pending = null;
+        hideRequested = false;
     }
 
     /** The boss teleported (next to its target): the hiding rule counts afresh. */
@@ -377,15 +414,17 @@ public final class BossAi {
      * A projectile hits a warded boss: the impact is cancelled, the projectile flies back the way it came at the same
      * speed and belongs to the boss now, so it hurts the shooter as the boss's. Reflected: arrows and tridents, fireballs
      * and wind charges, thrown items (snowballs, potions). Not reflected: ender pearls (they would teleport the boss),
-     * fishing hooks and anything else, nor the boss's own projectiles. A trident keeps its thrower, so its loyalty brings
-     * it home once it has hit something.
+     * fishing hooks and anything else, nor an ally's projectiles ({@link CelestialBoss#isAlly}: its own). A trident keeps
+     * its thrower, so its loyalty brings it home once it has hit something; with its thrower offline or in another
+     * dimension it gets no owner at all and lies where it landed (anyone may pick it up), instead of flying back to the
+     * boss and hovering there.
      */
     @SubscribeEvent
     public static void onImpact(ProjectileImpactEvent e) {
         Projectile proj = e.getProjectile();
         if (proj.level().isClientSide()) return;
         if (e.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof CelestialBoss boss && boss.isWarded()
-                && proj.getOwner() != boss && reflectable(proj)) {
+                && !(proj.getOwner() != null && boss.isAlly(proj.getOwner())) && reflectable(proj)) {
             e.setCanceled(true);
             reflect(boss, proj);
             return;
@@ -395,8 +434,7 @@ public final class BossAi {
             UUID thrower = trident.getPersistentData().getUUID(THROWER);
             trident.getPersistentData().remove(THROWER);
             Scheduler.later(sl, 1, () -> {
-                Entity owner = sl.getEntity(thrower);
-                if (!trident.isRemoved() && owner != null) trident.setOwner(owner);
+                if (!trident.isRemoved()) trident.setOwner(sl.getEntity(thrower)); // null: offline or elsewhere
             });
         }
     }
@@ -430,11 +468,14 @@ public final class BossAi {
     /**
      * The hit of an anti-air move (the boss's own or the {@link #GROUNDING_PULSE}): {@link GroundedEffect} for
      * {@link #GROUNDED_TICKS} ticks (no gliding, no flight; Slow Falling goes; no particles, the icon shows), and a pull
-     * down and toward the boss. Creative and spectator players are left alone.
+     * down and toward the boss. The fall starts afresh here, and while the effect lasts it never counts for more than
+     * {@link GroundedEffect#MAX_FALL} blocks, so the landing hurts but does not kill. Creative and spectator players are
+     * left alone.
      */
     public static void groundTarget(CelestialBoss boss, LivingEntity t) {
         if (ignored(t) || !t.isAlive()) return;
         t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, GROUNDED_TICKS, 0, false, false, true), boss);
+        t.resetFallDistance();
         if (t instanceof Player p && p.isFallFlying()) p.stopFallFlying();
         Vec3 in = new Vec3(boss.getX() - t.getX(), 0, boss.getZ() - t.getZ());
         in = in.lengthSqr() > 1.0E-4 ? in.normalize().scale(PULL_IN) : Vec3.ZERO;
@@ -478,6 +519,11 @@ public final class BossAi {
         return airTicks;
     }
 
+    /** Whether the hiding rule's answer waits for the boss to be free (GameTest hook). */
+    public boolean hideRequested() {
+        return hideRequested;
+    }
+
     /** The attack a rule asked for, still waiting for the running one to end, or null (GameTest hook). */
     @Nullable
     public BossAttack pendingAttack() {
@@ -491,16 +537,14 @@ public final class BossAi {
      * edit is refused (a protected block, a claim, mob griefing off, arena changes off), the boss teleports next to the
      * target instead ({@link CelestialBoss#teleportNear}); blocks already opened stay open until the restore.
      *
-     * @return true if the line is open now, false if the boss teleported instead
+     * @return true if it answered (the line is open, or the boss teleported), false if neither was possible (no free
+     *     spot next to the target either)
      */
     public static boolean breakCover(CelestialBoss boss, LivingEntity target) {
         List<BlockPos> cover = coverBetween(boss, target);
         boolean open = cover != null;
         for (int i = 0; open && i < cover.size(); i++) open = boss.arena().set(cover.get(i), Blocks.AIR.defaultBlockState());
-        if (!open) {
-            boss.teleportNear(target);
-            return false;
-        }
+        if (!open) return boss.teleportNear(target);
         if (!cover.isEmpty()) boss.playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.4f);
         return true;
     }

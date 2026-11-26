@@ -8,6 +8,7 @@ import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -21,9 +22,12 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -83,6 +87,20 @@ public final class AiRuleTests {
             if (boss.isAlive()) boss.setTarget(p);
         });
         return boss;
+    }
+
+    /** Puts every attack of the boss's own on a long cooldown, so only what a test starts (or a rule asks for) runs. */
+    private static void idle(CelestialBoss boss) {
+        for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
+    }
+
+    /** An arrow of {@code owner} at a position relative to the test, flying along {@code dir} at 2 blocks a tick. */
+    private static Arrow arrow(GameTestHelper h, net.minecraft.world.entity.LivingEntity owner, Vec3 relative, Vec3 dir, ItemStack weapon) {
+        Arrow a = new Arrow(h.getLevel(), owner, new ItemStack(Items.ARROW), weapon);
+        a.setPos(h.absoluteVec(relative));
+        a.shoot(dir.x, dir.y, dir.z, 2.0f, 0);
+        h.getLevel().addFreshEntity(a);
+        return a;
     }
 
     /** A survival player flying ({@code abilities.flying}) at {@code relative}. */
@@ -325,6 +343,7 @@ public final class AiRuleTests {
         }
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 2.5));
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 12), p);
+        idle(boss); // the answer waits for a running attack (hidingWaitsForTheRunningAttack)
         h.runAfterDelay(3, () -> h.assertFalse(boss.hasLineOfSight(p), "the walls hide the player"));
         h.succeedWhen(() -> {
             h.assertTrue(boss.ai().hiddenAnswers() >= 1, "the hook fired");
@@ -387,8 +406,8 @@ public final class AiRuleTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 8.5));
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
         h.runAfterDelay(2, () -> {
-            h.assertFalse(boss.breakCover(p), "bedrock cannot be opened");
-            CoreTests.eq(h, 0, boss.arena().count(), "edits");
+            h.assertTrue(boss.breakCover(p), "it answered");
+            CoreTests.eq(h, 0, boss.arena().count(), "edits: bedrock cannot be opened");
             h.assertTrue(boss.distanceTo(p) < 5, "the boss teleported next to the player, " + boss.distanceTo(p) + " away");
             for (BlockPos w : wall) h.assertTrue(h.getLevel().getBlockState(w).is(Blocks.BEDROCK), "the wall stands at " + w);
             int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
@@ -495,6 +514,223 @@ public final class AiRuleTests {
             scene.discard();
             done(h, staggered, pa);
             h.getLevel().getServer().getPlayerList().remove(pb);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ review fixes
+
+    /**
+     * Levitation (a boss's own attack may lift a player, like the Ender Colossus's shulker barrage) is no flight: a
+     * levitating player 8 blocks up is not grounded, and its air timer does not run. Flight still counts at once.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH, skyAccess = true)
+    public static void levitationIsNoFlight(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 10, 3.5));
+        p.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 1000));
+        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(8, 1, 13), p);
+        idle(boss);
+        List<String> problems = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (h.getTick() > 100) return;
+            if (grounded(p)) problems.add("grounded at " + h.getTick());
+            if (boss.ai().airTicks() > 0) problems.add("air timer at " + h.getTick());
+            if (boss.currentAttack() == BossAi.GROUNDING_PULSE) problems.add("grounding pulse at " + h.getTick());
+        });
+        h.runAfterDelay(100, () -> {
+            CoreTests.eq(h, List.of(), problems, "reactions to a levitating player");
+            p.getAbilities().mayfly = true;
+            p.getAbilities().flying = true;
+        });
+        h.runAfterDelay(101, () -> h.succeedWhen(() -> {
+            h.assertTrue(grounded(p), "a levitating player who flies is grounded");
+            h.assertTrue(h.getTick() <= 140, "soon, at " + h.getTick());
+            done(h, boss, p);
+        }));
+    }
+
+    /**
+     * Pulled out of the sky, nothing dies of the fall: a pig grounded 22 blocks up lands with at most the capped damage
+     * (its fall starts afresh at the pull), while the same fall without the effect kills a pig.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void groundedFallIsNotLethal(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(3, 1, 8));
+        boss.skipIntro();
+        Pig pulled = h.spawn(EntityType.PIG, new Vec3(12.5, 24, 8.5)), free = h.spawn(EntityType.PIG, new Vec3(12.5, 24, 3.5));
+        float cap = GroundedEffect.MAX_FALL - 3;
+        h.runAfterDelay(1, () -> {
+            pulled.fallDistance = 20;
+            BossAi.groundTarget(boss, pulled);
+            CoreTests.eq(h, 0f, pulled.fallDistance, "the fall starts afresh at the pull");
+            h.assertTrue(pulled.getDeltaMovement().y < -1, "pulled down, " + pulled.getDeltaMovement());
+        });
+        h.runAfterDelay(70, () -> {
+            h.assertTrue(pulled.onGround(), "the pulled pig landed, at " + pulled.position());
+            h.assertTrue(pulled.isAlive() && pulled.getHealth() >= pulled.getMaxHealth() - cap,
+                    "the pulled pig lost at most " + cap + ", has " + pulled.getHealth() + " of " + pulled.getMaxHealth());
+            h.assertTrue(!free.isAlive() || free.getHealth() < pulled.getMaxHealth() - cap, "the same fall without the effect hurts more");
+            boss.discard();
+            pulled.discard();
+            free.discard();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The hiding rule's answer waits for the running attack: the target is hidden for long enough during a long attack,
+     * yet the hook fires only on the tick after it ends, and once.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = BATCH)
+    public static void hidingWaitsForTheRunningAttack(GameTestHelper h) {
+        for (int x = 1; x <= 3; x++) {
+            for (int z = 1; z <= 3; z++) {
+                for (int y = 2; y <= 4; y++) {
+                    if (x != 2 || z != 2 || y == 4) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+                }
+            }
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 2.5));
+        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 12), p);
+        idle(boss);
+        long[] ended = {-1}, answered = {-1};
+        int[] answersAtEnd = {-1};
+        BossAttack slow = BossAttack.of("test_slow").windup(119).active(1).noAnimation().onEnd((b, t, i) -> {
+            ended[0] = h.getTick();
+            answersAtEnd[0] = b.ai().hiddenAnswers();
+        });
+        h.runAfterDelay(1, () -> boss.forceAttack(slow, p));
+        h.onEachTick(() -> {
+            if (answered[0] < 0 && boss.ai().hiddenAnswers() > 0) answered[0] = h.getTick();
+        });
+        h.runAfterDelay(110, () -> {
+            h.assertTrue(boss.currentAttack() == slow, "the long attack still runs");
+            CoreTests.eq(h, 0, boss.ai().hiddenAnswers(), "hook calls during the attack");
+            h.assertTrue(boss.ai().hideRequested(), "the answer waits");
+            CoreTests.eq(h, BossAi.HIDDEN_TICKS, boss.ai().hiddenTicks(), "the hidden timer stops at the threshold");
+        });
+        h.runAfterDelay(140, () -> {
+            h.assertTrue(ended[0] > 0, "the long attack ended");
+            CoreTests.eq(h, 0, answersAtEnd[0], "hook calls up to the attack's end");
+            // The boss's next tick answers. The per-tick poll runs before the entities tick, so it may see it a tick late.
+            h.assertTrue(answered[0] - ended[0] >= 1 && answered[0] - ended[0] <= 2,
+                    "the hook fired right after the attack: ended at " + ended[0] + ", seen at " + answered[0]);
+            CoreTests.eq(h, 1, boss.ai().hiddenAnswers(), "hook calls");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A loyalty trident reflected by the ward belongs to the boss on its way back, then to its thrower again once it has
+     * hit something (here a wall behind the throw), and its loyalty draws it back to them, not to the boss.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void loyaltyTridentReturnsToThrower(GameTestHelper h) {
+        for (int z = 6; z <= 11; z++) {
+            for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(2, y, z), Blocks.STONE);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 2, 3.5));
+        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
+        idle(boss);
+        ThrownTrident[] trident = {null};
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(boss.ai().raiseWard(), "the ward rises");
+            ItemStack stack = new ItemStack(Items.TRIDENT);
+            stack.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.LOYALTY), 3);
+            ThrownTrident t = new ThrownTrident(h.getLevel(), p, stack);
+            t.setPos(h.absoluteVec(new Vec3(7.5, 3.5, 8.5)));
+            t.shoot(1, 0, 0, 2.5f, 0);
+            h.getLevel().addFreshEntity(t);
+            trident[0] = t;
+        });
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(trident[0].getOwner() == boss, "on its way back it is the boss's, owner " + trident[0].getOwner());
+            h.assertTrue(trident[0].getDeltaMovement().x < 0, "it flies back, " + trident[0].getDeltaMovement());
+        });
+        // Loyalty pulls a returning trident toward its owner's eyes; the test player never picks it up (it does not tick
+        // like a client's player), so it swings around them. Its first approach shows where it is drawn.
+        double[] returning = {-1, 0, Double.MAX_VALUE}; // first tick seen returning, distance then, closest since
+        h.onEachTick(() -> {
+            ThrownTrident t = trident[0];
+            if (t == null || !t.isNoPhysics()) return;
+            double d = t.position().distanceTo(p.getEyePosition());
+            if (returning[0] < 0) {
+                returning[0] = h.getTick();
+                returning[1] = d;
+            }
+            returning[2] = Math.min(returning[2], d);
+        });
+        h.runAfterDelay(6, () -> h.succeedWhen(() -> {
+            ThrownTrident t = trident[0];
+            h.assertTrue(t.getOwner() == p, "it is the thrower's again, owner " + t.getOwner());
+            h.assertTrue(t.isNoPhysics(), "its loyalty brings it back");
+            h.assertTrue(returning[0] > 0 && h.getTick() >= returning[0] + 10, "returning for 10 ticks");
+            h.assertTrue(returning[2] < returning[1] - 2, "it closed in on the thrower: from " + returning[1] + " to " + returning[2]);
+            t.discard();
+            for (int z = 6; z <= 11; z++) {
+                for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(2, y, z), Blocks.AIR);
+            }
+            done(h, boss, p);
+        }));
+    }
+
+    /**
+     * The boss's own projectile (one the ward sent back, coming home) is an ally's: the ward lets it through, and its
+     * damage adds neither poise nor ranged evidence.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void ownProjectileAddsNoPoise(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
+        idle(boss);
+        boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        float[] health = {0};
+        Arrow[] arrow = {null};
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(boss.isAlly(boss) && !boss.isAlly(p), "the boss is its own ally, the player is not");
+            h.assertTrue(boss.ai().raiseWard(), "the ward rises");
+            health[0] = boss.getHealth();
+            arrow[0] = arrow(h, boss, new Vec3(6.5, 3.5, 8.5), new Vec3(1, 0, 0), null);
+            h.assertTrue(boss.isAlly(arrow[0]), "its own arrow is an ally");
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(boss.getHealth() < health[0], "its own arrow went through the ward and hit it");
+            CoreTests.eq(h, 0f, boss.poise(), "poise from its own arrow");
+            CoreTests.eq(h, 0, boss.ai().projectileHits(), "ranged evidence from its own arrow");
+            arrow[0].discard();
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** Piercing arrows and a multishot volley bounce off the ward like any arrow: all reversed, all the boss's, no damage. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void wardReflectsPiercingAndMultishot(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
+        idle(boss);
+        List<Arrow> arrows = new ArrayList<>();
+        float[] health = {0};
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(boss.ai().raiseWard(), "the ward rises");
+            health[0] = boss.getHealth();
+            ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+            crossbow.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.PIERCING), 4);
+            Arrow piercing = arrow(h, p, new Vec3(6.5, 3.5, 8.5), new Vec3(1, 0, 0), crossbow);
+            h.assertTrue(piercing.getPierceLevel() > 0, "the crossbow's arrow pierces");
+            arrows.add(piercing);
+            for (double dz : new double[]{-0.08, 0, 0.08}) arrows.add(arrow(h, p, new Vec3(6.5, 3, 8.5), new Vec3(1, 0, dz), null));
+        });
+        h.runAfterDelay(9, () -> {
+            for (Arrow a : arrows) {
+                h.assertTrue(a.getOwner() == boss, "a reflected arrow is the boss's, owner " + a.getOwner());
+                h.assertTrue(a.getDeltaMovement().x < 0, "it flies back, " + a.getDeltaMovement());
+                a.discard();
+            }
+            CoreTests.eq(h, health[0], boss.getHealth(), "the boss's health");
+            done(h, boss, p);
             h.succeed();
         });
     }

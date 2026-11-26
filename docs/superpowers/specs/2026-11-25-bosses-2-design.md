@@ -138,6 +138,8 @@ A scene state machine on `CelestialBoss` has the states NONE, INTRO, TRANSITION 
 | **Hiding** | No line of sight to the target for 4 s while within 24 blocks | Per boss style: break the cover with a restored arena edit, pull the target out, or teleport next to it. |
 | **Pillaring / unreachable** | Existing `antiCheese` | Kept. When the boss teleports, the cover rule applies. |
 
+The ranged rule needs at least 2 projectile hits in its 10 s window, so a single stray arrow does not set it off.
+
 ### 1.9 Minions
 
 - **Base class:** a shared `BossMinion` (GeckoLib) with low health (20–40) and no loot. It gives small XP.

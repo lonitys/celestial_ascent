@@ -25,7 +25,9 @@ import software.bernie.geckolib.cache.object.GeoVertex;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The projectile ward's shell ({@link CelestialBoss#isWarded()}): a thin translucent ellipsoid in the boss's accent
@@ -43,7 +45,8 @@ final class WardShell {
 
     /**
      * Translucent without depth writes and without culling, full bright (the beacon-beam shader: no lighting, fog), the
-     * quads sorted back to front so the far side of the shell draws first.
+     * quads sorted back to front so the far side of the shell draws first. Drawn into the item/entity target like
+     * vanilla's translucent entity layers, so Fabulous graphics composite it with water and glass in the right order.
      */
     private static final RenderType TYPE = RenderType.create(CelestialAscent.MODID + "_ward_shell", DefaultVertexFormat.BLOCK,
             VertexFormat.Mode.QUADS, 262144, false, true, RenderType.CompositeState.builder()
@@ -52,6 +55,7 @@ final class WardShell {
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setCullState(RenderStateShard.NO_CULL)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .createCompositeState(false));
 
     private static final int SEGMENTS = 64, RINGS = 32;
@@ -66,6 +70,23 @@ final class WardShell {
 
     /** A shell fitted to a model, in model blocks before the stage scale: centre and radii along x, y and z. */
     record Fit(float cx, float cy, float cz, float rx, float ry, float rz) {}
+
+    /** A fit and the baked model it was measured on. */
+    private record Fitted(BakedGeoModel model, @Nullable Fit fit) {}
+
+    /** Fits per model resource, measured once (and again when a resource reload bakes the model anew). */
+    private static final Map<ResourceLocation, Fitted> FITS = new HashMap<>();
+
+    /** The shell's fit for a model, measured on first use and kept per model resource. Null for a model without cubes. */
+    @Nullable
+    static Fit fitFor(ResourceLocation id, BakedGeoModel model) {
+        Fitted f = FITS.get(id);
+        if (f == null || f.model() != model) {
+            f = new Fitted(model, fit(model));
+            FITS.put(id, f);
+        }
+        return f.fit();
+    }
 
     /**
      * Fits the shell to a baked model's cubes in their rest pose: the box around them gives the centre and the proportions
