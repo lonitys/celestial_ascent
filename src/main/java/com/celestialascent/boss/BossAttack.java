@@ -125,8 +125,17 @@ public final class BossAttack {
     /** The boss may keep moving during WINDUP and ACTIVE; it still holds still in RECOVERY. */
     public BossAttack mobile() { this.locksMovement = false; return this; }
     public BossAttack noAnimation() { this.animated = false; return this; }
+    /** Whether the attack plays an animation (it does unless {@link #noAnimation()}). */
+    public boolean isAnimated() { return animated; }
     /** Plays another animation of the model (e.g. "attack.slam" or "phase") instead of "attack.&lt;id&gt;". */
     public BossAttack animation(String name) { this.animation = name; return this; }
+    /** The animation it plays: "attack.&lt;id&gt;", or the one {@link #animation(String)} names. */
+    public String animationName() { return animation; }
+    /**
+     * The animation it plays as a chained link that skips its windup ({@link #chainSkipsWindup()}):
+     * "attack.&lt;id&gt;_chain", named by its id even when {@link #animation(String)} plays another one.
+     */
+    public String chainAnimationName() { return "attack." + id + CHAIN_SUFFIX; }
     public BossAttack when(Check c) { this.extra = c; return this; }
     /**
      * The boss's stage-3 ultimate: damage it deals counts as ultimate damage (Potion of Steadfastness), and when it

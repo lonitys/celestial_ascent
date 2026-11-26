@@ -49,7 +49,7 @@ public class FrostTitan extends TitanBoss {
                     if (i == 18) {
                         Vec3 c = position();
                         hitArea(c, 5.0, 14, 1.2);
-                        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(5), e -> e != this)) chill(e, 80, 1);
+                        for (LivingEntity e : enemiesIn(new AABB(c, c).inflate(5))) chill(e, 80, 1);
                         sl().sendParticles(ICE, c.x, c.y + 0.2, c.z, 80, 2.5, 0.2, 2.5, 0.3);
                         Fx.ring(sl(), ParticleTypes.SNOWFLAKE, c, 4.5, 40, 0.3);
                         for (int k = 0; k < 10; k++) {
@@ -83,7 +83,8 @@ public class FrostTitan extends TitanBoss {
                             Fx.spike(sl(), p, (step % 2 == 0 ? Blocks.PACKED_ICE : Blocks.BLUE_ICE).defaultBlockState(),
                                     0.9f, 2.2f + random.nextFloat() * 1.3f, 18, 3, 34, false);
                             sl().sendParticles(ICE, p.x, p.y + 0.5, p.z, 12, 0.4, 0.4, 0.4, 0.2);
-                            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(p, p).inflate(1.3, 2.5, 1.3), e -> e != this)) {
+                            // Pushes and chills take their targets from enemiesIn: never its own minions or a creative player.
+                            for (LivingEntity e : enemiesIn(new AABB(p, p).inflate(1.3, 2.5, 1.3))) {
                                 hitTarget(e, 11);
                                 chill(e, 120, 2);
                                 e.push(0, 0.6, 0);
@@ -102,7 +103,7 @@ public class FrostTitan extends TitanBoss {
                     Fx.cone(sl(), ParticleTypes.SNOWFLAKE, mouth, dir, 9, 2.2, 14);
                     Fx.cone(sl(), ParticleTypes.CLOUD, mouth, dir, 6, 1.4, 4);
                     if (i % 2 == 0) {
-                        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(10), e -> e != this)) {
+                        for (LivingEntity e : enemiesIn(getBoundingBox().inflate(10))) {
                             if (inCone(e, mouth, dir, 28, 9.5)) {
                                 hitTarget(e, 2.5f);
                                 chill(e, 14, 2);
@@ -132,7 +133,7 @@ public class FrostTitan extends TitanBoss {
                             Scheduler.later(sl(), 14, () -> {
                                 if (!isAlive()) return;
                                 Fx.spike(sl(), at, Blocks.BLUE_ICE.defaultBlockState(), 1.0f, 3.2f, 10, 3, 30, false);
-                                for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(1.2, 3, 1.2), e -> e != this)) {
+                                for (LivingEntity e : enemiesIn(new AABB(at, at).inflate(1.2, 3, 1.2))) {
                                     hitTarget(e, 10);
                                     chill(e, 100, 2);
                                 }

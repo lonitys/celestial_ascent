@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Arrow;
@@ -230,6 +231,157 @@ public final class MinionTests {
         h.runAfterDelay(4 + BossMinion.BOSS_CHECK_TICKS + 2, () -> {
             for (BossMinion m : second) h.assertTrue(m.isRemoved(), "a minion whose boss is not loaded leaves");
             h.assertTrue(orphan[0].isRemoved(), "a minion whose boss is nowhere leaves");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A saved minion loaded before its boss (a restart: its chunk loads first) waits for it while the boss's chunk is not
+     * loaded: it remembers where its boss was and is leashed there at once, and stays through several checks; when its
+     * boss appears it keeps it and its leash moves to the boss. A minion whose boss never comes back leaves after
+     * {@link BossMinion#MAX_MISSED_CHECKS} checks in a row.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = BATCH)
+    public static void minionWaitsForItsBossAfterALoad(GameTestHelper h) {
+        UUID bossId = UUID.randomUUID();
+        // Where the bosses were when the minions were saved: a chunk far away, not loaded.
+        BlockPos far = BlockPos.containing(h.absoluteVec(new Vec3(8, 2, 3000)));
+        BossMinion waits = loadedMinion(h, bossId, far, new Vec3(4.5, 2, 4.5));
+        BossMinion lost = loadedMinion(h, UUID.randomUUID(), far, new Vec3(12.5, 2, 4.5));
+        h.assertTrue(waits.hasRestriction() && waits.getRestrictCenter().equals(far) && waits.getRestrictRadius() == BossMinion.LEASH,
+                "a loaded minion is leashed where its boss was, " + waits.getRestrictCenter());
+        h.assertFalse(h.getLevel().areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(far)), "the boss's chunk is not loaded");
+        CelestialBoss[] boss = {null};
+        int arrives = 3 * BossMinion.BOSS_CHECK_TICKS + 5;
+        h.runAfterDelay(arrives, () -> {
+            h.assertFalse(waits.isRemoved(), "a minion waits for its boss while the boss's chunk is not loaded");
+            h.assertFalse(lost.isRemoved(), "so does the other one, for now");
+            CelestialBoss b = Titans.FROST_TITAN.get().create(h.getLevel());
+            b.setUUID(bossId);
+            Vec3 at = h.absoluteVec(new Vec3(8.5, 1, 11.5));
+            b.moveTo(at.x, at.y, at.z, 0, 0);
+            b.skipIntro();
+            b.setNoAi(true);
+            h.getLevel().addFreshEntity(b);
+            boss[0] = b;
+        });
+        h.runAfterDelay(arrives + BossMinion.BOSS_CHECK_TICKS + 2, () -> {
+            h.assertFalse(waits.isRemoved(), "the minion keeps the boss that came back");
+            CoreTests.eq(h, boss[0].blockPosition(), waits.getRestrictCenter(), "the leash follows the boss");
+        });
+        int gone = BossMinion.MAX_MISSED_CHECKS * BossMinion.BOSS_CHECK_TICKS;
+        h.runAfterDelay(gone - 8, () -> h.assertFalse(lost.isRemoved(), "a minion is not given up before its last check"));
+        h.runAfterDelay(gone + 3, () -> {
+            h.assertTrue(lost.isRemoved(), "a minion whose boss never came back leaves after " + BossMinion.MAX_MISSED_CHECKS + " checks");
+            h.assertFalse(waits.isRemoved(), "the minion with its boss stays");
+            boss[0].discard();
+            h.assertTrue(waits.isRemoved(), "and goes with it");
+            h.succeed();
+        });
+    }
+
+    /** A Frost Shardling as it comes out of a save: of the boss with that UUID, last seen at {@code bossPos}; no AI. */
+    private static BossMinion loadedMinion(GameTestHelper h, UUID bossId, BlockPos bossPos, Vec3 relative) {
+        BossMinion m = Titans.FROST_SHARDLING.get().create(h.getLevel());
+        Vec3 at = h.absoluteVec(relative);
+        m.moveTo(at.x, at.y, at.z, 0, 0);
+        CompoundTag tag = m.saveWithoutId(new CompoundTag());
+        tag.putUUID("Boss", bossId);
+        tag.put("BossPos", net.minecraft.nbt.NbtUtils.writeBlockPos(bossPos));
+        tag.putBoolean("NoAI", true);
+        m.load(tag);
+        h.getLevel().addFreshEntity(m);
+        return m;
+    }
+
+    /**
+     * Minions only appear where the boss can see: walled in by a ring of stone higher than its eyes, a boss calls none
+     * (every spot beyond the wall is free ground), and with the wall gone it calls them.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 30, batch = BATCH)
+    public static void minionsNeedLineOfSight(GameTestHelper h) {
+        List<BlockPos> wall = new ArrayList<>();
+        for (int x = 6; x <= 10; x++) {
+            for (int z = 6; z <= 10; z++) {
+                if (x != 6 && x != 10 && z != 6 && z != 10) continue;
+                for (int y = 2; y <= 7; y++) wall.add(new BlockPos(x, y, z));
+            }
+        }
+        for (BlockPos p : wall) h.setBlock(p, Blocks.STONE);
+        CelestialBoss boss = titan(h, 8, 8);
+        boss.setNoAi(true);
+        h.runAfterDelay(2, () -> {
+            CoreTests.eq(h, 0, boss.summonMinions(4), "minions made behind a wall");
+            for (BlockPos p : wall) h.setBlock(p, Blocks.AIR);
+            CoreTests.eq(h, 2, boss.summonMinions(2), "minions made with the wall gone");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The stage change's shockwave pushes everyone around the boss back, but not its own minions: a pig is pushed, the
+     * minions stay put.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void shockwaveSparesMinions(GameTestHelper h) {
+        CelestialBoss boss = titan(h, 8, 8);
+        List<BossMinion> mine = new ArrayList<>();
+        net.minecraft.world.entity.animal.Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 3.5));
+        pig.setNoAi(true);
+        h.runAfterDelay(2, () -> {
+            for (var a : boss.moveset()) boss.setCooldown(a, 10_000);
+            mine.addAll(still(boss, 2));
+            CoreTests.eq(h, 2, mine.size(), "minions before the stage change");
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(4, () -> {
+            h.assertTrue(boss.inTransition(), "the boss changes stage");
+            h.assertTrue(pig.getDeltaMovement().horizontalDistanceSqr() > 0.5, "the shockwave pushes the pig, " + pig.getDeltaMovement());
+            for (BossMinion m : mine) h.assertTrue(m.getDeltaMovement().lengthSqr() < 1e-9, "the shockwave spares a minion, " + m.getDeltaMovement());
+            boss.discard();
+            pig.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The boss's helper for attacks that push, freeze or debuff directly ({@link CelestialBoss#enemiesIn}): a survival
+     * player and a pig are in it; the boss, its minions, another boss, a creative player and a spectator are not. The
+     * radius form leaves out what is in the box but beyond the radius. In a batch of its own (real players).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 30, batch = "boss_minion_enemies")
+    public static void enemiesInLeavesOutAllies(GameTestHelper h) {
+        CelestialBoss boss = titan(h, 8, 8), other = titan(h, 13, 13);
+        boss.setNoAi(true);
+        other.setNoAi(true);
+        ServerPlayer survival = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 8.5));
+        ServerPlayer spectator = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 8.5));
+        spectator.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+        ServerPlayer creative = h.makeMockServerPlayerInLevel();
+        creative.moveTo(h.absoluteVec(new Vec3(8.5, 2, 4.5)));
+        net.minecraft.world.entity.animal.Pig near = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 12.5));
+        net.minecraft.world.entity.animal.Pig corner = h.spawn(EntityType.PIG, new Vec3(14.5, 2, 2.5));
+        near.setNoAi(true);
+        corner.setNoAi(true);
+        h.runAfterDelay(2, () -> {
+            List<BossMinion> mine = still(boss, 2);
+            AABB box = new AABB(boss.position(), boss.position()).inflate(7);
+            List<net.minecraft.world.entity.LivingEntity> in = boss.enemiesIn(box);
+            h.assertTrue(in.contains(survival) && in.contains(near) && in.contains(corner), "a survival player and the pigs are enemies, " + in);
+            h.assertFalse(in.contains(boss) || in.contains(other) || in.contains(creative) || in.contains(spectator),
+                    "no bosses, creative players or spectators, " + in);
+            for (BossMinion m : mine) h.assertFalse(in.contains(m), "no minion of its own");
+            List<net.minecraft.world.entity.LivingEntity> round = boss.enemiesIn(boss.position(), 6);
+            h.assertTrue(round.contains(near) && round.contains(survival), "the near pig and the player are within 6, " + round);
+            h.assertFalse(round.contains(corner), "the corner pig is in the box but not within 6");
+            boss.discard();
+            other.discard();
+            near.discard();
+            corner.discard();
+            h.getLevel().getServer().getPlayerList().remove(survival);
+            h.getLevel().getServer().getPlayerList().remove(spectator);
+            h.getLevel().getServer().getPlayerList().remove(creative);
             h.succeed();
         });
     }

@@ -5,15 +5,21 @@ import software.bernie.geckolib.cache.object.BakedGeoModel;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
  * Renderer for any Celestial boss: geo/entity/&lt;name&gt;.geo.json, textures/entity/&lt;name&gt;.png
- * (+ _glowmask), animations/entity/&lt;name&gt;.animation.json. The "head" bone tracks the look direction.
+ * (+ _glowmask), animations/entity/&lt;name&gt;.animation.json. The "head" bone tracks the look direction, and a hit
+ * makes the boss flinch ({@link #renderRecursively}).
  */
 public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> {
     /** Texture per stage: &lt;name&gt;.png, &lt;name&gt;_stage2.png, &lt;name&gt;_stage3.png (tools/art/bosses/gen_stages.py). */
@@ -62,6 +68,42 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
                                     boolean isReRender, float partialTick, int packedLight, int packedOverlay) {
         float s = animatable.stageScale(partialTick);
         super.scaleModelForRender(widthScale * s, heightScale * s, poseStack, animatable, model, isReRender, partialTick, packedLight, packedOverlay);
+    }
+
+    /** The hurt flinch at its peak (radians): the body leans a few degrees, the head (on top of the body) a little more. */
+    static final float BODY_PITCH = 4 * Mth.DEG_TO_RAD, BODY_ROLL = 2.5f * Mth.DEG_TO_RAD;
+    static final float HEAD_PITCH = 6 * Mth.DEG_TO_RAD, HEAD_ROLL = 3 * Mth.DEG_TO_RAD;
+
+    /**
+     * The hurt flinch ({@link CelestialBoss#flinch}): a small decaying tilt of "body" and "head" away from the hit, added
+     * on top of whatever the animations and the head look (the model's setCustomAnimations, after the animations) set.
+     * GeckoLib 4 has no additive blending between controllers, and another controller would take the bones over (a
+     * pop), so the tilt is added here, only while the bone renders (the glow layer's pass included), and taken off right
+     * after: the shared bones never keep it, so it cannot build up over frames in a rotation no animation sets, nor
+     * reach another boss of the same model. A model without one of the bones just never gets that part. Stage parts
+     * ({@link StageBones}, in {@link #preRender}) only show, hide and scale bones, so they compose with it.
+     */
+    @Override
+    public void renderRecursively(PoseStack poseStack, T boss, GeoBone bone, RenderType renderType, MultiBufferSource bufferSource,
+                                  VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
+        String name = bone.getName();
+        boolean body = name.equals("body");
+        float f = body || name.equals("head") ? boss.flinch(partialTick) : 0;
+        if (f <= 0) {
+            super.renderRecursively(poseStack, boss, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
+            return;
+        }
+        // GeckoLib's model space faces -Z: a positive X rotation tips a bone's top backwards, a positive Z rotation to the
+        // model's left (+X is its right).
+        float rotX = bone.getRotX(), rotZ = bone.getRotZ();
+        bone.setRotX(rotX + (body ? BODY_PITCH : HEAD_PITCH) * boss.flinchBack() * f);
+        bone.setRotZ(rotZ + (body ? BODY_ROLL : HEAD_ROLL) * boss.flinchSide() * f);
+        try {
+            super.renderRecursively(poseStack, boss, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
+        } finally {
+            bone.setRotX(rotX);
+            bone.setRotZ(rotZ);
+        }
     }
 
     @Override

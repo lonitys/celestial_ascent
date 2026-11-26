@@ -5,13 +5,18 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoAnimatable;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
- * Picks the first of several animations that a GeckoLib entity's model actually has (a boss, later a minion), so a
+ * Picks the first of several animations that a GeckoLib entity's model actually has (a boss, a minion), so a
  * trigger or a loop can fall back while an animation is not authored yet: "stagger" falls back to "phase", and
- * per-phase idles and walks can fall back to the plain ones. Animations are client resources, so the client installs
+ * per-phase idles and walks fall back to the plain ones. A boss's chains are defined in one place,
+ * {@link CelestialBoss#animationChain}. Animations are client resources, so the client installs
  * a lookup into GeckoLib's baked animations (client.BossAnimationLookup); the server, which never plays animations,
  * gets the first name back.
  *
@@ -46,16 +51,33 @@ public final class BossAnimations {
      */
     @Nullable
     public static <T extends Entity & GeoAnimatable> String resolve(T animatable, String name, String... fallbacks) {
+        List<String> chain = new ArrayList<>(fallbacks.length + 1);
+        chain.add(name);
+        chain.addAll(Arrays.asList(fallbacks));
+        return resolve(animatable, chain);
+    }
+
+    /** {@link #resolve(Entity, String, String...)} with the name and its fallbacks as one chain, the name first. */
+    @Nullable
+    public static <T extends Entity & GeoAnimatable> String resolve(T animatable, List<String> chain) {
         Lookup l = lookup;
+        String name = chain.get(0);
         if (l == null || !animatable.level().isClientSide()) return name;
-        if (l.has(animatable, name)) return name;
-        for (String f : fallbacks) {
-            if (l.has(animatable, f)) {
-                report(animatable, name, "playing \"" + f + "\" instead");
-                return f;
-            }
+        String found = pick(chain, n -> l.has(animatable, n));
+        if (found == null) report(animatable, name, "playing nothing");
+        else if (!found.equals(name)) report(animatable, name, "playing \"" + found + "\" instead");
+        return found;
+    }
+
+    /**
+     * The first name of a chain that an animation file has ({@code has}), or null if it has none: the rule
+     * {@link #resolve} follows, also for checks against an animation file read elsewhere (the animation GameTest).
+     */
+    @Nullable
+    public static String pick(List<String> chain, Predicate<String> has) {
+        for (String n : chain) {
+            if (has.test(n)) return n;
         }
-        report(animatable, name, "playing nothing");
         return null;
     }
 

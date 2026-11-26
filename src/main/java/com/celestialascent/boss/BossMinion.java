@@ -1,7 +1,9 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.core.ModConfig;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -44,7 +46,8 @@ import java.util.UUID;
 /**
  * A boss's minion (boss overhaul): summoned by its boss ({@link CelestialBoss#summonMinions}), it fights for it and
  * belongs to it. It knows its boss by UUID (saved), and every {@link #BOSS_CHECK_TICKS} ticks it leaves (is discarded)
- * unless that boss is alive and loaded in its level; it dies with it ({@link #dieWithBoss}). It targets players only,
+ * unless that boss is alive and loaded in its level (waiting a little while the boss's chunk is not loaded, see
+ * below); it dies with it ({@link #dieWithBoss}). It targets players only,
  * never its boss, other minions or other bosses, and it walks up and swings at them: a telegraphed hit that lands on
  * {@link #attackImpactTick()} if the target is still within reach, for its attack damage times the boss damage
  * multiplier ({@code bosses.damageMultiplier}), like the bosses' own hits. Allies ({@link #isAlly}: its boss, its
@@ -52,10 +55,15 @@ import java.util.UUID;
  * and never despawns far from players (it leaves with its boss instead). It drops no loot and gives {@link #XP} XP when
  * a player kills it.
  *
- * <p>Animation contract (GeckoLib, models keyed by name, see client.MinionRenderer): "idle", "walk", "attack" (the
- * swing: a wind-up, then the hit at {@link #attackImpactTick()} ticks), "spawn" (as it appears, {@link #SPAWN_TICKS}
- * ticks, during which it neither moves nor attacks) and "death" (it is removed 20 ticks after it dies). Missing ones
- * fall back ({@link BossAnimations}): "walk" and "spawn" to "idle"; without "attack" or "death" nothing plays.
+ * <p>Animation contract (GeckoLib, models keyed by name, see client.MinionRenderer; {@link #ANIMATIONS}): "idle",
+ * "walk", "attack" (the swing: a wind-up, then the hit at {@link #attackImpactTick()} ticks), "spawn" (as it appears,
+ * {@link #SPAWN_TICKS} ticks, during which it neither moves nor attacks) and "death" (it is removed 20 ticks after it
+ * dies). Missing ones fall back ({@link BossAnimations}): "walk" and "spawn" to "idle"; without "attack" or "death"
+ * nothing plays. The animation GameTest requires all five.
+ *
+ * <p>After a restart a minion may load before its boss. It remembers where its boss was (saved, "BossPos") and is
+ * leashed there again on load; a check that does not find its boss gives it up only once the boss's chunk has its
+ * entities loaded (the boss is gone), or after {@link #MAX_MISSED_CHECKS} checks in a row.
  */
 public abstract class BossMinion extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Boolean> EMERGING = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.BOOLEAN);
@@ -73,11 +81,23 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     public static final int LEASH = 24;
     /** Slack (blocks) of the hit beyond the reach a swing starts in: a target must step a good way back to dodge it. */
     public static final double HIT_SLACK = 0.45;
+    /**
+     * A minion leaves on this many checks in a row that miss its boss while the boss's chunk is not loaded (after a
+     * restart the minion's chunk may load first): 5 s of waiting.
+     */
+    public static final int MAX_MISSED_CHECKS = 5;
+    /** The animations a minion's file has (the contract above). */
+    public static final java.util.List<String> ANIMATIONS = java.util.List.of("idle", "walk", "attack", "spawn", "death");
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     /** Its boss, or null (it then leaves on its next check). Saved ("Boss"). */
     @Nullable
     private UUID bossId;
+    /** Where its boss was when last seen, or null: its leash's centre, and the chunk a missed check looks at. Saved ("BossPos"). */
+    @Nullable
+    private BlockPos bossPos;
+    /** Checks in a row that missed its boss while the boss's chunk was not loaded. */
+    private int missedChecks;
     /** Ticks of the spawn left (server). */
     private int emergeTicks;
     /** Set as it dies with its boss: no XP then. */
@@ -144,12 +164,38 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     /** Makes it this boss's minion, leashed to it ({@link #LEASH}). */
     public void setBoss(CelestialBoss boss) {
         setBoss(boss.getUUID());
-        restrictTo(boss.blockPosition(), LEASH);
+        seenBossAt(boss.blockPosition());
     }
 
-    /** Makes it the minion of the boss with this UUID (GameTest and screenshot hook; null for none). */
+    /**
+     * Makes it the minion of the boss with this UUID (GameTest and screenshot hook; null for none). It knows no place of
+     * its boss then, so the first check that misses the boss gives it up.
+     */
     public void setBoss(@Nullable UUID boss) {
         this.bossId = boss;
+    }
+
+    /** Its boss is at {@code pos}: remembered, and the leash moves there. */
+    private void seenBossAt(BlockPos pos) {
+        bossPos = pos.immutable();
+        missedChecks = 0;
+        restrictTo(bossPos, LEASH);
+    }
+
+    /**
+     * Every {@link #BOSS_CHECK_TICKS} ticks: its boss alive and loaded here keeps it (and moves its leash); otherwise it
+     * leaves at once if the boss's chunk has its entities loaded (the boss is gone) or it knows no place of its boss, and
+     * else (the boss's chunk not loaded yet, after a restart) only on the {@link #MAX_MISSED_CHECKS}th miss in a row.
+     */
+    private void checkBoss() {
+        CelestialBoss b = boss();
+        if (b != null) {
+            seenBossAt(b.blockPosition());
+            return;
+        }
+        boolean bossChunkLoaded = bossPos == null || !(level() instanceof ServerLevel sl)
+                || sl.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(bossPos));
+        if (bossChunkLoaded || ++missedChecks >= MAX_MISSED_CHECKS) discard();
     }
 
     /** Its boss's UUID, or null. */
@@ -227,8 +273,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
 
     /**
      * Server: the spawn counts down, the swing cooldown too, and every {@link #BOSS_CHECK_TICKS} ticks (from its 20th
-     * tick, also with no AI) it leaves unless its boss is alive and loaded here; if it is, its leash moves to where the
-     * boss is now. A dying minion finishes its death.
+     * tick, also with no AI) it checks its boss ({@link #checkBoss}): if the boss is alive and loaded here, its leash
+     * moves to where the boss is now; if not, it leaves (at once, or after a few checks while the boss's chunk is not
+     * loaded). A dying minion finishes its death.
      */
     @Override
     public void tick() {
@@ -239,11 +286,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
             updateControlFlags();
         }
         if (swingCooldown > 0) swingCooldown--;
-        if (!isDeadOrDying() && tickCount % BOSS_CHECK_TICKS == 0) {
-            CelestialBoss b = boss();
-            if (b == null) discard();
-            else restrictTo(b.blockPosition(), LEASH);
-        }
+        if (!isDeadOrDying() && tickCount % BOSS_CHECK_TICKS == 0) checkBoss();
     }
 
     // ---- targets and allies --------------------------------------------------------------------
@@ -475,12 +518,16 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (bossId != null) tag.putUUID("Boss", bossId);
+        if (bossPos != null) tag.put("BossPos", NbtUtils.writeBlockPos(bossPos));
     }
 
+    /** Mob saves no leash: it is set again around where its boss was. */
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         bossId = tag.hasUUID("Boss") ? tag.getUUID("Boss") : null;
+        bossPos = null;
+        NbtUtils.readBlockPos(tag, "BossPos").ifPresent(this::seenBossAt);
     }
 
     // ---- GeckoLib ------------------------------------------------------------------------------

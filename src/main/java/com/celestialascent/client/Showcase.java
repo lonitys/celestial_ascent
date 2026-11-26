@@ -193,6 +193,7 @@ public final class Showcase {
         }), null, 0, 0, CameraType.FIRST_PERSON));
         aiShots();
         minionShots();
+        animationShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -620,6 +621,97 @@ public final class Showcase {
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ boss animations
+
+    /**
+     * Boss animations (the main controller and the hurt flinch): a Frost Titan standing in stage 1 and stage 3 (until it
+     * is converted, stage 3 falls back to the plain idle), walking across the view in stage 1 and 3 (it has AI and walks
+     * to a point; the creative player is no target), a slam on the attack controller just before its impact, and the
+     * flinch: a side view before a hit from in front of it and
+     * 2, 3, 5 and 10 ticks after (it leans back, then settles), a front view of the camera's own hit, a hit from its
+     * right seen from the front (it leans to its left), and an Ender Colossus, whose legs hang from its body.
+     */
+    private static void animationShots() {
+        step(60, "boss2_anim_idle", 0, 6, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan -4 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "summon celestialascent:frost_titan 4 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2}");
+            cmd(p, "tp @s 0 202.5 -6 0 6");
+        });
+        // It needs ground under it to find a path: it is told where to go once it has landed.
+        for (String[] w : new String[][]{{"boss2_anim_walk", ""}, {"boss2_anim_walk_p3", ",Phase:2"}}) {
+            step(10, w[0] + "_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+                aiStage(p, "smooth_quartz", 6000);
+                cmd(p, "summon celestialascent:frost_titan -12 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b" + w[1] + "}");
+                cmd(p, "tp @s 0 202.5 -6 0 6");
+            });
+            step(30, w[0], 0, 6, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(14, 200, 8, 1.0);
+                }
+            });
+            step(6, w[0] + "_2", 0, 6, CameraType.FIRST_PERSON, p -> {});
+        }
+        // An attack still plays on its own controller: the slam just before its impact (an armour stand as its target).
+        step(20, "boss2_anim_attack_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 8 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            cmd(p, "tp @s -7 202.5 1 -60 6");
+        });
+        step(16, "boss2_anim_attack", -60, 6, CameraType.FIRST_PERSON, p -> {
+            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(32))
+                    .stream().findFirst().orElse(null);
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                if (stand == null) continue;
+                b.setTarget(stand);
+                b.forceAttack("slam", stand);
+            }
+        });
+        step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
+        // Side view: it faces north (to the camera's right); the hit comes from in front of it.
+        step(40, "boss2_anim_flinch_rest", 90, 4, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 9 202.2 6.5 90 4");
+        });
+        step(2, "boss2_anim_flinch_t2", 90, 4, CameraType.FIRST_PERSON, p -> hitFrom(p, new Vec3(0.5, 202, -2)));
+        step(1, "boss2_anim_flinch_t3", 90, 4, CameraType.FIRST_PERSON, p -> {});
+        step(2, "boss2_anim_flinch_t5", 90, 4, CameraType.FIRST_PERSON, p -> {});
+        step(5, "boss2_anim_flinch_t10", 90, 4, CameraType.FIRST_PERSON, p -> {});
+        // Front view: the camera's own hit (magic from the player), and a hit from its right (east, the camera's left).
+        step(30, "boss2_anim_flinch_front_rest", 0, 6, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:frost_titan 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 0 202.5 -1.5 0 6");
+        });
+        step(3, "boss2_anim_flinch_front", 0, 6, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                b.invulnerableTime = 0;
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.01 * b.effectiveMaxHealth()));
+            }
+        });
+        step(20, null, 0, 6, CameraType.FIRST_PERSON, p -> {});
+        step(3, "boss2_anim_flinch_side_hit", 0, 6, CameraType.FIRST_PERSON, p -> hitFrom(p, new Vec3(8, 202, 6.5)));
+        step(30, "boss2_anim_flinch_colossus_rest", 90, 2, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            cmd(p, "summon celestialascent:ender_colossus 0 200 6 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "tp @s 13 203 6.5 90 2");
+        });
+        step(3, "boss2_anim_flinch_colossus", 90, 2, CameraType.FIRST_PERSON, p -> hitFrom(p, new Vec3(0.5, 203, -4)));
+        STEPS.add(new Step(5, Showcase::discardBosses, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** Every boss around the player takes a small magic hit (1% of its health, no stagger) coming from {@code from}. */
+    private static void hitFrom(ServerPlayer p, Vec3 from) {
+        var magic = p.serverLevel().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE)
+                .getHolderOrThrow(net.minecraft.world.damagesource.DamageTypes.MAGIC);
+        for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+            b.invulnerableTime = 0;
+            b.hurt(new net.minecraft.world.damagesource.DamageSource(magic, from), (float) (0.01 * b.effectiveMaxHealth()));
+        }
     }
 
     /** A Frost Titan without AI (no intro, it stands) for minions to belong to. */
