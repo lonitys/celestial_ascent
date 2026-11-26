@@ -294,6 +294,17 @@ public final class Showcase {
         // The codex: front page at two stages of progress, then one spread per chapter section
         codex("codex_front", List.of("celestialascent:frost_titan", "celestialascent:tide_titan"), null, null);
         codex("codex_front_late", Constellations.ALL.stream().map(c -> c.boss().toString()).toList(), null, null);
+        // The contents continued on its own spread, as it will be once more chapters come: today's chapters with at most
+        // 8 rows a page (front: 8, the next spread's left page: the rest).
+        STEPS.add(new Step(25, p -> client(() -> {
+            GuideScreen.Contents.maxRowsForShowcase = 8;
+            GuideScreen.open(null, null);
+        }), "codex_front_paged", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(25, p -> client(() -> {
+            GuideScreen.Contents.maxRowsForShowcase = 8;
+            GuideScreen.openFrontSpread(1);
+        }), "codex_front_paged_2", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> GuideScreen.Contents.maxRowsForShowcase = 0), null, 0, 0, CameraType.FIRST_PERSON));
         String[][] spreads = {{"intro", null}, {"economy", null}, {"titans", "titans"}, {"titans", "titan_fight"}, {"titans", "titan_armor"}, {"dragon", null},
                 {"empire", "empire"}, {"empire", "imperial_armor"}, {"stargate", null}, {"stars", "celestials"}, {"stars", "stellar_armor"},
                 {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
@@ -1187,11 +1198,11 @@ public final class Showcase {
     private static String languageBefore;
 
     /** Switches the client language. The resource reload shows an overlay, and the tour waits until it is gone. */
-    private static void language(String code) {
+    private static java.util.concurrent.CompletableFuture<Void> language(String code) {
         Minecraft mc = Minecraft.getInstance();
         mc.options.languageCode = code;
         mc.getLanguageManager().setSelected(code);
-        mc.reloadResourcePacks();
+        return mc.reloadResourcePacks();
     }
 
     /** Opens the codex on the client; {@code kills} (if given) replaces the player's progress first. */
@@ -1221,16 +1232,18 @@ public final class Showcase {
 
     /**
      * A codex shot in German: the client switches language first if it is not German yet (the resource reload pauses the
-     * tour), so each such shot also works on its own with -PshowcaseOnly; the step after the German shots switches back.
+     * tour), so each such shot also works on its own with -PshowcaseOnly; the codex opens once the reload is done, with
+     * the German text laid out. The step after the German shots switches back.
      */
     private static void germanCodex(String shot, Runnable open) {
         STEPS.add(new Step(25, p -> client(() -> {
             Minecraft mc = Minecraft.getInstance();
-            if (!"de_de".equals(mc.options.languageCode)) {
-                if (languageBefore == null) languageBefore = mc.options.languageCode;
-                language("de_de");
+            if ("de_de".equals(mc.options.languageCode)) {
+                open.run();
+                return;
             }
-            open.run();
+            if (languageBefore == null) languageBefore = mc.options.languageCode;
+            language("de_de").thenRun(() -> mc.execute(open));
         }), shot, 0, 30, CameraType.FIRST_PERSON));
     }
 
