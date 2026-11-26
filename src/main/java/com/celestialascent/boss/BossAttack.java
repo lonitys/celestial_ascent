@@ -192,11 +192,13 @@ public final class BossAttack {
      */
     public BossAttack onImpact(Tick t) { this.onImpact = t; return this; }
     /**
-     * Runs once when the attack ends, normally or early ({@link CelestialBoss#abortAttack()}, a lost target, a stage
-     * change, another attack forced over it), with the attack tick it ended on; not at all when the target is gone.
-     * It counts as after the attack's work: damage dealt here is ordinary damage, never ultimate damage
-     * ({@link CelestialBoss#dealingUltimate()}), even for an ultimate cut short in its windup. It cannot end the attack
-     * a second time (abortAttack does nothing in it).
+     * Runs once when the attack ends, on every path: normally, or early ({@link CelestialBoss#abortAttack()}, a stagger,
+     * a scene or the boss's death, another attack forced over it, a lost target), with the attack tick it ended on.
+     * <b>The target may be null</b> (the target was lost or died): onEnd is the place for cleanup, which must not wait for a
+     * target, so handle null. It counts as after the attack's work: damage dealt here is ordinary damage, never ultimate
+     * damage ({@link CelestialBoss#dealingUltimate()}), even for an ultimate cut short in its windup. It cannot end the
+     * attack a second time (abortAttack does nothing in it). A channel zone ({@link CelestialBoss#telegraphChannel})
+     * is gone by then without any help.
      */
     public BossAttack onEnd(Tick t) { this.onEnd = t; return this; }
 

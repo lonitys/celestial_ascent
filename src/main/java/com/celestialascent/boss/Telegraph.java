@@ -88,6 +88,26 @@ public final class Telegraph {
         return new Telegraph(shape, origin, yaw, size, length, true);
     }
 
+    /**
+     * The area within about {@code reach} blocks of this one (what a burst of it hits), same steadiness: a circle or a
+     * square grows by reach, a ring by reach on both sides, a cone reaches farther. A line grows by reach on each side
+     * but only by half of it past its ends, so its corners stay near the reach (about 1.1 times it) instead of 1.4 times:
+     * a rectangle stands in for the round-ended shape, slightly short at the very ends.
+     */
+    public Telegraph grown(double reach) {
+        float r = (float) reach;
+        return switch (shape) {
+            case CIRCLE, SQUARE -> new Telegraph(shape, origin, yaw, size + r, length, steady);
+            case RING -> new Telegraph(shape, origin, yaw, size + r, Math.max(0, length - r), steady);
+            case CONE -> new Telegraph(shape, origin, yaw, size, length + r, steady);
+            case LINE -> {
+                double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw);
+                Vec3 back = new Vec3(Math.sin(a), 0, -Math.cos(a)).scale(r / 2); // yaw 0 faces +z, as an entity's
+                yield new Telegraph(shape, origin.add(back), yaw, size + r, length + r, steady);
+            }
+        };
+    }
+
     /** The same shape turned to {@code yawDeg} (CelestialBoss#telegraph uses the boss's facing for a missing direction). */
     public Telegraph facing(float yawDeg) {
         return new Telegraph(shape, origin, yawDeg, size, length, steady);

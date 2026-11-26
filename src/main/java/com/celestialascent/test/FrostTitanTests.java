@@ -95,14 +95,32 @@ public final class FrostTitanTests {
      * boss (the source of its last damage) is added up.
      */
     private static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        return tracker(h, () -> boss, p);
+    }
+
+    /** {@link #tracker(GameTestHelper, CelestialBoss, ServerPlayer)} for whichever titan the supplier gives (a reloaded one). */
+    private static float[] tracker(GameTestHelper h, java.util.function.Supplier<? extends CelestialBoss> boss, ServerPlayer p) {
         float[] dealt = {0};
         h.onEachTick(() -> {
             float lost = p.getMaxHealth() - p.getHealth();
             DamageSource src = p.getLastDamageSource();
-            if (lost > 0 && src != null && src.getEntity() == boss) dealt[0] += lost;
+            if (lost > 0 && src != null && src.getEntity() == boss.get()) dealt[0] += lost;
             p.setHealth(p.getMaxHealth());
         });
         return dealt;
+    }
+
+    /**
+     * {@link #target} for a titan that is reloaded during the test: the titan in {@code holder[0]} keeps its target every
+     * tick. Registered at the start: a GameTest callback must never add tick callbacks of its own (onEachTick inside a
+     * runAfterDelay changes the test's schedule while it is read, and crashes the server).
+     */
+    private static void target(GameTestHelper h, FrostTitan[] holder, ServerPlayer p) {
+        AiRuleTests.pin(holder[0], p);
+        holder[0].setTarget(p);
+        h.onEachTick(() -> {
+            if (holder[0].isAlive()) holder[0].setTarget(p);
+        });
     }
 
     private static ServerPlayer flyer(GameTestHelper h, Vec3 relative) {
@@ -522,42 +540,271 @@ public final class FrostTitanTests {
         });
     }
 
+    /**
+     * frost_breath's cone is a channel: when its target dies mid-breath (the attack ends with its target lost), the cone is
+     * gone within one tick, not left standing for the rest of the breath.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void breathConeGoesWithItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        FrostTitan boss = titan(h, TITAN_AT, 0);
+        target(h, boss, p);
+        idle(boss);
+        BossAttack breath = boss.attack("frost_breath");
+        int impact = START + 1 + breath.impactTick();
+        h.runAfterDelay(START, () -> boss.forceAttack(breath, p));
+        h.runAfterDelay(impact + 10, () -> {
+            CoreTests.eq(h, 1, zones(h, boss, Telegraph.Shape.CONE).size(), "the breath's cone mid-breath");
+            p.kill();
+        });
+        h.runAfterDelay(impact + 11, () -> {
+            CoreTests.eq(h, List.of(), zones(h, boss, Telegraph.Shape.CONE), "the cone, one tick after its target died");
+            h.assertTrue(boss.currentAttack() == null, "the breath ended");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The grasp cut short mid-hold (by {@code cut}): the victim is let go, not thrown: no one in its grip, and no throw
+     * when the hold would have ended.
+     */
+    private static void graspCut(GameTestHelper h, String what, BiConsumer<FrostTitan, ServerPlayer> cut) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        FrostTitan boss = titan(h, TITAN_ON, 0);
+        boss.setNoAi(true);
+        boss.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(0);
+        boss.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+        target(h, boss, p);
+        idle(boss);
+        BossAttack grasp = boss.attack("frozen_grasp");
+        int impact = START + 1 + grasp.impactTick();
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(grasp, p);
+        });
+        h.runAfterDelay(impact + 5, () -> {
+            h.assertTrue(boss.graspHeld() == p, what + ": the player is held");
+            cut.accept(boss, p);
+        });
+        // Test players have no physics: their velocity stays as it was set. A throw would set it anew.
+        Vec3[] afterCut = {null};
+        h.runAfterDelay(impact + 7, () -> {
+            h.assertTrue(boss.graspHeld() == null, what + ": let go");
+            h.assertTrue(boss.isAlive(), what + ": the titan lives");
+            afterCut[0] = p.getDeltaMovement();
+        });
+        h.runAfterDelay(impact + FrostTitan.GRASP_HOLD + 3, () -> {
+            if (p.isAlive() && !p.isRemoved()) {
+                h.assertTrue(p.getDeltaMovement().distanceTo(afterCut[0]) < 1e-6,
+                        what + ": not thrown, velocity " + p.getDeltaMovement() + " (after the cut " + afterCut[0] + ")");
+            }
+            h.assertTrue(boss.currentAttack() != grasp || what.startsWith("victim"), what + ": the grasp ended");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void graspLetsGoWhenStaggered(GameTestHelper h) {
+        graspCut(h, "stagger", (b, p) -> {
+            ServerPlayer hitter = h.makeMockServerPlayerInLevel();
+            b.invulnerableTime = 0;
+            b.hurt(b.damageSources().playerAttack(hitter), (float) (0.09 * b.effectiveMaxHealth())); // staggers on its next tick
+            h.getLevel().getServer().getPlayerList().remove(hitter);
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void graspLetsGoAtAStageChange(GameTestHelper h) {
+        graspCut(h, "stage change", (b, p) -> b.setHealth(b.getMaxHealth() * 0.6f));
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void graspVictimDiesMidHold(GameTestHelper h) {
+        graspCut(h, "victim died", (b, p) -> p.kill());
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void graspVictimLeavesMidHold(GameTestHelper h) {
+        graspCut(h, "victim left", (b, p) -> h.getLevel().getServer().getPlayerList().remove(p));
+    }
+
     // ------------------------------------------------------------------ glacier walls and shatter
 
     /**
-     * glacier_wall raises three walls of titan ice through arena edits (none where a creature stands); after
-     * {@link FrostTitan#WALL_TICKS} they melt: the ice is gone and no edit is left. In a batch of its own: the walls reach
-     * past the floor.
+     * The titan saved and loaded again, as a chunk unload and load would do: a new entity with the same UUID and saved
+     * data, its in-memory state (cooldowns, spikes, hazards) gone. It is pinned on {@code target} and idle like the old one;
+     * keep it in the holder given to {@link #target(GameTestHelper, FrostTitan[], ServerPlayer)}. Adds no tick callbacks.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 780, batch = "frost_walls")
+    private static FrostTitan reload(GameTestHelper h, FrostTitan boss, ServerPlayer target) {
+        CompoundTag saved = boss.saveWithoutId(new CompoundTag());
+        AiRuleTests.unpin(boss);
+        boss.setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // remove() is not called
+        FrostTitan back = Titans.FROST_TITAN.get().create(h.getLevel());
+        back.load(saved);
+        h.getLevel().addFreshEntity(back);
+        AiRuleTests.pin(back, target);
+        back.setTarget(target);
+        idle(back);
+        return back;
+    }
+
+    /**
+     * glacier_wall over frozen ground, through a reload. The titan changes stage on a grass floor (its freeze lays snow on
+     * the grass), then raises three walls of titan ice as timed arena edits tagged frost (thick: no corner gaps; none where
+     * a creature stands). Halfway through, the titan is saved and loaded again (a new entity, the same boss): it still
+     * finds its walls by their tag, and they still melt on time, after {@link FrostTitan#WALL_TICKS}, back to the snow
+     * under them, not to the grass. When the titan goes, the grass is back. In a batch of its own: the walls reach past
+     * the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 880, batch = "frost_walls")
     public static void glacierWallsRiseAndMelt(GameTestHelper h) {
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRASS_BLOCK);
+        }
+        Map<BlockPos, BlockState> before = snapshot(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
-        FrostTitan boss = titan(h, new BlockPos(8, 1, 8), 1);
+        FrostTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 0)};
         target(h, boss, p);
-        idle(boss);
-        BossAttack wall = boss.attack("glacier_wall");
-        int impact = START + 1 + wall.impactTick();
+        idle(boss[0]);
+        BossAttack wall = boss[0].attack("glacier_wall");
+        int wallAt = 2 + CelestialBoss.TRANSITION_TICKS + 8, impact = wallAt + 1 + wall.impactTick();
         int[] raised = {0};
-        h.runAfterDelay(START, () -> {
+        List<BlockPos> snowUnderWalls = new ArrayList<>();
+        h.runAfterDelay(2, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f)); // stage 2: the ground freezes
+        h.runAfterDelay(wallAt, () -> {
             CoreTests.eq(h, List.of(), wallIce(h), "no titan ice before");
-            boss.forceAttack(wall, p);
+            for (BlockPos q : before.keySet()) {
+                if (h.getLevel().getBlockState(q).is(Blocks.SNOW)) snowUnderWalls.add(q);
+            }
+            h.assertTrue(snowUnderWalls.size() > 20, "the freeze laid snow on the grass, " + snowUnderWalls.size());
+            boss[0].forceAttack(wall, p);
         });
         // Its end puts glacier_wall on its own cooldown (500): back on the long one, or it raises new walls before these melt.
-        h.runAfterDelay(START + wall.duration() + 3, () -> idle(boss));
+        h.runAfterDelay(wallAt + wall.duration() + 3, () -> idle(boss[0]));
         h.runAfterDelay(impact + 8, () -> {
             List<BlockPos> ice = wallIce(h);
             raised[0] = ice.size();
             h.assertTrue(ice.size() >= 30, "three walls rose, " + ice.size() + " ice blocks");
-            CoreTests.eq(h, ice.size(), boss.arena().count(), "every wall block is an arena edit");
+            CoreTests.eq(h, ice.size(), boss[0].arena().positions(FrostTitan.FROST).size(), "every wall block is a frost edit");
             h.assertTrue(ice.stream().noneMatch(b -> b.closerToCenterThan(p.position(), 1.5)), "no wall block where the player stands");
-            h.assertTrue(boss.hasFrost(), "the walls are frost");
+            snowUnderWalls.retainAll(ice); // the snow layers a wall stands in
+            h.assertTrue(!snowUnderWalls.isEmpty(), "a wall stands on the frozen ground");
+            h.assertTrue(boss[0].hasFrost(), "the walls are frost");
+        });
+        h.runAfterDelay(impact + FrostTitan.WALL_TICKS / 2, () -> {
+            boss[0] = reload(h, boss[0], p);
+            h.assertTrue(boss[0].hasFrost(), "after the reload the titan finds its walls by their tag");
         });
         h.runAfterDelay(impact + FrostTitan.WALL_TICKS - 20, () -> CoreTests.eq(h, raised[0], wallIce(h).size(), "the walls still stand"));
         h.runAfterDelay(impact + FrostTitan.WALL_TICKS + 5, () -> {
-            CoreTests.eq(h, List.of(), wallIce(h), "the walls melted");
+            CoreTests.eq(h, List.of(), wallIce(h), "the walls melted on time after the reload");
+            for (BlockPos q : snowUnderWalls) h.assertTrue(h.getLevel().getBlockState(q).is(Blocks.SNOW), "melted back to the snow at " + q);
+            CoreTests.eq(h, List.of(), boss[0].arena().positions(FrostTitan.FROST), "no frost edit left");
+            h.assertFalse(boss[0].hasFrost(), "no frost left");
+            done(h, boss[0], p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            h.succeed();
+        });
+    }
+
+    /** A player standing on a wall's line keeps that column free: the wall rises around the player, not into them. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "frost_walls_player")
+    public static void wallLeavesAStandingPlayersColumnFree(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        ServerPlayer onLine = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 13.5)); // on the southern wall's line
+        FrostTitan boss = titan(h, new BlockPos(8, 1, 8), 1);
+        target(h, boss, p);
+        idle(boss);
+        BossAttack wall = boss.attack("glacier_wall");
+        h.runAfterDelay(START, () -> boss.forceAttack(wall, p));
+        h.runAfterDelay(START + 1 + wall.impactTick() + 8, () -> {
+            for (int y = 2; y <= 3; y++) {
+                h.assertTrue(h.getLevel().getBlockState(h.absolutePos(new BlockPos(8, y, 13))).isAir(), "the player's column stays free at y " + y);
+            }
+            h.assertTrue(h.getLevel().getBlockState(h.absolutePos(new BlockPos(8, 2, 12))).is(Blocks.PACKED_ICE), "the wall stands before the player");
+            h.assertTrue(h.getLevel().getBlockState(h.absolutePos(new BlockPos(8, 2, 14))).is(Blocks.PACKED_ICE), "and behind the player");
+            done(h, boss, p, onLine);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Shatter after part of a wall is gone (a player broke its outer half): the zones follow the blocks still standing, so
+     * a player beside the gone part is safe, a player beside the standing part is hurt, and the rest of the wall bursts.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "frost_shatter_part")
+    public static void shatterAfterAWallPartlyGone(GameTestHelper h) {
+        ServerPlayer target = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 0.5));
+        ServerPlayer nearStanding = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 7.5));
+        ServerPlayer nearGone = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 15.0));
+        FrostTitan boss = titan(h, new BlockPos(8, 1, 3), 2);
+        target(h, boss, target);
+        idle(boss);
+        float[] standingHurt = tracker(h, boss, nearStanding), goneHurt = tracker(h, boss, nearGone);
+        tracker(h, boss, target);
+        BossAttack wall = boss.attack("glacier_wall"), shatter = boss.attack("shatter");
+        int shatterAt = START + wall.duration() + 3;
+        h.runAfterDelay(START, () -> boss.forceAttack(wall, target));
+        h.runAfterDelay(shatterAt - 1, () -> {
+            // The southern wall runs along x 8 from z 6 to 17 (past the floor it stands lower): its blocks from z 11 on are
+            // broken, as a player would.
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (int z = 11; z <= 18; z++) {
+                for (int y = -4; y <= 7; y++) {
+                    BlockPos q = h.absolutePos(new BlockPos(8, y, z));
+                    BlockState s = h.getLevel().getBlockState(q);
+                    if (s.is(Blocks.PACKED_ICE) || s.is(Blocks.BLUE_ICE)) h.getLevel().setBlock(q, Blocks.AIR.defaultBlockState(), quiet);
+                }
+            }
+            h.assertTrue(h.getLevel().getBlockState(h.absolutePos(new BlockPos(8, 2, 8))).is(Blocks.PACKED_ICE), "the inner part stands");
+        });
+        h.runAfterDelay(shatterAt, () -> {
+            standingHurt[0] = 0;
+            goneHurt[0] = 0;
+            boss.forceAttack(shatter, target);
+        });
+        h.runAfterDelay(shatterAt + shatter.duration() + 3, () -> {
+            h.assertTrue(standingHurt[0] > 0, "the player beside the standing part was hurt");
+            CoreTests.eq(h, 0f, goneHurt[0], "damage to the player beside the broken part");
+            h.assertTrue(h.getLevel().getBlockState(h.absolutePos(new BlockPos(8, 2, 8))).isAir(), "the standing part burst");
             CoreTests.eq(h, 0, boss.arena().count(), "no edit left");
-            h.assertFalse(boss.hasFrost(), "no frost left");
-            done(h, boss, p);
+            done(h, boss, target, nearStanding, nearGone);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Shatter after a reload: the titan raises its walls, is saved and loaded again (a new entity, its in-memory frost
+     * gone), and its shatter still finds the walls by their tag in the saved arena record: they burst and hurt the player
+     * beside them.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "frost_shatter_reload")
+    public static void shatterAfterAReloadFindsTheWalls(GameTestHelper h) {
+        ServerPlayer target = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        ServerPlayer nearWall = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 13.5));
+        FrostTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 2)};
+        target(h, boss, target);
+        idle(boss[0]);
+        float[] hurt = tracker(h, () -> boss[0], nearWall);
+        // An attack object belongs to the titan that made it (its callbacks act on that titan): after the reload the new
+        // titan's own shatter is forced, by its id.
+        BossAttack wall = boss[0].attack("glacier_wall");
+        int shatterAt = START + wall.duration() + 6, shatterTicks = boss[0].attack("shatter").duration();
+        h.runAfterDelay(START, () -> boss[0].forceAttack(wall, target));
+        h.runAfterDelay(shatterAt - 3, () -> {
+            boss[0] = reload(h, boss[0], target);
+            h.assertTrue(boss[0].hasFrost(), "the reloaded titan finds its walls");
+            hurt[0] = 0;
+        });
+        h.runAfterDelay(shatterAt, () -> boss[0].forceAttack("shatter", target));
+        h.runAfterDelay(shatterAt + shatterTicks + 3, () -> {
+            h.assertTrue(hurt[0] > 0, "the player beside a wall was hurt");
+            CoreTests.eq(h, List.of(), wallIce(h), "the walls burst");
+            CoreTests.eq(h, 0, boss[0].arena().count(), "no edit left");
+            done(h, boss[0], target, nearWall);
             h.succeed();
         });
     }

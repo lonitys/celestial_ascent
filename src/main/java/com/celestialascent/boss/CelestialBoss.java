@@ -163,8 +163,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         boolean endedEarly;
     }
 
-    /** A zone of this boss: the attack run that spawned it and the game time of its hit (a steady zone's: its spawn). */
-    private record OwnedZone(WarningZone zone, AttackRun run, long hitAt) {}
+    /**
+     * A zone of this boss: the attack run that spawned it, the game time of its hit (a steady zone's: its spawn), and
+     * whether it is a channel ({@link #telegraphChannel}), which goes whenever its run ends.
+     */
+    private record OwnedZone(WarningZone zone, AttackRun run, long hitAt, boolean channel) {}
     /** Ticks of the running INTRO or TRANSITION left (DEATH counts with deathTime). */
     private int sceneTicks;
     /**
@@ -207,6 +210,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private boolean endingAttack;
     private int globalCooldown = 40;
     private int unreachableTicks;
+    /** Ticks the home teleport has waited for the running attack to end. */
+    private int homeWait;
+    /** A boss farther than this (blocks) from home goes back there (the anti-cheese); attacks that move it stay inside. */
+    public static final int HOME_LEASH = 48;
+    /** The home teleport waits at most this many ticks for a running attack to end. */
+    public static final int HOME_WAIT_MAX = 60;
     private boolean scaledOnce;
     private float damageScale = 1f;
     /** Where the boss belongs: its altar (summoned), else where it appeared (set on its first tick). Saved. */
@@ -262,7 +271,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /** Colour of the boss bar, stage banner, hints and warning zones: {@link #accentColor(String)}. */
-    protected int stageColor() {
+    public int stageColor() {
         return accentColor(bossId().getPath());
     }
 
@@ -488,6 +497,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public Vec3 ground(double x, double z, double fromY) {
         double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, 16);
         return new Vec3(x, Double.isNaN(y) ? Mth.floor(fromY + 3) - 16 : y, z);
+    }
+
+    /**
+     * The ground under a point, looked for from the boss's own height ({@link #ground}): where a warning zone, a spike or a
+     * wall stands. The usual origin for a telegraph.
+     */
+    public Vec3 floor(Vec3 p) {
+        return ground(p.x, p.z, getY());
+    }
+
+    /**
+     * Turns the boss to a point and keeps its head there this tick: an attack's aim, fixed as it starts, which the target
+     * moving no longer changes. Call it from onTick (every tick it should hold): it wins over the AI step's turn toward
+     * the target, which comes before the attack's tick. In RECOVERY onTick no longer runs, and the boss turns back to its
+     * target.
+     */
+    public void holdFacing(Vec3 p) {
+        faceTowards(p);
+        getLookControl().setLookAt(p.x, getEyeY(), p.z, 360f, 90f);
     }
 
     /** Position of an attack origin in front of the boss at a height fraction of its body. */
@@ -742,6 +770,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (arena == null) arena = new ArenaEdits(this);
         return arena;
     }
+
+    /**
+     * What this boss leaves standing in its arena, by tag (spikes, edit groups, hazards): what a burst finds and ends
+     * ({@link BossArtifacts}).
+     */
+    public BossArtifacts artifacts() {
+        if (artifacts == null) artifacts = new BossArtifacts(this);
+        return artifacts;
+    }
+
+    private BossArtifacts artifacts;
 
     /** Models reach well past the hitbox (wings, halos, stage parts), so culling uses a larger box. */
     @Override
@@ -1034,13 +1073,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             // Its animation goes with it, so it never plays on over what comes next (a new attack triggers its own).
             if (ended.animated) stopTriggeredAnim("attack", null);
         }
-        if (target != null) {
-            endingAttack = true;
-            try {
-                ended.onEnd.run(this, target, attackTick);
-            } finally {
-                endingAttack = false;
-            }
+        discardChannels(run); // a channel (a breath's cone) ends with its attack, however it ends
+        // onEnd runs on every end, also with the target lost (null): cleanup must not wait for a target.
+        endingAttack = true;
+        try {
+            ended.onEnd.run(this, target, attackTick);
+        } finally {
+            endingAttack = false;
         }
         cooldowns.put(ended.baseId(), ended.cooldown);
         current = null;
@@ -1194,29 +1233,70 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * {@link #later} after the same ticks), or a steady hazard's duration. Owned like {@link #telegraph(Telegraph)}.
      */
     public WarningZone telegraph(Telegraph t, int color, int ticks) {
+        return ownedZone(t, color, ticks, false);
+    }
+
+    /**
+     * A channel: the running attack's steady area while it lasts (a breath's cone, a storm's reach), shown at once for at
+     * most {@code ticks}, and taken away the moment the attack ends, however it ends (normally, early, aborted, its target
+     * lost, a stagger, a scene, the boss's death). Hit inside it from onTick ({@link #enemiesIn(Telegraph)}). Unlike a
+     * steady hazard ({@link #telegraph(Telegraph, int, int)} with {@link Telegraph#steady()}), it never outlives its
+     * attack. Only while an attack runs (null otherwise).
+     */
+    public WarningZone telegraphChannel(Telegraph t, int ticks) {
+        if (currentRunOwner() == null) {
+            LOGGER.warn("telegraphChannel({}) on {} with no attack running", t, bossId());
+            return null;
+        }
+        return ownedZone(t.isSteady() ? t : t.steady(), stageColor(), ticks, true);
+    }
+
+    private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel) {
         if (!(level() instanceof ServerLevel sl)) return null;
         if (t.needsDirection()) t = t.facing(getYRot());
         WarningZone zone = Fx.warn(sl, t, ticks, color);
         if (zone != null) {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
-            telegraphs.add(new OwnedZone(zone, run, t.isSteady() ? now : now + zone.life()));
+            telegraphs.add(new OwnedZone(zone, currentRunOwner(), t.isSteady() ? now : now + zone.life(), channel));
         }
         return zone;
     }
+
+    /**
+     * The attack run that owns zones and delayed parts made now: inside a {@link #later} callback the run that scheduled
+     * it (so a later inside a later stays its attack's, even past the attack's end), else the running attack's run, or
+     * null between attacks.
+     */
+    private AttackRun currentRunOwner() {
+        return laterOwner != null ? laterOwner : run;
+    }
+
+    /** The run of the {@link #later} callback running now, or null. */
+    private AttackRun laterOwner;
 
     /**
      * Runs a delayed part of the running attack (a staggered hit) after {@code ticks}, unless that attack ended early
      * or the boss is dead or gone by then. Use it for every hit an owned zone shows, so a cancelled attack never hits
      * where its warning vanished; a call past the attack's normal end still runs. For what must happen even after an
      * early end (a steady hazard's damage, cleanup scheduled from onEnd) use {@link #laterUnlessDead}.
+     *
+     * <p>The owner travels with it: a later() (or a zone) made inside a later() callback belongs to the same attack run
+     * as the outer one, even when the outer callback runs after its attack ended normally, so a chain of waves stops as
+     * a whole when its attack is cut short.
      */
     public void later(int ticks, Runnable r) {
         if (!(level() instanceof ServerLevel sl)) return;
-        AttackRun owner = run;
+        AttackRun owner = currentRunOwner();
         Scheduler.later(sl, ticks, () -> {
             if (isRemoved() || !isAlive() || (owner != null && owner.endedEarly)) return;
-            r.run();
+            AttackRun outer = laterOwner;
+            laterOwner = owner;
+            try {
+                r.run();
+            } finally {
+                laterOwner = outer;
+            }
         });
     }
 
@@ -1234,13 +1314,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Removes this boss's warning zones: those of an attack run that ended early whose hit is still to come (a hit
-     * that already landed, or a steady hazard already shown, stays), or with {@code of} null every zone.
+     * that already landed, or a steady hazard already shown, stays; its channels go too), or with {@code of} null every
+     * zone.
      */
     private void discardTelegraphs(AttackRun of) {
         long now = level().getGameTime();
         telegraphs.removeIf(o -> {
             if (o.zone().isRemoved()) return true;
-            if (of != null && (o.run() != of || o.hitAt() <= now)) return false;
+            if (of != null && (o.run() != of || (o.hitAt() <= now && !o.channel()))) return false;
+            o.zone().discard();
+            return true;
+        });
+    }
+
+    /** Removes the channels ({@link #telegraphChannel}) of an attack run, which end with it on every path. */
+    private void discardChannels(AttackRun of) {
+        if (of == null) return;
+        telegraphs.removeIf(o -> {
+            if (o.zone().isRemoved()) return true;
+            if (o.run() != of || !o.channel()) return false;
             o.zone().discard();
             return true;
         });
@@ -1627,25 +1719,38 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The 1.x anti-cheese: a boss more than 48 blocks from home goes back there; one that cannot reach its target (stuck
-     * more than 6 blocks away, or the target pillared up above it) for 160 ticks teleports next to it. That teleport
-     * waits for the running attack to end, so the boss never jumps away from its warning zones or out of its recovery
-     * (the player's opening); the time counts on meanwhile.
+     * The 1.x anti-cheese, made to respect attacks. Neither teleport ever cuts into a running attack, so the boss never
+     * jumps away from its warning zones or out of its recovery (the player's opening):
+     * <ul>
+     *   <li>a boss more than {@link #HOME_LEASH} blocks from home goes back there once its attack is over, or after
+     *       {@link #HOME_WAIT_MAX} ticks of waiting at the latest (the attack is then cut short);</li>
+     *   <li>one that cannot reach its target (stuck more than 6 blocks away, or the target pillared up above it) for 160
+     *       ticks between its attacks teleports next to it. Only time without an attack counts, so a chain of attacks
+     *       held in place never arms it for the next opening.</li>
+     * </ul>
      */
     private void antiCheese(LivingEntity target) {
-        if (home != null && distanceToSqr(Vec3.atCenterOf(home)) > 48 * 48) {
+        if (home != null && distanceToSqr(Vec3.atCenterOf(home)) > (double) HOME_LEASH * HOME_LEASH) {
+            if (current != null && homeWait < HOME_WAIT_MAX) {
+                homeWait++;
+                return;
+            }
+            homeWait = 0;
+            abortAttack();
             teleportTo(home.getX() + 0.5, home.getY() + 1, home.getZ() + 0.5);
             setTarget(null);
             return;
         }
+        homeWait = 0;
         if (target == null || canFlyToTarget()) {
             unreachableTicks = 0;
             return;
         }
+        if (current != null) return; // an attack holds the boss still on purpose: that is not being stuck
         boolean stuck = getNavigation().isDone() && distanceTo(target) > 6;
         boolean above = target.getY() - getY() > 4 && horizontalDistance(target) < 8;
         unreachableTicks = (stuck || above) ? unreachableTicks + 1 : 0;
-        if (unreachableTicks > 160 && current == null) {
+        if (unreachableTicks > 160) {
             unreachableTicks = 0;
             // The anti-cheese keeps its old way out: with no free spot, the random one anyway.
             Vec3 near = randomSpotNear(target);

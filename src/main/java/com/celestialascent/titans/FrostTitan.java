@@ -5,9 +5,11 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.LineWall;
+import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
-import com.celestialascent.boss.WarningZone;
-import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,16 +31,13 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,8 +57,10 @@ import java.util.UUID;
  * </ul>
  * Every attack runs WINDUP (its warning zone fills), ACTIVE (the hit lands on the first tick, {@code onImpact}) and
  * RECOVERY (the player's opening). Its arena: the ground freezes as each stage begins (radius {@link #FREEZE_RADIUS}),
- * and glacier walls stand for {@link #WALL_TICKS} ticks, all through arena edits. Without arena edits (config, mob
- * griefing, claims) the same moments become steady warning zones that slow and hurt. A hidden target's cover is broken.
+ * and glacier walls stand for {@link #WALL_TICKS} ticks, as saved, timed arena edits. Without arena edits (config, mob
+ * griefing, claims) the same moments become steady hazards that slow (and on a wall's line hurt). Its frost (walls,
+ * stage-3 spikes, frost lines) is kept under the artifact tag {@link #FROST}, which shatter bursts. A hidden target's
+ * cover is broken.
  */
 public class FrostTitan extends TitanBoss {
     private static final BlockParticleOption ICE_BITS = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLUE_ICE.defaultBlockState());
@@ -67,21 +68,26 @@ public class FrostTitan extends TitanBoss {
     private static final BlockState BLUE_ICE = Blocks.BLUE_ICE.defaultBlockState();
     private static final BlockState SNOW = Blocks.SNOW.defaultBlockState();
 
+    /** The artifact and arena-edit tag of the titan's frost: what shatter bursts. */
+    public static final String FROST = "frost";
+
     // ---- arena ----
     /** Radius (blocks) of the ground that freezes as each stage begins; index: the new phase (stage 2, stage 3). */
     public static final int[] FREEZE_RADIUS = {0, 8, 16};
-    /** Ticks the frost takes per block outward, so it spreads during the stage change. */
+    /** Ticks the frost takes per block outward, so it spreads during the stage change (faster when the scene is short). */
     public static final int FREEZE_STEP = 2;
+    /** The freeze counts as refused when fewer than this share of the ground it should change could change. */
+    public static final double FREEZE_MIN_SHARE = 0.25;
     /** Ticks the frost field of a refused freeze (no arena edits) lasts. */
     public static final int FREEZE_FALLBACK_TICKS = 100;
-    /** Ticks a glacier wall stands before it melts (restored), unless shatter bursts it first. */
+    /** Ticks a glacier wall stands before it melts (its timed edits end), unless shatter bursts it first. */
     public static final int WALL_TICKS = 600;
     /** Ticks the frost line of a refused glacier wall lasts. */
     public static final int WALL_FALLBACK_TICKS = 300;
     /** Each glacier wall runs from this far from the titan to that far, and is this many blocks high. */
     public static final double WALL_FROM = 3, WALL_TO = 14;
     public static final int WALL_HEIGHT = 3;
-    /** Shatter hurts everything within this many blocks of the titan's frost. */
+    /** Shatter hurts everything within about this many blocks of the titan's frost. */
     public static final double SHATTER_REACH = 3;
     /** Ticks the titan's ice spikes stand in stage 3, where shatter can burst them. */
     public static final int SPIKE_LINGER = 120;
@@ -103,7 +109,7 @@ public class FrostTitan extends TitanBoss {
     private static final int TRIPLE_GAP = 13;
     private static final int AVALANCHE_FALL = 8;
     private static final double AVALANCHE_LENGTH = 20, AVALANCHE_HALF_WIDTH = 1.5;
-    private static final int BLIZZARD_SPIKE = 14;
+    private static final int BLIZZARD_SPIKE = 14, BLIZZARD_SPIKES_MAX = 8;
     private static final double BLIZZARD_RADIUS = 14;
     private static final int ZERO_STEP = 20, ZERO_CHECKS = 4;
     private static final double ZERO_RADIUS = 24, ZERO_STILL = 2;
@@ -121,20 +127,9 @@ public class FrostTitan extends TitanBoss {
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
-    /** The ground under a point, looked for from the titan's height: where a warning zone or a spike stands. */
-    private Vec3 floor(Vec3 p) {
-        return ground(p.x, p.z, getY());
-    }
-
     private void chill(LivingEntity e, int freezeTicks, int slowAmp) {
         e.setTicksFrozen(Math.min(e.getTicksFrozen() + freezeTicks, 400));
         e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, slowAmp), this);
-    }
-
-    /** Turns the titan to a point and keeps its head there this tick: an attack's aim, which the target no longer moves. */
-    private void holdFacing(Vec3 p) {
-        faceTowards(p);
-        getLookControl().setLookAt(p.x, getEyeY(), p.z, 360f, 90f);
     }
 
     // ---- per-run state, set in each attack's onStart ----
@@ -144,9 +139,7 @@ public class FrostTitan extends TitanBoss {
     /** Where the running attack was aimed from and toward (flat), and the zone it showed. */
     private Vec3 aimFrom, aimDir;
     private Telegraph aimZone;
-    private WarningZone breathZone;
     private final List<WallPlan> wallPlans = new ArrayList<>();
-    private final List<Frost> shattering = new ArrayList<>();
     /** absolute_zero: each player's circle at the last check; still inside it at the next one, they freeze. */
     private final Map<UUID, Telegraph> stillZones = new HashMap<>();
 
@@ -186,7 +179,8 @@ public class FrostTitan extends TitanBoss {
                 })
                 .onImpact((b, t, i) -> spikeWave()));
 
-        // A freezing cone, aimed as it starts: step out of it.
+        // A freezing cone, aimed as it starts: step out of it. While it breathes, the cone is a channel: it goes with the
+        // breath however the breath ends (its target lost or dead, a stagger, a scene).
         attacks.add(BossAttack.of("frost_breath").range(0, 9).cooldown(120).weight(10)
                 .windup(12).active(36).recovery(16)
                 .onStart((b, t, i) -> {
@@ -208,12 +202,7 @@ public class FrostTitan extends TitanBoss {
                     }
                     if (i % 8 == 0) playSound(SoundEvents.POWDER_SNOW_STEP, 2f, 0.5f);
                 })
-                // The breath's area while it lasts; it goes with the breath, also when the breath is cut short.
-                .onImpact((b, t, i) -> breathZone = telegraph(aimZone.steady(), stageColor(), b.currentAttack().activeTicks()))
-                .onEnd((b, t, i) -> {
-                    if (breathZone != null) breathZone.discard();
-                    breathZone = null;
-                }));
+                .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks())));
 
         // Gap closer: skates to its target, grabs whoever is in reach, swings round and hurls them into the arena.
         attacks.add(BossAttack.of("frozen_grasp").gapCloser().range(0, 20).cooldown(200).weight(8)
@@ -222,9 +211,8 @@ public class FrostTitan extends TitanBoss {
                 .onStart((b, t, i) -> {
                     hint("frozen_grasp");
                     aimDir = flatDirTo(t);
-                    double slide = Mth.clamp(horizontalDistance(t) - GRASP_STOP, 0, GRASP_SLIDE);
                     graspFrom = position();
-                    graspTo = position().add(aimDir.scale(slide));
+                    graspTo = position().add(aimDir.scale(graspSlide(horizontalDistance(t))));
                     graspAim = t.position();
                     graspZone = Telegraph.circle(floor(graspTo), GRASP_REACH);
                     telegraph(graspZone);
@@ -256,12 +244,14 @@ public class FrostTitan extends TitanBoss {
                         return;
                     }
                     LivingEntity victim = held;
+                    victim.stopRiding(); // out of a boat or off a horse: the titan holds the rider alone
                     hitTarget(victim, 8);
                     victim.setTicksFrozen(Math.max(victim.getTicksFrozen(), victim.getTicksRequiredToFreeze() + 2 * GRASP_HOLD));
                     playSound(SoundEvents.GLASS_BREAK, 1.5f, 0.4f);
                     Vec3 back = aimDir.scale(-1); // where it faces once it has turned half round: into the arena it came from
                     later(GRASP_HOLD, () -> throwVictim(victim, back));
                 })
+                // Cut short (a stagger, a stage change, its target lost): the victim is let go, not thrown.
                 .onEnd((b, t, i) -> held = null));
 
         // Anti-air: icicles flung at a flying or perched target, which they pull down (grounded).
@@ -282,13 +272,15 @@ public class FrostTitan extends TitanBoss {
     }
 
     private void registerStageTwo() {
-        // A storm around it: snow that chills and stings within its radius, and ice spikes under every player.
+        // A storm around it, its reach a channel while it lasts: snow that chills and stings within it, and ice spikes
+        // under every creature in it.
         attacks.add(BossAttack.of("blizzard").phase(1).range(0, 22).cooldown(200).weight(9)
                 .windup(16).active(60).recovery(20)
                 .onStart((b, t, i) -> {
                     aimZone = Telegraph.circle(floor(position()), BLIZZARD_RADIUS);
                     telegraph(aimZone);
                 })
+                .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks()))
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
@@ -297,17 +289,20 @@ public class FrostTitan extends TitanBoss {
                         double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * BLIZZARD_RADIUS;
                         sl().sendParticles(ParticleTypes.SNOWFLAKE, c.x + Math.cos(a) * r, c.y + 4 + random.nextDouble() * 4, c.z + Math.sin(a) * r, 2, 0.5, 0.5, 0.5, 0.05);
                     }
-                    // The storm stings within the radius its windup showed.
+                    // The storm stings within the radius it shows.
                     if (k % 5 == 0) {
                         for (LivingEntity e : enemiesIn(aimZone)) {
                             hitTarget(e, 2);
                             chill(e, 12, 1);
                         }
                     }
-                    // A spike under each player every 12 ticks; the last ones land before the storm ends.
+                    // A spike under each creature every 12 ticks (at most 8); the last ones land before the storm ends.
                     if (k % 12 == 6 && k + BLIZZARD_SPIKE < b.currentAttack().activeTicks()) {
-                        for (LivingEntity e : enemiesIn(c, BLIZZARD_RADIUS + 2)) {
-                            if (e instanceof Player) blizzardSpike(e);
+                        int n = 0;
+                        for (LivingEntity e : enemiesIn(aimZone)) {
+                            if (!(e instanceof Player) && !(e instanceof Mob)) continue; // not armour stands
+                            if (n++ >= BLIZZARD_SPIKES_MAX) break;
+                            blizzardSpike(e);
                         }
                     }
                     if (k % 20 == 0) playSound(SoundEvents.ELYTRA_FLYING, 1.5f, 0.6f);
@@ -383,15 +378,14 @@ public class FrostTitan extends TitanBoss {
                 })
                 .onImpact((b, t, i) -> freezeCheck(ZERO_CHECKS - 1)));
 
-        // Every bit of frost the titan left standing bursts.
+        // Every bit of frost the titan left standing bursts. Zones for the frost there as it starts; the hit, for the
+        // frost still there at the impact.
         attacks.add(BossAttack.of("shatter").phase(2).range(0, 24).cooldown(160).weight(10)
                 .windup(20).active(4).recovery(20).animation("attack.slam")
                 .when((b, t) -> hasFrost())
                 .onStart((b, t, i) -> {
                     hint("shatter");
-                    shattering.clear();
-                    if (hasFrost()) shattering.addAll(frost);
-                    for (Frost f : shattering) telegraph(f.burst);
+                    for (Telegraph z : artifacts().zones(FROST, SHATTER_REACH)) telegraph(z);
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.5f);
                 })
                 .onImpact((b, t, i) -> shatter()));
@@ -418,17 +412,16 @@ public class FrostTitan extends TitanBoss {
 
     /**
      * A ring of {@code count} small ice spikes around a point, standing {@code life} ticks. As {@code frost} they stay
-     * {@link #SPIKE_LINGER} ticks instead, and shatter can burst them (everything within {@link #SHATTER_REACH} of them).
+     * {@link #SPIKE_LINGER} ticks instead, as frost that shatter can burst (everything within its reach of them).
      */
     private void spikeRing(Vec3 c, double radius, int count, int life, boolean frost) {
-        Frost f = frost ? new Frost(Telegraph.circle(c, radius + SHATTER_REACH), level().getGameTime() + SPIKE_LINGER) : null;
+        List<Display.BlockDisplay> spikes = new ArrayList<>();
         for (int k = 0; k < count; k++) {
             double a = Math.PI * 2 * k / count + random.nextDouble() * 0.2;
             Vec3 at = ground(c.x + Math.cos(a) * radius, c.z + Math.sin(a) * radius, c.y);
-            Display.BlockDisplay spike = Fx.spike(sl(), at, BLUE_ICE, 0.6f, 1.6f + random.nextFloat(), 25, 3, frost ? SPIKE_LINGER : life, false);
-            if (f != null) f.spikes.add(spike);
+            spikes.add(Fx.spike(sl(), at, BLUE_ICE, 0.6f, 1.6f + random.nextFloat(), 25, 3, frost ? SPIKE_LINGER : life, false));
         }
-        if (f != null) this.frost.add(f);
+        if (frost) artifacts().spikes(FROST, spikes, Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
     }
 
     /** The spike line from segment {@code first} to segment {@code last} (exclusive) of the running ice_spikes. */
@@ -441,15 +434,19 @@ public class FrostTitan extends TitanBoss {
     /**
      * The ice_spikes hit: segment k bursts {@code k * SPIKE_STEP} ticks after the impact, segment 0 now. The later ones
      * come through later(), so a cancelled attack stops its wave, and a zone over the segments still to come fills with
-     * the wave's front. Each enemy is hit once. In stage 3 the spikes stay as frost.
+     * the wave's front. Each enemy is hit once. In stage 3 the spikes stay as frost (the list grows as they rise).
      */
     private void spikeWave() {
         Set<UUID> hit = new HashSet<>();
         Vec3 dir = aimDir;
         Vec3 origin = aimFrom;
         boolean frost = phase() >= 2;
-        Frost f = frost ? new Frost(lineAround(spikeLine(0, SPIKE_SEGMENTS), 0.45, SHATTER_REACH), level().getGameTime() + SPIKE_LINGER) : null;
-        if (f != null) this.frost.add(f);
+        List<Display.BlockDisplay> spikes = new ArrayList<>();
+        if (frost) {
+            Telegraph row = Telegraph.line(spikeLine(0, SPIKE_SEGMENTS).origin(), spikeLine(0, SPIKE_SEGMENTS).origin()
+                    .add(dir.scale(SPIKE_SPACING * SPIKE_SEGMENTS)), 0.45);
+            artifacts().spikes(FROST, spikes, row.grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
+        }
         telegraph(spikeLine(1, SPIKE_SEGMENTS), stageColor(), SPIKE_STEP * (SPIKE_SEGMENTS - 1));
         playSound(SoundEvents.GLASS_BREAK, 2f, 0.7f);
         for (int k = 0; k < SPIKE_SEGMENTS; k++) {
@@ -457,9 +454,8 @@ public class FrostTitan extends TitanBoss {
             Runnable burst = () -> {
                 Vec3 a = ground(origin.x + dir.x * (SPIKE_SPACING * seg + 0.7), origin.z + dir.z * (SPIKE_SPACING * seg + 0.7), origin.y);
                 Vec3 p = a.add(dir.scale(SPIKE_SPACING / 2));
-                Display.BlockDisplay spike = Fx.spike(sl(), p, (seg % 2 == 0 ? Blocks.PACKED_ICE : Blocks.BLUE_ICE).defaultBlockState(),
-                        0.9f, 2.2f + random.nextFloat() * 1.3f, 18, 3, frost ? SPIKE_LINGER : 34, false);
-                if (f != null) f.spikes.add(spike);
+                spikes.add(Fx.spike(sl(), p, (seg % 2 == 0 ? Blocks.PACKED_ICE : Blocks.BLUE_ICE).defaultBlockState(),
+                        0.9f, 2.2f + random.nextFloat() * 1.3f, 18, 3, frost ? SPIKE_LINGER : 34, false));
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, a.add(dir.scale(SPIKE_SPACING)), SPIKE_HALF_WIDTH))) {
                     if (!hit.add(e.getUUID())) continue;
                     hitTarget(e, 11);
@@ -474,7 +470,10 @@ public class FrostTitan extends TitanBoss {
         }
     }
 
-    /** The three waves of slam_triple: in (now), out, in, each with its own zone filling up to it. */
+    /**
+     * The three waves of slam_triple: in (now), out, in, each with its own zone filling up to it. The waves after the
+     * first are nested later() calls: they belong to this attack, so a stagger stops the rest of them.
+     */
     private void tripleSlam() {
         Vec3 c = floor(position());
         slamHit(aimZone, 11, 0.9);
@@ -493,7 +492,7 @@ public class FrostTitan extends TitanBoss {
         });
     }
 
-    /** One blizzard spike under a player: its zone fills for BLIZZARD_SPIKE ticks, then the spike. */
+    /** One blizzard spike under a creature: its zone fills for BLIZZARD_SPIKE ticks, then the spike. */
     private void blizzardSpike(LivingEntity e) {
         Vec3 at = ground(e.getX() + random.nextGaussian() * 1.2, e.getZ() + random.nextGaussian() * 1.2, e.getY());
         Telegraph zone = Telegraph.circle(at, 1.6);
@@ -521,6 +520,23 @@ public class FrostTitan extends TitanBoss {
         }
     }
 
+    /**
+     * How far the grasp skates toward a target {@code distance} away: up to {@link #GRASP_STOP} short of it, at most
+     * {@link #GRASP_SLIDE}, and never past {@link CelestialBoss#HOME_LEASH} (less a margin) from home, where the
+     * anti-cheese would pull it back.
+     */
+    private double graspSlide(double distance) {
+        double slide = Mth.clamp(distance - GRASP_STOP, 0, GRASP_SLIDE);
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        double max = CelestialBoss.HOME_LEASH - 4;
+        while (slide > 0) {
+            Vec3 to = position().add(aimDir.scale(slide));
+            if (Math.hypot(to.x - home.x, to.z - home.z) <= max) break;
+            slide = Math.max(0, slide - 0.5);
+        }
+        return slide;
+    }
+
     /** The grasp's victim: the nearest player in its zone within reach of the titan, else the nearest other creature. */
     private LivingEntity graspVictim() {
         LivingEntity best = null;
@@ -538,9 +554,9 @@ public class FrostTitan extends TitanBoss {
         return best;
     }
 
-    /** Holds the grasp's victim in front of the titan, off the ground and frozen. */
+    /** Holds the grasp's victim in front of the titan, off the ground and frozen; lets go of one gone or out of reach. */
     private void pin(LivingEntity victim, Vec3 facing) {
-        if (!victim.isAlive() || victim.level() != level() || !isEnemy(victim)) {
+        if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) {
             held = null;
             return;
         }
@@ -557,12 +573,17 @@ public class FrostTitan extends TitanBoss {
     /** The end of the hold: the victim flies about {@link #GRASP_THROW} blocks along {@code dir} (flat, unit). */
     private void throwVictim(LivingEntity victim, Vec3 dir) {
         held = null;
-        if (!victim.isAlive() || victim.level() != level() || !isEnemy(victim)) return;
+        if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) return;
         victim.resetFallDistance();
         victim.setDeltaMovement(dir.x * THROW_SPEED, THROW_LIFT, dir.z * THROW_SPEED);
         victim.hasImpulse = true;
         victim.hurtMarked = true; // a player's client gets the throw
         playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
+    }
+
+    /** The grasp's victim right now (held in its grip), or null: a GameTest hook. */
+    public LivingEntity graspHeld() {
+        return held;
     }
 
     /** A target the volley answers: gliding, flying, or high above the ground for as long as the flying rule waits. */
@@ -591,7 +612,8 @@ public class FrostTitan extends TitanBoss {
 
     /**
      * One absolute_zero check (an ultimate hit): a player still inside its circle freezes solid, the others are chilled.
-     * Then, with checks left, new circles where they stand now and the next check {@link #ZERO_STEP} ticks later.
+     * Then, with checks left, new circles where they stand now and the next check {@link #ZERO_STEP} ticks later (a
+     * nested later(), so a cut ultimate checks no more).
      */
     private void freezeCheck(int left) {
         asUltimate(() -> {
@@ -620,94 +642,32 @@ public class FrostTitan extends TitanBoss {
         later(ZERO_STEP, () -> freezeCheck(left - 1));
     }
 
-    // ------------------------------------------------------------------ frost (what shatter bursts)
+    // ------------------------------------------------------------------ frost and shatter
 
     /**
-     * Frost the titan leaves standing: a glacier wall (ice it raised through arena edits), ice spikes that stay in stage
-     * 3, or the frost line that stands in for a wall the arena refused. Shatter bursts all of it, hurting everything
-     * within {@link #SHATTER_REACH} blocks ({@link #burst}). Kept in memory only: after a reload the walls still go
-     * with the end of the fight, but they no longer shatter or melt early.
+     * Whether any frost stands: glacier walls (found through the saved arena record, also after a reload), stage-3
+     * spikes or frost lines (in memory). What shatter needs.
      */
-    private static final class Frost {
-        /** The zone shatter shows and hits: within SHATTER_REACH of the frost. */
-        final Telegraph burst;
-        /** Game time by which it is gone by itself (spikes sink, a frost line fades); a wall melts through {@link #melt}. */
-        final long until;
-        final List<Display.BlockDisplay> spikes = new ArrayList<>();
-        /** Ice blocks it raised, arena edits of the titan's. */
-        final List<BlockPos> blocks = new ArrayList<>();
-        /** The steady zone of a frost line (a refused wall), or null. */
-        WarningZone hazard;
-        boolean gone;
-
-        Frost(Telegraph burst, long until) {
-            this.burst = burst;
-            this.until = until;
-        }
-    }
-
-    /** Frost standing now, oldest first. */
-    private final List<Frost> frost = new ArrayList<>();
-
-    /** Whether any frost stands (what shatter needs); forgets frost that is gone. */
     public boolean hasFrost() {
-        long now = level().getGameTime();
-        frost.removeIf(f -> f.gone || now >= f.until);
-        return !frost.isEmpty();
+        return artifacts().any(FROST);
     }
 
     /**
-     * What lies within {@code reach} blocks of a row of frost along {@code line} (only its course is used), the row
-     * {@code halfWidth} wide on each side: a line grown by {@code reach} on every side.
+     * Shatter's hit, for the frost still standing at the impact: every enemy within reach of it, once; then all of it
+     * bursts (walls end as if they melted, spikes break, frost lines go).
      */
-    private static Telegraph lineAround(Telegraph line, double halfWidth, double reach) {
-        Vec3 dir = Vec3.directionFromRotation(0, line.yaw());
-        Vec3 from = line.origin().subtract(dir.scale(reach));
-        return Telegraph.line(from, from.add(dir.scale(line.length() + 2 * reach)), halfWidth + reach);
-    }
-
-    /** Shatter's hit: every enemy within reach of any frost it showed, once, then all that frost bursts. */
     private void shatter() {
         Set<UUID> hit = new HashSet<>();
-        for (Frost f : shattering) {
-            for (LivingEntity e : enemiesIn(f.burst)) {
+        for (Telegraph zone : artifacts().zones(FROST, SHATTER_REACH)) {
+            for (LivingEntity e : enemiesIn(zone)) {
                 if (!hit.add(e.getUUID())) continue;
                 hitTarget(e, 12);
                 chill(e, 60, 1);
             }
         }
-        for (Frost f : shattering) burst(f);
-        shattering.clear();
+        artifacts().burst(FROST);
         playSound(SoundEvents.GLASS_BREAK, 3f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.5f, 1.2f);
-    }
-
-    /** Frost bursts: its spikes break, its ice is restored (with the sight and sound of breaking ice), its zone goes. */
-    private void burst(Frost f) {
-        if (f.gone) return;
-        f.gone = true;
-        frost.remove(f);
-        for (Display.BlockDisplay spike : f.spikes) {
-            if (spike.isRemoved()) continue;
-            Vec3 p = spike.position();
-            sl().sendParticles(ICE_BITS, p.x, p.y + 0.6, p.z, 8, 0.3, 0.5, 0.3, 0.15);
-            spike.discard();
-        }
-        for (BlockPos p : f.blocks) {
-            BlockState s = level().getBlockState(p);
-            if (s.is(Blocks.BLUE_ICE)) level().levelEvent(2001, p, Block.getId(s)); // the top of each column: break particles
-        }
-        arena().restore(f.blocks);
-        if (f.hazard != null) f.hazard.discard();
-    }
-
-    /** A glacier wall's time is up: its ice is restored, unless it has burst already. */
-    private void melt(Frost f) {
-        if (f.gone) return;
-        f.gone = true;
-        frost.remove(f);
-        arena().restore(f.blocks);
-        playSound(SoundEvents.GLASS_BREAK, 1f, 1.6f);
     }
 
     // ------------------------------------------------------------------ glacier walls
@@ -715,7 +675,10 @@ public class FrostTitan extends TitanBoss {
     /** One glacier wall, planned as its windup starts: its line, its zone and the block columns along it (bottom block). */
     private record WallPlan(Vec3 from, Vec3 to, Telegraph zone, List<BlockPos> columns) {}
 
-    /** Three walls 120 degrees apart from the titan, turned so the target stands between two of them, not on one. */
+    /**
+     * Three walls 120 degrees apart from the titan, turned so the target stands between two of them, not on one. Thick
+     * columns: a diagonal wall has no corner gaps.
+     */
     private void planWalls(LivingEntity target) {
         wallPlans.clear();
         Vec3 c = position();
@@ -723,190 +686,85 @@ public class FrostTitan extends TitanBoss {
         for (int k = 0; k < 3; k++) {
             Vec3 dir = toTarget.yRot((60 + 120 * k) * Mth.DEG_TO_RAD);
             Vec3 from = floor(c.add(dir.scale(WALL_FROM))), to = floor(c.add(dir.scale(WALL_TO)));
-            LinkedHashSet<Long> seen = new LinkedHashSet<>();
-            List<BlockPos> columns = new ArrayList<>();
-            for (double d = WALL_FROM; d <= WALL_TO; d += 0.35) {
-                int x = Mth.floor(c.x + dir.x * d), z = Mth.floor(c.z + dir.z * d);
-                if (!seen.add(BlockPos.asLong(x, 0, z))) continue;
-                BlockPos base = wallBase(x, z);
-                if (base != null) columns.add(base);
-            }
-            wallPlans.add(new WallPlan(from, to, Telegraph.line(from, to, 0.6), columns));
+            wallPlans.add(new WallPlan(from, to, Telegraph.line(from, to, 0.6), LineWall.columns(this, from, to, true)));
         }
     }
 
-    /** The lowest block of a wall column: the first free block on the ground (a snow layer or grass on it is replaced), or null. */
-    private BlockPos wallBase(int x, int z) {
-        double top = ZoneGround.groundY(level(), x, z, getY(), 8);
-        if (Double.isNaN(top)) return null;
-        int y = Mth.ceil(top - 1e-3);
-        BlockPos below = new BlockPos(x, y - 1, z);
-        if (free(below)) y--; // a cover on the ground: the wall stands in its place
-        return new BlockPos(x, y, z);
-    }
-
-    /** Free for a wall block: air or something replaceable (grass, a snow layer) without fluid, and no creature in it. */
-    private boolean free(BlockPos p) {
-        BlockState s = level().getBlockState(p);
-        if (!s.isAir() && !(s.canBeReplaced() && s.getFluidState().isEmpty())) return false;
-        return level().getEntitiesOfClass(LivingEntity.class, new AABB(p), LivingEntity::isAlive).isEmpty();
-    }
-
     /**
-     * The walls rise, a row every 2 ticks from the impact. A wall the arena refuses outright (no block of it could be
-     * placed: arena changes off, mob griefing, a claim) becomes a frost line instead: a steady zone that hurts and slows.
+     * The walls rise, a row every 2 ticks from the impact: timed arena edits tagged {@link #FROST}, saved, which end by
+     * themselves after {@link #WALL_TICKS} (also with the titan unloaded or after a restart) and give back what was
+     * under them, frozen ground too. A wall the arena refuses outright becomes a frost line instead: a hazard that hurts
+     * and slows, frost too.
      */
     private void raiseWalls() {
-        long now = level().getGameTime();
+        ArenaEdits.Group frost = arena().group(FROST, level().getGameTime() + WALL_TICKS);
         for (WallPlan w : wallPlans) {
-            Frost f = new Frost(lineAround(w.zone(), 0.5, SHATTER_REACH), now + WALL_TICKS);
-            int tried = 0;
-            for (BlockPos base : w.columns()) {
-                if (!free(base)) continue;
-                tried++;
-                if (arena().set(base, PACKED_ICE)) f.blocks.add(base);
-            }
-            if (tried > 0 && f.blocks.isEmpty()) {
-                frostLine(w);
-                continue;
-            }
-            if (f.blocks.isEmpty()) continue;
-            frost.add(f);
-            List<BlockPos> bases = new ArrayList<>(f.blocks);
-            for (int row = 1; row < WALL_HEIGHT; row++) {
-                int r = row;
-                later(2 * row, () -> {
-                    if (f.gone) return;
-                    for (BlockPos base : bases) {
-                        BlockPos p = base.above(r);
-                        // On its own row below (still standing, not broken meanwhile), into free space.
-                        if (!level().getBlockState(base.above(r - 1)).is(Blocks.PACKED_ICE) || !free(p)) continue;
-                        if (arena().set(p, r == WALL_HEIGHT - 1 ? BLUE_ICE : PACKED_ICE)) f.blocks.add(p);
-                    }
-                });
-            }
-            laterUnlessDead(WALL_TICKS, () -> melt(f));
+            LineWall wall = LineWall.raise(this, w.columns(), WALL_HEIGHT, r -> r == WALL_HEIGHT - 1 ? BLUE_ICE : PACKED_ICE, 2, frost);
+            if (wall.refused()) frostLine(w);
         }
         playSound(SoundEvents.GLASS_PLACE, 2.5f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 0.6f);
     }
 
-    /**
-     * The stand-in for a refused glacier wall: a steady frost line for {@link #WALL_FALLBACK_TICKS} ticks that hurts (2)
-     * and slows whoever stands on it once a second. Its damage goes through laterUnlessDead, so it lasts as shown even
-     * if the attack is cut short; shatter can burst it.
-     */
+    /** The stand-in for a refused glacier wall: a frost line for {@link #WALL_FALLBACK_TICKS} that hurts (2) and slows. */
     private void frostLine(WallPlan w) {
-        Telegraph line = Telegraph.line(w.from(), w.to(), 0.75).steady();
-        Frost f = new Frost(lineAround(line, 0.75, SHATTER_REACH), level().getGameTime() + WALL_FALLBACK_TICKS);
-        f.hazard = telegraph(line, stageColor(), WALL_FALLBACK_TICKS);
-        frost.add(f);
-        for (int k = 20; k < WALL_FALLBACK_TICKS; k += 20) {
-            laterUnlessDead(k, () -> {
-                if (f.gone) return;
-                for (LivingEntity e : enemiesIn(line)) {
-                    hitTarget(e, 2);
-                    chill(e, 30, 1);
-                }
-            });
-        }
+        Hazard line = Hazard.start(this, Telegraph.line(w.from(), w.to(), 0.75), WALL_FALLBACK_TICKS, 20, e -> {
+            hitTarget(e, 2);
+            chill(e, 30, 1);
+        });
+        artifacts().hazard(FROST, line, SHATTER_REACH);
     }
 
     // ------------------------------------------------------------------ the frozen ground (stage changes)
 
     /**
      * A stage change, in its TRANSITION scene: no damage and no push (the scene's shockwave is the only one). The ground
-     * around the titan freezes outward, {@link #FREEZE_STEP} ticks per block, to {@link #FREEZE_RADIUS} blocks: natural
-     * soil and snow get a snow layer on top, bare rock and sand turn to packed ice, all through arena edits and restored
-     * after the fight. A ring of small spikes rises where the frost stops, well away from the titan, so its silhouette
-     * stays free during the stage card. If the arena refuses the freeze, a steady frost field slows players for a while.
+     * around the titan freezes outward to {@link #FREEZE_RADIUS} blocks, finishing within the scene: natural soil and
+     * snow get a snow layer on top, bare rock and sand turn to packed ice, all through arena edits restored after the
+     * fight. A ring of small spikes rises where the frost stops, well away from the titan, so its silhouette stays free
+     * during the stage card. If the arena refuses the freeze (as a whole), a frost field slows players for a while.
      */
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
         int radius = FREEZE_RADIUS[Math.min(phase, FREEZE_RADIUS.length - 1)];
-        if (radius > 0) freezeGround(radius);
+        if (radius > 0) {
+            Vec3 centre = floor(position());
+            int step = SpreadingRings.step(radius, sceneTicksLeft(), FREEZE_STEP);
+            SpreadingRings.spread(this, BlockPos.containing(getX(), getY(), getZ()), radius, step, FREEZE_MIN_SHARE, this::freezeColumn,
+                    // No arena edits: a frost field that slows (no damage: the frozen ground it stands for does not hurt).
+                    () -> Hazard.start(this, Telegraph.circle(centre, radius), FREEZE_FALLBACK_TICKS, 20, e -> chill(e, 30, 0)),
+                    () -> spikeRing(centre, radius + 1.5, 12 + radius, 50, false));
+        }
         Vec3 c = position();
         s.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2, c.z, 40, 3, 2, 3, 0.15);
-    }
-
-    /** How a freeze is going: columns tried and frozen, and whether it fell back to a frost field. */
-    private static final class Freeze {
-        int tried, frozen;
-        boolean decided, refused;
-    }
-
-    private void freezeGround(int radius) {
-        BlockPos c = blockPosition();
-        int fromY = Mth.floor(getY());
-        List<List<BlockPos>> rings = new ArrayList<>();
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                if (dx * dx + dz * dz > radius * radius) continue;
-                int ring = (int) Math.sqrt(dx * dx + dz * dz);
-                while (rings.size() <= ring) rings.add(new ArrayList<>());
-                rings.get(ring).add(new BlockPos(c.getX() + dx, fromY, c.getZ() + dz));
-            }
-        }
-        Freeze freeze = new Freeze();
-        Vec3 centre = floor(position());
-        for (int k = 0; k < rings.size(); k++) {
-            List<BlockPos> ring = rings.get(k);
-            Runnable step = () -> freezeRing(ring, freeze, centre, radius);
-            if (k == 0) step.run();
-            else laterUnlessDead(k * FREEZE_STEP, step);
-        }
-        laterUnlessDead(radius * FREEZE_STEP + 1, () -> {
-            if (!freeze.refused) spikeRing(centre, radius + 1.5, 12 + radius, 50, false);
-        });
-    }
-
-    /** One ring of the spreading freeze; the first ring with ground to freeze decides whether the arena allows it. */
-    private void freezeRing(List<BlockPos> ring, Freeze freeze, Vec3 centre, int radius) {
-        if (freeze.refused) return;
-        for (BlockPos col : ring) {
-            int result = freezeColumn(col.getX(), col.getZ(), col.getY());
-            if (result != 0) freeze.tried++;
-            if (result > 0) freeze.frozen++;
-        }
-        if (freeze.decided || freeze.tried == 0) return;
-        freeze.decided = true;
-        if (freeze.frozen > 0) return;
-        freeze.refused = true;
-        // No arena edits: a frost field that slows (no damage: the frozen ground it stands for does not hurt either).
-        Telegraph field = Telegraph.circle(centre, radius).steady();
-        telegraph(field, stageColor(), FREEZE_FALLBACK_TICKS);
-        for (int k = 20; k < FREEZE_FALLBACK_TICKS; k += 20) {
-            laterUnlessDead(k, () -> {
-                for (LivingEntity e : enemiesIn(field)) chill(e, 30, 0);
-            });
-        }
     }
 
     /**
      * Freezes the top of one column if it is natural ground ({@link ArenaEdits#NATURAL_GROUND}) open to the sky: soil and
      * snow get a snow layer on top (where one can lie), rock, sand and the rest turn to packed ice. Grass and snow
      * layers on top are looked through; anything else on it (a flower, a build, water) leaves the column as it is.
-     *
-     * @return 1 frozen, -1 the arena refused, 0 nothing to freeze here
      */
-    private int freezeColumn(int x, int z, int fromY) {
+    private SpreadingRings.Result freezeColumn(int x, int z, int fromY) {
         Level level = level();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, fromY + 3, z);
         for (int i = 0; i < 10; i++, p.move(Direction.DOWN)) {
             BlockState s = level.getBlockState(p);
             if (s.isAir() || (s.canBeReplaced() && s.getFluidState().isEmpty())) continue;
-            if (!s.is(ArenaEdits.NATURAL_GROUND)) return 0;
+            if (!s.is(ArenaEdits.NATURAL_GROUND)) return SpreadingRings.Result.NOTHING;
             BlockPos top = p.immutable(), up = top.above();
             BlockState above = level.getBlockState(up);
-            if (above.is(Blocks.SNOW) || !above.getFluidState().isEmpty()) return 0; // snowy already, or under water
+            if (above.is(Blocks.SNOW) || !above.getFluidState().isEmpty()) return SpreadingRings.Result.NOTHING; // snowy already, or under water
+            boolean done;
             if (s.is(BlockTags.DIRT) || s.is(Blocks.SNOW_BLOCK)) {
-                if (!SNOW.canSurvive(level, up)) return 0;
-                return arena().set(up, SNOW) ? 1 : -1;
+                if (!SNOW.canSurvive(level, up)) return SpreadingRings.Result.NOTHING;
+                done = arena().set(up, SNOW);
+            } else {
+                done = arena().set(top, PACKED_ICE);
             }
-            return arena().set(top, PACKED_ICE) ? 1 : -1;
+            return done ? SpreadingRings.Result.CHANGED : SpreadingRings.Result.REFUSED;
         }
-        return 0;
+        return SpreadingRings.Result.NOTHING;
     }
 
     // ------------------------------------------------------------------ AI rules
