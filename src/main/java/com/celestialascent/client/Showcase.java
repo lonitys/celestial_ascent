@@ -827,7 +827,7 @@ public final class Showcase {
                 {"slam_triple", 2, "stand", new int[]{-2, 13, 26}, new int[]{0, 13, 26}},
                 {"ice_spikes", 0, "stand_far", new int[]{-2, 12}, new int[]{0}},
                 {"frost_breath", 0, "stand", new int[]{-2, 18}, new int[]{0}},
-                {"frozen_grasp", 0, "pig", new int[]{-2, 10, 20}, new int[]{0, 10, 19, 22}}, // in the hand; just before and after the throw
+                {"frozen_grasp", 0, "pig_live", new int[]{-2, 10, 20}, new int[]{0, 10, 19, 22}}, // in the hand; before and after the throw
                 {"icicle_volley", 0, "flier", new int[]{-2, 3}, new int[]{0}},
                 {"blizzard", 1, "pig", new int[]{-2, 19}, new int[]{0}}, // a creature: the storm's spikes come under it
                 {"glacier_wall", 1, "stand_far", new int[]{-2, 8}, new int[]{0}},
@@ -939,6 +939,8 @@ public final class Showcase {
                     + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
             switch (target) {
                 case "pig" -> cmd(p, "summon pig 0 200 1 {NoAI:1b,PersistenceRequired:1b}");
+                // A pig that cannot walk but has physics (a NoAI pig ignores the throw's velocity).
+                case "pig_live" -> cmd(p, "summon pig 0 200 1 {PersistenceRequired:1b,attributes:[{id:\"minecraft:generic.movement_speed\",base:0.0d}]}");
                 case "flier" -> cmd(p, "summon armor_stand -3 207 3 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
                         + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
                         + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
@@ -947,7 +949,13 @@ public final class Showcase {
             }
             boolean high = id.equals("glacier_wall") || shatter || id.equals("blizzard") || id.equals("avalanche") || id.equals("absolute_zero");
             boolean walls = id.equals("glacier_wall") || shatter; // glacier walls would stand between the eye and the titan
-            if (close && id.equals("frozen_grasp")) look(p, -8, 202.3, 3.5, 0, 201.5, 3.5); // it skates to z 3.5: in profile
+            // The grasp skates to z 3.5 and turns from north through east to south: the grab in profile from the west, the
+            // hold from the east (it faces there by then), the throw (south) from the south-east.
+            if (close && id.equals("frozen_grasp")) {
+                if (frame == 0) look(p, -8, 202.3, 3.5, 0, 201.5, 3.5);
+                else if (frame < 15) look(p, 7, 203.5, 6, 0, 201.5, 3.5);
+                else look(p, 5.5, 203.5, 11, 0, 201.5, 4);
+            }
             else if (close && frame == 0 && !walls) frostEye(p);
             else if (close) frostClose(p); // over the walls, or (later frames) over the spikes the impact raised
             else if (id.equals("icicle_volley")) look(p, -12, 205, 0, -1, 203, 6);
