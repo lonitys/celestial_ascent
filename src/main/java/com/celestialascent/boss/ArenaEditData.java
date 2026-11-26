@@ -166,8 +166,12 @@ public final class ArenaEditData extends SavedData {
     }
 
     private final Map<UUID, Entry> entries = new HashMap<>();
-    /** Earliest expiry still to come among the timed layers (Long.MAX_VALUE: none); recomputed when it may have changed. */
+    /**
+     * When {@link #onLevelTick} next runs {@link #expireDue} (Long.MAX_VALUE: never): the earliest expiry among the timed
+     * layers, recomputed when the timed layers changed ({@link #expiryDirty}) and after each run.
+     */
     private long nextExpiry = Long.MAX_VALUE;
+    /** The timed layers changed (one added or gone) since {@link #nextExpiry} was computed. */
     private boolean expiryDirty;
     /** The boss that edited each position. */
     private final Long2ObjectOpenHashMap<UUID> owners = new Long2ObjectOpenHashMap<>();
@@ -242,10 +246,18 @@ public final class ArenaEditData extends SavedData {
         setDirty();
     }
 
+    /**
+     * Keeps the position in the boss's timed index while one of its layers is timed. The expiry is recomputed only when
+     * the timed layers may have changed (the edit has one, or had one): plain edits, the bulk of a fight (a freeze, an
+     * opening), never cause a recompute.
+     */
     private void indexTimed(Entry e, long pos, Edit edit) {
-        if (edit.timed()) e.timed.add(pos);
-        else e.timed.remove(pos);
-        expiryDirty = true;
+        if (edit.timed()) {
+            e.timed.add(pos);
+            expiryDirty = true; // a timed layer came, or its stack changed
+        } else if (e.timed.remove(pos)) {
+            expiryDirty = true; // its last timed layer went
+        }
     }
 
     /** Forgets the boss's edit at a position, and the boss once it has none left. */
@@ -253,8 +265,7 @@ public final class ArenaEditData extends SavedData {
         Entry e = entries.get(boss);
         if (e == null || e.edits.remove(pos) == null) return;
         owners.remove(pos);
-        e.timed.remove(pos);
-        expiryDirty = true;
+        if (e.timed.remove(pos)) expiryDirty = true;
         long chunk = chunkOf(pos);
         if (e.chunks.addTo(chunk, -1) <= 1) e.chunks.remove(chunk);
         if (e.edits.isEmpty()) entries.remove(boss);
@@ -414,13 +425,23 @@ public final class ArenaEditData extends SavedData {
 
     // ---- expiry ----------------------------------------------------------------------------------
 
-    /** The level ticks: timed layers whose time has come end now (in loaded chunks). */
+    /**
+     * The level ticks: timed layers whose time has come end now (in loaded chunks).
+     *
+     * <p>After a change to the timed layers the next expiry is recomputed from every timed layer, those due now or
+     * before included ({@link #recomputeExpiry}{@code (Long.MIN_VALUE)}). A change comes after the level's tick (a boss's
+     * attack, a restore, a GameTest), so a layer due on the next tick is due by the time the recompute runs: counting
+     * only the expiries still to come dropped it, and it stood until some other expiry or the end of the fight (the old
+     * flake of {@code ArenaTimedTests.layersStack} and {@code timedEditExpires}: a neighbouring test's edit one tick
+     * before their expiry). A layer already due in an unloaded chunk then costs one {@link #expireDue} that takes nothing
+     * for it; after a run, {@link #nextExpiry} counts only what is still to come again.
+     */
     @SubscribeEvent
     public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;
         ArenaEditData data = get(level);
         long now = level.getGameTime();
-        if (data.expiryDirty) data.recomputeExpiry(now);
+        if (data.expiryDirty) data.recomputeExpiry(Long.MIN_VALUE);
         if (now >= data.nextExpiry) data.expireDue(level);
     }
 
@@ -454,21 +475,30 @@ public final class ArenaEditData extends SavedData {
         return false;
     }
 
-    /** The earliest expiry still to come (due layers left in unloaded chunks wait for their chunk instead). */
-    private void recomputeExpiry(long now) {
+    /**
+     * The earliest expiry after {@code after}: after a run of {@link #expireDue} ({@code after} = now) the expiries still
+     * to come, since the due layers left then lie in unloaded chunks and wait for their chunk ({@link #onChunkLoad});
+     * after a change to the timed layers ({@code after} = Long.MIN_VALUE) every timed layer, so one due by now is never
+     * skipped (see {@link #onLevelTick}).
+     */
+    private void recomputeExpiry(long after) {
         expiryDirty = false;
         long next = Long.MAX_VALUE;
         for (Entry e : entries.values()) {
             for (LongIterator it = e.timed.iterator(); it.hasNext(); ) {
                 for (Layer l : e.edits.get(it.nextLong()).layers) {
-                    if (l.timed() && l.expiresAt() > now) next = Math.min(next, l.expiresAt());
+                    if (l.timed() && l.expiresAt() > after) next = Math.min(next, l.expiresAt());
                 }
             }
         }
         nextExpiry = next;
     }
 
-    /** Whether a timed layer in that chunk is due (its chunk was unloaded when its time came). */
+    /**
+     * Whether a timed layer in that chunk is due (its chunk was unloaded when its time came). A scan of every timed
+     * position, only on chunk loads in a level with arena records: a fight leaves a few hundred timed positions at most
+     * (three glacier walls are about 200), a few microseconds per load, so it keeps no per-chunk index of its own.
+     */
     private boolean dueIn(long chunk, long now) {
         for (Entry e : entries.values()) {
             for (LongIterator it = e.timed.iterator(); it.hasNext(); ) {
