@@ -1699,10 +1699,15 @@ public final class Showcase {
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
 
-    /** As {@link #frostSequence}, for the Tide Titan (its stand where its attacks aim). */
+    /**
+     * As {@link #frostSequence}, for the Tide Titan (its stand where its attacks aim), except that the titan has no AI
+     * until the start: with its AI on, an idle titan was sometimes caught in a pose that is none of its clips' (upright,
+     * the trident raised) before anything started, which made the frames around the start unreadable. Its AI goes on
+     * in the start's step, before {@code start} runs (the stagger needs it: poise staggers on the next AI tick).
+     */
     private static void tideSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
         step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
-            tideSceneSetup(p, phase, true, true);
+            tideSceneSetup(p, phase, false, true);
             if (stand) cmd(p, "summon armor_stand 0 200 " + (TT_Z - 6) + " {Rotation:[0f,0f]}");
         });
         step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
@@ -1711,7 +1716,10 @@ public final class Showcase {
             int from = at[0];
             at[0] = k;
             step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
-                if (from == 0) start.accept(p);
+                if (from == 0) {
+                    cmd(p, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {NoAI:0b}");
+                    start.accept(p);
+                }
                 cmd(p, "tick step " + (k - from));
             });
         }

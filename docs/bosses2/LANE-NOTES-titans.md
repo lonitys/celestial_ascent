@@ -289,6 +289,16 @@ knees/trident/fall/dissolve).
   (the 140-tick clip at 1.75): 5, 18, 24, 50, 59 of 80. The points come from the clip (`world_point` on the kneeling and
   collapsed poses), small and off the body until it dissolves.
 
+**Showcase (stage b)**: `-PshowcaseOnly="(hud_)?boss2_(tide_titan|minion_brine_crawler).*"` (the full tour, guide §7;
+backed up in `run/screenshots/tide_stage_b/`). Windup poses are `_windup_t<k>` (k ticks before the impact). Looked at
+every shot. Found with them: **with its AI on, an idle titan was sometimes caught in a pose that is none of its clips'**
+(upright, legs straight, the trident raised; in the setup shot before anything started, and once one tick into a
+forced undertow, which then blended in from that pose). With the AI off until the force, the same attacks start
+without a pop (undertow, tsunami), and the clips' first and last frames equal the stage idles (validate). The cause is
+not found (no target, no attack, no water; it came in about half the AI-on runs); the Tide's blend sequences
+(`tideSequence`) now start without AI and switch it on with the start. **Open for the coordinator**: whether an idle
+boss with AI and no target can show a non-clip pose (the Frost Titan's blend run did not, in one try).
+
 **Tests added** (TideTitanTests): `introWhirlSurgesAndClears`, `introWhirlGoesWithTheTitan`,
 `deathDissolvesInStepInBothModes` (cinematic tick, plain tick, the spikes on exactly that tick, the config put back
 once the death began), "no tide before the trident strikes" in `stageChangesRaiseTheTide`; the stage-change tests time
