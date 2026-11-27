@@ -458,6 +458,14 @@ public class LangGen extends LanguageProvider {
 
     private void sentinelConstruct() {
         add("boss.celestialascent.sentinel_construct.epithet", "Last Guard of the Empire");
+        add(com.celestialascent.empire.Empire.SHIELD_DRONE.get(), "Shield Drone");
+        // Hints for the moves the player must answer (overload's is with the 1.x hints above).
+        add("message.celestialascent.hint.sweep_laser", "Jump the beam or take cover!");
+        add("message.celestialascent.hint.mortar_salvo", "Mortar shells: leave the circles!");
+        add("message.celestialascent.hint.shield_drones", "Destroy the drones to break its shield!");
+        add("message.celestialascent.hint.self_repair", "It is repairing itself: hit it hard to break the repair!");
+        add("message.celestialascent.hint.tracking_laser", "Laser lock: get down!");
+        add("message.celestialascent.hint.pylons", "The pylons zap anyone near them: break their end rods!");
     }
 
     private void enderColossus() {

@@ -29,11 +29,11 @@
     {
       "id": "laser",
       "clip": "attack.laser",
-      "windup": 0,
-      "active": 36,
-      "recovery": 0,
-      "duration": 36,
-      "impact": 0,
+      "windup": 12,
+      "active": 22,
+      "recovery": 12,
+      "duration": 46,
+      "impact": 12,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,47 @@
     {
       "id": "stomp",
       "clip": "attack.stomp",
-      "windup": 0,
-      "active": 28,
-      "recovery": 0,
-      "duration": 28,
-      "impact": 0,
+      "windup": 16,
+      "active": 4,
+      "recovery": 12,
+      "duration": 32,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sweep_laser",
+      "clip": "attack.laser",
+      "windup": 16,
+      "active": 20,
+      "recovery": 14,
+      "duration": 50,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "mortar_salvo",
+      "clip": "attack.stomp",
+      "windup": 14,
+      "active": 41,
+      "recovery": 12,
+      "duration": 67,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tracking_laser",
+      "clip": "attack.laser",
+      "windup": 12,
+      "active": 6,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 12,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +89,23 @@
     {
       "id": "charge",
       "clip": "attack.charge",
-      "windup": 0,
-      "active": 26,
-      "recovery": 0,
-      "duration": 26,
-      "impact": 0,
+      "windup": 10,
+      "active": 14,
+      "recovery": 14,
+      "duration": 38,
+      "impact": 10,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "shield_drones",
+      "clip": "attack.stomp",
+      "windup": 16,
+      "active": 6,
+      "recovery": 12,
+      "duration": 34,
+      "impact": 16,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,17 +113,55 @@
     {
       "id": "overload",
       "clip": "attack.laser",
-      "windup": 0,
-      "active": 84,
-      "recovery": 0,
-      "duration": 84,
-      "impact": 0,
+      "windup": 20,
+      "active": 60,
+      "recovery": 16,
+      "duration": 96,
+      "impact": 20,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "self_repair",
+      "clip": "attack.stomp",
+      "windup": 10,
+      "active": 80,
+      "recovery": 14,
+      "duration": 104,
+      "impact": 10,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
+  "combos": [
+    {
+      "id": "siege_protocol",
+      "links": ["charge", "stomp", "sweep_laser"],
+      "fromStage": 2
+    }
+  ],
   "points": {},
-  "beats": {}
+  "beats": {
+    "attack.sweep_laser": {
+      "sweep_end": [35]
+    },
+    "attack.mortar_salvo": {
+      "launches": [14, 18, 22, 26, 30, 34],
+      "landings": [34, 38, 42, 46, 50, 54]
+    },
+    "attack.charge": {
+      "dash_end": [23]
+    },
+    "attack.overload": {
+      "turn_end": [79]
+    },
+    "attack.self_repair": {
+      "repair_end": [89]
+    },
+    "attack.laser": {
+      "fire_end": [33]
+    }
+  }
 }

@@ -497,6 +497,13 @@ public class LangGenDe extends LanguageProvider {
 
     private static void sentinelConstruct() {
         de("boss.celestialascent.sentinel_construct.epithet", "Letzte Wache des Imperiums");
+        de("entity.celestialascent.shield_drone", "Schilddrohne");
+        de("message.celestialascent.hint.sweep_laser", "Spring über den Strahl oder geh in Deckung!");
+        de("message.celestialascent.hint.mortar_salvo", "Mörsergranaten: raus aus den Kreisen!");
+        de("message.celestialascent.hint.shield_drones", "Zerstöre die Drohnen, um seinen Schild zu brechen!");
+        de("message.celestialascent.hint.self_repair", "Es repariert sich: Triff es hart, um die Reparatur zu unterbrechen!");
+        de("message.celestialascent.hint.tracking_laser", "Laser erfasst: runter!");
+        de("message.celestialascent.hint.pylons", "Die Pylonen schocken jeden in ihrer Nähe: Zerbrich ihre Endstäbe!");
     }
 
     private static void enderColossus() {

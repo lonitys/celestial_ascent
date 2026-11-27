@@ -1,0 +1,851 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.core.ModConfig;
+import com.celestialascent.effects.GroundedEffect;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.empire.ShieldDrone;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/**
+ * The Sentinel Construct on the 2.0 framework: every attack runs to its end on a real Construct and lands on a survival
+ * player, holding still through its recovery; the combo; the low beams' jump and cover; the cut salvo; the shield and its
+ * drones; the repair and what breaks it; the pylons, their zaps and their stand-ins without arena edits; the drones
+ * arriving with the stages up to the cap and dying with it; the hiding answer and the AI rules with its own moves; and a
+ * real fight whose arena is restored.
+ *
+ * <p>The Construct stands in the test floor (stone at y 1) where it must not move, and on it (y 2) where it must (the
+ * charge) or where its low beams must clear the floor. Each Construct's only target is its test's player
+ * ({@link AiRuleTests#pin}). Survival test players cannot be hurt for their first 60 ticks, so attacks start at
+ * {@link #START}. Tests whose arena edits or drones reach past the floor have a batch of their own.
+ */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class SentinelConstructTests {
+    private SentinelConstructTests() {}
+
+    private static final String ATTACKS = "sentinel_attacks", MECHANICS = "sentinel_mechanics";
+    /** First tick a survival test player can be hurt, with a margin. */
+    private static final int START = 65;
+    /** Where the Construct stands: in the floor (it cannot walk there), and on it (it can move, without AI). */
+    private static final BlockPos AT = new BlockPos(8, 1, 11), ON = new BlockPos(8, 2, 11);
+    private static final Vec3 NEAR = new Vec3(8.5, 2, 8.5), MID = new Vec3(8.5, 2, 6.5), FAR = new Vec3(8.5, 2, 3.5);
+
+    // ------------------------------------------------------------------ helpers
+
+    /** A Sentinel Construct in {@code phase} (loaded so, without a stage change: no scene, no pylons, no drones), no intro. */
+    static SentinelConstruct construct(GameTestHelper h, BlockPos at, int phase) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel the damage to players
+        SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Phase", phase);
+        tag.putBoolean("IntroDone", true);
+        boss.load(tag);
+        Vec3 pos = h.absoluteVec(Vec3.atBottomCenterOf(at));
+        boss.moveTo(pos.x, pos.y, pos.z, 0, 0);
+        h.getLevel().addFreshEntity(boss);
+        return boss;
+    }
+
+    /** Pins the boss on the player and keeps it so each tick. */
+    private static void target(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        h.onEachTick(() -> {
+            if (boss.isAlive()) boss.setTarget(p);
+        });
+    }
+
+    /** Damage the boss deals to a player, summed: the player is healed back to full every tick. */
+    private static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        float[] dealt = {0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (lost > 0 && src != null && src.getEntity() == boss) dealt[0] += lost;
+            p.setHealth(p.getMaxHealth());
+        });
+        return dealt;
+    }
+
+    private static ServerPlayer flyer(GameTestHelper h, Vec3 relative) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, relative);
+        p.getAbilities().mayfly = true;
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+        return p;
+    }
+
+    private static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
+        AiRuleTests.unpin(boss);
+        boss.discard();
+        for (ServerPlayer p : players) h.getLevel().getServer().getPlayerList().remove(p);
+    }
+
+    /** A survival player's hit on the boss: magic (past its armour), {@code share} of its max health. */
+    private static void hit(GameTestHelper h, CelestialBoss boss, double share) {
+        ServerPlayer hitter = h.makeMockServerPlayerInLevel();
+        boss.invulnerableTime = 0;
+        boss.hurt(boss.damageSources().indirectMagic(hitter, hitter), (float) (share * boss.effectiveMaxHealth()));
+        h.getLevel().getServer().getPlayerList().remove(hitter);
+    }
+
+    private static void clearDrops(GameTestHelper h, AABB around) {
+        for (ItemEntity d : h.getLevel().getEntitiesOfClass(ItemEntity.class, around)) d.discard();
+        for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
+    }
+
+    /** The block states of the floor and the five layers above it (helper y 1 to 6, the pylons' height), by position. */
+    private static Map<BlockPos, BlockState> snapshot(GameTestHelper h) {
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                for (int y = 1; y <= 6; y++) {
+                    BlockPos p = h.absolutePos(new BlockPos(x, y, z));
+                    out.put(p, h.getLevel().getBlockState(p));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<String> changes(GameTestHelper h, Map<BlockPos, BlockState> before) {
+        List<String> out = new ArrayList<>();
+        before.forEach((p, s) -> {
+            BlockState now = h.getLevel().getBlockState(p);
+            if (now != s && out.size() < 8) out.add(p + ": " + s + " -> " + now);
+        });
+        return out;
+    }
+
+    /** Warning zones of that shape within 20 blocks of the boss ({@code steady}: only steady ones, else only filling ones). */
+    private static List<WarningZone> zones(GameTestHelper h, CelestialBoss boss, Telegraph.Shape shape, boolean steady) {
+        return h.getLevel().getEntitiesOfClass(WarningZone.class, boss.getBoundingBox().inflate(20),
+                z -> z.isSteady() == steady && z.shape() == shape);
+    }
+
+    // ------------------------------------------------------------------ every attack
+
+    /**
+     * Forces one attack on a Construct in {@code phase} standing on the floor, its target at {@code playerAt}, after
+     * {@code setup}, and runs it to its end: the Construct is alive, a damaging attack has hurt the player, and through
+     * its whole RECOVERY it held still, kept the attack as its current one and dealt no ultimate damage. {@code after}
+     * adds checks at the end.
+     */
+    private static void attackRuns(GameTestHelper h, String id, int phase, Vec3 playerAt, boolean flying, boolean damages,
+                                   Consumer<SentinelConstruct> setup, BiConsumer<SentinelConstruct, ServerPlayer> after) {
+        ServerPlayer p = flying ? flyer(h, playerAt) : Bosses2Tests.survivalPlayer(h, playerAt);
+        SentinelConstruct boss = construct(h, ON, phase);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack a = boss.attack(id);
+        h.assertTrue(a != null, "the Construct has " + id);
+        List<String> problems = new ArrayList<>();
+        Vec3[] still = {null};
+        int[] recovery = {0};
+        boolean[] running = {false};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            if (boss.currentAttack() != a) {
+                if (recovery[0] > 0) running[0] = false;
+                return;
+            }
+            if (!boss.inRecovery()) return;
+            recovery[0]++;
+            if (still[0] == null) still[0] = boss.position();
+            else if (boss.position().distanceTo(still[0]) > 1e-4) problems.add("moved in its recovery at " + h.getTick() + ": " + boss.position());
+            if (boss.dealingUltimate()) problems.add("ultimate damage in its recovery at " + h.getTick());
+        });
+        h.runAfterDelay(START, () -> {
+            if (setup != null) setup.accept(boss);
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+            running[0] = true;
+        });
+        h.runAfterDelay(START + a.duration() + 4, () -> {
+            h.assertTrue(boss.isAlive(), id + ": the Construct survived its attack");
+            h.assertTrue(boss.currentAttack() != a, id + " ended");
+            CoreTests.eq(h, List.of(), problems, id + ": its recovery");
+            h.assertTrue(recovery[0] >= a.recoveryTicks() - 1, id + ": recovery ticks seen " + recovery[0] + " of " + a.recoveryTicks());
+            if (damages) h.assertTrue(dealt[0] > 0, id + " hurt the player");
+            if (after != null) after.accept(boss, p);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void laserRuns(GameTestHelper h) {
+        attackRuns(h, "laser", 0, MID, false, true, null, null);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void stompRuns(GameTestHelper h) {
+        attackRuns(h, "stomp", 0, NEAR, false, true, null, null);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void sweepLaserRuns(GameTestHelper h) {
+        attackRuns(h, "sweep_laser", 0, MID, false, true, null, null);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = ATTACKS)
+    public static void mortarSalvoRuns(GameTestHelper h) {
+        attackRuns(h, "mortar_salvo", 0, FAR, false, true, null, null);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void trackingLaserRuns(GameTestHelper h) {
+        attackRuns(h, "tracking_laser", 0, new Vec3(8.5, 10, 4.5), true, true, null, (b, p) -> {
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "the laser grounded the flier");
+            h.assertFalse(p.getAbilities().flying, "no longer flying");
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void chargeRuns(GameTestHelper h) {
+        attackRuns(h, "charge", 1, FAR, false, true, null, (b, p) ->
+                h.assertTrue(b.getZ() < h.absoluteVec(Vec3.atBottomCenterOf(ON)).z - 5, "it rammed toward its target, at z " + b.getZ()));
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void shieldDronesRuns(GameTestHelper h) {
+        attackRuns(h, "shield_drones", 1, MID, false, false, null, (b, p) -> {
+            CoreTests.eq(h, SentinelConstruct.SHIELD_DRONES, b.shieldDrones().size(), "linked drones");
+            h.assertTrue(b.shielded(), "the shield is up");
+        });
+    }
+
+    /** The ultimate: the low beam all the way round, so the player behind it is hit too; a stagger follows. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = ATTACKS)
+    public static void overloadRuns(GameTestHelper h) {
+        attackRuns(h, "overload", 2, new Vec3(8.5, 2, 14.5), false, true, null, (b, p) ->
+                h.assertTrue(b.isStaggered(), "the completed ultimate exhausts the Construct"));
+    }
+
+    /** self_repair at half health, undisturbed: about a tenth of its health back. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = ATTACKS)
+    public static void selfRepairRuns(GameTestHelper h) {
+        float[] before = {0};
+        attackRuns(h, "self_repair", 2, MID, false, false, b -> {
+            b.setHealth(b.getMaxHealth() * 0.5f);
+            before[0] = b.getHealth() / b.getMaxHealth(); // shares: max health follows the players around
+        }, (b, p) -> {
+            float healed = b.getHealth() / b.getMaxHealth() - before[0];
+            h.assertTrue(Math.abs(healed - SentinelConstruct.REPAIR_SHARE) < 0.01f, "it healed " + healed + " of its health");
+            h.assertFalse(b.isStaggered(), "an undisturbed repair does not stagger it");
+        });
+    }
+
+    /** Every attack of the Construct has a test above, with its flags and stages. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void everyAttackIsTested(GameTestHelper h) {
+        SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
+        List<String> ids = boss.moveset().stream().map(a -> a.id).sorted().toList();
+        CoreTests.eq(h, List.of("charge", "laser", "mortar_salvo", "overload", "self_repair", "shield_drones", "stomp", "sweep_laser",
+                "tracking_laser"), ids, "the Sentinel Construct's attacks");
+        for (BossAttack a : boss.moveset()) {
+            h.assertTrue(a.windupTicks() > 0 && a.recoveryTicks() > 0, a.id + " has a windup and a recovery (no legacy duration)");
+        }
+        for (String id : List.of("laser", "stomp", "sweep_laser", "mortar_salvo", "tracking_laser")) {
+            h.assertTrue(boss.attack(id).allowedIn(0), id + ": from stage 1");
+        }
+        for (String id : List.of("charge", "shield_drones")) {
+            h.assertTrue(boss.attack(id).allowedIn(1) && !boss.attack(id).allowedIn(0), id + ": from stage 2");
+        }
+        for (String id : List.of("overload", "self_repair")) {
+            h.assertTrue(boss.attack(id).allowedIn(2) && !boss.attack(id).allowedIn(1), id + ": stage 3 only");
+        }
+        h.assertTrue(boss.attack("charge").isGapCloser(), "charge is the gap closer");
+        h.assertTrue(boss.attack("tracking_laser").isAntiAir(), "tracking_laser is the anti-air move");
+        h.assertTrue(boss.attack("overload").isUltimate(), "overload is the ultimate");
+        CoreTests.eq(h, Empire.SHIELD_DRONE.get(), boss.shownMinion(), "its minion");
+        boss.discard();
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------ combo and beams
+
+    /** siege_protocol runs its chain in stage 2: charge, stomp, sweep_laser; it hurts. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = MECHANICS)
+    public static void comboRunsItsChain(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        SentinelConstruct boss = construct(h, ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        List<String> order = new ArrayList<>();
+        h.onEachTick(() -> {
+            BossAttack now = boss.currentAttack();
+            if (now == null || (!order.isEmpty() && order.get(order.size() - 1).equals(now.id))) return;
+            order.add(now.id);
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            dealt[0] = 0;
+            boss.forceCombo("siege_protocol", p);
+        });
+        int length = boss.attack("charge").duration() + boss.attack("stomp").duration() + boss.attack("sweep_laser").duration();
+        h.runAfterDelay(START + length + 4, () -> {
+            CoreTests.eq(h, List.of("charge", "stomp", "sweep_laser"), order, "the chain");
+            h.assertTrue(dealt[0] > 0, "the combo hurt the player");
+            h.assertTrue(boss.currentCombo() == null && boss.cooldownLeft(boss.attack("sweep_laser")) > 0, "the combo is over");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * sweep_laser's low beam: the player in the open is hit; one whose feet are above the beam (a jump) and one behind a
+     * wall (cover) are not, though both stand inside its half circle.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void sweepIsJumpedOrBlocked(GameTestHelper h) {
+        for (int z = 7; z <= 10; z++) h.setBlock(new BlockPos(6, 2, z), Blocks.STONE_BRICKS);
+        ServerPlayer open = Bosses2Tests.survivalPlayer(h, MID);
+        ServerPlayer jumping = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 3, 8.5));
+        ServerPlayer covered = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 7.5));
+        SentinelConstruct boss = construct(h, ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, open);
+        AiRuleTests.idle(boss);
+        float[] hitOpen = tracker(h, boss, open), hitJumping = tracker(h, boss, jumping), hitCovered = tracker(h, boss, covered);
+        BossAttack sweep = boss.attack("sweep_laser");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(sweep, open);
+        });
+        h.runAfterDelay(START + sweep.duration() + 3, () -> {
+            h.assertTrue(hitOpen[0] > 0, "the player in the open was hit");
+            CoreTests.eq(h, 0f, hitJumping[0], "damage to the player above the beam");
+            CoreTests.eq(h, 0f, hitCovered[0], "damage to the player behind the wall");
+            done(h, boss, open, jumping, covered);
+            for (int z = 7; z <= 10; z++) h.setBlock(new BlockPos(6, 2, z), Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    /** The laser stops at blocks: a player behind a wall takes nothing, the beam ends on the wall. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void laserStopsAtCover(GameTestHelper h) {
+        for (int x = 6; x <= 10; x++) for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(x, y, 8), Blocks.STONE_BRICKS);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack laser = boss.attack("laser");
+        h.runAfterDelay(START, () -> boss.forceAttack(laser, p));
+        h.runAfterDelay(START + laser.duration() + 3, () -> {
+            CoreTests.eq(h, 0f, dealt[0], "damage through the wall");
+            done(h, boss, p);
+            for (int x = 6; x <= 10; x++) for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(x, y, 8), Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A salvo cut short (here: aborted after two launches) fires no more shells: their circles go at once and nothing lands
+     * after the cut.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void cutSalvoFiresNoMore(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        SentinelConstruct boss = construct(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack salvo = boss.attack("mortar_salvo");
+        int cut = START + 1 + salvo.impactTick() + SentinelConstruct.SHELL_GAP + 2;
+        h.runAfterDelay(START, () -> boss.forceAttack(salvo, p));
+        h.runAfterDelay(cut, () -> {
+            h.assertTrue(zones(h, boss, Telegraph.Shape.CIRCLE, false).size() >= 2, "two shells in flight");
+            boss.abortAttack();
+            dealt[0] = 0;
+            CoreTests.eq(h, 0, zones(h, boss, Telegraph.Shape.CIRCLE, false).size(), "shell circles left after the cut");
+        });
+        h.runAfterDelay(cut + SentinelConstruct.SHELL_FLIGHT * 2, () -> {
+            CoreTests.eq(h, 0f, dealt[0], "damage after the cut");
+            CoreTests.eq(h, 0, zones(h, boss, Telegraph.Shape.CIRCLE, false).size(), "shell circles after the cut");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ shield and repair
+
+    /**
+     * shield_drones: two linked drones circle the Construct, and while one lives a hit does nothing; with one destroyed
+     * the shield holds, with both destroyed hits land again.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void shieldHoldsUntilTheDronesFall(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        tracker(h, boss, p);
+        BossAttack shield = boss.attack("shield_drones");
+        int up = START + 1 + shield.impactTick() + 2;
+        h.runAfterDelay(START, () -> boss.forceAttack(shield, p));
+        h.runAfterDelay(up, () -> {
+            CoreTests.eq(h, 2, boss.shieldDrones().size(), "linked drones");
+            float before = boss.getHealth();
+            hit(h, boss, 0.05);
+            CoreTests.eq(h, before, boss.getHealth(), "health after a hit on the shield");
+        });
+        // After their spawn they circle it, close by.
+        h.runAfterDelay(up + BossMinion.SPAWN_TICKS + 30, () -> {
+            for (ShieldDrone d : boss.shieldDrones()) {
+                double r = Math.hypot(d.getX() - boss.getX(), d.getZ() - boss.getZ());
+                h.assertTrue(r > 1.0 && r < 6.0, "a linked drone circles the Construct, " + r + " blocks out");
+            }
+            boss.shieldDrones().get(0).kill();
+            h.assertTrue(boss.shielded(), "one drone left: the shield holds");
+            float before = boss.getHealth();
+            hit(h, boss, 0.05);
+            CoreTests.eq(h, before, boss.getHealth(), "health after a hit with one drone left");
+            boss.shieldDrones().get(0).kill();
+            h.assertFalse(boss.shielded(), "both drones down: the shield is gone");
+            hit(h, boss, 0.05);
+            h.assertTrue(boss.getHealth() < before, "a hit lands again");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The shield and the minion cap: three minions alive leave room for one linked drone; with four it cannot start. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS)
+    public static void shieldKeepsTheMinionCap(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack shield = boss.attack("shield_drones");
+        h.runAfterDelay(START, () -> {
+            CoreTests.eq(h, 3, boss.summonMinions(3), "three drones called");
+            boss.forceAttack(shield, p);
+        });
+        h.runAfterDelay(START + 1 + shield.impactTick() + 2, () -> {
+            CoreTests.eq(h, CelestialBoss.MAX_MINIONS, boss.minionCount(), "minions alive: the cap");
+            CoreTests.eq(h, 1, boss.shieldDrones().size(), "linked drones: the room left");
+            boss.setCooldown(shield, 0);
+            boss.shieldDrones().get(0).kill();
+            boss.summonMinions(1);
+            h.assertFalse(boss.canStart(shield, p), "four minions alive: shield_drones cannot start");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The shield fails by itself after {@link SentinelConstruct#SHIELD_MAX} ticks: the drones stay, unlinked, and fight. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 760, batch = "sentinel_shield_time")
+    public static void shieldFailsAfterItsTime(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack shield = boss.attack("shield_drones");
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        h.runAfterDelay(START, () -> boss.forceAttack(shield, p));
+        int up = START + 1 + shield.impactTick() + 2;
+        h.runAfterDelay(up + SentinelConstruct.SHIELD_MAX - 20, () -> h.assertTrue(boss.shielded(), "the shield still holds"));
+        h.runAfterDelay(up + SentinelConstruct.SHIELD_MAX + 5, () -> {
+            h.assertFalse(boss.shielded(), "the shield has failed");
+            CoreTests.eq(h, 2, boss.minionCount(), "its drones are still there");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * self_repair broken: with the poise locked out (a stagger just before), 14 % of its health in damage leaves the repair
+     * going, two more points break it off (15 %), and it staggers within the lockout.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = MECHANICS)
+    public static void repairBreaksAndStaggers(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 2);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        tracker(h, boss, p);
+        BossAttack repair = boss.attack("self_repair");
+        h.runAfterDelay(START, () -> {
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+            hit(h, boss, 0.07); // poise broken: it staggers on its next AI tick, and the lockout starts
+        });
+        h.runAfterDelay(START + 3, () -> h.assertTrue(boss.isStaggered(), "staggered by its poise"));
+        int at = START + 3 + CelestialBoss.STAGGER_TICKS + 2;
+        h.runAfterDelay(at, () -> {
+            h.assertFalse(boss.isStaggered(), "the stagger is over");
+            boss.forceAttack(repair, p);
+        });
+        int active = at + 1 + repair.impactTick() + 5;
+        h.runAfterDelay(active, () -> {
+            hit(h, boss, 0.07);
+            hit(h, boss, 0.07);
+        });
+        h.runAfterDelay(active + 2, () -> {
+            CoreTests.eq(h, repair, boss.currentAttack(), "14 % of damage: the repair goes on");
+            hit(h, boss, 0.02);
+        });
+        h.runAfterDelay(active + 4, () -> {
+            h.assertTrue(boss.currentAttack() != repair, "15 %: the repair is broken off");
+            h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ pylons
+
+    /** The config before arenaChangesOffFallsBack changed it, or null. */
+    private static Boolean arenaBefore;
+
+    @AfterBatch(batch = "sentinel_arena_off")
+    public static void restoreArenaChanges(ServerLevel level) {
+        if (arenaBefore != null) ModConfig.ARENA_CHANGES.set(arenaBefore);
+        arenaBefore = null;
+    }
+
+    /** Takes away the boss's drones every tick (pylon tests: drones would hurt the players and draw their hits). */
+    private static void noDrones(GameTestHelper h, CelestialBoss boss) {
+        h.onEachTick(() -> {
+            for (BossMinion m : boss.minions()) m.discard();
+        });
+    }
+
+    /**
+     * The pylons: as stage 2 begins four pylons rise around the Construct (three purpur pillars under an end rod, arena
+     * edits), all standing by the end of the scene; after it, a player at a pylon's foot is zapped, one far from all of
+     * them is not. Once it has died and its death scene is over, every block is as before. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "sentinel_pylons")
+    public static void pylonsRiseZapAndGo(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer near = Bosses2Tests.survivalPlayer(h, new Vec3(13.5, 2, 13.5));
+        ServerPlayer far = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, far);
+        AiRuleTests.idle(boss);
+        noDrones(h, boss);
+        float[] zappedNear = tracker(h, boss, near), zappedFar = tracker(h, boss, far);
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + SentinelConstruct.PYLON_HEIGHT * SentinelConstruct.PYLON_ROW_DELAY + 4, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "still in its stage change");
+            List<BlockPos> blocks = boss.arena().positions(SentinelConstruct.PYLONS);
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT * SentinelConstruct.PYLON_HEIGHT, blocks.size(), "pylon blocks standing");
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, (int) blocks.stream().filter(b -> h.getLevel().getBlockState(b).is(Blocks.END_ROD)).count(),
+                    "end rods on top");
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, boss.livePylons().size(), "live pylons");
+            CoreTests.eq(h, 0f, zappedNear[0] + zappedFar[0], "no zap in the scene");
+        });
+        int sceneEnd = START + CelestialBoss.TRANSITION_TICKS + 1;
+        h.runAfterDelay(sceneEnd + SentinelConstruct.ZAP_EVERY + 12, () -> {
+            h.assertTrue(zappedNear[0] > 0, "the player at a pylon's foot was zapped");
+            CoreTests.eq(h, 0f, zappedFar[0], "damage to the player far from the pylons");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(sceneEnd + SentinelConstruct.ZAP_EVERY + 17 + CelestialBoss.DEATH_TICKS, () -> {
+            h.assertTrue(boss.isRemoved(), "the death scene is over");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ after the fight");
+            CoreTests.eq(h, 0, boss.arena().count(), "no edit left");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(near);
+            h.getLevel().getServer().getPlayerList().remove(far);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A pylon whose end rod was broken no longer zaps; as stage 3 begins it rises again (the rest of its column was still
+     * there). Discarded, the Construct gives back every block.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_pylons_broken")
+    public static void brokenPylonRisesAgain(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noDrones(h, boss);
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        int stage2 = 5 + CelestialBoss.TRANSITION_TICKS + 3;
+        h.runAfterDelay(stage2, () -> {
+            BlockPos rod = boss.arena().positions(SentinelConstruct.PYLONS).stream()
+                    .filter(b -> h.getLevel().getBlockState(b).is(Blocks.END_ROD)).findFirst().orElseThrow();
+            h.getLevel().setBlock(rod, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL); // a player breaks it
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT - 1, boss.livePylons().size(), "live pylons after one end rod is broken");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        h.runAfterDelay(stage2 + 3, () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3");
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, boss.livePylons().size(), "live pylons: the broken one rose again");
+            done(h, boss, p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once it is gone");
+            h.succeed();
+        });
+    }
+
+    /**
+     * {@code fights.arenaChanges=false}: no block changes. The pylons become marked spots (a steady circle each) that zap
+     * the same way: a player on one is hurt after the scene. In a batch of its own, since the config is global.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "sentinel_arena_off")
+    public static void arenaChangesOffFallsBack(GameTestHelper h) {
+        arenaBefore = ModConfig.ARENA_CHANGES.get();
+        ModConfig.ARENA_CHANGES.set(false);
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer near = Bosses2Tests.survivalPlayer(h, new Vec3(13.5, 2, 13.5));
+        SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, near);
+        AiRuleTests.idle(boss);
+        noDrones(h, boss);
+        float[] zapped = tracker(h, boss, near);
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 3, () -> CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, boss.markedPylons().size(), "marked spots"));
+        int sceneEnd = START + CelestialBoss.TRANSITION_TICKS + 1;
+        h.runAfterDelay(sceneEnd + SentinelConstruct.ZAP_EVERY - SentinelConstruct.ZAP_WARN + 6, () ->
+                h.assertTrue(zones(h, boss, Telegraph.Shape.CIRCLE, true).size() >= SentinelConstruct.PYLON_COUNT, "a steady circle on each spot"));
+        h.runAfterDelay(sceneEnd + SentinelConstruct.ZAP_EVERY + 12, () -> {
+            h.assertTrue(zapped[0] > 0, "the player on a marked spot was zapped");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
+            CoreTests.eq(h, 0, boss.arena().count(), "no edit");
+            ModConfig.ARENA_CHANGES.set(arenaBefore);
+            arenaBefore = null;
+            done(h, boss, near);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ drones
+
+    /**
+     * Its Shield Drones arrive with the stage changes like every boss minion: two at stage 2, then three more at stage 3,
+     * of which only two fit under the cap of four. They are not linked (only shield_drones links), and they die with it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_drones")
+    public static void dronesArriveUpToTheCapAndDieWithIt(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(8, () -> {
+            CoreTests.eq(h, 2, boss.minionCount(), "drones at stage 2");
+            h.assertTrue(boss.minions().stream().allMatch(m -> m instanceof ShieldDrone d && !d.shieldLinked()), "plain Shield Drones");
+        });
+        int stage3 = 5 + CelestialBoss.TRANSITION_TICKS + 5;
+        h.runAfterDelay(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        h.runAfterDelay(stage3 + 3, () -> {
+            CoreTests.eq(h, CelestialBoss.MAX_MINIONS, boss.minionCount(), "drones at stage 3: the cap");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(stage3 + 6, () -> {
+            List<ShieldDrone> drones = h.getLevel().getEntitiesOfClass(ShieldDrone.class, boss.getBoundingBox().inflate(48));
+            h.assertTrue(drones.stream().allMatch(d -> d.isDeadOrDying() || d.isRemoved()), "every drone died with it");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** A Shield Drone flies (no gravity), comes to a survival player once its spawn is over and zaps it. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "sentinel_drone_combat")
+    public static void droneFliesAndZaps(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        SentinelConstruct boss = construct(h, new BlockPos(13, 1, 13), 0);
+        boss.setNoAi(true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        BossMinion[] m = {null};
+        boolean[] hit = {false};
+        h.runAfterDelay(62, () -> {
+            CoreTests.eq(h, 1, boss.summonMinions(1), "the drone appears");
+            m[0] = boss.minions().get(0);
+            Vec3 at = h.absoluteVec(new Vec3(4.5, 3.5, 8.5));
+            m[0].moveTo(at.x, at.y, at.z, 180, 0);
+            m[0].setTarget(p);
+            h.assertTrue(m[0].isNoGravity(), "it flies");
+        });
+        h.onEachTick(() -> {
+            if (m[0] == null || hit[0]) return;
+            DamageSource src = p.getLastDamageSource();
+            if (p.getHealth() < p.getMaxHealth() && src != null && src.getEntity() == m[0]) hit[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(hit[0], "the drone zapped the player");
+            boss.discard();
+            h.getLevel().getServer().getPlayerList().remove(p);
+        });
+    }
+
+    // ------------------------------------------------------------------ AI rules, hiding and a real fight
+
+    /**
+     * The ranged rule: arrows from 16 blocks away bring the charge, its gap closer (stage 2), not the ward. The arrows come
+     * before the Construct's own first pick (its global cooldown, 40 ticks), so the charge is the rule's answer.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = MECHANICS)
+    public static void rangedCheeseBringsTheCharge(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 2.5));
+        SentinelConstruct boss = construct(h, new BlockPos(13, 1, 13), 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        boss.setCooldown(boss.attack("charge"), 0);
+        boolean[] charged = {false};
+        h.onEachTick(() -> {
+            if (boss.currentAttack() == boss.attack("charge")) charged[0] = true;
+        });
+        for (int i = 0; i < 5; i++) {
+            h.runAfterDelay(5 + i, () -> {
+                net.minecraft.world.entity.projectile.Arrow arrow = new net.minecraft.world.entity.projectile.Arrow(boss.level(), p,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), null);
+                boss.invulnerableTime = 0;
+                boss.hurt(boss.damageSources().arrow(arrow, p), 2f);
+            });
+        }
+        h.runAfterDelay(38, () -> {
+            h.assertTrue(charged[0], "the Construct answered with its charge");
+            h.assertFalse(boss.isWarded(), "no ward when the charge could answer");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The flying rule: a flier 8 blocks up is grounded by the Construct's own tracking laser, not by the framework's pulse. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS, skyAccess = true)
+    public static void flierMeetsTheTrackingLaser(GameTestHelper h) {
+        ServerPlayer p = flyer(h, new Vec3(8.5, 10, 4.5));
+        SentinelConstruct boss = construct(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        List<String> used = new ArrayList<>();
+        h.onEachTick(() -> {
+            BossAttack a = boss.currentAttack();
+            if (a != null && (used.isEmpty() || !used.get(used.size() - 1).equals(a.id))) used.add(a.id);
+            p.setHealth(p.getMaxHealth());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "grounded");
+            CoreTests.eq(h, List.of("tracking_laser"), used, "the Construct's answer");
+            done(h, boss, p);
+        });
+    }
+
+    /**
+     * A target hiding behind a wall: the hiding rule calls the Construct's answer, which burns through the wall (arena
+     * edits) instead of teleporting. Discarded, it restores the wall.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void hidingTargetLosesItsCover(GameTestHelper h) {
+        List<BlockPos> wall = new ArrayList<>();
+        for (int z = 5; z <= 11; z++) {
+            for (int y = 2; y <= 7; y++) {
+                BlockPos at = new BlockPos(7, y, z);
+                h.setBlock(at, Blocks.STONE_BRICKS);
+                wall.add(h.absolutePos(at));
+            }
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 8.5));
+        SentinelConstruct boss = construct(h, new BlockPos(12, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        Vec3[] at = {null};
+        h.runAfterDelay(3, () -> {
+            at[0] = boss.position();
+            h.assertFalse(boss.hasLineOfSight(p), "the wall hides the player");
+        });
+        h.runAfterDelay(130, () -> {
+            h.assertTrue(boss.ai().hiddenAnswers() >= 1, "the hiding rule answered");
+            h.assertTrue(boss.hasLineOfSight(p), "the cover is burnt open");
+            h.assertTrue(boss.position().subtract(at[0]).horizontalDistance() < 0.5, "the Construct did not teleport");
+            long open = wall.stream().filter(w -> h.getLevel().getBlockState(w).isAir()).count();
+            h.assertTrue(open >= 1, "wall blocks opened");
+            done(h, boss, p);
+            for (BlockPos w : wall) h.assertTrue(h.getLevel().getBlockState(w).is(Blocks.STONE_BRICKS), "the wall is back at " + w);
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos w : wall) h.getLevel().setBlock(w, Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A real fight on the Construct's own AI through all three stages (its pylons, shield and drones included), then its
+     * death: once the death scene is over, the arena is exactly as before. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 760, batch = "sentinel_fight")
+    public static void realFightRestoresTheArena(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, p);
+        List<String> seen = new ArrayList<>();
+        int fightEnd = 520;
+        for (int t = 1; t <= fightEnd; t++) {
+            int tick = t;
+            h.runAfterDelay(t, () -> {
+                if (!boss.isAlive()) return;
+                p.setHealth(p.getMaxHealth());
+                p.removeAllEffects();
+                if (p.distanceTo(boss) > 12) p.teleportTo(boss.getX(), p.getY(), boss.getZ() - 6);
+                if (boss.currentAttack() != null && !seen.contains(boss.currentAttack().id)) seen.add(boss.currentAttack().id);
+                if (tick == 140) boss.setHealth(boss.getMaxHealth() * 0.6f);
+                if (tick == 300) boss.setHealth(boss.getMaxHealth() * 0.3f);
+            });
+        }
+        h.runAfterDelay(fightEnd + 2, () -> {
+            h.assertTrue(boss.isAlive(), "the Construct survived its own fight");
+            CoreTests.eq(h, 2, boss.phase(), "it reached stage 3");
+            h.assertTrue(seen.size() >= 3, "it used at least three attacks, " + seen);
+            h.assertTrue(boss.arena().count() > 0, "the arena changed during the fight");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(fightEnd + 6 + CelestialBoss.DEATH_TICKS, () -> {
+            h.assertTrue(boss.isRemoved(), "the death scene is over");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ after the fight");
+            CoreTests.eq(h, 0, boss.arena().count(), "no edit left");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+}

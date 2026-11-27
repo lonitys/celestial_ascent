@@ -21,6 +21,7 @@ public final class ContentClient {
         e.registerEntityRenderer(Titans.FROST_SHARDLING.get(), ctx -> new MinionRenderer<>(ctx, "frost_shardling", 0.5f));
         e.registerEntityRenderer(com.celestialascent.empire.Empire.SENTINEL.get(), ctx -> new BossRenderer<>(ctx, "sentinel_construct", 1.0f));
         e.registerEntityRenderer(com.celestialascent.empire.Empire.COLOSSUS.get(), ctx -> new BossRenderer<>(ctx, "ender_colossus", 2.0f));
+        e.registerEntityRenderer(com.celestialascent.empire.Empire.SHIELD_DRONE.get(), ctx -> new MinionRenderer<>(ctx, "shield_drone", 0.35f));
         e.registerEntityRenderer(com.celestialascent.stars.Stars.SERAPH.get(), ctx -> new BossRenderer<>(ctx, "astral_seraph", 1.2f));
         e.registerEntityRenderer(com.celestialascent.stars.Stars.LEVIATHAN.get(), ctx -> new BossRenderer<>(ctx, "nebula_leviathan", 1.2f));
         e.registerEntityRenderer(com.celestialascent.stars.Stars.HERALD.get(), ctx -> new BossRenderer<>(ctx, "sun_herald", 1.2f));

@@ -97,11 +97,15 @@ public final class Empire {
             () -> EntityType.Builder.of(SentinelConstruct::new, MobCategory.MONSTER).sized(1.6f, 3.2f).clientTrackingRange(10).build("sentinel_construct"));
     public static final DeferredHolder<EntityType<?>, EntityType<EnderColossus>> COLOSSUS = CAReg.ENTITIES.register("ender_colossus",
             () -> EntityType.Builder.of(EnderColossus::new, MobCategory.MONSTER).sized(3.0f, 6.0f).fireImmune().clientTrackingRange(12).build("ender_colossus"));
+    /** The Sentinel Construct's minion (boss overhaul): a flying drone that also holds up its shield. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ShieldDrone>> SHIELD_DRONE = CAReg.ENTITIES.register("shield_drone",
+            () -> EntityType.Builder.of(ShieldDrone::new, MobCategory.MONSTER).sized(0.75f, 0.75f).clientTrackingRange(8).build("shield_drone"));
 
     @SubscribeEvent
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(SENTINEL.get(), SentinelConstruct.attributes().build());
         e.put(COLOSSUS.get(), EnderColossus.attributes().build());
+        e.put(SHIELD_DRONE.get(), ShieldDrone.attributes().build());
     }
 
     @SubscribeEvent

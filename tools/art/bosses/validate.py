@@ -43,6 +43,14 @@ SPEC = {
                        "attacks": {"void_cleave": 1.4, "void_meteors": 2.5, "black_hole": 3.0, "abyssal_rend": 2.0,
                                    "wraith_call": 1.5, "collapse": 2.0, "unmaking": 3.0}},
 }
+# Boss minions (boss/BossMinion): their own animation contract (client.MinionRenderer: "idle", the move loop, "attack",
+# "spawn", "death"; the head looks except in "spawn" and "death"), fewer cubes. Lengths in seconds.
+MINIONS = {
+    "shield_drone": {"hitbox": (0.75, 0.75), "cubes": (12, 70),
+                     "anims": {"idle": (2.0, "loop"), "fly": (1.0, "loop"), "attack": (0.9, "once"), "spawn": (1.0, "once"),
+                               "death": (1.0, "hold")}},
+}
+MINION_HEAD_FREE = ("spawn", "death")
 REQUIRED_BONES = ("root", "body", "head")
 CUBES = (40, 140)
 NEAR_REST_DEG = 12.0      # attacks must start/end within this of the rest pose (rotation)
@@ -127,7 +135,7 @@ def check_png_sizes(name, paths, tw, th, R):
     R.note(f"{name}: texture {tex.size[0]}x{tex.size[1]} (declared {tw}x{th}), glow {frac:.1%} of atlas")
 
 
-def check_geo(name, spec, geo, R):
+def check_geo(name, spec, geo, R, cubes=CUBES):
     if geo.get("format_version") != "1.12.0":
         R.err(f"{name}: geo format_version {geo.get('format_version')}")
     gs = geo.get("minecraft:geometry", [])
@@ -200,8 +208,8 @@ def check_geo(name, spec, geo, R):
                         R.err(f"{name}: face UV {f} of a cube in {b['name']} leaves the atlas")
             else:
                 R.err(f"{name}: cube without uv in {b['name']}")
-    if not CUBES[0] <= ncubes <= CUBES[1]:
-        R.err(f"{name}: {ncubes} cubes (allowed {CUBES[0]}-{CUBES[1]})")
+    if not cubes[0] <= ncubes <= cubes[1]:
+        R.err(f"{name}: {ncubes} cubes (allowed {cubes[0]}-{cubes[1]})")
     if spec.get("chain"):
         longest = max(depth.values())
         # longest root-to-leaf path minus root itself
@@ -337,18 +345,86 @@ def check_boss(name, spec, R):
     check_anims(name, spec, anim, info, R)
 
 
+def check_minion_anims(name, spec, anim, geo_info, R):
+    """A minion's clips: each of its contract with its length and loop mode, only its own bones, keys inside the clip,
+    head x/y keys only where the head does not look (spawn, death), loops seamless."""
+    if anim.get("format_version") != "1.8.0":
+        R.err(f"{name}: animation format_version {anim.get('format_version')}")
+    A = anim.get("animations", {})
+    for an, (L, mode) in spec["anims"].items():
+        a = A.get(an)
+        if a is None:
+            R.err(f"{name}: missing animation '{an}'")
+            continue
+        length, loop = float(a.get("animation_length", 0) or 0), a.get("loop", False)
+        if abs(length - L) > 1e-3:
+            R.err(f"{name}: {an} length {length} != {L}")
+        if mode == "loop" and loop is not True:
+            R.err(f"{name}: {an} must loop")
+        if mode == "hold" and loop != "hold_on_last_frame":
+            R.err(f"{name}: {an} must hold on the last frame (loop={loop})")
+        if mode == "once" and loop not in (False, None):
+            R.err(f"{name}: {an} must not loop (loop={loop})")
+    for an, a in A.items():
+        length = float(a.get("animation_length", 0) or 0)
+        for bn, chans in a.get("bones", {}).items():
+            if bn not in geo_info["bones"]:
+                R.err(f"{name}: {an} references missing bone '{bn}'")
+                continue
+            for ch, data in chans.items():
+                keys, allv = channel_keys(data)
+                if any(not vec3_ok(v) for v in allv):
+                    R.err(f"{name}: {an}/{bn}/{ch} has a non-numeric key")
+                if any(t < -1e-6 or t > length + 1e-6 for t, _ in keys):
+                    R.err(f"{name}: {an}/{bn}/{ch} has a key outside 0..{length}")
+                if bn == "head" and ch == "rotation" and an not in MINION_HEAD_FREE:
+                    if any(abs(float(v[0])) > 1e-6 or abs(float(v[1])) > 1e-6 for v in allv if vec3_ok(v)):
+                        R.err(f"{name}: {an} keys head rotation x/y (overwritten by GeckoLib look control)")
+                if a.get("loop") is True:
+                    d = sample(keys, 0.0) - sample(keys, length)
+                    if ch == "rotation":
+                        d = (d + 180) % 360 - 180
+                    if float(np.abs(d).max()) > 1.0:
+                        R.warn(f"{name}: loop {an}/{bn}/{ch} differs by {float(np.abs(d).max()):.2f} between its ends")
+    R.note(f"{name}: {len(A)} animations")
+
+
+def check_minion(name, spec, R):
+    paths = {k: os.path.join(ASSETS, sub, "entity", f"{name}{ext}") for k, sub, ext in
+             (("geo", "geo", ".geo.json"), ("anim", "animations", ".animation.json"), ("tex", "textures", ".png"),
+              ("glow", "textures", "_glowmask.png"))}
+    missing = [k for k, p in paths.items() if not os.path.isfile(p)]
+    for k in missing:
+        R.err(f"{name}: missing {k} file {paths[k]}")
+    if missing:
+        return
+    try:
+        geo = json.load(open(paths["geo"], encoding="utf-8"))
+        anim = json.load(open(paths["anim"], encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        R.err(f"{name}: JSON parse error: {e}")
+        return
+    info = check_geo(name, spec, geo, R, cubes=spec["cubes"])
+    if info is None:
+        return
+    check_png_sizes(name, paths, info["tw"], info["th"], R)
+    check_minion_anims(name, spec, anim, info, R)
+
+
 def main():
     R = Report()
     for name, spec in SPEC.items():
         check_boss(name, spec, R)
+    for name, spec in MINIONS.items():
+        check_minion(name, spec, R)
     for n in R.notes:
         print("  ", n)
     for w in R.warnings:
         print("WARN ", w)
     for e in R.errors:
         print("ERROR", e)
-    nfiles = 4 * len(SPEC)
-    print(f"\n{len(SPEC)} bosses, {nfiles} files checked: {len(R.errors)} errors, {len(R.warnings)} warnings")
+    nfiles = 4 * (len(SPEC) + len(MINIONS))
+    print(f"\n{len(SPEC)} bosses, {len(MINIONS)} minions, {nfiles} files checked: {len(R.errors)} errors, {len(R.warnings)} warnings")
     sys.exit(1 if R.errors else 0)
 
 

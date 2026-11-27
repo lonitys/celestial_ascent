@@ -655,6 +655,7 @@ SPIN_WRAP = {
     "astral_seraph": [("halo", 2, 30.0), ("halo_inner", 2, 45.0)],
     "sun_herald": [("halo", 2, 15.0), ("halo_rays", 2, 22.5), ("staff", 0, 360.0), ("staff", 2, 360.0)],
     "void_sovereign": [("chest_star", 2, 180.0), ("halo", 2, 60.0)],
+    "shield_drone": [("rune", 1, 360.0)],
 }
 _SPIN_EPS = 0.0001
 

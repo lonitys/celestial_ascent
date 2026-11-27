@@ -1,0 +1,261 @@
+package com.celestialascent.empire;
+
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.core.Fx;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.EnumSet;
+
+/**
+ * Shield Drone: the Sentinel Construct's minion, a floating purpur-and-obsidian sphere with a violet lens, held up by a
+ * rune circle. About 0.75 blocks across, 20 health; it flies (no gravity, {@code fly} for its move loop) up to a player
+ * and zaps it for 4.
+ *
+ * <p>Two of them arrive with the Construct's stage changes like every boss minion and fight on their own. Drones its
+ * {@code shield_drones} attack calls are <em>linked</em> ({@link #linkShield}): they orbit the Construct at its chest
+ * height ({@link #ORBIT_RADIUS}), a tether from each to it, and while one of them lives the Construct is immune
+ * ({@link SentinelConstruct#shielded()}). Destroy them to break the shield. The link is saved, so a reload keeps it.
+ */
+public class ShieldDrone extends BossMinion {
+    private static final EntityDataAccessor<Boolean> LINKED = SynchedEntityData.defineId(ShieldDrone.class, EntityDataSerializers.BOOLEAN);
+
+    /** Radius (blocks) of a linked drone's orbit around the Construct, and its height above the Construct's feet. */
+    public static final double ORBIT_RADIUS = 3.4, ORBIT_HEIGHT = 2.1;
+    /** Degrees a linked drone moves along its orbit per tick. */
+    public static final float ORBIT_SPEED = 3f;
+    /** Thickness of the tether (blocks), and its block. */
+    private static final float TETHER_WIDTH = 0.1f;
+    private static final BlockState TETHER = Blocks.MAGENTA_STAINED_GLASS.defaultBlockState();
+
+    /** Where on its orbit a linked drone stands at game time 0 (degrees); saved with the link. */
+    private float orbitPhase;
+    /** Its tether to the Construct while linked (server), or null. */
+    private Display.BlockDisplay tether;
+
+    public ShieldDrone(EntityType<? extends Monster> type, Level level) {
+        super(type, level);
+        this.moveControl = new FlyingMoveControl(this, 20, true);
+        setNoGravity(true);
+    }
+
+    public static AttributeSupplier.Builder attributes() {
+        return minionAttributes(20, 4, 0.3, 2)
+                .add(Attributes.FLYING_SPEED, 0.55)
+                .add(Attributes.ATTACK_KNOCKBACK, 0.4);
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        FlyingPathNavigation nav = new FlyingPathNavigation(this, level);
+        nav.setCanOpenDoors(false);
+        nav.setCanFloat(true);
+        nav.setCanPassDoors(true);
+        return nav;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder b) {
+        super.defineSynchedData(b);
+        b.define(LINKED, false);
+    }
+
+    @Override
+    protected void registerGoals() {
+        super.registerGoals();
+        // Before the swing (both move and look): a linked drone guards its Construct instead of chasing players.
+        goalSelector.addGoal(1, new GuardGoal(this));
+    }
+
+    // ---- the shield ----------------------------------------------------------------------------
+
+    /** Links it to its Construct's shield (or unlinks it): it orbits from {@code phaseDeg} on its circle. */
+    public void linkShield(boolean linked, float phaseDeg) {
+        entityData.set(LINKED, linked);
+        orbitPhase = phaseDeg;
+        if (!linked) dropTether();
+    }
+
+    /** Whether it holds up its Construct's shield. Synced. */
+    public boolean shieldLinked() {
+        return entityData.get(LINKED);
+    }
+
+    /** Where a linked drone wants to be now: on its orbit around the Construct, at the Construct's chest height. */
+    public Vec3 orbitSpot(CelestialBoss boss) {
+        double a = Math.toRadians(orbitPhase + ORBIT_SPEED * (level().getGameTime() % 100_000L));
+        return boss.position().add(Math.cos(a) * ORBIT_RADIUS, ORBIT_HEIGHT * boss.stageSize(), Math.sin(a) * ORBIT_RADIUS);
+    }
+
+    /** Where the tether meets the Construct: its chest. */
+    private static Vec3 chest(CelestialBoss boss) {
+        return boss.position().add(0, 2.05 * boss.stageSize(), 0);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide || isRemoved()) return;
+        CelestialBoss b = boss();
+        if (!shieldLinked() || isDeadOrDying() || b == null) {
+            dropTether();
+            return;
+        }
+        Vec3 from = position().add(0, getBbHeight() / 2, 0), to = chest(b);
+        if (tether == null || tether.isRemoved()) {
+            tether = Fx.beam((ServerLevel) level(), from, to, TETHER, TETHER_WIDTH, SentinelConstruct.SHIELD_MAX + 40);
+        } else {
+            Fx.aimBeam(tether, from, to, TETHER_WIDTH, 1);
+        }
+    }
+
+    private void dropTether() {
+        if (tether != null) tether.discard();
+        tether = null;
+    }
+
+    @Override
+    public void die(DamageSource src) {
+        super.die(src);
+        if (level().isClientSide) return;
+        dropTether();
+        setNoGravity(false); // its wreck drops while it breaks apart
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) dropTether();
+        super.remove(reason);
+    }
+
+    // ---- flight --------------------------------------------------------------------------------
+
+    @Override
+    public boolean causeFallDamage(float distance, float multiplier, DamageSource src) {
+        return false;
+    }
+
+    @Override
+    protected void checkFallDamage(double y, boolean onGround, BlockState state, net.minecraft.core.BlockPos pos) {}
+
+    @Override
+    protected String moveAnimation() {
+        return "fly";
+    }
+
+    @Override
+    protected float sizeVariation() {
+        return 0.04f;
+    }
+
+    /**
+     * A linked drone circles its Construct ({@link #orbitSpot}) and looks at it; it neither chases nor swings meanwhile.
+     */
+    static final class GuardGoal extends Goal {
+        private final ShieldDrone d;
+
+        GuardGoal(ShieldDrone d) {
+            this.d = d;
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return d.shieldLinked() && !d.isEmerging() && d.boss() != null;
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            CelestialBoss b = d.boss();
+            if (b == null) return;
+            Vec3 at = d.orbitSpot(b);
+            d.getNavigation().stop();
+            d.getMoveControl().setWantedPosition(at.x, at.y, at.z, 1.0);
+            Vec3 c = chest(b);
+            d.getLookControl().setLookAt(c.x, c.y, c.z, 30f, 30f);
+        }
+    }
+
+    // ---- sounds and save -----------------------------------------------------------------------
+
+    @Override
+    protected SoundEvent spawnSound() {
+        return SoundEvents.BEACON_ACTIVATE;
+    }
+
+    @Override
+    protected SoundEvent swingSound() {
+        return SoundEvents.BEACON_POWER_SELECT;
+    }
+
+    @Override
+    protected void onHit(LivingEntity target) {
+        playSound(SoundEvents.SHULKER_BULLET_HIT, 1f, 1.4f);
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return SoundEvents.BEACON_AMBIENT;
+    }
+
+    @Override
+    protected float getSoundVolume() {
+        return 0.5f;
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource src) {
+        return SoundEvents.SHULKER_HURT_CLOSED;
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return SoundEvents.BEACON_DEACTIVATE;
+    }
+
+    @Override
+    public int getAmbientSoundInterval() {
+        return 200;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (shieldLinked()) {
+            tag.putBoolean("ShieldLink", true);
+            tag.putFloat("OrbitPhase", orbitPhase);
+        }
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        linkShield(tag.getBoolean("ShieldLink"), tag.getFloat("OrbitPhase"));
+    }
+}
