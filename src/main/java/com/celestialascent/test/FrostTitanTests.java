@@ -508,7 +508,10 @@ public final class FrostTitanTests {
         // Along the floor's diagonal: the titan skates north-west to the pig, turns and throws it back south-east.
         FrostTitan boss = titan(h, new BlockPos(6, 2, 6), 0);
         boss.setNoAi(true);
-        Pig pig = h.spawn(EntityType.PIG, new Vec3(1.5, 2, 1.5));
+        // Without a will of its own: a pig's random stroll (about one run in two) can carry it out of the grasp's zone
+        // during the windup, and the grasp rightly grabs nothing. Its AI stays on, so it still falls and flies.
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(1.5, 2, 1.5));
+        Vec3 pigAt = pig.position();
         AiRuleTests.pin(boss, pig);
         h.onEachTick(() -> {
             if (boss.isAlive() && pig.isAlive()) boss.setTarget(pig);
@@ -521,6 +524,8 @@ public final class FrostTitanTests {
             boss.setNoAi(false);
             boss.forceAttack(grasp, pig);
         });
+        h.runAfterDelay(impact - 1, () -> h.assertTrue(pig.position().distanceTo(pigAt) < 0.01,
+                "the pig still stands where it was put as the windup ends, " + pig.position().subtract(pigAt)));
         h.runAfterDelay(impact + 5, () -> {
             h.assertTrue(pig.isFullyFrozen(), "the pig is frozen in its grip");
             h.assertTrue(pig.distanceTo(boss) < 3.5, "held in front of the titan");
