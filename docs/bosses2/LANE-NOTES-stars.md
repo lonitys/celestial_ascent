@@ -18,7 +18,8 @@ no stronger than the last for 10 ticks, and exactly 10 apart a hit can still mee
 clears its own outward hit's immunity before its return hit. The moves that hit each victim once (the dive, the disc each
 way, the nova, the choir's burst) mark it struck only when `strike` (`CelestialBoss`, from the base) says the hit landed:
 a hit swallowed whole (a shield, immunity, a mod) is tried again while the victim is in reach (the disc and the nova
-reach a point for about two ticks, the dive's segments one each, the burst its other crystals).
+reach a point for about two ticks, the dive in its next segment if the victim stands in it, the burst from its other
+crystals).
 
 | Attack | Stages | Windup / active / recovery | Damage | Range, cooldown, weight | What happens |
 |---|---|---|---|---|---|
