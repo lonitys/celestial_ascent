@@ -2120,10 +2120,38 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
-    /** Scaled boss damage ({@code bosses.damageMultiplier}) to one target; never to an ally (its minions). */
+    /**
+     * Scaled boss damage ({@code bosses.damageMultiplier}) to one target; never to an ally (its minions). {@link #strike}
+     * without its answer: a move that marks targets as struck uses strike.
+     */
     public void hitTarget(LivingEntity e, float damage) {
-        if (isAlly(e)) return;
-        e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
+        strike(e, damage);
+    }
+
+    /**
+     * {@link #hitTarget}, telling whether the hit landed: scaled boss damage ({@code bosses.damageMultiplier}) to one
+     * target, never to an ally, and true when the target's {@code hurt} took it. A hit stronger than the one that started
+     * the target's damage immunity lands for the difference, and counts: true. False, with no damage dealt, when:
+     * <ul>
+     * <li>the target's damage immunity swallowed it whole: a hit at least as strong in its last 10 ticks (vanilla's
+     *     immunity after every hit);</li>
+     * <li>a shield blocked all of it;</li>
+     * <li>the target cannot be hurt now: a player's spawn invulnerability (its first 60 ticks after joining or
+     *     respawning) or one changing dimension, a creative or spectator player, peaceful difficulty for a player, a dead
+     *     target, or a mod cancelling the damage;</li>
+     * <li>the target is an ally ({@link #isAlly}: itself, its minions); nothing happens.</li>
+     * </ul>
+     * A move that hits each target once marks a target struck only when strike returns true, so a swallowed hit is tried
+     * again while the target is still in reach (marked anyway, it would never be retried):
+     * <pre>{@code
+     * if (!struck.contains(e.getUUID()) && strike(e, DAMAGE)) struck.add(e.getUUID());
+     * }</pre>
+     *
+     * @return whether the hit landed ({@code hurt} returned true)
+     */
+    public boolean strike(LivingEntity e, float damage) {
+        if (isAlly(e)) return false;
+        return e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
     }
 
     // ---- death, loot, progression ----------------------------------------------------------

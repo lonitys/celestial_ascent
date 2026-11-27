@@ -333,12 +333,21 @@ public final class ArenaEditData extends SavedData {
 
     /**
      * Whether the state now at an edited position still counts as the boss's: its own block (the same block; properties
-     * may have changed, e.g. a powered lightning rod), or a free place (a replaceable state: air, a fluid, fire, grass,
-     * a snow layer), where a player broke the boss's block, its ice melted or broke into water, or snow fell. Anything
-     * else is a block a player put there.
+     * may have changed, e.g. a powered lightning rod), a free place (a replaceable state: air, a fluid, fire, grass,
+     * a snow layer), where a player broke the boss's block, its ice melted or broke into water, or snow fell, or its water
+     * frozen ({@link #frozenWater}). Anything else is a block a player put there.
      */
     static boolean stillTheBoss(BlockState now, Edit edit) {
-        return now.is(edit.placed().getBlock()) || now.canBeReplaced();
+        return now.is(edit.placed().getBlock()) || now.canBeReplaced() || frozenWater(now, edit.placed());
+    }
+
+    /**
+     * Ice or frosted ice where the boss put water: the cold froze it (vanilla's precipitation tick freezes edge sources in
+     * cold biomes) or a player's Frost Walker crossed it. Still the boss's, so its restore or expiry puts the original back;
+     * counted as a player's block, the ice stayed, the record went, and it later melted into a water source no record knew.
+     */
+    private static boolean frozenWater(BlockState now, BlockState placed) {
+        return placed.is(Blocks.WATER) && (now.is(Blocks.ICE) || now.is(Blocks.FROSTED_ICE));
     }
 
     /**
