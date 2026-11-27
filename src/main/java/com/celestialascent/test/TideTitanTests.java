@@ -283,6 +283,70 @@ public final class TideTitanTests {
         attackRuns(h, "undertow", 2, TITAN_ON, NEAR, false, true, null);
     }
 
+    /**
+     * Every designed hit of the repeating moves lands on a player who stands still: the whirlpool's eye stings on each of
+     * its {@link TideTitan#WHIRL_EVERY}-tick beats, the jet hits on each of its {@link TideTitan#JET_EVERY}-tick beats
+     * (none falls in the vanilla damage cooldown, which nothing here resets).
+     */
+    private static void everyHitLands(GameTestHelper h, String id, int phase, Vec3 playerAt, int every) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, playerAt);
+        TideTitan boss = titan(h, TITAN_AT, phase);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        int[] hits = {0};
+        boolean[] counting = {false};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (counting[0] && lost > 0 && src != null && src.getEntity() == boss) hits[0]++;
+            p.setHealth(p.getMaxHealth());
+        });
+        BossAttack a = boss.attack(id);
+        int designed = (a.activeTicks() - 1) / every + 1;
+        h.runAfterDelay(START, () -> {
+            counting[0] = true;
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.duration() + 3, () -> {
+            CoreTests.eq(h, designed, hits[0], id + ": hits that landed on the player standing in it");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void whirlpoolEveryStingLands(GameTestHelper h) {
+        everyHitLands(h, "whirlpool", 0, NEAR, TideTitan.WHIRL_EVERY);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void waterJetEveryHitLands(GameTestHelper h) {
+        everyHitLands(h, "water_jet", 1, MID, TideTitan.JET_EVERY);
+    }
+
+    /**
+     * A creative-style flier hovering only 3 blocks up (below the flying rule's 6-block height; its flight counts at once)
+     * is answered by the trident volley and grounded, though no zone on the ground reaches it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS, skyAccess = true)
+    public static void lowHovererMeetsTheVolley(GameTestHelper h) {
+        ServerPlayer p = flyer(h, new Vec3(8.5, 5, 4.5));
+        TideTitan boss = titan(h, TITAN_AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        boolean[] volleyed = {false};
+        h.onEachTick(() -> {
+            if (boss.currentAttack() == boss.attack("trident_volley")) volleyed[0] = true;
+            p.setHealth(p.getMaxHealth());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(volleyed[0], "the titan answered with its volley");
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "grounded");
+            h.assertFalse(p.getAbilities().flying, "no longer flying");
+            done(h, boss, p);
+        });
+    }
+
     /** Every attack of the titan has a test above (a new attack without one fails here). */
     @GameTest(template = CoreTests.FLOOR)
     public static void everyAttackIsTested(GameTestHelper h) {
@@ -787,7 +851,8 @@ public final class TideTitanTests {
 
     /**
      * {@code fights.arenaChanges=false}: no block changes all fight long. The stage change's tide becomes a steady tide
-     * field that slows only (no damage at a stage change); rising_tide's becomes one that slows and stings.
+     * field that slows only (no damage at a stage change); rising_tide's becomes one that slows and stings, and stays
+     * when the attack is cut short right after its impact.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_arena_off")
     public static void arenaChangesOffFallsBack(GameTestHelper h) {
@@ -801,6 +866,11 @@ public final class TideTitanTests {
         float[] hurt = tracker(h, boss, p);
         int rise = CelestialBoss.TRANSITION_TICKS * 2 / 7;
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        // The crawlers the stage change brings would bite the player: their hit's damage cooldown would swallow the
+        // field's smaller sting (and their bites are not the titan's). They go at once.
+        h.runAfterDelay(START + 3, () -> {
+            for (BossMinion m : boss.minions()) m.discard();
+        });
         h.runAfterDelay(START + rise + 3, () -> {
             List<WarningZone> fields = zones(h, boss, Telegraph.Shape.CIRCLE);
             h.assertTrue(fields.stream().anyMatch(z -> Math.abs(z.size() - TideTitan.TIDE_RADIUS) < 0.01), "a tide field the size of the tide");
@@ -818,7 +888,14 @@ public final class TideTitanTests {
             p.removeAllEffects();
             boss.forceAttack(tide, p);
         });
+        // The attack cut short just after its impact (in ACTIVE): its field is a steady zone and stays, stinging on.
+        h.runAfterDelay(tideAt + 1 + tide.impactTick() + 2, () -> {
+            h.assertTrue(boss.currentAttack() == tide, "rising_tide still runs");
+            boss.abortAttack();
+        });
         h.runAfterDelay(tideAt + 1 + tide.impactTick() + 45, () -> {
+            h.assertTrue(zones(h, boss, Telegraph.Shape.CIRCLE).stream().anyMatch(z -> Math.abs(z.size() - TideTitan.TIDE_RADIUS) < 0.01),
+                    "the attack's field outlived the attack cut short");
             h.assertTrue(hurt[0] > 0, "the attack's tide field stings");
             h.assertTrue(p.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "and slows");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");

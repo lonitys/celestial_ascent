@@ -17,7 +17,7 @@ animation set) is still to come: `fullAnimationSet()` is false, the 1.x clips pl
 | `whirlpool` | 1-3 | 10/40/14 | 0-16 | 160 | 9 | 4 every 10 ticks in the eye | reach 14 and eye 3.5 are channels |
 | `riptide_lunge` | 1-3 | 12/7/16 | 4-20 | 180 | 8 | 10 | gap closer, `when(isEnemy)`; 12 blocks in 6 ticks |
 | `trident_volley` | 1-3 | 15/7/12 | 0-40 | 120 | 10 | 8 + grounded | anti-air, `when(airborne)` as the flying rule waits |
-| `water_jet` | 2-3 | 12/24/12 | 2-20 | 100 | 10 | 3.5 every 4 ticks | line fixed at the start, clipped at walls; a channel |
+| `water_jet` | 2-3 | 12/24/12 | 2-20 | 100 | 10 | 3.5 every 10 ticks | line fixed at the start, clipped at walls as drawn; a channel |
 | `bubble_prison` | 2-3 | 14/4/16 | 0-18 | 260 | 8 | 2 every 20 ticks for 60 ticks | circle 1.8 under the target; `TideBubble` |
 | `rising_tide` | 2-3 | 16/6/18 | 0-24 | 500 | 7 | none | `when(!hasTide())`; 1 block in stage 2, 2 in stage 3 |
 | `tsunami` (ult) | 3 | 16/49/14 | 0-22 | 360 | 9 | 12 (ultimate) | band 26.4 x 21 fills with the wave; air -100 |
@@ -27,8 +27,9 @@ Combo `riptide_rush`: trident_throw → riptide_lunge → whirlpool, phase 1 (st
 6-20. No link skips its windup, so no `_chain` clips.
 
 Single hits stay in the 1.x range (trident 8, tidal wave 9, tsunami 12): new ones are 8 (volley) and 10 (lunge,
-undertow crash). Damage over time stays at or under the 1.x per-tick values (whirlpool 4 / 10 ticks, jet 3.5 / 4
-ticks): bubble 2 / 20 ticks, tide field 2 / 20 ticks.
+undertow crash). Damage over time stays at or under the 1.x per-tick values (whirlpool 4 / 10 ticks): jet 3.5 / 10
+ticks (1.x hit every 4 ticks, but the damage cooldown let only every third hit land: 3.5 / 12 ticks in effect), bubble
+2 / 20 ticks, tide field 2 / 20 ticks.
 
 **Minion: Brine Crawler** (`titans/BrineCrawler.java`, art `tools/art/titans/brine_crawler.py`): 28 health, 5 damage,
 speed 0.28, armour 6, knockback resistance 0.4. Its claw snap takes 90 of the 300 air (`BREATH_DRAIN`), which matters in
@@ -80,6 +81,20 @@ the stage-3 tide where the eyes are under water. It never drowns and walks the b
 - **Element effects and its own minions (rule 12):** they never hit the crawlers (every loop is `enemiesIn`).
 - **No-ground fallback (rule 8):** every zone has its origin at the titan's feet or the target's ground; the default
   stays. A flier gets no bubble (its circle on the ground below does not contain it).
+
+### The three traps from the phase-2 review (checked)
+
+- **Damage cooldown.** Every Tide hit that repeats on one target is 10 ticks or more apart: whirlpool eye 10, jet 10
+  (was 4), bubble 20, tide field 20; the waves (tidal wave, tsunami, lunge) hit each target once per run.
+  `whirlpoolEveryStingLands` and `waterJetEveryHitLands` count every designed hit on a player standing in it; no Tide
+  test resets `invulnerableTime`.
+- **Zones from owner-less callbacks.** The only zones made in `laterUnlessDead` are the stage change's tide field,
+  and the attack's tide field is made on its impact: both are `Hazard`s, steady, so no early end discards them.
+  `arenaChangesOffFallsBack` cuts rising_tide just after its impact and checks the field stays and stings.
+- **Fliers and hoverers.** Every Tide move but the volley and the tridents (real projectiles, any height) is a ground
+  move by design (the tsunami even spares the airborne). Fliers at any height (creative-style flight counts at once),
+  gliders and anything 6+ blocks up for 3 s meet `trident_volley` (range 40 including height, then `groundTarget`):
+  `flierMeetsTheVolley` (8 up) and `lowHovererMeetsTheVolley` (3 up).
 
 ### Showcase (stage a)
 
@@ -140,8 +155,12 @@ endings; only `tide_titan.json` changed in content, the others were checked out 
 - **A titan's thrown tridents outlive it** if they are only cleaned up by `laterUnlessDead` (it does not run for a dead or
   removed titan; a trident with pickup disallowed then lies 60 s): the Tide Titan keeps them and discards them in
   `remove()`.
-- **Seen once, not ours:** `FrostTitanTests.arenaChangesOffFallsBack` failed once in 6 runs ("the player on a frost line
-  was hurt"), then passed in the runs after; a layout flake of the kind section 8 of the guide describes.
+- **The stage change's minions bite the test player.** In a test with a stage change and a survival player, the minions
+  that arrive attack the player; each bite starts the player's 10-tick damage cooldown, which then swallows a smaller
+  hit of the boss (a hazard's 2-damage pulse). `TideTitanTests.arenaChangesOffFallsBack` failed about 1 run in 3 for
+  this until it discards the crawlers as they come. `FrostTitanTests.arenaChangesOffFallsBack` has the same exposure
+  (its Frost Shardlings): it failed once here ("the player on a frost line was hurt"); not changed (not this lane's
+  file), for the coordinator.
 - **Not covered (rare):** the tide drains by its timed edits in the level's tick; if a chunk the tide spans is unloaded
   at that moment, that part ends as the chunk loads, and the loaded part's water beside it can flow for a while (it
   dries up when the rest drains). With a player near the titan every chunk within 10 blocks is loaded. If the titan's

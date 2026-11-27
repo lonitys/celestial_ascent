@@ -124,6 +124,8 @@ public class TideTitan extends TitanBoss {
     private static final double WAVE_STEP = 1.1, WAVE_HALF_WIDTH = 3.0;
     private static final double WHIRL_RADIUS = 14, WHIRL_EYE = 3.5;
     private static final double JET_LENGTH = 20, JET_HALF_WIDTH = 1.3;
+    /** Ticks between the jet's hits, and between the whirlpool eye's: no hit falls in the victim's damage cooldown. */
+    public static final int JET_EVERY = 10, WHIRL_EVERY = 10;
     private static final int VOLLEY_FLIGHT = 5, VOLLEY_SPEARS = 3;
     private static final double VOLLEY_RANGE = 40;
     private static final int TSUNAMI_STEPS = 48;
@@ -427,7 +429,7 @@ public class TideTitan extends TitanBoss {
             e.push(v.x, 0, v.z);
             e.hurtMarked = true;
         }
-        if (k % 10 == 0) {
+        if (k % WHIRL_EVERY == 0) {
             for (LivingEntity e : enemiesIn(eye)) hitTarget(e, 4);
         }
         if (k % 15 == 0) playSound(SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_INSIDE, 2f, 0.7f);
@@ -515,22 +517,29 @@ public class TideTitan extends TitanBoss {
         });
     }
 
-    /** How long the jet is: {@link #JET_LENGTH}, or to the first wall on its way. */
+    /**
+     * How long the jet is: {@link #JET_LENGTH}, or to the first wall on its way, as it is drawn: from the trident down to a
+     * block above the ground at its far end (a low step in front of the titan does not cut it).
+     */
     private double jetLength() {
-        Vec3 from = aimFrom.add(0, getBbHeight() * 0.3, 0);
-        Vec3 to = from.add(aimDir.scale(JET_LENGTH + 1));
-        HitResult r = level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
-        double d = r.getType() == HitResult.Type.MISS ? JET_LENGTH + 1 : r.getLocation().distanceTo(from);
-        return Mth.clamp(d - 1, 1, JET_LENGTH);
+        Vec3 from = front(1.5, 0.7);
+        Vec3 far = floor(aimFrom.add(aimDir.scale(JET_LENGTH + 1))).add(0, 1.0, 0);
+        HitResult r = level().clip(new ClipContext(from, far, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        Vec3 end = r.getType() == HitResult.Type.MISS ? far : r.getLocation();
+        double d = Math.hypot(end.x - aimFrom.x, end.z - aimFrom.z);
+        return Mth.clamp(d - 1.5, 1, JET_LENGTH);
     }
 
-    /** One tick of the jet, {@code k} ticks after its impact: the spray along its line, a hit every 4 ticks. */
+    /**
+     * One tick of the jet, {@code k} ticks after its impact: the spray along its line, a hit every {@link #JET_EVERY}
+     * ticks (1.x hit every 4, but a player ignores a hit no stronger than the last for 10 ticks: two of three were lost).
+     */
     private void jet(int k) {
         Vec3 from = front(1.5, 0.7);
         Vec3 end = aimZone.origin().add(aimDir.scale(aimZone.length())).add(0, 1.0, 0);
         Fx.line(sl(), ParticleTypes.SPLASH, from, end, 0.6);
         Fx.line(sl(), ParticleTypes.BUBBLE_POP, from, end, 1.2);
-        if (k % 4 == 0) {
+        if (k % JET_EVERY == 0) {
             for (LivingEntity e : enemiesIn(aimZone)) {
                 hitTarget(e, 3.5f);
                 e.push(aimDir.x * 0.6, 0.15, aimDir.z * 0.6);
