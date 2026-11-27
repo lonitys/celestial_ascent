@@ -36,6 +36,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -448,6 +451,63 @@ public final class AstralSeraphTests {
             done(h, boss, p);
             h.succeed();
         });
+    }
+
+    /** Players whose next hit from a seraph is cancelled whole (as a mod, a shield or immunity frames would swallow it). */
+    private static final java.util.Set<java.util.UUID> SWALLOW_NEXT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static boolean swallowListening;
+
+    private static void swallowNextHit(ServerPlayer p) {
+        if (!swallowListening) {
+            swallowListening = true;
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingIncomingDamageEvent.class, e -> {
+                if (e.getSource().getEntity() instanceof AstralSeraph && SWALLOW_NEXT.remove(e.getEntity().getUUID())) e.setCanceled(true);
+            });
+        }
+        SWALLOW_NEXT.add(p.getUUID());
+    }
+
+    /**
+     * A move that hits each target once marks it struck only when the hit landed: the player's first hit from {@code id}
+     * is swallowed whole, and the move tries again while the player is still in its reach (the next tick), so the player
+     * takes {@code want} (before the boss damage multiplier) all the same.
+     */
+    private static void swallowedHitIsTriedAgain(GameTestHelper h, String id, int phase, Vec3 playerAt, float want) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, playerAt);
+        AstralSeraph boss = seraph(h, SERAPH_ON, phase);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack a = boss.attack(id);
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            swallowNextHit(p);
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.duration() + 3, () -> {
+            h.assertFalse(SWALLOW_NEXT.remove(p.getUUID()), id + ": a hit was swallowed");
+            float scaled = (float) (want * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(dealt[0] - scaled) < 0.05f, id + ": the swallowed hit was tried again: " + dealt[0] + ", expected " + scaled);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The halo's outward hit, swallowed, is tried again the next tick: out and back, 22 all the same. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void haloDiscTriesASwallowedHitAgain(GameTestHelper h) {
+        swallowedHitIsTriedAgain(h, "halo_disc", 0, FAR, 2 * AstralSeraph.DISC_DAMAGE);
+    }
+
+    /**
+     * The nova's band, its hit swallowed, tries again the next tick (it covers a player 6 blocks out for two ticks). In a
+     * batch of its own: the nova reaches 24 blocks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_nova_retry")
+    public static void radiantNovaTriesASwallowedHitAgain(GameTestHelper h) {
+        swallowedHitIsTriedAgain(h, "radiant_nova", 1, MID, AstralSeraph.NOVA_DAMAGE);
     }
 
     // ------------------------------------------------------------------ the combo

@@ -89,7 +89,9 @@ import java.util.UUID;
  *
  * <p>Every designed hit lands: a player ignores a hit no stronger than the last for 10 ticks after it, so hits on one
  * victim within a run come {@link #HIT_GAP} ticks apart (lance waves, feather volleys, beam strikes), and
- * the halo disc clears its own outward hit's immunity before its return hit (per victim, per run).
+ * the halo disc clears its own outward hit's immunity before its return hit (per victim, per run). A move that hits each
+ * victim once (the dive, the disc each way, the nova, the choir's burst) marks it struck only when its hit landed
+ * ({@link #strike}): a hit swallowed whole is tried again while the victim is still in reach.
  */
 public class AstralSeraph extends FlyingBoss {
     /** A star crystal standing up (its default facing), and its shards; read when needed, after the registries. */
@@ -572,8 +574,8 @@ public class AstralSeraph extends FlyingBoss {
             Runnable pass = () -> {
                 sl().sendParticles(ParticleTypes.WAX_ON, a.x, a.y + 0.6, a.z, 4, 0.5, 0.3, 0.5, 0.05);
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, z, DIVE_HALF_WIDTH))) {
-                    if (!hit.add(e.getUUID())) continue;
-                    hitTarget(e, DIVE_DAMAGE);
+                    if (hit.contains(e.getUUID()) || !strike(e, DIVE_DAMAGE)) continue; // swallowed: tried again further on
+                    hit.add(e.getUUID());
                     e.push(dir.x * 0.6, 0.6, dir.z * 0.6);
                     e.hurtMarked = true;
                 }
@@ -618,9 +620,10 @@ public class AstralSeraph extends FlyingBoss {
                 for (int n = 0; n < plates.size(); n++) Fx.reshape(plates.get(n), discShape(at.subtract(from), step * 0.7f + n * Mth.PI / 6), 1);
                 Set<UUID> seen = outward ? out : back;
                 for (LivingEntity e : enemiesIn(Telegraph.circle(at, DISC_HIT))) {
-                    if (!lane.contains(e.position()) || !seen.add(e.getUUID())) continue;
+                    if (!lane.contains(e.position()) || seen.contains(e.getUUID())) continue;
                     if (!outward && out.contains(e.getUUID())) e.invulnerableTime = 0; // its own outward hit's immunity
-                    hitTarget(e, DISC_DAMAGE);
+                    if (!strike(e, DISC_DAMAGE)) continue; // swallowed whole: tried again while the disc reaches it
+                    seen.add(e.getUUID());
                     playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 1.4f);
                 }
                 if (step == total) plates.forEach(Display.BlockDisplay::discard);
@@ -655,8 +658,8 @@ public class AstralSeraph extends FlyingBoss {
                 if (step % 2 == 0) Fx.ring(sl(), ParticleTypes.WAX_ON, c, r, 12 + (int) (r * 2), 0.4);
                 Telegraph band = Telegraph.ring(c, Math.max(0, r - NOVA_BAND), r + NOVA_BAND);
                 for (LivingEntity e : enemiesIn(band)) {
-                    if (e.getY() - c.y > NOVA_JUMP || !hit.add(e.getUUID())) continue;
-                    hitTarget(e, NOVA_DAMAGE);
+                    if (e.getY() - c.y > NOVA_JUMP || hit.contains(e.getUUID())) continue;
+                    if (strike(e, NOVA_DAMAGE)) hit.add(e.getUUID()); // swallowed: tried again while the band crosses it
                 }
             };
             if (step == 0) ring.run();
@@ -837,7 +840,8 @@ public class AstralSeraph extends FlyingBoss {
             for (Vec3 c : at) {
                 shatterBurst(c.add(0, 1, 0), 30);
                 for (LivingEntity e : enemiesIn(Telegraph.circle(c, CHOIR_BURST_REACH))) {
-                    if (hit.add(e.getUUID())) hitTarget(e, CHOIR_BURST_DAMAGE);
+                    // Once, from the first crystal whose burst lands on it (a swallowed one leaves it to the next).
+                    if (!hit.contains(e.getUUID()) && strike(e, CHOIR_BURST_DAMAGE)) hit.add(e.getUUID());
                 }
             }
         });

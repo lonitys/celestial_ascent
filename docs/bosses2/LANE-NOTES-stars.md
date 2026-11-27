@@ -15,7 +15,10 @@ Damage stays in the seraph's 1.x range: single hits 9 (wing gust) to 18 (dive). 
 1.x, so none of its new moves has any: the feather storm is three volleys of single hits, the radiant wells strike once
 every 2 s. Every designed hit lands: hits of one run on one victim come 12 ticks apart (`HIT_GAP`: a player ignores a hit
 no stronger than the last for 10 ticks, and exactly 10 apart a hit can still meet 11 ticks of it), and the halo disc
-clears its own outward hit's immunity before its return hit.
+clears its own outward hit's immunity before its return hit. The moves that hit each victim once (the dive, the disc each
+way, the nova, the choir's burst) mark it struck only when `strike` (`CelestialBoss`, from the base) says the hit landed:
+a hit swallowed whole (a shield, immunity, a mod) is tried again while the victim is in reach (the disc and the nova
+reach a point for about two ticks, the dive's segments one each, the burst its other crystals).
 
 | Attack | Stages | Windup / active / recovery | Damage | Range, cooldown, weight | What happens |
 |---|---|---|---|---|---|
@@ -188,4 +191,7 @@ of 32, `dive` 30 of 42, `radiant_nova` 50 of 64 (stage b replaces them all). For
 - **`arena().positions(tag)` drops a broken block**, which is how "a pillar stands" is read (also after a reload). A pillar
   still rising looks broken (no crystal yet): `pillarsRising` keeps the crumble check off until it is up.
 - **A hazard started in `onPhaseChange` pulses during the scene**: guard its pulses with `inScene()` (rule 4.6).
+- **A swallowed hit, on demand, in a test**: `AstralSeraphTests.swallowNextHit(p)` cancels the player's next hit from a
+  seraph (`LivingIncomingDamageEvent`, a listener registered once for the server's life that acts only on flagged
+  players). Immunity frames cannot stand in: they last 10 ticks, longer than any hit-once move reaches a point.
 - **`AiRuleTests.flyingBossChasesInstead`** still holds (no grounding, air timer 0) with the faster chase.
