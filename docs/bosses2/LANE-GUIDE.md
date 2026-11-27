@@ -249,6 +249,8 @@ starts its own cooldown; the combo's starts when it ends.
 Layers stack: when a layer ends, the block becomes the layer under it, or the original once none is left. Timed layers
 end in the level's own tick, also with the boss unloaded and after a restart; one due in an unloaded chunk ends as the
 chunk loads. A player's block over an edit wins: it stays, the original drops as an item (lossless).
+Ice and frosted ice where the boss put water (the cold froze an edge source, a Frost Walker crossed it) are still the
+boss's water, not a player's block: the restore or expiry puts the original back, with no ice and no water left.
 
 **`set` refuses** (returns false, changes nothing) when: arena changes are off, mob griefing is off there or a claim mod
 refuses; the position is more than 32 blocks (horizontally) from the boss's home, unloaded or outside the build height;

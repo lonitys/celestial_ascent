@@ -6,6 +6,7 @@ import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -296,6 +297,95 @@ public final class ArenaTimedTests {
             h.assertTrue(level.getBlockState(snow).isAir() && level.getBlockState(under).is(Blocks.STONE), "the originals with the boss's end");
             int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
             level.setBlock(snow, Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    private static final BlockState WATER = Blocks.WATER.defaultBlockState();
+    private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
+    /** Walls a cell above the floor in on its four sides with {@code block} (stone: no water flows out; air: cleaned up). */
+    private static void walls(GameTestHelper h, BlockPos cell, Block block) {
+        for (Direction d : Direction.Plane.HORIZONTAL) h.getLevel().setBlock(cell.relative(d), block.defaultBlockState(), QUIET);
+    }
+
+    /**
+     * Ice that forms from the boss's water is still the boss's: a source the cold freezes into ice (vanilla's
+     * tickPrecipitation freezes edge sources in cold biomes) and one a player's Frost Walker turns into frosted ice end
+     * with the water layer, and the original comes back, with no water and no ice left. (The ice used to count as a
+     * player's block: it stayed, the record went, and it later melted into a water source no record knew.) Each source
+     * sits in a stone basin, so no water flows out.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void iceFromAWaterLayerEndsWithIt(GameTestHelper h) {
+        CelestialBoss boss = boss(h, 8);
+        ServerLevel level = h.getLevel();
+        BlockPos iced = h.absolutePos(new BlockPos(2, 2, 6)), frosted = h.absolutePos(new BlockPos(5, 2, 6)); // air above the floor
+        h.runAfterDelay(2, () -> {
+            walls(h, iced, Blocks.STONE);
+            walls(h, frosted, Blocks.STONE);
+            long expires = level.getGameTime() + 10;
+            h.assertTrue(boss.arena().set(iced, WATER, "test_tide", expires), "the water layer the cold freezes");
+            h.assertTrue(boss.arena().set(frosted, WATER, "test_tide", expires), "the water layer a Frost Walker crosses");
+        });
+        h.runAfterDelay(5, () -> {
+            level.setBlock(iced, ICE, Block.UPDATE_ALL); // the cold freezes the source
+            level.setBlock(frosted, Blocks.FROSTED_ICE.defaultBlockState(), Block.UPDATE_ALL); // a Frost Walker crosses it
+        });
+        h.runAfterDelay(16, () -> {
+            for (BlockPos p : List.of(iced, frosted)) {
+                BlockState s = level.getBlockState(p);
+                h.assertTrue(s.isAir(), "the original (air) is back, no water and no ice: " + p + " is " + s);
+            }
+            CoreTests.eq(h, 0, boss.arena().count(), "records left");
+            for (BlockPos p : List.of(iced, frosted)) {
+                level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
+                walls(h, p, Blocks.AIR);
+            }
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The ice rule is only for ice and frosted ice over the boss's water: a player's other block over a water layer
+     * (planks, packed ice) stays at the expiry and the record goes, as over any layer; and ice a player put over a layer
+     * that is not water (the boss's packed ice) stays too, with the original dropped as an item (lossless).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void playerBlocksOverAWaterLayerAreKept(GameTestHelper h) {
+        CelestialBoss boss = boss(h, 8);
+        ServerLevel level = h.getLevel();
+        BlockPos planks = h.absolutePos(new BlockPos(2, 2, 6)), packed = h.absolutePos(new BlockPos(5, 2, 6)); // water layers
+        BlockPos dry = h.absolutePos(new BlockPos(3, 1, 9)); // floor stone under the boss's packed ice: no water layer
+        h.runAfterDelay(2, () -> {
+            walls(h, planks, Blocks.STONE);
+            walls(h, packed, Blocks.STONE);
+            long expires = level.getGameTime() + 10;
+            h.assertTrue(boss.arena().set(planks, WATER, "test_tide", expires), "the water layer a player builds planks over");
+            h.assertTrue(boss.arena().set(packed, WATER, "test_tide", expires), "the water layer a player puts packed ice over");
+            h.assertTrue(boss.arena().set(dry, PACKED, "test_tide", expires), "the layer that is not water");
+        });
+        h.runAfterDelay(5, () -> {
+            level.setBlock(planks, Blocks.OAK_PLANKS.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(packed, PACKED, Block.UPDATE_ALL);
+            level.setBlock(dry, ICE, Block.UPDATE_ALL);
+        });
+        h.runAfterDelay(16, () -> {
+            h.assertTrue(level.getBlockState(planks).is(Blocks.OAK_PLANKS), "the planks stay, " + level.getBlockState(planks));
+            h.assertTrue(level.getBlockState(packed).is(Blocks.PACKED_ICE), "the packed ice stays, " + level.getBlockState(packed));
+            h.assertTrue(level.getBlockState(dry).is(Blocks.ICE), "the ice over a layer that is not water stays, " + level.getBlockState(dry));
+            List<net.minecraft.world.entity.item.ItemEntity> drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(dry).inflate(1.5), e -> e.getItem().is(net.minecraft.world.item.Items.COBBLESTONE));
+            CoreTests.eq(h, 1, drops.size(), "the original under the player's ice, as an item");
+            CoreTests.eq(h, 0, boss.arena().count(), "records left");
+            drops.forEach(Entity::discard);
+            for (BlockPos p : List.of(planks, packed)) {
+                level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
+                walls(h, p, Blocks.AIR);
+            }
+            level.setBlock(dry, Blocks.STONE.defaultBlockState(), QUIET);
+            boss.discard();
             h.succeed();
         });
     }
