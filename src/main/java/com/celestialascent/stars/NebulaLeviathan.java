@@ -35,9 +35,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.FlyingMob;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ambient.Bat;
+import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -219,9 +225,10 @@ public class NebulaLeviathan extends FlyingBoss {
     /**
      * The rim breaks in {@link #RIM_BATCHES} batches round home, {@link #RIM_BATCH_GAP} ticks apart, the first
      * {@link #RIM_START} ticks into the stage change: after its shockwave's throw (1.5 out, 0.525 up: about 14 ticks in
-     * the air) has set everyone down, and the last by tick 30, within the plain stage change too.
+     * the air) has set everyone down, and the last on tick 28, within the plain stage change too (its scene takes the AI
+     * ticks 0 to 29; a {@code later(30)} would run after AI tick 30, when the leviathan acts again).
      */
-    public static final int RIM_BATCHES = 8, RIM_START = 16, RIM_BATCH_GAP = 2;
+    public static final int RIM_BATCHES = 7, RIM_START = 16, RIM_BATCH_GAP = 2;
     /**
      * A rim column within this many blocks of where a creature in the air will come down ({@link #landing}) waits for the
      * last batch, and is spared if it still would then.
@@ -1092,7 +1099,19 @@ public class NebulaLeviathan extends FlyingBoss {
         AABB around = new AABB(home()).inflate(RIM_SCAN + 24, 48, RIM_SCAN + 24);
         return level().getEntitiesOfClass(LivingEntity.class, around, e -> e.isAlive() && !isAlly(e) && !e.isSpectator()
                 && !e.onGround() && !e.isInWater() && !e.isNoGravity() && !e.isFallFlying() && !e.hasEffect(MobEffects.LEVITATION)
-                && !(e instanceof Player p && p.getAbilities().flying));
+                && walks(e));
+    }
+
+    /**
+     * Whether {@code e} is a walker the rim waits for when it is in the air: a player not in creative-style flight, or a
+     * mob that walks (its navigation a ground one). Not a flier, whose "fall" would be no fall at all: bees, parrots,
+     * allays (flying navigation), phantoms and ghasts ({@link FlyingMob}, a ground navigation of the default kind), bats
+     * and vexes (their own flight, a default navigation), nor what is no mob (an armor stand).
+     */
+    private static boolean walks(LivingEntity e) {
+        if (e instanceof Player p) return !p.getAbilities().flying;
+        return e instanceof Mob m && m.getNavigation() instanceof GroundPathNavigation
+                && !(e instanceof FlyingMob) && !(e instanceof FlyingAnimal) && !(e instanceof Bat) && !(e instanceof Vex);
     }
 
     /** Whether one of the {@code airborne} comes down ({@link #landing}, on the column top's level) within {@link #RIM_LAND_SPARE} of it. */
@@ -1380,7 +1399,9 @@ public class NebulaLeviathan extends FlyingBoss {
      * the rim (a star, a rift, a squeeze from the island's middle). When that knockback would come down with nothing under
      * it ({@link SafePush#landsOnGround}), it is given shortened instead ({@link SafePush#of}), or only its lift. Over
      * ground nothing changes. The hit is the leviathan's while the victim's last attacker, set by {@code hurt} just
-     * before it knocks back, is one of them, this very tick.
+     * before it knocks back, is one of them, this very tick. A hit from right over or under its victim (the burst comes
+     * up under it) has no direction, and vanilla then picks a random one: that one is chosen here as vanilla would and
+     * always given through {@link SafePush#of}, the event cancelled, so the random direction is checked too.
      */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class EdgeGuard {
@@ -1393,13 +1414,18 @@ public class NebulaLeviathan extends FlyingBoss {
             if (v.level().isClientSide || !(by instanceof NebulaLeviathan || by instanceof Starling)
                     || v.getLastHurtByMobTimestamp() != v.tickCount) return;
             double s = e.getStrength() * (1.0 - v.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
-            Vec3 d = new Vec3(e.getRatioX(), 0, e.getRatioZ());
-            if (s <= 0 || d.lengthSqr() < 1.0E-5) return;
-            d = d.normalize().scale(s);
+            if (s <= 0) return;
+            double rx = e.getRatioX(), rz = e.getRatioZ();
+            boolean random = rx * rx + rz * rz < 1.0E-5;
+            while (rx * rx + rz * rz < 1.0E-5) {                                // vanilla's direction for a hit with none
+                rx = (Math.random() - Math.random()) * 0.01;
+                rz = (Math.random() - Math.random()) * 0.01;
+            }
+            Vec3 d = new Vec3(rx, 0, rz).normalize().scale(s);
             Vec3 old = v.getDeltaMovement();
             Vec3 after = new Vec3(old.x / 2 - d.x, v.onGround() ? Math.min(0.4, old.y / 2 + s) : old.y, old.z / 2 - d.z); // vanilla's knockback
             Vec3 safe = SafePush.of(v, after);
-            if (safe.equals(after)) return;
+            if (!random && safe.equals(after)) return;
             e.setCanceled(true);
             v.setDeltaMovement(safe);
             v.hasImpulse = true;

@@ -1206,7 +1206,9 @@ public final class NebulaLeviathanTests {
     /**
      * The rim waits for the stage change's shockwave to set down whom it threw (thrown {@link CelestialBoss#SHOCKWAVE_KNOCKBACK}
      * away and 0.35 of that up, a player comes back down to its level after the ticks worked out here), then breaks in
-     * batches that all fall within the stage change in both scene modes: the cinematic 70 ticks and the plain 30.
+     * batches that all fall within the stage change in both scene modes: the cinematic 70 ticks and the plain 30. A scene
+     * of n ticks takes the AI ticks 0 to n - 1 from its start, and a {@code later(n)} runs after AI tick n, when the
+     * leviathan acts again: the last batch comes at n - 1 at the latest.
      */
     @GameTest(template = CoreTests.FLOOR, batch = MECHANICS)
     public static void rimBatchesFitTheStageChange(GameTestHelper h) {
@@ -1219,16 +1221,67 @@ public final class NebulaLeviathanTests {
         } while (y > 0 && flight < 200);
         int first = NebulaLeviathan.RIM_START, last = rimDone() - 1;
         h.assertTrue(first > flight, "the first batch (" + first + ") comes after the shockwave's throw has come down (" + flight + ")");
-        h.assertTrue(last <= CelestialBoss.TRANSITION_TICKS_PLAIN, "the last batch (" + last + ") within the plain stage change");
-        h.assertTrue(last <= CelestialBoss.TRANSITION_TICKS, "the last batch (" + last + ") within the cinematic stage change");
+        h.assertTrue(last <= CelestialBoss.TRANSITION_TICKS_PLAIN - 1, "the last batch (" + last + ") within the plain stage change");
+        h.assertTrue(last <= CelestialBoss.TRANSITION_TICKS - 1, "the last batch (" + last + ") within the cinematic stage change");
         h.succeed();
+    }
+
+    /** The config before rimBreaksWithinThePlainStageChange changed it, or null. */
+    private static Boolean rimScenesBefore;
+
+    @AfterBatch(batch = "leviathan_rim_plain")
+    public static void afterRimPlain(ServerLevel level) {
+        if (rimScenesBefore != null) ModConfig.CINEMATIC_SCENES.set(rimScenesBefore);
+        rimScenesBefore = null;
+        unforce(level);
+    }
+
+    /**
+     * With cinematic scenes off (the plain 30-tick stage change), the whole rim has broken away by the first tick the
+     * leviathan is out of its stage change. In a batch of its own: the config is global, and the island.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_rim_plain", skyAccess = true)
+    public static void rimBreaksWithinThePlainStageChange(GameTestHelper h) {
+        rimScenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 6.5));
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BlockPos west = h.absolutePos(new BlockPos(1, ISLAND_TOP, 8)), east = h.absolutePos(new BlockPos(15, ISLAND_TOP, 8));
+        boolean[] began = {false};
+        int[] transition = {0};
+        List<String> after = new ArrayList<>();
+        h.onEachTick(() -> {
+            stand(p);
+            if (boss.inTransition()) {
+                began[0] = true;
+                transition[0]++;
+            } else if (began[0] && after.isEmpty()) {
+                after.add("west " + (h.getLevel().getBlockState(west).isAir() ? "gone" : "standing"));
+                after.add("east " + (h.getLevel().getBlockState(east).isAir() ? "gone" : "standing"));
+            }
+        });
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS_PLAIN + 6, () -> {
+            ModConfig.CINEMATIC_SCENES.set(rimScenesBefore);
+            rimScenesBefore = null;
+            CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS_PLAIN, transition[0], "ticks of the plain stage change");
+            CoreTests.eq(h, List.of("west gone", "east gone"), after, "the rim the first tick after the plain stage change");
+            islandDone(h, boss, island, p);
+            h.succeed();
+        });
     }
 
     /**
      * A player in the air (thrown, jumping) is followed to where it will come down: a rim column within
      * {@link NebulaLeviathan#RIM_LAND_SPARE} of that spot is spared, though the player is far from it now (8 blocks over
      * the island, beyond the reach of the "somebody near" check). Test players have no physics: it is held in mid-flight,
-     * drifting west, so each batch sees it there. The rim on the far side breaks as ever. In a batch of its own: the island.
+     * drifting west, so each batch sees it there. The rim on the far side breaks as ever, also where a bee and a phantom
+     * hovering in the same way would "come down": fliers do not fall, and keep no rim standing. In a batch of its own:
+     * the island.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_rim_landing", skyAccess = true)
     public static void rimSparesWhereAFlungPlayerWillLand(GameTestHelper h) {
@@ -1237,6 +1290,11 @@ public final class NebulaLeviathanTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 6.5));
         Vec3 flungRel = new Vec3(4.5, ISLAND_TOP + 9, 8.5), flungAt = h.absoluteVec(flungRel), drift = new Vec3(-0.25, 0, 0);
         ServerPlayer flung = Bosses2Tests.survivalPlayer(h, flungRel);
+        // Fliers held the same way over the east and north edges, drifting out: their "landing" lies on the rim there.
+        Vec3 beeRel = new Vec3(12.5, ISLAND_TOP + 9, 8.5), beeAt = h.absoluteVec(beeRel), beeDrift = new Vec3(0.25, 0, 0);
+        Vec3 phantomRel = new Vec3(8.5, ISLAND_TOP + 9, 4.5), phantomAt = h.absoluteVec(phantomRel), phantomDrift = new Vec3(0, 0, -0.25);
+        net.minecraft.world.entity.animal.Bee bee = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.BEE, beeRel);
+        net.minecraft.world.entity.monster.Phantom phantom = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PHANTOM, phantomRel);
         NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
         target(h, boss, p);
         AiRuleTests.idle(boss);
@@ -1246,19 +1304,37 @@ public final class NebulaLeviathanTests {
             flung.setDeltaMovement(drift);
             flung.setOnGround(false);
             flung.setHealth(flung.getMaxHealth());
+            bee.teleportTo(beeAt.x, beeAt.y, beeAt.z);
+            bee.setDeltaMovement(beeDrift);
+            bee.setNoGravity(false);
+            phantom.teleportTo(phantomAt.x, phantomAt.y, phantomAt.z);
+            phantom.setDeltaMovement(phantomDrift);
+            phantom.setNoGravity(false);
+            phantom.clearFire();
         });
         BlockPos west = h.absolutePos(new BlockPos(1, ISLAND_TOP, 8)), east = h.absolutePos(new BlockPos(15, ISLAND_TOP, 8));
+        BlockPos north = h.absolutePos(new BlockPos(8, ISLAND_TOP, 1));
         h.runAfterDelay(START, () -> {
             Vec3 land = NebulaLeviathan.landing(flung, west.getY() + 1);
             h.assertTrue(land != null && Math.hypot(land.x - west.getX() - 0.5, land.z - west.getZ() - 0.5) < 1.5,
                     "the flung player comes down on the west rim: " + land + ", rim at " + west);
-            h.assertTrue(boss.rimColumns().contains(west) && boss.rimColumns().contains(east), "the west and east edges are rim");
+            h.assertTrue(boss.rimColumns().contains(west) && boss.rimColumns().contains(east) && boss.rimColumns().contains(north),
+                    "the west, east and north edges are rim");
+            for (net.minecraft.world.entity.Mob m : List.of(bee, phantom)) {
+                Vec3 fall = NebulaLeviathan.landing(m, west.getY() + 1);
+                BlockPos under = m == bee ? east : north;
+                h.assertTrue(fall != null && Math.hypot(fall.x - under.getX() - 0.5, fall.z - under.getZ() - 0.5) < NebulaLeviathan.RIM_LAND_SPARE,
+                        m.getType().getDescriptionId() + " would \"come down\" by the rim at " + under + ": " + fall);
+            }
             boss.setHealth(boss.getMaxHealth() * 0.3f);
         });
         h.runAfterDelay(START + 2 + rimDone(), () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             for (int y = 0; y < 3; y++) h.assertFalse(h.getLevel().getBlockState(west.below(y)).isAir(), "the rim where it will land stays, block " + y);
-            h.assertTrue(h.getLevel().getBlockState(east).isAir(), "the rim on the far side broke away");
+            h.assertTrue(h.getLevel().getBlockState(east).isAir(), "the rim under the hovering bee broke away");
+            h.assertTrue(h.getLevel().getBlockState(north).isAir(), "the rim under the hovering phantom broke away");
+            bee.discard();
+            phantom.discard();
             islandDone(h, boss, island, p, flung);
             h.succeed();
         });
@@ -1406,6 +1482,71 @@ public final class NebulaLeviathanTests {
             h.assertTrue(v.horizontalDistance() < 0.5, "the throw and the knockback were shortened (in full 1.2): " + v);
             h.assertTrue(v.y > 0.25, "the throw's lift stays: " + v);
             islandDone(h, boss, island, p);
+            h.succeed();
+        });
+    }
+
+    @AfterBatch(batch = "leviathan_edge_guard")
+    public static void afterEdgeGuard(ServerLevel level) {
+        unforce(level);
+    }
+
+    /**
+     * A hit's own knockback (vanilla's 0.4 out and 0.4 up from the ground), on the velocity it sets (test players have no
+     * physics), by {@code NebulaLeviathan.EdgeGuard}:
+     * <ul>
+     *   <li>a plain hit of the leviathan, from the island's middle, on a player at the east edge: shortened, so it comes
+     *       down on the island;</li>
+     *   <li>the same hit on a player well inside the island: vanilla's 0.4, unchanged;</li>
+     *   <li>a zombie's hit on a player at the west edge, toward the void: unchanged (not the leviathan's);</li>
+     *   <li>a hit from right over a player at the south edge (as its burst comes up under its victim), which vanilla
+     *       gives a random direction: 16 times, it always comes down on the island.</li>
+     * </ul>
+     * In a batch of its own: the island.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "leviathan_edge_guard", skyAccess = true)
+    public static void knockbackNeverThrowsOffTheIsland(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer east = Bosses2Tests.survivalPlayer(h, onIsland(14.5, 8.5));
+        ServerPlayer inside = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 5.5));
+        ServerPlayer west = Bosses2Tests.survivalPlayer(h, onIsland(2.5, 8.5));
+        ServerPlayer south = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 14.5));
+        ServerPlayer[] all = {east, inside, west, south};
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        boss.setNoAi(true);
+        net.minecraft.world.entity.monster.Zombie zombie = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, onIsland(5.5, 8.5));
+        zombie.setNoAi(true);
+        h.onEachTick(() -> {
+            for (ServerPlayer p : all) p.setOnGround(true);
+        });
+        h.runAfterDelay(START, () -> {
+            for (ServerPlayer p : all) p.setDeltaMovement(Vec3.ZERO);
+            boss.hitTarget(east, 1);
+            Vec3 v = east.getDeltaMovement();
+            h.assertTrue(SafePush.landsOnGround(h.getLevel(), east.position(), v), "the edge player comes down on the island: " + v);
+            h.assertTrue(v.x > 0 && v.horizontalDistance() < 0.4 - 1e-6, "its knockback shortened, away from the leviathan: " + v);
+
+            boss.hitTarget(inside, 1);
+            v = inside.getDeltaMovement();
+            h.assertTrue(Math.abs(v.horizontalDistance() - 0.4) < 1e-6 && v.z < 0 && Math.abs(v.y - 0.4) < 1e-6, "over ground vanilla's knockback: " + v);
+
+            west.hurt(h.getLevel().damageSources().mobAttack(zombie), 1);
+            v = west.getDeltaMovement();
+            h.assertTrue(Math.abs(v.horizontalDistance() - 0.4) < 1e-6 && v.x < 0, "a zombie's knockback is not the leviathan's to change: " + v);
+
+            Vec3 over = south.position().add(0, 3, 0);
+            boss.setPos(over.x, over.y, over.z);
+            for (int k = 0; k < 16; k++) {
+                south.setDeltaMovement(Vec3.ZERO);
+                south.invulnerableTime = 0; // a fresh hit each time: one probe of vanilla's random direction per hit
+                south.setHealth(south.getMaxHealth());
+                boss.hitTarget(south, 1);
+                v = south.getDeltaMovement();
+                h.assertTrue(SafePush.landsOnGround(h.getLevel(), south.position(), v), "a hit from right over it, try " + k + ": " + v);
+            }
+            zombie.discard();
+            islandDone(h, boss, island, all);
             h.succeed();
         });
     }

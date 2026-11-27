@@ -349,8 +349,8 @@ skips its windup (no `_chain` clips).
 Arena: as stage 3 begins (`onPhaseChange(2)`), the island's rim breaks away: every column within 24 of home and more
 than 6 from it whose top lies within 3 of the island's level, whose island is 3 to 16 blocks thick with air under it,
 and that lies within 2 of a void column (nothing to stand on within 24 below the island's top). Each column becomes air
-from its top down (tag `leviathan_rim`, standing with the fight), in 8 batches 2 ticks apart from tick 16 of the stage
-change (`RIM_START`; the last on tick 30, within the plain 30-tick stage change too), swept round home, the top blocks
+from its top down (tag `leviathan_rim`, standing with the fight), in 7 batches 2 ticks apart from tick 16 of the stage
+change (`RIM_START`; the last on tick 28, within the plain 30-tick stage change too), swept round home, the top blocks
 falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its outer 2 rings.
 
 ### Decisions where the spec was open
@@ -377,11 +377,10 @@ falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its oute
   player is hardly dragged (0.0015) and keeps its jump; a glider is not dragged at all. The hints "Run from its maw!"
   and "walk against it!" hold in every medium (`pullsNeverBeatTheirWalk`, on the brief's model; to be confirmed by hand
   in game: test players have no physics).
-- **`ownPush` is conservative**: it takes a walking player's own push as 0.098 a tick (its movement speed 0.1 times the
-  input's 0.98, times its block's grip), lower than the brief's 0.133 for walking (sprinting 0.1725). A lower own push
-  only makes the cap stricter: the drags are weaker than the brief's numbers would allow, never stronger, so the escape
-  holds with margin (on stone the cap, 0.75 x 0.098 x 0.454 / 0.546 = 0.061, still leaves the full 0.06). Taking the
-  brief's 0.133 would let the drags grow by a third in water, on ice and while slowed, where the cap bites.
+- **`ownPush` is the brief's walking push**: 0.098 a tick for a player walking on stone (its movement speed 0.1 times
+  the input's 0.98, times its block's grip), as the corrected brief gives it (walking 0.098, sprinting 0.127, wading
+  0.0196). The sprint's share is left out on purpose, so the cap holds for a player who only walks; the margin is the
+  cap's 3/4 (on stone 0.75 x 0.098 x 0.454 / 0.546 = 0.061, which still leaves the drags their full 0.06).
 - **Rule 4.8, no ground**: zones lie on the ground under a point looked for from the height of whom the attack aims at
   (`lowGround(p, refY)`, 16 deep); with no ground there (it often circles beyond its island's edge, over the void),
   the zone lies at that creature's height, the island's level. Its tail's cone from over the void, its tide and devour
@@ -407,13 +406,18 @@ falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its oute
   rim. It is spared too if something hangs on one of its blocks (an item frame, a painting: the blocks behind it, as
   vanilla's survival check reads them; a leash knot's fence), so their items do not drop into the void. A column within
   4 blocks of where a creature in the air will come down (its position and velocity followed as vanilla moves it,
-  `landing`) waits for the last batch and is spared if that still holds then.
+  `landing`) waits for the last batch and is spared if that still holds then. Only walkers count: players not in
+  creative-style flight and mobs with a ground navigation; fliers (bees, parrots, allays, phantoms, ghasts, bats, vexes)
+  do not fall, and their simulated "fall" kept rim columns standing in the first version.
 - **The rim waits for the shockwave's throw.** The stage change's shockwave throws everyone within about 9 blocks 1.5
   out and 0.525 up: 12-14 blocks, coming down after about 14 ticks. The base shortens that throw so it lands on ground
   (`SafePush`, a8b7e21), but on an island that ground may be rim. The first batch therefore breaks on tick 16
-  (`RIM_START`), once the throw is down, and the spares above then see who stands where; the batches are 2 ticks apart,
-  so the last lands on tick 30, inside the plain 30-tick stage change as well as the cinematic 70
-  (`rimBatchesFitTheStageChange`). This holds with the base's shortened throw and without it.
+  (`RIM_START`), once the throw is down, and the spares above then see who stands where; 7 batches 2 ticks apart, so
+  the last lands on tick 28. A scene of n ticks takes the AI ticks 0 to n - 1 from its start, and a `later(n)` runs
+  after AI tick n, when the leviathan acts again: the plain 30-tick stage change takes batches up to tick 29 (the first
+  fix round's 8th batch on tick 30 came a tick after it). Tested: `rimBatchesFitTheStageChange` (the numbers, both
+  scene modes) and `rimBreaksWithinThePlainStageChange` (scenes off: the rim is gone the first tick the leviathan is
+  out of its stage change). This holds with the base's shortened throw and without it.
 - **Without arena edits** the refused rim becomes up to 12 nebula rifts (one per 30 degrees round home, on the refused
   rim column nearest the middle of its stretch): `Hazard`s (steady zones, r 2.5) that strike 6 every 20 ticks who
   stands on them, never during a scene. Their spots are saved (`Rifts`), and `passiveTick` starts them again every
@@ -445,7 +449,11 @@ falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its oute
     a star, a rift or a squeeze, from wherever the leviathan is): `EdgeGuard`, a nested `@EventBusSubscriber` on
     `LivingKnockBackEvent`, recomputes vanilla's knockback and, when it would land over the void, gives it shortened
     through `SafePush.of` instead. It acts on hits whose victim's last attacker, set by `hurt` the same tick just before
-    the knockback, is a leviathan or a Starling (their bite's knockback too). Over ground nothing changes.
+    the knockback, is a leviathan or a Starling (their bite's knockback too). Over ground nothing changes. A hit with no
+    direction (from right over or under its victim: the burst comes up under it) gets vanilla's random direction, picked
+    in `EdgeGuard` as vanilla picks it and always given through `SafePush.of`. Tested: `knockbackNeverThrowsOffTheIsland`
+    (a leviathan's hit at the edge shortened, the same hit inland vanilla's 0.4, a zombie's at the edge unchanged, 16
+    hits from right over an edge player all landing on the island).
   - *the devour's circle*: its maw reaches 2.4 out, and it orbits 12 out on a sanctum of radius ~15, so its maw is often
     over the void. The circle's centre is drawn back toward its target, half a block at a time, until there is ground
     under it (`devourCentre`); its inhale pulls toward that centre, so never toward the void.
@@ -521,17 +529,29 @@ What the quality review asked for, and where it went (details in the bullets abo
 
 | Finding | Fix | Tests |
 |---|---|---|
-| the rim broke while the stage change's shockwave had players in the air | batches from tick 16, 2 apart (last on 30); a column waits while somebody in the air will land within 4 of it; columns things hang on are spared | `rimBatchesFitTheStageChange`, `rimSparesWhereAFlungPlayerWillLand`, `rimSparesWhatHangsOnIt`; `rimBreaksAwayAndIsRestored` checks the rim still stands on tick 15 |
+| the rim broke while the stage change's shockwave had players in the air | batches from tick 16, 2 apart (the last on 28 since the re-review); a column waits while somebody in the air will land within 4 of it; columns things hang on are spared | `rimBatchesFitTheStageChange`, `rimSparesWhereAFlungPlayerWillLand`, `rimSparesWhatHangsOnIt`; `rimBreaksAwayAndIsRestored` checks the rim still stands on tick 15 |
 | the drags could carry an unresisting player off the island | no drag without ground a step ahead; the devour's circle drawn back onto ground; throws through `SafePush.of`; hits' knockback through `EdgeGuard` | `tidePullStopsAtTheEdge`, `devourCircleStaysOnTheIsland`, `tailNeverThrowsOffTheIsland`; `tailWhipRuns` now asserts the full throw over ground |
 | `tail_whip` hit once, no retry | `strike` over its 4 active ticks, marked only when it lands | `tailWhipLandsThroughImmunity` (real immunity frames) |
 | surfacing gave up after 80 ticks inside blocks | set down on the ground at home, else rise on until free | `surfacingNeverEndsInBlocks` |
 | rift zones doubled after a reload | a rift discards any rift zone on its spot first | `arenaChangesOffFallsBack` (one zone per rift after the reload, all fresh) |
 | no "ground player under a flier" tests for the stars, devour, tide | pinned | `starsAtAFlierSpareTheGround` (a pig), `devourAtAFlierSparesTheGround`, `tideAtAFlierSparesTheGround` |
-| notes | `ZoneGround` row (render only, every boss's default, phase 3 to the base); `ownPush`'s 0.098 called conservative | - |
+| notes | `ZoneGround` row (render only, every boss's default, phase 3 to the base); `ownPush`'s 0.098 (the corrected brief's walking push since the re-review) | - |
 
 Beyond the review: the hit's own knockback (vanilla's 0.4, every hit) could also throw a player at the rim into the
 void; the coordinator's rule covers "no effect of this boss", so `EdgeGuard` shortens it the way `SafePush` shortens
 the shockwave. It also covers the Starlings' bites.
+
+Re-review ("ready after fix 1"), the local items:
+
+| Finding | Fix | Tests |
+|---|---|---|
+| `EdgeGuard` let a hit with no direction through, and vanilla then gave a full 0.4 in a random direction | the random direction is picked in `EdgeGuard` as vanilla picks it, and always given through `SafePush.of` | `knockbackNeverThrowsOffTheIsland` (16 hits from right over an edge player) |
+| no test pinned `EdgeGuard` | - | `knockbackNeverThrowsOffTheIsland`: shortened at the edge, vanilla's 0.4 inland, a zombie's unchanged |
+| `ownPush`'s note was stale | 0.098 is the corrected brief's walking push | - |
+| the 8th rim batch, on tick 30, came a tick after the plain stage change | 7 batches, the last on tick 28 | `rimBatchesFitTheStageChange` (now n - 1), `rimBreaksWithinThePlainStageChange` |
+| fliers' simulated fall kept rim columns standing | only walkers count (players not flying, mobs with a ground navigation; no `FlyingMob`, `FlyingAnimal`, bat, vex) | `rimSparesWhereAFlungPlayerWillLand` (a bee and a phantom held over the east and north edges: those columns break) |
+
+Fix 1 (the base's entity-aware `SafePush`) is the base agent's.
 
 ### Gotchas
 
