@@ -352,6 +352,16 @@ three with stage 3 (cap 4).
   feet. The horizontal speed comes from vanilla's flight worked out a tick at a time (`throwSpeed`: move, then gravity
   0.08 and drag 0.98 vertical, 0.91 horizontal; up at 0.45). The stage-a throw (speed 1.0 scaled by distance / 6) flew
   about 8.4 blocks from fist height (about 15 ticks of 0.91 drag) and could land 2.5 blocks past home, unchecked.
+  It uses `SafePush`'s numbers but not `SafePush.of` (the base's helper, merged in the fix round): that lands a push
+  where it comes back to its launch height, right for a push from the ground (it errs on the far side), but the victim
+  is let go from the fist about 3 blocks up and comes down some 4 ticks later, about 1.3 blocks farther at full speed.
+  Its guess would err toward the void, and it would shorten a throw that arcs over a gap to ground beyond it into the
+  gap.
+- **Knockbacks never push into the void** (lane guide 8, `SafePush`): void_slam's (1.5 a tick out, 0.45 up),
+  rift_blink's slam (1.4, 0.4) and the ender beam's shove (0.6 sideways, 0.3 up) are added to the creature's velocity
+  and the whole velocity goes through `SafePush.of`: the hit just before has set vanilla's own knockback (0.4 for a
+  player), which would carry it on too. gravity_well's pull is no throw (a per-tick pull toward the Colossus, who stands
+  on ground) and its crush pushes down; inversion and sky_inversion ground their targets through the framework.
 - **The combo** starts at stage 2 (the spec names none; as the Sentinel's).
 - **Healing crystals**: the pillars rise with the stage change to 2 (three, 10 blocks out on a third of a circle, end
   stone bricks under an obsidian top, tag `crystal_pillars`, with the fight; row by row through `LineWall`) and stand as

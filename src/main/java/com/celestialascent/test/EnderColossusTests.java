@@ -1039,6 +1039,54 @@ public final class EnderColossusTests {
         });
     }
 
+    /**
+     * void_slam's knockback never throws anyone off an island's edge (SafePush): on a platform 28 blocks over the floor
+     * (above every neighbouring test's barrier ceiling, which counts as ground), a player and an (invulnerable) pig in
+     * its circle, the void 1.5 blocks behind them, get a push shorter than the full one that lands on the platform; the
+     * pig, with physics, does land on it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS, skyAccess = true)
+    public static void voidSlamNeverKnocksIntoTheVoid(GameTestHelper h) {
+        List<BlockPos> platform = new ArrayList<>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 6; z < 16; z++) {
+                BlockPos at = new BlockPos(x, 29, z);
+                h.setBlock(at, Blocks.STONE_BRICKS);
+                platform.add(at);
+            }
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 30, 7.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 30, 12), 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(5.5, 30, 7.5));
+        pig.setInvulnerable(true);
+        BossAttack a = boss.attack("void_slam");
+        Vec3[] pushed = {null};
+        h.runAfterDelay(START, () -> {
+            p.setDeltaMovement(Vec3.ZERO);
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.impactTick() + 3, () -> {
+            pushed[0] = p.getDeltaMovement();
+            h.assertTrue(pushed[0].y > 0.3, "the player was knocked up: " + pushed[0]);
+            h.assertTrue(pushed[0].horizontalDistance() < 1.5 - 1e-3, "a shorter push than the full 1.5: " + pushed[0]);
+            h.assertTrue(com.celestialascent.boss.SafePush.landsOnGround(h.getLevel(), p.position(), pushed[0]),
+                    "that lands on the platform: " + com.celestialascent.boss.SafePush.landing(p.position(), pushed[0]));
+        });
+        h.runAfterDelay(START + a.impactTick() + 50, () -> {
+            double top = h.absoluteVec(new Vec3(0, 30, 0)).y;
+            h.assertTrue(pig.onGround() && pig.getY() > top - 0.01, "the pig landed on the platform: " + h.relativeVec(pig.position()));
+            pig.discard();
+            done(h, boss, p);
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos b : platform) h.getLevel().setBlock(h.absolutePos(b), Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ rifts: the spot is checked again on the step
 
     /**

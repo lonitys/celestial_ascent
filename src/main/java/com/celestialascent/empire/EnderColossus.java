@@ -9,6 +9,7 @@ import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.LineWall;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
@@ -125,12 +126,10 @@ public class EnderColossus extends CelestialBoss {
     /**
      * The throw: at most {@link #THROW_DIST} blocks toward its home, landing on ground (a block shorter at a time over a
      * gap; none on the way: let go at its feet). Its upward speed, and its horizontal speed at most; the horizontal speed
-     * is worked out from the flight ({@link #throwSpeed}): air drag {@link #AIR_DRAG} a tick, gravity {@link #GRAVITY}
-     * and vertical drag {@link #AIR_DRAG_Y}, as vanilla's.
+     * is worked out from the flight ({@link #throwSpeed}, vanilla's air movement with {@link SafePush}'s numbers).
      */
     public static final double THROW_DIST = 6;
     private static final double THROW_LIFT = 0.45, THROW_MAX_SPEED = 1.0;
-    static final double AIR_DRAG = 0.91, AIR_DRAG_Y = 0.98, GRAVITY = 0.08;
 
     // ---- bullets: shulker_barrage and rift_storm ----
     /**
@@ -567,11 +566,23 @@ public class EnderColossus extends CelestialBoss {
         return d.lengthSqr() < 1e-6 ? flat(getYRot()) : d.normalize();
     }
 
-    /** Pushes a creature straight away from {@code c} (or where the Colossus faces, for one right on it). */
+    /**
+     * Pushes a creature straight away from {@code c} (or where the Colossus faces, for one right on it), never off solid
+     * ground into the void ({@link #safePush}).
+     */
     private void pushAway(LivingEntity e, Vec3 c, double strength, double lift) {
         Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
         away = away.lengthSqr() < 1e-6 ? flat(getYRot()) : away.normalize();
-        e.push(away.x * strength, lift, away.z * strength);
+        safePush(e, new Vec3(away.x * strength, lift, away.z * strength));
+    }
+
+    /**
+     * Adds {@code push} to a creature's velocity, made safe as a whole ({@link SafePush#of}: shortened until it lands on
+     * ground): the hit just before has set a knockback of its own (0.4 for a player), which would carry it on.
+     */
+    private static void safePush(LivingEntity e, Vec3 push) {
+        e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push)));
+        e.hasImpulse = true;
         e.hurtMarked = true;
     }
 
@@ -654,8 +665,7 @@ public class EnderColossus extends CelestialBoss {
             if (!strike(e, BEAM_DAMAGE)) continue;
             struck.add(e.getUUID());
             Vec3 along = flat(yawTo + (yawTo >= yawFrom ? 90 : -90)).scale(0.6);
-            e.push(along.x, 0.3, along.z);
-            e.hurtMarked = true;
+            safePush(e, new Vec3(along.x, 0.3, along.z));
         }
     }
 
@@ -786,15 +796,20 @@ public class EnderColossus extends CelestialBoss {
     /**
      * The horizontal speed that makes a throw land {@code reach} blocks away, {@code drop} blocks below where it starts
      * (negative: higher), going up at {@link #THROW_LIFT}: vanilla's flight, a tick at a time (it moves, then gravity and
-     * drag act), until it comes down through that height.
+     * drag act: {@link SafePush}'s numbers), until it comes down through that height.
+     *
+     * <p>Not {@link SafePush#of}: that lands a push where it comes back to its launch height, right for a push from the
+     * ground (it errs on the far side), but the victim is let go from the fist about 3 blocks up and comes down some 4
+     * ticks later, about 1.3 blocks farther at full speed: its guess would err toward the void, and it would shorten a
+     * throw that arcs over a gap to ground beyond it into the gap.
      */
     static double throwSpeed(double reach, double drop) {
         double y = 0, vy = THROW_LIFT, along = 0, drag = 1;
         for (int t = 0; t < 100; t++) {
             y += vy;
             along += drag;
-            drag *= AIR_DRAG;
-            vy = (vy - GRAVITY) * AIR_DRAG_Y;
+            drag *= SafePush.AIR_DRAG;
+            vy = (vy - SafePush.GRAVITY) * SafePush.VERTICAL_DRAG;
             if (vy < 0 && y <= -drop) break;
         }
         return reach / along;
