@@ -289,6 +289,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `onPhaseChange(newPhase)` | the stage change's arena edits and visuals, at the start of TRANSITION (no damage) |
 | `onIntro(ticks)` | what the intro clip needs around the boss (Frost: the ice shell, `FrostTitan.java:842`) |
 | `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`:2291`; Frost `FrostTitan.java:966`) |
+| `safeDropSpot(sl)` | where the death drops that would come at the boss land (absent recipients' loot, the plain loot, the XP): the boss with ground within 16 blocks under it (not lava or fire), else the nearest recipient alive in the level, else on top of `home()`'s ground, else at the boss held (no gravity); loot at a present recipient's feet is unchanged (`:2370`) |
 | `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`:684`) |
 | `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`:609`) |
 | `attackClipLead()` | the attack blend (4 for a converted boss): how far attack clips are baked early |
@@ -487,6 +488,12 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
 Rules for writing them:
 - **Call `skipIntro()`** on every spawned boss (or load it with `IntroDone`: `FrostTitanTests.titan(h, at, phase)`,
   `:67`, loads a boss straight into a stage without a stage change). `spawnWithNoFreeWill` still runs the AI step.
+- **`spawnWithNoFreeWill` clears only the goal selector**: the target selector stays, so a boss spawned that way can
+  still take a survival player it sees as its target and attack it (the `strikeTellsWhetherTheHitLanded` flake). A boss
+  that must not act gets `setNoAi(true)`.
+- **A vanilla mob that must stay where it was put** (a pig to grab) gets `spawnWithNoFreeWill`: with its goals, its
+  random stroll moves it in about half the runs (the `frozenGraspThrowsAPig` flake). Its AI stays on, so it still falls
+  and flies.
 - **Bosses do not path on the GameTest floor** (a one-node path): test the mechanism (a goal's target, a velocity, a
   call), never a position reached by walking.
 - **GameTestInfo de-duplicates scheduled Runnables by instance**: one lambda instance registered for two ticks runs

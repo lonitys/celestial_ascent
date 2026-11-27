@@ -1233,6 +1233,216 @@ public final class Bosses2Tests {
         });
     }
 
+    /** The drop-spot tests reach 20 blocks above the floor and through it: a batch of their own. */
+    private static final String DROP_BATCH = "boss_drop_spot";
+
+    /**
+     * A boss that dies 20 blocks above a void (an empty column through the floor, nothing under it within the test's
+     * height) with nobody eligible drops its plain loot and its XP on top of its home's ground, not into the void.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = DROP_BATCH, skyAccess = true)
+    public static void voidDeathDropsAtHome(GameTestHelper h) {
+        CelestialBoss boss = voidBoss(h);
+        boss.setHome(h.absolutePos(new BlockPos(8, 1, 2)));
+        Drops[] drops = watchDrops(h);
+        h.runAfterDelay(2, () -> killWithXp(h, boss));
+        Vec3 spot = h.absoluteVec(new Vec3(8.5, 2, 2.5)); // on top of the home block
+        h.succeedWhen(() -> {
+            Drops d = dropped(h, boss, drops);
+            h.assertTrue(d.items().stream().anyMatch(i -> i.getItem().is(Titans.CORES.get(Element.FROST).get())), "the plain loot drops");
+            h.assertTrue(d.items().stream().allMatch(i -> i.getTarget() == null), "nobody owns the plain loot");
+            h.assertFalse(d.orbs().isEmpty(), "the XP drops");
+            appearedAt(h, d, d.items(), spot, "plain loot");
+            appearedAt(h, d, d.orbs(), spot, "XP");
+            falls(h, d, true);
+            clearDropArea(h);
+        });
+    }
+
+    /**
+     * Over the void, the loot of a recipient who is not here (offline) and the XP go to the nearest recipient alive in
+     * this level, not to the farther one or to the boss's home; the recipients here get theirs at their feet as always.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = DROP_BATCH, skyAccess = true)
+    public static void voidDeathGivesAbsentLootToTheNearestRecipient(GameTestHelper h) {
+        CelestialBoss boss = voidBoss(h);
+        boss.setHome(h.absolutePos(new BlockPos(2, 1, 14)));
+        ServerPlayer near = h.makeMockServerPlayerInLevel();
+        near.moveTo(h.absoluteVec(new Vec3(8.5, 2, 4.5)));
+        ServerPlayer far = h.makeMockServerPlayerInLevel();
+        far.moveTo(h.absoluteVec(new Vec3(14.5, 2, 13.5)));
+        UUID offline = UUID.randomUUID();
+        Drops[] drops = watchDrops(h);
+        h.runAfterDelay(2, () -> {
+            boss.creditDamage(near, boss.getMaxHealth());
+            boss.creditDamage(far, boss.getMaxHealth());
+            boss.creditDamage(offline, boss.getMaxHealth());
+            hitShare(boss, near, 0.01f); // hurt by a player: XP
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.succeedWhen(() -> {
+            Drops d = dropped(h, boss, drops);
+            List<ItemEntity> nears = owned(d, near.getUUID()), fars = owned(d, far.getUUID()), absent = owned(d, offline);
+            h.assertFalse(nears.isEmpty() || fars.isEmpty(), "loot of the recipients who are here");
+            appearedAt(h, d, nears, near.position(), "loot of the nearer recipient");
+            appearedAt(h, d, fars, far.position(), "loot of the farther recipient");
+            h.assertFalse(absent.isEmpty(), "loot of the offline recipient");
+            appearedAt(h, d, absent, near.position(), "loot of the offline recipient");
+            for (ItemEntity i : absent) CoreTests.eq(h, CelestialBoss.OWNED_AT_BOSS_LIFESPAN, i.lifespan, "lifespan of the offline recipient's loot");
+            CoreTests.eq(h, d.items().size(), nears.size() + fars.size() + absent.size(), "drops, all owned");
+            h.assertFalse(d.orbs().isEmpty(), "the XP drops");
+            appearedAt(h, d, d.orbs(), near.position(), "XP");
+            falls(h, d, true);
+            clearDropArea(h);
+            h.getLevel().getServer().getPlayerList().remove(near);
+            h.getLevel().getServer().getPlayerList().remove(far);
+        });
+    }
+
+    /**
+     * Over ground (the floor 5 blocks below it), the drops come at the boss as before: its plain loot and XP appear at
+     * its position, not at its home, and fall.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = DROP_BATCH, skyAccess = true)
+    public static void groundDeathDropsAtTheBoss(GameTestHelper h) {
+        CelestialBoss boss = hoveringBoss(h, 7);
+        boss.setHome(h.absolutePos(new BlockPos(2, 1, 14)));
+        Drops[] drops = watchDrops(h);
+        Vec3[] at = {null};
+        h.runAfterDelay(2, () -> {
+            at[0] = boss.position();
+            killWithXp(h, boss);
+        });
+        h.succeedWhen(() -> {
+            Drops d = dropped(h, boss, drops);
+            h.assertTrue(d.items().stream().anyMatch(i -> i.getItem().is(Titans.CORES.get(Element.FROST).get())), "the plain loot drops");
+            h.assertFalse(d.orbs().isEmpty(), "the XP drops");
+            h.assertTrue(at[0].distanceTo(h.absoluteVec(new Vec3(8.5, 7, 8.5))) < 1e-4, "the boss hung where it was put: " + at[0]);
+            appearedAt(h, d, d.items(), at[0], "plain loot");
+            appearedAt(h, d, d.orbs(), at[0], "XP");
+            falls(h, d, true);
+            clearDropArea(h);
+        });
+    }
+
+    /**
+     * Over the void, with no recipient here and a home that is over the void too, there is no safe spot near: the plain
+     * loot and the XP appear at the boss and are held there (no gravity, no motion), still in place 20 ticks later.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = DROP_BATCH, skyAccess = true)
+    public static void voidDeathWithNowhereSafeHoldsTheDrops(GameTestHelper h) {
+        CelestialBoss boss = voidBoss(h);
+        boss.setHome(h.absolutePos(new BlockPos(8, 22, 8)));
+        Drops[] drops = watchDrops(h);
+        h.runAfterDelay(2, () -> killWithXp(h, boss));
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 22, 8.5));
+        h.succeedWhen(() -> {
+            Drops d = dropped(h, boss, drops);
+            h.assertTrue(h.getTick() >= d.tick() + 20, "20 ticks after the drop");
+            h.assertFalse(d.items().isEmpty(), "the plain loot drops");
+            h.assertFalse(d.orbs().isEmpty(), "the XP drops");
+            appearedAt(h, d, d.items(), at, "plain loot");
+            appearedAt(h, d, d.orbs(), at, "XP");
+            falls(h, d, false);
+            for (Map.Entry<Entity, Vec3> e : d.at().entrySet()) {
+                if (e.getKey().isRemoved()) continue; // merged into another stack or orb
+                h.assertTrue(e.getKey().position().distanceTo(e.getValue()) < 0.05,
+                        e.getKey().getType().toShortString() + " still where it appeared, " + e.getKey().position() + " vs " + e.getValue());
+            }
+            clearDropArea(h);
+        });
+    }
+
+    /** What a boss's death dropped as it was on the tick it appeared (game tick {@code tick}): items, XP orbs, where. */
+    private record Drops(long tick, List<ItemEntity> items, List<ExperienceOrb> orbs, Map<Entity, Vec3> at) {}
+
+    /** The drop-spot tests' area: the floor and its barrier walls, the air above to y 32, the column under the floor. */
+    private static AABB dropArea(GameTestHelper h) {
+        return new AABB(h.absoluteVec(new Vec3(-1, -4, -1)), h.absoluteVec(new Vec3(17, 32, 17)));
+    }
+
+    /**
+     * Watches {@link #dropArea} for the tick the first item appears there and keeps every item and XP orb in it then,
+     * with their positions: the test ticks after the entities, so those are the positions they appeared at.
+     */
+    private static Drops[] watchDrops(GameTestHelper h) {
+        AABB area = dropArea(h);
+        Drops[] out = {null};
+        h.onEachTick(() -> {
+            if (out[0] != null) return;
+            List<ItemEntity> items = h.getLevel().getEntitiesOfClass(ItemEntity.class, area);
+            if (items.isEmpty()) return;
+            List<ExperienceOrb> orbs = h.getLevel().getEntitiesOfClass(ExperienceOrb.class, area);
+            Map<Entity, Vec3> at = new HashMap<>();
+            for (Entity e : items) at.put(e, e.position());
+            for (Entity e : orbs) at.put(e, e.position());
+            out[0] = new Drops(h.getTick(), items, orbs, at);
+        });
+        return out;
+    }
+
+    /** The drops of the boss's death, once the death is over (the boss removed) and they were seen. */
+    private static Drops dropped(GameTestHelper h, CelestialBoss boss, Drops[] drops) {
+        h.assertTrue(boss.isRemoved(), "removed after its death scene");
+        h.assertTrue(drops[0] != null, "the death dropped something");
+        return drops[0];
+    }
+
+    private static List<ItemEntity> owned(Drops d, UUID owner) {
+        return d.items().stream().filter(i -> owner.equals(i.getTarget())).toList();
+    }
+
+    /** Each of these drops appeared exactly at {@code spot} (owned loot half a block up: {@link CelestialBoss#dropOwned}). */
+    private static void appearedAt(GameTestHelper h, Drops d, List<? extends Entity> which, Vec3 spot, String what) {
+        for (Entity e : which) {
+            Vec3 at = d.at().get(e);
+            double dx = at.x - spot.x, dy = at.y - spot.y, dz = at.z - spot.z;
+            h.assertTrue(dx * dx + dz * dz < 1e-6 && dy > -1e-4 && dy < 0.5001, what + " appeared at " + at + ", not at " + spot);
+        }
+    }
+
+    /** Whether every drop falls (has gravity), or every one is held in place. */
+    private static void falls(GameTestHelper h, Drops d, boolean falls) {
+        for (Entity e : d.at().keySet()) {
+            h.assertTrue(e.isNoGravity() != falls, e.getType().toShortString() + (falls ? " falls" : " is held: no gravity"));
+            if (!falls) CoreTests.eq(h, Vec3.ZERO, e.getDeltaMovement(), e.getType().toShortString() + " motion while held");
+        }
+    }
+
+    private static void clearDropArea(GameTestHelper h) {
+        AABB area = dropArea(h);
+        for (ItemEntity i : h.getLevel().getEntitiesOfClass(ItemEntity.class, area)) i.discard();
+        for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, area)) o.discard();
+    }
+
+    /** A Frost Titan 20 blocks above the floor over a 3x3 column cleared through it: nothing under it within the test. */
+    private static CelestialBoss voidBoss(GameTestHelper h) {
+        for (int x = 7; x <= 9; x++) {
+            for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), net.minecraft.world.level.block.Blocks.AIR);
+        }
+        return hoveringBoss(h, 22);
+    }
+
+    /** A Frost Titan at helper (8.5, y, 8.5) without AI: it does nothing and stays where it is put, also in the air. */
+    private static CelestialBoss hoveringBoss(GameTestHelper h, int y) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, y, 8));
+        boss.skipIntro();
+        boss.setNoAi(true);
+        return boss;
+    }
+
+    /**
+     * Kills the boss right after a player hit it lightly and left: the XP drops (a player hurt it just before it died),
+     * nobody is eligible for loot (1% of its health is below the share), so its plain loot drops, and no player is near.
+     */
+    private static void killWithXp(GameTestHelper h, CelestialBoss boss) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.moveTo(h.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        hitShare(boss, p, 0.01f);
+        boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        h.getLevel().getServer().getPlayerList().remove(p);
+    }
+
     /** A crafted tag cannot make a boss invulnerable for long: a loaded scene lasts at most that scene's full length. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
     public static void loadedSceneTicksAreClamped(GameTestHelper h) {
@@ -1453,7 +1663,11 @@ public final class Bosses2Tests {
     public static void strikeTellsWhetherTheHitLanded(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); // peaceful cancels mob damage to players
         ServerPlayer p = survivalPlayer(h, new Vec3(4, 1, 4));
-        CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        // Without AI, so only the test's strikes hit the player. spawnWithNoFreeWill keeps the target selector: about one
+        // run in five the titan took the player as its target on its first tick and attacked it, and a frost breath hit
+        // just as the immunity ended (tick 75 to 77) started a new one, which swallowed the weaker hit at tick 77.
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.setNoAi(true);
         boss.skipIntro();
         h.runAfterDelay(1, () -> {
             h.assertFalse(boss.strike(p, 2), "a hit on a new player (spawn invulnerability)");
@@ -1477,7 +1691,10 @@ public final class Bosses2Tests {
             p.setHealth(p.getMaxHealth());
         });
         // The immunity lasts while invulnerableTime (20 after a fresh hit, one less each tick) is above 10.
-        h.runAfterDelay(65 + 12, () -> h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over"));
+        h.runAfterDelay(65 + 12, () -> {
+            CoreTests.eq(h, 20 - 12, p.invulnerableTime, "the player's immunity counter 12 ticks after the hit (no other hit since)");
+            h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over");
+        });
         h.runAfterDelay(65 + 12 + 12, () -> {
             raiseShield(h, p, boss);
             p.setHealth(p.getMaxHealth());
