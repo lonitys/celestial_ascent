@@ -23,7 +23,6 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ExperienceOrb;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -88,17 +87,50 @@ public final class AstralSeraphTests {
         });
     }
 
-    /** Damage the boss deals to a player, summed: the player is healed back to full every tick and open to every hit. */
+    /**
+     * Damage the boss deals to a player, summed: the player is healed back to full every tick. Its immunity frames are
+     * left as they are (a hit no stronger than the last within 10 ticks is ignored), so a test sees what a player takes.
+     */
     private static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        return tracker(h, () -> boss, p);
+    }
+
+    /** {@link #tracker(GameTestHelper, CelestialBoss, ServerPlayer)} for whichever seraph the supplier gives (a reloaded one). */
+    private static float[] tracker(GameTestHelper h, java.util.function.Supplier<? extends CelestialBoss> boss, ServerPlayer p) {
         float[] dealt = {0};
         h.onEachTick(() -> {
             float lost = p.getMaxHealth() - p.getHealth();
             DamageSource src = p.getLastDamageSource();
-            if (lost > 0 && src != null && src.getEntity() == boss) dealt[0] += lost;
+            if (lost > 0 && src != null && src.getEntity() == boss.get()) dealt[0] += lost;
             p.setHealth(p.getMaxHealth());
-            p.invulnerableTime = 0;
         });
         return dealt;
+    }
+
+    /** A survival player flying in creative style ({@code abilities.flying}, as modpacks grant), at {@code relative}. */
+    private static ServerPlayer flier(GameTestHelper h, Vec3 relative) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, relative);
+        p.getAbilities().mayfly = true;
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+        return p;
+    }
+
+    /**
+     * The seraph saved and loaded again, as a chunk unload and load would do: a new entity with the same UUID and saved
+     * data (its in-memory state gone). It is pinned on {@code target} and idle like the old one. Adds no tick callbacks.
+     */
+    private static AstralSeraph reload(GameTestHelper h, AstralSeraph boss, ServerPlayer target) {
+        CompoundTag saved = boss.saveWithoutId(new CompoundTag());
+        AiRuleTests.unpin(boss);
+        boss.setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // remove() is not called
+        AstralSeraph back = Stars.SERAPH.get().create(h.getLevel());
+        back.load(saved);
+        h.getLevel().addFreshEntity(back);
+        AiRuleTests.pin(back, target);
+        back.setTarget(target);
+        AiRuleTests.idle(back);
+        return back;
     }
 
     private static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
@@ -140,17 +172,11 @@ public final class AstralSeraphTests {
         return h.getLevel().getEntitiesOfClass(WarningZone.class, boss.getBoundingBox().inflate(24), z -> z.isSteady() && z.shape() == shape);
     }
 
-    /** No armour: a magic hit's health loss is then the hit itself (capped and scaled), for comparing hits. */
-    private static void bare(CelestialBoss boss) {
-        boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
-        boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
-    }
-
-    /** The health a magic hit of 10 from the player takes off the boss now. */
-    private static float magicHit(CelestialBoss boss, ServerPlayer p) {
+    /** The health a hit of 20 that its armour takes its share of (generic damage) takes off the boss now. */
+    private static float armouredHit(CelestialBoss boss) {
         boss.invulnerableTime = 0;
         float before = boss.getHealth();
-        boss.hurt(boss.damageSources().indirectMagic(p, p), 10);
+        boss.hurt(boss.damageSources().generic(), 20);
         return before - boss.getHealth();
     }
 
@@ -163,7 +189,13 @@ public final class AstralSeraphTests {
      */
     private static void attackRuns(GameTestHelper h, String id, int phase, BlockPos at, Vec3 playerAt, boolean damages,
                                    BiConsumer<AstralSeraph, ServerPlayer> after) {
-        ServerPlayer p = Bosses2Tests.survivalPlayer(h, playerAt);
+        attackRuns(h, id, phase, at, playerAt, false, damages, after);
+    }
+
+    /** {@link #attackRuns}, its target flying in creative style if {@code flying}. */
+    private static void attackRuns(GameTestHelper h, String id, int phase, BlockPos at, Vec3 playerAt, boolean flying, boolean damages,
+                                   BiConsumer<AstralSeraph, ServerPlayer> after) {
+        ServerPlayer p = flying ? flier(h, playerAt) : Bosses2Tests.survivalPlayer(h, playerAt);
         AstralSeraph boss = seraph(h, at, phase);
         boss.setNoAi(true); // no flying off to circle the player before the attack
         target(h, boss, p);
@@ -206,7 +238,7 @@ public final class AstralSeraphTests {
         });
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_lances_run")
     public static void lightLancesRuns(GameTestHelper h) {
         attackRuns(h, "light_lances", 0, SERAPH_ON, MID, true, null);
     }
@@ -227,7 +259,7 @@ public final class AstralSeraphTests {
         attackRuns(h, "halo_disc", 0, SERAPH_ON, MID, true, null);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = ATTACKS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "seraph_nova_run")
     public static void radiantNovaRuns(GameTestHelper h) {
         attackRuns(h, "radiant_nova", 1, SERAPH_ON, MID, true, null);
     }
@@ -290,10 +322,96 @@ public final class AstralSeraphTests {
         h.succeed();
     }
 
+    // ------------------------------------------------------------------ a flier
+
+    /** Hovering 8 blocks up (creative-style flight), the flier under the seraph's moves. */
+    private static final Vec3 ALOFT = new Vec3(8.5, 10, 8.5);
+
+    /** The lances fall on a flier where it flies: their circle at its height, their hit the column they fall through. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_lances_flier", skyAccess = true)
+    public static void flierIsHitByTheLances(GameTestHelper h) {
+        attackRuns(h, "light_lances", 0, SERAPH_ON, ALOFT, true, true, null);
+    }
+
+    /** The dive skims at a flier's height and goes through it. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void flierIsHitByTheDive(GameTestHelper h) {
+        attackRuns(h, "dive", 0, SERAPH_ON, ALOFT, true, true, (b, p) ->
+                h.assertTrue(b.getY() > p.getY() - 1.5, "the seraph skimmed up at the flier's height: " + b.getY() + " vs " + p.getY()));
+    }
+
+    /** The gust is a cone in the air, aimed at a flier's eyes. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void flierIsHitByTheGust(GameTestHelper h) {
+        attackRuns(h, "wing_gust", 0, SERAPH_ON, ALOFT, true, true, null);
+    }
+
+    // ------------------------------------------------------------------ hits with real immunity frames
+
+    /**
+     * Every lance wave lands on a player who stands still, with its immunity frames as they are: the waves come
+     * {@link AstralSeraph#HIT_GAP} ticks apart, so none is swallowed (5 ticks apart, every second one was). In a batch of
+     * its own, like every test of the lances (they fall on every player within 40 blocks: a neighbouring test's hits would
+     * give this player immunity frames).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_lances_waves")
+    public static void everyLanceWaveLands(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        AstralSeraph boss = seraph(h, SERAPH_ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        // It stands still: a test player has no physics, so a hit's knockback would stay in its velocity for good and the
+        // lances (aimed where it is going) would follow that.
+        h.onEachTick(() -> p.setDeltaMovement(Vec3.ZERO));
+        BossAttack lances = boss.attack("light_lances");
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(lances, p);
+        });
+        h.runAfterDelay(START + lances.duration() + 3, () -> {
+            float want = (float) (AstralSeraph.LANCE_WAVES * AstralSeraph.LANCE_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(dealt[0] - want) < 0.05f, "every wave landed: " + dealt[0] + ", expected " + want);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The halo's far end, with real immunity frames: a player 15.5 blocks along the lane is hit on the way out and again
+     * as the disc turns there (3 to 4 ticks later): the return clears that run's own outward hit's immunity.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void haloDiscHitsTwiceAtTheFarEnd(GameTestHelper h) {
+        // Along the floor's diagonal, from its corner: the lane (from 2 blocks in front of the seraph) is 16 long.
+        double along = AstralSeraph.DISC_FROM + AstralSeraph.DISC_REACH - 0.5;
+        double d = along / Math.sqrt(2);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5 + d, 2, 1.5 + d));
+        AstralSeraph boss = seraph(h, new BlockPos(1, 2, 1), 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack disc = boss.attack("halo_disc");
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(disc, p);
+        });
+        h.runAfterDelay(START + disc.duration() + 3, () -> {
+            float want = (float) (2 * AstralSeraph.DISC_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(dealt[0] - want) < 0.05f, "hit out and back at the far end: " + dealt[0] + ", expected " + want);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ the combo
 
     /** falling_light runs its chain in stage 2: dive, wing_gust, light_lances, and hurts the player. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "seraph_combo")
     public static void comboRunsItsChain(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         AstralSeraph boss = seraph(h, SERAPH_ON, 1);
@@ -436,6 +554,7 @@ public final class AstralSeraphTests {
         target(h, boss, p);
         AiRuleTests.idle(boss);
         float[] dealt = tracker(h, boss, p);
+        holdInPlace(h, () -> boss);
         BossAttack choir = boss.attack("crystal_choir");
         int risen = START + 1 + choir.impactTick() + 2;
         float[] health = {0};
@@ -455,9 +574,8 @@ public final class AstralSeraphTests {
             h.assertTrue(Math.abs(healed - want) < 1, "two seconds of three crystals' healing: " + healed + ", expected " + want);
             // Break all but one; the player stands beside the last one.
             List<BlockPos> crystals = boss.choirCrystals();
-            kept[0] = crystals.get(0);
-            for (BlockPos c : crystals.subList(1, crystals.size())) h.getLevel().destroyBlock(c, false);
-            p.teleportTo(kept[0].getX() + 0.5, kept[0].getY() - 1, kept[0].getZ() + 2.5); // on the ground by its pedestal
+            kept[0] = standByCrystal(h, p, crystals);
+            for (BlockPos c : crystals) if (!c.equals(kept[0])) h.getLevel().destroyBlock(c, false);
         });
         h.runAfterDelay(risen + 42, () -> health[0] = boss.getHealth());
         h.runAfterDelay(risen + 82, () -> {
@@ -476,23 +594,145 @@ public final class AstralSeraphTests {
         });
     }
 
+    /**
+     * The choir's burst warning belongs to no attack: it shows while a summons is winding up, the summons is cut short
+     * (its own zones go), and the warning stays, steady, until the burst lands on the player beside the last crystal. In
+     * a batch of its own (arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "seraph_choir_cut")
+    public static void choirWarningOutlivesACutAttack(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 2);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        holdInPlace(h, () -> boss);
+        BossAttack choir = boss.attack("crystal_choir"), wardens = boss.attack("crystal_wardens");
+        int impact = START + 1 + choir.impactTick();
+        int warn = impact + AstralSeraph.CHOIR_TICKS - AstralSeraph.CHOIR_WARN;
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(choir, p);
+        });
+        h.runAfterDelay(impact + 2, () -> {
+            List<BlockPos> crystals = boss.choirCrystals();
+            h.assertFalse(crystals.isEmpty(), "crystals risen");
+            BlockPos kept = standByCrystal(h, p, crystals);
+            for (BlockPos c : crystals) if (!c.equals(kept)) h.getLevel().destroyBlock(c, false);
+        });
+        h.runAfterDelay(warn - 5, () -> boss.forceAttack(wardens, p)); // winding up when the warning shows
+        h.runAfterDelay(warn + 4, () -> {
+            h.assertTrue(burstZones(h, boss) >= 1, "the burst's warning shows");
+            boss.abortAttack();
+            dealt[0] = 0;
+        });
+        h.runAfterDelay(warn + 5, () -> h.assertTrue(burstZones(h, boss) >= 1, "the warning stays when the summons is cut short"));
+        h.runAfterDelay(impact + AstralSeraph.CHOIR_TICKS + 3, () -> {
+            h.assertTrue(dealt[0] > 0, "the burst landed on the player by the crystal");
+            CoreTests.eq(h, List.of(), boss.choirCrystals(), "crystals left after the burst");
+            done(h, boss, p);
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The choir crystal nearest the floor's middle (they rise 9 blocks round the seraph, some past the floor); the player
+     * stands on the ground 2.5 blocks from its pedestal toward the middle: on the floor, within its burst.
+     */
+    private static BlockPos standByCrystal(GameTestHelper h, ServerPlayer p, List<BlockPos> crystals) {
+        Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
+        BlockPos kept = crystals.stream().min(java.util.Comparator.comparingDouble(c -> Vec3.atBottomCenterOf(c).distanceToSqr(mid.x, c.getY(), mid.z)))
+                .orElseThrow();
+        Vec3 base = Vec3.atBottomCenterOf(kept.below());
+        Vec3 toMid = new Vec3(mid.x - base.x, 0, mid.z - base.z).normalize();
+        Vec3 at = base.add(toMid.scale(2.5));
+        p.teleportTo(at.x, base.y, at.z);
+        return kept;
+    }
+
+    /**
+     * Holds the seraph where it first stood, every tick: circling its target, or blinking to it (the hiding rule), it
+     * could leave the floor for a chunk that does not tick and freeze there. Registered at the start.
+     */
+    private static void holdInPlace(GameTestHelper h, java.util.function.Supplier<AstralSeraph> boss) {
+        Vec3[] at = {null};
+        h.onEachTick(() -> {
+            AstralSeraph b = boss.get();
+            if (!b.isAlive() || b.isRemoved()) return;
+            if (at[0] == null) at[0] = b.position();
+            b.moveTo(at[0].x, at[0].y, at[0].z);
+            b.setDeltaMovement(Vec3.ZERO);
+        });
+    }
+
+    /** The choir's burst warnings now: steady circles of the burst's reach. */
+    private static long burstZones(GameTestHelper h, CelestialBoss boss) {
+        return steadyZones(h, boss, Telegraph.Shape.CIRCLE).stream()
+                .filter(z -> Math.abs(z.size() - AstralSeraph.CHOIR_BURST_REACH) < 0.01).count();
+    }
+
+    /**
+     * The choir's burst survives a reload: the seraph is saved and loaded again mid-choir (a new entity), and the burst
+     * still comes on time, from the new one, on the player beside the last crystal. In a batch of its own (arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "seraph_choir_reload")
+    public static void choirBurstsAfterAReload(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        AstralSeraph[] holder = {seraph(h, new BlockPos(8, 2, 8), 2)};
+        holder[0].setNoAi(true);
+        AiRuleTests.pin(holder[0], p);
+        holder[0].setTarget(p);
+        h.onEachTick(() -> {
+            if (holder[0].isAlive() && !holder[0].isRemoved()) holder[0].setTarget(p);
+        });
+        AiRuleTests.idle(holder[0]);
+        float[] dealt = tracker(h, () -> holder[0], p);
+        holdInPlace(h, () -> holder[0]);
+        BossAttack choir = holder[0].attack("crystal_choir");
+        int impact = START + 1 + choir.impactTick();
+        long[] burstAt = {-1};
+        h.runAfterDelay(START, () -> {
+            holder[0].setNoAi(false);
+            holder[0].forceAttack(choir, p);
+        });
+        h.runAfterDelay(impact + 2, () -> {
+            burstAt[0] = holder[0].choirBurstAt();
+            List<BlockPos> crystals = holder[0].choirCrystals();
+            h.assertFalse(crystals.isEmpty(), "crystals risen");
+            BlockPos kept = standByCrystal(h, p, crystals);
+            for (BlockPos c : crystals) if (!c.equals(kept)) h.getLevel().destroyBlock(c, false);
+        });
+        h.runAfterDelay(impact + 120, () -> {
+            holder[0] = reload(h, holder[0], p);
+            CoreTests.eq(h, burstAt[0], holder[0].choirBurstAt(), "the burst's time, saved");
+            dealt[0] = 0;
+        });
+        h.runAfterDelay(impact + AstralSeraph.CHOIR_TICKS + 3, () -> {
+            h.assertTrue(dealt[0] > 0, "the reloaded seraph's crystal burst on the player beside it");
+            CoreTests.eq(h, List.of(), holder[0].choirCrystals(), "crystals left after the burst");
+            CoreTests.eq(h, -1L, holder[0].choirBurstAt(), "no burst still to come");
+            done(h, holder[0], p);
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ the pillars
 
     /**
      * Stage 2's crystal pillars: three rise round the seraph (arena edits, a crystal on top), and while one has its
-     * crystal the seraph takes {@link AstralSeraph#PILLAR_WARD} of the damage. Their crystals broken, the pillars crumble
-     * (their edits end) and the damage is whole again; after the death scene every block is as before. In a batch of its
-     * own: the pillars may stand past the floor.
+     * crystal the seraph loses {@link AstralSeraph#PILLAR_WARD} of the health a hit takes, with its own armour on (the cut
+     * comes after the armour). Their crystals broken, the pillars crumble (their edits end) and the damage is whole again;
+     * after the death scene every block is as before. In a batch of its own: the pillars may stand past the floor.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "seraph_pillars")
     public static void pillarsShieldUntilBroken(GameTestHelper h) {
         Map<BlockPos, BlockState> before = snapshot(h);
-        ServerPlayer p = h.makeMockServerPlayerInLevel(); // creative: no target, the seraph stays put
-        p.moveTo(h.absoluteVec(new Vec3(8.5, 2, 0.5)));
-        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
-        bare(boss);
+        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0); // no player: no target, the seraph stays put
         float[] whole = {0}, warded = {0};
-        h.runAfterDelay(3, () -> whole[0] = magicHit(boss, p));
+        h.runAfterDelay(3, () -> whole[0] = armouredHit(boss));
         h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         int after = 5 + CelestialBoss.TRANSITION_TICKS + 4;
         h.runAfterDelay(after, () -> {
@@ -502,23 +742,22 @@ public final class AstralSeraphTests {
             CoreTests.eq(h, List.of(0, 1, 2), standing, "pillars with their crystal");
             CoreTests.eq(h, AstralSeraph.PILLARS * AstralSeraph.PILLAR_HEIGHT, boss.arena().count(), "each pillar's blocks are arena edits");
             h.assertTrue(boss.shielded(), "the pillars shield the seraph");
-            warded[0] = magicHit(boss, p);
-            h.assertTrue(Math.abs(warded[0] - whole[0] * AstralSeraph.PILLAR_WARD) < 0.05f,
+            warded[0] = armouredHit(boss);
+            h.assertTrue(whole[0] > 0 && Math.abs(warded[0] / whole[0] - AstralSeraph.PILLAR_WARD) < 0.01f,
                     "a hit while shielded took " + warded[0] + ", the same hit before " + whole[0]);
             for (int k = 0; k < AstralSeraph.PILLARS; k++) h.getLevel().destroyBlock(boss.pillarCrystal(k), false);
         });
         h.runAfterDelay(after + 25, () -> {
             h.assertFalse(boss.shielded(), "no pillar shields it once their crystals are broken");
             CoreTests.eq(h, 0, boss.arena().count(), "the pillars crumbled: their edits ended");
-            float now = magicHit(boss, p);
-            h.assertTrue(Math.abs(now - whole[0]) < 0.05f, "a hit unshielded again took " + now + ", before " + whole[0]);
+            float now = armouredHit(boss);
+            h.assertTrue(Math.abs(now / whole[0] - 1) < 0.01f, "a hit unshielded again took " + now + ", before " + whole[0]);
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
         h.runAfterDelay(after + 30 + CelestialBoss.DEATH_TICKS, () -> {
             h.assertTrue(boss.isRemoved(), "the death scene is over");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ after the fight");
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
-            h.getLevel().getServer().getPlayerList().remove(p);
             h.succeed();
         });
     }
@@ -716,6 +955,34 @@ public final class AstralSeraphTests {
             h.assertTrue(boss.distanceTo(p) < startDist[0] - 2, "it closed in: " + startDist[0] + " -> " + boss.distanceTo(p));
             h.assertTrue(Math.abs(boss.getY() - p.getY()) < AstralSeraph.CHASE_HOVER + 2,
                     "level with the flier: " + (boss.getY() - p.getY()) + " above it");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The chase's lag: a target only high above the ground (no flight) is chased after {@link BossAi#HIGH_TICKS} ticks up
+     * there, not before; back on the ground for a moment it is still chased, and after {@link AstralSeraph#CHASE_OFF_TICKS}
+     * ticks no longer.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS, skyAccess = true)
+    public static void chaseWaitsAndLingers(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 10, 4.5)); // no physics: it stays 8 up
+        AstralSeraph boss = seraph(h, SERAPH_ON, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        h.runAfterDelay(2, () -> h.assertTrue(com.celestialascent.boss.BossAi.heightAboveGround(p) > com.celestialascent.boss.BossAi.FLY_HEIGHT,
+                "the player is high above the floor"));
+        h.runAfterDelay(com.celestialascent.boss.BossAi.HIGH_TICKS - 15, () -> h.assertFalse(boss.chasingFlier(), "not chased yet"));
+        h.runAfterDelay(com.celestialascent.boss.BossAi.HIGH_TICKS + 10, () -> {
+            h.assertTrue(boss.chasingFlier(), "chased after its wait");
+            Vec3 down = h.absoluteVec(new Vec3(8.5, 2, 4.5));
+            p.teleportTo(down.x, down.y, down.z);
+        });
+        h.runAfterDelay(com.celestialascent.boss.BossAi.HIGH_TICKS + 20, () -> h.assertTrue(boss.chasingFlier(), "still chased a moment after landing"));
+        h.runAfterDelay(com.celestialascent.boss.BossAi.HIGH_TICKS + 15 + AstralSeraph.CHASE_OFF_TICKS + 5, () -> {
+            h.assertFalse(boss.chasingFlier(), "no longer chased once down a while");
             done(h, boss, p);
             h.succeed();
         });

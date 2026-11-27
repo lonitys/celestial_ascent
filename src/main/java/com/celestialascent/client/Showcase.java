@@ -1261,20 +1261,32 @@ public final class Showcase {
     private static void seraphShots() {
         // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
         Object[][] attacks = {
-                {"light_lances", 0, "stand", new int[]{-2, 10}, new int[]{0}},
+                {"light_lances", 0, "stand", new int[]{-2, 12}, new int[]{0}},
                 {"wing_gust", 0, "stand", new int[]{-2, 1}, new int[]{0}},
                 {"dive", 0, "stand_far", new int[]{-2, 4}, new int[]{0, 4}},
                 {"halo_disc", 0, "stand_far", new int[]{-2, 4, 9}, new int[]{0}},
                 {"radiant_nova", 1, "stand", new int[]{-2, 8, 16}, new int[]{0}},
-                {"feather_storm", 1, "stand", new int[]{-2, 4, 10}, new int[]{0}},
+                {"feather_storm", 1, "stand", new int[]{-2, 4, 16}, new int[]{0}},
                 {"crystal_wardens", 1, "stand", new int[]{-2, 8}, new int[]{}},
-                {"judgement_beam", 2, "stand", new int[]{-2, 1, 9}, new int[]{0}},
+                {"judgement_beam", 2, "stand", new int[]{-2, 1, 13}, new int[]{0}},
                 {"crystal_choir", 2, "stand", new int[]{-2, 4}, new int[]{0}},
         };
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
             for (int frame : (int[]) a[4]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
         }
+        // A flier (a floating stand 8 blocks up): the lances' circle at its height and their crystal shattering on it, the
+        // gust as a cone in the air at it, the dive skimming at its height.
+        seraphAttackShot("light_lances", 0, "flier", -2, false, "_flier");
+        seraphAttackShot("light_lances", 0, "flier", 0, false, "_flier");
+        seraphAttackShot("wing_gust", 0, "flier", 1, false, "_flier");
+        seraphAttackShot("dive", 0, "flier", 4, false, "_flier");
+        // The halo at the far end of its lane (a stand 15.5 blocks along it): there on its way out, then turning back.
+        seraphAttackShot("halo_disc", 0, "stand_end", 8, false, "_far");
+        seraphAttackShot("halo_disc", 0, "stand_end", 12, false, "_far");
+        // The choir's burst warning, two ticks before the burst (steady circles round the crystals).
+        seraphAttackShot("crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS - 30, false, "_warn");
+        seraphAttackShot("crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS - 2, false, "_warn");
         seraphArenaShots();
         seraphMinionShots();
         STEPS.add(new Step(5, p -> {
@@ -1289,12 +1301,16 @@ public final class Showcase {
                 .stream().findFirst().orElse(null);
     }
 
-    /** Forces one of the seraph's attacks on the armour stand around it; the seraph, or null. */
+    /**
+     * Forces one of the seraph's attacks on the armour stand around it, its other attacks on a long cooldown (so a frame
+     * long after the impact shows that attack alone); the seraph, or null.
+     */
     private static CelestialBoss seraphForce(ServerPlayer p, String id) {
         var s = seraph(p);
         var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
                 .stream().findFirst().orElse(null);
         if (s == null || target == null) return null;
+        for (var a : s.moveset()) s.setCooldown(a, 100_000);
         s.setTarget(target);
         s.forceAttack(id, target);
         return s;
@@ -1306,7 +1322,15 @@ public final class Showcase {
      * nearly full).
      */
     private static void seraphAttackShot(String id, int phase, String target, int frame, boolean close) {
-        String shot = "boss2_astral_seraph_" + id + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
+        seraphAttackShot(id, phase, target, frame, close, "");
+    }
+
+    /**
+     * {@link #seraphAttackShot(String, int, String, int, boolean)} with a tag in the shot's name; targets "flier" (a
+     * floating stand with an elytra 8 blocks up) and "stand_end" (at the far end of the halo's lane) too.
+     */
+    private static void seraphAttackShot(String id, int phase, String target, int frame, boolean close, String tag) {
+        String shot = "boss2_astral_seraph_" + id + tag + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             aiStage(p, "grass_block", 6000);
@@ -1314,16 +1338,26 @@ public final class Showcase {
             cmd(p, "kill @e[type=celestialascent:crystal_warden]");
             cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z
                     + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
-            if (target.equals("stand_far")) cmd(p, "summon armor_stand 0 200 -1 {Rotation:[0f,0f]}");
-            else cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            switch (target) {
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 -1 {Rotation:[0f,0f]}");
+                case "stand_end" -> cmd(p, "summon armor_stand 0 200 -7.5 {Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 2 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
             boolean big = id.equals("radiant_nova") || id.equals("crystal_choir") || id.equals("crystal_wardens");
-            if (close && id.equals("dive")) look(p, -9, 202, 0, 0, 201.5, 1);        // the swoop and skim in profile
+            if (target.equals("flier") && id.equals("dive")) look(p, -10, 210, 0, 0, 208.5, 0); // the skim up at its height
+            else if (target.equals("flier")) look(p, -15, 212, -8, 0, 206, 5);
+            else if (target.equals("stand_end")) look(p, -15, 214, -10, 0, 200, -3);
+            else if (close && id.equals("dive")) look(p, -9, 202, 0, 0, 201.5, 1);        // the swoop and skim in profile
             else if (close) look(p, -6, 201.6, 1, 0, 204.5, AS_Z);               // a fighter's eye, up at it
             else if (big) look(p, -20, 222, -12, 0, 200, 8);
             else if (id.equals("dive") || id.equals("halo_disc")) look(p, -16, 214, -4, 0, 200, 3);
             else look(p, -14, 213, -6, 0, 201, 6);
         });
-        step(Math.max(25, AS_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+        // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, AS_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss s = seraphForce(p, id);
             if (s == null) return;
             cmd(p, "tick freeze");
