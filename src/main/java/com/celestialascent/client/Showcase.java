@@ -1351,7 +1351,8 @@ public final class Showcase {
             cmd(p, "summon armor_stand 0 200 " + (TT_Z - 6) + " {Rotation:[0f,0f]}");
             look(p, -14, 214, TT_Z - 16, 0, 200, TT_Z - 1);
         });
-        step(50, "boss2_tide_titan_tide_fence", 0, 0, CameraType.FIRST_PERSON, p -> tideForce(p, "rising_tide"));
+        // Shot in rising_tide's recovery (both layers up from tick 23): later the titan picks an attack of its own.
+        step(32, "boss2_tide_titan_tide_fence", 0, 0, CameraType.FIRST_PERSON, p -> tideForce(p, "rising_tide"));
         step(10, "boss2_tide_titan_tide_fence_close", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -0.5, 204, 0.5, 3.5, 201, 4.5));
         step(10, "boss2_tide_titan_tide_fence_row", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -11, 205, 8, -6, 200.5, 11));
         for (Object[] a : new Object[][]{{"whirlpool", 12}, {"undertow", 18}}) {

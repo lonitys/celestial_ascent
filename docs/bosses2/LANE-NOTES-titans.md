@@ -6,9 +6,9 @@ The coordinator merges these in phase 3.
 ## Tide Titan
 
 Stage a (mechanics, minion, texts, tests): commits `a299f51` (mechanics, minion, texts, tests), `c6ecef0`
-(showcase, fixes from the shots, these notes), `090841f` (the review traps) and the quality-review fix round after
-the merge of `feature/bosses-2` at `42cb999` (below: "Quality review fix round"). Stage b (the full animation set) is
-still to come: `fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
+(showcase, fixes from the shots, these notes), `090841f` (the review traps) and `12f701f` (the quality-review fix
+round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule). Stage b (the full
+animation set) is still to come: `fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
 
 ### Moveset
 
