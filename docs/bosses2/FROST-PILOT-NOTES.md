@@ -6,7 +6,7 @@ The Frost Titan (`titans/FrostTitan.java`) is the first boss on the 2.0 framewor
 - the timings its animations are made to, and how they were made (Task 11b, "Animations"), on the shared toolkit and
   timings file of Task 12a ("Animation framework (Task 12a)").
 
-Task 12 turns them into `LANE-GUIDE.md`. The tests are in `test/FrostTitanTests.java`, `test/BossLifecycleTests.java` and `test/ArenaTimedTests.java`. The notes include the fix round after the 11a reviews: channel zones, saved timed arena edits, and the helpers `Hazard`, `LineWall`, `SpreadingRings` and `BossArtifacts`.
+Task 12 turned them into `LANE-GUIDE.md`, the guide the lanes follow. The tests are in `test/FrostTitanTests.java`, `test/BossLifecycleTests.java` and `test/ArenaTimedTests.java`. The notes include the fix round after the 11a reviews: channel zones, saved timed arena edits, and the helpers `Hazard`, `LineWall`, `SpreadingRings` and `BossArtifacts`.
 
 ## Timings (animate to these)
 
@@ -286,6 +286,11 @@ Never use `hitArea(position(), r, ...)` for a telegraphed hit. It measures dista
 | `CelestialBoss` (12a) | A synced scene length (`sceneLength()`, set in `startScene`, saved). `sceneSpeed`: DEATH and TRANSITION clips play at `clamp(clipTicks / sceneTicks, 1, 2)` on "main" (GeckoLib's speed handler), INTRO at 1. `clipLag()` = "main"'s blend + 1, `attackBlend()` (4 for a converted boss, whose clips are baked early; 2 for a 1.x set) and `attackClipLead()` = the attack blend. `sceneTickOf(scene, clipTick)`: the scene tick that shows a clip tick, lag and speed included. `exportTimings(Extras)`: a boss's points and beats for the timings file. The body closes in on the head at `BODY_TURN` (40) degrees a tick while acting instead of snapping. |
 | `BossClips`, `BossTimings` (12a) | The clip lengths from the mod's own animation files (server side too); the timings file per boss. `BossAnimations.length` gives the baked length on the client. |
 | `client.HeadLookModel` (12a) | The look fades in and out over 5 ticks per entity, and the head's change markers are cleared after it is set: no pop at a scene's or the stagger's start or end, no reset from a stale snapshot. |
+| `ArenaEditData` (12b) | A change to the timed layers recomputes the next expiry from every timed layer: one due on the very next tick is no longer skipped (the `ArenaTimedTests` flake). The expiry index is dirtied only by timed-layer changes. |
+| `CelestialBoss` (12b) | `telegraphChannel` only for the attack running now (from a later() of an ended attack it fails in development). The scene's start game time is synced with its length; a late joiner's DEATH/TRANSITION clip speed fits the time left (`joinSpeed`, `LATE_JOIN_GRACE`). `sceneSpeed` is kept per scene. `laterUnlessRemoved` (the intro shell's cracks and burst). `ownMinionType()`. |
+| `FrostTitan` (12b) | No raw `Scheduler.later`; `DEATH_CRACKS` is an immutable `List`; `deathFx` works its beats out once (`DeathBeats`). |
+| `BossArtifacts`, `SpreadingRings`, `BossClips`, `BossTimings`, `animkit.family` (12b) | `zonesAround` along each run's principal axis (linear); a `SpreadingRings` refusal keeps the changed columns (documented); missing clip files logged once, converted bosses' files read at server start; timings extras stored as doubles; both art families in one process. |
+| `guide.GuidePageFlow`, `compat.jei.SummonLayout` (12b) | The codex page rules and the JEI page numbers without the client, checked by `GuideTests`. |
 
 ## Pitfalls
 

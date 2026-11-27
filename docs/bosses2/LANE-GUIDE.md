@@ -1,0 +1,661 @@
+# Lane guide: converting a boss to Bosses 2.0
+
+This guide is for the three phase-2 lanes. Each lane converts three bosses on the framework phase 1 built. The Frost Titan
+is the worked example throughout. A lane should be able to convert a boss from this guide alone; for the reasoning
+behind a pattern, see `docs/bosses2/FROST-PILOT-NOTES.md` ("Patterns, one per kind of move" and "Animations").
+
+Sources of truth, in this order:
+1. the spec, `docs/superpowers/specs/2026-11-25-bosses-2-design.md`: §1 (framework), §2 (your boss's moves, numbers,
+   minion, arena, anti-air), §3 (animations);
+2. this guide;
+3. the Frost Titan code, `src/main/java/com/celestialascent/titans/FrostTitan.java`, and its tests.
+
+File references are `path:line` as of the end of phase 1 (branch `feature/bosses-2`). Java paths are under
+`src/main/java/com/celestialascent/`, art paths under `tools/art/`.
+
+## Contents
+
+1. [Lane coordination](#1-lane-coordination)
+2. [Order of work for one boss](#2-order-of-work-for-one-boss)
+3. [Framework API cheat sheet](#3-framework-api-cheat-sheet)
+4. [Hard rules](#4-hard-rules)
+5. [Animation checklist](#5-animation-checklist)
+6. [Test checklist](#6-test-checklist)
+7. [Showcase checklist](#7-showcase-checklist)
+8. [Gotchas found in phase 1](#8-gotchas-found-in-phase-1)
+9. [Open for phase 3](#9-open-for-phase-3)
+10. [Per-boss pointers](#10-per-boss-pointers)
+11. [The Frost Titan, commit by commit](#11-the-frost-titan-commit-by-commit)
+
+---
+
+## 1. Lane coordination
+
+**Worktrees.** After phase 1 is reviewed, each lane gets its own worktree, branched from `feature/bosses-2`:
+
+| Lane | Worktree | Branch | Bosses |
+|---|---|---|---|
+| Titans | `C:\modwork\ca_feature\bosses2-titans` | `feature/bosses-2-titans` | Tide, Storm, Magma Titan |
+| Empire and Abyss | `C:\modwork\ca_feature\bosses2-empire` | `feature/bosses-2-empire` | Sentinel Construct, Ender Colossus, Void Sovereign |
+| Stars | `C:\modwork\ca_feature\bosses2-stars` | `feature/bosses-2-stars` | Astral Seraph, Nebula Leviathan, Sun Herald |
+
+Never push, never run `gradlew --stop` (the Gradle daemons are shared with other agents), never touch another lane's
+worktree or `develop`. Commit after each boss, at least.
+
+**Files each lane owns** (changes freely):
+
+| Lane | Java | Art | Other |
+|---|---|---|---|
+| Titans | `titans/TideTitan.java`, `StormTitan.java`, `MagmaTitan.java`; its new minion classes in `titans/` | `titans/tide_titan*.py`, `storm_titan*.py`, `magma_titan*.py`, the minions' scripts; `timings/tide_titan.json`, `storm_titan.json`, `magma_titan.json` | its test classes (`TideTitanTests`, ...); its bosses' assets |
+| Empire and Abyss | `empire/SentinelConstruct.java`, `EnderColossus.java`, `abyss/VoidSovereign.java` (and `VoidWraith.java` if needed); its minion classes | `bosses/sentinel_construct*.py`, `ender_colossus*.py`, `void_sovereign*.py`; its timings files | its test classes; its assets |
+| Stars | `stars/AstralSeraph.java`, `NebulaLeviathan.java`, `SunHerald.java`; its minion classes; the new `sun_fire` block (plan, Phase 2) | `bosses/astral_seraph*.py`, `nebula_leviathan*.py`, `sun_herald*.py`; its timings files | its test classes; its assets |
+
+**Shared files: small, additive changes only, each one listed in the lane's report**, so the phase-3 merge stays easy:
+
+| Shared file | What a lane may do |
+|---|---|
+| `boss/CelestialBoss.java`, `BossAttack`, `ArenaEdits`/`ArenaEditData`, `Hazard`, `LineWall`, `SpreadingRings`, `BossArtifacts`, `BossAi`, `BossMinion`, `Telegraph` | add a helper or hook; never change an existing signature or default |
+| `core/Fx.java` | add an effect helper |
+| `client/BossRenderer.java`, `MinionRenderer.java`, `HeadLookModel.java` | add, never change what the Frost Titan relies on |
+| `client/Showcase.java` | add your own `<boss>Shots()` methods and one call each; do not edit the Frost steps |
+| `client/ContentClient.java`, `titans/Titans.java`, `empire/Empire.java`, `stars/Stars.java`, `abyss/Abyss.java` | append your registrations (renderers, entity types, attributes) |
+| `datagen/LangGen.java`, `LangGenDe.java` | only your bosses' own methods (`tideTitan()`, ...), already in place; then `./gradlew runData` |
+| `datagen/EntityLootGen.java` | one empty loot table line per minion, as `EntityLootGen.java:63` |
+| `animkit/` (`tools/art/animkit`) | add; the Frost Titan's animation file must stay byte-identical |
+| `titans/validate.py`, `bosses/validate.py`, `titans/build_all.py` | add your bosses' and minions' entries |
+| the shared test classes (`AiRuleTests`, `Bosses2Tests`, `BossAiTests`, `AnimationTests`, `MinionTests`) | only the lines that name your boss (see "AI rule tests change" in section 8) |
+| `tools/art/timings/*.json` | only your bosses' files; if a shared change rewrites all of them (`-PwriteTimings` after a blend change), say so |
+
+The Empire and Stars lanes share the bosses family (`tools/art/bosses`): `bosses/validate.py`, `bosslib.py`,
+`geo_preview.py`, `stage_preview.py` and `gen_stages.py`. Keep changes there additive and per boss.
+
+**Each lane finishes** with the full GameTest suite 3 times in a row on its branch, all passing, and reports the counts.
+
+---
+
+## 2. Order of work for one boss
+
+Do the steps in this order; each one builds on the last. The Frost Titan's commit for each step is in section 11.
+
+### Step 1: existing attacks to windows and telegraphs
+
+- Replace each `.duration(n)` with `.windup(w).active(a).recovery(r)` (`BossAttack.java:79-115`). The hit lands on the
+  first ACTIVE tick: move it from `onTick` (`if (i == N)`) into `.onImpact(...)`.
+- Every area attack with a delay gets a telegraph. Build it in `onStart` from the ground (`floor(p)`), keep it in a
+  field and hit with `enemiesIn(zone)` in `onImpact`. Pattern: `slam`, `FrostTitan.java:173-182`.
+- Replace `Fx.marker` telegraphs with warning zones.
+- Replace raw `Scheduler.later` with `later()` / `laterUnlessDead()` (rule 4.1; your boss's raw uses are listed in
+  section 10).
+- Damage stays within the boss's 1.x range (spec §1.1): a new single hit lies between its weakest and strongest existing
+  single hit.
+
+### Step 2: new attacks, variant, combo, gap closer, anti-air, hiding
+
+Follow the spec §2 entry of your boss. The pattern for each kind of move is in FROST-PILOT-NOTES ("Patterns"):
+
+| Kind of move | Frost pattern | Frost code |
+|---|---|---|
+| area hit around the boss | 1, `slam` | `FrostTitan.java:173` |
+| several waves | 2, `slam_triple` | `FrostTitan.java:367`, `tripleSlam` `:493` |
+| wave along a line | 3, `ice_spikes` | `:185`, `spikeWave` `:455` |
+| channelled cone | 4, `frost_breath` | `:200` |
+| gap closer that moves the boss | 5, `frozen_grasp` | `:224` |
+| anti-air | 6, `icicle_volley` | `:274`, `volley` `:630` |
+| storm with hits inside it | 7, `blizzard` | `:293` |
+| arena edit attack | 8, `glacier_wall` | `:328`, `raiseWalls` `:733`, `frostLine` `:744` |
+| something falling onto a line | 9, `avalanche` | `:339` |
+| ultimate with a zone per player | 10, `absolute_zero` | `:376`, `freezeCheck` `:652` |
+| detonating what the boss left | 11, `shatter` | `:399`, `shatter` `:693` |
+| stage change | 12, `onPhaseChange` | `:762`, `freezeColumn` `:782` |
+| hiding | 13, `onTargetHidden` | `:1061` |
+| combo and variant | 14 | `:168`, `:367` |
+
+- **Variant:** a separate `BossAttack` with `.variantOf("<base>")` and its own animation; the base uses
+  `.phases(0, n)` so the two never overlap (`slam` `phases(0, 1)`, `slam_triple` `phase(2)`). They share one cooldown lane.
+- **Combo:** `BossCombo.of(id, links...)`; name the link forms that exist in the combo's stage (`BossCombo.validate`
+  refuses a stage-3 combo naming `slam`).
+- **Gap closer:** `.gapCloser()` with the range it closes, and a `.when(...)` that refuses targets it cannot act on.
+- **Anti-air** (ground bosses): `.antiAir()`, a range that covers high targets, `.when(airborne)` exactly as the flying
+  rule waits (see rule 4.9). Flying bosses (Seraph, Leviathan) have none: they chase.
+- **Hiding:** override `onTargetHidden` with the spec's style: `breakCover(t)` (arena edit, teleports if refused),
+  a pull, or the default teleport.
+
+### Step 3: arena edits and the `arenaChanges=false` fallback
+
+- All block changes go through `arena().set(...)` or an edit group (section 3.4). Timed parts of the arena use timed,
+  tagged edits; per-stage changes go in `onPhaseChange` (usually with `SpreadingRings`).
+- For every edit path write the fallback that runs when `set` returns false or `LineWall.refused()` / the
+  `SpreadingRings` refusal says so: a `Hazard` (a steady warning zone plus pulses). Frost: `frostLine`
+  (`FrostTitan.java:744`), the frost field in `onPhaseChange` (`:762`).
+- Decide your boss's "no ground" fallback for zones (rule 4.8).
+
+### Step 4: the minion
+
+- Entity: a `BossMinion` subclass (Frost: `titans/FrostShardling.java`): attributes through
+  `BossMinion.minionAttributes(health, damage, speed, armor)` (health 20-40), `onHit` for its effect, sounds.
+- Register: entity type and attributes (`titans/Titans.java:125`, `:143`), renderer
+  (`client/ContentClient.java:21`, `MinionRenderer`), an empty loot table (`datagen/EntityLootGen.java:63`), name in
+  `LangGen`/`LangGenDe`.
+- The boss: `@Override protected EntityType<? extends BossMinion> minionType()` (`FrostTitan.java:142`). The stage
+  changes then call 2 and 3; summon attacks call `summonMinions(n)` (cap 4 alive).
+- Art: same pipeline and materials as its boss (`titans/frost_shardling.py`), animations `idle`, `walk` (or `fly`),
+  `attack`, `spawn`, `death` (`BossMinion.animationNames()`), validated (`titans/validate.py:44`).
+- The Void Sovereign keeps its Void Wraiths: no `minionType`, `minionsOnStageChange()` false, `shownMinion()` names
+  the wraith (`GuideTests.shownMinionsMatchTheBosses` checks this).
+
+### Step 5: the full animation set
+
+About 20 clips: `idle`, `idle_p2`, `idle_p3`, the move loop (`walk` or `fly`) and its `_p2`, `_p3`, `intro`, `phase2`,
+`phase3`, `death` (140 ticks), `stagger`, and `attack.<id>` for every attack (no `hurt`: the flinch is procedural).
+Then `fullAnimationSet()` returns true (`FrostTitan.java:807`). Section 5 is the checklist.
+
+### Step 6: texts
+
+- In your boss's own method of `LangGen` and `LangGenDe` (Frost: `LangGen.java:438`, `LangGenDe.java:477`): the epithet
+  is there already; add a hint for every new attack the player must answer (`message.celestialascent.hint.<attack>`),
+  shown with `hint("<attack>")`.
+- German numbers: a decimal comma and a space before the percent sign ("2,5 Sekunden", "6 %%").
+- `./gradlew runData`, commit the generated `src/generated/resources/.../lang/*.json`.
+
+### Step 7: tests
+
+Section 6.
+
+### Step 8: showcase
+
+Section 7. Look at every shot.
+
+### Step 9: notes
+
+Write `docs/bosses2/<BOSS>-NOTES.md` (or a section in your lane's notes): the patterns you added, numbers, timings
+table, pitfalls, every shared-file change. The coordinator merges them in phase 3.
+
+---
+
+## 3. Framework API cheat sheet
+
+Names as they are at the end of phase 1. `CelestialBoss` methods are on `this` inside a boss.
+
+### 3.1 `BossAttack` (`boss/BossAttack.java`)
+
+```java
+BossAttack.of("id")                        // id = animation "attack.<id>"
+    .phase(min) / .phases(min, max)        // stages 0..2 it runs in; allowedIn(phase)
+    .range(min, max).cooldown(t).weight(w) // weight >= 1
+    .windup(w).active(a).recovery(r)       // windows; active(n) is required with windows (validate())
+    .mobile()                              // may move in WINDUP and ACTIVE (never in RECOVERY)
+    .when((b, t) -> ...)                   // extra start condition
+    .ultimate()                            // stage-3 ultimate: exhausts the boss when it completes
+    .gapCloser() / .antiAir()              // the AI rules start these (BossAi)
+    .variantOf("base")                     // shares the base's cooldown lane (baseId())
+    .chainSkipsWindup()                    // as a chained combo link, starts on its impact; needs attack.<id>_chain
+    .animation("attack.other")             // stand-in clip until its own exists; .noAnimation() for test attacks
+    .onStart((b, t, i) -> ...)             // once; i = 0, or the impact tick for a chain link that skips its windup
+    .onTick((b, t, i) -> ...)              // WINDUP and ACTIVE ticks; never in RECOVERY
+    .onImpact((b, t, i) -> ...)            // once, on impactTick() = windup, before that tick's onTick
+    .onEnd((b, t, i) -> ...)               // every end path; t may be NULL; ordinary (never ultimate) damage
+```
+
+Windows: `window(tick)` WINDUP / ACTIVE / RECOVERY; `duration()` = sum; `impactTick()` = windup. Boss side:
+`currentAttack()`, `currentWindow()`, `inRecovery()`, `currentCombo()` (server only). `abortAttack()` ends the running
+attack early from anywhere, also from its own callbacks. Tests: `forceAttack(id, target)`, `forceCombo(id, target)`;
+the boss's own rules: `startAttackInternal(a, target)` (refuses quietly in scenes, staggered, dying).
+`canStart(a, target)` tells whether an attack could be picked now; `setCooldown(a, ticks)` is a test hook.
+
+### 3.2 Telegraphs and scheduling (`CelestialBoss`)
+
+| Call | Use |
+|---|---|
+| `Telegraph.circle(c, r)`, `ring(c, in, out)`, `line(a, b, halfWidth)`, `cone(apex, dir, halfAngle, reach)`, `square(c, dir, half)` | shapes; `t.contains(pos)` is the hit test; `t.steady()`, `t.grown(reach)` |
+| `telegraph(t)` / `telegraph(t, color)` | the running attack's zone, full on its impact tick; only in WINDUP, at least 2 ticks before the impact (`:1398`) |
+| `telegraph(t, color, ticks)` | a zone with its own timing: later waves, staggered hits, steady hazards (`:1420`) |
+| `telegraphChannel(t, ticks)` | the running attack's steady area while it lasts, gone on every end path; only for the attack running now, from its callbacks or its own `later()` while it runs (`:1434`) |
+| `later(ticks, r)` | a delayed part of the attack: dropped if the attack ended early or the boss died; nested `later()` and zones keep the outer run (`:1479`) |
+| `laterUnlessDead(ticks, r)` | hazard pulses and cleanup: runs unless the boss is dead or gone, whatever happens to the attack (`:1499`) |
+| `laterUnlessRemoved(ticks, r)` | a scene clip's own effects once begun (the intro shell bursts even if the boss is killed mid-intro) (`:1512`) |
+| `asUltimate(r)` | a delayed ultimate hit counts as ultimate damage (`:1574`) |
+| `hint(key)` | action-bar hint to players within 48 blocks |
+| `stageColor()` | the boss's accent colour (zones, bar, hints) |
+
+### 3.3 Combos (`boss/BossCombo.java`)
+
+`BossCombo.of("id", "link1", "link2"[, "link3"]).phase(min).weight(w).cooldown(t).range(min, max)`, added to
+`combos` in `registerAttacks()`. `validate` (at construction) refuses: fewer than 2 links, a link not of the boss, a
+phase in which a link cannot run, a link repeating the one before, an ultimate anywhere but last, a duplicate id.
+Links chain on the tick the previous one ends, without the global cooldown; a link cut short ends the combo. Each link
+starts its own cooldown; the combo's starts when it ends.
+
+### 3.4 Arena edits (`boss/ArenaEdits.java`, `boss/ArenaEditData.java`)
+
+| Call | Meaning |
+|---|---|
+| `arena().set(pos, state)` | a plain edit, restored at the end of the fight; returns false when refused |
+| `arena().set(pos, state, tag, expiresAt)` | a layer with a tag and an expiry (game time; `ArenaEditData.FOREVER`: with the fight) |
+| `arena().group(tag, expiresAt).set(pos, state)` | the same for a group of edits |
+| `arena().positions(tag)` | where the tag's edits still stand (read from the saved record: also after a reload) |
+| `arena().expire(tag)` | ends the tag's layers now, as their expiry would |
+| `arena().restore(positions)`, `restoreAll()`, `count()`, `allowed()` | restore early; whether edits can happen at all |
+| `ArenaEdits.NATURAL_GROUND` | tag of natural ground a boss may cover (soil, sand, gravel, stone, snow, nether and end ground) |
+
+Layers stack: when a layer ends, the block becomes the layer under it, or the original once none is left. Timed layers
+end in the level's own tick, also with the boss unloaded and after a restart; one due in an unloaded chunk ends as the
+chunk loads. A player's block over an edit wins: it stays, the original drops as an item (lossless).
+
+**`set` refuses** (returns false, changes nothing) when: arena changes are off, mob griefing is off there or a claim mod
+refuses; the position is more than 32 blocks (horizontally) from the boss's home, unloaded or outside the build height;
+the block has a block entity, is in `celestialascent:arena_protected`, is unbreakable, is part of a two-block thing, or
+is portal-frame obsidian; it holds a fluid the boss did not place; the change would leave sand or a stalactite without
+support; lava could pour in, or water or ice would touch lava; another boss owns the position. Placing fire, lava, a
+gravity block, a block entity or half a two-block thing is a programming error: it throws in development.
+
+### 3.5 Helpers for lingering things
+
+| Class | Calls |
+|---|---|
+| `Hazard` | `Hazard.start(boss, area, ticks, every, e -> ...)`: steady zone plus `laterUnlessDead` pulses on `enemiesIn(area)`; `discard()`, `gone()`, `area()`, `until()` |
+| `LineWall` | `LineWall.columns(boss, from, to, thick)`, `LineWall.raise(boss, columns, height, row -> state, rowDelay, group)`; `refused()`, `blocks()`; only into free space (a creature keeps its column free) |
+| `SpreadingRings` | `SpreadingRings.spread(boss, centre, radius, step, minShare, column, onRefused, onDone)`; `step(radius, sceneTicksLeft(), preferred)`; column function returns `CHANGED`, `NOTHING` or `REFUSED`; refusal decided for the whole area |
+| `BossArtifacts` (`artifacts()`) | `spikes(tag, list, zone, until)`, `hazard(tag, hazard, reach)`; edit groups by tag automatically; `any(tag)`, `zones(tag, reach)`, `burst(tag)`; `BossArtifacts.zonesAround(blocks, halfWidth, reach)` |
+| `Fx` | `spike`, `fly`, `fall`, `block`, `reshape`, `warn`, `bolt`, `cone`, `ring`, `line`; every display carries `Fx.TAG` and is dropped on load |
+
+### 3.6 Targets and allies
+
+| Call | Meaning |
+|---|---|
+| `enemiesIn(Telegraph)`, `enemiesIn(Vec3, r)`, `enemiesIn(AABB)` | alive, not an ally, no boss, no spectator or creative player (`:494-512`) |
+| `isEnemy(e)` | the same test for one entity (`:524`) |
+| `isAlly(e)` | itself, its minions and their projectiles (`:710`) |
+| `hitTarget(e, dmg)` / `hitArea(c, r, dmg, kb)` | scaled boss damage; never to an ally |
+| `ground(x, z, fromY)`, `floor(p)` | the ground under a point (`:536`, `:545`) |
+| `holdFacing(p)`, `faceTowards(p)`, `front(fwd, heightFrac)` | aim |
+| `playersNear(r)`, `home()`, `horizontalDistance(e)` | |
+
+### 3.7 Scenes, effects and the animation hooks
+
+| Hook / call | Use |
+|---|---|
+| `onPhaseChange(newPhase)` | the stage change's arena edits and visuals, at the start of TRANSITION (no damage) |
+| `onIntro(ticks)` | what the intro clip needs around the boss (Frost: the ice shell, `FrostTitan.java:842`) |
+| `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`:2291`; Frost `FrostTitan.java:966`) |
+| `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`:684`) |
+| `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`:609`) |
+| `attackClipLead()` | the attack blend (4 for a converted boss): how far attack clips are baked early |
+| `animTransition()` | "main"'s blend (5; 0 for models with free-spinning parts) (`:572`) |
+| `sceneSpeed(scene)`, `sceneLength()`, `sceneTicksLeft()`, `sceneStart()` | the running scene's speed, length, time left and start |
+| `fullAnimationSet()` | true once the full set exists: `AnimationTests` then checks it strictly (`:2492`) |
+| `flinchBones()` | bones the procedural flinch tilts (default `body`, `head`) (`:1834`) |
+| `exportTimings(Extras x)` | points and beats your clips and gameplay share (`x.point(name, Vec3)`, `x.beat(clip, name, ticks...)`) |
+| `skipIntro()` | test and screenshot hook (summons: `{IntroDone:1b}`) |
+| `passiveTick(target)` | auras and ambient hazards; runs outside scenes, also while staggered |
+
+### 3.8 AI rules
+
+`BossAi` runs every 10 ticks after the scene and stagger guards: the ranged rule (starts the `gapCloser()` attack, else
+raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
+(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down. `breakCover(t)` opens the line of
+sight through arena edits, teleporting if refused.
+
+### 3.9 The timings file
+
+`./gradlew runGameTestServer -PwriteTimings` writes `tools/art/timings/<boss>.json` for every boss from the registered
+attacks plus `exportTimings`; `TimingsTests.timingsFilesAreCurrent` fails while a checked-in file differs. The art
+scripts read it (`animkit.timings`). Numbers are doubles (points) or ints (beats); arrays compare in order, so
+re-registering attacks, beats or points in another order makes the file stale (on purpose: the scripts read them in
+order too). After any timing change in Java: rewrite the files, then retime the clips the asserts name.
+
+---
+
+## 4. Hard rules
+
+Each with its reason. Breaking one is a review failure.
+
+1. **Schedule only through `later()`, `laterUnlessDead()` or `laterUnlessRemoved()`, never a raw `Scheduler.later`.**
+   A raw one escapes the attack run: an aborted attack, a stagger, a scene or the boss's death cannot cancel it, so a
+   cut attack still hits where its warning vanished. Every boss still has some (section 10); each lane converts its own.
+   The Frost Titan has none since 12b.
+2. **Every per-entity loop of an attack uses `enemiesIn(...)`** (or `isEnemy` for one target). It leaves out the boss's
+   allies (its minions), other bosses, spectators and creative players; a raw `getEntitiesOfClass` pushes, freezes or
+   debuffs your own minions and creative players.
+3. **No fire and no lava; fluid sources only into air; nothing under gravity blocks.** Fire and lava spread outside the
+   record and can burn bases (`set` refuses them; use a zone, a `Hazard`, or the Stars lane's `sun_fire`). Flowing water
+   is not recorded and only dries up when its source goes; water meeting lava makes cobblestone or obsidian outside the
+   record (`set` refuses water and ice next to lava). Sand or gravel would fall out of the record (`set` refuses to
+   take away their support).
+4. **Always handle `set()` returning false** with a warning zone plus damage (a `Hazard`). `mobGriefing=false`, claim
+   mods and `fights.arenaChanges=false` refuse every edit, so the fallback is a real way the fight plays and must look
+   good too.
+5. **No tool-convertible or enderman-holdable placed states, and no ores.** A hoe, shovel or axe turns dirt, grass, logs
+   or copper into another block: the restore then sees a player's block and keeps it (a farm). An enderman carries a
+   holdable block out of the record (a copy). Ore XP is not suppressed by the boss-block loot modifier. Prefer packed
+   ice, blue ice, end stone, purpur, basalt, smooth stone, prismarine or the mod's own blocks. (Not enforced by `set`:
+   your review is the check.) Boss-placed blocks drop nothing (`ArenaLoot`).
+6. **`onPhaseChange` deals no damage and no knockback.** The scene's shockwave is the only push, and the boss is
+   untouchable during it (spec §1.6). Make it visual and arena-only; anything that spawns there must not hide the boss
+   during the title card (the Frost pilot's old ice spikes did).
+7. **Hits go in `onImpact`, not in `onTick` at `i == N`.** `onImpact` follows the windows; a hard-coded tick drifts
+   when the windows change and skips for chained links that start at the impact.
+8. **Zones are placed with `ground()` / `floor()`; each boss chooses its own no-ground fallback.** `ground` puts a zone on
+   snow layers and carpets (and counts candles, pots, heads and dripstone tips as ground: mind the Abyss caves). Without
+   ground it keeps the old answer (13 blocks below); code that must tell "no ground" apart calls
+   `ZoneGround.groundY(...)` (NaN) and decides: skip the zone, use the boss's height, or the void behaviour in your
+   spec entry.
+9. **Every `antiAir()` attack calls `BossAi.groundTarget(this, t)` on its hit, and a `gapCloser()` needs the range it
+   closes.** The flying rule asks for the anti-air move; without `groundTarget` the target stays airborne and the rule
+   fires again. Its `when` must accept what the rule waits for (`isFallFlying`, `abilities.flying`, or
+   `ai().airTicks() >= BossAi.HIGH_TICKS`), or the rule asks, `canStart` fails and the boss waits for ever. The range
+   includes height (0-40 for the volley). The ranged rule starts the gap closer for an archer more than 12 blocks away,
+   so its range must reach that far.
+10. **Head x/y keys only in head-free clips.** GeckoLib's head look sets the head's X and Y rotation every frame, after
+    the clips, in every clip that plays while the head looks (loops, attacks, `phase`). Only `intro`, `phase2`,
+    `phase3`, `death`, `stagger` and a minion's `spawn` own the head (`animkit.clip.Clip.HEAD_FREE`; the bake refuses
+    head x/y keys elsewhere). Animate the neck instead.
+11. **Bosses whose legs hang under `body` keep `flinchBones()` on the torso** (Sentinel Construct, Ender Colossus, Void
+    Sovereign, Sun Herald: `List.of("torso", "head")`, already set). The flinch tilts the named bones; tilting `body`
+    would swing the planted feet. If your new model renames the torso, follow it.
+12. **Decide per boss whether its element effects hit its own minions.** The default is no: `enemiesIn` excludes them.
+    Write the decision in your notes.
+13. **`animTransition()` 0 or 5, and what it does to `clipLag()`.** "main" blends 5 ticks between base clips; a model
+    with free-spinning parts (Storm's vortex rings, Seraph, Herald, Void: spinning halos and crowns) uses 0, since a
+    blend would spin the parts backwards. A scene clip shows `clipLag()` = `animTransition() + 1` ticks behind the scene
+    (6 or 1). Never hard-code a lag: time effects with `sceneTickOf`, and the art scripts read the lead from the timings
+    file. With 0 there is no blend to hide a pose jump: start and end your clips exactly on the neighbouring clip's
+    pose.
+14. **Telegraphs keep their `Telegraph` and hit with it** (`enemiesIn(t)` or `t.contains`), so what is shown is what
+    hits. Never `hitArea(position(), r, ...)` for a telegraphed hit: it measures distance plus width, not the zone.
+15. **Lingering hazards use steady zones** (`Hazard`, or `telegraph(t.steady(), color, ticks)` with `laterUnlessDead`
+    pulses); the attack's own lasting area uses `telegraphChannel`. A steady zone outlives a cut attack (right for a
+    hazard left behind), a channel never does.
+16. **Attack state shared by `onStart`, `onTick` and `onImpact` lives in fields set in `onStart`; anything a delayed
+    callback needs is copied into a local first; per-run sets ("hit once") are locals made in `onImpact`.** A later run
+    of the attack must not change what an earlier `later()` sees.
+17. **Restore in `remove()`, never on chunk unload.** A chunk unload goes through `setRemoved(UNLOADED_TO_CHUNK)` and
+    must keep the edits for when the boss comes back. A boss's own extra cleanup goes in its `remove()` override (Frost:
+    the intro shell, `FrostTitan.java:940`).
+18. **New attacks keep a stand-in `.animation(...)` until their own clip exists**, and the boss keeps
+    `fullAnimationSet()` false until every clip is there.
+
+---
+
+## 5. Animation checklist
+
+How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock and GeckoLib pitfalls", "Timing tricks",
+"Animation framework (Task 12a)"). Per boss:
+
+- [ ] **Model script and anim script.** Write `<boss>_anims.py` next to the model script, on `animkit` (copy the
+      structure of `titans/frost_titan_anims.py`: `TIMINGS`, `CHECK`, `POSE`, `SHEETS`, `attack_clip`, `beat`, `legs()`
+      with the stage pose, `solve(..., strict=)` for contacts the gameplay depends on, `finish(c)` last in every clip).
+      Titans use `titanlib`; bosses use `bosslib` (both re-export `animkit.clip`). The model script keeps the model and
+      shaders byte-identical and imports `clips()` from the anim script.
+- [ ] **The clip list:** `idle`, `idle_p2`, `idle_p3`, `walk`/`fly` and `_p2`, `_p3` (loops, starting on their base
+      pose, a whole number of periods per term), `intro`, `phase2`, `phase3`, `death`, `stagger`, `attack.<id>` for
+      every attack. Keep `phase` (the AI's grounding pulse falls back to it).
+- [ ] **Lengths come from the timings file**, never typed in: `attack_clip("slam", 18, 4, 16)` asserts the windows and
+      makes the clip exactly as long as the attack; scene clips as long as their scenes (intro 120, phase 70, death 140,
+      stagger 50); `beat(clip, name, tick)` for beats inside an attack.
+- [ ] **Authored in server ticks, baked earlier by the lead.** The bake (`animkit.clip.Retime`) moves keys from 8 ticks
+      before the impact on by `lead.attack` (4) earlier; the impact pose lands on the server's impact tick on screen.
+- [ ] **Stage poses for stage-only attacks.** An attack that runs only from stage 2 or 3 starts and ends on that stage's
+      base pose (`attack_clip(..., ends=(t_in, t_out))`); validate checks each attack against the lowest stage it runs
+      in.
+- [ ] **`_chain` clips only for `chainSkipsWindup()` links.** They start at the impact; their first frames show `lead`
+      ticks late, so hold the impact pose for a few ticks. No `_chain` clip without the flag (and none needed with it
+      off).
+- [ ] **Exports.** Override `exportTimings` for every point and beat clip and gameplay share (Frost:
+      `FrostTitan.java:1022`), set `fullAnimationSet()`, run `-PwriteTimings`.
+- [ ] **Death and intro effects timed through `sceneTickOf`, in both scene modes.** Work the beats out once, as the
+      death begins (`FrostTitan.DeathBeats`, used by `deathFx`); the plain 80-tick death plays the 140-tick clip at 1.75,
+      a plain 30-tick stage change the 70-tick clip at 2, the veterans' intro cuts the intro at 40 (author it so the boss
+      has risen by then), INTRO always plays at 1. Effects small and outside the body, nothing big on it while it breaks.
+- [ ] **Sheets:** `python <boss>_anims.py [clip ...]` writes the animation file and the key-frame sheets to
+      `preview/clips/`; **look at every sheet**. Close views: `python tools/art/animkit/sheet.py <boss> <clip> "<ticks>"`.
+- [ ] **Clipping and feet:** `python tools/art/animkit/check.py <boss> [clip ...] --stage N` (bone groups from `CHECK`).
+      Both families now load in one process (`animkit.family.activate`).
+- [ ] **`validate.py`** of your family, 0 errors (titans: `"timings": True` in the boss's entry; bosses: the timings
+      file's `fullAnimationSet` switches it). Then the family's full build (`titans/build_all.py`; bosses: the boss
+      script, then `gen_stages.py` after any model change).
+- [ ] **The minion's five clips** (`idle`, `walk`/`fly`, `attack`, `spawn`, `death`) and its validate entry.
+- [ ] **In game:** the showcase (section 7).
+
+---
+
+## 6. Test checklist
+
+Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
+
+- [ ] **Every attack runs to its end** via `forceAttack` (one test each: the boss is alive at the end, a survival player
+      in the zone is hurt, and through the whole RECOVERY position, `currentAttack()` and `dealingUltimate()` (false)
+      do not change).
+- [ ] **`everyAttackIsTested`** pins the moveset, the flags and the windows (`FrostTitanTests.java:364`).
+- [ ] **The combo** runs its chain in order (`comboRunsItsChain`, `:387`).
+- [ ] **The mechanics** of every new move (Frost: grasp hold and throw, let go when cut, victim gone mid-hold, cone gone
+      with its target, walls rise and melt, a standing player's column left free, shatter only on titan ice).
+- [ ] **The arena is restored after a real AI fight** (`realFightRestoresTheArena`, `:1063`) and per stage change
+      (`stageChangesFreezeTheGround`).
+- [ ] **The fallback with `arenaChanges=false`**: hazards appear, hurt and slow, no block changes
+      (`arenaChangesOffFallsBack`, `:973`). Put the config back as soon as the test no longer needs it, and in
+      `@AfterBatch`.
+- [ ] **Minion cap and lifecycle**: `MinionTests` covers the framework; add your minion's own behaviour
+      (`shardlingSwingsAndSlows`) and add it to the minion checks that list minions.
+- [ ] **AI rules with your own moves**: the ranged rule brings your gap closer, a flier meets your anti-air
+      (`rangedCheeseBringsTheGrasp`, `flierMeetsTheVolley`); the hiding answer.
+- [ ] **`AnimationTests.animationSetsComplete`** passes strictly once `fullAnimationSet()` is true; **`TimingsTests`**
+      passes (rewrite the files after timing changes).
+- [ ] **The suite 3 times in a row**, all passing.
+
+Rules for writing them:
+- **Call `skipIntro()`** on every spawned boss (or load it with `IntroDone`: `FrostTitanTests.titan(h, at, phase)`,
+  `:67`, loads a boss straight into a stage without a stage change). `spawnWithNoFreeWill` still runs the AI step.
+- **Bosses do not path on the GameTest floor** (a one-node path): test the mechanism (a goal's target, a velocity, a
+  call), never a position reached by walking.
+- **GameTestInfo de-duplicates scheduled Runnables by instance**: one lambda instance registered for two ticks runs
+  once. Register a new lambda per tick (`onEachTick` does).
+- **Never register tick callbacks from inside a callback** (it changes the schedule while it is read and crashes the
+  server); keep entities that change mid-test in a holder.
+- **Survival players** (`Bosses2Tests.survivalPlayer`): no physics (read a throw from the velocity), unhurtable for
+  their first 60 ticks, difficulty not peaceful.
+- **Spawn heights:** a boss at helper y 1 is sunk into the floor and cannot move; one that must move stands at y 2 with
+  `setNoAi(true)` until the forced attack.
+- **An attack object belongs to the boss instance that made it**: after a reload, force the new boss's attack by id.
+- **Forcing an attack resets its cooldown** when it ends: re-idle afterwards (`AiRuleTests.idle`, `:105`).
+- **Poise staggers on the boss's next AI tick**, not inside `hurt`.
+- **Keep what a test watches on its floor**; tests that reach past the 16x16 floor (arena edits, big zones) get their
+  own batch.
+- **Simulating a reload:** boss NBT saved, `setRemoved(UNLOADED_TO_CHUNK)`, new instance loaded; arena data saved and
+  loaded into the level's data storage.
+- **Clean up**: `CoreTests.cleanUp(h, boss, player)` (discards the boss, removes the mock player, clears the Storm
+  Titan's thunderstorm).
+
+---
+
+## 7. Showcase checklist
+
+Run: copy `run/devworld` to `run/saves/devworld`, then
+`./gradlew runClient -Pshowcase -PshowcaseOnly='(hud_)?boss2_<boss>.*'`. Shots land in `run/screenshots/ca_<step>.png`.
+**The folder is not wiped**: older shots stay next to yours, so check the file times (or move your old shots away)
+before you judge a shot. Back up the shots you report.
+
+- [ ] **Summons carry `{IntroDone:1b}`** (except the intro shots), with `PersistenceRequired:1b` and a fixed `Rotation`.
+- [ ] **Intro shots:** the showcase player has defeated every boss, so the intro would be the 40-tick veterans' one
+      without a card. `forgetKill(p, "<boss>")` first, `restoreKills(p)` after (see `Showcase.frostIntroShots`).
+- [ ] **Frozen frames take their timing from the boss** (`/tick freeze`, `/tick step`): an attack frozen on its impact
+      tick shows the impact pose (the clips lead by the blend); a scene's clip tick at `sceneTickOf(scene, t)`; the
+      stagger `clipLag()` after it starts. Never offsets of your own.
+- [ ] **Every step is named** (setups too), so the filter runs exactly your steps.
+- [ ] **The shots per boss, as for the Frost Titan** (`Showcase.frostShots`):
+  - `hud_boss2_<boss>_intro` and `_de` (letterbox and card), `boss2_<boss>_intro_t<k>` (several clip ticks);
+  - every attack: the wide shot 2 ticks before the impact (zones), `_impact` (the impact pose from a player's eye
+    height), named poses `_pose_t<k>`, and wide frames after the impact `_t<k>` (waves, channels, holds, walls);
+  - `_phase2_t<k>`, `_phase3_t<k>`, `_stage2`, `_stage3`;
+  - `_stagger`, `_stagger_t<k>`;
+  - `_death_1/2/3` and **`_death_1/2/3_plain`** (cinematic scenes off: the faster clip, its shatter before removal);
+  - `_blend_start_t<k>`, `_blend_end_t<k>`, `_blend_stagger_t<k>` (where a pop would show);
+  - `_idles`, `_idle_p1/2/3`, `_walk_p1/2/3` (or `_fly_`);
+  - `_antiair` (ground bosses), `_minion`, and the minion's own shots (`boss2_minion_<minion>`, spawn, swing, death);
+  - `_arena_before`, `_arena_phase2`, `_arena_phase3`, `_arena_during`, `_arena_after` (after must match before).
+- [ ] **Look at every shot** with the Read tool, and fix what looks wrong (clipping, a pose that reads badly, a zone that
+      does not match its hit, effects covering the body, a title card covered).
+
+---
+
+## 8. Gotchas found in phase 1
+
+**Framework and timing**
+- `telegraph(t)` only works in WINDUP, at least 2 ticks before the impact; after that use `telegraph(t, color, ticks)`.
+- `onStart` runs one tick before `onTick(0)`: schedule from `onStart` with `later(1 + impactTick - n, ...)` to land on
+  the impact (avalanche).
+- A stagger, a scene and the death end the running attack through `endAttack`, the only cleanup path; zones whose hit
+  is still to come go, landed hits and steady hazards stay.
+- `onEnd` sees a null target when the target was lost; damage in `onEnd` is ordinary damage, never ultimate.
+- An ending attack's `onEnd` cannot start another attack (chain them in a combo).
+- A stage change's shockwave sets players' velocity: do not mistake it for your attack's push in tests.
+- `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
+- The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
+  slides must stay within `HOME_LEASH - 4` of home.
+- The unreachable teleport counts only time without an attack.
+- Body yaw is never sent to the client: `tickHeadTurn` turns the body toward the head at 40 degrees a tick while acting.
+  A gameplay point on the model reads the body yaw (`FrostTitan.modelPoint`).
+- Short scenes play the clip faster (plain death 1.75, plain stage change 2); the speed is fixed for the whole scene.
+  A player who starts tracking the boss mid-scene gets a speed fitted to the time left (`joinSpeed`, 12b), so their
+  restarted clip does not outlast the scene.
+
+**Arena**
+- A change to the timed layers in the tick before an expiry used to skip that expiry (the old flake of
+  `ArenaTimedTests`, fixed in 12b): the recompute now counts every timed layer.
+- Survives a reload by design: arena edit groups (tag, expiry, stacking). Does not survive a reload by design: Fx
+  displays (dropped as they load), hazards, channels, every zone. Build mechanics that must outlive a reload on tagged
+  edits.
+- A `SpreadingRings` refusal decided at the end keeps the columns that did change, with the stand-in on top: each column
+  function must leave every column fine on its own.
+- Frozen ground is not frost (the Frost Titan's freeze edits are untagged, so shatter does not hit the whole arena):
+  tag only what a burst should find.
+- `BossArtifacts.zonesAround` follows the run's principal axis (12b): linear, a thick diagonal wall gets its centre
+  line.
+
+**Tests**
+- Arena edits and big zones reach into the neighbouring tests: give such tests their own batch.
+- The GameTest grid starts at a random spot each run, so each test's chunk alignment and start tick change from run to
+  run: timing and layout flakes appear about 1 run in 4. Run the suite several times before you trust a new test.
+- Entities that leave the floor can land in a chunk that does not tick and freeze there.
+- The GameTest world (`run/world`) keeps its data between runs (old arena records far away): never assert global counts
+  of the level's data.
+- A test that turns a config off puts it back as soon as it no longer needs it, not only in `@AfterBatch`.
+- `AiRuleTests` changes when a boss gets its own gap closer or anti-air: `AiRuleTests.idle` leaves anti-air free; the
+  ward tests put gap closers on cooldown; `groundingPulseWithoutOwnAntiAir` picks an unconverted ground boss at run
+  time (`AiRuleTests.java:298`), so once every ground boss has its own anti-air it needs a test boss of its own.
+- The Storm Titan's stage change starts a thunderstorm that never ends in the GameTest world: `CoreTests.cleanUp`
+  clears it.
+
+**Art and GeckoLib**
+- Overhead arms flip `rz`; a biceps flex needs the upper arm's twist; raised arms need the shrug (`shrug(c)`).
+- Stage bones' scale belongs to `StageBones` (the grow-in): animate their parents, or rotate them.
+- Euler keys interpolate per angle: look at the in-between ticks on the sheet.
+- The animation file is large (IK and tremors bake to many keys): `export_anims` writes it compact. The server reads the
+  converted bosses' files at start (`BossClips.warm`, 12b).
+- After editing a boss model, rerun `bosses/gen_stages.py` (the stage UV layouts move); stage 1 stays byte-identical.
+- The user dislikes pointless particles and white rods or flashes (except the Storm Titan's real lightning): prefer
+  poses, model changes and warning zones. Particles were trimmed hard in the pilot (FROST-PILOT-NOTES, "Particles").
+
+---
+
+## 9. Open for phase 3
+
+- **Poise against the cap:** one capped hit (8 %) exceeds the 6 % poise, so a single strong hit staggers every 20 s.
+  With strong modded weapons that may make bosses too easy. Consider requiring 2 hits or a higher share; decide in the
+  balance pass with sub-project B's presets.
+- **`passiveTick` during a stagger:** auras and ambient hazards (Storm strikes, Magma aura) keep running while the boss
+  is staggered. Revisit if it plays badly.
+- **Fight lengths** within ±20 % of 1.1.0 at the same gear (plan, Phase 3).
+- **A `findReady(predicate, target)` helper** (Task 7 idea) does not exist; `canStart(a, target)` over `moveset()` does
+  the same. Add one if two lanes write the same loop.
+- **`groundingPulseWithoutOwnAntiAir`** needs a test boss once no unconverted ground boss is left (section 8).
+- **The bosses family's `validate.py` has no minion contract yet** (`titans/validate.py:44` has): the Empire and Stars
+  lanes add theirs (additively, the first one in ports the titans' check).
+- **Merging:** shared-file changes from the three lane reports; the timings files (one per boss, so few conflicts);
+  `Showcase` (keep all sides); registries (keep all lines).
+
+---
+
+## 10. Per-boss pointers
+
+| Boss | Spec §2 | Java | Art script | Legs under `body` | `animTransition()` | Raw `Scheduler.later` to convert |
+|---|---|---|---|---|---|---|
+| Tide Titan (450) | spec `:168` | `titans/TideTitan.java` | `titans/tide_titan.py` | no | 5 | `:51` (trident cleanup), `:80` (tidal_wave) |
+| Storm Titan (500) | spec `:178` | `titans/StormTitan.java` | `titans/storm_titan.py` | no | **0** (vortex rings) | `:81` (lightning_call), `:191` (passiveTick strikes), `:206` (onPhaseChange ring) |
+| Magma Titan (600) | spec `:191` | `titans/MagmaTitan.java` | `titans/magma_titan.py` | no | 5 | `:42` (meteorAt, meteor), `:105` (eruption), `:145` (lava_pool) |
+| Sentinel Construct (300) | spec `:204` | `empire/SentinelConstruct.java` | `bosses/sentinel_construct.py` | **yes** (`torso`) | 5 | none |
+| Ender Colossus (900) | spec `:214` | `empire/EnderColossus.java` | `bosses/ender_colossus.py` | **yes** (`torso`) | 5 | `:149` (onPhaseChange) |
+| Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | **0** (halo, crown) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
+| Nebula Leviathan (1,400, flies) | spec `:234` | `stars/NebulaLeviathan.java` | `bosses/nebula_leviathan.py` (+ `_mats`, `_view`) | no | 5 | `:121` (star_rain) |
+| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | **0** (halo, crown) | `:109` (eclipse) |
+| Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | **0** (halo, crown) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
+
+Spec line numbers are in `docs/superpowers/specs/2026-11-25-bosses-2-design.md`. Which helper replaces a raw use:
+`later()` for an attack's own delayed hits; `laterUnlessDead()` for hazard pulses and cleanup (the trident discard, a
+`passiveTick` strike, a stage change's effects); `laterUnlessRemoved()` only for a scene clip's own effects once begun.
+
+Per boss, what to watch:
+
+- **Tide Titan.** Moves today: trident_throw, tidal_wave, whirlpool, water_jet, tsunami (ult; borrows
+  `attack.tidal_wave` today).
+  rising_tide is an arena edit with water: sources only into air, never next to lava, and it dries up only when the
+  sources go; the fallback is a damage zone. bubble_prison needs "hitting the bubble pops it early": an entity or a
+  tagged edit, not a zone. Minion: Brine Crawler.
+- **Storm Titan.** Moves: lightning_call, wind_gust, thunder_clap, storm_dash, tempest (ult; borrows
+  `attack.lightning_call` today). Its lightning is the one allowed white flash. `animTransition()` is 0: scene effects
+  lag only 1 tick. The lightning rods: vanilla's `lightning_rod` does not weather in 1.21.1 (copper blocks do: axes scrape
+  and wax them, so never place those); its `powered` state changing still counts as the boss's block. Players may break
+  the rods (not restored; the ground under them is). Re-check the rod in the port pass, where newer versions add
+  weathering copper parts. Its stage change starts a thunderstorm (tests clear it). Minion: Storm Wisp (flies: `fly`).
+- **Magma Titan.** Moves: meteor, eruption, flame_breath, lava_pool, cataclysm (ult; borrows `attack.eruption`
+  today). The spec's "magma cracks" and
+  "lava streams": `set` refuses lava and fire outright, so build them from non-spreading blocks (magma block is fine:
+  it is not lava) plus zones; obsidian_shell's 15 % shell is a mechanic, not an edit. Minion: Magma Brood.
+- **Sentinel Construct.** Four moves today (laser, stomp, charge, overload; overload borrows `attack.laser`), eight
+  after. shield_drones
+  are minions too (cap 4 counts them). Pylons are purpur and end rods: end rods are fine (no block entity), keep them
+  out of `#enderman_holdable`. `flinchBones` stays on the torso.
+- **Ender Colossus.** Moves: void_slam, ender_beam, rift_blink (gap closer per spec), shulker_barrage, gravity_well.
+  End stone pillars carry healing crystals: end crystals are entities, keep them on the boss (discard in `remove()`),
+  and the pillars as a timed, tagged group. inversion uses levitation (allowed: the flying rule ignores height while
+  levitated). Its `onPhaseChange` has a raw scheduler today.
+- **Void Sovereign.** Seven moves today (void_cleave, void_meteors, black_hole, abyssal_rend, wraith_call, collapse,
+  unmaking). Keeps its Void Wraiths (no boss minion: `minionsOnStageChange()` false, `shownMinion()` the wraith).
+  abyssal_throne crumbles the floor in rings and restores it ring by ring: timed, tagged layers on `SpreadingRings`;
+  mind what stands on the floor (unstick happens on restore). unmaking is `mobile()` and the ultimate: its delayed hits
+  through `later()` inside `asUltimate`.
+- **Astral Seraph** (flies, `fly` loops). Moves: light_lances, wing_gust, dive (gap closer per spec), radiant_nova,
+  crystal_choir (ult; borrows `attack.radiant_nova` today). No anti-air (it chases). Crystal pillars as tagged edits that players break; "while a pillar
+  stands" reads `arena().positions(tag)`. Minion: Crystal Warden (floats).
+- **Nebula Leviathan** (flies, `fly` loops, `animTransition` 5). Moves: void_bite, nebula_breath, coil, star_rain,
+  devour (ult; borrows `attack.nebula_breath` today). burrow_dive is its gap closer; island edges break away only where the island is at
+  least 3 blocks thick (a gravity check: nothing under sand). Minion: Starling.
+- **Sun Herald.** Moves: solar_flare, sunburst, corona_ring, eclipse, supernova. The Stars lane makes the `sun_fire`
+  block (never spreads, hurts standing players, restored as an arena edit) in the 16x pipeline. heliacal_rise lifts the
+  boss 8 blocks: it must come back down within the home leash. `flinchBones` stays on the torso.
+
+---
+
+## 11. The Frost Titan, commit by commit
+
+The worked example, in the order a lane works:
+
+| Step | Commit | What it shows |
+|---|---|---|
+| attacks to windows, new moves, arena, texts, tests | `e93f4e1` | `FrostTitan.java`, `FrostTitanTests.java`, `LangGen*`: the whole mechanics pass (Task 11a) |
+| showcase steps, first notes | `9c4afc7` | `Showcase.frostShots`, `FROST-PILOT-NOTES.md` |
+| framework helpers from the pilot | `cf59089`, `357f9be`, `ec37a85`, `3a6f047` | `floor`, `holdFacing`, `enemiesIn(Telegraph)`; Fx orphan cleanup; timed, tagged, stacked edits; channels, `Hazard`, `LineWall`, `SpreadingRings`, `BossArtifacts` |
+| the minion | `c3549a2` | `BossMinion`, `FrostShardling`, `MinionRenderer`, registration, loot, art, `MinionTests` |
+| the animation set | `ab1226c`, `70b678f`, `d0015a2` | `frost_titan_anims.py` on a rig toolkit, every clip, reworked from in-game shots |
+| fix round | `a3138b9`, `c460a35` | body turns with the head, the victim in the hand (`GRASP_GRIP`), head look off in scenes, death effects |
+| the animation framework | `ee08aea`, `5cd2c4f`, `6919da6` | scene speed, leads from the blends, the timings file, `animkit`, stage poses |
+| phase-1 finish | `bc008dd`, `3974d79`, `9a26f36`, `8b560ac` | the expiry fix, channel ownership, linear artifact zones, late joiners, `laterUnlessRemoved`, `DeathBeats`, codex and JEI checks |
+
+Files of the Frost Titan to copy from:
+- `titans/FrostTitan.java`: moveset (`:163-409`), attack parts (`:410-678`), frost and shatter (`:679-706`), walls
+  (`:707-751`), stage change (`:752-803`), intro shell (`:804-945`), death effects and `DeathBeats` (`:946-1013`),
+  timings export (`:1022`), hiding (`:1057-1063`).
+- `titans/FrostShardling.java`, `client/MinionRenderer.java`.
+- `tools/art/titans/frost_titan.py`, `frost_titan_anims.py`, `frost_shardling.py`; `tools/art/timings/frost_titan.json`.
+- `test/FrostTitanTests.java`, `test/MinionTests.java`, `test/SceneTimingTests.java`, `test/ArenaTimedTests.java`.
+- `client/Showcase.java`: `frostShots` (`:824`), `frostIntroShots` (`:893`), `frostSceneShots` (`:1025`),
+  `frostDeathShots` (`:1079`), `frostBlendShots` (`:1102`), `frostLoopShots` (`:1141`), `frostArenaShots` (`:1211`).

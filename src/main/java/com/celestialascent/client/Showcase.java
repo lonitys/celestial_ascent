@@ -1133,6 +1133,11 @@ public final class Showcase {
         STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
     }
 
+    /**
+     * The base loops: the three stand loops side by side (stage 1, 2, 3 from left to right), each stage's alone, and
+     * each stage's walk across the view (it has AI and walks to a point; the creative player is no target). The volley
+     * from the side (anti-air: icicles in flight to the flier) and the minion beside its titan.
+     */
     private static void frostLoopShots() {
         step(50, "boss2_frost_titan_idles", 0, 4, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
