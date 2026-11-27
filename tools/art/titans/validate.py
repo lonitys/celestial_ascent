@@ -52,6 +52,11 @@ MINIONS = {
         "common": {"idle": 2.4, "walk": 1.0, "death": 1.0},
         "anims": {"attack": 0.9, "spawn": 1.0},
     },
+    "brine_crawler": {
+        "hitbox": (0.95, 0.7), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.0, "walk": 0.8, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
 }
 LOOPING = {"idle", "walk", "idle_p2", "idle_p3", "walk_p2", "walk_p3"}
 ONCE = {"phase", "spawn", "intro", "phase2", "phase3", "stagger"}

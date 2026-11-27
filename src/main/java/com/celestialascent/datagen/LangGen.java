@@ -446,6 +446,15 @@ public class LangGen extends LanguageProvider {
 
     private void tideTitan() {
         add("boss.celestialascent.tide_titan.epithet", "Keeper of the Drowned Deep");
+        add(Titans.BRINE_CRAWLER.get(), "Brine Crawler");
+        add(Titans.TIDE_BUBBLE.get(), "Water Bubble");
+        // Hints for the moves the player must answer (tsunami's is with the 1.x hints above).
+        add("message.celestialascent.hint.riptide_lunge", "Sidestep its lunge!");
+        add("message.celestialascent.hint.bubble_prison", "Hit the bubble to pop it!");
+        add("message.celestialascent.hint.rising_tide", "The tide rises! Break its reef wall to drain it.");
+        add("message.celestialascent.hint.undertow", "Undertow: run against the pull!");
+        add("message.celestialascent.hint.trident_volley", "Trident volley: get down!");
+        add("message.celestialascent.hint.tide_spout", "The tide drags you out of your cover!");
     }
 
     private void stormTitan() {

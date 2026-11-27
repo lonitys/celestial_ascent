@@ -29,11 +29,11 @@
     {
       "id": "trident_throw",
       "clip": "attack.trident_throw",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 15,
+      "active": 3,
+      "recovery": 12,
       "duration": 30,
-      "impact": 0,
+      "impact": 15,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "tidal_wave",
       "clip": "attack.tidal_wave",
-      "windup": 0,
-      "active": 40,
-      "recovery": 0,
-      "duration": 40,
-      "impact": 0,
+      "windup": 16,
+      "active": 13,
+      "recovery": 12,
+      "duration": 41,
+      "impact": 16,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,35 @@
     {
       "id": "whirlpool",
       "clip": "attack.whirlpool",
-      "windup": 0,
-      "active": 60,
-      "recovery": 0,
-      "duration": 60,
-      "impact": 0,
+      "windup": 10,
+      "active": 40,
+      "recovery": 14,
+      "duration": 64,
+      "impact": 10,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "riptide_lunge",
+      "clip": "attack.water_jet",
+      "windup": 12,
+      "active": 7,
+      "recovery": 16,
+      "duration": 35,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "trident_volley",
+      "clip": "attack.trident_throw",
+      "windup": 15,
+      "active": 7,
+      "recovery": 12,
+      "duration": 34,
+      "impact": 15,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,11 +89,35 @@
     {
       "id": "water_jet",
       "clip": "attack.water_jet",
-      "windup": 0,
-      "active": 40,
-      "recovery": 0,
+      "windup": 12,
+      "active": 24,
+      "recovery": 12,
+      "duration": 48,
+      "impact": 12,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "bubble_prison",
+      "clip": "attack.water_jet",
+      "windup": 14,
+      "active": 4,
+      "recovery": 16,
+      "duration": 34,
+      "impact": 14,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "rising_tide",
+      "clip": "phase",
+      "windup": 16,
+      "active": 6,
+      "recovery": 18,
       "duration": 40,
-      "impact": 0,
+      "impact": 16,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -77,17 +125,35 @@
     {
       "id": "tsunami",
       "clip": "attack.tidal_wave",
-      "windup": 0,
-      "active": 66,
-      "recovery": 0,
-      "duration": 66,
-      "impact": 0,
+      "windup": 16,
+      "active": 49,
+      "recovery": 14,
+      "duration": 79,
+      "impact": 16,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "undertow",
+      "clip": "attack.whirlpool",
+      "windup": 16,
+      "active": 40,
+      "recovery": 16,
+      "duration": 72,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
+  "combos": [
+    {
+      "id": "riptide_rush",
+      "links": ["trident_throw", "riptide_lunge", "whirlpool"],
+      "fromStage": 2
+    }
+  ],
   "points": {},
   "beats": {}
 }

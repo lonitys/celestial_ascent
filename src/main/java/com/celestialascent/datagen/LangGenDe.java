@@ -485,6 +485,15 @@ public class LangGenDe extends LanguageProvider {
 
     private static void tideTitan() {
         de("boss.celestialascent.tide_titan.epithet", "Hüter der versunkenen Tiefe");
+        de("entity.celestialascent.brine_crawler", "Salzkrabbler");
+        de("entity.celestialascent.tide_bubble", "Wasserblase");
+        // Hinweise zu Angriffen, auf die man reagieren muss (tsunami steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.riptide_lunge", "Weich seinem Ausfall aus!");
+        de("message.celestialascent.hint.bubble_prison", "Schlag auf die Blase, dann platzt sie!");
+        de("message.celestialascent.hint.rising_tide", "Die Flut steigt! Brich ihren Riffwall auf, dann läuft sie ab.");
+        de("message.celestialascent.hint.undertow", "Sog: lauf dagegen an!");
+        de("message.celestialascent.hint.trident_volley", "Dreizacksalve: runter mit dir!");
+        de("message.celestialascent.hint.tide_spout", "Die Flut zerrt dich aus deiner Deckung!");
     }
 
     private static void stormTitan() {

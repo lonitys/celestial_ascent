@@ -262,6 +262,7 @@ public final class GuideTests {
                 if (b.fullAnimationSet()) h.assertTrue(own != null, id + " has the full 2.0 set, so its minion too");
             }
             if (b instanceof FrostTitan) CoreTests.eq(h, Titans.FROST_SHARDLING.get(), own, "the Frost Titan's Frost Shardling");
+            if (b instanceof com.celestialascent.titans.TideTitan) CoreTests.eq(h, Titans.BRINE_CRAWLER.get(), own, "the Tide Titan's Brine Crawler");
             b.discard();
             checked.add(id);
         }
