@@ -508,6 +508,15 @@ public class LangGenDe extends LanguageProvider {
 
     private static void enderColossus() {
         de("boss.celestialascent.ender_colossus.epithet", "Wächter des zerbrochenen Endes");
+        de("entity.celestialascent.riftling", "Risswicht");
+        de("entity.celestialascent.healing_crystal", "Heilkristall");
+        de("message.celestialascent.hint.ender_beam", "Enderstrahl: raus aus dem Keil oder in Deckung!");
+        de("message.celestialascent.hint.portal_ambush", "Es tritt hinter dir aus einem Riss: weg da!");
+        de("message.celestialascent.hint.sky_inversion", "Die Schwerkraft packt dich: runter!");
+        de("message.celestialascent.hint.inversion", "Die Schwerkraft kehrt sich um: weg von ihm!");
+        de("message.celestialascent.hint.healing_crystals", "Zerschlag die Kristalle, bevor sie ihn heilen!");
+        de("message.celestialascent.hint.gravity_well", "Stemm dich gegen den Sog: raus aus dem inneren Kreis!");
+        de("message.celestialascent.hint.rift_storm", "Rissturm: schieß die Kugeln ab oder bleib in Bewegung!");
     }
 
     private static void astralSeraph() {

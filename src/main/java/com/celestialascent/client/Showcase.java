@@ -196,6 +196,7 @@ public final class Showcase {
         animationShots();
         frostShots();
         sentinelShots();
+        colossusShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -2044,6 +2045,233 @@ public final class Showcase {
             frames++;
         }
         lastFrame = now;
+    }
+
+    // ------------------------------------------------------------------ Ender Colossus (empire lane)
+
+    /** Where the Ender Colossus stands in its shots, facing north (-z); its target stands north of it. */
+    private static final double EC_X = 0, EC_Y = 200, EC_Z = 12;
+    /** Ticks a frozen attack shot waits beyond its frame: past the latest impact (gravity_well's, 46) with a margin. */
+    private static final int EC_WAIT = 62;
+
+    /**
+     * The Ender Colossus's stage-a tour (its mechanics; its 1.x clips, borrowed ones for the new attacks):
+     * <ul>
+     *   <li>every attack frozen two ticks before its impact (its zone) and at moments after it (the beam's sweep, the
+     *       rift and the grab, the bullets on their way, the crystals, the floating and the slam, the pull, the rifts);</li>
+     *   <li>the arena from above: before, its pillars risen during the stage change (its guards stepping out), the
+     *       crystals on them, and after the death scene (it must match before);</li>
+     *   <li>its Riftling close up, appearing and breaking apart, and beside the Colossus.</li>
+     * </ul>
+     * Every step is named boss2_ender_colossus_* or boss2_minion_riftling*, so
+     * -PshowcaseOnly="boss2_(ender_colossus|minion_riftling).*" runs exactly these.
+     */
+    private static void colossusShots() {
+        // {attack, phase, target, frames: ticks after the impact (negative: before)}
+        Object[][] attacks = {
+                {"void_slam", 0, "stand_near", new int[]{-2, 1}},
+                {"ender_beam", 0, "stand", new int[]{-2, 6, 24}},
+                {"rift_blink", 0, "stand_far", new int[]{-6, -2, 1}},
+                {"portal_ambush", 0, "husk_far", new int[]{-16, -2, 8}},
+                {"sky_inversion", 0, "flier", new int[]{-2, 1}},
+                {"shulker_barrage", 1, "stand_far", new int[]{7, 26}},
+                {"healing_crystals", 1, "stand", new int[]{-2, 12}},
+                {"inversion", 1, "husks", new int[]{-2, 20, 41}},
+                {"gravity_well", 2, "husks", new int[]{-16, -2, 1}},
+                {"rift_storm", 2, "stand_far", new int[]{-2, 4, 40}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) colossusAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame);
+        }
+        colossusArenaShots();
+        colossusMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+            cmd(p, "kill @e[type=minecraft:husk]");
+            cmd(p, "kill @e[type=minecraft:shulker_bullet]");
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** A clean End stage for the Colossus: {@link #aiStage} on end stone, without its leftovers (bullets, husks, Riftlings). */
+    private static void colossusStage(ServerPlayer p) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "end_stone", 6000);
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:riftling]");
+        cmd(p, "kill @e[type=celestialascent:sentinel_construct]");
+        cmd(p, "kill @e[type=minecraft:shulker_bullet]");
+        cmd(p, "kill @e[type=minecraft:husk]");
+        cmd(p, "kill @e[type=minecraft:item]");
+    }
+
+    private static String colossusSummon(int phase, boolean ai) {
+        return "summon celestialascent:ender_colossus " + EC_X + " " + EC_Y + " " + EC_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,"
+                + "IntroDone:1b,Phase:" + phase + (ai ? "" : ",NoAI:1b") + "}";
+    }
+
+    /** A husk to aim at (it does not burn by day); {@code ai}: it moves (an effect that lifts or pulls it shows). */
+    private static String husk(double x, double z, float yaw, boolean ai) {
+        return "summon husk " + x + " 200 " + z + " {" + (ai ? "" : "NoAI:1b,") + "Silent:1b,PersistenceRequired:1b,Invulnerable:1b,Rotation:[" + yaw + "f,0f]}";
+    }
+
+    /** One frozen frame of an attack: {@code frame} ticks after its impact (negative: before; its zone fills). */
+    private static void colossusAttackShot(String id, int phase, String target, int frame) {
+        String shot = "boss2_ender_colossus_" + id + (frame == -2 ? "" : frame < 0 ? "_m" + (-frame) : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            cmd(p, colossusSummon(phase, true));
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+                case "husk_far" -> cmd(p, husk(0.5, 1.5, 0, false));
+                case "husks" -> {
+                    cmd(p, husk(-3.5, 6.5, 20, true));
+                    cmd(p, husk(3.5, 7.5, -20, true));
+                }
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (id.equals("inversion") && frame > 0) look(p, -15, 200.5, 6, 0, 202, 7); // low from its side: they float
+            else if (id.equals("shulker_barrage")) look(p, -9, 203, 1, 0, 201.5, 6);      // the bullets on their way
+            else switch (id) {
+                case "sky_inversion" -> look(p, -16, 206, -2, -1, 204, 8);
+                case "healing_crystals", "rift_storm", "ender_beam", "inversion", "gravity_well" -> look(p, -20, 220, -10, 0, 200, 10);
+                case "portal_ambush" -> look(p, -12, 206, -8, 0, 200, 4);
+                default -> look(p, -13, 208, -2, 0, 200, 7);
+            }
+        });
+        step(Math.max(25, EC_WAIT + frame), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = colossusForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Forces one of the Colossus's attacks on the target around it (a husk first, else a stand); the Colossus, or null. */
+    private static CelestialBoss colossusForce(ServerPlayer p, String id) {
+        var level = p.serverLevel();
+        CelestialBoss boss = level.getEntitiesOfClass(com.celestialascent.empire.EnderColossus.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        net.minecraft.world.entity.LivingEntity target = level.getEntitiesOfClass(net.minecraft.world.entity.monster.Husk.class,
+                p.getBoundingBox().inflate(48)).stream().min(java.util.Comparator.comparingDouble(h -> h.getZ())).orElse(null);
+        if (target == null) {
+            target = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                    .stream().findFirst().orElse(null);
+        }
+        if (boss == null || target == null) return null;
+        // Nothing of its own after the forced attack: a frame past its end shows what that attack left.
+        for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+        boss.setTarget(target);
+        boss.forceAttack(id, target);
+        return boss;
+    }
+
+    /**
+     * The arena from above: before; its pillars risen during the stage change (about 1.5 s in), its guards stepping out
+     * of their rifts; a crystal on each pillar; after the death scene (it must match before; its guards killed, their
+     * loot and its own taken away).
+     */
+    private static void colossusArenaShots() {
+        step(40, "boss2_ender_colossus_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            cmd(p, colossusSummon(0, true));
+            cmd(p, "summon armor_stand 0 200 2 {Rotation:[0f,0f]}");
+            look(p, -22, 224, -12, 0, 199, 12);
+        });
+        step(32, "boss2_ender_colossus_arena_phase2", 0, 0,
+                "data merge entity @e[type=celestialascent:ender_colossus,limit=1] {Health:530f}");
+        step(60, "boss2_ender_colossus_arena_guards", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(40, "boss2_ender_colossus_arena_crystals", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = p.serverLevel().getEntitiesOfClass(com.celestialascent.empire.EnderColossus.class, p.getBoundingBox().inflate(48))
+                    .stream().findFirst().orElse(null);
+            if (boss == null) return;
+            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class,
+                    p.getBoundingBox().inflate(48)).stream().findFirst().orElse(null);
+            if (stand == null) return;
+            for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            boss.setTarget(stand);
+            boss.forceAttack("healing_crystals", stand);
+        });
+        step(165, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:sentinel_construct]");
+            cmd(p, "kill @e[type=celestialascent:ender_colossus]");
+        });
+        step(10, "boss2_ender_colossus_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:item]");
+            cmd(p, "kill @e[type=minecraft:experience_orb]");
+        });
+    }
+
+    /** A Riftling of that Colossus without AI, facing {@code yaw}; {@code emerging}: it climbs out of its rift. */
+    private static void showRiftling(ServerPlayer p, CelestialBoss boss, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.empire.Empire.RIFTLING.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(boss);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /** An Ender Colossus without AI (no intro, it stands) for Riftlings to belong to. */
+    private static CelestialBoss showColossus(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss t = com.celestialascent.empire.Empire.COLOSSUS.get().create(p.serverLevel());
+        t.moveTo(x, y, z, yaw, 0);
+        t.setYHeadRot(yaw);
+        t.setYBodyRot(yaw);
+        t.setNoAi(true);
+        t.skipIntro();
+        t.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(t);
+        return t;
+    }
+
+    /**
+     * The Riftling: close up; two beside the Colossus; climbing out of its rift (about 0.3 s in: its claws first); and
+     * breaking apart (about 0.6 s after the killing blow).
+     */
+    private static void colossusMinionShots() {
+        step(50, "boss2_minion_riftling", 0, 12, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            CelestialBoss boss = showColossus(p, 0.5, 200, -24, 0);
+            showRiftling(p, boss, 0.5, 200, 4.5, 158, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.6 2.2 0 12");
+        });
+        step(50, "boss2_ender_colossus_minion", 0, 6, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            CelestialBoss boss = showColossus(p, 0.5, 200, 12.5, 180);
+            showRiftling(p, boss, -3.5, 200, 7.5, 200, false);
+            showRiftling(p, boss, 4.0, 200, 8.0, 160, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -1.5 0 6");
+        });
+        step(6, "boss2_minion_riftling_spawn", 0, 12, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            CelestialBoss boss = showColossus(p, 0.5, 200, -24, 0);
+            showRiftling(p, boss, 0.5, 200, 4.5, 160, true);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.6 2.2 0 15");
+        });
+        step(30, "boss2_minion_riftling_death_setup", 0, 12, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            CelestialBoss boss = showColossus(p, 0.5, 200, -24, 0);
+            showRiftling(p, boss, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.6 2.2 0 12");
+        });
+        // 12 ticks: past the killing blow's red flash, its crest and claws flying off.
+        step(12, "boss2_minion_riftling_death", 0, 12, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.kill()));
+        STEPS.add(new Step(5, p -> cmd(p, "gamemode creative"), null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     // ------------------------------------------------------------------ trade cities

@@ -470,6 +470,16 @@ public class LangGen extends LanguageProvider {
 
     private void enderColossus() {
         add("boss.celestialascent.ender_colossus.epithet", "Warden of the Shattered End");
+        add(com.celestialascent.empire.Empire.RIFTLING.get(), "Riftling");
+        add(com.celestialascent.empire.Empire.HEALING_CRYSTAL.get(), "Healing Crystal");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.ender_beam", "Ender beam: leave the wedge or take cover!");
+        add("message.celestialascent.hint.portal_ambush", "It steps out of a rift behind you: move!");
+        add("message.celestialascent.hint.sky_inversion", "Gravity turns on you: get down!");
+        add("message.celestialascent.hint.inversion", "Gravity turns over: get clear of it!");
+        add("message.celestialascent.hint.healing_crystals", "Break the crystals before they heal it!");
+        add("message.celestialascent.hint.gravity_well", "Fight its pull: get out of the inner circle!");
+        add("message.celestialascent.hint.rift_storm", "Rift storm: shoot the bullets down or keep moving!");
     }
 
     private void astralSeraph() {

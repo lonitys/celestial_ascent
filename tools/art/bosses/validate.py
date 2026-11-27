@@ -51,6 +51,9 @@ MINIONS = {
     "shield_drone": {"hitbox": (0.75, 0.75), "cubes": (12, 70),
                      "anims": {"idle": (2.0, "loop"), "fly": (1.0, "loop"), "attack": (0.9, "once"), "spawn": (1.0, "once"),
                                "death": (1.0, "hold")}},
+    "riftling": {"hitbox": (0.7, 1.0), "cubes": (12, 70),
+                 "anims": {"idle": (2.4, "loop"), "walk": (0.8, "loop"), "attack": (0.9, "once"), "spawn": (1.0, "once"),
+                           "death": (1.0, "hold")}},
 }
 MINION_HEAD_FREE = ("spawn", "death")
 REQUIRED_BONES = ("root", "body", "head")

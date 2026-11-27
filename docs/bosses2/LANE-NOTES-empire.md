@@ -265,3 +265,160 @@ blend, no turn.
 - **The shared `boss2_anim_attack_long_*` showcase step** used the Sentinel's overload as an attack longer than its clip;
   with its own 96-tick clip it no longer shows one. Another unconverted boss (the Ender Colossus) would do until every
   boss is converted.
+
+## Ender Colossus
+
+Stage a (mechanics, minion, texts, tests) is done; stage b (the animation set) is next. Code:
+`empire/EnderColossus.java`, `empire/Riftling.java`, `empire/HealingCrystal.java`, `test/EnderColossusTests.java`,
+`tools/art/bosses/riftling.py`; the Colossus's model and 1.x clips (`tools/art/bosses/ender_colossus.py`) are untouched.
+
+### Moveset and numbers
+
+Damage stays within its 1.x range: single hits 4 to 18 (a shulker bullet's 4 the weakest, void_slam's 18 the strongest;
+gravity_well's 20 is the ultimate's, as in 1.x). Windows are windup / active / recovery in ticks, numbers before the
+boss damage multiplier and armour.
+
+| Attack | Stages | Windows | Range | Cooldown | Weight | Damage | What it does |
+|---|---|---|---|---|---|---|---|
+| `void_slam` | 1-3 | 18 / 4 / 10 | 0-6.5 | 70 | 13 | 18 | circle 6.5, push 1.5; obsidian and purpur spikes ring it (none over the void) |
+| `ender_beam` | 1-3 | 11 / 32 / 12 | 4-24 | 110 | 11 | 10, once | wedge (cone 90 degrees, reach 24) toward its target; a beam from its ender-eye core down to hip height 3.5 blocks out and along the ground turns through it (2.9 degrees a tick), stops at the first block |
+| `rift_blink` (gap closer) | 1-3 | 16 / 4 / 12 | 6-30 | 90 | 11 | 15 | its slam's circle (4.5) shows from the start 3 blocks behind its target (its back to where it looks); it steps out of a rift there on tick 12 and slams on the impact |
+| `portal_ambush` (new) | 1-3 | 24 / 22 / 16 | 0-30 | 220 | 8 | 12 | the circle (3.5) shows 2.5 blocks behind the farthest player in reach it can get behind; out of the rift there on tick 10; grabs the nearest player in it, holds it 20 ticks before its chest, throws it about 6 blocks toward its home |
+| `sky_inversion` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 9 + grounded | a tether from its core to the flier widens through the windup; it strikes on the first ACTIVE tick with sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
+| `shulker_barrage` | 2-3 | 12 / 25 / 12 | 0-30 | 120 | 10 | 4 per bullet | a homing shulker bullet every 6 ticks (5 shots) from alternate shoulders, each at the creature in reach it aimed at longest ago, none aimed at in the last 12 ticks (a lone player gets every second shot) |
+| `healing_crystals` (new) | 2-3 | 16 / 4 / 14 | 0-30 | 500 | 8 | none | a crystal on each end stone pillar (raised where missing); each mends 1 % of its max health a second until broken; the rest shatter after 600 ticks; only while none stands |
+| `inversion` (new) | 2-3 | 20 / 42 / 14 | 0-16 | 260 | 8 | 10 + grounded | circle 16: everyone in it floats (Levitation II) for 40 ticks, then is slammed down (`BossAi.groundTarget`) and takes the slam |
+| `gravity_well` (ult) | 3 | 46 / 4 / 10 | 0-18 | 160 | 10 | 20 | the 1.x sequence: drags everyone in its circle 16 toward it (0.12 a tick; the circle a channel) until tick 34, lifts those in its circle 7, crushes them on the impact |
+| `rift_storm` (new) | 3 | 20 / 6 / 14 | 0-24 | 400 | 8 | 4 per bullet | four rifts open 7 blocks round it, 4 up, and fire for 160 ticks while it fights on: each a bullet every 64 ticks, 16 ticks after the one before (10 bullets), at the nearest enemy it sees |
+
+**Bullets** (both bullet moves): vanilla shulker bullets, but their hit is the Colossus's (`EnderColossus.Bullets`, a
+`ProjectileImpactEvent` subscriber in the Colossus's own file): on an enemy 4 damage and 30 ticks of levitation
+(vanilla's 200 floated a player 9 blocks up), and a creature takes at most one of the Colossus's bullets every 12 ticks
+(slow homing bullets arrive at random gaps, from up to four rifts at once); one that comes sooner bursts without effect,
+so each one that lands lands in full. Its allies, its guards, other bosses and its crystals take nothing; blocks as
+vanilla.
+
+**Effective totals** (what lands on one player standing in it, damage immunity included):
+
+| Move | Lands | Total |
+|---|---|---|
+| `void_slam` | 1 | 18 |
+| `ender_beam` | 1 (counted once it landed: one swallowed by another hit's immunity is tried again while the beam is on the player) | 10 |
+| `rift_blink` | 1 | 15 |
+| `portal_ambush` | 1 (the grab; tried again each tick of the hold until it lands) | 12 |
+| `sky_inversion` | 1 | 9 |
+| `shulker_barrage` | 3 bullets on a lone player (shots 0, 12, 24), at least 12 ticks apart | 12 |
+| `inversion` | 1 | 10 |
+| `gravity_well` | 1 | 20 |
+| `rift_storm` | 10 bullets about 16 ticks apart over 8 s, at most one every 12 ticks | up to 40 |
+| `rift_ambush` | blink, grab, slam: each lands (their hits are 40 and 56 ticks apart) | 45 |
+| Riftling | 1 per swing | 4 |
+
+Combo `rift_ambush` (stage 2 on): rift_blink, portal_ambush, void_slam; weight 10, cooldown 400, range 6-30. No link
+skips its windup.
+
+Minion: Riftling, 0.7 x 1.0 blocks, 24 health, armour 2, speed 0.3, a 4-damage claw (the framework's swing, impact on
+tick 9 of 18); it blinks behind a target 5 to 14 blocks away in sight, at most every 100 ticks. Two arrive with stage 2,
+three with stage 3 (cap 4).
+
+### What I decided where the spec was open
+
+- **Anti-air** ("inversion plus grounded"): a separate attack, `sky_inversion`, from stage 1: an `antiAir()` attack
+  must be gated on `airborne` exactly (rule 4.9; `AiRuleTests.idle` leaves anti-air moves free on that understanding),
+  and the spec puts `inversion` in stage 2 as a move against everyone around. `inversion` itself also slams down and
+  grounds whoever it lifted, so it answers fliers standing in its circle too. Ten attacks: the spec's nine plus the
+  anti-air move.
+- **The ender beam** runs at hip height (jumping does not clear it): its answer is the wedge it shows (leave it) and
+  cover (a block between its pivot and you; the stage-2 pillars are cover). The 1.x beam aimed 10 degrees down from 4.8
+  blocks up and passed over anyone closer than about 8 blocks.
+- **The rifts** (`rift_blink`, `portal_ambush`, the hiding answer, the Riftling's blink) step out behind the creature,
+  its back to where it looks, else at one of the spots round it (40-degree steps), only where there is ground from 2
+  blocks above to 3 below that creature's feet and room for the whole body, within the home leash. Without such a spot
+  the move does not start (`when`), so it never steps out over the void.
+- **portal_ambush's "vanishes"**: it steps through its rift on windup tick 10 (portal swirls where it was and where it
+  comes out); the grab's circle shows under the victim from the start. The grab takes whoever is nearest in the circle
+  on the impact (a player first); the throw goes toward its home, so a player lands in the arena and never out over the
+  void.
+- **The combo** starts at stage 2 (the spec names none; as the Sentinel's).
+- **Healing crystals**: the pillars rise with the stage change to 2 (three, 10 blocks out on a third of a circle, end
+  stone bricks under an obsidian top, tag `crystal_pillars`, with the fight) and stand as cover; `healing_crystals` puts
+  a crystal on each (it raises missing pillars, and plans them itself for a Colossus loaded straight into stage 2). A
+  broken crystal's pillar sinks (its edits restored from the top, a row every 3 ticks); stage 3 raises sunk pillars
+  again. The crystals mend 1 % a second each, as the spec says, and shatter by themselves after 600 ticks (one out of
+  everyone's reach must not mend it for ever). They are `HealingCrystal`s: drawn as end crystals (vanilla's renderer,
+  their beam on its chest), but a hit breaks them with no blast (vanilla's power-6 explosion would tear the arena
+  outside its record), they light no fire under them in The End, no boss's or minion's damage breaks them, and they are
+  never saved: the Colossus keeps where they stand (NBT, with their end of life) and puts them back when it or their
+  chunk loads.
+- **No-ground fallbacks** (rule 4.8): the rift spots and the guards' spots need ground (else left out); a pillar needs
+  ground within 8 blocks (else left out); void_slam's spikes skip spots over the void. Its zones are all centred on
+  ground it stands on, or on a rift spot that has ground.
+- **Arena refused** (`arenaChanges=false`, mob griefing, claims): a refused pillar becomes a marked spot; its crystal
+  floats 1.5 blocks over it (within a sword's reach) with a steady circle under it, and mends and breaks the same way.
+  The pillars deal no damage, so their stand-in needs none (rule 4.4's hazard is for edits that do).
+- **Guards** (1.x): one more than the new phase steps out during each stage change (2 at stage 2, 3 at stage 3), minor
+  Sentinel Constructs, now through `laterUnlessDead` (the raw scheduler is gone), 6-9 blocks away on the side away from
+  its target (never between the camera and the Colossus under the card), on ground with room. How they interact with
+  the 2.0 Colossus:
+  - its zones and pulls never touch them (`enemiesIn` leaves out bosses); its bullets burst on them harmlessly;
+  - they raise no pylons, call no drones and play no scenes (minor bosses);
+  - their own beams, shells and stomps would hit the Colossus's Riftlings (a Riftling is no ally of theirs): a
+    Riftling takes no damage from any boss or boss minion (`Riftling.hurt`), nor does a crystal;
+  - they fight on after the Colossus dies, with their own loot, as in 1.x. Five guards and up to four Riftlings make a
+    crowded stage 3: one for the phase-3 balance pass.
+- **Hiding**: rift_blink when it can start (behind the hidden target and down), else a plain rift to its side; never
+  the framework's teleport, whose random spot near the target needs no ground.
+- **Its effects never touch its own minions or guards** (rule 4.12).
+- **gravity_well** keeps its 1.x sequence and numbers; the pull area shows as a channel, the crush circle fills.
+- **Interplay of its moves** (trap 7): none takes another's counterplay away. Levitation from inversion and the bullets
+  does not set off the flying rule (it ignores height while the target levitates); nothing shields the crystals.
+
+### Framework additions (shared files touched)
+
+| File | Change | Why |
+|---|---|---|
+| `client/Showcase.java` | `colossusShots()` and its helpers (`colossusStage`, `colossusSummon`, `husk`, `colossusAttackShot`, `colossusForce`, `colossusArenaShots`, `showRiftling`, `showColossus`, `colossusMinionShots`), one call in `build()` | the lane's shots |
+| `client/ContentClient.java`, `empire/Empire.java` | the Riftling's renderer, entity type and attributes; the healing crystal's entity type (`MISC`, as vanilla's end crystal) and renderer (vanilla's `EndCrystalRenderer`) | registration |
+| `datagen/LangGen.java`, `LangGenDe.java` | `enderColossus()`: the Riftling's and the crystal's names, seven hints | texts |
+| `datagen/EntityLootGen.java` | one empty loot line for the Riftling | every monster type needs a table |
+| `tools/art/bosses/validate.py` | a `MINIONS` entry for the Riftling | the minion contract |
+| `tools/art/timings/ender_colossus.json` | rewritten | the new moveset |
+
+No change to `CelestialBoss` or any other framework class.
+
+### Borrowed clips (stage a)
+
+| Attack | Plays |
+|---|---|
+| `portal_ambush` | `attack.rift_blink` (28 ticks; the attack lasts 62) |
+| `sky_inversion` | `attack.void_slam` (32; 30) |
+| `healing_crystals` | `attack.shulker_barrage` (40; 34) |
+| `inversion` | `phase` (40; 76) |
+| `rift_storm` | `attack.shulker_barrage` (40; 40) |
+
+The 1.x clips of `void_slam` (32), `ender_beam` (50), `rift_blink` (28), `shulker_barrage` (40) and `gravity_well` (50)
+stay until stage b; the attacks are now 32, 55, 32, 49 and 60 ticks, their impacts within 2 ticks of the 1.x clips'.
+
+### Showcase (stage a)
+
+`Showcase.colossusShots()`, run with `-PshowcaseOnly='boss2_(ender_colossus|minion_riftling).*'`: every attack frozen 2
+ticks before its impact (its zone, no suffix), earlier (`_m<k>`) and after it (`_t<k>`), at husks (they float, are
+pulled and grabbed) or armour stands; `_arena_before`, `_arena_phase2` (the pillars rising under the card, a guard
+stepping out), `_arena_guards`, `_arena_crystals`, `_arena_after` (matches before); `_minion` (two Riftlings beside it);
+`boss2_minion_riftling` (close up), `_spawn`, `_death`.
+
+### Gotchas
+
+- **`ZoneGround.groundY` scans from 3 blocks above the height it is given**: pass the creature's own height for "ground
+  near its feet". Passing feet + 3 scanned 6 to 1 blocks above them and found nothing (or the GameTest's barrier
+  ceiling).
+- **GameTest structures have a barrier ceiling** unless `skyAccess = true`: it is ground to `groundY`. Tests about "no
+  ground round a target" need sky access.
+- **Moves that look for the farthest player** (the ambush) or aim at every player around (bullets) find the
+  neighbouring tests' players: each such test has a batch of its own.
+- **A free gap closer is picked by the AI itself** before the hiding rule answers: a hiding test keeps it on cooldown,
+  and tests the rule's own answer.
+- **Vanilla end crystals explode (power 6) and light fire in The End; vanilla shulker bullets levitate for 10 s**: both
+  needed their own handling (a subclass, an impact event).
+- **NoAI mobs do not move**, so a levitation or a pull on them does not show: the showcase's husks for inversion and the
+  well have AI (and are invulnerable).

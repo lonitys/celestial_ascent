@@ -1,34 +1,186 @@
 package com.celestialascent.empire;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossCombo;
+import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.LineWall;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.ZoneGround;
+import com.mojang.math.Transformation;
 import com.celestialascent.core.Fx;
-import com.celestialascent.core.Scheduler;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongArrayTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Brightness;
+import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-/** Ender Colossus: 900 HP, three phases. The Empire's last war machine, waiting on the Empty Throne. */
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Ender Colossus (900 HP), the Empire's last war machine, waiting on the Empty Throne, on the 2.0 framework.
+ *
+ * <p>Moveset by stage (phase 0, 1, 2):
+ * <ul>
+ *   <li>stage 1: void_slam (a shockwave round it), ender_beam (a beam from its ender-eye core sweeping a quarter circle
+ *       at hip height: leave the wedge or take cover), rift_blink (the gap closer: it steps through a rift behind its
+ *       target and slams), portal_ambush (it vanishes and steps out behind the farthest player, grabs and hurls them),
+ *       sky_inversion (anti-air: gravity turns on a flier and slams it down, grounded);</li>
+ *   <li>stage 2 adds shulker_barrage (homing shulker bullets), healing_crystals (an end crystal on each end stone pillar;
+ *       each mends 1 % of its health a second until broken) and inversion (every player within 16 blocks floats for 2 s,
+ *       then is slammed down); the combo rift_ambush chains rift_blink, portal_ambush and void_slam;</li>
+ *   <li>stage 3 adds gravity_well (the ultimate: it drags everyone in, lifts and crushes them) and rift_storm (four rifts
+ *       open round it and fire shulker bullets for 8 s).</li>
+ * </ul>
+ * Its arena: as stage 2 begins three end stone pillars rise around it (saved arena edits tagged {@link #PILLARS}); the
+ * healing crystals stand on them, and a pillar whose crystal is broken sinks again (stage 3 raises the sunk ones). A
+ * pillar the arena refuses (arena changes off, mob griefing, claims) leaves its crystal floating over a marked spot. Its
+ * guards (Sentinel Constructs, minor bosses with no scenes) step out of rifts during each stage change, as in 1.x; its
+ * minions are Riftlings. A hidden target is answered with rift_blink, or a plain rift to its side.
+ *
+ * <p>Its arena is The End: every spot it steps to, every guard and every pillar needs ground under it (no-ground fallback:
+ * that spot is left out, rule 4.8). Its legs hang from "body": the flinch tilts the torso. Every effect spares its own
+ * minions and its guards (the framework's {@code enemiesIn}; its bullets are its own business, {@link #bulletHit}).
+ */
 public class EnderColossus extends CelestialBoss {
-    private float sweepStartYaw;
+    // ---- void_slam ----
+    public static final double SLAM_RADIUS = 6.5;
+    public static final float SLAM_DAMAGE = 18;
+    private static final int SLAM_WINDUP = 18;
+
+    // ---- ender_beam ----
+    /** ender_beam: its reach, the arc it sweeps (degrees, centred on its target) and its damage, once per creature. */
+    public static final double BEAM_REACH = 24;
+    public static final float BEAM_ARC = 90, BEAM_DAMAGE = 10;
+    /** Height of the beam above its feet where it runs along the ground (hip height: jumping does not clear it). */
+    public static final double BEAM_HEIGHT = 1.0;
+    private static final int BEAM_WINDUP = 11, BEAM_ACTIVE = 32;
+
+    // ---- rift_blink and portal_ambush ----
+    /** rift_blink: how far behind its target it steps out, the slam's radius there and its damage. */
+    public static final double BLINK_BEHIND = 3.0, BLINK_RADIUS = 4.5;
+    public static final float BLINK_DAMAGE = 15;
+    /** The windup tick on which it steps through the rift (its slam lands on the impact, BLINK_WINDUP). */
+    public static final int BLINK_AT = 12;
+    private static final int BLINK_WINDUP = 16;
+    /** portal_ambush: how far behind the farthest player it steps out, the grab's reach (its zone) and damage. */
+    public static final double AMBUSH_BEHIND = 2.5, AMBUSH_REACH = 3.5;
+    public static final float AMBUSH_DAMAGE = 12;
+    /** The windup tick on which it steps out of the rift, and the ticks it holds its victim before the throw. */
+    public static final int AMBUSH_AT = 10, AMBUSH_HOLD = 20;
+    private static final int AMBUSH_WINDUP = 24;
+    /** Where it holds its victim (model pixels: -z its front, -x its right): before its chest, in its right fist. */
+    public static final Vec3 AMBUSH_GRIP = new Vec3(-6, 56, -26);
+    /** Horizontal and upward speed of the throw (about 6 blocks, toward its home: never out over the void). */
+    private static final double THROW_SPEED = 1.0, THROW_LIFT = 0.45, THROW_DIST = 6;
+
+    // ---- bullets: shulker_barrage and rift_storm ----
+    /**
+     * Its shulker bullets: damage (a vanilla bullet's 4), levitation on a hit (ticks; vanilla's 200 floated a player
+     * 9 blocks up), and the fewest ticks between two bullets that land on one creature. A bullet that reaches a creature
+     * sooner bursts on it without effect: slow homing bullets from several rifts arrive at random gaps, and a creature
+     * takes at most one bullet of the Colossus's every {@link #BULLET_GAP} ticks, each in full (past the immunity).
+     */
+    public static final float BULLET_DAMAGE = 4;
+    public static final int BULLET_LEVITATION = 30, BULLET_GAP = 12;
+    /** shulker_barrage: shots, ticks between two, and the fewest ticks between two shots at one creature. */
+    public static final int BARRAGE_SHOTS = 5, BARRAGE_EVERY = 6;
+    private static final int BARRAGE_WINDUP = 12;
+    /** rift_storm: rifts, how far out and how high they open, how long they fire, and each rift's ticks between shots. */
+    public static final int RIFTS = 4, RIFT_TICKS = 160, RIFT_EVERY = 64;
+    public static final double RIFT_RADIUS = 7, RIFT_HEIGHT = 4, RIFT_REACH = 24;
+    private static final int RIFT_WINDUP = 20;
+
+    // ---- healing crystals and their pillars ----
+    /** The arena-edit tag of the end stone pillars. */
+    public static final String PILLARS = "crystal_pillars";
+    /** Pillars (and crystals), how far out they stand, how many blocks each, ticks between its rows. */
+    public static final int PILLAR_COUNT = 3, PILLAR_HEIGHT = 3, PILLAR_ROW_DELAY = 3;
+    public static final double PILLAR_RADIUS = 10;
+    /** Each crystal mends this share of its max health every {@link #CRYSTAL_HEAL_EVERY} ticks. */
+    public static final float CRYSTAL_HEAL = 0.01f;
+    public static final int CRYSTAL_HEAL_EVERY = 20;
+    /** Ticks the crystals stand at most, even unbroken (one out of everyone's reach must not mend it for ever). */
+    public static final int CRYSTAL_LIFE = 600;
+    /** How high a crystal floats over a refused pillar's marked spot (within reach of a sword). */
+    public static final double MARKED_CRYSTAL_Y = 1.5;
+    private static final BlockState PILLAR_STONE = Blocks.END_STONE_BRICKS.defaultBlockState();
+    private static final BlockState PILLAR_TOP = Blocks.OBSIDIAN.defaultBlockState();
+
+    // ---- inversion and sky_inversion ----
+    /** inversion: its radius, the levitation's ticks and strength, and the slam's damage at their end. */
+    public static final double INVERSION_RADIUS = 16;
+    public static final int INVERSION_HOLD = 40, INVERSION_LIFT = 1;
+    public static final float INVERSION_DAMAGE = 10;
+    private static final int INVERSION_WINDUP = 20;
+    /** sky_inversion (anti-air): its reach, height included, and damage. */
+    public static final double SKY_RANGE = 40;
+    public static final float SKY_DAMAGE = 9;
+    private static final int SKY_WINDUP = 12, SKY_ACTIVE = 6;
+
+    // ---- gravity_well ----
+    /** gravity_well: the pull's radius and strength (per tick), the crush's radius and damage, the lift's windup tick. */
+    public static final double WELL_PULL = 16, WELL_PULL_SPEED = 0.12, WELL_RADIUS = 7;
+    public static final float WELL_DAMAGE = 20;
+    public static final int WELL_LIFT_AT = 34;
+    private static final int WELL_WINDUP = 46;
+
+    // ---- guards ----
+    /** Guards (minor Sentinel Constructs) that step out as each stage begins: one more than the new phase (1.x). */
+    public static final double GUARD_MIN = 6, GUARD_MAX = 9;
+
+    private static final BlockState BEAM_CORE = Blocks.CYAN_CONCRETE.defaultBlockState();
+    private static final BlockState BEAM_GLOW = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+    private static final BlockState RIFT_FACE = Blocks.BLACK_CONCRETE.defaultBlockState();
+    private static final BlockState RIFT_RIM = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
 
     public EnderColossus(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -43,119 +195,1170 @@ public class EnderColossus extends CelestialBoss {
 
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ender_colossus"); }
     /** Its legs hang from "body": the flinch tilts the torso, so the feet stay planted. */
-    @Override public java.util.List<String> flinchBones() { return java.util.List.of("torso", "head"); }
+    @Override public List<String> flinchBones() { return List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 900; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.REVERSE_PORTAL; }
+    @Override protected EntityType<? extends BossMinion> minionType() { return Empire.RIFTLING.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
+    // ---- per-run state, set in each attack's onStart ----
+    /** Where the running attack aims (flat, unit), its zone, its beam's yaw (degrees). */
+    private Vec3 aimDir;
+    private Telegraph aimZone;
+    private float beamYaw;
+    /** Where rift_blink or portal_ambush steps out of its rift. */
+    private Vec3 riftSpot;
+    /** The running attack's beam (one or two segments), discarded on every end path (onEnd) and with the Colossus. */
+    private final List<Beam> beams = new ArrayList<>();
+    /** Who the running ender_beam has hit already (set in onStart; only its onTick reads it). */
+    private final Set<UUID> struck = new HashSet<>();
+    /** portal_ambush: the one it held now, and whether its grab's damage has landed. */
+    private LivingEntity held;
+    private boolean heldHurt;
+    /** sky_inversion: whether its strike has landed in this run. */
+    private boolean skyStruck;
+    /** shulker_barrage: the game time each creature was last aimed at in this run. */
+    private final Map<UUID, Long> aimedAt = new HashMap<>();
+    /** Per creature: the game time a bullet of the Colossus last landed on it ({@link #BULLET_GAP}). */
+    private final Map<UUID, Long> bulletLanded = new HashMap<>();
+    private int swallowed;
+
+    // ---- arena state (saved) ----
+    /** The pillars' feet, planned as stage 2 began; and of those, the ones the arena refused (marked spots instead). */
+    private final List<BlockPos> pillarBases = new ArrayList<>();
+    private final Set<BlockPos> markedPillars = new HashSet<>();
+    /** The crystals standing, by the pillar they stand on; and the game time they shatter by themselves. */
+    private final List<Crystal> crystals = new ArrayList<>();
+    private long crystalsUntil;
+    private int crystalClock;
+    /** rift_storm's rifts while they fire, and from when to when (game time). */
+    private final List<Rift> rifts = new ArrayList<>();
+    private long riftsFrom, riftsUntil;
+
     @Override
     protected void registerAttacks() {
-        attacks.add(BossAttack.of("void_slam").range(0, 6.5).cooldown(70).duration(32).weight(13)
-                .onTick((b, t, i) -> {
-                    if (i != 18) return;
+        registerStageOne();
+        registerStageTwo();
+        registerStageThree();
+        // Stage 2 on: through a rift behind its target and down, out behind the farthest player and grab, then the slam.
+        combos.add(BossCombo.of("rift_ambush", "rift_blink", "portal_ambush", "void_slam").phase(1).weight(10).cooldown(400).range(6, 30));
+    }
+
+    private void registerStageOne() {
+        // It raises both fists and brings them down: a shockwave of void round it.
+        attacks.add(BossAttack.of("void_slam").range(0, SLAM_RADIUS).cooldown(70).weight(13)
+                .windup(SLAM_WINDUP).active(4).recovery(10)
+                .onStart((b, t, i) -> {
+                    aimZone = Telegraph.circle(floor(position()), SLAM_RADIUS);
+                    telegraph(aimZone);
+                })
+                .onImpact((b, t, i) -> {
                     Vec3 c = position();
-                    hitArea(c, 6.5, 18, 1.5);
+                    for (LivingEntity e : enemiesIn(aimZone)) {
+                        hitTarget(e, SLAM_DAMAGE);
+                        pushAway(e, c, 1.5, 0.45);
+                    }
                     for (int k = 0; k < 14; k++) {
                         double a = Math.PI * 2 * k / 14;
-                        Fx.spike(sl(), ground(c.x + Math.cos(a) * 4.5, c.z + Math.sin(a) * 4.5, c.y),
-                                (k % 2 == 0 ? Blocks.OBSIDIAN : Blocks.PURPUR_PILLAR).defaultBlockState(), 0.7f, 1.8f + random.nextFloat(), 20, 3, 26, false);
+                        double x = c.x + Math.cos(a) * 4.5, z = c.z + Math.sin(a) * 4.5;
+                        double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), c.y, 6);
+                        if (Double.isNaN(gy)) continue; // over the void: no spike
+                        Fx.spike(sl(), new Vec3(x, gy, z), (k % 2 == 0 ? Blocks.OBSIDIAN : Blocks.PURPUR_PILLAR).defaultBlockState(),
+                                0.7f, 1.8f + random.nextFloat(), 20, 3, 26, false);
                     }
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 120, 3, 0.3, 3, 0.2);
+                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 60, 3, 0.3, 3, 0.2);
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.5f);
                 }));
 
-        attacks.add(BossAttack.of("ender_beam").range(4, 24).cooldown(110).duration(50).weight(11)
+        // A beam from its ender-eye core, down to hip height and along the ground, sweeping a quarter circle in front of
+        // it: leave the wedge it shows, or be behind cover.
+        attacks.add(BossAttack.of("ender_beam").range(4, BEAM_REACH).cooldown(110).weight(11)
+                .windup(BEAM_WINDUP).active(BEAM_ACTIVE).recovery(12)
                 .onStart((b, t, i) -> {
-                    faceTowards(t.position());
-                    sweepStartYaw = getYRot() - 45;
+                    hint("ender_beam");
+                    aimDir = flatDirTo(t);
+                    beamYaw = Telegraph.yawOf(aimDir);
+                    struck.clear();
+                    aimZone = Telegraph.cone(floor(position()), aimDir, BEAM_ARC / 2, BEAM_REACH);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.ENDER_DRAGON_GROWL, 1.5f, 1.6f);
                 })
                 .onTick((b, t, i) -> {
-                    if (i < 10) return;
-                    float yaw = sweepStartYaw + (i - 10) * (90f / 40f);
-                    setYRot(yaw);
-                    setYBodyRot(yaw);
-                    setYHeadRot(yaw);
-                    Vec3 eye = position().add(0, getBbHeight() * 0.8, 0);
-                    Vec3 dir = Vec3.directionFromRotation(10, yaw);
-                    Vec3 end = eye.add(dir.scale(24));
-                    Fx.line(sl(), ParticleTypes.DRAGON_BREATH, eye, end, 0.5);
-                    if (i % 3 == 0) {
-                        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(eye, end).inflate(1.5), e -> e != this)) {
-                            Vec3 rel = e.position().add(0, e.getBbHeight() / 2, 0).subtract(eye);
-                            double along = rel.dot(dir);
-                            if (along > 0 && rel.subtract(dir.scale(along)).length() < 1.6) hitTarget(e, 5);
-                        }
+                    if (b.currentWindow() == BossAttack.Window.WINDUP) {
+                        holdFacing(position().add(aimDir));
+                        return;
                     }
-                    if (i % 10 == 0) playSound(SoundEvents.ENDER_DRAGON_GROWL, 1.5f, 1.6f);
-                }));
+                    int k = i - b.currentAttack().impactTick();
+                    float from = beamSweepYaw(k - 1), to = beamSweepYaw(k);
+                    holdFacing(position().add(flat(to)));
+                    groundBeam(to, b.currentAttack().activeTicks() - k);
+                    beamHits(aimZone, k == 0 ? to : from, to);
+                    if (k % 10 == 0) playSound(SoundEvents.ENDER_DRAGON_GROWL, 1.2f, 1.8f);
+                })
+                .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks()))
+                .onEnd((b, t, i) -> dropBeams()));
 
-        attacks.add(BossAttack.of("rift_blink").range(6, 30).cooldown(90).duration(28).weight(11)
-                .onTick((b, t, i) -> {
-                    if (i == 6) {
-                        sl().sendParticles(ParticleTypes.PORTAL, getX(), getY() + 2, getZ(), 80, 1, 2, 1, 0.5);
-                        Vec3 behind = t.position().subtract(Vec3.directionFromRotation(0, t.getYRot()).scale(3));
-                        Vec3 g = ground(behind.x, behind.z, t.getY());
-                        teleportTo(g.x, g.y, g.z);
-                        faceTowards(t.position());
-                        playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.5f);
+        // Gap closer: a rift opens behind its target (the zone shows where it will land), it steps through and slams.
+        attacks.add(BossAttack.of("rift_blink").gapCloser().range(6, 30).cooldown(90).weight(11)
+                .windup(BLINK_WINDUP).active(4).recovery(12)
+                .when((b, t) -> isEnemy(t) && riftSpotBehind(t, BLINK_BEHIND) != null)
+                .onStart((b, t, i) -> {
+                    riftSpot = riftSpotBehind(t, BLINK_BEHIND);
+                    if (riftSpot == null) {
+                        abortAttack();
+                        return;
                     }
-                    if (i == 16) {
-                        hitArea(position(), 4.5, 15, 1.4);
-                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 0.5, getZ(), 60, 2, 0.3, 2, 0.2);
-                        playSound(SoundEvents.IRON_GOLEM_ATTACK, 2f, 0.4f);
-                    }
-                }));
-
-        attacks.add(BossAttack.of("shulker_barrage").phase(1).range(0, 30).cooldown(120).duration(40).weight(10)
+                    aimZone = Telegraph.circle(riftSpot, BLINK_RADIUS);
+                    telegraph(aimZone);
+                    portalSwirl(position());
+                    portalSwirl(riftSpot);
+                    playSound(SoundEvents.PORTAL_TRIGGER, 1.0f, 1.6f);
+                })
                 .onTick((b, t, i) -> {
-                    if (i < 8 || i % 5 != 0) return;
-                    var players = playersNear(30);
-                    LivingEntity victim = players.isEmpty() ? t : players.get(random.nextInt(players.size()));
-                    ShulkerBullet bullet = new ShulkerBullet(level(), this, victim, Direction.Axis.Y);
-                    bullet.setPos(getX(), getY() + getBbHeight() * 0.85, getZ());
-                    level().addFreshEntity(bullet);
-                    playSound(SoundEvents.SHULKER_SHOOT, 2f, 0.7f);
-                }));
-
-        attacks.add(BossAttack.of("gravity_well").ultimate().phase(2).range(0, 18).cooldown(160).duration(50).weight(10)
-                .onTick((b, t, i) -> {
+                    if (i == BLINK_AT) riftTo(riftSpot, t.position());
+                    else if (i < BLINK_AT) holdFacing(t.position());
+                })
+                .onImpact((b, t, i) -> {
                     Vec3 c = position();
-                    if (i < 34) {
-                        for (Player p : playersNear(16)) {
-                            Vec3 pull = c.subtract(p.position()).normalize().scale(0.12);
-                            p.push(pull.x, 0.04, pull.z);
-                            p.hurtMarked = true;
-                        }
-                        Fx.ring(sl(), ParticleTypes.REVERSE_PORTAL, c.add(0, 0.5, 0), 14 - i * 0.35, 24, 0);
+                    for (LivingEntity e : enemiesIn(aimZone)) {
+                        hitTarget(e, BLINK_DAMAGE);
+                        pushAway(e, c, 1.4, 0.4);
                     }
-                    if (i == 34) {
-                        for (Player p : playersNear(7)) p.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 30, 2), this);
-                        playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.5f);
+                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 50, 2, 0.3, 2, 0.2);
+                    playSound(SoundEvents.IRON_GOLEM_ATTACK, 2f, 0.4f);
+                }));
+
+        // It sinks into a rift and steps out behind the farthest player, grabs them and hurls them back into the arena.
+        attacks.add(BossAttack.of("portal_ambush").range(0, 30).cooldown(220).weight(8)
+                .windup(AMBUSH_WINDUP).active(AMBUSH_HOLD + 2).recovery(16)
+                .animation("attack.rift_blink")
+                .when((b, t) -> isEnemy(t) && ambushPlan(t) != null)
+                .onStart((b, t, i) -> {
+                    Object[] plan = ambushPlan(t);
+                    if (plan == null) {
+                        abortAttack();
+                        return;
                     }
-                    if (i == 46) {
-                        hitArea(c, 7, 20, 1.0);
-                        sl().sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
+                    LivingEntity victim = (LivingEntity) plan[0];
+                    riftSpot = (Vec3) plan[1];
+                    aimDir = flatDir(riftSpot, victim.position());
+                    aimZone = Telegraph.circle(riftSpot, AMBUSH_REACH);
+                    telegraph(aimZone);
+                    held = null;
+                    heldHurt = false;
+                    hint("portal_ambush");
+                    portalSwirl(position());
+                    portalSwirl(riftSpot);
+                    playSound(SoundEvents.PORTAL_TRIGGER, 1.0f, 1.3f);
+                })
+                .onTick((b, t, i) -> {
+                    if (i < AMBUSH_WINDUP) {
+                        if (i == AMBUSH_AT) riftTo(riftSpot, riftSpot.add(aimDir));
+                        else if (i > AMBUSH_AT) holdFacing(position().add(aimDir));
+                        return;
                     }
+                    holdFacing(position().add(aimDir));
+                    if (held == null) return;
+                    pin(held);
+                    // A grab swallowed by the victim's damage immunity (another hit just before) is tried again.
+                    if (held != null && !heldHurt) heldHurt = strike(held, AMBUSH_DAMAGE);
+                })
+                .onImpact((b, t, i) -> {
+                    held = ambushVictim();
+                    if (held == null) {
+                        playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 0.5f);
+                        return;
+                    }
+                    LivingEntity victim = held;
+                    victim.stopRiding();
+                    playSound(SoundEvents.ENDERMAN_SCREAM, 1.2f, 0.6f);
+                    later(AMBUSH_HOLD, () -> throwVictim(victim));
+                })
+                // Cut short (a stagger, a stage change, its target lost): the victim is let go, not thrown.
+                .onEnd((b, t, i) -> held = null));
+
+        // Anti-air: gravity turns on a flier (a tether shows it first), slamming it down and grounding it.
+        attacks.add(BossAttack.of("sky_inversion").antiAir().range(0, SKY_RANGE).cooldown(120).weight(10)
+                .windup(SKY_WINDUP).active(SKY_ACTIVE).recovery(12)
+                .animation("attack.void_slam")
+                .when((b, t) -> airborne(t))
+                .onStart((b, t, i) -> {
+                    skyStruck = false;
+                    beams.add(Beam.of(sl(), core(), chest(t), 0.05f, b.currentAttack().duration() + 2));
+                    playSound(SoundEvents.ENDER_EYE_DEATH, 2.5f, 0.6f);
+                    // The warning goes to the one it is aimed at, not to everyone on the ground.
+                    if (t instanceof Player p) {
+                        p.displayClientMessage(Component.translatable("message.celestialascent.hint.sky_inversion").withColor(stageColor()), true);
+                    }
+                })
+                .onTick((b, t, i) -> {
+                    holdFacing(t.position());
+                    boolean firing = b.currentWindow() == BossAttack.Window.ACTIVE;
+                    float w = firing ? 0.3f : 0.05f + 0.15f * Math.max(0, i - (SKY_WINDUP - 5)) / 5f;
+                    if (!beams.isEmpty()) beams.get(0).aim(core(), chest(t), w);
+                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight, once. The
+                    // grounding is the move's point: it holds even when the flier's damage immunity swallows the damage.
+                    if (!firing || skyStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > SKY_RANGE || !hasLineOfSight(t)) return;
+                    skyStruck = true;
+                    strike(t, SKY_DAMAGE);
+                    BossAi.groundTarget(this, t);
+                    Vec3 c = t.position();
+                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 30, 0.3, 1.2, 0.3, 0.3);
+                    playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
+                })
+                .onEnd((b, t, i) -> dropBeams()));
+    }
+
+    private void registerStageTwo() {
+        // Shulker bullets from its shoulders, homing: shoot them down or keep moving.
+        attacks.add(BossAttack.of("shulker_barrage").phase(1).range(0, 30).cooldown(120).weight(10)
+                .windup(BARRAGE_WINDUP).active(BARRAGE_EVERY * (BARRAGE_SHOTS - 1) + 1).recovery(12)
+                .onStart((b, t, i) -> {
+                    aimedAt.clear();
+                    playSound(SoundEvents.SHULKER_OPEN, 2f, 0.7f);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP) {
+                        holdFacing(t.position());
+                        return;
+                    }
+                    int k = i - b.currentAttack().impactTick();
+                    if (k % BARRAGE_EVERY == 0) barrageShot(t, k / BARRAGE_EVERY);
+                }));
+
+        // An end crystal on each end stone pillar (raised where missing): while one stands it mends the Colossus.
+        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(500).weight(8)
+                .windup(16).active(4).recovery(14)
+                .animation("attack.shulker_barrage")
+                .when((b, t) -> crystals.isEmpty() && !minorBoss())
+                .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f))
+                .onImpact((b, t, i) -> raiseCrystals()));
+
+        // Gravity turns over: every player around floats for 2 s, then is slammed down (grounded).
+        attacks.add(BossAttack.of("inversion").phase(1).range(0, INVERSION_RADIUS).cooldown(260).weight(8)
+                .windup(INVERSION_WINDUP).active(INVERSION_HOLD + 2).recovery(14)
+                .animation("phase")
+                .onStart((b, t, i) -> {
+                    hint("inversion");
+                    aimZone = Telegraph.circle(floor(position()), INVERSION_RADIUS);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.5f);
+                })
+                .onImpact((b, t, i) -> {
+                    List<LivingEntity> lifted = enemiesIn(aimZone);
+                    for (LivingEntity e : lifted) {
+                        e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, INVERSION_HOLD, INVERSION_LIFT), this);
+                        Vec3 c = e.position();
+                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.2, c.z, 12, 0.3, 0.1, 0.3, 0.1);
+                    }
+                    playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.8f);
+                    if (!lifted.isEmpty()) later(INVERSION_HOLD, () -> slamDown(lifted));
                 }));
     }
 
+    private void registerStageThree() {
+        // Ultimate: it drags everyone around toward it, lifts those close and crushes them.
+        attacks.add(BossAttack.of("gravity_well").ultimate().phase(2).range(0, 18).cooldown(160).weight(10)
+                .windup(WELL_WINDUP).active(4).recovery(10)
+                .onStart((b, t, i) -> {
+                    hint("gravity_well");
+                    aimZone = Telegraph.circle(floor(position()), WELL_RADIUS);
+                    telegraph(aimZone);
+                    telegraphChannel(Telegraph.circle(floor(position()), WELL_PULL), WELL_WINDUP);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() != BossAttack.Window.WINDUP) return;
+                    Vec3 c = position();
+                    if (i < WELL_LIFT_AT) {
+                        for (LivingEntity e : enemiesIn(Telegraph.circle(floor(c), WELL_PULL))) {
+                            Vec3 pull = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
+                            if (pull.lengthSqr() < 1e-4) continue;
+                            pull = pull.normalize().scale(WELL_PULL_SPEED);
+                            e.push(pull.x, 0.0, pull.z);
+                            e.hurtMarked = true;
+                        }
+                        if (i % 3 == 0) Fx.ring(sl(), ParticleTypes.REVERSE_PORTAL, c.add(0, 0.5, 0), WELL_PULL - i * 0.35, 24, 0);
+                    } else if (i == WELL_LIFT_AT) {
+                        for (LivingEntity e : enemiesIn(aimZone)) e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 10, 0), this);
+                        playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.5f);
+                    }
+                })
+                .onImpact((b, t, i) -> {
+                    Vec3 c = position();
+                    for (LivingEntity e : enemiesIn(aimZone)) {
+                        hitTarget(e, WELL_DAMAGE);
+                        e.removeEffect(MobEffects.LEVITATION);
+                        e.setDeltaMovement(e.getDeltaMovement().x, -0.8, e.getDeltaMovement().z);
+                        e.hurtMarked = true;
+                    }
+                    sl().sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
+                    playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.6f);
+                }));
+
+        // Four rifts tear open round it and fire shulker bullets for 8 s, while it fights on.
+        attacks.add(BossAttack.of("rift_storm").phase(2).range(0, RIFT_REACH).cooldown(400).weight(8)
+                .windup(RIFT_WINDUP).active(6).recovery(14)
+                .animation("attack.shulker_barrage")
+                .when((b, t) -> rifts.isEmpty())
+                .onStart((b, t, i) -> {
+                    hint("rift_storm");
+                    playSound(SoundEvents.END_PORTAL_SPAWN, 0.8f, 1.6f);
+                })
+                .onImpact((b, t, i) -> openRifts()));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /**
+     * Where a point of the model ({@code px}, model pixels: -z is its front, -x its right) is in the world now: turned with
+     * its body ({@code yBodyRot}, which the client draws with) and grown with its stage. The pose is the clip's business.
+     */
+    public Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // its right
+        double forward = -px.z * s, right = -px.x * s;
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /** Its ender-eye core (model pixels 0, 63, -16): where its beams leave it. */
+    private Vec3 core() {
+        return modelPoint(new Vec3(0, 63, -16));
+    }
+
+    private static Vec3 chest(LivingEntity t) {
+        return t.position().add(0, t.getBbHeight() * 0.6, 0);
+    }
+
+    private static Vec3 flat(float yawDeg) {
+        return Vec3.directionFromRotation(0, yawDeg);
+    }
+
+    private Vec3 flatDirTo(LivingEntity t) {
+        return flatDir(position(), t.position());
+    }
+
+    private Vec3 flatDir(Vec3 from, Vec3 to) {
+        Vec3 d = new Vec3(to.x - from.x, 0, to.z - from.z);
+        return d.lengthSqr() < 1e-6 ? flat(getYRot()) : d.normalize();
+    }
+
+    /** Pushes a creature straight away from {@code c} (or where the Colossus faces, for one right on it). */
+    private void pushAway(LivingEntity e, Vec3 c, double strength, double lift) {
+        Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
+        away = away.lengthSqr() < 1e-6 ? flat(getYRot()) : away.normalize();
+        e.push(away.x * strength, lift, away.z * strength);
+        e.hurtMarked = true;
+    }
+
+    /** The first block between two points (where a beam stops), else {@code to}. */
+    private Vec3 clipBlocks(Vec3 from, Vec3 to) {
+        HitResult hit = level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        return hit.getType() == HitResult.Type.BLOCK ? hit.getLocation() : to;
+    }
+
+    /**
+     * The framework's {@link CelestialBoss#strike} (whether the hit landed), counting the hits that did not land for the
+     * tests.
+     */
+    @Override
+    public boolean strike(LivingEntity e, float damage) {
+        boolean landed = super.strike(e, damage);
+        if (!landed) swallowed++;
+        return landed;
+    }
+
+    /** Its {@link #strike}s that did not land (damage immunity, a shield, an ally): a GameTest hook. */
+    public int swallowedStrikes() {
+        return swallowed;
+    }
+
+    /** A target sky_inversion answers: gliding, flying, or high above the ground for as long as the flying rule waits. */
+    private boolean airborne(LivingEntity t) {
+        if (!isEnemy(t)) return false;
+        return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || ai().airTicks() >= BossAi.HIGH_TICKS;
+    }
+
+    // ------------------------------------------------------------------ the ender beam
+
+    /** The yaw of ender_beam on its k-th ACTIVE tick: from one end of its arc (k = 0) to the other. */
+    private float beamSweepYaw(int k) {
+        float f = Mth.clamp(k / (float) (BEAM_ACTIVE - 1), 0, 1);
+        return beamYaw - BEAM_ARC / 2 + BEAM_ARC * f;
+    }
+
+    /** Where the beam turns and runs along the ground: the Colossus's centre at {@link #BEAM_HEIGHT}. */
+    private Vec3 beamPivot() {
+        return position().add(0, BEAM_HEIGHT, 0);
+    }
+
+    /**
+     * Shows the beam at {@code yaw}: from its core down to hip height 3.5 blocks out, then along the ground to its reach
+     * or the first block. Two segments, made on the first call of the run, re-aimed after.
+     */
+    private void groundBeam(float yaw, int life) {
+        Vec3 dir = flat(yaw), pivot = beamPivot();
+        Vec3 knee = pivot.add(dir.scale(3.5)), end = clipBlocks(pivot, pivot.add(dir.scale(BEAM_REACH)));
+        if (end.distanceToSqr(pivot) < knee.distanceToSqr(pivot)) knee = end;
+        Vec3 from = core();
+        float w = 0.4f + 0.1f * random.nextFloat();
+        if (beams.isEmpty()) {
+            beams.add(Beam.of(sl(), from, knee, w, life));
+            beams.add(Beam.of(sl(), knee, end, w, life));
+        } else {
+            beams.get(0).aim(from, knee, w);
+            if (beams.size() > 1) beams.get(1).aim(knee, end, w);
+        }
+    }
+
+    /**
+     * The beam's hits as it turns from {@code yawFrom} to {@code yawTo}: every enemy inside the zone it showed, in the
+     * slice it swept (widened by the creature's width), with no block between the beam's pivot and it (cover). Each is
+     * hit once per run, counted once the hit has landed (one swallowed by its damage immunity is tried again while the
+     * beam is still on it).
+     */
+    private void beamHits(Telegraph zone, float yawFrom, float yawTo) {
+        Vec3 pivot = beamPivot();
+        for (LivingEntity e : enemiesIn(zone)) {
+            if (struck.contains(e.getUUID())) continue;
+            double dx = e.getX() - pivot.x, dz = e.getZ() - pivot.z, d = Math.sqrt(dx * dx + dz * dz);
+            float a = Telegraph.yawOf(new Vec3(dx, 0, dz));
+            float margin = (float) Math.toDegrees(Math.atan2(e.getBbWidth() / 2 + 0.25, Math.max(d, 0.5)));
+            if (!Float.isNaN(a) && !swept(a, yawFrom, yawTo, margin)) continue;
+            Vec3 at = new Vec3(e.getX(), Math.max(pivot.y, e.getY() + 0.5), e.getZ());
+            if (clipBlocks(pivot, at).distanceToSqr(pivot) < at.distanceToSqr(pivot) - 0.01) continue; // cover
+            if (!strike(e, BEAM_DAMAGE)) continue;
+            struck.add(e.getUUID());
+            Vec3 along = flat(yawTo + (yawTo >= yawFrom ? 90 : -90)).scale(0.6);
+            e.push(along.x, 0.3, along.z);
+            e.hurtMarked = true;
+        }
+    }
+
+    /** Whether yaw {@code a} lies in the slice a beam swept from {@code from} to {@code to}, give or take {@code margin}. */
+    static boolean swept(float a, float from, float to, float margin) {
+        float span = to - from;
+        float rel = Mth.wrapDegrees(a - from);
+        if (span < 0) {
+            span = -span;
+            rel = -rel;
+        }
+        return rel >= -margin && rel <= span + margin;
+    }
+
+    private void dropBeams() {
+        for (Beam b : beams) b.discard();
+        beams.clear();
+    }
+
+    // ------------------------------------------------------------------ rifts: blink, ambush, hiding
+
+    /**
+     * Where it can step out of a rift {@code back} blocks behind {@code who} (its back to where it looks), else at one
+     * of the spots round it: on ground from 2 blocks above to 3 below {@code who}'s feet (never over the void; groundY
+     * scans from 3 above its height), with room for its
+     * whole body, within its home leash; null without one.
+     */
+    @Nullable
+    private Vec3 riftSpotBehind(LivingEntity who, double back) {
+        Vec3 behind = Vec3.directionFromRotation(0, who.getYRot()).scale(-1);
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        for (double turn : new double[]{0, 40, -40, 80, -80, 130, -130, 180}) {
+            Vec3 dir = behind.yRot((float) Math.toRadians(turn));
+            double r = Math.max(back, getBbWidth() / 2 + who.getBbWidth() / 2 + 0.6); // never inside its victim
+            double x = who.getX() + dir.x * r, z = who.getZ() + dir.z * r;
+            if (Math.hypot(x - home.x, z - home.z) > HOME_LEASH - 4) continue;
+            double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), who.getY(), 6);
+            if (Double.isNaN(gy)) continue;
+            Vec3 at = new Vec3(x, gy, z);
+            AABB box = getDimensions(getPose()).makeBoundingBox(at);
+            if (level().noCollision(this, box)) return at;
+        }
+        return null;
+    }
+
+    /** portal_ambush's plan: {victim, where it steps out}: the farthest player within its reach it can get behind. */
+    @Nullable
+    private Object[] ambushPlan(LivingEntity target) {
+        List<LivingEntity> players = new ArrayList<>();
+        for (LivingEntity e : enemiesIn(position(), 30)) if (e instanceof Player) players.add(e);
+        if (players.isEmpty() && isEnemy(target)) players.add(target);
+        players.sort((a, b) -> Double.compare(b.distanceToSqr(this), a.distanceToSqr(this)));
+        for (LivingEntity p : players) {
+            Vec3 spot = riftSpotBehind(p, AMBUSH_BEHIND);
+            if (spot != null) return new Object[]{p, spot};
+        }
+        return null;
+    }
+
+    /** portal_ambush's victim: the nearest player in its zone within its reach, else the nearest other creature. */
+    @Nullable
+    private LivingEntity ambushVictim() {
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (LivingEntity e : enemiesIn(aimZone)) {
+            if (!(e instanceof Player) && !(e instanceof Mob)) continue; // not an armour stand
+            double score = e.distanceTo(this) + (e instanceof Player ? 0 : 100);
+            if (score < bestScore) {
+                best = e;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    /** Where portal_ambush holds its victim: its {@link #AMBUSH_GRIP} fist round the victim's middle. */
+    public Vec3 ambushPin(LivingEntity victim) {
+        return modelPoint(AMBUSH_GRIP).subtract(0, victim.getBbHeight() * 0.5, 0);
+    }
+
+    /** Holds the ambush's victim in its fist, off the ground; lets go of one gone or out of reach. */
+    private void pin(LivingEntity victim) {
+        if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) {
+            held = null;
+            return;
+        }
+        Vec3 at = ambushPin(victim);
+        if (level().noCollision(victim, victim.getDimensions(victim.getPose()).makeBoundingBox(at))) {
+            victim.teleportTo(at.x, at.y, at.z);
+        }
+        victim.setDeltaMovement(Vec3.ZERO);
+        victim.resetFallDistance();
+        victim.hurtMarked = true;
+    }
+
+    /** The end of the hold: the victim flies about {@link #THROW_DIST} blocks toward the Colossus's home, into its arena. */
+    private void throwVictim(LivingEntity victim) {
+        held = null;
+        if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) return;
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        Vec3 dir = new Vec3(home.x - victim.getX(), 0, home.z - victim.getZ());
+        double dist = dir.length();
+        dir = dist < 1e-3 ? flat(getYRot()) : dir.scale(1 / dist);
+        double f = Mth.clamp(dist / THROW_DIST, 0.3, 1.0);
+        victim.resetFallDistance();
+        victim.setDeltaMovement(dir.x * THROW_SPEED * f, THROW_LIFT, dir.z * THROW_SPEED * f);
+        victim.hasImpulse = true;
+        victim.hurtMarked = true;
+        playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
+    }
+
+    /** portal_ambush's victim right now (held in its fist), or null: a GameTest hook. */
+    public LivingEntity ambushHeld() {
+        return held;
+    }
+
+    /** Steps through a rift to {@code to}, facing {@code look}: particles where it was and where it comes out, the sound. */
+    private void riftTo(Vec3 to, Vec3 look) {
+        portalSwirl(position());
+        teleportTo(to.x, to.y, to.z);
+        getNavigation().stop();
+        setDeltaMovement(Vec3.ZERO);
+        Vec3 d = flatDir(to, look);
+        float yaw = Telegraph.yawOf(d);
+        if (!Float.isNaN(yaw)) {
+            setYRot(yaw);
+            setYBodyRot(yaw);
+            setYHeadRot(yaw);
+        }
+        portalSwirl(to);
+        playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.5f);
+    }
+
+    private void portalSwirl(Vec3 at) {
+        sl().sendParticles(ParticleTypes.PORTAL, at.x, at.y + 2, at.z, 60, 1, 2, 1, 0.5);
+    }
+
+    /**
+     * A target hiding behind cover: it answers with rift_blink (behind the target and down) when it can start; else it
+     * steps through a rift to a spot round the target where it stands on ground (never over the void). False if neither.
+     */
+    @Override
+    protected boolean onTargetHidden(LivingEntity target) {
+        BossAttack blink = attack("rift_blink");
+        if (blink != null && canStart(blink, target) && startAttackInternal(blink, target)) return true;
+        Vec3 to = riftSpotBehind(target, 1.5);
+        if (to == null) return false;
+        riftTo(to, target.position());
+        return true;
+    }
+
+    // ------------------------------------------------------------------ inversion
+
+    /** inversion's slam: each one it lifted, still about, is slammed down (grounded) and takes the slam's damage. */
+    private void slamDown(List<LivingEntity> lifted) {
+        for (LivingEntity e : lifted) {
+            if (!e.isAlive() || e.isRemoved() || e.level() != level() || !isEnemy(e) || e.distanceTo(this) > INVERSION_RADIUS + 12) continue;
+            e.removeEffect(MobEffects.LEVITATION);
+            strike(e, INVERSION_DAMAGE);
+            BossAi.groundTarget(this, e);
+            Vec3 c = e.position();
+            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 16, 0.3, 0.6, 0.3, 0.2);
+        }
+        playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.5f);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
+    }
+
+    // ------------------------------------------------------------------ bullets
+
+    /**
+     * One shot of shulker_barrage (shot {@code n}): at the creature in reach it aimed at longest ago (the target first,
+     * then other players), none it aimed at in the last {@link #BULLET_GAP} ticks (a lone player gets every second
+     * shot), from alternate shoulders.
+     */
+    private void barrageShot(LivingEntity target, int n) {
+        long now = level().getGameTime();
+        List<LivingEntity> aims = new ArrayList<>();
+        if (isEnemy(target)) aims.add(target);
+        for (LivingEntity e : enemiesIn(position(), 30)) if (e != target && e instanceof Player) aims.add(e);
+        LivingEntity at = null;
+        long oldest = Long.MAX_VALUE;
+        for (LivingEntity e : aims) {
+            long last = aimedAt.getOrDefault(e.getUUID(), Long.MIN_VALUE / 2);
+            if (now - last < BULLET_GAP) continue;
+            if (last < oldest) {
+                oldest = last;
+                at = e;
+            }
+        }
+        if (at == null) return;
+        aimedAt.put(at.getUUID(), now);
+        Vec3 from = modelPoint(new Vec3(n % 2 == 0 ? -22 : 22, 82, 0));
+        fireBullet(from, at);
+    }
+
+    private void fireBullet(Vec3 from, LivingEntity at) {
+        ShulkerBullet bullet = new ShulkerBullet(level(), this, at, Direction.Axis.Y);
+        bullet.setPos(from.x, from.y, from.z);
+        level().addFreshEntity(bullet);
+        level().playSound(null, from.x, from.y, from.z, SoundEvents.SHULKER_SHOOT, getSoundSource(), 2f, 0.7f);
+    }
+
+    /**
+     * One of its shulker bullets reaches a creature (instead of vanilla's hit, {@link Bullets}): it bursts; on an enemy
+     * it hits for {@link #BULLET_DAMAGE} and lifts it ({@link #BULLET_LEVITATION} ticks), unless a bullet of the Colossus
+     * landed on that creature in the last {@link #BULLET_GAP} ticks. Its allies, its guards and its crystals take nothing.
+     */
+    public void bulletHit(ShulkerBullet bullet, Entity hit) {
+        sl().sendParticles(ParticleTypes.EXPLOSION, bullet.getX(), bullet.getY(), bullet.getZ(), 1, 0, 0, 0, 0);
+        bullet.playSound(SoundEvents.SHULKER_BULLET_HIT, 1f, 1f);
+        bullet.discard();
+        if (!(hit instanceof LivingEntity e) || !isEnemy(e)) return;
+        long now = level().getGameTime();
+        bulletLanded.values().removeIf(t -> now - t > 200);
+        Long last = bulletLanded.get(e.getUUID());
+        if (last != null && now - last < BULLET_GAP) return;
+        if (!strike(e, BULLET_DAMAGE)) return;
+        bulletLanded.put(e.getUUID(), now);
+        e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, BULLET_LEVITATION, 0), this);
+    }
+
+    /** Its shulker bullets reach what they hit through the Colossus ({@link #bulletHit}); blocks as vanilla. */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class Bullets {
+        private Bullets() {}
+
+        @SubscribeEvent
+        public static void impact(ProjectileImpactEvent e) {
+            if (!(e.getProjectile() instanceof ShulkerBullet b) || b.level().isClientSide || !(b.getOwner() instanceof EnderColossus c)) return;
+            if (!(e.getRayTraceResult() instanceof EntityHitResult hit)) return;
+            e.setCanceled(true);
+            c.bulletHit(b, hit.getEntity());
+        }
+    }
+
+    // ------------------------------------------------------------------ rift storm
+
+    /** One of rift_storm's rifts: where it hangs, and its display (made again after a reload). */
+    private static final class Rift {
+        final Vec3 at;
+        Display.BlockDisplay face, rim;
+
+        Rift(Vec3 at) {
+            this.at = at;
+        }
+
+        /** A dark core standing on its corner in a glowing violet shell: it reads as a tear in the air from every side. */
+        void show(ServerLevel sl, float yaw, int life) {
+            Quaternionf rot = new Quaternionf().rotateY((float) Math.toRadians(-yaw)).rotateX((float) Math.toRadians(45))
+                    .rotateZ((float) Math.toRadians(35.26));
+            face = Fx.block(sl, at, RIFT_FACE, shape(rot, 0.8f, 0.8f, 0.8f), life);
+            rim = Fx.block(sl, at, RIFT_RIM, shape(rot, 1.3f, 1.3f, 1.3f), life);
+            rim.setBrightnessOverride(new Brightness(15, 15));
+        }
+
+        boolean shown() {
+            return face != null && !face.isRemoved();
+        }
+
+        void close() {
+            if (face != null) face.discard();
+            if (rim != null) rim.discard();
+        }
+
+        private static Transformation shape(Quaternionf rot, float w, float h, float d) {
+            Vector3f t = new Vector3f(-w / 2, -h / 2, -d / 2).rotate(rot);
+            return new Transformation(t, rot, new Vector3f(w, h, d), new Quaternionf());
+        }
+    }
+
+    /** rift_storm's impact: {@link #RIFTS} rifts open round it, {@link #RIFT_HEIGHT} up, and fire for {@link #RIFT_TICKS}. */
+    private void openRifts() {
+        closeRifts();
+        long now = level().getGameTime();
+        riftsFrom = now;
+        riftsUntil = now + RIFT_TICKS;
+        for (int k = 0; k < RIFTS; k++) {
+            double a = Math.toRadians(45 + 360.0 * k / RIFTS + getYRot());
+            rifts.add(new Rift(position().add(Math.cos(a) * RIFT_RADIUS, RIFT_HEIGHT, Math.sin(a) * RIFT_RADIUS)));
+        }
+        showRifts();
+        playSound(SoundEvents.END_PORTAL_FRAME_FILL, 2f, 0.6f);
+    }
+
+    private void showRifts() {
+        int life = (int) Math.max(1, riftsUntil - level().getGameTime());
+        for (Rift r : rifts) {
+            if (r.shown()) continue;
+            float yaw = Telegraph.yawOf(position().subtract(r.at));
+            r.show(sl(), Float.isNaN(yaw) ? 0 : yaw, life);
+        }
+    }
+
+    private void closeRifts() {
+        for (Rift r : rifts) r.close();
+        rifts.clear();
+        riftsUntil = 0;
+    }
+
+    /** The rifts' fire, from passiveTick: rift k shoots every {@link #RIFT_EVERY} ticks, a quarter of that after rift k-1. */
+    private void riftTick() {
+        if (rifts.isEmpty()) return;
+        long now = level().getGameTime();
+        if (now >= riftsUntil) {
+            for (Rift r : rifts) sl().sendParticles(ParticleTypes.REVERSE_PORTAL, r.at.x, r.at.y, r.at.z, 12, 0.3, 0.5, 0.3, 0.05);
+            closeRifts();
+            return;
+        }
+        showRifts();
+        for (int k = 0; k < rifts.size(); k++) {
+            long t = now - riftsFrom - (long) k * RIFT_EVERY / RIFTS;
+            if (t < 0 || t % RIFT_EVERY != 0) continue;
+            Rift r = rifts.get(k);
+            LivingEntity at = nearestEnemyFrom(r.at);
+            if (at == null) continue;
+            fireBullet(r.at, at);
+            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, r.at.x, r.at.y, r.at.z, 8, 0.2, 0.3, 0.2, 0.05);
+        }
+    }
+
+    @Nullable
+    private LivingEntity nearestEnemyFrom(Vec3 at) {
+        LivingEntity best = null;
+        double bd = Double.MAX_VALUE;
+        for (LivingEntity e : enemiesIn(at, RIFT_REACH)) {
+            double d = e.distanceToSqr(at);
+            if (d < bd && clipBlocks(at, chest(e)).distanceToSqr(at) >= chest(e).distanceToSqr(at) - 0.01) {
+                bd = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    /** The rifts open now (a GameTest hook): where they hang. */
+    public List<Vec3> riftSpots() {
+        return rifts.stream().map(r -> r.at).toList();
+    }
+
+    // ------------------------------------------------------------------ pillars and crystals
+
+    /** A healing crystal: the pillar it stands on (its foot), whether that pillar was refused, and its entity. */
+    private static final class Crystal {
+        final BlockPos base;
+        final boolean marked;
+        HealingCrystal entity;
+        WarningZone spot;
+
+        Crystal(BlockPos base, boolean marked) {
+            this.base = base;
+            this.marked = marked;
+        }
+
+        Vec3 at() {
+            return marked ? Vec3.atBottomCenterOf(base).add(0, MARKED_CRYSTAL_Y, 0) : Vec3.atBottomCenterOf(base.above(PILLAR_HEIGHT));
+        }
+
+        boolean broken() {
+            return entity != null && entity.isRemoved() && entity.getRemovalReason() == Entity.RemovalReason.KILLED;
+        }
+    }
+
+    /**
+     * A stage change, in its TRANSITION scene (no damage, no push): as stage 2 begins (or 3, for one that skips it) three
+     * end stone pillars rise around it, row by row; as stage 3 begins, the pillars that sank rise again. Its guards step
+     * out of rifts meanwhile, one more than the new phase (1.x), each where it stands on ground.
+     */
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
-        // The stage change's scene pushes everyone back and deals no damage (spec 1.6); the guards arrive meanwhile.
-        for (int k = 0; k < phase + 1; k++) {
-            Scheduler.later(s, 10 + k * 10, () -> {
-                SentinelConstruct guard = Empire.SENTINEL.get().create(s);
-                if (guard == null || !isAlive()) return;
-                Vec3 p = ground(getX() + random.nextGaussian() * 6, getZ() + random.nextGaussian() * 6, getY());
-                guard.moveTo(p.x, p.y, p.z, random.nextFloat() * 360, 0);
-                guard.setMinorBoss(true); // the Colossus's guards join its fight: no scenes of their own over its own
-                s.addFreshEntity(guard);
-                s.sendParticles(ParticleTypes.REVERSE_PORTAL, p.x, p.y + 1.5, p.z, 60, 0.6, 1.2, 0.6, 0.1);
-            });
+        if (phase >= 1 && !minorBoss()) {
+            if (pillarBases.isEmpty()) {
+                planPillars();
+                for (BlockPos base : pillarBases) raisePillar(base);
+            } else {
+                for (BlockPos base : pillarBases) {
+                    if (!markedPillars.contains(base) && !pillarStands(base)) rebuildPillar(base);
+                }
+            }
         }
+        for (int k = 0; k < phase + 1; k++) laterUnlessDead(10 + k * 10, () -> callGuard(s));
         playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.5f);
+    }
+
+    /**
+     * One guard: a Sentinel Construct, a minor boss (no scenes of its own over the Colossus's), out of a rift
+     * {@link #GUARD_MIN} to {@link #GUARD_MAX} blocks away on the side away from its target (it must not stand between
+     * the camera and the Colossus under the title card), on ground with room for it; none without such a spot.
+     */
+    private void callGuard(ServerLevel s) {
+        SentinelConstruct guard = Empire.SENTINEL.get().create(s);
+        if (guard == null) return;
+        LivingEntity t = getTarget();
+        Vec3 away = t != null ? flatDir(t.position(), position()) : flat(getYRot() + 180);
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        for (int k = 0; k < 16; k++) {
+            Vec3 dir = away.yRot((float) Math.toRadians((random.nextDouble() - 0.5) * 160));
+            double r = GUARD_MIN + random.nextDouble() * (GUARD_MAX - GUARD_MIN);
+            double x = getX() + dir.x * r, z = getZ() + dir.z * r;
+            if (Math.hypot(x - home.x, z - home.z) > HOME_LEASH - 4) continue;
+            double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), getY(), 6);
+            if (Double.isNaN(gy)) continue; // the void
+            Vec3 at = new Vec3(x, gy, z);
+            if (!s.noCollision(guard, guard.getDimensions(guard.getPose()).makeBoundingBox(at))) continue;
+            float yaw = Telegraph.yawOf(flatDir(at, t != null ? t.position() : position()));
+            guard.moveTo(at.x, at.y, at.z, Float.isNaN(yaw) ? 0 : yaw, 0);
+            guard.setMinorBoss(true); // the Colossus's guards join its fight: no scenes of their own over its own
+            s.addFreshEntity(guard);
+            s.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y + 1.5, at.z, 60, 0.6, 1.2, 0.6, 0.1);
+            s.playSound(null, at.x, at.y, at.z, SoundEvents.ENDERMAN_TELEPORT, getSoundSource(), 1.5f, 0.6f);
+            return;
+        }
+        guard.discard();
+    }
+
+    /**
+     * The pillars' feet: {@link #PILLAR_COUNT} spots {@link #PILLAR_RADIUS} blocks out (closer if need be), a third of a
+     * circle apart, each on the ground where its column and the crystal's room above it are free; one without such a
+     * spot (the void, a wall) is left out. Around the Colossus, or around its home when it stands so far from home that
+     * pillars around it would fall outside the arena's reach.
+     */
+    private void planPillars() {
+        pillarBases.clear();
+        markedPillars.clear();
+        Vec3 centre = position();
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        if (Math.hypot(centre.x - home.x, centre.z - home.z) > ArenaEdits.RADIUS - PILLAR_RADIUS - 1) centre = home;
+        for (int k = 0; k < PILLAR_COUNT; k++) {
+            double a = Math.toRadians(90 + 360.0 * k / PILLAR_COUNT + getYRot());
+            BlockPos base = null;
+            for (double r = PILLAR_RADIUS; r >= PILLAR_RADIUS - 4 && base == null; r -= 1) {
+                BlockPos at = pillarFoot(Mth.floor(centre.x + Math.cos(a) * r), Mth.floor(centre.z + Math.sin(a) * r), centre.y);
+                if (at != null && columnFree(at)) base = at;
+            }
+            if (base != null) pillarBases.add(base);
+        }
+    }
+
+    /**
+     * The foot of a pillar at column (x, z): the first free block on the ground within 8 blocks below {@code fromY} + 3,
+     * a cover on the ground replaced; null without ground there. The same rule as {@code LineWall.base}, which raises the
+     * column from the foot it finds (as SentinelConstruct.pylonFoot).
+     */
+    @Nullable
+    private BlockPos pillarFoot(int x, int z, double fromY) {
+        double top = ZoneGround.groundY(level(), x, z, fromY, 8);
+        if (Double.isNaN(top)) return null;
+        int y = Mth.ceil(top - 1e-3);
+        BlockState below = level().getBlockState(new BlockPos(x, y - 1, z));
+        if (below.canBeReplaced() && below.getFluidState().isEmpty() && !below.isAir()) y--;
+        return new BlockPos(x, y, z);
+    }
+
+    /** Its column and the crystal's two blocks above it are free. */
+    private boolean columnFree(BlockPos base) {
+        for (int y = 0; y < PILLAR_HEIGHT + 2; y++) {
+            if (!LineWall.free(level(), base.above(y))) return false;
+        }
+        return true;
+    }
+
+    private static BlockState pillarRow(int r) {
+        return r == PILLAR_HEIGHT - 1 ? PILLAR_TOP : PILLAR_STONE;
+    }
+
+    /** Raises one pillar (with the fight: restored at its end); a pillar the arena refuses becomes a marked spot. */
+    private void raisePillar(BlockPos base) {
+        ArenaEdits.Group group = arena().group(PILLARS, ArenaEditData.FOREVER);
+        LineWall pillar = LineWall.raise(this, List.of(base), PILLAR_HEIGHT, EnderColossus::pillarRow, PILLAR_ROW_DELAY, group);
+        if (pillar.refused()) markedPillars.add(base);
+        else level().playSound(null, base, SoundEvents.END_PORTAL_FRAME_FILL, getSoundSource(), 1.5f, 0.6f);
+    }
+
+    /** Raises a sunk pillar again: every missing block of its column, where the column is free; refused, a marked spot. */
+    private void rebuildPillar(BlockPos base) {
+        ArenaEdits.Group group = arena().group(PILLARS, ArenaEditData.FOREVER);
+        for (int r = 0; r < PILLAR_HEIGHT; r++) {
+            BlockPos p = base.above(r);
+            if (level().getBlockState(p) == pillarRow(r)) continue;
+            if (!LineWall.free(level(), p)) return;
+            if (!group.set(p, pillarRow(r))) {
+                markedPillars.add(base);
+                return;
+            }
+        }
+        level().playSound(null, base, SoundEvents.END_PORTAL_FRAME_FILL, getSoundSource(), 1.5f, 0.6f);
+    }
+
+    /** Whether a pillar stands whole (its top, its own edit, not broken). */
+    private boolean pillarStands(BlockPos base) {
+        return arena().positions(PILLARS).contains(base.above(PILLAR_HEIGHT - 1));
+    }
+
+    /** A pillar sinks: its blocks go back to what they were, from the top down, a row every few ticks. */
+    private void sinkPillar(BlockPos base) {
+        for (int r = PILLAR_HEIGHT - 1; r >= 0; r--) {
+            BlockPos p = base.above(r);
+            laterUnlessDead((PILLAR_HEIGHT - 1 - r) * PILLAR_ROW_DELAY + 1, () -> arena().restore(List.of(p)));
+        }
+        level().playSound(null, base, SoundEvents.PISTON_CONTRACT, getSoundSource(), 1.5f, 0.5f);
+    }
+
+    /**
+     * healing_crystals' impact: pillars planned now if no stage change did (loaded straight into stage 2), missing ones
+     * raised, and a crystal on each (over the marked spot of a refused one). They stand at most {@link #CRYSTAL_LIFE}.
+     */
+    private void raiseCrystals() {
+        if (pillarBases.isEmpty()) {
+            planPillars();
+            for (BlockPos base : pillarBases) raisePillar(base);
+        } else {
+            for (BlockPos base : pillarBases) {
+                if (!markedPillars.contains(base) && !pillarStands(base)) rebuildPillar(base);
+            }
+        }
+        dropCrystals();
+        for (BlockPos base : pillarBases) crystals.add(new Crystal(base, markedPillars.contains(base)));
+        if (crystals.isEmpty()) return;
+        crystalsUntil = level().getGameTime() + CRYSTAL_LIFE;
+        for (Crystal c : crystals) placeCrystal(c);
+        hint("healing_crystals");
+        playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.6f);
+    }
+
+    /** Puts a crystal's entity in place (on its pillar, or over its marked spot with a steady circle under it). */
+    private void placeCrystal(Crystal c) {
+        HealingCrystal e = Empire.HEALING_CRYSTAL.get().create(level());
+        if (e == null) return;
+        Vec3 at = c.at();
+        e.moveTo(at.x, at.y, at.z, 0, 0);
+        e.setBeamTarget(BlockPos.containing(position().add(0, getBbHeight() * 0.6, 0)));
+        level().addFreshEntity(e);
+        c.entity = e;
+        if (c.marked && (c.spot == null || c.spot.isRemoved())) {
+            int life = (int) Math.max(1, crystalsUntil - level().getGameTime());
+            c.spot = arenaZone(Telegraph.circle(Vec3.atBottomCenterOf(c.base), 1.2).steady(), stageColor(), life);
+        }
+        sl().sendParticles(ParticleTypes.END_ROD, at.x, at.y + 1, at.z, 10, 0.3, 0.4, 0.3, 0.05);
+    }
+
+    /** Takes the crystals away without breaking them (the Colossus is gone or they are replaced). */
+    private void dropCrystals() {
+        for (Crystal c : crystals) {
+            if (c.entity != null) c.entity.discard();
+            if (c.spot != null) c.spot.discard();
+        }
+        crystals.clear();
+        crystalsUntil = 0;
+    }
+
+    /**
+     * The crystals' upkeep, every server tick: a broken one goes and its pillar sinks; one gone with its chunk comes back
+     * when the chunk is there again; at their end of life the rest shatter. Outside scenes ({@code heal}) each one mends
+     * the Colossus {@link #CRYSTAL_HEAL} of its max health every {@link #CRYSTAL_HEAL_EVERY} ticks, its beam on its chest.
+     */
+    private void crystalTick(boolean heal) {
+        if (crystals.isEmpty()) return;
+        long now = level().getGameTime();
+        if (now >= crystalsUntil) {
+            for (Crystal c : new ArrayList<>(crystals)) {
+                if (c.entity != null && !c.entity.isRemoved()) c.entity.shatter();
+                if (!c.marked) sinkPillar(c.base);
+            }
+            dropCrystals();
+            return;
+        }
+        crystals.removeIf(c -> {
+            if (!c.broken()) return false;
+            if (c.spot != null) c.spot.discard();
+            if (!c.marked) sinkPillar(c.base);
+            return true;
+        });
+        BlockPos chest = BlockPos.containing(position().add(0, getBbHeight() * 0.6, 0));
+        for (Crystal c : crystals) {
+            if ((c.entity == null || c.entity.isRemoved()) && level().isLoaded(c.base)) placeCrystal(c);
+            if (c.entity != null && !c.entity.isRemoved() && !chest.equals(c.entity.getBeamTarget())) c.entity.setBeamTarget(chest);
+        }
+        if (crystals.isEmpty()) {
+            crystalsUntil = 0;
+            return;
+        }
+        if (!heal || ++crystalClock % CRYSTAL_HEAL_EVERY != 0 || isDeadOrDying()) return;
+        int live = (int) crystals.stream().filter(c -> c.entity != null && !c.entity.isRemoved()).count();
+        if (live > 0) heal(getMaxHealth() * CRYSTAL_HEAL * live);
+    }
+
+    /** The healing crystals standing now (a GameTest hook; server). */
+    public List<HealingCrystal> healingCrystals() {
+        List<HealingCrystal> out = new ArrayList<>();
+        for (Crystal c : crystals) if (c.entity != null && !c.entity.isRemoved()) out.add(c.entity);
+        return out;
+    }
+
+    /** The pillars' feet planned (a GameTest hook), and those refused (marked spots). */
+    public List<BlockPos> pillarBases() {
+        return List.copyOf(pillarBases);
+    }
+
+    public Set<BlockPos> markedPillars() {
+        return Set.copyOf(markedPillars);
+    }
+
+    // ------------------------------------------------------------------ passive, lifecycle
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide || isRemoved()) return;
+        // Healing waits through scenes (it is invulnerable then, and nothing else of the fight runs).
+        crystalTick(!inScene());
+    }
+
+    /** The rifts' fire (outside scenes, so also while staggered). */
+    @Override
+    protected void passiveTick(LivingEntity target) {
+        riftTick();
+    }
+
+    /** Its crystals shatter, its rifts close and its bullets in flight burst as it dies. */
+    @Override
+    public void die(DamageSource src) {
+        if (!level().isClientSide) {
+            for (Crystal c : crystals) if (c.entity != null && !c.entity.isRemoved()) c.entity.shatter();
+            dropCrystals();
+            closeRifts();
+            dropBullets();
+            held = null;
+        }
+        super.die(src);
+    }
+
+    /**
+     * Its shulker bullets still in flight burst: once it is gone a bullet has no owner to hit through
+     * ({@link Bullets}) and would hit as vanilla's (10 s of levitation).
+     */
+    private void dropBullets() {
+        for (ShulkerBullet b : level().getEntitiesOfClass(ShulkerBullet.class, getBoundingBox().inflate(64), b -> b.getOwner() == this)) {
+            sl().sendParticles(ParticleTypes.EXPLOSION, b.getX(), b.getY(), b.getZ(), 1, 0, 0, 0, 0);
+            b.discard();
+        }
+    }
+
+    /** Its beams, rifts, crystals and bullets go with it at once (a chunk unload keeps the bullets, saved with it). */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) {
+            dropBeams();
+            if (reason != RemovalReason.UNLOADED_TO_CHUNK) dropBullets();
+            for (Rift r : rifts) r.close();
+            // Unloaded with its chunk, it keeps its crystals' record (they are never saved; it puts them back on load).
+            for (Crystal c : crystals) {
+                if (c.entity != null) c.entity.discard();
+                if (c.spot != null) c.spot.discard();
+            }
+            if (reason != RemovalReason.UNLOADED_TO_CHUNK) {
+                crystals.clear();
+                rifts.clear();
+            }
+        }
+        super.remove(reason);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.put("PillarBases", new LongArrayTag(pillarBases.stream().mapToLong(BlockPos::asLong).toArray()));
+        tag.put("MarkedPillars", new LongArrayTag(markedPillars.stream().mapToLong(BlockPos::asLong).toArray()));
+        if (!crystals.isEmpty()) {
+            tag.put("Crystals", new LongArrayTag(crystals.stream().mapToLong(c -> c.base.asLong()).toArray()));
+            tag.putLong("CrystalsUntil", crystalsUntil);
+        }
+        if (!rifts.isEmpty()) {
+            ListTag list = new ListTag();
+            for (Rift r : rifts) {
+                CompoundTag t = new CompoundTag();
+                t.putDouble("X", r.at.x);
+                t.putDouble("Y", r.at.y);
+                t.putDouble("Z", r.at.z);
+                list.add(t);
+            }
+            tag.put("Rifts", list);
+            tag.putLong("RiftsFrom", riftsFrom);
+            tag.putLong("RiftsUntil", riftsUntil);
+        }
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        pillarBases.clear();
+        markedPillars.clear();
+        crystals.clear();
+        rifts.clear();
+        for (long p : tag.getLongArray("PillarBases")) pillarBases.add(BlockPos.of(p));
+        for (long p : tag.getLongArray("MarkedPillars")) markedPillars.add(BlockPos.of(p));
+        for (long p : tag.getLongArray("Crystals")) {
+            BlockPos base = BlockPos.of(p);
+            crystals.add(new Crystal(base, markedPillars.contains(base)));
+        }
+        crystalsUntil = tag.getLong("CrystalsUntil");
+        for (Tag t : tag.getList("Rifts", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            rifts.add(new Rift(new Vec3(c.getDouble("X"), c.getDouble("Y"), c.getDouble("Z"))));
+        }
+        riftsFrom = tag.getLong("RiftsFrom");
+        riftsUntil = tag.getLong("RiftsUntil");
+    }
+
+    // ------------------------------------------------------------------ beams
+
+    /** A beam: a bright core in a translucent glow, two displays aimed together. */
+    private record Beam(Display.BlockDisplay core, Display.BlockDisplay glow) {
+        static Beam of(ServerLevel sl, Vec3 from, Vec3 to, float width, int life) {
+            return new Beam(Fx.beam(sl, from, to, BEAM_CORE, width * 0.4f, life), Fx.beam(sl, from, to, BEAM_GLOW, width, life));
+        }
+
+        void aim(Vec3 from, Vec3 to, float width) {
+            Fx.aimBeam(core, from, to, width * 0.4f, 1);
+            Fx.aimBeam(glow, from, to, width, 1);
+        }
+
+        void discard() {
+            core.discard();
+            glow.discard();
+        }
     }
 }
