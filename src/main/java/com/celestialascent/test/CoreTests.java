@@ -32,7 +32,7 @@ public final class CoreTests {
      * Removes a finished boss test's boss and mock player. The framework leaves both behind, and the boss keeps
      * fighting the player while the next batch runs on the same ground: the player's death changed the player count
      * around the next batch's titan (titanKillRecordsProgressAndOwnedLoot failed now and then).
-     * Ported from port/forge-1.20.1 (65a1044).
+     * Ported from port/forge-1.20.1 (5672d65).
      */
     static void cleanUp(GameTestHelper h, net.minecraft.world.entity.Entity boss, ServerPlayer player) {
         boss.discard();

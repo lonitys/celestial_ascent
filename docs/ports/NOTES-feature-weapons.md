@@ -40,7 +40,7 @@ Keep these in mind; everything else is vanilla API.
 - A boss with AI scales its health by every mock player within 64 blocks, including other tests' players; measure multipliers on a NoAI boss.
 - GameTest positions are reused between batches; clear the area before ray tests.
 - The GameTest run now passes `--world world` (build.gradle) so it no longer overwrites `run/devworld`.
-- Weapon sprite parts are flat 16x layers; the 1.0.1 zero-thickness-plane fix (develop 0141647, cherry-picked) does not apply to them.
+- Weapon sprite parts are flat 16x layers; the 1.0.1 zero-thickness-plane fix (develop 46145da, cherry-picked) does not apply to them.
 - The tooltip shows total damage: attribute modifiers are built from the totals with `Item.BASE_ATTACK_DAMAGE_ID`; stages replace that modifier.
 - Showcase (`client/WeaponShowcase`): ability shots print what was measured in a caption drawn below mid-screen; GUI layers stack upwards in z, so anything drawn at the top in `RenderGuiEvent.Post` hides behind the boss bars and the stage banner's edge glow.
 - Armor stands seen from the side show a held sprite face-on only with the arm rotated about x alone (`RightArm:[-145f,0f,0f]`); a y rotation turns the sprite edge-on.
