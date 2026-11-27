@@ -750,6 +750,53 @@ public final class TideTitanTests {
         });
     }
 
+    /**
+     * The titan's trident let through its bubble does not tunnel through a wall right behind it: in the tick it crosses
+     * the bubble its whole step also reaches past a one-block wall (the bubble round a pig standing against the wall),
+     * and it stops in the wall instead of flying on beyond it. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "tide_bubble_wall")
+    public static void titansTridentStopsAtAWallBehindItsBubble(GameTestHelper h) {
+        TideTitan boss = titan(h, new BlockPos(13, 1, 13), 1);
+        boss.setNoAi(true);
+        List<BlockPos> wall = new ArrayList<>();
+        for (int z = 5; z <= 8; z++) {
+            for (int y = 2; y <= 4; y++) wall.add(new BlockPos(7, y, z));
+        }
+        for (BlockPos w : wall) h.setBlock(w, Blocks.STONE);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(6.5, 2, 6.5)); // its far side 0.05 from the wall's face at x 7
+        pig.setNoAi(true);
+        TideBubble[] bubble = {null};
+        ThrownTrident[] trident = {null};
+        double[] wallFar = {0};
+        h.runAfterDelay(2, () -> {
+            bubble[0] = TideBubble.trap(boss, pig, 80);
+            h.assertTrue(bubble[0] != null, "a bubble round the pig");
+            AABB box = bubble[0].getBoundingBox();
+            // Beside the pig through the bubble; one 3-block step from 0.25 outside the bubble's (inflated) box ends past the wall.
+            double z = pig.getZ() + 0.9, y = (box.minY + box.maxY) / 2, x = box.minX - 0.3 - 0.25;
+            trident[0] = new ThrownTrident(h.getLevel(), boss, new ItemStack(Items.TRIDENT));
+            trident[0].pickup = AbstractArrow.Pickup.DISALLOWED;
+            trident[0].setNoGravity(true);
+            trident[0].setPos(x, y, z);
+            trident[0].shoot(1, 0, 0, 3.0f, 0f);
+            wallFar[0] = h.absoluteVec(new Vec3(8, 0, 0)).x;
+            h.assertTrue(x + 3.0 > wallFar[0], "the trident's first step would end past the wall");
+            h.getLevel().addFreshEntity(trident[0]);
+        });
+        h.runAfterDelay(8, () -> {
+            h.assertFalse(bubble[0].popped(), "the titan's trident did not pop its bubble");
+            h.assertTrue(trident[0].getX() < wallFar[0], "the trident stopped at the wall, at " + (trident[0].getX() - wallFar[0]) + " from its far side");
+            trident[0].discard();
+            bubble[0].pop();
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            quietly(h, Blocks.AIR.defaultBlockState(), wall);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ undertow and tsunami
 
     /**
@@ -843,66 +890,114 @@ public final class TideTitanTests {
         immuneVictimIsHitLater(h, "tsunami", 2, FAR, 11, 12);
     }
 
+    /** A player's own push per tick (blocks): wading or swimming, and sprinting on land; and the friction kept per tick. */
+    private static final double WADE = 0.0196, SPRINT = 0.1725, WATER_FRICTION = 0.8, LAND_FRICTION = 0.546;
+
     /**
-     * The tide up, then a pull ({@code id}): a player wading away from the titan gets away (it ends farther out than it
-     * began), one standing still is drawn in. Test players have no physics, so the test moves both as the game moves a
-     * player in water: its own push (0.02 a tick, away from the titan, for the wading one) added to its velocity, the
-     * move, then water's 0.8 kept of the velocity. In a batch of its own: the tide.
+     * One tick of a player against a pull, as the game moves it (test players have no physics of their own). The server
+     * keeps its own copy of a player's velocity, which only the pull and friction change: it never hears the player's
+     * input, and every tick's motion packet (the pull marks the player) replaces the client's velocity with it. So the
+     * player's own push counts for that one tick only: the server's velocity, this tick's pull in it, loses its friction,
+     * and the player moves by it plus one tick of its own push, away from the titan.
      */
-    private static void wadingPlayerEscapes(GameTestHelper h, String id) {
-        ServerPlayer runner = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
-        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 11.5));
-        TideTitan[] boss = {titan(h, TITAN_AT, 2)};
-        target(h, boss, runner);
-        AiRuleTests.idle(boss[0]);
-        tracker(h, boss[0], runner);
-        tracker(h, boss[0], stander);
-        risingTide(h, boss, runner);
-        BossAttack pull = boss[0].attack(id);
-        int pullStart = START + boss[0].attack("rising_tide").duration() + 2;
-        int pullImpact = pullStart + 1 + pull.impactTick(), pullEnd = pullImpact + 38;
-        double[] from = {0, 0};
-        h.runAfterDelay(pullStart, () -> {
-            h.assertTrue(boss[0].hasTide(), "the tide stands");
-            h.assertTrue(h.getLevel().getFluidState(runner.blockPosition()).isSource() && h.getLevel().getFluidState(stander.blockPosition()).isSource(),
-                    "both players stand in it");
-            AiRuleTests.idle(boss[0]);
-            for (ServerPlayer q : List.of(runner, stander)) q.setDeltaMovement(Vec3.ZERO);
-            boss[0].forceAttack(pull, runner);
-        });
+    private static void pulledTick(ServerPlayer q, Vec3 centre, double ownPush, double friction) {
+        Vec3 v = q.getDeltaMovement().multiply(friction, 0, friction);
+        Vec3 away = new Vec3(q.getX() - centre.x, 0, q.getZ() - centre.z).normalize();
+        q.setPos(q.getX() + v.x + away.x * ownPush, q.getY(), q.getZ() + v.z + away.z * ownPush);
+        q.setDeltaMovement(v.x, 0, v.z);
+    }
+
+    /**
+     * A pull ({@code id}) on two players {@code start} blocks from the titan: one moving away from it with its own push
+     * {@code ownPush} a tick, one standing still, both moved by {@link #pulledTick} through the pull's 40 ticks
+     * ({@code friction}: water's or land's). With {@code tide} the tide rises first (both stand in it). {@code check} gets
+     * the start and the two distances as the pull ends. In a batch of its own (the tide, or the wide pull).
+     */
+    private static void pullRun(GameTestHelper h, String id, boolean tide, double ownPush, double friction, double start, PullCheck check) {
         Vec3 c = h.absoluteVec(Vec3.atBottomCenterOf(TITAN_AT));
+        Vec3 rel = Vec3.atBottomCenterOf(TITAN_AT);
+        ServerPlayer mover = Bosses2Tests.survivalPlayer(h, new Vec3(rel.x, 2, rel.z - start));
+        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(rel.x - start, 2, rel.z));
+        TideTitan[] boss = {titan(h, TITAN_AT, 2)};
+        target(h, boss, mover);
+        AiRuleTests.idle(boss[0]);
+        tracker(h, boss[0], mover);
+        tracker(h, boss[0], stander);
+        if (tide) risingTide(h, boss, mover);
+        BossAttack pull = boss[0].attack(id);
+        int pullStart = tide ? START + boss[0].attack("rising_tide").duration() + 2 : START;
+        int pullImpact = pullStart + 1 + pull.impactTick(), pullEnd = pullImpact + 39;
+        double[] end = {0, 0};
+        h.runAfterDelay(pullStart, () -> {
+            boolean wet = h.getLevel().getFluidState(mover.blockPosition()).isSource() && h.getLevel().getFluidState(stander.blockPosition()).isSource();
+            h.assertTrue(wet == tide, tide ? "both players stand in the tide" : "both players stand on dry ground");
+            AiRuleTests.idle(boss[0]);
+            for (ServerPlayer q : List.of(mover, stander)) q.setDeltaMovement(Vec3.ZERO);
+            boss[0].forceAttack(pull, mover);
+        });
         for (int t = pullImpact; t <= pullEnd; t++) {
             int tick = t;
             h.runAfterDelay(t, () -> {
-                if (tick == pullImpact) {
-                    from[0] = runner.position().subtract(c).horizontalDistance();
-                    from[1] = stander.position().subtract(c).horizontalDistance();
-                }
-                for (ServerPlayer q : List.of(runner, stander)) {
-                    Vec3 v = q.getDeltaMovement();
-                    if (q == runner) v = v.add(new Vec3(q.getX() - c.x, 0, q.getZ() - c.z).normalize().scale(0.02));
-                    q.setPos(q.getX() + v.x, q.getY(), q.getZ() + v.z);
-                    q.setDeltaMovement(v.x * 0.8, 0, v.z * 0.8);
+                pulledTick(mover, c, ownPush, friction);
+                pulledTick(stander, c, 0, friction);
+                if (tick == pullEnd) {
+                    end[0] = mover.position().subtract(c).horizontalDistance();
+                    end[1] = stander.position().subtract(c).horizontalDistance();
                 }
             });
         }
         h.runAfterDelay(pullEnd + 1, () -> {
-            double run = runner.position().subtract(c).horizontalDistance(), stand = stander.position().subtract(c).horizontalDistance();
-            h.assertTrue(run > from[0], id + ": the wading player got away, from " + from[0] + " to " + run);
-            h.assertTrue(stand < from[1] - 1, id + ": the one standing still was drawn in, from " + from[1] + " to " + stand);
-            done(h, boss[0], runner, stander);
+            check.check(start, end[0], end[1]);
+            done(h, boss[0], mover, stander);
             h.succeed();
         });
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_escape_undertow")
-    public static void wadingPlayerEscapesTheUndertow(GameTestHelper h) {
-        wadingPlayerEscapes(h, "undertow");
+    @FunctionalInterface
+    private interface PullCheck {
+        void check(double start, double mover, double stander);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_escape_whirlpool")
-    public static void wadingPlayerEscapesTheWhirlpool(GameTestHelper h) {
-        wadingPlayerEscapes(h, "whirlpool");
+    /**
+     * The undertow in the tide: wading against it slows the drag (no escape: water carries the pull four times its size,
+     * and a wader's own push counts one tick), standing still is drawn in farther; from 7 blocks both stay out of its crash.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_undertow_tide")
+    public static void wadingSlowsTheUndertowInTheTide(GameTestHelper h) {
+        pullRun(h, "undertow", true, WADE, WATER_FRICTION, 7, (start, wader, stander) -> {
+            h.assertTrue(wader > stander, "the wader ends farther out than the one standing still: " + wader + " against " + stander);
+            h.assertTrue(stander < start - 1, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(wader > TideTitan.UNDERTOW_CRASH && stander > TideTitan.UNDERTOW_CRASH,
+                    "from " + start + " blocks both stay out of the crash: " + wader + ", " + stander);
+        });
+    }
+
+    /** The whirlpool in the tide: wading against it slows the drag, standing still is drawn in farther; both stay out of its eye. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_whirlpool_tide")
+    public static void wadingSlowsTheWhirlpoolInTheTide(GameTestHelper h) {
+        pullRun(h, "whirlpool", true, WADE, WATER_FRICTION, 7, (start, wader, stander) -> {
+            h.assertTrue(wader > stander, "the wader ends farther out than the one standing still: " + wader + " against " + stander);
+            h.assertTrue(stander < start - 1, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(wader > 3.5 && stander > 3.5, "both stay out of the eye: " + wader + ", " + stander);
+        });
+    }
+
+    /** The undertow on land: a player sprinting against it gets away ("run against the pull"), standing still is drawn in. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_undertow_land")
+    public static void sprinterEscapesTheUndertowOnLand(GameTestHelper h) {
+        pullRun(h, "undertow", false, SPRINT, LAND_FRICTION, 8, (start, sprinter, stander) -> {
+            h.assertTrue(sprinter > start, "the sprinter got away, from " + start + " to " + sprinter);
+            h.assertTrue(stander < start - 4, "standing still is drawn in, from " + start + " to " + stander);
+        });
+    }
+
+    /** The whirlpool on land: a player sprinting against it gets away, standing still is drawn in. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_whirlpool_land")
+    public static void sprinterEscapesTheWhirlpoolOnLand(GameTestHelper h) {
+        pullRun(h, "whirlpool", false, SPRINT, LAND_FRICTION, 8, (start, sprinter, stander) -> {
+            h.assertTrue(sprinter > start, "the sprinter got away, from " + start + " to " + sprinter);
+            h.assertTrue(stander < start - 3, "standing still is drawn in, from " + start + " to " + stander);
+        });
     }
 
     /**

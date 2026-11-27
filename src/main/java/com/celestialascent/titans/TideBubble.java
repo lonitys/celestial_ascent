@@ -20,7 +20,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -182,6 +185,11 @@ public class TideBubble extends Interaction {
      * The titan's side's projectiles fly through its bubbles: their impact on a bubble is cancelled (it would stop a
      * trident dead, as the bubble takes no harm from them). On the next tick the projectile starts inside the bubble,
      * where its hit test no longer finds it, and flies on to what lies behind.
+     *
+     * <p>The cancelled impact also drops the block the projectile would have hit this tick (the bubble's hit had
+     * replaced it), and the projectile then moves its whole step (a trident about 2.4 blocks), through a wall right behind
+     * the bubble. So a block on this tick's step stops it: it is moved to just inside the block's face (its tick adds the
+     * step after this), and on its next tick, inside the block, it sticks there as on any hit.
      */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class Events {
@@ -189,10 +197,16 @@ public class TideBubble extends Interaction {
 
         @SubscribeEvent
         public static void onImpact(ProjectileImpactEvent e) {
-            if (!e.getProjectile().level().isClientSide() && e.getRayTraceResult() instanceof EntityHitResult hit
-                    && hit.getEntity() instanceof TideBubble b && b.letsThrough(e.getProjectile())) {
-                e.setCanceled(true);
-            }
+            Projectile p = e.getProjectile();
+            if (p.level().isClientSide() || !(e.getRayTraceResult() instanceof EntityHitResult hit)
+                    || !(hit.getEntity() instanceof TideBubble b) || !b.letsThrough(p)) return;
+            e.setCanceled(true);
+            Vec3 from = p.position(), step = p.getDeltaMovement();
+            if (step.lengthSqr() < 1e-8) return;
+            BlockHitResult wall = p.level().clip(new ClipContext(from, from.add(step), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+            if (wall.getType() == HitResult.Type.MISS) return;
+            Vec3 stop = wall.getLocation().add(step.normalize().scale(0.05));
+            p.setPos(stop.subtract(step));
         }
     }
 

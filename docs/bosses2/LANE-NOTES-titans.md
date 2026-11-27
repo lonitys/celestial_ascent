@@ -6,9 +6,10 @@ The coordinator merges these in phase 3.
 ## Tide Titan
 
 Stage a (mechanics, minion, texts, tests): commits `a299f51` (mechanics, minion, texts, tests), `c6ecef0`
-(showcase, fixes from the shots, these notes), `090841f` (the review traps) and `12f701f` (the quality-review fix
-round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule). Stage b (the full
-animation set) is still to come: `fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
+(showcase, fixes from the shots, these notes), `090841f` (the review traps), `12f701f` (the quality-review fix
+round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule) and the re-review round
+after it (the pull model, the trident at a wall, one closure scan). Stage b (the full animation set) is still to come:
+`fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
 
 ### Moveset
 
@@ -23,7 +24,7 @@ animation set) is still to come: `fullAnimationSet()` is false, the 1.x clips pl
 | `bubble_prison` | 2-3 | 14/4/16 | 0-18 | 260 | 8 | 2 every 20 ticks for 60 ticks | circle 1.8 under the target; `TideBubble` |
 | `rising_tide` | 2-3 | 16/6/18 | 0-24 | 500 | 7 | none | `when(!hasTide())`; 1 block in stage 2, 2 in stage 3 |
 | `tsunami` (ult) | 3 | 16/49/14 | 0-22 | 360 | 9 | 12 (ultimate) | band 26.4 x 21 fills with the wave; air -100 |
-| `undertow` | 3 | 16/44/16 | 4-16 | 220 | 9 | crash 10 | pull 40 ticks (2 s) within 16, then crash radius 4 |
+| `undertow` | 3 | 16/44/16 | 4-16 | 220 | 9 | crash 10 | pull 0.12 a tick (in water 0.012) for 40 ticks (2 s) within 16, then crash radius 4 |
 
 Combo `riptide_rush`: trident_throw → riptide_lunge → whirlpool, phase 1 (stage 2), weight 10, cooldown 360, range
 6-20. No link skips its windup, so no `_chain` clips.
@@ -89,16 +90,19 @@ reach wider): see gotchas.
     it, a wall block beside an unloaded chunk;
   - a wall block never goes into a creature (it would suffocate a player at head height in the stage change, rule 6,
     or kill a crawler): the pool shrinks there instead;
-  - **the titan watches the whole tide, not just the reef** (`tideClosed`, every tick): every horizontal neighbour of a
+  - **the titan watches the whole tide, not just the reef** (`tideClosed`, each tick): every horizontal neighbour of a
     water block must still be its water, the reef or `sideTight`, every floor its water or `floorTight`; otherwise the
     whole tide drains at once. A broken reef block, a floor block dug out, a player's own wall mined, a sticky piston
     pulling a side block, a creeper: all drain it before water moves. A pool closed by existing walls (a courtyard) has
     no reef and is watched the same way; `hasTide()` is "some of its water stands". After a reload the water comes from
     the record (tagged positions that hold water), plus players' blocks waterlogged in it (found beside it);
-  - the check also runs at the start of each level tick (`TideWatch`, `LevelTickEvent.Pre`), because fluid ticks run
-    before entity ticks: a fluid tick already due (the second layer was placed 5 ticks ago, any block change beside the
-    water) would otherwise move water into a gap made after the titan's last tick, before its next one. The courtyard
-    test caught exactly that (water in the broken wall's cell one tick later);
+  - the check runs at the start of each level tick (`TideWatch`, `LevelTickEvent.Pre`), not in the titan's own tick,
+    because fluid ticks run before entity ticks: a fluid tick already due (the second layer was placed 5 ticks ago, any
+    block change beside the water) would otherwise move water into a gap made after the titan's last tick, before its
+    next one. The courtyard test caught exactly that (water in the broken wall's cell one tick later). A second check
+    in the titan's tick could catch nothing earlier that still reaches the fluids before the next level tick begins, so
+    it went (about 660 cells, 5 neighbours each, once a tick now); the titan's tick only finds its tide again after a
+    reload;
   - the drain also takes the water out of players' blocks waterlogged in the tide (a slab put into it): their record
     is gone (a player's block wins), so the expiry leaves them waterlogged, and they would pour it out for ever. This
     is the one change outside the arena edits (it takes back the titan's own water);
@@ -114,27 +118,42 @@ reach wider): see gotchas.
   a projectile shot from outside it. A projectile shot from inside never pops it: a projectile's hit test
   (`AABB.clip`) finds only boxes it enters, and it starts inside this one. The titan's and its minions' projectiles fly
   through it as through air (their impact on a bubble is cancelled in `ProjectileImpactEvent`; it used to stop the
-  titan's own tridents dead). The trapped creature keeps its hands (`interact` returns PASS: eat, drink, raise a
-  shield), is taken out of its boat or other vehicle, and gets away when it is suddenly more than 4 blocks off (a
+  titan's own tridents dead). The cancelled impact also drops the block the trident would have hit that tick, and the
+  trident then moves its whole step (about 2.4 blocks): it went through a one-block wall right behind a bubbled
+  victim. The handler clips blocks along that step and moves the trident just inside the block it meets, where it
+  sticks on its next tick (`titansTridentStopsAtAWallBehindItsBubble`). The trapped creature keeps its hands
+  (`interact` returns PASS: eat, drink, raise a shield), is taken out of its boat or other vehicle, and gets away when
+  it is suddenly more than 4 blocks off (a
   pearl, `/tp`: the bubble pops instead of pulling it back). It pops when its creature dies or leaves, when the titan
   dies, is removed or changes stage. Its target: the titan's target if still in the 1.8 circle, else the nearest
   player there, else the nearest creature (never an armour stand).
 - **undertow** adds a crash at the end (the spec only names the pull): 10 within 4 blocks, so the pull has a payoff
   and a player who fought it off is safe. The pull lasts 2 s (40 ticks, ACTIVE 44 so the crash's `later(40)` stays in
   ACTIVE).
-- **Pulls in the tide (whirlpool, undertow): a tenth of their land strength on a target in water**
-  (`PULL_IN_WATER` 0.1). Water keeps 0.8 of a speed each tick (land 0.546), so a per-tick push carries five times its
-  size there (land 2.2), while a player wading or swimming adds only 0.02 a tick of its own (walking on land 0.1). At
-  full strength the whirlpool settled near 0.5 blocks a tick and the undertow near 0.64 in the tide, a wading player
-  managed 0.08: nobody escaped the eye or the crash, and "run against the pull" was false. At a tenth each tick's pull
-  (whirlpool 0.011 in, undertow 0.016) stays below the wader's own 0.02: moving against it gets out (about 0.02 to 0.05
-  blocks a tick net), standing still is still drawn in (undertow about 3 blocks over its 2 s). "In water" is
-  `isInWater()` or water at the feet now (test players never update `isInWater`). The pushes still add each tick
-  (no steering to a target speed): steering would cancel a swimmer's momentum, and escape depends on the per-tick push
-  against the per-tick own push either way.
-  On land the undertow's 0.16 a tick is more than a sprinting player's own 0.13: running against it slows the drag to
-  about 0.07 blocks a tick but does not stop it (enough to stay out of the crash from 7 blocks or more). Not changed
-  (the review asked about the tide); for the balance pass.
+- **How a pull moves a player (the model the pull values rest on).** The server keeps its own copy of a player's
+  velocity, and only the pull and friction change it: `handleMovePlayer` never sets it, the server never hears the
+  player's input. Each pulled tick the motion packet (`hurtMarked`) replaces the client's velocity with that server
+  value, so the player's own push counts for that one tick only. A pull p settles at p x f/(1 - f): 4p in water
+  (f 0.8), 1.2p on land (f 0.546, on the ground). A player escapes only if that settled speed is below its own push
+  per tick: wading or swimming 0.0196, walking on land 0.133, sprinting 0.1725. (The first fix round wrongly added
+  the player's push to a velocity it kept, and claimed an escape by wading.) **These values come from vanilla's
+  movement code, not from play: test players have no physics, so the tests move them by this model
+  (`TideTitanTests.pulledTick`). Confirm them by hand in a real client.**
+- **Pulls in the tide: a tenth of their land strength on a target in water** (`PULL_IN_WATER` 0.1). At full strength
+  the tide's pulls settled near 0.44 (whirlpool) and 0.48 (undertow) blocks a tick against a wader's 0.0196: dragged
+  in at once. At a tenth they settle at 0.044 and 0.048. Over the 2 s, standing still is drawn in about 1.6 blocks
+  (whirlpool) and 1.7 (undertow), wading against them about 0.8 and 0.9: wading slows the drag but does not escape
+  it, which is accepted. The undertow's 4-block crash reaches only players who start within about 6 blocks
+  (`wadingSlowsTheUndertowInTheTide`, `...WhirlpoolInTheTide`: from 7 blocks the wader ends farther out than the one
+  standing, both outside the crash or the eye). "In water" is `isInWater()` or water at the feet now (test players
+  never update `isInWater`).
+- **Pulls on land.** The undertow pulls 0.12 a tick (was 0.16, settled 0.19, more than a sprint): settled 0.144, so a
+  sprinting player gets away (about 1.3 blocks over the 2 s), a walking one about holds its place (0.3 drawn in),
+  standing still is drawn in about 5.6 blocks; "run against the pull" is true on land. The whirlpool (0.11 in, 0.06
+  round, settled 0.132 in) needed no change: sprinting gets away (about 1.8 blocks), walking holds (its spin carries a
+  walker slightly outward), standing still is drawn about 5 blocks; no hint promises an escape from it
+  (`sprinterEscapesTheUndertowOnLand`, `...WhirlpoolOnLand`). With the land value lowered, the undertow in the tide
+  is 0.012 (a tenth of it): the figures above are for that.
 - **riptide_lunge** always spears its full 12 blocks (through the target), shorter only before a wall, a step it
   cannot climb, a drop of more than 2 blocks, missing ground, or the home leash (minus 4). Its zone shows exactly that.
 - **trident_volley** flies prismarine spears (`Fx.fly`), not real tridents, so the hit and the grounding land through
@@ -146,6 +165,9 @@ reach wider): see gotchas.
   over the floor, or off the floor (0.1 or more) and surfaced (eyes above the water) or rising. Standing or wading on
   the floor never clears it, even in a one-block tide with the eyes above the surface. It hits only inside the zone it
   showed (its band ran 0.35 past the zone's end on the last steps).
+  **Open for the balance pass (not changed):** in the stage-3 tide, two blocks deep, holding swim-up always clears the
+  tsunami (a swimmer rises off the floor and soon surfaces), while on land it takes a jump timed to the wall. The
+  ultimate is easier to dodge in its own tide than out of it.
 - **A wave's hit counts once it lands** (trap 6; `strike` from the base): a hit the victim's damage cooldown swallows
   is tried again. The tidal wave tries every enemy in its zone on the stretch its crest rolled over in the last
   `RETRY_TICKS` (10) ticks (the crest passes a standing player in 1 to 3 ticks); the lunge, shorter than a cooldown,
@@ -167,8 +189,10 @@ reach wider): see gotchas.
   `whirlpoolEveryStingLands` and `waterJetEveryHitLands` count every designed hit on a player standing in it,
   `immuneVictimTakesTheTidalWaveLater` and `...TsunamiLater` give the player a stronger hit just before the wave; no
   Tide test resets `invulnerableTime`.
-- **Interplay (trap 7).** The tide took the counterplay of the whirlpool, the undertow and the tsunami (no escape from
-  the pulls in water, no jump in it); fixed by the pulls' share in water and the swimmer's jump (decisions above).
+- **Interplay (trap 7).** The tide took the counterplay of the whirlpool, the undertow and the tsunami (the pulls
+  dragged everyone in at once in water, no jump in it). Now the pulls in water are weak enough that wading against
+  them slows the drag (no escape; the undertow's crash reaches only those who start close) and a swimmer clears the
+  tsunami (decisions above; the swim-up being easier than a jump is open for the balance pass).
 - **Zones from owner-less callbacks.** The only zones made in `laterUnlessDead` are the stage change's tide field,
   and the attack's tide field is made on its impact: both are `Hazard`s, steady, so no early end discards them.
   `arenaChangesOffFallsBack` cuts rising_tide just after its impact and checks the field stays and stings.
@@ -234,9 +258,15 @@ again.
   ever, outside the record. Test a side with `canPlaceLiquid(null, level, pos, state, Fluids.WATER)` (a source), a
   floor with `Fluids.FLOWING_WATER` plus "no water beside it". A player's slab put into the boss's water is the same
   trap from the other side: unwaterlog it at the drain.
+- **The server never hears a player's input** (every lane with a pull or push over time). Its copy of a player's
+  velocity changes only by the pushes and friction, and each push with `hurtMarked` overwrites the client's velocity:
+  a player's own movement counts one tick per tick, so a per-tick pull settles at pull x f/(1 - f) against the
+  player's per-tick push (wading 0.0196, walking 0.133, sprinting 0.1725). Test players have no physics: move them by
+  that model in the test (`TideTitanTests.pulledTick`), never by adding their push to a velocity they keep, and
+  confirm the values in a real client.
 - **Fluid ticks run before entity ticks.** A check in the boss's `tick` sees a change one tick late, and a fluid tick
   already due (5 ticks after any placement or block update beside the water) moves water first. Watch fluid edits at
-  `LevelTickEvent.Pre` as well (`TideTitan.TideWatch`).
+  `LevelTickEvent.Pre` instead (`TideTitan.TideWatch`).
 - **The GameTest frame puts barrier walls round each test** (one block outside the template, every height up to its
   top; with `skyAccess` false a ceiling too). A tide or wall planned past the floor's edge meets barriers (solid), not
   air: the Tide pool's rim beyond the floor is barrier, its reef stands only where its round edge cuts the floor's
@@ -280,4 +310,4 @@ again.
   unloaded titan is removed, so `TideWatch` drops it too). A player's slab waterlogged in the tide while the tide
   expires with the titan unloaded keeps its water (the titan unwaterlogs only at a drain it sees). A block change
   during the level tick's block ticks (a side block of sand falling away) can meet a fluid tick due in the same tick,
-  before `TideWatch` or the titan's tick: not covered.
+  before `TideWatch`: not covered.
