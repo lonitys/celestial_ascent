@@ -466,6 +466,12 @@ public class LangGen extends LanguageProvider {
 
     private void astralSeraph() {
         add("boss.celestialascent.astral_seraph.epithet", "Choir of the Fallen Light");
+        add("entity.celestialascent.crystal_warden", "Crystal Warden");
+        // Hints for the moves the player must answer (crystal_choir's is with the 1.x hints above).
+        add("message.celestialascent.hint.halo_disc", "Its halo comes back: step off the line!");
+        add("message.celestialascent.hint.radiant_nova", "Jump over the ring of light!");
+        add("message.celestialascent.hint.judgement_beam", "Keep moving: the beam follows you!");
+        add("message.celestialascent.hint.crystal_pillars", "Break the crystals on the pillars: they shield it!");
     }
 
     private void nebulaLeviathan() {

@@ -505,6 +505,12 @@ public class LangGenDe extends LanguageProvider {
 
     private static void astralSeraph() {
         de("boss.celestialascent.astral_seraph.epithet", "Chor des gefallenen Lichts");
+        de("entity.celestialascent.crystal_warden", "Kristallwächter");
+        // Hinweise zu Angriffen, auf die man reagieren muss (crystal_choir steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.halo_disc", "Sein Heiligenschein kehrt zurück: runter von der Linie!");
+        de("message.celestialascent.hint.radiant_nova", "Spring über den Lichtring!");
+        de("message.celestialascent.hint.judgement_beam", "Bleib in Bewegung: der Strahl folgt dir!");
+        de("message.celestialascent.hint.crystal_pillars", "Zerschlag die Kristalle auf den Säulen: sie schützen ihn!");
     }
 
     private static void nebulaLeviathan() {

@@ -29,11 +29,11 @@
     {
       "id": "light_lances",
       "clip": "attack.light_lances",
-      "windup": 0,
-      "active": 40,
-      "recovery": 0,
-      "duration": 40,
-      "impact": 0,
+      "windup": 16,
+      "active": 22,
+      "recovery": 16,
+      "duration": 54,
+      "impact": 16,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "wing_gust",
       "clip": "attack.wing_gust",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
-      "duration": 30,
-      "impact": 0,
+      "windup": 14,
+      "active": 4,
+      "recovery": 14,
+      "duration": 32,
+      "impact": 14,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,23 @@
     {
       "id": "dive",
       "clip": "attack.dive",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
-      "duration": 30,
-      "impact": 0,
+      "windup": 16,
+      "active": 10,
+      "recovery": 16,
+      "duration": 42,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "halo_disc",
+      "clip": "attack.wing_gust",
+      "windup": 14,
+      "active": 20,
+      "recovery": 14,
+      "duration": 48,
+      "impact": 14,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,11 +77,35 @@
     {
       "id": "radiant_nova",
       "clip": "attack.radiant_nova",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 20,
+      "active": 28,
+      "recovery": 16,
+      "duration": 64,
+      "impact": 20,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "feather_storm",
+      "clip": "attack.wing_gust",
+      "windup": 14,
+      "active": 14,
+      "recovery": 16,
+      "duration": 44,
+      "impact": 14,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "crystal_wardens",
+      "clip": "attack.radiant_nova",
+      "windup": 16,
+      "active": 4,
+      "recovery": 14,
+      "duration": 34,
+      "impact": 16,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -77,17 +113,35 @@
     {
       "id": "crystal_choir",
       "clip": "attack.radiant_nova",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
-      "duration": 30,
-      "impact": 0,
+      "windup": 18,
+      "active": 6,
+      "recovery": 14,
+      "duration": 38,
+      "impact": 18,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "judgement_beam",
+      "clip": "attack.light_lances",
+      "windup": 18,
+      "active": 42,
+      "recovery": 16,
+      "duration": 76,
+      "impact": 18,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
+  "combos": [
+    {
+      "id": "falling_light",
+      "links": ["dive", "wing_gust", "light_lances"],
+      "fromStage": 2
+    }
+  ],
   "points": {},
   "beats": {}
 }

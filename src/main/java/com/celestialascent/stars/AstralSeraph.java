@@ -1,35 +1,177 @@
 package com.celestialascent.stars;
 
-import net.minecraft.core.BlockPos;
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossCombo;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.FlyingBoss;
+import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
-import com.celestialascent.core.Scheduler;
+import com.mojang.math.Transformation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Brightness;
+import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Astral Seraph: 1200 HP flying celestial. Falling light lances, wing gusts, dives; radiant nova in phase 2. */
+/**
+ * Astral Seraph (1,200 HP), a six-winged celestial that flies: it circles its target at a hover height and steers
+ * directly ({@link FlyingBoss}). Converted to the 2.0 framework (Bosses 2.0, stage a: mechanics, minion, texts).
+ *
+ * <p>Moveset by stage (phase 0, 1, 2):
+ * <ul>
+ *   <li>stage 1: light_lances, wing_gust, dive (the gap closer), halo_disc (its halo thrown along a line, coming back
+ *       like a boomerang);</li>
+ *   <li>stage 2 adds radiant_nova, feather_storm (a cone of blade feathers in three volleys) and crystal_wardens (two
+ *       Crystal Wardens, its minion); the combo falling_light chains dive, wing_gust and light_lances;</li>
+ *   <li>stage 3 adds crystal_choir (the ultimate: crystals that heal it until broken, and burst) and judgement_beam (a
+ *       beam from the sky that strikes where its target stood a moment before, a warning circle each time).</li>
+ * </ul>
+ * Every attack runs WINDUP (its warning zone fills), ACTIVE (the hit lands on the first tick, {@code onImpact}) and
+ * RECOVERY (the player's opening: it hovers in place). No attack is {@code mobile()}: the dive moves the seraph itself,
+ * tick by tick, so its swoop and skim are exactly where its zone said.
+ *
+ * <p>Its arena: as stage 2 begins, {@link #PILLARS} crystal pillars rise around it (saved arena edits, one tag each,
+ * {@link #PILLAR}); while one of them still has its crystal, the seraph takes {@link #PILLAR_WARD} of the damage.
+ * Players break the crystal on top, and the rest of that pillar crumbles. The choir's crystals are arena edits too
+ * ({@link #CHOIR}). Without arena edits (config, mob griefing, claims) a refused pillar becomes a radiant well (a
+ * {@link Hazard}: a steady zone that strikes whoever stands in it) and a refused choir crystal a well that bursts with
+ * the others; neither shields nor heals it.
+ *
+ * <p>A flier: it has no anti-air move (the flying rule never asks a flying boss) and chases a flying target instead,
+ * faster and level with it ({@link #chasingFlier()}). A target hiding behind cover sees it blink next to it and blow
+ * it out with its wing gust.
+ */
 public class AstralSeraph extends FlyingBoss {
-    private final Set<UUID> diveHits = new HashSet<>();
+    /** A star crystal standing up (its default facing), and its shards; read when needed, after the registries. */
+    private static BlockState crystal() {
+        return Stars.STAR_CRYSTAL.get().defaultBlockState();
+    }
+
+    private static BlockParticleOption crystalBits() {
+        return new BlockParticleOption(ParticleTypes.BLOCK, crystal());
+    }
+
+    // ---- arena ----
+    /** Tag prefix of the crystal pillars' arena edits: {@code PILLAR + k}, one tag per pillar. */
+    public static final String PILLAR = "seraph_pillar_";
+    /** Pillars that rise as stage 2 begins, this far from the seraph's ground (blocks), each this many blocks high. */
+    public static final int PILLARS = 3, PILLAR_HEIGHT = 4;
+    public static final double PILLAR_RADIUS = 8;
+    /** Share of the damage the seraph takes while a pillar still has its crystal (30 % less). */
+    public static final float PILLAR_WARD = 0.7f;
+    /** Ticks between the rows of a rising pillar. */
+    public static final int PILLAR_ROW_DELAY = 3;
+    /** A refused pillar's radiant well: its radius, how long it lasts, how often it strikes and how hard. */
+    public static final double WELL_RADIUS = 2.5;
+    public static final int WELL_TICKS = 400, WELL_EVERY = 40;
+    public static final float WELL_DAMAGE = 9;
+    /** Tag of the choir's crystals (arena edits). */
+    public static final String CHOIR = "choir";
+
+    // ---- light_lances ----
+    /** Ticks a lance falls (its zone fills meanwhile), the ticks between waves, the waves, the zone's radius. */
+    public static final int LANCE_FALL = 14, LANCE_STEP = 5, LANCE_WAVES = 5;
+    public static final double LANCE_RADIUS = 1.8;
+    /** A lance aims where its player will be this many ticks on, at the speed it moves now. */
+    private static final double LANCE_LEAD = 10;
+    public static final float LANCE_DAMAGE = 16;
+
+    // ---- wing_gust ----
+    public static final double GUST_REACH = 16, GUST_HALF_ANGLE = 32;
+    public static final float GUST_DAMAGE = 9;
+    private static final double GUST_PUSH = 2.2, GUST_LIFT = 0.6;
+
+    // ---- dive ----
+    /** The dive's windup, and the windup tick its swoop begins (it rears up and aims before). */
+    public static final int DIVE_WINDUP = 16, DIVE_SWOOP_FROM = 6;
+    /** Segments of the skim along the ground, one per tick, each this long; the strip's half width. */
+    public static final int DIVE_SEGMENTS = 8;
+    public static final double DIVE_SPACING = 1.25, DIVE_HALF_WIDTH = 1.4;
+    /** The strip starts this many blocks short of where its target stood. */
+    public static final double DIVE_BEFORE = 2;
+    public static final float DIVE_DAMAGE = 18;
+
+    // ---- halo_disc ----
+    /** The disc's lane: how long, how wide, how far from the seraph it starts. */
+    public static final double DISC_REACH = 16, DISC_HALF_WIDTH = 1.3, DISC_FROM = 2;
+    /** Ticks out, hanging at the far end, back. */
+    public static final int DISC_OUT = 8, DISC_HANG = 3, DISC_BACK = 8;
+    /** Radius around the disc that it hits, and its height over the lane. */
+    private static final double DISC_HIT = 1.6, DISC_HEIGHT = 1.0;
+    public static final float DISC_DAMAGE = 11;
+
+    // ---- radiant_nova ----
+    /** The ring's last radius and its speed (blocks a tick); its band's half width; higher than this above the ground it misses. */
+    public static final double NOVA_RADIUS = 24, NOVA_SPEED = 0.9, NOVA_BAND = 0.9, NOVA_JUMP = 1.0;
+    public static final int NOVA_TICKS = (int) Math.ceil(NOVA_RADIUS / NOVA_SPEED);
+    public static final float NOVA_DAMAGE = 14;
+
+    // ---- feather_storm ----
+    public static final double FEATHER_REACH = 14, FEATHER_HALF_ANGLE = 28;
+    public static final int FEATHER_VOLLEYS = 3, FEATHER_GAP = 6;
+    public static final float FEATHER_DAMAGE = 9;
+
+    // ---- crystal_wardens ----
+    public static final int WARDENS_SUMMONED = 2;
+
+    // ---- judgement_beam ----
+    /** Ticks each strike's circle shows before it lands (where its target stood then), the ticks between strikes, the strikes. */
+    public static final int BEAM_DELAY = 16, BEAM_STEP = 8, BEAM_STRIKES = 6;
+    public static final double BEAM_RADIUS = 1.6;
+    public static final float BEAM_DAMAGE = 12;
+
+    // ---- crystal_choir ----
+    /** Crystals that rise, this far from the seraph's ground; how long they heal before the unbroken ones burst. */
+    public static final int CHOIR_CRYSTALS = 3, CHOIR_TICKS = 300;
+    public static final double CHOIR_RADIUS = 9;
+    /** Share of its max health each standing crystal heals per second. */
+    public static final float CHOIR_HEAL = 0.015f;
+    /** The burst's reach around a crystal, its damage (ultimate), and how long before it its zone shows. */
+    public static final double CHOIR_BURST_REACH = 4;
+    public static final float CHOIR_BURST_DAMAGE = 12;
+    public static final int CHOIR_WARN = 40;
+
+    // ---- the chase ----
+    /** Flying, hover height and orbit while chasing a flying target. */
+    public static final double CHASE_SPEED = 0.9, CHASE_HOVER = 1.5, CHASE_ORBIT = 4;
 
     public AstralSeraph(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -48,158 +190,757 @@ public class AstralSeraph extends FlyingBoss {
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.WAX_ON; }
     @Override protected String moveAnimation() { return "fly"; }
     @Override protected int animTransition() { return 0; } // spinning halo/crown parts
+    @Override protected EntityType<? extends BossMinion> minionType() { return Stars.CRYSTAL_WARDEN.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
-    private void lance(Vec3 at) {
-        lance(at, true);
+    // ---- per-run state, set in each attack's onStart ----
+    private Vec3 aimDir;
+    private Telegraph aimZone;
+    /** dive: where the skim starts and ends (the seraph's feet), and the strip. */
+    private Vec3 diveStart, diveEnd;
+    /** halo_disc: the lane's ends, and the disc while it flies. */
+    private Vec3 discFrom, discTo;
+    private Display.BlockDisplay disc;
+    /** radiant_nova: the ring's centre. */
+    private Vec3 novaCentre;
+    /** crystal_choir: where its crystals will rise. */
+    private final List<BlockPos> choirSpots = new ArrayList<>();
+    /** Game time the choir's wells (no arena edits) are over; the choir does not start again before. */
+    private long choirUntil;
+    /** Game time the pillars are still rising: they are not checked for broken crystals before. */
+    private long pillarsRising;
+    /** Whether the seraph chases a flying target now ({@link #chasingFlier()}). */
+    private boolean chasing;
+
+    @Override
+    protected void registerAttacks() {
+        registerStageOne();
+        registerStageTwo();
+        registerStageThree();
+        // Stage 2: it dives through its target, blows it away and rains lances where it lands.
+        combos.add(BossCombo.of("falling_light", "dive", "wing_gust", "light_lances").phase(1).weight(9).cooldown(400).range(4, 30));
+    }
+
+    private void registerStageOne() {
+        // Star crystals fall where each player is going: five waves, a circle under each lance as it falls.
+        attacks.add(BossAttack.of("light_lances").range(0, 40).cooldown(80).weight(13)
+                .windup(LANCE_FALL + 2).active((LANCE_WAVES - 1) * LANCE_STEP + 2).recovery(16)
+                .onTick((b, t, i) -> {
+                    // Wave k lands k * LANCE_STEP ticks after the impact, so it starts falling LANCE_FALL ticks before.
+                    int k = i - (b.currentAttack().impactTick() - LANCE_FALL);
+                    if (k < 0 || k % LANCE_STEP != 0 || k / LANCE_STEP >= LANCE_WAVES) return;
+                    for (LivingEntity e : lanceTargets(t)) lanceAt(e);
+                    playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 1.6f);
+                }));
+
+        // A gust of its wings down a cone toward its target: it hurts and blows everyone in it away.
+        attacks.add(BossAttack.of("wing_gust").range(0, GUST_REACH).cooldown(70).weight(11)
+                .windup(14).active(4).recovery(14)
+                .onStart((b, t, i) -> {
+                    aimDir = flatDirTo(t);
+                    aimZone = Telegraph.cone(lowGround(position(), t.getY()), aimDir, GUST_HALF_ANGLE, GUST_REACH);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.5f, 1.6f);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(position().add(aimDir));
+                })
+                .onImpact((b, t, i) -> gust(aimZone, aimDir)));
+
+        // Gap closer: rears up, swoops down to its target's spot and skims through it along the strip.
+        attacks.add(BossAttack.of("dive").gapCloser().range(4, 30).cooldown(90).weight(11)
+                .windup(DIVE_WINDUP).active(DIVE_SEGMENTS + 2).recovery(16)
+                .when((b, t) -> isEnemy(t)) // never dives at a target it could not hit (creative)
+                .onStart((b, t, i) -> {
+                    planDive(t);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.PHANTOM_SWOOP, 2f, 0.5f);
+                })
+                .onTick((b, t, i) -> {
+                    if (i < DIVE_SWOOP_FROM) {
+                        holdFacing(diveStart.add(aimDir.scale(4)));
+                        return;
+                    }
+                    holdFacing(position().add(aimDir));
+                    if (i < DIVE_WINDUP) moveToward(diveStart, DIVE_WINDUP - i);           // the swoop: there on the impact
+                    else if (i < DIVE_WINDUP + DIVE_SEGMENTS) moveToward(diveEnd, DIVE_WINDUP + DIVE_SEGMENTS - i); // the skim
+                })
+                .onImpact((b, t, i) -> diveSkim()));
+
+        // Its halo, thrown low along a line toward its target: it hangs at the end and comes back the same way.
+        attacks.add(BossAttack.of("halo_disc").range(4, 20).cooldown(100).weight(11).animation("attack.wing_gust")
+                .windup(14).active(DISC_OUT + DISC_HANG + DISC_BACK + 1).recovery(14)
+                .onStart((b, t, i) -> {
+                    hint("halo_disc");
+                    aimDir = flatDirTo(t);
+                    discFrom = lowGround(position().add(aimDir.scale(DISC_FROM)), t.getY());
+                    discTo = discFrom.add(aimDir.scale(DISC_REACH));
+                    aimZone = Telegraph.line(discFrom, discTo, DISC_HALF_WIDTH);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.BEACON_POWER_SELECT, 1.5f, 1.8f);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(position().add(aimDir));
+                })
+                .onImpact((b, t, i) -> {
+                    telegraphChannel(aimZone, b.currentAttack().activeTicks());
+                    throwDisc();
+                })
+                .onEnd((b, t, i) -> {
+                    if (disc != null) disc.discard();
+                    disc = null;
+                }));
+    }
+
+    private void registerStageTwo() {
+        // A ring of light races out from under it over the whole arena: jump over it.
+        attacks.add(BossAttack.of("radiant_nova").phase(1).range(0, NOVA_RADIUS).cooldown(160).weight(10)
+                .windup(20).active(NOVA_TICKS + 1).recovery(16)
+                .onStart((b, t, i) -> {
+                    hint("radiant_nova");
+                    novaCentre = lowGround(position(), t.getY());
+                    aimZone = Telegraph.circle(novaCentre, NOVA_RADIUS);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.BEACON_ACTIVATE, 2f, 1.4f);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 4 == 0) {
+                        sl().sendParticles(ParticleTypes.WAX_ON, getX(), getY() + getBbHeight() / 2, getZ(), 6, 1.2, 1.2, 1.2, 0.02);
+                    }
+                })
+                .onImpact((b, t, i) -> nova()));
+
+        // Blade feathers sweep down a cone toward its target, in three volleys.
+        attacks.add(BossAttack.of("feather_storm").phase(1).range(0, FEATHER_REACH + 2).cooldown(110).weight(10).animation("attack.wing_gust")
+                .windup(14).active((FEATHER_VOLLEYS - 1) * FEATHER_GAP + 2).recovery(16)
+                .onStart((b, t, i) -> {
+                    aimDir = flatDirTo(t);
+                    aimZone = Telegraph.cone(lowGround(position(), t.getY()), aimDir, FEATHER_HALF_ANGLE, FEATHER_REACH);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.5f, 0.9f);
+                })
+                .onTick((b, t, i) -> holdFacing(position().add(aimDir)))
+                .onImpact((b, t, i) -> {
+                    telegraphChannel(aimZone, b.currentAttack().activeTicks());
+                    featherVolleys(aimZone, aimDir);
+                }));
+
+        // Two Crystal Wardens appear around it (at most four of its minions alive).
+        attacks.add(BossAttack.of("crystal_wardens").phase(1).range(0, 40).cooldown(600).weight(6).animation("attack.radiant_nova")
+                .windup(16).active(4).recovery(14)
+                .when((b, t) -> minionsEnabled() && minionCount() < MAX_MINIONS - 1)
+                .onStart((b, t, i) -> playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f))
+                .onImpact((b, t, i) -> {
+                    summonMinions(WARDENS_SUMMONED);
+                    sl().sendParticles(ParticleTypes.GLOW, getX(), getY() + getBbHeight() / 2, getZ(), 16, 1.5, 1.5, 1.5, 0.05);
+                    playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.5f);
+                }));
+    }
+
+    private void registerStageThree() {
+        // Ultimate: three star crystals rise round it and heal it while they stand; the unbroken ones burst.
+        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).weight(9).animation("attack.radiant_nova")
+                .windup(18).active(6).recovery(14)
+                .when((b, t) -> level().getGameTime() >= choirUntil && choirCrystals().isEmpty())
+                .onStart((b, t, i) -> {
+                    hint("crystal_choir");
+                    planChoir(t);
+                    for (BlockPos p : choirSpots) telegraph(Telegraph.circle(Vec3.atBottomCenterOf(p), 1.2));
+                    playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.5f);
+                })
+                .onImpact((b, t, i) -> raiseChoir()));
+
+        // A beam from the sky strikes where its target stood a moment ago, six times: keep moving.
+        attacks.add(BossAttack.of("judgement_beam").phase(2).range(0, 32).cooldown(140).weight(10).animation("attack.light_lances")
+                .windup(BEAM_DELAY + 2).active((BEAM_STRIKES - 1) * BEAM_STEP + 2).recovery(16)
+                .onStart((b, t, i) -> {
+                    hint("judgement_beam");
+                    playSound(SoundEvents.BEACON_POWER_SELECT, 2.5f, 0.6f);
+                    // Strike k lands k * BEAM_STEP ticks after the impact; its circle shows BEAM_DELAY ticks before, where the
+                    // target stands then (onStart runs a tick before onTick(0)).
+                    int impact = b.currentAttack().impactTick();
+                    for (int k = 0; k < BEAM_STRIKES; k++) later(1 + impact - BEAM_DELAY + k * BEAM_STEP, () -> beamMark(t));
+                }));
+    }
+
+    // ------------------------------------------------------------------ attack parts
+
+    /** The direction to a target, flat (along the ground); the way the seraph faces when it stands on top of it. */
+    private Vec3 flatDirTo(LivingEntity target) {
+        Vec3 d = target.position().subtract(position());
+        Vec3 flat = new Vec3(d.x, 0, d.z);
+        return flat.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : flat.normalize();
     }
 
     /**
-     * A star crystal falls from the sky and shatters (no white flash: that is the Storm Titan's language). A harmless
-     * lance (the stage change's, during its scene) has no warning marker and hits nothing.
+     * The ground under a point, looked for from {@code refY} (the height of whom the attack aims at: the seraph flies high
+     * above the ground it strikes). Its no-ground answer (rule 4.8): {@code refY} itself, the height of the creature it
+     * aims at, so a zone over the void still lies where that creature is.
      */
-    private void lance(Vec3 at, boolean harmful) {
-        if (harmful) Fx.marker(sl(), at, Blocks.YELLOW_STAINED_GLASS.defaultBlockState(), 1.8f, 20);
-        Fx.fall(sl(), at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.6f, 18f, 18);
-        Scheduler.later(sl(), 18, () -> {
-            if (!isAlive()) return;
-            sl().sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, Stars.STAR_CRYSTAL.get().defaultBlockState()),
-                    at.x, at.y + 0.5, at.z, 40, 0.6, 0.6, 0.6, 0.2);
-            sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.5, at.z, 20, 0.8, 0.6, 0.8, 0.5);
-            if (harmful) {
-                for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(1.8, 2.5, 1.8), e -> e != this)) hitTarget(e, 16);
-            }
+    public Vec3 lowGround(Vec3 p, double refY) {
+        double y = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), refY, 16);
+        return new Vec3(p.x, Double.isNaN(y) ? refY : y, p.z);
+    }
+
+    /** The lances' targets: the attack's target and every other enemy player within 40 blocks. */
+    private Set<LivingEntity> lanceTargets(LivingEntity t) {
+        Set<LivingEntity> out = new LinkedHashSet<>();
+        if (t != null && isEnemy(t)) out.add(t);
+        for (LivingEntity e : enemiesIn(position(), 40)) if (e instanceof Player) out.add(e);
+        return out;
+    }
+
+    /** One lance at where {@code e} will be: its circle fills while the crystal falls, then it shatters there. */
+    private void lanceAt(LivingEntity e) {
+        Vec3 lead = e.position().add(e.getDeltaMovement().multiply(LANCE_LEAD, 0, LANCE_LEAD));
+        Vec3 at = lowGround(new Vec3(lead.x + random.nextGaussian() * 0.5, 0, lead.z + random.nextGaussian() * 0.5), e.getY());
+        Telegraph zone = Telegraph.circle(at, LANCE_RADIUS);
+        telegraph(zone, stageColor(), LANCE_FALL);
+        Fx.fall(sl(), at, crystal(), 1.6f, 18f, LANCE_FALL);
+        later(LANCE_FALL, () -> {
+            shatterBurst(at, 24);
+            for (LivingEntity hit : enemiesIn(zone)) hitTarget(hit, LANCE_DAMAGE);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.8f);
         });
     }
 
-    /** Star crystals placed by the Crystal Choir (real blocks: players break them). */
-    private final java.util.List<BlockPos> choir = new java.util.ArrayList<>();
-    private int choirTicks;
+    /**
+     * A star crystal falling harmlessly (the stage change's, during its scene: no zone and no hit, spec 1.6). Its shatter
+     * runs unless the seraph is dead (laterUnlessDead: an effect of the stage change, not of an attack).
+     */
+    private void harmlessLance(Vec3 at) {
+        Fx.fall(sl(), at, crystal(), 1.6f, 18f, LANCE_FALL);
+        laterUnlessDead(LANCE_FALL, () -> {
+            shatterBurst(at, 16);
+            playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.5f, 0.8f);
+        });
+    }
 
+    /** Crystal shards and a little glitter where a crystal shatters. */
+    private void shatterBurst(Vec3 at, int bits) {
+        sl().sendParticles(crystalBits(), at.x, at.y + 0.5, at.z, bits, 0.6, 0.6, 0.6, 0.2);
+        sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.5, at.z, bits / 3, 0.8, 0.6, 0.8, 0.5);
+    }
+
+    /** The wing gust's hit: everyone in its cone, hurt and blown along it. */
+    private void gust(Telegraph zone, Vec3 dir) {
+        Vec3 o = position().add(0, getBbHeight() / 2, 0);
+        Vec3 down = zone.origin().add(dir.scale(GUST_REACH * 0.6)).subtract(o).normalize();
+        Fx.cone(sl(), ParticleTypes.CLOUD, o, down, GUST_REACH, 4, 28);
+        for (LivingEntity e : enemiesIn(zone)) {
+            hitTarget(e, GUST_DAMAGE);
+            e.push(dir.x * GUST_PUSH, GUST_LIFT, dir.z * GUST_PUSH);
+            e.hurtMarked = true;
+        }
+        playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 1.3f);
+    }
+
+    /**
+     * The dive's plan, as it starts: the strip from {@link #DIVE_BEFORE} short of where its target stands to
+     * {@link #DIVE_SEGMENTS} segments on, along the ground (cut short so it ends within the home leash, where the
+     * anti-cheese would pull it back), and the skim's ends at the seraph's feet over it.
+     */
+    private void planDive(LivingEntity t) {
+        aimDir = flatDirTo(t);
+        Vec3 start = lowGround(t.position().subtract(aimDir.scale(DIVE_BEFORE)), t.getY());
+        double length = DIVE_SEGMENTS * DIVE_SPACING;
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        double max = CelestialBoss.HOME_LEASH - 4;
+        while (length > DIVE_SPACING) {
+            Vec3 end = start.add(aimDir.scale(length));
+            if (Math.hypot(end.x - home.x, end.z - home.z) <= max) break;
+            length -= DIVE_SPACING;
+        }
+        Vec3 end = start.add(aimDir.scale(length));
+        diveStart = start.add(0, 0.2, 0);
+        diveEnd = new Vec3(end.x, diveStart.y, end.z);
+        aimZone = Telegraph.line(start, end, DIVE_HALF_WIDTH);
+    }
+
+    /** One step of a scripted flight: the rest of the way to {@code to}, shared out over the ticks left (blocked by walls). */
+    private void moveToward(Vec3 to, int ticksLeft) {
+        Vec3 rest = to.subtract(position());
+        move(MoverType.SELF, rest.scale(1.0 / Math.max(1, ticksLeft)));
+        setDeltaMovement(Vec3.ZERO);
+        resetFallDistance();
+    }
+
+    /**
+     * The skim's hits: segment k of the strip k ticks after the impact (segment 0 now), as the seraph passes it; each
+     * enemy once. The later ones come through later(), so a cut dive stops hitting, and a zone over the segments still to
+     * come fills with the seraph's front.
+     */
+    private void diveSkim() {
+        Set<UUID> hit = new HashSet<>();
+        Vec3 dir = aimDir, from = aimZone.origin();
+        double length = aimZone.length();
+        int segments = Math.max(1, (int) Math.round(length / DIVE_SPACING));
+        if (segments > 1) {
+            Vec3 second = from.add(dir.scale(DIVE_SPACING));
+            telegraph(Telegraph.line(second, from.add(dir.scale(length)), DIVE_HALF_WIDTH), stageColor(), segments - 1);
+        }
+        playSound(SoundEvents.PHANTOM_BITE, 2f, 0.6f);
+        for (int k = 0; k < segments; k++) {
+            Vec3 a = from.add(dir.scale(k * DIVE_SPACING)), z = from.add(dir.scale((k + 1) * DIVE_SPACING));
+            Runnable pass = () -> {
+                sl().sendParticles(ParticleTypes.WAX_ON, a.x, a.y + 0.6, a.z, 4, 0.5, 0.3, 0.5, 0.05);
+                for (LivingEntity e : enemiesIn(Telegraph.line(a, z, DIVE_HALF_WIDTH))) {
+                    if (!hit.add(e.getUUID())) continue;
+                    hitTarget(e, DIVE_DAMAGE);
+                    e.push(dir.x * 0.6, 0.6, dir.z * 0.6);
+                    e.hurtMarked = true;
+                }
+            };
+            if (k == 0) pass.run();
+            else later(k, pass);
+        }
+    }
+
+    /**
+     * The halo leaves its hand: a flat golden disc that flies along the lane ({@link #DISC_OUT} ticks), hangs at its end,
+     * spinning ({@link #DISC_HANG}), and flies back ({@link #DISC_BACK}). Each tick it hits whoever is within reach of it
+     * on the lane, once on the way out and once on the way back. Every step after the first comes through later(): a
+     * cut throw stops where it is (onEnd takes the disc away).
+     */
+    private void throwDisc() {
+        Vec3 from = discFrom, to = discTo;
+        Telegraph lane = aimZone;
+        Set<UUID> out = new HashSet<>(), back = new HashSet<>();
+        Display.BlockDisplay d = Fx.block(sl(), from.add(0, DISC_HEIGHT, 0), Blocks.GOLD_BLOCK.defaultBlockState(), discShape(Vec3.ZERO, 0),
+                DISC_OUT + DISC_HANG + DISC_BACK + 4);
+        d.setBrightnessOverride(new Brightness(15, 15));
+        d.setGlowingTag(true);
+        d.setGlowColorOverride(stageColor());
+        disc = d;
+        playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 1.4f);
+        int total = DISC_OUT + DISC_HANG + DISC_BACK;
+        for (int k = 0; k <= total; k++) {
+            int step = k;
+            Runnable fly = () -> {
+                boolean outward = step <= DISC_OUT + DISC_HANG;
+                double u = step <= DISC_OUT ? step / (double) DISC_OUT
+                        : outward ? 1 : 1 - (step - DISC_OUT - DISC_HANG) / (double) DISC_BACK;
+                Vec3 at = from.add(to.subtract(from).scale(u));
+                Fx.reshape(d, discShape(at.subtract(from), step * 0.9f), 1);
+                Set<UUID> seen = outward ? out : back;
+                for (LivingEntity e : enemiesIn(Telegraph.circle(at, DISC_HIT))) {
+                    if (!lane.contains(e.position()) || !seen.add(e.getUUID())) continue;
+                    hitTarget(e, DISC_DAMAGE);
+                    playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 1.4f);
+                }
+                if (step == total) d.discard();
+            };
+            if (step == 0) fly.run();
+            else later(step, fly);
+        }
+    }
+
+    /** The disc's shape: a flat golden square spun {@code spin} radians, {@code offset} from where it appeared. */
+    private static Transformation discShape(Vec3 offset, float spin) {
+        Quaternionf rot = new Quaternionf().rotateY(spin);
+        float w = 1.5f, h = 0.12f;
+        Vector3f t = new Vector3f(-w / 2f, -h / 2f, -w / 2f).rotate(rot).add((float) offset.x, (float) offset.y, (float) offset.z);
+        return new Transformation(t, rot, new Vector3f(w, h, w), new Quaternionf());
+    }
+
+    /**
+     * The nova's ring: it starts at the impact under the seraph and grows {@link #NOVA_SPEED} blocks a tick to
+     * {@link #NOVA_RADIUS}; each tick it hits whoever its band crosses (on the ground: jumping clears it), once. A zone the
+     * size of the nova fills with the ring's front. The steps come through later(), so a cut nova stops.
+     */
+    private void nova() {
+        Vec3 c = novaCentre;
+        Set<UUID> hit = new HashSet<>();
+        telegraph(Telegraph.circle(c, NOVA_RADIUS), stageColor(), NOVA_TICKS);
+        playSound(SoundEvents.BEACON_DEACTIVATE, 3f, 1.6f);
+        for (int k = 0; k <= NOVA_TICKS; k++) {
+            int step = k;
+            Runnable ring = () -> {
+                double r = step * NOVA_SPEED;
+                if (step % 2 == 0) Fx.ring(sl(), ParticleTypes.WAX_ON, c, r, 12 + (int) (r * 2), 0.4);
+                Telegraph band = Telegraph.ring(c, Math.max(0, r - NOVA_BAND), r + NOVA_BAND);
+                for (LivingEntity e : enemiesIn(band)) {
+                    if (e.getY() - c.y > NOVA_JUMP || !hit.add(e.getUUID())) continue;
+                    hitTarget(e, NOVA_DAMAGE);
+                }
+            };
+            if (step == 0) ring.run();
+            else later(step, ring);
+        }
+    }
+
+    /** The feather storm's volleys: now, then every {@link #FEATHER_GAP} ticks; each hits everyone in the cone once. */
+    private void featherVolleys(Telegraph zone, Vec3 dir) {
+        for (int k = 0; k < FEATHER_VOLLEYS; k++) {
+            Runnable volley = () -> {
+                Vec3 from = position().add(0, getBbHeight() * 0.6, 0);
+                for (int n = 0; n < 6; n++) {
+                    double a = Math.toRadians((random.nextDouble() * 2 - 1) * FEATHER_HALF_ANGLE * 0.9);
+                    double r = FEATHER_REACH * (0.45 + random.nextDouble() * 0.5);
+                    Vec3 to = zone.origin().add(dir.yRot((float) a).scale(r)).add(0, 0.3, 0);
+                    blade(from, to, 5);
+                }
+                for (LivingEntity e : enemiesIn(zone)) hitTarget(e, FEATHER_DAMAGE);
+                playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.2f, 1.8f);
+            };
+            if (k == 0) volley.run();
+            else later(k * FEATHER_GAP, volley);
+        }
+    }
+
+    /** A blade feather: a thin golden blade that flies from {@code from} to {@code to} in {@code ticks}, then goes. */
+    private void blade(Vec3 from, Vec3 to, int ticks) {
+        Vec3 d = to.subtract(from);
+        if (d.lengthSqr() < 1e-4) return;
+        Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f((float) d.x, (float) d.y, (float) d.z).normalize())
+                .rotateZ(random.nextFloat() * 3f);
+        Display.BlockDisplay b = Fx.block(sl(), from, Blocks.GOLD_BLOCK.defaultBlockState(), bladeShape(rot, new Vector3f()), ticks + 2);
+        b.setBrightnessOverride(new Brightness(15, 15));
+        Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
+        // The client needs its first state before the flight eases in (Fx.reshape): it starts 2 ticks after it appears.
+        later(2, () -> Fx.reshape(b, bladeShape(rot, way), Math.max(1, ticks - 2)));
+    }
+
+    private static Transformation bladeShape(Quaternionf rot, Vector3f at) {
+        float w = 0.28f, h = 0.04f, l = 0.9f;
+        Vector3f t = new Vector3f(-w / 2f, -h / 2f, -l / 2f).rotate(rot).add(at);
+        return new Transformation(t, rot, new Vector3f(w, h, l), new Quaternionf());
+    }
+
+    /**
+     * One judgement strike's warning: a circle where its target stands now, full in {@link #BEAM_DELAY} ticks, when the
+     * beam comes down there. Nothing for a target gone or no longer an enemy.
+     */
+    private void beamMark(LivingEntity t) {
+        if (t == null || !t.isAlive() || t.level() != level() || !isEnemy(t)) return;
+        Vec3 at = lowGround(t.position(), t.getY());
+        Telegraph zone = Telegraph.circle(at, BEAM_RADIUS);
+        telegraph(zone, stageColor(), BEAM_DELAY);
+        later(BEAM_DELAY, () -> {
+            beam(at);
+            for (LivingEntity e : enemiesIn(zone)) hitTarget(e, BEAM_DAMAGE);
+            playSound(SoundEvents.BEACON_DEACTIVATE, 2f, 0.8f);
+        });
+    }
+
+    /** The beam: a column of warm light down from the sky onto {@code at}, narrowing away in a few ticks. */
+    private void beam(Vec3 at) {
+        float height = 22f;
+        Display.BlockDisplay d = Fx.block(sl(), at, Blocks.YELLOW_STAINED_GLASS.defaultBlockState(), column(1.4f, height), 9);
+        d.setBrightnessOverride(new Brightness(15, 15));
+        d.setGlowingTag(true);
+        d.setGlowColorOverride(stageColor());
+        laterUnlessDead(3, () -> Fx.reshape(d, column(0.1f, height), 5));
+        sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.3, at.z, 10, 0.8, 0.2, 0.8, 0.3);
+    }
+
+    private static Transformation column(float width, float height) {
+        return new Transformation(new Vector3f(-width / 2f, 0, -width / 2f), new Quaternionf(), new Vector3f(width, height, width), new Quaternionf());
+    }
+
+    // ------------------------------------------------------------------ the choir
+
+    /** The choir's crystals standing now (read from the saved arena record: also after a reload). */
+    public List<BlockPos> choirCrystals() {
+        List<BlockPos> out = new ArrayList<>();
+        for (BlockPos p : arena().positions(CHOIR)) if (level().getBlockState(p).is(Stars.STAR_CRYSTAL.get())) out.add(p);
+        return out;
+    }
+
+    /**
+     * Where the choir's crystals will rise: {@link #CHOIR_CRYSTALS} spots {@link #CHOIR_RADIUS} blocks round the ground
+     * under the seraph, 120 degrees apart, each on ground a crystal can stand on, in free space. A spot with no such
+     * place near it is left out.
+     */
+    private void planChoir(LivingEntity t) {
+        choirSpots.clear();
+        Vec3 c = lowGround(position(), t.getY());
+        double base = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < CHOIR_CRYSTALS; k++) {
+            BlockPos spot = freeSpot(c, base + k * Math.PI * 2 / CHOIR_CRYSTALS, CHOIR_RADIUS, 1, true);
+            if (spot != null) choirSpots.add(spot);
+        }
+    }
+
+    /**
+     * The crystals rise: timed arena edits tagged {@link #CHOIR}, which end by themselves after {@link #CHOIR_TICKS} (also
+     * with the seraph unloaded or after a restart). While they stand they heal it ({@link #passiveTick}); the unbroken
+     * ones burst after {@link #CHOIR_TICKS} (ultimate damage), their zones showing {@link #CHOIR_WARN} ticks before. A
+     * crystal the arena refuses becomes a well (a steady zone, no healing) that bursts with the others.
+     */
+    private void raiseChoir() {
+        long now = level().getGameTime();
+        List<Vec3> wells = new ArrayList<>();
+        for (BlockPos p : choirSpots) {
+            if (arena().set(p, crystal(), CHOIR, now + CHOIR_TICKS + 2)) {
+                shatterBurst(Vec3.atBottomCenterOf(p), 10);
+            } else {
+                Vec3 at = Vec3.atBottomCenterOf(p);
+                wells.add(at);
+                Hazard.start(this, Telegraph.circle(at, 1.2), CHOIR_TICKS, 20,
+                        e -> e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 30, 0), this));
+            }
+        }
+        if (!wells.isEmpty()) choirUntil = now + CHOIR_TICKS;
+        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.6f);
+        laterUnlessDead(CHOIR_TICKS - CHOIR_WARN, () -> {
+            for (BlockPos p : choirCrystals()) {
+                telegraph(Telegraph.circle(Vec3.atBottomCenterOf(p), CHOIR_BURST_REACH), stageColor(), CHOIR_WARN);
+            }
+            for (Vec3 w : wells) telegraph(Telegraph.circle(w, CHOIR_BURST_REACH), stageColor(), CHOIR_WARN);
+        });
+        laterUnlessDead(CHOIR_TICKS, () -> choirBurst(wells));
+    }
+
+    /** The unbroken crystals (and the wells) burst: everyone within {@link #CHOIR_BURST_REACH} of one, once, as ultimate damage. */
+    private void choirBurst(List<Vec3> wells) {
+        List<Vec3> at = new ArrayList<>(wells);
+        for (BlockPos p : choirCrystals()) at.add(Vec3.atBottomCenterOf(p));
+        if (at.isEmpty()) return;
+        Set<UUID> hit = new HashSet<>();
+        asUltimate(() -> {
+            for (Vec3 c : at) {
+                shatterBurst(c, 30);
+                for (LivingEntity e : enemiesIn(Telegraph.circle(c, CHOIR_BURST_REACH))) {
+                    if (hit.add(e.getUUID())) hitTarget(e, CHOIR_BURST_DAMAGE);
+                }
+            }
+        });
+        arena().expire(CHOIR);
+        playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.5f);
+    }
+
+    // ------------------------------------------------------------------ the pillars (stage 2)
+
+    /**
+     * Whether a crystal pillar still has its crystal: while one does, the seraph takes {@link #PILLAR_WARD} of the damage.
+     * Read from the saved arena record (also after a reload).
+     */
+    public boolean shielded() {
+        for (int k = 0; k < PILLARS; k++) if (pillarStands(k)) return true;
+        return false;
+    }
+
+    /** Whether pillar {@code k} still has its crystal on top. */
+    public boolean pillarStands(int k) {
+        for (BlockPos p : arena().positions(PILLAR + k)) if (level().getBlockState(p).is(Stars.STAR_CRYSTAL.get())) return true;
+        return false;
+    }
+
+    /** Where pillar {@code k}'s crystal stands, or null. */
+    public BlockPos pillarCrystal(int k) {
+        for (BlockPos p : arena().positions(PILLAR + k)) if (level().getBlockState(p).is(Stars.STAR_CRYSTAL.get())) return p;
+        return null;
+    }
+
+    /**
+     * The seraph's damage, less while a pillar shields it ({@link #shielded}): after the cap, so a capped hit is less too.
+     * NeoForge's damage container is what the health loss is read from (its {@code actuallyHurt} ignores the amount it is
+     * passed), so the share is taken there. Port pass: a loader without containers reads the amount instead.
+     */
+    @Override
+    protected void actuallyHurt(DamageSource src, float amount) {
+        if (!src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !damageContainers.isEmpty() && shielded()) {
+            var container = damageContainers.peek();
+            container.setNewDamage(container.getNewDamage() * PILLAR_WARD);
+            amount *= PILLAR_WARD;
+        }
+        super.actuallyHurt(src, amount);
+    }
+
+    /**
+     * The pillars rise round the ground under the seraph, {@link #PILLAR_RADIUS} blocks out, 120 degrees apart, row by row
+     * ({@link #PILLAR_ROW_DELAY} ticks apart, done within the stage change): two rows of starstone bricks, a row of
+     * starlit starstone, a star crystal on top. Each pillar is a group of arena edits with its own tag, standing with the
+     * fight. A pillar the arena refuses (any row) becomes a radiant well instead.
+     */
+    private void raisePillars() {
+        LivingEntity t = getTarget();
+        Vec3 c = lowGround(position(), t != null ? t.getY() : getY());
+        double base = random.nextDouble() * Math.PI * 2;
+        int rising = 0;
+        for (int k = 0; k < PILLARS; k++) {
+            BlockPos bottom = freeSpot(c, base + k * Math.PI * 2 / PILLARS, PILLAR_RADIUS, PILLAR_HEIGHT, false);
+            if (bottom == null) continue;
+            if (!arena().allowed()) {
+                radiantWell(bottom);
+                continue;
+            }
+            rising++;
+            ArenaEdits.Group group = arena().group(PILLAR + k, ArenaEditData.FOREVER);
+            String tag = PILLAR + k;
+            for (int row = 0; row < PILLAR_HEIGHT; row++) {
+                int r = row;
+                Runnable place = () -> {
+                    BlockPos at = bottom.above(r);
+                    // A pillar that lost a row (refused, or someone stands there now) stops and becomes a well.
+                    if (r > 0 && arena().positions(tag).size() < r) return;
+                    boolean free = level().getEntities((net.minecraft.world.entity.Entity) null, new AABB(at), e -> e instanceof LivingEntity && e.isAlive()).isEmpty();
+                    if (!free || !group.set(at, pillarRow(r))) {
+                        arena().expire(tag);
+                        radiantWell(bottom);
+                        return;
+                    }
+                    if (r == PILLAR_HEIGHT - 1) shatterBurst(Vec3.atBottomCenterOf(at), 8);
+                    playSound(SoundEvents.AMETHYST_BLOCK_PLACE, 1.5f, 0.6f + 0.15f * r);
+                };
+                if (r == 0) place.run();
+                else laterUnlessDead(r * PILLAR_ROW_DELAY, place);
+            }
+        }
+        pillarsRising = level().getGameTime() + (long) PILLAR_HEIGHT * PILLAR_ROW_DELAY + 2;
+        if (rising > 0) hint("crystal_pillars");
+    }
+
+    private static BlockState pillarRow(int row) {
+        if (row == PILLAR_HEIGHT - 1) return crystal();
+        if (row == PILLAR_HEIGHT - 2) return Stars.STARLIT_STARSTONE.get().defaultBlockState();
+        return Stars.STARSTONE_BRICKS.get().defaultBlockState();
+    }
+
+    /**
+     * A refused pillar's stand-in: a radiant well over its spot, a steady zone that strikes ({@link #WELL_DAMAGE}) whoever
+     * stands in it every {@link #WELL_EVERY} ticks for {@link #WELL_TICKS}, never during the stage change's scene (it
+     * deals no damage, spec 1.6). It does not shield the seraph: there is nothing to break.
+     */
+    private void radiantWell(BlockPos bottom) {
+        Vec3 at = Vec3.atBottomCenterOf(bottom);
+        Hazard.start(this, Telegraph.circle(at, WELL_RADIUS), WELL_TICKS, WELL_EVERY, e -> {
+            if (inScene()) return;
+            hitTarget(e, WELL_DAMAGE);
+            sl().sendParticles(ParticleTypes.WAX_ON, e.getX(), e.getY() + 0.5, e.getZ(), 6, 0.3, 0.4, 0.3, 0.2);
+        });
+    }
+
+    /**
+     * A free spot {@code radius} out from {@code c} at angle {@code a} (tried a little round it): the block above ground
+     * there, with {@code height} blocks of free space (air or a replaceable plant, no fluid) and no creature in them;
+     * for a crystal ({@code crystal}) the ground must hold it. Null if none.
+     */
+    private BlockPos freeSpot(Vec3 c, double a, double radius, int height, boolean crystal) {
+        double[] turns = {0, 0.25, -0.25, 0.5, -0.5};
+        double[] radii = {radius, radius - 1.5, radius + 1.5};
+        for (double r : radii) {
+            for (double da : turns) {
+                double x = c.x + Math.cos(a + da) * r, z = c.z + Math.sin(a + da) * r;
+                double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), c.y, 8);
+                if (Double.isNaN(y)) continue;
+                BlockPos bottom = BlockPos.containing(x, Math.ceil(y - 1e-3), z);
+                if (!columnFree(bottom, height)) continue;
+                if (crystal && !crystal().canSurvive(level(), bottom)) continue;
+                if (!crystal && !level().getBlockState(bottom.below()).isFaceSturdy(level(), bottom.below(), net.minecraft.core.Direction.UP)) continue;
+                return bottom;
+            }
+        }
+        return null;
+    }
+
+    private boolean columnFree(BlockPos bottom, int height) {
+        for (int i = 0; i < height; i++) {
+            BlockPos p = bottom.above(i);
+            BlockState s = level().getBlockState(p);
+            if (!(s.isAir() || s.canBeReplaced()) || !s.getFluidState().isEmpty()) return false;
+        }
+        AABB box = new AABB(bottom).expandTowards(0, height - 1, 0);
+        return level().getEntities((net.minecraft.world.entity.Entity) null, box, e -> e instanceof LivingEntity && e.isAlive()).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ passive: pillars and choir
+
+    /**
+     * Every second each standing choir crystal heals the seraph ({@link #CHOIR_HEAL} of its max health), a thread of light
+     * from it to the seraph. Every half second a pillar that lost its crystal crumbles (the rest of its edits end), and
+     * each standing pillar's crystal sends a thread of light to it.
+     */
     @Override
     protected void passiveTick(LivingEntity target) {
         super.passiveTick(target);
-        if (choir.isEmpty()) return;
-        choir.removeIf(p -> !level().getBlockState(p).is(Stars.STAR_CRYSTAL.get()));
-        if (--choirTicks <= 0) {
-            // Unbroken crystals burst.
+        if (!(level() instanceof ServerLevel s)) return;
+        Vec3 chest = position().add(0, getBbHeight() / 2, 0);
+        if (tickCount % 20 == 0) {
+            List<BlockPos> choir = choirCrystals();
             for (BlockPos p : choir) {
-                Vec3 at = Vec3.atCenterOf(p);
-                level().setBlock(p, Blocks.AIR.defaultBlockState(), 3);
-                sl().sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, Stars.STAR_CRYSTAL.get().defaultBlockState()),
-                        at.x, at.y, at.z, 40, 0.8, 0.8, 0.8, 0.3);
-                for (Player pl : playersNear(40)) if (pl.distanceToSqr(at) < 16) hitTarget(pl, 12);
+                heal(getMaxHealth() * CHOIR_HEAL);
+                Fx.line(s, ParticleTypes.GLOW, Vec3.atCenterOf(p), chest, 1.2);
             }
-            playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.5f);
-            choir.clear();
-            return;
+            if (!choir.isEmpty()) playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 1.4f);
         }
-        if (choirTicks % 20 == 0) {
-            for (BlockPos p : choir) {
-                heal(getMaxHealth() * 0.015f);
-                Fx.line(sl(), ParticleTypes.GLOW, Vec3.atCenterOf(p), position().add(0, getBbHeight() / 2, 0), 0.8);
+        if (tickCount % 10 == 0 && level().getGameTime() >= pillarsRising) {
+            for (int k = 0; k < PILLARS; k++) {
+                List<BlockPos> blocks = arena().positions(PILLAR + k);
+                if (blocks.isEmpty()) continue;
+                BlockPos crystal = pillarCrystal(k);
+                if (crystal == null) {
+                    crumble(PILLAR + k, blocks);
+                } else if (tickCount % 20 == 0) {
+                    Fx.line(s, ParticleTypes.WAX_ON, Vec3.atCenterOf(crystal), chest, 1.6);
+                }
             }
-            playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 1.4f);
         }
     }
 
-    @Override
-    public void die(net.minecraft.world.damagesource.DamageSource source) {
-        for (BlockPos p : choir) if (level().getBlockState(p).is(Stars.STAR_CRYSTAL.get())) level().setBlock(p, Blocks.AIR.defaultBlockState(), 3);
-        choir.clear();
-        super.die(source);
+    /** A pillar without its crystal crumbles: the rest of it ends as its expiry would, with a puff of stone. */
+    private void crumble(String tag, List<BlockPos> blocks) {
+        for (BlockPos p : blocks) {
+            sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, level().getBlockState(p)), p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5,
+                    10, 0.3, 0.3, 0.3, 0.1);
+        }
+        arena().expire(tag);
+        playSound(SoundEvents.DEEPSLATE_BREAK, 2f, 0.7f);
     }
 
-    @Override
-    protected void registerAttacks() {
-        attacks.add(BossAttack.of("light_lances").range(0, 40).cooldown(80).duration(40).weight(13)
-                .onTick((b, t, i) -> {
-                    if (i < 8 || i % 4 != 0) return;
-                    for (Player p : playersNear(40)) {
-                        Vec3 lead = p.position().add(p.getDeltaMovement().scale(10));
-                        lance(ground(lead.x + random.nextGaussian(), lead.z + random.nextGaussian(), p.getY()));
-                    }
-                }));
-        attacks.add(BossAttack.of("wing_gust").range(0, 16).cooldown(70).duration(30).weight(11)
-                .onTick((b, t, i) -> {
-                    if (i != 14) return;
-                    Vec3 o = position().add(0, getBbHeight() / 2, 0);
-                    Vec3 dir = t.getEyePosition().subtract(o).normalize();
-                    Fx.cone(sl(), ParticleTypes.CLOUD, o, dir, 16, 4, 70);
-                    Fx.cone(sl(), ParticleTypes.WAX_ON, o, dir, 14, 3, 30);
-                    for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(17), e -> e != this)) {
-                        Vec3 to = e.position().add(0, e.getBbHeight() / 2, 0).subtract(o);
-                        if (to.length() < 16.5 && to.normalize().dot(dir) > Math.cos(Math.toRadians(32))) {
-                            hitTarget(e, 9);
-                            e.push(dir.x * 2.2, 0.6, dir.z * 2.2);
-                            e.hurtMarked = true;
-                        }
-                    }
-                    playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 1.3f);
-                }));
-        attacks.add(BossAttack.of("dive").range(4, 30).cooldown(90).duration(30).weight(11).mobile()
-                .onTick((b, t, i) -> {
-                    if (i == 10) {
-                        diveHits.clear();
-                        Vec3 dir = t.position().add(0, 1, 0).subtract(position()).normalize();
-                        setDeltaMovement(dir.scale(2.4));
-                        playSound(SoundEvents.PHANTOM_SWOOP, 2f, 0.6f);
-                    }
-                    if (i >= 10 && i <= 24) {
-                        sl().sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1, getZ(), 6, 0.6, 0.6, 0.6, 0.05);
-                        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(1.5), e -> e != this)) {
-                            if (diveHits.add(e.getUUID())) {
-                                hitTarget(e, 18);
-                                e.push(0, 0.8, 0);
-                                e.hurtMarked = true;
-                            }
-                        }
-                    }
-                }));
-        attacks.add(BossAttack.of("radiant_nova").phase(1).range(0, 24).cooldown(160).duration(50).weight(10)
-                .onTick((b, t, i) -> {
-                    if (i < 20) {
-                        sl().sendParticles(ParticleTypes.WAX_ON, getX(), getY() + getBbHeight() / 2, getZ(), 10, 1.5, 1.5, 1.5, 0.02);
-                        return;
-                    }
-                    double r = (i - 20) * 0.9;
-                    Vec3 c = ground(getX(), getZ(), getY() - 8).add(0, 0.6, 0);
-                    Fx.ring(sl(), ParticleTypes.WAX_ON, c, r, 48, 0);
-                    for (Player p : playersNear(30)) {
-                        double d = Math.hypot(p.getX() - c.x, p.getZ() - c.z);
-                        if (Math.abs(d - r) < 0.9 && p.getY() - c.y < 2.2) hitTarget(p, 14);
-                    }
-                    if (i == 20) playSound(SoundEvents.BEACON_DEACTIVATE, 3f, 1.6f);
-                }));
-    
-        // Stage 3: three star crystals rise from the ground and heal it until they are broken.
-        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).duration(30).weight(9).animation("attack.radiant_nova")
-                .when((b, t) -> choir.isEmpty())
-                .onTick((b, t, i) -> {
-                    if (i != 15) return;
-                    hint("crystal_choir");
-                    Vec3 c = ground(getX(), getZ(), getY() - 8);
-                    for (int k = 0; k < 3; k++) {
-                        double a = random.nextDouble() * 0.5 + k * Math.PI * 2 / 3;
-                        BlockPos pos = BlockPos.containing(ground(c.x + Math.cos(a) * 9, c.z + Math.sin(a) * 9, c.y));
-                        if (!level().getBlockState(pos).isAir() || !level().getBlockState(pos.below()).isFaceSturdy(level(), pos.below(), net.minecraft.core.Direction.UP)) continue;
-                        level().setBlock(pos, Stars.STAR_CRYSTAL.get().defaultBlockState(), 3);
-                        choir.add(pos);
-                        sl().sendParticles(ParticleTypes.GLOW, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 30, 0.4, 0.8, 0.4, 0.05);
-                    }
-                    choirTicks = 300;
-                    playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.6f);
-                }));
-    }
+    // ------------------------------------------------------------------ stage changes
 
+    /**
+     * A stage change, in its TRANSITION scene: no damage and no push. Star crystals fall harmlessly round each player
+     * (no zone, no hit), and as stage 2 begins the crystal pillars rise ({@link #raisePillars}).
+     */
     @Override
     protected void onPhaseChange(int phase) {
-        if (level() instanceof ServerLevel s) {
-            s.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.5, getZ(), 200, 3, 3, 3, 0.2);
-            // Crystals rain around the players, harmless: the stage change's scene deals no damage (spec 1.6).
-            for (Player p : playersNear(40)) lance(ground(p.getX(), p.getZ(), p.getY()), false);
-        }
+        if (!(level() instanceof ServerLevel s)) return;
+        s.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.5, getZ(), 40, 2.5, 2.5, 2.5, 0.15);
+        for (Player p : playersNear(40)) harmlessLance(lowGround(p.position(), p.getY()));
+        if (phase == 1) raisePillars();
+    }
+
+    // ------------------------------------------------------------------ AI: the chase and hiding
+
+    /** Whether it chases a flying target now: gliding, flying, or high above the ground (the flying rule's test). */
+    public boolean chasingFlier() {
+        return chasing;
+    }
+
+    private static boolean flying(LivingEntity t) {
+        return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || BossAi.heightAboveGround(t) > BossAi.FLY_HEIGHT;
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        LivingEntity t = getTarget();
+        chasing = t != null && t.isAlive() && isEnemy(t) && flying(t);
+        super.customServerAiStep();
+    }
+
+    /** Level with a flying target, close and fast: it chases fliers instead of grounding them (spec 2, "Air"). */
+    @Override protected double hoverHeight() { return chasing ? CHASE_HOVER : super.hoverHeight(); }
+    @Override protected double orbitRadius() { return chasing ? CHASE_ORBIT : super.orbitRadius(); }
+    @Override protected double flySpeed() { return chasing ? CHASE_SPEED : super.flySpeed(); }
+
+    /**
+     * A target hiding behind cover: the seraph blinks next to it (no arena edit: it does not smash, it blinks) and, if it
+     * can, blows it out of hiding with its wing gust.
+     */
+    @Override
+    protected boolean onTargetHidden(LivingEntity target) {
+        if (!teleportNear(target)) return false;
+        BossAttack gust = attack("wing_gust");
+        if (gust != null && canStart(gust, target)) startAttackInternal(gust, target);
+        return true;
+    }
+
+    /** {@link #onTargetHidden}, as the hiding rule calls it: a GameTest hook. */
+    public boolean answerHidden(LivingEntity target) {
+        return onTargetHidden(target);
     }
 }
