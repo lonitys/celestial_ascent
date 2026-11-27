@@ -195,6 +195,7 @@ public final class Showcase {
         minionShots();
         animationShots();
         frostShots();
+        seraphShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -1239,6 +1240,228 @@ public final class Showcase {
         step(22, "boss2_frost_titan_stage2", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:240f}");
         step(80, "boss2_frost_titan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
         step(22, "boss2_frost_titan_stage3", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
+    }
+
+    // ------------------------------------------------------------------ the Astral Seraph (Bosses 2.0, stage a)
+
+    /** Where the seraph hovers for its shots: over the stage's middle, five blocks up (about where it flies in a fight). */
+    private static final double AS_X = 0, AS_Y = 205, AS_Z = 10;
+    /** The latest impact tick of a seraph attack, so a frozen shot waits long enough for its /tick step. */
+    private static final int AS_LATEST_IMPACT = 20;
+
+    /**
+     * The Astral Seraph's mechanics (stage a; its 1.x clips stay until stage b): every attack frozen two ticks before its
+     * impact (the zones nearly full), on its impact tick and at moments after it (lance waves, the disc at the end of its
+     * lane, the nova's ring, feather volleys, beam strikes, the dive's skim, the choir's crystals); the arena before, at
+     * stage 2 (the crystal pillars), at stage 3, during (pillars and choir crystals) and after the death (it must match
+     * "before"); the stage change at eye height; and the Crystal Warden up close, beside the seraph, spawning, ramming and
+     * shattering. Every step is named boss2_astral_seraph_* or boss2_minion_crystal_warden*, so
+     * -PshowcaseOnly="boss2_(astral_seraph|minion_crystal_warden).*" runs exactly these.
+     */
+    private static void seraphShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
+        Object[][] attacks = {
+                {"light_lances", 0, "stand", new int[]{-2, 10}, new int[]{0}},
+                {"wing_gust", 0, "stand", new int[]{-2, 1}, new int[]{0}},
+                {"dive", 0, "stand_far", new int[]{-2, 4}, new int[]{0, 4}},
+                {"halo_disc", 0, "stand_far", new int[]{-2, 4, 9}, new int[]{0}},
+                {"radiant_nova", 1, "stand", new int[]{-2, 8, 16}, new int[]{0}},
+                {"feather_storm", 1, "stand", new int[]{-2, 4, 10}, new int[]{0}},
+                {"crystal_wardens", 1, "stand", new int[]{-2, 8}, new int[]{}},
+                {"judgement_beam", 2, "stand", new int[]{-2, 1, 9}, new int[]{0}},
+                {"crystal_choir", 2, "stand", new int[]{-2, 4}, new int[]{0}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        seraphArenaShots();
+        seraphMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The seraph near the camera player, or null. */
+    private static com.celestialascent.stars.AstralSeraph seraph(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.AstralSeraph.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /** Forces one of the seraph's attacks on the armour stand around it; the seraph, or null. */
+    private static CelestialBoss seraphForce(ServerPlayer p, String id) {
+        var s = seraph(p);
+        var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        if (s == null || target == null) return null;
+        s.setTarget(target);
+        s.forceAttack(id, target);
+        return s;
+    }
+
+    /**
+     * One seraph attack frame: a fresh stage (grass), the seraph in {@code phase} hovering over it and an armour stand to
+     * aim at, then the attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones
+     * nearly full).
+     */
+    private static void seraphAttackShot(String id, int phase, String target, int frame, boolean close) {
+        String shot = "boss2_astral_seraph_" + id + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+            cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            if (target.equals("stand_far")) cmd(p, "summon armor_stand 0 200 -1 {Rotation:[0f,0f]}");
+            else cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            boolean big = id.equals("radiant_nova") || id.equals("crystal_choir") || id.equals("crystal_wardens");
+            if (close && id.equals("dive")) look(p, -9, 202, 0, 0, 201.5, 1);        // the swoop and skim in profile
+            else if (close) look(p, -6, 201.6, 1, 0, 204.5, AS_Z);               // a fighter's eye, up at it
+            else if (big) look(p, -20, 222, -12, 0, 200, 8);
+            else if (id.equals("dive") || id.equals("halo_disc")) look(p, -16, 214, -4, 0, 200, 3);
+            else look(p, -14, 213, -6, 0, 201, 6);
+        });
+        step(Math.max(25, AS_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = seraphForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /**
+     * The arena: grass, seen from above, before the fight, at stage 2 (three crystal pillars round the seraph), at stage 3,
+     * during (the pillars and the choir's crystals) and after the death scene (it must match "before"); then a stage
+     * change from in front at eye height about a second in (the pillars rising, clear of the seraph). The seraph's
+     * attribute health is capped at 1024 (the rest is damage resistance), so 600 and 300 are its stages 2 and 3.
+     */
+    private static void seraphArenaShots() {
+        String seraph = "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(40, "boss2_astral_seraph_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+            cmd(p, seraph);
+            look(p, -20, 224, -12, 0, 199, 10);
+        });
+        step(60, "boss2_astral_seraph_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:600f}");
+        step(90, "boss2_astral_seraph_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:300f}");
+        step(50, "boss2_astral_seraph_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "summon armor_stand 0 200 2 {Rotation:[0f,0f]}");
+            seraphForce(p, "crystal_choir");
+        });
+        step(175, "boss2_astral_seraph_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:astral_seraph]");
+        });
+        step(30, "boss2_astral_seraph_stage_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+            cmd(p, seraph);
+            look(p, 0, 202, -5, 0, 204, 10);
+        });
+        step(22, "boss2_astral_seraph_stage2", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:600f}");
+        step(80, "boss2_astral_seraph_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+    }
+
+    /** An Astral Seraph without AI (no intro), hovering, for Crystal Wardens to belong to. */
+    private static CelestialBoss showSeraph(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss s = com.celestialascent.stars.Stars.SERAPH.get().create(p.serverLevel());
+        s.moveTo(x, y, z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setNoAi(true);
+        s.skipIntro();
+        s.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(s);
+        return s;
+    }
+
+    /** A Crystal Warden of that seraph without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showWarden(ServerPlayer p, CelestialBoss seraph, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.stars.Stars.CRYSTAL_WARDEN.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(seraph);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /**
+     * The Crystal Warden: up close in a front three-quarter view at its own height (a spectator camera, low over the
+     * floor), three of them under the seraph for scale, and its spawn, ram and shatter caught mid-way, then at night (its
+     * glow). Each belongs to a seraph without AI (else it leaves within a second): the close-ups' seraph hovers behind
+     * the camera.
+     */
+    private static void seraphMinionShots() {
+        step(60, "boss2_minion_crystal_warden", 0, 10, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+            showWarden(p, s, 0.5, 200, 4.5, 158, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.2 2.4 0 4");
+        });
+        step(60, "boss2_minion_crystal_warden_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 203, 10.5, 180);
+            showWarden(p, s, -2.6, 200, 5.4, 200, false);
+            showWarden(p, s, 3.2, 200, 4.9, 158, false);
+            showWarden(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -4.2 0 2");
+        });
+        // Spawn: added already appearing, shot about 0.3 s and 0.6 s in.
+        for (int t : new int[]{6, 12}) {
+            step(t, "boss2_minion_crystal_warden_spawn_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                aiStage(p, "smooth_quartz", 6000);
+                CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+                showWarden(p, s, 0.5, 200, 4.5, 160, true);
+                cmd(p, "gamemode spectator");
+                cmd(p, "tp @s 0.5 200.2 2.2 0 4");
+            });
+        }
+        // The ram at its tell (drawn back), then at the impact. The waits allow for the trigger's way to the client.
+        step(30, "boss2_minion_crystal_warden_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+            showWarden(p, s, 0.5, 200, 4.5, 125, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.2 2.0 0 4");
+        });
+        step(8, "boss2_minion_crystal_warden_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_crystal_warden_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(11, "boss2_minion_crystal_warden_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        // The shatter, about 0.4 s after the killing blow.
+        step(30, "boss2_minion_crystal_warden_shatter_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+            showWarden(p, s, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.2 2.0 0 4");
+        });
+        step(9, "boss2_minion_crystal_warden_shatter", 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        step(60, "boss2_minion_crystal_warden_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 18000);
+            CelestialBoss s = showSeraph(p, 0.5, 203, 10.5, 180);
+            showWarden(p, s, -2.6, 200, 5.4, 200, false);
+            showWarden(p, s, 3.2, 200, 4.9, 158, false);
+            showWarden(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -4.2 0 2");
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     /** Every boss around the player takes a small magic hit (1% of its health, no stagger) coming from {@code from}. */
