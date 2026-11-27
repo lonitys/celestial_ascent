@@ -91,7 +91,7 @@ Nothing else is in that corner; the faint star glyph above it ends at y 62.
 - Copy `sky_altar.png`, the screen change and the DE lang line, then run datagen.
 - The Showcase steps use `Minecraft.reloadResourcePacks` and `LanguageManager.setSelected`, which exist in 1.20.x and 1.21.x.
 
-## 3. GameTest clean-up (the test part of port/forge-1.20.1 65a1044, plus more)
+## 3. GameTest clean-up (the test part of port/forge-1.20.1 5672d65, plus more)
 
 **Problems:**
 - A boss test that passes leaves its boss and its survival mock player behind. The boss keeps fighting while the next batch runs on the same ground.
@@ -101,8 +101,8 @@ Nothing else is in that corner; the faint star glyph above it ends at y 62.
 | File | Change |
 |---|---|
 | `test/CoreTests.java` | `cleanUp(h, boss, player)`: calls `boss.discard()` and `PlayerList.remove(player)`, then clears the weather. `clearWeather(level)`: clear weather, and sets the rain and thunder levels to 0 so the rain stops at once instead of fading out. |
-| `test/BossAiTests.java` | `fight(...)` and `ultimate(...)` call `cleanUp` after their checks, as in 65a1044. |
-| `test/WeaponTests.java` | `cleanUp` is also called in three tests 65a1044 did not have, because the 1.20.1 branch has no 1.1.0 yet: `stageBreakerWindow` (its boss has AI), `starwardReducesBossDamage`, and `steadfastOnlyAgainstUltimates` (its forced ultimate would keep running). `weaknessResistanceAndCap` starts with `clearWeather`. |
+| `test/BossAiTests.java` | `fight(...)` and `ultimate(...)` call `cleanUp` after their checks, as in 5672d65. |
+| `test/WeaponTests.java` | `cleanUp` is also called in three tests 5672d65 did not have, because the 1.20.1 branch has no 1.1.0 yet: `stageBreakerWindow` (its boss has AI), `starwardReducesBossDamage`, and `steadfastOnlyAgainstUltimates` (its forced ultimate would keep running). `weaknessResistanceAndCap` starts with `clearWeather`. |
 | `test/GameTestWorld.java` (new) | On `ServerStartedEvent` of a `GameTestServer`, it clears the weather, so every run starts under a clear sky. Vanilla 1.21.1 already does this. On Forge 1.20.x, add the line to the existing `GameTestWorld.started`. |
 | `test/TitanTests.java` | `titanKillRecordsProgressAndOwnedLoot` gets `batch = "titan_kill"`, so it runs alone. On 1.21.5+, give it its own test environment instead. |
 

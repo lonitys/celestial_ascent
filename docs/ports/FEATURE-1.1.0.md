@@ -13,7 +13,7 @@
 It was built and verified on develop (MC 1.21.1, NeoForge 21.1.219).
 
 **Reference material:**
-- **The feature as a diff:** `git diff 033469b b208e05`. 033469b is develop just before the merge; b208e05 is the merge commit. Exclude the changelog/version hunks; you set those yourself.
+- **The feature as a diff:** `git diff d351979 0f2d9c7`. d351979 is develop just before the merge; 0f2d9c7 is the merge commit. Exclude the changelog/version hunks; you set those yourself.
 - **Spec:** `git show develop:docs/superpowers/specs/2026-11-18-weapons-design.md`.
 - **Implementation notes:** `git show develop:docs/ports/NOTES-feature-weapons.md`. They list which files use loader APIs, plus gotchas.
 - **The previous branch in your chain**, if your brief names one: it already has the feature adapted to a neighbouring version. Its diff for the feature is usually the best template.
@@ -60,7 +60,7 @@ It was built and verified on develop (MC 1.21.1, NeoForge 21.1.219).
 
 ## Polish fixes (part of 1.1.0, required too)
 
-After the feature merge, develop got the polish fixes `3002089..8965c1b`. They are described in `git show develop:docs/ports/NOTES-polish.md`.
+After the feature merge, develop got the polish fixes `01c6fda..478dd30`. They are described in `git show develop:docs/ports/NOTES-polish.md`.
 
 **Bring over:**
 - **Sky Altar:** the "open night sky" line moves below the output slot; shorter DE text; regenerated GUI art.

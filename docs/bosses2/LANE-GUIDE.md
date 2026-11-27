@@ -683,15 +683,15 @@ The worked example, in the order a lane works:
 
 | Step | Commit | What it shows |
 |---|---|---|
-| attacks to windows, new moves, arena, texts, tests | `e93f4e1` | `FrostTitan.java`, `FrostTitanTests.java`, `LangGen*`: the whole mechanics pass (Task 11a) |
-| showcase steps, first notes | `9c4afc7` | `Showcase.frostShots`, `FROST-PILOT-NOTES.md` |
-| framework helpers from the pilot | `cf59089`, `357f9be`, `ec37a85`, `3a6f047` | `floor`, `holdFacing`, `enemiesIn(Telegraph)`; Fx orphan cleanup; timed, tagged, stacked edits; channels, `Hazard`, `LineWall`, `SpreadingRings`, `BossArtifacts` |
-| the minion | `c3549a2` | `BossMinion`, `FrostShardling`, `MinionRenderer`, registration, loot, art, `MinionTests` |
-| the animation set | `ab1226c`, `70b678f`, `d0015a2` | `frost_titan_anims.py` on a rig toolkit, every clip, reworked from in-game shots |
-| fix round | `a3138b9`, `c460a35` | body turns with the head, the victim in the hand (`GRASP_GRIP`), head look off in scenes, death effects |
-| the animation framework | `ee08aea`, `5cd2c4f`, `6919da6` | scene speed, leads from the blends, the timings file, `animkit`, stage poses |
-| phase-1 finish | `bc008dd`, `3974d79`, `9a26f36`, `8b560ac` | the expiry fix, channel ownership, linear artifact zones, late joiners, `laterUnlessRemoved`, `DeathBeats`, codex and JEI checks |
-| 12b fix round | the commit after `2d0771f` | the attack-clip contract moved into `animkit.attacks` (Frost uses it, its file byte-identical), the export's retime check, both validators switched on the timings file |
+| attacks to windows, new moves, arena, texts, tests | `e7cbddb` | `FrostTitan.java`, `FrostTitanTests.java`, `LangGen*`: the whole mechanics pass (Task 11a) |
+| showcase steps, first notes | `0b1ce47` | `Showcase.frostShots`, `FROST-PILOT-NOTES.md` |
+| framework helpers from the pilot | `214ba47`, `a013b6e`, `5f57942`, `1054a8e` | `floor`, `holdFacing`, `enemiesIn(Telegraph)`; Fx orphan cleanup; timed, tagged, stacked edits; channels, `Hazard`, `LineWall`, `SpreadingRings`, `BossArtifacts` |
+| the minion | `a57c774` | `BossMinion`, `FrostShardling`, `MinionRenderer`, registration, loot, art, `MinionTests` |
+| the animation set | `3ca0b37`, `58fa4c2`, `7b7b253` | `frost_titan_anims.py` on a rig toolkit, every clip, reworked from in-game shots |
+| fix round | `a888f52`, `dc9bd18` | body turns with the head, the victim in the hand (`GRASP_GRIP`), head look off in scenes, death effects |
+| the animation framework | `5fd7711`, `b9ba81c`, `5d08301` | scene speed, leads from the blends, the timings file, `animkit`, stage poses |
+| phase-1 finish | `a2b19a1`, `a13d2c2`, `dcca144`, `9bcf568` | the expiry fix, channel ownership, linear artifact zones, late joiners, `laterUnlessRemoved`, `DeathBeats`, codex and JEI checks |
+| 12b fix round | the commit after `4ca6998` | the attack-clip contract moved into `animkit.attacks` (Frost uses it, its file byte-identical), the export's retime check, both validators switched on the timings file |
 
 Files of the Frost Titan to copy from:
 - `titans/FrostTitan.java`: moveset (`:163-409`), attack parts (`:410-678`), frost and shatter (`:679-706`), walls
