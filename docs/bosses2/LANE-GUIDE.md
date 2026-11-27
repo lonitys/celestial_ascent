@@ -487,6 +487,9 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
 Rules for writing them:
 - **Call `skipIntro()`** on every spawned boss (or load it with `IntroDone`: `FrostTitanTests.titan(h, at, phase)`,
   `:67`, loads a boss straight into a stage without a stage change). `spawnWithNoFreeWill` still runs the AI step.
+- **A vanilla mob that must stay where it was put** (a pig to grab) gets `spawnWithNoFreeWill`: with its goals, its
+  random stroll moves it in about half the runs (the `frozenGraspThrowsAPig` flake). Its AI stays on, so it still falls
+  and flies.
 - **Bosses do not path on the GameTest floor** (a one-node path): test the mechanism (a goal's target, a velocity, a
   call), never a position reached by walking.
 - **GameTestInfo de-duplicates scheduled Runnables by instance**: one lambda instance registered for two ticks runs
