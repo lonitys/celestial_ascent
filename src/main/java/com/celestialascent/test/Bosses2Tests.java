@@ -1443,6 +1443,169 @@ public final class Bosses2Tests {
         h.getLevel().getServer().getPlayerList().remove(p);
     }
 
+    // ------------------------------------------------------------------ the stage change's shockwave over the void
+
+    /** The shockwave tests build a platform 20 blocks up and push past the floor: a batch of their own. */
+    private static final String SHOCKWAVE_BATCH = "boss_shockwave";
+
+    /**
+     * On a platform over the void (20 blocks above the floor), the stage change's shockwave never pushes a player off it.
+     * A player 4 blocks from the boss with the edge 4.5 blocks behind them, whom the full push would carry 12 blocks out
+     * over the void, gets a shorter push away from the boss that still lands on the platform. A player on its last
+     * block, whom even a short push would carry off, only hops. The mock players have no physics, so the test follows the
+     * velocity the shockwave set the way vanilla moves a living thing in the air.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = SHOCKWAVE_BATCH, skyAccess = true)
+    public static void shockwaveNeverPushesIntoTheVoid(GameTestHelper h) {
+        for (int x = 0; x <= 12; x++) {
+            for (int z = 3; z <= 13; z++) h.setBlock(new BlockPos(x, PLATFORM_Y, z), PLATFORM);
+        }
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new Vec3(4.5, PLATFORM_Y + 1, 8.5));
+        boss.skipIntro();
+        ServerPlayer nearEdge = standing(h, new Vec3(8.5, PLATFORM_Y + 1, 8.5)); // the edge at x 13
+        ServerPlayer onEdge = standing(h, new Vec3(4.5, PLATFORM_Y + 1, 3.5)); // on the last block of the z 3 row
+        Vec3[] centre = {null};
+        Vec3[] push = new Vec3[2];
+        h.onEachTick(() -> {
+            if (centre[0] != null || !boss.inTransition()) return;
+            centre[0] = boss.position();
+            push[0] = nearEdge.getDeltaMovement();
+            push[1] = onEdge.getDeltaMovement();
+        });
+        h.runAfterDelay(2, () -> {
+            for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(6, () -> {
+            h.assertTrue(centre[0] != null, "the boss changed stage");
+            for (ServerPlayer p : List.of(nearEdge, onEdge)) {
+                Vec3 full = fullShockwave(centre[0], p.position());
+                h.assertTrue(voidColumn(h, flightLanding(p.position(), full)),
+                        "the full push from " + h.relativeVec(p.position()) + " would land over the void");
+            }
+            Vec3 near = push[0];
+            Vec3 away = fullShockwave(centre[0], nearEdge.position());
+            h.assertTrue(near.horizontalDistance() > 0.1 && near.x * away.x + near.z * away.z > 0,
+                    "the player near the edge is still pushed away from the boss, " + near);
+            h.assertTrue(near.horizontalDistance() < CelestialBoss.SHOCKWAVE_KNOCKBACK - 0.01, "but less than in full, " + near);
+            Vec3 lands = flightLanding(nearEdge.position(), near);
+            h.assertTrue(h.getBlockState(platformBlock(h, lands)).is(PLATFORM), "it lands on the platform, at " + h.relativeVec(lands));
+            h.assertTrue(push[1].horizontalDistance() < 1e-6, "the player on the edge is not pushed sideways, " + push[1]);
+            h.assertTrue(push[1].y > 0.3, "it hops, " + push[1]);
+            boss.discard();
+            h.getLevel().getServer().getPlayerList().remove(nearEdge);
+            h.getLevel().getServer().getPlayerList().remove(onEdge);
+            for (int x = 0; x <= 12; x++) {
+                for (int z = 3; z <= 13; z++) h.setBlock(new BlockPos(x, PLATFORM_Y, z), net.minecraft.world.level.block.Blocks.AIR);
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * On wide ground the shockwave pushes as it always has: a player 4 blocks from the boss gets the full push (1.5 blocks
+     * a tick away from it, 0.525 up) and lands on the floor 12 blocks away. A pig pushed toward a wall 2.5 blocks behind
+     * it is stopped by the wall and ends in the open, not in the wall: vanilla movement collides, so the push never puts
+     * anyone into a block.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = SHOCKWAVE_BATCH)
+    public static void shockwaveOnWideGroundPushesInFull(GameTestHelper h) {
+        for (int x = 0; x <= 3; x++) {
+            for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, 8), PLATFORM); // the wall behind the pig
+        }
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new Vec3(1.5, 2, 1.5));
+        boss.skipIntro();
+        double d = 4 / Math.sqrt(2);
+        ServerPlayer p = standing(h, new Vec3(1.5 + d, 2, 1.5 + d)); // pushed along the diagonal, over the floor
+        var pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(1.5, 2, 5.5));
+        Vec3[] centre = {null};
+        Vec3[] push = {null};
+        long[] at = {0};
+        h.onEachTick(() -> {
+            if (centre[0] != null || !boss.inTransition()) return;
+            centre[0] = boss.position();
+            push[0] = p.getDeltaMovement();
+            at[0] = h.getTick();
+            boss.minions().forEach(Entity::discard); // its shardlings would bump the pig
+        });
+        h.runAfterDelay(2, () -> {
+            for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+        });
+        h.runAfterDelay(6, () -> {
+            h.assertTrue(centre[0] != null, "the boss changed stage");
+            Vec3 full = fullShockwave(centre[0], p.position());
+            h.assertTrue(push[0].distanceTo(full) < 0.01, "the full push, " + push[0] + " vs " + full);
+            Vec3 lands = flightLanding(p.position(), push[0]);
+            h.assertTrue(lands.subtract(p.position()).horizontalDistance() > 12, "it carries 12 blocks, to " + h.relativeVec(lands));
+            Vec3 rel = h.relativeVec(lands);
+            h.assertFalse(h.getBlockState(new BlockPos(Mth.floor(rel.x), 1, Mth.floor(rel.z))).isAir(), "it lands on the floor, at " + rel);
+        });
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(h.getTick() >= at[0] + 20, "20 ticks after the push");
+            Vec3 rel = h.relativeVec(pig.position());
+            h.assertTrue(rel.z > 6.5, "the pig was pushed to the wall, at " + rel);
+            h.assertTrue(rel.z < 8 - pig.getBbWidth() / 2 + 1e-3, "it stopped at the wall, at " + rel);
+            h.assertFalse(pig.isInWall(), "the pig is not in the wall");
+            h.assertTrue(h.getLevel().noCollision(pig, pig.getBoundingBox().deflate(1e-3)), "the pig overlaps no block, at " + rel);
+            pig.discard();
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** Height of the void test's platform blocks (players stand one higher). */
+    private static final int PLATFORM_Y = 20;
+    /** Not natural ground, so the Frost Titan's stage change does not freeze it. */
+    private static final net.minecraft.world.level.block.Block PLATFORM = net.minecraft.world.level.block.Blocks.SMOOTH_STONE;
+
+    /** A mock survival player standing at a test position. */
+    private static ServerPlayer standing(GameTestHelper h, Vec3 rel) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.setGameMode(GameType.SURVIVAL);
+        p.moveTo(h.absoluteVec(rel));
+        return p;
+    }
+
+    /** The shockwave's full push on whoever stands at {@code at}: 1.5 blocks a tick away from the boss, 0.525 up. */
+    private static Vec3 fullShockwave(Vec3 centre, Vec3 at) {
+        Vec3 away = new Vec3(at.x - centre.x, 0, at.z - centre.z).normalize().scale(CelestialBoss.SHOCKWAVE_KNOCKBACK);
+        return new Vec3(away.x, 0.35 * CelestialBoss.SHOCKWAVE_KNOCKBACK, away.z);
+    }
+
+    /**
+     * Where a living thing pushed with {@code v} from {@code from} comes back to its launch height, in vanilla's air:
+     * each tick it moves, then its vertical speed loses gravity 0.08 and keeps 0.98, its horizontal speed keeps 0.91.
+     * At most 20 ticks.
+     */
+    private static Vec3 flightLanding(Vec3 from, Vec3 v) {
+        Vec3 at = from;
+        for (int t = 0; t < 20; t++) {
+            at = at.add(v);
+            if (at.y <= from.y) break;
+            v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+        }
+        return at;
+    }
+
+    /** The platform block (test height {@link #PLATFORM_Y}) under an absolute position. */
+    private static BlockPos platformBlock(GameTestHelper h, Vec3 abs) {
+        Vec3 rel = h.relativeVec(abs);
+        return new BlockPos(Mth.floor(rel.x), PLATFORM_Y, Mth.floor(rel.z));
+    }
+
+    /**
+     * No block in the column under an absolute position within 6 blocks of the platform's height: the void, as far as a
+     * push from the platform goes (lower down, a neighbouring test's floor may lie there).
+     */
+    private static boolean voidColumn(GameTestHelper h, Vec3 abs) {
+        BlockPos top = platformBlock(h, abs);
+        for (int y = PLATFORM_Y - 6; y <= PLATFORM_Y + 5; y++) {
+            if (!h.getBlockState(top.atY(y)).isAir()) return false;
+        }
+        return true;
+    }
+
     /** A crafted tag cannot make a boss invulnerable for long: a loaded scene lasts at most that scene's full length. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
     public static void loadedSceneTicksAreClamped(GameTestHelper h) {
