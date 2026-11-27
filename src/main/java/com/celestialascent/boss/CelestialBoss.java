@@ -1355,6 +1355,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         syncBar();
     }
 
+    /**
+     * Staggers the boss now, as a completed ultimate does: also within the poise lockout, which it starts again. For a
+     * boss mechanic that breaks it (a channel interrupted by enough damage). It aborts the running attack, also when
+     * called from that attack's own callbacks. Nothing while dying, in a scene or already staggered.
+     */
+    protected final void staggerNow() {
+        if (isStaggered()) return;
+        stagger();
+    }
+
     /** Ends a running stagger (its time is up, a scene, a forced attack). */
     private void endStagger() {
         staggerTicks = 0;
@@ -1442,14 +1452,27 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return ownedZone(t.isSteady() ? t : t.steady(), stageColor(), ticks, true);
     }
 
+    /**
+     * A zone of the boss's arena itself, with its own timing, that belongs to no attack (a pylon's zap warning shown
+     * every few seconds, a hazard's pulse): an attack cut short meanwhile, even one running as it was shown, never takes
+     * it along. It goes with the boss ({@link #remove}) or at the end of its life. Hit with {@link #laterUnlessDead}.
+     */
+    public WarningZone arenaZone(Telegraph t, int color, int ticks) {
+        return ownedZone(t, color, ticks, false, null);
+    }
+
     private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel) {
+        return ownedZone(t, color, ticks, channel, currentRunOwner());
+    }
+
+    private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel, AttackRun owner) {
         if (!(level() instanceof ServerLevel sl)) return null;
         if (t.needsDirection()) t = t.facing(getYRot());
         WarningZone zone = Fx.warn(sl, t, ticks, color);
         if (zone != null) {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
-            telegraphs.add(new OwnedZone(zone, currentRunOwner(), t.isSteady() ? now : now + zone.life(), channel));
+            telegraphs.add(new OwnedZone(zone, owner, t.isSteady() ? now : now + zone.life(), channel));
         }
         return zone;
     }
