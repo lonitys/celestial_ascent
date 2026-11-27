@@ -207,6 +207,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private UUID lootPlayerId;
     private int lootPlayerTime;
     private final List<UUID> firstKills = new ArrayList<>();
+    /** Where the death drops that would come at the boss land, set during the drop itself ({@link #safeDropSpot}); else null. */
+    private DropSpot dropSpot;
     /** A minor boss (an add, like the Ender Colossus's guards) plays no scenes of its own. Saved. */
     private boolean minorBoss;
     /** Players who have the running scene's payload; newcomers within range get the rest of it. */
@@ -2245,9 +2247,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * The boss dies into its DEATH scene ({@link #DEATH_TICKS}, {@link #DEATH_TICKS_PLAIN} without cinematic scenes or
      * for a minor boss): the kill counts for the eligible players right away, while the loot, the XP, the constellation
      * message and the "defeated" broadcast come at the end of the scene ({@link #tickDeath}). Who gets them is fixed
-     * now and saved with the scene. An eligible player who is offline now still gets loot (at the boss), but no kill
-     * record and so no constellation message. The running attack and a stagger end, every warning zone of the boss
-     * goes, and its minions die with it ({@link BossMinion#dieWithBoss}: their death plays, they drop nothing).
+     * now and saved with the scene. An eligible player who is offline now still gets loot (at the boss's
+     * {@link #safeDropSpot}), but no kill record and so no constellation message. The running attack and a stagger
+     * end, every warning zone of the boss goes, and its minions die with it ({@link BossMinion#dieWithBoss}: their death
+     * plays, they drop nothing).
      */
     @Override
     public void die(DamageSource src) {
@@ -2285,7 +2288,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * boss died, then the constellation message for those who defeated it for the first time and the "defeated"
      * broadcast (not for a minor boss: an add's death is no server-wide news). Players are looked up server-wide, so one
      * in another dimension still gets the message. After a reload during the scene the source of death is gone: then it
-     * counts as generic damage.
+     * counts as generic damage. Everything that would drop at the boss drops at one {@link #safeDropSpot}, fixed here.
      */
     private void finishDeath(ServerLevel sl) {
         net.minecraft.server.players.PlayerList players = sl.getServer().getPlayerList();
@@ -2295,7 +2298,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             lastHurtByPlayer = lootPlayerId == null ? null : players.getPlayer(lootPlayerId);
             lastHurtByPlayerTime = lootPlayerTime; // the XP drops if a player hurt it shortly before it died
             lootSource = null;
-            super.dropAllDeathLoot(sl, src);
+            dropSpot = safeDropSpot(sl);
+            try {
+                super.dropAllDeathLoot(sl, src);
+            } finally {
+                dropSpot = null;
+            }
         }
         if (!defeatPending) return;
         defeatPending = false;
@@ -2320,14 +2328,28 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Owned loot for every recipient fixed at death (or, outside the death scene, every eligible player). Every recipient
      * who is online, in any dimension, rolls with the same odds: as the killer, with their luck. Where it drops is
-     * separate: at the feet of a recipient alive in this level; at the boss for one who is dead (it must not land in
-     * lava or the void), elsewhere or offline, still only theirs and lasting {@link #OWNED_AT_BOSS_LIFESPAN} ticks.
-     * Nobody eligible: the plain loot drop.
+     * separate: at the feet of a recipient alive in this level; at the boss's {@link #safeDropSpot} (it must not land in
+     * lava or the void, nor where a dead one died) for one who is dead, elsewhere or offline, still only theirs and
+     * lasting {@link #OWNED_AT_BOSS_LIFESPAN} ticks. Nobody eligible: the plain loot drop, at the same spot
+     * ({@link #spawnAtLocation}).
      */
     @Override
     protected void dropFromLootTable(DamageSource src, boolean byPlayer) {
+        if (!(level() instanceof ServerLevel sl)) {
+            super.dropFromLootTable(src, byPlayer);
+            return;
+        }
+        if (dropSpot == null) { // called outside the drop at the end of the DEATH scene: the same rule
+            dropSpot = safeDropSpot(sl);
+            try {
+                dropFromLootTable(src, byPlayer);
+            } finally {
+                dropSpot = null;
+            }
+            return;
+        }
         List<UUID> recipients = lootRecipients != null ? lootRecipients : eligibleIds();
-        if (recipients.isEmpty() || !(level() instanceof ServerLevel sl)) {
+        if (recipients.isEmpty()) {
             super.dropFromLootTable(src, byPlayer);
             return;
         }
@@ -2346,8 +2368,102 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
             for (ItemStack stack : table.getRandomItems(params.create(LootContextParamSets.ENTITY))) {
                 if (here) giveOwned(sl, sp, stack);
-                else dropOwned(sl, id, position(), stack).lifespan = OWNED_AT_BOSS_LIFESPAN;
+                else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
             }
+        }
+    }
+
+    /** Drops let go deeper than this (blocks) above their ground count as having none ({@link #landingGround}). */
+    public static final int DROP_GROUND_DEPTH = 16;
+
+    /** Where death drops land: {@code pos}, {@code held} there (no gravity, no motion) when nothing safe is under it. */
+    public record DropSpot(Vec3 pos, boolean held) {}
+
+    /**
+     * Where the death drops that would come at the boss come (the loot of recipients who are not here, the plain loot,
+     * the XP), so those of a flier that dies over the void, or of a boss over lava, are not lost. The first of:
+     * <ol>
+     *   <li>the boss's position, with ground under it ({@link #landingGround});</li>
+     *   <li>the position of the nearest loot recipient alive in this level (not a spectator), with ground under them;</li>
+     *   <li>on top of the ground at the boss's {@link #home()} (its altar or summoning block);</li>
+     *   <li>the boss's position, held: the drops float there.</li>
+     * </ol>
+     * Over ground nothing changes. Loot at a recipient's own feet ({@link #giveOwned}) does not use it.
+     */
+    public DropSpot safeDropSpot(ServerLevel sl) {
+        if (landingGround(sl, blockPosition()) != null) return new DropSpot(position(), false);
+        ServerPlayer nearest = null;
+        for (UUID id : lootRecipients != null ? lootRecipients : eligibleIds()) {
+            ServerPlayer sp = sl.getServer().getPlayerList().getPlayer(id);
+            if (sp == null || sp.level() != sl || !sp.isAlive() || sp.isSpectator()) continue;
+            if (landingGround(sl, sp.blockPosition()) == null) continue;
+            if (nearest == null || distanceToSqr(sp) < distanceToSqr(nearest)) nearest = sp;
+        }
+        if (nearest != null) return new DropSpot(nearest.position(), false);
+        BlockPos ground = landingGround(sl, home());
+        if (ground != null) return new DropSpot(Vec3.atBottomCenterOf(ground.above()), false);
+        return new DropSpot(position(), true);
+    }
+
+    /**
+     * The block a drop let go at {@code from} comes to rest on: the first at or below it, at most
+     * {@link #DROP_GROUND_DEPTH} down, that stops it (a collision shape, or water, where items float). Null when nothing
+     * does (the void, a deeper fall, an unloaded spot) or the fall ends in lava or fire, which burn it.
+     */
+    public static BlockPos landingGround(ServerLevel sl, BlockPos from) {
+        if (!sl.isLoaded(from)) return null;
+        for (int dy = 0; dy <= DROP_GROUND_DEPTH; dy++) {
+            BlockPos p = from.below(dy);
+            if (p.getY() < sl.getMinBuildHeight()) return null;
+            net.minecraft.world.level.block.state.BlockState s = sl.getBlockState(p);
+            if (s.getFluidState().is(net.minecraft.tags.FluidTags.LAVA) || s.is(net.minecraft.tags.BlockTags.FIRE)) return null;
+            if (!s.getFluidState().isEmpty() || !s.getCollisionShape(sl, p).isEmpty()) return p;
+        }
+        return null;
+    }
+
+    /** A drop at a held spot stays where it appears: no gravity, no motion. */
+    private static <E extends Entity> E hold(E drop, DropSpot spot) {
+        if (spot.held()) {
+            drop.setNoGravity(true);
+            drop.setDeltaMovement(Vec3.ZERO);
+        }
+        return drop;
+    }
+
+    /** During the death drop, what the boss drops itself (the plain loot, any equipment) comes at the drop spot. */
+    @Override
+    public ItemEntity spawnAtLocation(ItemStack stack, float offsetY) {
+        ItemEntity item = super.spawnAtLocation(stack, offsetY);
+        if (item != null && dropSpot != null) {
+            item.setPos(dropSpot.pos().x, dropSpot.pos().y + offsetY, dropSpot.pos().z);
+            hold(item, dropSpot);
+        }
+        return item;
+    }
+
+    /**
+     * During the death drop, the XP comes at the drop spot; the rule for whether it drops is vanilla's (1.21.1
+     * {@code LivingEntity.dropExperience}). Held orbs are not merged into orbs already there.
+     */
+    @Override
+    protected void dropExperience(Entity killer) {
+        if (dropSpot == null || !(level() instanceof ServerLevel sl)) {
+            super.dropExperience(killer);
+            return;
+        }
+        if (wasExperienceConsumed() || !(isAlwaysExperienceDropper() || lastHurtByPlayerTime > 0 && shouldDropExperience()
+                && sl.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT))) return;
+        int xp = net.neoforged.neoforge.event.EventHooks.getExperienceDrop(this, lastHurtByPlayer, getExperienceReward(sl, killer));
+        Vec3 at = dropSpot.pos();
+        if (!dropSpot.held()) {
+            net.minecraft.world.entity.ExperienceOrb.award(sl, at, xp);
+            return;
+        }
+        while (xp > 0) {
+            int value = net.minecraft.world.entity.ExperienceOrb.getExperienceValue(xp);
+            xp -= value;
+            sl.addFreshEntity(hold(new net.minecraft.world.entity.ExperienceOrb(sl, at.x, at.y, at.z, value), dropSpot));
         }
     }
 

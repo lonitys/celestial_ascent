@@ -289,6 +289,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `onPhaseChange(newPhase)` | the stage change's arena edits and visuals, at the start of TRANSITION (no damage) |
 | `onIntro(ticks)` | what the intro clip needs around the boss (Frost: the ice shell, `FrostTitan.java:842`) |
 | `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`:2291`; Frost `FrostTitan.java:966`) |
+| `safeDropSpot(sl)` | where the death drops that would come at the boss land (absent recipients' loot, the plain loot, the XP): the boss with ground within 16 blocks under it (not lava or fire), else the nearest recipient alive in the level, else on top of `home()`'s ground, else at the boss held (no gravity); loot at a present recipient's feet is unchanged (`:2370`) |
 | `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`:684`) |
 | `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`:609`) |
 | `attackClipLead()` | the attack blend (4 for a converted boss): how far attack clips are baked early |
