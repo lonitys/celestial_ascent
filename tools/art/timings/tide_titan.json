@@ -1,12 +1,12 @@
 {
   "boss": "tide_titan",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 5,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 6
   },
   "scenes": {
@@ -64,7 +64,7 @@
     },
     {
       "id": "riptide_lunge",
-      "clip": "attack.water_jet",
+      "clip": "attack.riptide_lunge",
       "windup": 12,
       "active": 7,
       "recovery": 16,
@@ -76,7 +76,7 @@
     },
     {
       "id": "trident_volley",
-      "clip": "attack.trident_throw",
+      "clip": "attack.trident_volley",
       "windup": 15,
       "active": 7,
       "recovery": 12,
@@ -100,7 +100,7 @@
     },
     {
       "id": "bubble_prison",
-      "clip": "attack.water_jet",
+      "clip": "attack.bubble_prison",
       "windup": 14,
       "active": 4,
       "recovery": 16,
@@ -112,7 +112,7 @@
     },
     {
       "id": "rising_tide",
-      "clip": "phase",
+      "clip": "attack.rising_tide",
       "windup": 16,
       "active": 6,
       "recovery": 18,
@@ -124,7 +124,7 @@
     },
     {
       "id": "tsunami",
-      "clip": "attack.tidal_wave",
+      "clip": "attack.tsunami",
       "windup": 16,
       "active": 49,
       "recovery": 14,
@@ -136,7 +136,7 @@
     },
     {
       "id": "undertow",
-      "clip": "attack.whirlpool",
+      "clip": "attack.undertow",
       "windup": 16,
       "active": 44,
       "recovery": 16,
@@ -154,6 +154,52 @@
       "fromStage": 2
     }
   ],
-  "points": {},
-  "beats": {}
+  "points": {
+    "trident_butt": [-17.0, 0.0, -17.0]
+  },
+  "beats": {
+    "attack.tidal_wave": {
+      "crest_end": [27]
+    },
+    "attack.whirlpool": {
+      "stings": [10, 20, 30, 40],
+      "whirl_end": [49]
+    },
+    "attack.riptide_lunge": {
+      "lunge_end": [17]
+    },
+    "attack.trident_volley": {
+      "arrive": [20]
+    },
+    "attack.water_jet": {
+      "hits": [12, 22, 32],
+      "jet_end": [35]
+    },
+    "attack.rising_tide": {
+      "second_layer": [22]
+    },
+    "attack.tsunami": {
+      "wave_end": [63]
+    },
+    "attack.undertow": {
+      "crash": [56]
+    },
+    "intro": {
+      "swirls": [6, 11],
+      "surge": [16],
+      "slam": [88]
+    },
+    "phase2": {
+      "surge": [14]
+    },
+    "phase3": {
+      "surge": [14]
+    },
+    "death": {
+      "knees": [24],
+      "trident": [36],
+      "fall": [80],
+      "dissolve": [96]
+    }
+  }
 }

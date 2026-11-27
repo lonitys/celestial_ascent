@@ -6,11 +6,13 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
+import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
@@ -26,6 +28,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -55,6 +58,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -276,7 +281,7 @@ public class TideTitan extends TitanBoss {
 
         // Gap closer: spears forward like a riptide trident, through whatever stands on its line.
         attacks.add(BossAttack.of("riptide_lunge").gapCloser().range(4, 20).cooldown(180).weight(8)
-                .windup(LUNGE_WINDUP).active(LUNGE_TICKS + 1).recovery(16).animation("attack.water_jet")
+                .windup(LUNGE_WINDUP).active(LUNGE_TICKS + 1).recovery(16)
                 .when((b, t) -> isEnemy(t)) // never lunges at a target it could not hurt (creative)
                 .onStart((b, t, i) -> {
                     hint("riptide_lunge");
@@ -293,7 +298,7 @@ public class TideTitan extends TitanBoss {
 
         // Anti-air: spears of water flung at a flying or perched target, which they pull down (grounded).
         attacks.add(BossAttack.of("trident_volley").antiAir().range(0, VOLLEY_RANGE).cooldown(120).weight(10)
-                .windup(15).active(VOLLEY_FLIGHT + 2).recovery(12).animation("attack.trident_throw")
+                .windup(15).active(VOLLEY_FLIGHT + 2).recovery(12)
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     playSound(SoundEvents.TRIDENT_RETURN, 2.5f, 0.6f);
@@ -330,7 +335,7 @@ public class TideTitan extends TitanBoss {
 
         // A water bubble round one creature: no air and a sting each second, until it is hit or its time is up.
         attacks.add(BossAttack.of("bubble_prison").phase(1).range(0, 18).cooldown(260).weight(8)
-                .windup(14).active(4).recovery(16).animation("attack.water_jet")
+                .windup(14).active(4).recovery(16)
                 .when((b, t) -> isEnemy(t) && (t instanceof Player || t instanceof Mob))
                 .onStart((b, t, i) -> {
                     hint("bubble_prison");
@@ -353,7 +358,7 @@ public class TideTitan extends TitanBoss {
 
         // The tide rises again once it has drained: 1 block in stage 2, 2 in stage 3 (arena edits; a tide field without).
         attacks.add(BossAttack.of("rising_tide").phase(1).range(0, 24).cooldown(500).weight(7)
-                .windup(16).active(6).recovery(18).animation("phase")
+                .windup(16).active(6).recovery(18)
                 .when((b, t) -> !hasTide())
                 .onStart((b, t, i) -> {
                     hint("rising_tide");
@@ -361,13 +366,17 @@ public class TideTitan extends TitanBoss {
                     telegraph(aimZone);
                     playSound(SoundEvents.ELDER_GUARDIAN_AMBIENT, 2.5f, 0.6f);
                 })
-                .onImpact((b, t, i) -> raiseTide(phase() >= 2 ? 2 : 1, false)));
+                .onImpact((b, t, i) -> {
+                    int height = phase() >= 2 ? 2 : 1;
+                    raiseTide(height, false);
+                    surgeRing(height); // where the clip's trident strikes the ground
+                }));
     }
 
     private void registerStageThree() {
         // Ultimate: a wall of water rolls across the arena. Only a jump clears it (in the tide: swimming up).
         attacks.add(BossAttack.of("tsunami").ultimate().phase(2).range(0, 22).cooldown(360).weight(9)
-                .windup(16).active(TSUNAMI_STEPS + 1).recovery(14).animation("attack.tidal_wave")
+                .windup(16).active(TSUNAMI_STEPS + 1).recovery(14)
                 .onStart((b, t, i) -> {
                     hint("tsunami");
                     aimFrom = position();
@@ -383,7 +392,7 @@ public class TideTitan extends TitanBoss {
 
         // Everything within its reach is dragged toward it for 2 s (less in water); then the water crashes down around it.
         attacks.add(BossAttack.of("undertow").phase(2).range(4, UNDERTOW_RADIUS).cooldown(220).weight(9)
-                .windup(16).active(UNDERTOW_PULL + 4).recovery(16).animation("attack.whirlpool")
+                .windup(16).active(UNDERTOW_PULL + 4).recovery(16)
                 .onStart((b, t, i) -> {
                     hint("undertow");
                     aimFrom = position();
@@ -1184,9 +1193,11 @@ public class TideTitan extends TitanBoss {
     }
 
     /**
-     * A stage change, in its TRANSITION scene: no damage and no push. Bubbles let their creatures go, a standing tide
-     * drains at once (its minions come out on dry ground), and a third of the way into the scene the tide rises round
-     * the titan: 1 block for stage 2, 2 for stage 3.
+     * A stage change, in its TRANSITION scene: no damage and no push. Bubbles let their creatures go and a standing tide
+     * drains at once (its minions come out on dry ground). The clip ("phase2" / "phase3") raises the trident and drives
+     * its butt into the ground on {@link #PHASE_SURGE}: on the tick the clip shows that ({@link #tideSurgeTick()}, in
+     * either scene mode) the tide surges up round the titan, 1 block for stage 2, 2 for stage 3, with a splash ring
+     * running out from the trident.
      */
     @Override
     protected void onPhaseChange(int phase) {
@@ -1194,10 +1205,40 @@ public class TideTitan extends TitanBoss {
         popBubbles();
         drainTide();
         int height = phase >= 2 ? 2 : 1;
-        laterUnlessDead(Math.max(4, sceneTicksLeft() * 2 / 7), () -> raiseTide(height, true));
+        laterUnlessDead(tideSurgeTick(), () -> {
+            raiseTide(height, true);
+            surgeRing(phase >= 2 ? 2 : 1);
+        });
         Vec3 c = position();
-        s.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 1, c.z, 40, 2, 1, 2, 0.3);
+        s.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 1, c.z, 24, 1.6, 0.8, 1.6, 0.2);
         playSound(SoundEvents.ELDER_GUARDIAN_CURSE, 2f, 0.8f);
+    }
+
+    /**
+     * The stage change's clip tick on which the trident strikes the ground and the tide surges: the clip's
+     * {@link #PHASE_SURGE}, as the scene counts ({@link #sceneTickOf}: its lag, and a plain stage change's faster clip).
+     */
+    public int tideSurgeTick() {
+        return sceneTickOf(BossScene.TRANSITION, PHASE_SURGE);
+    }
+
+    /**
+     * Water thrown up where the trident struck (in front of the titan, at its right) and a splash running out over the
+     * ground in {@code rings} rings: the tide's surge. Particles only, low and away from the body.
+     */
+    private void surgeRing(int rings) {
+        Vec3 butt = modelPoint(TRIDENT_BUTT);
+        Vec3 g = floor(position());
+        sl().sendParticles(ParticleTypes.SPLASH, butt.x, g.y + 0.3, butt.z, 20, 0.3, 0.1, 0.3, 0.3);
+        sl().sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, butt.x, g.y + 0.2, butt.z, 10, 0.25, 0.4, 0.25, 0.15);
+        for (int k = 0; k < rings; k++) {
+            double r = 3.0 + 3.5 * k;
+            int delay = 3 * k;
+            Runnable ring = () -> Fx.ring(sl(), ParticleTypes.SPLASH, new Vec3(g.x, g.y + 0.3, g.z), r, (int) (r * 6), 0.2);
+            if (delay == 0) ring.run();
+            else laterUnlessDead(delay, ring);
+        }
+        playSound(SoundEvents.GENERIC_SPLASH, 3f, 0.6f);
     }
 
     /** Finds a standing tide again after a reload; from then on {@link TideWatch} checks it as each level tick begins. */
@@ -1207,7 +1248,7 @@ public class TideTitan extends TitanBoss {
         if (!level().isClientSide && !isRemoved() && !tideScanned) scanTide();
     }
 
-    /** Its bubbles and tridents go with it (discarded, killed, or the death scene over). */
+    /** Its bubbles, tridents and the intro's whirl of water go with it (discarded, killed, or the death scene over). */
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
@@ -1215,8 +1256,304 @@ public class TideTitan extends TitanBoss {
             popBubbles();
             for (ThrownTrident tr : tridents) tr.discard();
             tridents.clear();
+            for (WhirlPiece p : introWhirl) p.display().discard();
+            introWhirl = List.of();
         }
         super.remove(reason);
+    }
+
+    // ------------------------------------------------------------------ animations, the intro and the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * Ticks of the "intro" clip (tools/art/titans/tide_titan_anims.py reads them from the timings export): the titan
+     * crouches inside a whirl of water, which tightens round it as it shudders ({@link #INTRO_SWIRLS}), surges up out of
+     * it ({@link #INTRO_SURGE}: the water flies apart) and later drives its trident's butt into the ground
+     * ({@link #INTRO_SLAM}: a splash runs out; only in the full intro, the veterans' 40 ticks end before it).
+     */
+    public static final List<Integer> INTRO_SWIRLS = List.of(6, 11);
+    public static final int INTRO_SURGE = 16, INTRO_SLAM = 88;
+    /** Clip tick of "phase2" and "phase3" on which the trident's butt strikes the ground and the tide surges up. */
+    public static final int PHASE_SURGE = 14;
+    /**
+     * Where the trident's butt strikes the ground (model pixels, Bedrock axes: in front of it, at its right): the stage
+     * changes, rising_tide and the intro's slam. Exported as the point "trident_butt"; the clips put the butt there.
+     */
+    public static final Vec3 TRIDENT_BUTT = new Vec3(-17, 0, -17);
+
+    /** Pieces of the intro's whirl of water, the radius they stand at round the titan, and how they swirl. */
+    public static final int WHIRL_PIECES = 10;
+    private static final double WHIRL_RING = 1.85;
+    /** The whirl turns {@link #WHIRL_TURN} every {@link #WHIRL_STEP} ticks until the surge. */
+    private static final int WHIRL_STEP = 3;
+    private static final double WHIRL_TURN = Math.toRadians(36);
+    /** Ticks the whirl's water takes to fly apart and drain away after the surge. */
+    public static final int WHIRL_FLIGHT = 12;
+
+    /** The intro's whirl of water while it stands or flies (server): discarded with the titan. */
+    private List<WhirlPiece> introWhirl = List.of();
+
+    /** One piece of the whirl: its display, where it stands round the titan (angle at the intro's start), its shape. */
+    private record WhirlPiece(Display.BlockDisplay display, double angle, double radius, Vector3f size, float lean) {}
+
+    /** Intro tick on which the titan surges out of its whirl: the clip's {@link #INTRO_SURGE}, as the scene counts. */
+    public int whirlSurge() {
+        return sceneTickOf(BossScene.INTRO, INTRO_SURGE);
+    }
+
+    /**
+     * The intro: the titan wakes crouched inside a whirl of water (Fx displays of blue glass standing round it, leaning
+     * in, twisted like a vortex). The water rises round it and swirls, a step every {@link #WHIRL_STEP} ticks; on each of
+     * the clip's shudders ({@link #INTRO_SWIRLS}) it climbs higher and bubbles. On {@link #whirlSurge()} the titan
+     * surges up and the water flies apart: the pieces are flung out and up, turned away from the side it faces (the
+     * players, and the title card under it), fall and drain away within {@link #WHIRL_FLIGHT} ticks. In the full intro
+     * the trident's butt strikes the ground on {@link #INTRO_SLAM} (a splash ring). All on the ticks the clip shows them
+     * ({@link #sceneTickOf}). A titan removed mid-intro takes its whirl with it ({@link #remove}); every piece has its own
+     * lifetime too, and Fx displays never survive a reload.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        int surge = whirlSurge();
+        List<WhirlPiece> pieces = buildWhirl(s, surge + WHIRL_FLIGHT + 2);
+        introWhirl = pieces;
+        playSound(SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_INSIDE, 2.5f, 0.5f);
+        // laterUnlessRemoved, not laterUnlessDead: a titan killed mid-intro still surges out of its whirl. Gone
+        // (discarded), it took the pieces with it (remove).
+        int[] swirls = INTRO_SWIRLS.stream().mapToInt(k -> sceneTickOf(BossScene.INTRO, k)).toArray();
+        for (int at = 2; at + WHIRL_STEP <= surge; at += WHIRL_STEP) {
+            int tick = at;
+            laterUnlessRemoved(tick, () -> swirlWhirl(pieces, tick, swirls));
+        }
+        for (int at : swirls) laterUnlessRemoved(at, () -> bubbleUp(s));
+        laterUnlessRemoved(surge, () -> burstWhirl(s, pieces));
+        laterUnlessRemoved(surge + WHIRL_FLIGHT + 2, () -> {
+            if (introWhirl == pieces) introWhirl = List.of();
+        });
+        int slam = sceneTickOf(BossScene.INTRO, INTRO_SLAM);
+        if (slam < ticks) laterUnlessRemoved(slam, () -> surgeRing(1));
+    }
+
+    private List<WhirlPiece> buildWhirl(ServerLevel s, int life) {
+        List<WhirlPiece> out = new ArrayList<>();
+        Vec3 c = position();
+        for (int k = 0; k < WHIRL_PIECES; k++) {
+            double a = Math.PI * 2 * k / WHIRL_PIECES + random.nextDouble() * 0.2;
+            double r = WHIRL_RING + random.nextDouble() * 0.15;
+            Vector3f size = new Vector3f(1.15f + random.nextFloat() * 0.25f, 2.7f + random.nextFloat() * 0.8f, 0.32f);
+            float lean = 0.18f + random.nextFloat() * 0.1f;
+            BlockState state = k % 3 == 1 ? Blocks.BLUE_STAINED_GLASS.defaultBlockState()
+                    : k % 3 == 2 ? Blocks.CYAN_STAINED_GLASS.defaultBlockState() : Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState();
+            WhirlPiece p = new WhirlPiece(null, a, r, size, lean);
+            Display.BlockDisplay d = Fx.block(s, c, state, whirlShape(p, a, 0.12f, 1f), life);
+            out.add(new WhirlPiece(d, a, r, size, lean));
+        }
+        return out;
+    }
+
+    /**
+     * A whirl piece's shape at angle {@code a} round the titan: the slab standing on its base, its flat side to the
+     * titan, leaning in, twisted along its way round; {@code height} and {@code scale} its share of the full size.
+     */
+    private static Transformation whirlShape(WhirlPiece p, double a, float height, float scale) {
+        Vector3f off = new Vector3f((float) (Math.cos(a) * p.radius()), 0, (float) (Math.sin(a) * p.radius()));
+        float yaw = (float) Math.atan2(Math.cos(a), Math.sin(a));
+        Quaternionf rot = new Quaternionf().rotateY(yaw).rotateX(-p.lean()).rotateZ(0.35f);
+        Vector3f size = new Vector3f(p.size()).mul(scale, height * scale, scale);
+        return whirlAt(off, rot, size);
+    }
+
+    /** The block scaled to {@code size}, centred on its base, turned, moved to {@code offset}. */
+    private static Transformation whirlAt(Vector3f offset, Quaternionf rot, Vector3f size) {
+        Vector3f t = new Vector3f(-size.x / 2f, 0, -size.z / 2f).rotate(rot).add(offset);
+        return new Transformation(t, rot, size, new Quaternionf());
+    }
+
+    /**
+     * One swirl step, {@code tick} ticks into the intro: every piece moves on round the titan; the water rises to its
+     * full height over the first steps and climbs a little higher after each of the clip's shudders ({@code swirls}).
+     */
+    private void swirlWhirl(List<WhirlPiece> pieces, int tick, int[] swirls) {
+        float height = tick <= 2 ? 0.6f : 1f;
+        for (int at : swirls) if (tick >= at) height += 0.12f;
+        double turn = WHIRL_TURN * (tick + WHIRL_STEP) / WHIRL_STEP;
+        for (WhirlPiece p : pieces) Fx.reshape(p.display(), whirlShape(p, p.angle() + turn, height, 1f), WHIRL_STEP);
+    }
+
+    /** A shudder in the whirl: water bubbles up inside it. */
+    private void bubbleUp(ServerLevel s) {
+        Vec3 c = position();
+        s.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, c.x, c.y + 0.3, c.z, 14, 1.2, 0.4, 1.2, 0.2);
+        s.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 2.6, c.z, 10, 1.4, 0.4, 1.4, 0.1);
+        playSound(SoundEvents.BUBBLE_COLUMN_UPWARDS_INSIDE, 2f, 0.6f);
+    }
+
+    /**
+     * The surge: each piece of water is flung out and up, tumbling, then falls and drains away. Pieces on the side the
+     * titan faces fly out sideways and a little back instead, so nothing flies at the players watching or across the
+     * title card under the titan.
+     */
+    private void burstWhirl(ServerLevel s, List<WhirlPiece> pieces) {
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 side = new Vec3(-front.z, 0, front.x);
+        double turn = WHIRL_TURN * whirlSurge() / WHIRL_STEP;
+        for (WhirlPiece p : pieces) {
+            double a = p.angle() + turn;
+            Vec3 dir = new Vec3(Math.cos(a), 0, Math.sin(a));
+            if (dir.dot(front) > 0) { // out to the nearer side and a little back instead: clear of the card below it
+                double toSide = dir.dot(side) >= 0 ? 1 : -1;
+                dir = side.scale(toSide).add(front.scale(-0.35)).normalize();
+            }
+            Transformation now = whirlShape(p, a, 1.2f, 1f);
+            float fly = 2.2f + random.nextFloat() * 1.0f, up = 1.4f + random.nextFloat() * 0.8f;
+            Vector3f mid = new Vector3f(now.getTranslation()).add((float) dir.x * fly, up, (float) dir.z * fly);
+            Quaternionf spin = new Quaternionf(now.getLeftRotation()).rotateX(0.8f + random.nextFloat() * 0.6f);
+            Fx.reshape(p.display(), whirlAt(mid, spin, new Vector3f(p.size()).mul(0.8f)), 6);
+            Display.BlockDisplay d = p.display();
+            Vector3f end = new Vector3f(mid).add((float) dir.x * 0.8f, 0, (float) dir.z * 0.8f);
+            end.y = 0;
+            Vector3f flat = new Vector3f(p.size()).mul(0.9f, 0.03f, 0.9f); // drains into the ground as a puddle
+            laterUnlessDead(6, () -> Fx.reshape(d, whirlAt(end, new Quaternionf(spin).rotateX(0.6f), flat), WHIRL_FLIGHT - 7));
+        }
+        Vec3 c = position();
+        s.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 1.5, c.z, 40, 1.6, 1.2, 1.6, 0.4);
+        s.sendParticles(ParticleTypes.BUBBLE_POP, c.x, c.y + 2, c.z, 16, 1.4, 1.0, 1.4, 0.1);
+        playSound(SoundEvents.GENERIC_SPLASH, 3f, 0.5f);
+        playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 2f, 0.6f);
+    }
+
+    /**
+     * Ticks of the "death" clip (tide_titan_anims.py reads them from the timings export): it drops to its knees
+     * ({@link #DEATH_KNEES}), its trident runs off as water ({@link #DEATH_TRIDENT}), it collapses forward onto its hands
+     * ({@link #DEATH_FALL}) and dissolves into water ({@link #DEATH_DISSOLVE}; gone 16 ticks later).
+     */
+    public static final int DEATH_KNEES = 24, DEATH_TRIDENT = 36, DEATH_FALL = 80, DEATH_DISSOLVE = 96;
+    /** Where those happen on the model (model pixels): its knees, the trident's middle, its hands as it falls. */
+    private static final List<Vec3> DEATH_KNEES_AT = List.of(new Vec3(-7.5, 1, 5), new Vec3(7.5, 1, 5));
+    private static final Vec3 DEATH_TRIDENT_AT = new Vec3(-27, 14, -9), DEATH_FALL_AT = new Vec3(0, 1, -30);
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body): a spray of water as the blow
+     * rocks it, a splash at each knee as it drops onto them, its trident running off as water, a splash where its hands
+     * land as it collapses, and as it dissolves a ring of water rising round it and running out over the ground. Each
+     * fires on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Small and off the
+     * body until it dissolves.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (also for a titan loaded mid-death): the scene's speed is fixed.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 p = modelPoint(new Vec3(0, 40, -12)); // just before its chest
+            sl.sendParticles(ParticleTypes.SPLASH, p.x, p.y, p.z, 12, 0.5, 0.4, 0.5, 0.2);
+        }
+        if (deathTime == beats.knees()) {
+            for (Vec3 at : DEATH_KNEES_AT) {
+                Vec3 p = modelPoint(at);
+                sl.sendParticles(ParticleTypes.SPLASH, p.x, p.y, p.z, 14, 0.35, 0.1, 0.35, 0.25);
+            }
+            playSound(SoundEvents.GENERIC_SPLASH, 1.6f, 0.6f);
+        }
+        if (deathTime == beats.trident()) {
+            Vec3 p = modelPoint(DEATH_TRIDENT_AT);
+            sl.sendParticles(ParticleTypes.FALLING_WATER, p.x, p.y, p.z, 24, 0.25, 1.2, 0.25, 0);
+            sl.sendParticles(ParticleTypes.SPLASH, p.x, p.y, p.z, 16, 0.3, 1.0, 0.3, 0.15);
+            playSound(SoundEvents.BUCKET_EMPTY, 2f, 0.6f);
+        }
+        if (deathTime == beats.fall()) {
+            Vec3 p = modelPoint(DEATH_FALL_AT);
+            sl.sendParticles(ParticleTypes.SPLASH, p.x, p.y, p.z, 24, 0.9, 0.2, 0.6, 0.3);
+            playSound(SoundEvents.GENERIC_SPLASH, 2f, 0.5f);
+        }
+        if (deathTime == beats.dissolve()) {
+            Vec3 c = floor(position());
+            for (int k = 0; k < 12; k++) {
+                double a = Math.PI * 2 * k / 12 + random.nextDouble() * 0.3;
+                double r = 2.0 + random.nextDouble() * 0.6;
+                Fx.spike(sl, c.add(Math.cos(a) * r, 0, Math.sin(a) * r), Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState(),
+                        0.7f, 0.9f + random.nextFloat() * 0.6f, 20, 3, 14, false);
+            }
+            Fx.ring(sl, ParticleTypes.SPLASH, c, 2.5, 18, 0.3);
+            laterUnlessRemoved(4, () -> Fx.ring(sl, ParticleTypes.SPLASH, c, 4.0, 26, 0.2));
+            sl.sendParticles(ParticleTypes.FALLING_WATER, c.x, c.y + 1.2, c.z, 30, 1.2, 0.8, 1.2, 0);
+            sl.sendParticles(ParticleTypes.BUBBLE_POP, c.x, c.y + 0.6, c.z, 20, 1.2, 0.3, 1.2, 0.05);
+            playSound(SoundEvents.GENERIC_SPLASH, 3f, 0.4f);
+            playSound(SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 2f, 0.5f);
+        }
+    }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow (clip tick 2), the knees, the
+     * trident, the fall and the dissolve ({@link #deathDissolveTick()}).
+     */
+    private record DeathBeats(int blow, int knees, int trident, int fall, int dissolve) {
+        static DeathBeats of(TideTitan t) {
+            return new DeathBeats(t.sceneTickOf(BossScene.DEATH, 2), t.sceneTickOf(BossScene.DEATH, DEATH_KNEES),
+                    t.sceneTickOf(BossScene.DEATH, DEATH_TRIDENT), t.sceneTickOf(BossScene.DEATH, DEATH_FALL), t.deathDissolveTick());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene tick on which it dissolves into water (the clip's {@link #DEATH_DISSOLVE}), in either mode. */
+    public int deathDissolveTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_DISSOLVE);
+    }
+
+    /** A point of the model (model pixels, Bedrock axes) in the world: turned with the body, grown with the stage. */
+    private Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // the titan's right
+        double forward = -px.z * s, right = -px.x * s;     // Bedrock: -z is the front, -x the model's right
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (tide_titan_anims.py reads them): where the
+     * trident's butt strikes, the moments inside an attack (the crest's end, the whirlpool's stings, the lunge's end, the
+     * volley's arrival, the jet's hits, the second layer of the tide, the tsunami's end, the undertow's crash), and the
+     * moments of the intro, stage-change and death clips the server times its effects to.
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("trident_butt", TRIDENT_BUTT);
+        x.beat("attack.tidal_wave", "crest_end", attack("tidal_wave").impactTick() + WAVE_STEPS - 1);
+        BossAttack whirlpool = attack("whirlpool");
+        x.beat("attack.whirlpool", "stings", every(whirlpool, WHIRL_EVERY));
+        x.beat("attack.whirlpool", "whirl_end", whirlpool.impactTick() + whirlpool.activeTicks() - 1);
+        x.beat("attack.riptide_lunge", "lunge_end", attack("riptide_lunge").impactTick() + LUNGE_TICKS - 1);
+        x.beat("attack.trident_volley", "arrive", attack("trident_volley").impactTick() + VOLLEY_FLIGHT);
+        BossAttack jet = attack("water_jet");
+        x.beat("attack.water_jet", "hits", every(jet, JET_EVERY));
+        x.beat("attack.water_jet", "jet_end", jet.impactTick() + jet.activeTicks() - 1);
+        x.beat("attack.rising_tide", "second_layer", attack("rising_tide").impactTick() + TIDE_LAYER_DELAY);
+        x.beat("attack.tsunami", "wave_end", attack("tsunami").impactTick() + TSUNAMI_STEPS - 1);
+        x.beat("attack.undertow", "crash", attack("undertow").impactTick() + UNDERTOW_PULL);
+        x.beat("intro", "swirls", INTRO_SWIRLS.stream().mapToInt(Integer::intValue).toArray());
+        x.beat("intro", "surge", INTRO_SURGE);
+        x.beat("intro", "slam", INTRO_SLAM);
+        x.beat("phase2", "surge", PHASE_SURGE);
+        x.beat("phase3", "surge", PHASE_SURGE);
+        x.beat("death", "knees", DEATH_KNEES);
+        x.beat("death", "trident", DEATH_TRIDENT);
+        x.beat("death", "fall", DEATH_FALL);
+        x.beat("death", "dissolve", DEATH_DISSOLVE);
+    }
+
+    /** The ticks of an attack's ACTIVE on which a hit repeating every {@code every} ticks lands (from its impact on). */
+    private static int[] every(BossAttack a, int every) {
+        int n = (a.activeTicks() + every - 1) / every;
+        int[] out = new int[n];
+        for (int k = 0; k < n; k++) out[k] = a.impactTick() + k * every;
+        return out;
     }
 
     // ------------------------------------------------------------------ AI rules

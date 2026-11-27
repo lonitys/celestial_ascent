@@ -33,8 +33,11 @@ TITANS = {
         "anims": {},
     },
     "tide_titan": {
+        # the 2.0 set (tide_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.0, 4.2), "legs": True,
-        "anims": {"attack.trident_throw": 1.5, "attack.tidal_wave": 2.0, "attack.whirlpool": 3.0, "attack.water_jet": 2.0},
+        "common": {"idle": 3.2, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
+                   "phase": 2.0},
+        "anims": {},
     },
     "storm_titan": {
         "hitbox": (2.2, 4.5), "legs": False,

@@ -768,7 +768,7 @@ public final class TideTitanTests {
         pig.setNoAi(true);
         TideBubble[] bubble = {null};
         ThrownTrident[] trident = {null};
-        double[] wallFar = {0};
+        double[] wallFar = {0}, wallNear = {0};
         h.runAfterDelay(2, () -> {
             bubble[0] = TideBubble.trap(boss, pig, 80);
             h.assertTrue(bubble[0] != null, "a bubble round the pig");
@@ -781,12 +781,15 @@ public final class TideTitanTests {
             trident[0].setPos(x, y, z);
             trident[0].shoot(1, 0, 0, 3.0f, 0f);
             wallFar[0] = h.absoluteVec(new Vec3(8, 0, 0)).x;
+            wallNear[0] = h.absoluteVec(new Vec3(7, 0, 0)).x;
             h.assertTrue(x + 3.0 > wallFar[0], "the trident's first step would end past the wall");
             h.getLevel().addFreshEntity(trident[0]);
         });
         h.runAfterDelay(8, () -> {
             h.assertFalse(bubble[0].popped(), "the titan's trident did not pop its bubble");
             h.assertTrue(trident[0].getX() < wallFar[0], "the trident stopped at the wall, at " + (trident[0].getX() - wallFar[0]) + " from its far side");
+            // ... in it, not bounced back off the bubble: it reached the wall's near face.
+            h.assertTrue(trident[0].getX() >= wallNear[0], "the trident reached the wall, at " + (trident[0].getX() - wallNear[0]) + " from its near face");
             trident[0].discard();
             bubble[0].pop();
             pig.discard();
@@ -1480,7 +1483,7 @@ public final class TideTitanTests {
         TideTitan boss = titan(h, new BlockPos(8, 1, 8), 0); // in the floor: it cannot walk; no target: it does not attack
         BlockPos low = h.absolutePos(new BlockPos(5, 2, 8)), high = low.above();
         int stage2 = 2, stage3 = 2 + CelestialBoss.TRANSITION_TICKS + 8;
-        int rise = CelestialBoss.TRANSITION_TICKS * 2 / 7;
+        int rise = boss.tideSurgeTick(); // the clip's trident strikes the ground: the tide surges
         boolean[] dryCrawlers = {false};
         h.runAfterDelay(stage2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(stage2 + 3, () -> {
@@ -1490,6 +1493,8 @@ public final class TideTitanTests {
             for (BossMinion m : boss.minions()) m.setNoAi(true);
             dryCrawlers[0] = true;
         });
+        // The tide waits for the clip's trident to strike the ground (tideSurgeTick: in step with "phase2").
+        h.runAfterDelay(stage2 + rise - 2, () -> h.assertFalse(boss.hasTide(), "no tide before the trident strikes"));
         h.runAfterDelay(stage2 + rise + 4, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "still in the stage change");
             h.assertTrue(boss.hasTide(), "the tide rose in the stage change");
@@ -1544,7 +1549,7 @@ public final class TideTitanTests {
         target(h, boss, p);
         AiRuleTests.idle(boss);
         float[] hurt = tracker(h, boss, p);
-        int rise = CelestialBoss.TRANSITION_TICKS * 2 / 7;
+        int rise = boss.tideSurgeTick(); // the clip's trident strikes the ground: the tide surges
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         // The crawlers the stage change brings would bite the player: their hit's damage cooldown would swallow the
         // field's smaller sting (and their bites are not the titan's). They go at once.
@@ -1735,6 +1740,98 @@ public final class TideTitanTests {
             for (BrineCrawler m : h.getLevel().getEntitiesOfClass(BrineCrawler.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24))) m.discard();
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the scene effects, in step with the clips
+
+    /** Fx displays (tagged, still there) in {@code around}. */
+    private static int fx(GameTestHelper h, AABB around) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.BlockDisplay.class, around,
+                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG) && !d.isRemoved()).size();
+    }
+
+    /**
+     * The intro's whirl of water ({@link TideTitan#onIntro}): as the intro starts the titan stands in it, Fx displays
+     * round it (every piece, tagged); it surges on {@link TideTitan#whirlSurge()} (the clip's
+     * {@link TideTitan#INTRO_SURGE}, shown the clip's lag later) and no piece is left {@link TideTitan#WHIRL_FLIGHT}
+     * ticks after that.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "tide_intro_whirl")
+    public static void introWhirlSurgesAndClears(GameTestHelper h) {
+        TideTitan boss = h.spawn(Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(5);
+        CoreTests.eq(h, TideTitan.INTRO_SURGE + boss.clipLag(), boss.whirlSurge(), "the surge: the clip's, shown its lag later");
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
+            CoreTests.eq(h, TideTitan.WHIRL_PIECES, fx(h, around), "pieces of the whirl round the titan");
+        });
+        h.runAfterDelay(boss.whirlSurge() + TideTitan.WHIRL_FLIGHT + 4, () -> {
+            CoreTests.eq(h, 0, fx(h, around), "pieces of the whirl left after the surge");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /** A titan removed mid-intro takes its whirl with it at once ({@link TideTitan#remove}): nothing stands on. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "tide_intro_whirl")
+    public static void introWhirlGoesWithTheTitan(GameTestHelper h) {
+        TideTitan boss = h.spawn(Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(5);
+        int surge = boss.whirlSurge();
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, TideTitan.WHIRL_PIECES, fx(h, around), "pieces of the whirl round the titan");
+            boss.discard();
+            CoreTests.eq(h, 0, fx(h, around), "pieces of the whirl left once the titan is gone");
+        });
+        h.runAfterDelay(surge + 2, () -> {
+            CoreTests.eq(h, 0, fx(h, around), "pieces after the surge's time (nothing surges, nothing comes back)");
+            h.succeed();
+        });
+    }
+
+    /** The cinematic-scenes setting before {@link #deathDissolvesInStepInBothModes} turned it off, or null. */
+    private static Boolean scenesBefore;
+
+    @AfterBatch(batch = "tide_plain_death")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    /**
+     * The death's effects in step with its clip in both scene modes ({@link TideTitan#deathFx}): with cinematic scenes
+     * the titan dissolves on the clip's {@link TideTitan#DEATH_DISSOLVE}, shown its lag later; without them the 80-tick
+     * death plays the 140-tick clip at 1.75 and it dissolves on the tick the faster clip shows that, well before the
+     * titan is removed: the ring of water (Fx displays) rises round it on exactly that tick. In a batch of its own (the
+     * config is global); the config goes back once the death has begun (it keeps the length it began with).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "tide_plain_death")
+    public static void deathDissolvesInStepInBothModes(GameTestHelper h) {
+        TideTitan boss = titan(h, TITAN_AT, 0);
+        CoreTests.eq(h, TideTitan.DEATH_DISSOLVE + boss.clipLag(), boss.deathDissolveTick(), "cinematic: the clip's tick, shown its lag later");
+        h.assertTrue(boss.deathDissolveTick() < CelestialBoss.DEATH_TICKS - 20, "cinematic: it dissolves before the end");
+        scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        AABB around = new AABB(boss.blockPosition()).inflate(6);
+        int[] ringAt = {-1}, dissolve = {-1};
+        h.onEachTick(() -> {
+            if (ringAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && fx(h, around) >= 12) ringAt[0] = boss.deathTime;
+        });
+        h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the plain death");
+            CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "synced plain death length");
+            dissolve[0] = boss.deathDissolveTick();
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + TideTitan.DEATH_DISSOLVE) / 1.75), dissolve[0], "the dissolve tick");
+            h.assertTrue(dissolve[0] < CelestialBoss.DEATH_TICKS_PLAIN - 10, "it dissolves well before the end: " + dissolve[0]);
+            restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the plain death");
+            CoreTests.eq(h, dissolve[0], ringAt[0], "the ring of water rose on the dissolve's tick");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
             h.succeed();
         });
     }
