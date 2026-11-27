@@ -7,6 +7,8 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.FlyingBoss;
 import com.celestialascent.boss.Hazard;
@@ -59,7 +61,10 @@ import java.util.UUID;
 
 /**
  * Astral Seraph (1,200 HP), a six-winged celestial that flies: it circles its target at a hover height and steers
- * directly ({@link FlyingBoss}). Converted to the 2.0 framework (Bosses 2.0, stage a: mechanics, minion, texts).
+ * directly ({@link FlyingBoss}). Converted to the 2.0 framework: mechanics, minion and texts, and the full 2.0
+ * animation set ({@link #fullAnimationSet}): a hover and a glide loop per stage, the intro (it unfolds from a cocoon of
+ * its own wings, {@link #onIntro}), both stage changes, the stagger, the death (it fails in the air, falls and dissolves
+ * into light, {@link #deathFx}) and one clip per attack (tools/art/bosses/astral_seraph_anims.py).
  *
  * <p>Moveset by stage (phase 0, 1, 2):
  * <ul>
@@ -267,7 +272,7 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     private void registerStageOne() {
-        // Star crystals fall where each player is going: five waves, a circle under each lance as it falls.
+        // Star crystals fall where each player is going: three waves, a circle under each lance as it falls.
         attacks.add(BossAttack.of("light_lances").range(0, 40).cooldown(80).weight(13)
                 .windup(LANCE_FALL + 2).active((LANCE_WAVES - 1) * LANCE_STEP + 2).recovery(16)
                 .onTick((b, t, i) -> {
@@ -313,7 +318,7 @@ public class AstralSeraph extends FlyingBoss {
                 .onImpact((b, t, i) -> diveSkim()));
 
         // Its halo, thrown low along a line toward its target: it hangs at the end and comes back the same way.
-        attacks.add(BossAttack.of("halo_disc").range(4, 20).cooldown(100).weight(11).animation("attack.wing_gust")
+        attacks.add(BossAttack.of("halo_disc").range(4, 20).cooldown(100).weight(11)
                 .windup(14).active(DISC_OUT + DISC_HANG + DISC_BACK + 1).recovery(14)
                 .onStart((b, t, i) -> {
                     hint("halo_disc");
@@ -356,7 +361,7 @@ public class AstralSeraph extends FlyingBoss {
                 .onImpact((b, t, i) -> nova()));
 
         // Blade feathers sweep down a cone toward its target, in three volleys.
-        attacks.add(BossAttack.of("feather_storm").phase(1).range(0, FEATHER_REACH + 2).cooldown(110).weight(10).animation("attack.wing_gust")
+        attacks.add(BossAttack.of("feather_storm").phase(1).range(0, FEATHER_REACH + 2).cooldown(110).weight(10)
                 .windup(14).active((FEATHER_VOLLEYS - 1) * FEATHER_GAP + 2).recovery(16)
                 .onStart((b, t, i) -> {
                     aimDir = flatDirTo(t);
@@ -371,7 +376,7 @@ public class AstralSeraph extends FlyingBoss {
                 }));
 
         // Two Crystal Wardens appear around it (at most four of its minions alive).
-        attacks.add(BossAttack.of("crystal_wardens").phase(1).range(0, 40).cooldown(600).weight(6).animation("attack.radiant_nova")
+        attacks.add(BossAttack.of("crystal_wardens").phase(1).range(0, 40).cooldown(600).weight(6)
                 .windup(16).active(4).recovery(14)
                 .when((b, t) -> minionsEnabled() && minionCount() < MAX_MINIONS - 1)
                 .onStart((b, t, i) -> playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f))
@@ -384,7 +389,7 @@ public class AstralSeraph extends FlyingBoss {
 
     private void registerStageThree() {
         // Ultimate: three star crystals rise round it and heal it while they stand; the unbroken ones burst.
-        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).weight(9).animation("attack.radiant_nova")
+        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).weight(9)
                 .windup(18).active(6).recovery(14)
                 .when((b, t) -> level().getGameTime() >= choirUntil && choirCrystals().isEmpty())
                 .onStart((b, t, i) -> {
@@ -395,8 +400,8 @@ public class AstralSeraph extends FlyingBoss {
                 })
                 .onImpact((b, t, i) -> raiseChoir()));
 
-        // A beam from the sky strikes where its target stood a moment ago, six times: keep moving.
-        attacks.add(BossAttack.of("judgement_beam").phase(2).range(0, 32).cooldown(140).weight(10).animation("attack.light_lances")
+        // A beam from the sky strikes where its target stood a moment ago, four times: keep moving.
+        attacks.add(BossAttack.of("judgement_beam").phase(2).range(0, 32).cooldown(140).weight(10)
                 .windup(BEAM_DELAY + 2).active((BEAM_STRIKES - 1) * BEAM_STEP + 2).recovery(16)
                 .onStart((b, t, i) -> {
                     hint("judgement_beam");
@@ -703,7 +708,12 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     private static Transformation bladeShape(Quaternionf rot, Vector3f at) {
-        float w = 0.45f, h = 0.05f, l = 1.3f;
+        return bladeShape(rot, at, 1f);
+    }
+
+    /** A blade feather {@code size} times its full size, centred on {@code at}, its length along rot's +z. */
+    private static Transformation bladeShape(Quaternionf rot, Vector3f at, float size) {
+        float w = 0.45f * size, h = 0.05f, l = 1.3f * size;
         Vector3f t = new Vector3f(-w / 2f, -h / 2f, -l / 2f).rotate(rot).add(at);
         return new Transformation(t, rot, new Vector3f(w, h, l), new Quaternionf());
     }
@@ -1048,6 +1058,207 @@ public class AstralSeraph extends FlyingBoss {
         s.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.5, getZ(), 40, 2.5, 2.5, 2.5, 0.15);
         for (Player p : playersNear(40)) harmlessLance(lowGround(p.position(), p.getY()));
         if (phase == 1) raisePillars();
+    }
+
+    // ------------------------------------------------------------------ animations, the intro and the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /** A point on the model (model pixels, Bedrock axes: -z is its front, -x its right) in the world, as drawn now. */
+    public Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // its right
+        double forward = -px.z * s, right = -px.x * s;
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /**
+     * Tick of the "intro" clip (astral_seraph_anims.py reads it from the timings export) on which the cocoon of its six
+     * wings bursts open.
+     */
+    public static final int INTRO_UNFURL = 15;
+    /** Feathers that fly off as the cocoon opens (and as it dissolves in its death), and how many ticks they fly. */
+    public static final int UNFURL_FEATHERS = 10, DISSOLVE_FEATHERS = 12, FEATHER_FLIGHT = 10;
+
+    /** Intro tick on which the cocoon opens: the clip's {@link #INTRO_UNFURL}, shown {@link #clipLag()} ticks behind the scene. */
+    public int introUnfurl() {
+        return sceneTickOf(BossScene.INTRO, INTRO_UNFURL);
+    }
+
+    /**
+     * The intro: the seraph wakes wrapped in its six wings and spreads them on {@link #introUnfurl()}, in step with the
+     * clip ({@link #sceneTickOf}): a ring of golden feathers flies off it, out to its sides and behind it (nothing flies
+     * at the players watching, nor across the title card under it). The veterans' short intro opens the same way, well
+     * before its 40 ticks end. laterUnlessRemoved: a seraph killed mid-intro still opens its wings; the feathers are Fx
+     * displays with lifetimes of their own.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel)) return;
+        laterUnlessRemoved(introUnfurl(), this::unfurl);
+    }
+
+    /** The feathers of the opening cocoon, and its chime. */
+    private void unfurl() {
+        Vec3 c = modelPoint(new Vec3(0, 34, 4)); // the wing roots, behind its chest
+        float face = yBodyRot * Mth.DEG_TO_RAD;
+        for (int k = 0; k < UNFURL_FEATHERS; k++) {
+            // From its right side round its back to its left side: 70 to 290 degrees away from where it faces.
+            double a = face + Math.PI / 2 + Math.toRadians(70 + 220.0 * k / (UNFURL_FEATHERS - 1)) + (random.nextDouble() - 0.5) * 0.2;
+            Vec3 out = new Vec3(Math.cos(a), 0.2 + random.nextDouble() * 0.3, Math.sin(a)).normalize();
+            drift(c.add(out.scale(1.4)), c.add(out.scale(4.2 + random.nextDouble())), FEATHER_FLIGHT);
+        }
+        sl().sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 12, 1.4, 0.8, 1.4, 0.3);
+        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.8f);
+        playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 1.2f);
+    }
+
+    /**
+     * A golden feather of a scene (the intro's, the death's): a thin blade from {@code from} to {@code to} in
+     * {@code ticks}, shrinking as it goes, then gone. Its flight starts 2 ticks after it appears (the client's first
+     * state) and is a scene clip's own effect (laterUnlessRemoved: also while the seraph dies).
+     */
+    private void drift(Vec3 from, Vec3 to, int ticks) {
+        Vec3 d = to.subtract(from);
+        if (d.lengthSqr() < 1e-4) return;
+        Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f((float) d.x, (float) d.y, (float) d.z).normalize())
+                .rotateZ(random.nextFloat() * 3f);
+        Display.BlockDisplay b = Fx.block(sl(), from, Blocks.GOLD_BLOCK.defaultBlockState(), bladeShape(rot, new Vector3f(), 1f), ticks + 2);
+        b.setBrightnessOverride(new Brightness(15, 15));
+        Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
+        laterUnlessRemoved(2, () -> Fx.reshape(b, bladeShape(rot, way, 0.3f), Math.max(1, ticks - 2)));
+    }
+
+    /**
+     * Ticks of the "death" clip (astral_seraph_anims.py reads them from the timings export): the blow, each wing pair
+     * failing in turn (upper, middle, lower: a spasm, and the pair hangs limp), the fall, and the dissolve into light
+     * (gone 16 ticks later).
+     */
+    public static final int DEATH_BLOW = 2;
+    public static final List<Integer> DEATH_WINGS = List.of(32, 44, 56);
+    public static final int DEATH_FALL = 72, DEATH_DISSOLVE = 96;
+    /**
+     * Where its chest is as it dissolves (model pixels): it has fallen from where it hovered. The clip puts its chest there
+     * (a point of the timings export); the burst of light comes from there.
+     */
+    public static final Vec3 DEATH_CORE = new Vec3(0, 0, -4);
+    /**
+     * Room the fall needs under it (blocks): a seraph dying lower is thrown up by the blow first, {@link #DEATH_RISE}
+     * blocks a tick, until it has this much air under it (or the fall begins).
+     */
+    public static final double DEATH_ROOM = 3, DEATH_RISE = 0.25;
+    /** Where each wing pair fails on the hovering seraph (model pixels, its right side; the left mirrored). */
+    private static final List<Vec3> DEATH_WING_AT = List.of(new Vec3(-17, 44, 9), new Vec3(-19, 33, 10), new Vec3(-15, 23, 10));
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body), each effect on the tick the
+     * clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too: a glint of light as the blow lands;
+     * as each wing pair fails, a few of its feathers fall from both wings; a rush of air as it falls; and as it dissolves,
+     * a ring of feathers and a burst of starlight from where its chest has fallen to. Until the fall it keeps
+     * {@link #DEATH_ROOM} of air under it (a seraph killed near the ground rises as the blow throws it up), so its fall
+     * never sinks into the ground.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // The beats' scene ticks, worked out once as the death begins (also for a seraph loaded mid-death): the scene's
+        // speed is fixed for the whole scene, so they never change.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        boolean rise = deathTime < beats.fall() && BossAi.heightAboveGround(this) < DEATH_ROOM;
+        setDeltaMovement(0, rise ? DEATH_RISE : 0, 0);
+        if (deathTime == beats.blow()) {
+            Vec3 c = modelPoint(new Vec3(0, 31, -5));
+            sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 8, 0.4, 0.4, 0.4, 0.2);
+            playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f);
+        }
+        for (int k = 0; k < beats.wings().length; k++) {
+            if (deathTime != beats.wings()[k]) continue;
+            Vec3 right = DEATH_WING_AT.get(k);
+            for (Vec3 px : List.of(right, new Vec3(-right.x, right.y, right.z))) {
+                Vec3 p = modelPoint(px);
+                for (int n = 0; n < 2; n++) {
+                    Vec3 to = p.add((random.nextDouble() - 0.5) * 1.2, -2.2 - random.nextDouble(), (random.nextDouble() - 0.5) * 1.2);
+                    drift(p, to, 12);
+                }
+                sl.sendParticles(ParticleTypes.WAX_ON, p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.1);
+            }
+            playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 1.6f, 1.2f - 0.15f * k);
+        }
+        if (deathTime == beats.fall()) playSound(SoundEvents.PHANTOM_FLAP, 2f, 0.5f);
+        if (deathTime == beats.dissolve()) {
+            Vec3 c = modelPoint(DEATH_CORE);
+            for (int k = 0; k < DISSOLVE_FEATHERS; k++) {
+                double a = Math.PI * 2 * k / DISSOLVE_FEATHERS + random.nextDouble() * 0.4;
+                Vec3 out = new Vec3(Math.cos(a), 0.1 + random.nextDouble() * 0.6, Math.sin(a)).normalize();
+                drift(c.add(out.scale(0.6)), c.add(out.scale(3.5 + random.nextDouble() * 1.5)), FEATHER_FLIGHT);
+            }
+            sl.sendParticles(ParticleTypes.GLOW, c.x, c.y, c.z, 24, 0.8, 0.8, 0.8, 0.15);
+            sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 20, 1.0, 1.0, 1.0, 0.3);
+            playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.6f);
+            playSound(SoundEvents.BEACON_DEACTIVATE, 2.5f, 1.2f);
+        }
+    }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow, each wing pair failing, the fall,
+     * and the dissolve (the clip's {@link #DEATH_DISSOLVE} + 1, {@link #deathDissolveTick()}).
+     */
+    private record DeathBeats(int blow, int[] wings, int fall, int dissolve) {
+        static DeathBeats of(AstralSeraph s) {
+            int[] wings = new int[DEATH_WINGS.size()];
+            for (int k = 0; k < wings.length; k++) wings[k] = s.sceneTickOf(BossScene.DEATH, DEATH_WINGS.get(k));
+            return new DeathBeats(s.sceneTickOf(BossScene.DEATH, DEATH_BLOW), wings, s.sceneTickOf(BossScene.DEATH, DEATH_FALL),
+                    s.deathDissolveTick());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene tick of the dissolve's burst (the clip's {@link #DEATH_DISSOLVE} + 1), in either mode. */
+    public int deathDissolveTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_DISSOLVE + 1);
+    }
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (astral_seraph_anims.py reads them): the lance
+     * waves, the dive's swoop and the end of its skim, the halo's throw, turn and catch (the halo is gone from its head
+     * in between), the end of the nova's ring, the feather volleys, the beam's strikes; the moments of the intro and the
+     * death that the server times its effects to ({@link #onIntro}, {@link #deathFx}), and where the death's chest falls
+     * to.
+     */
+    @Override
+    protected void exportTimings(BossTimings.Extras x) {
+        x.point("death_core", DEATH_CORE);
+        int lances = attack("light_lances").impactTick();
+        int[] waves = new int[LANCE_WAVES];
+        for (int k = 0; k < LANCE_WAVES; k++) waves[k] = lances + k * LANCE_STEP;
+        x.beat("attack.light_lances", "waves", waves);
+        x.beat("attack.dive", "swoop", DIVE_SWOOP_FROM);
+        x.beat("attack.dive", "skim_end", DIVE_WINDUP + DIVE_SEGMENTS - 1);
+        int disc = attack("halo_disc").impactTick();
+        x.beat("attack.halo_disc", "throw", disc);
+        x.beat("attack.halo_disc", "turn", disc + DISC_OUT + DISC_HANG - 1);
+        x.beat("attack.halo_disc", "catch", disc + DISC_OUT + DISC_HANG + DISC_BACK);
+        x.beat("attack.radiant_nova", "ring_end", attack("radiant_nova").impactTick() + NOVA_TICKS);
+        int feathers = attack("feather_storm").impactTick();
+        int[] volleys = new int[FEATHER_VOLLEYS];
+        for (int k = 0; k < FEATHER_VOLLEYS; k++) volleys[k] = feathers + k * FEATHER_GAP;
+        x.beat("attack.feather_storm", "volleys", volleys);
+        int beam = attack("judgement_beam").impactTick();
+        int[] strikes = new int[BEAM_STRIKES];
+        for (int k = 0; k < BEAM_STRIKES; k++) strikes[k] = beam + k * BEAM_STEP;
+        x.beat("attack.judgement_beam", "strikes", strikes);
+        x.beat("intro", "unfurl", INTRO_UNFURL);
+        x.beat("death", "blow", DEATH_BLOW);
+        x.beat("death", "wings", DEATH_WINGS.stream().mapToInt(Integer::intValue).toArray());
+        x.beat("death", "fall", DEATH_FALL);
+        x.beat("death", "dissolve", DEATH_DISSOLVE);
     }
 
     // ------------------------------------------------------------------ AI: the chase and hiding

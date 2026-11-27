@@ -1,12 +1,12 @@
 {
   "boss": "astral_seraph",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 0,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 1
   },
   "scenes": {
@@ -64,7 +64,7 @@
     },
     {
       "id": "halo_disc",
-      "clip": "attack.wing_gust",
+      "clip": "attack.halo_disc",
       "windup": 14,
       "active": 20,
       "recovery": 14,
@@ -88,7 +88,7 @@
     },
     {
       "id": "feather_storm",
-      "clip": "attack.wing_gust",
+      "clip": "attack.feather_storm",
       "windup": 14,
       "active": 26,
       "recovery": 16,
@@ -100,7 +100,7 @@
     },
     {
       "id": "crystal_wardens",
-      "clip": "attack.radiant_nova",
+      "clip": "attack.crystal_wardens",
       "windup": 16,
       "active": 4,
       "recovery": 14,
@@ -112,7 +112,7 @@
     },
     {
       "id": "crystal_choir",
-      "clip": "attack.radiant_nova",
+      "clip": "attack.crystal_choir",
       "windup": 18,
       "active": 6,
       "recovery": 14,
@@ -124,7 +124,7 @@
     },
     {
       "id": "judgement_beam",
-      "clip": "attack.light_lances",
+      "clip": "attack.judgement_beam",
       "windup": 18,
       "active": 38,
       "recovery": 16,
@@ -142,6 +142,39 @@
       "fromStage": 2
     }
   ],
-  "points": {},
-  "beats": {}
+  "points": {
+    "death_core": [0.0, 0.0, -4.0]
+  },
+  "beats": {
+    "attack.light_lances": {
+      "waves": [16, 28, 40]
+    },
+    "attack.dive": {
+      "swoop": [6],
+      "skim_end": [23]
+    },
+    "attack.halo_disc": {
+      "throw": [14],
+      "turn": [24],
+      "catch": [33]
+    },
+    "attack.radiant_nova": {
+      "ring_end": [47]
+    },
+    "attack.feather_storm": {
+      "volleys": [14, 26, 38]
+    },
+    "attack.judgement_beam": {
+      "strikes": [18, 30, 42, 54]
+    },
+    "intro": {
+      "unfurl": [15]
+    },
+    "death": {
+      "blow": [2],
+      "wings": [32, 44, 56],
+      "fall": [72],
+      "dissolve": [96]
+    }
+  }
 }

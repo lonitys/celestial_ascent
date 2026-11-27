@@ -705,7 +705,8 @@ def wrap_spins(data, spinners):
 
 def export_anims(clips, path, name=None):
     # A converted boss's attack clips must be baked with the lead (animkit.attacks.check; the model by the file's name).
-    _attacks.check(name or os.path.basename(path).split(".")[0], clips)
+    model = name or os.path.basename(path).split(".")[0]
+    _attacks.check(model, clips)
     data = OrderedDict([("format_version", "1.8.0"), ("animations", OrderedDict())])
     for c in clips:
         data["animations"][c.name] = _attacks.baked(c)  # with the lead marker of a retimed attack clip
@@ -713,8 +714,17 @@ def export_anims(clips, path, name=None):
         wrap_spins(data, SPIN_WRAP[name])
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
+        if _converted(model):   # the 2.0 set (IK and tremors bake to many keys): compact, as the titans' (a third the size)
+            json.dump(data, f, separators=(",", ":"))
+        else:                   # the 1.x files stay as they are
+            json.dump(data, f, indent=1)
     return data
+
+
+def _converted(model):
+    """Whether a boss has the 2.0 set: its timings file says fullAnimationSet (minions and bosses without one: no)."""
+    from animkit import timings as _timings
+    return _timings.exists(model) and _timings.load(model).converted
 
 
 def export_geo(model, path, visible=(5, 6, 2.5)):

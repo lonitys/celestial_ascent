@@ -8,7 +8,8 @@ the declared texture size; glowmask is transparent except emissive pixels; bone 
 no rest rotation; cube count 40-140; UVs inside the atlas; every animation exists with the right
 length/loop mode, references only existing bones, has finite keys inside its length, and never keys
 head rotation x/y (GeckoLib's look control overwrites it); attacks start and end near the rest pose;
-loops are seamless; the leviathan has a chain of 8+ bones.
+loops are seamless; the leviathan has a chain of 8+ bones. Head x/y keys are allowed only in the scene and stagger
+clips (animkit.clip.Clip.HEAD_FREE), where the look is off.
 
 A boss converted to the 2.0 set (its timings file, tools/art/timings/<boss>.json, says fullAnimationSet) is checked
 against its timings instead (animkit.contract): every attack clip as long as its attack, the scene clips as long as their
@@ -25,6 +26,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
 from animkit import contract, timings  # noqa: E402
+from animkit.clip import Clip  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 SPEC = {
@@ -282,7 +284,7 @@ def check_anims(name, spec, anim, geo_info, R):
                     if t < -1e-6 or t > length + 1e-6:
                         R.err(f"{name}: {an}/{bn}/{ch} key at {t} outside 0..{length}")
                         break
-                if bn == "head" and ch == "rotation":
+                if bn == "head" and ch == "rotation" and an not in Clip.HEAD_FREE:   # scenes and stagger own the head
                     if any(abs(float(v[0])) > 1e-6 or abs(float(v[1])) > 1e-6 for v in allv if vec3_ok(v)):
                         R.err(f"{name}: {an} keys head rotation x/y (overwritten by GeckoLib look control)")
         # attacks/phase start and end near the idle pose (idle at t=0 is the reference)

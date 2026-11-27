@@ -1353,4 +1353,146 @@ public final class AstralSeraphTests {
             h.succeed();
         });
     }
+    // ------------------------------------------------------------------ the animation set: intro and death effects
+
+    /** Fx displays (a scene's feathers) in {@code around}, not removed, other than those in {@code before}. */
+    private static int feathers(GameTestHelper h, AABB around, java.util.Set<java.util.UUID> before) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around,
+                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG) && !d.isRemoved() && !before.contains(d.getUUID())).size();
+    }
+
+    /**
+     * Records, as a seraph dies, its height over {@code floor} on the fall's DEATH tick (into {@code atFall}) and the DEATH
+     * tick its dissolve's ring of feathers appears (into {@code dissolvedAt}): every display there before the dissolve's
+     * tick (the wing pairs' falling feathers) is left out.
+     */
+    private static void watchDeath(GameTestHelper h, AstralSeraph boss, double floor, double[] atFall, int[] dissolvedAt) {
+        AABB around = new AABB(boss.blockPosition()).inflate(10);
+        java.util.Set<java.util.UUID> before = new java.util.HashSet<>();
+        h.onEachTick(() -> {
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            if (boss.deathTime == boss.sceneTickOf(BossScene.DEATH, AstralSeraph.DEATH_FALL)) atFall[0] = boss.getY() - floor;
+            if (dissolvedAt[0] >= 0) return;
+            if (boss.deathTime < boss.deathDissolveTick()) {
+                for (net.minecraft.world.entity.Display d : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around)) {
+                    before.add(d.getUUID());
+                }
+            } else if (feathers(h, around, before) >= AstralSeraph.DISSOLVE_FEATHERS) {
+                dissolvedAt[0] = boss.deathTime;
+            }
+        });
+    }
+
+    /**
+     * The intro: the cocoon of wings opens on the clip's {@link AstralSeraph#INTRO_UNFURL}, shown {@link CelestialBoss#clipLag}
+     * ticks behind the scene ({@link AstralSeraph#introUnfurl}): its ring of feathers appears on exactly that scene tick,
+     * none before, and is gone again once they have flown.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "seraph_intro", skyAccess = true)
+    public static void introOpensItsWingsOnTheClip(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        AstralSeraph boss = h.spawn(Stars.SERAPH.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(8);
+        java.util.Set<java.util.UUID> none = java.util.Set.of();
+        CoreTests.eq(h, AstralSeraph.INTRO_UNFURL + boss.clipLag(), boss.introUnfurl(), "the unfurl: the clip's, shown its lag later");
+        long[] seenAt = {-1};
+        h.onEachTick(() -> {
+            if (seenAt[0] < 0 && boss.scene() == BossScene.INTRO && feathers(h, around, none) > 0) {
+                seenAt[0] = h.getLevel().getGameTime() - boss.sceneStart();
+            }
+        });
+        h.runAfterDelay(4, () -> CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs"));
+        h.runAfterDelay(boss.introUnfurl() + 3, () -> {
+            // The feathers come from a scheduled task (ServerTickEvent.Post), which runs after this test's tick callbacks
+            // in the same server tick: the test sees them one tick after the scene tick they appear on.
+            CoreTests.eq(h, (long) boss.introUnfurl() + 1, seenAt[0], "the feathers fly on the unfurl's scene tick");
+            CoreTests.eq(h, AstralSeraph.UNFURL_FEATHERS, feathers(h, around, none), "its ring of feathers");
+        });
+        h.runAfterDelay(boss.introUnfurl() + AstralSeraph.FEATHER_FLIGHT + 6, () -> {
+            CoreTests.eq(h, 0, feathers(h, around, none), "feathers left once they have flown");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The death in the air: a seraph killed standing on the floor rises as the blow throws it up, until it has
+     * {@link AstralSeraph#DEATH_ROOM} of air under it, before its fall begins (its clip falls that far, never into the
+     * ground), then stays there; its ring of feathers flies on {@link AstralSeraph#deathDissolveTick} (the clip's dissolve,
+     * shown its lag later), and it is removed at the end of the scene.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_death", skyAccess = true)
+    public static void deathRisesForItsFallAndDissolvesOnTheClip(GameTestHelper h) {
+        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
+        double floor = boss.getY();
+        int[] dissolvedAt = {-1};
+        double[] atFall = {-1};
+        watchDeath(h, boss, floor, atFall, dissolvedAt);
+        h.runAfterDelay(2, () -> {
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the death");
+            CoreTests.eq(h, AstralSeraph.DEATH_DISSOLVE + 1 + boss.clipLag(), boss.deathDissolveTick(), "the dissolve: the clip's, shown its lag later");
+        });
+        h.runAfterDelay(2 + CelestialBoss.DEATH_TICKS - 10, () -> {
+            h.assertTrue(atFall[0] >= AstralSeraph.DEATH_ROOM && atFall[0] < AstralSeraph.DEATH_ROOM + AstralSeraph.DEATH_RISE + 1e-6,
+                    "room for the fall as it begins: " + atFall[0] + " blocks over the floor");
+            CoreTests.eq(h, atFall[0], boss.getY() - floor, "it stays at that height after the fall began");
+            CoreTests.eq(h, boss.deathDissolveTick(), dissolvedAt[0], "its ring of feathers flew on the dissolve's tick");
+        });
+        h.runAfterDelay(2 + CelestialBoss.DEATH_TICKS + 4, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the death");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /** The cinematic-scenes setting before plainDeathFitsItsClip turned it off, or null. */
+    private static Boolean scenesBefore;
+
+    /** After the plain-death batch, however its test ended: the config is back as it was. */
+    @AfterBatch(batch = "seraph_plain_death")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    /**
+     * {@code fights.cinematicScenes=false}: no intro (so no cocoon feathers); the 80-tick death plays the 140-tick clip at
+     * 1.75 and its effects keep up with it: the rise for the fall is done before the faster fall begins, and the
+     * dissolve's feathers fly on {@link AstralSeraph#deathDissolveTick} (scene tick round(1 + 97 / 1.75)), well before the
+     * seraph is removed. In a batch of its own, since the config is global; it is put back as soon as the death has begun
+     * (the death keeps the length it began with), and after the batch whatever happened.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "seraph_plain_death", skyAccess = true)
+    public static void plainDeathFitsItsClip(GameTestHelper h) {
+        scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        AstralSeraph boss = h.spawn(Stars.SERAPH.get(), new BlockPos(8, 2, 8)); // a fresh one: no intro without scenes
+        double floor = boss.getY();
+        int[] dissolvedAt = {-1};
+        double[] atFall = {-1};
+        watchDeath(h, boss, floor, atFall, dissolvedAt);
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "no intro without cinematic scenes");
+            CoreTests.eq(h, 0, feathers(h, boss.getBoundingBox().inflate(8), java.util.Set.of()), "no cocoon feathers either");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(6, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the plain death");
+            CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "synced plain death length");
+            CoreTests.eq(h, 1.75, boss.sceneSpeed(BossScene.DEATH), "the 140-tick clip into the 80-tick death");
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + AstralSeraph.DEATH_DISSOLVE + 1) / 1.75), boss.deathDissolveTick(),
+                    "the dissolve tick");
+            h.assertTrue(boss.deathDissolveTick() < CelestialBoss.DEATH_TICKS_PLAIN - 10, "the dissolve comes well before the end");
+            restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(4 + CelestialBoss.DEATH_TICKS_PLAIN + 4, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the plain death");
+            h.assertTrue(atFall[0] >= AstralSeraph.DEATH_ROOM, "room for the faster fall as it begins: " + atFall[0] + " blocks");
+            CoreTests.eq(h, boss.deathDissolveTick(), dissolvedAt[0], "its ring of feathers flew on the dissolve's tick");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
 }
