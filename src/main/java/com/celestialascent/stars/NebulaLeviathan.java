@@ -761,8 +761,10 @@ public class NebulaLeviathan extends FlyingBoss {
         Vec3 c = zone.origin();
         Set<UUID> struck = new HashSet<>();
         Vec3 mouth = maw(aimDir);
-        sl().sendParticles(ParticleTypes.SQUID_INK, mouth.x, mouth.y, mouth.z, 50, 1.5, 1.0, 1.5, 0.1);
-        sl().sendParticles(NEBULA, c.x, c.y + 1, c.z, 30, 2.5, 0.8, 2.5, 0);
+        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, mouth.x, mouth.y, mouth.z, 20, 0.8, 0.6, 0.8, 0.1);
+        sl().sendParticles(NEBULA, c.x, c.y + 1, c.z, 12, 2.5, 0.6, 2.5, 0);
+        Fx.ring(sl(), NEBULA, c, DEVOUR_RADIUS, 36, 0.4);                 // its jaws closing over the circle
+        Fx.ring(sl(), ParticleTypes.REVERSE_PORTAL, c, DEVOUR_RADIUS * 0.6, 24, 0.8);
         playSound(SoundEvents.RAVAGER_ROAR, 3f, 0.4f);
         for (int k = 0; k < ticks; k++) {
             Runnable gulp = () -> {
@@ -805,7 +807,8 @@ public class NebulaLeviathan extends FlyingBoss {
         if (t % 2 == 0) {
             double f = (t % TIDE_WAVE) / (double) TIDE_WAVE;
             double r = Math.max(1, TIDE_REACH * (pull ? 1 - f : f));
-            Fx.ring(sl(), pull ? ParticleTypes.REVERSE_PORTAL : NEBULA, c, r, 10 + (int) (r * 2.5), 0.3);
+            Fx.ring(sl(), NEBULA, c, r, 10 + (int) (r * 2.5), 0.3);
+            if (pull) Fx.ring(sl(), ParticleTypes.REVERSE_PORTAL, c, r, 6 + (int) r, 0.8);
         }
         if (t % TIDE_WAVE == 0) playSound(pull ? SoundEvents.WARDEN_SONIC_CHARGE : SoundEvents.ENDER_DRAGON_FLAP, 2f, pull ? 0.6f : 0.5f);
     }

@@ -196,6 +196,7 @@ public final class Showcase {
         animationShots();
         frostShots();
         seraphShots();
+        leviathanShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -1737,6 +1738,303 @@ public final class Showcase {
             showWarden(p, s, 1.0, 200, 3.2, 176, false);
             cmd(p, "gamemode spectator");
             cmd(p, "tp @s 0.5 201.6 -4.2 0 2");
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Nebula Leviathan (Bosses 2.0, stage a)
+
+    /** Where the leviathan hovers for its shots: over the stage, four blocks up (its hover height over its target). */
+    private static final double LV_X = 0, LV_Y = 204, LV_Z = 10;
+    /** The latest impact tick of a leviathan attack (devour), so a frozen shot waits long enough for its /tick step. */
+    private static final int LV_LATEST_IMPACT = 50;
+    /** The arena shots' island: its middle (x, z), the y of its top, its radius. */
+    private static final int LV_ISLAND_X = 0, LV_ISLAND_Z = 6, LV_ISLAND_TOP = 199;
+    private static final double LV_ISLAND_R = 13;
+
+    /**
+     * The Nebula Leviathan's mechanics (stage a; its 1.x clips stay until stage b): every attack frozen two ticks before
+     * its impact (the zones nearly full), on its impact tick and at moments after it (the breath's pulses, the coil's lap,
+     * star waves, the burrow under the ground and its burst, the devour's inhale, the tide's waves); at a flier (a
+     * floating stand 8 blocks up); the arena on a floating island like its sanctum, before, at stage 2, at stage 3 (its
+     * rim broken away), during and after the death (it must match "before"), the stage change to stage 3 at eye height,
+     * and the rim's rifts without arena edits; and the Starling up close, under the leviathan, spawning, biting and dying.
+     * Every step is named boss2_nebula_leviathan_* or boss2_minion_starling*, so
+     * -PshowcaseOnly="boss2_(nebula_leviathan|minion_starling).*" runs exactly these.
+     */
+    private static void leviathanShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
+        Object[][] attacks = {
+                {"void_bite", 0, "stand", new int[]{-2, 2}, new int[]{0, -4}},
+                {"nebula_breath", 0, "stand", new int[]{-2, 6, 18}, new int[]{0}},
+                {"coil", 0, "stand", new int[]{-2, 6, 18}, new int[]{0}},
+                {"tail_whip", 0, "stand", new int[]{-2, 1}, new int[]{0, -6}},
+                {"star_rain", 1, "stand", new int[]{-2, 1, 13}, new int[]{0}},
+                {"burrow_dive", 1, "stand_far", new int[]{-12, -2, 1, 4}, new int[]{0, -24}},
+                {"starspawn", 1, "stand", new int[]{-2, 8}, new int[]{0}},
+                {"devour", 2, "stand", new int[]{-30, -2, 1}, new int[]{0, -20}},
+                {"gravity_tide", 2, "stand", new int[]{-2, 10, 30, 49}, new int[]{0}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) leviathanAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false, "");
+            for (int frame : (int[]) a[4]) leviathanAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true, "");
+        }
+        // A flier (a floating stand 8 blocks up): the bite's circle at its height and the lunge up to it, the breath's
+        // cone in the air at it, the burrow bursting up through a circle at its height.
+        leviathanAttackShot("void_bite", 0, "flier", -2, false, "_flier");
+        leviathanAttackShot("void_bite", 0, "flier", 0, false, "_flier");
+        leviathanAttackShot("nebula_breath", 0, "flier", 6, false, "_flier");
+        leviathanAttackShot("coil", 0, "flier", 6, false, "_flier");
+        leviathanAttackShot("burrow_dive", 1, "flier", 1, false, "_flier");
+        leviathanArenaShots();
+        leviathanMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamerule mobGriefing true");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Forces one of the leviathan's attacks on the armour stand around it, its other attacks on a long cooldown (so a frame
+     * long after the impact shows that attack alone); the leviathan, or null.
+     */
+    private static CelestialBoss leviathanForce(ServerPlayer p, String id) {
+        var s = p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.NebulaLeviathan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        if (s == null || target == null) return null;
+        for (var a : s.moveset()) s.setCooldown(a, 100_000);
+        s.setTarget(target);
+        s.forceAttack(id, target);
+        return s;
+    }
+
+    /**
+     * One leviathan attack frame: a fresh stage (grass), the leviathan in {@code phase} hovering over it and an armour
+     * stand to aim at ("stand", "stand_far" farther away, "flier": a floating stand with an elytra 8 blocks up), then the
+     * attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones nearly full).
+     */
+    private static void leviathanAttackShot(String id, int phase, String target, int frame, boolean close, String tag) {
+        String shot = "boss2_nebula_leviathan_" + id + tag + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+                : frame < 0 ? (frame == -2 ? "" : "_m" + -frame) : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:starling]");
+            cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 -1 {Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 2 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
+            boolean big = id.equals("star_rain") || id.equals("starspawn");
+            if (target.equals("flier")) look(p, -16, 213, -8, 0, 206, 5);
+            else if (!close && (id.equals("devour") || id.equals("gravity_tide"))) look(p, -13, 211, -5, 0, 200, 8); // within the particles' 32 blocks
+            else if (id.equals("burrow_dive") && !close) look(p, -18, 212, -12, 0, 199, 4);   // the ground it swims under
+            else if (close && id.equals("burrow_dive")) look(p, -9, 201.6, -2, 0, 200.5, 3);
+            else if (close) look(p, -7, 201.6, 1, 0, 203.5, LV_Z);                // a fighter's eye, up at it
+            else if (big) look(p, -20, 222, -12, 0, 200, 8);
+            else look(p, -15, 213, -7, 0, 201, 6);
+        });
+        // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, LV_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = leviathanForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /**
+     * A floating island like the leviathan's sanctum in the air over the stage (which is taken away): a disc of radius
+     * {@link #LV_ISLAND_R}, its top of starstone bricks with rings of purple glass, a rim of starlit starstone, an amethyst
+     * dais in the middle; under it an upturned cone of starstone, 3 blocks thick at the rim, 11 in the middle.
+     */
+    private static void leviathanIsland(ServerPlayer p) {
+        cmd(p, "tick unfreeze");                               // after a frozen attack frame (a filtered run starts here)
+        discardBosses(p);
+        cmd(p, "kill @e[type=minecraft:armor_stand]");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:starling]");
+        cmd(p, "fill -24 199 -12 24 212 24 minecraft:air");    // the stage (a fill takes at most 32768 blocks)
+        cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");     // the void under the island
+        var level = p.serverLevel();
+        int r = (int) Math.ceil(LV_ISLAND_R);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double d = Math.hypot(dx, dz);
+                if (d > LV_ISLAND_R + 0.5) continue;
+                int thick = 3 + (int) (Math.pow(Math.max(0, 1 - d / (LV_ISLAND_R + 1)), 0.7) * 8);
+                net.minecraft.world.level.block.state.BlockState top = d > LV_ISLAND_R - 1
+                        ? com.celestialascent.stars.Stars.STARLIT_STARSTONE.get().defaultBlockState()
+                        : ((int) d % 5 == 0 && d > 2.5) ? net.minecraft.world.level.block.Blocks.PURPLE_STAINED_GLASS.defaultBlockState()
+                        : com.celestialascent.stars.Stars.STARSTONE_BRICKS.get().defaultBlockState();
+                if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) top = net.minecraft.world.level.block.Blocks.AMETHYST_BLOCK.defaultBlockState();
+                for (int k = 0; k < thick; k++) {
+                    net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(LV_ISLAND_X + dx, LV_ISLAND_TOP - k, LV_ISLAND_Z + dz);
+                    level.setBlock(at, k == 0 ? top : com.celestialascent.stars.Stars.STARSTONE.get().defaultBlockState(), 2);
+                }
+            }
+        }
+        cmd(p, "time set 6000");
+    }
+
+    /**
+     * The arena on the island, from above: before the fight, at stage 2, at stage 3 (its rim broken away into the void),
+     * during (the tide forced on a stand) and after the death scene (it must match "before"); then the change to stage 3
+     * from in front at eye height, about a second in (the rim falling away); and the rim's rifts when arena edits are
+     * refused (mob griefing off). The leviathan's attribute health is capped at 1024 (the rest is damage resistance), so
+     * 600 and 300 are its stages 2 and 3.
+     */
+    private static void leviathanArenaShots() {
+        String lev = "summon celestialascent:nebula_leviathan " + LV_ISLAND_X + " 204 " + LV_ISLAND_Z
+                + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(50, "boss2_nebula_leviathan_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            leviathanIsland(p);
+            cmd(p, lev);
+            look(p, -26, 226, -22, 0, 196, 6);
+        });
+        step(60, "boss2_nebula_leviathan_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:600f}");
+        step(90, "boss2_nebula_leviathan_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(60, "boss2_nebula_leviathan_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "summon armor_stand 0 200 2 {Rotation:[0f,0f]}");
+            leviathanForce(p, "gravity_tide");
+        });
+        step(175, "boss2_nebula_leviathan_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:nebula_leviathan]");
+        });
+        step(40, "boss2_nebula_leviathan_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            leviathanIsland(p);
+            cmd(p, lev);
+            look(p, -3, 202.8, 0, 2, 200.5, 18);                     // on the island, toward its far rim
+        });
+        step(24, "boss2_nebula_leviathan_stage3", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(60, "boss2_nebula_leviathan_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(40, "boss2_nebula_leviathan_rifts_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            leviathanIsland(p);
+            cmd(p, "gamerule mobGriefing false");
+            cmd(p, lev);
+            look(p, -26, 226, -22, 0, 196, 6);
+        });
+        step(40, "boss2_nebula_leviathan_arena_rifts", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(40, "boss2_nebula_leviathan_arena_rifts_close", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "gamerule mobGriefing true");
+            look(p, -12, 205, -10, -6, 199, -2);
+        });
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The Starling shots' stage: unfrozen (after a frozen attack frame), smooth quartz, the time of day. */
+    private static void starlingStage(ServerPlayer p, int time) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "smooth_quartz", time);
+    }
+
+    /** A Nebula Leviathan without AI (no intro), hovering, for Starlings to belong to. */
+    private static CelestialBoss showLeviathan(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss s = com.celestialascent.stars.Stars.LEVIATHAN.get().create(p.serverLevel());
+        s.moveTo(x, y, z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setNoAi(true);
+        s.skipIntro();
+        s.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(s);
+        return s;
+    }
+
+    /** A Starling of that leviathan without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showStarling(ServerPlayer p, CelestialBoss leviathan, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.stars.Stars.STARLING.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(leviathan);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /**
+     * The Starling: up close in a front three-quarter view at its own height (a spectator camera, low over the floor),
+     * three of them under the leviathan for scale, its spawn caught mid-way, its bite at the tell and the snap, its death,
+     * then at night (its glow). Each belongs to a leviathan without AI (else it leaves within a second): the close-ups'
+     * leviathan hovers behind the camera.
+     */
+    private static void leviathanMinionShots() {
+        step(60, "boss2_minion_starling", 0, 10, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 6000);
+            CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+            showStarling(p, s, 0.5, 200, 4.5, 150, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+        });
+        step(60, "boss2_minion_starling_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 6000);
+            CelestialBoss s = showLeviathan(p, 0.5, 203.5, 11.5, 180);
+            showStarling(p, s, -2.6, 200, 5.4, 210, false);
+            showStarling(p, s, 3.2, 200, 4.9, 150, false);
+            showStarling(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.8 -4.6 0 4");
+        });
+        // Spawn: added already appearing, shot about 0.3 s and 0.6 s in.
+        for (int t : new int[]{6, 12}) {
+            step(t, "boss2_minion_starling_spawn_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                starlingStage(p, 6000);
+                CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+                showStarling(p, s, 0.5, 200, 4.5, 150, true);
+                cmd(p, "gamemode spectator");
+                cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+            });
+        }
+        // The bite at its tell (drawn back), then at the snap. The waits allow for the trigger's way to the client.
+        step(30, "boss2_minion_starling_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 6000);
+            CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+            showStarling(p, s, 0.5, 200, 4.5, 110, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+        });
+        step(8, "boss2_minion_starling_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_starling_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(10, "boss2_minion_starling_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        // The death, about 0.35 s and 0.6 s after the killing blow.
+        for (int t : new int[]{7, 12}) {
+            step(30, "boss2_minion_starling_death_setup_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                starlingStage(p, 6000);
+                CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+                showStarling(p, s, 0.5, 200, 4.5, 130, false);
+                cmd(p, "gamemode spectator");
+                cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+            });
+            step(t, "boss2_minion_starling_death_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        }
+        step(60, "boss2_minion_starling_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 18000);
+            CelestialBoss s = showLeviathan(p, 0.5, 203.5, 11.5, 180);
+            showStarling(p, s, -2.6, 200, 5.4, 210, false);
+            showStarling(p, s, 3.2, 200, 4.9, 150, false);
+            showStarling(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.8 -4.6 0 4");
         });
         STEPS.add(new Step(5, p -> {
             cmd(p, "gamemode creative");
