@@ -341,7 +341,6 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.tsunami", "Spring über die Welle!");
         de("message.celestialascent.hint.tempest", "Finde eine Lücke im Blitzring!");
         de("message.celestialascent.hint.cataclysm", "Weg von den glühenden Rissen!");
-        de("message.celestialascent.hint.overload", "Spring über den Strahl!");
         de("message.celestialascent.hint.crystal_choir", "Zerschlag die Kristalle, bevor sie ihn heilen!");
         de("message.celestialascent.hint.devour", "Lauf weg von seinem Schlund!");
         de("message.celestialascent.hint.grounding_pulse", "Erdungsimpuls: runter mit dir!");
@@ -498,6 +497,7 @@ public class LangGenDe extends LanguageProvider {
     private static void sentinelConstruct() {
         de("boss.celestialascent.sentinel_construct.epithet", "Letzte Wache des Imperiums");
         de("entity.celestialascent.shield_drone", "Schilddrohne");
+        de("message.celestialascent.hint.overload", "Spring über den Strahl oder geh in Deckung!");
         de("message.celestialascent.hint.sweep_laser", "Spring über den Strahl oder geh in Deckung!");
         de("message.celestialascent.hint.mortar_salvo", "Mörsergranaten: raus aus den Kreisen!");
         de("message.celestialascent.hint.shield_drones", "Zerstöre die Drohnen, um seinen Schild zu brechen!");

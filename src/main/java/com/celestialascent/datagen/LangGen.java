@@ -301,7 +301,6 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.tsunami", "Jump over the wave!");
         add("message.celestialascent.hint.tempest", "Find a gap in the lightning ring!");
         add("message.celestialascent.hint.cataclysm", "Stay off the glowing cracks!");
-        add("message.celestialascent.hint.overload", "Jump over the beam!");
         add("message.celestialascent.hint.crystal_choir", "Break the crystals before they heal it!");
         add("message.celestialascent.hint.devour", "Run from its maw!");
         add("message.celestialascent.hint.grounding_pulse", "Grounding pulse: get down!");
@@ -459,7 +458,8 @@ public class LangGen extends LanguageProvider {
     private void sentinelConstruct() {
         add("boss.celestialascent.sentinel_construct.epithet", "Last Guard of the Empire");
         add(com.celestialascent.empire.Empire.SHIELD_DRONE.get(), "Shield Drone");
-        // Hints for the moves the player must answer (overload's is with the 1.x hints above).
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.overload", "Jump the beam or take cover!");
         add("message.celestialascent.hint.sweep_laser", "Jump the beam or take cover!");
         add("message.celestialascent.hint.mortar_salvo", "Mortar shells: leave the circles!");
         add("message.celestialascent.hint.shield_drones", "Destroy the drones to break its shield!");

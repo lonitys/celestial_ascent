@@ -86,6 +86,9 @@ public class ShieldDrone extends BossMinion {
         super.registerGoals();
         // Before the swing (both move and look): a linked drone guards its Construct instead of chasing players.
         goalSelector.addGoal(1, new GuardGoal(this));
+        // Idle, it wanders in the air: the walker's stroll would take it down to the ground.
+        goalSelector.removeAllGoals(g -> g.getClass() == net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal.class);
+        goalSelector.addGoal(6, new net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal(this, 0.8));
     }
 
     // ---- the shield ----------------------------------------------------------------------------

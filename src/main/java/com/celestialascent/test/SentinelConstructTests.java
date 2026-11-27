@@ -99,6 +99,24 @@ public final class SentinelConstructTests {
         return dealt;
     }
 
+    /**
+     * The game ticks on which a hit of the boss landed on the player, and the damage of the last one: the player is
+     * healed back to full every tick, but its damage immunity (10 ticks after a hit) is left alone, as in a real fight.
+     */
+    private static List<Long> landedHits(GameTestHelper h, CelestialBoss boss, ServerPlayer p, float[] last) {
+        List<Long> out = new ArrayList<>();
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (lost > 0 && src != null && src.getEntity() == boss) {
+                out.add(h.getTick());
+                last[0] = lost;
+            }
+            p.setHealth(p.getMaxHealth());
+        });
+        return out;
+    }
+
     private static ServerPlayer flyer(GameTestHelper h, Vec3 relative) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, relative);
         p.getAbilities().mayfly = true;
@@ -334,7 +352,8 @@ public final class SentinelConstructTests {
 
     /**
      * sweep_laser's low beam: the player in the open is hit; one whose feet are above the beam (a jump) and one behind a
-     * wall (cover) are not, though both stand inside its half circle.
+     * wall (cover) are not, though both stand inside its half circle; nor is one beside the Construct just outside the
+     * half circle (what is shown is what hits).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
     public static void sweepIsJumpedOrBlocked(GameTestHelper h) {
@@ -342,11 +361,14 @@ public final class SentinelConstructTests {
         ServerPlayer open = Bosses2Tests.survivalPlayer(h, MID);
         ServerPlayer jumping = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 3, 8.5));
         ServerPlayer covered = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 7.5));
+        // Beside it, a little behind the line the half circle ends on: within the beam's widened slice, outside the zone.
+        ServerPlayer beside = Bosses2Tests.survivalPlayer(h, new Vec3(10.0, 2, 11.8));
         SentinelConstruct boss = construct(h, ON, 0);
         boss.setNoAi(true);
         target(h, boss, open);
         AiRuleTests.idle(boss);
         float[] hitOpen = tracker(h, boss, open), hitJumping = tracker(h, boss, jumping), hitCovered = tracker(h, boss, covered);
+        float[] hitBeside = tracker(h, boss, beside);
         BossAttack sweep = boss.attack("sweep_laser");
         h.runAfterDelay(START, () -> {
             boss.setNoAi(false);
@@ -356,7 +378,8 @@ public final class SentinelConstructTests {
             h.assertTrue(hitOpen[0] > 0, "the player in the open was hit");
             CoreTests.eq(h, 0f, hitJumping[0], "damage to the player above the beam");
             CoreTests.eq(h, 0f, hitCovered[0], "damage to the player behind the wall");
-            done(h, boss, open, jumping, covered);
+            CoreTests.eq(h, 0f, hitBeside[0], "damage to the player beside it, outside the zone shown");
+            done(h, boss, open, jumping, covered, beside);
             for (int z = 7; z <= 10; z++) h.setBlock(new BlockPos(6, 2, z), Blocks.AIR);
             h.succeed();
         });
@@ -383,9 +406,10 @@ public final class SentinelConstructTests {
 
     /**
      * A salvo cut short (here: aborted after two launches) fires no more shells: their circles go at once and nothing lands
-     * after the cut.
+     * after the cut. In a batch of its own: a salvo aims at up to three enemies in reach, the neighbouring tests' players
+     * too.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sentinel_salvo_cut")
     public static void cutSalvoFiresNoMore(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
         SentinelConstruct boss = construct(h, AT, 0);
@@ -409,7 +433,110 @@ public final class SentinelConstructTests {
         });
     }
 
+    /**
+     * Every laser hit lands, against the player's real damage immunity (a hit within 10 ticks of one as strong does
+     * nothing): {@link SentinelConstruct#LASER_HITS} hits of {@link SentinelConstruct#LASER_DAMAGE},
+     * {@link SentinelConstruct#LASER_EVERY} ticks apart.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void everyLaserHitLands(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] last = {0};
+        List<Long> hits = landedHits(h, boss, p, last);
+        BossAttack laser = boss.attack("laser");
+        h.runAfterDelay(START, () -> boss.forceAttack(laser, p));
+        h.runAfterDelay(START + laser.duration() + 3, () -> {
+            CoreTests.eq(h, SentinelConstruct.LASER_HITS, hits.size(), "laser hits that landed, at ticks " + hits);
+            for (int k = 1; k < hits.size(); k++) {
+                CoreTests.eq(h, (long) SentinelConstruct.LASER_EVERY, hits.get(k) - hits.get(k - 1), "ticks between hits " + k + " and " + (k + 1));
+            }
+            float want = (float) (SentinelConstruct.LASER_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(last[0] - want) < 0.01f, "each hit in full: " + last[0] + ", expected " + want);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A spread salvo catches one player at most {@link SentinelConstruct#SHELL_HITS_MAX} times, at least
+     * {@link SentinelConstruct#SHELL_HIT_GAP} ticks apart, each shell in full (its first lands right on the player). In a
+     * batch of its own, so every shell is aimed at this player.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "sentinel_salvo_cap")
+    public static void salvoCatchesAPlayerAtMostTwice(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        SentinelConstruct boss = construct(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] last = {0};
+        List<Long> hits = landedHits(h, boss, p, last);
+        BossAttack salvo = boss.attack("mortar_salvo");
+        h.runAfterDelay(START, () -> boss.forceAttack(salvo, p));
+        h.runAfterDelay(START + salvo.duration() + 3, () -> {
+            h.assertTrue(hits.size() >= 1 && hits.size() <= SentinelConstruct.SHELL_HITS_MAX, "shells that landed on the player: " + hits);
+            for (int k = 1; k < hits.size(); k++) {
+                h.assertTrue(hits.get(k) - hits.get(k - 1) >= SentinelConstruct.SHELL_HIT_GAP, "shells far enough apart: " + hits);
+            }
+            float want = (float) (SentinelConstruct.SHELL_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(last[0] - want) < 0.01f, "each shell in full: " + last[0] + ", expected " + want);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A sweep hit swallowed by the damage immunity of another hit just before (a strong hit from elsewhere) is tried
+     * again while the beam is still on the player, and lands in full: it is counted only once it landed.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void sweepHitLandsAfterAnotherHitsImmunity(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.0)); // 2.5 blocks in front: the beam is on it ~3 ticks
+        SentinelConstruct boss = construct(h, ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack sweep = boss.attack("sweep_laser");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(sweep, p);
+        });
+        // The beam reaches the player about 9 ticks after the impact; a hit of 15 on the impact leaves it immune to
+        // anything up to 15 until then (the sweep's 10 is swallowed once), and free again a tick later.
+        h.runAfterDelay(START + 1 + sweep.impactTick(), () -> p.hurt(p.damageSources().magic(), 15f));
+        h.runAfterDelay(START + sweep.duration() + 3, () -> {
+            float want = (float) (SentinelConstruct.SWEEP_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(dealt[0] - want) < 0.01f, "the sweep landed once, in full: " + dealt[0] + ", expected " + want);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ shield and repair
+
+    /** self_repair never starts behind the shield (it could not be broken there); with the drones down it can. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = MECHANICS)
+    public static void noRepairBehindTheShield(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 2);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack shield = boss.attack("shield_drones"), repair = boss.attack("self_repair");
+        h.runAfterDelay(START, () -> boss.forceAttack(shield, p));
+        h.runAfterDelay(START + shield.duration() + 3, () -> {
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+            boss.setCooldown(repair, 0);
+            h.assertTrue(boss.shielded(), "the shield is up");
+            h.assertFalse(boss.canStart(repair, p), "no repair behind the shield");
+            for (ShieldDrone d : boss.shieldDrones()) d.kill();
+            h.assertTrue(boss.canStart(repair, p), "with the drones down the repair can start");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
 
     /**
      * shield_drones: two linked drones circle the Construct, and while one lives a hit does nothing; with one destroyed
@@ -591,6 +718,33 @@ public final class SentinelConstructTests {
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(near);
             h.getLevel().getServer().getPlayerList().remove(far);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A stage change takes the pylons' warning circles away: they would fill during the scene, in which nothing zaps. In
+     * a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_pylons_warn")
+    public static void zapWarningsGoWithAStageChange(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noDrones(h, boss);
+        java.util.function.IntSupplier warnings = () -> (int) zones(h, boss, Telegraph.Shape.CIRCLE, false).stream()
+                .filter(z -> Math.abs(z.size() - SentinelConstruct.ZAP_RADIUS) < 0.01).count();
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        int warn = 5 + CelestialBoss.TRANSITION_TICKS + 1 + SentinelConstruct.ZAP_EVERY - SentinelConstruct.ZAP_WARN + 8;
+        h.runAfterDelay(warn, () -> {
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, warnings.getAsInt(), "warning circles out");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        h.runAfterDelay(warn + 3, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change runs");
+            CoreTests.eq(h, 0, warnings.getAsInt(), "warning circles left in its scene");
+            done(h, boss, p);
             h.succeed();
         });
     }

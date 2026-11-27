@@ -10,6 +10,7 @@ import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
 import net.minecraft.core.BlockPos;
@@ -92,10 +93,14 @@ public class SentinelConstruct extends CelestialBoss {
     private static final BlockState ROD = Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING, Direction.UP);
 
     // ---- beams ----
-    /** The laser's reach (blocks), how far it turns toward its target per tick while it fires, its damage and rate. */
+    /**
+     * The laser's reach (blocks), how far it turns toward its target per tick while it fires, and its damage: a hit every
+     * {@link #LASER_EVERY} ticks of its ACTIVE window, from the first on. 11 ticks apart, each hit outlasts the 10 ticks
+     * of damage immunity a hit gives, so every one lands: {@link #LASER_HITS} hits.
+     */
     public static final double LASER_REACH = 24;
-    public static final float LASER_TURN = 2.5f, LASER_DAMAGE = 3.5f;
-    public static final int LASER_EVERY = 4;
+    public static final float LASER_TURN = 2.5f, LASER_DAMAGE = 5;
+    public static final int LASER_EVERY = 11, LASER_HITS = 3;
     /** Height of the low sweeping beams above the Construct's feet (sweep_laser, overload): jump it. */
     public static final double BEAM_HEIGHT = 0.7;
     /** Half the thickness of a low beam: a creature whose feet are higher than its top is missed. */
@@ -111,8 +116,12 @@ public class SentinelConstruct extends CelestialBoss {
     public static final float TRACK_DAMAGE = 9;
 
     // ---- mortar ----
-    /** mortar_salvo: shells, ticks between two launches, a shell's flight, its circle's radius, how far shells scatter. */
-    public static final int SHELLS = 6, SHELL_GAP = 4, SHELL_FLIGHT = 20;
+    /**
+     * mortar_salvo: shells, ticks between two launches, a shell's flight, its circle's radius, how far shells scatter. A
+     * spread salvo: it covers ground, and one creature is caught by at most {@link #SHELL_HITS_MAX} shells of a salvo, at
+     * least {@link #SHELL_HIT_GAP} ticks apart (past the damage immunity of the first, so both land in full).
+     */
+    public static final int SHELLS = 6, SHELL_GAP = 4, SHELL_FLIGHT = 20, SHELL_HITS_MAX = 2, SHELL_HIT_GAP = 11;
     public static final double SHELL_RADIUS = 2.5, SHELL_SCATTER = 3.5;
     public static final float SHELL_DAMAGE = 10;
     /** The last ticks of a shell's flight, in which it is seen falling onto its circle. */
@@ -130,7 +139,7 @@ public class SentinelConstruct extends CelestialBoss {
     public static final float REPAIR_SHARE = 0.10f, REPAIR_BREAK = 0.15f;
 
     // ---- windows that later() and the timings share ----
-    private static final int LASER_WINDUP = 12, SWEEP_WINDUP = 16, SWEEP_ACTIVE = 20, MORTAR_WINDUP = 14;
+    private static final int LASER_WINDUP = 12, LASER_ACTIVE = LASER_EVERY * (LASER_HITS - 1) + 1, SWEEP_WINDUP = 16, SWEEP_ACTIVE = 20, MORTAR_WINDUP = 14;
     private static final int OVERLOAD_WINDUP = 20, OVERLOAD_ACTIVE = 60, REPAIR_WINDUP = 10, REPAIR_ACTIVE = 80;
     private static final int CHARGE_WINDUP = 10, CHARGE_ACTIVE = 14, TRACK_WINDUP = 12, TRACK_ACTIVE = 6;
 
@@ -170,6 +179,8 @@ public class SentinelConstruct extends CelestialBoss {
     private final Set<UUID> struck = new HashSet<>();
     /** charge: where the dash ends. */
     private Vec3 chargeTo;
+    /** tracking_laser: whether its strike has landed in this run. */
+    private boolean trackStruck;
     /**
      * self_repair: its health as it began and what it has healed since, as shares of its max health (which changes when
      * players come or go: the shares do not).
@@ -184,6 +195,8 @@ public class SentinelConstruct extends CelestialBoss {
     private long shieldUntil;
     /** Ticks counted toward the pylons' next zap (outside scenes). */
     private int pylonClock;
+    /** The pylons' warning circles out now: a stage change takes them away (no zap lands in its scene). */
+    private final List<WarningZone> zapWarnings = new ArrayList<>();
     private long lastDeflect;
 
     @Override
@@ -198,7 +211,7 @@ public class SentinelConstruct extends CelestialBoss {
     private void registerStageOne() {
         // A beam from its eye that follows its target, slower than a running player: break line of sight or keep moving.
         attacks.add(BossAttack.of("laser").range(3, LASER_REACH).cooldown(70).weight(12)
-                .windup(LASER_WINDUP).active(22).recovery(12)
+                .windup(LASER_WINDUP).active(LASER_ACTIVE).recovery(12)
                 .onStart((b, t, i) -> {
                     aimAt(chest(t), 360);
                     beams.add(Beam.of(sl(), eye(), beamEnd(eye(), LASER_REACH), 0.05f, b.currentAttack().duration() + 2));
@@ -213,7 +226,7 @@ public class SentinelConstruct extends CelestialBoss {
                     if (!firing) return;
                     int k = i - b.currentAttack().impactTick();
                     if (k % LASER_EVERY == 0) {
-                        for (LivingEntity e : enemiesOnBeam(eye, end, 0.2)) hitTarget(e, LASER_DAMAGE);
+                        for (LivingEntity e : enemiesOnBeam(eye, end, 0.2)) strike(e, LASER_DAMAGE);
                         sl().sendParticles(ParticleTypes.WITCH, end.x, end.y, end.z, 3, 0.1, 0.1, 0.1, 0.02);
                     }
                     if (k % 8 == 0) playSound(SoundEvents.BEACON_AMBIENT, 1.5f, 1.8f);
@@ -258,7 +271,7 @@ public class SentinelConstruct extends CelestialBoss {
                     int k = i - b.currentAttack().impactTick();
                     float from = sweepYaw(k - 1), to = sweepYaw(k);
                     lowBeam(to, SWEEP_REACH, b.currentAttack().activeTicks() - k + 2);
-                    lowBeamHits(k == 0 ? to : from, to, SWEEP_REACH, SWEEP_DAMAGE, 0.6);
+                    lowBeamHits(aimZone, k == 0 ? to : from, to, SWEEP_REACH, SWEEP_DAMAGE, 0.6);
                     if (k % 5 == 0) playSound(SoundEvents.BEACON_AMBIENT, 2f, 2f);
                 })
                 .onImpact((b, t, i) -> {
@@ -284,6 +297,7 @@ public class SentinelConstruct extends CelestialBoss {
                 .windup(TRACK_WINDUP).active(TRACK_ACTIVE).recovery(12).animation("attack.laser")
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
+                    trackStruck = false;
                     aimAt(chest(t), 360);
                     beams.add(Beam.of(sl(), eye(), beamEnd(eye(), TRACK_RANGE), 0.05f, b.currentAttack().duration() + 2));
                     playSound(SoundEvents.BEACON_POWER_SELECT, 2.5f, 1.9f);
@@ -296,14 +310,17 @@ public class SentinelConstruct extends CelestialBoss {
                     aimAt(chest(t), 360);
                     holdFacing(position().add(flat(beamYaw)));
                     Vec3 eye = eye();
-                    aimBeams(eye, beamEnd(eye, TRACK_RANGE), b.currentWindow() == BossAttack.Window.ACTIVE ? 0.4f : 0.05f);
-                })
-                .onImpact((b, t, i) -> {
-                    playSound(SoundEvents.BEACON_ACTIVATE, 2.5f, 2f);
-                    if (!t.isAlive() || !isEnemy(t) || distanceTo(t) > TRACK_RANGE || !hasLineOfSight(t)) return;
-                    hitTarget(t, TRACK_DAMAGE);
+                    boolean firing = b.currentWindow() == BossAttack.Window.ACTIVE;
+                    aimBeams(eye, beamEnd(eye, TRACK_RANGE), firing ? 0.4f : 0.05f);
+                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight (it may duck behind
+                    // something for the impact tick, not for all of them), once. The grounding is the move's point: it
+                    // holds even when the flier's damage immunity swallows the damage.
+                    if (!firing || trackStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > TRACK_RANGE || !hasLineOfSight(t)) return;
+                    trackStruck = true;
+                    strike(t, TRACK_DAMAGE);
                     BossAi.groundTarget(this, t);
                 })
+                .onImpact((b, t, i) -> playSound(SoundEvents.BEACON_ACTIVATE, 2.5f, 2f))
                 .onEnd((b, t, i) -> dropBeams()));
     }
 
@@ -329,8 +346,10 @@ public class SentinelConstruct extends CelestialBoss {
                     double go = Math.min(CHARGE_STEP, Math.sqrt(left.x * left.x + left.z * left.z));
                     if (go > 1e-3) move(MoverType.SELF, aimDir.scale(go));
                     for (LivingEntity e : enemiesIn(getBoundingBox().inflate(0.6, 0.2, 0.6))) {
-                        if (!struck.add(e.getUUID())) continue;
-                        hitTarget(e, CHARGE_DAMAGE);
+                        // Only on the line it showed (sliding along a wall can carry it off), each enemy once it lands.
+                        if (struck.contains(e.getUUID()) || !aimZone.contains(e.position())) continue;
+                        if (!strike(e, CHARGE_DAMAGE)) continue;
+                        struck.add(e.getUUID());
                         Vec3 side = e.position().subtract(position());
                         Vec3 push = new Vec3(side.x, 0, side.z).normalize().add(aimDir).normalize();
                         e.push(push.x * 1.4, 0.5, push.z * 1.4);
@@ -373,7 +392,7 @@ public class SentinelConstruct extends CelestialBoss {
                     float from = beamYaw + step * (k - 1), to = beamYaw + step * k;
                     holdFacing(position().add(flat(to)));
                     lowBeam(to, OVERLOAD_REACH, b.currentAttack().activeTicks() - k + 2);
-                    lowBeamHits(k == 0 ? to : from, to, OVERLOAD_REACH, OVERLOAD_DAMAGE, 0.8);
+                    lowBeamHits(aimZone, k == 0 ? to : from, to, OVERLOAD_REACH, OVERLOAD_DAMAGE, 0.8);
                     if (k % 10 == 0) playSound(SoundEvents.BEACON_AMBIENT, 2f, 2f);
                 })
                 .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks()))
@@ -382,7 +401,8 @@ public class SentinelConstruct extends CelestialBoss {
         // It stands still and mends itself; enough damage meanwhile breaks the repair off and staggers it.
         attacks.add(BossAttack.of("self_repair").phase(2).range(0, 24).cooldown(600).weight(7)
                 .windup(REPAIR_WINDUP).active(REPAIR_ACTIVE).recovery(14).animation("attack.stomp")
-                .when((b, t) -> getHealth() < getMaxHealth() * (1 - REPAIR_SHARE))
+                // Never behind its shield: the repair must stay breakable (its counterplay).
+                .when((b, t) -> getHealth() < getMaxHealth() * (1 - REPAIR_SHARE) && !shielded())
                 .onStart((b, t, i) -> {
                     hint("self_repair");
                     repairStart = getHealth() / getMaxHealth();
@@ -504,15 +524,17 @@ public class SentinelConstruct extends CelestialBoss {
     }
 
     /**
-     * A low beam's hits as it turns from {@code yawFrom} to {@code yawTo}: every enemy within its reach whose body is at
-     * its height (one whose feet are above it jumped it), in the slice it swept (widened by the creature's width), with no
-     * block between the beam's pivot and it (cover), each hit once per run ({@link #struck}), pushed along the sweep.
+     * A low beam's hits as it turns from {@code yawFrom} to {@code yawTo}: every enemy inside the zone the attack showed
+     * ({@code zone}: what is shown is what hits) whose body is at the beam's height (one whose feet are above it jumped
+     * it), in the slice it swept (widened by the creature's width), with no block between the beam's pivot and it
+     * (cover), pushed along the sweep. Each is hit once per run ({@link #struck}), counted once the hit has landed: one
+     * swallowed by its damage immunity (another hit just before) is tried again while the beam is still on it.
      */
-    private void lowBeamHits(float yawFrom, float yawTo, double reach, float damage, double push) {
+    private void lowBeamHits(Telegraph zone, float yawFrom, float yawTo, double reach, float damage, double push) {
         Vec3 pivot = lowPivot();
         double y = pivot.y;
         for (LivingEntity e : enemiesIn(new AABB(pivot, pivot).inflate(reach + 1, 3, reach + 1))) {
-            if (struck.contains(e.getUUID())) continue;
+            if (struck.contains(e.getUUID()) || !zone.contains(e.position())) continue;
             double dx = e.getX() - pivot.x, dz = e.getZ() - pivot.z, d = Math.sqrt(dx * dx + dz * dz);
             if (d > reach + e.getBbWidth() / 2) continue;
             AABB box = e.getBoundingBox();
@@ -521,8 +543,8 @@ public class SentinelConstruct extends CelestialBoss {
             float margin = (float) Math.toDegrees(Math.atan2(e.getBbWidth() / 2 + BEAM_HALF, Math.max(d, 0.5)));
             if (!Float.isNaN(a) && !swept(a, yawFrom, yawTo, margin)) continue;
             if (clipBlocks(pivot, new Vec3(e.getX(), y, e.getZ())).distanceToSqr(pivot) < dx * dx + dz * dz - 0.01) continue; // cover
+            if (!strike(e, damage)) continue;
             struck.add(e.getUUID());
-            hitTarget(e, damage);
             Vec3 along = flat(yawTo + (yawTo >= yawFrom ? 90 : -90)).scale(push);
             e.push(along.x, 0.4, along.z);
             e.hurtMarked = true;
@@ -538,6 +560,16 @@ public class SentinelConstruct extends CelestialBoss {
             rel = -rel;
         }
         return rel >= -margin && rel <= span + margin;
+    }
+
+    /**
+     * {@link #hitTarget}, telling whether the hit landed: false when the target's damage immunity swallowed it (a hit of
+     * at least this much in the last 10 ticks), a shield blocked it, or it is an ally. Moves that hit each creature once
+     * count a hit only when it landed, so a swallowed one is tried again.
+     */
+    private boolean strike(LivingEntity e, float damage) {
+        if (isAlly(e)) return false;
+        return e.hurt(damageSources().mobAttack(this), (float) (damage * com.celestialascent.core.ModConfig.BOSS_DAMAGE_MULT.get()));
     }
 
     /** Pushes a creature straight away from {@code c} (or where the Construct faces, for one right on it). */
@@ -566,29 +598,43 @@ public class SentinelConstruct extends CelestialBoss {
 
     /**
      * mortar_salvo's shells: one now and one every {@link #SHELL_GAP} ticks (later(): a cut salvo fires no more), each at
-     * an enemy in reach in turn (the target first), the first right on it, the others scattered around it. Each shell
-     * flies up out of its back, falls onto its circle, and lands {@link #SHELL_FLIGHT} ticks after its launch.
+     * one of up to three creatures in reach in turn (the target first, then other players, then creatures fighting it: a
+     * mob after it or a tamed animal; never a passing cow), the first at each right on it, the others scattered around
+     * it. Each shell flies up out of its back, falls onto its circle, and lands {@link #SHELL_FLIGHT} ticks after its
+     * launch. A spread salvo: one creature takes at most {@link #SHELL_HITS_MAX} shells of it, at least
+     * {@link #SHELL_HIT_GAP} ticks apart (the salvo's own record, per run), so each one it takes lands in full.
      */
     private void salvo(LivingEntity target) {
         List<LivingEntity> aims = new ArrayList<>();
         aims.add(target);
-        for (LivingEntity e : enemiesIn(position(), 24)) {
-            if (e != target && (e instanceof Player || e instanceof net.minecraft.world.entity.Mob) && aims.size() < 3) aims.add(e);
+        List<LivingEntity> near = enemiesIn(position(), 24);
+        for (LivingEntity e : near) {
+            if (e != target && e instanceof Player && aims.size() < 3) aims.add(e);
         }
+        for (LivingEntity e : near) {
+            if (e != target && !(e instanceof Player) && fightsIt(e) && aims.size() < 3) aims.add(e);
+        }
+        java.util.Map<UUID, long[]> caught = new java.util.HashMap<>(); // per creature: shells taken, game time of the last
         for (int k = 0; k < SHELLS; k++) {
             int n = k;
             Runnable launch = () -> {
                 LivingEntity at = aims.get(n % aims.size());
                 if (!at.isAlive()) at = target;
-                launchShell(at, n < aims.size() ? 0 : SHELL_SCATTER);
+                launchShell(at, n < aims.size() ? 0 : SHELL_SCATTER, caught);
             };
             if (k == 0) launch.run();
             else later(k * SHELL_GAP, launch);
         }
     }
 
-    /** One shell at a creature, landing up to {@code scatter} blocks from where it stands now. */
-    private void launchShell(LivingEntity at, double scatter) {
+    /** Whether a creature other than a player fights the Construct: a mob after it, or a tamed animal. */
+    private boolean fightsIt(LivingEntity e) {
+        if (e instanceof net.minecraft.world.entity.Mob m && m.getTarget() == this) return true;
+        return e instanceof net.minecraft.world.entity.OwnableEntity o && o.getOwnerUUID() != null;
+    }
+
+    /** One shell at a creature, landing up to {@code scatter} blocks from where it stands now; {@code caught}: the salvo's record. */
+    private void launchShell(LivingEntity at, double scatter, java.util.Map<UUID, long[]> caught) {
         double a = random.nextDouble() * Math.PI * 2, r = scatter <= 0 ? 0 : 1.2 + random.nextDouble() * (scatter - 1.2);
         double x = at.getX() + Math.cos(a) * r, z = at.getZ() + Math.sin(a) * r;
         // No ground under the spot (a pit, the void): it lands at the height of the one it was aimed at.
@@ -601,8 +647,13 @@ public class SentinelConstruct extends CelestialBoss {
         Fx.fly(sl(), from, from.add(0, 9, 0), SHELL, 0.4f, 0.7f, SHELL_FLIGHT - SHELL_FALL);
         later(SHELL_FLIGHT - SHELL_FALL, () -> Fx.fall(sl(), spot, SHELL, 0.45f, 11f, SHELL_FALL));
         later(SHELL_FLIGHT, () -> {
+            long now = level().getGameTime();
             for (LivingEntity e : enemiesIn(circle)) {
-                hitTarget(e, SHELL_DAMAGE);
+                long[] c = caught.computeIfAbsent(e.getUUID(), u -> new long[]{0, Long.MIN_VALUE / 2});
+                if (c[0] >= SHELL_HITS_MAX || now - c[1] < SHELL_HIT_GAP) continue; // its share of this salvo, or too soon
+                if (!strike(e, SHELL_DAMAGE)) continue;
+                c[0]++;
+                c[1] = now;
                 pushAway(e, spot, 0.5, 0.35);
             }
             sl().sendParticles(ParticleTypes.EXPLOSION, spot.x, spot.y + 0.3, spot.z, 1, 0, 0, 0, 0);
@@ -704,6 +755,9 @@ public class SentinelConstruct extends CelestialBoss {
      */
     @Override
     protected void onPhaseChange(int phase) {
+        // A zap shown just before the change would fill during the scene, and nothing zaps in a scene: its warning goes.
+        for (WarningZone z : zapWarnings) z.discard();
+        zapWarnings.clear();
         if (!(level() instanceof ServerLevel) || minorBoss() || phase < 1) return;
         if (pylonBases.isEmpty()) {
             planPylons();
@@ -718,21 +772,38 @@ public class SentinelConstruct extends CelestialBoss {
 
     /**
      * The pylons' feet: {@link #PYLON_COUNT} spots {@link #PYLON_RADIUS} blocks out on the diagonals, each on the ground
-     * (a cover on it replaced) where its whole column is free; one without such a spot nearby is left out.
+     * (a cover on it replaced) where its whole column is free; one without such a spot nearby is left out. Around the
+     * Construct, or around its home when it stands so far from home that pylons around it would fall outside the
+     * arena's reach ({@link ArenaEdits#RADIUS} from home, which would refuse them).
      */
     private void planPylons() {
         pylonBases.clear();
         markedPylons.clear();
+        Vec3 centre = position();
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        if (Math.hypot(centre.x - home.x, centre.z - home.z) > ArenaEdits.RADIUS - PYLON_RADIUS - 1) centre = home;
         for (int k = 0; k < PYLON_COUNT; k++) {
             double a = Math.toRadians(45 + 360.0 * k / PYLON_COUNT);
             BlockPos base = null;
             for (double r = PYLON_RADIUS; r >= PYLON_RADIUS - 3 && base == null; r -= 1) {
-                List<BlockPos> col = LineWall.columns(this, position().add(Math.cos(a) * r, 0, Math.sin(a) * r),
-                        position().add(Math.cos(a) * r, 0, Math.sin(a) * r), false);
-                if (!col.isEmpty() && columnFree(col.get(0))) base = col.get(0);
+                BlockPos at = pylonFoot(Mth.floor(centre.x + Math.cos(a) * r), Mth.floor(centre.z + Math.sin(a) * r), centre.y);
+                if (at != null && columnFree(at)) base = at;
             }
             if (base != null) pylonBases.add(base);
         }
+    }
+
+    /**
+     * The foot of a pylon at column (x, z): the first free block on the ground within 8 blocks below {@code fromY} + 3,
+     * a cover on the ground (a snow layer, grass) replaced; null without ground there.
+     */
+    private BlockPos pylonFoot(int x, int z, double fromY) {
+        double top = ZoneGround.groundY(level(), x, z, fromY, 8);
+        if (Double.isNaN(top)) return null;
+        int y = Mth.ceil(top - 1e-3);
+        BlockState below = level().getBlockState(new BlockPos(x, y - 1, z));
+        if (below.canBeReplaced() && below.getFluidState().isEmpty() && !below.isAir()) y--;
+        return new BlockPos(x, y, z);
     }
 
     private boolean columnFree(BlockPos base) {
@@ -813,10 +884,12 @@ public class SentinelConstruct extends CelestialBoss {
             Vec3 foot = Vec3.atBottomCenterOf(base);
             Telegraph zone = Telegraph.circle(foot, ZAP_RADIUS);
             zones.add(zone);
-            arenaZone(zone, stageColor(), ZAP_WARN);
+            WarningZone shown = arenaZone(zone, stageColor(), ZAP_WARN);
+            if (shown != null) zapWarnings.add(shown);
             if (markedPylons.contains(base)) arenaZone(Telegraph.circle(foot, 0.8).steady(), stageColor(), ZAP_EVERY);
         }
         if (!live.isEmpty()) laterUnlessDead(ZAP_WARN, () -> zap(live, zones));
+        zapWarnings.removeIf(z -> z.isRemoved());
     }
 
     /** The zap: from each pylon still live (a broken end rod no longer zaps) to every enemy in its circle. */

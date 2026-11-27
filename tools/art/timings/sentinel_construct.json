@@ -30,9 +30,9 @@
       "id": "laser",
       "clip": "attack.laser",
       "windup": 12,
-      "active": 22,
+      "active": 23,
       "recovery": 12,
-      "duration": 46,
+      "duration": 47,
       "impact": 12,
       "stages": [1, 2, 3],
       "ultimate": false,
@@ -161,7 +161,7 @@
       "repair_end": [89]
     },
     "attack.laser": {
-      "fire_end": [33]
+      "fire_end": [34]
     }
   }
 }

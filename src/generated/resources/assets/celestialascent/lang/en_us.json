@@ -515,7 +515,7 @@
   "message.celestialascent.hint.grounding_pulse": "Grounding pulse: get down!",
   "message.celestialascent.hint.icicle_volley": "Icicle volley: get down!",
   "message.celestialascent.hint.mortar_salvo": "Mortar shells: leave the circles!",
-  "message.celestialascent.hint.overload": "Jump over the beam!",
+  "message.celestialascent.hint.overload": "Jump the beam or take cover!",
   "message.celestialascent.hint.pylons": "The pylons zap anyone near them: break their end rods!",
   "message.celestialascent.hint.self_repair": "It is repairing itself: hit it hard to break the repair!",
   "message.celestialascent.hint.shatter": "Stay away from the ice!",
