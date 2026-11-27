@@ -1131,7 +1131,8 @@ public class EnderColossus extends CelestialBoss {
     /**
      * A stage change, in its TRANSITION scene (no damage, no push): as stage 2 begins (or 3, for one that skips it) three
      * end stone pillars rise around it, row by row; as stage 3 begins, the pillars that sank rise again. Its guards step
-     * out of rifts meanwhile, one more than the new phase (1.x), each where it stands on ground.
+     * out of rifts meanwhile, one more than the new phase (1.x), each where it stands on ground; none of its guards, old
+     * or new, starts an attack before the scene is over.
      */
     @Override
     protected void onPhaseChange(int phase) {
@@ -1146,6 +1147,8 @@ public class EnderColossus extends CelestialBoss {
                 }
             }
         }
+        // Its guards from an earlier stage start no attack in this scene either (those it calls now hold on arrival).
+        for (SentinelConstruct g : guards()) g.holdAttacks(sceneTicksLeft() + 1);
         for (int k = 0; k < phase + 1; k++) laterUnlessDead(10 + k * 10, () -> callGuard(s));
         playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.5f);
     }

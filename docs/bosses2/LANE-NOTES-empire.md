@@ -399,7 +399,9 @@ three with stage 3 (cap 4).
   - they start no attack before the stage-change scene they arrive in is over (`SentinelConstruct.holdAttacks`, set to
     the scene's ticks left: they arrive 10-30 ticks into the 70-tick scene, and their own 40-tick global cooldown ran
     out within it). It overrides `canStart`, which the AI's picks, its combos and its rules (gap closer, anti-air) all
-    ask; the hiding answer waits too;
+    ask; the hiding answer waits too. The guards of an earlier stage hold the same way through each later stage change
+    (`onPhaseChange` holds every guard of the Colossus's for the scene's ticks left); an attack already running when the
+    scene begins plays out;
   - their own beams, shells and stomps would hit the Colossus's Riftlings (a Riftling is no ally of theirs): a
     Riftling takes no damage from any boss or boss minion (`Riftling.hurt`), nor does a crystal;
   - **they die with the Colossus** (the coordinator's decision; in 1.x they fought on with their own loot), mirroring
@@ -412,10 +414,15 @@ three with stage 3 (cap 4).
       reach, or the Colossus loaded mid-death), it dies with it; not found, it leaves quietly (discarded) at once if
       the 3x3 chunks around where the Colossus was have their entities loaded, else on the 5th miss in a row
       (`BossMinion.checkBoss`'s rule);
-    - a chunk unload never kills a guard: both are saved, and whichever loads first waits;
+    - a chunk unload never kills a guard: both are saved, and whichever loads first waits. But a guard whose Colossus
+      unloads while the guard's own chunk stays loaded (a player at the arena's edge) leaves quietly after about 5 s
+      (5 missed checks), so the Colossus comes back without those guards. The same as a minion; accepted (they are
+      adds, and the Colossus calls new ones at its next stage change);
     - dying with its parent, a guard plays its plain 80-tick death and its arena edits are restored as it is removed,
-      but it drops no loot and no XP and is nobody's kill (`CelestialBoss.diesWithParent`, saved; the shared hook
-      below).
+      but it gives nothing: no loot and no XP, no resonance to the armour and weapons around (`ArmorStages.onKill`
+      skips it), no "defeated" broadcast, and it is nobody's kill: no kill record, and no kill credit to whoever hit it
+      last (`getKillCredit` is null, so no mob-kill stat, score or `player_killed_entity` trigger). The shared hook,
+      `CelestialBoss.diesWithParent` (saved), is below.
   Five guards and up to four Riftlings make a crowded stage 3: one for the phase-3 balance pass.
 - **Hiding**: rift_blink when it can start (behind the hidden target and down), else a plain rift to its side; never
   the framework's teleport, whose random spot near the target needs no ground.
@@ -435,14 +442,15 @@ three with stage 3 (cap 4).
 | `client/Showcase.java` | `colossusShots()` and its helpers (`colossusStage`, `colossusSummon`, `husk`, `colossusAttackShot`, `colossusForce`, `colossusArenaShots`, `showRiftling`, `showColossus`, `colossusMinionShots`), one call in `build()` | the lane's shots |
 | `client/ContentClient.java`, `empire/Empire.java` | the Riftling's renderer, entity type and attributes; the healing crystal's entity type (`MISC`, as vanilla's end crystal) and renderer (`HealingCrystalRenderer`, fix round; stage a registered vanilla's `EndCrystalRenderer`) | registration |
 | `client/HealingCrystalRenderer.java` (new, fix round) | draws the healing crystal as vanilla's end crystal: its model layer, texture and beam | the crystal is no `EndCrystal` any more (a dragon healed from it), so vanilla's renderer cannot draw it |
-| `boss/CelestialBoss.java` (fix round) | `dieWithParent()` and `diesWithParent()`, a saved flag (`DiesWithParent`): while set, `die()` has no loot recipients and records no kill, and `dropAllDeathLoot` drops nothing (no loot, equipment or XP). Additive: no existing default or signature changed | the Colossus's guards die with it and drop nothing, as a minion dies with its boss (`BossMinion.dieWithBoss`); the Sentinel itself is the guard, so the hook sits on the boss class. A minor boss of another lane can use it too |
+| `boss/CelestialBoss.java` (fix round) | `dieWithParent()` and `diesWithParent()`, a saved flag (`DiesWithParent`): while set, `die()` has no loot recipients and records no kill, `dropAllDeathLoot` drops nothing (no loot, equipment or XP), `getKillCredit()` is null (a new override: vanilla's death would credit whoever hit it last) and the end of the death sends no "defeated" broadcast. Additive: no existing default or signature changed | the Colossus's guards die with it and give nothing, as a minion dies with its boss (`BossMinion.dieWithBoss`); the Sentinel itself is the guard, so the hook sits on the boss class. A minor boss of another lane can use it too |
+| `armor/ArmorStages.java` (fix round) | `onKill` skips a `CelestialBoss` that `diesWithParent()` (one line) | it paid every player within 64 blocks resonance worth half the boss's health whenever any `CelestialBoss` died, whatever killed it: about 150 per guard |
 | `datagen/LangGen.java`, `LangGenDe.java` | `enderColossus()`: the Riftling's and the crystal's names, seven hints | texts |
 | `datagen/EntityLootGen.java` | one empty loot line for the Riftling | every monster type needs a table |
 | `tools/art/bosses/validate.py` | a `MINIONS` entry for the Riftling | the minion contract |
 | `tools/art/timings/ender_colossus.json` | rewritten | the new moveset |
 
-Stage a changed no framework class; the fix round added the `CelestialBoss` hook above. `client/Showcase.java`: the
-arena steps kill only the Colossus now (its guards die with it).
+Stage a changed no framework class; the fix round added the `CelestialBoss` hook and the `ArmorStages` line above.
+`client/Showcase.java`: the arena steps kill only the Colossus now (its guards die with it).
 
 ### The pull (trap 10)
 
@@ -532,9 +540,18 @@ leaving nothing); `_minion` (two Riftlings beside it); `boss2_minion_riftling` (
 - **NoAI mobs do not move**, so a levitation or a pull on them does not show: the showcase's husks for inversion and the
   well have AI (and are invulnerable).
 - **Chunks beside a GameTest floor may be loaded without ticking** (the grid starts anywhere): an entity there never
-  acts. A crystal on a pillar 10 blocks out never ran its owner check, and homing bullets that strayed off the floor
-  froze (`shulkerBarrageRuns` failed once in eleven runs). `EnderColossusTests.tickArea` forces the chunks around such
-  a test and puts them back at its end; failed bullet tests name the bullets left and whether their chunk ticks.
+  acts. A crystal on a pillar 10 blocks out never ran its owner check. `EnderColossusTests.tickArea` forces the chunks
+  around such a test and puts them back at its end.
+- **A homing shulker bullet does not always reach a player standing still on the floor**: it keeps the axis it chose
+  for 10 to 50 ticks, and one heading down beside the player bursts on the floor (vanilla). Tests that waited for the
+  bullets to hit (`shulkerBarrageRuns`, `riftStormRuns`, `riftsSurviveAReload`) failed in about a fifth of the runs.
+  They now check what the moves fire (the Colossus's own marked bullets, by owner: `trackBullets`), and the hit has a
+  test of its own on the real impact path (`bulletReachingAPlayerHits`: a bullet set off just beside the player, moving
+  into it; one that starts inside a box never hits it, since a hit is its move clipped against the box).
+- **A rift fires only at an enemy it sees**: in the GameTest the two rifts behind the Colossus stand past the
+  structure's barrier wall and never fire.
+- **A failed test leaves its entities behind**: the next batch may be placed beside it (the Sentinel's intro test
+  counted particles from guards still dying in a failed guards test next to it).
 - **`staggerNow()` is protected**: a test staggers a boss with one capped player hit (8 % of its health breaks the 6 %
   poise; the stagger comes on its next AI tick).
 - **An entity's death can be cancelled** (`LivingDeathEvent`): `cancelledDeathKeepsItsCrystals` adds a listener once

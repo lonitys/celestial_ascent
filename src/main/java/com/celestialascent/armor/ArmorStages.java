@@ -272,6 +272,7 @@ public final class ArmorStages {
     public static void onKill(LivingDeathEvent e) {
         LivingEntity victim = e.getEntity();
         if (victim.level().isClientSide) return;
+        if (victim instanceof CelestialBoss b && b.diesWithParent()) return; // a guard dying with its boss: no reward
         int worth = worth(victim);
         if (worth <= 0) return;
         List<ServerPlayer> earners = new ArrayList<>();

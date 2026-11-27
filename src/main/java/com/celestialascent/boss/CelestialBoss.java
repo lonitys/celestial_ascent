@@ -2236,6 +2236,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return diesWithParent;
     }
 
+    /**
+     * Nobody's kill while it dies with its parent ({@link #dieWithParent}): vanilla's death would credit whoever hit it
+     * last (its kill score: the mob-kill stat, the score, the {@code player_killed_entity} advancement trigger).
+     */
+    @Override
+    @org.jetbrains.annotations.Nullable
+    public LivingEntity getKillCredit() {
+        return diesWithParent ? null : super.getKillCredit();
+    }
+
     /** The players (online or not) who dealt at least the configured share of max health. */
     private List<UUID> eligibleIds() {
         List<UUID> out = new ArrayList<>();
@@ -2344,7 +2354,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
         }
         firstKills.clear();
-        if (minorBoss) return;
+        if (minorBoss || diesWithParent) return; // an add's death, or one that died with its parent, is no news
         sl.getServer().getPlayerList().broadcastSystemMessage(
                 Component.translatable("message.celestialascent.boss_defeated", getDisplayName()).withColor(0xFFD966), false);
     }
