@@ -183,7 +183,7 @@
   "guide.celestialascent.boss_fights.cheese.ranged": "Bosses see through the usual tricks. Shoot one only from afar, and it comes for you or raises a ward that bounces your arrows back.",
   "guide.celestialascent.boss_fights.exhaustion": "Exhaustion",
   "guide.celestialascent.boss_fights.exhaustion.text": "Hit a boss hard and fast and it reels: losing 6%% of its health within 3 seconds, or finishing an ultimate, exhausts it for 2.5 seconds. Meanwhile it can't attack, takes 25%% more damage, and its bar says \"Exhausted\".",
-  "guide.celestialascent.boss_fights.exhaustion.tip": "Only your attacks count, not lava or fire. Damage can exhaust a boss at most once every 20 seconds, an ultimate every time.",
+  "guide.celestialascent.boss_fights.exhaustion.tip": "Every attacker counts: you, your pets and golems, even other mobs. Lava, fire and other damage without an attacker don't. Damage can exhaust a boss at most once every 20 seconds, an ultimate every time.",
   "guide.celestialascent.boss_fights.intro": "Every boss in this mod fights by the same rules. Learn them here, and every fight gets a lot easier.",
   "guide.celestialascent.boss_fights.minions": "Minions",
   "guide.celestialascent.boss_fights.minions.sovereign": "The Void Sovereign calls its own Void Wraiths instead.",

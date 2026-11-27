@@ -185,8 +185,8 @@ public final class GuideChapters {
                             "Hit a boss hard and fast and it reels: losing 6%% of its health within 3 seconds, or finishing an ultimate, exhausts it for 2.5 seconds. Meanwhile it can't attack, takes 25%% more damage, and its bar says \"Exhausted\".",
                             "Setzt du einem Boss hart und schnell zu, gerät er ins Taumeln: Verliert er 6 %% seiner Lebenspunkte innerhalb von 3 Sekunden oder beendet er einen Ultimate-Angriff, ist er 2,5 Sekunden lang erschöpft. Währenddessen greift er nicht an, nimmt 25 %% mehr Schaden, und auf seiner Leiste steht „Erschöpft“.")
                     .tip("exhaustion.tip",
-                            "Only your attacks count, not lava or fire. Damage can exhaust a boss at most once every 20 seconds, an ultimate every time.",
-                            "Es zählen nur deine Angriffe, nicht Lava oder Feuer. Schaden kann einen Boss höchstens alle 20 Sekunden erschöpfen, ein Ultimate-Angriff jedes Mal.")
+                            "Every attacker counts: you, your pets and golems, even other mobs. Lava, fire and other damage without an attacker don't. Damage can exhaust a boss at most once every 20 seconds, an ultimate every time.",
+                            "Jeder Angreifer zählt: du, deine Haustiere und Golems, sogar andere Kreaturen. Lava, Feuer und anderer Schaden ohne Angreifer zählen nicht. Schaden kann einen Boss höchstens alle 20 Sekunden erschöpfen, ein Ultimate-Angriff jedes Mal.")
                     .h("scenes", "Scenes", "Szenen")
                     .p("scenes.text",
                             "A boss's entrance, each stage change and its death play as short scenes with black bars and a title card. Meanwhile the boss can't be hurt and doesn't attack. A stage change also pushes everyone back with a shockwave.",

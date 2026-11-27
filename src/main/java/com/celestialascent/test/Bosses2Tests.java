@@ -754,7 +754,8 @@ public final class Bosses2Tests {
 
     /**
      * Only damage with an attacker entity counts toward poise: lava, fire and unowned magic hurt the boss but never
-     * stagger it (no lava traps), while the same damage from a player, or owned by one, does.
+     * stagger it (no lava traps), while damage from a player, owned by one, or from any other attacker (a golem, a pet,
+     * another mob) does.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_stagger")
     public static void poiseOnlyFromAttackers(GameTestHelper h) {
@@ -769,7 +770,9 @@ public final class Bosses2Tests {
         h.runAfterDelay(4, () -> {
             h.assertFalse(boss.isStaggered(), "lava, fire and unowned magic never stagger");
             hitShare(boss, boss.damageSources().indirectMagic(p[0], p[0]), 0.03f); // a potion the player threw
-            hitShare(boss, p[0], 0.025f);
+            // Any attacker counts, not only players (the codex says so): an iron golem's blow.
+            net.minecraft.world.entity.animal.IronGolem golem = EntityType.IRON_GOLEM.create(h.getLevel());
+            hitShare(boss, boss.damageSources().mobAttack(golem), 0.025f);
             hitShare(boss, p[0], 0.02f);
         });
         h.runAfterDelay(6, () -> {

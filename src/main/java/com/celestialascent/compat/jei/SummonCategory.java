@@ -48,14 +48,13 @@ import java.util.Optional;
 final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
     static final RecipeType<BossSummons.Summon> TYPE = RecipeType.create(CelestialAscent.MODID, "summon", BossSummons.Summon.class);
 
-    /** Room for the longest page: five lines of where to go (German), a minion line and two lines of exhaustion. */
-    private static final int WIDTH = 150, HEIGHT = 136;
-    /** The boss stands in this box (feet on its bottom edge). */
-    private static final int BOX_X0 = 24, BOX_X1 = 108, BOX_Y0 = 2, BOX_Y1 = 62;
+    /** The layout's numbers ({@link SummonLayout}: GuideTests checks the longest page fits). */
+    private static final int WIDTH = SummonLayout.WIDTH, HEIGHT = SummonLayout.HEIGHT;
+    private static final int BOX_X0 = SummonLayout.BOX_X0, BOX_X1 = SummonLayout.BOX_X1, BOX_Y0 = SummonLayout.BOX_Y0, BOX_Y1 = SummonLayout.BOX_Y1;
     private static final int TEXT = 0xFF404040;
     /** The fight lines (minions, exhaustion): a dark red, set apart from where to go. */
     private static final int FIGHT = 0xFF7A2E2E;
-    private static final float SMALL = 0.75f;
+    private static final float SMALL = SummonLayout.SMALL;
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /**
@@ -146,7 +145,7 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
         Component name = s.type().get().getDescription();
         g.drawString(font, name, (WIDTH - font.width(name)) / 2, BOX_Y1 + 3, TEXT, false);
         // Where to go, then (for this mod's bosses) the fight lines, in small text over the full width.
-        int width = (int) (WIDTH / SMALL);
+        int width = SummonLayout.wrapWidth();
         List<FormattedCharSequence> lines = font.split(Component.translatable(s.whereKey()), width);
         List<FormattedCharSequence> fight = new java.util.ArrayList<>();
         if (entity(s.type().get()).orElse(null) instanceof CelestialBoss boss) {
@@ -155,14 +154,14 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
             fight.addAll(font.split(Component.translatable("jei.celestialascent.exhaustion"), width));
         }
         g.pose().pushPose();
-        g.pose().translate(0, BOX_Y1 + 14, 0);
+        g.pose().translate(0, SummonLayout.TEXT_TOP, 0);
         g.pose().scale(SMALL, SMALL, 1);
         int y = 0;
         for (FormattedCharSequence line : lines) {
             g.drawString(font, line, (width - font.width(line)) / 2, y, TEXT, false);
             y += font.lineHeight;
         }
-        y += 4; // a little apart from where to go
+        y += SummonLayout.GAP; // a little apart from where to go
         for (FormattedCharSequence line : fight) {
             g.drawString(font, line, (width - font.width(line)) / 2, y, FIGHT, false);
             y += font.lineHeight;

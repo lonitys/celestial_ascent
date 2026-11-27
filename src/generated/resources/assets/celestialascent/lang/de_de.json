@@ -183,7 +183,7 @@
   "guide.celestialascent.boss_fights.cheese.ranged": "Bosse durchschauen die üblichen Tricks. Beschießt du einen nur aus sicherer Entfernung, kommt er zu dir oder errichtet einen Schutzschild, der deine Pfeile zurückwirft.",
   "guide.celestialascent.boss_fights.exhaustion": "Erschöpfung",
   "guide.celestialascent.boss_fights.exhaustion.text": "Setzt du einem Boss hart und schnell zu, gerät er ins Taumeln: Verliert er 6 %% seiner Lebenspunkte innerhalb von 3 Sekunden oder beendet er einen Ultimate-Angriff, ist er 2,5 Sekunden lang erschöpft. Währenddessen greift er nicht an, nimmt 25 %% mehr Schaden, und auf seiner Leiste steht „Erschöpft“.",
-  "guide.celestialascent.boss_fights.exhaustion.tip": "Es zählen nur deine Angriffe, nicht Lava oder Feuer. Schaden kann einen Boss höchstens alle 20 Sekunden erschöpfen, ein Ultimate-Angriff jedes Mal.",
+  "guide.celestialascent.boss_fights.exhaustion.tip": "Jeder Angreifer zählt: du, deine Haustiere und Golems, sogar andere Kreaturen. Lava, Feuer und anderer Schaden ohne Angreifer zählen nicht. Schaden kann einen Boss höchstens alle 20 Sekunden erschöpfen, ein Ultimate-Angriff jedes Mal.",
   "guide.celestialascent.boss_fights.intro": "Alle Bosse dieser Mod kämpfen nach denselben Regeln. Wer sie kennt, hat in jedem Kampf deutlich bessere Karten.",
   "guide.celestialascent.boss_fights.minions": "Schergen",
   "guide.celestialascent.boss_fights.minions.sovereign": "Der Leerenherrscher ruft stattdessen seine eigenen Leerengeister.",

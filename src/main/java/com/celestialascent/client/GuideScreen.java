@@ -9,6 +9,7 @@ import com.celestialascent.guide.GuideBook.Chapter;
 import com.celestialascent.guide.GuideBook.Element;
 import com.celestialascent.guide.GuideBook.Stack;
 import com.celestialascent.guide.GuideChapters;
+import com.celestialascent.guide.GuidePageFlow;
 import com.celestialascent.guide.GuideUi;
 import com.celestialascent.guide.NextStep;
 import com.celestialascent.progress.ProgressSync;
@@ -498,150 +499,70 @@ public class GuideScreen extends Screen {
         void render(GuiGraphics g, int x, int y, int mx, int my);
     }
 
-    /** Flows blocks onto fixed-height pages. Gaps vanish at the top of a page. */
-    private static final class Pager {
-        final Layout layout;
-        List<Placed> page = new ArrayList<>();
-        int y;
-        final List<String> pendingAnchors = new ArrayList<>();
-
-        Pager(Layout layout) {
-            this.layout = layout;
-            layout.pages.add(page);
-        }
-
-        void gap(int h) {
-            if (y > 0) y += h;
-        }
-
-        /** Starts a new page unless {@code h} more pixels fit on this one. */
-        void ensure(int h) {
-            if (y > 0 && y + h > PAGE_H) {
-                page = new ArrayList<>();
-                layout.pages.add(page);
-                y = 0;
-            }
-        }
-
-        int room() {
-            return PAGE_H - y;
-        }
-
-        void add(Block b) {
-            add(b, 0);
-        }
-
-        /** Adds a block, also requiring {@code keep} pixels after it on the same page (headings). */
-        void add(Block b, int keep) {
-            if (y > 0 && y + b.height() + keep > PAGE_H) {
-                page = new ArrayList<>();
-                layout.pages.add(page);
-                y = 0;
-            }
-            for (String a : pendingAnchors) layout.anchors.put(a, layout.pages.size() - 1);
-            pendingAnchors.clear();
-            page.add(new Placed(b, y));
-            y += b.height();
-        }
-    }
-
     private Layout layout(int index) {
         return layouts.computeIfAbsent(index, i -> build(GuideChapters.ALL.get(i)));
     }
 
+    /**
+     * Lays a chapter out ({@link GuidePageFlow}: the page rules live there, without the client, so GuideTests checks them)
+     * and makes the blocks that draw each piece: its text measured with this font.
+     */
     private Layout build(Chapter c) {
         Layout layout = new Layout();
-        Pager p = new Pager(layout);
         List<FormattedCharSequence> title = font.split(Component.translatable(c.titleKey()).withStyle(ChatFormatting.BOLD), PAGE_W);
-        p.add(new TitleBlock(title));
-        p.gap(4);
         List<Element> elements = c.elements();
-        for (int i = 0; i < elements.size(); i++) {
-            switch (elements.get(i)) {
-                case GuideBook.Heading h -> {
-                    // A heading stays on the page of what follows it: as much of it as would move on as one piece.
-                    p.gap(4);
-                    p.add(new HeadingBlock(Component.translatable(h.key()).withStyle(ChatFormatting.BOLD)), 2 + leadHeight(elements, i + 1));
-                    p.gap(2);
-                }
-                case GuideBook.Text t -> {
-                    Component text = text(t);
-                    if (t.tip()) {
-                        // Tip cards stay on one page whenever they fit on one.
-                        List<FormattedCharSequence> lines = font.split(text, PAGE_W - 9);
-                        p.gap(2);
-                        p.ensure(Math.min(PAGE_H, 3 + lines.size() * 10 + 4));
-                        p.add(new TipPad(true), 10);
-                        for (FormattedCharSequence line : lines) p.add(new LineBlock(line, 6, true));
-                        p.add(new TipPad(false));
-                        p.gap(5);
-                    } else {
-                        // Short paragraphs move whole; long ones split but leave at least two lines behind.
-                        List<FormattedCharSequence> lines = font.split(text, PAGE_W);
-                        int need = lines.size() * 10;
-                        if (need > p.room() && (lines.size() <= 4 || p.room() < 20)) p.ensure(need);
-                        for (FormattedCharSequence line : lines) p.add(new LineBlock(line, 0, false));
-                        p.gap(4);
-                    }
-                }
-                case GuideBook.Items it -> {
-                    // Balanced rows of at most six (seven items become 4 + 3).
-                    int n = it.stacks().size(), rows = (n + 5) / 6, per = (n + rows - 1) / rows;
-                    p.ensure(rows * 20);
-                    for (int from = 0; from < n; from += per) {
-                        p.add(new ItemsBlock(it.stacks().subList(from, Math.min(n, from + per))));
-                    }
-                    p.gap(4);
-                }
-                case GuideBook.Crafting cr -> {
-                    p.add(new CraftBlock(cr.recipe()));
-                    p.gap(5);
-                }
-                case GuideBook.Station st -> {
-                    p.add(new StationBlock(st));
-                    p.gap(5);
-                }
-                case GuideBook.Anchor a -> p.pendingAnchors.add(a.id());
+        Map<Element, List<FormattedCharSequence>> lines = new java.util.IdentityHashMap<>();
+        java.util.function.Function<Element, List<FormattedCharSequence>> split = e -> lines.computeIfAbsent(e, x -> switch (x) {
+            case GuideBook.Heading h -> font.split(heading(h), PAGE_W);
+            case GuideBook.Text t -> font.split(text(t), t.tip() ? PAGE_W - 9 : PAGE_W);
+            default -> List.of();
+        });
+        GuidePageFlow.Flow flow = GuidePageFlow.flow(elements, new GuidePageFlow.Measure() {
+            @Override
+            public int titleLines() {
+                return title.size();
             }
+
+            @Override
+            public int headingLines(GuideBook.Heading h) {
+                return split.apply(h).size();
+            }
+
+            @Override
+            public int textLines(GuideBook.Text t) {
+                return split.apply(t).size();
+            }
+        }, PAGE_H);
+        for (int i = 0; i < flow.pages(); i++) layout.pages.add(new ArrayList<>());
+        for (GuidePageFlow.Piece pc : flow.pieces()) {
+            Element e = pc.element() < 0 ? null : elements.get(pc.element());
+            Block b = switch (pc.kind()) {
+                case TITLE -> new TitleBlock(title);
+                case HEADING -> new HeadingBlock(split.apply(e));
+                case LINE -> new LineBlock(split.apply(e).get(pc.part()), 0, false);
+                case TIP_TOP -> new TipPad(true);
+                case TIP_LINE -> new LineBlock(split.apply(e).get(pc.part()), 6, true);
+                case TIP_BOTTOM -> new TipPad(false);
+                case ITEM_ROW -> {
+                    List<Stack> stacks = ((GuideBook.Items) e).stacks();
+                    int per = GuidePageFlow.itemsPerRow(stacks.size());
+                    yield new ItemsBlock(stacks.subList(pc.part() * per, Math.min(stacks.size(), (pc.part() + 1) * per)));
+                }
+                case CRAFT -> new CraftBlock(((GuideBook.Crafting) e).recipe());
+                case STATION -> new StationBlock((GuideBook.Station) e);
+            };
+            layout.pages.get(pc.page()).add(new Placed(b, pc.y()));
         }
+        layout.anchors.putAll(flow.anchors());
         return layout;
+    }
+
+    private static Component heading(GuideBook.Heading h) {
+        return Component.translatable(h.key()).withStyle(ChatFormatting.BOLD);
     }
 
     private Component text(GuideBook.Text t) {
         return Component.translatable(t.key(), t.args().stream().map(this::argument).toArray());
-    }
-
-    /**
-     * How much of the element at {@code from} (after any anchors) must share a page with the heading before it, so the
-     * heading is never left alone at the bottom of a page: what {@link #build} moves to the next page as one piece if
-     * it does not fit (a short paragraph or two lines of a long one, a whole tip card, an item row, a recipe).
-     */
-    private int leadHeight(List<Element> elements, int from) {
-        for (int i = from; i < elements.size(); i++) {
-            switch (elements.get(i)) {
-                case GuideBook.Anchor a -> {
-                    continue;
-                }
-                case GuideBook.Text t -> {
-                    if (t.tip()) return 2 + Math.min(PAGE_H, 3 + font.split(text(t), PAGE_W - 9).size() * 10 + 4);
-                    int lines = font.split(text(t), PAGE_W).size();
-                    return lines <= 4 ? lines * 10 : 20;
-                }
-                case GuideBook.Items it -> {
-                    return (it.stacks().size() + 5) / 6 * 20;
-                }
-                case GuideBook.Crafting cr -> {
-                    return 56;
-                }
-                case GuideBook.Station st -> {
-                    return 40;
-                }
-                case GuideBook.Heading h -> {
-                    return 20;
-                }
-            }
-        }
-        return 0;
     }
 
     private Component argument(Arg a) {
@@ -695,8 +616,8 @@ public class GuideScreen extends Screen {
     private final class HeadingBlock implements Block {
         final List<FormattedCharSequence> lines;
 
-        HeadingBlock(Component text) {
-            this.lines = font.split(text, PAGE_W);
+        HeadingBlock(List<FormattedCharSequence> lines) {
+            this.lines = lines;
         }
 
         @Override

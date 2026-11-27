@@ -205,6 +205,28 @@ public final class GuideTests {
         for (String part : List.of(poise + "%% of its health in " + window + " s", "reels " + reel + " s", "+" + bonus + "%%")) {
             h.assertTrue(jei.contains(part), "JEI exhaustion line says \"" + part + "\": " + jei);
         }
+
+        // The German texts, with German numbers: a decimal comma and a space before the percent sign ("2,5", "6 %").
+        String dePoise = poise + " %%", deBonus = bonus + " %%";
+        String deWindow = secondsDe(CelestialBoss.POISE_WINDOW), deReel = secondsDe(CelestialBoss.STAGGER_TICKS);
+        String deExhaustion = de.get(p + "exhaustion.text");
+        for (String part : List.of(dePoise + " seiner Lebenspunkte innerhalb von " + deWindow + " Sekunden", deReel + " Sekunden lang", deBonus + " mehr Schaden")) {
+            h.assertTrue(deExhaustion.contains(part), "German exhaustion text says \"" + part + "\": " + deExhaustion);
+        }
+        String deTip = de.get(p + "exhaustion.tip");
+        h.assertTrue(deTip.contains("höchstens alle " + secondsDe(CelestialBoss.STAGGER_LOCKOUT) + " Sekunden"), "German exhaustion lockout: " + deTip);
+        h.assertTrue(de.get(p + "minions.text").contains("Mehr als " + CelestialBoss.MAX_MINIONS + " sind es nie"), "German minion cap");
+        String deAir = de.get(p + "cheese.air");
+        h.assertTrue(deAir.contains(secondsDe(BossAi.GROUNDED_TICKS) + " Sekunden lang") && deAir.contains(hearts + " Herzen"),
+                "German grounded time and fall: " + deAir);
+        String deJei = de.get("jei.celestialascent.exhaustion");
+        for (String part : List.of(dePoise + " Leben in " + deWindow + " s", "taumelt " + deReel + " s", "+" + deBonus + " Schaden")) {
+            h.assertTrue(deJei.contains(part), "German JEI exhaustion line says \"" + part + "\": " + deJei);
+        }
+        for (String text : List.of(deExhaustion, deTip, deAir, deJei)) {
+            h.assertFalse(text.matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + text);
+            h.assertFalse(text.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + text);
+        }
         h.succeed();
     }
 
@@ -213,25 +235,160 @@ public final class GuideTests {
         return ticks % 20 == 0 ? String.valueOf(ticks / 20) : String.valueOf(ticks / 20f);
     }
 
+    /** Ticks as seconds the way the German texts write them: "3", "2,5". */
+    private static String secondsDe(int ticks) {
+        return seconds(ticks).replace('.', ',');
+    }
+
     /**
-     * Recipe viewers show the creature that fights at a boss's side: the boss minion where it has one (the Frost Titan's
-     * Frost Shardling), the Void Wraiths for the Void Sovereign, and nothing for a boss without either.
+     * Recipe viewers show the creature that fights at a boss's side, for every boss of the mod: its own boss minion
+     * ({@link CelestialBoss#ownMinionType}), or nothing while it has none; the Void Sovereign shows its Void Wraiths
+     * instead (it calls no boss minions). A boss with the full 2.0 set has its minion (spec 1.9: a minion per boss): the
+     * Frost Titan its Frost Shardling.
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void shownMinionsMatchTheBosses(GameTestHelper h) {
-        int checked = 0;
-        for (BossSummons.Summon s : BossSummons.all()) {
-            if (!(s.type().get().create(h.getLevel()) instanceof CelestialBoss b)) continue;
-            EntityType<?> shown = b.shownMinion();
-            if (b instanceof FrostTitan) {
-                CoreTests.eq(h, Titans.FROST_SHARDLING.get(), shown, "the Frost Titan shows its Frost Shardling");
-            } else if (b instanceof VoidSovereign) {
+        List<String> checked = new ArrayList<>();
+        for (EntityType<?> type : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
+            if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(type.create(h.getLevel()) instanceof CelestialBoss b)) continue;
+            String id = EntityType.getKey(type).getPath();
+            EntityType<?> own = b.ownMinionType(), shown = b.shownMinion();
+            if (b instanceof VoidSovereign) {
                 CoreTests.eq(h, Abyss.VOID_WRAITH.get(), shown, "the Void Sovereign shows its Void Wraiths");
+                CoreTests.eq(h, null, own, "the Void Sovereign calls no boss minions");
+            } else {
+                CoreTests.eq(h, own, shown, id + " shows its own minion");
+                if (b.fullAnimationSet()) h.assertTrue(own != null, id + " has the full 2.0 set, so its minion too");
             }
+            if (b instanceof FrostTitan) CoreTests.eq(h, Titans.FROST_SHARDLING.get(), own, "the Frost Titan's Frost Shardling");
             b.discard();
-            checked++;
+            checked.add(id);
         }
-        CoreTests.eq(h, 10, checked, "every boss of the mod was checked");
+        h.assertTrue(checked.contains("frost_titan") && checked.contains("void_sovereign"), "every boss of the mod was checked: " + checked);
+        for (BossSummons.Summon s : BossSummons.all()) {
+            ResourceLocation key = EntityType.getKey(s.type().get());
+            if (key.getNamespace().equals(CelestialAscent.MODID)) h.assertTrue(checked.contains(key.getPath()), "the summonable boss " + key + " was checked");
+        }
         h.succeed();
+    }
+
+    /**
+     * The longest JEI summon page fits its 136 pixels, in English and German: the lines of where to go, a minion line
+     * (every boss will have one, so each gets the longest minion name there is) and the exhaustion lines, wrapped as the
+     * client's font wraps them (the game's own glyph widths, {@link FontWidths}).
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void jeiSummonPagesFit(GameTestHelper h) {
+        int wrap = com.celestialascent.compat.jei.SummonLayout.wrapWidth();
+        for (String lang : List.of("en_us", "de_de")) {
+            Map<String, String> text = langFile(lang);
+            h.assertTrue(!text.isEmpty(), "the generated " + lang + " language file");
+            String longestMinion = "";
+            for (EntityType<?> type : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
+                if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
+                if (!(type.create(h.getLevel()) instanceof CelestialBoss b)) continue;
+                EntityType<?> shown = b.shownMinion();
+                b.discard();
+                String name = shown == null ? null : text.get(shown.getDescriptionId());
+                if (name != null && FontWidths.width(name) > FontWidths.width(longestMinion)) longestMinion = name;
+            }
+            h.assertTrue(!longestMinion.isEmpty(), "a minion name in " + lang);
+            String minionLine = text.get("jei.celestialascent.minions").replace("%s", longestMinion);
+            String exhaustion = text.get("jei.celestialascent.exhaustion").replace("%%", "%");
+            h.assertTrue(FontWidths.lines(exhaustion, wrap) >= 2, "the real glyph widths wrap the exhaustion line (" + FontWidths.width(exhaustion) + " px)");
+            int fight = FontWidths.lines(minionLine, wrap) + FontWidths.lines(exhaustion, wrap);
+            float worst = 0;
+            String worstWhere = null;
+            for (BossSummons.Summon s : BossSummons.all()) {
+                boolean modBoss = EntityType.getKey(s.type().get()).getNamespace().equals(CelestialAscent.MODID);
+                String where = text.get(s.whereKey());
+                h.assertTrue(where != null, lang + " has " + s.whereKey());
+                float bottom = com.celestialascent.compat.jei.SummonLayout.textBottom(FontWidths.lines(where, wrap), modBoss ? fight : 0);
+                if (bottom > worst) {
+                    worst = bottom;
+                    worstWhere = s.whereKey();
+                }
+            }
+            h.assertTrue(worst <= com.celestialascent.compat.jei.SummonLayout.HEIGHT, "the longest " + lang + " JEI summon page (" + worstWhere
+                    + ") ends at " + worst + " of " + com.celestialascent.compat.jei.SummonLayout.HEIGHT + " pixels");
+        }
+        h.succeed();
+    }
+
+    /**
+     * The codex's page rules ({@link com.celestialascent.guide.GuidePageFlow}), with made-up text sizes: a heading never
+     * ends a page, also when a tip card taller than a page comes right under it, when a tip fits on a page alone but not
+     * with its heading, and when a heading follows a heading; and across every real chapter at several text sizes.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void codexHeadingsKeepTheirText(GameTestHelper h) {
+        int pageH = 160;
+        GuideBook.Text filler = new GuideBook.Text("filler", List.of(), false);
+        GuideBook.Heading heading = new GuideBook.Heading("heading");
+        // A tip card taller than a page right under a heading: the heading keeps the card's top and two lines.
+        GuideBook.Text tallTip = new GuideBook.Text("tall_tip", List.of(), true);
+        for (int fill = 1; fill <= 12; fill++) {
+            checkHeadings(h, "tall tip under a heading, " + fill + " lines before", List.of(filler, heading, tallTip),
+                    Map.of(filler, fill, heading, 1, tallTip, 20), pageH);
+        }
+        // A tip that fits on a page alone (147 pixels) but not together with its heading.
+        GuideBook.Text bigTip = new GuideBook.Text("big_tip", List.of(), true);
+        for (int fill = 1; fill <= 12; fill++) {
+            checkHeadings(h, "page-sized tip under a heading, " + fill + " lines before", List.of(filler, heading, bigTip),
+                    Map.of(filler, fill, heading, 1, bigTip, 14), pageH);
+        }
+        // A heading followed by a heading, anywhere down the page.
+        GuideBook.Heading second = new GuideBook.Heading("second");
+        GuideBook.Text after = new GuideBook.Text("after", List.of(), false);
+        for (int fill = 1; fill <= 14; fill++) {
+            checkHeadings(h, "heading after a heading, " + fill + " lines before", List.of(filler, heading, second, after),
+                    Map.of(filler, fill, heading, 1, second, 2, after, 3), pageH);
+        }
+        // Every real chapter, at several made-up sizes (lines from the key's length): no heading ends a page.
+        for (int scale = 1; scale <= 5; scale++) {
+            for (GuideBook.Chapter c : GuideChapters.ALL) {
+                Map<GuideBook.Element, Integer> sizes = new java.util.IdentityHashMap<>();
+                for (GuideBook.Element e : c.elements()) {
+                    if (e instanceof GuideBook.Heading hd) sizes.put(e, 1 + hd.key().length() % 2);
+                    if (e instanceof GuideBook.Text t) sizes.put(e, 1 + (t.key().length() * scale) % (t.tip() ? 18 : 12));
+                }
+                checkHeadings(h, c.id() + " at size " + scale, c.elements(), sizes, pageH);
+            }
+        }
+        h.succeed();
+    }
+
+    /** Lays the elements out with the given line counts; fails if a heading ends a page or loses its tip card's start. */
+    private static void checkHeadings(GameTestHelper h, String what, List<GuideBook.Element> elements, Map<GuideBook.Element, Integer> lines,
+                                      int pageH) {
+        com.celestialascent.guide.GuidePageFlow.Flow flow = com.celestialascent.guide.GuidePageFlow.flow(elements,
+                new com.celestialascent.guide.GuidePageFlow.Measure() {
+                    @Override
+                    public int titleLines() {
+                        return 1;
+                    }
+
+                    @Override
+                    public int headingLines(GuideBook.Heading hd) {
+                        return lines.getOrDefault(hd, 1);
+                    }
+
+                    @Override
+                    public int textLines(GuideBook.Text t) {
+                        return lines.getOrDefault(t, 1);
+                    }
+                }, pageH);
+        List<com.celestialascent.guide.GuidePageFlow.Piece> pieces = flow.pieces();
+        for (int i = 0; i < pieces.size(); i++) {
+            var pc = pieces.get(i);
+            h.assertTrue(pc.y() + pc.height() <= pageH || pc.y() == 0, what + ": " + pc + " runs past its page");
+            if (pc.kind() != com.celestialascent.guide.GuidePageFlow.Kind.HEADING || i + 1 >= pieces.size()) continue;
+            var next = pieces.get(i + 1);
+            h.assertTrue(next.page() == pc.page(), what + ": the heading " + pc + " ends its page (next: " + next + ")");
+            if (next.kind() == com.celestialascent.guide.GuidePageFlow.Kind.TIP_TOP && i + 3 < pieces.size()) {
+                h.assertTrue(pieces.get(i + 3).page() == pc.page(), what + ": the heading keeps two lines of its tip card");
+            }
+        }
     }
 }
