@@ -893,8 +893,12 @@ public final class TideTitanTests {
         immuneVictimIsHitLater(h, "tsunami", 2, FAR, 11, 12);
     }
 
-    /** A player's own push per tick (blocks): wading or swimming, and sprinting on land; and the friction kept per tick. */
-    private static final double WADE = 0.0196, SPRINT = 0.1725, WATER_FRICTION = 0.8, LAND_FRICTION = 0.546;
+    /**
+     * A player's own push per tick (blocks): wading or swimming, walking and sprinting on land (movement speed 0.02, 0.1,
+     * 0.13 times the 0.98 input; on ground of friction 0.6 the input factor 0.216 / 0.6^3 is 1); and the friction kept per
+     * tick (water's, land's 0.6 x 0.91).
+     */
+    private static final double WADE = 0.0196, WALK = 0.098, SPRINT = 0.127, WATER_FRICTION = 0.8, LAND_FRICTION = 0.546;
 
     /**
      * One tick of a player against a pull, as the game moves it (test players have no physics of their own). The server
@@ -985,12 +989,24 @@ public final class TideTitanTests {
         });
     }
 
-    /** The undertow on land: a player sprinting against it gets away ("run against the pull"), standing still is drawn in. */
+    /**
+     * The undertow on land: a player sprinting against it gets away ("run against the pull": about 0.9 blocks), standing
+     * still is drawn in (about 4.2 blocks).
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_undertow_land")
     public static void sprinterEscapesTheUndertowOnLand(GameTestHelper h) {
         pullRun(h, "undertow", false, SPRINT, LAND_FRICTION, 8, (start, sprinter, stander) -> {
-            h.assertTrue(sprinter > start, "the sprinter got away, from " + start + " to " + sprinter);
-            h.assertTrue(stander < start - 4, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(sprinter > start + 0.5, "the sprinter got away, from " + start + " to " + sprinter);
+            h.assertTrue(stander < start - 3.5, "standing still is drawn in, from " + start + " to " + stander);
+        });
+    }
+
+    /** The undertow on land: walking against it is not enough, it is drawn in slowly (about 0.3 blocks over the 2 s). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_undertow_walk")
+    public static void walkerIsDrawnInSlowlyByTheUndertowOnLand(GameTestHelper h) {
+        pullRun(h, "undertow", false, WALK, LAND_FRICTION, 8, (start, walker, stander) -> {
+            h.assertTrue(walker < start && walker > start - 1, "the walker is drawn in slowly, from " + start + " to " + walker);
+            h.assertTrue(walker > stander + 3, "far less than standing still: " + walker + " against " + stander);
         });
     }
 
@@ -998,7 +1014,7 @@ public final class TideTitanTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_whirlpool_land")
     public static void sprinterEscapesTheWhirlpoolOnLand(GameTestHelper h) {
         pullRun(h, "whirlpool", false, SPRINT, LAND_FRICTION, 8, (start, sprinter, stander) -> {
-            h.assertTrue(sprinter > start, "the sprinter got away, from " + start + " to " + sprinter);
+            h.assertTrue(sprinter > start + 0.5, "the sprinter got away, from " + start + " to " + sprinter);
             h.assertTrue(stander < start - 3, "standing still is drawn in, from " + start + " to " + stander);
         });
     }

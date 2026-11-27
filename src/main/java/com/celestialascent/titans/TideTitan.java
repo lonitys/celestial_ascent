@@ -140,11 +140,11 @@ public class TideTitan extends TitanBoss {
     public static final int UNDERTOW_PULL = 40;
     /**
      * How hard the undertow pulls each tick on land (blocks per tick added toward the titan). A pull settles at
-     * pull x f/(1 - f) (see {@link #PULL_IN_WATER}): 0.144 on land, below a sprinting player's own 0.1725 a tick (it gets
-     * away, about 1.3 blocks over the 2 s), about a walking one's 0.133 (it holds its place); standing still is drawn in
-     * about 5.6 blocks.
+     * pull x f/(1 - f) (see {@link #PULL_IN_WATER}): 0.108 on land, clearly below a sprinting player's own 0.127 a tick
+     * (it gets away, about 0.9 blocks over the 2 s), above a walking one's 0.098 (drawn in slowly, about 0.3 blocks);
+     * standing still is drawn in about 4.2 blocks.
      */
-    public static final double UNDERTOW_SPEED = 0.12;
+    public static final double UNDERTOW_SPEED = 0.09;
 
     // ---- pulls and waves in the tide ----
     /**
@@ -152,11 +152,12 @@ public class TideTitan extends TitanBoss {
      * which only the pull and friction change (it never hears the player's input), and the motion packet each pulled tick
      * replaces the client's velocity with it: the player's own push counts for one tick only. So a pull settles at
      * pull x f/(1 - f), four times its size in water (f 0.8) and 1.2 times on land (f 0.546), against a player's own push
-     * of 0.0196 a tick wading or swimming (0.133 walking, 0.1725 sprinting on land). At full strength the tide's pulls
-     * dragged everyone in at once. At this share the undertow settles at 0.048 and the whirlpool at 0.044: standing still
-     * is drawn in about 1.7 and 1.6 blocks over 2 s, wading against them about 0.9 and 0.8. Wading slows the drag but does
-     * not escape it; from 6 blocks or more no one ends in the undertow's crash. (Worked out from vanilla's movement code:
-     * test players have no physics, so confirm by hand in a real client.)
+     * of 0.0196 a tick wading or swimming (0.098 walking, 0.127 sprinting on land: speed 0.1 or 0.13 times the 0.98 input;
+     * on ground of friction 0.6 the input factor 0.216 / 0.6^3 is 1). At full strength the tide's pulls dragged everyone in
+     * at once. At this share both pulls (0.009 a tick) settle at 0.036: standing still is drawn in about 1.3 blocks over
+     * 2 s, wading against them about 0.5. Wading slows the drag but does not escape it; from 6 blocks or more no one ends
+     * in the undertow's crash or the whirlpool's eye. (Worked out from vanilla's movement code: test players have no
+     * physics, so confirm by hand in a real client.)
      */
     public static final double PULL_IN_WATER = 0.1;
     /**
@@ -173,8 +174,11 @@ public class TideTitan extends TitanBoss {
     private static final int WAVE_STEPS = 12;
     private static final double WAVE_STEP = 1.1, WAVE_HALF_WIDTH = 3.0;
     private static final double WHIRL_RADIUS = 14, WHIRL_EYE = 3.5;
-    /** How hard the whirlpool draws in and round each tick on land (blocks per tick, toward its middle and sideways). */
-    private static final double WHIRL_PULL = 0.11, WHIRL_SPIN = 0.06;
+    /**
+     * How hard the whirlpool draws in and round each tick on land (blocks per tick, toward its middle and sideways). The
+     * draw settles at 0.108 (as the undertow's): a sprinting player gets away, a walking one is drawn in slowly.
+     */
+    private static final double WHIRL_PULL = 0.09, WHIRL_SPIN = 0.06;
     private static final double JET_LENGTH = 20, JET_HALF_WIDTH = 1.3;
     /** Ticks between the jet's hits, and between the whirlpool eye's: no hit falls in the victim's damage cooldown. */
     public static final int JET_EVERY = 10, WHIRL_EVERY = 10;

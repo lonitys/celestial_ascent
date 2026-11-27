@@ -27,7 +27,7 @@ every attack plays its own clip; the stage-a borrowings (below) are history.
 | `bubble_prison` | 2-3 | 14/4/16 | 0-18 | 260 | 8 | 2 every 20 ticks for 60 ticks | circle 1.8 under the target; `TideBubble` |
 | `rising_tide` | 2-3 | 16/6/18 | 0-24 | 500 | 7 | none | `when(!hasTide())`; 1 block in stage 2, 2 in stage 3 |
 | `tsunami` (ult) | 3 | 16/49/14 | 0-22 | 360 | 9 | 12 (ultimate) | band 26.4 x 21 fills with the wave; air -100 |
-| `undertow` | 3 | 16/44/16 | 4-16 | 220 | 9 | crash 10 | pull 0.12 a tick (in water 0.012) for 40 ticks (2 s) within 16, then crash radius 4 |
+| `undertow` | 3 | 16/44/16 | 4-16 | 220 | 9 | crash 10 | pull 0.09 a tick (in water 0.009) for 40 ticks (2 s) within 16, then crash radius 4 |
 
 Combo `riptide_rush`: trident_throw → riptide_lunge → whirlpool, phase 1 (stage 2), weight 10, cooldown 360, range
 6-20. No link skips its windup, so no `_chain` clips.
@@ -138,25 +138,29 @@ reach wider): see gotchas.
   player's input. Each pulled tick the motion packet (`hurtMarked`) replaces the client's velocity with that server
   value, so the player's own push counts for that one tick only. A pull p settles at p x f/(1 - f): 4p in water
   (f 0.8), 1.2p on land (f 0.546, on the ground). A player escapes only if that settled speed is below its own push
-  per tick: wading or swimming 0.0196, walking on land 0.133, sprinting 0.1725. (The first fix round wrongly added
-  the player's push to a velocity it kept, and claimed an escape by wading.) **These values come from vanilla's
+  per tick: wading or swimming 0.0196, walking on land 0.098, sprinting 0.127 (movement speed 0.02, 0.1, 0.13 times the
+  0.98 input; `LivingEntity.travel` passes the raw block friction 0.6 to the input factor 0.216 / f^3, which is 1 on
+  ordinary ground, while the velocity keeps 0.6 x 0.91 = 0.546). (The first fix round wrongly added the player's push
+  to a velocity it kept, and claimed an escape by wading. Until the coordinator's correction after stage b this lane
+  used 0.133 and 0.1725 for walking and sprinting, which made the land pulls look escapable when they were not; see
+  "Pulls on land".) **These values come from vanilla's
   movement code, not from play: test players have no physics, so the tests move them by this model
   (`TideTitanTests.pulledTick`). Confirm them by hand in a real client.**
 - **Pulls in the tide: a tenth of their land strength on a target in water** (`PULL_IN_WATER` 0.1). At full strength
   the tide's pulls settled near 0.44 (whirlpool) and 0.48 (undertow) blocks a tick against a wader's 0.0196: dragged
-  in at once. At a tenth they settle at 0.044 and 0.048. Over the 2 s, standing still is drawn in about 1.6 blocks
-  (whirlpool) and 1.7 (undertow), wading against them about 0.8 and 0.9: wading slows the drag but does not escape
-  it, which is accepted. The undertow's 4-block crash reaches only players who start within about 6 blocks
+  in at once. At a tenth (0.009 a tick each, since the land values are 0.09) both settle at 0.036. Over the 2 s,
+  standing still is drawn in about 1.3 blocks, wading against them about 0.5: wading slows the drag but does not
+  escape it, which is accepted. The undertow's 4-block crash reaches only players who start within about 6 blocks
   (`wadingSlowsTheUndertowInTheTide`, `...WhirlpoolInTheTide`: from 7 blocks the wader ends farther out than the one
   standing, both outside the crash or the eye). "In water" is `isInWater()` or water at the feet now (test players
   never update `isInWater`).
-- **Pulls on land.** The undertow pulls 0.12 a tick (was 0.16, settled 0.19, more than a sprint): settled 0.144, so a
-  sprinting player gets away (about 1.3 blocks over the 2 s), a walking one about holds its place (0.3 drawn in),
-  standing still is drawn in about 5.6 blocks; "run against the pull" is true on land. The whirlpool (0.11 in, 0.06
-  round, settled 0.132 in) needed no change: sprinting gets away (about 1.8 blocks), walking holds (its spin carries a
-  walker slightly outward), standing still is drawn about 5 blocks; no hint promises an escape from it
-  (`sprinterEscapesTheUndertowOnLand`, `...WhirlpoolOnLand`). With the land value lowered, the undertow in the tide
-  is 0.012 (a tenth of it): the figures above are for that.
+- **Pulls on land.** The undertow and the whirlpool each draw 0.09 a tick toward the titan (the whirlpool also 0.06
+  round): settled 0.108, clearly below a sprint's 0.127, so a sprinting player gets away (about 0.9 blocks over the
+  2 s), a walking one (0.098) is drawn in slowly (about 0.3 blocks), standing still is drawn in about 4.2 blocks;
+  "run against the pull" is true on land. History: the undertow was 0.16 (settled 0.19), then 0.12 (settled 0.144)
+  and the whirlpool 0.11 (settled 0.132), which were thought escapable only because of the wrong sprint value
+  (0.1725); with the real 0.127 neither could be outrun until both went to 0.09 (`sprinterEscapesTheUndertowOnLand`,
+  `walkerIsDrawnInSlowlyByTheUndertowOnLand`, `sprinterEscapesTheWhirlpoolOnLand`).
 - **riptide_lunge** always spears its full 12 blocks (through the target), shorter only before a wall, a step it
   cannot climb, a drop of more than 2 blocks, missing ground, or the home leash (minus 4). Its zone shows exactly that.
 - **trident_volley** flies prismarine spears (`Fx.fly`), not real tridents, so the hit and the grounding land through
@@ -342,7 +346,7 @@ minions, the six bosses) rebuilds byte-identical, and so do the Tide Titan's geo
 - **The server never hears a player's input** (every lane with a pull or push over time). Its copy of a player's
   velocity changes only by the pushes and friction, and each push with `hurtMarked` overwrites the client's velocity:
   a player's own movement counts one tick per tick, so a per-tick pull settles at pull x f/(1 - f) against the
-  player's per-tick push (wading 0.0196, walking 0.133, sprinting 0.1725). Test players have no physics: move them by
+  player's per-tick push (wading 0.0196, walking 0.098, sprinting 0.127). Test players have no physics: move them by
   that model in the test (`TideTitanTests.pulledTick`), never by adding their push to a velocity they keep, and
   confirm the values in a real client.
 - **Fluid ticks run before entity ticks.** A check in the boss's `tick` sees a change one tick late, and a fluid tick
