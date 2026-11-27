@@ -305,24 +305,25 @@ Stage b:
 
 ## Nebula Leviathan
 
-Done: stage a (mechanics, minion, texts, tests). Code: `stars/NebulaLeviathan.java`, `stars/Starling.java`,
-`test/NebulaLeviathanTests.java`; art `tools/art/bosses/starling.py` (the boss's own `nebula_leviathan.py` is unchanged:
-its 1.x clips play until stage b); timings `tools/art/timings/nebula_leviathan.json`.
+Done: stage a (mechanics, minion, texts, tests) and its review fix round ("Fix round (stage a)" below). Code:
+`stars/NebulaLeviathan.java`, `stars/Starling.java`, `test/NebulaLeviathanTests.java`; art `tools/art/bosses/starling.py`
+(the boss's own `nebula_leviathan.py` is unchanged: its 1.x clips play until stage b); timings
+`tools/art/timings/nebula_leviathan.json`.
 
 ### Moveset, numbers and timings
 
 Damage stays in the leviathan's 1.x range: single hits 6 (the coil's squeeze) to 24 (devour); the breath, 4 every 3
 ticks in 1.x (one in four landed), is now 8 every 12 ticks. Every designed hit lands: hits of one run on one victim
-come 12 ticks apart (`HIT_GAP`), the tide's crushes 40. The bite, the burrow's burst and the swallow hit each victim
-once and mark it struck only when `strike` says the hit landed; a swallowed hit is tried again on the next active
-ticks while the victim is still in the zone (4 for the bite and the swallow, 6 for the burst).
+come 12 ticks apart (`HIT_GAP`), the tide's crushes 40. The bite, the tail's sweep, the burrow's burst and the swallow
+hit each victim once and mark it struck only when `strike` says the hit landed; a swallowed hit is tried again on the
+next active ticks while the victim is still in the zone (4 for the bite, the sweep and the swallow, 6 for the burst).
 
 | Attack | Stages | Windup / active / recovery | Damage | Range, cooldown, weight | What happens |
 |---|---|---|---|---|---|
 | `void_bite` | 1-3 | 14 / 4 / 14 | 20 + Wither II 3 s | 3-16, 60, 13 | a circle (r 2.2) at its target fills; it rears back (8 ticks), then lunges so that its jaws (2.4 in front of it) close over the circle on the impact; `when(isEnemy)` |
 | `nebula_breath` | 1-3 | 14 / 26 / 16 | 8 per pulse + Darkness 4 s | 0-14, 110, 11 | a cone (25 degrees, 14 long) from under its maw toward its target, a channel while it breathes; three pulses 12 ticks apart |
 | `coil` | 1-3 | 20 / 38 / 14 | 6 per squeeze + Slowness II | 0-18, 150, 9 | a ring (r 4) round its target fills while it swoops to the ring's edge (from tick 6); it laps round it (4.5 out, a lap every 16 ticks) and squeezes four times, 12 apart |
-| `tail_whip` | 1-3 | 16 / 4 / 14 | 14 + thrown 0.8 | 0-18, 90, 10 | it turns its back on its target and backs to 6 blocks from it (by tick 12); a cone (70 degrees each side, 12 long) from there through the target; safe in front of its head |
+| `tail_whip` | 1-3 | 16 / 4 / 14 | 14, once, + thrown 0.8 | 0-18, 90, 10 | it turns its back on its target and backs to 6 blocks from it (by tick 12); a cone (70 degrees each side, 12 long) from there through the target; safe in front of its head |
 | `star_rain` | 2-3 | 22 / 26 / 16 | 14 per star | 0-40, 140, 10 | three waves 12 ticks apart; per enemy player (and the target) an aimed star (where it will be in 10 ticks, at most 0.6 off) and a stray one 3.5-6.5 blocks from it; a circle (r 2.4) fills while the star falls 24 blocks (20 ticks); the hit is the column it fell through |
 | `burrow_dive` | 2-3, gap closer | 30 / 6 / 16 | 18, once, thrown up 0.8 | 6-40, 160, 10 | rears up (4), plunges 6 blocks under the level it fights at (to tick 10), marks the circle (r 2.5) under its target at tick 10, swims under the ground to below it, rises the last 4 ticks so its head is at the surface on the impact, bursts out (the column over the circle, up to 5 above) and rises 3 over it; passes through blocks while it burrows; `when(isEnemy && within HOME_LEASH - 4 of home)` |
 | `starspawn` | 2-3 | 16 / 4 / 14 | - | 0-40, 600, 6 | two Starlings; `when` minions are on and fewer than 3 are alive |
@@ -348,8 +349,9 @@ skips its windup (no `_chain` clips).
 Arena: as stage 3 begins (`onPhaseChange(2)`), the island's rim breaks away: every column within 24 of home and more
 than 6 from it whose top lies within 3 of the island's level, whose island is 3 to 16 blocks thick with air under it,
 and that lies within 2 of a void column (nothing to stand on within 24 below the island's top). Each column becomes air
-from its top down (tag `leviathan_rim`, standing with the fight), in 8 batches 4 ticks apart, swept round home, the top
-blocks falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its outer 2 rings.
+from its top down (tag `leviathan_rim`, standing with the fight), in 8 batches 2 ticks apart from tick 16 of the stage
+change (`RIM_START`; the last on tick 30, within the plain 30-tick stage change too), swept round home, the top blocks
+falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its outer 2 rings.
 
 ### Decisions where the spec was open
 
@@ -371,10 +373,15 @@ blocks falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is i
   other blocks, 0.8 in water, 0.91 in the air). `dragFor` caps p so that this drift is at most 3/4 of the player's own
   push in its medium: walking on land (its movement speed without the sprint's share, so Slowness and Speed count,
   scaled by its block's grip: on ice a fifth), 0.0196 in water, its flying speed in creative flight, 0.0196 drifting in
-  the air. On stone the devour and the tide keep their full 0.06 (it settles at 0.072, walking pushes 0.098; the brief's
-  0.133 is more lenient still); a jumping player is hardly dragged (0.0015) and keeps its jump; a glider is not dragged
-  at all. The hints "Run from its maw!" and "walk against it!" hold in every medium (`pullsNeverBeatTheirWalk`, on the
-  brief's model; to be confirmed by hand in game: test players have no physics).
+  the air. On stone the devour and the tide keep their full 0.06 (it settles at 0.072, walking pushes 0.098); a jumping
+  player is hardly dragged (0.0015) and keeps its jump; a glider is not dragged at all. The hints "Run from its maw!"
+  and "walk against it!" hold in every medium (`pullsNeverBeatTheirWalk`, on the brief's model; to be confirmed by hand
+  in game: test players have no physics).
+- **`ownPush` is conservative**: it takes a walking player's own push as 0.098 a tick (its movement speed 0.1 times the
+  input's 0.98, times its block's grip), lower than the brief's 0.133 for walking (sprinting 0.1725). A lower own push
+  only makes the cap stricter: the drags are weaker than the brief's numbers would allow, never stronger, so the escape
+  holds with margin (on stone the cap, 0.75 x 0.098 x 0.454 / 0.546 = 0.061, still leaves the full 0.06). Taking the
+  brief's 0.133 would let the drags grow by a third in water, on ice and while slowed, where the cap bites.
 - **Rule 4.8, no ground**: zones lie on the ground under a point looked for from the height of whom the attack aims at
   (`lowGround(p, refY)`, 16 deep); with no ground there (it often circles beyond its island's edge, over the void),
   the zone lies at that creature's height, the island's level. Its tail's cone from over the void, its tide and devour
@@ -383,22 +390,36 @@ blocks falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is i
   bite's circle, the breath's and the tail's cones, the coil's ring, the devour's circles and the tide at its own
   height, hit by `enemiesIn(zone)`: a teammate on the ground under them is never hit. The stars and the burrow's burst
   hit the column over their circle (from 3 below it), so a flier over a ground circle is hit by a star, never a ground
-  player under a flier's circle. Tested for the bite, breath, tail, coil and burrow with a ground player under the
-  flier.
+  player under a flier's circle. Tested for the bite, breath, tail, coil, burrow, devour and tide with a ground player
+  under the flier (the devour's and the tide's: not dragged either), and for the stars with a pig under it (the stars
+  aim at every player, so a player there would get stars of its own).
 - **"Dives under the island"**: it passes through blocks (`noPhysics`) from its plunge to the last active tick; no
   arena edit (it swims through the ground). Cut short underground, or under its island in the void, it surfaces: it
   rises through the ground to the level it went under (`SURFACE_SPEED` 0.5 a tick) and out of any block, also after a
-  reload mid-burrow (saved: `SurfaceTo`) and in its death scene. The burrow's end must lie within the home leash
+  reload mid-burrow (saved: `SurfaceTo`) and in its death scene. It never stops inside blocks: after `SURFACE_LIMIT`
+  (80 ticks, 40 blocks of rising: under a mountain) it is set down on the ground at its home, or on the first free spot
+  over it; with no room there either, it rises on until it is free. The burrow's end must lie within the home leash
   (rule from guide 8), so a target farther away gets the ward.
 - **The rim's "at least 3 blocks thick"**: read as "an island column", 3 to 16 blocks of solid island under the top with
   air under it. A thinner rim (a ragged lip, a player's bridge or platform) and a cliff (solid deeper than 16) never
-  break. A column with a living creature within 2.5 blocks of it (a player, a pet; not its own minions) is spared when
-  its batch comes, so nobody drops into the void: the patch kept round a player reaches the island inside the 2-block
-  rim. Players pushed by the stage change's shockwave onto the rim keep their footing.
+  break. When its batch comes, a column is spared if a living creature is within 2.5 blocks of it (a player, a pet; not
+  its own minions), so nobody drops into the void: the patch kept round a player reaches the island inside the 2-block
+  rim. It is spared too if something hangs on one of its blocks (an item frame, a painting: the blocks behind it, as
+  vanilla's survival check reads them; a leash knot's fence), so their items do not drop into the void. A column within
+  4 blocks of where a creature in the air will come down (its position and velocity followed as vanilla moves it,
+  `landing`) waits for the last batch and is spared if that still holds then.
+- **The rim waits for the shockwave's throw.** The stage change's shockwave throws everyone within about 9 blocks 1.5
+  out and 0.525 up: 12-14 blocks, coming down after about 14 ticks. The base shortens that throw so it lands on ground
+  (`SafePush`, a8b7e21), but on an island that ground may be rim. The first batch therefore breaks on tick 16
+  (`RIM_START`), once the throw is down, and the spares above then see who stands where; the batches are 2 ticks apart,
+  so the last lands on tick 30, inside the plain 30-tick stage change as well as the cinematic 70
+  (`rimBatchesFitTheStageChange`). This holds with the base's shortened throw and without it.
 - **Without arena edits** the refused rim becomes up to 12 nebula rifts (one per 30 degrees round home, on the refused
   rim column nearest the middle of its stretch): `Hazard`s (steady zones, r 2.5) that strike 6 every 20 ticks who
   stands on them, never during a scene. Their spots are saved (`Rifts`), and `passiveTick` starts them again every
-  600 ticks while stage 3 lasts, also after a reload (trap 5). Their death ends them.
+  600 ticks while stage 3 lasts, also after a reload (trap 5). Their death ends them. A rift started on a spot first
+  discards any rift zone already there (trap 11): a chunk unload calls no `remove()`, so the old leviathan's zones stay
+  on in chunks that stay loaded, and the reloaded one used to show each rift twice.
 - **The coil's slow lets go with the coil** (trap 7): each squeeze slows (Slowness II) until just after the next one
   (14 ticks), so the last one's slow is over before the coil's recovery ends, and the combo's bite (or any next move)
   meets a player at full speed. The drag reads the player's Slowness too, so a slowed player is dragged less.
@@ -409,12 +430,34 @@ blocks falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is i
   serpent of the leviathan's own scales, 24 health, a 5 bite that withers (Wither I, 3 s) like its parent's.
 - **`devour` keeps the 1.x pull's 0.06** (1.x: 0.07 horizontally, 0.03 up): horizontal only now, capped as above. Its
   spit is 0.6 (1.x 1.5 up 0.8): on an island a big throw after an ultimate would be a death in the void.
-- **The tail's throw is 0.8** (lift 0.3), the burst's 0.8 straight up: no knockback of the leviathan's sends a player
-  far over the edge.
+- **The tail's throw is 0.8** (lift 0.3), the burst's 0.8 straight up, both shortened where they would land over the
+  void (below).
+- **Nothing of the leviathan's moves a player off solid ground into the void** (the coordinator's rule for this boss):
+  - *drags* (the inhale, the tide): none on a tick with no ground a step (a block) ahead along the drag
+    (`groundAhead`: `SafePush.landsOnGround` on a one-block flat step, ground at most 3 below or water). At the edge
+    the drag stops with the player's middle a block from it; its drift carries it about 0.1 on. Creative-style fliers
+    cannot fall and are dragged as before.
+  - *throws* (the tail's, the swallow's spit, the burst's lift): the throw is added to the velocity the victim has (the
+    hit's knockback included) and the sum goes through `SafePush.of` (`thrust`): shortened to 3/4, 1/2, 0.3, 0.15 until
+    it lands on ground, else only its lift. The burst counts too: its 0.8 up lengthens the flight of the hit's
+    knockback.
+  - *a hit's own knockback* (vanilla's 0.4 out, 0.4 up from the ground: about 2.6 blocks with its slide; every hit, from
+    a star, a rift or a squeeze, from wherever the leviathan is): `EdgeGuard`, a nested `@EventBusSubscriber` on
+    `LivingKnockBackEvent`, recomputes vanilla's knockback and, when it would land over the void, gives it shortened
+    through `SafePush.of` instead. It acts on hits whose victim's last attacker, set by `hurt` the same tick just before
+    the knockback, is a leviathan or a Starling (their bite's knockback too). Over ground nothing changes.
+  - *the devour's circle*: its maw reaches 2.4 out, and it orbits 12 out on a sanctum of radius ~15, so its maw is often
+    over the void. The circle's centre is drawn back toward its target, half a block at a time, until there is ground
+    under it (`devourCentre`); its inhale pulls toward that centre, so never toward the void.
+  - *the rim*: as above, it waits for the shockwave's throw and spares where somebody stands or will land.
+  Tested on a floating island (test players have no physics: the velocities and the landing are checked):
+  `tidePullStopsAtTheEdge`, `devourCircleStaysOnTheIsland`, `tailNeverThrowsOffTheIsland`,
+  `rimSparesWhereAFlungPlayerWillLand`, `rimSparesWhatHangsOnIt`.
 
 ### Framework additions and shared files touched
 
-One framework class changed, by four lines: `boss/ZoneGround` (a fix, below). Shared files:
+One framework class changed, by four lines: `boss/ZoneGround` (a fix, below). The fix round uses the base's
+`boss/SafePush` (a8b7e21) as it is, unchanged. Shared files:
 
 | File | Change | Why |
 |---|---|---|
@@ -423,7 +466,7 @@ One framework class changed, by four lines: `boss/ZoneGround` (a fix, below). Sh
 | `datagen/EntityLootGen.java` | one empty loot table line | every monster type needs one |
 | `datagen/LangGen.java`, `LangGenDe.java` | only `nebulaLeviathan()`: the Starling's name, five hints | texts (then `runData`) |
 | `tools/art/bosses/validate.py` | `starling` in `MINIONS` | its minion contract |
-| `boss/ZoneGround.java` | `sample`: a zone with no surface under any of its columns is drawn flat (`isFlat`) | a zone reaching past 3 blocks is laid as a carpet on the ground within 3 blocks under it, so a big zone in the open air (a cone or ring at a flier's height, 8 blocks up) drew nothing at all while it hit: the flier was hit by a zone it was never shown. Now it is drawn flat at its height, as small zones always were. Zones with ground under any column draw as before (over an island's edge only their part over the island). It also shows the Seraph's air cones (gust, feathers), which had the same gap |
+| `boss/ZoneGround.java` (0ecb2d6) | `sample`: a zone with no surface under any of its columns is drawn flat (`isFlat`). **Render only**: client drawing, no hit test or zone placement changes (`groundY` is untouched). **It changes the default for every boss**: any boss's big zone with no ground under it draws flat now. **For phase 3**: promote it to the base (`feature/bosses-2`) as a framework fix | a zone reaching past 3 blocks is laid as a carpet on the ground within 3 blocks under it, so a big zone in the open air (a cone or ring at a flier's height, 8 blocks up) drew nothing at all while it hit: the flier was hit by a zone it was never shown. Now it is drawn flat at its height, as small zones always were. Zones with ground under any column draw as before (over an island's edge only their part over the island). It also shows the Seraph's air cones (gust, feathers), which had the same gap |
 | `client/Showcase.java` | `leviathanShots()` and its helpers (`leviathanAttackShot`, `leviathanForce`, `leviathanIsland`, `leviathanArenaShots`, `showLeviathan`, `showStarling`, `leviathanMinionShots`), one call after `seraphShots()` | the showcase |
 | `test/NebulaLeviathanTests.java` | new | the leviathan's tests (owned) |
 
@@ -467,13 +510,43 @@ bursting up through its circle); the arena on a floating island like its sanctum
 A frozen frame shows a fast-moving boss a tick or two behind (the client's interpolation stops with the freeze): the
 bite's `_impact` shows it just short of its circle, its `_t2` at it.
 
+The fix round retook the arena shots (`-PshowcaseOnly="boss2_nebula_leviathan_(arena|stage3|rifts).*"`, backed up in
+`run/screenshots/nebula_leviathan_fix_round/`): `_stage3`, 24 ticks into the change, now shows the rim mid-fall (its
+batches from tick 16), the camera still on the island (the base's shortened shockwave: stage a's shot had it thrown off
+the island and looking up at its edge); `_arena_phase3` and `_stage3_end` with the rim gone, `_arena_after` as before.
+
+### Fix round (stage a)
+
+What the quality review asked for, and where it went (details in the bullets above):
+
+| Finding | Fix | Tests |
+|---|---|---|
+| the rim broke while the stage change's shockwave had players in the air | batches from tick 16, 2 apart (last on 30); a column waits while somebody in the air will land within 4 of it; columns things hang on are spared | `rimBatchesFitTheStageChange`, `rimSparesWhereAFlungPlayerWillLand`, `rimSparesWhatHangsOnIt`; `rimBreaksAwayAndIsRestored` checks the rim still stands on tick 15 |
+| the drags could carry an unresisting player off the island | no drag without ground a step ahead; the devour's circle drawn back onto ground; throws through `SafePush.of`; hits' knockback through `EdgeGuard` | `tidePullStopsAtTheEdge`, `devourCircleStaysOnTheIsland`, `tailNeverThrowsOffTheIsland`; `tailWhipRuns` now asserts the full throw over ground |
+| `tail_whip` hit once, no retry | `strike` over its 4 active ticks, marked only when it lands | `tailWhipLandsThroughImmunity` (real immunity frames) |
+| surfacing gave up after 80 ticks inside blocks | set down on the ground at home, else rise on until free | `surfacingNeverEndsInBlocks` |
+| rift zones doubled after a reload | a rift discards any rift zone on its spot first | `arenaChangesOffFallsBack` (one zone per rift after the reload, all fresh) |
+| no "ground player under a flier" tests for the stars, devour, tide | pinned | `starsAtAFlierSpareTheGround` (a pig), `devourAtAFlierSparesTheGround`, `tideAtAFlierSparesTheGround` |
+| notes | `ZoneGround` row (render only, every boss's default, phase 3 to the base); `ownPush`'s 0.098 called conservative | - |
+
+Beyond the review: the hit's own knockback (vanilla's 0.4, every hit) could also throw a player at the rim into the
+void; the coordinator's rule covers "no effect of this boss", so `EdgeGuard` shortens it the way `SafePush` shortens
+the shockwave. It also covers the Starlings' bites.
+
 ### Gotchas
 
 - **A GameTest forces only its structure's chunks**: an entity that leaves them (the leviathan circling 12 blocks round
   its target, a Starling walking off an island) freezes in a chunk that does not tick entities. The island tests force
   the chunks round the floor (`forceAround`, let go in the test and in `@AfterBatch`).
 - **Test players never tick**: no physics, and their effects never run down (`Slowness` from the coil stays at its
-  full duration). Read an effect's duration where it is given, never its end.
+  full duration). Read an effect's duration where it is given, never its end. Their damage immunity does count down
+  (`ServerPlayer.tick`, run by the level, lowers `invulnerableTime`; only the connection's `doTick` with the physics
+  never runs), so real immunity frames can be tested (`tailWhipLandsThroughImmunity`).
+- **Test players are never on the ground** unless told (`onGround` comes from the client's move packets): to the rim's
+  "who is in the air" check, a test player standing on the island would be a creature about to land where it is. The
+  island tests set `onGround` each tick (`stand`), as a standing player's client would.
+- **A hit's knockback is set inside `hurt`**, after `setLastHurtByMob`: a `LivingKnockBackEvent` listener can tell the
+  hit is the leviathan's by the victim's last attacker and its timestamp (this tick), with no hook in `strike`.
 - **`teleportNear` needs room for the boss**: a 5x5 hut is too small for the 2.6-wide leviathan (the blink then fails
   and the hiding rule asks again); the hiding tests use a 7x7 hut.
 - **`noPhysics` is not saved**: a boss that passes through blocks must save that it is in them and get out on load
