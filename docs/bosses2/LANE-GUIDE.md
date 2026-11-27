@@ -487,6 +487,9 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
 Rules for writing them:
 - **Call `skipIntro()`** on every spawned boss (or load it with `IntroDone`: `FrostTitanTests.titan(h, at, phase)`,
   `:67`, loads a boss straight into a stage without a stage change). `spawnWithNoFreeWill` still runs the AI step.
+- **`spawnWithNoFreeWill` clears only the goal selector**: the target selector stays, so a boss spawned that way can
+  still take a survival player it sees as its target and attack it (the `strikeTellsWhetherTheHitLanded` flake). A boss
+  that must not act gets `setNoAi(true)`.
 - **A vanilla mob that must stay where it was put** (a pig to grab) gets `spawnWithNoFreeWill`: with its goals, its
   random stroll moves it in about half the runs (the `frozenGraspThrowsAPig` flake). Its AI stays on, so it still falls
   and flies.

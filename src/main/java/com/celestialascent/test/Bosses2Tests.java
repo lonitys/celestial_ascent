@@ -1453,7 +1453,11 @@ public final class Bosses2Tests {
     public static void strikeTellsWhetherTheHitLanded(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); // peaceful cancels mob damage to players
         ServerPlayer p = survivalPlayer(h, new Vec3(4, 1, 4));
-        CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        // Without AI, so only the test's strikes hit the player. spawnWithNoFreeWill keeps the target selector: about one
+        // run in five the titan took the player as its target on its first tick and attacked it, and a frost breath hit
+        // just as the immunity ended (tick 75 to 77) started a new one, which swallowed the weaker hit at tick 77.
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.setNoAi(true);
         boss.skipIntro();
         h.runAfterDelay(1, () -> {
             h.assertFalse(boss.strike(p, 2), "a hit on a new player (spawn invulnerability)");
@@ -1477,7 +1481,10 @@ public final class Bosses2Tests {
             p.setHealth(p.getMaxHealth());
         });
         // The immunity lasts while invulnerableTime (20 after a fresh hit, one less each tick) is above 10.
-        h.runAfterDelay(65 + 12, () -> h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over"));
+        h.runAfterDelay(65 + 12, () -> {
+            CoreTests.eq(h, 20 - 12, p.invulnerableTime, "the player's immunity counter 12 ticks after the hit (no other hit since)");
+            h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over");
+        });
         h.runAfterDelay(65 + 12 + 12, () -> {
             raiseShield(h, p, boss);
             p.setHealth(p.getMaxHealth());
