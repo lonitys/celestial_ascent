@@ -20,11 +20,11 @@ clears its own outward hit's immunity before its return hit.
 | Attack | Stages | Windup / active / recovery | Damage | Range, cooldown, weight | What happens |
 |---|---|---|---|---|---|
 | `light_lances` | 1-3 | 16 / 26 / 16 | 16 per lance | 0-40, 80, 13 | 3 waves 12 ticks apart, one lance per enemy player (and the target) where it will be in 10 ticks (at most 0.6 off along each axis); a circle (r 1.8) fills while the crystal falls 18 blocks (14 ticks); the hit is the column it fell through; wave 0 lands on the impact |
-| `wing_gust` | 1-3 | 14 / 4 / 14 | 9 + push 2.2 | 0-16, 70, 11 | a cone (32 degrees, 16 long) on the ground under it toward the target; at a flier, a cone in the air from its chest at the flier's eyes |
+| `wing_gust` | 1-3 | 14 / 4 / 14 | 9 + push 2.2 | 0-16, 70, 11 | a cone (32 degrees, 16 long) on the ground under it toward the target; at a flier, the cone lies at the flier's height and hits only there |
 | `dive` | 1-3, gap closer | 16 / 10 / 16 | 18, once | 4-30, 90, 11 | rears up (6 ticks), swoops to the strip's start (there on the impact), skims along it 8 segments of 1.25 blocks, one a tick; the strip starts 2 blocks short of the target, on the ground or at a flier's height; `when(isEnemy)` |
 | `halo_disc` | 1-3 | 14 / 20 / 14 | 11 out, 11 back | 4-20, 100, 11 | a lane 16 long from 2 blocks in front of it (at a flier's height for a flier); the disc flies out 8 ticks, hangs 3 (the last of them is the turn), back 8; hits within 1.6 of the disc on the lane, once each way; the lane a channel while it flies |
 | `radiant_nova` | 2-3 | 20 / 28 / 16 | 14 | 0-24, 160, 10 | a ring (band 0.9) from under it races out 0.9 blocks a tick to 24; it hits only within 1 block of the ground (jump it) |
-| `feather_storm` | 2-3 | 14 / 26 / 16 | 9 per volley | 0-16, 110, 10 | a cone (28 degrees, 14 long), three volleys 12 ticks apart, the cone a channel; at a flier, a cone in the air at its eyes |
+| `feather_storm` | 2-3 | 14 / 26 / 16 | 9 per volley | 0-16, 110, 10 | a cone (28 degrees, 14 long), three volleys 12 ticks apart, the cone a channel; at a flier, the cone at its height, as the gust's |
 | `crystal_wardens` | 2-3 | 16 / 4 / 14 | - | 0-40, 600, 6 | two Crystal Wardens; `when` minions are on and fewer than 3 are alive (the cap of 4 holds anyway) |
 | `judgement_beam` | 3 | 18 / 38 / 16 | 12 per strike | 0-32, 140, 10 | four strikes 12 ticks apart; each strike's circle (r 1.6) appears where the target is (ground, or a flier's height) 16 ticks before it lands; the hit is the column under the 22-block beam |
 | `crystal_choir` | 3, ultimate | 18 / 6 / 14 | 12 burst (ultimate) | 0-30, 600, 9 | 3 star crystals on pedestals of starlit starstone 9 blocks round it (timed, tagged arena edits); each heals 1.5 % of its health a second; after 300 ticks the unbroken ones burst (reach 4; steady zones 40 ticks before); the burst's time is saved |
@@ -64,9 +64,14 @@ of the damage. A pillar without its crystal crumbles (its edits end) within half
 - **"While a pillar stands"** means while its crystal stands: the crystal (hardness 1.5, breakable by hand, in reach from
   the ground: it sits 3 blocks up) is the part players break, and the rest of the pillar then crumbles. Breaking the
   starstone under it pops the crystal too.
-- **The 30 % less damage is 30 % less health lost**: it scales what the armour leaves (`getDamageAfterArmorAbsorb`), after
-  the 8 % cap, so a capped hit is reduced too, and a magic hit (past armour) the same. **For phase 3:** while shielded,
-  one capped hit no longer staggers it (8 % x 0.7 x armour stays under the 6 % poise).
+- **The 30 % less damage is 30 % less health lost**: it scales what armour, enchantments and effects leave, in
+  `LivingDamageEvent.Pre` (`AstralSeraph.PillarWard`, lowest priority, a nested `@EventBusSubscriber`), after the 8 % cap,
+  so a capped hit is reduced too, and a magic hit (past armour) the same. Armour piercing pierces the armour only, never
+  the ward: a stage-3 Void weapon loses exactly 30 % to it too (in `getDamageAfterArmorAbsorb`, where the first round had
+  it, the Void's ARMOR reduction modifier scaled the ward's share along with the armour's: 0.88 got through, not 0.7).
+  The poise and the loot share count the health lost, so the cut hit. Damage that bypasses invulnerability (`/kill`) is
+  not cut. **For phase 3:** while shielded, one capped hit no longer staggers it (8 % x 0.7 x armour stays under the 6 %
+  poise).
 - **Without arena edits** a refused pillar is a radiant well (a `Hazard`, radius 2.5, 400 ticks, strikes 9 every 40
   ticks), which never strikes during the stage change's scene (rule 4.6) and does not shield the seraph: there is
   nothing to break, so nothing can end a shield. A refused choir crystal is a well too (steady zone, Glowing for whoever
@@ -82,17 +87,23 @@ of the damage. A pillar without its crystal crumbles (its edits end) within half
   does not flip the hover.
 - **Its moves aim at a flier where it flies** (`aimGround`): a target gliding, flying or more than 6 blocks up gets its
   zones at its own height (as the no-ground answer already did); the lances and the beam hit the whole column they come
-  down through (18 and 22 blocks); the dive skims at the flier's height; the gust and the feathers are cones in the air
-  from the seraph's chest aimed at the flier's eyes (their zone drawn at the flier's height). Without this a hovering
-  flier could not be hit, while the chase brought the seraph into its reach. The nova stays a ground ring (jump it), the
-  choir and the pillars stay on the ground.
+  down through (18 and 22 blocks), measured by the feet as the zone is (no lower than its 3 blocks below: a player in a
+  pit beside a circle, its head reaching in, is not hit); the dive skims at the flier's height; the gust's and the
+  feathers' cones lie at the flier's height and hit with that zone (`enemiesIn(zone)`, rule 4.14). Without this a
+  hovering flier could not be hit, while the chase brought the seraph into its reach. The first fix round hit with a 3D
+  cone from the chest at the flier's eyes instead, which also caught teammates on the ground under its way (while
+  chasing, ground players 6-14 blocks out along the aim) with no zone shown there; the zone itself is now the hit. The
+  gust's clouds blow from the chest into the zone's middle. The nova stays a ground ring (jump it), the choir and the
+  pillars stay on the ground.
 - **Hiding**: it blinks next to the hidden target (the default teleport: it is a creature of light, it does not smash
   walls) and, if its wing gust can start, blows the target out of cover with it (`startAttackInternal`).
 - **Rule 4.8, no ground**: zones are placed on the ground under a point looked for from the height of whom the attack
   aims at (`lowGround(p, refY)`: the seraph flies 6 blocks over the ground it strikes); with no ground there, the zone lies
   at that creature's height.
 - **The choir's burst is saved** (`ChoirBurstAt`) and comes from `passiveTick`, as does its warning: a reload keeps it,
-  and its warning belongs to no attack. Its wells (no arena edits) do not survive a reload, by design.
+  and its warning belongs to no attack. Its wells (no arena edits) do not survive a reload, by design. Its death ends the
+  choir (`die`): no burst left to come or saved, its warnings discarded (`CelestialBoss.die` takes every zone of the boss
+  away too, so no warning was left on screen; the burst time was, in memory and in the save).
 - **Rule 4.12**: its effects never hit its own minions (the default, `enemiesIn`).
 - **Lances aim at the attack's target too**, not only at players: in the showcase (an armour stand) and against a mob
   that took its aggro the lances still fall where they should.
@@ -105,7 +116,9 @@ of the damage. A pillar without its crystal crumbles (its edits end) within half
 
 ### Framework additions and shared files touched
 
-No framework class changed (`boss/*`, `core/Fx`). Shared files, all additive:
+No framework class changed (`boss/*`, `core/Fx`). The pillars' ward is a game-bus listener of the seraph's own, a
+nested `@EventBusSubscriber` (`AstralSeraph.PillarWard`, `LivingDamageEvent.Pre`), not a framework hook. Shared files,
+all additive:
 
 | File | Change | Why |
 |---|---|---|
@@ -139,8 +152,13 @@ of 32, `dive` 30 of 42, `radiant_nova` 50 of 64 (stage b replaces them all). For
 ### Gotchas
 
 - **NeoForge's `actuallyHurt` ignores the amount it is passed**: the health loss is read from the damage container
-  (`damageContainers.peek().getNewDamage()`). A reduction after the armour belongs in `getDamageAfterArmorAbsorb`, whose
-  result the container records as the armour's share; overriding `actuallyHurt` and scaling its amount does nothing.
+  (`damageContainers.peek().getNewDamage()`); overriding `actuallyHurt` and scaling its amount does nothing. Nor does a
+  cut belong in `getDamageAfterArmorAbsorb`: the container records `newDamage - getDamageAfterArmorAbsorb(...)` as the
+  ARMOR reduction, and every ARMOR reduction modifier (the Void weapons' pierce, other mods' armour piercing) then scales
+  the cut along with the armour. "Less health lost" goes in `LivingDamageEvent.Pre` (`setNewDamage`), after armour,
+  enchantments and effects, which no reduction modifier touches.
+- **`CelestialBoss.die` already takes every zone of the boss away** (`discardTelegraphs(null)`, steady ones too); what a
+  boss must end itself on death is its own state (a saved time, a list of zones it keeps).
 - **Immunity frames swallow designed hits**: a player ignores a hit no stronger than the last for 10 ticks. Space a run's
   hits on one victim 12 ticks apart (10 apart, the order of the player's and the scheduler's ticks can leave 11), or
   clear that victim's immunity for the run's own next hit (the disc). Tests must not reset `invulnerableTime`: that

@@ -43,6 +43,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -79,9 +83,9 @@ import java.util.UUID;
  *
  * <p>A flier: it has no anti-air move (the flying rule never asks a flying boss) and chases a flying target instead,
  * faster and level with it ({@link #chasingFlier()}). Its moves aim at a flier where it flies ({@link #aimGround}):
- * zones at its height, the sky's lances and beam hit in a column, the dive skims at its height, the gust and the feathers
- * are cones in the air aimed at its eyes. A target hiding behind cover sees it blink next to it and blow it out with its
- * wing gust.
+ * zones at its height, the sky's lances and beam hit in a column, the dive skims at its height, the gust's and the
+ * feathers' cones lie at its height and hit there (never a teammate on the ground under them). A target hiding behind
+ * cover sees it blink next to it and blow it out with its wing gust.
  *
  * <p>Every designed hit lands: a player ignores a hit no stronger than the last for 10 ticks after it, so hits on one
  * victim within a run come {@link #HIT_GAP} ticks apart (lance waves, feather volleys, beam strikes), and
@@ -245,9 +249,6 @@ public class AstralSeraph extends FlyingBoss {
     private boolean chasing;
     private int aloftTicks, downTicks;
     private UUID chased;
-    /** gust, feathers: whether the target flies (then the cone is in the air), and the way to its eyes from the chest. */
-    private boolean aimAir;
-    private Vec3 aimDir3;
     /** The choir's burst: its game time (saved, so a reload keeps it), whether its warning shows, the wells it bursts too. */
     private long choirBurstAt = -1;
     private boolean choirWarned;
@@ -279,7 +280,7 @@ public class AstralSeraph extends FlyingBoss {
         attacks.add(BossAttack.of("wing_gust").range(0, GUST_REACH).cooldown(70).weight(11)
                 .windup(14).active(4).recovery(14)
                 .onStart((b, t, i) -> {
-                    aimAt(t);
+                    aimDir = flatDirTo(t);
                     aimZone = Telegraph.cone(aimGround(position(), t), aimDir, GUST_HALF_ANGLE, GUST_REACH);
                     telegraph(aimZone);
                     playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.5f, 1.6f);
@@ -356,7 +357,7 @@ public class AstralSeraph extends FlyingBoss {
         attacks.add(BossAttack.of("feather_storm").phase(1).range(0, FEATHER_REACH + 2).cooldown(110).weight(10).animation("attack.wing_gust")
                 .windup(14).active((FEATHER_VOLLEYS - 1) * FEATHER_GAP + 2).recovery(16)
                 .onStart((b, t, i) -> {
-                    aimAt(t);
+                    aimDir = flatDirTo(t);
                     aimZone = Telegraph.cone(aimGround(position(), t), aimDir, FEATHER_HALF_ANGLE, FEATHER_REACH);
                     telegraph(aimZone);
                     playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.5f, 0.9f);
@@ -443,34 +444,21 @@ public class AstralSeraph extends FlyingBoss {
 
     /**
      * The enemies in the column over a zone, up to {@code up} blocks above it (and the zone's usual reach below): what a
-     * crystal falling from the sky, or a beam from it, passes through. Measured as the zone measures, by position.
+     * crystal falling from the sky, or a beam from it, passes through. Measured as the zone measures, by position (the
+     * feet): across by its outline, and no lower than {@link Telegraph#HEIGHT_RANGE} below it (the box finds a creature
+     * whose head only reaches in, as from a pit beside the circle).
      */
     private List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
         double[] b = zone.bounds();
         Vec3 o = zone.origin();
         List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + up, b[3]));
-        out.removeIf(e -> !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
+        out.removeIf(e -> e.getY() < o.y - Telegraph.HEIGHT_RANGE || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
         return out;
     }
 
-    /** The seraph's chest, where its gusts and feathers start. */
+    /** The seraph's chest, where its gust starts. */
     private Vec3 chest() {
         return position().add(0, getBbHeight() * 0.55, 0);
-    }
-
-    /**
-     * The enemies in a cone in the air (a flier's gust and feathers): their middle within {@code reach} of the apex (plus
-     * half their width) and within {@code halfAngle} degrees of {@code dir}.
-     */
-    private List<LivingEntity> enemiesInCone3d(Vec3 apex, Vec3 dir, double halfAngle, double reach) {
-        double cos = Math.cos(Math.toRadians(halfAngle));
-        List<LivingEntity> out = enemiesIn(new AABB(apex, apex).inflate(reach + 2));
-        out.removeIf(e -> {
-            Vec3 v = e.position().add(0, e.getBbHeight() / 2, 0).subtract(apex);
-            double len = v.length();
-            return len > reach + e.getBbWidth() / 2 || (len > 1e-3 && v.scale(1 / len).dot(dir) < cos);
-        });
-        return out;
     }
 
     /** The lances' targets: the attack's target and every other enemy player within 40 blocks. */
@@ -518,31 +506,15 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * The aim of a cone move at {@code t}, fixed as it starts: the flat way to it, whether it flies, and the way from the
-     * chest to its eyes (the cone in the air for a flier).
+     * The wing gust's hit: everyone in the zone it showed (on the ground, or at a flier's height: then only who flies
+     * there, never a teammate on the ground under it), hurt and blown along it. Its clouds blow from the chest into the
+     * zone's middle.
      */
-    private void aimAt(LivingEntity t) {
-        aimDir = flatDirTo(t);
-        aimAir = aloft(t);
-        Vec3 toEyes = t.getEyePosition().subtract(chest());
-        aimDir3 = toEyes.lengthSqr() < 1e-4 ? aimDir : toEyes.normalize();
-    }
-
-    /** Who a cone move hits now: in the air the cone aimed at the flier's eyes, on the ground the zone it showed. */
-    private List<LivingEntity> coneTargets(Telegraph zone, double halfAngle, double reach) {
-        return coneTargets(zone, halfAngle, reach, aimAir, aimDir3);
-    }
-
-    private List<LivingEntity> coneTargets(Telegraph zone, double halfAngle, double reach, boolean air, Vec3 dir3) {
-        return air ? enemiesInCone3d(chest(), dir3, halfAngle, reach) : enemiesIn(zone);
-    }
-
-    /** The wing gust's hit: everyone in its cone, hurt and blown along it. */
     private void gust(Telegraph zone, Vec3 dir) {
         Vec3 o = chest();
-        Vec3 down = aimAir ? aimDir3 : zone.origin().add(dir.scale(GUST_REACH * 0.6)).subtract(o).normalize();
+        Vec3 down = zone.origin().add(dir.scale(GUST_REACH * 0.6)).subtract(o).normalize();
         Fx.cone(sl(), ParticleTypes.CLOUD, o, down, GUST_REACH, 4, 28);
-        for (LivingEntity e : coneTargets(zone, GUST_HALF_ANGLE, GUST_REACH)) {
+        for (LivingEntity e : enemiesIn(zone)) {
             hitTarget(e, GUST_DAMAGE);
             e.push(dir.x * GUST_PUSH, GUST_LIFT, dir.z * GUST_PUSH);
             e.hurtMarked = true;
@@ -694,11 +666,9 @@ public class AstralSeraph extends FlyingBoss {
 
     /**
      * The feather storm's volleys: now, then every {@link #FEATHER_GAP} ticks (each lands on a player still in the cone);
-     * each hits everyone in the cone once.
+     * each hits everyone in the zone it showed once (on the ground, or at a flier's height).
      */
     private void featherVolleys(Telegraph zone, Vec3 dir) {
-        boolean air = aimAir;
-        Vec3 dir3 = aimDir3;
         for (int k = 0; k < FEATHER_VOLLEYS; k++) {
             Runnable volley = () -> {
                 Vec3 from = position().add(0, getBbHeight() * 0.6, 0);
@@ -708,7 +678,7 @@ public class AstralSeraph extends FlyingBoss {
                     Vec3 to = zone.origin().add(dir.yRot((float) a).scale(r)).add(0, 0.3, 0);
                     blade(from, to, 6);
                 }
-                for (LivingEntity e : coneTargets(zone, FEATHER_HALF_ANGLE, FEATHER_REACH, air, dir3)) hitTarget(e, FEATHER_DAMAGE);
+                for (LivingEntity e : enemiesIn(zone)) hitTarget(e, FEATHER_DAMAGE);
                 playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.2f, 1.8f);
             };
             if (k == 0) volley.run();
@@ -898,15 +868,27 @@ public class AstralSeraph extends FlyingBoss {
         return null;
     }
 
+    /** Whether the pillars' ward cuts this hit now: while a pillar shields it, every damage but what bypasses invulnerability. */
+    private boolean wards(DamageSource src) {
+        return !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && shielded();
+    }
+
     /**
-     * The damage after armor, less while a pillar shields it ({@link #shielded}): 30 % less health lost, whatever the
-     * armor took (after the 8 % cap, so a capped hit is less too). NeoForge's damage container records the armor's share
-     * as what this leaves, so the health loss follows. A magic hit (past armor) is cut the same.
+     * The pillars' ward: while one stands ({@link #shielded}) the seraph loses {@link #PILLAR_WARD} of the health a hit
+     * would take, 30 % less. It cuts in {@code LivingDamageEvent.Pre}, after armour, enchantments and effects, which no
+     * reduction modifier touches: a weapon that pierces armour (it scales NeoForge's ARMOR reduction, as the Void weapons
+     * do) pierces the armour, never the ward. After the 8 % cap, so a capped hit is less too; a magic hit (past armour) the
+     * same. Lowest priority: it cuts what other listeners leave. The poise and the loot share count the health lost
+     * ({@link CelestialBoss#hurt}), so the cut hit.
      */
-    @Override
-    protected float getDamageAfterArmorAbsorb(DamageSource src, float amount) {
-        float after = super.getDamageAfterArmorAbsorb(src, amount);
-        return !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && shielded() ? after * PILLAR_WARD : after;
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class PillarWard {
+        private PillarWard() {}
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void ward(LivingDamageEvent.Pre e) {
+            if (e.getEntity() instanceof AstralSeraph s && s.wards(e.getSource())) e.setNewDamage(e.getNewDamage() * PILLAR_WARD);
+        }
     }
 
     /**
@@ -1122,6 +1104,20 @@ public class AstralSeraph extends FlyingBoss {
         BossAttack gust = attack("wing_gust");
         if (gust != null && canStart(gust, target)) startAttackInternal(gust, target);
         return true;
+    }
+
+    /**
+     * Its death ends the choir: no burst is left to come (nor saved), and its warning goes ({@code CelestialBoss.die}
+     * takes every zone of the seraph away as well). A death an event cancelled leaves it as it was.
+     */
+    @Override
+    public void die(DamageSource src) {
+        super.die(src);
+        if (level().isClientSide || !dead) return;
+        choirWarnings.forEach(WarningZone::discard);
+        choirWarnings.clear();
+        choirWells.clear();
+        choirBurstAt = -1;
     }
 
     @Override

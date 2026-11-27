@@ -1,6 +1,8 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.BossScene;
@@ -12,6 +14,9 @@ import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.stars.AstralSeraph;
 import com.celestialascent.stars.CrystalWarden;
 import com.celestialascent.stars.Stars;
+import com.celestialascent.weapons.WeaponAbilities;
+import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.Weapons;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -20,10 +25,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -340,10 +347,45 @@ public final class AstralSeraphTests {
                 h.assertTrue(b.getY() > p.getY() - 1.5, "the seraph skimmed up at the flier's height: " + b.getY() + " vs " + p.getY()));
     }
 
-    /** The gust is a cone in the air, aimed at a flier's eyes. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    /** The gust at a flier: its zone lies at the flier's height and hits it there, and only there (no ground player). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_air_cones", skyAccess = true)
     public static void flierIsHitByTheGust(GameTestHelper h) {
-        attackRuns(h, "wing_gust", 0, SERAPH_ON, ALOFT, true, true, null);
+        airConeSparesTheGround(h, "wing_gust", 0);
+    }
+
+    /** The feathers at a flier: as the gust, their zone at its height hits it, and no player on the ground under it. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_air_cones", skyAccess = true)
+    public static void flierIsHitByTheFeathers(GameTestHelper h) {
+        airConeSparesTheGround(h, "feather_storm", 1);
+    }
+
+    /**
+     * A cone move at a flier, with a teammate on the ground under its way: the seraph hovers 1 block above the flier and 4
+     * out (as it does chasing), the flier 6 blocks above the floor, and a ground player 10 blocks out along the aim, inside
+     * the cone from the seraph's chest at the flier's eyes but 6 blocks under the zone it is shown (at the flier's height).
+     * What is shown is what hits: the flier is hit, the ground player is not.
+     */
+    private static void airConeSparesTheGround(GameTestHelper h, String id, int phase) {
+        ServerPlayer flier = flier(h, new Vec3(8.5, 8, 10.5));
+        ServerPlayer below = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        AstralSeraph boss = seraph(h, new BlockPos(8, 9, 14), phase); // it flies: no gravity, and no AI until the attack
+        boss.setNoAi(true);
+        target(h, boss, flier);
+        AiRuleTests.idle(boss);
+        float[] up = tracker(h, boss, flier), down = tracker(h, boss, below);
+        BossAttack a = boss.attack(id);
+        h.runAfterDelay(START, () -> {
+            up[0] = 0;
+            down[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(a, flier);
+        });
+        h.runAfterDelay(START + a.duration() + 3, () -> {
+            h.assertTrue(up[0] > 0, id + " hit the flier inside its zone");
+            CoreTests.eq(h, 0f, down[0], id + ": damage to the ground player under its way (shown no zone)");
+            done(h, boss, flier, below);
+            h.succeed();
+        });
     }
 
     // ------------------------------------------------------------------ hits with real immunity frames
@@ -542,6 +584,39 @@ public final class AstralSeraphTests {
     }
 
     /**
+     * The column a strike comes down through is measured as its zone is, by the feet: the target stands on a pillar 4
+     * blocks high, and a player on the floor beside it (as in a pit by the circle) is inside the circle across but 4 blocks
+     * below it, more than the zone's 3, though its head reaches into them. The beam strikes the target, not the player
+     * below.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = MECHANICS)
+    public static void beamColumnSparesAPlayerBelowItsCircle(GameTestHelper h) {
+        BlockPos pillar = new BlockPos(8, 2, 8);
+        for (int y = 0; y < 4; y++) h.setBlock(pillar.above(y), Blocks.STONE_BRICKS);
+        ServerPlayer top = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 6, 8.5));
+        ServerPlayer below = Bosses2Tests.survivalPlayer(h, new Vec3(9.81, 2, 8.5)); // 1.31 across from the circle's middle
+        AstralSeraph boss = seraph(h, SERAPH_ON, 2);
+        boss.setNoAi(true);
+        target(h, boss, top);
+        AiRuleTests.idle(boss);
+        float[] onTop = tracker(h, boss, top), under = tracker(h, boss, below);
+        BossAttack beam = boss.attack("judgement_beam");
+        h.runAfterDelay(START, () -> {
+            onTop[0] = 0;
+            under[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(beam, top);
+        });
+        h.runAfterDelay(START + beam.duration() + 3, () -> {
+            h.assertTrue(onTop[0] > 0, "the beam struck its target on the pillar");
+            CoreTests.eq(h, 0f, under[0], "damage to the player 4 blocks below the circle");
+            done(h, boss, top, below);
+            for (int y = 0; y < 4; y++) h.setBlock(pillar.above(y), Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    /**
      * The choir heals the seraph while its crystals stand ({@link AstralSeraph#CHOIR_HEAL} of its health a second each),
      * and no more once they are broken but one; that last one bursts after {@link AstralSeraph#CHOIR_TICKS} and hurts the
      * player beside it, and is gone then. In a batch of its own (arena edits).
@@ -631,6 +706,50 @@ public final class AstralSeraphTests {
         h.runAfterDelay(impact + AstralSeraph.CHOIR_TICKS + 3, () -> {
             h.assertTrue(dealt[0] > 0, "the burst landed on the player by the crystal");
             CoreTests.eq(h, List.of(), boss.choirCrystals(), "crystals left after the burst");
+            done(h, boss, p);
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The seraph's death ends the choir: killed while the burst's warning shows, it leaves no warning and no burst to come
+     * (none could land behind it), and none lands on the player beside the crystal. In a batch of its own (arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "seraph_choir_death")
+    public static void deathEndsTheChoir(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 2);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        holdInPlace(h, () -> boss);
+        BossAttack choir = boss.attack("crystal_choir");
+        int impact = START + 1 + choir.impactTick();
+        int warn = impact + AstralSeraph.CHOIR_TICKS - AstralSeraph.CHOIR_WARN;
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(choir, p);
+        });
+        h.runAfterDelay(impact + 2, () -> {
+            List<BlockPos> crystals = boss.choirCrystals();
+            h.assertFalse(crystals.isEmpty(), "crystals risen");
+            standByCrystal(h, p, crystals);
+        });
+        h.runAfterDelay(warn + 4, () -> {
+            h.assertTrue(burstZones(h, boss) >= 1, "the burst's warning shows");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            dealt[0] = 0;
+        });
+        h.runAfterDelay(warn + 6, () -> {
+            h.assertTrue(boss.isDeadOrDying() && boss.scene() == BossScene.DEATH, "the seraph is in its death scene");
+            CoreTests.eq(h, 0L, burstZones(h, boss), "burst warnings once it died");
+            CoreTests.eq(h, -1L, boss.choirBurstAt(), "a burst still to come once it died");
+        });
+        h.runAfterDelay(impact + AstralSeraph.CHOIR_TICKS + 5, () -> {
+            CoreTests.eq(h, 0f, dealt[0], "damage after its death");
+            CoreTests.eq(h, 0L, burstZones(h, boss), "burst warnings in its death scene");
             done(h, boss, p);
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
             h.succeed();
@@ -757,6 +876,50 @@ public final class AstralSeraphTests {
         h.runAfterDelay(after + 30 + CelestialBoss.DEATH_TICKS, () -> {
             h.assertTrue(boss.isRemoved(), "the death scene is over");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ after the fight");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /** The health a player's melee hit of 20 with {@code weapon} in hand takes off the boss now. */
+    private static float meleeHit(CelestialBoss boss, ServerPlayer p, ItemStack weapon) {
+        p.setItemInHand(InteractionHand.MAIN_HAND, weapon);
+        boss.invulnerableTime = 0;
+        float before = boss.getHealth();
+        boss.hurt(p.damageSources().playerAttack(p), 20);
+        return before - boss.getHealth();
+    }
+
+    /**
+     * The pillars' ward holds against armour piercing: a stage-3 Void weapon scales the armour's share of its hit (a
+     * reduction modifier on NeoForge's ARMOR reduction), and its hit still loses exactly {@link AstralSeraph#PILLAR_WARD}
+     * of its health loss to the shield, as an armoured hit without one does. In a batch of its own: the pillars may stand
+     * past the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_pillars_pierce")
+    public static void pillarWardHoldsAgainstArmourPierce(GameTestHelper h) {
+        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
+        ServerPlayer p = h.makeMockServerPlayerInLevel(); // creative: the seraph takes no target and stays put
+        ItemStack pierce = new ItemStack(Weapons.get(SetId.VOID, WeaponKind.BATTLEAXE).get());
+        pierce.set(ArmorStages.STAGE.get(), 3);
+        h.assertTrue(WeaponAbilities.has(pierce, WeaponAbilities.Ability.VOID), "a Void weapon (it pierces armour)");
+        float[] plain = {0}, pierced = {0};
+        h.runAfterDelay(3, () -> {
+            plain[0] = armouredHit(boss);
+            pierced[0] = meleeHit(boss, p, pierce);
+        });
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        int after = 5 + CelestialBoss.TRANSITION_TICKS + 4;
+        h.runAfterDelay(after, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
+            h.assertTrue(boss.shielded(), "the pillars shield the seraph");
+            float plainWarded = armouredHit(boss), piercedWarded = meleeHit(boss, p, pierce);
+            h.assertTrue(plain[0] > 0 && Math.abs(plainWarded / plain[0] - AstralSeraph.PILLAR_WARD) < 0.01f,
+                    "an armoured hit while shielded took " + plainWarded + ", the same hit before " + plain[0]);
+            h.assertTrue(pierced[0] > 0 && Math.abs(piercedWarded / pierced[0] - AstralSeraph.PILLAR_WARD) < 0.01f,
+                    "a piercing hit while shielded took " + piercedWarded + ", the same hit before " + pierced[0]
+                            + " (" + piercedWarded / pierced[0] + " of it)");
+            done(h, boss, p);
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
             h.succeed();
         });
