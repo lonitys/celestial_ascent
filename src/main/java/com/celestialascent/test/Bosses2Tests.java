@@ -1440,6 +1440,44 @@ public final class Bosses2Tests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_transitions") public static void sovereignStageChangeHarmless(GameTestHelper h) { transitionHarmless(h, Abyss.VOID_SOVEREIGN.get()); }
 
     /**
+     * {@code strike} tells whether the hit landed (moves that hit each target once mark it struck only then): false for a
+     * new player's spawn invulnerability, for a hit no stronger than one within the target's damage immunity (10 ticks),
+     * and for an ally; true for a hit on a player open to it, for a stronger hit within the immunity (it lands for the
+     * difference), and for any hit once the immunity is over. In a batch of its own: a survival player near other tests'
+     * bosses would change what they count.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_strike")
+    public static void strikeTellsWhetherTheHitLanded(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); // peaceful cancels mob damage to players
+        ServerPlayer p = survivalPlayer(h, new Vec3(4, 1, 4));
+        CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        h.runAfterDelay(1, () -> {
+            h.assertFalse(boss.strike(p, 2), "a hit on a new player (spawn invulnerability)");
+            h.assertFalse(boss.strike(boss, 2), "a hit on an ally (itself)");
+        });
+        // New players cannot be hurt for their first 60 ticks.
+        h.runAfterDelay(65, () -> {
+            p.setHealth(p.getMaxHealth());
+            p.invulnerableTime = 0;
+            h.assertTrue(boss.strike(p, 3), "a hit on a player open to it");
+            p.setHealth(p.getMaxHealth());
+            h.assertFalse(boss.strike(p, 2), "a weaker hit within the damage immunity");
+            h.assertFalse(boss.strike(p, 3), "an equal hit within the damage immunity");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "health after the swallowed hits");
+            h.assertTrue(boss.strike(p, 4), "a stronger hit within the damage immunity (it lands for the difference)");
+            h.assertTrue(p.getHealth() < p.getMaxHealth(), "the stronger hit took health");
+            p.setHealth(p.getMaxHealth());
+        });
+        // The immunity lasts while invulnerableTime (20 after a fresh hit, one less each tick) is above 10.
+        h.runAfterDelay(65 + 12, () -> {
+            h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
      * A player that really plays in survival, at a position on the test floor. The GameTest mock player always reports
      * creative, which auras and other player-only effects skip.
      */

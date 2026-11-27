@@ -249,6 +249,8 @@ starts its own cooldown; the combo's starts when it ends.
 Layers stack: when a layer ends, the block becomes the layer under it, or the original once none is left. Timed layers
 end in the level's own tick, also with the boss unloaded and after a restart; one due in an unloaded chunk ends as the
 chunk loads. A player's block over an edit wins: it stays, the original drops as an item (lossless).
+Ice and frosted ice where the boss put water (the cold froze an edge source, a Frost Walker crossed it) are still the
+boss's water, not a player's block: the restore or expiry puts the original back, with no ice and no water left.
 
 **`set` refuses** (returns false, changes nothing) when: arena changes are off, mob griefing is off there or a claim mod
 refuses; the position is more than 32 blocks (horizontally) from the boss's home, unloaded or outside the build height;
@@ -275,6 +277,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `isEnemy(e)` | the same test for one entity (`:524`) |
 | `isAlly(e)` | itself, its minions and their projectiles (`:710`): their damage never reaches the boss, adds no poise and is no ranged evidence, the ward does not reflect their projectiles, and the boss's hits and shockwave spare them |
 | `hitTarget(e, dmg)` / `hitArea(c, r, dmg, kb)` | scaled boss damage; never to an ally |
+| `strike(e, dmg)` | `hitTarget` that returns whether the hit landed (`hurt` returned true; a stronger hit within the immunity lands for the difference); false when damage immunity, a shield or spawn invulnerability swallowed it, or for an ally. Mark a target struck only when `strike` returns true, so a swallowed hit is tried again |
 | `ground(x, z, fromY)`, `floor(p)` | the ground under a point (`:536`, `:545`) |
 | `holdFacing(p)`, `faceTowards(p)`, `front(fwd, heightFrac)` | aim |
 | `playersNear(r)`, `home()`, `horizontalDistance(e)` | |

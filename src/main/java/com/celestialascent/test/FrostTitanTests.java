@@ -991,6 +991,11 @@ public final class FrostTitanTests {
         BossAttack wall = boss.attack("glacier_wall");
         h.runAfterDelay(wallAt, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
+            // The shardlings the stage change brought would bite the player on the line, and each bite's 10-tick damage
+            // immunity swallows the frost line's 2-damage pulse (a flake of about 1 run in 3): they go, and the line is
+            // tested on its own.
+            boss.minions().forEach(m -> m.discard());
+            onLine.invulnerableTime = 0;
             lineHurt[0] = 0;
             boss.forceAttack(wall, target);
         });
