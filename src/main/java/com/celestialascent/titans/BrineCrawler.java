@@ -30,10 +30,15 @@ public class BrineCrawler extends BossMinion {
         setPathfindingMalus(PathType.WATER_BORDER, 0f);
     }
 
+    /**
+     * Its attributes; it steps up a whole block: in water it cannot jump (it walks the bottom), and the tide's reef wall
+     * is a block high, so it would be penned in.
+     */
     public static AttributeSupplier.Builder attributes() {
         return minionAttributes(28, 5, 0.28, 6)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.4)
-                .add(Attributes.ATTACK_KNOCKBACK, 0.3);
+                .add(Attributes.ATTACK_KNOCKBACK, 0.3)
+                .add(Attributes.STEP_HEIGHT, 1.0);
     }
 
     @Override

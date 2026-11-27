@@ -51,6 +51,14 @@ public class BlockTagGen extends BlockTagsProvider {
         Titans.ALTARS.values().forEach(a -> arena.add(a.get())); // the titans' shrine cores
         com.celestialascent.boss.SummonAltarBlock.ALL.forEach(a -> arena.add(a.get())); // the Seraph, Leviathan and Herald altars
 
+        // What the Tide Titan's tide may wash over (its water or reef wall go there as edits and come back after it): low,
+        // single-block natural plants and the snow layer. Not BlockTags.REPLACEABLE or FLOWERS: they hold water, lava,
+        // fire, light, waterloggables, leaves and tall plants (the edit refuses a two-block half, which would take the
+        // whole layer to the field). Anything else in the way shrinks the pool.
+        tag(com.celestialascent.titans.TideTitan.WASHABLE)
+                .addTag(BlockTags.SMALL_FLOWERS)
+                .add(Blocks.SHORT_GRASS, Blocks.FERN, Blocks.DEAD_BUSH, Blocks.SNOW);
+
         // Natural ground a boss may cover or replace as the top of its arena (the Frost Titan's freeze, ...): what the
         // world generates as its surface. Terracotta and sandstone are left out, as they are common in builds; plain
         // stone or dirt someone built with still counts (it is restored after the fight like every edit). Blocks with a

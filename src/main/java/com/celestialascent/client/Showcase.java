@@ -1276,6 +1276,7 @@ public final class Showcase {
             for (int frame : (int[]) a[3]) tideAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
             for (int frame : (int[]) a[4]) tideAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
         }
+        tideWaterShots();
         tideArenaShots();
         tideMinionShots();
         STEPS.add(new Step(5, p -> {
@@ -1329,6 +1330,49 @@ public final class Showcase {
             cmd(p, "tick freeze");
             cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
         });
+    }
+
+    /**
+     * The tide beside what it must not wet, and the pulls over it. A row of fences, a slab and a fence on a one-block
+     * step stand inside the stage-3 tide's reach, with a torch: the pool shrinks away from each (a waterloggable block
+     * beside it would be waterlogged and pour its water once the tide drained), its reef wall closes round them; seen
+     * from above and at the stepped fence. Then the whirlpool and the undertow over the risen tide (two blocks).
+     */
+    private static void tideWaterShots() {
+        step(40, "boss2_tide_titan_tide_fence_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            cmd(p, "fill -6 200 9 -6 200 13 minecraft:oak_fence");
+            cmd(p, "setblock 5 200 10 minecraft:smooth_stone_slab");
+            cmd(p, "setblock 3 200 4 minecraft:stone");
+            cmd(p, "setblock 3 201 4 minecraft:oak_fence");
+            cmd(p, "setblock -3 200 17 minecraft:torch");
+            cmd(p, tideSummon(2, true));
+            cmd(p, "summon armor_stand 0 200 " + (TT_Z - 6) + " {Rotation:[0f,0f]}");
+            look(p, -14, 214, TT_Z - 16, 0, 200, TT_Z - 1);
+        });
+        step(50, "boss2_tide_titan_tide_fence", 0, 0, CameraType.FIRST_PERSON, p -> tideForce(p, "rising_tide"));
+        step(10, "boss2_tide_titan_tide_fence_close", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -0.5, 204, 0.5, 3.5, 201, 4.5));
+        step(10, "boss2_tide_titan_tide_fence_row", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -11, 205, 8, -6, 200.5, 11));
+        for (Object[] a : new Object[][]{{"whirlpool", 12}, {"undertow", 18}}) {
+            String id = (String) a[0];
+            int frame = (Integer) a[1];
+            String shot = "boss2_tide_titan_" + id + "_tide_t" + frame;
+            step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                tideStage(p, 6000);
+                cmd(p, tideSummon(2, true));
+                cmd(p, "summon armor_stand 0 200 " + (TT_Z - 6) + " {Rotation:[0f,0f]}");
+                look(p, -15, 216, TT_Z - 17, 0, 200, TT_Z - 4);
+            });
+            step(45, shot + "_rise", 0, 0, CameraType.FIRST_PERSON, p -> tideForce(p, "rising_tide"));
+            step(TT_LATEST_IMPACT + 1 + frame + 10, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss titan = tideForce(p, id);
+                if (titan == null) return;
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+            });
+        }
     }
 
     /** Forces one of the Tide Titan's attacks on its target (the stand, pig or flier around it); the titan, or null. */

@@ -1,5 +1,6 @@
 package com.celestialascent.titans;
 
+import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.Fx;
 import com.mojang.math.Transformation;
 import net.minecraft.core.particles.ParticleTypes;
@@ -7,6 +8,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
@@ -14,9 +17,14 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -24,9 +32,12 @@ import org.joml.Vector3f;
  * The Tide Titan's water bubble (bubble_prison): it holds one creature still, a little off the ground, for its time
  * ({@link TideTitan#BUBBLE_TICKS}); meanwhile the creature has no air (its breath runs out by the end) and the bubble
  * stings it every {@link TideTitan#BUBBLE_PULSE} ticks (the titan's damage). Hitting the bubble pops it at once: a
- * player's blow (the one inside it too: a blow from inside lands on the bubble around it) or anyone's projectile, but
- * not the titan's or its minions'. It pops as well when its time is up, when its creature dies or leaves, and when its
- * titan dies, is removed or changes stage.
+ * player's blow (the trapped player's too: a blow from inside lands on the bubble around it) or a projectile shot from
+ * outside it. A projectile shot from inside never pops it (a projectile's hit test finds only boxes it enters, and it
+ * starts inside this one). The titan's and its minions' projectiles fly through it as through air. It pops as well
+ * when its time is up, when its creature dies, leaves or is suddenly far away (an ender pearl, /tp), and when its titan
+ * dies, is removed or changes stage. Its creature keeps its hands free (using an item on the bubble passes through:
+ * eating, drinking, blocking) and is taken out of any vehicle.
  *
  * <p>An interaction entity: it has the hitbox that takes the blows and draws nothing itself; its look is an Fx display
  * of blue glass round the creature. Never saved (its type is {@code noSave}), so after a reload no bubble is left.
@@ -34,6 +45,8 @@ import org.joml.Vector3f;
 public class TideBubble extends Interaction {
     /** How far the bubble lifts its creature off the ground, and how far it reaches round it (blocks). */
     public static final double LIFT = 0.4, MARGIN = 0.3;
+    /** A creature farther than this from where the bubble holds it got away (a pearl, /tp): the bubble pops. */
+    public static final double LET_GO = 4;
 
     private TideTitan owner;
     private LivingEntity victim;
@@ -55,6 +68,7 @@ public class TideBubble extends Interaction {
         if (!(owner.level() instanceof ServerLevel sl)) return null;
         TideBubble b = Titans.TIDE_BUBBLE.get().create(sl);
         if (b == null) return null;
+        victim.stopRiding(); // a vehicle would carry it off and seat it again
         Vec3 at = victim.position();
         Vec3 lifted = at.add(0, LIFT, 0);
         if (sl.noCollision(victim, victim.getDimensions(victim.getPose()).makeBoundingBox(lifted))) at = lifted;
@@ -93,7 +107,8 @@ public class TideBubble extends Interaction {
         if (level().isClientSide || popped) return;
         age++;
         if (owner == null || owner.isRemoved() || !owner.isAlive() || victim == null || !victim.isAlive() || victim.isRemoved()
-                || victim.level() != level() || !owner.isEnemy(victim) || age >= life) {
+                || victim.level() != level() || !owner.isEnemy(victim) || age >= life
+                || victim.position().distanceToSqr(hold) > LET_GO * LET_GO) {
             pop();
             return;
         }
@@ -107,8 +122,9 @@ public class TideBubble extends Interaction {
         }
     }
 
-    /** Holds the creature where the bubble is, still. */
+    /** Holds the creature where the bubble is, still (out of any vehicle it got into). */
     private void pin() {
+        if (victim.isPassenger()) victim.stopRiding();
         if (level().noCollision(victim, victim.getDimensions(victim.getPose()).makeBoundingBox(hold))
                 && victim.position().distanceToSqr(hold) > 1e-6) {
             victim.teleportTo(hold.x, hold.y, hold.z);
@@ -139,10 +155,45 @@ public class TideBubble extends Interaction {
         return true;
     }
 
-    /** Projectiles hit it, so a shot pops it too (not the titan's own, nor its minions'). */
+    /**
+     * Using an item on the bubble passes through to the item: the trapped player may eat, drink or raise a shield (an
+     * interaction entity takes every use by default, CONSUME).
+     */
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand) {
+        return InteractionResult.PASS;
+    }
+
+    /**
+     * Projectiles hit it, so a shot from outside pops it too; the titan's own and its minions' are let through
+     * ({@link Events#onImpact}).
+     */
     @Override
     public boolean canBeHitByProjectile() {
         return true;
+    }
+
+    /** Whether a projectile flies through this bubble as through air: its titan's or its minions'. */
+    boolean letsThrough(Projectile p) {
+        return owner != null && owner.isAlly(p);
+    }
+
+    /**
+     * The titan's side's projectiles fly through its bubbles: their impact on a bubble is cancelled (it would stop a
+     * trident dead, as the bubble takes no harm from them). On the next tick the projectile starts inside the bubble,
+     * where its hit test no longer finds it, and flies on to what lies behind.
+     */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class Events {
+        private Events() {}
+
+        @SubscribeEvent
+        public static void onImpact(ProjectileImpactEvent e) {
+            if (!e.getProjectile().level().isClientSide() && e.getRayTraceResult() instanceof EntityHitResult hit
+                    && hit.getEntity() instanceof TideBubble b && b.letsThrough(e.getProjectile())) {
+                e.setCanceled(true);
+            }
+        }
     }
 
     @Override

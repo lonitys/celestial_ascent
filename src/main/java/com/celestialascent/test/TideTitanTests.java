@@ -21,13 +21,24 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -167,6 +178,37 @@ public final class TideTitanTests {
 
     private static List<WarningZone> zones(GameTestHelper h, CelestialBoss boss, Telegraph.Shape shape) {
         return h.getLevel().getEntitiesOfClass(WarningZone.class, boss.getBoundingBox().inflate(20), z -> z.isSteady() && z.shape() == shape);
+    }
+
+    /** Of these positions (relative), the ones holding a waterlogged block. */
+    private static List<BlockPos> soaked(GameTestHelper h, List<BlockPos> relative) {
+        List<BlockPos> out = new ArrayList<>();
+        for (BlockPos r : relative) {
+            BlockState s = h.getBlockState(r);
+            if (s.hasProperty(BlockStateProperties.WATERLOGGED) && s.getValue(BlockStateProperties.WATERLOGGED)) out.add(r);
+        }
+        return out;
+    }
+
+    /** Puts blocks back without waking anything (test cleanup, after the titan is gone). */
+    private static void quietly(GameTestHelper h, BlockState state, List<BlockPos> relative) {
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        for (BlockPos r : relative) h.getLevel().setBlock(h.absolutePos(r), state, quiet);
+    }
+
+    /** Forces rising_tide on the titan at {@link #START}; the impact tick (the first layer rises then). */
+    private static int risingTide(GameTestHelper h, TideTitan[] boss, ServerPlayer p) {
+        BossAttack tide = boss[0].attack("rising_tide");
+        h.runAfterDelay(START, () -> boss[0].forceAttack(tide, p));
+        return START + 1 + tide.impactTick();
+    }
+
+    /** Every water block in the test's area and round it is one of the tide's edits (none flows, none strays). */
+    private static void onlyTideWater(GameTestHelper h, TideTitan boss) {
+        CoreTests.eq(h, List.of(), water(h, true), "flowing water (the fluids have ticked)");
+        Set<BlockPos> edits = new HashSet<>(boss.arena().positions(TideTitan.TIDE));
+        edits.addAll(boss.arena().positions(TideTitan.TIDE_HIGH));
+        CoreTests.eq(h, List.of(), water(h, false).stream().filter(q -> !edits.contains(q)).limit(5).toList(), "water that is no tide edit");
     }
 
     // ------------------------------------------------------------------ every attack
@@ -633,6 +675,81 @@ public final class TideTitanTests {
         });
     }
 
+    /**
+     * The bubble frees its creature's hands (using an item on it passes through: eat, drink, block), takes it out of its
+     * boat, and lets go when it is suddenly far away (an ender pearl, /tp) instead of pulling it back.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS)
+    public static void bubbleFreesHandsAndLetsGoFarAway(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        TideTitan boss = titan(h, TITAN_AT, 1);
+        boss.setNoAi(true);
+        Boat boat = EntityType.BOAT.create(h.getLevel());
+        Vec3 at = h.absoluteVec(MID);
+        boat.moveTo(at.x, at.y, at.z, 0, 0);
+        h.getLevel().addFreshEntity(boat);
+        TideBubble[] bubble = {null};
+        Vec3[] held = {null};
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(p.startRiding(boat, true) && p.isPassenger(), "the player sits in a boat");
+            bubble[0] = TideBubble.trap(boss, p, TideTitan.BUBBLE_TICKS);
+            h.assertTrue(bubble[0] != null, "a bubble");
+            h.assertFalse(p.isPassenger(), "taken out of its boat");
+            CoreTests.eq(h, InteractionResult.PASS, bubble[0].interact(p, InteractionHand.MAIN_HAND), "using an item on the bubble");
+        });
+        h.runAfterDelay(6, () -> {
+            h.assertFalse(p.isPassenger(), "not seated again");
+            h.assertFalse(bubble[0].popped(), "the bubble holds");
+            held[0] = p.position();
+            p.teleportTo(p.getX() + 6, p.getY(), p.getZ());
+        });
+        h.runAfterDelay(8, () -> {
+            h.assertTrue(bubble[0].popped(), "the bubble let go of a player 6 blocks away");
+            h.assertTrue(p.position().distanceTo(held[0]) > 5, "and did not pull it back, " + p.position().distanceTo(held[0]));
+            boat.discard();
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The titan's own trident flies through its bubble as through air: it neither pops the bubble nor is stopped by it.
+     * Shot along the bubble's side, past the pig inside. In a batch of its own: the trident flies on.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "tide_bubble_trident")
+    public static void titansTridentPassesThroughItsBubble(GameTestHelper h) {
+        TideTitan boss = titan(h, new BlockPos(13, 1, 13), 1);
+        boss.setNoAi(true);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(6.5, 2, 6.5));
+        pig.setNoAi(true);
+        TideBubble[] bubble = {null};
+        ThrownTrident[] trident = {null};
+        double[] fromX = {0};
+        h.runAfterDelay(2, () -> {
+            bubble[0] = TideBubble.trap(boss, pig, 80);
+            h.assertTrue(bubble[0] != null, "a bubble round the pig");
+            AABB box = bubble[0].getBoundingBox();
+            double z = pig.getZ() + 0.9, y = (box.minY + box.maxY) / 2; // through the bubble, beside the pig
+            trident[0] = new ThrownTrident(h.getLevel(), boss, new ItemStack(Items.TRIDENT));
+            trident[0].pickup = AbstractArrow.Pickup.DISALLOWED;
+            trident[0].setNoGravity(true);
+            trident[0].setPos(pig.getX() - 4, y, z);
+            trident[0].shoot(1, 0, 0, 1.5f, 0f);
+            fromX[0] = pig.getX();
+            h.getLevel().addFreshEntity(trident[0]);
+        });
+        h.runAfterDelay(9, () -> {
+            h.assertFalse(bubble[0].popped(), "the titan's trident did not pop its bubble");
+            h.assertTrue(trident[0].getX() > fromX[0] + 3, "the trident flew on through it, at " + (trident[0].getX() - fromX[0]) + " past the pig");
+            trident[0].discard();
+            bubble[0].pop();
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ undertow and tsunami
 
     /**
@@ -682,6 +799,193 @@ public final class TideTitanTests {
             h.assertTrue(groundHurt[0] > 0, "the player on the ground was hit");
             CoreTests.eq(h, 0f, highHurt[0], "damage to the player above the wave");
             done(h, boss, ground, high);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A wave's hit that the victim's damage cooldown swallows is not lost: the player took a stronger hit from elsewhere
+     * just before the wave reached it (it ignores weaker hits for the next 10 ticks), the front passes it meanwhile, and
+     * the wave's hit lands once the cooldown is over, while the wave still rolls, and only once. {@code hitAt}: ticks
+     * after the impact of the stronger hit. In a batch of its own: the wave would give other tests' players a cooldown.
+     */
+    private static void immuneVictimIsHitLater(GameTestHelper h, String id, int phase, Vec3 playerAt, int hitAt, float damage) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, playerAt);
+        TideTitan boss = titan(h, TITAN_AT, phase);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack a = boss.attack(id);
+        int impact = START + 1 + a.impactTick();
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.runAfterDelay(impact + hitAt, () -> {
+            dealt[0] = 0;
+            h.assertTrue(p.hurt(h.getLevel().damageSources().generic(), 15), "the stronger hit landed");
+        });
+        h.runAfterDelay(impact + hitAt + 6, () -> CoreTests.eq(h, 0f, dealt[0], id + ": damage while the cooldown lasts"));
+        h.runAfterDelay(START + a.duration() + 2, () -> {
+            float want = (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(dealt[0] - want) < 0.01f, id + ": its hit landed once after the cooldown, " + dealt[0] + " of " + want);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The tidal wave on a player 3 blocks ahead: its crest passes on its third step, during the cooldown. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_wave_immune")
+    public static void immuneVictimTakesTheTidalWaveLater(GameTestHelper h) {
+        immuneVictimIsHitLater(h, "tidal_wave", 0, NEAR, -1, 9);
+    }
+
+    /** The tsunami on a player 8 blocks ahead: its wall reaches it on its 13th step, during the cooldown. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_tsunami_immune")
+    public static void immuneVictimTakesTheTsunamiLater(GameTestHelper h) {
+        immuneVictimIsHitLater(h, "tsunami", 2, FAR, 11, 12);
+    }
+
+    /**
+     * The tide up, then a pull ({@code id}): a player wading away from the titan gets away (it ends farther out than it
+     * began), one standing still is drawn in. Test players have no physics, so the test moves both as the game moves a
+     * player in water: its own push (0.02 a tick, away from the titan, for the wading one) added to its velocity, the
+     * move, then water's 0.8 kept of the velocity. In a batch of its own: the tide.
+     */
+    private static void wadingPlayerEscapes(GameTestHelper h, String id) {
+        ServerPlayer runner = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 11.5));
+        TideTitan[] boss = {titan(h, TITAN_AT, 2)};
+        target(h, boss, runner);
+        AiRuleTests.idle(boss[0]);
+        tracker(h, boss[0], runner);
+        tracker(h, boss[0], stander);
+        risingTide(h, boss, runner);
+        BossAttack pull = boss[0].attack(id);
+        int pullStart = START + boss[0].attack("rising_tide").duration() + 2;
+        int pullImpact = pullStart + 1 + pull.impactTick(), pullEnd = pullImpact + 38;
+        double[] from = {0, 0};
+        h.runAfterDelay(pullStart, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            h.assertTrue(h.getLevel().getFluidState(runner.blockPosition()).isSource() && h.getLevel().getFluidState(stander.blockPosition()).isSource(),
+                    "both players stand in it");
+            AiRuleTests.idle(boss[0]);
+            for (ServerPlayer q : List.of(runner, stander)) q.setDeltaMovement(Vec3.ZERO);
+            boss[0].forceAttack(pull, runner);
+        });
+        Vec3 c = h.absoluteVec(Vec3.atBottomCenterOf(TITAN_AT));
+        for (int t = pullImpact; t <= pullEnd; t++) {
+            int tick = t;
+            h.runAfterDelay(t, () -> {
+                if (tick == pullImpact) {
+                    from[0] = runner.position().subtract(c).horizontalDistance();
+                    from[1] = stander.position().subtract(c).horizontalDistance();
+                }
+                for (ServerPlayer q : List.of(runner, stander)) {
+                    Vec3 v = q.getDeltaMovement();
+                    if (q == runner) v = v.add(new Vec3(q.getX() - c.x, 0, q.getZ() - c.z).normalize().scale(0.02));
+                    q.setPos(q.getX() + v.x, q.getY(), q.getZ() + v.z);
+                    q.setDeltaMovement(v.x * 0.8, 0, v.z * 0.8);
+                }
+            });
+        }
+        h.runAfterDelay(pullEnd + 1, () -> {
+            double run = runner.position().subtract(c).horizontalDistance(), stand = stander.position().subtract(c).horizontalDistance();
+            h.assertTrue(run > from[0], id + ": the wading player got away, from " + from[0] + " to " + run);
+            h.assertTrue(stand < from[1] - 1, id + ": the one standing still was drawn in, from " + from[1] + " to " + stand);
+            done(h, boss[0], runner, stander);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_escape_undertow")
+    public static void wadingPlayerEscapesTheUndertow(GameTestHelper h) {
+        wadingPlayerEscapes(h, "undertow");
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_escape_whirlpool")
+    public static void wadingPlayerEscapesTheWhirlpool(GameTestHelper h) {
+        wadingPlayerEscapes(h, "whirlpool");
+    }
+
+    /**
+     * In the tide there is no jumping, but swimming up clears the tsunami: a swimmer at the surface (off the floor, its
+     * eyes above the water) is not hit, a player standing on the floor in the water is. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_tsunami_swim")
+    public static void surfacedSwimmerClearsTheTsunami(GameTestHelper h) {
+        ServerPlayer ground = Bosses2Tests.survivalPlayer(h, FAR);
+        Vec3 surface = new Vec3(11.5, 2.5, 4.5);
+        ServerPlayer swimmer = Bosses2Tests.survivalPlayer(h, surface);
+        TideTitan[] boss = {titan(h, TITAN_AT, 2)};
+        target(h, boss, ground);
+        AiRuleTests.idle(boss[0]);
+        float[] groundHurt = tracker(h, boss[0], ground), swimmerHurt = tracker(h, boss[0], swimmer);
+        h.onEachTick(() -> { // it keeps itself at the surface
+            Vec3 at = h.absoluteVec(surface);
+            swimmer.setPos(at.x, at.y, at.z);
+            swimmer.setDeltaMovement(Vec3.ZERO);
+        });
+        risingTide(h, boss, ground);
+        BossAttack tsunami = boss[0].attack("tsunami");
+        int at = START + boss[0].attack("rising_tide").duration() + 2;
+        h.runAfterDelay(at, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands, two blocks high");
+            groundHurt[0] = 0;
+            swimmerHurt[0] = 0;
+            AiRuleTests.idle(boss[0]);
+            boss[0].forceAttack(tsunami, ground);
+        });
+        h.runAfterDelay(at + tsunami.duration() + 2, () -> {
+            h.assertTrue(groundHurt[0] > 0, "the player standing in the water was hit");
+            CoreTests.eq(h, 0f, swimmerHurt[0], "damage to the swimmer at the surface");
+            done(h, boss[0], ground, swimmer);
+            h.succeed();
+        });
+    }
+
+    /** Chunks a test forced to load (players far past its floor must be in loaded chunks to be found), or empty. */
+    private static final List<net.minecraft.world.level.ChunkPos> forced = new ArrayList<>();
+
+    @AfterBatch(batch = "tide_tsunami_end")
+    public static void unforceChunks(ServerLevel level) {
+        for (var c : forced) level.setChunkForced(c.x, c.z, false);
+        forced.clear();
+    }
+
+    /**
+     * The tsunami hits only inside the zone it showed: a player on the ground just past its far end is not hit, one just
+     * inside it is (its last steps reach there). Their chunks, 26 blocks past the floor, are forced to load for the test.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_tsunami_end")
+    public static void tsunamiHitsOnlyInsideItsZone(GameTestHelper h) {
+        double past = 0.25;
+        List<BlockPos> under = List.of(new BlockPos(8, 1, -16), new BlockPos(8, 1, -15), new BlockPos(5, 1, -15));
+        for (BlockPos u : under) {
+            var c = new net.minecraft.world.level.ChunkPos(h.absolutePos(u));
+            if (!forced.contains(c) && h.getLevel().setChunkForced(c.x, c.z, true)) forced.add(c);
+            h.setBlock(u, Blocks.STONE);
+        }
+        Vec3 titanAt = Vec3.atBottomCenterOf(TITAN_AT);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, titanAt.z - 26.4 - past));
+        ServerPlayer inside = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, titanAt.z - 26.4 + 0.3));
+        TideTitan boss = titan(h, TITAN_AT, 2);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] hurt = tracker(h, boss, p), insideHurt = tracker(h, boss, inside);
+        BossAttack tsunami = boss.attack("tsunami");
+        h.runAfterDelay(START, () -> {
+            hurt[0] = 0;
+            insideHurt[0] = 0;
+            boss.forceAttack(tsunami, p);
+        });
+        h.runAfterDelay(START + tsunami.duration() + 1, () -> h.assertTrue(insideHurt[0] > 0, "the player just inside the zone's end was hit"));
+        h.runAfterDelay(START + 3, () -> {
+            List<WarningZone> lines = h.getLevel().getEntitiesOfClass(WarningZone.class, boss.getBoundingBox().inflate(40), z -> z.shape() == Telegraph.Shape.LINE);
+            h.assertTrue(lines.stream().anyMatch(z -> Math.abs(z.length() - 26.4) < 0.01), "its zone is 26.4 long");
+        });
+        h.runAfterDelay(START + tsunami.duration() + 2, () -> {
+            CoreTests.eq(h, 0f, hurt[0], "damage to the player " + past + " past the zone's end");
+            done(h, boss, p, inside);
+            quietly(h, Blocks.AIR.defaultBlockState(), under);
+            unforceChunks(h.getLevel());
             h.succeed();
         });
     }
@@ -784,6 +1088,287 @@ public final class TideTitanTests {
             CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
             done(h, boss, p);
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Waterloggable blocks beside the tide stay dry: vanilla makes a water source in a cell with two source neighbours
+     * over solid ground, and a fence or a slab takes one (it would pour water for ever once the tide drained). A fence
+     * post and a bottom slab inside the planned pool, and a fence on a one-block step at its edge (beside the second
+     * layer): the tide shrinks away from each, none is waterlogged 10 ticks after the second layer rose, no water flows,
+     * and after the drain no water is left anywhere. In a batch of its own: the reef reaches past the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_waterlog")
+    public static void tideKeepsWaterloggablesDry(GameTestHelper h) {
+        BlockPos fence = new BlockPos(5, 2, 8), slab = new BlockPos(11, 2, 8), step = new BlockPos(8, 2, 4), stepFence = step.above();
+        h.setBlock(fence, Blocks.OAK_FENCE);
+        h.setBlock(slab, Blocks.STONE_SLAB);
+        h.setBlock(step, Blocks.STONE);
+        h.setBlock(stepFence, Blocks.OAK_FENCE);
+        List<BlockPos> dry = List.of(fence, slab, stepFence);
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 2)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + TideTitan.TIDE_LAYER_DELAY + 10, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            BlockPos low = h.absolutePos(new BlockPos(8, 2, 12));
+            h.assertTrue(h.getLevel().getFluidState(low).isSource() && h.getLevel().getFluidState(low.above()).isSource(), "two layers");
+            CoreTests.eq(h, List.of(), soaked(h, dry), "waterlogged blocks 10 ticks after the second layer rose");
+            onlyTideWater(h, boss[0]);
+            h.getLevel().destroyBlock(boss[0].tideReef().get(0), false); // a gap in the reef: the tide drains
+        });
+        h.runAfterDelay(impact + TideTitan.TIDE_LAYER_DELAY + 25, () -> {
+            h.assertFalse(boss[0].hasTide(), "the tide drained");
+            CoreTests.eq(h, List.of(), water(h, false), "water after the drain");
+            CoreTests.eq(h, List.of(), soaked(h, dry), "waterlogged blocks after the drain");
+            done(h, boss[0], p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            quietly(h, Blocks.AIR.defaultBlockState(), List.of(fence, slab, stepFence, step));
+            h.succeed();
+        });
+    }
+
+    /**
+     * A tide closed by walls all round has no reef wall, and is watched all the same: both layers rise in a courtyard of
+     * walls along the floor's edges, and breaking one wall block drains the whole tide on the next tick, before any water
+     * could flow out. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_courtyard")
+    public static void courtyardTideWithoutReefIsWatched(GameTestHelper h) {
+        Set<BlockPos> wallSet = new HashSet<>();
+        for (int i = 0; i < 16; i++) {
+            for (int y = 2; y <= 3; y++) {
+                wallSet.addAll(List.of(new BlockPos(i, y, 0), new BlockPos(i, y, 15), new BlockPos(0, y, i), new BlockPos(15, y, i)));
+            }
+        }
+        List<BlockPos> walls = List.copyOf(wallSet);
+        for (BlockPos w : walls) h.setBlock(w, Blocks.STONE_BRICKS);
+        BlockPos broken = new BlockPos(0, 2, 8);
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 2)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        int up = impact + TideTitan.TIDE_LAYER_DELAY + 4;
+        h.runAfterDelay(up, () -> {
+            h.assertTrue(boss[0].hasTide(), "the courtyard's tide stands");
+            CoreTests.eq(h, List.of(), boss[0].tideReef(), "its reef wall (the walls close it)");
+            BlockPos low = h.absolutePos(new BlockPos(8, 2, 12));
+            h.assertTrue(h.getLevel().getFluidState(low).isSource() && h.getLevel().getFluidState(low.above()).isSource(), "both layers rose");
+            h.getLevel().destroyBlock(h.absolutePos(broken), false);
+        });
+        h.runAfterDelay(up + 1, () -> {
+            h.assertFalse(boss[0].hasTide(), "the broken wall drained the tide");
+            CoreTests.eq(h, List.of(), water(h, false), "water right after");
+        });
+        h.runAfterDelay(up + 16, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+            done(h, boss[0], p);
+            quietly(h, Blocks.STONE_BRICKS.defaultBlockState(), List.of(broken));
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            quietly(h, Blocks.AIR.defaultBlockState(), walls);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Something the tide's closure rests on breaks (a player digs, a piston pulls, a creeper): the whole tide drains on
+     * the next tick, before water first moves. {@code breach} breaks it; {@code reload} saves and loads the titan first, so
+     * it finds its water again from the saved record.
+     */
+    private static void breachDrainsTheTide(GameTestHelper h, BlockPos breach, boolean reload) {
+        BlockPos pillar = new BlockPos(5, 2, 8); // a wall of the player's inside the pool: water all round it, no reef
+        h.setBlock(pillar, Blocks.STONE_BRICKS);
+        Map<BlockPos, BlockState> before = snapshot(h);
+        BlockState broken = h.getBlockState(breach);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        if (reload) h.runAfterDelay(impact + 6, () -> boss[0] = reload(h, boss[0], p));
+        h.runAfterDelay(impact + 10, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            h.assertTrue(h.getLevel().getFluidState(h.absolutePos(new BlockPos(4, 2, 8))).isSource()
+                    && h.getLevel().getFluidState(h.absolutePos(new BlockPos(6, 2, 8))).isSource(), "water both sides of the wall");
+            h.getLevel().destroyBlock(h.absolutePos(breach), false); // as a player breaks it: neighbours woken
+        });
+        h.runAfterDelay(impact + 11, () -> {
+            h.assertFalse(boss[0].hasTide(), "the breach drained the tide");
+            CoreTests.eq(h, List.of(), water(h, false), "water right after");
+        });
+        h.runAfterDelay(impact + 26, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+            done(h, boss[0], p);
+            quietly(h, broken, List.of(breach));
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            quietly(h, Blocks.AIR.defaultBlockState(), List.of(pillar));
+            h.succeed();
+        });
+    }
+
+    /** A floor block under the water dug out: the tide drains on the next tick (below the test floor is air). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_floor_dug")
+    public static void floorDugUnderTheTideDrainsIt(GameTestHelper h) {
+        breachDrainsTheTide(h, new BlockPos(8, 1, 4), false);
+    }
+
+    /** A wall the tide rests on (no reef there) broken: the tide drains on the next tick. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_side_wall")
+    public static void sideWallBrokenDrainsTheTide(GameTestHelper h) {
+        breachDrainsTheTide(h, new BlockPos(5, 2, 8), false);
+    }
+
+    /** After a reload the titan still watches its tide: a floor block dug out drains it on the next tick. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_reload_breach")
+    public static void breachAfterAReloadDrainsTheTide(GameTestHelper h) {
+        breachDrainsTheTide(h, new BlockPos(11, 1, 5), true);
+    }
+
+    /**
+     * A player's slab put into the tide's water is waterlogged by it; the tide's drain takes that water too (also after
+     * a reload, which finds the slab beside its water), so the slab pours nothing afterwards. Meanwhile the slab is no
+     * gap in the tide. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_slab")
+    public static void slabInTheTideIsDriedWithIt(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        BlockPos slab = new BlockPos(5, 2, 5);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + 6, () -> {
+            h.assertTrue(h.getLevel().getFluidState(h.absolutePos(slab)).isSource(), "the slab's place is tide water");
+            h.getLevel().setBlock(h.absolutePos(slab), Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), Block.UPDATE_ALL);
+        });
+        h.runAfterDelay(impact + 8, () -> boss[0] = reload(h, boss[0], p));
+        h.runAfterDelay(impact + 16, () -> {
+            h.assertTrue(boss[0].hasTide(), "the slab is no gap: the tide stands");
+            CoreTests.eq(h, List.of(slab), soaked(h, List.of(slab)), "the slab is waterlogged");
+            h.getLevel().destroyBlock(boss[0].tideReef().get(0), false);
+        });
+        h.runAfterDelay(impact + 18, () -> {
+            h.assertFalse(boss[0].hasTide(), "the reef gap drained the tide");
+            CoreTests.eq(h, List.of(), soaked(h, List.of(slab)), "the slab after the drain");
+        });
+        h.runAfterDelay(impact + 32, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+            done(h, boss[0], p);
+            quietly(h, Blocks.AIR.defaultBlockState(), List.of(slab));
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A creature where the reef wall would go keeps its place: no wall block goes into it (it would suffocate, or a crawler
+     * die), the tide shrinks there instead. A player stands in the floor's north-west corner, in the cell where both
+     * layers' wall would stand (the tide's round edge cuts the corner; the test's barrier walls close it elsewhere). In a
+     * batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_reef_body")
+    public static void reefNeverGoesIntoACreature(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 0.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 2)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + TideTitan.TIDE_LAYER_DELAY + 4, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            List<BlockPos> inside = new ArrayList<>();
+            for (BlockPos q : BlockPos.betweenClosed(h.absolutePos(new BlockPos(0, 2, 0)), h.absolutePos(new BlockPos(3, 4, 3)))) {
+                if (h.getLevel().getBlockState(q).is(TideTitan.REEF.getBlock()) && new AABB(q).intersects(p.getBoundingBox())) inside.add(q.immutable());
+            }
+            CoreTests.eq(h, List.of(), inside, "reef blocks inside the player");
+            for (BlockPos in : List.of(new BlockPos(1, 2, 1), new BlockPos(2, 2, 0), new BlockPos(1, 3, 1), new BlockPos(2, 3, 0))) {
+                h.assertTrue(h.getBlockState(in).is(TideTitan.REEF.getBlock()), "the wall stands a step inward, at " + in + ": " + h.getBlockState(in));
+            }
+            onlyTideWater(h, boss[0]);
+        });
+        h.runAfterDelay(impact + TideTitan.TIDE_LAYER_DELAY + 8, () -> {
+            done(h, boss[0], p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Lava near the planned tide (a pool on a ledge two blocks past where the reef would stand, a block higher: it could
+     * flow over the wall into the water and leave stone outside the record): no tide, the tide field instead, no edit.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_lava")
+    public static void lavaNearRefusesTheTide(GameTestHelper h) {
+        List<BlockPos> basin = List.of(new BlockPos(8, 2, -3), new BlockPos(7, 3, -3), new BlockPos(9, 3, -3), new BlockPos(8, 3, -4), new BlockPos(8, 3, -2));
+        BlockPos lava = new BlockPos(8, 3, -3);
+        for (BlockPos b : basin) h.setBlock(b, Blocks.STONE);
+        h.setBlock(lava, Blocks.LAVA);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + 3, () -> {
+            h.assertFalse(boss[0].hasTide(), "no tide with lava near");
+            CoreTests.eq(h, 0, boss[0].arena().count(), "edits");
+            h.assertTrue(zones(h, boss[0], Telegraph.Shape.CIRCLE).stream().anyMatch(z -> Math.abs(z.size() - TideTitan.TIDE_RADIUS) < 0.01),
+                    "the tide field instead");
+            CoreTests.eq(h, List.of(h.absolutePos(lava)), water(h, false), "fluids in the area (the lava only)");
+            done(h, boss[0], p);
+            quietly(h, Blocks.AIR.defaultBlockState(), List.of(lava));
+            quietly(h, Blocks.AIR.defaultBlockState(), basin);
+            h.succeed();
+        });
+    }
+
+    /** The biome of the test area before {@link #coldTideFallsBack} made it snowy, or null. */
+    private static String biomeBefore;
+    private static BlockPos coldFrom, coldTo;
+
+    private static void fillBiome(ServerLevel level, BlockPos from, BlockPos to, String biome) {
+        var server = level.getServer();
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level).withSuppressedOutput().withPermission(4),
+                "fillbiome " + from.getX() + " " + from.getY() + " " + from.getZ() + " " + to.getX() + " " + to.getY() + " " + to.getZ() + " " + biome);
+    }
+
+    @AfterBatch(batch = "tide_cold")
+    public static void restoreBiome(ServerLevel level) {
+        if (biomeBefore != null) fillBiome(level, coldFrom, coldTo, biomeBefore);
+        biomeBefore = null;
+    }
+
+    /**
+     * Where the tide would freeze (a snowy biome: ice formed from its water would outlive it), the tide field stands in
+     * for it: no water, no edit. The test area is made snowy for the test and put back.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_cold")
+    public static void coldTideFallsBack(GameTestHelper h) {
+        coldFrom = h.absolutePos(new BlockPos(-14, -4, -14));
+        coldTo = h.absolutePos(new BlockPos(30, 8, 30));
+        biomeBefore = h.getLevel().getBiome(h.absolutePos(new BlockPos(8, 2, 8))).unwrapKey().orElseThrow().location().toString();
+        fillBiome(h.getLevel(), coldFrom, coldTo, "minecraft:snowy_plains");
+        BlockPos at = h.absolutePos(new BlockPos(8, 2, 8));
+        h.assertTrue(h.getLevel().getBiome(at).value().coldEnoughToSnow(at), "the test area is snowy now");
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + 3, () -> {
+            h.assertFalse(boss[0].hasTide(), "no tide where it would freeze");
+            CoreTests.eq(h, 0, boss[0].arena().count(), "edits");
+            CoreTests.eq(h, List.of(), water(h, false), "water");
+            h.assertTrue(zones(h, boss[0], Telegraph.Shape.CIRCLE).stream().anyMatch(z -> Math.abs(z.size() - TideTitan.TIDE_RADIUS) < 0.01),
+                    "the tide field instead");
+            done(h, boss[0], p);
+            restoreBiome(h.getLevel());
             h.succeed();
         });
     }
@@ -998,6 +1583,8 @@ public final class TideTitanTests {
             for (BossMinion m : made) {
                 m.setNoAi(true);
                 h.assertTrue(m instanceof BrineCrawler && boss.isAlly(m), "a Brine Crawler of the titan's side");
+                // It cannot jump in water (it walks the bottom), so it steps up the tide's one-block reef wall instead.
+                h.assertTrue(m.getAttributeValue(Attributes.STEP_HEIGHT) >= 1.0, "a crawler steps up a block, " + m.getAttributeValue(Attributes.STEP_HEIGHT));
             }
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });

@@ -1,5 +1,6 @@
 package com.celestialascent.titans;
 
+import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
@@ -14,10 +15,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -38,20 +43,30 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.LiquidBlockContainer;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -72,11 +87,14 @@ import java.util.function.Predicate;
  * <p>Its arena: the tide rises, 1 block at stage 2 and 2 blocks at stage 3, at each stage change and again with
  * rising_tide once it has drained. The tide is a pool of water sources inside a reef wall of dark prismarine, both as
  * timed arena edits tagged {@link #TIDE} (and {@link #TIDE_HIGH} for the second layer) that drain after
- * {@link #TIDE_TICKS} ticks. Water only goes into open air with water-tight ground under it and water-tight blocks or the
- * reef wall beside it, so no flowing water and no new water source ever forms outside the record; the whole layer is
- * placed in one tick or not at all; and a gap in the reef wall (a player broke it, an explosion) drains the whole tide
- * on the next tick, before the water could flow out of it. Without arena edits a steady tide field slows instead (and
- * the attack's version stings too). A hidden target is dragged out of its cover by a water spout.
+ * {@link #TIDE_TICKS} ticks. Water only goes into air or low plants ({@link #WASHABLE}), with a floor no water gets
+ * into under it and, beside it, the reef wall or blocks no water comes into, not even as a new source (a waterloggable
+ * block counts as open: {@link #sideTight}); so no flowing water and no new water source ever forms outside the record.
+ * The whole layer is placed in one tick or not at all; not near lava, not where it would freeze, and never a wall
+ * block into a creature. The titan watches the tide every tick: when something it rests on goes (its reef wall, the
+ * floor, a wall beside it), the whole tide drains on the next tick, before water could flow out. Without arena edits a
+ * steady tide field slows instead (and the attack's version stings too). A hidden target is dragged out of its cover by
+ * a water spout. In the tide its pulls are weaker, so a player wading against them gets out ({@link #PULL_IN_WATER}).
  */
 public class TideTitan extends TitanBoss {
     // ---- the tide (arena) ----
@@ -112,10 +130,26 @@ public class TideTitan extends TitanBoss {
 
     // ---- undertow ----
     public static final double UNDERTOW_RADIUS = 16, UNDERTOW_CRASH = 4;
-    /** Ticks of the pull; the water crashes around the titan on the last of them. */
-    public static final int UNDERTOW_PULL = 36;
-    /** How hard the undertow pulls each tick (blocks per tick added toward the titan). */
+    /** Ticks of the pull (2 s); the water crashes around the titan on the last of them. */
+    public static final int UNDERTOW_PULL = 40;
+    /** How hard the undertow pulls each tick on land (blocks per tick added toward the titan). */
     public static final double UNDERTOW_SPEED = 0.16;
+
+    // ---- pulls and waves in the tide ----
+    /**
+     * Share of a pull (whirlpool, undertow) a target in water feels. Water keeps 0.8 of a speed each tick (land 0.546),
+     * so a push carries five times its size there (land 2.2), while a player wading or swimming adds only 0.02 a tick of
+     * its own (walking on land 0.1). At full strength no one escaped a pull in the tide; at this share each tick's pull
+     * stays below a wading player's own push, so moving against it gets out, and standing still is drawn in.
+     */
+    public static final double PULL_IN_WATER = 0.1;
+    /**
+     * Ticks a wave keeps trying a victim whose hit its damage cooldown swallowed (vanilla's 10): the crest passes a
+     * standing player in 1 to 3 ticks, so it also tries the stretch it rolled over in the last this many ticks.
+     */
+    public static final int RETRY_TICKS = 10;
+    /** Feet this high over the ground (or the floor, under water) clear the tsunami: a jump, or swimming up. */
+    public static final double TSUNAMI_JUMP = 0.8;
 
     // ---- other timings shared by onStart, onTick and later() ----
     // A later(k) from onImpact runs at the end of the server tick after the attack has counted that tick: the steps of a
@@ -123,6 +157,8 @@ public class TideTitan extends TitanBoss {
     private static final int WAVE_STEPS = 12;
     private static final double WAVE_STEP = 1.1, WAVE_HALF_WIDTH = 3.0;
     private static final double WHIRL_RADIUS = 14, WHIRL_EYE = 3.5;
+    /** How hard the whirlpool draws in and round each tick on land (blocks per tick, toward its middle and sideways). */
+    private static final double WHIRL_PULL = 0.11, WHIRL_SPIN = 0.06;
     private static final double JET_LENGTH = 20, JET_HALF_WIDTH = 1.3;
     /** Ticks between the jet's hits, and between the whirlpool eye's: no hit falls in the victim's damage cooldown. */
     public static final int JET_EVERY = 10, WHIRL_EVERY = 10;
@@ -318,7 +354,7 @@ public class TideTitan extends TitanBoss {
     }
 
     private void registerStageThree() {
-        // Ultimate: a wall of water rolls across the arena. Only a jump clears it (in water there is no jumping).
+        // Ultimate: a wall of water rolls across the arena. Only a jump clears it (in the tide: swimming up).
         attacks.add(BossAttack.of("tsunami").ultimate().phase(2).range(0, 22).cooldown(360).weight(9)
                 .windup(16).active(TSUNAMI_STEPS + 1).recovery(14).animation("attack.tidal_wave")
                 .onStart((b, t, i) -> {
@@ -334,7 +370,7 @@ public class TideTitan extends TitanBoss {
                 })
                 .onImpact((b, t, i) -> tsunami()));
 
-        // Everything within its reach is dragged toward it for 2 s; then the water crashes down around it.
+        // Everything within its reach is dragged toward it for 2 s (less in water); then the water crashes down around it.
         attacks.add(BossAttack.of("undertow").phase(2).range(4, UNDERTOW_RADIUS).cooldown(220).weight(9)
                 .windup(16).active(UNDERTOW_PULL + 4).recovery(16).animation("attack.whirlpool")
                 .onStart((b, t, i) -> {
@@ -377,12 +413,15 @@ public class TideTitan extends TitanBoss {
 
     /**
      * The tidal wave's crest: step k rolls over its stretch of the line {@code k} ticks after the impact (step 0 now),
-     * each enemy hit once and swept along. The later steps come through later(), so a cut attack stops its wave, and a
-     * zone over the stretch still to come fills with the crest.
+     * each enemy hit once and swept along. A hit counts once it lands: the wave tries every enemy in the shown zone on
+     * the stretch it rolled over in the last {@link #RETRY_TICKS} ticks, so a hit the victim's damage cooldown swallowed
+     * as the crest passed lands when the cooldown is over. The later steps come through later(), so a cut attack stops
+     * its wave, and a zone over the stretch still to come fills with the crest.
      */
     private void tidalWave() {
         Set<UUID> hit = new HashSet<>();
         Vec3 dir = aimDir, start = aimZone.origin();
+        Telegraph zone = aimZone;
         Vec3 side = new Vec3(-dir.z, 0, dir.x);
         telegraph(Telegraph.line(start.add(dir.scale(WAVE_STEP)), start.add(dir.scale(WAVE_STEP * WAVE_STEPS)), WAVE_HALF_WIDTH),
                 stageColor(), WAVE_STEPS - 1);
@@ -396,9 +435,10 @@ public class TideTitan extends TitanBoss {
                     sl().sendParticles(ParticleTypes.SPLASH, p.x, p.y + 0.6, p.z, 4, 0.3, 0.4, 0.3, 0.3);
                     if (s % 2 == 0) Fx.spike(sl(), p, Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState(), 0.9f, 1.4f, 0, 2, 6, false);
                 }
-                for (LivingEntity e : enemiesIn(Telegraph.line(a, b, WAVE_HALF_WIDTH))) {
-                    if (!hit.add(e.getUUID())) continue;
-                    hitTarget(e, 9);
+                Vec3 tail = start.add(dir.scale(Math.max(0, step - RETRY_TICKS + 1) * WAVE_STEP));
+                for (LivingEntity e : enemiesIn(Telegraph.line(tail, b, WAVE_HALF_WIDTH))) {
+                    if (!zone.contains(e.position()) || hit.contains(e.getUUID()) || !strike(e, 9)) continue;
+                    hit.add(e.getUUID());
                     e.push(dir.x * 1.6, 0.55, dir.z * 1.6);
                     e.hurtMarked = true;
                     e.clearFire();
@@ -409,7 +449,10 @@ public class TideTitan extends TitanBoss {
         }
     }
 
-    /** One tick of the whirlpool, {@code k} ticks after its impact: the pull, and the eye's sting every 10 ticks. */
+    /**
+     * One tick of the whirlpool, {@code k} ticks after its impact: the pull (in and round; less in water,
+     * {@link #PULL_IN_WATER}), and the eye's sting every 10 ticks.
+     */
     private void whirl(int k) {
         Vec3 c = aimFrom;
         double r = 2 + (k % 20) * 0.6;
@@ -424,8 +467,9 @@ public class TideTitan extends TitanBoss {
             pull = new Vec3(pull.x, 0, pull.z);
             double d = pull.length();
             if (d < 0.5) continue;
-            Vec3 tangent = new Vec3(-pull.z, 0, pull.x).normalize().scale(0.06);
-            Vec3 v = pull.normalize().scale(0.11).add(tangent);
+            double share = pullShare(e);
+            Vec3 tangent = new Vec3(-pull.z, 0, pull.x).normalize().scale(WHIRL_SPIN * share);
+            Vec3 v = pull.normalize().scale(WHIRL_PULL * share).add(tangent);
             e.push(v.x, 0, v.z);
             e.hurtMarked = true;
         }
@@ -457,32 +501,34 @@ public class TideTitan extends TitanBoss {
 
     /**
      * The lunge: the titan moves the same step every tick of ACTIVE (blocked by walls, up steps, no momentum after), and
-     * whatever its body and trident sweep over in that tick, inside the zone it showed, is hit once and flung aside.
-     * The steps after the first come through later(): a cut lunge stops where it is.
+     * whatever its body and trident have swept over so far, inside the zone it showed, is hit once and flung aside. A hit
+     * counts once it lands: the lunge is shorter than a damage cooldown, so each step tries the whole way swept, and a hit
+     * a victim's cooldown swallowed lands on a later step if the cooldown ends in time. The steps after the first come
+     * through later(): a cut lunge stops where it is.
      */
     private void lunge() {
         Set<UUID> hit = new HashSet<>();
         Vec3 dir = aimDir;
         Telegraph zone = aimZone;
+        Vec3 from = zone.origin();
         double step = lungeLength / LUNGE_TICKS;
         playSound(SoundEvents.TRIDENT_RIPTIDE_3.value(), 2f, 0.7f);
         for (int k = 0; k < LUNGE_TICKS; k++) {
-            Runnable r = () -> lungeStep(dir, step, zone, hit);
+            Runnable r = () -> lungeStep(dir, step, zone, from, hit);
             if (k == 0) r.run();
             else later(k, r);
         }
     }
 
-    private void lungeStep(Vec3 dir, double step, Telegraph zone, Set<UUID> hit) {
-        Vec3 before = position();
+    private void lungeStep(Vec3 dir, double step, Telegraph zone, Vec3 from, Set<UUID> hit) {
         if (step > 0) move(MoverType.SELF, new Vec3(dir.x * step, 0, dir.z * step));
         Vec3 now = position();
-        Vec3 a = floor(before), b = floor(now).add(dir.scale(LUNGE_REACH));
-        Telegraph swept = Telegraph.line(new Vec3(a.x, a.y, a.z), new Vec3(b.x, a.y, b.z), LUNGE_HALF_WIDTH);
+        Vec3 b = floor(now).add(dir.scale(LUNGE_REACH));
+        Telegraph swept = Telegraph.line(from, new Vec3(b.x, from.y, b.z), LUNGE_HALF_WIDTH);
         Vec3 side = new Vec3(-dir.z, 0, dir.x);
         for (LivingEntity e : enemiesIn(swept)) {
-            if (!zone.contains(e.position()) || !hit.add(e.getUUID())) continue;
-            hitTarget(e, 10);
+            if (!zone.contains(e.position()) || hit.contains(e.getUUID()) || !strike(e, 10)) continue;
+            hit.add(e.getUUID());
             double s = e.position().subtract(now).dot(side) >= 0 ? 1 : -1;
             e.push(side.x * s * 0.9 + dir.x * 0.4, 0.45, side.z * s * 0.9 + dir.z * 0.4);
             e.hurtMarked = true;
@@ -587,12 +633,17 @@ public class TideTitan extends TitanBoss {
 
     /**
      * The tsunami rolls: a zone over its path fills with its front, and each tick of ACTIVE the wall of water hits (once)
-     * every enemy at its front that is not in the air: in water there is no jumping over it. Through later(), so a cut
+     * every enemy at its front, inside the zone it showed, that does not clear it ({@link #clearsTheWave}: a jump, or in
+     * water swimming up). A hit counts once it lands: an enemy the front reached whose damage cooldown swallowed the hit
+     * is tried again for {@link #RETRY_TICKS} ticks while it stays in the zone, whatever it does then (a jump after the
+     * front reached it clears nothing; one that cleared the front is never tried behind it). Through later(), so a cut
      * ultimate rolls no further; each hit lands as ultimate damage.
      */
     private void tsunami() {
         Set<UUID> hit = new HashSet<>();
+        Map<UUID, Integer> owed = new HashMap<>(); // reached, the hit swallowed: tried again until that step
         Vec3 dir = aimDir, origin = aimZone.origin();
+        Telegraph zone = aimZone;
         Vec3 side = new Vec3(-dir.z, 0, dir.x);
         telegraph(aimZone, stageColor(), TSUNAMI_STEPS);
         for (int k = 0; k < TSUNAMI_STEPS; k++) {
@@ -607,10 +658,17 @@ public class TideTitan extends TitanBoss {
                 }
                 Telegraph band = Telegraph.line(origin.add(dir.scale(Math.max(0, dist - TSUNAMI_BAND))), front.add(dir.scale(TSUNAMI_BAND)), TSUNAMI_HALF_WIDTH);
                 asUltimate(() -> {
-                    for (LivingEntity e : enemiesIn(band)) {
-                        boolean low = e.onGround() || BossAi.heightAboveGround(e) < 0.8; // in water: 0, no jumping
-                        if (!low || !hit.add(e.getUUID())) continue;
-                        hitTarget(e, 12);
+                    for (LivingEntity e : enemiesIn(zone)) {
+                        UUID id = e.getUUID();
+                        if (hit.contains(id)) continue;
+                        Integer until = owed.get(id);
+                        boolean reached = band.contains(e.position()) && !clearsTheWave(e);
+                        if (!reached && (until == null || step > until)) continue;
+                        if (!strike(e, 12)) {
+                            if (until == null) owed.put(id, step + RETRY_TICKS);
+                            continue;
+                        }
+                        hit.add(id);
                         e.push(dir.x * 1.8, 0.55, dir.z * 1.8);
                         e.hurtMarked = true;
                         e.setAirSupply(Math.max(0, e.getAirSupply() - 100));
@@ -630,14 +688,62 @@ public class TideTitan extends TitanBoss {
         }
     }
 
-    /** One tick of the undertow's pull, {@code k} ticks after its impact: everything in its reach drawn toward it. */
+    /**
+     * Whether an enemy clears the tsunami's wall. On land: a jump (off the ground, feet {@link #TSUNAMI_JUMP} above it).
+     * In water nobody jumps, so swimming up counts: feet that high over the floor, or off the floor and surfaced (eyes
+     * above the water) or rising. Standing or wading on the floor never clears it, even with the eyes above a shallow
+     * tide.
+     */
+    static boolean clearsTheWave(LivingEntity e) {
+        if (!inWater(e)) return !e.onGround() && BossAi.heightAboveGround(e) >= TSUNAMI_JUMP;
+        double off = feetAboveFloor(e);
+        if (off >= TSUNAMI_JUMP) return true;
+        if (off < 0.1) return false;
+        return !eyesUnderWater(e) || e.getY() - e.yo > 0.02;
+    }
+
+    /** Whether the entity is in water: touching it (as its last tick saw), or its feet are in a water block now. */
+    static boolean inWater(LivingEntity e) {
+        return e.isInWater() || e.level().getFluidState(BlockPos.containing(e.getX(), e.getY() + 0.05, e.getZ())).is(FluidTags.WATER);
+    }
+
+    /** Whether the entity's eyes are under the water's surface (vanilla's test for eyes in a fluid, read from the world now). */
+    private static boolean eyesUnderWater(LivingEntity e) {
+        double y = e.getEyeY() - 0.11111111;
+        BlockPos pos = BlockPos.containing(e.getX(), y, e.getZ());
+        FluidState f = e.level().getFluidState(pos);
+        return f.is(FluidTags.WATER) && pos.getY() + f.getHeight(e.level(), pos) > y;
+    }
+
+    /** How high the feet are over the first block below with a collision (water ignored), up to 4 blocks; beyond: infinite. */
+    private static double feetAboveFloor(LivingEntity e) {
+        Level level = e.level();
+        BlockPos.MutableBlockPos p = BlockPos.containing(e.getX(), e.getY() + 1e-4, e.getZ()).mutable();
+        for (int i = 0; i <= 4; i++, p.move(Direction.DOWN)) {
+            var shape = level.getBlockState(p).getCollisionShape(level, p);
+            if (shape.isEmpty()) continue;
+            double top = p.getY() + shape.max(Direction.Axis.Y);
+            if (top <= e.getY() + 1e-4) return e.getY() - top;
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /** The share of a pull a target feels: all on land, {@link #PULL_IN_WATER} in water. */
+    private static double pullShare(LivingEntity e) {
+        return inWater(e) ? PULL_IN_WATER : 1;
+    }
+
+    /**
+     * One tick of the undertow's pull, {@code k} ticks after its impact: everything in its reach drawn toward it (less in
+     * water, {@link #PULL_IN_WATER}).
+     */
     private void undertowPull(int k) {
         Vec3 c = aimFrom;
         for (LivingEntity e : enemiesIn(aimZone)) {
             if (!(e instanceof Player) && !(e instanceof Mob)) continue; // not an armour stand
             Vec3 to = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
             if (to.lengthSqr() < 1.5 * 1.5) continue;
-            Vec3 v = to.normalize().scale(UNDERTOW_SPEED);
+            Vec3 v = to.normalize().scale(UNDERTOW_SPEED * pullShare(e));
             e.push(v.x, 0, v.z);
             e.hurtMarked = true;
         }
@@ -665,19 +771,51 @@ public class TideTitan extends TitanBoss {
 
     // ------------------------------------------------------------------ the tide (arena)
 
-    /** The standing tide's reef wall (kept in memory, found again from the saved record after a reload). */
-    private final List<BlockPos> tideReef = new ArrayList<>();
-    /** The first layer's water, the floor the second layer may stand on. */
+    /**
+     * Blocks the tide may wash over (its water or reef wall go there as edits; they come back after it): low natural
+     * plants and the snow layer ({@code celestialascent:tide_washable}). Anything else in the way shrinks the pool.
+     */
+    public static final TagKey<Block> WASHABLE = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "tide_washable"));
+    /** No tide where lava lies within this many blocks of its water or reef wall: lava could flow over the wall into it. */
+    public static final int TIDE_LAVA_GAP = 3;
+
+    /**
+     * Titans whose tide stands (server thread only). Their tide is also checked at the start of each level tick, before
+     * the fluids tick: a fluid tick already due (a layer placed 5 ticks ago, any change beside the water) would move water
+     * into a gap made since the titan's last tick before the titan's own tick could drain the tide. Removed and unloaded
+     * titans drop out (weakly held).
+     */
+    private static final Set<TideTitan> WATCHED = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** Checks every standing tide of the level as its tick begins (see {@link #WATCHED}). */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class TideWatch {
+        private TideWatch() {}
+
+        @SubscribeEvent
+        public static void onLevelTick(LevelTickEvent.Pre e) {
+            if (!(e.getLevel() instanceof ServerLevel level) || WATCHED.isEmpty()) return;
+            for (TideTitan t : List.copyOf(WATCHED)) {
+                if (t.isRemoved()) WATCHED.remove(t);
+                else if (t.level() == level) t.tickTide();
+            }
+        }
+    }
+
+    /** The standing tide's water, both layers (kept in memory, read from the saved record after a reload). */
     private final Set<BlockPos> tideWater = new HashSet<>();
-    /** Whether the reef wall has been looked up from the saved record since this titan was loaded. */
+    /** Its reef wall, both layers. */
+    private final List<BlockPos> tideReef = new ArrayList<>();
+    /** Whether the tide has been looked up from the saved record since this titan was loaded. */
     private boolean tideScanned;
     /** Game time the standing tide drains (0 when unknown or none). */
     private long tideUntil;
 
-    /** Whether its tide stands now (its reef wall does). */
+    /** Whether its tide stands now (some of its water does). */
     public boolean hasTide() {
         if (!tideScanned) scanTide();
-        return !tideReef.isEmpty();
+        return !tideWater.isEmpty();
     }
 
     /** The standing tide's reef wall (a GameTest hook). */
@@ -686,12 +824,19 @@ public class TideTitan extends TitanBoss {
         return List.copyOf(tideReef);
     }
 
+    /** The standing tide's water (a GameTest hook). */
+    public Set<BlockPos> tideWater() {
+        if (!tideScanned) scanTide();
+        return Set.copyOf(tideWater);
+    }
+
     /**
      * Raises the tide around where the titan stands: the first layer now, the second ({@code height} 2) a few ticks
      * later, each with its reef wall, all draining {@link #TIDE_TICKS} ticks from now. A tide still standing drains first
      * (in the same tick, so its water flows nowhere). If the first layer is refused (arena changes off, mob griefing,
-     * a claim, another boss's edit, lava near), a tide field stands in for it instead: it slows, and for the attack's
-     * tide ({@code stageChange} false) it stings too. A refused second layer leaves the first as it is.
+     * a claim, another boss's edit, lava near, a biome cold enough to freeze it), a tide field stands in for it instead:
+     * it slows, and for the attack's tide ({@code stageChange} false) it stings too. A refused second layer leaves the
+     * first as it is.
      *
      * @return true if the tide rose
      */
@@ -725,8 +870,7 @@ public class TideTitan extends TitanBoss {
      */
     private boolean fillLayer(BlockPos centre, int y, String tag, long until, Predicate<BlockPos> ourWaterBelow) {
         Set<BlockPos> water = new LinkedHashSet<>(), reef = new LinkedHashSet<>();
-        planLayer(centre, y, ourWaterBelow, water, reef);
-        if (water.isEmpty()) return false;
+        if (!planLayer(centre, y, ourWaterBelow, water, reef) || water.isEmpty()) return false;
         ArenaEdits.Group group = arena().group(tag, until);
         boolean ok = true;
         for (BlockPos p : reef) {
@@ -742,7 +886,8 @@ public class TideTitan extends TitanBoss {
             return false;
         }
         tideReef.addAll(reef);
-        if (tag.equals(TIDE)) tideWater.addAll(water);
+        tideWater.addAll(water);
+        WATCHED.add(this);
         Vec3 c = Vec3.atBottomCenterOf(centre);
         sl().sendParticles(ParticleTypes.SPLASH, c.x, y + 0.9, c.z, 60, TIDE_RADIUS * 0.5, 0.2, TIDE_RADIUS * 0.5, 0.2);
         return true;
@@ -750,22 +895,31 @@ public class TideTitan extends TitanBoss {
 
     /**
      * Plans one layer of the tide at height {@code y} within {@link #TIDE_RADIUS} of {@code centre}: its water (open
-     * cells, or cells with something light in them that water would wash away, with a water-tight floor or the layer
-     * below's water under them) and its reef wall (every neighbour of the water that water could flow into, where an
-     * edit can go). Water that would border something it could flow into but no edit may replace (a banner, a fluid)
-     * is left out, and its cell becomes reef in turn, until the pool is closed all round: no water ever flows, and no
-     * cell outside it ever borders two of its sources.
+     * cells or washable ones, {@link #washable}, over a floor no water gets into, {@link #floorTight}, or over the layer
+     * below's water) and its reef wall (every neighbour of the water that water could come into from beside,
+     * {@link #sideTight}). Water whose neighbour is open but can take no wall block (something else is there, a creature
+     * stands in it, an unloaded chunk is beside it) is left out, and its cell becomes wall in turn, until the pool is
+     * closed all round: no water ever flows, no source ever forms outside it.
+     *
+     * @return false when the whole layer is refused: lava near ({@link #TIDE_LAVA_GAP}), or water that would freeze (a
+     *         cold biome: its ice would outlive the tide)
      */
-    private void planLayer(BlockPos centre, int y, Predicate<BlockPos> ourWaterBelow, Set<BlockPos> water, Set<BlockPos> reef) {
+    private boolean planLayer(BlockPos centre, int y, Predicate<BlockPos> ourWaterBelow, Set<BlockPos> water, Set<BlockPos> reef) {
         Level level = level();
         int r = TIDE_RADIUS;
+        // Creatures where the wall could go: a wall block never goes into one (it would suffocate, a crawler could die).
+        List<AABB> bodies = new ArrayList<>();
+        AABB around = new AABB(centre.getX() - r - 2, y - 2, centre.getZ() - r - 2, centre.getX() + r + 3, y + 2, centre.getZ() + r + 3);
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, around, e -> !e.isSpectator())) bodies.add(e.getBoundingBox());
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 if (dx * dx + dz * dz > r * r + r) continue; // a radius of r + 1/2: no lone cell at the four points
                 BlockPos p = new BlockPos(centre.getX() + dx, y, centre.getZ() + dz);
                 if (!editable(level, p) || level.getBlockState(p.above()).getBlock() instanceof Fallable) continue; // sand would fall into water
                 BlockPos below = p.below();
-                if (ourWaterBelow.test(below) || waterTight(level, below, level.getBlockState(below))) water.add(p);
+                BlockState under = level.getBlockState(below);
+                if (stalactite(under)) continue; // as the arena edit refuses: its tip would lose its support
+                if (ourWaterBelow.test(below) || floorTight(level, below, under)) water.add(p);
             }
         }
         boolean changed = true;
@@ -776,7 +930,7 @@ public class TideTitan extends TitanBoss {
                 for (Direction d : Direction.Plane.HORIZONTAL) {
                     BlockPos n = p.relative(d);
                     if (water.contains(n)) continue;
-                    if (!level.isLoaded(n) || (!waterTight(level, n, level.getBlockState(n)) && !editable(level, n))) {
+                    if (!level.isLoaded(n) || (!sideTight(level, n, level.getBlockState(n)) && !wallFits(level, n, bodies))) {
                         it.remove();
                         changed = true;
                         break;
@@ -787,50 +941,158 @@ public class TideTitan extends TitanBoss {
         for (BlockPos p : water) {
             for (Direction d : Direction.Plane.HORIZONTAL) {
                 BlockPos n = p.relative(d);
-                if (!water.contains(n) && !waterTight(level, n, level.getBlockState(n))) reef.add(n); // editable (above)
+                if (!water.contains(n) && !sideTight(level, n, level.getBlockState(n))) reef.add(n); // the wall fits (above)
             }
         }
+        for (BlockPos p : water) {
+            if (level.getBiome(p).value().coldEnoughToSnow(p)) return false;
+        }
+        return !lavaNear(level, y, water, reef);
+    }
+
+    /** A pointed dripstone hanging down: the arena edit refuses what would take away its support (no sturdy face above it). */
+    private static boolean stalactite(BlockState s) {
+        return s.getBlock() instanceof PointedDripstoneBlock && s.getValue(PointedDripstoneBlock.TIP_DIRECTION) == Direction.DOWN;
     }
 
     /**
-     * Whether flowing water can never enter this block (vanilla's rule, FlowingFluid#canHoldFluid, turned round): a
-     * solid block, a waterloggable one (flowing water never waterlogs), a door, sign, ladder, sugar cane or portal. A
-     * block holding a fluid counts as open: water must never meet water or lava the titan did not place.
+     * Whether a reef wall block may go here: an edit may ({@link #editable}), no side lies in an unloaded chunk (the arena
+     * edit refuses a block lava could reach from there), and no creature stands in it.
      */
-    static boolean waterTight(Level level, BlockPos pos, BlockState s) {
+    private boolean wallFits(Level level, BlockPos pos, List<AABB> bodies) {
+        if (!editable(level, pos)) return false;
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            if (!level.isLoaded(pos.relative(d))) return false;
+        }
+        AABB cell = new AABB(pos);
+        for (AABB b : bodies) {
+            if (b.intersects(cell)) return false;
+        }
+        return true;
+    }
+
+    /** Whether lava lies within {@link #TIDE_LAVA_GAP} blocks (sideways) of the layer's water or wall, a block below to a few above. */
+    private static boolean lavaNear(Level level, int y, Set<BlockPos> water, Set<BlockPos> reef) {
+        int g = TIDE_LAVA_GAP, minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        List<BlockPos> cells = new ArrayList<>(water);
+        cells.addAll(reef);
+        for (BlockPos p : cells) {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minZ = Math.min(minZ, p.getZ());
+            maxZ = Math.max(maxZ, p.getZ());
+        }
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+        for (int x = minX - g; x <= maxX + g; x++) {
+            for (int z = minZ - g; z <= maxZ + g; z++) {
+                if (!level.isLoaded(q.set(x, y, z))) continue;
+                for (int qy = y - 1; qy <= y + g + 1; qy++) {
+                    if (!level.getFluidState(q.set(x, qy, z)).is(FluidTags.LAVA)) continue;
+                    for (BlockPos c : cells) {
+                        if (Math.abs(c.getX() - x) <= g && Math.abs(c.getZ() - z) <= g) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether water can never come into this block from beside: no flow, and no source either. Vanilla makes a SOURCE in
+     * a cell with two source neighbours over solid ground (FlowingFluid#getNewLiquid), and every waterloggable block
+     * takes a source ({@code SimpleWaterloggedBlock#canPlaceLiquid}): a fence, slab, wall, pane, chest or lantern beside
+     * the tide would be waterlogged within ticks and pour its water for ever once the tide drained. So a block that holds
+     * liquid counts only if it takes no water source. A block holding a fluid never counts: water must never meet water
+     * or lava the titan did not place.
+     */
+    static boolean sideTight(Level level, BlockPos pos, BlockState s) {
         if (!s.getFluidState().isEmpty()) return false;
-        Block b = s.getBlock();
-        if (b instanceof LiquidBlockContainer c) return !c.canPlaceLiquid(null, level, pos, s, Fluids.FLOWING_WATER);
-        if (b instanceof DoorBlock || s.is(BlockTags.SIGNS) || s.is(Blocks.LADDER) || s.is(Blocks.SUGAR_CANE) || s.is(Blocks.BUBBLE_COLUMN)
+        if (s.getBlock() instanceof LiquidBlockContainer c) return !c.canPlaceLiquid(null, level, pos, s, Fluids.WATER);
+        return holdsNoFluid(s);
+    }
+
+    /**
+     * Whether water can never come into this block from above: flowing water cannot (a waterloggable block takes none),
+     * and a block that holds liquid has no water beside it, which with the source above would make it a source.
+     */
+    static boolean floorTight(Level level, BlockPos pos, BlockState s) {
+        if (!s.getFluidState().isEmpty()) return false;
+        if (s.getBlock() instanceof LiquidBlockContainer c) {
+            if (c.canPlaceLiquid(null, level, pos, s, Fluids.FLOWING_WATER)) return false;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos n = pos.relative(d);
+                if (level.isLoaded(n) && !level.getFluidState(n).isEmpty()) return false;
+            }
+            return true;
+        }
+        return holdsNoFluid(s);
+    }
+
+    /**
+     * Vanilla's rule for a block that holds no liquid (FlowingFluid#canHoldFluid, turned round): a solid block, a door,
+     * sign, ladder, sugar cane or portal keeps water out. A moving piston counts as open (what it leaves may be).
+     */
+    private static boolean holdsNoFluid(BlockState s) {
+        if (s.is(Blocks.MOVING_PISTON)) return false;
+        if (s.getBlock() instanceof DoorBlock || s.is(BlockTags.SIGNS) || s.is(Blocks.LADDER) || s.is(Blocks.SUGAR_CANE) || s.is(Blocks.BUBBLE_COLUMN)
                 || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY) || s.is(Blocks.STRUCTURE_VOID)) return true;
         return s.blocksMotion();
     }
 
     /**
-     * Whether the tide may put water or its reef wall here: loaded, within {@link ArenaEdits#RADIUS} of home, not
-     * water-tight, no fluid, no block entity, not part of a two-block thing, not protected, breakable (what
-     * {@link ArenaEdits#set} would accept; it still has the last word).
+     * What the tide may replace: air, or a plant or snow layer in {@link #WASHABLE} that holds no fluid, holds no liquid
+     * at all (no waterloggable), has no block entity and is no part of a two-block thing (the arena edit refuses those,
+     * which would take the whole layer to the field).
+     */
+    static boolean washable(BlockState s) {
+        if (s.isAir()) return true;
+        return s.is(WASHABLE) && s.getFluidState().isEmpty() && !(s.getBlock() instanceof LiquidBlockContainer) && !s.hasBlockEntity()
+                && !s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && !s.hasProperty(BlockStateProperties.BED_PART);
+    }
+
+    /**
+     * Whether the tide may put water or its reef wall here: loaded, within {@link ArenaEdits#RADIUS} of home, washable,
+     * not protected, breakable (what {@link ArenaEdits#set} would accept; it still has the last word).
      */
     private boolean editable(Level level, BlockPos pos) {
         if (!level.isLoaded(pos) || !ArenaEdits.withinReach(home(), pos)) return false;
         BlockState s = level.getBlockState(pos);
-        return !waterTight(level, pos, s) && s.getFluidState().isEmpty() && !s.hasBlockEntity()
-                && !s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && !s.hasProperty(BlockStateProperties.BED_PART)
-                && !s.is(ArenaEdits.PROTECTED) && s.getDestroySpeed(level, pos) >= 0;
+        return washable(s) && !s.is(ArenaEdits.PROTECTED) && s.getDestroySpeed(level, pos) >= 0;
     }
 
-    /** The tide drains now: both layers, water and reef wall, in one tick. */
+    private static boolean waterlogged(BlockState s) {
+        return s.hasProperty(BlockStateProperties.WATERLOGGED) && s.getValue(BlockStateProperties.WATERLOGGED);
+    }
+
+    /**
+     * The tide drains now: both layers, water and reef wall, in one tick. A player's block that its water waterlogged (a
+     * slab put into it) loses that water too, or it would pour it out for ever (the only change made outside the arena
+     * edits: it takes back the titan's own water).
+     */
     private void drainTide() {
         if (!(level() instanceof ServerLevel)) return;
+        List<BlockPos> soaked = new ArrayList<>();
+        for (BlockPos p : tideWater) {
+            if (level().isLoaded(p) && waterlogged(level().getBlockState(p))) soaked.add(p);
+        }
         arena().expire(TIDE_HIGH);
         arena().expire(TIDE);
+        for (BlockPos p : soaked) {
+            BlockState s = level().getBlockState(p);
+            if (waterlogged(s)) level().setBlock(p, s.setValue(BlockStateProperties.WATERLOGGED, false), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
         tideReef.clear();
         tideWater.clear();
         tideUntil = 0;
         tideScanned = true;
+        WATCHED.remove(this);
     }
 
-    /** Finds a standing tide's reef wall and water in the saved record (after a reload). */
+    /**
+     * Finds a standing tide in the saved record (after a reload): its reef wall and its water (the tagged positions that
+     * hold them), and the players' blocks its water waterlogged (found beside its water: the record's block is gone there,
+     * and the plan never borders a block holding a fluid).
+     */
     private void scanTide() {
         tideScanned = true;
         if (!(level() instanceof ServerLevel)) return;
@@ -840,24 +1102,56 @@ public class TideTitan extends TitanBoss {
             for (BlockPos p : arena().positions(tag)) {
                 BlockState s = level().getBlockState(p);
                 if (s.is(REEF.getBlock())) tideReef.add(p);
-                else if (tag.equals(TIDE) && s.getFluidState().isSource()) tideWater.add(p);
+                else if (s.getFluidState().isSource()) tideWater.add(p);
             }
         }
+        ArrayDeque<BlockPos> todo = new ArrayDeque<>(tideWater);
+        while (!todo.isEmpty()) {
+            BlockPos p = todo.poll();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos n = p.relative(d);
+                if (tideWater.contains(n) || !level().isLoaded(n) || !waterlogged(level().getBlockState(n))) continue;
+                tideWater.add(n);
+                todo.add(n);
+            }
+        }
+        if (!tideWater.isEmpty()) WATCHED.add(this);
     }
 
     /**
-     * Every tick: a gap in the reef wall (a player broke it, an explosion; the tide draining by itself as well) drains
-     * the whole tide at once, before the water could flow out of it (water first moves 5 ticks after a change beside it).
+     * At the start of each level tick ({@link TideWatch}) and in the titan's own tick: the tide must stay closed
+     * ({@link #tideClosed}). When something it rests on goes (a player breaks the reef wall, digs out the floor, mines a
+     * wall beside it, a piston pulls one, a creeper), the whole tide drains at once, before any water could flow out.
+     * Its own expiry ends it too.
      */
     private void tickTide() {
         if (!tideScanned) scanTide();
-        if (tideReef.isEmpty()) return;
-        for (BlockPos p : tideReef) {
-            if (level().isLoaded(p) && !level().getBlockState(p).is(REEF.getBlock())) {
-                drainTide();
-                return;
+        if (tideWater.isEmpty()) {
+            WATCHED.remove(this);
+            return;
+        }
+        if ((tideUntil != 0 && level().getGameTime() >= tideUntil) || !tideClosed()) drainTide();
+    }
+
+    /**
+     * Whether the tide is closed: beside every one of its water blocks is its own water, its reef wall or a block water
+     * cannot come into from beside ({@link #sideTight}), and under each its own water or a floor water cannot come into
+     * from above ({@link #floorTight}). Positions in unloaded chunks are skipped (their fluids do not tick).
+     */
+    private boolean tideClosed() {
+        Level level = level();
+        for (BlockPos w : tideWater) {
+            if (!level.isLoaded(w)) continue;
+            BlockPos below = w.below();
+            if (!tideWater.contains(below) && !floorTight(level, below, level.getBlockState(below))) return false;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos n = w.relative(d);
+                if (tideWater.contains(n) || !level.isLoaded(n)) continue;
+                BlockState s = level.getBlockState(n);
+                if (!s.is(REEF.getBlock()) && !sideTight(level, n, s)) return false;
             }
         }
+        return true;
     }
 
     /** The stand-in for a refused tide: a steady field that slows (wading), and for the attack's tide stings too. */
@@ -904,6 +1198,7 @@ public class TideTitan extends TitanBoss {
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
+            WATCHED.remove(this);
             popBubbles();
             for (ThrownTrident tr : tridents) tr.discard();
             tridents.clear();
