@@ -195,6 +195,7 @@ public final class Showcase {
         minionShots();
         animationShots();
         frostShots();
+        tideShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -1239,6 +1240,239 @@ public final class Showcase {
         step(22, "boss2_frost_titan_stage2", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:240f}");
         step(80, "boss2_frost_titan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
         step(22, "boss2_frost_titan_stage3", 0, 0, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
+    }
+
+    // ------------------------------------------------------------------ the Tide Titan (Titans lane)
+
+    /** Where the Tide Titan stands in its shots, facing north (-z); its target stands north of it. */
+    private static final double TT_X = 0, TT_Y = 200, TT_Z = 12;
+    /** The floor of its shots: sand-coloured, so the blue zones, the water and the reef wall read on it. */
+    private static final String TT_FLOOR = "smooth_sandstone";
+    /** The latest impact tick of a Tide Titan attack, so a frozen shot waits long enough for its /tick step. */
+    private static final int TT_LATEST_IMPACT = 16;
+
+    /**
+     * The Tide Titan's stage-a tour (Bosses 2.0 mechanics, its 1.x clips and stand-ins still): every attack frozen two
+     * ticks before its impact (the zones nearly full), on its impact tick ({@code _impact}) and at moments after it where
+     * the attack goes on; the arena before, at each stage (the tide rising), during the fight and after (it must match
+     * before); and the Brine Crawler. Every step is named boss2_tide_titan_* or boss2_minion_brine_crawler*, so
+     * -PshowcaseOnly="boss2_(tide_titan|minion_brine_crawler).*" runs exactly these.
+     */
+    private static void tideShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones nearly full), close frames}
+        Object[][] attacks = {
+                {"trident_throw", 0, "stand", new int[]{-2, 4}, new int[]{0}},
+                {"tidal_wave", 0, "stand_far", new int[]{-2, 6}, new int[]{0}},
+                {"whirlpool", 0, "stand", new int[]{-2, 12}, new int[]{0}},
+                {"riptide_lunge", 0, "stand_far", new int[]{-2, 3, 8}, new int[]{0}},
+                {"trident_volley", 0, "flier", new int[]{-2, 3}, new int[]{0}},
+                {"water_jet", 1, "stand", new int[]{-2, 10}, new int[]{0}},
+                {"bubble_prison", 1, "pig", new int[]{-2, 6}, new int[]{0, 6}},
+                {"rising_tide", 1, "stand_far", new int[]{-2, 8}, new int[]{0}},
+                {"tsunami", 2, "stand_far", new int[]{-2, 12, 30}, new int[]{0}},
+                {"undertow", 2, "stand", new int[]{-2, 18, 34}, new int[]{0}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) tideAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) tideAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        tideArenaShots();
+        tideMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** {@link #aiStage}, and nothing earlier shots left: tridents, dropped items, bubbles, zones. */
+    private static void tideStage(ServerPlayer p, int time) {
+        aiStage(p, TT_FLOOR, time);
+        cmd(p, "kill @e[type=minecraft:trident]");
+        cmd(p, "kill @e[type=minecraft:item]");
+        cmd(p, "kill @e[type=celestialascent:tide_bubble]");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+    }
+
+    private static String tideSummon(int phase, boolean ai) {
+        return "summon celestialascent:tide_titan " + TT_X + " " + TT_Y + " " + TT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:"
+                + phase + (ai ? "" : ",NoAI:1b") + "}";
+    }
+
+    /** One attack frame of the Tide Titan: a fresh stage, the titan in {@code phase} and its target, the attack forced, frozen. */
+    private static void tideAttackShot(String id, int phase, String target, int frame, boolean close) {
+        String shot = "boss2_tide_titan_" + id + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, tideSummon(phase, true));
+            double z = TT_Z;
+            switch (target) {
+                case "pig" -> cmd(p, "summon pig 0 200 " + (z - 6) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand -3 207 " + (z - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 " + (z - 10) + " {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 " + (z - 6) + " {Rotation:[0f,0f]}");
+            }
+            boolean high = !id.equals("trident_throw") && !id.equals("trident_volley") && !id.equals("bubble_prison");
+            if (close && id.equals("bubble_prison")) look(p, -3.5, 201.5, z - 9, 0, 201, z - 6);       // the pig in its bubble
+            else if (close) look(p, -4.2, 200, z - 5.4, 0, 201.3, z);                                  // a player's eye height
+            else if (id.equals("trident_volley")) look(p, -12, 205, z - 10, -1, 203, z - 4);
+            else if (id.equals("bubble_prison")) look(p, -9, 205, z - 10, 0, 200.5, z - 4);
+            else if (high) look(p, -15, 216, z - 17, 0, 200, z - 4);
+            else look(p, -11, 207, z - 11, 0, 200, z - 4);
+        });
+        step(Math.max(25, TT_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = tideForce(p, id);
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Forces one of the Tide Titan's attacks on its target (the stand, pig or flier around it); the titan, or null. */
+    private static CelestialBoss tideForce(ServerPlayer p, String id) {
+        var level = p.serverLevel();
+        CelestialBoss titan = level.getEntitiesOfClass(com.celestialascent.titans.TideTitan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        net.minecraft.world.entity.LivingEntity target = level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                p.getBoundingBox().inflate(48), e -> e instanceof net.minecraft.world.entity.decoration.ArmorStand
+                        || e instanceof net.minecraft.world.entity.animal.Pig).stream().findFirst().orElse(null);
+        if (titan == null || target == null) return null;
+        titan.setTarget(target);
+        titan.forceAttack(id, target);
+        return titan;
+    }
+
+    /**
+     * The arena: the sandstone floor with a grass patch (a poppy and grass on it) and a torch, seen from above before,
+     * at stage 2 (two Brine Crawlers came out, the tide stands one block high in its reef wall, over the plants), at stage
+     * 3 (the old tide drained as the change began, more crawlers, the tide two blocks high), during the fight (the
+     * tsunami rolling over the flooded arena), and after the death scene (it must match before); then a stage change
+     * from in front at eye height.
+     */
+    private static void tideArenaShots() {
+        step(40, "boss2_tide_titan_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            cmd(p, "fill 2 199 4 5 199 7 minecraft:grass_block");
+            cmd(p, "setblock 3 200 5 minecraft:poppy");
+            cmd(p, "setblock 4 200 6 minecraft:short_grass");
+            cmd(p, "setblock -4 200 8 minecraft:torch");
+            cmd(p, tideSummon(0, true));
+            look(p, -20, 222, TT_Z - 22, 0, 199, TT_Z);
+        });
+        step(60, "boss2_tide_titan_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {Health:270f}");
+        step(80, "boss2_tide_titan_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {Health:130f}");
+        step(40, "boss2_tide_titan_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "summon armor_stand 0 200 " + (TT_Z - 10) + " {Rotation:[0f,0f]}");
+            tideForce(p, "tsunami");
+        });
+        step(170, "boss2_tide_titan_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:tide_titan]");
+        });
+        step(30, "boss2_tide_titan_stage_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 6000);
+            cmd(p, tideSummon(0, true));
+            look(p, 0, 202, TT_Z - 15, 0, 202, TT_Z);
+        });
+        step(30, "boss2_tide_titan_stage2", 0, 0, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {Health:270f}");
+        step(80, "boss2_tide_titan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(34, "boss2_tide_titan_stage3", 0, 0, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {Health:130f}");
+    }
+
+    /** A Tide Titan without AI (no intro, it stands) for crawlers to belong to. */
+    private static CelestialBoss showTide(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss t = com.celestialascent.titans.Titans.TIDE_TITAN.get().create(p.serverLevel());
+        t.moveTo(x, y, z, yaw, 0);
+        t.setYHeadRot(yaw);
+        t.setYBodyRot(yaw);
+        t.setNoAi(true);
+        t.skipIntro();
+        t.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(t);
+        return t;
+    }
+
+    /** A Brine Crawler of that titan without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showCrawler(ServerPlayer p, CelestialBoss titan, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.titans.Titans.BRINE_CRAWLER.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(titan);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /**
+     * The Brine Crawler: up close in a front three-quarter view at its own height, three beside a Tide Titan for scale,
+     * its spawn, the snap's tell and impact, its death caught mid-way, and at night (its eyes and gill slits glow). The
+     * close-ups' titan stands behind the camera. Nothing has AI; the swing and the death are started by hand.
+     */
+    private static void tideMinionShots() {
+        step(60, "boss2_minion_brine_crawler", 0, 13, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 6000);
+            CelestialBoss titan = showTide(p, 0.5, 200, -24, 0);
+            showCrawler(p, titan, 0.5, 200, 4.5, 155, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.2 2.4 0 13");
+        });
+        step(60, "boss2_minion_brine_crawler_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 6000);
+            CelestialBoss titan = showTide(p, 0.5, 200, 9.5, 180);
+            showCrawler(p, titan, -2.6, 200, 5.4, 200, false);
+            showCrawler(p, titan, 3.2, 200, 4.9, 158, false);
+            showCrawler(p, titan, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.7 -3.2 0 7");
+        });
+        step(5, "boss2_minion_brine_crawler_spawn", 0, 13, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 6000);
+            CelestialBoss titan = showTide(p, 0.5, 200, -24, 0);
+            showCrawler(p, titan, 0.5, 200, 4.5, 160, true);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.2 2.4 0 13");
+        });
+        step(30, "boss2_minion_brine_crawler_swing_setup", 0, 13, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 6000);
+            CelestialBoss titan = showTide(p, 0.5, 200, -24, 0);
+            showCrawler(p, titan, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.2 2.4 0 13");
+        });
+        step(8, "boss2_minion_brine_crawler_swing", 0, 13, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_brine_crawler_swing_end", 0, 13, CameraType.FIRST_PERSON, p -> {});
+        step(11, "boss2_minion_brine_crawler_swing_impact", 0, 13, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_brine_crawler_death_setup", 0, 13, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 6000);
+            CelestialBoss titan = showTide(p, 0.5, 200, -24, 0);
+            showCrawler(p, titan, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.2 2.4 0 13");
+        });
+        step(10, "boss2_minion_brine_crawler_death", 0, 13, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        step(60, "boss2_minion_brine_crawler_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            tideStage(p, 18000);
+            CelestialBoss titan = showTide(p, 0.5, 200, 9.5, 180);
+            showCrawler(p, titan, -2.6, 200, 5.4, 200, false);
+            showCrawler(p, titan, 3.2, 200, 4.9, 158, false);
+            showCrawler(p, titan, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.7 -3.2 0 7");
+        });
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "time set 6000");
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     /** Every boss around the player takes a small magic hit (1% of its health, no stagger) coming from {@code from}. */

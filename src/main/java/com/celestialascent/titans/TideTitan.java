@@ -165,6 +165,8 @@ public class TideTitan extends TitanBoss {
     private double lungeLength;
     /** The bubbles it made that may still hold someone. */
     private final List<TideBubble> bubbles = new ArrayList<>();
+    /** Its tridents in flight or stuck in the ground (discarded after 80 ticks, or with the titan). */
+    private final List<ThrownTrident> tridents = new ArrayList<>();
 
     @Override
     protected void registerAttacks() {
@@ -366,7 +368,9 @@ public class TideTitan extends TitanBoss {
         double flat = Math.sqrt(aim.x * aim.x + aim.z * aim.z);
         tr.shoot(Math.cos(yaw) * flat, aim.y + flat * 0.08, Math.sin(yaw) * flat, 2.4f, 1.0f);
         level().addFreshEntity(tr);
-        laterUnlessDead(80, tr::discard); // cleanup; a trident left by a dead titan despawns on the ground by itself
+        tridents.removeIf(ThrownTrident::isRemoved);
+        tridents.add(tr);
+        laterUnlessDead(80, tr::discard); // cleanup; a dead or removed titan's go in remove()
     }
 
     /**
@@ -494,7 +498,8 @@ public class TideTitan extends TitanBoss {
 
     /** The volley: spears fly to the target and pull it down when they arrive, if it is still in reach and sight. */
     private void volley(LivingEntity t) {
-        Vec3 from = front(0.9, 0.8);
+        // From in front of its throwing hand (the clip holds the trident out there), clear of the body.
+        Vec3 from = front(2.0, 0.75).add(Vec3.directionFromRotation(0, getYRot() + 90).scale(0.9));
         Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0);
         for (int k = 0; k < VOLLEY_SPEARS; k++) {
             Vec3 jitter = new Vec3(random.nextGaussian() * 0.5, random.nextGaussian() * 0.3, random.nextGaussian() * 0.5);
@@ -524,6 +529,7 @@ public class TideTitan extends TitanBoss {
         Vec3 from = front(1.5, 0.7);
         Vec3 end = aimZone.origin().add(aimDir.scale(aimZone.length())).add(0, 1.0, 0);
         Fx.line(sl(), ParticleTypes.SPLASH, from, end, 0.6);
+        Fx.line(sl(), ParticleTypes.BUBBLE_POP, from, end, 1.2);
         if (k % 4 == 0) {
             for (LivingEntity e : enemiesIn(aimZone)) {
                 hitTarget(e, 3.5f);
@@ -601,6 +607,13 @@ public class TideTitan extends TitanBoss {
                         e.setAirSupply(Math.max(0, e.getAirSupply() - 100));
                     }
                 });
+                // The wall of water itself: blue glass rising and sinking along the front, every other tick.
+                if (step % 2 == 0) {
+                    for (int s = -10; s <= 10; s += 2) {
+                        Vec3 q = ground(front.x + side.x * s, front.z + side.z * s, origin.y);
+                        Fx.spike(sl(), q, Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState(), 1.7f, 2.4f + random.nextFloat() * 0.6f, 0, 2, 7, false);
+                    }
+                }
                 if (step % 6 == 0) playSound(SoundEvents.PLAYER_SPLASH_HIGH_SPEED, 2f, 0.5f);
             };
             if (step == 0) roll.run();
@@ -739,7 +752,7 @@ public class TideTitan extends TitanBoss {
         int r = TIDE_RADIUS;
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
-                if (dx * dx + dz * dz > r * r) continue;
+                if (dx * dx + dz * dz > r * r + r) continue; // a radius of r + 1/2: no lone cell at the four points
                 BlockPos p = new BlockPos(centre.getX() + dx, y, centre.getZ() + dz);
                 if (!editable(level, p) || level.getBlockState(p.above()).getBlock() instanceof Fallable) continue; // sand would fall into water
                 BlockPos below = p.below();
@@ -878,10 +891,14 @@ public class TideTitan extends TitanBoss {
         if (!level().isClientSide && !isRemoved()) tickTide();
     }
 
-    /** Its bubbles go with it (discarded, killed, or the death scene over). */
+    /** Its bubbles and tridents go with it (discarded, killed, or the death scene over). */
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide) popBubbles();
+        if (!level().isClientSide) {
+            popBubbles();
+            for (ThrownTrident tr : tridents) tr.discard();
+            tridents.clear();
+        }
         super.remove(reason);
     }
 
