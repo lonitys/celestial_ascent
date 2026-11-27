@@ -5,9 +5,11 @@ touched and why, and the gotchas. The lane guide (`docs/bosses2/LANE-GUIDE.md`) 
 
 ## Astral Seraph
 
-Stage a (mechanics, minion, texts, tests) is done; stage b (the full animation set, the full showcase tour) is still to
-come. Code: `stars/AstralSeraph.java`, `stars/CrystalWarden.java`, `test/AstralSeraphTests.java`; art
-`tools/art/bosses/crystal_warden.py`; timings `tools/art/timings/astral_seraph.json`.
+Done: stage a (mechanics, minion, texts, tests) and stage b (the full animation set, its intro and death effects, the
+full showcase tour). Code: `stars/AstralSeraph.java`, `stars/CrystalWarden.java`, `test/AstralSeraphTests.java`; art
+`tools/art/bosses/astral_seraph_anims.py` (every 2.0 clip; `astral_seraph.py` keeps the model, the shaders and the 1.x
+"phase"), `tools/art/bosses/crystal_warden.py`; timings `tools/art/timings/astral_seraph.json`. Stage b's own section is
+"Animations (stage b)" below.
 
 ### Moveset, numbers and timings
 
@@ -17,9 +19,9 @@ every 2 s. Every designed hit lands: hits of one run on one victim come 12 ticks
 no stronger than the last for 10 ticks, and exactly 10 apart a hit can still meet 11 ticks of it), and the halo disc
 clears its own outward hit's immunity before its return hit. The moves that hit each victim once (the dive, the disc each
 way, the nova, the choir's burst) mark it struck only when `strike` (`CelestialBoss`, from the base) says the hit landed:
-a hit swallowed whole (a shield, immunity, a mod) is tried again while the victim is in reach (the disc and the nova
-reach a point for about two ticks, the dive in its next segment if the victim stands in it, the burst from its other
-crystals).
+a hit swallowed whole (immunity, a mod; a hit a shield blocks counts as landed since the base's 3a9c5d9) is tried
+again while the victim is in reach (the disc and the nova reach a point for about two ticks, the dive in its next segment
+if the victim stands in it, the burst from its other crystals).
 
 | Attack | Stages | Windup / active / recovery | Damage | Range, cooldown, weight | What happens |
 |---|---|---|---|---|---|
@@ -153,6 +155,90 @@ The old attacks keep their own 1.x clips, now shorter than the retimed attacks: 
 of 32, `dive` 30 of 42, `radiant_nova` 50 of 64 (stage b replaces them all). For stage b: the halo bone should vanish
 (scale) while `halo_disc` flies, and come back on the catch.
 
+All of these are replaced in stage b: every attack plays its own `attack.<id>`, as long as its attack (below).
+
+### Animations (stage b)
+
+`fullAnimationSet()` is true; `AnimationTests` checks the set strictly, validate.py checks it against the timings (the
+leads, the lengths, the stage poses). Every clip is in `astral_seraph_anims.py`, on `animkit` (`animkit.attacks` for the
+attack clips: `ATTACKS.clip`/`ATTACKS.beat`, no copy of the contract); `astral_seraph.py` keeps the model and shaders
+byte-identical and takes `clips()` from it, plus the 1.x "phase" (the grounding pulse's fallback; a flier never gets it).
+
+| Clip | Ticks | What it is |
+|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 80, 60, 40 (loops) | the hover: serene, a slow breath through the wings, the hands at rest; alert, two slow beats a loop, the arms opening and closing; fierce, two strong beats, the arms spread and clawing, a shiver, the halo racing |
+| `fly`, `fly_p2`, `fly_p3` | 28, 24, 20 (loops) | the glide, one wingbeat a loop (forward and down, then feathered back and up, the tips a beat behind), the body rocking forward on the downstroke, the robe and arms trailing; wider and quicker; fierce, the arms out |
+| `intro` | 120 | wrapped in its six wings (the cocoon), the halo small; the cocoon bursts open on 15 (beat `unfurl`); settles into its hover by 38 (the veterans' cut at 40 lands near the base pose); rises and proclaims, arms up and out, wings spread, the halo blazing (44-96); settles by 112 |
+| `phase2` | 70 | jolted, curls into its wings as the veil wings grow, bursts open (16), arms flung up and out, holds it beating, settles by 60 |
+| `phase3` | 70 | struck forward as the crown wings break out, rears up, arms to the sky, wings swept into a crown (14), brings its arms down commanding with a great beat (20), holds it beating, settles by 60 |
+| `stagger` | 50 | knocked back in the air, slumps (wings drooping, arms and head hanging, the halo tilted and dimmed), feeble beats, a hard beat back into its hover |
+| `death` (held) | 140 | reels (beat `blow` 2), shudders with its wings out of time, each wing pair fails on its beat (`wings` 32, 44, 56: a jerk up, then it hangs limp), a last reach to the sky, falls face down (`fall` 72, its chest ends on the timings point `death_core`), hangs, dissolves from the wing tips inward (`dissolve` 96, gone by 112) |
+| `attack.light_lances` | 58 | arms raised to the sky, swept down at the ground on each wave (`waves` 16, 28, 40), raised again between |
+| `attack.wing_gust` | 32 | rears back, wings drawn forward and up, one great beat down and back on 14 |
+| `attack.dive` | 42 | rears up (0-6, `swoop` 6), swoops pitching forward, skims nearly level, arms reaching ahead, wings swept back (16 to `skim_end` 23), flares up to brake |
+| `attack.halo_disc` | 48 | reaches up behind its head to the halo, winds up, flings it forward and down on 14 (`throw`), the hand follows it out, beckons at the `turn` (24), sweeps it back behind its head on the `catch` (33) |
+| `attack.radiant_nova` | 64 | curls into its wings, arms crossed, bursts open on 20, arms out over the ring, holds to the `ring_end` (47) |
+| `attack.feather_storm` | 56 | wings cocked back, flicked forward on each volley (`volleys` 14, 26, 38), cocked again between |
+| `attack.crystal_wardens` | 34 | hands raised before it, calling, flung out low to its sides on 16 |
+| `attack.crystal_choir` | 38 | hands high over its head, wings swept into a crown, singing; the hands spread forward and out on 18 as the crystals rise |
+| `attack.judgement_beam` | 72 | the right arm raised to the sky, the left pointing at its target; the raised arm brought down on each strike (`strikes` 18, 30, 42, 54) |
+
+Decisions:
+- **One base pose for every stage** (the rest pose). Its "main" has no blend (`animTransition()` 0, the spinning halo),
+  so nothing hides a jump between two clips. A stage-1 attack also plays in stages 2 and 3 and ends on stage 1's base
+  pose, where "main" takes over at once with the stage's loop at its first frame: a stage posture of its own would pop
+  there on every stage-1 attack. So the stages share the base pose (every loop starts on it, every attack starts and
+  ends on it), and differ in how they move (the wingbeat's size and tempo, the arms, the halo's spin, the stage-3
+  shiver) and in the parts the renderer grows in. This is the spec's "each phase changes the posture" as far as a
+  blend-less model allows; the stage-2/3 attacks still name their `ends` (the contract asks), their `stage_base` adds
+  nothing. The glide loops start mid-stroke on the base pose too (an attack's end hands over to "fly" at its first frame
+  as often as to "idle"), so the glide has no held lean: the body rocks forward with each downstroke instead.
+- **The thrown halo**: the "halo" bone (and the crystal halo riding on it) is scaled to 0 from the throw (14) to the
+  catch (33), with a flash before it leaves and a flare as it returns; the inner ring stays. Asserted on the baked file
+  (`halo_check`: at the clip ticks that show server ticks 14 to 32, the halo's scale is 0).
+- **In the air**: the intro, the stage changes and the death all happen where it hovers. The intro never goes below
+  the base pose (it may start low over its altar). The death falls about 2 blocks in the clip; the server keeps
+  `DEATH_ROOM` (3 blocks) of air under it until the fall begins (`deathFx`: a seraph killed near the ground, after a
+  dive, rises 0.25 blocks a tick as the blow throws it up), so the fall never sinks into the ground. The stagger sags
+  at most 4 pixels.
+- **Effects** (small golden blade feathers, each scaled down from the feather storm's blade): the intro's ring of 10
+  feathers flies off as the cocoon opens (`onIntro`,
+  `laterUnlessRemoved(sceneTickOf(INTRO, 15))`), out to its sides and behind it (nothing at the players or across the
+  card). The death (`deathFx`, `DeathBeats` as on the Frost Titan): a glint on the blow, two feathers falling from each
+  wing as its pair fails, a rush of air as it falls, a ring of 12 feathers and a burst of starlight from `death_core` as
+  it dissolves. All small and outside the body. With cinematic scenes off there is no intro; the plain death's effects
+  fire on the faster clip's beats (tested).
+- **Stage 3's crystal halo rides on the halo** (its child), so every halo scale grows it too: the stage-3 clips scale
+  the halo at most 1.16-1.22 (the 48-pixel crystal halo swallowed the figure at 1.6).
+- **The 1.x clips** (`anim_idle` ... `anim_death` in `astral_seraph.py`) stay in the file as reference, unexported; only
+  "phase" is still exported.
+
+Clipping (`python tools/art/animkit/check.py astral_seraph`): the arms sink up to about 2.7 into the torso at the
+shoulders in most clips (the upper sleeve passes under the layered pauldrons and touches the chest box; the 1.x "phase"
+clip shows the same 2.1), the curled nova's forearms touch the middle wing tips' arm boxes (1.6); nothing else past
+the 1.0 threshold. Feather planes have no thickness, so the check sees only the wings' arm boxes.
+
+Shared files touched in stage b (stage a's table above still holds):
+
+| File | Change | Why |
+|---|---|---|
+| `tools/art/bosses/validate.py` | the Empire lane's hunks (0baa668/49b8c33), copied as they are: `from animkit.clip import Clip`, head x/y keys allowed in `Clip.HEAD_FREE` clips, the docstring line | the seraph's scene and stagger clips key the head; not their minion-check port (ours is in since stage a) |
+| `tools/art/bosses/bosslib.py` | the Empire lane's `export_anims` hunks, copied as they are: a converted boss's file written compact (`_converted`) | the seraph's file is 1.0 MB indented, 350 KB compact; not their `shield_drone` SPIN_WRAP line |
+| `client/Showcase.java` | `seraphShots()` grows the tour: named poses in its attack table, then `seraphIntroShots`, `seraphSceneShots`, `seraphDeathShots`, `seraphBlendShots`, `seraphSequence`, `seraphLoopShots` and two cameras (`seraphClose`, `seraphCard`), all called from `seraphShots()` | the full tour (guide section 7) |
+
+Every other animation file rebuilds byte-identical (every boss and minion of both families, rebuilt from its script and
+compared). The `-PwriteTimings` run again rewrote the other timings files in line endings only (put back).
+
+Showcase (`-PshowcaseOnly="(hud_)?boss2_(astral_seraph|minion_crystal_warden).*"`): `hud_boss2_astral_seraph_intro`
+and `_de`, `_intro_t4..t100`, every attack's zone shot, `_impact` and named poses (`_pose_t<k>` after the impact,
+`_pose_m<k>` before it: the halo gone at `halo_disc_impact` and `_pose_t10`, back at `_pose_t20`), `_phase2_t*`,
+`_phase3_t*`, `_stage2`, `_stage3`, `_stagger[_t*]`, `_death_1/2/3` (+ `_t46`, `_t84`) and `_plain`, `_blend_start_t*`,
+`_blend_end_t*`, `_blend_stagger_t*`, `_idles`, `_idle_p1/2/3`, `_fly_p1/2/3`, the arena, the flier shots and the
+minion. Shots under a title card (intro, stage changes, death) are taken from below and in front (`seraphCard`), so the
+seraph hovers above the card; the first pass from chest height had it behind the card. A seraph without AI keeps its
+body turned away from the camera, so the hover shots use one with its AI and no target (it hovers in place and turns
+to the camera).
+
 ### Gotchas
 
 - **NeoForge's `actuallyHurt` ignores the amount it is passed**: the health loss is read from the damage container
@@ -196,3 +282,23 @@ of 32, `dive` 30 of 42, `radiant_nova` 50 of 64 (stage b replaces them all). For
   seraph (`LivingIncomingDamageEvent`, a listener registered once for the server's life that acts only on flagged
   players). Immunity frames cannot stand in: they last 10 ticks, longer than any hit-once move reaches a point.
 - **`AiRuleTests.flyingBossChasesInstead`** still holds (no grounding, air timer 0) with the faster chase.
+
+Stage b:
+- **A blend-less boss has no posture per stage** (see "Animations (stage b)"): with `animTransition()` 0, a stage-1
+  attack's end hands over to the stage's loop at its first frame at once, so the loops of all stages must start on one
+  pose. The contract's stage-pose check passes either way; the pop would only show in game.
+- **A swept-back wing cannot hang by its "up" alone**: GeckoLib turns a bone about z after y, so on a wing swept back
+  (a large y) a big negative z only tilts it in the frontal plane and it stays horizontal (the first limp wings of the
+  death stuck out like a T). Limp wings take little or negative sweep; check the wing tip's direction with FK
+  (`animkit.rig.Rig`) before keying.
+- **Stage 3's crystal halo is a child of the halo**: scaling the halo for a flare scales the 48-pixel crystal halo too;
+  keep stage-3 halo flares small.
+- **A scheduled effect shows to a GameTest a tick late**: `Scheduler` runs on `ServerTickEvent.Post`, after the GameTest
+  ticker in the same server tick, so a display spawned by `laterUnlessRemoved(n)` is first seen by the test's tick
+  callback at scene tick n + 1 (`deathFx` effects, which run in the entity's tick, are seen on their tick).
+- **A seraph without AI keeps its body turned** (yaw 0 from the summon's `Rotation`, never turned): showcase shots of a
+  hover use one with its AI and no target, which hovers in place and turns to the camera.
+- **Title cards cover the middle of the view**: scene shots of a flier are taken from below, looking a little under it
+  (`Showcase.seraphCard`), so it hovers above the card.
+- **The key-frame sheet's frame** is centred on a standing model (`animkit.sheet.sheet(..., center=)`): the death's
+  sheet is centred lower so its fall stays in view.
