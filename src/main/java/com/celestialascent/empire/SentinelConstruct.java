@@ -19,6 +19,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.LongArrayTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -45,6 +46,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -70,6 +72,11 @@ import java.util.UUID;
  * stands zaps whoever stands near it, after a warning circle. Stage 3 raises the pylons whose end rods were broken again.
  * A pylon the arena refuses (arena changes off, mob griefing, claims) stands in as a marked spot that zaps the same way.
  * A hidden target's cover is burnt open by the laser (an arena edit), or the Construct teleports.
+ *
+ * <p>As the Ender Colossus's guard (a minor boss it calls in its stage changes, {@link #setGuardOf}) it raises no pylons
+ * and calls no drones, starts no attack before its Colossus's stage-change scene is over ({@link #holdAttacks}), and
+ * dies with its Colossus ({@link #dieWithParent}: no loot, no XP, nobody's kill); every {@link BossMinion#BOSS_CHECK_TICKS}
+ * ticks it looks for its Colossus as a minion looks for its boss ({@link #checkParent}).
  *
  * <p>Its legs hang from "body": the flinch tilts the torso. Every effect spares its own drones (the framework's
  * {@code enemiesIn}). It has the full 2.0 animation set (tools/art/bosses/sentinel_construct_anims.py, made to the
@@ -236,6 +243,16 @@ public class SentinelConstruct extends CelestialBoss {
     /** The pylons' warning circles out now: a stage change takes them away, and their zaps with them. */
     private final List<ZapWarning> zapWarnings = new ArrayList<>();
     private long lastDeflect;
+
+    // ---- as the Ender Colossus's guard (saved) ----
+    /** The boss it guards ("GuardOf"), or null; where that boss was last seen ("GuardOfPos"); checks in a row that missed it. */
+    @Nullable
+    private UUID guardOf;
+    @Nullable
+    private BlockPos guardOfPos;
+    private int parentMissed;
+    /** Game time before which it starts no attack: its parent's stage-change scene ({@link #holdAttacks}). */
+    private long attacksFrom;
 
     @Override
     protected void registerAttacks() {
@@ -1034,12 +1051,81 @@ public class SentinelConstruct extends CelestialBoss {
     /** A target hiding behind cover: the eye burns through it (an arena edit, restored), or it teleports if it cannot. */
     @Override
     protected boolean onTargetHidden(LivingEntity target) {
+        if (holding()) return false;
         beamYaw = Telegraph.yawOf(target.position().subtract(position()));
         if (Float.isNaN(beamYaw)) beamYaw = getYRot();
         Vec3 eye = eye();
         Fx.beam(sl(), eye, clipBlocks(eye, chest(target)), BEAM_CORE, 0.3f, 6);
         playSound(SoundEvents.BEACON_ACTIVATE, 2f, 1.8f);
         return breakCover(target);
+    }
+
+    // ------------------------------------------------------------------ the Ender Colossus's guard
+
+    /**
+     * Makes it the guard of {@code parent} (the Ender Colossus calls it in its stage changes): it remembers the parent
+     * and where it is (saved, "GuardOf" and "GuardOfPos") and dies with it.
+     */
+    public void setGuardOf(CelestialBoss parent) {
+        guardOf = parent.getUUID();
+        seenParentAt(parent.blockPosition());
+    }
+
+    /** The boss it guards, or null. */
+    @Nullable
+    public UUID guardOf() {
+        return guardOf;
+    }
+
+    /**
+     * Starts no attack (and answers no hidden target) for the next {@code ticks} ticks: its parent's stage-change scene,
+     * during which the parent is untouchable and does nothing. Saved.
+     */
+    public void holdAttacks(int ticks) {
+        attacksFrom = Math.max(attacksFrom, level().getGameTime() + ticks);
+    }
+
+    private boolean holding() {
+        return level().getGameTime() < attacksFrom;
+    }
+
+    /** No attack can start while it holds its attacks ({@link #holdAttacks}): the AI's picks and its rules all ask here. */
+    @Override
+    public boolean canStart(BossAttack a, LivingEntity target) {
+        return !holding() && super.canStart(a, target);
+    }
+
+    private void seenParentAt(BlockPos pos) {
+        guardOfPos = pos.immutable();
+        parentMissed = 0;
+    }
+
+    /**
+     * Every {@link BossMinion#BOSS_CHECK_TICKS} ticks, as a minion checks its boss: its parent alive and loaded keeps it
+     * (and where the parent stands is remembered); a parent there but dead or dying (it was out of reach as the parent
+     * died, or the parent was loaded mid-death) makes it die with it; a parent not found makes it leave quietly
+     * (discarded) at once if the 3x3 chunks around where the parent was have their entities loaded (the parent is gone
+     * for good), else (after a restart, the parent's chunk not loaded yet) on the {@link BossMinion#MAX_MISSED_CHECKS}th
+     * miss in a row. A chunk unload never kills it: both are saved, and whichever loads first waits.
+     */
+    private void checkParent() {
+        if (!(level() instanceof ServerLevel s)) return;
+        Entity e = s.getEntity(guardOf);
+        if (e instanceof CelestialBoss parent && !parent.isRemoved()) {
+            if (parent.isDeadOrDying()) dieWithParent();
+            else seenParentAt(parent.blockPosition());
+            return;
+        }
+        if (guardOfPos == null || EnderColossus.entitiesLoadedAround(s, guardOfPos) || ++parentMissed >= BossMinion.MAX_MISSED_CHECKS) {
+            discard();
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide || isRemoved() || guardOf == null || isDeadOrDying()) return;
+        if (tickCount % BossMinion.BOSS_CHECK_TICKS == 0) checkParent();
     }
 
     /** Its beams go with it at once (they would go with their lifetime anyway). */
@@ -1055,6 +1141,14 @@ public class SentinelConstruct extends CelestialBoss {
         tag.put("PylonBases", new LongArrayTag(pylonBases.stream().mapToLong(BlockPos::asLong).toArray()));
         tag.put("MarkedPylons", new LongArrayTag(markedPylons.stream().mapToLong(BlockPos::asLong).toArray()));
         if (shieldUntil > 0) tag.putLong("ShieldUntil", shieldUntil);
+        if (guardOf != null) {
+            tag.putUUID("GuardOf", guardOf);
+            if (level() instanceof ServerLevel s && s.getEntity(guardOf) instanceof CelestialBoss parent && parent.isAlive()) {
+                seenParentAt(parent.blockPosition()); // where it is now, not at the last check
+            }
+            if (guardOfPos != null) tag.put("GuardOfPos", NbtUtils.writeBlockPos(guardOfPos));
+        }
+        if (attacksFrom > 0) tag.putLong("AttacksFrom", attacksFrom);
     }
 
     @Override
@@ -1065,6 +1159,11 @@ public class SentinelConstruct extends CelestialBoss {
         for (long p : tag.getLongArray("PylonBases")) pylonBases.add(BlockPos.of(p));
         for (long p : tag.getLongArray("MarkedPylons")) markedPylons.add(BlockPos.of(p));
         shieldUntil = tag.getLong("ShieldUntil");
+        guardOf = tag.hasUUID("GuardOf") ? tag.getUUID("GuardOf") : null;
+        guardOfPos = null;
+        parentMissed = 0;
+        NbtUtils.readBlockPos(tag, "GuardOfPos").ifPresent(this::seenParentAt);
+        attacksFrom = tag.getLong("AttacksFrom");
     }
 
     /**

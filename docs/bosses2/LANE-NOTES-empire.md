@@ -268,9 +268,10 @@ blend, no turn.
 
 ## Ender Colossus
 
-Stage a (mechanics, minion, texts, tests) is done; stage b (the animation set) is next. Code:
-`empire/EnderColossus.java`, `empire/Riftling.java`, `empire/HealingCrystal.java`, `test/EnderColossusTests.java`,
-`tools/art/bosses/riftling.py`; the Colossus's model and 1.x clips (`tools/art/bosses/ender_colossus.py`) are untouched.
+Stage a (mechanics, minion, texts, tests) and its review fix round are done; stage b (the animation set) is next. Code:
+`empire/EnderColossus.java`, `empire/Riftling.java`, `empire/HealingCrystal.java`, `client/HealingCrystalRenderer.java`,
+`test/EnderColossusTests.java`, `tools/art/bosses/riftling.py`; the guard's side in `empire/SentinelConstruct.java`; the
+Colossus's model and 1.x clips (`tools/art/bosses/ender_colossus.py`) are untouched.
 
 ### Moveset and numbers
 
@@ -283,20 +284,23 @@ boss damage multiplier and armour.
 | `void_slam` | 1-3 | 18 / 4 / 10 | 0-6.5 | 70 | 13 | 18 | circle 6.5, push 1.5; obsidian and purpur spikes ring it (none over the void) |
 | `ender_beam` | 1-3 | 11 / 32 / 12 | 4-24 | 110 | 11 | 10, once | wedge (cone 90 degrees, reach 24) toward its target; a beam from its ender-eye core down to hip height 3.5 blocks out and along the ground turns through it (2.9 degrees a tick), stops at the first block |
 | `rift_blink` (gap closer) | 1-3 | 16 / 4 / 12 | 6-30 | 90 | 11 | 15 | its slam's circle (4.5) shows from the start 3 blocks behind its target (its back to where it looks); it steps out of a rift there on tick 12 and slams on the impact |
-| `portal_ambush` (new) | 1-3 | 24 / 22 / 16 | 0-30 | 220 | 8 | 12 | the circle (3.5) shows 2.5 blocks behind the farthest player in reach it can get behind; out of the rift there on tick 10; grabs the nearest player in it, holds it 20 ticks before its chest, throws it about 6 blocks toward its home |
+| `portal_ambush` (new) | 1-3 | 24 / 22 / 16 | 0-30 | 220 | 8 | 12 | the circle (3.5) shows 2.5 blocks behind the farthest player in reach it can get behind; out of the rift there on tick 10 (the spot checked again first); grabs the nearest player in it, holds it 20 ticks before its chest, throws it toward its home to land on ground at most 6 blocks away |
 | `sky_inversion` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 9 + grounded | a tether from its core to the flier widens through the windup; it strikes on the first ACTIVE tick with sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
 | `shulker_barrage` | 2-3 | 12 / 25 / 12 | 0-30 | 120 | 10 | 4 per bullet | a homing shulker bullet every 6 ticks (5 shots) from alternate shoulders, each at the creature in reach it aimed at longest ago, none aimed at in the last 12 ticks (a lone player gets every second shot) |
 | `healing_crystals` (new) | 2-3 | 16 / 4 / 14 | 0-30 | 500 | 8 | none | a crystal on each end stone pillar (raised where missing); each mends 1 % of its max health a second until broken; the rest shatter after 600 ticks; only while none stands |
 | `inversion` (new) | 2-3 | 20 / 42 / 14 | 0-16 | 260 | 8 | 10 + grounded | circle 16: everyone in it floats (Levitation II) for 40 ticks, then is slammed down (`BossAi.groundTarget`) and takes the slam |
-| `gravity_well` (ult) | 3 | 46 / 4 / 10 | 0-18 | 160 | 10 | 20 | the 1.x sequence: drags everyone in its circle 16 toward it (0.12 a tick; the circle a channel) until tick 34, lifts those in its circle 7, crushes them on the impact |
+| `gravity_well` (ult) | 3 | 46 / 4 / 10 | 0-18 | 160 | 10 | 20 | the 1.x sequence: drags everyone in its circle 16 toward it (0.03 a tick, so one can walk out: see "The pull" below; the circle a channel) until tick 34, lifts those in its circle 7, crushes them on the impact |
 | `rift_storm` (new) | 3 | 20 / 6 / 14 | 0-24 | 400 | 8 | 4 per bullet | four rifts open 7 blocks round it, 4 up, and fire for 160 ticks while it fights on: each a bullet every 64 ticks, 16 ticks after the one before (10 bullets), at the nearest enemy it sees |
 
 **Bullets** (both bullet moves): vanilla shulker bullets, but their hit is the Colossus's (`EnderColossus.Bullets`, a
-`ProjectileImpactEvent` subscriber in the Colossus's own file): on an enemy 4 damage and 30 ticks of levitation
-(vanilla's 200 floated a player 9 blocks up), and a creature takes at most one of the Colossus's bullets every 12 ticks
-(slow homing bullets arrive at random gaps, from up to four rifts at once); one that comes sooner bursts without effect,
-so each one that lands lands in full. Its allies, its guards, other bosses and its crystals take nothing; blocks as
-vanilla.
+`ProjectileImpactEvent` subscriber in the Colossus's own file): on an enemy 4 damage as a projectile
+(`mobProjectile(bullet, colossus)`: a shield blocks it by where the bullet is, Projectile Protection counts) and, only
+when the hit landed, 30 ticks of levitation (vanilla's 200 floated a player 9 blocks up). A creature takes at most one of
+the Colossus's bullets every 12 ticks (slow homing bullets arrive at random gaps, from up to four rifts at once); one
+that comes sooner bursts without effect, so each one that lands lands in full; a blocked or swallowed bullet starts no
+gap, so the next one may land. Its allies, its guards, other bosses and its crystals take nothing; blocks as vanilla.
+Each bullet carries a mark in its persistent data (`markBullet`, saved with it): one whose Colossus does not resolve
+(unloaded, gone, after a restart) bursts on what it reaches without effect, never as vanilla's.
 
 **Effective totals** (what lands on one player standing in it, damage immunity included):
 
@@ -335,21 +339,41 @@ three with stage 3 (cap 4).
   its back to where it looks, else at one of the spots round it (40-degree steps), only where there is ground from 2
   blocks above to 3 below that creature's feet and room for the whole body, within the home leash. Without such a spot
   the move does not start (`when`), so it never steps out over the void.
+- **Rift spots are checked twice**: planned in `onStart`, and again in `riftTo` as it steps through (10 to 12 ticks
+  later): ground within a block of the planned height and room for its body. A spot lost meanwhile (a block set into it,
+  its ground broken away) gives the move up (`abortAttack`: the zones go, nothing is hit); the hiding answer just does
+  not step.
 - **portal_ambush's "vanishes"**: it steps through its rift on windup tick 10 (portal swirls where it was and where it
   comes out); the grab's circle shows under the victim from the start. The grab takes whoever is nearest in the circle
-  on the impact (a player first); the throw goes toward its home, so a player lands in the arena and never out over the
-  void.
+  on the impact (a player first).
+- **The throw lands on ground**, toward its home: at most 6 blocks (`THROW_DIST`), never past home. The landing spot
+  needs ground from 3 blocks above to 3 below the Colossus's feet; over a gap the throw is a block shorter at a time;
+  with no ground on the way the victim is let go where it is held (if there is ground under it) or at the Colossus's
+  feet. The horizontal speed comes from vanilla's flight worked out a tick at a time (`throwSpeed`: move, then gravity
+  0.08 and drag 0.98 vertical, 0.91 horizontal; up at 0.45). The stage-a throw (speed 1.0 scaled by distance / 6) flew
+  about 8.4 blocks from fist height (about 15 ticks of 0.91 drag) and could land 2.5 blocks past home, unchecked.
 - **The combo** starts at stage 2 (the spec names none; as the Sentinel's).
 - **Healing crystals**: the pillars rise with the stage change to 2 (three, 10 blocks out on a third of a circle, end
-  stone bricks under an obsidian top, tag `crystal_pillars`, with the fight) and stand as cover; `healing_crystals` puts
-  a crystal on each (it raises missing pillars, and plans them itself for a Colossus loaded straight into stage 2). A
-  broken crystal's pillar sinks (its edits restored from the top, a row every 3 ticks); stage 3 raises sunk pillars
-  again. The crystals mend 1 % a second each, as the spec says, and shatter by themselves after 600 ticks (one out of
-  everyone's reach must not mend it for ever). They are `HealingCrystal`s: drawn as end crystals (vanilla's renderer,
-  their beam on its chest), but a hit breaks them with no blast (vanilla's power-6 explosion would tear the arena
-  outside its record), they light no fire under them in The End, no boss's or minion's damage breaks them, and they are
-  never saved: the Colossus keeps where they stand (NBT, with their end of life) and puts them back when it or their
-  chunk loads.
+  stone bricks under an obsidian top, tag `crystal_pillars`, with the fight; row by row through `LineWall`) and stand as
+  cover; `healing_crystals` puts a crystal on each (it raises missing pillars at once, and plans them itself for a
+  Colossus loaded straight into stage 2). A broken crystal's pillar sinks (its edits restored from the top, a row every
+  3 ticks); stage 3 raises sunk pillars again (at once). The crystals mend 1 % a second each, as the spec says, and
+  shatter by themselves after 600 ticks (one out of everyone's reach must not mend it for ever).
+  - **They are no end crystals** (`HealingCrystal extends Entity`): a living ender dragon heals from the nearest
+    `EndCrystal` within 32 blocks (`EnderDragon.checkCrystals`), so a subclass would have mended a dragon nearby. They
+    look the same: `client/HealingCrystalRenderer` draws vanilla's end crystal model layer, texture and beam (1.21.1's
+    `EndCrystalRenderer` drawing without the bottom; vanilla's renderer is typed to `EndCrystal` and cannot draw them).
+  - A hit breaks one with no blast (vanilla's power-6 explosion would tear the arena outside its record), it lights no
+    fire under itself in The End, and no boss's or minion's damage breaks it.
+  - They are never saved: the Colossus keeps where they stand (NBT, with their end of life) and puts them back when it
+    or their chunk loads, first discarding any crystal still in that pillar's column (no doubling after an unload).
+  - Each knows its Colossus (a transient owner UUID): every 20 ticks it leaves unless the Colossus is alive and loaded,
+    with `BossMinion.checkBoss`'s grace (at once when the 3x3 chunks around where the Colossus was have their entities
+    loaded, else on the 5th miss in a row). See trap 11 below.
+  - A crystal sits on its pillar's top only when the pillar stands whole; otherwise 1.5 blocks over what stands of it
+    (a refused pillar's marked spot, or a pillar a creature kept short), within a sword's reach. The pillars under
+    `healing_crystals` rise at once: `LineWall.raise` puts its upper rows through the attack's `later()`, and a stagger
+    within 6 ticks of the impact dropped them, leaving a crystal floating over a stump.
 - **No-ground fallbacks** (rule 4.8): the rift spots and the guards' spots need ground (else left out); a pillar needs
   ground within 8 blocks (else left out); void_slam's spikes skip spots over the void. Its zones are all centred on
   ground it stands on, or on a rift spot that has ground.
@@ -362,14 +386,35 @@ three with stage 3 (cap 4).
   the 2.0 Colossus:
   - its zones and pulls never touch them (`enemiesIn` leaves out bosses); its bullets burst on them harmlessly;
   - they raise no pylons, call no drones and play no scenes (minor bosses);
+  - they start no attack before the stage-change scene they arrive in is over (`SentinelConstruct.holdAttacks`, set to
+    the scene's ticks left: they arrive 10-30 ticks into the 70-tick scene, and their own 40-tick global cooldown ran
+    out within it). It overrides `canStart`, which the AI's picks, its combos and its rules (gap closer, anti-air) all
+    ask; the hiding answer waits too;
   - their own beams, shells and stomps would hit the Colossus's Riftlings (a Riftling is no ally of theirs): a
     Riftling takes no damage from any boss or boss minion (`Riftling.hurt`), nor does a crystal;
-  - they fight on after the Colossus dies, with their own loot, as in 1.x. Five guards and up to four Riftlings make a
-    crowded stage 3: one for the phase-3 balance pass.
+  - **they die with the Colossus** (the coordinator's decision; in 1.x they fought on with their own loot), mirroring
+    `BossMinion`'s lifecycle:
+    - `callGuard` links each guard (`SentinelConstruct.setGuardOf`: the Colossus's UUID and where it stands, saved as
+      `GuardOf` and `GuardOfPos`);
+    - the Colossus's `die()`, once it has really died, calls `dieWithParent()` on every guard within 64 blocks
+      (`GUARD_REACH`); its `remove()` for good discards the living ones (dying ones finish their death);
+    - every 20 ticks a guard looks for its Colossus: alive and loaded, it remembers where; dead or dying (it was out of
+      reach, or the Colossus loaded mid-death), it dies with it; not found, it leaves quietly (discarded) at once if
+      the 3x3 chunks around where the Colossus was have their entities loaded, else on the 5th miss in a row
+      (`BossMinion.checkBoss`'s rule);
+    - a chunk unload never kills a guard: both are saved, and whichever loads first waits;
+    - dying with its parent, a guard plays its plain 80-tick death and its arena edits are restored as it is removed,
+      but it drops no loot and no XP and is nobody's kill (`CelestialBoss.diesWithParent`, saved; the shared hook
+      below).
+  Five guards and up to four Riftlings make a crowded stage 3: one for the phase-3 balance pass.
 - **Hiding**: rift_blink when it can start (behind the hidden target and down), else a plain rift to its side; never
   the framework's teleport, whose random spot near the target needs no ground.
 - **Its effects never touch its own minions or guards** (rule 4.12).
-- **gravity_well** keeps its 1.x sequence and numbers; the pull area shows as a channel, the crush circle fills.
+- **gravity_well** keeps its 1.x sequence and numbers but the pull (0.12 a tick in 1.x, 0.03 now: see "The pull"
+  below); the pull area shows as a channel, the crush circle fills.
+- **Cleanup only after a real death**: `die()` breaks the crystals, closes the rifts, bursts the bullets and kills the
+  guards after `super.die`, and only when the Colossus has really died: an event may cancel the death, and a Colossus
+  that lives on keeps them.
 - **Interplay of its moves** (trap 7): none takes another's counterplay away. Levitation from inversion and the bullets
   does not set off the flying rule (it ignores height while the target levitates); nothing shields the crystals.
 
@@ -378,13 +423,67 @@ three with stage 3 (cap 4).
 | File | Change | Why |
 |---|---|---|
 | `client/Showcase.java` | `colossusShots()` and its helpers (`colossusStage`, `colossusSummon`, `husk`, `colossusAttackShot`, `colossusForce`, `colossusArenaShots`, `showRiftling`, `showColossus`, `colossusMinionShots`), one call in `build()` | the lane's shots |
-| `client/ContentClient.java`, `empire/Empire.java` | the Riftling's renderer, entity type and attributes; the healing crystal's entity type (`MISC`, as vanilla's end crystal) and renderer (vanilla's `EndCrystalRenderer`) | registration |
+| `client/ContentClient.java`, `empire/Empire.java` | the Riftling's renderer, entity type and attributes; the healing crystal's entity type (`MISC`, as vanilla's end crystal) and renderer (`HealingCrystalRenderer`, fix round; stage a registered vanilla's `EndCrystalRenderer`) | registration |
+| `client/HealingCrystalRenderer.java` (new, fix round) | draws the healing crystal as vanilla's end crystal: its model layer, texture and beam | the crystal is no `EndCrystal` any more (a dragon healed from it), so vanilla's renderer cannot draw it |
+| `boss/CelestialBoss.java` (fix round) | `dieWithParent()` and `diesWithParent()`, a saved flag (`DiesWithParent`): while set, `die()` has no loot recipients and records no kill, and `dropAllDeathLoot` drops nothing (no loot, equipment or XP). Additive: no existing default or signature changed | the Colossus's guards die with it and drop nothing, as a minion dies with its boss (`BossMinion.dieWithBoss`); the Sentinel itself is the guard, so the hook sits on the boss class. A minor boss of another lane can use it too |
 | `datagen/LangGen.java`, `LangGenDe.java` | `enderColossus()`: the Riftling's and the crystal's names, seven hints | texts |
 | `datagen/EntityLootGen.java` | one empty loot line for the Riftling | every monster type needs a table |
 | `tools/art/bosses/validate.py` | a `MINIONS` entry for the Riftling | the minion contract |
 | `tools/art/timings/ender_colossus.json` | rewritten | the new moveset |
 
-No change to `CelestialBoss` or any other framework class.
+Stage a changed no framework class; the fix round added the `CelestialBoss` hook above. `client/Showcase.java`: the
+arena steps kill only the Colossus now (its guards die with it).
+
+### The pull (trap 10)
+
+gravity_well drags every enemy in its 16-block circle toward it for its first 34 windup ticks: each tick
+`push(0.03 toward it)` and `hurtMarked`, which sends the server's velocity to the player.
+
+- **The model.** The server never receives a player's input. It works a player's velocity out from the push and the
+  land drag alone: u' = (u + p) * f, with f = 0.6 * 0.91 = 0.546 on land (end stone, stone). Every tick that velocity
+  replaces the client's, so the player's own push counts for one tick only: the player moves u' + a a tick.
+- **The numbers.** u settles at p * f / (1 - f) = 1.2 p. A player's own push on land is speed * 0.98 (the forward
+  input; on friction 0.6 the friction factor 0.216 / 0.6^3 is 1): 0.098 walking, 0.127 sprinting. The brief's trap
+  list gives 0.133 and 0.1725; 1.21.1's `LivingEntity.getFrictionInfluencedSpeed` and the input give 0.098 and 0.127
+  (walking speed 0.098 / (1 - 0.546) = 0.216 a tick = 4.3 m/s, vanilla's).
+- **Stage a's pull** (0.12) settled at 0.144: walkers (0.098) and sprinters (0.127) both drifted in, and anyone about a
+  block inside the 7-block crush circle at the start took 20, though the hint says "get out of the inner circle".
+- **Now** 0.03, settling at 0.036. Over the 34 pull ticks a walker gains 0.062 a tick against it: 2.15 blocks, so one
+  starting 2 blocks inside the crush circle is out before the lift (tick 34). A sprinter gains 0.091 a tick. Someone
+  standing still drifts in about 1.2 blocks (0.5 blocks outside the circle: crushed). A reaction time eats into the
+  margin (8 ticks standing: about 0.8 blocks), so with one a walker gets out from about 1.3 blocks inside, a sprinter
+  from about 2.
+- **Tested** as the model: `gravityWellCanBeWalkedOut` reads the Colossus's real push on each test player every tick,
+  replaces the velocity with the server's value and adds one tick of a walker's push (test players have no physics);
+  it asserts the settled server velocity too. **To be confirmed by hand in a real client.**
+
+### Unloads (trap 11)
+
+A chunk unload does not call `remove()`: it goes through `setRemoved(UNLOADED_TO_CHUNK)`, so the
+`UNLOADED_TO_CHUNK` branches of a `remove()` override never run (stage a's comment there said otherwise). When the
+Colossus's chunk unloads and the chunk of something it spawned stays loaded:
+
+| What | Before the fix round | Now |
+|---|---|---|
+| healing crystal (never saved) | stayed as an orphan; as the Colossus loaded again it put a second crystal on the same spot, and the orphan soaked up hits, breaking it did nothing | leaves on its own: an owner UUID, checked every 20 ticks with `BossMinion.checkBoss`'s grace; and the Colossus discards any crystal in a pillar's column before it places one |
+| rift display (Fx, a lifetime) | doubled up for its remaining lifetime when the Colossus loaded again | the Colossus discards Fx displays at a rift's spot before it shows the rift again |
+| bullet (saved, owner by UUID) | hit as vanilla's (200 ticks of levitation) once its owner no longer resolved | marked in its persistent data: one whose owner does not resolve bursts without effect |
+| guard (a minor boss, saved) | fought on, unlinked | waits for its Colossus (5 checks, or at once when the chunks around where the Colossus was have their entities loaded), then leaves quietly; never killed by an unload |
+| beams, warning zones | | their lifetimes end them (unchanged) |
+
+A crystal in a chunk that is loaded but not ticking never runs its check; it does once the chunk ticks again, and a
+Colossus that loads again clears its pillars' columns anyway (the GameTest found one there, see the gotchas).
+
+### Open for phase 3 (balance)
+
+- **Healing crystals:** three crystals mend 3 % a second (1 % each, as the spec says): up to 90 % of its health over
+  their 600-tick life if none is broken.
+- **The crystals can come back to back:** `healing_crystals`' cooldown (500) is shorter than the crystals' life (600),
+  so the move is ready again before ignored crystals have shattered, and renews them the moment they do (it runs only
+  while none stands).
+- **Overlapping bullets can float a player through a whole rift_storm:** each landed bullet gives 30 ticks of
+  levitation and one may land every 12 ticks, so a player hit at that rate stays afloat for the storm's 160 ticks.
+- **Five guards and up to four Riftlings** at stage 3 (see the guards above).
 
 ### Borrowed clips (stage a)
 
@@ -404,8 +503,8 @@ stay until stage b; the attacks are now 32, 55, 32, 49 and 60 ticks, their impac
 `Showcase.colossusShots()`, run with `-PshowcaseOnly='boss2_(ender_colossus|minion_riftling).*'`: every attack frozen 2
 ticks before its impact (its zone, no suffix), earlier (`_m<k>`) and after it (`_t<k>`), at husks (they float, are
 pulled and grabbed) or armour stands; `_arena_before`, `_arena_phase2` (the pillars rising under the card, a guard
-stepping out), `_arena_guards`, `_arena_crystals`, `_arena_after` (matches before); `_minion` (two Riftlings beside it);
-`boss2_minion_riftling` (close up), `_spawn`, `_death`.
+stepping out), `_arena_guards`, `_arena_crystals`, `_arena_after` (matches before: the guards died with the Colossus,
+leaving nothing); `_minion` (two Riftlings beside it); `boss2_minion_riftling` (close up), `_spawn`, `_death`.
 
 ### Gotchas
 
@@ -422,3 +521,11 @@ stepping out), `_arena_guards`, `_arena_crystals`, `_arena_after` (matches befor
   needed their own handling (a subclass, an impact event).
 - **NoAI mobs do not move**, so a levitation or a pull on them does not show: the showcase's husks for inversion and the
   well have AI (and are invulnerable).
+- **Chunks beside a GameTest floor may be loaded without ticking** (the grid starts anywhere): an entity there never
+  acts. A crystal on a pillar 10 blocks out never ran its owner check, and homing bullets that strayed off the floor
+  froze (`shulkerBarrageRuns` failed once in eleven runs). `EnderColossusTests.tickArea` forces the chunks around such
+  a test and puts them back at its end; failed bullet tests name the bullets left and whether their chunk ticks.
+- **`staggerNow()` is protected**: a test staggers a boss with one capped player hit (8 % of its health breaks the 6 %
+  poise; the stagger comes on its next AI tick).
+- **An entity's death can be cancelled** (`LivingDeathEvent`): `cancelledDeathKeepsItsCrystals` adds a listener once
+  and cancels the deaths of the entities it names, as a mod that saves a creature would.

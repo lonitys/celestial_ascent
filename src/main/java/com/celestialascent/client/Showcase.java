@@ -2175,8 +2175,8 @@ public final class Showcase {
 
     /**
      * The arena from above: before; its pillars risen during the stage change (about 1.5 s in), its guards stepping out
-     * of their rifts; a crystal on each pillar; after the death scene (it must match before; its guards killed, their
-     * loot and its own taken away).
+     * of their rifts; a crystal on each pillar; after the death scene (it must match before; its guards died with it,
+     * dropping nothing; its own loot taken away).
      */
     private static void colossusArenaShots() {
         step(40, "boss2_ender_colossus_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
@@ -2199,10 +2199,8 @@ public final class Showcase {
             boss.setTarget(stand);
             boss.forceAttack("healing_crystals", stand);
         });
-        step(165, null, 0, 0, CameraType.FIRST_PERSON, p -> {
-            cmd(p, "kill @e[type=celestialascent:sentinel_construct]");
-            cmd(p, "kill @e[type=celestialascent:ender_colossus]");
-        });
+        // Its guards die with it (no loot): the after shot shows none of theirs, nor their arena edits.
+        step(165, null, 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "kill @e[type=celestialascent:ender_colossus]"));
         step(10, "boss2_ender_colossus_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "kill @e[type=minecraft:item]");
             cmd(p, "kill @e[type=minecraft:experience_orb]");

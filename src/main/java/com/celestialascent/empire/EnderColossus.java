@@ -12,8 +12,9 @@ import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
-import com.mojang.math.Transformation;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.ModConfig;
+import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
@@ -41,7 +42,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -83,8 +86,8 @@ import java.util.UUID;
  * Its arena: as stage 2 begins three end stone pillars rise around it (saved arena edits tagged {@link #PILLARS}); the
  * healing crystals stand on them, and a pillar whose crystal is broken sinks again (stage 3 raises the sunk ones). A
  * pillar the arena refuses (arena changes off, mob griefing, claims) leaves its crystal floating over a marked spot. Its
- * guards (Sentinel Constructs, minor bosses with no scenes) step out of rifts during each stage change, as in 1.x; its
- * minions are Riftlings. A hidden target is answered with rift_blink, or a plain rift to its side.
+ * guards (Sentinel Constructs, minor bosses with no scenes) step out of rifts during each stage change, as in 1.x, and
+ * die with it (no loot, no XP); its minions are Riftlings. A hidden target is answered with rift_blink, or a plain rift to its side.
  *
  * <p>Its arena is The End: every spot it steps to, every guard and every pillar needs ground under it (no-ground fallback:
  * that spot is left out, rule 4.8). Its legs hang from "body": the flinch tilts the torso. Every effect spares its own
@@ -119,8 +122,15 @@ public class EnderColossus extends CelestialBoss {
     private static final int AMBUSH_WINDUP = 24;
     /** Where it holds its victim (model pixels: -z its front, -x its right): before its chest, in its right fist. */
     public static final Vec3 AMBUSH_GRIP = new Vec3(-6, 56, -26);
-    /** Horizontal and upward speed of the throw (about 6 blocks, toward its home: never out over the void). */
-    private static final double THROW_SPEED = 1.0, THROW_LIFT = 0.45, THROW_DIST = 6;
+    /**
+     * The throw: at most {@link #THROW_DIST} blocks toward its home, landing on ground (a block shorter at a time over a
+     * gap; none on the way: let go at its feet). Its upward speed, and its horizontal speed at most; the horizontal speed
+     * is worked out from the flight ({@link #throwSpeed}): air drag {@link #AIR_DRAG} a tick, gravity {@link #GRAVITY}
+     * and vertical drag {@link #AIR_DRAG_Y}, as vanilla's.
+     */
+    public static final double THROW_DIST = 6;
+    private static final double THROW_LIFT = 0.45, THROW_MAX_SPEED = 1.0;
+    static final double AIR_DRAG = 0.91, AIR_DRAG_Y = 0.98, GRAVITY = 0.08;
 
     // ---- bullets: shulker_barrage and rift_storm ----
     /**
@@ -167,8 +177,16 @@ public class EnderColossus extends CelestialBoss {
     private static final int SKY_WINDUP = 12, SKY_ACTIVE = 6;
 
     // ---- gravity_well ----
-    /** gravity_well: the pull's radius and strength (per tick), the crush's radius and damage, the lift's windup tick. */
-    public static final double WELL_PULL = 16, WELL_PULL_SPEED = 0.12, WELL_RADIUS = 7;
+    /**
+     * gravity_well: the pull's radius and strength (per tick), the crush's radius and damage, the lift's windup tick.
+     * The pull must stay escapable on foot (trap 10): a player's velocity on the server is the pull and the land drag
+     * alone (0.546 a tick), and it replaces the player's own every tick, so a per-tick push p settles at
+     * p * 0.546 / 0.454 (0.036 for 0.03), below a walker's own push (0.098 a tick: speed 0.1 times the 0.98 input) and a
+     * sprinter's (0.127). A walker from 2 blocks inside the crush circle gets out before the lift
+     * ({@code EnderColossusTests.gravityWellCanBeWalkedOut}); one standing still drifts in about 1.2 blocks. To be
+     * confirmed by hand in a real client.
+     */
+    public static final double WELL_PULL = 16, WELL_PULL_SPEED = 0.03, WELL_RADIUS = 7;
     public static final float WELL_DAMAGE = 20;
     public static final int WELL_LIFT_AT = 34;
     private static final int WELL_WINDUP = 46;
@@ -176,6 +194,8 @@ public class EnderColossus extends CelestialBoss {
     // ---- guards ----
     /** Guards (minor Sentinel Constructs) that step out as each stage begins: one more than the new phase (1.x). */
     public static final double GUARD_MIN = 6, GUARD_MAX = 9;
+    /** How far from it its death and removal reach its guards (blocks); one farther dies on its own check. */
+    public static final double GUARD_REACH = 64;
 
     private static final BlockState BEAM_CORE = Blocks.CYAN_CONCRETE.defaultBlockState();
     private static final BlockState BEAM_GLOW = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
@@ -317,7 +337,8 @@ public class EnderColossus extends CelestialBoss {
                     playSound(SoundEvents.PORTAL_TRIGGER, 1.0f, 1.6f);
                 })
                 .onTick((b, t, i) -> {
-                    if (i == BLINK_AT) riftTo(riftSpot, t.position());
+                    // The spot is checked again as it steps through: a block put there or its ground gone gives the move up.
+                    if (i == BLINK_AT && !riftTo(riftSpot, t.position())) abortAttack();
                     else if (i < BLINK_AT) holdFacing(t.position());
                 })
                 .onImpact((b, t, i) -> {
@@ -355,7 +376,7 @@ public class EnderColossus extends CelestialBoss {
                 })
                 .onTick((b, t, i) -> {
                     if (i < AMBUSH_WINDUP) {
-                        if (i == AMBUSH_AT) riftTo(riftSpot, riftSpot.add(aimDir));
+                        if (i == AMBUSH_AT && !riftTo(riftSpot, riftSpot.add(aimDir))) abortAttack(); // checked again
                         else if (i > AMBUSH_AT) holdFacing(position().add(aimDir));
                         return;
                     }
@@ -730,7 +751,12 @@ public class EnderColossus extends CelestialBoss {
         victim.hurtMarked = true;
     }
 
-    /** The end of the hold: the victim flies about {@link #THROW_DIST} blocks toward the Colossus's home, into its arena. */
+    /**
+     * The end of the hold: the victim flies toward the Colossus's home, into its arena, landing on ground. It lands
+     * {@link #THROW_DIST} blocks away at most (never past home), where there is ground from 3 blocks above to 3 below
+     * the Colossus's feet; over a gap a block shorter at a time; with no ground on the way it is let go at the Colossus's
+     * feet (The End: never out over the void).
+     */
     private void throwVictim(LivingEntity victim) {
         held = null;
         if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) return;
@@ -738,12 +764,51 @@ public class EnderColossus extends CelestialBoss {
         Vec3 dir = new Vec3(home.x - victim.getX(), 0, home.z - victim.getZ());
         double dist = dir.length();
         dir = dist < 1e-3 ? flat(getYRot()) : dir.scale(1 / dist);
-        double f = Mth.clamp(dist / THROW_DIST, 0.3, 1.0);
         victim.resetFallDistance();
-        victim.setDeltaMovement(dir.x * THROW_SPEED * f, THROW_LIFT, dir.z * THROW_SPEED * f);
-        victim.hasImpulse = true;
+        for (double reach = Math.min(dist, THROW_DIST); reach >= 1; reach -= 1) {
+            double x = victim.getX() + dir.x * reach, z = victim.getZ() + dir.z * reach;
+            double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), getY(), 6);
+            if (Double.isNaN(gy)) continue; // a gap: a shorter throw
+            double speed = Math.min(THROW_MAX_SPEED, throwSpeed(reach, victim.getY() - gy));
+            victim.setDeltaMovement(dir.x * speed, THROW_LIFT, dir.z * speed);
+            victim.hasImpulse = true;
+            victim.hurtMarked = true;
+            playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
+            return;
+        }
+        // Nowhere on the way to land (or home is right here): let go over ground, under its fist or at its feet.
+        double under = ZoneGround.groundY(level(), victim.getBlockX(), victim.getBlockZ(), getY(), 6);
+        if (Double.isNaN(under)) victim.teleportTo(getX(), getY(), getZ());
+        victim.setDeltaMovement(Vec3.ZERO);
         victim.hurtMarked = true;
-        playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
+    }
+
+    /**
+     * The horizontal speed that makes a throw land {@code reach} blocks away, {@code drop} blocks below where it starts
+     * (negative: higher), going up at {@link #THROW_LIFT}: vanilla's flight, a tick at a time (it moves, then gravity and
+     * drag act), until it comes down through that height.
+     */
+    static double throwSpeed(double reach, double drop) {
+        double y = 0, vy = THROW_LIFT, along = 0, drag = 1;
+        for (int t = 0; t < 100; t++) {
+            y += vy;
+            along += drag;
+            drag *= AIR_DRAG;
+            vy = (vy - GRAVITY) * AIR_DRAG_Y;
+            if (vy < 0 && y <= -drop) break;
+        }
+        return reach / along;
+    }
+
+    /** portal_ambush's throw of {@code victim} right now, as at the end of its hold: a GameTest hook. */
+    public void throwVictimNow(LivingEntity victim) {
+        throwVictim(victim);
+    }
+
+    /** Where the running rift_blink or portal_ambush steps out (planned in its onStart), or null: a GameTest hook. */
+    @Nullable
+    public Vec3 riftSpot() {
+        return riftSpot;
     }
 
     /** portal_ambush's victim right now (held in its fist), or null: a GameTest hook. */
@@ -751,8 +816,14 @@ public class EnderColossus extends CelestialBoss {
         return held;
     }
 
-    /** Steps through a rift to {@code to}, facing {@code look}: particles where it was and where it comes out, the sound. */
-    private void riftTo(Vec3 to, Vec3 look) {
+    /**
+     * Steps through a rift to {@code spot}, facing {@code look}: particles where it was and where it comes out, the sound.
+     * The spot is checked again first ({@link #riftLanding}): rift_blink and portal_ambush plan it 10 to 12 ticks
+     * earlier. False, and nothing happens, when it no longer has ground or room.
+     */
+    private boolean riftTo(Vec3 spot, Vec3 look) {
+        Vec3 to = riftLanding(spot);
+        if (to == null) return false;
         portalSwirl(position());
         teleportTo(to.x, to.y, to.z);
         getNavigation().stop();
@@ -766,6 +837,20 @@ public class EnderColossus extends CelestialBoss {
         }
         portalSwirl(to);
         playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.5f);
+        return true;
+    }
+
+    /**
+     * Where it comes out at a planned rift spot now: on the ground there, which may have risen or sunk by up to a block
+     * since (a snow layer, a block set on it), with room for its whole body; null when the ground is gone (broken away,
+     * the void) or something stands in the way.
+     */
+    @Nullable
+    private Vec3 riftLanding(Vec3 spot) {
+        double gy = ZoneGround.groundY(level(), Mth.floor(spot.x), Mth.floor(spot.z), spot.y, 5);
+        if (Double.isNaN(gy) || Math.abs(gy - spot.y) > 1.01) return null;
+        Vec3 at = new Vec3(spot.x, gy, spot.z);
+        return level().noCollision(this, getDimensions(getPose()).makeBoundingBox(at)) ? at : null;
     }
 
     private void portalSwirl(Vec3 at) {
@@ -781,9 +866,7 @@ public class EnderColossus extends CelestialBoss {
         BossAttack blink = attack("rift_blink");
         if (blink != null && canStart(blink, target) && startAttackInternal(blink, target)) return true;
         Vec3 to = riftSpotBehind(target, 1.5);
-        if (to == null) return false;
-        riftTo(to, target.position());
-        return true;
+        return to != null && riftTo(to, target.position());
     }
 
     // ------------------------------------------------------------------ inversion
@@ -833,14 +916,18 @@ public class EnderColossus extends CelestialBoss {
     private void fireBullet(Vec3 from, LivingEntity at) {
         ShulkerBullet bullet = new ShulkerBullet(level(), this, at, Direction.Axis.Y);
         bullet.setPos(from.x, from.y, from.z);
+        markBullet(bullet);
         level().addFreshEntity(bullet);
         level().playSound(null, from.x, from.y, from.z, SoundEvents.SHULKER_SHOOT, getSoundSource(), 2f, 0.7f);
     }
 
     /**
      * One of its shulker bullets reaches a creature (instead of vanilla's hit, {@link Bullets}): it bursts; on an enemy
-     * it hits for {@link #BULLET_DAMAGE} and lifts it ({@link #BULLET_LEVITATION} ticks), unless a bullet of the Colossus
-     * landed on that creature in the last {@link #BULLET_GAP} ticks. Its allies, its guards and its crystals take nothing.
+     * it hits for {@link #BULLET_DAMAGE} as a projectile (the bullet's: a shield blocks it by where the bullet is,
+     * Projectile Protection counts), unless a bullet of the Colossus landed on that creature in the last
+     * {@link #BULLET_GAP} ticks. Only a hit that landed lifts it ({@link #BULLET_LEVITATION} ticks) and starts the gap: a
+     * blocked bullet or one swallowed by the creature's damage immunity does neither, so the next one may land. Its
+     * allies, its guards and its crystals take nothing.
      */
     public void bulletHit(ShulkerBullet bullet, Entity hit) {
         sl().sendParticles(ParticleTypes.EXPLOSION, bullet.getX(), bullet.getY(), bullet.getZ(), 1, 0, 0, 0, 0);
@@ -851,22 +938,46 @@ public class EnderColossus extends CelestialBoss {
         bulletLanded.values().removeIf(t -> now - t > 200);
         Long last = bulletLanded.get(e.getUUID());
         if (last != null && now - last < BULLET_GAP) return;
-        if (!strike(e, BULLET_DAMAGE)) return;
+        float damage = (float) (BULLET_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+        if (!e.hurt(damageSources().mobProjectile(bullet, this), damage)) return; // blocked or swallowed: tried again
         bulletLanded.put(e.getUUID(), now);
         e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, BULLET_LEVITATION, 0), this);
     }
 
-    /** Its shulker bullets reach what they hit through the Colossus ({@link #bulletHit}); blocks as vanilla. */
+    /** The persistent-data key that marks a shulker bullet as the Colossus's (saved with the bullet). */
+    private static final String BULLET_TAG = CelestialAscent.MODID + ":colossus_bullet";
+
+    /** Marks a shulker bullet as the Colossus's, before it is added: it keeps the mark across unloads and restarts. */
+    public static void markBullet(Projectile bullet) {
+        bullet.getPersistentData().putBoolean(BULLET_TAG, true);
+    }
+
+    /** Whether a projectile is one of the Colossus's bullets ({@link #markBullet}), whether or not its owner resolves. */
+    public static boolean isColossusBullet(Entity e) {
+        return e instanceof ShulkerBullet && e.getPersistentData().getBoolean(BULLET_TAG);
+    }
+
+    /**
+     * Its shulker bullets reach what they hit through the Colossus ({@link #bulletHit}); blocks as vanilla. One of its
+     * bullets whose Colossus does not resolve (unloaded, gone, or after a restart) bursts on what it reaches without
+     * effect, never as vanilla's (10 s of levitation).
+     */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class Bullets {
         private Bullets() {}
 
         @SubscribeEvent
         public static void impact(ProjectileImpactEvent e) {
-            if (!(e.getProjectile() instanceof ShulkerBullet b) || b.level().isClientSide || !(b.getOwner() instanceof EnderColossus c)) return;
+            if (!(e.getProjectile() instanceof ShulkerBullet b) || b.level().isClientSide) return;
             if (!(e.getRayTraceResult() instanceof EntityHitResult hit)) return;
-            e.setCanceled(true);
-            c.bulletHit(b, hit.getEntity());
+            if (b.getOwner() instanceof EnderColossus c) {
+                e.setCanceled(true);
+                c.bulletHit(b, hit.getEntity());
+            } else if (isColossusBullet(b)) {
+                e.setCanceled(true);
+                if (b.level() instanceof ServerLevel s) s.sendParticles(ParticleTypes.EXPLOSION, b.getX(), b.getY(), b.getZ(), 1, 0, 0, 0, 0);
+                b.discard();
+            }
         }
     }
 
@@ -919,10 +1030,19 @@ public class EnderColossus extends CelestialBoss {
         playSound(SoundEvents.END_PORTAL_FRAME_FILL, 2f, 0.6f);
     }
 
+    /**
+     * Shows the rifts not shown yet (all of them after a reload). An unload of the Colossus never calls its remove(): the
+     * displays of its rifts stay up for their lifetime where their chunk stays loaded, so any left at a rift's spot go
+     * first and nothing doubles up.
+     */
     private void showRifts() {
         int life = (int) Math.max(1, riftsUntil - level().getGameTime());
         for (Rift r : rifts) {
             if (r.shown()) continue;
+            for (Display.BlockDisplay d : level().getEntitiesOfClass(Display.BlockDisplay.class, new AABB(r.at, r.at).inflate(0.25),
+                    d -> d.getTags().contains(Fx.TAG))) {
+                d.discard();
+            }
             float yaw = Telegraph.yawOf(position().subtract(r.at));
             r.show(sl(), Float.isNaN(yaw) ? 0 : yaw, life);
         }
@@ -988,10 +1108,6 @@ public class EnderColossus extends CelestialBoss {
             this.marked = marked;
         }
 
-        Vec3 at() {
-            return marked ? Vec3.atBottomCenterOf(base).add(0, MARKED_CRYSTAL_Y, 0) : Vec3.atBottomCenterOf(base.above(PILLAR_HEIGHT));
-        }
-
         boolean broken() {
             return entity != null && entity.isRemoved() && entity.getRemovalReason() == Entity.RemovalReason.KILLED;
         }
@@ -1022,7 +1138,9 @@ public class EnderColossus extends CelestialBoss {
     /**
      * One guard: a Sentinel Construct, a minor boss (no scenes of its own over the Colossus's), out of a rift
      * {@link #GUARD_MIN} to {@link #GUARD_MAX} blocks away on the side away from its target (it must not stand between
-     * the camera and the Colossus under the title card), on ground with room for it; none without such a spot.
+     * the camera and the Colossus under the title card), on ground with room for it; none without such a spot. It knows
+     * this Colossus and dies with it ({@link SentinelConstruct#setGuardOf}), and starts no attack before the stage-change
+     * scene it arrives in is over ({@link SentinelConstruct#holdAttacks}).
      */
     private void callGuard(ServerLevel s) {
         SentinelConstruct guard = Empire.SENTINEL.get().create(s);
@@ -1042,6 +1160,8 @@ public class EnderColossus extends CelestialBoss {
             float yaw = Telegraph.yawOf(flatDir(at, t != null ? t.position() : position()));
             guard.moveTo(at.x, at.y, at.z, Float.isNaN(yaw) ? 0 : yaw, 0);
             guard.setMinorBoss(true); // the Colossus's guards join its fight: no scenes of their own over its own
+            guard.setGuardOf(this);   // it dies with the Colossus
+            guard.holdAttacks(sceneTicksLeft() + 1); // no attack while the Colossus's stage-change scene runs
             s.addFreshEntity(guard);
             s.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y + 1.5, at.z, 60, 0.6, 1.2, 0.6, 0.1);
             s.playSound(null, at.x, at.y, at.z, SoundEvents.ENDERMAN_TELEPORT, getSoundSource(), 1.5f, 0.6f);
@@ -1108,7 +1228,11 @@ public class EnderColossus extends CelestialBoss {
         else level().playSound(null, base, SoundEvents.END_PORTAL_FRAME_FILL, getSoundSource(), 1.5f, 0.6f);
     }
 
-    /** Raises a sunk pillar again: every missing block of its column, where the column is free; refused, a marked spot. */
+    /**
+     * Raises a pillar, or a sunk one again, at once: every missing block of its column, where the column is free (a
+     * creature in it keeps it free: the pillar stays short); refused, a marked spot. At once, so a healing_crystals cut
+     * short (LineWall's rows come through the attack's later()) leaves no stump under a crystal.
+     */
     private void rebuildPillar(BlockPos base) {
         ArenaEdits.Group group = arena().group(PILLARS, ArenaEditData.FOREVER);
         for (int r = 0; r < PILLAR_HEIGHT; r++) {
@@ -1128,6 +1252,23 @@ public class EnderColossus extends CelestialBoss {
         return arena().positions(PILLARS).contains(base.above(PILLAR_HEIGHT - 1));
     }
 
+    /** How many of a pillar's rows stand, from its foot up (0 for a refused one). */
+    private int pillarRows(BlockPos base) {
+        int n = 0;
+        while (n < PILLAR_HEIGHT && level().getBlockState(base.above(n)).is(pillarRow(n).getBlock())) n++;
+        return n;
+    }
+
+    /**
+     * Where a crystal stands: on top of its pillar when the pillar stands whole; else {@link #MARKED_CRYSTAL_Y} over what
+     * stands of it (a refused pillar's marked spot, or a pillar a creature kept short), within a sword's reach, never
+     * floating out of reach over a stump.
+     */
+    private Vec3 crystalAt(Crystal c) {
+        int rows = pillarRows(c.base);
+        return Vec3.atBottomCenterOf(c.base.above(rows)).add(0, rows == PILLAR_HEIGHT ? 0 : MARKED_CRYSTAL_Y, 0);
+    }
+
     /** A pillar sinks: its blocks go back to what they were, from the top down, a row every few ticks. */
     private void sinkPillar(BlockPos base) {
         for (int r = PILLAR_HEIGHT - 1; r >= 0; r--) {
@@ -1139,16 +1280,13 @@ public class EnderColossus extends CelestialBoss {
 
     /**
      * healing_crystals' impact: pillars planned now if no stage change did (loaded straight into stage 2), missing ones
-     * raised, and a crystal on each (over the marked spot of a refused one). They stand at most {@link #CRYSTAL_LIFE}.
+     * raised at once, and a crystal on each (over the marked spot of a refused one, {@link #crystalAt}). They stand at
+     * most {@link #CRYSTAL_LIFE}.
      */
     private void raiseCrystals() {
-        if (pillarBases.isEmpty()) {
-            planPillars();
-            for (BlockPos base : pillarBases) raisePillar(base);
-        } else {
-            for (BlockPos base : pillarBases) {
-                if (!markedPillars.contains(base) && !pillarStands(base)) rebuildPillar(base);
-            }
+        if (pillarBases.isEmpty()) planPillars();
+        for (BlockPos base : pillarBases) {
+            if (!markedPillars.contains(base) && !pillarStands(base)) rebuildPillar(base); // at once
         }
         dropCrystals();
         for (BlockPos base : pillarBases) crystals.add(new Crystal(base, markedPillars.contains(base)));
@@ -1159,12 +1297,20 @@ public class EnderColossus extends CelestialBoss {
         playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.6f);
     }
 
-    /** Puts a crystal's entity in place (on its pillar, or over its marked spot with a steady circle under it). */
+    /**
+     * Puts a crystal's entity in place ({@link #crystalAt}: on its pillar, or over its marked spot with a steady circle
+     * under it), as this Colossus's ({@link HealingCrystal#setOwner}). A crystal still at that pillar goes first: an
+     * unload of the Colossus never calls its remove(), so one whose chunk stayed loaded may still stand there when it
+     * loads again and puts its crystals back.
+     */
     private void placeCrystal(Crystal c) {
         HealingCrystal e = Empire.HEALING_CRYSTAL.get().create(level());
         if (e == null) return;
-        Vec3 at = c.at();
+        AABB column = new AABB(c.base).expandTowards(0, PILLAR_HEIGHT + 2, 0).deflate(0.3, 0, 0.3);
+        for (HealingCrystal old : level().getEntitiesOfClass(HealingCrystal.class, column)) old.discard();
+        Vec3 at = crystalAt(c);
         e.moveTo(at.x, at.y, at.z, 0, 0);
+        e.setOwner(this);
         e.setBeamTarget(BlockPos.containing(position().add(0, getBbHeight() * 0.6, 0)));
         level().addFreshEntity(e);
         c.entity = e;
@@ -1253,17 +1399,42 @@ public class EnderColossus extends CelestialBoss {
         riftTick();
     }
 
-    /** Its crystals shatter, its rifts close and its bullets in flight burst as it dies. */
+    /**
+     * As it dies: its crystals shatter, its rifts close, its bullets in flight burst, and its guards die with it
+     * ({@link CelestialBoss#dieWithParent}: no loot, no XP, nobody's kill). Only once it has really died: an event may
+     * cancel the death, and a Colossus that lives on keeps them.
+     */
     @Override
     public void die(DamageSource src) {
-        if (!level().isClientSide) {
-            for (Crystal c : crystals) if (c.entity != null && !c.entity.isRemoved()) c.entity.shatter();
-            dropCrystals();
-            closeRifts();
-            dropBullets();
-            held = null;
-        }
+        boolean wasDead = dead;
         super.die(src);
+        if (level().isClientSide || wasDead || !dead) return;
+        for (Crystal c : crystals) if (c.entity != null && !c.entity.isRemoved()) c.entity.shatter();
+        dropCrystals();
+        closeRifts();
+        dropBullets();
+        held = null;
+        for (SentinelConstruct g : guards()) g.dieWithParent();
+    }
+
+    /** Its guards within {@link #GUARD_REACH} (those its stage changes called); one farther finds it on its own check. */
+    private List<SentinelConstruct> guards() {
+        UUID id = getUUID();
+        return level().getEntitiesOfClass(SentinelConstruct.class, getBoundingBox().inflate(GUARD_REACH), g -> id.equals(g.guardOf()));
+    }
+
+    /**
+     * Whether the 3x3 chunks around {@code pos} all have their entities loaded: something looked for there and not
+     * found is gone, not still loading (BossMinion's rule; its crystals and its guards look for it so).
+     */
+    static boolean entitiesLoadedAround(ServerLevel sl, BlockPos pos) {
+        int cx = pos.getX() >> 4, cz = pos.getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!sl.areEntitiesLoaded(ChunkPos.asLong(cx + dx, cz + dz))) return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1277,21 +1448,31 @@ public class EnderColossus extends CelestialBoss {
         }
     }
 
-    /** Its beams, rifts, crystals and bullets go with it at once (a chunk unload keeps the bullets, saved with it). */
+    /**
+     * Its beams, rifts, crystals and bullets go with it at once, and its living guards with it, quietly (discarded; dying
+     * ones finish their death). A chunk unload never comes here: it goes through setRemoved(UNLOADED_TO_CHUNK), which
+     * keeps everything saved (its crystals' and rifts' record, its bullets, its guards). What it leaves standing in chunks
+     * that stay loaded then looks after itself: its crystals leave on their own once their owner is gone
+     * ({@link HealingCrystal}), its rifts' displays end with their lifetime, its bullets burst harmlessly
+     * ({@link Bullets}), its guards wait for it ({@link SentinelConstruct#guardOf}); and as it loads again it puts its
+     * crystals and rifts back over anything left at their spots. The unload reasons are checked anyway, as the framework
+     * does.
+     */
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
+            boolean forGood = reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER;
             dropBeams();
-            if (reason != RemovalReason.UNLOADED_TO_CHUNK) dropBullets();
+            if (forGood) dropBullets();
             for (Rift r : rifts) r.close();
-            // Unloaded with its chunk, it keeps its crystals' record (they are never saved; it puts them back on load).
             for (Crystal c : crystals) {
                 if (c.entity != null) c.entity.discard();
                 if (c.spot != null) c.spot.discard();
             }
-            if (reason != RemovalReason.UNLOADED_TO_CHUNK) {
+            if (forGood) {
                 crystals.clear();
                 rifts.clear();
+                for (SentinelConstruct g : guards()) if (!g.isDeadOrDying()) g.discard();
             }
         }
         super.remove(reason);

@@ -103,7 +103,7 @@ public final class Empire {
     /** The Ender Colossus's minion (boss overhaul): a small end creature that blinks behind its target. */
     public static final DeferredHolder<EntityType<?>, EntityType<Riftling>> RIFTLING = CAReg.ENTITIES.register("riftling",
             () -> EntityType.Builder.of(Riftling::new, MobCategory.MONSTER).sized(0.7f, 1.0f).clientTrackingRange(8).build("riftling"));
-    /** The Ender Colossus's healing crystal (its healing_crystals): drawn as an end crystal, never saved, no blast. */
+    /** The Ender Colossus's healing crystal (its healing_crystals): drawn as an end crystal (but none), never saved, no blast. */
     public static final DeferredHolder<EntityType<?>, EntityType<HealingCrystal>> HEALING_CRYSTAL = CAReg.ENTITIES.register("healing_crystal",
             () -> EntityType.Builder.<HealingCrystal>of(HealingCrystal::new, MobCategory.MISC).sized(2.0f, 2.0f).fireImmune()
                     .clientTrackingRange(16).updateInterval(Integer.MAX_VALUE).build("healing_crystal"));

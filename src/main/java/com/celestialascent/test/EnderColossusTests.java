@@ -14,6 +14,7 @@ import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.HealingCrystal;
 import com.celestialascent.empire.Riftling;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.progress.Progress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -22,35 +23,49 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
  * The Ender Colossus on the 2.0 framework: every attack runs to its end on a real Colossus and lands on a survival
  * player, holding still through its recovery; the combo; the ender beam's zone and cover; the rifts it steps through
- * (behind its target, never over a drop); the grab and the throw toward home; its bullets' gap; the inversion and the
- * well; the rift storm across a reload; the healing crystals, their pillars and their stand-ins without arena edits;
- * the guards and Riftlings of its stage changes; the hiding answer and the AI rules with its own moves; and a real fight
- * whose arena is restored.
+ * (behind its target, never over a drop, checked again as it steps); the grab and the throw toward home, onto ground;
+ * its bullets' gap, their projectile hit and those left without an owner; the inversion and the well (whose pull a
+ * walker escapes, trap 10's model); the rift storm across a reload; the healing crystals, their pillars and their
+ * stand-ins without arena edits, across an unload, a cut attack and a cancelled death, and no dragon's; the guards and
+ * Riftlings of its stage changes (the guards hold through the scene and die with it, dropping nothing, also across
+ * unloads); the hiding answer and the AI rules with its own moves; and a real fight whose arena is restored.
  *
  * <p>The Colossus stands in the test floor (stone at y 1) where it must not move, and on it (y 2) where it must. Each
  * Colossus's only target is its test's player ({@link AiRuleTests#pin}). Survival test players cannot be hurt for their
@@ -124,6 +139,29 @@ public final class EnderColossusTests {
     private static void clearDrops(GameTestHelper h, AABB around) {
         for (ItemEntity d : h.getLevel().getEntitiesOfClass(ItemEntity.class, around)) d.discard();
         for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
+    }
+
+    /**
+     * Forces the chunks within {@code radius} chunks of the test's middle that are not forced yet, so what stands or flies
+     * there ticks (crystals on pillars 10 blocks out, homing bullets that stray off the floor): the GameTest grid starts
+     * anywhere, so a chunk beside a test's floor may be loaded without ticking, and an entity there never acts. Returns
+     * what puts them back.
+     */
+    private static Runnable tickArea(GameTestHelper h, int radius) {
+        ServerLevel level = h.getLevel();
+        net.minecraft.world.level.ChunkPos mid = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(8, 1, 8)));
+        List<net.minecraft.world.level.ChunkPos> forced = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                net.minecraft.world.level.ChunkPos c = new net.minecraft.world.level.ChunkPos(mid.x + dx, mid.z + dz);
+                if (level.getForcedChunks().contains(c.toLong())) continue;
+                level.setChunkForced(c.x, c.z, true);
+                forced.add(c);
+            }
+        }
+        return () -> {
+            for (net.minecraft.world.level.ChunkPos c : forced) level.setChunkForced(c.x, c.z, false);
+        };
     }
 
     /** Takes away its guards (minor Sentinel Constructs) and its Riftlings every tick: they would fight the test players. */
@@ -208,11 +246,20 @@ public final class EnderColossusTests {
             h.assertTrue(boss.currentAttack() != a, id + " ended");
             CoreTests.eq(h, List.of(), problems, id + ": its recovery");
             h.assertTrue(recovery[0] >= a.recoveryTicks() - 1, id + ": recovery ticks seen " + recovery[0] + " of " + a.recoveryTicks());
-            if (damages) h.assertTrue(dealt[0] > 0, id + " hurt the player");
+            if (damages) h.assertTrue(dealt[0] > 0, id + " hurt the player" + bulletsLeft(h));
             if (after != null) after.accept(boss, p);
             done(h, boss, p);
             h.succeed();
         });
+    }
+
+    /** The shulker bullets still about, where, and whether their chunk ticks (a message for a failed bullet test). */
+    private static String bulletsLeft(GameTestHelper h) {
+        List<String> out = new ArrayList<>();
+        for (ShulkerBullet b : h.getLevel().getEntitiesOfClass(ShulkerBullet.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(48))) {
+            out.add(h.relativeVec(b.position()) + (h.getLevel().isPositionEntityTicking(b.blockPosition()) ? "" : " (not ticking)"));
+        }
+        return out.isEmpty() ? "" : "; bullets left: " + out;
     }
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
@@ -247,10 +294,14 @@ public final class EnderColossusTests {
                 h.assertTrue(b.ambushHeld() == null, "it let go"));
     }
 
-    /** shulker_barrage: its homing bullets reach the player (they are slow: the test waits for them). */
+    /**
+     * shulker_barrage: its homing bullets reach the player (they are slow: the test waits for them; the chunks around
+     * tick, so a bullet that strays off the floor flies on).
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "colossus_barrage")
     public static void shulkerBarrageRuns(GameTestHelper h) {
-        attackRuns(h, "shulker_barrage", 1, MID, false, true, 100, null, null);
+        Runnable[] untick = {() -> {}};
+        attackRuns(h, "shulker_barrage", 1, MID, false, true, 100, b -> untick[0] = tickArea(h, 2), (b, p) -> untick[0].run());
     }
 
     /** healing_crystals: a crystal on each pillar it could raise; it mends. In a batch of its own (pillars past the floor). */
@@ -293,7 +344,9 @@ public final class EnderColossusTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "colossus_storm")
     public static void riftStormRuns(GameTestHelper h) {
         int[] rifts = {0};
-        attackRuns(h, "rift_storm", 2, MID, false, true, 90, b -> {}, (b, p) -> {
+        Runnable[] untick = {() -> {}};
+        attackRuns(h, "rift_storm", 2, MID, false, true, 90, b -> untick[0] = tickArea(h, 2), (b, p) -> {
+            untick[0].run();
             rifts[0] = b.riftSpots().size();
             CoreTests.eq(h, EnderColossus.RIFTS, rifts[0], "rifts open");
         });
@@ -489,6 +542,7 @@ public final class EnderColossusTests {
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "colossus_storm_reload")
     public static void riftsSurviveAReload(GameTestHelper h) {
+        Runnable untick = tickArea(h, 2); // a bullet that strays off the floor flies on
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         EnderColossus boss = colossus(h, ON, 2);
         boss.setNoAi(true);
@@ -523,8 +577,9 @@ public final class EnderColossusTests {
             CoreTests.eq(h, EnderColossus.RIFTS, again.riftSpots().size(), "rifts after the reload");
         });
         h.runAfterDelay(START + a.windupTicks() + 4 + 120, () -> {
-            h.assertTrue(dealt[0] > 0, "the reloaded rifts' bullets reached the player");
+            h.assertTrue(dealt[0] > 0, "the reloaded rifts' bullets reached the player" + bulletsLeft(h));
             done(h, now[0], p);
+            untick.run();
             h.succeed();
         });
     }
@@ -639,7 +694,7 @@ public final class EnderColossusTests {
     /**
      * As stage 2 begins: three pillars rise (all standing by the end of the scene); two guards (minor Sentinel
      * Constructs, no scenes) step out on the ground; two Riftlings arrive. As stage 3 begins: three more guards, the
-     * Riftlings up to the cap of four. It dies: the Riftlings die with it. In a batch of its own.
+     * Riftlings up to the cap of four. It dies: the Riftlings and the guards die with it. In a batch of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "colossus_stages")
     public static void stageChangesBringPillarsGuardsAndRiftlings(GameTestHelper h) {
@@ -676,6 +731,7 @@ public final class EnderColossusTests {
         h.runAfterDelay(stage3 + 48, () -> {
             List<Riftling> rs = h.getLevel().getEntitiesOfClass(Riftling.class, boss.getBoundingBox().inflate(48));
             h.assertTrue(rs.stream().allMatch(r -> r.isDeadOrDying() || r.isRemoved()), "every Riftling died with it");
+            h.assertTrue(guards(h, boss).stream().allMatch(g -> g.isDeadOrDying() || g.isRemoved()), "every guard died with it");
             for (SentinelConstruct g : guards(h, boss)) g.discard();
             done(h, boss, p);
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
@@ -863,6 +919,580 @@ public final class EnderColossusTests {
             for (ShulkerBullet b : h.getLevel().getEntitiesOfClass(ShulkerBullet.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40))) b.discard();
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ gravity_well: the pull can be walked out of
+
+    /**
+     * Per-tick horizontal drag on land (block friction 0.6 times 0.91): the server works a player's velocity out from a
+     * push and this drag alone (trap 10).
+     */
+    private static final double LAND_DRAG = 0.546;
+    /**
+     * A walking player's own push per tick on land: speed 0.1 times the forward input 0.98 (on friction 0.6 the friction
+     * factor 0.216 / 0.6^3 is 1). Test players have no physics: to be confirmed by hand in a real client.
+     */
+    private static final double WALK_PUSH = 0.098;
+
+    /**
+     * gravity_well's pull, modelled as trap 10 says: each tick the server's velocity for a player is its pull plus the
+     * velocity before, times the land drag, and it replaces the player's own; the player adds one tick of its own push.
+     * A player walking out from 2 blocks inside the crush circle gets out before the lift and is not crushed; one standing
+     * still 0.5 blocks outside it is drawn in and crushed. The settled server velocity is below a walker's push. In a
+     * batch of its own (the pull reaches 16 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "colossus_well_escape")
+    public static void gravityWellCanBeWalkedOut(GameTestHelper h) {
+        ServerPlayer walker = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 11.5));   // 5 blocks west of it
+        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.0));   // 7.5 blocks north of it
+        EnderColossus boss = colossus(h, AT, 2);
+        boss.setNoAi(true);
+        target(h, boss, stander);
+        AiRuleTests.idle(boss);
+        float[] hitWalker = tracker(h, boss, walker), hitStander = tracker(h, boss, stander);
+        BossAttack a = boss.attack("gravity_well");
+        ServerPlayer[] who = {walker, stander};
+        double[][] u = {{0, 0}, {0, 0}};    // the server's velocity (x, z) for each
+        double[] settled = {-1};
+        boolean[] running = {false}, walkerLifted = {false};
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            ticks[0]++;
+            Vec3 c = boss.position();
+            for (int k = 0; k < 2; k++) {
+                ServerPlayer p = who[k];
+                Vec3 push = p.getDeltaMovement();   // what the Colossus pushed since the last tick (zeroed below)
+                u[k][0] = (u[k][0] + push.x) * LAND_DRAG;
+                u[k][1] = (u[k][1] + push.z) * LAND_DRAG;
+                Vec3 out = new Vec3(p.getX() - c.x, 0, p.getZ() - c.z).normalize();
+                double own = k == 0 ? WALK_PUSH : 0;
+                p.teleportTo(p.getX() + u[k][0] + out.x * own, p.getY(), p.getZ() + u[k][1] + out.z * own);
+                p.setDeltaMovement(Vec3.ZERO);
+            }
+            if (ticks[0] == 20) settled[0] = Math.hypot(u[1][0], u[1][1]);
+            if (walker.hasEffect(MobEffects.LEVITATION)) walkerLifted[0] = true;
+            if (ticks[0] > a.impactTick() + 2) running[0] = false;
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            for (ServerPlayer p : who) p.setDeltaMovement(Vec3.ZERO);
+            hitWalker[0] = 0;
+            hitStander[0] = 0;
+            boss.forceAttack(a, stander);
+            running[0] = true;
+        });
+        h.runAfterDelay(START + a.impactTick() + 6, () -> {
+            double want = EnderColossus.WELL_PULL_SPEED * LAND_DRAG / (1 - LAND_DRAG);
+            h.assertTrue(Math.abs(settled[0] - want) < 0.002, "the server's velocity settles at " + want + ": " + settled[0]);
+            h.assertTrue(settled[0] < WALK_PUSH, "below a walker's own push: " + settled[0]);
+            h.assertFalse(walkerLifted[0], "the walker was out of the crush circle when it lifted");
+            CoreTests.eq(h, 0f, hitWalker[0], "damage to the walker");
+            h.assertTrue(hitStander[0] > 0, "the one standing still was drawn in and crushed");
+            done(h, boss, walker, stander);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ portal_ambush: the throw lands on ground
+
+    /**
+     * portal_ambush's throw lands on ground: thrown toward a home beyond a gap with nothing under it (a drop deeper than
+     * its ground check, as off an End island), the victim lands on the near side, not in the gap. A pig with physics.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS, skyAccess = true)
+    public static void ambushThrowLandsOnGround(GameTestHelper h) {
+        List<BlockPos> platform = new ArrayList<>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                if (z >= 1 && z <= 7) continue; // the gap: an unchecked throw (8.4 blocks from its fist) lands in it
+                BlockPos at = new BlockPos(x, 9, z);
+                h.setBlock(at, Blocks.STONE_BRICKS);
+                platform.add(at);
+            }
+        }
+        EnderColossus boss = colossus(h, new BlockPos(8, 10, 13), 0);
+        boss.setNoAi(true);
+        boss.setHome(h.absolutePos(new BlockPos(8, 10, 0)));
+        Pig[] pig = {null};
+        double[] startZ = {0};
+        h.runAfterDelay(2, () -> {
+            boss.setYBodyRot(180);
+            pig[0] = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(8.5, 10, 10.5));
+            Vec3 fist = boss.ambushPin(pig[0]);
+            pig[0].teleportTo(fist.x, fist.y, fist.z);
+            startZ[0] = pig[0].getZ();
+            boss.throwVictimNow(pig[0]);
+        });
+        h.runAfterDelay(60, () -> {
+            Pig p = pig[0];
+            double top = h.absoluteVec(new Vec3(0, 10, 0)).y;
+            h.assertTrue(p.onGround() && p.getY() > top - 0.01, "the pig landed on the platform, not in the gap: " + p.position());
+            h.assertTrue(startZ[0] - p.getZ() > 1.5, "it was thrown toward home: " + (startZ[0] - p.getZ()));
+            p.discard();
+            boss.discard();
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos b : platform) h.getLevel().setBlock(h.absolutePos(b), Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ rifts: the spot is checked again on the step
+
+    /**
+     * rift_blink checks its rift spot again as it steps through: a block put into the spot after the windup began makes
+     * it give the move up (it stays where it was, the attack ends, nothing is hit).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
+    public static void riftBlinkGivesUpABlockedSpot(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        EnderColossus boss = colossus(h, ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack a = boss.attack("rift_blink");
+        Vec3[] from = {null};
+        BlockPos[] block = {null};
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            from[0] = boss.position();
+            dealt[0] = 0;
+            boss.forceAttack(a, p);
+            Vec3 spot = boss.riftSpot();
+            h.assertTrue(boss.currentAttack() == a && spot != null, "rift_blink started with a spot");
+            block[0] = BlockPos.containing(spot.add(0, 2, 0));
+            h.getLevel().setBlockAndUpdate(block[0], Blocks.STONE.defaultBlockState());
+        });
+        h.runAfterDelay(START + EnderColossus.BLINK_AT + 4, () -> {
+            h.assertTrue(boss.currentAttack() != a, "it gave the blink up");
+            h.assertTrue(boss.position().distanceTo(from[0]) < 1, "it stayed where it was: " + boss.position());
+        });
+        h.runAfterDelay(START + a.duration() + 4, () -> {
+            CoreTests.eq(h, 0f, dealt[0], "damage");
+            h.getLevel().setBlockAndUpdate(block[0], Blocks.AIR.defaultBlockState());
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ bullets: a projectile's hit, and without an owner
+
+    /**
+     * A bullet's hit is a projectile's (a shield blocks it by where the bullet is, Projectile Protection counts), from
+     * the bullet and by the Colossus. One swallowed by the player's damage immunity lifts nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS)
+    public static void bulletHitIsAProjectileHit(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        EnderColossus boss = colossus(h, AT, 1);
+        boss.setNoAi(true);
+        h.runAfterDelay(START, () -> {
+            ShulkerBullet b = new ShulkerBullet(h.getLevel(), boss, p, Direction.Axis.Y);
+            b.setPos(p.getX(), p.getY() + 1, p.getZ());
+            h.getLevel().addFreshEntity(b);
+            boss.bulletHit(b, p);
+            DamageSource src = p.getLastDamageSource();
+            h.assertTrue(src != null && src.is(DamageTypeTags.IS_PROJECTILE), "a projectile's hit: " + src);
+            h.assertTrue(src.getDirectEntity() == b && src.getEntity() == boss, "from the bullet, by the Colossus");
+            h.assertTrue(p.hasEffect(MobEffects.LEVITATION), "a bullet that lands lifts");
+            p.removeAllEffects();
+        });
+        h.runAfterDelay(START + 2 * EnderColossus.BULLET_GAP, () -> {
+            p.setHealth(p.getMaxHealth());
+            p.hurt(h.getLevel().damageSources().generic(), 10f); // a stronger hit: the bullet comes within its immunity
+            float health = p.getHealth();
+            ShulkerBullet b = new ShulkerBullet(h.getLevel(), boss, p, Direction.Axis.Y);
+            b.setPos(p.getX(), p.getY() + 1, p.getZ());
+            h.getLevel().addFreshEntity(b);
+            boss.bulletHit(b, p);
+            CoreTests.eq(h, health, p.getHealth(), "health after a swallowed bullet");
+            h.assertFalse(p.hasEffect(MobEffects.LEVITATION), "a swallowed bullet lifts nothing");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A bullet of the Colossus whose owner does not resolve (it was unloaded, or the server restarted) bursts without
+     * effect, never as a vanilla bullet (10 s of levitation).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS)
+    public static void ownerlessBulletBurstsHarmlessly(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        EnderColossus boss = colossus(h, AT, 1);
+        boss.setNoAi(true);
+        h.runAfterDelay(START, () -> {
+            ShulkerBullet b = new ShulkerBullet(h.getLevel(), boss, p, Direction.Axis.Y);
+            b.setPos(p.getX(), p.getY() + 1, p.getZ());
+            EnderColossus.markBullet(b);
+            h.getLevel().addFreshEntity(b);
+            boss.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // its Colossus unloaded with its chunk
+            h.assertTrue(b.getOwner() == null, "the bullet's owner does not resolve");
+            p.setHealth(p.getMaxHealth());
+            ProjectileImpactEvent e = new ProjectileImpactEvent(b, new EntityHitResult(p));
+            NeoForge.EVENT_BUS.post(e);
+            h.assertTrue(e.isCanceled(), "vanilla's hit is cancelled");
+            h.assertTrue(b.isRemoved(), "the bullet burst");
+            h.assertFalse(p.hasEffect(MobEffects.LEVITATION), "no levitation");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "the player's health");
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ crystals: owner, reload, a cut attack, a cancelled death
+
+    private static List<HealingCrystal> crystalsAround(GameTestHelper h) {
+        return h.getLevel().getEntitiesOfClass(HealingCrystal.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40));
+    }
+
+    /**
+     * The crystals across an unload of the Colossus (its chunk unloads, theirs stays loaded; an unload never calls its
+     * remove()): reloaded at once, it puts its crystals back without doubling them; left unloaded, its crystals leave
+     * on their own (their owner is gone), and it puts them back once it loads again. Discarded, it gives every block
+     * back. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "colossus_crystals_reload")
+    public static void crystalsFollowTheirColossusAcrossAnUnload(GameTestHelper h) {
+        // The crystals tick wherever their pillars stand: one in a chunk that does not tick never checks its owner (it
+        // does once the chunk ticks again, and a Colossus that loads again clears its pillars' columns anyway).
+        Runnable untick = tickArea(h, 2);
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noAdds(h, boss);
+        EnderColossus[] now = {boss};
+        CompoundTag[] saved = {null};
+        h.runAfterDelay(START, () -> boss.forceAttack("healing_crystals", p));
+        int up = START + boss.attack("healing_crystals").windupTicks() + 12;
+        h.runAfterDelay(up, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, crystalsAround(h).size(), "crystals standing");
+            saved[0] = boss.saveWithoutId(new CompoundTag());
+            AiRuleTests.unpin(boss);
+            boss.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, crystalsAround(h).size(), "crystals left behind by the unload");
+        });
+        h.runAfterDelay(up + 1, () -> now[0] = reload(h, saved[0], p));
+        h.runAfterDelay(up + 6, () -> CoreTests.eq(h, EnderColossus.PILLAR_COUNT, crystalsAround(h).size(), "crystals after a reload at once"));
+        h.runAfterDelay(up + 30, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, crystalsAround(h).size(), "crystals a second later");
+            saved[0] = now[0].saveWithoutId(new CompoundTag());
+            AiRuleTests.unpin(now[0]);
+            now[0].setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        });
+        h.runAfterDelay(up + 30 + 25, () -> {
+            CoreTests.eq(h, List.of(), crystalsAround(h).stream().map(c -> c.position() + " ticking " + h.getLevel().isPositionEntityTicking(c.blockPosition())
+                    + " age " + c.tickCount).toList(), "crystals left without their Colossus");
+            now[0] = reload(h, saved[0], p);
+        });
+        h.runAfterDelay(up + 30 + 30, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, crystalsAround(h).size(), "crystals put back as it loads again");
+            done(h, now[0], p);
+            untick.run();
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once it is gone");
+            h.succeed();
+        });
+    }
+
+    /** A Colossus loaded from {@code saved} (as its chunk loads again), its only target {@code p}. */
+    private static EnderColossus reload(GameTestHelper h, CompoundTag saved, ServerPlayer p) {
+        EnderColossus again = Empire.COLOSSUS.get().create(h.getLevel());
+        again.load(saved);
+        h.getLevel().addFreshEntity(again);
+        AiRuleTests.pin(again, p);
+        AiRuleTests.idle(again);
+        return again;
+    }
+
+    /**
+     * healing_crystals cut right after its impact (a stagger): the pillars it raised stand whole, so no crystal floats
+     * over a stump. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_crystals_cut")
+    public static void cutCrystalsLeaveNoFloatingCrystal(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noAdds(h, boss);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        boolean[] cut = {false};
+        h.runAfterDelay(START, () -> boss.forceAttack("healing_crystals", p));
+        h.onEachTick(() -> {
+            if (cut[0] || boss.healingCrystals().isEmpty()) return;
+            cut[0] = true;
+            boss.invulnerableTime = 0;
+            boss.hurt(h.getLevel().damageSources().playerAttack(p), 1000f); // breaks its poise: a stagger on its next AI tick
+        });
+        h.runAfterDelay(START + boss.attack("healing_crystals").windupTicks() + 16, () -> {
+            h.assertTrue(cut[0] && boss.isStaggered(), "staggered right after the impact");
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, boss.healingCrystals().size(), "crystals standing");
+            for (HealingCrystal c : boss.healingCrystals()) {
+                BlockPos under = BlockPos.containing(c.position()).below();
+                h.assertTrue(h.getLevel().getBlockState(under).is(Blocks.OBSIDIAN), "a crystal stands on its pillar's top: " + c.position());
+            }
+            done(h, boss, p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once it is gone");
+            h.succeed();
+        });
+    }
+
+    /** Entities whose death the test cancels ({@link #spare}), as a mod that saves a dying creature would. */
+    private static final Set<Entity> SPARED = Collections.newSetFromMap(new WeakHashMap<>());
+    private static boolean spareHooked;
+
+    private static void spare(Entity e) {
+        if (!spareHooked) {
+            spareHooked = true;
+            NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, LivingDeathEvent.class, ev -> {
+                if (SPARED.contains(ev.getEntity())) ev.setCanceled(true);
+            });
+        }
+        SPARED.add(e);
+    }
+
+    /**
+     * A death that an event cancels leaves the Colossus as it was: its crystals still stand (its cleanup comes only once
+     * it has really died). In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_crystals_death")
+    public static void cancelledDeathKeepsItsCrystals(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noAdds(h, boss);
+        h.runAfterDelay(START, () -> boss.forceAttack("healing_crystals", p));
+        int up = START + boss.attack("healing_crystals").windupTicks() + 12;
+        h.runAfterDelay(up, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, boss.healingCrystals().size(), "crystals standing");
+            spare(boss);
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            boss.setHealth(boss.getMaxHealth() * 0.5f); // as the mod that saved it would
+            SPARED.remove(boss);
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, boss.healingCrystals().size(), "crystals after a cancelled death");
+        });
+        h.runAfterDelay(up + 5, () -> {
+            h.assertTrue(boss.isAlive(), "the Colossus lives on");
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, boss.healingCrystals().size(), "crystals a little later");
+            done(h, boss, p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once it is gone");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A living ender dragon cannot draw on the healing crystals: they are no end crystals, so its search for end
+     * crystals (within 32 blocks, the one it heals from) never finds one.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = MECHANICS)
+    public static void dragonCannotDrawOnHealingCrystals(GameTestHelper h) {
+        HealingCrystal c = Empire.HEALING_CRYSTAL.get().create(h.getLevel());
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 3, 8.5));
+        c.moveTo(at.x, at.y, at.z, 0, 0);
+        h.getLevel().addFreshEntity(c);
+        h.runAfterDelay(2, () -> {
+            AABB around = c.getBoundingBox().inflate(32);
+            h.assertTrue(h.getLevel().getEntitiesOfClass(HealingCrystal.class, around).contains(c), "the healing crystal stands");
+            h.assertFalse(h.getLevel().getEntitiesOfClass(EndCrystal.class, around).contains(c), "an end crystal search finds it");
+            c.discard();
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ guards: they die with the Colossus
+
+    /** A guard of {@code boss} (a minor Sentinel Construct, without AI) at a position relative to the test. */
+    private static SentinelConstruct guard(GameTestHelper h, EnderColossus boss, Vec3 relative) {
+        SentinelConstruct g = Empire.SENTINEL.get().create(h.getLevel());
+        g.setMinorBoss(true);
+        g.setGuardOf(boss);
+        Vec3 at = h.absoluteVec(relative);
+        g.moveTo(at.x, at.y, at.z, 0, 0);
+        g.setNoAi(true);
+        h.getLevel().addFreshEntity(g);
+        return g;
+    }
+
+    /**
+     * The guards its stage change calls know it, and die with it: their plain death plays, and they drop no items and no
+     * XP and count as nobody's kill, though a player had dealt each enough for its loot and hit it just before. In a
+     * batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "colossus_guards")
+    public static void guardsDieWithTheColossusAndDropNothing(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> {
+            p.setHealth(p.getMaxHealth());
+            for (SentinelConstruct g : guards(h, boss)) if (g.isAlive()) g.setNoAi(true);
+            for (BossMinion m : boss.minions()) m.discard();
+        });
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        List<SentinelConstruct> gs = new ArrayList<>();
+        int sceneEnd = 5 + CelestialBoss.TRANSITION_TICKS + 4;
+        h.runAfterDelay(sceneEnd, () -> {
+            gs.addAll(guards(h, boss));
+            CoreTests.eq(h, 2, gs.size(), "guards at stage 2");
+            for (SentinelConstruct g : gs) {
+                CoreTests.eq(h, boss.getUUID(), g.guardOf(), "a guard knows its Colossus");
+                g.creditDamage(p, g.getMaxHealth()); // enough for its loot and its kill
+                g.invulnerableTime = 0;
+                g.hurt(h.getLevel().damageSources().playerAttack(p), 1f); // and hit by a player just now: its XP
+            }
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(sceneEnd + 1, () -> {
+            for (SentinelConstruct g : gs) {
+                h.assertTrue(g.isDeadOrDying(), "a guard dies with it");
+                h.assertTrue(g.diesWithParent(), "as its guard");
+            }
+        });
+        h.runAfterDelay(sceneEnd + 2 + CelestialBoss.DEATH_TICKS_PLAIN + 4, () -> {
+            for (SentinelConstruct g : gs) h.assertTrue(g.isRemoved(), "its plain death is over");
+            AABB area = new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32);
+            CoreTests.eq(h, 0, h.getLevel().getEntitiesOfClass(ItemEntity.class, area).size(), "items dropped");
+            CoreTests.eq(h, 0, h.getLevel().getEntitiesOfClass(ExperienceOrb.class, area).size(), "XP orbs dropped");
+            h.assertFalse(Progress.has(p, gs.get(0).bossId()), "a kill record for a guard");
+            done(h, boss, p);
+            clearDrops(h, area);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Discarding the Colossus takes its living guards with it, quietly; a guard saved before that (unloaded with its
+     * chunk) and loaded again once its Colossus is gone for good leaves on its first check, quietly too.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS)
+    public static void orphanedGuardLeavesAfterAReload(GameTestHelper h) {
+        EnderColossus boss = colossus(h, AT, 1);
+        boss.setNoAi(true);
+        SentinelConstruct stays = guard(h, boss, new Vec3(3.5, 2, 3.5));
+        SentinelConstruct unloads = guard(h, boss, new Vec3(13.5, 2, 3.5));
+        SentinelConstruct[] again = {null};
+        h.runAfterDelay(25, () -> {
+            h.assertTrue(stays.isAlive() && unloads.isAlive(), "its guards stay while it lives");
+            CompoundTag saved = unloads.saveWithoutId(new CompoundTag());
+            unloads.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            boss.discard();
+            h.assertTrue(stays.isRemoved() && !stays.isDeadOrDying(), "a guard goes with its discarded Colossus, quietly");
+            again[0] = Empire.SENTINEL.get().create(h.getLevel());
+            again[0].load(saved);
+            h.getLevel().addFreshEntity(again[0]);
+            CoreTests.eq(h, boss.getUUID(), again[0].guardOf(), "the reloaded guard knows its Colossus");
+        });
+        h.runAfterDelay(25 + 25, () -> {
+            h.assertTrue(again[0].isRemoved(), "the reloaded guard left without its Colossus");
+            h.assertFalse(again[0].isDeadOrDying(), "quietly, with no death");
+            again[0].discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * An unload never kills a guard: the Colossus and its guard both unload (saved); the guard loads first and waits,
+     * its Colossus loads again before the guard's check, and the two are still linked (the guard dies with it).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void guardsOutliveAnUnloadAndStayLinked(GameTestHelper h) {
+        EnderColossus boss = colossus(h, AT, 1);
+        boss.setNoAi(true);
+        SentinelConstruct g = guard(h, boss, new Vec3(3.5, 2, 3.5));
+        CompoundTag[] tags = {null, null};
+        EnderColossus[] b2 = {null};
+        SentinelConstruct[] g2 = {null};
+        h.runAfterDelay(25, () -> {
+            tags[0] = boss.saveWithoutId(new CompoundTag());
+            tags[1] = g.saveWithoutId(new CompoundTag());
+            boss.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            h.assertTrue(g.isAlive(), "its Colossus's unload killed no guard");
+            g.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            g2[0] = Empire.SENTINEL.get().create(h.getLevel());
+            g2[0].load(tags[1]);
+            h.getLevel().addFreshEntity(g2[0]);
+        });
+        h.runAfterDelay(30, () -> {
+            b2[0] = Empire.COLOSSUS.get().create(h.getLevel());
+            b2[0].load(tags[0]);
+            h.getLevel().addFreshEntity(b2[0]);
+        });
+        h.runAfterDelay(30 + 45, () -> {
+            h.assertTrue(g2[0].isAlive() && !g2[0].isRemoved(), "the guard waited for its Colossus");
+            b2[0].hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(30 + 47, () -> {
+            h.assertTrue(g2[0].isDeadOrDying() && g2[0].diesWithParent(), "still linked: it died with its Colossus");
+            b2[0].discard();
+            g2[0].discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * A guard that finds its Colossus dying on its check (it was out of reach as the Colossus died, or the Colossus was
+     * loaded mid-death) dies with it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = MECHANICS)
+    public static void guardSeesItsColossusDyingOnItsCheck(GameTestHelper h) {
+        EnderColossus boss = colossus(h, AT, 1);
+        boss.setNoAi(true);
+        SentinelConstruct[] g = {null};
+        h.runAfterDelay(3, () -> {
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            g[0] = guard(h, boss, new Vec3(3.5, 2, 3.5));
+        });
+        h.runAfterDelay(3 + 24, () -> {
+            h.assertTrue(g[0].isDeadOrDying() && g[0].diesWithParent(), "the guard died with its dying Colossus");
+            boss.discard();
+            g[0].discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The guards step out during its stage-change scene and start no attack before the scene is over (their target set
+     * from the start, so their own global cooldown would run out within it); once it is over they fight. In a batch of
+     * its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "colossus_guards_hold")
+    public static void guardsHoldTheirAttacksThroughTheStageChange(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        List<String> early = new ArrayList<>();
+        boolean[] after = {false};
+        h.onEachTick(() -> {
+            p.setHealth(p.getMaxHealth());
+            for (BossMinion m : boss.minions()) m.discard();
+            for (SentinelConstruct g : guards(h, boss)) {
+                if (!g.isAlive()) continue;
+                g.setTarget(p);
+                if (g.currentAttack() == null) continue;
+                if (boss.inTransition()) early.add(g.currentAttack().id + " at " + h.getTick());
+                else after[0] = true;
+            }
+        });
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(8, () -> h.assertTrue(boss.inTransition(), "its stage change runs"));
+        h.runAfterDelay(5 + CelestialBoss.TRANSITION_TICKS + 60, () -> {
+            CoreTests.eq(h, List.of(), early, "guard attacks during its stage change");
+            h.assertTrue(after[0], "the guards fight once it is over");
+            for (SentinelConstruct g : guards(h, boss)) g.discard();
+            done(h, boss, p);
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
             h.succeed();
         });
     }
