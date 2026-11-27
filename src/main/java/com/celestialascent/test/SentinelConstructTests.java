@@ -167,6 +167,12 @@ public final class SentinelConstructTests {
         return out;
     }
 
+    /** The effect displays (Fx: beams, flying pieces) within {@code r} blocks of the boss. */
+    private static List<net.minecraft.world.entity.Display.BlockDisplay> fxDisplays(GameTestHelper h, CelestialBoss boss, double r) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.BlockDisplay.class, boss.getBoundingBox().inflate(r),
+                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG));
+    }
+
     /** Warning zones of that shape within 20 blocks of the boss ({@code steady}: only steady ones, else only filling ones). */
     private static List<WarningZone> zones(GameTestHelper h, CelestialBoss boss, Telegraph.Shape shape, boolean steady) {
         return h.getLevel().getEntitiesOfClass(WarningZone.class, boss.getBoundingBox().inflate(20),
@@ -493,7 +499,8 @@ public final class SentinelConstructTests {
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
     public static void sweepHitLandsAfterAnotherHitsImmunity(GameTestHelper h) {
-        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.0)); // 2.5 blocks in front: the beam is on it ~3 ticks
+        // 1.3 blocks in front of its centre: the beam is on the player for 5 ticks (ACTIVE ticks 8 to 12).
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 10.2));
         SentinelConstruct boss = construct(h, ON, 0);
         boss.setNoAi(true);
         target(h, boss, p);
@@ -504,10 +511,11 @@ public final class SentinelConstructTests {
             boss.setNoAi(false);
             boss.forceAttack(sweep, p);
         });
-        // The beam reaches the player about 9 ticks after the impact; a hit of 15 on the impact leaves it immune to
-        // anything up to 15 until then (the sweep's 10 is swallowed once), and free again a tick later.
+        // A hit of 15 on the impact leaves the player immune to anything up to 15 for 10 ticks: the beam's first ticks on
+        // it are swallowed, its last ones are past the immunity (a tick or two either way still leaves both).
         h.runAfterDelay(START + 1 + sweep.impactTick(), () -> p.hurt(p.damageSources().magic(), 15f));
         h.runAfterDelay(START + sweep.duration() + 3, () -> {
+            h.assertTrue(boss.swallowedStrikes() > 0, "a sweep hit was swallowed by the immunity and tried again");
             float want = (float) (SentinelConstruct.SWEEP_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
             h.assertTrue(Math.abs(dealt[0] - want) < 0.01f, "the sweep landed once, in full: " + dealt[0] + ", expected " + want);
             done(h, boss, p);
@@ -651,12 +659,88 @@ public final class SentinelConstructTests {
         });
         h.runAfterDelay(active + 2, () -> {
             CoreTests.eq(h, repair, boss.currentAttack(), "14 % of damage: the repair goes on");
+            CoreTests.eq(h, 4, fxDisplays(h, boss, 4).size(), "its two mending beams (core and glow each) while it mends");
             hit(h, boss, 0.02);
         });
         h.runAfterDelay(active + 4, () -> {
             h.assertTrue(boss.currentAttack() != repair, "15 %: the repair is broken off");
             h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
+            CoreTests.eq(h, 0, fxDisplays(h, boss, 4).size(), "mending beams left once it is broken off");
             done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ intro and death effects
+
+    /**
+     * The intro comes online on the clip's beat ({@link SentinelConstruct#INTRO_ONLINE}, shown {@code clipLag} ticks behind
+     * the scene, INTRO always at speed 1), well inside the veterans' short intro too.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = MECHANICS)
+    public static void introComesOnlineInBothIntros(GameTestHelper h) {
+        SentinelConstruct boss = construct(h, AT, 0);
+        CoreTests.eq(h, 1 + boss.mainBlendTicks() + SentinelConstruct.INTRO_ONLINE, boss.introOnlineTick(), "the online tick");
+        h.assertTrue(boss.introOnlineTick() < CelestialBoss.INTRO_TICKS_SEEN - 10, "online well before the veterans' intro ends");
+        boss.discard();
+        h.succeed();
+    }
+
+    /**
+     * The death's overload follows the clip in both scene modes: the armour pieces fly on {@link
+     * SentinelConstruct#deathOverloadTick()}, in the cinematic 140-tick death on the clip's tick plus the lag, in the
+     * plain 80-tick one (the clip at 1.75) well before the Construct is removed. Two tests, the plain one in a batch of
+     * its own (the config is global; it is put back as soon as the death has begun, and after the batch).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = MECHANICS)
+    public static void deathOverloadFollowsTheClip(GameTestHelper h) {
+        deathOverload(h, false);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "sentinel_death_plain")
+    public static void plainDeathOverloadFollowsTheClip(GameTestHelper h) {
+        deathOverload(h, true);
+    }
+
+    /** The config before plainDeathOverloadFollowsTheClip changed it, or null. */
+    private static Boolean scenesBefore;
+
+    @AfterBatch(batch = "sentinel_death_plain")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    private static void deathOverload(GameTestHelper h, boolean plain) {
+        if (plain) {
+            scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+            ModConfig.CINEMATIC_SCENES.set(false);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        SentinelConstruct boss = construct(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        int[] flewAt = {-1};
+        h.onEachTick(() -> {
+            if (flewAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && fxDisplays(h, boss, 6).size() >= 10) flewAt[0] = boss.deathTime;
+        });
+        h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(7, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "dying");
+            int length = plain ? CelestialBoss.DEATH_TICKS_PLAIN : CelestialBoss.DEATH_TICKS;
+            CoreTests.eq(h, length, boss.sceneLength(), "the death's length");
+            double speed = plain ? 1.75 : 1.0;
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + SentinelConstruct.DEATH_OVERLOAD + 1) / speed),
+                    boss.deathOverloadTick(), "the overload's tick");
+            h.assertTrue(boss.deathOverloadTick() < length - 10, "the overload well before the end: " + boss.deathOverloadTick());
+            if (plain) restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(5 + (plain ? CelestialBoss.DEATH_TICKS_PLAIN : CelestialBoss.DEATH_TICKS) + 10, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after its death");
+            CoreTests.eq(h, boss.deathOverloadTick(), flewAt[0], "the armour flew on the overload's tick");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(p);
             h.succeed();
         });
     }
@@ -723,16 +807,19 @@ public final class SentinelConstructTests {
     }
 
     /**
-     * A stage change takes the pylons' warning circles away: they would fill during the scene, in which nothing zaps. In
-     * a batch of its own.
+     * A stage change takes the pylons' warning circles away, and their zaps with them: a player standing at a pylon's foot
+     * is not zapped when the warning's time is up (in the scene, which itself deals no damage: the zap skips a warning
+     * that was taken away, so it does not depend on the scene outlasting the warning). In a batch of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_pylons_warn")
     public static void zapWarningsGoWithAStageChange(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        ServerPlayer near = Bosses2Tests.survivalPlayer(h, new Vec3(13.5, 2, 13.5)); // in a pylon's circle
         SentinelConstruct boss = construct(h, new BlockPos(8, 1, 8), 0);
         target(h, boss, p);
         AiRuleTests.idle(boss);
         noDrones(h, boss);
+        float[] zapped = tracker(h, boss, near);
         java.util.function.IntSupplier warnings = () -> (int) zones(h, boss, Telegraph.Shape.CIRCLE, false).stream()
                 .filter(z -> Math.abs(z.size() - SentinelConstruct.ZAP_RADIUS) < 0.01).count();
         h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
@@ -744,7 +831,10 @@ public final class SentinelConstructTests {
         h.runAfterDelay(warn + 3, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change runs");
             CoreTests.eq(h, 0, warnings.getAsInt(), "warning circles left in its scene");
-            done(h, boss, p);
+        });
+        h.runAfterDelay(warn + SentinelConstruct.ZAP_WARN + 4, () -> {
+            CoreTests.eq(h, 0f, zapped[0], "zap damage at the pylon's foot after its warning was taken away");
+            done(h, boss, p, near);
             h.succeed();
         });
     }

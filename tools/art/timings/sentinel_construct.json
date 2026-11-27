@@ -1,12 +1,12 @@
 {
   "boss": "sentinel_construct",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 5,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 6
   },
   "scenes": {
@@ -52,7 +52,7 @@
     },
     {
       "id": "sweep_laser",
-      "clip": "attack.laser",
+      "clip": "attack.sweep_laser",
       "windup": 16,
       "active": 20,
       "recovery": 14,
@@ -64,7 +64,7 @@
     },
     {
       "id": "mortar_salvo",
-      "clip": "attack.stomp",
+      "clip": "attack.mortar_salvo",
       "windup": 14,
       "active": 41,
       "recovery": 12,
@@ -76,7 +76,7 @@
     },
     {
       "id": "tracking_laser",
-      "clip": "attack.laser",
+      "clip": "attack.tracking_laser",
       "windup": 12,
       "active": 6,
       "recovery": 12,
@@ -100,7 +100,7 @@
     },
     {
       "id": "shield_drones",
-      "clip": "attack.stomp",
+      "clip": "attack.shield_drones",
       "windup": 16,
       "active": 6,
       "recovery": 12,
@@ -112,7 +112,7 @@
     },
     {
       "id": "overload",
-      "clip": "attack.laser",
+      "clip": "attack.overload",
       "windup": 20,
       "active": 60,
       "recovery": 16,
@@ -124,7 +124,7 @@
     },
     {
       "id": "self_repair",
-      "clip": "attack.stomp",
+      "clip": "attack.self_repair",
       "windup": 10,
       "active": 80,
       "recovery": 14,
@@ -142,8 +142,19 @@
       "fromStage": 2
     }
   ],
-  "points": {},
+  "points": {
+    "repair_right": [-9.0, 25.0, -16.0],
+    "repair_left": [9.0, 25.0, -16.0],
+    "repair_core": [0.0, 22.5, -4.8]
+  },
   "beats": {
+    "attack.laser": {
+      "flare": [8],
+      "fire_end": [34]
+    },
+    "attack.tracking_laser": {
+      "flare": [8]
+    },
     "attack.sweep_laser": {
       "sweep_end": [35]
     },
@@ -160,8 +171,13 @@
     "attack.self_repair": {
       "repair_end": [89]
     },
-    "attack.laser": {
-      "fire_end": [34]
+    "intro": {
+      "surges": [8, 14],
+      "online": [20]
+    },
+    "death": {
+      "shorts": [12, 24, 40, 56],
+      "overload": [96]
     }
   }
 }
