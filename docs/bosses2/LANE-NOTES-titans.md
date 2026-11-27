@@ -8,8 +8,10 @@ The coordinator merges these in phase 3.
 Stage a (mechanics, minion, texts, tests): commits `a299f51` (mechanics, minion, texts, tests), `c6ecef0`
 (showcase, fixes from the shots, these notes), `090841f` (the review traps), `12f701f` (the quality-review fix
 round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule) and `aa4ada9` (the
-re-review round: the pull model, the trident at a wall, one closure scan). Stage b (the full animation set) is still to come:
-`fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
+re-review round: the pull model, the trident at a wall, one closure scan). Stage b (the full animation set, the scene
+effects, the full showcase tour): `0cb7a4a` (the clips, the strict check, the scene effects, their tests) and the
+commits after it (showcase tour, fixes from the shots, these notes); see "Stage b" below. `fullAnimationSet()` is true,
+every attack plays its own clip; the stage-a borrowings (below) are history.
 
 ### Moveset
 
@@ -229,6 +231,70 @@ tide); the arena shots now show the pool shrinking round the torch. Backed up in
 
 The 1.x clips' impact ticks were kept as the new windups (trident 15, wave 16, jet 12), so they still line up.
 
+### Stage b: the animation set
+
+`tools/art/titans/tide_titan_anims.py` (on animkit, the structure of `frost_titan_anims.py`); `tide_titan.py` keeps
+the model and shaders byte-identical, keeps the 1.x `phase` (the grounding pulse's fallback, byte-identical in the
+file) and imports `clips()`. Its legs hang from the root: `animkit.rig.Legs` (no `BodyLegs`); `animTransition()` 5.
+
+| Clip | Ticks | Stage | What it is |
+|---|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 64, 48, 32 | 1, 2, 3 | upright, the trident planted beside it, slow breath and look round, the tail swaying → tense, the trident tilted forward, claws working → crouched, the trident levelled like a spear, panting, the tail lashing |
+| `walk`, `walk_p2`, `walk_p3` | 24, 26, 23 | 1, 2, 3 | IK strides as the Frost Titan's; the trident carried upright beside it (its butt clear of the ground), the claw arm and the tail swinging |
+| `intro` | 120 | 1 | crouched in its whirl of water, the trident held upright against it, shuddering on the swirls (6, 11); surges up at 16 (arms flung wide), risen by 40 (the veterans' end); the trident to the sky, roaring (48-76); its butt struck into the ground at 88 (the slam); glares; settles |
+| `phase2` | 70 | 2 | jolted, the trident raised high in both hands, its butt struck into the ground at 14 (the surge), the trident lifted to the sky and a roar with the claw flung out, settles into the stage-2 stance |
+| `phase3` | 70 | 3 | the same strike at 14 with the claw slammed down beside it, then both arms spread wide, the trident held out, a roar down at the player, settles into the crouch |
+| `death` (held) | 140 | 1 | rocked, drops onto both knees (24), the trident slips and runs off as water (scaled away 34-40), kneels swaying, collapses onto its hands (80), dissolves into water: sinks and spreads flat (96-112), gone by 112 |
+| `stagger` | 50 | any | rocked back a step, slumps over its trident (the butt planted before it, solved at 12 and 38), the claw on its knee, heaving, pushes back up |
+| `attack.<id>` | = duration | | one per attack (below); the lead marker `[4, anchor]` in each |
+
+| Attack | The clip |
+|---|---|
+| `trident_throw` | the claw points, the trident drawn back over the shoulder like a javelin, hurled at 15: it vanishes as the thrown one leaves the hand, a new one forms from water (21-27) |
+| `tidal_wave` | crouched and wound round to its right, the trident trailing low; sweeps both arms out before it at 16, prongs leading, and pushes the wave on to the crest's end (27) |
+| `whirlpool` | lifts the trident prongs down, plunges it into the water before it at 10, stirs two circles with both hands on it, a jolt at each sting of the eye (10, 20, 30, 40), pulls it out after 49 |
+| `riptide_lunge` | crouched, the trident levelled at the hip; launches at 12 leaning far forward, the trident thrust out, the back leg trailing while the entity slides (to 17); plants and brakes |
+| `trident_volley` | drops low, the trident drawn down and back, looking up; thrusts it at the sky at 15 (the spears leave from its point), holds it there to the arrival (20) |
+| `water_jet` | the trident turned to point ahead at shoulder height, the claw held up under it; fires at 12 with recoil, holds the line still (it is fixed), a kick at each hit (12, 22, 32) |
+| `bubble_prison` | reaches at the victim with the claw, trembling, closes it into a fist with a twist at 14 (the bubble closes) |
+| `rising_tide` | raises the trident high in both hands, strikes its butt into the ground at 16 (onto `TRIDENT_BUTT`), the claw flung out; presses again at 22 (the second layer) |
+| `tsunami` | sinks into its deepest crouch, arms swept back, heaves both arms over at 16 (the wall rises), drives it on with arms out before it in heavy surges to its end (63) |
+| `undertow` | plants the trident before it (its butt on the ground, solved at 16 and 53) and reaches with the claw, hauls in heavy pulls while leaning back (16-55), slams the claw down at 56 (the crash) |
+
+**What the clips and the gameplay share** (`TideTitan.exportTimings`, read by the script): the point `trident_butt`
+(`TRIDENT_BUTT`, model pixels (-17, 0, -17): where the butt strikes the ground; solved there strictly, 1 unit, in the
+intro, phase2, phase3 and rising_tide, and the splash comes up there); the beats of the attacks (the crest's end, the
+whirlpool's stings and end, the lunge's end, the volley's arrival, the jet's hits and end, the second layer, the
+tsunami's end, the undertow's crash) and of the scenes (intro swirls/surge/slam, phase2/phase3 surge, death
+knees/trident/fall/dissolve).
+
+**Scene effects, timed to the clips** (all through `sceneTickOf`, so in every mode):
+- **Intro (rising from a whirl of water)**: `onIntro` stands ten slabs of blue, cyan and light-blue glass (Fx displays)
+  round the crouched titan, leaning in and twisted like a vortex; they swirl a step every 3 ticks (36°), rise to full
+  height over the first steps and climb a little higher on each of the clip's swirls (bubbles come up then); on
+  `whirlSurge()` (the clip's 16: scene tick 22) they are flung out and up, the ones on the side it faces sideways and a
+  little back (clear of the players and the card), and drain flat into the ground within 12 ticks. In the full intro
+  the trident's slam (88: scene tick 94) throws up a splash and a splash ring at `TRIDENT_BUTT`; the veterans' 40-tick
+  intro gets the whirl (it surges at 22) but not the slam. Without cinematic scenes there is no intro. The pieces are
+  the titan's (`introWhirl`), discarded in `remove()`; the swirl and the surge run unless it was removed
+  (`laterUnlessRemoved`: one killed mid-intro still surges out).
+- **Stage changes (the tide visibly surges)**: the tide no longer rises at a fixed 2/7 of the scene but on the clip's
+  strike, `tideSurgeTick()` = `sceneTickOf(TRANSITION, 14)`: scene tick 20 cinematic (as before), 11 plain (was 8);
+  with it water and bubbles come up at the butt and a splash ring runs out (two rings, 3 ticks apart, for stage 3).
+  rising_tide's impact throws the same splash. Particles only, low: no damage, no push, the title card clear.
+- **Death (collapsing into water)**: `deathFx` on `DeathBeats` (worked out once as the death begins): a spray before its
+  chest on the blow (clip 2), a splash at each knee (24), falling water where the trident runs off (36), a splash where
+  its hands land (80), and as it dissolves (96) a ring of twelve small light-blue glass spikes rising round it and
+  sinking (Fx), two splash rings, falling water and bubbles. Cinematic: scene ticks 8, 30, 42, 86, 102 of 140; plain
+  (the 140-tick clip at 1.75): 5, 18, 24, 50, 59 of 80. The points come from the clip (`world_point` on the kneeling and
+  collapsed poses), small and off the body until it dissolves.
+
+**Tests added** (TideTitanTests): `introWhirlSurgesAndClears`, `introWhirlGoesWithTheTitan`,
+`deathDissolvesInStepInBothModes` (cinematic tick, plain tick, the spikes on exactly that tick, the config put back
+once the death began), "no tide before the trident strikes" in `stageChangesRaiseTheTide`; the stage-change tests time
+the rise with `tideSurgeTick()`. The review carry-over: `titansTridentStopsAtAWallBehindItsBubble` also asserts the
+trident reached the wall's near face (x ≥ 7), so a bounce back off the bubble fails.
+
 ### Shared files touched
 
 | File | Change | Why |
@@ -241,11 +307,15 @@ The 1.x clips' impact ticks were kept as the new windups (trident 15, wave 16, j
 | `client/Showcase.java` | `tideShots()` and its helpers (`tideWaterShots` in the fix round), one call | stage-a showcase |
 | `titans/validate.py`, `titans/build_all.py` | the crawler's entry | minion contract and build |
 | `datagen/BlockTagGen.java` | the `celestialascent:tide_washable` tag (key `TideTitan.WASHABLE`), next to `arena_protected`; generated `data/celestialascent/tags/block/tide_washable.json` | what the tide may wash over |
+| `client/Showcase.java` (stage b) | `tideIntroShots`, `tideSceneShots`, `tideDeathShots`, `tideBlendShots`, `tideSequence`, `tideLoopShots` and the helpers `tideTitan`, `tideClose`, `tideEye`, `tideSceneSetup`, a field `tideScenesBefore`; called from `tideShots` (no new call in `build()`); `tideAttackShot` names windup poses `_windup_t<k>` | the full tour (guide §7); the Frost steps untouched (`frostSequence` is only referenced in a Javadoc) |
+| `titans/validate.py` (stage b) | the Tide Titan's entry in the 2.0 form (its six loops' lengths and `phase` in `common`, no `anims`) | a converted titan's spec gives only its loops (the rest comes from the timings) |
 
 No change to `boss/*`, `core/*` or any other framework class; the fix round uses the base's `CelestialBoss.strike`
 and `ArenaEditData` frozen-water rule (merged from `feature/bosses-2`). `-PwriteTimings` rewrote every timings file
 with LF line endings; only `tide_titan.json` changed in content (the undertow's ACTIVE 44), the others were checked out
-again.
+again. The same in stage b (only `tide_titan.json` changed: the full set, the lead 4, the own clips, the point and the
+beats). Stage b touched no animkit file; every other animation file (both families: the three other titans, both
+minions, the six bosses) rebuilds byte-identical, and so do the Tide Titan's geo, texture and glowmask.
 
 ### Gotchas
 
@@ -311,3 +381,26 @@ again.
   expires with the titan unloaded keeps its water (the titan unwaterlogs only at a drain it sees). A block change
   during the level tick's block ticks (a side block of sand falling away) can meet a fluid tick due in the same tick,
   before `TideWatch`: not covered.
+
+**Stage b (animations) gotchas:**
+
+- **A second `c.rot` (or `c.pos`) on the same bone and channel adds a second track; it does not continue the first.**
+  Tracks are summed and each holds its end values outside its keys, so keying an arm up to tick 15 in one call and from
+  16 in another doubles the pose everywhere. Key a channel in one call; solve the IK first (the solve skips the arm's
+  own channels), then write the keys. Additive `c.f` terms (tremors, pulses) are meant to sum.
+- **A held prop turns with the hand: raise the arm overhead and the trident points down.** The trident's "up" is the
+  forearm's elbow side, so an arm raised by 160° turns its prongs 160° too. Don't type Euler angles for it: `aim(c,
+  tick, direction, guess, arm=...)` solves the trident's turn against the hand for a direction in model space
+  (`_aim_pose` does it for the stage postures).
+- **The grip sits 24 px above the butt**, so a butt planted on the ground keeps the hand at hip height: a strike is
+  the arm reaching down-forward with the trident turned upright against the hand. `strike()` solves the two together
+  (arm reach for the butt point at the trident's turn, then the turn for an upright shaft, repeated).
+- **`rk.reach` keeps near its guess**: the regularisation (in degrees) weighs as much as a few units of miss, so a guess
+  50° off the answer reports a miss of 1-2 units though the target is in reach. Guess near the answer.
+- **A claw on the shaft at the titan's right side crosses its chest.** The second hand on the trident (jet, rising
+  tide, phase3) reached across the chest, or over the head (the jet: 6.5 units into the head mid-windup); the clipping
+  check found it. The claw steadies the aim from under the shaft or is flung out instead.
+- **Kneeling needs the feet back and turned over**: feet 14 units back with the sole turned up (150°) keep them above
+  the ground; 60-120° (toes down) sank them 4-10 units.
+- **The veterans' intro is cut at 40**: an intro effect scheduled past it would fire in the fight (the slam at scene tick
+  94); `onIntro(ticks)` gets the intro's length, schedule only what fits.

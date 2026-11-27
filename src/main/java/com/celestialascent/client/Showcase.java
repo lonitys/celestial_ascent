@@ -1252,30 +1252,44 @@ public final class Showcase {
     private static final int TT_LATEST_IMPACT = 16;
 
     /**
-     * The Tide Titan's stage-a tour (Bosses 2.0 mechanics, its 1.x clips and stand-ins still): every attack frozen two
-     * ticks before its impact (the zones nearly full), on its impact tick ({@code _impact}) and at moments after it where
-     * the attack goes on; the arena before, at each stage (the tide rising), during the fight and after (it must match
-     * before); and the Brine Crawler. Every step is named boss2_tide_titan_* or boss2_minion_brine_crawler*, so
-     * -PshowcaseOnly="boss2_(tide_titan|minion_brine_crawler).*" runs exactly these.
+     * The Tide Titan's full tour (Bosses 2.0, its own animations):
+     * <ul>
+     *   <li>the intro with its letterbox and title card, in English and German ({@code hud_boss2_tide_titan_intro}),
+     *       then the intro frozen at its moments (crouched in the whirl of water, the surge, rising, the roar, the slam);</li>
+     *   <li>every attack frozen two ticks before its impact (the zones nearly full), on its impact tick ({@code _impact},
+     *       from a player's eye height), named poses ({@code _pose_t<k>}) and moments after it where the attack goes on;</li>
+     *   <li>both stage changes at their moments (the tide surging on the trident's strike), the stagger, the death early,
+     *       mid and late (dissolving) with cinematic scenes and without, the blends around an attack start, its end and
+     *       a stagger start;</li>
+     *   <li>the stand and walk loops of each stage, the anti-air volley from the side, the minion beside its titan;</li>
+     *   <li>the tide beside what it must not wet, the arena before, at each stage, during the fight and after (it must
+     *       match before), and the Brine Crawler.</li>
+     * </ul>
+     * Every step is named boss2_tide_titan_*, hud_boss2_tide_titan_* or boss2_minion_brine_crawler*, so
+     * -PshowcaseOnly="(hud_)?boss2_(tide_titan|minion_brine_crawler).*" runs exactly these.
      */
     private static void tideShots() {
+        tideIntroShots();
         // {attack, phase, target, wide frames (ticks after the impact; -2: the zones nearly full), close frames}
         Object[][] attacks = {
-                {"trident_throw", 0, "stand", new int[]{-2, 4}, new int[]{0}},
-                {"tidal_wave", 0, "stand_far", new int[]{-2, 6}, new int[]{0}},
-                {"whirlpool", 0, "stand", new int[]{-2, 12}, new int[]{0}},
-                {"riptide_lunge", 0, "stand_far", new int[]{-2, 3, 8}, new int[]{0}},
+                {"trident_throw", 0, "stand", new int[]{-2, 4}, new int[]{-4, 0}},
+                {"tidal_wave", 0, "stand_far", new int[]{-2, 6}, new int[]{-4, 0}},
+                {"whirlpool", 0, "stand", new int[]{-2, 12}, new int[]{0, 10}},
+                {"riptide_lunge", 0, "stand_far", new int[]{-2, 3, 8}, new int[]{-3, 0}},
                 {"trident_volley", 0, "flier", new int[]{-2, 3}, new int[]{0}},
                 {"water_jet", 1, "stand", new int[]{-2, 10}, new int[]{0}},
                 {"bubble_prison", 1, "pig", new int[]{-2, 6}, new int[]{0, 6}},
-                {"rising_tide", 1, "stand_far", new int[]{-2, 8}, new int[]{0}},
-                {"tsunami", 2, "stand_far", new int[]{-2, 12, 30}, new int[]{0}},
-                {"undertow", 2, "stand", new int[]{-2, 18, 34}, new int[]{0}},
+                {"rising_tide", 1, "stand_far", new int[]{-2, 8}, new int[]{-4, 0}},
+                {"tsunami", 2, "stand_far", new int[]{-2, 12, 30}, new int[]{-4, 0, 20}},
+                {"undertow", 2, "stand", new int[]{-2, 18, 34}, new int[]{0, 20, 40}},
         };
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) tideAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
             for (int frame : (int[]) a[4]) tideAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
         }
+        tideSceneShots();
+        tideBlendShots();
+        tideLoopShots();
         tideWaterShots();
         tideArenaShots();
         tideMinionShots();
@@ -1301,7 +1315,9 @@ public final class Showcase {
 
     /** One attack frame of the Tide Titan: a fresh stage, the titan in {@code phase} and its target, the attack forced, frozen. */
     private static void tideAttackShot(String id, int phase, String target, int frame, boolean close) {
-        String shot = "boss2_tide_titan_" + id + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
+        // close: the impact, a pose before it in the windup (_windup_t<k>: k ticks before) or after it (_pose_t<k>)
+        String shot = "boss2_tide_titan_" + id + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_windup_t" + (-frame) : "_pose_t" + frame)
+                : frame < 0 ? "" : "_t" + frame);
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             tideStage(p, 6000);
@@ -1518,6 +1534,247 @@ public final class Showcase {
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The Tide Titan near the camera player (the shots summon one at a time), or null. */
+    private static com.celestialascent.titans.TideTitan tideTitan(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.TideTitan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /** The camera of the Tide Titan's scene shots: in front of it to its right, above it, the titan clear of the title card. */
+    private static void tideClose(ServerPlayer p) {
+        look(p, -4.5, 204, TT_Z - 6.8, 0, 199.5, TT_Z);
+    }
+
+    /** The camera of its pose shots: where a player fighting it stands, at a player's eye height, in front to its right. */
+    private static void tideEye(ServerPlayer p) {
+        look(p, -4.2, 200, TT_Z - 5.4, 0, 201.3, TT_Z);
+    }
+
+    /** A Tide Titan for the scene shots: stage {@code phase}, no intro, facing the camera; seen from the eye with {@code eye}. */
+    private static void tideSceneSetup(ServerPlayer p, int phase, boolean ai, boolean eye) {
+        cmd(p, "tick unfreeze");
+        tideStage(p, 6000);
+        cmd(p, tideSummon(phase, ai));
+        if (eye) tideEye(p);
+        else tideClose(p);
+    }
+
+    /**
+     * The intro: the player's Tide Titan kill is forgotten first (the showcase player has defeated every boss: the
+     * 40-tick veterans' intro, no card), given back after. The HUD shot comes 56 ticks in (the titan has surged out of its
+     * whirl and risen, the card is in). Then the intro frozen at its clip ticks ({@link CelestialBoss#sceneTickOf}): in the
+     * whirl (4, 12), the surge (16, 20: the water flying apart), rising (28), risen (40), the roar (60), the slam (88),
+     * the glare (100).
+     */
+    private static void tideIntroShots() {
+        String summon = "summon celestialascent:tide_titan " + TT_X + " " + TT_Y + " " + TT_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}";
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_tide_titan_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                tideStage(p, 6000);
+                forgetKill(p, "tide_titan");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                look(p, 0, 204.5, TT_Z - 12, 0, 199.6, TT_Z);
+            });
+            step(56, "hud_boss2_tide_titan_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, summon);
+                look(p, 0, 204.5, TT_Z - 12, 0, 199.6, TT_Z);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 12, 16, 20, 28, 40, 60, 88, 100}) {
+            step(20, "boss2_tide_titan_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                tideStage(p, 6000);
+                forgetKill(p, "tide_titan");
+                tideClose(p);
+            });
+            step(t + FROZEN_MARGIN, "boss2_tide_titan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, summon);
+                cmd(p, "tick freeze");
+                var titan = tideTitan(p);
+                // The intro starts on the titan's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (titan != null) cmd(p, "tick step " + (1 + titan.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /** The cinematic-scenes setting before the Tide Titan's plain death shots turned it off, until they put it back. */
+    private static Boolean tideScenesBefore;
+
+    /**
+     * The scenes, frozen at their clip ticks ({@link CelestialBoss#sceneTickOf}): each stage change (6 the jolt, 14 the
+     * trident's strike as the tide surges, 22 the water up, 40 the roar), the stagger (rocked, slumped over its trident,
+     * heaving, rising) and the death with cinematic scenes and without (the faster plain clip).
+     */
+    private static void tideSceneShots() {
+        // The camera is a spectator here: the stage change's shockwave pushes every other player back.
+        int[][] stages = {{1, 6}, {1, 14}, {1, 22}, {1, 40}, {2, 6}, {2, 14}, {2, 24}, {2, 40}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_tide_titan_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                tideSceneSetup(p, to - 1, true, false);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {Health:" + (to == 1 ? 270 : 130) + "f}");
+                cmd(p, "tick freeze");
+                var titan = tideTitan(p);
+                if (titan != null) cmd(p, "tick step " + (1 + titan.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_tide_titan_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> tideSceneSetup(p, 0, true, true));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        tideDeathShots("");
+        // The plain death (fights.cinematicScenes off: 80 ticks): the same clip ticks, the faster clip; put back right after.
+        STEPS.add(new Step(5, p -> {
+            if (tideScenesBefore == null) tideScenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        tideDeathShots("_plain");
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (tideScenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(tideScenesBefore);
+            tideScenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The death at clip ticks 36 (on its knees, the trident running off as water), 80 (collapsed onto its hands) and 102
+     * (dissolving, the ring of water rising round it), frozen on the DEATH tick that shows each: {@code suffix} "" with
+     * cinematic scenes, "_plain" without.
+     */
+    private static void tideDeathShots(String suffix) {
+        String[] deaths = {"death_1", "death_2", "death_3"};
+        int[] at = {36, 80, 102};
+        for (int k = 0; k < 3; k++) {
+            int t = at[k];
+            String shot = "boss2_tide_titan_" + deaths[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> tideSceneSetup(p, 0, true, false));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var titan = tideTitan(p);
+                cmd(p, "kill @e[type=celestialascent:tide_titan]");
+                cmd(p, "tick freeze");
+                if (titan != null) cmd(p, "tick step " + titan.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, from where a fighter stands: undertow (a stage-3 attack, from idle_p3's crouch) starting
+     * (0 = still idle, then 1 to 6 ticks), its end back into the idle (its last tick to 6 after), and the head as a stagger
+     * starts (the look fades out while the stagger clip takes the head over).
+     */
+    private static void tideBlendShots() {
+        int undertow = 76;
+        tideSequence("boss2_tide_titan_blend_start", 2, true, p -> tideForce(p, "undertow"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        tideSequence("boss2_tide_titan_blend_end", 2, true, p -> tideForce(p, "undertow"), undertow - 2,
+                new int[]{undertow, undertow + 1, undertow + 2, undertow + 4, undertow + 6});
+        tideSequence("boss2_tide_titan_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** As {@link #frostSequence}, for the Tide Titan (its stand where its attacks aim). */
+    private static void tideSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            tideSceneSetup(p, phase, true, true);
+            if (stand) cmd(p, "summon armor_stand 0 200 " + (TT_Z - 6) + " {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The base loops: the three stand loops side by side (stage 1, 2, 3 from left to right), each stage's alone, each
+     * stage's walk across the view; the volley from the side (anti-air: the spears in flight to the flier, 3 ticks after
+     * the thrust) and the minion beside its titan.
+     */
+    private static void tideLoopShots() {
+        step(50, "boss2_tide_titan_idles", 0, 4, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            for (int k = 0; k < 3; k++) {
+                cmd(p, "summon celestialascent:tide_titan " + ((k - 1) * 6) + " 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            cmd(p, "tp @s 0 202.5 -8 0 4");
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_tide_titan_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> tideSceneSetup(p, phase, false, true));
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_tide_titan_walk_p" + (k + 1);
+            step(10, shot + "_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                tideStage(p, 6000);
+                cmd(p, "summon celestialascent:tide_titan -12 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -3.5, 202, 1, -7.5, 201.8, 8);
+            });
+            step(36, shot, 0, 6, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(16, 200, 8, 1.0);
+                }
+            });
+            step(6, shot + "_2", 0, 6, CameraType.FIRST_PERSON, p -> {});
+        }
+        step(40, "boss2_tide_titan_antiair_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            cmd(p, tideSummon(0, true));
+            cmd(p, "summon armor_stand 0 207 " + (TT_Z - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            look(p, -10.5, 203, TT_Z - 4.5, 0, 204.2, TT_Z - 3.5);
+        });
+        step(26, "boss2_tide_titan_antiair", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = tideForce(p, "trident_volley");
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack("trident_volley").impactTick() + 1 + 3));
+        });
+        step(60, "boss2_tide_titan_minion", 0, 6, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            CelestialBoss titan = showTide(p, 0.5, 200, 10.5, 180);
+            showCrawler(p, titan, -3.0, 200, 6.0, 200, false);
+            showCrawler(p, titan, 3.6, 200, 5.6, 158, false);
+            cmd(p, "tp @s 0.5 202 -4 0 6");
+        });
     }
 
     /** Every boss around the player takes a small magic hit (1% of its health, no stagger) coming from {@code from}. */
