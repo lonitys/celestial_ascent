@@ -9,8 +9,9 @@ Stage a (mechanics, minion, texts, tests): commits `a299f51` (mechanics, minion,
 (showcase, fixes from the shots, these notes), `090841f` (the review traps), `12f701f` (the quality-review fix
 round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule) and `aa4ada9` (the
 re-review round: the pull model, the trident at a wall, one closure scan). Stage b (the full animation set, the scene
-effects, the full showcase tour): `0cb7a4a` (the clips, the strict check, the scene effects, their tests) and the
-commits after it (showcase tour, fixes from the shots, these notes); see "Stage b" below. `fullAnimationSet()` is true,
+effects, the full showcase tour): `0cb7a4a` (the clips, the strict check, the scene effects, their tests), `fbf4b22`
+(the showcase tour, these notes) and `be74009` (the blend shots start without AI, from the shots), after merging
+`feature/bosses-2` at `ddcebae`; see "Stage b" below. The suite twice in a row: 320 of 320 both times. `fullAnimationSet()` is true,
 every attack plays its own clip; the stage-a borrowings (below) are history.
 
 ### Moveset
