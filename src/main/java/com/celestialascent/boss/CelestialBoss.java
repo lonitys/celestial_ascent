@@ -1608,7 +1608,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * The stage change's shockwave: pushes every living thing but bosses, the boss's allies (its minions) and spectators
      * within {@code radius} straight away from the boss, without damage. It sets the push instead of adding it, so it
-     * never compounds with movement already under way (another push, a fall, a sprint).
+     * never compounds with movement already under way (another push, a fall, a sprint). It never pushes a player off
+     * solid ground into the void: a push that would land without ground under it is shortened until it lands on ground,
+     * or only lifts ({@link SafePush#of}). Over ground it is the full push. Movement collides, so it never puts anyone
+     * into a wall either.
      */
     private void shockwave(double radius, double strength) {
         Vec3 c = position();
@@ -1617,7 +1620,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (e.position().distanceTo(c) > radius + e.getBbWidth()) continue;
             Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
             away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
-            e.setDeltaMovement(away.x * strength, Math.max(e.getDeltaMovement().y, 0.35 * strength), away.z * strength);
+            e.setDeltaMovement(SafePush.of(e,
+                    new Vec3(away.x * strength, Math.max(e.getDeltaMovement().y, 0.35 * strength), away.z * strength)));
             e.hasImpulse = true;
             e.hurtMarked = true;
         }
