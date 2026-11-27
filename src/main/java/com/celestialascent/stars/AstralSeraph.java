@@ -1111,7 +1111,7 @@ public class AstralSeraph extends FlyingBoss {
             // From its right side round its back to its left side: 70 to 290 degrees away from where it faces.
             double a = face + Math.PI / 2 + Math.toRadians(70 + 220.0 * k / (UNFURL_FEATHERS - 1)) + (random.nextDouble() - 0.5) * 0.2;
             Vec3 out = new Vec3(Math.cos(a), 0.2 + random.nextDouble() * 0.3, Math.sin(a)).normalize();
-            drift(c.add(out.scale(1.4)), c.add(out.scale(4.2 + random.nextDouble())), FEATHER_FLIGHT);
+            drift(c.add(out.scale(1.4)), c.add(out.scale(4.2 + random.nextDouble())), FEATHER_FLIGHT, 0.8f);
         }
         sl().sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 12, 1.4, 0.8, 1.4, 0.3);
         playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.8f);
@@ -1119,19 +1119,19 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * A golden feather of a scene (the intro's, the death's): a thin blade from {@code from} to {@code to} in
-     * {@code ticks}, shrinking as it goes, then gone. Its flight starts 2 ticks after it appears (the client's first
-     * state) and is a scene clip's own effect (laterUnlessRemoved: also while the seraph dies).
+     * A golden feather of a scene (the intro's, the death's): a thin blade {@code size} times a blade feather's size, from
+     * {@code from} to {@code to} in {@code ticks}, shrinking as it goes, then gone. Its flight starts 2 ticks after it
+     * appears (the client's first state) and is a scene clip's own effect (laterUnlessRemoved: also while the seraph dies).
      */
-    private void drift(Vec3 from, Vec3 to, int ticks) {
+    private void drift(Vec3 from, Vec3 to, int ticks, float size) {
         Vec3 d = to.subtract(from);
         if (d.lengthSqr() < 1e-4) return;
         Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f((float) d.x, (float) d.y, (float) d.z).normalize())
                 .rotateZ(random.nextFloat() * 3f);
-        Display.BlockDisplay b = Fx.block(sl(), from, Blocks.GOLD_BLOCK.defaultBlockState(), bladeShape(rot, new Vector3f(), 1f), ticks + 2);
+        Display.BlockDisplay b = Fx.block(sl(), from, Blocks.GOLD_BLOCK.defaultBlockState(), bladeShape(rot, new Vector3f(), size), ticks + 2);
         b.setBrightnessOverride(new Brightness(15, 15));
         Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
-        laterUnlessRemoved(2, () -> Fx.reshape(b, bladeShape(rot, way, 0.3f), Math.max(1, ticks - 2)));
+        laterUnlessRemoved(2, () -> Fx.reshape(b, bladeShape(rot, way, 0.3f * size), Math.max(1, ticks - 2)));
     }
 
     /**
@@ -1180,10 +1180,10 @@ public class AstralSeraph extends FlyingBoss {
             if (deathTime != beats.wings()[k]) continue;
             Vec3 right = DEATH_WING_AT.get(k);
             for (Vec3 px : List.of(right, new Vec3(-right.x, right.y, right.z))) {
-                Vec3 p = modelPoint(px);
+                Vec3 p = modelPoint(px.add(0, 0, 4)); // behind the wing's plane, clear of the body
                 for (int n = 0; n < 2; n++) {
                     Vec3 to = p.add((random.nextDouble() - 0.5) * 1.2, -2.2 - random.nextDouble(), (random.nextDouble() - 0.5) * 1.2);
-                    drift(p, to, 12);
+                    drift(p, to, 12, 0.45f);
                 }
                 sl.sendParticles(ParticleTypes.WAX_ON, p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.1);
             }
@@ -1195,7 +1195,7 @@ public class AstralSeraph extends FlyingBoss {
             for (int k = 0; k < DISSOLVE_FEATHERS; k++) {
                 double a = Math.PI * 2 * k / DISSOLVE_FEATHERS + random.nextDouble() * 0.4;
                 Vec3 out = new Vec3(Math.cos(a), 0.1 + random.nextDouble() * 0.6, Math.sin(a)).normalize();
-                drift(c.add(out.scale(0.6)), c.add(out.scale(3.5 + random.nextDouble() * 1.5)), FEATHER_FLIGHT);
+                drift(c.add(out.scale(0.9)), c.add(out.scale(3.5 + random.nextDouble() * 1.5)), FEATHER_FLIGHT, 0.55f);
             }
             sl.sendParticles(ParticleTypes.GLOW, c.x, c.y, c.z, 24, 0.8, 0.8, 0.8, 0.15);
             sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 20, 1.0, 1.0, 1.0, 0.3);

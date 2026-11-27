@@ -1261,15 +1261,15 @@ public final class Showcase {
     private static void seraphShots() {
         // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
         Object[][] attacks = {
-                {"light_lances", 0, "stand", new int[]{-2, 12}, new int[]{0}},
-                {"wing_gust", 0, "stand", new int[]{-2, 1}, new int[]{0}},
+                {"light_lances", 0, "stand", new int[]{-2, 12}, new int[]{0, 8}},
+                {"wing_gust", 0, "stand", new int[]{-2, 1}, new int[]{0, -4}},
                 {"dive", 0, "stand_far", new int[]{-2, 4}, new int[]{0, 4}},
-                {"halo_disc", 0, "stand_far", new int[]{-2, 4, 9}, new int[]{0}},
-                {"radiant_nova", 1, "stand", new int[]{-2, 8, 16}, new int[]{0}},
-                {"feather_storm", 1, "stand", new int[]{-2, 4, 16}, new int[]{0}},
-                {"crystal_wardens", 1, "stand", new int[]{-2, 8}, new int[]{}},
-                {"judgement_beam", 2, "stand", new int[]{-2, 1, 13}, new int[]{0}},
-                {"crystal_choir", 2, "stand", new int[]{-2, 4}, new int[]{0}},
+                {"halo_disc", 0, "stand_far", new int[]{-2, 4, 9}, new int[]{0, 10, 20}},
+                {"radiant_nova", 1, "stand", new int[]{-2, 8, 16}, new int[]{0, -6}},
+                {"feather_storm", 1, "stand", new int[]{-2, 4, 16}, new int[]{0, 12}},
+                {"crystal_wardens", 1, "stand", new int[]{-2, 8}, new int[]{0, -4}},
+                {"judgement_beam", 2, "stand", new int[]{-2, 1, 13}, new int[]{0, 8}},
+                {"crystal_choir", 2, "stand", new int[]{-2, 4}, new int[]{0, -6}},
         };
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
@@ -1289,6 +1289,11 @@ public final class Showcase {
         seraphAttackShot("crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS - 2, false, "_warn");
         seraphArenaShots();
         seraphMinionShots();
+        // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
+        seraphIntroShots();
+        seraphSceneShots();
+        seraphBlendShots();
+        seraphLoopShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -1330,7 +1335,8 @@ public final class Showcase {
      * floating stand with an elytra 8 blocks up) and "stand_end" (at the far end of the halo's lane) too.
      */
     private static void seraphAttackShot(String id, int phase, String target, int frame, boolean close, String tag) {
-        String shot = "boss2_astral_seraph_" + id + tag + (close ? (frame == 0 ? "_impact" : "_pose_t" + frame) : frame < 0 ? "" : "_t" + frame);
+        String shot = "boss2_astral_seraph_" + id + tag + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+                : frame < 0 ? "" : "_t" + frame);
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             aiStage(p, "grass_block", 6000);
@@ -1400,6 +1406,247 @@ public final class Showcase {
         });
         step(22, "boss2_astral_seraph_stage2", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:600f}");
         step(80, "boss2_astral_seraph_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+    }
+
+    // ------------------------------------------------------------------ the Astral Seraph's full tour (Bosses 2.0, stage b)
+
+    /** The camera of the seraph's close shots: in front of it, a little to its right, at its chest (it hovers at AS_Y). */
+    private static void seraphClose(ServerPlayer p) {
+        look(p, -3.5, 207.0, 2.5, 0, 206.6, AS_Z);
+    }
+
+    /**
+     * The camera of the seraph's shots under a title card (the intro, the stage changes, the death): in front of it,
+     * lower and looking a little below it, so the seraph hovers in the upper part of the view, clear of the card (and its
+     * fall stays in view).
+     */
+    private static void seraphCard(ServerPlayer p) {
+        look(p, -3, 203.4, -0.5, 0, 202.4, AS_Z);
+    }
+
+    /** A seraph for the scene shots: stage {@code phase}, no intro, hovering at its place facing the camera. */
+    private static void seraphSceneSetup(ServerPlayer p, int phase, boolean ai) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "grass_block", 6000);
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+        cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:"
+                + phase + (ai ? "" : ",NoAI:1b") + "}");
+        seraphClose(p);
+    }
+
+    /**
+     * The intro: the player's Astral Seraph kill is forgotten first (else the showcase player, who defeated every boss,
+     * gets the 40-tick veterans' intro without a card). The HUD shots come 56 ticks in (the card fully in, the seraph
+     * risen into its proclamation), from below and in front, so the seraph hovers clear above the card; then the intro
+     * frozen at clip ticks 4 to 100 ({@code sceneTickOf(INTRO, t)}): in its cocoon of wings, trembling, the cocoon opening
+     * (its feathers flying off), settling, back near its hover where the veterans' intro ends (40), rising and proclaiming.
+     */
+    private static void seraphIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_astral_seraph_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                forgetKill(p, "astral_seraph");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                seraphCard(p);
+            });
+            step(56, "hud_boss2_astral_seraph_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                seraphCard(p);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 12, 17, 24, 40, 60, 80, 100}) {
+            step(20, "boss2_astral_seraph_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                forgetKill(p, "astral_seraph");
+                seraphCard(p);
+            });
+            step(t + FROZEN_MARGIN, "boss2_astral_seraph_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                // The intro starts on the seraph's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /**
+     * The scenes, frozen at their moments in clip ticks ({@link CelestialBoss#sceneTickOf}; earlier frames are hidden by
+     * the stage change's burst), seen from below its card: stage 2 at 10 (curled in its wings as the veil wings grow), 18
+     * (burst open), 30 (a beat) and 56 (settling); stage 3 at 10 (rearing up), 16 (arms to the sky), 24 (commanding) and
+     * 34 (a great beat); the stagger at 4,
+     * 12, 26 and 42; the death at 24 (shuddering), 60 (its wings failed), 99 (dissolving) and, cinematic only, 46 (the
+     * middle pair failing) and 84 (fallen); then the same three with cinematic scenes off (the plain 80-tick death plays
+     * the clip at 1.75). The health change or hit takes effect on the seraph's next tick, hence one tick more of /tick step.
+     * The seraph hovers 5 blocks up: its fall stays clear of the ground.
+     */
+    private static void seraphSceneShots() {
+        // The camera is a spectator here: the stage change's shockwave pushes every other player back.
+        int[][] stages = {{1, 10}, {1, 18}, {1, 30}, {1, 56}, {2, 10}, {2, 16}, {2, 24}, {2, 34}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_astral_seraph_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                seraphSceneSetup(p, to - 1, true);
+                seraphCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:" + (to == 1 ? 600 : 300) + "f}");
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_astral_seraph_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> seraphSceneSetup(p, 0, true));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        seraphDeathShots("", new String[]{"death_1", "death_2", "death_3", "death_t46", "death_t84"}, new int[]{24, 60, 99, 46, 84});
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        seraphDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{24, 60, 99});
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // Stage 3 from in front at eye height, as the stage-2 shots in seraphArenaShots: the crown wings and the crystal
+        // halo growing in, then settled.
+        step(30, "boss2_astral_seraph_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            seraphSceneSetup(p, 1, true);
+            look(p, 0, 202, -5, 0, 204, AS_Z);
+        });
+        step(22, "boss2_astral_seraph_stage3", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:300f}");
+        step(80, "boss2_astral_seraph_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+    }
+
+    /** The death at these clip ticks, each frozen on the DEATH tick that shows it ({@link CelestialBoss#sceneTickOf}). */
+    private static void seraphDeathShots(String suffix, String[] names, int[] at) {
+        for (int k = 0; k < names.length; k++) {
+            int t = at[k];
+            String shot = "boss2_astral_seraph_" + names[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                seraphSceneSetup(p, 0, true);
+                seraphCard(p); // under the DEFEATED card, its fall in view
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = seraph(p);
+                cmd(p, "kill @e[type=celestialascent:astral_seraph]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, where a pop would show (the seraph's "main" has no blend: every clip must start and end
+     * on its neighbours' pose): a stage-3 attack (judgement_beam) starting from idle_p3, 0 (still idle) to 6 ticks after it
+     * is forced (the "attack" controller blends 4 ticks); its end back into the loop (72 ticks: from its last ticks to 6
+     * after); and the stagger starting, the head turned to the camera (the look fades out over 5 ticks while the stagger
+     * clip takes the head over), 0 to 7 ticks.
+     */
+    private static void seraphBlendShots() {
+        seraphSequence("boss2_astral_seraph_blend_start", 2, true, p -> seraphForce(p, "judgement_beam"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        seraphSequence("boss2_astral_seraph_blend_end", 2, true, p -> seraphForce(p, "judgement_beam"), 68, new int[]{70, 72, 73, 74, 76, 78});
+        seraphSequence("boss2_astral_seraph_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** {@link #frostSequence} for the seraph: one seraph (stage {@code phase}, with its AI) frozen, started, stepped. */
+    private static void seraphSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            seraphSceneSetup(p, phase, true);
+            if (stand) cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The loops: the three hovers side by side (stage 1, 2, 3 from left to right), each stage's hover alone (with their AI
+     * and no target they hover in place, turned to the camera: a seraph without AI keeps its body turned away), and each
+     * stage's glide: a seraph circling an armour stand (its attacks on a long cooldown), frozen mid-flight and seen from
+     * its side.
+     */
+    private static void seraphLoopShots() {
+        step(50, "boss2_astral_seraph_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            for (int k = 0; k < 3; k++) {
+                // The camera looks south (+z), so its left is +x: stage 1 on the left.
+                cmd(p, "summon celestialascent:astral_seraph " + ((1 - k) * 7) + " 203 12 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 0, 205, -2, 0, 204.8, 12);
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_astral_seraph_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> seraphSceneSetup(p, phase, true));
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_astral_seraph_fly_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                seraphSceneSetup(p, phase, true);
+                cmd(p, "summon armor_stand 0 200 10 {Rotation:[0f,0f]}");
+                look(p, 0, 212, -14, 0, 205, 10);
+            });
+            step(60, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = seraph(p);
+                var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                        .stream().findFirst().orElse(null);
+                if (s == null || target == null) return;
+                for (var a : s.moveset()) s.setCooldown(a, 100_000);
+                s.setTarget(target);
+            });
+            step(10, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                if (s == null) return;
+                Vec3 v = s.getDeltaMovement();
+                Vec3 flat = new Vec3(v.x, 0, v.z).lengthSqr() < 1e-4 ? new Vec3(0, 0, 1) : new Vec3(v.x, 0, v.z).normalize();
+                Vec3 side = new Vec3(-flat.z, 0, flat.x);
+                double y = s.getY() + 1.7;
+                look(p, s.getX() + side.x * 8 + flat.x * 2, y + 0.8, s.getZ() + side.z * 8 + flat.z * 2, s.getX(), y, s.getZ());
+            });
+            STEPS.add(new Step(5, q -> cmd(q, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+        }
     }
 
     /** An Astral Seraph without AI (no intro), hovering, for Crystal Wardens to belong to. */
