@@ -168,8 +168,8 @@ public class SentinelConstruct extends CelestialBoss {
     private final List<Beam> beams = new ArrayList<>();
     /** Who the running sweep, overload or charge has hit already (set in onStart; only its onTick reads it). */
     private final Set<UUID> struck = new HashSet<>();
-    /** charge: where the dash starts and ends. */
-    private Vec3 chargeFrom, chargeTo;
+    /** charge: where the dash ends. */
+    private Vec3 chargeTo;
     /**
      * self_repair: its health as it began and what it has healed since, as shares of its max health (which changes when
      * players come or go: the shares do not).
@@ -315,7 +315,6 @@ public class SentinelConstruct extends CelestialBoss {
                 .onStart((b, t, i) -> {
                     aimDir = flatDirTo(t);
                     double len = chargeLength(horizontalDistance(t) + CHARGE_PAST);
-                    chargeFrom = position();
                     chargeTo = position().add(aimDir.scale(len));
                     struck.clear();
                     Vec3 from = floor(position());
