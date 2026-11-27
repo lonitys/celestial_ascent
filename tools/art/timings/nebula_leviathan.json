@@ -29,11 +29,11 @@
     {
       "id": "void_bite",
       "clip": "attack.void_bite",
-      "windup": 0,
-      "active": 26,
-      "recovery": 0,
-      "duration": 26,
-      "impact": 0,
+      "windup": 14,
+      "active": 4,
+      "recovery": 14,
+      "duration": 32,
+      "impact": 14,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "nebula_breath",
       "clip": "attack.nebula_breath",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 14,
+      "active": 26,
+      "recovery": 16,
+      "duration": 56,
+      "impact": 14,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,23 @@
     {
       "id": "coil",
       "clip": "attack.coil",
-      "windup": 0,
-      "active": 60,
-      "recovery": 0,
-      "duration": 60,
-      "impact": 0,
+      "windup": 20,
+      "active": 38,
+      "recovery": 14,
+      "duration": 72,
+      "impact": 20,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tail_whip",
+      "clip": "attack.coil",
+      "windup": 16,
+      "active": 4,
+      "recovery": 14,
+      "duration": 34,
+      "impact": 16,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,11 +77,35 @@
     {
       "id": "star_rain",
       "clip": "attack.star_rain",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 22,
+      "active": 26,
+      "recovery": 16,
+      "duration": 64,
+      "impact": 22,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "burrow_dive",
+      "clip": "attack.star_rain",
+      "windup": 30,
+      "active": 6,
+      "recovery": 16,
+      "duration": 52,
+      "impact": 30,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "starspawn",
+      "clip": "attack.star_rain",
+      "windup": 16,
+      "active": 4,
+      "recovery": 14,
+      "duration": 34,
+      "impact": 16,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -77,17 +113,35 @@
     {
       "id": "devour",
       "clip": "attack.nebula_breath",
-      "windup": 0,
-      "active": 70,
-      "recovery": 0,
-      "duration": 70,
-      "impact": 0,
+      "windup": 50,
+      "active": 4,
+      "recovery": 20,
+      "duration": 74,
+      "impact": 50,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "gravity_tide",
+      "clip": "attack.coil",
+      "windup": 16,
+      "active": 122,
+      "recovery": 16,
+      "duration": 154,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
+  "combos": [
+    {
+      "id": "constrict",
+      "links": ["coil", "void_bite", "nebula_breath"],
+      "fromStage": 2
+    }
+  ],
   "points": {},
   "beats": {}
 }

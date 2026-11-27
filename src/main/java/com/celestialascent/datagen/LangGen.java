@@ -476,6 +476,13 @@ public class LangGen extends LanguageProvider {
 
     private void nebulaLeviathan() {
         add("boss.celestialascent.nebula_leviathan.epithet", "Devourer Between the Stars");
+        add("entity.celestialascent.starling", "Starling");
+        // Hints for the moves the player must answer (devour's is with the 1.x hints above).
+        add("message.celestialascent.hint.coil", "Leave the ring before it coils round you!");
+        add("message.celestialascent.hint.tail_whip", "It turns its tail on you: run past its head!");
+        add("message.celestialascent.hint.burrow_dive", "It comes up under you: leave the circle!");
+        add("message.celestialascent.hint.gravity_tide", "The tide pulls and pushes: walk against it!");
+        add("message.celestialascent.hint.island_edge", "The island's edge breaks away: stay off the rim!");
     }
 
     private void sunHerald() {

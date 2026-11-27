@@ -515,6 +515,13 @@ public class LangGenDe extends LanguageProvider {
 
     private static void nebulaLeviathan() {
         de("boss.celestialascent.nebula_leviathan.epithet", "Verschlinger zwischen den Sternen");
+        de("entity.celestialascent.starling", "Sternling");
+        // Hinweise zu Angriffen, auf die man reagieren muss (devour steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.coil", "Raus aus dem Ring, bevor er sich um dich windet!");
+        de("message.celestialascent.hint.tail_whip", "Er dreht dir den Schwanz zu: lauf an seinem Kopf vorbei!");
+        de("message.celestialascent.hint.burrow_dive", "Er taucht unter dir auf: raus aus dem Kreis!");
+        de("message.celestialascent.hint.gravity_tide", "Die Flut zieht und stößt: geh dagegen an!");
+        de("message.celestialascent.hint.island_edge", "Der Inselrand bricht weg: bleib vom Rand fern!");
     }
 
     private static void sunHerald() {
