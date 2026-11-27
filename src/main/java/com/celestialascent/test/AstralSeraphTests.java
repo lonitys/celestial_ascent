@@ -261,7 +261,7 @@ public final class AstralSeraphTests {
         attackRuns(h, "crystal_choir", 2, new BlockPos(8, 2, 8), FAR, false, (b, p) -> {
             h.assertTrue(b.isStaggered(), "the completed ultimate exhausts the seraph");
             h.assertFalse(b.choirCrystals().isEmpty(), "its crystals stand");
-            CoreTests.eq(h, (long) b.choirCrystals().size(), (long) b.arena().count(), "each crystal an arena edit");
+            CoreTests.eq(h, 2L * b.choirCrystals().size(), (long) b.arena().count(), "each crystal and its pedestal arena edits");
         });
     }
 
@@ -457,7 +457,7 @@ public final class AstralSeraphTests {
             List<BlockPos> crystals = boss.choirCrystals();
             kept[0] = crystals.get(0);
             for (BlockPos c : crystals.subList(1, crystals.size())) h.getLevel().destroyBlock(c, false);
-            p.teleportTo(kept[0].getX() + 0.5, kept[0].getY(), kept[0].getZ() + 2.5);
+            p.teleportTo(kept[0].getX() + 0.5, kept[0].getY() - 1, kept[0].getZ() + 2.5); // on the ground by its pedestal
         });
         h.runAfterDelay(risen + 42, () -> health[0] = boss.getHealth());
         h.runAfterDelay(risen + 82, () -> {

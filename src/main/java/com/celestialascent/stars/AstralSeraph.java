@@ -201,7 +201,7 @@ public class AstralSeraph extends FlyingBoss {
     private Vec3 diveStart, diveEnd;
     /** halo_disc: the lane's ends, and the disc while it flies. */
     private Vec3 discFrom, discTo;
-    private Display.BlockDisplay disc;
+    private List<Display.BlockDisplay> disc = List.of();
     /** radiant_nova: the ring's centre. */
     private Vec3 novaCentre;
     /** crystal_choir: where its crystals will rise. */
@@ -288,8 +288,8 @@ public class AstralSeraph extends FlyingBoss {
                     throwDisc();
                 })
                 .onEnd((b, t, i) -> {
-                    if (disc != null) disc.discard();
-                    disc = null;
+                    for (Display.BlockDisplay d : disc) d.discard();
+                    disc = List.of();
                 }));
     }
 
@@ -498,7 +498,8 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * The halo leaves its hand: a flat golden disc that flies along the lane ({@link #DISC_OUT} ticks), hangs at its end,
+     * The halo leaves its hand: a flat golden sun disc (three thin plates turned 30 degrees apart, a twelve-pointed star
+     * with a glowing rim) that flies along the lane ({@link #DISC_OUT} ticks), hangs at its end,
      * spinning ({@link #DISC_HANG}), and flies back ({@link #DISC_BACK}). Each tick it hits whoever is within reach of it
      * on the lane, once on the way out and once on the way back. Every step after the first comes through later(): a
      * cut throw stops where it is (onEnd takes the disc away).
@@ -507,12 +508,16 @@ public class AstralSeraph extends FlyingBoss {
         Vec3 from = discFrom, to = discTo;
         Telegraph lane = aimZone;
         Set<UUID> out = new HashSet<>(), back = new HashSet<>();
-        Display.BlockDisplay d = Fx.block(sl(), from.add(0, DISC_HEIGHT, 0), Blocks.GOLD_BLOCK.defaultBlockState(), discShape(Vec3.ZERO, 0),
-                DISC_OUT + DISC_HANG + DISC_BACK + 4);
-        d.setBrightnessOverride(new Brightness(15, 15));
-        d.setGlowingTag(true);
-        d.setGlowColorOverride(stageColor());
-        disc = d;
+        List<Display.BlockDisplay> plates = new ArrayList<>();
+        for (int k = 0; k < 3; k++) {
+            Display.BlockDisplay d = Fx.block(sl(), from.add(0, DISC_HEIGHT, 0), Blocks.GOLD_BLOCK.defaultBlockState(),
+                    discShape(Vec3.ZERO, k * Mth.PI / 6), DISC_OUT + DISC_HANG + DISC_BACK + 4);
+            d.setBrightnessOverride(new Brightness(15, 15));
+            d.setGlowingTag(true);
+            d.setGlowColorOverride(stageColor());
+            plates.add(d);
+        }
+        disc = plates;
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 1.4f);
         int total = DISC_OUT + DISC_HANG + DISC_BACK;
         for (int k = 0; k <= total; k++) {
@@ -522,24 +527,24 @@ public class AstralSeraph extends FlyingBoss {
                 double u = step <= DISC_OUT ? step / (double) DISC_OUT
                         : outward ? 1 : 1 - (step - DISC_OUT - DISC_HANG) / (double) DISC_BACK;
                 Vec3 at = from.add(to.subtract(from).scale(u));
-                Fx.reshape(d, discShape(at.subtract(from), step * 0.9f), 1);
+                for (int n = 0; n < plates.size(); n++) Fx.reshape(plates.get(n), discShape(at.subtract(from), step * 0.7f + n * Mth.PI / 6), 1);
                 Set<UUID> seen = outward ? out : back;
                 for (LivingEntity e : enemiesIn(Telegraph.circle(at, DISC_HIT))) {
                     if (!lane.contains(e.position()) || !seen.add(e.getUUID())) continue;
                     hitTarget(e, DISC_DAMAGE);
                     playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 1.4f);
                 }
-                if (step == total) d.discard();
+                if (step == total) plates.forEach(Display.BlockDisplay::discard);
             };
             if (step == 0) fly.run();
             else later(step, fly);
         }
     }
 
-    /** The disc's shape: a flat golden square spun {@code spin} radians, {@code offset} from where it appeared. */
+    /** One plate of the disc: a flat golden square spun {@code spin} radians, {@code offset} from where it appeared. */
     private static Transformation discShape(Vec3 offset, float spin) {
         Quaternionf rot = new Quaternionf().rotateY(spin);
-        float w = 1.5f, h = 0.12f;
+        float w = 1.3f, h = 0.1f;
         Vector3f t = new Vector3f(-w / 2f, -h / 2f, -w / 2f).rotate(rot).add((float) offset.x, (float) offset.y, (float) offset.z);
         return new Transformation(t, rot, new Vector3f(w, h, w), new Quaternionf());
     }
@@ -575,11 +580,11 @@ public class AstralSeraph extends FlyingBoss {
         for (int k = 0; k < FEATHER_VOLLEYS; k++) {
             Runnable volley = () -> {
                 Vec3 from = position().add(0, getBbHeight() * 0.6, 0);
-                for (int n = 0; n < 6; n++) {
+                for (int n = 0; n < 8; n++) {
                     double a = Math.toRadians((random.nextDouble() * 2 - 1) * FEATHER_HALF_ANGLE * 0.9);
                     double r = FEATHER_REACH * (0.45 + random.nextDouble() * 0.5);
                     Vec3 to = zone.origin().add(dir.yRot((float) a).scale(r)).add(0, 0.3, 0);
-                    blade(from, to, 5);
+                    blade(from, to, 6);
                 }
                 for (LivingEntity e : enemiesIn(zone)) hitTarget(e, FEATHER_DAMAGE);
                 playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.2f, 1.8f);
@@ -603,7 +608,7 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     private static Transformation bladeShape(Quaternionf rot, Vector3f at) {
-        float w = 0.28f, h = 0.04f, l = 0.9f;
+        float w = 0.45f, h = 0.05f, l = 1.3f;
         Vector3f t = new Vector3f(-w / 2f, -h / 2f, -l / 2f).rotate(rot).add(at);
         return new Transformation(t, rot, new Vector3f(w, h, l), new Quaternionf());
     }
@@ -650,21 +655,22 @@ public class AstralSeraph extends FlyingBoss {
 
     /**
      * Where the choir's crystals will rise: {@link #CHOIR_CRYSTALS} spots {@link #CHOIR_RADIUS} blocks round the ground
-     * under the seraph, 120 degrees apart, each on ground a crystal can stand on, in free space. A spot with no such
-     * place near it is left out.
+     * under the seraph, 120 degrees apart, each with two blocks of free space over sturdy ground (a pedestal and its
+     * crystal). A spot with no such place near it is left out.
      */
     private void planChoir(LivingEntity t) {
         choirSpots.clear();
         Vec3 c = lowGround(position(), t.getY());
         double base = random.nextDouble() * Math.PI * 2;
         for (int k = 0; k < CHOIR_CRYSTALS; k++) {
-            BlockPos spot = freeSpot(c, base + k * Math.PI * 2 / CHOIR_CRYSTALS, CHOIR_RADIUS, 1, true);
+            BlockPos spot = freeSpot(c, base + k * Math.PI * 2 / CHOIR_CRYSTALS, CHOIR_RADIUS, 2);
             if (spot != null) choirSpots.add(spot);
         }
     }
 
     /**
-     * The crystals rise: timed arena edits tagged {@link #CHOIR}, which end by themselves after {@link #CHOIR_TICKS} (also
+     * The crystals rise, each on a pedestal of starlit starstone: timed arena edits tagged {@link #CHOIR}, which end by
+     * themselves after {@link #CHOIR_TICKS} (also
      * with the seraph unloaded or after a restart). While they stand they heal it ({@link #passiveTick}); the unbroken
      * ones burst after {@link #CHOIR_TICKS} (ultimate damage), their zones showing {@link #CHOIR_WARN} ticks before. A
      * crystal the arena refuses becomes a well (a steady zone, no healing) that bursts with the others.
@@ -672,10 +678,14 @@ public class AstralSeraph extends FlyingBoss {
     private void raiseChoir() {
         long now = level().getGameTime();
         List<Vec3> wells = new ArrayList<>();
+        ArenaEdits.Group choir = arena().group(CHOIR, now + CHOIR_TICKS + 2);
         for (BlockPos p : choirSpots) {
-            if (arena().set(p, crystal(), CHOIR, now + CHOIR_TICKS + 2)) {
-                shatterBurst(Vec3.atBottomCenterOf(p), 10);
+            // A crystal on a pedestal of starlit starstone (so it stands out in the fight); refused either way, a well.
+            boolean base = choir.set(p, Stars.STARLIT_STARSTONE.get().defaultBlockState());
+            if (base && choir.set(p.above(), crystal())) {
+                shatterBurst(Vec3.atBottomCenterOf(p.above()), 10);
             } else {
+                if (base) arena().restore(List.of(p));
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 wells.add(at);
                 Hazard.start(this, Telegraph.circle(at, 1.2), CHOIR_TICKS, 20,
@@ -686,7 +696,7 @@ public class AstralSeraph extends FlyingBoss {
         playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.6f);
         laterUnlessDead(CHOIR_TICKS - CHOIR_WARN, () -> {
             for (BlockPos p : choirCrystals()) {
-                telegraph(Telegraph.circle(Vec3.atBottomCenterOf(p), CHOIR_BURST_REACH), stageColor(), CHOIR_WARN);
+                telegraph(Telegraph.circle(Vec3.atBottomCenterOf(p.below()), CHOIR_BURST_REACH), stageColor(), CHOIR_WARN);
             }
             for (Vec3 w : wells) telegraph(Telegraph.circle(w, CHOIR_BURST_REACH), stageColor(), CHOIR_WARN);
         });
@@ -696,12 +706,12 @@ public class AstralSeraph extends FlyingBoss {
     /** The unbroken crystals (and the wells) burst: everyone within {@link #CHOIR_BURST_REACH} of one, once, as ultimate damage. */
     private void choirBurst(List<Vec3> wells) {
         List<Vec3> at = new ArrayList<>(wells);
-        for (BlockPos p : choirCrystals()) at.add(Vec3.atBottomCenterOf(p));
+        for (BlockPos p : choirCrystals()) at.add(Vec3.atBottomCenterOf(p.below())); // on the ground, at its pedestal
         if (at.isEmpty()) return;
         Set<UUID> hit = new HashSet<>();
         asUltimate(() -> {
             for (Vec3 c : at) {
-                shatterBurst(c, 30);
+                shatterBurst(c.add(0, 1, 0), 30);
                 for (LivingEntity e : enemiesIn(Telegraph.circle(c, CHOIR_BURST_REACH))) {
                     if (hit.add(e.getUUID())) hitTarget(e, CHOIR_BURST_DAMAGE);
                 }
@@ -761,7 +771,7 @@ public class AstralSeraph extends FlyingBoss {
         double base = random.nextDouble() * Math.PI * 2;
         int rising = 0;
         for (int k = 0; k < PILLARS; k++) {
-            BlockPos bottom = freeSpot(c, base + k * Math.PI * 2 / PILLARS, PILLAR_RADIUS, PILLAR_HEIGHT, false);
+            BlockPos bottom = freeSpot(c, base + k * Math.PI * 2 / PILLARS, PILLAR_RADIUS, PILLAR_HEIGHT);
             if (bottom == null) continue;
             if (!arena().allowed()) {
                 radiantWell(bottom);
@@ -814,11 +824,11 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * A free spot {@code radius} out from {@code c} at angle {@code a} (tried a little round it): the block above ground
-     * there, with {@code height} blocks of free space (air or a replaceable plant, no fluid) and no creature in them;
-     * for a crystal ({@code crystal}) the ground must hold it. Null if none.
+     * A free spot {@code radius} out from {@code c} at angle {@code a} (tried a little round it): the block above sturdy
+     * ground there, with {@code height} blocks of free space (air or a replaceable plant, no fluid) and no creature in
+     * them. Null if none.
      */
-    private BlockPos freeSpot(Vec3 c, double a, double radius, int height, boolean crystal) {
+    private BlockPos freeSpot(Vec3 c, double a, double radius, int height) {
         double[] turns = {0, 0.25, -0.25, 0.5, -0.5};
         double[] radii = {radius, radius - 1.5, radius + 1.5};
         for (double r : radii) {
@@ -828,8 +838,7 @@ public class AstralSeraph extends FlyingBoss {
                 if (Double.isNaN(y)) continue;
                 BlockPos bottom = BlockPos.containing(x, Math.ceil(y - 1e-3), z);
                 if (!columnFree(bottom, height)) continue;
-                if (crystal && !crystal().canSurvive(level(), bottom)) continue;
-                if (!crystal && !level().getBlockState(bottom.below()).isFaceSturdy(level(), bottom.below(), net.minecraft.core.Direction.UP)) continue;
+                if (!level().getBlockState(bottom.below()).isFaceSturdy(level(), bottom.below(), net.minecraft.core.Direction.UP)) continue;
                 return bottom;
             }
         }
