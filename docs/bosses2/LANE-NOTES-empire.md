@@ -6,9 +6,10 @@ coordinator merges them in phase 3.
 
 ## Sentinel Construct
 
-Stage a (mechanics, minion, texts, tests) is done; stage b (the full animation set, the strict check, timed death and
-intro effects, the full showcase tour) is still to come. Code: `empire/SentinelConstruct.java`,
-`empire/ShieldDrone.java`, `test/SentinelConstructTests.java`, `tools/art/bosses/shield_drone.py`.
+Stage a (mechanics, minion, texts, tests) and stage b (the full animation set, the strict check, timed death and intro
+effects, the full showcase tour) are done. Code: `empire/SentinelConstruct.java`, `empire/ShieldDrone.java`,
+`test/SentinelConstructTests.java`, `tools/art/bosses/sentinel_construct_anims.py` (every clip),
+`tools/art/bosses/sentinel_construct.py` (model and shaders, byte-identical), `tools/art/bosses/shield_drone.py`.
 
 ### Moveset and numbers
 
@@ -18,15 +19,15 @@ and the player's armour; the effective totals (what actually lands, damage immun
 
 | Attack | Stages | Windows | Range | Cooldown | Weight | Damage | What it does |
 |---|---|---|---|---|---|---|---|
-| `laser` | 1-3 | 12 / 23 / 12 | 3-24 | 70 | 12 | 5, three times, 11 ticks apart | a thin sight line follows the target through the windup; the firing beam turns toward it at 2.5 degrees a tick (a running player outpaces it close up), stops at the first block |
+| `laser` | 1-3 | 12 / 23 / 12 | 3-24 | 70 | 12 | 5, three times, 11 ticks apart | a thin sight line follows the target through the windup and widens over its last 4 ticks (0.05 to 0.24 wide, a charge sound); the firing beam turns toward it at 2.5 degrees a tick (a running player outpaces it close up), stops at the first block |
 | `stomp` | 1-3 | 16 / 4 / 12 | 0-4.5 | 60 | 12 | 12 | circle 4.5, push 1.3 |
 | `sweep_laser` (new) | 1-3 | 16 / 20 / 14 | 0-12 | 140 | 9 | 10, once | front half circle (cone 90 degrees, reach 13); an ankle-high beam turns through it, 9 degrees a tick |
 | `mortar_salvo` (new) | 1-3 | 14 / 41 / 12 | 5-24 | 160 | 9 | 10 per shell, at most 2 per creature | 6 shells, one every 4 ticks, each lands 20 ticks after its launch on its own circle (2.5); aimed at up to three creatures in reach (the target, other players, then mobs after it or tamed animals), the first at each right on it, the rest up to 3.5 blocks around |
-| `tracking_laser` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 9 + grounded | the sight locks on to the flier; the beam strikes on the first ACTIVE tick with line of sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
+| `tracking_laser` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 9 + grounded | the sight locks on to the flier (widening as the laser's); the beam strikes on the first ACTIVE tick with line of sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
 | `charge` (gap closer) | 2-3 | 10 / 14 / 14 | 5-22 | 80 | 10 | 12, once each | the line it will run shows in the windup; it dashes 1.4 blocks a tick, up to 19 blocks (1.5 past its target), never past the home leash |
 | `shield_drones` (new) | 2-3 | 16 / 6 / 12 | 0-24 | 700 | 8 | none | calls two Shield Drones, linked to its shield |
 | `overload` (ult) | 3 | 20 / 60 / 16 | 0-12 | 320 | 9 | 9, once | circle 12.5; the ankle-high beam turns once all the way round (6 degrees a tick) |
-| `self_repair` (new) | 3 | 10 / 80 / 14 | 0-24 | 600 | 7 | none | heals 10 % of its max health over the 80 ACTIVE ticks; only below 90 % health and never behind its shield |
+| `self_repair` (new) | 3 | 10 / 80 / 14 | 0-24 | 600 | 7 | none | kneels; its shoulder plates hover before its chest and beam into its core; heals 10 % of its max health over the 80 ACTIVE ticks; only below 90 % health and never behind its shield |
 
 **Effective totals.** A creature ignores a hit that is no stronger than one it took in the last 10 ticks, and a weaker
 second hit only does the difference. So every move lands its designed hits as follows, for one player standing in it:
@@ -46,7 +47,9 @@ second hit only does the difference. So every move lands its designed hits as fo
 
 In 1.x the laser's "3.5 every 4 ticks" landed only 2 of its 6 hits (7 damage); it now lands all 3 of its hits (15),
 still under 1.x's per-tick value (0.65 a tick against 0.88). `GameTest everyLaserHitLands` pins it with the player's
-real immunity, `salvoCatchesAPlayerAtMostTwice` the salvo's cap, `sweepHitLandsAfterAnotherHitsImmunity` the retry.
+real immunity, `salvoCatchesAPlayerAtMostTwice` the salvo's cap, `sweepHitLandsAfterAnotherHitsImmunity` the retry
+(the player stands 1.3 blocks out, where the beam is on it for 5 ticks, and the test checks that a swallowed attempt
+happened: `swallowedStrikes()`, a hook on the base's `strike`, which the Construct overrides to count them).
 
 Combo `siege_protocol` (stage 2 on): charge, stomp, sweep_laser; weight 10, cooldown 400, range 5-18. No link skips
 its windup.
@@ -92,8 +95,9 @@ impact on tick 9 of 18). Two arrive with stage 2, three with stage 3 (cap 4), as
   around it would fall outside the arena's 32-block reach). Every 80 ticks outside scenes each pylon shows a warning circle (3.5) at its foot for
   20 ticks, then zaps every enemy still inside (4, a short beam from its end rod). The end rod is the emitter: break
   it and that pylon stops (the hint says so). Stage 3 raises broken pylons again. A pylon the arena refuses becomes a
-  marked spot (a small steady circle renewed each cycle) that zaps the same way. A zap never lands during a scene, and
-  a stage change takes away the warning circles still out (they would fill during the scene). A
+  marked spot (a small steady circle renewed each cycle) that zaps the same way. A stage change takes away the warning
+  circles still out (they would fill during the scene) and their zaps with them: each zap goes only where its warning
+  was shown and not taken away, so no zap lands in a stage change's scene however short the scene is. A
   minor boss (the Ender Colossus's guard) raises none: the arena is its master's.
 - **No-ground fallbacks** (rule 4.8): a pylon column needs ground within 8 blocks (else that pylon is left out); a
   mortar shell over no ground lands at the height of the creature it was aimed at.
@@ -115,7 +119,17 @@ impact on tick 9 of 18). Two arrive with stage 2, three with stage 3 (cap 4), as
 | `tools/art/bosses/validate.py` | `MINIONS`, `check_minion`, `check_minion_anims`; `check_geo` takes an optional cube range | the minion contract, ported from the titans' validator (guide section 9). The Stars lane may port it too: keep one copy in the merge |
 | `tools/art/timings/sentinel_construct.json` | rewritten | the new moveset (the other files rewrite to the same content) |
 
-### Borrowed clips (stage a)
+Stage b added (each also in the stage-b report):
+
+| File | Change | Why |
+|---|---|---|
+| `tools/art/animkit/rig.py` | `BodyLegs`, a `Legs` whose thighs are written in the body's frame; `animkit/test_rig.py` | the Construct's legs hang from "body" (so do the Ender Colossus's, the Void Sovereign's and the Sun Herald's): `Legs` assumes legs hung from the root, and on this model it would swing the feet with the pelvis |
+| `tools/art/bosses/validate.py` | head x/y keys allowed in `animkit.clip.Clip.HEAD_FREE` clips (scenes, stagger) | it refused them in every clip; the titans' validator never checked, the bake already refuses them outside those clips. The Stars lane needs the same once it converts a boss |
+| `tools/art/bosses/bosslib.py` | `export_anims` writes a converted boss's file compact (its timings say `fullAnimationSet`); every other file stays indented and byte-identical | the 2.0 set bakes to many keys (IK, tremors): 707 KB indented, 245 KB compact, as `titanlib` writes the Frost Titan's |
+| `client/Showcase.java` | the full tour in `sentinelShots()` and its helpers (`sentinelIntroShots`, `sentinelSightShot`, `sentinelSceneShots`, `sentinelDeathShots`, `sentinelBlendShots`, `sentinelSequence`, `sentinelLoopShots`), `sentinelAttackShot` with close frames | the lane's shots; no other step changed |
+| `boss/CelestialBoss.java` | none (merged from the base: `strike`, which the Construct now overrides) | the Construct's own `strike` became the base's |
+
+### Borrowed clips (stage a; every attack has its own clip since stage b)
 
 | Attack | Plays |
 |---|---|
@@ -168,7 +182,80 @@ and 38 ticks long (the base loop takes over after the clip; `fullAnimationSet()`
 - **Frozen frames past an attack's end** show whatever the boss's AI started next on the stand: idle its other attacks
   first.
 
-### For stage b
+### Animations (stage b)
 
-- The laser windup's sight line is nearly a dot seen from the target: widen or brighten it in the last ~4 windup ticks.
-- self_repair needs a pose that reads as a repair (today only sparks and the boss bar show it).
+`sentinel_construct_anims.py` on animkit, after `frost_titan_anims.py`: `TIMINGS`, `CHECK`, `POSE`, `SHEETS`, `legs()`
+with the stage pose, `ATTACKS = attacks.Attacks(TIMINGS, stage_base=...)`, `finish(c)` last (the shrug of raised arms).
+`fullAnimationSet()` is true; the strict `AnimationTests`, the export's lead check and validate's contract check pass.
+
+| Clip | Ticks | Stage | What it is |
+|---|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 64, 48, 32 (loops) | 1, 2, 3 | a calm hum, the plates bobbing on their rune circles, the eye pulsing → braced, fists up, the plates higher, a slow scan of the torso → crouched and wide, a fine shudder (overheating), the plates jittering, the eye pulsing fast |
+| `walk`, `walk_p2`, `walk_p3` | 32, 30, 26 (loops) | 1, 2, 3 | a heavy march → lower, a jolt at each step → crouched, longer strides, arms wide |
+| `intro` | 120 | 1 | powered down, slumped, visor shut, plates sunk (0-19); two power surges (8, 14: a jolt, a crack of light at the visor); online at 20 (visor snaps open, the eye blazes, the plates rise); risen by 36; scans left and right (40-80); a guard as its plates spin once round (80-100); settles |
+| `phase2` | 70 | 2 | jolted, hunched while the cannons grow, rears up, arms flung down and out, the plates and cannons high, holds shaking, settles into the braced stance |
+| `phase3` | 70 | 3 | slammed forward as the rune ring flares, rears up with its arms wide and its plates spinning once round, drops into the crouch, holds, settles |
+| `death` (held) | 140 | 1 | rocked; short circuits at 12, 24, 40, 56 break parts loose (the left plate drops onto its shoulder, the right one, the masts snap back, the head jerks); kneels on both knees (fists down beside them), slumps forward onto its fists, the eye dimming; shudders harder; flies apart at 96 (every piece turning, shrinking away by 112) |
+| `stagger` | 50 | any | rocked back, sinks onto its right knee with both fists on the ground, head hanging, visor half shut, twitching; pushes back up |
+| `phase` | 40 | any | the 1.x clip, kept: the AI's grounding pulse falls back to it |
+| `attack.laser` | 47 | 1 | rears back, visor wide, the eye charging, flaring with the sight line (8-11); fires at 12 leaning into the beam, shaking through it |
+| `attack.stomp` | 32 | 1 | weight onto the left leg, the right knee hauled high, arms out; stamps at 16 |
+| `attack.sweep_laser` | 50 | 1 | crouches, torso turned 80 degrees to its left, aiming low; swings round to its right with the beam (16-35, linear) |
+| `attack.mortar_salvo` | 67 | 1 | braced forward, fists planted on the ground, masts tipped back; the masts kick and the body jolts at each launch |
+| `attack.tracking_laser` | 30 | 1 | leans back to look up, the eye flaring; strikes at 12 |
+| `attack.charge` | 38 | 2 | crouch, right shoulder forward; bursts off at 10 into a shoulder bash, legs pumping; plants |
+| `attack.shield_drones` | 34 | 2 | raises its arms wide, masts tipping back; thrusts up at 16 as the drones rise |
+| `attack.overload` | 96 | 3 | hunched, arms drawn in over its core, trembling, the eye gathering; bursts open at 20, arms flung wide, braced and shaking through the turn |
+| `attack.self_repair` | 104 | 3 | drops onto its right knee, the right fist on the ground; the plates float off to hover before its chest on `REPAIR_*`; kneels, visor half shut, while they beam into its core; the plates go back, it rises |
+
+- **Legs hung from the body:** `animkit.rig.BodyLegs` (new). The flinch stays on `torso` and `head`.
+- **The head looks** in every clip but the scenes and the stagger: the torso, the visor plates (open, shut, a crack of
+  light) and the eye's scale carry the expression there. There is no neck bone, so a torso lean also tips the look; the
+  stage postures lean at most 8 degrees for that reason.
+- **The plates float**, so they bob, lift, spin (360 degrees about y, wrapped by bosslib's `SPIN_WRAP`) and even leave
+  the shoulders (the repair). Their stage-2 cannons ride on them.
+- **Kneeling** (stagger, death, the repair): the foot tips onto its toes (`KNEEL_PITCH` 76) with its ankle 5 up and 7.8
+  back, the hip about 7.6 down: the knee just touches the ground (an ankle lower sinks the toes into it).
+- **The repair's pose is gameplay:** `SentinelConstruct.REPAIR_RIGHT`/`_LEFT`/`_CORE` (model pixels) are exported as
+  points; the clip places the plates' rune circles on them (solved every 2 ticks of the channel) and `repair_check`
+  measures the plates and the core on every tick (at most 0.8 off; 0.03 now). Java aims the mending beams at
+  `modelPoint(...)` of the same points (the body's yaw, the stage's size).
+- **Beats from Java:** the sight lines' `flare` (impact - 4), the sweep's `sweep_end`, the salvo's `launches` and
+  `landings`, the charge's `dash_end`, the overload's `turn_end`, the repair's `repair_end`, the laser's `fire_end`, the
+  intro's `surges` and `online`, the death's `shorts` and `overload`.
+- **Checks:** `python tools/art/animkit/check.py sentinel_construct --stage N`: feet planted (no sink) in every clip but
+  the walks and steps; arm-into-trunk overlaps at most about 1.5 units (raised arms, gathered arms, the slump).
+
+### Intro and death effects (stage b)
+
+- **Intro** (`onIntro`, `laterUnlessRemoved` at `sceneTickOf(INTRO, beat)`): a crackle of sparks at its chest on each
+  surge, and on coming online (`introOnlineTick()`) a ring of light round its feet and a beacon sound. Small, outside
+  the body; also in the veterans' 40-tick intro (online at scene tick 26).
+- **Death** (`deathFx` with `DeathBeats`, after `FrostTitan`): sparks as the blow lands; at each short circuit (2 after
+  its clip tick) a crackle of sparks and a wisp of smoke where that part breaks loose, just outside the body; at the
+  overload (`deathOverloadTick()`) ten pieces of its armour (purpur, obsidian, crying obsidian) fly out, with a burst of
+  violet light and sparks. In the plain 80-tick death the clip plays at 1.75 and the effects follow it (tests
+  `deathOverloadFollowsTheClip`, `plainDeathOverloadFollowsTheClip`).
+- **self_repair** (stage b): two mending beams (`Fx` beams, re-aimed every tick as it turns, a little flicker) from the
+  plates into the core, a few sparks where they meet it, a hum every second and a chime when mended; they go on every
+  end path (a broken repair drops them: `repairBreaksAndStaggers` checks).
+
+### Showcase (stage b)
+
+`-PshowcaseOnly='(hud_)?boss2_(sentinel_construct|minion_shield_drone).*'`, shots in `run/screenshots/ca_<step>.png`:
+`hud_..._intro`, `_intro_de`, `_intro_t<k>`; every attack's wide frames, `_impact` and `_pose_t<k>`; `_laser_sight`
+and `_laser_sight_early` (the sight line from the target's own eyes, flared and thin); `_phase2_t<k>`, `_phase3_t<k>`,
+`_stagger[_t<k>]`, `_death_1/2/3[_plain]`; `_blend_start_t<k>`, `_blend_end_t<k>`, `_blend_stagger_t<k>`; `_idles`,
+`_idle_p1/2/3`, `_walk_p1/2/3`; `_antiair`, `_minion`; `_arena_before/phase2/during/phase3/after`, `_stage2`,
+`_stage3`; the drone's shots.
+
+### Gotchas (stage b)
+
+- **Legs under the body need `BodyLegs`:** `Legs` writes each thigh's offset and rotation in the root's frame; under a
+  moving body bone that applies the pelvis twice and the feet swing.
+- **`-PwriteTimings` rewrites every timings file with LF line endings:** git shows the others as modified with no
+  content change (`git diff --stat` is empty for them); check them out again rather than committing them.
+- **The bosses' `preview/clips/` is not git-ignored** (the titans' is): add files by path, never the whole folder.
+- **The shared `boss2_anim_attack_long_*` showcase step** used the Sentinel's overload as an attack longer than its clip;
+  with its own 96-tick clip it no longer shows one. Another unconverted boss (the Ender Colossus) would do until every
+  boss is converted.
