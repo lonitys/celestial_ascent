@@ -409,27 +409,35 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
       `ATTACKS.clip("blizzard", 16, 60, 20, ends=(12, 75))` for a stage-2/3-only attack, `ATTACKS.beat(clip, name,
       ticks)`, and `ATTACKS.retimes` for the sheets (the module docstring has the API; Frost: `frost_titan_anims.py:103`).
       Your model supplies only `stage_base(c)` (its stage pose on the bones it owns, weighted by `c.stage_w`) and leg IK
-      that reads `c.stage`/`c.stage_w`. **The export checks it**: both families' `export_anims` refuse a converted boss's
-      `attack.<id>` clip without exactly that Retime (`animkit.attacks.check`; tested by
-      `python -m unittest animkit.test_attacks` from `tools/art`), so a clip whose impacts would show 4 ticks late
-      cannot be written. Exempt by name: `attack.<id>_chain` clips and clips of no attack in the timings.
+      that reads `c.stage`/`c.stage_w`. **It is checked twice.** Both families' `export_anims` refuse a converted boss's
+      `attack.*` clip without exactly that Retime (`animkit.attacks.check`), and write a lead marker into every retimed
+      attack animation (`"celestialascent:lead": [lead, anchor]`; GeckoLib reads only `animation_length`, `loop` and
+      `bones` of an animation, by name, so it ignores the key). validate.py's contract check (`animkit.contract`) then
+      requires every attack clip of a converted boss to carry the timings' marker, so a file exported while the boss was
+      still unconverted, or written by hand, fails too. Exempt, and nothing else: `attack.grounding_pulse`, and
+      `attack.<id>_chain` only when `<id>` is an attack in the timings with `chainSkipsWindup`. Any other `attack.*` clip
+      that is no attack in the timings fails (a typo, a stale timings file). Tests:
+      `python -m unittest animkit.test_attacks` from `tools/art`.
 - [ ] **The clip list:** `idle`, `idle_p2`, `idle_p3`, `walk`/`fly` and `_p2`, `_p3` (loops, starting on their base
       pose, a whole number of periods per term), `intro`, `phase2`, `phase3`, `death`, `stagger`, `attack.<id>` for
       every attack. Keep `phase` (the AI's grounding pulse falls back to it).
-- [ ] **Lengths come from the timings file**, never typed in: `attack_clip("slam", 18, 4, 16)` asserts the windows and
+- [ ] **Lengths come from the timings file**, never typed in: `ATTACKS.clip("slam", 18, 4, 16)` asserts the windows and
       makes the clip exactly as long as the attack; scene clips as long as their scenes (intro 120, phase 70, death 140,
-      stagger 50); `beat(clip, name, tick)` for beats inside an attack.
-- [ ] **Authored in server ticks, baked earlier by the lead.** The bake (`animkit.clip.Retime`) moves keys from 8 ticks
-      before the impact on by `lead.attack` (4) earlier; the impact pose lands on the server's impact tick on screen.
+      stagger 50); `ATTACKS.beat(clip, name, ticks)` for beats inside an attack (and `TIMINGS.beat` for a scene clip's).
+- [ ] **Authored in server ticks, baked earlier by the lead.** `ATTACKS.clip` sets the Retime
+      (`animkit.attacks.retime_for`): keys from `OPENING` (8) ticks before the impact on move `lead.attack` (4) earlier;
+      the impact pose lands on the server's impact tick on screen.
 - [ ] **Stage poses for stage-only attacks.** An attack that runs only from stage 2 or 3 starts and ends on that stage's
-      base pose (`attack_clip(..., ends=(t_in, t_out))`); validate checks each attack against the lowest stage it runs
-      in.
+      base pose (`ATTACKS.clip(..., ends=(t_in, t_out))`, through your `stage_base`); validate checks each attack against
+      the lowest stage it runs in.
 - [ ] **`_chain` clips only for `chainSkipsWindup()` links.** They start on the impact, so they are built without a
-      Retime (there is nothing before the impact to squeeze: `Retime` asserts `anchor > lead`), and the export's check
-      exempts them by name. Their first frames show `lead` ticks late: hold the impact pose from frame 0 for a few ticks.
+      Retime (there is nothing before the impact to squeeze: `Retime` asserts `anchor > lead`), and both checks exempt
+      them, but only for an attack with `chainSkipsWindup`. Their first frames show `lead` ticks late: hold the impact
+      pose from frame 0 for a few ticks.
       No `_chain` clip without the flag (and none needed with it off).
 - [ ] **Exports.** Override `exportTimings` for every point and beat clip and gameplay share (Frost:
-      `FrostTitan.java:1022`), set `fullAnimationSet()`, run `-PwriteTimings`.
+      `FrostTitan.java:1022`), set `fullAnimationSet()`, run `-PwriteTimings`, then re-run your anim script and
+      validate (an animation file exported before the boss counted as converted was never lead-checked).
 - [ ] **Death and intro effects timed through `sceneTickOf`, in both scene modes.** Work the beats out once, as the
       death begins (`FrostTitan.DeathBeats`, used by `deathFx`); the plain 80-tick death plays the 140-tick clip at 1.75,
       a plain 30-tick stage change the 70-tick clip at 2, the veterans' intro cuts the intro at 40 (author it so the boss

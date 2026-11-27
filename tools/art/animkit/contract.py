@@ -7,7 +7,12 @@ validate.py use it for a boss whose timings say ``fullAnimationSet``.
 * **Stage poses**: an attack clip starts and ends on the base pose of the lowest stage it runs in (the stage's idle at
   its first frame: "idle", "idle_p2", "idle_p3"), so the "attack" controller blends in from that stage's idle and
   "main" back to it without a posture pop. A stage-3-only attack starts crouched like idle_p3; a stage-1 attack at rest.
+* **Leads** (``check_leads``): every attack clip carries the lead marker the export writes (``animkit.attacks.MARKER``,
+  ``[lead, anchor]``) with the timings' values, so a clip baked without the lead (exported while the boss was still
+  unconverted, or written by hand) fails here; every other ``attack.*`` clip is exempt (``animkit.attacks.exempt``:
+  ``attack.grounding_pulse``, the ``_chain`` clip of a chain-skipping attack) or fails as no attack in the timings.
 """
+from . import attacks
 from .clip import TICK
 
 STAGE_IDLE = {1: "idle", 2: "idle_p2", 3: "idle_p3"}
@@ -65,9 +70,28 @@ def ends_deviation(anim, ref, wrap=None):
     return worst, where
 
 
+def check_leads(anims, t):
+    """Errors of the lead markers of a converted boss's attack clips (see the module notes)."""
+    errors, lead = [], t.lead_attack
+    for name, anim in anims.items():
+        if not name.startswith("attack.") or attacks.exempt(name, t):
+            continue
+        a = t.attack_for_clip(name)
+        if a is None:
+            errors.append(f"{name}: no attack in the timings (a typo, or a stale timings file)")
+            continue
+        want, got = [lead, attacks.anchor(a, lead)], anim.get(attacks.MARKER)
+        if got is None:
+            errors.append(f"{name}: no lead marker ({attacks.MARKER}): not baked with the lead, so its impacts show {lead} "
+                          f"ticks late; make it with animkit.attacks, then re-run the anim script")
+        elif [float(x) for x in got] != [float(x) for x in want]:
+            errors.append(f"{name}: lead marker {got}, the timings want {want}: re-run the anim script")
+    return errors
+
+
 def check(anims, t, wrap=None):
     """Errors of a converted boss's animations (the file's "animations" dict) against its timings."""
-    errors = []
+    errors = check_leads(anims, t)
     for clip, L in expected_lengths(t).items():
         if clip not in anims:
             errors.append(f"missing animation '{clip}'")

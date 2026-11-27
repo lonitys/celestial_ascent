@@ -7,7 +7,8 @@
 * ``animkit.sheet``: key-frame sheets and close views of a clip.
 * ``animkit.timings``: the boss's timings from Java (tools/art/timings/<boss>.json).
 * ``animkit.attacks``: attack clips made to Java's timings (``Attacks.clip``, ``Attacks.beat``: windows asserted, the
-  lead, the stage pose) and the export's check that a converted boss's attack clips carry their Retime. Every converted
+  lead, the stage pose), the export's check that a converted boss's attack clips carry their Retime, and the lead marker
+  the export writes into each retimed attack animation (which ``animkit.contract`` checks on the file). Every converted
   boss's anim script uses it; none keeps a copy.
 * ``animkit.contract``: what validate.py checks for a converted boss (lengths, stage poses).
 * ``animkit.family``: a family's own modules (geo_preview, stage_preview, its lib), passed into the above.

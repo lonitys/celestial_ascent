@@ -590,7 +590,7 @@ def export_anims(clips, path):
     _attacks.check(os.path.basename(path).split(".")[0], clips)
     data = OrderedDict([("format_version", "1.8.0"), ("animations", OrderedDict())])
     for c in clips:
-        data["animations"][c.name] = c.bake()
+        data["animations"][c.name] = _attacks.baked(c)  # with the lead marker of a retimed attack clip
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))  # compact: a third of the indented size

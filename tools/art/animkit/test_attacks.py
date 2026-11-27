@@ -1,19 +1,23 @@
 """The attack-clip timing contract (animkit.attacks) holds: a converted boss's attack clip without the lead, or with
-another anchor, fails the export; a clip made with ``Attacks.clip`` passes; ``_chain`` clips, clips of no attack in the
-timings and unconverted bosses are left alone; and both families' ``export_anims`` run the check before writing.
+another anchor, fails the export; a clip made with ``Attacks.clip`` passes and carries the lead marker in the file,
+which validate's contract check reads (missing or wrong fails); only ``attack.grounding_pulse`` and the ``_chain`` clip
+of a chain-skipping attack are exempt (a typo fails); unconverted bosses are left alone; and both families'
+``export_anims`` run the check before writing and write the marker.
 
     cd tools/art && python -m unittest animkit.test_attacks -v
 """
+import json
 import os
 import tempfile
 import unittest
 
-from animkit import attacks, family, timings
+from animkit import attacks, contract, family, timings
 from animkit.clip import Clip, Retime, tk
 
 
 def _timings(converted=True):
-    """A small boss: slam (18+4+16, stage 1), roar (10+6+10, stage 3), lunge (12+4+8, skips its windup in a chain)."""
+    """A small boss: slam (18+4+16, stage 1), roar (10+6+10, stage 3), lunge (12+4+8, skips its windup in a chain),
+    whip_chain (8+4+8: a real attack whose own id ends in _chain)."""
     def attack(aid, w, a, r, stages=(1, 2, 3), chain=False):
         return {"id": aid, "clip": f"attack.{aid}", "windup": w, "active": a, "recovery": r, "duration": w + a + r,
                 "impact": w, "stages": list(stages), "ultimate": False, "chainSkipsWindup": chain}
@@ -22,7 +26,8 @@ def _timings(converted=True):
         "lead": {"attack": 4, "scene": 6},
         "scenes": {"intro": {"cinematic": 120, "veteran": 40}, "transition": {"cinematic": 70, "plain": 30},
                    "death": {"cinematic": 140, "plain": 80}, "stagger": 50, "maxSpeed": 2.0},
-        "attacks": [attack("slam", 18, 4, 16), attack("roar", 10, 6, 10, stages=(3,)), attack("lunge", 12, 4, 8, chain=True)],
+        "attacks": [attack("slam", 18, 4, 16), attack("roar", 10, 6, 10, stages=(3,)), attack("lunge", 12, 4, 8, chain=True),
+                    attack("whip_chain", 8, 4, 8)],
         "combos": [], "points": {}, "beats": {"attack.slam": {"hits": [18]}},
     })
 
@@ -69,13 +74,47 @@ class AttackContract(unittest.TestCase):
             attacks.check("test_boss", [none], self.t)
 
     def test_exempt_clips(self):
-        chain = Clip("attack.lunge_chain", tk(12))  # starts on the impact: nothing to squeeze, no Retime
+        chain = Clip("attack.lunge_chain", tk(12))  # lunge skips its windup in a chain: starts on the impact, no Retime
         pulse = Clip("attack.grounding_pulse", tk(26))   # the AI's own move, in no moveset
         loop = Clip("idle", tk(60), loop=True)
         attacks.check("test_boss", [chain, pulse, loop], self.t)
         attacks.check("test_boss", [Clip("attack.slam", tk(38))], _timings(converted=False))
         with self.assertRaises(AssertionError):
             Retime(4, 4)                            # why a chain clip cannot lead: the anchor must come after it
+
+    def test_only_the_named_exemptions(self):
+        for name, length in (("attack.slam_chain", 20),   # slam does not skip its windup: no exemption for its _chain
+                             ("attack.whip_chain", 20),   # a real attack whose own id ends in _chain
+                             ("attack.slma", 38)):        # a typo (or a stale timings file): no such attack
+            with self.assertRaises(AssertionError, msg=name):
+                attacks.check("test_boss", [Clip(name, tk(length))], self.t)
+        attacks.check("test_boss", [self.a.clip("whip_chain", 8, 4, 8)], self.t)   # made to its timings: fine
+
+    def test_baked_clips_carry_the_lead_marker(self):
+        slam = self.a.clip("slam", 18, 4, 16)
+        self.assertEqual(attacks.baked(slam)[attacks.MARKER], [4, 10])
+        self.assertNotIn(attacks.MARKER, attacks.baked(Clip("idle", tk(60), loop=True)))
+        self.assertNotIn(attacks.MARKER, attacks.baked(Clip("attack.lunge_chain", tk(12))))
+
+    def _anims(self, *clips):
+        return {c.name: json.loads(json.dumps(attacks.baked(c))) for c in clips}
+
+    def test_contract_reads_the_marker(self):
+        """validate's contract check: every attack clip needs the timings' marker; exemptions as at the export."""
+        good = self._anims(self.a.clip("slam", 18, 4, 16), self.a.clip("roar", 10, 6, 10, ends=(4, 22)),
+                           self.a.clip("lunge", 12, 4, 8), self.a.clip("whip_chain", 8, 4, 8),
+                           Clip("attack.lunge_chain", tk(12)), Clip("attack.grounding_pulse", tk(26)))
+        self.assertEqual(contract.check_leads(good, self.t), [])
+        missing = dict(good, **self._anims(Clip("attack.slam", tk(38))))       # exported unconverted, or by hand
+        self.assertEqual(len(contract.check_leads(missing, self.t)), 1)
+        self.assertIn("no lead marker", contract.check_leads(missing, self.t)[0])
+        wrong = json.loads(json.dumps(good))
+        wrong["attack.slam"][attacks.MARKER] = [4, 14]
+        self.assertIn("lead marker [4, 14]", contract.check_leads(wrong, self.t)[0])
+        stray = dict(good, **self._anims(Clip("attack.slam_chain", tk(20)), Clip("attack.slma", tk(38))))
+        self.assertEqual(len(contract.check_leads(stray, self.t)), 2)
+        self.assertTrue(any("no lead marker" in e for e in contract.check(missing, self.t)),
+                        "contract.check (what validate.py runs) includes the lead check")
 
     def test_family_exports_refuse_a_bare_attack_clip(self):
         """Both families' export_anims run the check before writing: here for the Frost Titan, which is converted."""
@@ -88,6 +127,13 @@ class AttackContract(unittest.TestCase):
                 with self.assertRaises(AssertionError, msg=fam.name):
                     lib.export_anims([Clip("attack.slam", tk(38))], path)
                 self.assertFalse(os.path.exists(path), f"{fam.name}: nothing written for a refused set")
+                # A boss without timings exports as before, the marker written into its retimed attack clip.
+                ok = os.path.join(d, "unit_test_boss.animation.json")
+                lib.export_anims([self.a.clip("slam", 18, 4, 16), Clip("idle", tk(60), loop=True)], ok)
+                with open(ok, encoding="utf-8") as f:
+                    written = json.load(f)["animations"]
+                self.assertEqual(written["attack.slam"][attacks.MARKER], [4, 10], fam.name)
+                self.assertNotIn(attacks.MARKER, written["idle"], fam.name)
 
 
 if __name__ == "__main__":
