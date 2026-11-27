@@ -61,6 +61,7 @@ public class EntityLootGen extends EntityLootSubProvider {
         }
         // Boss minions drop nothing (BossMinion): an empty table, as every monster type needs one.
         add(com.celestialascent.titans.Titans.FROST_SHARDLING.get(), LootTable.lootTable());
+        add(com.celestialascent.stars.Stars.CRYSTAL_WARDEN.get(), LootTable.lootTable());
         add(com.celestialascent.abyss.Abyss.VOID_WRAITH.get(), LootTable.lootTable()
                 .withPool(LootPool.lootPool().setRolls(ConstantValue.exactly(1))
                         .add(LootItem.lootTableItem(com.celestialascent.abyss.Abyss.VOID_ESSENCE)

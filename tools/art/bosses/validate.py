@@ -43,6 +43,13 @@ SPEC = {
                        "attacks": {"void_cleave": 1.4, "void_meteors": 2.5, "black_hole": 3.0, "abyssal_rend": 2.0,
                                    "wraith_call": 1.5, "collapse": 2.0, "unmaking": 3.0}},
 }
+# Boss minions of this family (boss/BossMinion): their own animation contract (client.MinionRenderer: "idle", the move
+# loop, "attack", "spawn", "death"; BossMinion.animationNames), fewer cubes. Checked by check_minion below (ported from
+# titans/validate.py's minion check, lane guide section 9).
+MINIONS = {
+    "crystal_warden": {"hitbox": (0.8, 1.4), "move": "fly", "cubes": (20, 70),
+                       "anims": {"attack": 0.9, "spawn": 1.0, "death": 1.0}},
+}
 REQUIRED_BONES = ("root", "body", "head")
 CUBES = (40, 140)
 NEAR_REST_DEG = 12.0      # attacks must start/end within this of the rest pose (rotation)
@@ -337,18 +344,99 @@ def check_boss(name, spec, R):
     check_anims(name, spec, anim, info, R)
 
 
+def check_minion(name, spec, R):
+    """A minion of this family: its four files; geo, bones (root, body and a head with no rest rotation about x or y),
+    cubes in its range, UVs inside the atlas, the textures 2x; "idle" and its move loop looping, "attack" and "spawn"
+    once, "death" held, each as long as its spec says (BossMinion's swing and spawn are timed to them); keys inside
+    their clip, only on bones that exist; head x/y keys only in "spawn" and "death" (the look turns the head)."""
+    paths = {
+        "geo": os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"),
+        "anim": os.path.join(ASSETS, "animations", "entity", f"{name}.animation.json"),
+        "tex": os.path.join(ASSETS, "textures", "entity", f"{name}.png"),
+        "glow": os.path.join(ASSETS, "textures", "entity", f"{name}_glowmask.png"),
+    }
+    missing = [k for k, p in paths.items() if not os.path.isfile(p)]
+    for k in missing:
+        R.err(f"{name}: missing {k} file {paths[k]}")
+    if missing:
+        return
+    geo = json.load(open(paths["geo"], encoding="utf-8"))
+    anim = json.load(open(paths["anim"], encoding="utf-8"))
+    g = geo.get("minecraft:geometry", [{}])[0]
+    d = g.get("description", {})
+    if d.get("identifier") != f"geometry.{name}":
+        R.err(f"{name}: identifier {d.get('identifier')}")
+    tw, th = d.get("texture_width"), d.get("texture_height")
+    bmap = {b["name"]: b for b in g.get("bones", [])}
+    for r in REQUIRED_BONES:
+        if r not in bmap:
+            R.err(f"{name}: missing required bone '{r}'")
+    head = bmap.get("head")
+    if head is not None and any(abs(float(x)) > 1e-6 for x in head.get("rotation", [0, 0, 0])[:2]):
+        R.err(f"{name}: head has a rest rotation x/y (GeckoLib's look control overwrites it)")
+    ncubes = 0
+    for b in bmap.values():
+        if b.get("parent") and b["parent"] not in bmap:
+            R.err(f"{name}: bone {b['name']} has unknown parent {b['parent']}")
+        for c in b.get("cubes", []):
+            ncubes += 1
+            uv = c.get("uv")
+            if isinstance(uv, dict):
+                for f, fd in uv.items():
+                    (u, v), (w, h) = fd["uv"], fd["uv_size"]
+                    if min(u, u + w) < 0 or min(v, v + h) < 0 or max(u, u + w) > tw or max(v, v + h) > th:
+                        R.err(f"{name}: face UV {f} of a cube in {b['name']} leaves the atlas")
+            elif isinstance(uv, list):
+                w, h, dd = (math.floor(x + 1e-6) for x in c["size"])
+                if uv[0] < 0 or uv[1] < 0 or uv[0] + 2 * (dd + w) > tw or uv[1] + dd + h > th:
+                    R.err(f"{name}: box UV of a cube in {b['name']} leaves the atlas")
+    lo, hi = spec["cubes"]
+    if not lo <= ncubes <= hi:
+        R.err(f"{name}: {ncubes} cubes (allowed {lo}-{hi})")
+    check_png_sizes(name, paths, tw, th, R)
+    A = anim.get("animations", {})
+    want = {"idle": (None, True), spec["move"]: (None, True)}
+    for an, L in spec["anims"].items():
+        want[an] = (L, "hold_on_last_frame" if an == "death" else False)
+    for an, (L, loop) in want.items():
+        a = A.get(an)
+        if a is None:
+            R.err(f"{name}: missing animation '{an}'")
+            continue
+        if a.get("loop", False) != loop:
+            R.err(f"{name}: {an} loop is {a.get('loop')}, expected {loop}")
+        if L is not None and abs(float(a.get("animation_length", 0)) - L) > 1e-3:
+            R.err(f"{name}: {an} length {a.get('animation_length')} != {L}")
+    for an, a in A.items():
+        length = float(a.get("animation_length", 0) or 0)
+        for bn, chans in a.get("bones", {}).items():
+            if bn not in bmap:
+                R.err(f"{name}: {an} references missing bone '{bn}'")
+                continue
+            for ch, data in chans.items():
+                keys, allv = channel_keys(data)
+                if any(t < -1e-6 or t > length + 1e-6 for t, _ in keys):
+                    R.err(f"{name}: {an}/{bn}/{ch} has a key outside 0..{length}")
+                if bn == "head" and ch == "rotation" and an not in ("spawn", "death"):
+                    if any(abs(float(v[0])) > 1e-6 or abs(float(v[1])) > 1e-6 for v in allv if vec3_ok(v)):
+                        R.err(f"{name}: {an} keys head rotation x/y (overwritten by GeckoLib look control)")
+    R.note(f"{name} (minion): {len(bmap)} bones, {ncubes} cubes, {len(A)} animations")
+
+
 def main():
     R = Report()
     for name, spec in SPEC.items():
         check_boss(name, spec, R)
+    for name, spec in MINIONS.items():
+        check_minion(name, spec, R)
     for n in R.notes:
         print("  ", n)
     for w in R.warnings:
         print("WARN ", w)
     for e in R.errors:
         print("ERROR", e)
-    nfiles = 4 * len(SPEC)
-    print(f"\n{len(SPEC)} bosses, {nfiles} files checked: {len(R.errors)} errors, {len(R.warnings)} warnings")
+    nfiles = 4 * (len(SPEC) + len(MINIONS))
+    print(f"\n{len(SPEC)} bosses, {len(MINIONS)} minions, {nfiles} files checked: {len(R.errors)} errors, {len(R.warnings)} warnings")
     sys.exit(1 if R.errors else 0)
 
 

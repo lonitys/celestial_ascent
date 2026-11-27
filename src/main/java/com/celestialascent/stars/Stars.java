@@ -93,6 +93,9 @@ public final class Stars {
             () -> EntityType.Builder.of(NebulaLeviathan::new, MobCategory.MONSTER).sized(2.6f, 2.0f).fireImmune().clientTrackingRange(12).build("nebula_leviathan"));
     public static final DeferredHolder<EntityType<?>, EntityType<SunHerald>> HERALD = CAReg.ENTITIES.register("sun_herald",
             () -> EntityType.Builder.of(SunHerald::new, MobCategory.MONSTER).sized(1.8f, 4.0f).fireImmune().clientTrackingRange(12).build("sun_herald"));
+    /** The Astral Seraph's minion (Bosses 2.0). */
+    public static final DeferredHolder<EntityType<?>, EntityType<CrystalWarden>> CRYSTAL_WARDEN = CAReg.ENTITIES.register("crystal_warden",
+            () -> EntityType.Builder.of(CrystalWarden::new, MobCategory.MONSTER).sized(0.8f, 1.4f).clientTrackingRange(8).build("crystal_warden"));
 
     // ---- altars & stations ----
     private static DeferredBlock<SummonAltarBlock> altar(String name, java.util.function.Supplier<? extends EntityType<? extends com.celestialascent.boss.CelestialBoss>> boss,
@@ -129,6 +132,7 @@ public final class Stars {
         e.put(SERAPH.get(), AstralSeraph.attributes().build());
         e.put(LEVIATHAN.get(), NebulaLeviathan.attributes().build());
         e.put(HERALD.get(), SunHerald.attributes().build());
+        e.put(CRYSTAL_WARDEN.get(), CrystalWarden.attributes().build());
     }
 
     @SubscribeEvent
