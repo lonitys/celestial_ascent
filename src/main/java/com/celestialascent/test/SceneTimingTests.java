@@ -207,4 +207,55 @@ public final class SceneTimingTests {
             h.succeed();
         });
     }
+
+    /**
+     * Late joiners (a player who starts tracking the boss mid-scene, whose clip restarts at frame 0): the scene's start
+     * is synced with its length, in the same tick, and kept through a reload; a clip that starts within
+     * {@link CelestialBoss#LATE_JOIN_GRACE} ticks plays at exactly the full-length speed (what the server times its effects
+     * to), a later one fits the time left (at most {@link CelestialBoss#MAX_SCENE_SPEED}).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void lateJoinersFitTheTimeLeft(GameTestHelper h) {
+        for (long early = 0; early <= CelestialBoss.LATE_JOIN_GRACE; early++) {
+            CoreTests.eq(h, CelestialBoss.sceneSpeed(BossScene.DEATH, 140, 80), CelestialBoss.joinSpeed(BossScene.DEATH, 140, 80, early),
+                    "a plain death joined " + early + " ticks in: the full-length speed");
+            CoreTests.eq(h, 1.0, CelestialBoss.joinSpeed(BossScene.DEATH, 140, 140, early), "a cinematic death joined " + early + " ticks in");
+        }
+        CoreTests.eq(h, 140 / 110.0, CelestialBoss.joinSpeed(BossScene.DEATH, 140, 140, 30), "joined 30 ticks into the cinematic death");
+        CoreTests.eq(h, 2.0, CelestialBoss.joinSpeed(BossScene.DEATH, 140, 140, 70), "joined halfway: twice as fast");
+        CoreTests.eq(h, CelestialBoss.MAX_SCENE_SPEED, CelestialBoss.joinSpeed(BossScene.DEATH, 140, 140, 120), "late in the scene: at most 2");
+        CoreTests.eq(h, CelestialBoss.MAX_SCENE_SPEED, CelestialBoss.joinSpeed(BossScene.DEATH, 140, 140, 400), "past its end: at most 2");
+        CoreTests.eq(h, 1.0, CelestialBoss.joinSpeed(BossScene.INTRO, 120, 120, 60), "the intro is never sped up");
+        CoreTests.eq(h, 70 / 40.0, CelestialBoss.joinSpeed(BossScene.TRANSITION, 70, 70, 30), "joined 30 ticks into a stage change");
+
+        ServerPlayer p = player(h);
+        FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        FrostTitan[] copy = {null};
+        long[] startedAt = {0};
+        h.onEachTick(() -> {
+            if (boss.isAlive()) boss.setTarget(p);
+        });
+        h.runAfterDelay(2, () -> {
+            startedAt[0] = h.getLevel().getGameTime();
+            boss.setHealth(boss.getMaxHealth() * 0.6f); // the stage change starts on its next AI tick
+        });
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change runs");
+            CoreTests.eq(h, startedAt[0] + 1, boss.sceneStart(), "the synced start: the tick the scene began");
+            // A reload mid-scene keeps when it started (the time it has run, from what is left).
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            boss.saveWithoutId(tag);
+            copy[0] = Titans.FROST_TITAN.get().create(h.getLevel());
+            copy[0].load(tag);
+            CoreTests.eq(h, boss.sceneStart(), copy[0].sceneStart(), "the start after a reload");
+            copy[0].discard();
+        });
+        h.runAfterDelay(80, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
+            CoreTests.eq(h, 0L, boss.sceneStart(), "no scene, no start");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
 }

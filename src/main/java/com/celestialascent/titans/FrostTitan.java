@@ -12,7 +12,6 @@ import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx;
-import com.celestialascent.core.Scheduler;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -845,13 +844,15 @@ public class FrostTitan extends TitanBoss {
         List<ShellPiece> pieces = buildShell(s);
         shell = pieces;
         playSound(SoundEvents.GLASS_PLACE, 2f, 0.5f);
-        // Not laterUnlessDead: a titan killed mid-intro still bursts out of its shell. Gone (discarded), it took the
-        // pieces with it (remove).
+        // laterUnlessRemoved, not laterUnlessDead: a titan killed mid-intro still bursts out of its shell. Gone
+        // (discarded), it took the pieces with it (remove).
         int burst = shellBurst();
-        Scheduler.later(s, sceneTickOf(BossScene.INTRO, INTRO_STRAIN_1), () -> { if (!isRemoved()) crackShell(pieces, 1); });
-        Scheduler.later(s, sceneTickOf(BossScene.INTRO, INTRO_STRAIN_2), () -> { if (!isRemoved()) crackShell(pieces, -1); });
-        Scheduler.later(s, burst, () -> { if (!isRemoved()) burstShell(s, pieces); });
-        Scheduler.later(s, burst + SHELL_FLIGHT + 2, () -> { if (shell == pieces) shell = List.of(); });
+        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_STRAIN_1), () -> crackShell(pieces, 1));
+        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_STRAIN_2), () -> crackShell(pieces, -1));
+        laterUnlessRemoved(burst, () -> burstShell(s, pieces));
+        laterUnlessRemoved(burst + SHELL_FLIGHT + 2, () -> {
+            if (shell == pieces) shell = List.of();
+        });
     }
 
     private List<ShellPiece> buildShell(ServerLevel s) {
@@ -948,8 +949,11 @@ public class FrostTitan extends TitanBoss {
      * Ticks of the "death" clip (frost_titan_anims.py reads them from the timings export): where pieces of its armour
      * crack off (the clip's spasms peak 2 ticks after these) and where it shatters (gone 16 ticks later).
      */
-    public static final int[] DEATH_CRACKS = {34, 44, 52, 58, 64};
+    public static final List<Integer> DEATH_CRACKS = List.of(34, 44, 52, 58, 64);
     public static final int DEATH_SHATTER = 96;
+    /** Where each piece comes off on the kneeling titan (model pixels): right shoulder, left shoulder, head, chest, arm. */
+    private static final List<Vec3> DEATH_CRACK_AT = List.of(new Vec3(-22, 34, -6), new Vec3(22, 34, -6), new Vec3(0, 40, -16),
+            new Vec3(0, 28, -14), new Vec3(-20, 22, -12));
     private static final BlockParticleOption PACKED_BITS = new BlockParticleOption(ParticleTypes.BLOCK, PACKED_ICE);
 
     /**
@@ -960,19 +964,21 @@ public class FrostTitan extends TitanBoss {
      */
     @Override
     protected void deathFx(ServerLevel sl, int deathTime) {
+        // The beats' scene ticks, worked out once as the death begins (also for a titan loaded mid-death): the scene's
+        // speed is fixed for the whole scene, so they never change, and no tick asks sceneTickOf again.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
         Vec3 c = position();
-        if (deathTime == sceneTickOf(BossScene.DEATH, 2)) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
-        for (int k = 0; k < DEATH_CRACKS.length; k++) {
-            if (deathTime != sceneTickOf(BossScene.DEATH, DEATH_CRACKS[k] + 2)) continue;
-            // Where the piece comes off on the kneeling titan: right shoulder, left shoulder, head, chest, both arms.
-            Vec3[] at = {new Vec3(-22, 34, -6), new Vec3(22, 34, -6), new Vec3(0, 40, -16), new Vec3(0, 28, -14), new Vec3(-20, 22, -12)};
-            Vec3 p = modelPoint(at[k]);
+        if (deathTime == beats.blow()) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
+        for (int k = 0; k < beats.cracks().length; k++) {
+            if (deathTime != beats.cracks()[k]) continue;
+            Vec3 p = modelPoint(DEATH_CRACK_AT.get(k));
             sl.sendParticles(PACKED_BITS, p.x, p.y, p.z, 14, 0.25, 0.25, 0.25, 0.15);
             sl.sendParticles(ICE_BITS, p.x, p.y, p.z, 6, 0.2, 0.2, 0.2, 0.2);
             sl.sendParticles(ParticleTypes.SNOWFLAKE, p.x, p.y, p.z, 4, 0.2, 0.2, 0.2, 0.05);
             playSound(SoundEvents.GLASS_BREAK, 1.2f, 0.7f + 0.1f * k);
         }
-        if (deathTime == deathShatterTick()) {
+        if (deathTime == beats.shatter()) {
             Vec3 mid = c.add(0, 1.0, 0);
             for (int k = 0; k < 10; k++) {
                 double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.4;
@@ -987,6 +993,22 @@ public class FrostTitan extends TitanBoss {
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.5f);
         }
     }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow (clip tick 2), each crack (2 after
+     * its {@link #DEATH_CRACKS} tick, where the spasm peaks) and the shatter ({@link #deathShatterTick()}). Lanes: work your
+     * death's beats out like this, once, in your own {@code deathFx}.
+     */
+    private record DeathBeats(int blow, int[] cracks, int shatter) {
+        static DeathBeats of(FrostTitan t) {
+            int[] cracks = new int[DEATH_CRACKS.size()];
+            for (int k = 0; k < cracks.length; k++) cracks[k] = t.sceneTickOf(BossScene.DEATH, DEATH_CRACKS.get(k) + 2);
+            return new DeathBeats(t.sceneTickOf(BossScene.DEATH, 2), cracks, t.deathShatterTick());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
 
     /** Rows of a glacier wall rise this many ticks apart. */
     private static final int WALL_ROW_DELAY = 2;
@@ -1023,7 +1045,7 @@ public class FrostTitan extends TitanBoss {
         x.beat("attack.absolute_zero", "checks", checks);
         x.beat("intro", "strains", INTRO_STRAIN_1, INTRO_STRAIN_2);
         x.beat("intro", "burst", INTRO_BURST);
-        x.beat("death", "cracks", DEATH_CRACKS);
+        x.beat("death", "cracks", DEATH_CRACKS.stream().mapToInt(Integer::intValue).toArray());
         x.beat("death", "shatter", DEATH_SHATTER);
     }
 

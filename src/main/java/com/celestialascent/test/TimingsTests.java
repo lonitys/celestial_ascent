@@ -77,4 +77,29 @@ public final class TimingsTests {
         CoreTests.eq(h, List.of(), stale, "timings files in " + dir + " out of date (./gradlew runGameTestServer -PwriteTimings)");
         h.succeed();
     }
+
+    /**
+     * The timings round-trip: every boss's live timings, written as the file is written and read back, are equal to
+     * themselves (so a stale verdict always means a real change), a float-valued point included (Gson would write a float
+     * by Float.toString, which reads back as another double); and the converted bosses' animation files were read as the
+     * server started ({@link com.celestialascent.boss.BossClips#warm}), not by the first death of a fight.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void timingsRoundTripAndClipsAreWarm(GameTestHelper h) {
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            ResourceLocation id = EntityType.getKey(type);
+            if (!id.getNamespace().equals(CelestialAscent.MODID) || !(type.create(h.getLevel()) instanceof CelestialBoss boss)) continue;
+            JsonObject live = BossTimings.of(boss);
+            boolean converted = boss.fullAnimationSet();
+            boss.discard();
+            CoreTests.eq(h, live, com.google.gson.JsonParser.parseString(BossTimings.text(live)), id + ": the timings read back");
+            if (converted) h.assertTrue(com.celestialascent.boss.BossClips.cached(id.getPath()), id + ": its clips were read at the server start");
+        }
+        BossTimings.Extras x = new BossTimings.Extras().point("float_point", 0.1f, 1.3f, -25.7f).beat("attack.test", "hits", 3, 9);
+        JsonObject extras = new JsonObject();
+        extras.add("points", x.pointsJson());
+        extras.add("beats", x.beatsJson());
+        CoreTests.eq(h, extras, com.google.gson.JsonParser.parseString(BossTimings.text(extras)), "a float-valued point reads back unchanged");
+        h.succeed();
+    }
 }

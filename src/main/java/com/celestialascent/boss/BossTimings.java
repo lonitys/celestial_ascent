@@ -36,15 +36,50 @@ public final class BossTimings {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
-    /** What a boss adds to its timings: model points and beats, in the order given. */
+    /**
+     * What a boss adds to its timings: model points and beats, in the order given. Numbers are written as doubles (points)
+     * or ints (beats), never as floats: Gson writes a float by Float.toString, which reads back as a different double, so
+     * a float-valued extra would never match its file again (and {@code TimingsTests} would call it stale for ever).
+     */
     public static final class Extras {
-        private final Map<String, Vec3> points = new LinkedHashMap<>();
+        private final Map<String, double[]> points = new LinkedHashMap<>();
         private final Map<String, Map<String, int[]>> beats = new LinkedHashMap<>();
 
         /** A point of the model (model pixels, Bedrock axes) that the gameplay and a clip both use. */
         public Extras point(String name, Vec3 px) {
-            points.put(name, px);
+            return point(name, px.x, px.y, px.z);
+        }
+
+        /** {@link #point(String, Vec3)} from any numbers: each is taken as a double (a float as the double it is). */
+        public Extras point(String name, Number x, Number y, Number z) {
+            points.put(name, new double[]{x.doubleValue(), y.doubleValue(), z.doubleValue()});
             return this;
+        }
+
+        /** The points as written to the file: name to [x, y, z], doubles. */
+        public JsonObject pointsJson() {
+            JsonObject points = new JsonObject();
+            this.points.forEach((name, v) -> {
+                JsonArray a = new JsonArray();
+                for (double c : v) a.add(c);
+                points.add(name, a);
+            });
+            return points;
+        }
+
+        /** The beats as written to the file: clip to name to ticks, ints. */
+        public JsonObject beatsJson() {
+            JsonObject beats = new JsonObject();
+            this.beats.forEach((clip, named) -> {
+                JsonObject j = new JsonObject();
+                named.forEach((name, ticks) -> {
+                    JsonArray a = new JsonArray();
+                    for (int t : ticks) a.add(t);
+                    j.add(name, a);
+                });
+                beats.add(clip, j);
+            });
+            return beats;
         }
 
         /** Ticks of a clip's beat ({@code clip}: "attack.&lt;id&gt;" in attack ticks, or a scene clip in clip ticks). */
@@ -106,26 +141,8 @@ public final class BossTimings {
         o.add("combos", combos);
         Extras x = new Extras();
         boss.exportTimings(x);
-        JsonObject points = new JsonObject();
-        x.points.forEach((name, v) -> {
-            JsonArray a = new JsonArray();
-            a.add(v.x);
-            a.add(v.y);
-            a.add(v.z);
-            points.add(name, a);
-        });
-        o.add("points", points);
-        JsonObject beats = new JsonObject();
-        x.beats.forEach((clip, named) -> {
-            JsonObject j = new JsonObject();
-            named.forEach((name, ticks) -> {
-                JsonArray a = new JsonArray();
-                for (int t : ticks) a.add(t);
-                j.add(name, a);
-            });
-            beats.add(clip, j);
-        });
-        o.add("beats", beats);
+        o.add("points", x.pointsJson());
+        o.add("beats", x.beatsJson());
         return o;
     }
 
@@ -136,7 +153,11 @@ public final class BossTimings {
         return o;
     }
 
-    /** The file's text: indented JSON with each list of plain values on one line, LF line ends, a final newline. */
+    /**
+     * The file's text: indented JSON with each list of plain values on one line, LF line ends, a final newline. Arrays
+     * compare in order: re-registering attacks or beats in another order makes the file stale (on purpose, the art
+     * scripts read them in order too).
+     */
     public static String text(JsonObject timings) {
         StringBuilder b = new StringBuilder();
         write(b, timings, "");

@@ -1093,11 +1093,6 @@ public final class Showcase {
     }
 
     /**
-     * The base loops: the three stand loops side by side (stage 1, 2, 3 from left to right), each stage's alone, and
-     * each stage's walk across the view (it has AI and walks to a point; the creative player is no target). The volley
-     * from the side (anti-air: icicles in flight to the flier) and the minion beside its titan.
-     */
-    /**
      * The blends, frame by frame, where a pop would show, each sequence one titan frozen and stepped a tick at a time
      * (consecutive frames of the same animation, from where a fighter stands): a stage-3 attack starting from the crouched
      * idle_p3 (slam_triple starts and ends on idle_p3's base pose) at 0 (still idle) to 6 ticks after it is forced; its

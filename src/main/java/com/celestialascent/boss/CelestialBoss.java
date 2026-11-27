@@ -104,6 +104,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Byte> SCENE = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BYTE);
     /** The running scene's whole length in ticks, as it started (not what is left): the clip's speed follows it. */
     private static final EntityDataAccessor<Integer> SCENE_LENGTH = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.INT);
+    /**
+     * The game time the running scene started (set with {@link #SCENE_LENGTH} in the same tick, so both arrive in one
+     * packet): a player who starts tracking the boss mid-scene works out the time left from it ({@link #joinSpeed}).
+     */
+    private static final EntityDataAccessor<Long> SCENE_START = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> WARDED = SynchedEntityData.defineId(CelestialBoss.class, EntityDataSerializers.BOOLEAN);
 
     // ---- scenes (spec 1.6) ----
@@ -123,6 +128,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * 80-tick death plays the 140-tick clip at 1.75.
      */
     public static final double MAX_SCENE_SPEED = 2;
+    /**
+     * A client whose clip starts within this many ticks of the scene's start counts as there from the start
+     * ({@link #joinSpeed}): the state takes a tick to arrive, and the client's clock can be a tick or two off the server's.
+     */
+    public static final int LATE_JOIN_GRACE = 5;
     /** The shockwave at the start of a stage change pushes everyone within this radius back. */
     public static final double SHOCKWAVE_RADIUS = 8;
     public static final double SHOCKWAVE_KNOCKBACK = 1.5;
@@ -339,6 +349,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * for none. A boss with adds of its own instead of boss minions names those (the Void Sovereign its Void Wraiths).
      */
     public EntityType<?> shownMinion() {
+        return minionType();
+    }
+
+    /** {@link #minionType()}, readable from outside the boss (GameTests): the boss minion it calls, or null. */
+    public final EntityType<? extends BossMinion> ownMinionType() {
         return minionType();
     }
 
@@ -616,10 +631,47 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         };
     }
 
-    /** The speed of this boss's clip in scene {@code s} ({@link #sceneSpeed}), for the length it has or would have now. */
+    /**
+     * The speed of this boss's clip in scene {@code s} ({@link #sceneSpeed}), for the length it has or would have now. The
+     * running scene's speed is worked out once and kept (it is fixed for the whole scene), so {@link #sceneTickOf} costs
+     * a few sums: call it as often as a {@link #deathFx} needs.
+     */
     public double sceneSpeed(BossScene s) {
         if (s != BossScene.DEATH && s != BossScene.TRANSITION) return 1;
-        return sceneSpeed(s, sceneClipTicks(s), sceneLengthFor(s));
+        boolean running = s == scene();
+        if (running && speedScene == s && speedPhase == phase() && speedLength == sceneLength()) return speedValue;
+        double v = sceneSpeed(s, sceneClipTicks(s), sceneLengthFor(s));
+        if (running) {
+            speedScene = s;
+            speedPhase = phase();
+            speedLength = sceneLength();
+            speedValue = v;
+        }
+        return v;
+    }
+
+    /** The running scene's clip speed ({@link #sceneSpeed(BossScene)}), kept with what it was worked out for. */
+    private BossScene speedScene;
+    private int speedPhase, speedLength;
+    private double speedValue;
+
+    /**
+     * The speed a client plays a DEATH or TRANSITION clip at when its clip starts {@code elapsed} ticks into a scene of
+     * {@code sceneTicks}: fitted into the time left ({@code clamp(clipTicks / ticksLeft, 1, MAX_SCENE_SPEED)}), so a player
+     * who starts tracking the boss mid-scene (its clip restarts at frame 0 for them) still sees the clip's end before the
+     * scene is over. Within {@link #LATE_JOIN_GRACE} ticks of the start it is exactly {@link #sceneSpeed}'s full-length
+     * speed: a player there from the start sees what the server times its effects to ({@link #sceneTickOf}). The client
+     * works it out once, as its clip starts, and keeps it for that clip (GeckoLib multiplies the time since the clip
+     * began by it).
+     */
+    public static double joinSpeed(BossScene s, double clipTicks, int sceneTicks, long elapsed) {
+        if (elapsed <= LATE_JOIN_GRACE) return sceneSpeed(s, clipTicks, sceneTicks);
+        return sceneSpeed(s, clipTicks, (int) Math.max(1, sceneTicks - elapsed));
+    }
+
+    /** The game time the running scene started (synced), or 0 outside scenes. */
+    public long sceneStart() {
+        return inScene() ? entityData.get(SCENE_START) : 0;
     }
 
     /**
@@ -698,6 +750,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         b.define(STAGGERED, false);
         b.define(SCENE, (byte) 0);
         b.define(SCENE_LENGTH, 0);
+        b.define(SCENE_START, 0L);
         b.define(WARDED, false);
     }
 
@@ -1451,6 +1504,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * Runs {@code r} after {@code ticks} unless the boss is gone (removed) by then, even if it is dying: for what a
+     * scene's clip needs to finish once begun, like an intro shell that still bursts when the boss is killed mid-intro
+     * ({@link #onIntro}). Everything else goes through {@link #later} or {@link #laterUnlessDead}; never a bare
+     * Scheduler.later, which no rule of the boss's can see.
+     */
+    public void laterUnlessRemoved(int ticks, Runnable r) {
+        if (!(level() instanceof ServerLevel sl)) return;
+        Scheduler.later(sl, ticks, () -> {
+            if (!isRemoved()) r.run();
+        });
+    }
+
+    /**
      * Removes this boss's warning zones: those of an attack run that ended early whose hit is still to come (a hit
      * that already landed, or a steady hazard already shown, stays; its channels go too), or with {@code of} null every
      * zone.
@@ -1583,6 +1649,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         ai.interrupt();
         entityData.set(SCENE, (byte) s.ordinal());
         entityData.set(SCENE_LENGTH, ticks);
+        entityData.set(SCENE_START, level().getGameTime()); // with the length, in the same packet (late joiners)
         sceneTicks = ticks;
         getNavigation().stop();
         updateControlFlags();
@@ -2336,6 +2403,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 : Mth.clamp(tag.getInt("SceneLength"), ticks, s == BossScene.INTRO ? INTRO_TICKS : TRANSITION_TICKS);
         entityData.set(SCENE_LENGTH, full);
         entityData.set(SCENE, (byte) s.ordinal());
+        // A resumed scene started as long ago as it has run: the DEATH by deathTime (1 on the tick after it began), the
+        // others by their full length less what is left, less the tick it began on (which already counted one down).
+        int ran = s == BossScene.DEATH ? deathTime : full - ticks - 1;
+        entityData.set(SCENE_START, level().getGameTime() - Math.max(0, ran));
         sceneTicks = ticks;
         sceneResumed = s != BossScene.NONE;
         entityData.set(PHASE, tag.getInt("Phase"));
@@ -2520,13 +2591,24 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             return play == null ? PlayState.STOP : state.setAndContinue(play);
         });
         // A DEATH or TRANSITION clip fits its scene: faster when the scene is short (sceneSpeed, from the synced scene
-        // length). Entering the scene restarts the clip (forceAnimationReset above) on the frame its state and length
-        // arrive together, and the length stays put through the scene, so the speed is constant for the whole clip
-        // (GeckoLib multiplies the time since the clip began by it).
-        main.setAnimationSpeedHandler(b -> switch (b.animState(false)) {
-            case DEATH -> sceneSpeed(BossScene.DEATH, deathTicks, b.sceneLength());
-            case TRANSITION -> sceneSpeed(BossScene.TRANSITION, transitionTicks[Mth.clamp(b.phase(), 1, 2)], b.sceneLength());
-            default -> 1.0;
+        // length). Entering the scene restarts the clip (forceAnimationReset above) on the frame its state, length and
+        // start arrive together. The speed is worked out once per scene as this client's clip starts and kept
+        // (GeckoLib multiplies the time since the clip began by it, so it must stay constant): from the whole length for a
+        // player there from the start, from the time left for one who started tracking the boss mid-scene (joinSpeed),
+        // whose clip restarts at frame 0 and would otherwise outlast the scene.
+        main.setAnimationSpeedHandler(b -> {
+            AnimState st = b.animState(false);
+            if (st != AnimState.DEATH && st != AnimState.TRANSITION) return 1.0;
+            long start = b.sceneStart();
+            if (st != clipSpeedState || start != clipSpeedStart || b.phase() != clipSpeedPhase) {
+                BossScene s = st == AnimState.DEATH ? BossScene.DEATH : BossScene.TRANSITION;
+                double clip = s == BossScene.DEATH ? deathTicks : transitionTicks[Mth.clamp(b.phase(), 1, 2)];
+                clipSpeedState = st;
+                clipSpeedStart = start;
+                clipSpeedPhase = b.phase();
+                clipSpeed = joinSpeed(s, clip, b.sceneLength(), Math.max(0, b.level().getGameTime() - start));
+            }
+            return clipSpeed;
         });
         controllers.add(main);
         controllers.add(attack);
@@ -2534,6 +2616,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** The main controller's state on its last frame (client), so entering a scene or the stagger restarts its animation. */
     private AnimState lastAnimState;
+    /** This client's speed of the running DEATH or TRANSITION clip, fixed as the clip started, and what it is for (client). */
+    private double clipSpeed = 1;
+    private AnimState clipSpeedState;
+    private long clipSpeedStart = Long.MIN_VALUE;
+    private int clipSpeedPhase = -1;
     /** Whether "main" stood aside for an attack clip on its last frame (client), so its loop restarts when it returns. */
     private boolean mainStoodAside;
 

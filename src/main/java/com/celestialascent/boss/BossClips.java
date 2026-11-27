@@ -3,7 +3,12 @@ package com.celestialascent.boss;
 import com.celestialascent.CelestialAscent;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EntityType;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -20,9 +25,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * in the mod jar, so the server can read them too: it times what it does in step with a scene's clip by them
  * ({@link CelestialBoss#sceneTickOf}). The client plays the baked files GeckoLib loaded, the same files
  * ({@link BossAnimations#length}).
+ *
+ * <p>A converted boss's file is large (the Frost Titan's is about 350 KB), so the converted bosses' files are read as the
+ * server starts ({@link #warm}), never by a death or stage change mid-fight. A missing or unreadable file is logged once
+ * and counts as no clips (length 0: the scene's clip plays at speed 1, its effects at speed 1's ticks).
  */
+@EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BossClips {
     private BossClips() {}
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     /** Clip lengths per model, read once (a model without a file: an empty map). */
     private static final Map<String, Map<String, Float>> CACHE = new ConcurrentHashMap<>();
@@ -46,12 +58,44 @@ public final class BossClips {
         }
     }
 
-    /** {@link #read}, cached: the files do not change while the game runs. */
+    /**
+     * {@link #read}, cached: the files do not change while the game runs. A missing or unreadable file is logged once (it
+     * is cached as empty) and gives no clips.
+     */
     public static Map<String, Float> of(String model) {
         return CACHE.computeIfAbsent(model, m -> {
-            Map<String, Float> clips = read(m);
-            return clips == null ? Map.of() : Map.copyOf(clips);
+            try {
+                Map<String, Float> clips = read(m);
+                if (clips != null) return Map.copyOf(clips);
+                LOGGER.warn("No animation file for {} in the mod: its scene clips count as 0 ticks long", m);
+            } catch (IllegalStateException e) {
+                LOGGER.error("Unreadable animation file for {}: its scene clips count as 0 ticks long", m, e);
+            }
+            return Map.of();
         });
+    }
+
+    /**
+     * Reads the animation files of the bosses with the full 2.0 set ({@link CelestialBoss#fullAnimationSet}) as the server
+     * starts, so the first death or stage change of a fight does not parse a large file on the server thread.
+     */
+    @SubscribeEvent
+    public static void warm(ServerStartedEvent e) {
+        int warmed = 0;
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            String model = EntityType.getKey(type).getPath();
+            if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(type.create(e.getServer().overworld()) instanceof CelestialBoss boss)) continue;
+            boolean converted = boss.fullAnimationSet();
+            boss.discard();
+            if (converted && !of(model).isEmpty()) warmed++;
+        }
+        LOGGER.debug("Read the animation files of {} converted bosses", warmed);
+    }
+
+    /** Test hook: whether a model's clips are read already. */
+    public static boolean cached(String model) {
+        return CACHE.containsKey(model);
     }
 
     /**
