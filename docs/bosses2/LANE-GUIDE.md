@@ -118,7 +118,10 @@ Follow the spec §2 entry of your boss. The pattern for each kind of move is in 
 - **Anti-air** (ground bosses): `.antiAir()`, a range that covers high targets, `.when(airborne)` exactly as the flying
   rule waits (see rule 4.9). Flying bosses (Seraph, Leviathan) have none: they chase.
 - **Hiding:** override `onTargetHidden` with the spec's style: `breakCover(t)` (arena edit, teleports if refused),
-  a pull, or the default teleport.
+  a pull, or the default teleport. Use `breakCover` only where an arena edit fits the boss (a titan smashing through a
+  wall); a boss that blinks keeps the teleport. An attack started from a rule goes through `startAttackInternal`, never
+  `forceAttack` (a test hook that throws in scenes).
+- **Levitation** is a fine attack effect: the flying rule ignores height while the target is levitated.
 
 ### Step 3: arena edits and the `arenaChanges=false` fallback
 
@@ -154,7 +157,8 @@ Then `fullAnimationSet()` returns true (`FrostTitan.java:807`). Section 5 is the
 - In your boss's own method of `LangGen` and `LangGenDe` (Frost: `LangGen.java:438`, `LangGenDe.java:477`): the epithet
   is there already; add a hint for every new attack the player must answer (`message.celestialascent.hint.<attack>`),
   shown with `hint("<attack>")`.
-- German numbers: a decimal comma and a space before the percent sign ("2,5 Sekunden", "6 %%").
+- German numbers: a decimal comma and a space before the percent sign ("2,5 Sekunden", "6 %"; in a lang string the
+  percent sign is doubled, "6 %%"). `GuideTests.bossFightsChapter` shows how to check numbers against the code.
 - `./gradlew runData`, commit the generated `src/generated/resources/.../lang/*.json`.
 
 ### Step 7: tests
@@ -264,7 +268,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 |---|---|
 | `enemiesIn(Telegraph)`, `enemiesIn(Vec3, r)`, `enemiesIn(AABB)` | alive, not an ally, no boss, no spectator or creative player (`:494-512`) |
 | `isEnemy(e)` | the same test for one entity (`:524`) |
-| `isAlly(e)` | itself, its minions and their projectiles (`:710`) |
+| `isAlly(e)` | itself, its minions and their projectiles (`:710`): their damage never reaches the boss, adds no poise and is no ranged evidence, the ward does not reflect their projectiles, and the boss's hits and shockwave spare them |
 | `hitTarget(e, dmg)` / `hitArea(c, r, dmg, kb)` | scaled boss damage; never to an ally |
 | `ground(x, z, fromY)`, `floor(p)` | the ground under a point (`:536`, `:545`) |
 | `holdFacing(p)`, `faceTowards(p)`, `front(fwd, heightFrac)` | aim |
@@ -406,10 +410,12 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
       death begins (`FrostTitan.DeathBeats`, used by `deathFx`); the plain 80-tick death plays the 140-tick clip at 1.75,
       a plain 30-tick stage change the 70-tick clip at 2, the veterans' intro cuts the intro at 40 (author it so the boss
       has risen by then), INTRO always plays at 1. Effects small and outside the body, nothing big on it while it breaks.
-- [ ] **Sheets:** `python <boss>_anims.py [clip ...]` writes the animation file and the key-frame sheets to
-      `preview/clips/`; **look at every sheet**. Close views: `python tools/art/animkit/sheet.py <boss> <clip> "<ticks>"`.
-- [ ] **Clipping and feet:** `python tools/art/animkit/check.py <boss> [clip ...] --stage N` (bone groups from `CHECK`).
-      Both families now load in one process (`animkit.family.activate`).
+- [ ] **Sheets** (the 11b `clip_sheet.py` is `animkit/sheet.py` since 12a): `python <boss>_anims.py [clip ...]` writes
+      the animation file and the key-frame sheets to `preview/clips/`; **look at every sheet**. Close views:
+      `python tools/art/animkit/sheet.py <boss> <clip> "<ticks>"`.
+- [ ] **Clipping and feet** (the 11b `anim_check.py` is `animkit/check.py`):
+      `python tools/art/animkit/check.py <boss> [clip ...] --stage N` (bone groups from `CHECK`). Both families load in
+      one process (`animkit.family.activate`, 12b).
 - [ ] **`validate.py`** of your family, 0 errors (titans: `"timings": True` in the boss's entry; bosses: the timings
       file's `fullAnimationSet` switches it). Then the family's full build (`titans/build_all.py`; bosses: the boss
       script, then `gen_stages.py` after any model change).
@@ -512,6 +518,9 @@ before you judge a shot. Back up the shots you report.
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
 - The unreachable teleport counts only time without an attack.
+- Minions die with their boss (`die()` calls `dieWithBoss` after its wasDead guard) and leave on their own once their
+  boss is gone: a minion's "boss alive?" check sees `isAlive()` false during DEATH. Never keep a minion alive past its
+  boss.
 - Body yaw is never sent to the client: `tickHeadTurn` turns the body toward the head at 40 degrees a tick while acting.
   A gameplay point on the model reads the body yaw (`FrostTitan.modelPoint`).
 - Short scenes play the clip faster (plain death 1.75, plain stage change 2); the speed is fixed for the whole scene.
