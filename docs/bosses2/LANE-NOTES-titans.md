@@ -5,7 +5,8 @@ The coordinator merges these in phase 3.
 
 ## Tide Titan
 
-Stage a (mechanics, minion, texts, tests): commit `a299f51` and the showcase commit after it. Stage b (the full
+Stage a (mechanics, minion, texts, tests): commits `a299f51` (mechanics, minion, texts, tests), `c6ecef0`
+(showcase, fixes from the shots, these notes) and `090841f` (the review traps). Stage b (the full
 animation set) is still to come: `fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
 
 ### Moveset
