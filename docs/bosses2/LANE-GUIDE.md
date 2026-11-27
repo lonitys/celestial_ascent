@@ -277,7 +277,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `isEnemy(e)` | the same test for one entity (`:524`) |
 | `isAlly(e)` | itself, its minions and their projectiles (`:710`): their damage never reaches the boss, adds no poise and is no ranged evidence, the ward does not reflect their projectiles, and the boss's hits and shockwave spare them |
 | `hitTarget(e, dmg)` / `hitArea(c, r, dmg, kb)` | scaled boss damage; never to an ally |
-| `strike(e, dmg)` | `hitTarget` that returns whether the hit landed (`hurt` returned true; a stronger hit within the immunity lands for the difference); false when damage immunity, a shield or spawn invulnerability swallowed it, or for an ally. Mark a target struck only when `strike` returns true, so a swallowed hit is tried again |
+| `strike(e, dmg)` | `hitTarget` that returns whether the hit landed (`hurt` returned true; a stronger hit within the immunity lands for the difference). A hit blocked by a shield counts as landed: true, no health taken, so a retry does not cost the shield more durability. False when damage immunity or spawn invulnerability swallowed it (a raised shield changes nothing there), or for an ally. Mark a target struck only when `strike` returns true, so a swallowed hit is tried again |
 | `ground(x, z, fromY)`, `floor(p)` | the ground under a point (`:536`, `:545`) |
 | `holdFacing(p)`, `faceTowards(p)`, `front(fwd, heightFrac)` | aim |
 | `playersNear(r)`, `home()`, `horizontalDistance(e)` | |
