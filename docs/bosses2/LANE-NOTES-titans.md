@@ -7,8 +7,8 @@ The coordinator merges these in phase 3.
 
 Stage a (mechanics, minion, texts, tests): commits `a299f51` (mechanics, minion, texts, tests), `c6ecef0`
 (showcase, fixes from the shots, these notes), `090841f` (the review traps), `12f701f` (the quality-review fix
-round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule) and the re-review round
-after it (the pull model, the trident at a wall, one closure scan). Stage b (the full animation set) is still to come:
+round, after merging `feature/bosses-2` at `42cb999` for `strike` and the frozen-water rule) and `aa4ada9` (the
+re-review round: the pull model, the trident at a wall, one closure scan). Stage b (the full animation set) is still to come:
 `fullAnimationSet()` is false, the 1.x clips play, new attacks borrow clips (below).
 
 ### Moveset
