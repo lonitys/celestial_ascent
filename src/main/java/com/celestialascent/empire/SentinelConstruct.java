@@ -165,9 +165,16 @@ public class SentinelConstruct extends CelestialBoss {
      */
     public static final List<Integer> DEATH_SHORTS = List.of(12, 24, 40, 56);
     public static final int DEATH_OVERLOAD = 96;
-    /** Where each short circuit flashes on the sinking Construct (model pixels): left shoulder, right shoulder, masts, head. */
-    private static final List<Vec3> DEATH_SHORT_AT = List.of(new Vec3(16, 38, -2), new Vec3(-16, 34, -2), new Vec3(0, 38, 12),
-            new Vec3(0, 30, -14));
+    /**
+     * Where each short circuit flashes (model pixels): just outside the part it breaks loose (under the left plate, under
+     * the right one, behind the masts' foot, under the chin), where the clip shows that part as it flashes, 2 ticks after
+     * its beat, the Construct sinking onto its knees (it has knelt, about 8 pixels lower, by the masts' and the head's).
+     * Exported as points: sentinel_construct_anims.py measures the death clip on them.
+     */
+    private static final List<Vec3> DEATH_SHORT_AT = List.of(new Vec3(15.5, 36, -5), new Vec3(-15.5, 31, -7.5),
+            new Vec3(2, 29.5, 5.5), new Vec3(0, 22, -15.5));
+    /** The parts of {@link #DEATH_SHORT_AT}, in order, as the timings export names their points ({@code death_short_<part>}). */
+    private static final List<String> DEATH_SHORT_PARTS = List.of("left_plate", "right_plate", "masts", "head");
 
     // ---- windows that later() and the timings share ----
     private static final int LASER_WINDUP = 12, LASER_ACTIVE = LASER_EVERY * (LASER_HITS - 1) + 1, SWEEP_WINDUP = 16, SWEEP_ACTIVE = 20, MORTAR_WINDUP = 14;
@@ -444,8 +451,9 @@ public class SentinelConstruct extends CelestialBoss {
                     playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.7f);
                 })
                 .onImpact((b, t, i) -> {
-                    // The mending beams, from the plates' rune circles into the core, for the whole channel.
-                    int life = b.currentAttack().activeTicks() + 2;
+                    // The mending beams, from the plates' rune circles into the core, for the whole channel (gone as
+                    // the plates go back: the ACTIVE ticks, from this first one).
+                    int life = b.currentAttack().activeTicks();
                     beams.add(Beam.of(sl(), modelPoint(REPAIR_RIGHT), modelPoint(REPAIR_CORE), REPAIR_BEAM, life));
                     beams.add(Beam.of(sl(), modelPoint(REPAIR_LEFT), modelPoint(REPAIR_CORE), REPAIR_BEAM, life));
                     playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.8f);
@@ -1062,14 +1070,15 @@ public class SentinelConstruct extends CelestialBoss {
     /**
      * The timings its clips are made to beyond each attack's windows (sentinel_construct_anims.py reads them): the
      * sight lines' flare, the sweep's and the overload's turns, the mortar's launches and landings, the charge's dash, the
-     * repair's channel and its pose, and the moments of the intro and death clips the server times its effects to
-     * ({@link #onIntro}, {@link #deathFx}).
+     * repair's channel and its pose, the moments of the intro and death clips the server times its effects to
+     * ({@link #onIntro}, {@link #deathFx}) and where the death's short circuits flash.
      */
     @Override
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
         x.point("repair_right", REPAIR_RIGHT);
         x.point("repair_left", REPAIR_LEFT);
         x.point("repair_core", REPAIR_CORE);
+        for (int k = 0; k < DEATH_SHORT_AT.size(); k++) x.point("death_short_" + DEATH_SHORT_PARTS.get(k), DEATH_SHORT_AT.get(k));
         x.beat("attack.laser", "flare", attack("laser").impactTick() - SIGHT_FLARE);
         x.beat("attack.tracking_laser", "flare", attack("tracking_laser").impactTick() - SIGHT_FLARE);
         int sweepAt = attack("sweep_laser").impactTick();

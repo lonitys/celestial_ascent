@@ -11,13 +11,18 @@ import numpy as np
 from animkit import family, rig as rk
 
 
-def _geo():
-    """A body with two legs hanging from it (hip 19, knee 11, ankle 2), as the Sentinel Construct's."""
+def _geo(hips=False, body_rot=None):
+    """A body with two legs hanging from it (hip 19, knee 11, ankle 2), as the Sentinel Construct's. hips: the legs hang
+    from a "hips" bone under the body instead; body_rot: the body bone's rest rotation."""
     bone = lambda name, parent, pivot: {"name": name, "parent": parent, "pivot": list(pivot), "cubes": []}
     bones = [{"name": "root", "pivot": [0, 0, 0], "cubes": []}, bone("body", "root", (0, 19, 0))]
+    if body_rot is not None:
+        bones[1]["rotation"] = list(body_rot)
+    if hips:
+        bones.append(bone("hips", "body", (0, 19, 0)))
     for s, nm in ((-1, "right"), (1, "left")):
-        bones += [bone(f"{nm}_leg", "body", (5.5 * s, 19, 0)), bone(f"{nm}_shin", f"{nm}_leg", (5.5 * s, 11, 0)),
-                  bone(f"{nm}_foot", f"{nm}_shin", (5.5 * s, 2, -0.5))]
+        bones += [bone(f"{nm}_leg", "hips" if hips else "body", (5.5 * s, 19, 0)),
+                  bone(f"{nm}_shin", f"{nm}_leg", (5.5 * s, 11, 0)), bone(f"{nm}_foot", f"{nm}_shin", (5.5 * s, 2, -0.5))]
     return {"bones": bones}
 
 
@@ -45,6 +50,14 @@ class BodyLegsTest(unittest.TestCase):
             for nm, (err, flat) in res.items():
                 self.assertLess(err, 1e-3, f"{nm} ankle off by {err} (hip {hip}, body {body})")
                 self.assertGreater(flat, 0.9999, f"{nm} foot not flat (hip {hip}, body {body})")
+
+    def test_refuses_legs_not_hung_from_the_body(self):
+        with self.assertRaisesRegex(AssertionError, "hangs from 'hips'"):
+            rk.BodyLegs(rk.Rig(_geo(hips=True), self.gp))
+
+    def test_refuses_a_rotated_body(self):
+        with self.assertRaisesRegex(AssertionError, "body has a rest rotation"):
+            rk.BodyLegs(rk.Rig(_geo(body_rot=(0, 15, 0)), self.gp))
 
     def test_root_legs_do_not_fit_a_body_hung_model(self):
         res = self._check(rk.Legs, (0, -4.0, 1.0), (8, 10, 0), {})

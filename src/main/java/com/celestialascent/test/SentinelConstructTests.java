@@ -12,11 +12,17 @@ import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.empire.ShieldDrone;
+import com.celestialascent.progress.Progress;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
@@ -282,17 +288,35 @@ public final class SentinelConstructTests {
                 h.assertTrue(b.isStaggered(), "the completed ultimate exhausts the Construct"));
     }
 
-    /** self_repair at half health, undisturbed: about a tenth of its health back. */
+    /**
+     * self_repair at half health, undisturbed: about a tenth of its health back; its mending beams shine through the
+     * channel and go as it ends (the plates go back then).
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = ATTACKS)
     public static void selfRepairRuns(GameTestHelper h) {
         float[] before = {0};
+        SentinelConstruct[] held = {null};
+        int[] lastActive = {-1}, inRecovery = {0};
+        h.onEachTick(() -> {
+            SentinelConstruct b = held[0];
+            if (b == null || b.currentAttack() == null || !b.currentAttack().id.equals("self_repair")) return;
+            int beams = fxDisplays(h, b, 4).size();
+            if (b.currentWindow() == BossAttack.Window.ACTIVE) lastActive[0] = beams;
+            // This look comes after the Construct's tick has moved its attack on to the next tick, and before a display
+            // due in this server tick goes (the scheduler, at its end): beams that go with the channel's last tick show
+            // on 2 recovery looks, beams that outlive it on more.
+            else if (b.inRecovery() && beams > 0) inRecovery[0]++;
+        });
         attackRuns(h, "self_repair", 2, MID, false, false, b -> {
+            held[0] = b;
             b.setHealth(b.getMaxHealth() * 0.5f);
             before[0] = b.getHealth() / b.getMaxHealth(); // shares: max health follows the players around
         }, (b, p) -> {
             float healed = b.getHealth() / b.getMaxHealth() - before[0];
             h.assertTrue(Math.abs(healed - SentinelConstruct.REPAIR_SHARE) < 0.01f, "it healed " + healed + " of its health");
             h.assertFalse(b.isStaggered(), "an undisturbed repair does not stagger it");
+            CoreTests.eq(h, 4, lastActive[0], "its two mending beams (core and glow each) on the channel's last tick");
+            h.assertTrue(inRecovery[0] <= 2, "the beams go with the channel: seen on " + inRecovery[0] + " recovery looks");
         });
     }
 
@@ -675,15 +699,70 @@ public final class SentinelConstructTests {
 
     /**
      * The intro comes online on the clip's beat ({@link SentinelConstruct#INTRO_ONLINE}, shown {@code clipLag} ticks behind
-     * the scene, INTRO always at speed 1), well inside the veterans' short intro too.
+     * the scene, INTRO always at speed 1): the ring of light round its feet reaches a watching player on exactly that
+     * INTRO tick and on no other, in the full intro and in the veterans' short one. Each in a batch of its own: no other
+     * test's effects near the player, and for the veterans every player around must have defeated the Construct.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = MECHANICS)
-    public static void introComesOnlineInBothIntros(GameTestHelper h) {
-        SentinelConstruct boss = construct(h, AT, 0);
-        CoreTests.eq(h, 1 + boss.mainBlendTicks() + SentinelConstruct.INTRO_ONLINE, boss.introOnlineTick(), "the online tick");
-        h.assertTrue(boss.introOnlineTick() < CelestialBoss.INTRO_TICKS_SEEN - 10, "online well before the veterans' intro ends");
-        boss.discard();
-        h.succeed();
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sentinel_intro")
+    public static void introComesOnlineInTheFullIntro(GameTestHelper h) {
+        introComesOnline(h, false);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sentinel_intro_veteran")
+    public static void introComesOnlineInTheVeteransIntro(GameTestHelper h) {
+        introComesOnline(h, true);
+    }
+
+    private static void introComesOnline(GameTestHelper h, boolean veteran) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(AT));
+        Map<ServerPlayer, Progress> before = new HashMap<>();
+        if (veteran) {
+            // Every player within the scene's reach (other tests' players too) a veteran until the boss has decided.
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sentinel_construct");
+            for (ServerPlayer other : h.getLevel().getEntitiesOfClass(ServerPlayer.class, new AABB(at, at).inflate(80))) {
+                Progress old = Progress.get(other);
+                before.put(other, old);
+                List<ResourceLocation> kills = new ArrayList<>(old.kills());
+                if (!kills.contains(id)) kills.add(id);
+                other.setData(Progress.TYPE, new Progress(kills));
+            }
+        }
+        SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), AT); // no IntroDone: its first AI tick starts the intro
+        long[] start = {-1};
+        Map<Integer, Integer> rings = new HashMap<>(); // INTRO tick -> REVERSE_PORTAL particles the player was sent
+        h.onEachTick(() -> {
+            if (start[0] < 0 && boss.scene() == BossScene.INTRO) start[0] = boss.sceneStart();
+            int n = particlesSent(p, ParticleTypes.REVERSE_PORTAL);
+            // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
+            if (n > 0 && start[0] >= 0) rings.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+        });
+        h.runAfterDelay(3, () -> {
+            before.forEach((pl, old) -> {
+                if (pl != p) pl.setData(Progress.TYPE, old);
+            });
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
+            CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
+        });
+        h.runAfterDelay(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
+            CoreTests.eq(h, 1 + boss.mainBlendTicks() + SentinelConstruct.INTRO_ONLINE, boss.introOnlineTick(), "the online tick");
+            h.assertTrue(boss.introOnlineTick() < CelestialBoss.INTRO_TICKS_SEEN - 10, "online well before the veterans' intro ends");
+            CoreTests.eq(h, List.of(boss.introOnlineTick()), new ArrayList<>(rings.keySet()), "INTRO ticks with the ring of light");
+            h.assertTrue(rings.get(boss.introOnlineTick()) >= 20, "a whole ring: " + rings.get(boss.introOnlineTick()) + " particles");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The particles of that type sent to a test player since the last call (its connection keeps every packet; taken out). */
+    private static int particlesSent(ServerPlayer p, ParticleType<?> type) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return 0;
+        int n = 0;
+        for (Object o = channel.readOutbound(); o != null; o = channel.readOutbound()) {
+            if (o instanceof ClientboundLevelParticlesPacket pk && pk.getParticle().getType() == type) n += Math.max(1, pk.getCount());
+        }
+        return n;
     }
 
     /**

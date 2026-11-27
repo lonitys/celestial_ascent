@@ -188,7 +188,18 @@ class BodyLegs(Legs):
     """``Legs`` for a model whose leg bones hang from the body bone (the Sentinel Construct, the Ender Colossus, the Void
     Sovereign, the Sun Herald): the same pose, written in the body's frame. The body bone's offset and turn already carry
     the hips, so each thigh gets no offset and the rotation that, under the body's, gives the solved thigh; the shins and
-    feet are relative to their thighs either way. ``apply`` and ``solve`` are ``Legs``'s."""
+    feet are relative to their thighs either way. ``apply`` is ``Legs``'s; ``solve`` runs ``Legs.solve`` and then rewrites
+    each thigh in the body's frame.
+
+    It assumes each thigh hangs straight from the body bone and the body bone has no rest rotation: a rig with a bone
+    between them (hips) or a rotated body would get wrong IK without a word, so the constructor refuses both."""
+
+    def __init__(self, rig, body="body", sides=(("right", -1), ("left", 1)), names=("{}_leg", "{}_shin", "{}_foot")):
+        super().__init__(rig, body, sides, names)
+        assert not np.any(rig.rest_rot(body)), f"{body} has a rest rotation; BodyLegs assumes none"
+        for sd in self.sides:
+            parent = rig.bones[sd["leg"]].get("parent")
+            assert parent == body, f"{sd['leg']} hangs from {parent!r}, not {body!r}; BodyLegs needs it under the body"
 
     def solve(self, hip_off, body_rot, feet, knee_out=0.0, hinge_follow=0.5):
         out = super().solve(hip_off, body_rot, feet, knee_out, hinge_follow)

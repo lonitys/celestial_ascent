@@ -232,7 +232,9 @@ with the stage pose, `ATTACKS = attacks.Attacks(TIMINGS, stage_base=...)`, `fini
   surge, and on coming online (`introOnlineTick()`) a ring of light round its feet and a beacon sound. Small, outside
   the body; also in the veterans' 40-tick intro (online at scene tick 26).
 - **Death** (`deathFx` with `DeathBeats`, after `FrostTitan`): sparks as the blow lands; at each short circuit (2 after
-  its clip tick) a crackle of sparks and a wisp of smoke where that part breaks loose, just outside the body; at the
+  its clip tick) a crackle of sparks and a wisp of smoke where that part breaks loose, just outside the body (the points,
+  `DEATH_SHORT_AT`, are where the clip shows each part then: the Construct has knelt about 8 pixels lower by the masts'
+  and the head's; exported as `death_short_<part>`, and `short_check` measures the clip on them); at the
   overload (`deathOverloadTick()`) ten pieces of its armour (purpur, obsidian, crying obsidian) fly out, with a burst of
   violet light and sparks. In the plain 80-tick death the clip plays at 1.75 and the effects follow it (tests
   `deathOverloadFollowsTheClip`, `plainDeathOverloadFollowsTheClip`).
@@ -247,7 +249,9 @@ with the stage pose, `ATTACKS = attacks.Attacks(TIMINGS, stage_base=...)`, `fini
 and `_laser_sight_early` (the sight line from the target's own eyes, flared and thin); `_phase2_t<k>`, `_phase3_t<k>`,
 `_stagger[_t<k>]`, `_death_1/2/3[_plain]`; `_blend_start_t<k>`, `_blend_end_t<k>`, `_blend_stagger_t<k>`; `_idles`,
 `_idle_p1/2/3`, `_walk_p1/2/3`; `_antiair`, `_minion`; `_arena_before/phase2/during/phase3/after`, `_stage2`,
-`_stage3`; the drone's shots.
+`_stage3`; the drone's shots; `_death_short_masts` and `_death_short_head` (frozen as those sparks fly).
+The blend frames' Construct waits without AI, facing the stand, until the forced attack: the frames show only the pose
+blend, no turn.
 
 ### Gotchas (stage b)
 
@@ -255,7 +259,9 @@ and `_laser_sight_early` (the sight line from the target's own eyes, flared and 
   moving body bone that applies the pelvis twice and the feet swing.
 - **`-PwriteTimings` rewrites every timings file with LF line endings:** git shows the others as modified with no
   content change (`git diff --stat` is empty for them); check them out again rather than committing them.
-- **The bosses' `preview/clips/` is not git-ignored** (the titans' is): add files by path, never the whole folder.
+- **The bosses' `preview/clips/` is git-ignored now** (72333e9 on the base).
+- **`BodyLegs` refuses a rig it would solve wrong:** a thigh not hung straight from the body bone (a hips bone between
+  them) or a body bone with a rest rotation fails its constructor.
 - **The shared `boss2_anim_attack_long_*` showcase step** used the Sentinel's overload as an attack longer than its clip;
   with its own 96-tick clip it no longer shows one. Another unconverted boss (the Ender Colossus) would do until every
   boss is converted.

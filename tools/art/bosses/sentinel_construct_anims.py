@@ -44,6 +44,11 @@ _RIG = {}
 # The repair's pose (SentinelConstruct.REPAIR_*, model pixels): the plates' rune circles and the core they beam into.
 REPAIR = {"right": np.array(TIMINGS.point("repair_right")), "left": np.array(TIMINGS.point("repair_left"))}
 REPAIR_CORE = np.array(TIMINGS.point("repair_core"))
+# Where the death's short circuits flash (SentinelConstruct.DEATH_SHORT_AT, model pixels), each on the bind-space point of
+# the part it breaks loose (just outside it), 2 ticks after its beat (SentinelConstruct.DeathBeats).
+SHORTS = (("left_plate", "left_pauldron", (16.0, 38.0, -2.0)), ("right_plate", "right_pauldron", (-16.0, 38.0, -2.0)),
+          ("masts", "masts", (0.0, 38.0, 12.0)), ("head", "head", (0.0, 35.5, -9.5)))
+SHORT_FLASH = 2
 # A pauldron's rune circle (bind space: the plane under the plate) and the chest point the core is on.
 CIRCLE = {"right": (-15.0, 39.6, 0.0), "left": (15.0, 39.6, 0.0)}
 CORE_ON_TORSO = (0.0, 30.0, -6.0)
@@ -696,6 +701,17 @@ def repair_check(c, first, last):
     assert worst[0] <= REPAIR_TOL, f"{c.name}: the {worst[1]} leaves its REPAIR point by {worst[0]:.2f} at tick {worst[2]}"
 
 
+def short_check(c, shorts):
+    """Each short circuit's flash point (SentinelConstruct.DEATH_SHORT_AT, exported) on its part as the clip shows it then."""
+    worst = (0.0, "", 0)
+    for (part, bone, p), beat in zip(SHORTS, shorts):
+        k = beat + SHORT_FLASH
+        d = float(np.linalg.norm(rk.world_point(rig(), c, tk(k), bone, p) - np.array(TIMINGS.point("death_short_" + part))))
+        worst = max(worst, (d, part, k))
+    print(f"  {c.name}: worst short circuit off its part by {worst[0]:.2f} ({worst[1]} at tick {worst[2]})")
+    assert worst[0] <= REPAIR_TOL, f"{c.name}: the {worst[1]}'s short circuit flashes {worst[0]:.2f} off it at tick {worst[2]}"
+
+
 # ------------------------------------------------------------------------------------------------ scenes
 
 # A kneeling foot: on its toes, the heel up (its pitch, degrees), the knee just on the ground with the hip about 7.6 down.
@@ -962,7 +978,9 @@ def anim_death():
     for bn in ("torso", "right_arm", "left_arm", "right_leg", "left_leg"):
         c.f(bn, "scale", lambda t: (gone(t, O + 4, O + 14),) * 3)
     c.f("body", "scale", lambda t: (gone(t, O + 8, O + 16),) * 3)
-    return finish(c)
+    finish(c)
+    short_check(c, SH)
+    return c
 
 
 # ------------------------------------------------------------------------------------------------ the set

@@ -1480,6 +1480,7 @@ public final class Showcase {
             });
         }
         sentinelDeathShots("");
+        sentinelShortShots();
         STEPS.add(new Step(5, p -> {
             if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
             com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
@@ -1490,6 +1491,35 @@ public final class Showcase {
             if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
             scenesBefore = null;
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The death's last two short circuits (the masts', the head's), frozen on the DEATH tick their sparks fly
+     * ({@code SentinelConstruct.DEATH_SHORTS} + 2, as its deathFx): they must spring from the knelt Construct's masts and
+     * chin, not above them.
+     */
+    private static void sentinelShortShots() {
+        String[] parts = {"masts", "head"};
+        int[] at = {com.celestialascent.empire.SentinelConstruct.DEATH_SHORTS.get(2) + 2, com.celestialascent.empire.SentinelConstruct.DEATH_SHORTS.get(3) + 2};
+        for (int k = 0; k < 2; k++) {
+            int t = at[k];
+            String shot = "boss2_sentinel_construct_death_short_" + parts[k];
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                cmd(p, sentinelSummon(0, true));
+                // Looking down past its knees, so it kneels above the death's card: the masts from behind it, to its
+                // left; the head from in front, to its left.
+                if (t == at[0]) look(p, -4.0, 200, 14.5, 0, 199.2, 10.4);
+                else look(p, -2.5, 200, 5.5, 0, 199.3, 9.6);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = sentinel(p);
+                cmd(p, "kill @e[type=celestialascent:sentinel_construct]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
     }
 
     /** The death at clip ticks 36, 80 and 100 on the DEATH tick that shows each ({@code suffix} "_plain": scenes off). */
@@ -1529,13 +1559,18 @@ public final class Showcase {
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
 
-    /** One Construct frozen idle ({@code <name>_t0}), then {@code start} and a shot at each of {@code frames} (as frostSequence). */
+    /**
+     * One Construct frozen idle ({@code <name>_t0}), then {@code start} and a shot at each of {@code frames} (as frostSequence).
+     * With the {@code stand} as its target it waits without AI, facing the stand straight ahead, until {@code start}
+     * forces the attack ({@link #sentinelForce} turns the AI on): idle goals would have turned it away, and the frames
+     * would show it turning back instead of the pose blend.
+     */
     private static void sentinelSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
         step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             aiStage(p, "grass_block", 6000);
             cmd(p, "kill @e[type=celestialascent:warning_zone]");
-            cmd(p, sentinelSummon(phase, true));
+            cmd(p, sentinelSummon(phase, !stand));
             if (stand) cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
             sentinelEye(p);
         });
@@ -1626,6 +1661,7 @@ public final class Showcase {
         if (boss == null || target == null) return null;
         // Nothing of its own after the forced attack: a frame past its end shows what that attack left (its drones).
         for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+        boss.setNoAi(false); // a Construct that waited facing the stand (sentinelSequence)
         boss.setTarget(target);
         boss.forceAttack(id, target);
         return boss;
