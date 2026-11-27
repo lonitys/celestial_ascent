@@ -20,6 +20,7 @@ import com.celestialascent.weapons.BossCounters;
 import com.celestialascent.weapons.Enchants;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -1443,10 +1444,12 @@ public final class Bosses2Tests {
      * {@code strike} tells whether the hit landed (moves that hit each target once mark it struck only then): false for a
      * new player's spawn invulnerability, for a hit no stronger than one within the target's damage immunity (10 ticks),
      * and for an ally; true for a hit on a player open to it, for a stronger hit within the immunity (it lands for the
-     * difference), and for any hit once the immunity is over. In a batch of its own: a survival player near other tests'
-     * bosses would change what they count.
+     * difference), and for any hit once the immunity is over. A hit a shield blocks counts as landed (true, no health
+     * taken), so a move does not try it again at the cost of more shield durability; a new player raising a shield is
+     * still not hit (false): spawn invulnerability stops the hit before the shield. In a batch of its own: a survival
+     * player near other tests' bosses would change what they count.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_strike")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_strike")
     public static void strikeTellsWhetherTheHitLanded(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); // peaceful cancels mob damage to players
         ServerPlayer p = survivalPlayer(h, new Vec3(4, 1, 4));
@@ -1455,6 +1458,10 @@ public final class Bosses2Tests {
         h.runAfterDelay(1, () -> {
             h.assertFalse(boss.strike(p, 2), "a hit on a new player (spawn invulnerability)");
             h.assertFalse(boss.strike(boss, 2), "a hit on an ally (itself)");
+            raiseShield(h, p, boss);
+            h.assertFalse(boss.strike(p, 3), "a hit on a new player blocking with a shield (spawn invulnerability)");
+            CoreTests.eq(h, 0, p.getOffhandItem().getDamageValue(), "shield damage when spawn invulnerability stopped the hit");
+            p.stopUsingItem();
         });
         // New players cannot be hurt for their first 60 ticks.
         h.runAfterDelay(65, () -> {
@@ -1470,11 +1477,29 @@ public final class Bosses2Tests {
             p.setHealth(p.getMaxHealth());
         });
         // The immunity lasts while invulnerableTime (20 after a fresh hit, one less each tick) is above 10.
-        h.runAfterDelay(65 + 12, () -> {
-            h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over");
+        h.runAfterDelay(65 + 12, () -> h.assertTrue(boss.strike(p, 2), "a weaker hit once the immunity is over"));
+        h.runAfterDelay(65 + 12 + 12, () -> {
+            raiseShield(h, p, boss);
+            p.setHealth(p.getMaxHealth());
+            h.assertTrue(boss.strike(p, 3), "a hit blocked by a shield (it counts as landed)");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "health after the blocked hit");
+            h.assertTrue(p.getOffhandItem().getDamageValue() > 0, "the shield took the blocked hit");
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
+    }
+
+    /**
+     * Raises a shield in the test player's off hand, facing that entity, until it blocks: a raised shield blocks after 5
+     * ticks of use. A real player's connection ticks that use every tick ({@code doTick}); the test player's connection
+     * is never ticked, so this ticks it.
+     */
+    private static void raiseShield(GameTestHelper h, ServerPlayer p, Entity facing) {
+        p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        p.startUsingItem(InteractionHand.OFF_HAND);
+        for (int i = 0; i < 5; i++) p.doTick();
+        p.lookAt(EntityAnchorArgument.Anchor.FEET, facing.position());
+        h.assertTrue(p.isBlocking(), "the player blocks with its shield");
     }
 
     /**
