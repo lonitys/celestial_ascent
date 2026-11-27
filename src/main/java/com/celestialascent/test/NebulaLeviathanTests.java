@@ -4,8 +4,10 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.stars.NebulaLeviathan;
@@ -338,10 +340,11 @@ public final class NebulaLeviathanTests {
         attackRuns(h, "coil", 0, LEV_ON, MID, false, true, null);
     }
 
+    /** The throw (0.8) on top of the hit's own knockback (0.4): on the floor there is ground where it lands. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
     public static void tailWhipRuns(GameTestHelper h) {
         attackRuns(h, "tail_whip", 0, LEV_ON, MID, false, true, (b, p) ->
-                h.assertTrue(p.getDeltaMovement().z < -0.3, "the tail threw the player away from it: " + p.getDeltaMovement()));
+                h.assertTrue(p.getDeltaMovement().z < -0.9, "the tail threw the player away from it: " + p.getDeltaMovement()));
     }
 
     /** star_rain falls on every player within 40 blocks: a batch of its own. */
@@ -429,9 +432,19 @@ public final class NebulaLeviathanTests {
      * hits: the flier is hit, the ground player (6 blocks under the zone at the flier's height) is not.
      */
     private static void airMoveSparesTheGround(GameTestHelper h, String id, int phase, Vec3 belowAt) {
-        ServerPlayer flier = flier(h, new Vec3(8.5, 8, 10.5));
+        airMoveSparesTheGround(h, id, phase, new BlockPos(8, 9, 14), new Vec3(8.5, 8, 10.5), belowAt, false);
+    }
+
+    /**
+     * {@link #airMoveSparesTheGround(GameTestHelper, String, int, Vec3)} with the leviathan and the flier where asked;
+     * with {@code drags}, a move that pulls or pushes: the ground player is not moved either (test players keep any
+     * velocity given).
+     */
+    private static void airMoveSparesTheGround(GameTestHelper h, String id, int phase, BlockPos bossAt, Vec3 flierAt, Vec3 belowAt,
+                                               boolean drags) {
+        ServerPlayer flier = flier(h, flierAt);
         ServerPlayer below = Bosses2Tests.survivalPlayer(h, belowAt);
-        NebulaLeviathan boss = leviathan(h, new BlockPos(8, 9, 14), phase);
+        NebulaLeviathan boss = leviathan(h, bossAt, phase);
         boss.setNoAi(true);
         target(h, boss, flier);
         AiRuleTests.idle(boss);
@@ -446,6 +459,7 @@ public final class NebulaLeviathanTests {
         h.runAfterDelay(START + a.duration() + 3, () -> {
             h.assertTrue(up[0] > 0, id + " hit the flier inside its zone");
             CoreTests.eq(h, 0f, down[0], id + ": damage to the ground player under its way (shown no zone)");
+            if (drags) h.assertTrue(below.getDeltaMovement().lengthSqr() < 1e-12, id + ": the ground player under it was dragged: " + below.getDeltaMovement());
             done(h, boss, flier, below);
             h.succeed();
         });
@@ -475,6 +489,55 @@ public final class NebulaLeviathanTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "leviathan_air_burrow", skyAccess = true)
     public static void burrowAtAFlierSparesTheGround(GameTestHelper h) {
         airMoveSparesTheGround(h, "burrow_dive", 1, new Vec3(8.5, 2, 10.5));
+    }
+
+    /**
+     * The devour at a flier: its circle and its reach at the flier's height, so the swallow hits the flier and the inhale
+     * never draws the ground player under it. Its own batch: its reach is 20.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "leviathan_air_devour", skyAccess = true)
+    public static void devourAtAFlierSparesTheGround(GameTestHelper h) {
+        airMoveSparesTheGround(h, "devour", 2, new BlockPos(8, 9, 14), new Vec3(8.5, 8, 10.5), new Vec3(8.5, 2, 11.5), true);
+    }
+
+    /**
+     * The tide at a flier: its reach and core at the flier's height (the flier 2 blocks from it, in the core, crushed), so
+     * the ground player right under the flier is neither crushed nor pulled or pushed. Its own batch: its reach is 16.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "leviathan_air_tide", skyAccess = true)
+    public static void tideAtAFlierSparesTheGround(GameTestHelper h) {
+        airMoveSparesTheGround(h, "gravity_tide", 2, new BlockPos(8, 9, 14), new Vec3(8.5, 8, 12.5), new Vec3(8.5, 2, 12.5), true);
+    }
+
+    /**
+     * The stars at a flier spare whoever is on the ground under it: the flier's stars hit the column over their circles
+     * at its height (from 3 below them), never 6 blocks lower. A pig stands under the flier: the stars aim at every
+     * player, so a player there would get stars of its own, and a hit from the flier's star on the same tick would be
+     * swallowed by the immunity of its own. In a batch of its own (stars fall on every player within 40 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "leviathan_air_stars_ground", skyAccess = true)
+    public static void starsAtAFlierSpareTheGround(GameTestHelper h) {
+        ServerPlayer flier = flier(h, new Vec3(8.5, 8, 8.5));
+        net.minecraft.world.entity.animal.Pig pig = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG, new Vec3(8.5, 2, 8.5));
+        NebulaLeviathan boss = leviathan(h, new BlockPos(8, 9, 14), 1);
+        boss.setNoAi(true);
+        target(h, boss, flier);
+        AiRuleTests.idle(boss);
+        float[] up = tracker(h, boss, flier);
+        BossAttack rain = boss.attack("star_rain");
+        h.runAfterDelay(START, () -> {
+            up[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(rain, flier);
+        });
+        h.runAfterDelay(START + rain.duration() + 3, () -> {
+            h.assertTrue(up[0] > 0, "the stars hit the flier");
+            h.assertTrue(pig.isAlive() && pig.getHealth() == pig.getMaxHealth() && pig.getLastDamageSource() == null,
+                    "the pig on the ground under the flier was not hit: " + pig.getHealth() + ", " + pig.getLastDamageSource());
+            pig.discard();
+            done(h, boss, flier);
+            h.succeed();
+        });
     }
 
     /** The stars fall on a flier where it flies: their circle at its height, their hit the column they fall through. */
@@ -542,6 +605,41 @@ public final class NebulaLeviathanTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "leviathan_tide_crushes")
     public static void everyTideCrushLands(GameTestHelper h) {
         everyHitLands(h, "gravity_tide", 2, NEAR, NebulaLeviathan.TIDE_WAVES / 2f * NebulaLeviathan.TIDE_DAMAGE, null);
+    }
+
+    /**
+     * The tail's sweep through real damage immunity (test players count it down): the player standing in its cone was
+     * hit harder 8 ticks before the sweep's impact, so its immunity swallows the sweep on the impact tick; the whip tries
+     * again on its next active ticks and lands once the immunity is over (10 ticks after that hit), once, for its damage.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "leviathan_tail_immunity")
+    public static void tailWhipLandsThroughImmunity(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100); // the earlier hit never kills
+        p.setHealth(p.getMaxHealth());
+        NebulaLeviathan boss = leviathan(h, LEV_ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack whip = boss.attack("tail_whip");
+        int impact = START + 1 + whip.impactTick();
+        float tail = (float) (NebulaLeviathan.TAIL_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(whip, p);
+        });
+        h.runAfterDelay(impact - 8, () -> h.assertTrue(p.hurt(p.damageSources().generic(), tail + 1), "the earlier, harder hit landed"));
+        h.runAfterDelay(impact, () -> {
+            h.assertTrue(p.invulnerableTime > 10, "the sweep's impact came within the immunity: " + p.invulnerableTime);
+            CoreTests.eq(h, 0f, dealt[0], "the immunity swallowed the sweep on its impact");
+        });
+        h.runAfterDelay(START + whip.duration() + 3, () -> {
+            h.assertTrue(Math.abs(dealt[0] - tail) < 0.05f, "the sweep was tried again and landed once: " + dealt[0] + ", expected " + tail);
+            done(h, boss, p);
+            h.succeed();
+        });
     }
 
     /** Players whose next hit from a leviathan is cancelled whole (as a mod or immunity frames would swallow it). */
@@ -798,6 +896,51 @@ public final class NebulaLeviathanTests {
         });
     }
 
+    /**
+     * Left deep in blocks (loaded surfacing inside a stone shaft 45 blocks high, as after a reload mid-burrow under a
+     * mountain), the leviathan never stops inside them: when its rise gives up ({@link NebulaLeviathan#SURFACE_LIMIT}
+     * ticks, 40 blocks) it is set down on the ground at its home, free of blocks. No AI: nothing else moves it. Its own
+     * batch: the shaft rises high over the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_surface_limit")
+    public static void surfacingNeverEndsInBlocks(GameTestHelper h) {
+        List<BlockPos> shaft = new ArrayList<>();
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        for (int x = 6; x <= 10; x++) {
+            for (int z = 2; z <= 6; z++) {
+                for (int y = 2; y <= 46; y++) {
+                    BlockPos at = h.absolutePos(new BlockPos(x, y, z));
+                    h.getLevel().setBlock(at, Blocks.STONE.defaultBlockState(), quiet);
+                    shaft.add(at);
+                }
+            }
+        }
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        NebulaLeviathan boss = Stars.LEVIATHAN.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Phase", 1);
+        tag.putBoolean("IntroDone", true);
+        tag.put("Home", net.minecraft.nbt.NbtUtils.writeBlockPos(h.absolutePos(LEV_ON)));
+        tag.putDouble("SurfaceTo", floorY(h) + 1);
+        boss.load(tag);
+        Vec3 in = h.absoluteVec(new Vec3(8.5, 3, 4.5));
+        boss.moveTo(in.x, in.y, in.z, 0, 0);
+        boss.setNoAi(true);
+        h.getLevel().addFreshEntity(boss);
+        h.runAfterDelay(3, () -> h.assertTrue(boss.surfacing() && !h.getLevel().noCollision(boss), "it surfaces inside the shaft"));
+        h.runAfterDelay(NebulaLeviathan.SURFACE_LIMIT + 10, () -> {
+            h.assertFalse(boss.surfacing(), "its rise is over");
+            h.assertTrue(h.getLevel().noCollision(boss), "free of blocks: " + boss.position());
+            Vec3 home = Vec3.atBottomCenterOf(boss.home());
+            h.assertTrue(Math.hypot(boss.getX() - home.x, boss.getZ() - home.z) < 1e-6, "set down at its home: " + boss.position() + ", home " + home);
+            h.assertTrue(Math.abs(boss.getY() - floorY(h)) < 1e-6, "on the ground there: " + (boss.getY() - floorY(h)));
+            boss.discard();
+            int q = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos p : shaft) h.getLevel().setBlock(p, Blocks.AIR.defaultBlockState(), q);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ pulls and pushes (the brief's trap 10)
 
     /**
@@ -966,8 +1109,8 @@ public final class NebulaLeviathanTests {
         target(h, boss, p);
         AiRuleTests.idle(boss);
         h.onEachTick(() -> {
-            p.setHealth(p.getMaxHealth());
-            onRim.setHealth(onRim.getMaxHealth());
+            stand(p);
+            stand(onRim);
         });
         BlockPos rimTop = h.absolutePos(new BlockPos(1, ISLAND_TOP, 8));        // the west edge, 7 from the middle
         BlockPos inner = h.absolutePos(new BlockPos(8, ISLAND_TOP, 8));
@@ -979,7 +1122,12 @@ public final class NebulaLeviathanTests {
             h.assertTrue(boss.rimColumns().contains(spared), "the column under the player on the rim is rim");
             boss.setHealth(boss.getMaxHealth() * 0.3f);
         });
-        h.runAfterDelay(START + 2 + NebulaLeviathan.RIM_BATCHES * NebulaLeviathan.RIM_BATCH_GAP + 4, () -> {
+        // The stage change begins on the leviathan's next tick; the rim waits for whom its shockwave threw to come down.
+        h.runAfterDelay(START + NebulaLeviathan.RIM_START - 1, () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3 has begun");
+            h.assertFalse(h.getLevel().getBlockState(rimTop).isAir(), "the rim still stands while the shockwave's throw lasts");
+        });
+        h.runAfterDelay(START + 2 + rimDone(), () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             for (int y = 0; y < 3; y++) h.assertTrue(h.getLevel().getBlockState(rimTop.below(y)).isAir(), "the rim column broke away, block " + y);
             h.assertFalse(h.getLevel().getBlockState(inner).isAir(), "the island inside stays");
@@ -1001,6 +1149,263 @@ public final class NebulaLeviathanTests {
             h.getLevel().getServer().getPlayerList().remove(onRim);
             clearIsland(h, island);
             unforce(h.getLevel());
+            h.succeed();
+        });
+    }
+
+    /** Ticks from the stage change to the rim's last batch, and one more. */
+    private static int rimDone() {
+        return NebulaLeviathan.RIM_START + (NebulaLeviathan.RIM_BATCHES - 1) * NebulaLeviathan.RIM_BATCH_GAP + 1;
+    }
+
+    /**
+     * A test player standing (test players have no physics): on the ground, still (a push's velocity cleared), healed.
+     * Standing, it is no creature in the air the rim's batches would keep a landing spot for.
+     */
+    private static void stand(ServerPlayer p) {
+        p.setOnGround(true);
+        p.setDeltaMovement(Vec3.ZERO);
+        p.setHealth(p.getMaxHealth());
+    }
+
+    /** The island tests' end, however their island test ended: the leviathan (its arena restored), players, island, drops, chunks. */
+    private static void islandDone(GameTestHelper h, NebulaLeviathan boss, List<BlockPos> island, ServerPlayer... players) {
+        done(h, boss, players);
+        AABB around = new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40);
+        clearDrops(h, around);
+        for (BossMinion m : h.getLevel().getEntitiesOfClass(BossMinion.class, around)) m.discard();
+        clearIsland(h, island);
+        unforce(h.getLevel());
+    }
+
+    @AfterBatch(batch = "leviathan_rim_landing")
+    public static void afterRimLanding(ServerLevel level) {
+        unforce(level);
+    }
+
+    @AfterBatch(batch = "leviathan_rim_hanging")
+    public static void afterRimHanging(ServerLevel level) {
+        unforce(level);
+    }
+
+    @AfterBatch(batch = "leviathan_edge_tide")
+    public static void afterEdgeTide(ServerLevel level) {
+        unforce(level);
+    }
+
+    @AfterBatch(batch = "leviathan_edge_devour")
+    public static void afterEdgeDevour(ServerLevel level) {
+        unforce(level);
+    }
+
+    @AfterBatch(batch = "leviathan_edge_whip")
+    public static void afterEdgeWhip(ServerLevel level) {
+        unforce(level);
+    }
+
+    /**
+     * The rim waits for the stage change's shockwave to set down whom it threw (thrown {@link CelestialBoss#SHOCKWAVE_KNOCKBACK}
+     * away and 0.35 of that up, a player comes back down to its level after the ticks worked out here), then breaks in
+     * batches that all fall within the stage change in both scene modes: the cinematic 70 ticks and the plain 30.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = MECHANICS)
+    public static void rimBatchesFitTheStageChange(GameTestHelper h) {
+        double y = 0, vy = 0.35 * CelestialBoss.SHOCKWAVE_KNOCKBACK;
+        int flight = 0;
+        do {
+            y += vy;
+            vy = (vy - 0.08) * 0.98;
+            flight++;
+        } while (y > 0 && flight < 200);
+        int first = NebulaLeviathan.RIM_START, last = rimDone() - 1;
+        h.assertTrue(first > flight, "the first batch (" + first + ") comes after the shockwave's throw has come down (" + flight + ")");
+        h.assertTrue(last <= CelestialBoss.TRANSITION_TICKS_PLAIN, "the last batch (" + last + ") within the plain stage change");
+        h.assertTrue(last <= CelestialBoss.TRANSITION_TICKS, "the last batch (" + last + ") within the cinematic stage change");
+        h.succeed();
+    }
+
+    /**
+     * A player in the air (thrown, jumping) is followed to where it will come down: a rim column within
+     * {@link NebulaLeviathan#RIM_LAND_SPARE} of that spot is spared, though the player is far from it now (8 blocks over
+     * the island, beyond the reach of the "somebody near" check). Test players have no physics: it is held in mid-flight,
+     * drifting west, so each batch sees it there. The rim on the far side breaks as ever. In a batch of its own: the island.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_rim_landing", skyAccess = true)
+    public static void rimSparesWhereAFlungPlayerWillLand(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 6.5));
+        Vec3 flungRel = new Vec3(4.5, ISLAND_TOP + 9, 8.5), flungAt = h.absoluteVec(flungRel), drift = new Vec3(-0.25, 0, 0);
+        ServerPlayer flung = Bosses2Tests.survivalPlayer(h, flungRel);
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> {
+            stand(p);
+            flung.teleportTo(flungAt.x, flungAt.y, flungAt.z);
+            flung.setDeltaMovement(drift);
+            flung.setOnGround(false);
+            flung.setHealth(flung.getMaxHealth());
+        });
+        BlockPos west = h.absolutePos(new BlockPos(1, ISLAND_TOP, 8)), east = h.absolutePos(new BlockPos(15, ISLAND_TOP, 8));
+        h.runAfterDelay(START, () -> {
+            Vec3 land = NebulaLeviathan.landing(flung, west.getY() + 1);
+            h.assertTrue(land != null && Math.hypot(land.x - west.getX() - 0.5, land.z - west.getZ() - 0.5) < 1.5,
+                    "the flung player comes down on the west rim: " + land + ", rim at " + west);
+            h.assertTrue(boss.rimColumns().contains(west) && boss.rimColumns().contains(east), "the west and east edges are rim");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        h.runAfterDelay(START + 2 + rimDone(), () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3");
+            for (int y = 0; y < 3; y++) h.assertFalse(h.getLevel().getBlockState(west.below(y)).isAir(), "the rim where it will land stays, block " + y);
+            h.assertTrue(h.getLevel().getBlockState(east).isAir(), "the rim on the far side broke away");
+            islandDone(h, boss, island, p, flung);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A rim column something hangs on (an item frame on its outer face) is spared, so the frame and its item do not drop
+     * into the void; the rim on the far side breaks as ever. In a batch of its own: the island.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_rim_hanging", skyAccess = true)
+    public static void rimSparesWhatHangsOnIt(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 6.5));
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> stand(p));
+        BlockPos west = h.absolutePos(new BlockPos(1, ISLAND_TOP, 8)), east = h.absolutePos(new BlockPos(15, ISLAND_TOP, 8));
+        // On the west face of the edge column, a block under its top, over the void.
+        net.minecraft.world.entity.decoration.ItemFrame frame = new net.minecraft.world.entity.decoration.ItemFrame(h.getLevel(),
+                west.below().west(), net.minecraft.core.Direction.WEST);
+        frame.setItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND));
+        h.getLevel().addFreshEntity(frame);
+        h.runAfterDelay(START, () -> {
+            h.assertTrue(frame.survives(), "the frame hangs on the rim");
+            h.assertTrue(boss.rimColumns().contains(west) && boss.rimColumns().contains(east), "the west and east edges are rim");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        h.runAfterDelay(START + 2 + rimDone(), () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3");
+            for (int y = 0; y < 3; y++) h.assertFalse(h.getLevel().getBlockState(west.below(y)).isAir(), "the column the frame hangs on stays, block " + y);
+            h.assertTrue(frame.isAlive() && frame.survives() && frame.getItem().is(net.minecraft.world.item.Items.DIAMOND), "the frame and its item are still there");
+            h.assertTrue(h.getLevel().getBlockState(east).isAir(), "the rim on the far side broke away");
+            frame.discard();
+            islandDone(h, boss, island, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * No pull carries a player off the island (the coordinator's rule: nothing of the leviathan's moves a player off solid
+     * ground into the void). The leviathan hovers over the void 5 blocks past the island's east edge, a player stands on
+     * that edge: the tide's pull waves (toward the ground under it, over the void) leave the player where it is, there
+     * being no ground a step ahead; its push waves (toward the island's middle) push as ever. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "leviathan_edge_tide", skyAccess = true)
+    public static void tidePullStopsAtTheEdge(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(15.5, 8.5));
+        NebulaLeviathan boss = leviathan(h, onIsland(20.5, 8.5).add(0, 1, 0), 2);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack tide = boss.attack("gravity_tide");
+        int impact = START + 1 + tide.impactTick();
+        Map<Integer, Vec3> seen = new HashMap<>();
+        h.onEachTick(() -> {
+            seen.put((int) (h.getTick() - impact), p.getDeltaMovement());
+            stand(p);
+        });
+        h.runAfterDelay(START, () -> {
+            h.assertTrue(Double.isNaN(ZoneGround.groundY(h.getLevel(), (int) Math.floor(p.getX() + 1), (int) Math.floor(p.getZ()), p.getY(), 16)),
+                    "the void a step east of the player");
+            boss.setNoAi(false);
+            boss.forceAttack(tide, p);
+        });
+        h.runAfterDelay(impact + 3 * NebulaLeviathan.TIDE_WAVE, () -> {
+            int w = NebulaLeviathan.TIDE_WAVE;
+            for (int k = 0; k < 3; k++) {
+                Vec3 v = seen.get(k * w + w / 2);
+                h.assertTrue(v != null, "wave " + k + " seen");
+                if (NebulaLeviathan.tidePulls(k)) h.assertTrue(v.horizontalDistanceSqr() < 1e-12, "wave " + k + " pulled the player toward the void: " + v);
+                else h.assertTrue(v.x < -0.05, "wave " + k + " pushed the player toward the island's middle: " + v);
+            }
+            boss.abortAttack();
+            islandDone(h, boss, island, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The devour's circle (and so its inhale's pull) stays on the island when the leviathan hovers past its edge: its maw
+     * reaches out over the void, and the circle is drawn back toward its target until there is ground under it. In a
+     * batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_edge_devour", skyAccess = true)
+    public static void devourCircleStaysOnTheIsland(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(12.5, 8.5));
+        NebulaLeviathan boss = leviathan(h, onIsland(21.5, 8.5).add(0, 2, 0), 2);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> stand(p));
+        BossAttack devour = boss.attack("devour");
+        double top = h.absoluteVec(onIsland(0, 0)).y;
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(devour, p);
+        });
+        h.runAfterDelay(START + 4, () -> {
+            List<WarningZone> circle = zones(h, boss, Telegraph.Shape.CIRCLE, NebulaLeviathan.DEVOUR_RADIUS, false);
+            CoreTests.eq(h, 1, circle.size(), "the swallowed circle shows");
+            Vec3 c = circle.get(0).position();
+            h.assertFalse(Double.isNaN(ZoneGround.groundY(h.getLevel(), (int) Math.floor(c.x), (int) Math.floor(c.z), c.y, 4)),
+                    "the circle's centre is on the island: " + c);
+            h.assertTrue(Math.abs(c.y - top) < 1e-6, "at the island's level: " + c.y + " vs " + top);
+            boss.abortAttack();
+            islandDone(h, boss, island, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * No push carries a player off the island: a player on its east edge, swept by the tail from the island's middle
+     * (thrown east, over the void), keeps its footing: the hit's own knockback (vanilla's, 0.4) and the throw (0.8) are
+     * shortened until it comes down on the island ({@link SafePush}, on the velocity read the tick after: test players
+     * have no physics); the hit lands and the throw's lift stays. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_edge_whip", skyAccess = true)
+    public static void tailNeverThrowsOffTheIsland(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(14.5, 8.5));
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        h.onEachTick(() -> p.setOnGround(true)); // standing: a hit's knockback lifts it (0.4); its velocity is kept to be read
+        BossAttack whip = boss.attack("tail_whip");
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            p.setDeltaMovement(Vec3.ZERO);
+            boss.setNoAi(false);
+            boss.forceAttack(whip, p);
+        });
+        h.runAfterDelay(START + whip.duration() + 3, () -> {
+            h.assertTrue(dealt[0] > 0, "the tail hit the player");
+            Vec3 v = p.getDeltaMovement();
+            h.assertTrue(SafePush.landsOnGround(h.getLevel(), p.position(), v), "it comes down on the island: " + v + " from " + p.position());
+            h.assertTrue(v.horizontalDistance() < 0.5, "the throw and the knockback were shortened (in full 1.2): " + v);
+            h.assertTrue(v.y > 0.25, "the throw's lift stays: " + v);
+            islandDone(h, boss, island, p);
             h.succeed();
         });
     }
@@ -1064,8 +1469,10 @@ public final class NebulaLeviathanTests {
             CoreTests.eq(h, spots, boss[0].riftSpots(), "the rifts' spots after a reload");
         });
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 35, () -> {
-            h.assertTrue(zones(h, boss[0], Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true).size() > rifts[0],
-                    "the reloaded leviathan shows its rifts again");
+            // The old leviathan's zones stay on (a chunk unload calls no remove()): the reloaded one replaces them, once each.
+            List<WarningZone> shown = zones(h, boss[0], Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true);
+            CoreTests.eq(h, rifts[0], shown.size(), "the reloaded leviathan's rifts, one zone each (never doubled)");
+            for (WarningZone z : shown) h.assertTrue(z.age() < 30, "a rift shown again by the reloaded leviathan (age " + z.age() + ")");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
             CoreTests.eq(h, 0, boss[0].arena().count(), "no edit");
             ModConfig.ARENA_CHANGES.set(arenaBefore);
@@ -1334,6 +1741,7 @@ public final class NebulaLeviathanTests {
                 p.removeAllEffects();
                 p.setDeltaMovement(Vec3.ZERO);
                 p.teleportTo(stand.x, stand.y, stand.z); // the player stays in the middle; the leviathan circles it
+                p.setOnGround(true);                     // standing there (test players have no physics)
                 if (boss.currentAttack() != null && !seen.contains(boss.currentAttack().id)) seen.add(boss.currentAttack().id);
                 if (tick == 140) boss.setHealth(boss.getMaxHealth() * 0.6f);
                 if (tick == 320) boss.setHealth(boss.getMaxHealth() * 0.3f);

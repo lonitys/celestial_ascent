@@ -10,10 +10,13 @@ import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.FlyingBoss;
 import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -32,6 +35,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
+import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -39,6 +44,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -71,7 +80,7 @@ import java.util.UUID;
  *
  * <p>Its arena: as stage 3 begins, the edge of the island it fights over breaks away into the void (saved arena edits,
  * {@link #RIM}): every column of the rim with void beside it and at least {@link #RIM_MIN_THICK} blocks of island under
- * its top, never one somebody stands on. Refused (config, mob griefing, claims), the rim becomes nebula rifts
+ * its top, never one somebody stands on, will land on, or something hangs on. Refused (config, mob griefing, claims), the rim becomes nebula rifts
  * ({@link Hazard}s that strike who stands on the edge). On ground with no void edge nothing breaks.
  *
  * <p>A flier: it has no anti-air move (the flying rule never asks a flying boss) and chases a flying target instead,
@@ -84,6 +93,11 @@ import java.util.UUID;
  * squeezes, star waves) or 40 (the tide's crushes); the bite, the burrow's burst and the devour hit each victim once and
  * mark it struck only when its hit landed ({@link #strike}), trying again while it is in reach. Its pulls and pushes
  * (the devour, the tide) never beat a player's own walk, swim or flight ({@link #dragFor}).
+ *
+ * <p>Nothing of it moves a player off solid ground into the void: no drag without ground a step ahead
+ * ({@link #groundAhead}), its throws and its hits' knockback shortened until they land on ground ({@link #thrust},
+ * {@link EdgeGuard}), the devour's circle drawn back onto the island, and the rim breaking only once the stage change's
+ * shockwave has set everyone down, sparing where somebody stands, will land, or something hangs.
  */
 public class NebulaLeviathan extends FlyingBoss {
     private static final DustParticleOptions NEBULA = new DustParticleOptions(new Vector3f(0.7f, 0.36f, 1f), 2.2f);
@@ -153,6 +167,8 @@ public class NebulaLeviathan extends FlyingBoss {
     private static final double BURROW_LIFT = 0.8;
     /** Blocks a tick it rises out of blocks it was left in (a burrow cut short, a reload mid-burrow). */
     public static final double SURFACE_SPEED = 0.5;
+    /** Ticks it rises before it is set down on the ground at its home instead (40 blocks of rising). */
+    public static final int SURFACE_LIMIT = 80;
 
     // ---- starspawn ----
     public static final int STARLINGS_SUMMONED = 2;
@@ -200,8 +216,19 @@ public class NebulaLeviathan extends FlyingBoss {
     public static final int RIM_SCAN = 24, RIM_WIDTH = 2, RIM_MIN_THICK = 3, RIM_MAX_THICK = 16, VOID_DEPTH = 24, RIM_KEEP_CENTRE = 6;
     /** A column with a creature standing within this many blocks of it is spared (nobody drops into the void). */
     public static final double RIM_SPARE = 2.5;
-    /** The rim breaks in this many batches round home, this many ticks apart, within the stage change. */
-    public static final int RIM_BATCHES = 8, RIM_BATCH_GAP = 4;
+    /**
+     * The rim breaks in {@link #RIM_BATCHES} batches round home, {@link #RIM_BATCH_GAP} ticks apart, the first
+     * {@link #RIM_START} ticks into the stage change: after its shockwave's throw (1.5 out, 0.525 up: about 14 ticks in
+     * the air) has set everyone down, and the last by tick 30, within the plain stage change too.
+     */
+    public static final int RIM_BATCHES = 8, RIM_START = 16, RIM_BATCH_GAP = 2;
+    /**
+     * A rim column within this many blocks of where a creature in the air will come down ({@link #landing}) waits for the
+     * last batch, and is spared if it still would then.
+     */
+    public static final double RIM_LAND_SPARE = 4;
+    /** Ticks of a fall followed at most, to where it comes down. */
+    private static final int LAND_LOOKAHEAD = 60;
     /** A refused rim's nebula rifts: their radius, how long each lasts (renewed while stage 3 lasts), how often and how hard they strike, at most how many. */
     public static final double RIFT_RADIUS = 2.5;
     public static final int RIFT_TICKS = 600, RIFT_EVERY = 20, RIFTS_MAX = 12;
@@ -364,7 +391,7 @@ public class NebulaLeviathan extends FlyingBoss {
                     holdFacing(position().subtract(aimDir.scale(4)));                   // its back to the target
                     if (i < TAIL_TURN) moveToward(whipTo, TAIL_TURN - i);
                 })
-                .onImpact((b, t, i) -> whip(aimZone)));
+                .onImpact((b, t, i) -> whip(b.currentAttack().activeTicks())));
     }
 
     private void registerStageTwo() {
@@ -423,7 +450,7 @@ public class NebulaLeviathan extends FlyingBoss {
                 .onStart((b, t, i) -> {
                     hint("devour");
                     aimDir = flatDirTo(t);
-                    Vec3 mawGround = aimGround(maw(aimDir), t);
+                    Vec3 mawGround = devourCentre(t);
                     aimZone = Telegraph.circle(mawGround, DEVOUR_RADIUS);
                     devourReach = Telegraph.circle(mawGround, DEVOUR_REACH);
                     devourAt = new Vec3(getX(), aimGround(position(), t).y + DEVOUR_HOVER, getZ());
@@ -599,25 +626,37 @@ public class NebulaLeviathan extends FlyingBoss {
         }
     }
 
-    /** The tail's sweep: everyone in the cone is hurt and thrown away from its apex. */
-    private void whip(Telegraph zone) {
-        Vec3 apex = zone.origin();
+    /**
+     * The tail's sweep: everyone in the cone is hurt and thrown away from its apex ({@link #thrust}: never into the
+     * void), once each, on the impact or, if the hit was swallowed (damage immunity), on one of the next active ticks
+     * while still in the cone.
+     */
+    private void whip(int ticks) {
+        Telegraph zone = aimZone;
+        Vec3 apex = zone.origin(), dir = aimDir;
+        Set<UUID> struck = new HashSet<>();
         for (int a = -70; a <= 70; a += 10) {
-            Vec3 d = aimDir.yRot((float) Math.toRadians(a));
+            Vec3 d = dir.yRot((float) Math.toRadians(a));
             for (double r = 4; r <= TAIL_REACH; r += 4) {
                 Vec3 p = apex.add(d.scale(r));
                 sl().sendParticles(NEBULA, p.x, p.y + 0.8, p.z, 1, 0.2, 0.2, 0.2, 0);
             }
         }
-        for (LivingEntity e : enemiesIn(zone)) {
-            hitTarget(e, TAIL_DAMAGE);
-            Vec3 out = new Vec3(e.getX() - apex.x, 0, e.getZ() - apex.z);
-            out = out.lengthSqr() < 1e-4 ? aimDir : out.normalize();
-            e.push(out.x * TAIL_PUSH, TAIL_LIFT, out.z * TAIL_PUSH);
-            e.hurtMarked = true;
-        }
         playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 2f, 0.5f);
         playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
+        for (int k = 0; k < ticks; k++) {
+            Runnable lash = () -> {
+                for (LivingEntity e : enemiesIn(zone)) {
+                    if (struck.contains(e.getUUID()) || !strike(e, TAIL_DAMAGE)) continue; // swallowed: tried again next tick
+                    struck.add(e.getUUID());
+                    Vec3 out = new Vec3(e.getX() - apex.x, 0, e.getZ() - apex.z);
+                    out = out.lengthSqr() < 1e-4 ? dir : out.normalize();
+                    thrust(e, new Vec3(out.x * TAIL_PUSH, TAIL_LIFT, out.z * TAIL_PUSH));
+                }
+            };
+            if (k == 0) lash.run();
+            else later(k, lash);
+        }
     }
 
     /** The stars' targets: the attack's target and every other enemy player within 40 blocks. */
@@ -704,8 +743,7 @@ public class NebulaLeviathan extends FlyingBoss {
                 for (LivingEntity e : enemiesInColumn(zone, BURROW_REACH_UP)) {
                     if (struck.contains(e.getUUID()) || !strike(e, BURROW_DAMAGE)) continue; // swallowed: tried again
                     struck.add(e.getUUID());
-                    e.push(0, BURROW_LIFT, 0);
-                    e.hurtMarked = true;
+                    thrust(e, new Vec3(0, BURROW_LIFT, 0)); // the lift lengthens the flight of the hit's knockback
                 }
             };
             if (k == 0) rise.run();
@@ -738,8 +776,27 @@ public class NebulaLeviathan extends FlyingBoss {
     }
 
     /**
+     * The devour's circle centre: on the ground before its maw, or at a flier's height ({@link #aimGround}). When its maw
+     * reaches out over the void (it hovers past the island's edge), the centre is drawn back toward its target, half a
+     * block at a time, until there is ground under it ({@link #lowGround}'s 16 blocks), so neither its circle nor its
+     * inhale's pull lies over the void; at worst it lies at its target's feet.
+     */
+    private Vec3 devourCentre(LivingEntity t) {
+        Vec3 m = maw(aimDir);
+        if (aloft(t)) return aimGround(m, t);
+        Vec3 to = new Vec3(t.getX() - m.x, 0, t.getZ() - m.z);
+        double len = to.length();
+        for (double s = 0; s < len; s += 0.5) {
+            Vec3 p = m.add(to.scale(s / len));
+            double y = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), t.getY(), 16);
+            if (!Double.isNaN(y)) return new Vec3(p.x, y, p.z);
+        }
+        return lowGround(t.position(), t.getY());
+    }
+
+    /**
      * The inhale: everyone in its reach is drawn toward the swallowed circle's middle (never beyond what they can walk out
-     * of, {@link #dragFor}), a thread of nebula from each to its maw.
+     * of, {@link #dragFor}, nor off the edge, {@link #groundAhead}), a thread of nebula from each to its maw.
      */
     private void inhale(int i) {
         Vec3 c = devourReach.origin();
@@ -758,7 +815,7 @@ public class NebulaLeviathan extends FlyingBoss {
      */
     private void swallow(int ticks) {
         Telegraph zone = aimZone;
-        Vec3 c = zone.origin();
+        Vec3 c = zone.origin(), dir = aimDir;
         Set<UUID> struck = new HashSet<>();
         Vec3 mouth = maw(aimDir);
         sl().sendParticles(ParticleTypes.REVERSE_PORTAL, mouth.x, mouth.y, mouth.z, 20, 0.8, 0.6, 0.8, 0.1);
@@ -773,9 +830,8 @@ public class NebulaLeviathan extends FlyingBoss {
                     struck.add(e.getUUID());
                     e.addEffect(new MobEffectInstance(MobEffects.WITHER, DEVOUR_WITHER, 1), this);
                     Vec3 out = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
-                    out = out.lengthSqr() < 1e-4 ? aimDir : out.normalize();
-                    e.push(out.x * DEVOUR_SPIT, DEVOUR_SPIT_LIFT, out.z * DEVOUR_SPIT);
-                    e.hurtMarked = true;
+                    out = out.lengthSqr() < 1e-4 ? dir : out.normalize();
+                    thrust(e, new Vec3(out.x * DEVOUR_SPIT, DEVOUR_SPIT_LIFT, out.z * DEVOUR_SPIT));
                 }
             };
             if (k == 0) gulp.run();
@@ -837,12 +893,63 @@ public class NebulaLeviathan extends FlyingBoss {
 
     // ------------------------------------------------------------------ pulls and pushes
 
-    /** One tick of a pull or push on {@code e} along the flat unit {@code dir}, as strong as {@link #dragFor} allows. */
+    /**
+     * One tick of a pull or push on {@code e} along the flat unit {@code dir}, as strong as {@link #dragFor} allows, and
+     * none where there is no ground a step ahead ({@link #groundAhead}): a drag never carries anyone off the island.
+     */
     private void drag(LivingEntity e, Vec3 dir, double p) {
         double s = dragFor(e, p);
-        if (s <= 0) return;
+        if (s <= 0 || !groundAhead(e, dir)) return;
         e.push(dir.x * s, 0, dir.z * s);
         e.hurtMarked = true;
+    }
+
+    /**
+     * Whether there is ground a step (a block) from {@code e} along the flat unit {@code dir}: something to stand on at
+     * most {@link SafePush#GROUND_DROP} blocks below its feet (or water to fall into), as {@link SafePush#landsOnGround}
+     * judges a push's landing. A player in creative-style flight cannot fall: always. At the island's edge a pull or push
+     * toward the void stops with the player's middle a block from the edge; the drift it had carries it a tenth of a block
+     * on (0.072 a tick at most, times 0.546 / 0.454), and it falls only past 0.3 beyond the edge.
+     */
+    public static boolean groundAhead(LivingEntity e, Vec3 dir) {
+        if (e instanceof Player p && p.getAbilities().flying) return true;
+        return SafePush.landsOnGround(e.level(), e.position(), new Vec3(dir.x, 0, dir.z));
+    }
+
+    /**
+     * {@code e} thrown by {@code push} on top of the velocity it has (a hit's knockback included): the sum set as its
+     * velocity through {@link SafePush#of}, so a throw that would come down with nothing under it is shortened until it
+     * lands on ground, or keeps only its lift. Never into the void.
+     */
+    private static void thrust(LivingEntity e, Vec3 push) {
+        e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push)));
+        e.hasImpulse = true;
+        e.hurtMarked = true;
+    }
+
+    /**
+     * Where {@code e}, in the air, comes down through the level {@code y} (a rim column's top): its position and velocity
+     * followed as vanilla moves a creature in the air (it moves by its velocity, then keeps {@link SafePush#AIR_DRAG} of
+     * its horizontal speed, loses its gravity, Slow Falling's 0.01 falling, and keeps {@link SafePush#VERTICAL_DRAG} of
+     * its vertical one), at most {@link #LAND_LOOKAHEAD} ticks. Null if it does not come down through that level from
+     * above in that time (below it already, or still rising). Unlike {@link SafePush#landing} it is not tied to the level
+     * it starts at: the rim asks for a player still high in the air.
+     */
+    public static Vec3 landing(LivingEntity e, double y) {
+        Vec3 v = e.getDeltaMovement();
+        double px = e.getX(), py = e.getY(), pz = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
+        double g = e.getGravity(), gDown = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, 0.01) : g;
+        for (int k = 0; k < LAND_LOOKAHEAD; k++) {
+            double prev = py;
+            px += vx;
+            py += vy;
+            pz += vz;
+            if (prev >= y && py < y) return new Vec3(px, y, pz);
+            vy = (vy - (vy <= 0 ? gDown : g)) * SafePush.VERTICAL_DRAG;
+            vx *= SafePush.AIR_DRAG;
+            vz *= SafePush.AIR_DRAG;
+        }
+        return null;
     }
 
     /**
@@ -903,9 +1010,13 @@ public class NebulaLeviathan extends FlyingBoss {
 
     /**
      * The island's edge breaks away as stage 3 begins ({@link #rimColumns}), in {@link #RIM_BATCHES} batches round home
-     * within the stage change: every block of each rim column becomes air (arena edits tagged {@link #RIM}, standing
-     * with the fight, restored after it), its top falling away into the void. A column somebody stands on or near (within
-     * {@link #RIM_SPARE}) is spared when its batch comes (its own minions are not: they may fall). Refused columns (config, mob griefing, claims) become nebula
+     * within the stage change, from {@link #RIM_START} ticks in (once the stage change's shockwave has set down whom it
+     * threw: the throw lands on ground, and that ground must still be there): every block of each rim column becomes air
+     * (arena edits tagged {@link #RIM}, standing with the fight, restored after it), its top falling away into the void.
+     * Spared when its batch comes ({@link #breakColumn}): a column somebody stands on or near (within {@link #RIM_SPARE};
+     * its own minions are not spared: they may fall), one something hangs on (item frames, paintings: their items would
+     * drop into the void). A column near where a creature in the air will come down ({@link #RIM_LAND_SPARE}) waits for
+     * the last batch, and is spared if that still holds then. Refused columns (config, mob griefing, claims) become nebula
      * rifts ({@link #startRifts}). On ground with no void edge nothing happens.
      */
     private void breakRim() {
@@ -919,41 +1030,98 @@ public class NebulaLeviathan extends FlyingBoss {
         BlockPos h = home();
         cols.sort(Comparator.comparingDouble(p -> Math.atan2(p.getZ() - h.getZ(), p.getX() - h.getX())));
         int per = Math.max(1, (int) Math.ceil(cols.size() / (double) RIM_BATCHES));
-        List<BlockPos> refused = new ArrayList<>();
+        List<BlockPos> refused = new ArrayList<>(), waiting = new ArrayList<>();
         for (int b = 0; b * per < cols.size(); b++) {
             List<BlockPos> batch = new ArrayList<>(cols.subList(b * per, Math.min(cols.size(), (b + 1) * per)));
             boolean last = (b + 1) * per >= cols.size();
-            Runnable crumble = () -> {
-                for (BlockPos top : batch) if (!breakColumn(top)) refused.add(top);
+            laterUnlessDead(RIM_START + b * RIM_BATCH_GAP, () -> {
+                List<BlockPos> todo = new ArrayList<>(batch);
+                if (last) {
+                    todo.addAll(waiting);
+                    waiting.clear();
+                }
+                List<LivingEntity> airborne = airborne();
+                Set<BlockPos> held = hangingSupports();
+                for (BlockPos top : todo) {
+                    Crumble c = breakColumn(top, airborne, held);
+                    if (c == Crumble.REFUSED) refused.add(top);
+                    else if (c == Crumble.LANDING && !last) waiting.add(top);
+                }
                 playSound(SoundEvents.DEEPSLATE_BREAK, 2f, 0.6f);
                 if (last && !refused.isEmpty()) setRifts(refused);
-            };
-            if (b == 0) crumble.run();
-            else laterUnlessDead(b * RIM_BATCH_GAP, crumble);
+            });
         }
     }
 
+    /** What became of a rim column when its batch came. */
+    private enum Crumble { BROKE, SPARED, LANDING, REFUSED }
+
     /**
-     * Breaks one rim column away, top down: true if it broke or was spared (somebody stands near it), false if the arena
-     * refused its top. The top block falls away into the void.
+     * Breaks one rim column away, top down, unless it is spared: somebody stands on or near it (within
+     * {@link #RIM_SPARE}), something hangs on one of its blocks ({@code held}), or one of the {@code airborne} comes down
+     * within {@link #RIM_LAND_SPARE} of it (LANDING: tried again on the last batch). REFUSED if the arena refused its top.
+     * The top block falls away into the void.
      */
-    private boolean breakColumn(BlockPos top) {
+    private Crumble breakColumn(BlockPos top, List<LivingEntity> airborne, Set<BlockPos> held) {
         AABB near = new AABB(top.getX() - RIM_SPARE, top.getY() - 1, top.getZ() - RIM_SPARE,
                 top.getX() + 1 + RIM_SPARE, top.getY() + 5, top.getZ() + 1 + RIM_SPARE);
-        if (!level().getEntitiesOfClass(LivingEntity.class, near, e -> e.isAlive() && !isAlly(e)).isEmpty()) return true;
+        if (!level().getEntitiesOfClass(LivingEntity.class, near, e -> e.isAlive() && !isAlly(e)).isEmpty()) return Crumble.SPARED;
+        BlockPos.MutableBlockPos q = top.mutable();
+        for (int k = 0; k < RIM_MAX_THICK && solid(q); k++, q.move(0, -1, 0)) if (held.contains(q.immutable())) return Crumble.SPARED;
+        if (landsNear(top, airborne)) return Crumble.LANDING;
         ArenaEdits.Group group = arena().group(RIM, ArenaEditData.FOREVER);
         BlockState topState = level().getBlockState(top);
         BlockPos.MutableBlockPos p = top.mutable();
         for (int k = 0; k < RIM_MAX_THICK && solid(p); k++, p.move(0, -1, 0)) {
             if (!group.set(p.immutable(), Blocks.AIR.defaultBlockState())) {
-                if (k == 0) return false;
+                if (k == 0) return Crumble.REFUSED;
                 break;
             }
         }
         Vec3 c = Vec3.atBottomCenterOf(top);
         if ((top.getX() + top.getZ()) % 2 == 0) Fx.fly(sl(), c, c.subtract(0, 12, 0), topState, 0.9f, 0.9f, 18);
         sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, topState), c.x, c.y + 0.5, c.z, 6, 0.4, 0.3, 0.4, 0.05);
-        return true;
+        return Crumble.BROKE;
+    }
+
+    /**
+     * The creatures in the air round home now (thrown, jumping, falling), whose landing the rim waits for: alive, none of
+     * its own, no spectator; not standing, swimming, flying (creative-style, an elytra, no gravity) or levitating.
+     */
+    private List<LivingEntity> airborne() {
+        AABB around = new AABB(home()).inflate(RIM_SCAN + 24, 48, RIM_SCAN + 24);
+        return level().getEntitiesOfClass(LivingEntity.class, around, e -> e.isAlive() && !isAlly(e) && !e.isSpectator()
+                && !e.onGround() && !e.isInWater() && !e.isNoGravity() && !e.isFallFlying() && !e.hasEffect(MobEffects.LEVITATION)
+                && !(e instanceof Player p && p.getAbilities().flying));
+    }
+
+    /** Whether one of the {@code airborne} comes down ({@link #landing}, on the column top's level) within {@link #RIM_LAND_SPARE} of it. */
+    private static boolean landsNear(BlockPos top, List<LivingEntity> airborne) {
+        double cx = top.getX() + 0.5, cz = top.getZ() + 0.5;
+        for (LivingEntity e : airborne) {
+            Vec3 at = landing(e, top.getY() + 1);
+            if (at != null && Math.hypot(at.x - cx, at.z - cz) <= RIM_LAND_SPARE) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The blocks things hang on round home: behind an item frame or a painting (all the blocks its back covers, as
+     * vanilla's survival check reads them), a leash knot's fence. A rim column holding one is spared.
+     */
+    private Set<BlockPos> hangingSupports() {
+        Set<BlockPos> out = new HashSet<>();
+        int reach = RIM_SCAN + RIM_WIDTH + 4;
+        for (BlockAttachedEntity e : level().getEntitiesOfClass(BlockAttachedEntity.class, new AABB(home()).inflate(reach, RIM_MAX_THICK + 8, reach))) {
+            if (e instanceof HangingEntity hanging) {
+                Direction d = hanging.getDirection();
+                AABB back = e.getBoundingBox().move(-d.getStepX() * 0.5, -d.getStepY() * 0.5, -d.getStepZ() * 0.5).deflate(1.0E-7);
+                BlockPos.betweenClosedStream(back).forEach(p -> out.add(p.immutable()));
+            } else {
+                out.add(e.getPos());
+            }
+        }
+        return out;
     }
 
     /** Whether a block is something to stand on (a collision shape, no fluid). */
@@ -1051,12 +1219,19 @@ public class NebulaLeviathan extends FlyingBoss {
      * The rifts: a steady zone on each spot that strikes ({@link #RIFT_DAMAGE}) whoever stands in it every
      * {@link #RIFT_EVERY} ticks, never during a scene (the stage change deals no damage); each lasts
      * {@link #RIFT_TICKS} and is started again from {@link #passiveTick} while stage 3 lasts (also after a reload).
+     * A rift's zone already on its spot goes first (trap 11): after a chunk unload that kept the zones' chunks loaded,
+     * the old leviathan's zones stay on (an unload calls no remove()), and the reloaded one would show each rift twice.
      */
     private void startRifts() {
         rifts.forEach(Hazard::discard);
         rifts.clear();
         for (BlockPos p : riftSpots) {
             Vec3 at = Vec3.atBottomCenterOf(p.above());
+            for (WarningZone old : level().getEntitiesOfClass(WarningZone.class, new AABB(at, at).inflate(0.5),
+                    z -> z.isSteady() && z.shape() == Telegraph.Shape.CIRCLE && Math.abs(z.size() - RIFT_RADIUS) < 1e-3
+                            && z.position().distanceToSqr(at) < 1e-4)) {
+                old.discard();
+            }
             rifts.add(Hazard.start(this, Telegraph.circle(at, RIFT_RADIUS), RIFT_TICKS, RIFT_EVERY, e -> {
                 if (inScene()) return;
                 hitTarget(e, RIFT_DAMAGE);
@@ -1142,8 +1317,9 @@ public class NebulaLeviathan extends FlyingBoss {
 
     /**
      * It rises out of the ground it was left in (a burrow cut short, a reload or a death mid-burrow),
-     * {@link #SURFACE_SPEED} blocks a tick through it, until it is back at the level it went under and free (or after 80
-     * ticks).
+     * {@link #SURFACE_SPEED} blocks a tick through it, until it is back at the level it went under and free. After
+     * {@link #SURFACE_LIMIT} ticks (40 blocks: under a mountain) it is set down on the ground at its home instead
+     * ({@link #surfaceAtHome}); with no room there either, it rises on until it is free. It never stops inside blocks.
      */
     @Override
     public void tick() {
@@ -1152,14 +1328,34 @@ public class NebulaLeviathan extends FlyingBoss {
             setPos(getX(), getY() + SURFACE_SPEED, getZ());
             setDeltaMovement(Vec3.ZERO);
             boolean up = Double.isNaN(surfaceTo) || getY() >= surfaceTo;
-            if ((up && level().noCollision(this)) || ++surfaceTicks > 80) {
+            if ((up && level().noCollision(this)) || (++surfaceTicks == SURFACE_LIMIT + 1 && surfaceAtHome())) {
                 noPhysics = false;
                 surfacing = false;
                 surfaceTicks = 0;
                 surfaceTo = Double.NaN;
+            } else if (surfaceTicks > SURFACE_LIMIT) {
+                surfaceTo = Double.NaN;                                         // no room at home: up until free
             }
         }
         super.tick();
+    }
+
+    /**
+     * Sets it down on the ground at its home ({@code home()}'s ground, looked for 32 blocks down from it), or on the first
+     * free spot over that ground within 32 blocks: true if there was room.
+     */
+    private boolean surfaceAtHome() {
+        BlockPos h = home();
+        double ground = ZoneGround.groundY(level(), h.getX(), h.getZ(), h.getY(), 32);
+        double base = Double.isNaN(ground) ? h.getY() : ground;
+        for (int k = 0; k <= 32; k++) {
+            Vec3 at = new Vec3(h.getX() + 0.5, base + k, h.getZ() + 0.5);
+            if (level().noCollision(this, getDimensions(getPose()).makeBoundingBox(at))) {
+                setPos(at);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1176,6 +1372,38 @@ public class NebulaLeviathan extends FlyingBoss {
     /** {@link #onTargetHidden}, as the hiding rule calls it: a GameTest hook. */
     public boolean answerHidden(LivingEntity target) {
         return onTargetHidden(target);
+    }
+
+    /**
+     * A hit's own knockback never carries anyone off the island: vanilla knocks a creature hit by the leviathan or one of
+     * its Starlings 0.4 away (and 0.4 up from the ground), about 2.6 blocks with its slide, off the edge for a player on
+     * the rim (a star, a rift, a squeeze from the island's middle). When that knockback would come down with nothing under
+     * it ({@link SafePush#landsOnGround}), it is given shortened instead ({@link SafePush#of}), or only its lift. Over
+     * ground nothing changes. The hit is the leviathan's while the victim's last attacker, set by {@code hurt} just
+     * before it knocks back, is one of them, this very tick.
+     */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class EdgeGuard {
+        private EdgeGuard() {}
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void knockback(LivingKnockBackEvent e) {
+            LivingEntity v = e.getEntity();
+            LivingEntity by = v.getLastHurtByMob();
+            if (v.level().isClientSide || !(by instanceof NebulaLeviathan || by instanceof Starling)
+                    || v.getLastHurtByMobTimestamp() != v.tickCount) return;
+            double s = e.getStrength() * (1.0 - v.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+            Vec3 d = new Vec3(e.getRatioX(), 0, e.getRatioZ());
+            if (s <= 0 || d.lengthSqr() < 1.0E-5) return;
+            d = d.normalize().scale(s);
+            Vec3 old = v.getDeltaMovement();
+            Vec3 after = new Vec3(old.x / 2 - d.x, v.onGround() ? Math.min(0.4, old.y / 2 + s) : old.y, old.z / 2 - d.z); // vanilla's knockback
+            Vec3 safe = SafePush.of(v, after);
+            if (safe.equals(after)) return;
+            e.setCanceled(true);
+            v.setDeltaMovement(safe);
+            v.hasImpulse = true;
+        }
     }
 
     /** Its death ends a refused rim's rifts (CelestialBoss.die takes its zones away as well). */
