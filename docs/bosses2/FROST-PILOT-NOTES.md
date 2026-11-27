@@ -601,15 +601,17 @@ What the pilot taught, made correct by construction for every boss before the la
   clips as long as their scenes, attacks starting and ending on the base pose of the lowest stage they run in.
 
 **A lane converting a boss:**
-1. Write `<boss>_anims.py` next to its model script, on animkit (copy the structure of `frost_titan_anims.py`: `TIMINGS`,
-   `CHECK`, `POSE`, `attack_clip`, `beat`, `legs()` with the stage pose, `solve(..., strict=)` for gameplay contacts).
+1. Write `<boss>_anims.py` next to its model script, on animkit (the structure of `frost_titan_anims.py`: `TIMINGS`,
+   `CHECK`, `POSE`, `legs()` with the stage pose, `solve(..., strict=)` for gameplay contacts). Attack clips and beats
+   come from `animkit.attacks.Attacks` (12b fix round: the timing contract lives there, the export refuses an attack clip
+   of a converted boss without its Retime); the script supplies only its `stage_base`.
 2. Override `exportTimings` for the points and beats your clips and gameplay share, set `fullAnimationSet()`, then
    `./gradlew runGameTestServer -PwriteTimings`.
 3. Author attacks in server ticks; the lead is applied in the bake. Chained links that skip their windup
    (`_chain` clips) start on the impact, so their first frames show `lead` ticks late: keep their impact pose held for a
    few ticks.
 4. Time scene effects with `sceneTickOf`, override `deathFx` the same way.
-5. In validate.py give the boss `"timings": True` (titans) or let the converted timings switch it (bosses).
+5. validate.py (both families) switches to the 2.0 rules on the timings file's `fullAnimationSet`.
 
 **Checked here:** every animation file rebuilt and compared as JSON: the ten non-Frost files are identical to before
 12a; only the Frost Titan's changed (the lead, the stage poses, the grip).

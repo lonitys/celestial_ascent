@@ -18,12 +18,16 @@ from animkit import contract, timings  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 COMMON_ANIMS = {"idle": 3.0, "walk": 1.6, "death": 2.8, "phase": 2.0}
+# A titan converted to the 2.0 set is found by its timings file (tools/art/timings/<titan>.json says fullAnimationSet,
+# as the bosses' validate.py decides it): its attack and scene clips are checked against the timings (animkit.contract),
+# and its spec's "common" gives only the base loops' lengths, all six of them.
+LOOPS_2 = ("idle", "idle_p2", "idle_p3", "walk", "walk_p2", "walk_p3")
 TITANS = {
     "frost_titan": {
         # the 2.0 set (frost_titan_anims.py): the loops' lengths are the art's; every attack clip lasts its attack and
         # the scene clips their scene, as the timings file says (animkit.contract), and attacks start and end on the
         # base pose of the lowest stage they run in
-        "hitbox": (2.0, 4.0), "legs": True, "timings": True,
+        "hitbox": (2.0, 4.0), "legs": True,
         "common": {"idle": 3.6, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
                    "phase": 2.0},
         "anims": {},
@@ -211,8 +215,16 @@ def check_titan(name, spec, R):
     if anim.get("format_version") != "1.8.0":
         R.err(f"{name}: animation format_version {anim.get('format_version')}")
     anims = anim.get("animations", {})
+    tm = timings.load(name) if timings.exists(name) else None
+    converted = tm is not None and tm.converted
     want = dict(spec.get("common", COMMON_ANIMS))
     want.update(spec["anims"])
+    if converted:
+        fixed = contract.expected_lengths(tm)
+        want = {an: L for an, L in want.items() if an not in fixed}   # the timings fix these
+        for an in LOOPS_2:
+            if an not in want:
+                R.err(f"{name}: converted (its timings say fullAnimationSet): give its loop '{an}' a length in 'common'")
     for an, length in want.items():
         if an not in anims:
             R.err(f"{name}: missing animation '{an}'")
@@ -229,16 +241,12 @@ def check_titan(name, spec, R):
                 R.err(f"{name}: {an} must not loop")
         if an == "death" and loop not in ("hold_on_last_frame", False):
             R.err(f"{name}: death loop is {loop}")
-    converted = spec.get("timings")
     if converted:
-        t = timings.load(name)
-        if not t.converted:
-            R.err(f"{name}: validate treats it as converted, its timings say fullAnimationSet is false")
-        for an in contract.expected_lengths(t):
+        for an in contract.expected_lengths(tm):
             a = anims.get(an, {})
             if a.get("loop") is True:
                 R.err(f"{name}: {an} must not loop")
-        for m in contract.check(anims, t, wrap=lambda bn: bn.startswith("vortex_ring")):
+        for m in contract.check(anims, tm, wrap=lambda bn: bn.startswith("vortex_ring")):
             R.err(f"{name}: {m}")
     for an, a in anims.items():
         L = a.get("animation_length", 0)

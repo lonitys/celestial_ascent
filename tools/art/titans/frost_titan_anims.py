@@ -3,9 +3,9 @@ from its timings file (tools/art/timings/frost_titan.json; docs/bosses2/FROST-PI
 the workflow).
 
 Attack keys are written in server ticks (``K``/``T``: tick 0 = the attack's first tick, impact = windup ticks), as the
-timing table reads; ``attack_clip`` checks those windows against Java's and bakes the clip ``lead`` ticks earlier
-(animkit.clip.Retime), since GeckoLib shows an attack clip that late, so on screen every impact lands on the server's
-impact tick. Every attack clip runs exactly its attack's ticks, starts and ends on the base pose of the lowest stage it
+timing table reads; ``attack_clip`` (animkit.attacks, the shared timing contract) checks those windows against Java's
+and bakes the clip ``lead`` ticks earlier (animkit.clip.Retime), since GeckoLib shows an attack clip that late, so on
+screen every impact lands on the server's impact tick. Every attack clip runs exactly its attack's ticks, starts and ends on the base pose of the lowest stage it
 runs in (``POSE``: rest for stage 1, the stage-2 or stage-3 posture for an attack that only runs from there), and the
 impact frame is the hardest pose of the clip. Legs go through animkit.rig.Legs, so the feet stay planted (or step where
 a key says); fists that must touch something are solved with animkit.rig.reach.
@@ -22,8 +22,9 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import titanlib as tl
-from titanlib import Clip, Retime, Track, ease, env, shake
+from titanlib import Clip, Track, ease, env, shake
 from anim_helpers import TAU
+from animkit import attacks
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -97,56 +98,13 @@ def legs():
 
 # ------------------------------------------------------------------------------------------------ attack clips
 
-# The last ticks before an attack's (first) impact keep their spacing when the clip is baked earlier by the lead; the
-# opening before them is squeezed instead (Retime's anchor).
-OPENING = 8
+# The timing contract of every attack clip lives in animkit.attacks (the windows asserted against Java's, the lead,
+# the stage pose): this boss's Attacks, its stage pose supplied by stage_base below.
+ATTACKS = attacks.Attacks(TIMINGS, stage_base=lambda c: stage_base(c))
+attack_clip = ATTACKS.clip
+beat = ATTACKS.beat
 # Retime of every attack clip by its name, for the sheets (their ticks are server ticks).
-RETIMES = {}
-
-
-def attack_clip(attack_id, windup, active, recovery, ends=None):
-    """The clip of an attack, made to Java's timings: written in server ticks for these windows (a changed timing in
-    Java fails here: retime the clip by eye), as long as the attack, baked ``lead`` ticks earlier (Retime: the impact
-    and everything after it on their server tick, the opening squeezed). An attack that runs only from stage 2 or 3
-    starts and ends on that stage's base pose: ``ends`` = (tick its pose has faded out by, tick it fades back in from);
-    keep IK solves between them."""
-    a = TIMINGS.attack(attack_id)
-    assert a.windows() == (windup, active, recovery), (
-        f"{attack_id}: the clip is authored for {windup}+{active}+{recovery}, Java has "
-        f"{a.windup}+{a.active}+{a.recovery}: retime it")
-    c = Clip(a.clip, tk(a.duration))
-    lead = TIMINGS.lead_attack
-    c.retime = Retime(lead, max(lead + 2, a.impact - OPENING))
-    RETIMES[a.clip] = c.retime
-    c.stage = a.min_stage - 1
-    if c.stage:
-        assert ends, f"{attack_id} runs from stage {a.min_stage}: give the ticks its stage pose fades out by and back in from"
-        c.stage_w = stage_weight(ends[0], ends[1], a.duration)
-        stage_base(c)
-    else:
-        assert not ends, f"{attack_id} runs in stage 1: it starts and ends at rest"
-    return c
-
-
-def beat(clip, name, authored):
-    """A beat of a clip from Java's timings (several impacts, a throw, the death's cracks), checked against the ticks the
-    clip is authored to: a beat moved in Java fails here instead of drifting off the clip."""
-    got = TIMINGS.beat(clip, name)
-    assert got == list(authored), f"{clip} {name}: the clip is authored for {list(authored)}, Java has {got}: retime it"
-    return got
-
-
-def stage_weight(t_in, t_out, end):
-    """Weight of the stage pose: 1 at the start, eased to 0 by tick t_in, 0 until t_out, eased back to 1 at the clip's
-    end (and on through the hold the retime adds)."""
-    def w(t):
-        k = t / 0.05
-        if k <= t_in:
-            return 1 - ease("io", k / t_in)
-        if k < t_out:
-            return 0.0
-        return ease("io", (k - t_out) / (end - t_out))
-    return w
+RETIMES = ATTACKS.retimes
 
 
 def stage_base(c):

@@ -11,14 +11,15 @@ Sources of truth, in this order:
 3. the Frost Titan code, `src/main/java/com/celestialascent/titans/FrostTitan.java`, and its tests.
 
 File references are `path:line` as of the end of phase 1 (branch `feature/bosses-2`). Java paths are under
-`src/main/java/com/celestialascent/`, art paths under `tools/art/`.
+`src/main/java/com/celestialascent/`, art paths under `tools/art/`. Line numbers drift as code changes: if a cited line
+moved in your worktree, search for the method or field name.
 
 ## Contents
 
 1. [Lane coordination](#1-lane-coordination)
 2. [Order of work for one boss](#2-order-of-work-for-one-boss)
 3. [Framework API cheat sheet](#3-framework-api-cheat-sheet)
-4. [Hard rules](#4-hard-rules)
+4. [Hard rules](#4-hard-rules) (19)
 5. [Animation checklist](#5-animation-checklist)
 6. [Test checklist](#6-test-checklist)
 7. [Showcase checklist](#7-showcase-checklist)
@@ -50,7 +51,10 @@ worktree or `develop`. Commit after each boss, at least.
 | Empire and Abyss | `empire/SentinelConstruct.java`, `EnderColossus.java`, `abyss/VoidSovereign.java` (and `VoidWraith.java` if needed); its minion classes | `bosses/sentinel_construct*.py`, `ender_colossus*.py`, `void_sovereign*.py`; its timings files | its test classes; its assets |
 | Stars | `stars/AstralSeraph.java`, `NebulaLeviathan.java`, `SunHerald.java`; its minion classes; the new `sun_fire` block (plan, Phase 2) | `bosses/astral_seraph*.py`, `nebula_leviathan*.py`, `sun_herald*.py`; its timings files | its test classes; its assets |
 
-**Shared files: small, additive changes only, each one listed in the lane's report**, so the phase-3 merge stays easy:
+**Shared files: small, additive changes only, each one listed in the lane's report**, so the phase-3 merge stays easy.
+**Any file not in your owned list above is shared**, whether or not the table below names it. The obvious ones beyond
+the table: `boss/BossTimings.java`, `BossClips.java`, `BossCombo.java`, `ZoneGround.java`, `ArenaLoot.java`,
+`titans/TitanBoss.java` (shared by the Titans lane and the Frost Titan), `guide/*` and `compat/jei/*`.
 
 | Shared file | What a lane may do |
 |---|---|
@@ -61,7 +65,7 @@ worktree or `develop`. Commit after each boss, at least.
 | `client/ContentClient.java`, `titans/Titans.java`, `empire/Empire.java`, `stars/Stars.java`, `abyss/Abyss.java` | append your registrations (renderers, entity types, attributes) |
 | `datagen/LangGen.java`, `LangGenDe.java` | only your bosses' own methods (`tideTitan()`, ...), already in place; then `./gradlew runData` |
 | `datagen/EntityLootGen.java` | one empty loot table line per minion, as `EntityLootGen.java:63` |
-| `animkit/` (`tools/art/animkit`) | add; the Frost Titan's animation file must stay byte-identical |
+| `animkit/` (`tools/art/animkit`) | add; never fork its contract into a script (`animkit.attacks`); the Frost Titan's animation file must stay byte-identical (rebuild it and compare) |
 | `titans/validate.py`, `bosses/validate.py`, `titans/build_all.py` | add your bosses' and minions' entries |
 | the shared test classes (`AiRuleTests`, `Bosses2Tests`, `BossAiTests`, `AnimationTests`, `MinionTests`) | only the lines that name your boss (see "AI rule tests change" in section 8) |
 | `tools/art/timings/*.json` | only your bosses' files; if a shared change rewrites all of them (`-PwriteTimings` after a blend change), say so |
@@ -189,9 +193,10 @@ BossAttack.of("id")                        // id = animation "attack.<id>"
     .windup(w).active(a).recovery(r)       // windows; active(n) is required with windows (validate())
     .mobile()                              // may move in WINDUP and ACTIVE (never in RECOVERY)
     .when((b, t) -> ...)                   // extra start condition
-    .ultimate()                            // stage-3 ultimate: exhausts the boss when it completes
+    .ultimate()                            // stage-3 ultimate: exhausts the boss when it completes (a cut one does not)
     .gapCloser() / .antiAir()              // the AI rules start these (BossAi)
-    .variantOf("base")                     // shares the base's cooldown lane (baseId())
+    .variantOf("base")                     // an attack of the same boss (Bosses2Tests.variantsNameAnAttackOfTheirBoss);
+                                           // shares the base's cooldown lane (baseId())
     .chainSkipsWindup()                    // as a chained combo link, starts on its impact; needs attack.<id>_chain
     .animation("attack.other")             // stand-in clip until its own exists; .noAnimation() for test attacks
     .onStart((b, t, i) -> ...)             // once; i = 0, or the impact tick for a chain link that skips its windup
@@ -311,12 +316,13 @@ order too). After any timing change in Java: rewrite the files, then retime the 
 
 ## 4. Hard rules
 
-Each with its reason. Breaking one is a review failure.
+Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in this guide means rule n here.
 
-1. **Schedule only through `later()`, `laterUnlessDead()` or `laterUnlessRemoved()`, never a raw `Scheduler.later`.**
-   A raw one escapes the attack run: an aborted attack, a stagger, a scene or the boss's death cannot cancel it, so a
-   cut attack still hits where its warning vanished. Every boss still has some (section 10); each lane converts its own.
-   The Frost Titan has none since 12b.
+1. **In boss and minion code, schedule only through `later()`, `laterUnlessDead()` or `laterUnlessRemoved()`, never a
+   raw `Scheduler.later`.** A raw one escapes the attack run: an aborted attack, a stagger, a scene or the boss's death
+   cannot cancel it, so a cut attack still hits where its warning vanished. Every boss still has some (section 10); each
+   lane converts its own. The Frost Titan has none since 12b. Code that is no boss or minion (the altars, the throne,
+   the star portal, the player ability classes, `Fx`) uses `Scheduler.later` legitimately: leave it alone.
 2. **Every per-entity loop of an attack uses `enemiesIn(...)`** (or `isEnemy` for one target). It leaves out the boss's
    allies (its minions), other bosses, spectators and creative players; a raw `getEntitiesOfClass` pushes, freezes or
    debuffs your own minions and creative players.
@@ -377,6 +383,13 @@ Each with its reason. Breaking one is a review failure.
     the intro shell, `FrostTitan.java:940`).
 18. **New attacks keep a stand-in `.animation(...)` until their own clip exists**, and the boss keeps
     `fullAnimationSet()` false until every clip is there.
+19. **Always call super** in overrides of `tick`, `remove`, `die`, `addAdditionalSaveData`, `readAdditionalSaveData` and
+    `registerControllers` (in bosses and minions). `CelestialBoss.tick()` sends the arena's `lastSeen` heartbeat
+    (`CelestialBoss.java:990`; without it the safety sweep restores a living boss's arena after 30 minutes);
+    `remove()` restores the arena and discards the minions (`:2117`); `die()` starts the DEATH scene, records the kills
+    and kills the minions (`:2168`); the NBT methods save and load the scene, its length and start, the phase, the home
+    and the pending loot (`:2348`, `:2376`); `registerControllers` builds both animation controllers (`:2537`). Add your
+    own work before or after the super call, never instead of it (Frost: `FrostTitan.remove`, `:940`).
 
 ---
 
@@ -385,11 +398,21 @@ Each with its reason. Breaking one is a review failure.
 How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock and GeckoLib pitfalls", "Timing tricks",
 "Animation framework (Task 12a)"). Per boss:
 
-- [ ] **Model script and anim script.** Write `<boss>_anims.py` next to the model script, on `animkit` (copy the
-      structure of `titans/frost_titan_anims.py`: `TIMINGS`, `CHECK`, `POSE`, `SHEETS`, `attack_clip`, `beat`, `legs()`
-      with the stage pose, `solve(..., strict=)` for contacts the gameplay depends on, `finish(c)` last in every clip).
-      Titans use `titanlib`; bosses use `bosslib` (both re-export `animkit.clip`). The model script keeps the model and
-      shaders byte-identical and imports `clips()` from the anim script.
+- [ ] **Model script and anim script.** Write `<boss>_anims.py` next to the model script, on `animkit`, following the
+      structure of `titans/frost_titan_anims.py`: `TIMINGS`, `CHECK`, `POSE`, `SHEETS`, `legs()` with the stage pose,
+      `solve(..., strict=)` for contacts the gameplay depends on, `finish(c)` last in every clip. Titans use `titanlib`;
+      bosses use `bosslib` (both re-export `animkit.clip`). The model script keeps the model and shaders byte-identical
+      and imports `clips()` from the anim script.
+- [ ] **Attack clips through `animkit.attacks`, never a copy of your own.** The timing contract of an attack clip (the
+      windows asserted against Java's, the lead, the stage pose) lives there:
+      `ATTACKS = attacks.Attacks(TIMINGS, stage_base=my_stage_base)`, then `ATTACKS.clip("slam", 18, 4, 16)`,
+      `ATTACKS.clip("blizzard", 16, 60, 20, ends=(12, 75))` for a stage-2/3-only attack, `ATTACKS.beat(clip, name,
+      ticks)`, and `ATTACKS.retimes` for the sheets (the module docstring has the API; Frost: `frost_titan_anims.py:103`).
+      Your model supplies only `stage_base(c)` (its stage pose on the bones it owns, weighted by `c.stage_w`) and leg IK
+      that reads `c.stage`/`c.stage_w`. **The export checks it**: both families' `export_anims` refuse a converted boss's
+      `attack.<id>` clip without exactly that Retime (`animkit.attacks.check`; tested by
+      `python -m unittest animkit.test_attacks` from `tools/art`), so a clip whose impacts would show 4 ticks late
+      cannot be written. Exempt by name: `attack.<id>_chain` clips and clips of no attack in the timings.
 - [ ] **The clip list:** `idle`, `idle_p2`, `idle_p3`, `walk`/`fly` and `_p2`, `_p3` (loops, starting on their base
       pose, a whole number of periods per term), `intro`, `phase2`, `phase3`, `death`, `stagger`, `attack.<id>` for
       every attack. Keep `phase` (the AI's grounding pulse falls back to it).
@@ -401,9 +424,10 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
 - [ ] **Stage poses for stage-only attacks.** An attack that runs only from stage 2 or 3 starts and ends on that stage's
       base pose (`attack_clip(..., ends=(t_in, t_out))`); validate checks each attack against the lowest stage it runs
       in.
-- [ ] **`_chain` clips only for `chainSkipsWindup()` links.** They start at the impact; their first frames show `lead`
-      ticks late, so hold the impact pose for a few ticks. No `_chain` clip without the flag (and none needed with it
-      off).
+- [ ] **`_chain` clips only for `chainSkipsWindup()` links.** They start on the impact, so they are built without a
+      Retime (there is nothing before the impact to squeeze: `Retime` asserts `anchor > lead`), and the export's check
+      exempts them by name. Their first frames show `lead` ticks late: hold the impact pose from frame 0 for a few ticks.
+      No `_chain` clip without the flag (and none needed with it off).
 - [ ] **Exports.** Override `exportTimings` for every point and beat clip and gameplay share (Frost:
       `FrostTitan.java:1022`), set `fullAnimationSet()`, run `-PwriteTimings`.
 - [ ] **Death and intro effects timed through `sceneTickOf`, in both scene modes.** Work the beats out once, as the
@@ -416,9 +440,10 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
 - [ ] **Clipping and feet** (the 11b `anim_check.py` is `animkit/check.py`):
       `python tools/art/animkit/check.py <boss> [clip ...] --stage N` (bone groups from `CHECK`). Both families load in
       one process (`animkit.family.activate`, 12b).
-- [ ] **`validate.py`** of your family, 0 errors (titans: `"timings": True` in the boss's entry; bosses: the timings
-      file's `fullAnimationSet` switches it). Then the family's full build (`titans/build_all.py`; bosses: the boss
-      script, then `gen_stages.py` after any model change).
+- [ ] **`validate.py`** of your family, 0 errors. Both families decide "converted" the same way: the timings file's
+      `fullAnimationSet` (flip `fullAnimationSet()` in Java, run `-PwriteTimings`, and validate applies the 2.0 rules; a
+      converted titan's spec gives only its six loops' lengths in `common`). Then the family's full build
+      (`titans/build_all.py`; bosses: the boss script, then `gen_stages.py` after any model change).
 - [ ] **The minion's five clips** (`idle`, `walk`/`fly`, `attack`, `spawn`, `death`) and its validate entry.
 - [ ] **In game:** the showcase (section 7).
 
@@ -658,6 +683,7 @@ The worked example, in the order a lane works:
 | fix round | `a3138b9`, `c460a35` | body turns with the head, the victim in the hand (`GRASP_GRIP`), head look off in scenes, death effects |
 | the animation framework | `ee08aea`, `5cd2c4f`, `6919da6` | scene speed, leads from the blends, the timings file, `animkit`, stage poses |
 | phase-1 finish | `bc008dd`, `3974d79`, `9a26f36`, `8b560ac` | the expiry fix, channel ownership, linear artifact zones, late joiners, `laterUnlessRemoved`, `DeathBeats`, codex and JEI checks |
+| 12b fix round | the commit after `2d0771f` | the attack-clip contract moved into `animkit.attacks` (Frost uses it, its file byte-identical), the export's retime check, both validators switched on the timings file |
 
 Files of the Frost Titan to copy from:
 - `titans/FrostTitan.java`: moveset (`:163-409`), attack parts (`:410-678`), frost and shatter (`:679-706`), walls

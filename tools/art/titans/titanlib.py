@@ -583,8 +583,11 @@ def write_png(arr, path):
 # the retime live there, once.
 from animkit.clip import Clip, Retime, Track, ease, env, shake, tk  # noqa: E402,F401
 from animkit.clip import num as _num, simplify as _simplify, tkey as _tkey  # noqa: E402,F401
+from animkit import attacks as _attacks  # noqa: E402
 
 def export_anims(clips, path):
+    # A converted boss's attack clips must be baked with the lead (animkit.attacks.check; the model by the file's name).
+    _attacks.check(os.path.basename(path).split(".")[0], clips)
     data = OrderedDict([("format_version", "1.8.0"), ("animations", OrderedDict())])
     for c in clips:
         data["animations"][c.name] = c.bake()
