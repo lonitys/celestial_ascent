@@ -2131,14 +2131,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * {@link #hitTarget}, telling whether the hit landed: scaled boss damage ({@code bosses.damageMultiplier}) to one
      * target, never to an ally, and true when the target's {@code hurt} took it. A hit stronger than the one that started
-     * the target's damage immunity lands for the difference, and counts: true. False, with no damage dealt, when:
+     * the target's damage immunity lands for the difference, and counts: true.
+     * <p>
+     * A hit blocked by a shield counts as landed: true, though it takes no health. Blocking is counterplay, and every
+     * retry would cost the shield durability again. The target's own {@code hurt} tells: when its shield blocks the
+     * hit (after NeoForge's {@code LivingShieldBlockEvent} has had its say), vanilla calls {@link #blockedByShield} on
+     * the attacker. That comes before the damage immunity is checked, so a block within the immunity counts too (the
+     * shield took it). A check before the hit ({@code isDamageSourceBlocked}) would also say true for a raised shield
+     * that the hit never reaches. False, with no damage dealt, when:
      * <ul>
      * <li>the target's damage immunity swallowed it whole: a hit at least as strong in its last 10 ticks (vanilla's
      *     immunity after every hit);</li>
-     * <li>a shield blocked all of it;</li>
      * <li>the target cannot be hurt now: a player's spawn invulnerability (its first 60 ticks after joining or
      *     respawning) or one changing dimension, a creative or spectator player, peaceful difficulty for a player, a dead
-     *     target, or a mod cancelling the damage;</li>
+     *     target, or a mod cancelling the damage. A raised shield changes nothing here: the hit never reaches it;</li>
      * <li>the target is an ally ({@link #isAlly}: itself, its minions); nothing happens.</li>
      * </ul>
      * A move that hits each target once marks a target struck only when strike returns true, so a swallowed hit is tried
@@ -2147,11 +2153,39 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * if (!struck.contains(e.getUUID()) && strike(e, DAMAGE)) struck.add(e.getUUID());
      * }</pre>
      *
-     * @return whether the hit landed ({@code hurt} returned true)
+     * @return whether the hit landed ({@code hurt} returned true) or a shield blocked it
      */
     public boolean strike(LivingEntity e, float damage) {
         if (isAlly(e)) return false;
-        return e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
+        LivingEntity outerTarget = striking;
+        boolean outerBlocked = strikeBlocked;
+        striking = e;
+        strikeBlocked = false;
+        try {
+            boolean landed = e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
+            return landed || strikeBlocked;
+        } finally {
+            // Restored, not cleared: something the hit sets off (a death, a damage event) may strike again in between.
+            striking = outerTarget;
+            strikeBlocked = outerBlocked;
+        }
+    }
+
+    /** The target {@link #strike} is hitting while its {@code hurt} runs, or null. */
+    private LivingEntity striking;
+    /** Whether that target's shield blocked the hit ({@link #blockedByShield}). */
+    private boolean strikeBlocked;
+
+    /**
+     * Vanilla calls this on the attacker from inside the defender's {@code hurt} when the defender's shield blocks a
+     * melee hit (not a projectile): after NeoForge's {@code LivingShieldBlockEvent} decided the block, before the damage
+     * immunity is checked. Vanilla still knocks the defender back; {@link #strike} notes the block to count the hit as
+     * landed.
+     */
+    @Override
+    protected void blockedByShield(LivingEntity defender) {
+        super.blockedByShield(defender);
+        if (defender == striking) strikeBlocked = true;
     }
 
     // ---- death, loot, progression ----------------------------------------------------------
