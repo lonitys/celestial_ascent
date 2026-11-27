@@ -48,21 +48,26 @@ public final class ZoneGround {
         tops = new float[sizeX * sizeZ];
     }
 
-    /** Samples every column now (zone age {@code age}). */
+    /**
+     * Samples every column now (zone age {@code age}). A zone with no surface under any of its columns lies in the open
+     * air (a flying boss's zone at a flier's height): it is drawn flat at its own height, as a small zone always is, so
+     * the flier sees what hits it (laid as a carpet it would draw nothing).
+     */
     public void sample(BlockGetter level, int age) {
-        boolean allBase = true;
+        boolean allBase = true, anySurface = false;
         for (int iz = 0; iz < sizeZ; iz++) {
             for (int ix = 0; ix < sizeX; ix++) {
                 float h = surface(level, minX + ix, minZ + iz, baseY);
                 tops[iz * sizeX + ix] = h;
                 if (h != 0) allBase = false;
+                if (!Float.isNaN(h)) anySurface = true;
             }
         }
-        flat = allBase;
+        flat = allBase || !anySurface;
         sampledAge = age;
     }
 
-    /** Every column lies at the zone's own height: the zone can be drawn flat, without cutting it into columns. */
+    /** Every column lies at the zone's own height, or none has a surface (the open air): the zone is drawn flat, uncut. */
     public boolean isFlat() {
         return flat;
     }
