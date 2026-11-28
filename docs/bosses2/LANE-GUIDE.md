@@ -559,6 +559,8 @@ before you judge a shot. Back up the shots you report.
 - A stage change's shockwave sets players' velocity: do not mistake it for your attack's push in tests.
 - The stage-change shockwave never pushes players into the void; your own pushes must do the same (trap 10 / void):
   pass them through `SafePush.of(e, push)`, which shortens a push that would land without ground under it.
+- `SafePush` counts lava, fire (soul fire too) and magma blocks under a landing point as unsafe, like the void: a push
+  toward them is shortened the same way (`SafePushTests.pushNeverLandsInLavaFireOrMagma`).
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
