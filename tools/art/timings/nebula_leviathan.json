@@ -1,12 +1,12 @@
 {
   "boss": "nebula_leviathan",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 5,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 6
   },
   "scenes": {
@@ -64,7 +64,7 @@
     },
     {
       "id": "tail_whip",
-      "clip": "attack.coil",
+      "clip": "attack.tail_whip",
       "windup": 16,
       "active": 4,
       "recovery": 14,
@@ -88,7 +88,7 @@
     },
     {
       "id": "burrow_dive",
-      "clip": "attack.star_rain",
+      "clip": "attack.burrow_dive",
       "windup": 30,
       "active": 6,
       "recovery": 16,
@@ -100,7 +100,7 @@
     },
     {
       "id": "starspawn",
-      "clip": "attack.star_rain",
+      "clip": "attack.starspawn",
       "windup": 16,
       "active": 4,
       "recovery": 14,
@@ -112,7 +112,7 @@
     },
     {
       "id": "devour",
-      "clip": "attack.nebula_breath",
+      "clip": "attack.devour",
       "windup": 50,
       "active": 4,
       "recovery": 20,
@@ -124,7 +124,7 @@
     },
     {
       "id": "gravity_tide",
-      "clip": "attack.coil",
+      "clip": "attack.gravity_tide",
       "windup": 16,
       "active": 122,
       "recovery": 16,
@@ -142,6 +142,61 @@
       "fromStage": 2
     }
   ],
-  "points": {},
-  "beats": {}
+  "points": {
+    "dust_0": [4.9, 3.1, 89.4],
+    "dust_1": [6.9, 1.0, 83.0],
+    "dust_2": [6.9, -0.2, 75.7],
+    "dust_3": [5.2, -2.1, 68.1],
+    "dust_4": [2.6, -4.1, 60.3],
+    "dust_5": [0.4, -5.1, 51.7],
+    "dust_6": [-0.7, -3.9, 42.4],
+    "dust_7": [-0.8, -0.9, 32.9],
+    "dust_8": [-0.5, 2.7, 23.1],
+    "dust_9": [0.0, 6.0, 10.0],
+    "death_head": [2.9, 24.8, -12.6]
+  },
+  "beats": {
+    "attack.void_bite": {
+      "lunge": [8]
+    },
+    "attack.nebula_breath": {
+      "pulses": [14, 26, 38]
+    },
+    "attack.coil": {
+      "swoop": [6],
+      "squeezes": [20, 32, 44, 56]
+    },
+    "attack.tail_whip": {
+      "turn": [12]
+    },
+    "attack.star_rain": {
+      "waves": [22, 34, 46]
+    },
+    "attack.burrow_dive": {
+      "rear": [4],
+      "mark": [10],
+      "rise": [26]
+    },
+    "attack.devour": {
+      "pull": [6],
+      "sink": [12]
+    },
+    "attack.gravity_tide": {
+      "waves": [16, 36, 56, 76, 96, 116],
+      "crushes": [35, 75, 115]
+    },
+    "intro": {
+      "uncoil": [12],
+      "close": [28],
+      "roar": [60]
+    },
+    "phase": {
+      "flare": [16]
+    },
+    "death": {
+      "blow": [2],
+      "slack": [70],
+      "unravel": [82, 85, 88, 91, 94, 97, 100, 103, 106, 110]
+    }
+  }
 }

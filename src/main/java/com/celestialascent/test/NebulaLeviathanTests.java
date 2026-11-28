@@ -44,13 +44,15 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * The Nebula Leviathan on the 2.0 framework (stage a): every attack runs to its end on a real leviathan and lands on a
+ * The Nebula Leviathan on the 2.0 framework: every attack runs to its end on a real leviathan and lands on a
  * survival player inside its zone, holding still through its recovery; the combo; the bite, the coil's squeezes, the
  * tail's blind spot, the burrow under the ground and back out (also cut short and after a reload), the devour's inhale
  * and the tide's waves (never stronger than a player's own walk), every designed hit landing with real immunity frames;
  * fliers hit at their height and nobody on the ground under them; the island's rim breaking away and its stand-in
- * rifts without arena edits; its Starlings; the chase of a flier, the ranged and hiding answers; and a real fight over an
- * island whose arena is restored.
+ * rifts without arena edits; its Starlings; the chase of a flier, the ranged and hiding answers; a real fight over an
+ * island whose arena is restored; its channelled moves outliving a dead target; a shield-blocked hit left unpushed; and
+ * its scene effects on their clip's beats (the intro's rift, the stage change's flare, the death's rise and stardust),
+ * with cinematic scenes on and off.
  *
  * <p>The leviathan flies (no gravity): it stands on the test floor (helper y 2) without AI until the forced attack, so it
  * does not fly off to circle its target first. Each leviathan's only target is its test's player ({@link AiRuleTests#pin}).
@@ -2075,7 +2077,7 @@ public final class NebulaLeviathanTests {
         });
     }
 
-    // ------------------------------------------------------------------ stage b: the shield
+    // ------------------------------------------------------------------ stage b: the shield, the intro, the flare, the death
 
     /**
      * A hit a shield blocks whole: its knockback never reaches the blocker's screen. Vanilla's {@code hurt} marks the
@@ -2120,5 +2122,198 @@ public final class NebulaLeviathanTests {
         for (int i = 0; i < 5; i++) p.doTick();
         p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.FEET, facing.position());
         h.assertTrue(p.isBlocking(), "the player blocks with its shield");
+    }
+
+    /**
+     * The intro: the rift opens behind it as the intro begins (six plates, upright, behind it), it uncoils on the clip's
+     * {@link NebulaLeviathan#INTRO_UNCOIL} shown {@link CelestialBoss#clipLag} ticks behind the scene, and the rift closes
+     * from {@link NebulaLeviathan#introClose} and is gone (its displays removed) before the veterans' 40-tick intro would
+     * end, so it fits both intros.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "leviathan_intro", skyAccess = true)
+    public static void introRiftOpensAndClosesOnTheClip(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        NebulaLeviathan boss = h.spawn(Stars.LEVIATHAN.get(), new BlockPos(8, 2, 8));
+        CoreTests.eq(h, NebulaLeviathan.INTRO_UNCOIL + boss.clipLag(), boss.introUncoil(), "the uncoil: the clip's, shown its lag later");
+        CoreTests.eq(h, NebulaLeviathan.INTRO_CLOSE + boss.clipLag(), boss.introClose(), "the rift closing: the clip's, shown its lag later");
+        h.assertTrue(boss.introClose() + NebulaLeviathan.RIFT_SHUT < CelestialBoss.INTRO_TICKS_SEEN,
+                "the rift is gone before the veterans' intro ends: " + (boss.introClose() + NebulaLeviathan.RIFT_SHUT));
+        List<net.minecraft.world.entity.Display.BlockDisplay> plates = new ArrayList<>();
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs");
+            plates.addAll(boss.rift());
+            CoreTests.eq(h, 6, plates.size(), "the rift's plates");
+            Vec3 back = Vec3.directionFromRotation(0, boss.yBodyRot).reverse();
+            for (var d : plates) {
+                Vec3 off = d.position().subtract(boss.position());
+                h.assertTrue(off.dot(back) > NebulaLeviathan.RIFT_BACK - 0.5, "a plate behind it: " + off);
+                h.assertTrue(d.getTags().contains(com.celestialascent.core.Fx.TAG), "a plate is an Fx display (dropped on load)");
+            }
+        });
+        h.runAfterDelay(boss.introClose() - 1, () -> {
+            h.assertTrue(plates.stream().noneMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift stands until it closes");
+        });
+        h.runAfterDelay(boss.introClose() + NebulaLeviathan.RIFT_SHUT + 3, () -> {
+            h.assertTrue(plates.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift's displays are gone once it closed");
+            CoreTests.eq(h, List.of(), boss.rift(), "no rift left");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /** A leviathan discarded mid-intro takes its rift with it (its displays also have lifetimes of their own). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "leviathan_intro_cut", skyAccess = true)
+    public static void riftGoesWithTheLeviathan(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        NebulaLeviathan boss = h.spawn(Stars.LEVIATHAN.get(), new BlockPos(8, 2, 8));
+        h.runAfterDelay(4, () -> {
+            List<net.minecraft.world.entity.Display.BlockDisplay> plates = new ArrayList<>(boss.rift());
+            CoreTests.eq(h, 6, plates.size(), "the rift's plates");
+            boss.discard();
+            h.assertTrue(plates.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift went with it");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The stage change: its scales flare once, on {@link NebulaLeviathan#phaseFlare} (the clip's
+     * {@link NebulaLeviathan#PHASE_FLARE} at the stage change's speed, shown its lag later), during the scene.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "leviathan_flare")
+    public static void stageChangeFlaresOnTheClip(GameTestHelper h) {
+        NebulaLeviathan boss = leviathan(h, LEV_ON, 0); // with its AI: a stage change starts in its AI step
+        watchFlare(h, boss, CelestialBoss.TRANSITION_TICKS, 1.0);
+    }
+
+    /**
+     * Watches a stage change that the test starts once the leviathan really ticks: one flare, on the scene tick
+     * {@link NebulaLeviathan#phaseFlare} says, which is the clip's beat at {@code speed}.
+     */
+    private static void watchFlare(GameTestHelper h, NebulaLeviathan boss, int length, double speed) {
+        boolean[] hurt = {false};
+        long[] flaredAt = {-1};
+        int[] flaresSeen = {0};
+        h.onEachTick(() -> {
+            if (!hurt[0] && boss.tickCount >= 4) {
+                hurt[0] = true;
+                boss.setHealth(boss.getMaxHealth() * 0.6f);
+            }
+            if (boss.flares() > flaresSeen[0]) {
+                flaresSeen[0] = boss.flares();
+                // The flare comes from a scheduled task (ServerTickEvent.Post), after this test's tick callbacks.
+                if (flaredAt[0] < 0) flaredAt[0] = h.getLevel().getGameTime() - boss.sceneStart() - 1;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(hurt[0] && boss.phase() == 1 && !boss.inScene(), "the stage change is over");
+            CoreTests.eq(h, length, boss.sceneLengthFor(com.celestialascent.boss.BossScene.TRANSITION), "the stage change's length");
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + NebulaLeviathan.PHASE_FLARE) / speed), boss.phaseFlare(), "the flare tick");
+            CoreTests.eq(h, 1, flaresSeen[0], "one flare");
+            CoreTests.eq(h, (long) boss.phaseFlare(), flaredAt[0], "the flare on its scene tick");
+            boss.discard();
+        });
+    }
+
+    /**
+     * The death: a leviathan killed on the floor rises as the blow throws it up until it has
+     * {@link NebulaLeviathan#DEATH_ROOM} of air under it before it goes slack (its body sags, never into the ground), then
+     * stays there; each part's stardust comes on its own scene tick ({@link NebulaLeviathan#deathUnravelTicks}: the clip's
+     * unravel beats, shown its lag later), tail first, and it is removed at the end of the scene.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_death", skyAccess = true)
+    public static void deathRisesAndUnravelsOnTheClip(GameTestHelper h) {
+        NebulaLeviathan boss = leviathan(h, new BlockPos(8, 2, 8), 0);
+        double floor = boss.getY();
+        List<Integer> dust = new ArrayList<>();
+        double[] atSlack = {-1};
+        watchDeath(h, boss, dust, atSlack);
+        h.runAfterDelay(2, () -> {
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            CoreTests.eq(h, com.celestialascent.boss.BossScene.DEATH, boss.scene(), "the death");
+            CoreTests.eq(h, NebulaLeviathan.DEATH_UNRAVEL.get(0) + 1 + boss.clipLag(), boss.deathUnravelTicks()[0], "the first stardust: the clip's, shown its lag later");
+        });
+        h.runAfterDelay(2 + CelestialBoss.DEATH_TICKS - 10, () -> {
+            double room = atSlack[0] - floor;
+            h.assertTrue(room >= NebulaLeviathan.DEATH_ROOM && room < NebulaLeviathan.DEATH_ROOM + NebulaLeviathan.DEATH_RISE + 1e-6,
+                    "room under it as it goes slack: " + room + " blocks over the floor");
+            CoreTests.eq(h, atSlack[0], boss.getY(), "it stays at that height once slack");
+            CoreTests.eq(h, java.util.Arrays.stream(boss.deathUnravelTicks()).boxed().toList(), dust, "each part's stardust on its tick");
+        });
+        h.runAfterDelay(2 + CelestialBoss.DEATH_TICKS + 4, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the death");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /** Records the death tick of each burst of stardust, and the height as it goes slack. */
+    private static void watchDeath(GameTestHelper h, NebulaLeviathan boss, List<Integer> dust, double[] atSlack) {
+        int[] seen = {0};
+        h.onEachTick(() -> {
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            if (boss.deathTime == boss.deathSlackTick()) atSlack[0] = boss.getY();
+            while (boss.dustBursts() > seen[0]) {
+                seen[0]++;
+                dust.add(boss.deathTime);
+            }
+        });
+    }
+
+    /** The cinematic-scenes setting before the plain-scenes test turned it off, or null. */
+    private static Boolean plainScenesBefore;
+
+    @AfterBatch(batch = "leviathan_plain_scenes")
+    public static void afterPlainScenes(ServerLevel level) {
+        if (plainScenesBefore != null) ModConfig.CINEMATIC_SCENES.set(plainScenesBefore);
+        plainScenesBefore = null;
+    }
+
+    /**
+     * {@code fights.cinematicScenes=false}: no intro (so no rift); the plain 30-tick stage change plays the 70-tick clip
+     * at 2 and its flare keeps up with it; the 80-tick death plays the 140-tick clip at 1.75 and each part's stardust
+     * comes on its scene tick, the last well before it is removed. In a batch of its own, since the config is global; it
+     * is put back once the death has begun (a scene keeps the length it began with), and after the batch whatever
+     * happened.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_plain_scenes", skyAccess = true)
+    public static void plainScenesFitTheirClips(GameTestHelper h) {
+        plainScenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        NebulaLeviathan boss = h.spawn(Stars.LEVIATHAN.get(), new BlockPos(8, 2, 8)); // a fresh one: no intro without scenes
+        boolean[] hurt = {false}, killed = {false};
+        List<Integer> want = new ArrayList<>();
+        long[] flaredAt = {-1};
+        List<Integer> dust = new ArrayList<>();
+        double[] atSlack = {-1};
+        watchDeath(h, boss, dust, atSlack);
+        h.onEachTick(() -> {
+            if (!hurt[0] && boss.tickCount >= 4) {
+                CoreTests.eq(h, com.celestialascent.boss.BossScene.NONE, boss.scene(), "no intro without cinematic scenes");
+                CoreTests.eq(h, List.of(), boss.rift(), "no rift either");
+                hurt[0] = true;
+                boss.setHealth(boss.getMaxHealth() * 0.6f);
+            }
+            if (boss.flares() > 0 && flaredAt[0] < 0) flaredAt[0] = h.getLevel().getGameTime() - boss.sceneStart() - 1;
+            if (hurt[0] && !killed[0] && boss.phase() == 1 && !boss.inScene()) {
+                killed[0] = true;
+                CoreTests.eq(h, 2.0, boss.sceneSpeed(com.celestialascent.boss.BossScene.TRANSITION), "the 70-tick clip into the 30-tick stage change");
+                CoreTests.eq(h, (long) boss.phaseFlare(), flaredAt[0], "the flare on its scene tick");
+                h.assertTrue(boss.phaseFlare() < CelestialBoss.TRANSITION_TICKS_PLAIN, "the flare within the plain stage change");
+                boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+                CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "the plain death's length");
+                CoreTests.eq(h, 1.75, boss.sceneSpeed(com.celestialascent.boss.BossScene.DEATH), "the 140-tick clip into the 80-tick death");
+                int[] ticks = boss.deathUnravelTicks();
+                for (int t : ticks) want.add(t);
+                CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + NebulaLeviathan.DEATH_UNRAVEL.get(0) + 1) / 1.75), ticks[0], "the first stardust tick");
+                h.assertTrue(ticks[ticks.length - 1] < CelestialBoss.DEATH_TICKS_PLAIN - 10, "the last stardust well before the end");
+                afterPlainScenes(h.getLevel()); // the death keeps the length it began with
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(killed[0] && boss.isRemoved(), "the plain death is over");
+            CoreTests.eq(h, want, dust, "each part's stardust on its tick (the plain death's)");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+        });
     }
 }

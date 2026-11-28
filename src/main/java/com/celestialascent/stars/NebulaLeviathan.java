@@ -7,6 +7,8 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.FlyingBoss;
 import com.celestialascent.boss.Hazard;
@@ -15,6 +17,7 @@ import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
+import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -25,11 +28,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Brightness;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
@@ -54,6 +59,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -66,8 +72,11 @@ import java.util.UUID;
 
 /**
  * Nebula Leviathan (1,400 HP), a star serpent that flies: it circles its target at a hover height and steers directly
- * ({@link FlyingBoss}). Converted to the 2.0 framework: windows, warning zones, new moves, its arena and its minion
- * (stage a; its 1.x clips play until its own 2.0 set exists).
+ * ({@link FlyingBoss}). Converted to the 2.0 framework: windows, warning zones, new moves, its arena and its minion,
+ * and its own 2.0 animation set ({@link #fullAnimationSet}): a hover and a glide loop per stage, the intro (it coils
+ * out of a nebula rift, {@link #onIntro}), both stage changes (its star-pattern scales flare, {@link #onPhaseChange}),
+ * the stagger, the death (it unravels into stardust, {@link #deathFx}) and one clip per attack
+ * (tools/art/bosses/nebula_leviathan_anims.py).
  *
  * <p>Moveset by stage (phase 0, 1, 2):
  * <ul>
@@ -387,7 +396,6 @@ public class NebulaLeviathan extends FlyingBoss {
         // It turns its back on its target, backing toward it, and sweeps a wide cone with its tail: run past its head.
         attacks.add(BossAttack.of("tail_whip").range(0, 18).cooldown(90).weight(10)
                 .windup(TAIL_WINDUP).active(4).recovery(14)
-                .animation("attack.coil")
                 .onStart((b, t, i) -> {
                     hint("tail_whip");
                     Vec3 away = flatDirTo(t).reverse();                                 // from the target toward it
@@ -426,7 +434,6 @@ public class NebulaLeviathan extends FlyingBoss {
         // Gap closer: it dives into the ground, swims under it and bursts up through a circle under its target.
         attacks.add(BossAttack.of("burrow_dive").phase(1).gapCloser().range(6, 40).cooldown(160).weight(10)
                 .windup(BURROW_WINDUP).active(BURROW_ACTIVE).recovery(16)
-                .animation("attack.star_rain")
                 .when((b, t) -> isEnemy(t) && withinLeash(t.position()))
                 .onStart((b, t, i) -> {
                     hint("burrow_dive");
@@ -445,7 +452,6 @@ public class NebulaLeviathan extends FlyingBoss {
         // Two Starlings appear round it (at most four of its minions alive).
         attacks.add(BossAttack.of("starspawn").phase(1).range(0, 40).cooldown(600).weight(6)
                 .windup(16).active(4).recovery(14)
-                .animation("attack.star_rain")
                 .when((b, t) -> minionsEnabled() && minionCount() < MAX_MINIONS - 1)
                 .onStart((b, t, i) -> playSound(SoundEvents.WARDEN_SONIC_CHARGE, 2f, 1.6f))
                 .onImpact((b, t, i) -> {
@@ -460,7 +466,6 @@ public class NebulaLeviathan extends FlyingBoss {
         attacks.add(BossAttack.of("devour").ultimate().phase(2).range(0, 26).cooldown(380).weight(9)
                 .windup(DEVOUR_WINDUP).active(4).recovery(20)
                 .persists()                                                     // inhale and swallow through zones set in onStart
-                .animation("attack.nebula_breath")
                 .onStart((b, t, i) -> {
                     hint("devour");
                     aimDir = flatDirTo(t);
@@ -484,7 +489,6 @@ public class NebulaLeviathan extends FlyingBoss {
         attacks.add(BossAttack.of("gravity_tide").phase(2).range(0, TIDE_REACH).cooldown(260).weight(8)
                 .windup(16).active(TIDE_WAVES * TIDE_WAVE + 2).recovery(16)
                 .persists()                                                     // waves and crushes through zones set in onStart
-                .animation("attack.coil")
                 .onStart((b, t, i) -> {
                     hint("gravity_tide");
                     Vec3 c = aimGround(position(), t);
@@ -1288,15 +1292,322 @@ public class NebulaLeviathan extends FlyingBoss {
     }
 
     /**
-     * A stage change, in its TRANSITION scene: no damage and no push. A burst of nebula; as stage 3 begins, the island's
-     * edge breaks away ({@link #breakRim}).
+     * A stage change, in its TRANSITION scene: no damage and no push. A puff of nebula as it coils in, then its
+     * star-pattern scales flare in step with the clip ({@link #phaseFlare}: starlight along its whole body); as stage 3
+     * begins, the island's edge breaks away ({@link #breakRim}).
      */
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
-        s.sendParticles(NEBULA, getX(), getY() + 1, getZ(), 40, 2.5, 1.5, 2.5, 0);
-        s.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 40, 2.5, 1.5, 2.5, 0.2);
+        s.sendParticles(NEBULA, getX(), getY() + 1, getZ(), 16, 1.5, 0.8, 1.5, 0);
+        s.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 16, 1.5, 0.8, 1.5, 0.1);
+        // laterUnlessDead: a stage change's own effect (the scene ends no attack it could belong to).
+        laterUnlessDead(phaseFlare(), this::flare);
         if (phase == 2) breakRim();
+    }
+
+    // ------------------------------------------------------------------ animations: the intro, the stage change, the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /** A point on the model (model pixels, Bedrock axes: -z is its front, -x its right) in the world, as drawn now. */
+    public Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // its right
+        double forward = -px.z * s, right = -px.x * s;
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /** Star-coloured dust: the light of its scales (the stage change's flare, the death's stardust). */
+    private static final DustParticleOptions STARLIGHT = new DustParticleOptions(new Vector3f(0.72f, 0.86f, 1f), 1.1f);
+    /** Its head (model pixels, rest pose), and its body's middle line, head to tail (each part's middle, rest pose). */
+    public static final Vec3 HEAD_AT = new Vec3(0, 25.5, -18);
+    public static final List<Vec3> SPINE = List.of(new Vec3(0, 15, 10), new Vec3(-0.5, 14.2, 23.4), new Vec3(-1.8, 12.3, 33.6),
+            new Vec3(-3.4, 10.2, 43.3), new Vec3(-4.1, 9.5, 52.6), new Vec3(-3.1, 10.4, 61.5), new Vec3(-0.9, 12.1, 69.5),
+            new Vec3(1.3, 13.1, 77.1), new Vec3(1.9, 12.9, 84.4), new Vec3(0.5, 13, 91.1));
+
+    /**
+     * Ticks of the "intro" clip (nebula_leviathan_anims.py reads them from the timings export): it lies coiled in the
+     * rift that opens behind it as the intro begins ({@link #RIFT_OPEN} ticks to open), uncoils out of it from
+     * {@link #INTRO_UNCOIL}, the rift closes from {@link #INTRO_CLOSE} (gone {@link #RIFT_SHUT} ticks later, before
+     * the veterans' 40-tick intro ends), and it roars on {@link #INTRO_ROAR}.
+     */
+    public static final int INTRO_UNCOIL = 12, INTRO_CLOSE = 28, INTRO_ROAR = 60;
+    public static final int RIFT_OPEN = 8, RIFT_SHUT = 5;
+    /** The rift: how far behind it (blocks), how high over its feet, how wide each of its plates is. */
+    public static final double RIFT_BACK = 3.6, RIFT_UP = 1.0;
+    public static final float RIFT_SIZE = 4.4f;
+    /** The rift's displays (empty once it closed): discarded with the leviathan. */
+    private List<Display.BlockDisplay> rift = List.of();
+
+    /** Intro tick on which it starts to uncoil: the clip's {@link #INTRO_UNCOIL}, shown {@link #clipLag()} ticks behind the scene. */
+    public int introUncoil() {
+        return sceneTickOf(BossScene.INTRO, INTRO_UNCOIL);
+    }
+
+    /** Intro tick on which the rift starts to close; it is gone {@link #RIFT_SHUT} ticks later. */
+    public int introClose() {
+        return sceneTickOf(BossScene.INTRO, INTRO_CLOSE);
+    }
+
+    /** The rift's displays now (empty before the intro and once it closed): a GameTest hook. */
+    public List<Display.BlockDisplay> rift() {
+        return rift;
+    }
+
+    /**
+     * The intro: a nebula rift opens behind it (a dark twelve-pointed star of Fx displays rimmed with purple light,
+     * upright, facing the way it faces), out of which it uncoils on {@link #introUncoil()}, in step with the clip
+     * ({@link #sceneTickOf}); the rift closes behind it from {@link #introClose()}, well before the veterans' 40-tick intro
+     * ends. Nothing comes toward the players watching or across the title card under it. laterUnlessRemoved: a leviathan
+     * killed mid-intro still finishes its rift; the displays have lifetimes of their own and go with the leviathan
+     * ({@link #remove}).
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        List<Display.BlockDisplay> plates = openRift(s);
+        rift = plates;
+        playSound(SoundEvents.PORTAL_TRIGGER, 1.2f, 1.6f);
+        laterUnlessRemoved(introUncoil(), () -> {
+            Vec3 c = modelPoint(HEAD_AT);
+            sl().sendParticles(NEBULA, c.x, c.y, c.z, 14, 0.8, 0.6, 0.8, 0);
+            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 16, 0.8, 0.6, 0.8, 0.15);
+            playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
+        });
+        laterUnlessRemoved(introClose(), () -> {
+            for (int k = 0; k < plates.size(); k++) Fx.reshape(plates.get(k), riftShape(k, 0.02f), RIFT_SHUT - 1);
+            Vec3 c = riftCentre();
+            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 20, 0.6, 0.6, 0.6, 0.3);
+            playSound(SoundEvents.PORTAL_TRAVEL, 0.5f, 1.8f);
+        });
+        laterUnlessRemoved(introClose() + RIFT_SHUT + 1, () -> {
+            if (rift == plates) rift = List.of();
+        });
+        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_ROAR), () -> playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.7f));
+    }
+
+    /** The rift's middle: {@link #RIFT_BACK} behind it, {@link #RIFT_UP} over its feet. */
+    private Vec3 riftCentre() {
+        Vec3 back = Vec3.directionFromRotation(0, yBodyRot).reverse();
+        return position().add(back.scale(RIFT_BACK * stageSize())).add(0, RIFT_UP, 0);
+    }
+
+    /**
+     * The rift's plates, opening from a point over {@link #RIFT_OPEN} ticks: three dark ones before three of purple
+     * light. Each lives until the rift has closed (a lifetime of its own, whatever happens to the leviathan).
+     */
+    private List<Display.BlockDisplay> openRift(ServerLevel s) {
+        List<Display.BlockDisplay> out = new ArrayList<>();
+        Vec3 c = riftCentre();
+        int life = introClose() + RIFT_SHUT + 1;
+        for (int k = 0; k < 6; k++) {
+            BlockState state = k < 3 ? Blocks.BLACK_CONCRETE.defaultBlockState() : Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+            Display.BlockDisplay d = Fx.block(s, c, state, riftShape(k, 0.02f), life);
+            if (k >= 3) d.setBrightnessOverride(new Brightness(15, 15));
+            out.add(d);
+            int plate = k;
+            laterUnlessRemoved(2, () -> Fx.reshape(d, riftShape(plate, 1f), RIFT_OPEN - 2));
+        }
+        s.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 24, 1.2, 1.2, 1.2, 0.05);
+        s.sendParticles(NEBULA, c.x, c.y, c.z, 12, 1.4, 1.4, 1.4, 0);
+        return out;
+    }
+
+    /**
+     * Plate {@code k} of the rift at {@code size} of its full width: upright, facing the way the leviathan faces, turned
+     * 30 degrees from the one before in its own plane (three squares: a twelve-pointed star); the purple ones (3 to 5)
+     * a little larger and just behind the dark ones, so they show as its rim.
+     */
+    private Transformation riftShape(int k, float size) {
+        float w = (float) (RIFT_SIZE * stageSize() * size * (k < 3 ? 1f : 1.16f));
+        float depth = 0.06f, behind = k < 3 ? 0f : 0.08f;
+        Quaternionf rot = new Quaternionf().rotateY(-yBodyRot * Mth.DEG_TO_RAD).rotateZ((float) Math.toRadians(30 * (k % 3) + 15));
+        Vector3f t = new Vector3f(-w / 2f, -w / 2f, behind).rotate(rot);
+        return new Transformation(t, rot, new Vector3f(w, w, depth), new Quaternionf());
+    }
+
+    /** The rift goes with the leviathan (discarded or killed mid-intro); an unloaded one's plates unload with it. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) {
+            for (Display.BlockDisplay d : rift) d.discard();
+            rift = List.of();
+        }
+        super.remove(reason);
+    }
+
+    /** Tick of the "phase2"/"phase3" clips on which its star-pattern scales flare. */
+    public static final int PHASE_FLARE = 16;
+
+    /** TRANSITION tick of the flare: the clip's {@link #PHASE_FLARE} at the stage change's speed, behind by its lag. */
+    public int phaseFlare() {
+        return sceneTickOf(BossScene.TRANSITION, PHASE_FLARE);
+    }
+
+    /** How many flares and death bursts of stardust it has made (effects a test cannot see otherwise): GameTest hooks. */
+    private int flares, dustBursts;
+
+    public int flares() {
+        return flares;
+    }
+
+    public int dustBursts() {
+        return dustBursts;
+    }
+
+    /** The flare: starlight along its whole body, head to tail, as its scales blaze up; small and close to it. */
+    private void flare() {
+        flares++;
+        for (Vec3 px : SPINE) {
+            Vec3 p = modelPoint(px);
+            sl().sendParticles(STARLIGHT, p.x, p.y, p.z, 5, 0.45, 0.35, 0.45, 0);
+            sl().sendParticles(ParticleTypes.GLOW, p.x, p.y, p.z, 1, 0.4, 0.3, 0.4, 0.02);
+        }
+        Vec3 h = modelPoint(HEAD_AT);
+        sl().sendParticles(STARLIGHT, h.x, h.y, h.z, 6, 0.5, 0.4, 0.5, 0);
+        playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.6f);
+        playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 1.4f);
+    }
+
+    /**
+     * Ticks of the "death" clip (nebula_leviathan_anims.py reads them from the timings export): the blow, the moment it
+     * goes slack after its death throes, and each part of it unravelling into stardust, tail first ({@link #DEATH_PARTS}:
+     * the tail with its fan, seg8 ... seg1, then its body with its head), each shrinking away over
+     * {@link #DEATH_SHRINK} ticks from its beat.
+     */
+    public static final int DEATH_BLOW = 2, DEATH_SLACK = 70, DEATH_SHRINK = 4;
+    public static final List<Integer> DEATH_UNRAVEL = List.of(82, 85, 88, 91, 94, 97, 100, 103, 106, 110);
+    public static final List<String> DEATH_PARTS = List.of("tail", "seg8", "seg7", "seg6", "seg5", "seg4", "seg3", "seg2", "seg1", "body");
+    /**
+     * Where each part's middle is as it unravels (model pixels; the clip puts them there, points dust_0 to dust_9 of the
+     * timings export, asserted by the anim script): the slack body hanging in a loose curve, tail first.
+     */
+    public static final List<Vec3> DEATH_DUST = List.of(new Vec3(4.9, 3.1, 89.4), new Vec3(6.9, 1.0, 83.0), new Vec3(6.9, -0.2, 75.7),
+            new Vec3(5.2, -2.1, 68.1), new Vec3(2.6, -4.1, 60.3), new Vec3(0.4, -5.1, 51.7), new Vec3(-0.7, -3.9, 42.4),
+            new Vec3(-0.8, -0.9, 32.9), new Vec3(-0.5, 2.7, 23.1), new Vec3(0, 6.0, 10.0));
+    /** Where its head is as it goes with its body, the last part (model pixels; point death_head, asserted the same way). */
+    public static final Vec3 DEATH_HEAD = new Vec3(2.9, 24.8, -12.6);
+    /**
+     * Room its slack body needs under it (blocks): a leviathan dying lower (after its devour, over its tide) rises
+     * {@link #DEATH_RISE} blocks a tick until it has this much air under it (or it goes slack), so its sagging body never
+     * sinks into the ground.
+     */
+    public static final double DEATH_ROOM = 2.0, DEATH_RISE = 0.2;
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body), each effect on the tick the
+     * clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too: a puff of nebula from its head as the
+     * blow lands; a low moan as it goes slack; as each part unravels, tail first, a burst of stardust from it that drifts
+     * down onto the island under it, its head the last and largest. Until it goes slack it keeps {@link #DEATH_ROOM} of
+     * air under it (not while it rises out of the ground it died in). Nothing of it pushes; its drops land where the
+     * base's {@link #safeDropSpot} puts them (over the void: at the nearest recipient on ground, else on its home's ground).
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // The beats' scene ticks, worked out once as the death begins (also for a leviathan loaded mid-death): the scene's
+        // speed is fixed for the whole scene, so they never change.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (!surfacing) {
+            boolean rise = deathTime < beats.slack() && BossAi.heightAboveGround(this) < DEATH_ROOM;
+            setDeltaMovement(0, rise ? DEATH_RISE : 0, 0);
+        }
+        if (deathTime == beats.blow()) {
+            Vec3 h = modelPoint(HEAD_AT);
+            sl.sendParticles(NEBULA, h.x, h.y, h.z, 10, 0.5, 0.4, 0.5, 0);
+            playSound(SoundEvents.ENDER_DRAGON_HURT, 3f, 0.6f);
+        }
+        if (deathTime == beats.slack()) playSound(SoundEvents.ELDER_GUARDIAN_DEATH, 2f, 0.6f);
+        for (int k = 0; k < beats.unravel().length; k++) {
+            if (deathTime != beats.unravel()[k]) continue;
+            boolean last = k == beats.unravel().length - 1;
+            dustBursts++;
+            stardust(sl, modelPoint(DEATH_DUST.get(k)), last ? 2 : 1);
+            if (last) stardust(sl, modelPoint(DEATH_HEAD), 2);
+            playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2f, 0.6f + 0.08f * k);
+            if (last) playSound(SoundEvents.BEACON_DEACTIVATE, 2.5f, 0.8f);
+        }
+    }
+
+    /** A burst of stardust at {@code p}: starlight and nebula, and grains that drift down onto the ground under it. */
+    private static void stardust(ServerLevel sl, Vec3 p, int size) {
+        sl.sendParticles(STARLIGHT, p.x, p.y, p.z, 8 * size, 0.4 * size, 0.35 * size, 0.4 * size, 0);
+        sl.sendParticles(NEBULA, p.x, p.y, p.z, 4 * size, 0.4 * size, 0.3 * size, 0.4 * size, 0);
+        sl.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.PURPLE_CONCRETE_POWDER.defaultBlockState()),
+                p.x, p.y, p.z, 5 * size, 0.5 * size, 0.2, 0.5 * size, 0);
+    }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow, going slack, and each part's
+     * unravelling (a tick into its shrinking: the clip's beat + 1, {@link #deathUnravelTicks()}).
+     */
+    private record DeathBeats(int blow, int slack, int[] unravel) {
+        static DeathBeats of(NebulaLeviathan l) {
+            return new DeathBeats(l.sceneTickOf(BossScene.DEATH, DEATH_BLOW), l.deathSlackTick(), l.deathUnravelTicks());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene ticks of each part's stardust (the clip's unravel beats + 1), tail first, in either mode. */
+    public int[] deathUnravelTicks() {
+        int[] out = new int[DEATH_UNRAVEL.size()];
+        for (int k = 0; k < out.length; k++) out[k] = sceneTickOf(BossScene.DEATH, DEATH_UNRAVEL.get(k) + 1);
+        return out;
+    }
+
+    /** The DEATH scene tick on which it goes slack (its rise for room ends there). */
+    public int deathSlackTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_SLACK);
+    }
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (nebula_leviathan_anims.py reads them): the bite's
+     * lunge, the breath's pulses, the coil's swoop and squeezes, the tail's turn, the star waves, the burrow's rear,
+     * mark and rise, the devour's inhale and sink, the tide's waves and crushes; the moments of the intro, the stage
+     * change and the death that the server times its effects to ({@link #onIntro}, {@link #flare}, {@link #deathFx}),
+     * and where each part of it is as it unravels.
+     */
+    @Override
+    protected void exportTimings(BossTimings.Extras x) {
+        for (int k = 0; k < DEATH_DUST.size(); k++) x.point("dust_" + k, DEATH_DUST.get(k));
+        x.point("death_head", DEATH_HEAD);
+        x.beat("attack.void_bite", "lunge", BITE_LUNGE_FROM);
+        x.beat("attack.nebula_breath", "pulses", series(attack("nebula_breath").impactTick(), BREATH_GAP, BREATH_PULSES));
+        x.beat("attack.coil", "swoop", COIL_SWOOP_FROM);
+        x.beat("attack.coil", "squeezes", series(attack("coil").impactTick(), COIL_GAP, COIL_SQUEEZES));
+        x.beat("attack.tail_whip", "turn", TAIL_TURN);
+        x.beat("attack.star_rain", "waves", series(attack("star_rain").impactTick(), STAR_STEP, STAR_WAVES));
+        int burrow = attack("burrow_dive").impactTick();
+        x.beat("attack.burrow_dive", "rear", BURROW_REAR);
+        x.beat("attack.burrow_dive", "mark", BURROW_MARK);
+        x.beat("attack.burrow_dive", "rise", burrow - BURROW_RISE);
+        x.beat("attack.devour", "pull", DEVOUR_PULL_FROM);
+        x.beat("attack.devour", "sink", DEVOUR_SINK);
+        int tide = attack("gravity_tide").impactTick();
+        x.beat("attack.gravity_tide", "waves", series(tide, TIDE_WAVE, TIDE_WAVES));
+        x.beat("attack.gravity_tide", "crushes", series(tide + TIDE_WAVE - 1, 2 * TIDE_WAVE, (TIDE_WAVES + 1) / 2));
+        x.beat("intro", "uncoil", INTRO_UNCOIL);
+        x.beat("intro", "close", INTRO_CLOSE);
+        x.beat("intro", "roar", INTRO_ROAR);
+        x.beat("phase", "flare", PHASE_FLARE);
+        x.beat("death", "blow", DEATH_BLOW);
+        x.beat("death", "slack", DEATH_SLACK);
+        x.beat("death", "unravel", DEATH_UNRAVEL.stream().mapToInt(Integer::intValue).toArray());
+    }
+
+    /** {@code n} ticks from {@code from}, {@code step} apart. */
+    private static int[] series(int from, int step, int n) {
+        int[] out = new int[n];
+        for (int k = 0; k < n; k++) out[k] = from + k * step;
+        return out;
     }
 
     // ------------------------------------------------------------------ AI: the chase, hiding, surfacing
