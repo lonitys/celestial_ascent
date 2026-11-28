@@ -18,6 +18,7 @@ import com.celestialascent.core.ModConfig;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -196,6 +197,37 @@ public class EnderColossus extends CelestialBoss {
     /** How far from it its death and removal reach its guards (blocks); one farther dies on its own check. */
     public static final double GUARD_REACH = 64;
 
+    // ---- scenes: the clip ticks the server times its effects to (ender_colossus_anims.py reads them) ----
+    /**
+     * "intro": an End portal opens on the ground under it as the intro begins ({@link #onIntro}) and it climbs out of it,
+     * crown first: its fists grip the portal's rim on {@link #INTRO_GRIP} (at {@link #INTRO_GRIP_RIGHT} and
+     * {@link #INTRO_GRIP_LEFT}), it stands on both feet by {@link #INTRO_OUT}, the portal closes on {@link #INTRO_CLOSE}
+     * (by the end of the veterans' 40-tick intro), and it roars on {@link #INTRO_ROAR}.
+     */
+    public static final int INTRO_GRIP = 12, INTRO_OUT = 30, INTRO_CLOSE = 34, INTRO_ROAR = 66;
+    /** Where its fists grip the portal's rim in the intro (model pixels, on the ground; the clip puts them there). */
+    public static final Vec3 INTRO_GRIP_RIGHT = new Vec3(-38, 0, -12), INTRO_GRIP_LEFT = new Vec3(38, 0, -12);
+    /** The End portal of the intro and the void of the death: its radius (blocks), the ticks it takes to open and shut. */
+    public static final double PORTAL_RADIUS = 2.4, VOID_RADIUS = 2.7;
+    public static final int PORTAL_OPEN = 5, PORTAL_SHUT = 6;
+    /** "phase2" / "phase3": the void surges through it on these clip ticks (a ring of void round its feet). */
+    public static final int PHASE2_SURGE = 14, PHASE3_SURGE = 16;
+    /**
+     * "death": the blow rocks it; a crack of void light at each of {@link #DEATH_CRACKS} breaks a part off (its right
+     * pauldron, the spires on its back, its crown); the void opens under the kneeling Colossus on {@link #DEATH_VOID}, it
+     * collapses into it on {@link #DEATH_COLLAPSE} as fragments of end stone fly apart (gone 20 ticks later), and the void
+     * closes on {@link #DEATH_CLOSE}.
+     */
+    public static final List<Integer> DEATH_CRACKS = List.of(14, 26, 38);
+    public static final int DEATH_VOID = 64, DEATH_COLLAPSE = 96, DEATH_CLOSE = 124;
+    /**
+     * Where each crack flashes (model pixels): just outside the part it breaks off, where the clip shows that part 2 ticks
+     * after its beat. Exported as points: ender_colossus_anims.py measures the death clip on them.
+     */
+    private static final List<Vec3> DEATH_CRACK_AT = List.of(new Vec3(-26, 75.5, 1.5), new Vec3(6, 83.5, 6), new Vec3(3.5, 79, -18.5));
+    /** The parts of {@link #DEATH_CRACK_AT}, in order, as the timings export names their points ({@code death_crack_<part>}). */
+    private static final List<String> DEATH_CRACK_PARTS = List.of("pauldron", "spires", "crown");
+
     private static final BlockState BEAM_CORE = Blocks.CYAN_CONCRETE.defaultBlockState();
     private static final BlockState BEAM_GLOW = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
     private static final BlockState RIFT_FACE = Blocks.BLACK_CONCRETE.defaultBlockState();
@@ -353,7 +385,6 @@ public class EnderColossus extends CelestialBoss {
         // It sinks into a rift and steps out behind the farthest player, grabs them and hurls them back into the arena.
         attacks.add(BossAttack.of("portal_ambush").range(0, 30).cooldown(220).weight(8)
                 .windup(AMBUSH_WINDUP).active(AMBUSH_HOLD + 2).recovery(16)
-                .animation("attack.rift_blink")
                 .when((b, t) -> isEnemy(t) && ambushPlan(t) != null)
                 .onStart((b, t, i) -> {
                     Object[] plan = ambushPlan(t);
@@ -402,7 +433,6 @@ public class EnderColossus extends CelestialBoss {
         // Anti-air: gravity turns on a flier (a tether shows it first), slamming it down and grounding it.
         attacks.add(BossAttack.of("sky_inversion").antiAir().range(0, SKY_RANGE).cooldown(120).weight(10)
                 .windup(SKY_WINDUP).active(SKY_ACTIVE).recovery(12)
-                .animation("attack.void_slam")
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     skyStruck = false;
@@ -451,7 +481,6 @@ public class EnderColossus extends CelestialBoss {
         // An end crystal on each end stone pillar (raised where missing): while one stands it mends the Colossus.
         attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(500).weight(8)
                 .windup(16).active(4).recovery(14)
-                .animation("attack.shulker_barrage")
                 .when((b, t) -> crystals.isEmpty() && !minorBoss())
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f))
                 .onImpact((b, t, i) -> raiseCrystals()));
@@ -459,7 +488,6 @@ public class EnderColossus extends CelestialBoss {
         // Gravity turns over: every player around floats for 2 s, then is slammed down (grounded).
         attacks.add(BossAttack.of("inversion").phase(1).range(0, INVERSION_RADIUS).cooldown(260).weight(8)
                 .windup(INVERSION_WINDUP).active(INVERSION_HOLD + 2).recovery(14)
-                .animation("phase")
                 .onStart((b, t, i) -> {
                     hint("inversion");
                     aimZone = Telegraph.circle(floor(position()), INVERSION_RADIUS);
@@ -520,7 +548,6 @@ public class EnderColossus extends CelestialBoss {
         // Four rifts tear open round it and fire shulker bullets for 8 s, while it fights on.
         attacks.add(BossAttack.of("rift_storm").phase(2).range(0, RIFT_REACH).cooldown(400).weight(8)
                 .windup(RIFT_WINDUP).active(6).recovery(14)
-                .animation("attack.shulker_barrage")
                 .when((b, t) -> rifts.isEmpty())
                 .onStart((b, t, i) -> {
                     hint("rift_storm");
@@ -1151,6 +1178,17 @@ public class EnderColossus extends CelestialBoss {
         for (SentinelConstruct g : guards()) g.holdAttacks(sceneTicksLeft() + 1);
         for (int k = 0; k < phase + 1; k++) laterUnlessDead(10 + k * 10, () -> callGuard(s));
         playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.5f);
+        // The void surges through it as the clip shows (its core flares, its arms fling wide): a ring of void round its
+        // feet, outside the body, in either scene mode.
+        laterUnlessDead(surgeTick(phase), () -> {
+            Fx.ring(s, ParticleTypes.REVERSE_PORTAL, position().add(0, 0.2, 0), 2.6, 28, 0);
+            playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.5f);
+        });
+    }
+
+    /** The TRANSITION tick on which the void surges through it into {@code phase}: the clip's surge, {@link #clipLag()} behind. */
+    public int surgeTick(int phase) {
+        return sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, phase >= 2 ? PHASE3_SURGE : PHASE2_SURGE);
     }
 
     /**
@@ -1481,6 +1519,12 @@ public class EnderColossus extends CelestialBoss {
         if (!level().isClientSide) {
             boolean forGood = reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER;
             dropBeams();
+            // The intro's portal and the death's void go with it (each piece also has its own lifetime, and Fx displays
+            // never load back from disk: an unload that keeps their chunk loaded leaves them only until that runs out).
+            for (PortalPiece p : portal) p.display().discard();
+            for (PortalPiece p : deathVoid) p.display().discard();
+            portal = List.of();
+            deathVoid = List.of();
             if (forGood) dropBullets();
             for (Rift r : rifts) r.close();
             for (Crystal c : crystals) {
@@ -1540,6 +1584,237 @@ public class EnderColossus extends CelestialBoss {
         }
         riftsFrom = tag.getLong("RiftsFrom");
         riftsUntil = tag.getLong("RiftsUntil");
+    }
+
+    // ------------------------------------------------------------------ timings, animations, intro and death
+
+    /**
+     * The timings its clips are made to beyond each attack's windows (ender_colossus_anims.py reads them): where it holds
+     * the ambush's victim, the rift steps, the throw, the beam's sweep, the barrage's shots, the tether's flare, the lift
+     * and the slam of its gravity moves, and the moments of its scene clips the server times its effects to
+     * ({@link #onIntro}, {@link #onPhaseChange}, {@link #deathFx}), with the points those effects come from.
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("ambush_grip", AMBUSH_GRIP);
+        x.point("intro_grip_right", INTRO_GRIP_RIGHT);
+        x.point("intro_grip_left", INTRO_GRIP_LEFT);
+        for (int k = 0; k < DEATH_CRACK_AT.size(); k++) x.point("death_crack_" + DEATH_CRACK_PARTS.get(k), DEATH_CRACK_AT.get(k));
+        x.beat("attack.ender_beam", "sweep_end", attack("ender_beam").impactTick() + BEAM_ACTIVE - 1);
+        x.beat("attack.rift_blink", "step", BLINK_AT);
+        x.beat("attack.portal_ambush", "step", AMBUSH_AT);
+        x.beat("attack.portal_ambush", "throw", attack("portal_ambush").impactTick() + AMBUSH_HOLD);
+        x.beat("attack.sky_inversion", "flare", SKY_WINDUP - 5);
+        int barrageAt = attack("shulker_barrage").impactTick();
+        int[] shots = new int[BARRAGE_SHOTS];
+        for (int k = 0; k < BARRAGE_SHOTS; k++) shots[k] = barrageAt + k * BARRAGE_EVERY;
+        x.beat("attack.shulker_barrage", "shots", shots);
+        x.beat("attack.inversion", "slam", attack("inversion").impactTick() + INVERSION_HOLD);
+        x.beat("attack.gravity_well", "lift", WELL_LIFT_AT);
+        x.beat("intro", "grip", INTRO_GRIP);
+        x.beat("intro", "out", INTRO_OUT);
+        x.beat("intro", "close", INTRO_CLOSE);
+        x.beat("intro", "roar", INTRO_ROAR);
+        x.beat("phase2", "surge", PHASE2_SURGE);
+        x.beat("phase3", "surge", PHASE3_SURGE);
+        x.beat("death", "cracks", DEATH_CRACKS.stream().mapToInt(Integer::intValue).toArray());
+        x.beat("death", "void", DEATH_VOID);
+        x.beat("death", "collapse", DEATH_COLLAPSE);
+        x.beat("death", "close", DEATH_CLOSE);
+    }
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /** The intro's End portal while it stands (server): discarded with the Colossus; each piece has its own lifetime too. */
+    private List<PortalPiece> portal = List.of();
+    /** The void it sinks into as it dies, while it stands (server): as {@link #portal}. */
+    private List<PortalPiece> deathVoid = List.of();
+
+    /**
+     * The intro, in step with its clip ({@link #sceneTickOf}): an End portal opens on the ground under it (a black pool in
+     * a violet rim, a ring of portal frames with their eyes rising round it); its fists grip the rim with a puff of end
+     * stone dust, the portal closes once it stands on both feet, and it roars. Scheduled to run unless it was removed, so
+     * one killed mid-intro still finishes it; the veterans' short intro gets the same, the portal closing as it ends. With
+     * no ground under it (nothing to open a portal in) only the sounds play.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        int close = sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_CLOSE);
+        List<PortalPiece> pieces = openPortal(s, PORTAL_RADIUS, true, close + PORTAL_SHUT + 2);
+        portal = pieces;
+        playSound(SoundEvents.END_PORTAL_SPAWN, 1.5f, 0.8f);
+        laterUnlessRemoved(sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_GRIP), () -> {
+            BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.END_STONE.defaultBlockState());
+            for (Vec3 g : List.of(INTRO_GRIP_RIGHT, INTRO_GRIP_LEFT)) {
+                Vec3 p = modelPoint(g);
+                s.sendParticles(dust, p.x, p.y + 0.1, p.z, 12, 0.3, 0.05, 0.3, 0.1);
+            }
+            playSound(SoundEvents.STONE_BREAK, 2f, 0.5f);
+        });
+        laterUnlessRemoved(close, () -> {
+            shutPortal(pieces);
+            playSound(SoundEvents.END_PORTAL_FRAME_FILL, 1.5f, 0.5f);
+        });
+        laterUnlessRemoved(close + PORTAL_SHUT + 2, () -> {
+            if (portal == pieces) portal = List.of();
+        });
+        laterUnlessRemoved(introRoarTick(), () -> {
+            Fx.ring(s, ParticleTypes.REVERSE_PORTAL, position().add(0, 0.2, 0), 2.4, 26, 0);
+            playSound(SoundEvents.ENDER_DRAGON_GROWL, 2.5f, 0.6f);
+        });
+    }
+
+    /** The INTRO tick on which its fists grip the portal's rim: the clip's {@link #INTRO_GRIP}, {@link #clipLag()} behind. */
+    public int introGripTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_GRIP);
+    }
+
+    /** The INTRO tick on which it roars: the clip's {@link #INTRO_ROAR}. */
+    public int introRoarTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_ROAR);
+    }
+
+    /** One piece of a portal: its display and its open and shut shapes (it opens from the shut one). */
+    private record PortalPiece(Display.BlockDisplay display, Transformation open, Transformation shut) {}
+
+    /**
+     * A portal on the ground under it ({@code frames}: the intro's End portal, a ring of portal frames round it; else the
+     * death's void): a black pool in a violet rim, which grows from nothing over {@link #PORTAL_OPEN} ticks, gone after
+     * {@code life} ticks whatever happens. None without ground under it.
+     */
+    private List<PortalPiece> openPortal(ServerLevel s, double radius, boolean frames, int life) {
+        double gy = ZoneGround.groundY(level(), getBlockX(), getBlockZ(), getY(), 6);
+        if (Double.isNaN(gy)) return List.of();
+        Vec3 at = new Vec3(getX(), gy, getZ());
+        List<PortalPiece> out = new ArrayList<>();
+        for (int k = 0; k < 2; k++) {
+            float yaw = k * Mth.HALF_PI / 2;
+            out.add(portalPiece(s, at, RIFT_RIM, flatSquare(radius + 0.25, 0.02f, yaw, 0.01f), flatSquare(0.05, 0.02f, yaw, 0.01f), life, true));
+            out.add(portalPiece(s, at, RIFT_FACE, flatSquare(radius, 0.02f, yaw, 0.03f), flatSquare(0.04, 0.02f, yaw, 0.03f), life, false));
+        }
+        if (frames) {
+            BlockState frame = Blocks.END_PORTAL_FRAME.defaultBlockState().setValue(net.minecraft.world.level.block.EndPortalFrameBlock.HAS_EYE, true);
+            for (int k = 0; k < 12; k++) {
+                float a = Mth.TWO_PI * k / 12;
+                Vec3 o = new Vec3(Mth.cos(a) * (radius + 0.45), 0, Mth.sin(a) * (radius + 0.45));
+                out.add(portalPiece(s, at, frame, frameShape(o, a, 0), frameShape(o, a, -0.8f), life, false));
+            }
+        }
+        s.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y + 0.3, at.z, 30, radius * 0.4, 0.2, radius * 0.4, 0.05);
+        return out;
+    }
+
+    private PortalPiece portalPiece(ServerLevel s, Vec3 at, BlockState state, Transformation open, Transformation shut, int life, boolean glow) {
+        Display.BlockDisplay d = Fx.block(s, at, state, shut, life);
+        if (glow) d.setBrightnessOverride(new Brightness(15, 15));
+        laterUnlessRemoved(2, () -> Fx.reshape(d, open, PORTAL_OPEN)); // the client needs its first state to ease from
+        return new PortalPiece(d, open, shut);
+    }
+
+    /** A portal closes: every piece eases back into its shut shape (the pool shrinks away, the frames sink). */
+    private static void shutPortal(List<PortalPiece> pieces) {
+        for (PortalPiece p : pieces) Fx.reshape(p.display(), p.shut(), PORTAL_SHUT);
+    }
+
+    /** A flat square, {@code half} blocks to each side of its centre, turned {@code yaw} radians, at height {@code y}. */
+    private static Transformation flatSquare(double half, float thick, float yaw, float y) {
+        Quaternionf rot = new Quaternionf().rotateY(yaw);
+        Vector3f t = new Vector3f((float) -half, 0, (float) -half).rotate(rot).add(0, y, 0);
+        return new Transformation(t, rot, new Vector3f((float) (2 * half), thick, (float) (2 * half)), new Quaternionf());
+    }
+
+    /** A portal frame block (0.8 wide) at offset {@code o}, its inner side to the centre, its foot {@code y} up. */
+    private static Transformation frameShape(Vec3 o, float angle, float y) {
+        Quaternionf rot = new Quaternionf().rotateY(-angle - Mth.HALF_PI);
+        Vector3f t = new Vector3f(-0.4f, 0, -0.4f).rotate(rot).add((float) o.x, y, (float) o.z);
+        return new Transformation(t, rot, new Vector3f(0.8f, 0.8f, 0.8f), new Quaternionf());
+    }
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body): a burst of void at its core as
+     * the blow lands, a crack of void light where each part breaks off (a puff of end stone and a fragment flying off, just
+     * outside the body), the void opening under it as it kneels, the collapse into it with fragments of end stone and
+     * purpur flying apart, and the void closing. Each on the tick the clip shows its beat ({@link #sceneTickOf}), in the
+     * plain 80-tick death too. Nothing pushes anyone: every effect is particles and displays with lifetimes of their own.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (the scene's speed is fixed for the whole scene).
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 c = core();
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 16, 0.3, 0.3, 0.3, 0.15);
+            playSound(SoundEvents.ENDER_DRAGON_HURT, 2f, 0.5f);
+        }
+        BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.END_STONE.defaultBlockState());
+        for (int k = 0; k < beats.cracks().length; k++) {
+            if (deathTime != beats.cracks()[k]) continue;
+            Vec3 p = modelPoint(DEATH_CRACK_AT.get(k));
+            sl.sendParticles(dust, p.x, p.y, p.z, 14, 0.2, 0.2, 0.2, 0.12);
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, p.x, p.y, p.z, 8, 0.15, 0.15, 0.15, 0.1);
+            Vec3 out = p.subtract(position().add(0, p.y - getY(), 0));
+            out = out.lengthSqr() < 1e-4 ? flat(yBodyRot) : out.normalize();
+            Fx.fly(sl, p, p.add(out.scale(1.6)).add(0, -0.6, 0), Blocks.END_STONE.defaultBlockState(), 0.25f, 0.35f, 8);
+            playSound(SoundEvents.STONE_BREAK, 1.5f, 0.6f + 0.1f * k);
+            playSound(SoundEvents.ENDER_EYE_DEATH, 1.2f, 0.8f - 0.1f * k);
+        }
+        if (deathTime == beats.voidOpen()) {
+            deathVoid = openPortal(sl, VOID_RADIUS, false, beats.close() - beats.voidOpen() + PORTAL_SHUT + 2);
+            playSound(SoundEvents.END_PORTAL_SPAWN, 1.2f, 0.5f);
+        }
+        if (deathTime == beats.collapse()) {
+            Vec3 mid = position().add(0, 1.4, 0);
+            BlockState[] bits = {Blocks.END_STONE.defaultBlockState(), Blocks.END_STONE_BRICKS.defaultBlockState(),
+                    Blocks.PURPUR_BLOCK.defaultBlockState(), Blocks.OBSIDIAN.defaultBlockState()};
+            for (int k = 0; k < 12; k++) {
+                double a = Math.PI * 2 * k / 12 + random.nextDouble() * 0.4;
+                Vec3 out = new Vec3(Math.cos(a), 0.25 + random.nextDouble() * 0.5, Math.sin(a)).normalize();
+                Fx.fly(sl, mid, mid.add(out.scale(3.5 + random.nextDouble() * 1.5)).subtract(0, 1.4, 0), bits[k % bits.length],
+                        0.3f + random.nextFloat() * 0.15f, 0.45f, 9);
+            }
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, mid.x, mid.y, mid.z, 50, 1.0, 0.8, 1.0, 0.25);
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
+            playSound(SoundEvents.ENDER_DRAGON_DEATH, 0.8f, 1.4f);
+        }
+        if (deathTime == beats.close()) {
+            shutPortal(deathVoid);
+            playSound(SoundEvents.END_PORTAL_FRAME_FILL, 1.2f, 0.5f);
+        }
+    }
+
+    /** The DEATH tick it collapses into the void (the clip's {@link #DEATH_COLLAPSE} + 1), in either mode. */
+    public int deathCollapseTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.DEATH, DEATH_COLLAPSE + 1);
+    }
+
+    /**
+     * The DEATH ticks of the death clip's beats: the blow (clip tick 2), each crack (2 after its tick, where the part
+     * flies), the void opening, the collapse, the void closing.
+     */
+    private record DeathBeats(int blow, int[] cracks, int voidOpen, int collapse, int close) {
+        static DeathBeats of(EnderColossus c) {
+            com.celestialascent.boss.BossScene d = com.celestialascent.boss.BossScene.DEATH;
+            int[] cracks = new int[DEATH_CRACKS.size()];
+            for (int k = 0; k < cracks.length; k++) cracks[k] = c.sceneTickOf(d, DEATH_CRACKS.get(k) + 2);
+            return new DeathBeats(c.sceneTickOf(d, 2), cracks, c.sceneTickOf(d, DEATH_VOID), c.deathCollapseTick(),
+                    c.sceneTickOf(d, DEATH_CLOSE));
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The intro's portal and the death's void standing now (their displays; a GameTest hook, server). */
+    public List<Display.BlockDisplay> portalDisplays() {
+        List<Display.BlockDisplay> out = new ArrayList<>();
+        for (PortalPiece p : portal) if (!p.display().isRemoved()) out.add(p.display());
+        for (PortalPiece p : deathVoid) if (!p.display().isRemoved()) out.add(p.display());
+        return out;
     }
 
     // ------------------------------------------------------------------ beams

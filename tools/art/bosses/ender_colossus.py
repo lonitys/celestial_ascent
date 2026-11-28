@@ -600,6 +600,7 @@ SHADERS = {
 }
 
 # =============================================================================== animations
+# The 2.0 clips live in ender_colossus_anims.py. "phase" (1.x) stays: the AI's grounding pulse falls back to it.
 LEGS = [("right_leg", "right_shin"), ("left_leg", "left_shin")]
 FEET = ["right_foot", "left_foot"]
 CAPES = ["cape_top", "cape_mid", "cape_low"]
@@ -613,172 +614,6 @@ def ambient(c, T, cape_amp=1.0, core_amp=0.05, cape_bias=0.0):
                                              cape_amp * 1.5 * math.sin(TAU * t / T * 2 - k * 1.1), 0))
     c.f("core", "scale", lambda t: (1 + core_amp * math.sin(TAU * t / T * 2),) * 3)
     c.f("tabard", "rotation", lambda t: (cape_amp * 1.5 * math.sin(TAU * t / T - 0.6), 0, cape_amp * 1.0 * math.sin(TAU * t / T * 2)))
-
-
-def anim_idle():
-    T = 4.0
-    c = Clip("idle", T, loop=True)
-    w = lambda t, ph=0.0: math.sin(TAU * t / T + ph)
-    ambient(c, T)
-    c.f("torso", "rotation", lambda t: (1.2 * w(t), 0, 0))
-    c.f("torso", "position", lambda t: (0, 0.35 * w(t), 0))
-    c.f("neck", "rotation", lambda t: (-1.0 * w(t, 0.5), 0, 0))
-    for s, nm in sides():
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: (1.8 * w(t, 0.7), 0, (2.0 + 1.0 * w(t, 0.4)) * -s))
-        c.f(f"{nm}_forearm", "rotation", lambda t: (-8 - 2 * w(t, 1.1), 0, 0))
-    c.f("crown", "position", lambda t: (0, 0.15 * w(t, 1.5), 0))
-    return c
-
-
-def anim_walk():
-    T = 2.4
-    c = Clip("walk", T, loop=True)
-    ph = lambda t: TAU * t / T
-    ambient(c, T / 2, cape_amp=1.4, cape_bias=4.0)
-    A = 20.0
-    for s, nm in sides():
-        sg = 1 if nm == "right" else -1
-        c.f(f"{nm}_leg", "rotation", lambda t, sg=sg: (-A * sg * math.sin(ph(t)), 0, 0))
-        c.f(f"{nm}_shin", "rotation", lambda t, sg=sg: (30 * max(0.0, sg * math.cos(ph(t))) ** 1.5, 0, 0))
-        c.f(f"{nm}_foot", "rotation", lambda t, sg=sg: (A * sg * math.sin(ph(t)) * 0.6 - 16 * max(0.0, sg * math.cos(ph(t))) ** 1.5, 0, 0))
-        c.f(f"{nm}_arm", "rotation", lambda t, sg=sg, s=s: (14 * sg * math.sin(ph(t)), 0, 2.5 * -s))
-        c.f(f"{nm}_forearm", "rotation", lambda t, sg=sg: (-10 - 7 * max(0.0, -sg * math.sin(ph(t))), 0, 0))
-    c.f("body", "position", lambda t: (0, -1.6 + 1.6 * math.cos(2 * ph(t)), 0))
-    c.f("body", "rotation", lambda t: (0, 0, 2.0 * math.sin(ph(t))))
-    c.f("torso", "rotation", lambda t: (3 + 1.2 * math.cos(2 * ph(t)), 5 * math.sin(ph(t)), -1.6 * math.sin(ph(t))))
-    c.f("neck", "rotation", lambda t: (-3 - 1.0 * math.cos(2 * ph(t) - 0.6), -3 * math.sin(ph(t)), 0))
-    c.f("tabard", "rotation", lambda t: (-6 + 4 * math.cos(2 * ph(t) - 0.8), 0, 0))
-    c.f("crown", "position", lambda t: (0, 0.0, 0))
-    return c
-
-
-def anim_void_slam():
-    L = 1.6
-    c = Clip("attack.void_slam", L)
-    ambient(c, L, cape_amp=0.6)
-    imp = 0.9
-    c.rot("torso", [(0, (0, 0, 0)), (0.6, (-16, 0, 0), "io"), (0.75, (-18, 0, 0)), (imp, (30, 0, 0), "in3"), (1.1, (27, 0, 0)),
-                    (1.6, (0, 0, 0), "io")])
-    c.f("torso", "rotation", lambda t: (tremor(t, imp, imp + 0.02, imp + 0.12, imp + 0.3, 1.6, 28), 0, tremor(t, imp, imp + 0.02, imp + 0.12, imp + 0.3, 1.2, 23, 2)))
-    c.pos("body", [(0, (0, 0, 0)), (0.6, (0, 1.5, 2.0), "io"), (0.75, (0, 1.8, 2.0)), (imp, (0, -5.0, -3.0), "in3"), (1.1, (0, -4.6, -3.0)),
-                   (1.6, (0, 0, 0), "io")])
-    knee_bend(c, lambda t: 5.0 * env(t, 0.75, imp, 1.1, 1.6, "in3", "io"), THIGH, SHIN, LEGS, FEET, spread=0.4)
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.6, (-168, 0, -s * 12), "io"), (0.75, (-172, 0, -s * 10)), (imp, (-52, 0, -s * 8), "in3"),
-                            (1.1, (-50, 0, -s * 8)), (1.6, (0, 0, 0), "io")])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.6, (-28, 0, 0)), (imp, (-12, 0, 0), "in3"), (1.6, (0, 0, 0))])
-        c.rot(f"{nm}_hand", [(0, (0, 0, 0)), (0.6, (0, 0, -s * 14)), (imp, (0, 0, -s * 10), "in3"), (1.6, (0, 0, 0))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.6, (-10, 0, 0)), (imp, (8, 0, 0), "in3"), (1.6, (0, 0, 0))])
-    c.scl("core", [(0, (1, 1, 1)), (0.75, (1.2, 1.2, 1.2)), (imp, (1.5, 1.5, 1.4), "snap"), (1.3, (1.0, 1.0, 1.0)), (1.6, (1, 1, 1))])
-    c.rot("cape_top", [(0, (0, 0, 0)), (0.75, (-4, 0, 0)), (imp, (10, 0, 0), "in3"), (1.25, (4, 0, 0)), (1.6, (0, 0, 0))])
-    c.rot("cape_mid", [(0, (0, 0, 0)), (0.8, (-4, 0, 0)), (imp + 0.05, (10, 0, 0), "in3"), (1.3, (3, 0, 0)), (1.6, (0, 0, 0))])
-    c.rot("cape_low", [(0, (0, 0, 0)), (0.85, (-4, 0, 0)), (imp + 0.1, (12, 0, 0), "in3"), (1.35, (2, 0, 0)), (1.6, (0, 0, 0))])
-    c.rot("tabard", [(0, (0, 0, 0)), (0.75, (6, 0, 0)), (imp, (-10, 0, 0), "in3"), (1.2, (-4, 0, 0)), (1.6, (0, 0, 0))])
-    return c
-
-
-def anim_ender_beam():
-    L = 2.5
-    c = Clip("attack.ender_beam", L)
-    ambient(c, L / 2, cape_amp=0.7)
-    sweep = tl.Track([(0, 0.0), (0.4, 0.0), (0.55, -32.0, "out"), (2.15, 32.0, "io"), (2.5, 0.0, "io")])
-    c.f("torso", "rotation", lambda t: (0, float(sweep(t)) * 0.75, 0))
-    c.f("neck", "rotation", lambda t: (0, float(sweep(t)) * 0.25, 0))
-    c.rot("torso", [(0, (0, 0, 0)), (0.4, (-14, 0, 0), "io"), (0.55, (6, 0, 0), "snap"), (2.15, (5, 0, 0)), (2.5, (0, 0, 0), "io")])
-    c.f("torso", "rotation", lambda t: (tremor(t, 0.5, 0.6, 2.05, 2.2, 0.8, 24), 0, tremor(t, 0.5, 0.6, 2.05, 2.2, 0.6, 19, 4)))
-    c.rot("neck", [(0, (0, 0, 0)), (0.4, (-12, 0, 0)), (0.55, (4, 0, 0), "snap"), (2.15, (4, 0, 0)), (2.5, (0, 0, 0))])
-    c.pos("body", [(0, (0, 0, 0)), (0.4, (0, -1.5, 1.5)), (0.55, (0, -2.5, 0), "snap"), (2.15, (0, -2.5, 0)), (2.5, (0, 0, 0))])
-    knee_bend(c, lambda t: 1.5 * env(t, 0, 0.4, 0.42, 0.55) + 2.5 * env(t, 0.42, 0.55, 2.15, 2.5), THIGH, SHIN, LEGS, FEET, spread=0.6)
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.4, (12, 0, -s * 40)), (0.55, (-10, 0, -s * 34), "snap"), (2.15, (-12, 0, -s * 32)),
-                            (2.5, (0, 0, 0), "io")])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.4, (-40, 0, 0)), (0.55, (-22, 0, 0), "snap"), (2.15, (-24, 0, 0)), (2.5, (0, 0, 0))])
-        c.rot(f"{nm}_hand", [(0, (0, 0, 0)), (0.4, (0, 0, -s * 20)), (0.55, (0, 0, -s * 28), "snap"), (2.15, (0, 0, -s * 26)), (2.5, (0, 0, 0))])
-    c.scl("core", [(0, (1, 1, 1)), (0.4, (1.25, 1.25, 1.2)), (0.55, (1.45, 1.45, 1.3), "snap"), (2.15, (1.4, 1.4, 1.3)), (2.5, (1, 1, 1))])
-    c.pos("crown", [(0, (0, 0, 0)), (0.55, (0, 1.2, 0), "snap"), (2.15, (0, 1.2, 0)), (2.5, (0, 0, 0))])
-    for k, nm in enumerate(CAPES):
-        c.rot(nm, [(0, (0, 0, 0)), (0.4, (-3, 0, 0)), (0.6, (10 + 4 * k, 0, 0), "out"), (2.15, (8 + 3 * k, 0, 0)), (2.5, (0, 0, 0))])
-    return c
-
-
-def anim_rift_blink():
-    L = 1.4
-    c = Clip("attack.rift_blink", L)
-    ambient(c, L, cape_amp=0.5)
-    imp = 0.8
-    drop = tl.Track([(0, 0.0), (0.45, 9.0, "io"), (0.6, 9.5), (0.68, 0.0, "snap"), (imp, -1.0, "out"), (imp + 0.02, 3.0, "snap"),
-                     (1.0, 2.5), (1.4, 0.0, "io")])
-    c.f("body", "position", lambda t: (0, -float(drop(t)), 0))
-    knee_bend(c, lambda t: max(0.0, float(drop(t))), THIGH, SHIN, LEGS, FEET, spread=0.8)
-    # warp squash as it blinks through the rift
-    c.scl("body", [(0, (1, 1, 1)), (0.55, (1.0, 1.0, 1.0)), (0.62, (0.82, 1.18, 0.82), "snap"), (0.7, (1.12, 0.9, 1.12), "snap"),
-                   (0.78, (1, 1, 1), "out"), (1.4, (1, 1, 1))])
-    c.rot("torso", [(0, (0, 0, 0)), (0.45, (26, 0, 0), "io"), (0.6, (28, 0, 0)), (0.68, (-12, 0, 0), "snap"), (imp, (24, -16, 0), "in3"),
-                    (1.0, (22, -14, 0)), (1.4, (0, 0, 0), "io")])
-    # arms wrap in during the crouch, then the right fist hammers down
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.45, (-50, -30, -22)), (0.6, (-52, -30, -24)), (0.68, (-175, 0, 20), "snap"),
-                        (imp, (-62, 0, 10), "in3"), (1.0, (-60, 0, 10)), (1.4, (0, 0, 0), "io")])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.45, (-50, 30, 22)), (0.6, (-52, 30, 24)), (0.68, (-30, 0, -40), "snap"),
-                       (imp, (10, 0, -30), "in3"), (1.0, (8, 0, -28)), (1.4, (0, 0, 0), "io")])
-    for nm in ("right_forearm", "left_forearm"):
-        c.rot(nm, [(0, (0, 0, 0)), (0.45, (-70, 0, 0)), (0.68, (-20, 0, 0), "snap"), (imp, (-6, 0, 0), "in3"), (1.4, (0, 0, 0))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.45, (-18, 0, 0)), (0.68, (-6, 0, 0), "snap"), (imp, (10, 0, 0)), (1.4, (0, 0, 0))])
-    c.scl("core", [(0, (1, 1, 1)), (0.45, (0.7, 0.7, 0.9)), (0.68, (1.6, 1.6, 1.4), "snap"), (imp, (1.4, 1.4, 1.3)), (1.4, (1, 1, 1))])
-    for k, nm in enumerate(CAPES):
-        c.rot(nm, [(0, (0, 0, 0)), (0.45, (-6 - 3 * k, 0, 0)), (0.68, (12 + 5 * k, 0, 0), "snap"), (imp, (6, 0, 0)), (1.4, (0, 0, 0))])
-    c.rot("tabard", [(0, (0, 0, 0)), (0.45, (-30, 0, 0)), (0.68, (20, 0, 0), "snap"), (imp, (-20, 0, 0)), (1.4, (0, 0, 0))])
-    return c
-
-
-def anim_shulker_barrage():
-    L = 2.0
-    c = Clip("attack.shulker_barrage", L)
-    ambient(c, L, cape_amp=0.6)
-    c.rot("torso", [(0, (0, 0, 0)), (0.45, (-14, 0, 0), "io"), (1.65, (-12, 0, 0)), (2.0, (0, 0, 0), "io")])
-    c.rot("neck", [(0, (0, 0, 0)), (0.45, (-14, 0, 0)), (1.65, (-12, 0, 0)), (2.0, (0, 0, 0))])
-    pulses = (0.6, 0.85, 1.1, 1.35, 1.6)
-    jolt = lambda t: sum(math.exp(-((t - p) / 0.05) ** 2) for p in pulses)
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.45, (-150, 0, -s * 30), "io"), (1.65, (-148, 0, -s * 30)), (2.0, (0, 0, 0), "io")])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.45, (-20, 0, 0)), (1.65, (-20, 0, 0)), (2.0, (0, 0, 0))])
-        c.rot(f"{nm}_hand", [(0, (0, 0, 0)), (0.45, (30, 0, 0)), (1.65, (30, 0, 0)), (2.0, (0, 0, 0))])
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: (8 * jolt(t + (0.12 if s > 0 else 0)), 0, 0))
-    c.f("torso", "rotation", lambda t: (-2.5 * jolt(t), 0, 0))
-    c.f("core", "scale", lambda t: (1 + 0.35 * env(t, 0.3, 0.45, 1.65, 2.0) + 0.15 * jolt(t),) * 3)
-    c.pos("body", [(0, (0, 0, 0)), (0.45, (0, 1.0, 0)), (1.65, (0, 1.0, 0)), (2.0, (0, 0, 0))])
-    c.pos("crown", [(0, (0, 0, 0)), (0.45, (0, 1.5, 0)), (1.65, (0, 1.5, 0)), (2.0, (0, 0, 0))])
-    for k, nm in enumerate(CAPES):
-        c.f(nm, "rotation", lambda t, k=k: (6 * env(t, 0.3, 0.6, 1.6, 2.0) + 2.5 * jolt(t - 0.05 * k), 0, 0))
-    return c
-
-
-def anim_gravity_well():
-    L = 2.5
-    c = Clip("attack.gravity_well", L)
-    ambient(c, L / 2, cape_amp=0.5)
-    imp = 2.3
-    gather = lambda t: env(t, 0.1, 0.6, 1.9, 2.05)
-    circ = lambda t, s: (8 * math.sin(TAU * t * 1.6) * gather(t), 10 * s * math.cos(TAU * t * 1.6) * gather(t), 0)
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.6, (-80, -s * 30, -s * 14), "io"), (1.9, (-84, -s * 26, -s * 14)),
-                            (2.12, (-175, 0, -s * 8), "out"), (imp, (-40, 0, -s * 10), "in3"), (2.5, (0, 0, 0), "io")])
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: circ(t, s))
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.6, (-30, 0, 0)), (1.9, (-34, 0, 0)), (2.12, (-14, 0, 0)), (imp, (-8, 0, 0), "in3"),
-                                (2.5, (0, 0, 0))])
-        c.rot(f"{nm}_hand", [(0, (0, 0, 0)), (0.6, (0, 0, -s * 40)), (1.9, (0, 0, -s * 40)), (2.12, (0, 0, 0)), (2.5, (0, 0, 0))])
-    c.rot("torso", [(0, (0, 0, 0)), (0.6, (8, 0, 0)), (1.9, (10, 0, 0)), (2.12, (-14, 0, 0), "out"), (imp, (28, 0, 0), "in3"),
-                    (2.5, (0, 0, 0), "io")])
-    c.f("torso", "rotation", lambda t: (tremor(t, 0.6, 1.0, 1.85, 1.95, 0.8, 18), tremor(t, 0.6, 1.0, 1.85, 1.95, 0.6, 15, 1), 0))
-    drop = tl.Track([(0, 0.0), (0.6, 2.5), (1.9, 3.5), (2.12, -0.5, "out"), (imp, 5.0, "in3"), (2.5, 0.0, "io")])
-    c.f("body", "position", lambda t: (0, -float(drop(t)), 0))
-    knee_bend(c, lambda t: max(0.0, float(drop(t))), THIGH, SHIN, LEGS, FEET, spread=0.6)
-    c.f("core", "scale", lambda t: (1 + 0.6 * tl.ease("in", min(1.0, max(0.0, (t - 0.2) / 1.9))) * (1 - tl.ease("out", max(0.0, (t - imp) / 0.2))),) * 3)
-    c.rot("neck", [(0, (0, 0, 0)), (0.6, (6, 0, 0)), (2.12, (-12, 0, 0)), (imp, (10, 0, 0), "in3"), (2.5, (0, 0, 0))])
-    for k, nm in enumerate(CAPES):
-        c.rot(nm, [(0, (0, 0, 0)), (0.6, (-6 - 2 * k, 0, 0)), (1.9, (-8 - 3 * k, 0, 0)), (2.12, (-6, 0, 0)),
-                   (imp, (10 + 4 * k, 0, 0), "in3"), (2.5, (2, 0, 0), "out")])
-    c.rot("tabard", [(0, (0, 0, 0)), (0.6, (-8, 0, 0)), (2.12, (6, 0, 0)), (imp, (-8, 0, 0), "in3"), (2.5, (-1, 0, 0), "out")])
-    return c
 
 
 def anim_phase():
@@ -805,40 +640,6 @@ def anim_phase():
     return c
 
 
-def anim_death():
-    L = 2.8
-    c = Clip("death", L, loop="hold")
-    # the colossus reels, sinks to one knee, then slumps forward on its fists; the crown topples off
-    c.rot("torso", [(0, (0, 0, 0)), (0.3, (-18, 6, 0), "out"), (1.0, (-6, 0, 6)), (1.7, (22, 0, 4), "io"), (2.4, (34, 0, 2), "io"),
-                    (2.8, (34, 0, 2))])
-    c.f("torso", "rotation", lambda t: (tremor(t, 0.2, 0.3, 1.0, 1.4, 2.2, 18), tremor(t, 0.2, 0.3, 1.0, 1.4, 1.8, 15, 2), 0))
-    c.rot("neck", [(0, (0, 0, 0)), (0.3, (-22, 0, 0), "out"), (1.0, (-4, 0, 0)), (2.0, (16, 0, 0)), (2.8, (18, 0, 0))])
-    drop = tl.Track([(0, 0.0), (1.0, 0.0), (1.7, 13.0, "in"), (1.85, 12.0, "out"), (2.0, 13.0, "in"), (2.8, 13.0)])
-    kneel = lambda t: float(drop(t)) / 13.0
-    c.f("body", "position", lambda t: (0, -float(drop(t)), -3 * kneel(t)))
-    # right knee down, left foot planted forward
-    c.f("right_leg", "rotation", lambda t: (8 * kneel(t), 0, 2 * kneel(t)))
-    c.f("right_shin", "rotation", lambda t: (82 * kneel(t), 0, 0))
-    c.f("right_foot", "rotation", lambda t: (-30 * kneel(t), 0, 0))
-    c.f("left_leg", "rotation", lambda t: (-62 * kneel(t), 0, -4 * kneel(t)))
-    c.f("left_shin", "rotation", lambda t: (70 * kneel(t), 0, 0))
-    c.f("left_foot", "rotation", lambda t: (-8 * kneel(t), 0, 0))
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.3, (-30, 0, -s * 34), "out"), (1.0, (-12, 0, -s * 12)), (1.8, (-30, 0, -s * 8)),
-                            (2.4, (-44, 0, -s * 6)), (2.8, (-44, 0, -s * 6))])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.3, (-40, 0, 0)), (1.0, (-12, 0, 0)), (2.4, (-4, 0, 0)), (2.8, (-4, 0, 0))])
-    c.f("core", "scale", lambda t: ((1 + 0.3 * math.sin(t * 50) * env(t, 0.1, 0.2, 1.3, 1.7)) * (1 - 0.65 * tl.ease("io", (t - 1.5) / 1.1)),) * 3)
-    # crown slips off the brow and falls to the floor in front
-    c.pos("crown", [(0, (0, 0, 0)), (0.3, (0, 2.0, 1.0), "out"), (1.2, (0, 1.0, 0)), (1.7, (0, -2.0, -6.0), "in"),
-                    (2.2, (0, -62.0, -24.0), "in"), (2.35, (0, -60.0, -25.0), "out"), (2.5, (0, -62.0, -26.0), "in"), (2.8, (0, -62.0, -26.0))])
-    c.rot("crown", [(0, (0, 0, 0)), (1.2, (0, 0, 0)), (2.2, (-80, 30, 25), "in"), (2.8, (-84, 30, 25))])
-    for k, nm in enumerate(CAPES):
-        c.rot(nm, [(0, (0, 0, 0)), (0.3, (10 + 4 * k, 0, 0)), (1.0, (3, 0, 0)), (1.8, (6 + 14 * k, 0, 0)), (2.4, (8 + 22 * k, 0, 0)),
-                   (2.8, (8 + 22 * k, 0, 0))])
-    c.rot("tabard", [(0, (0, 0, 0)), (0.3, (-10, 0, 0)), (1.7, (-14, 0, 0)), (2.4, (-24, 0, 0)), (2.8, (-24, 0, 0))])
-    return c
-
-
 def _ev(c, bone, chan, t):
     v = c.eval(bone, chan, t)
     return np.zeros(3) if v is None else v
@@ -859,23 +660,21 @@ def secondary(c):
 
 
 def clips():
-    cs = [anim_idle(), anim_walk(), anim_void_slam(), anim_ender_beam(), anim_rift_blink(), anim_shulker_barrage(),
-          anim_gravity_well(), anim_phase(), anim_death()]
-    return [secondary(c) for c in cs]
+    """The 2.0 set (ender_colossus_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
+    import ender_colossus_anims
+    return ender_colossus_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 1.0, 2.0]),
-    ("walk", [0.0, 0.6, 1.2, 1.8]),
-    ("attack.void_slam", [0.6, 0.8, 0.9, 1.2]),
-    ("attack.ender_beam", [0.4, 0.8, 1.6, 2.2]),
-    ("attack.rift_blink", [0.45, 0.65, 0.8, 1.1]),
-    ("attack.shulker_barrage", [0.45, 0.85, 1.6]),
-    ("attack.gravity_well", [0.8, 1.6, 2.12, 2.3]),
-    ("phase", [0.5, 0.8, 1.3]),
-    ("death", [0.3, 1.3, 2.0, 2.8]),
+    ("idle_p3", [0.0, 0.6, 1.2]),
+    ("walk", [0.0, 0.5, 1.0, 1.5]),
+    ("attack.void_slam", [0.4, 0.6, 0.7, 1.0]),
+    ("attack.portal_ambush", [0.3, 0.8, 1.0, 2.1]),
+    ("attack.inversion", [0.6, 1.4, 2.8, 2.9]),
+    ("intro", [0.5, 0.6, 1.4, 3.3]),
+    ("death", [1.0, 2.5, 4.8, 5.2]),
 ]
-HERO = ("attack.void_slam", 0.7)
+HERO = ("attack.void_slam", 0.6)
 
 
 def main():
