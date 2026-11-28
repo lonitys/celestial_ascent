@@ -848,10 +848,132 @@ public final class Showcase {
         frostBlendShots();
         frostLoopShots();
         frostArenaShots();
+        animCheckShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * An automated check of the bosses' animation controllers: run {@code -PshowcaseOnly="anim_check.*"} and look for
+     * "[AnimCheck]" in the log. Frost Titans with their AI are frozen and stepped a tick at a time as an attack starts and
+     * as it ends (vanilla's freeze frame ran GeckoLib's time back there, and a controller that lost its animation left
+     * the titan in the model's rest pose), and a 1.x boss (the Magma Titan) attacks while the camera looks away and is
+     * looked at once the attack is over (its finished attack replayed). {@link AnimCheck} watches every frame meanwhile.
+     */
+    private static void animCheckShots() {
+        STEPS.add(new Step(5, p -> client(AnimCheck::begin), "anim_check_begin", 0, 0, CameraType.FIRST_PERSON));
+        for (int i = 0; i < 3; i++) {
+            frostSequence("anim_check_start" + i, 2, true, p -> frostForce(p, "slam_triple"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        }
+        for (int i = 0; i < 2; i++) {
+            frostSequence("anim_check_finish" + i, 2, true, p -> frostForce(p, "slam_triple"), 62, new int[]{64, 65, 66, 68, 70});
+        }
+        step(30, "anim_check_ghost_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "summon celestialascent:magma_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f],NoGravity:1b}");
+            look(p, -4.2, 200, 0, 0, 201.3, 10);
+        });
+        step(20, "anim_check_ghost_away", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -4.2, 200, 0, -4.2, 201, -20));
+        step(45, "anim_check_ghost_attack", 0, 0, CameraType.FIRST_PERSON, p -> { // eruption: 36 ticks, unseen
+            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class,
+                    p.getBoundingBox().inflate(48)).stream().findFirst().orElse(null);
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                if (stand == null) break;
+                b.setTarget(stand);
+                b.forceAttack("eruption", stand);
+            }
+        });
+        step(10, "anim_check_ghost_over", 0, 0, CameraType.FIRST_PERSON, p -> { // and no next attack
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) b.setTarget(null);
+        });
+        step(30, "anim_check_ghost_back", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -4.2, 200, 0, 0, 201.3, 10));
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            client(AnimCheck::end);
+        }, "anim_check_result", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    @SubscribeEvent
+    public static void animCheckFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+        if (ENABLED) AnimCheck.frame();
+    }
+
+    /**
+     * The animation check's watch (client thread), every frame from its first step to its last, for every boss near the
+     * player that GeckoLib animated since the frame before: its animation time does not go back (client.HeadLookModel's
+     * handleAnimations); "main" is not stopped without an animation for two such frames in a row, unless it stands aside
+     * for an attack clip (CelestialBoss's self-heal); and an attack clip that starts while the boss is not attacking is
+     * followed by the attack within 3 ticks (the trigger comes a tick before the synced state; else it is a finished
+     * attack replayed). Each failure is logged as "[AnimCheck] FAIL ...", the end as "[AnimCheck] PASS ..." or the count.
+     */
+    private static final class AnimCheck {
+        private static boolean on;
+        private static int frames, failures;
+        private static final java.util.Map<Integer, Double> time = new java.util.HashMap<>();
+        private static final java.util.Map<Integer, Integer> stopped = new java.util.HashMap<>();
+        private static final java.util.Map<Integer, Boolean> clip = new java.util.HashMap<>();
+        private static final java.util.Map<Integer, Integer> clipWithoutAttack = new java.util.HashMap<>();
+
+        static void begin() {
+            on = true;
+            frames = failures = 0;
+            time.clear();
+            stopped.clear();
+            clip.clear();
+            clipWithoutAttack.clear();
+            com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] started");
+        }
+
+        static void end() {
+            on = false;
+            if (failures == 0) com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] PASS: {} frames watched", frames);
+            else com.mojang.logging.LogUtils.getLogger().error("[AnimCheck] {} failures in {} frames", failures, frames);
+        }
+
+        private static void fail(CelestialBoss b, String what) {
+            failures++;
+            com.mojang.logging.LogUtils.getLogger().error("[AnimCheck] FAIL {} #{} at tick {}: {}",
+                    BuiltInRegistries.ENTITY_TYPE.getKey(b.getType()), b.getId(), b.tickCount, what);
+        }
+
+        static void frame() {
+            Minecraft mc = Minecraft.getInstance();
+            if (!on || mc.level == null || mc.player == null) return;
+            frames++;
+            for (var e : mc.level.entitiesForRendering()) {
+                if (!(e instanceof CelestialBoss b) || b.distanceTo(mc.player) > 64) continue;
+                var manager = b.getAnimatableInstanceCache().getManagerForId(b.getId());
+                if (manager.isFirstTick()) continue; // not animated yet
+                double t = manager.getLastUpdateTime();
+                Double before = time.put(b.getId(), t);
+                if (before != null && t < before) fail(b, "GeckoLib's animation time went back from " + before + " to " + t);
+                if (before != null && t == before) continue; // not animated since the last frame
+                var main = manager.getAnimationControllers().get("main");
+                var attack = manager.getAnimationControllers().get("attack");
+                if (main == null || attack == null) continue;
+                boolean standsAside = b.isAttacking() && attack.getTriggeredAnimation() != null;
+                boolean noAnimation = b.isAlive() && !standsAside && main.getCurrentAnimation() == null
+                        && main.getAnimationState() == software.bernie.geckolib.animation.AnimationController.State.STOPPED;
+                if (noAnimation && stopped.merge(b.getId(), 1, Integer::sum) == 2) fail(b, "\"main\" stopped without an animation");
+                if (!noAnimation) stopped.remove(b.getId());
+                var trigger = attack.getTriggeredAnimation();
+                boolean playing = trigger != null && attack.getCurrentRawAnimation() == trigger;
+                if (playing && Boolean.FALSE.equals(clip.get(b.getId())) && !b.isAttacking()) clipWithoutAttack.put(b.getId(), b.tickCount);
+                clip.put(b.getId(), playing);
+                Integer since = clipWithoutAttack.get(b.getId());
+                if (since != null && (b.isAttacking() || !playing)) {
+                    clipWithoutAttack.remove(b.getId());
+                } else if (since != null && b.tickCount - since > 3) {
+                    fail(b, "attack clip " + trigger.getAnimationStages().get(0).animationName() + " plays while it does not attack");
+                    clipWithoutAttack.remove(b.getId());
+                }
+            }
+        }
     }
 
     /** Kills {@link #forgetKill} took from the player, until {@link #restoreKills} gives them back. */
