@@ -303,6 +303,13 @@ without a pop (undertow, tsunami), and the clips' first and last frames equal th
 not found (no target, no attack, no water; it came in about half the AI-on runs); the Tide's blend sequences
 (`tideSequence`) now start without AI and switch it on with the start. **Open for the coordinator**: whether an idle
 boss with AI and no target can show a non-clip pose (the Frost Titan's blend run did not, in one try).
+**Rechecked after the base's rest-pose fix (4478724, merged at `b097148`), still open:** with the workaround dropped
+(`tideSceneSetup(p, phase, true, true)`, no `NoAI:0b` merge) the Tide's blend shots were run twice with
+`anim_check`. `[AnimCheck] PASS` both times (4820 and 4830 frames), but the Tide still showed the rest pose (upright, legs
+straight, the trident raised) with its AI on: run 1 in `blend_start_setup` and `_t1` (it then blended into the undertow
+from that pose by `_t4`), run 2 in `blend_start_t1` and `_t2` (the setup frame right); `blend_end` and
+`blend_stagger` were right in both. So the workaround stays (not committed); the run-2 frames are in
+`run/screenshots/tide_ai_on_recheck/`.
 
 **Tests added** (TideTitanTests): `introWhirlSurgesAndClears`, `introWhirlGoesWithTheTitan`,
 `deathDissolvesInStepInBothModes` (cinematic tick, plain tick, the spikes on exactly that tick, the config put back
@@ -419,3 +426,233 @@ minions, the six bosses) rebuilds byte-identical, and so do the Tide Titan's geo
   the ground; 60-120° (toes down) sank them 4-10 units.
 - **The veterans' intro is cut at 40**: an intro effect scheduled past it would fire in the fight (the slam at scene tick
   94); `onIntro(ticks)` gets the intro's length, schedule only what fits.
+
+## Storm Titan
+
+Stage a (mechanics, minion, texts, tests): commits `6dbafcb` (mechanics, Storm Wisp, texts, tests), `4916524` (the
+showcase steps), `49b8818` (fixes from the shots: the chain outlives its target, the eye's wall seen closing in),
+`2920cd6` (the eye's pull carries players a block into the eye) and the notes commit, after merging `feature/bosses-2`
+at `5940715` (SafePush) and at `b097148` (SafePush entity-aware and stricter, the `/tick freeze` rest-pose fix).
+`fullAnimationSet()` stays false: the 1.x clips play, the new attacks borrow (below). StormTitanTests: 35 tests; the
+full suite 364 of 364.
+
+### Moveset
+
+| Attack | Stages | Windows (w/a/r) | Range | Cooldown | Weight | Damage | Notes |
+|---|---|---|---|---|---|---|---|
+| `lightning_call` | 1-3 | 25/3/12 | 0-30 | 90 | 13 | 15 | circle 1.6 under every player within 30, and 3 + 2 per stage round the target |
+| `wind_gust` | 1-3 | 14/4/12 | 0-12 | 70 | 11 | 6 + throw | cone 35° x 13 fixed at the start; throw 2.6 along it, 0.7 up (1.x), through `SafePush.of` |
+| `thunder_clap` | 1-3 | 16/3/11 | 0-6 | 80 | 12 | 14 + throw | circle 6 round it (1.x: 5.5 plus the victim's width); throw 1.6 out, Nausea 4 s |
+| `thunder_spear` | 1-3 | 14/10/12 | 4-24 | 100 | 10 | 12 | circle 3 at the target's ground; the spear flies 8 ticks (`SPEAR_FLIGHT`) and bursts |
+| `sky_bolt` | 1-3 | 25/3/12 | 0-40 | 100 | 10 | 12 + grounded | anti-air, `when(airborne)` as the flying rule waits; only the target |
+| `storm_dash` | 2-3 | 11/7/14 | 6-24 | 90 | 10 | 13 | gap closer, `when(isEnemy)`; to the target and 2 past it, at most 18, in 6 ticks |
+| `chain_lightning` | 2-3 | 16/32/12 | 0-16 | 160 | 9 | 10 a link | up to 4 links, each within 8 blocks of the last, a leap every 10 ticks |
+| `static_field` | 2-3 | 25/3/14 | 0-20 | 240 | 9 | 3 every 20 ticks | 4 circles of 2.5 for 200 ticks (`Hazard`) |
+| `tempest` (ult) | 3 | 12/70/14 | 0-20 | 360 | 9 | 11 (ultimate) + Slowness II 2 s | the 1.x ring (3 + 0.25 a tick, two gaps of ±0.45 rad drifting 0.035 a tick) inside a ring zone |
+| `eye_of_storm` | 3 | 15/50/14 | 0-16 | 260 | 9 | 11 | wall 16 → 4 at 0.25 a tick, the calm eye 4; pull 0.07 a tick toward the eye; `when(!staticFieldStands())` |
+
+Combo `storm_surge`: storm_dash → thunder_clap → chain_lightning, phase 1 (stage 2), weight 10, cooldown 360, range
+6-20 (the spec's combo). No link skips its windup, so no `_chain` clips.
+
+From stage 2, beside the attacks: the sky strikes near every player within 24 every 50 ticks (circle 1.3, a steady
+warning 20 ticks, 9), and the lightning rods (below) strike every 120 ticks (circle 3 round each rod, a steady warning
+20 ticks, 9).
+
+Single hits stay in the 1.x range (wind gust 6 to lightning call 15): new ones are 10 (chain), 11 (eye wall), 12
+(spear, sky bolt). Damage over time: the Storm Titan had none in 1.x; the static field's 3 every 20 ticks follows the
+Tide's order (2 every 20).
+
+**Effective totals** (damage multiplier 1, before armour; one target standing in the zone the whole time; every hit
+lands, none repeats within 10 ticks):
+
+| Move | Hits | Total |
+|---|---|---|
+| `lightning_call` | once a run (overlapping circles: still once) | 15 |
+| `wind_gust` | once | 6, thrown |
+| `thunder_clap` | once | 14, thrown, Nausea 4 s |
+| `thunder_spear` | once, at the burst | 12 |
+| `sky_bolt` | once | 12, grounded 5 s |
+| `storm_dash` | once a run (retried on the later steps if the cooldown swallowed it) | 13 |
+| `chain_lightning` | once per creature | 10 (each player reached) |
+| `static_field` | 9 pulses (20 .. 180) in one circle | 27 |
+| `tempest` | once a run (retried while on the ring) | 11 (ultimate), Slowness II 2 s |
+| `eye_of_storm` | once a run (retried while on the wall) | 11 |
+| a rod's strike | every 120 ticks within 3 blocks of a rod | 9 each |
+| a sky strike | every 50 ticks, a 1.3 circle near each player | 9 each |
+| Storm Wisp | one zap per swing | 4, Mining Fatigue 3 s |
+
+**Minion: Storm Wisp** (`titans/StormWisp.java`, art `tools/art/titans/storm_wisp.py`): 20 health, 4 damage, speed
+0.15 and flying speed 0.15, armour 0; hitbox 0.7 x 0.9. A flying spark: a slate heart with the titan's bolt for a core
+in a knot of its storm cloud, a horned head with one burning eye, little slate arms in copper bracers, two charged
+slivers at its shoulders and a vortex tail (validate wants `vortex` for a legless model). It flies as the allay does
+(`FlyingMoveControl` hovering in place, `FlyingPathNavigation`, a `travel` that uses its own speed; its random stroll
+is a flier's), takes no fall damage, and lightning does not hurt it. Its zap numbs: Mining Fatigue I for 3 s
+(`NUMB_TICKS`), which slows a player breaking the rods (slows, does not stop: trap 7). Its five clips (`idle`, `fly`,
+`attack` with the hit on tick 9, `spawn`, `death`), sheets looked at: `preview/storm_wisp_*.png`.
+
+### Decisions where the spec was open
+
+- **chain_lightning, "players or minions".** Read as: the bolt leaps on to the nearest creature it has not reached
+  within 8 blocks (3D) of the last link: an enemy (players and mobs, no armour stands) standing on the ground, or one
+  of the titan's own Storm Wisps. A wisp carries the chain on (the bolt arcs to it) and is not hurt; killing the wisps
+  shortens the chains, spreading out (more than 8 blocks apart) stops them. Each player link shows its circle (1.5)
+  as the bolt leaves the last link, 10 ticks before the leap: step out of it. The chain leaps on from the circle even
+  if its player stepped out. A link in the air (its ground circle does not hold it) is skipped. **The leaps outlive
+  the attack** once the first link has struck: the framework ends an attack whose target is lost (dead), which drops
+  its `later()` parts, so a first link that killed its target ended the chain for everyone beyond it (found in the
+  showcase with pigs). The leaps run through `laterUnlessDead` with steady circles (trap 2) and break in a scene
+  (`chainGoesOnWhenItsTargetDies`).
+- **static_field.** One circle under each player within 24 (on ground), the rest 3 to 10 blocks round the target, none
+  overlapping; 4 at most. The fields go at a stage change (the scene deals no damage).
+- **eye_of_storm, "pulls players toward the centre while a ring of lightning closes in".** The centre is the calm eye
+  (4 blocks round where the titan stood): no wall inside it. The wall closes from 16 to the eye's rim in 48 ticks and
+  hits once whoever it passes; the storm draws everyone in it toward the eye, until a block inside its rim
+  (`EYE_PULL_INSIDE`: stopping at the rim left a carried player where the wall's last stretch still reached). The
+  windup's zone shows the whole storm (a ring from the eye to 16.8); in ACTIVE a steady ring zone over the stretch the
+  wall sweeps in the next 3 ticks moves inward (one disc for the whole storm hid the wall in the shots), and the wall's
+  hits lie inside it. Counterplay: get into the eye (the pull helps; walking in from up to about 12.5 blocks beats the
+  wall during ACTIVE, more with the 15-tick windup), or out of the storm during the windup. Standing still in the outer
+  ring is hit (from 10 blocks the pull draws a stander only 0.084 a tick against the wall's 0.25); inside about 8 blocks
+  the pull alone carries a stander into the eye in time. The eye puts everyone next to the titan, in reach of its clap.
+  Pull numbers (trap 10): 0.07 a tick settles at 0.084 on land, below a walk's 0.098 and a sprint's 0.127, so walking
+  out against it holds; in water a tenth (as the Tide's). The pull checks the ground a block ahead (trap 12). Hint: "get
+  into the calm eye, or out of the storm".
+- **thunder_spear.** A fixed 8-tick flight (a faster spear for a farther target), so ACTIVE (10) covers the burst; the
+  circle is shown from the start to the burst.
+- **sky_bolt** strikes the flier itself (a visual bolt at its position) and only it (trap 8), if it is still within 40
+  and in sight at the impact; the warning goes to the target alone (action bar), as the Tide's volley.
+- **Hiding:** the default teleport, with a bolt where it left and where it lands ("it rides the lightning"); no
+  arena edit (it is no titan that smashes walls).
+- **The lightning rods (arena).** Two stacked vanilla lightning rods each (`Blocks.LIGHTNING_ROD`, facing up; no
+  block entity, not tool-convertible in 1.21.1, not enderman-holdable), as fight-long edits tagged `storm_rods`, six in
+  a ring 7 blocks round where the titan stands as stage 2 begins (60° apart from a random start, nudged up to 2 blocks
+  and 0.24 rad to find room, at least 3 apart). Only into air or `celestialascent:tide_washable` (short grass, ferns,
+  small flowers, a snow layer: "the original blocks under them are restored"), with no fluid, never into a creature, not
+  next to the titan's body. They grow 4 + 3k ticks into the TRANSITION, each with a visual bolt on it (no damage: rule
+  6), with the hint "Lightning rods rise! Break them before they strike." Only stage 2 grows rods. They strike every
+  120 ticks from the end of the scene: a steady warning circle (3) for 20 ticks, then a bolt on the tip and 9 to
+  everyone in the circle. "Broken rods are not restored": a rod stands while both its blocks do; a rod with a block
+  broken falls (its other block is restored at once) and strikes no more. The cycle runs from `passiveTick` on saved
+  game time (`RodNextStrike`, trap 5); a cycle whose warning falls in the tempest, the eye, a scene, or right after a
+  reload (no warning shown) strikes nothing.
+- **Without arena edits** (or where a rod is refused): a storm point at its spot strikes as the rod would (same circle,
+  warning, damage) for 5 strikes (30 s), then fades; storm points cannot be broken, so they do not last the fight.
+  Saved (`StormPoints`, `StormPointStrikes`). A spot without ground gets nothing.
+- **Lightning that changes nothing.** The 1.x bolts were already `setVisualOnly(true)`: no fire, no damage of their
+  own, no charged creeper, no pig turned piglin, no villager turned witch, no mooshroom turned. But a visual bolt still
+  powers a lightning rod and cleans weathering copper where it strikes (see the gotchas): `lightningAt` never strikes
+  weathering copper or a rod that is not the titan's (it strikes a block higher, up to 3, else shows no bolt). The
+  thunderstorm the stage change starts (1.x, kept) sends real bolts, and lightning rods draw them from 128 blocks
+  round: `StormTitan.RodGuard` makes a bolt that joins the level on one of a living Storm Titan's rods visual.
+- **Throws** (gust, clap, spear burst, dash) set their velocity through `SafePush.of` (trap 12); since the base's
+  d0a9ad9 that follows the victim and is stricter, so some come out shorter near edges.
+- **The sky's strikes and the rods wait** while the tempest or the eye runs (trap 7: they would take the gaps' and the
+  eye's safety). eye_of_storm waits for the static fields to go.
+- **Element effects and its own minions (rule 12):** they never hit the wisps (every hit loop is `enemiesIn`); the
+  chain only relays through them.
+- **No-ground fallback (rule 8):** spots without ground are left out (lightning_call's extra bolts, the static fields,
+  the rods); the spear's and the chain's circles fall back to the target's own height.
+- **storm_dash** became a fixed line through the target (the 1.x set a velocity: momentum, no zone), as the Tide's
+  lunge: to the target and 2 past it, shorter before a wall, a step, a drop or the home leash.
+
+### The traps from the phase-2 review (checked)
+
+- **1 (damage cooldown).** Hits that repeat on one target are 20 ticks apart or more (static field 20, sky strikes 50,
+  rods 120); the dash, the tempest and the eye mark a target only once its hit landed (`strike`) and retry while it is
+  still in reach; the chain hits each creature once. `staticFieldEveryPulseLandsAndOutlivesItsAttack` counts all 9
+  pulses on a standing player; no Storm test resets `invulnerableTime`. Not covered: a sky strike and a rod strike (both
+  9) that land within 10 ticks of each other on one player; the second is swallowed (ambient, rare).
+- **2 (zones from owner-less callbacks).** The sky strikes' and the rods' warnings are made in `passiveTick` (owned by
+  whatever attack runs): steady zones. The static fields are `Hazard`s (steady). The chain's later links are made inside
+  `later()` and hit through `later()`: both go together when the attack is cut. Tested: the static field cut after its
+  impact keeps pulsing.
+- **3 (hoverers)** `flierMeetsTheSkyBolt` (8 up), `lowHovererMeetsTheSkyBolt` (3 up, creative-style flight).
+- **4** No damage scaling mechanic.
+- **5 (saved state)** The rods' cycle and the storm points are saved; `rodStrikesSurviveAReload`.
+- **6 (zone = hit test)** Every hit is gated on the zone it showed (the cone, the circles, the dash's swept line inside
+  its zone, the tempest's and the eye's band inside their ring zones); the sky bolt is a single-target hit.
+- **7 (interplay)** Above: the eye waits for the static fields; the sky and the rods wait for the tempest and the eye;
+  the wisps' numbing slows rod-breaking without stopping it.
+- **8 (air hits)** The sky bolt hits only its target: `flierMeetsTheSkyBolt` has a ground player under the flier.
+- **9** No water.
+- **10 (push and pull)** The eye's pull, with the corrected player pushes (walk 0.098, sprint 0.127): settled 0.084;
+  `eyeIsCalmAndOnlyItsWallHits` moves the players by the server-velocity model (`pulledTick`): from 10 blocks the walker
+  in is spared and the stander hit, from 7 the stander is carried into the eye unhurt. To be confirmed by hand.
+- **11 (unload)** Nothing it spawns outlives it: bolts and Fx displays are short-lived (the displays are dropped on
+  load), the rods are arena edits, the storm points live in its NBT.
+- **12 (void)** The throws through `SafePush.of`, the pull checks ground a block ahead
+  (`windGustNeverThrowsIntoTheVoid`, `eyePullNeverDragsIntoTheVoid`), the dash measures its own ground.
+
+### Showcase (stage a)
+
+`-PshowcaseOnly="boss2_(storm_titan|minion_storm_wisp).*"` (`Showcase.stormShots`): every attack 2 ticks before its
+impact (zones), on its impact (`_impact`, at a player's eye height) and after it (`_t<k>`): the bolts, the gust, the
+spear in flight and its burst, the dash, the chain leaping between three pigs, the static fields' pulse, the tempest's
+ring, the eye's closing wall; the arena (`_arena_before/phase2/phase3/during/after`, on polished deepslate with a grass
+patch, short grass, a poppy and a torch: the rods grow in a ring at stage 2, `_during` shows their warning circles
+through the `strikeRodsIn` hook, `_after` matches `_before`), the stage change at eye height (`_stage2`, the rods
+growing with their bolts), and the Storm Wisp (close-up, three beside the titan, spawn, zap tell and impact, death,
+night). Backed up in `run/screenshots/storm_stage_a/`. Looked at every shot. Found and fixed with them: the chain
+stopped when its first link killed its target (above); one disc for the whole eye of the storm hid its wall (now a
+moving ring zone); the arena's `_during` came before the rods' warning; the wisp's spawn shot showed the scene before
+it (the stage's fills keep the server busy: a setup step first) and its death shot came before the burst. Seen and
+left: the tempest's gaps show only in its spark ring and its bolts (no zone can draw a ring with gaps; the zone shows
+the whole sweep, as the Tide's tsunami band does); the 1.x clips' snaps lag the impact by the legacy blend (stage b).
+
+### Borrowed clips (stage a)
+
+| Attack | Plays | Why |
+|---|---|---|
+| `thunder_spear` | `attack.wind_gust` | both arms thrust forward on tick 14 = its impact |
+| `sky_bolt` | `attack.lightning_call` | arms raised to the sky, the snap on 25 = its impact |
+| `chain_lightning` | `attack.thunder_clap` | the clap on 16 = its impact (the combo plays this clip twice in a row) |
+| `static_field` | `attack.lightning_call` | the snap on 25 = its impact |
+| `eye_of_storm` | `phase` | arms flung wide, the vortex swelling on 15 = its impact (the 1.x stage-change clip) |
+| `tempest` | `attack.lightning_call` | as in 1.x |
+
+The 1.x impact ticks were kept as the windups: lightning_call 25 (its bolts came 25 ticks after the start), wind_gust
+14, thunder_clap 16, storm_dash 11 (the clip's lunge; 1.x launched on 6), tempest 12 (its ring started on 12).
+
+### Shared files touched
+
+| File | Change | Why |
+|---|---|---|
+| `titans/Titans.java` | appended `STORM_WISP` (+ attributes) | the minion |
+| `client/ContentClient.java` | appended one renderer | `MinionRenderer` for the wisp |
+| `datagen/EntityLootGen.java` | one empty loot line | the wisp |
+| `datagen/LangGen.java`, `LangGenDe.java` | only `stormTitan()` | the wisp's name, six hints |
+| `test/GuideTests.java` | one line in `shownMinionsMatchTheBosses` | names the Storm Titan's minion |
+| `client/Showcase.java` | `stormShots()` and its helpers, one call in `build()` | stage-a showcase |
+| `titans/validate.py` | the wisp's entry; `"fly"` added to `LOOPING` | a flying minion's move loop must loop |
+| `titans/build_all.py` | the wisp in `MINIONS` | build |
+| `tools/art/timings/storm_titan.json` | rewritten (`-PwriteTimings`) | the new windows; the other files were checked out again (line endings only) |
+
+No change to `boss/*`, `core/*` or any other framework class.
+
+### Gotchas
+
+- **A visual lightning bolt is not harmless to blocks.** `LightningBolt.tick` gates `spawnFire` and `thunderHit` on
+  `visualOnly`, but not `powerLightningRod` (a player's rod fires its redstone) nor `clearCopperOnLightningStrike` (a
+  player's weathered copper roof is cleaned, outside the arena record). Check the struck block (the block just under
+  the bolt, and for a rod the block it stands on) before spawning a bolt.
+- **Lightning rods draw the thunderstorm's real lightning** from 128 blocks round (the rod POI): a real bolt strikes
+  whatever stands within 3 blocks of the rod (5 damage and fire, a charged creeper, a pig turned piglin). A boss that
+  places rods and starts a storm must make those visual (`RodGuard`).
+- **A boss with NoAI never ticks its attack** (`customServerAiStep` is skipped): a test that forces an attack turns the
+  AI on first.
+- **A titan standing on the GameTest floor (y 2) with AI** was moved by another rule before the hiding rule could
+  answer; the hiding test sinks it into the floor (y 1), as the Tide's does.
+- **A minion's attack clip starts and ends on its rest pose** (validate's rule for clips of unconverted bosses applies
+  to minions): a hover offset in the wisp's attack failed it.
+- **Flying mobs crawl unless they override `travel`**: vanilla's flying speed of a mob is 0.02. The allay's `travel`
+  uses its own speed, which then enters twice (the move input through `setSpeed`, and `moveRelative`'s speed): the
+  flight settles near speed² / 0.09, so 0.15 gives about 0.25 blocks a tick.
+- **BossMinion's swing works for a flier** (the flying navigation takes it to the target's feet height); its stroll goal
+  is swapped for `WaterAvoidingRandomFlyingGoal` after `super.registerGoals()`.
+- **An attack whose target dies ends at once** (`customServerAiStep`: no target, `endAttack(null)`), and its `later()`
+  parts and owned zones go with it. Fine for most moves, but a move whose later parts reach other players must not hang
+  on its target's life: the chain's leaps run through `laterUnlessDead`. **Open for the coordinator:** the same holds
+  for channelled moves of every boss: a tempest (or a Tide tsunami, a whirlpool) whose target dies mid-sweep stops for
+  everyone else.
+- **No whole-turn spins in a minion's loops**: its main controller blends 4 ticks between them and would spin a turning
+  part backwards (the wisp's ring and slivers sway instead).
