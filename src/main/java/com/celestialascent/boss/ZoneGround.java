@@ -159,8 +159,8 @@ public final class ZoneGround {
         return lift > 1e-4 && lift <= MAX_ORIGIN_LIFT + 1e-4 ? (float) lift : 0;
     }
 
-    /** A block one can stand on: it collides, at most a full block high. */
-    private static boolean standable(BlockGetter level, BlockPos pos) {
+    /** A block one can stand on: it collides, at most a full block high (also SafePush's ground). */
+    static boolean standable(BlockGetter level, BlockPos pos) {
         VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
         return !shape.isEmpty() && shape.max(Direction.Axis.Y) <= 1 + 1e-6;
     }
