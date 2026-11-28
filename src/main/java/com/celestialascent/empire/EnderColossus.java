@@ -486,7 +486,7 @@ public class EnderColossus extends CelestialBoss {
                 .onImpact((b, t, i) -> raiseCrystals()));
 
         // Gravity turns over: every player around floats for 2 s, then is slammed down (grounded).
-        attacks.add(BossAttack.of("inversion").phase(1).range(0, INVERSION_RADIUS).cooldown(260).weight(8)
+        attacks.add(BossAttack.of("inversion").phase(1).range(0, INVERSION_RADIUS).cooldown(260).weight(8).persists()
                 .windup(INVERSION_WINDUP).active(INVERSION_HOLD + 2).recovery(14)
                 .onStart((b, t, i) -> {
                     hint("inversion");
@@ -508,7 +508,7 @@ public class EnderColossus extends CelestialBoss {
 
     private void registerStageThree() {
         // Ultimate: it drags everyone around toward it, lifts those close and crushes them.
-        attacks.add(BossAttack.of("gravity_well").ultimate().phase(2).range(0, 18).cooldown(160).weight(10)
+        attacks.add(BossAttack.of("gravity_well").ultimate().phase(2).range(0, 18).cooldown(160).weight(10).persists()
                 .windup(WELL_WINDUP).active(4).recovery(10)
                 .onStart((b, t, i) -> {
                     hint("gravity_well");
@@ -546,7 +546,7 @@ public class EnderColossus extends CelestialBoss {
                 }));
 
         // Four rifts tear open round it and fire shulker bullets for 8 s, while it fights on.
-        attacks.add(BossAttack.of("rift_storm").phase(2).range(0, RIFT_REACH).cooldown(400).weight(8)
+        attacks.add(BossAttack.of("rift_storm").phase(2).range(0, RIFT_REACH).cooldown(400).weight(8).persists()
                 .windup(RIFT_WINDUP).active(6).recovery(14)
                 .when((b, t) -> rifts.isEmpty())
                 .onStart((b, t, i) -> {

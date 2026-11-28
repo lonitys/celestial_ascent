@@ -416,6 +416,44 @@ public final class EnderColossusTests {
         });
     }
 
+    /**
+     * A channelled area move outlives its target (LANE-GUIDE rule 20): gravity_well forced on a pig that dies mid-pull
+     * (before the lift and the crush) runs to its normal end, and a second player standing in its crush circle is still
+     * crushed and the completed ultimate exhausts the Colossus. In a batch of its own (the pull reaches 16 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "colossus_well_persists")
+    public static void gravityWellOutlivesItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, NEAR);
+        EnderColossus boss = colossus(h, ON, 2);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(5.5, 2, 8.5));
+        pig.setNoAi(true);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack well = boss.attack("gravity_well");
+        h.assertTrue(well.isPersistent(), "gravity_well persists");
+        int kill = START + 20;
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.setTarget(pig);
+            boss.forceAttack(well, pig);
+        });
+        h.runAfterDelay(kill, () -> {
+            h.assertTrue(boss.currentAttack() == well, "pulling when its target dies");
+            pig.kill();
+        });
+        h.runAfterDelay(kill + 10, () -> h.assertTrue(boss.currentAttack() == well, "it still runs after its target died"));
+        h.runAfterDelay(START + well.duration() + 4, () -> {
+            h.assertTrue(boss.currentAttack() != well, "it ran to its end");
+            h.assertTrue(dealt[0] > 0, "the second player in its circle was crushed");
+            h.assertTrue(boss.isStaggered(), "the completed ultimate exhausts the Colossus");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     /** Every attack of the Colossus has a test above, with its flags and stages. */
     @GameTest(template = CoreTests.FLOOR, batch = ATTACKS)
     public static void everyAttackIsTested(GameTestHelper h) {
@@ -438,6 +476,9 @@ public final class EnderColossusTests {
         h.assertTrue(boss.attack("rift_blink").isGapCloser(), "rift_blink is the gap closer");
         h.assertTrue(boss.attack("sky_inversion").isAntiAir(), "sky_inversion is the anti-air move");
         h.assertTrue(boss.attack("gravity_well").isUltimate(), "gravity_well is the ultimate");
+        // Its channelled area moves outlive a lost target (rule 20); its targeted moves end with it.
+        List<String> persist = boss.moveset().stream().filter(BossAttack::isPersistent).map(a -> a.id).sorted().toList();
+        CoreTests.eq(h, List.of("gravity_well", "inversion", "rift_storm"), persist, "the attacks that outlive their target");
         CoreTests.eq(h, Empire.RIFTLING.get(), boss.shownMinion(), "its minion");
         boss.discard();
         h.succeed();
