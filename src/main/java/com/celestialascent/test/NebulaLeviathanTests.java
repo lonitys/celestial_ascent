@@ -413,8 +413,84 @@ public final class NebulaLeviathanTests {
         int lastSqueeze = coil.impactTick() + (NebulaLeviathan.COIL_SQUEEZES - 1) * NebulaLeviathan.COIL_GAP;
         h.assertTrue(lastSqueeze + NebulaLeviathan.COIL_SLOW_TICKS <= coil.duration(),
                 "the coil's slow ends with it: " + (lastSqueeze + NebulaLeviathan.COIL_SLOW_TICKS) + " > " + coil.duration());
+        // Its channelled area moves outlive their target (lane guide rule 20); its targeted ones end with it.
+        for (BossAttack a : boss.moveset()) {
+            boolean area = PERSISTING.contains(a.id);
+            h.assertTrue(a.isPersistent() == area, a.id + (area ? " persists (a channelled area move)" : " ends with its target (a targeted move)"));
+        }
         boss.discard();
         h.succeed();
+    }
+
+    /** The leviathan's channelled area moves, which {@link BossAttack#persists() persist} past a lost target. */
+    private static final List<String> PERSISTING = List.of("nebula_breath", "coil", "star_rain", "devour", "gravity_tide");
+
+    /**
+     * A channelled area move whose target dies mid-move ({@link BossAttack#persists()}): its target is a pig, a second,
+     * survival player stands in its zone, and the pig is killed {@code killAt} ticks into the attack. The attack runs on
+     * to its normal end, and goes on hurting the second player after the pig died (in the first player death of a group
+     * fight, the others are not let off). Each in a batch of its own: the zones and stars reach past the floor.
+     */
+    private static void outlivesItsTarget(GameTestHelper h, String id, int phase, Vec3 pigAt, Vec3 playerAt, int killAt) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, playerAt);
+        NebulaLeviathan boss = leviathan(h, LEV_ON, phase);
+        boss.setNoAi(true); // no flying off to circle the pig before the attack
+        net.minecraft.world.entity.animal.Pig pig = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG, pigAt);
+        AiRuleTests.pin(boss, pig);
+        boss.setTarget(pig);
+        AiRuleTests.idle(boss);
+        BossAttack a = boss.attack(id);
+        float[] after = {0};
+        boolean[] dead = {false};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            if (dead[0] && lost > 0) after[0] += lost;
+            p.setHealth(p.getMaxHealth());
+            p.setDeltaMovement(Vec3.ZERO); // standing still in the zone (test players keep a push's velocity for good)
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, pig);
+        });
+        h.runAfterDelay(START + 1 + killAt, () -> {
+            h.assertTrue(boss.currentAttack() == a, id + " runs when its target dies");
+            pig.kill();
+            dead[0] = true;
+        });
+        h.runAfterDelay(START + 1 + killAt + 4, () -> h.assertTrue(boss.currentAttack() == a, id + " runs on after its target died"));
+        h.runAfterDelay(START + 1 + a.duration() + 3, () -> {
+            h.assertTrue(boss.currentAttack() != a, id + " has ended");
+            h.assertTrue(after[0] > 0, id + " still hurt the player in its zone after its target died");
+            AiRuleTests.unpin(boss);
+            pig.discard();
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "leviathan_persist_breath")
+    public static void breathOutlivesItsTarget(GameTestHelper h) {
+        outlivesItsTarget(h, "nebula_breath", 0, FAR, new Vec3(8.5, 2, 10.5), 8);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "leviathan_persist_coil")
+    public static void coilOutlivesItsTarget(GameTestHelper h) {
+        outlivesItsTarget(h, "coil", 0, MID, new Vec3(9.5, 2, 9.0), 8);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "leviathan_persist_stars")
+    public static void starRainOutlivesItsTarget(GameTestHelper h) {
+        outlivesItsTarget(h, "star_rain", 1, MID, new Vec3(11.5, 2, 9.5), 8);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "leviathan_persist_devour")
+    public static void devourOutlivesItsTarget(GameTestHelper h) {
+        outlivesItsTarget(h, "devour", 2, FAR, new Vec3(8.5, 2, 10.5), 20);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "leviathan_persist_tide")
+    public static void gravityTideOutlivesItsTarget(GameTestHelper h) {
+        outlivesItsTarget(h, "gravity_tide", 2, MID, new Vec3(8.5, 2, 12.5), 20);
     }
 
     // ------------------------------------------------------------------ fliers

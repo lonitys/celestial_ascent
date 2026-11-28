@@ -81,7 +81,10 @@ import java.util.UUID;
  *       before it) and gravity_tide (six waves, pull and push in turn, for 6 s; its maw crushes who is pulled in).</li>
  * </ul>
  * Every attack runs WINDUP (its warning zone fills), ACTIVE (the hit lands on the first tick, {@code onImpact}) and
- * RECOVERY (the player's opening: it holds still where the attack left it, often low). No attack is {@code mobile()}:
+ * RECOVERY (the player's opening: it holds still where the attack left it, often low). Its channelled area moves (the
+ * breath, the coil, the star rain, the devour, the tide) {@link BossAttack#persists() persist}: their target dying or
+ * lost ends them for nobody else; they hit through zones set up in {@code onStart}, never through the live target. The
+ * targeted ones (the bite's lunge, the tail's sweep, the burrow under its target, the starspawn) end with their target. No attack is {@code mobile()}:
  * the bite, the coil, the whip, the burrow and the devour move it themselves, tick by tick ({@link #moveToward}).
  *
  * <p>Its arena: as stage 3 begins, the edge of the island it fights over breaks away into the void (saved arena edits,
@@ -340,6 +343,7 @@ public class NebulaLeviathan extends FlyingBoss {
         // A cone of nebula toward its target: it hurts in pulses and darkens the eyes.
         attacks.add(BossAttack.of("nebula_breath").range(0, BREATH_REACH).cooldown(110).weight(11)
                 .windup(14).active((BREATH_PULSES - 1) * BREATH_GAP + 2).recovery(16)
+                .persists()                                                     // a channelled cone, aimed in onStart
                 .onStart((b, t, i) -> {
                     aimDir = flatDirTo(t);
                     aimZone = Telegraph.cone(aimGround(maw(aimDir), t), aimDir, BREATH_HALF_ANGLE, BREATH_REACH);
@@ -358,6 +362,7 @@ public class NebulaLeviathan extends FlyingBoss {
         // It swoops round its target and squeezes the ring it coils round: get out before it closes.
         attacks.add(BossAttack.of("coil").range(0, 18).cooldown(150).weight(9)
                 .windup(COIL_WINDUP).active((COIL_SQUEEZES - 1) * COIL_GAP + 2).recovery(14)
+                .persists()                                                     // a channelled ring, placed in onStart
                 .onStart((b, t, i) -> {
                     hint("coil");
                     coilCentre = aimGround(t.position(), t);
@@ -405,6 +410,7 @@ public class NebulaLeviathan extends FlyingBoss {
         // Stars fall round every player in three waves, a circle under each as it falls.
         attacks.add(BossAttack.of("star_rain").phase(1).range(0, 40).cooldown(140).weight(10)
                 .windup(STAR_FALL + 2).active((STAR_WAVES - 1) * STAR_STEP + 2).recovery(16)
+                .persists()                                                     // stars on every player; starTargets takes a null target
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f))
                 .onTick((b, t, i) -> {
                     // Wave k lands k * STAR_STEP ticks after the impact, so it starts falling STAR_FALL ticks before.
@@ -453,6 +459,7 @@ public class NebulaLeviathan extends FlyingBoss {
         // Ultimate: it sinks low and inhales everything toward its maw, then swallows the circle before it.
         attacks.add(BossAttack.of("devour").ultimate().phase(2).range(0, 26).cooldown(380).weight(9)
                 .windup(DEVOUR_WINDUP).active(4).recovery(20)
+                .persists()                                                     // inhale and swallow through zones set in onStart
                 .animation("attack.nebula_breath")
                 .onStart((b, t, i) -> {
                     hint("devour");
@@ -476,6 +483,7 @@ public class NebulaLeviathan extends FlyingBoss {
         // Six waves for 6 s, pull and push in turn: walk against them; its maw crushes who is pulled in.
         attacks.add(BossAttack.of("gravity_tide").phase(2).range(0, TIDE_REACH).cooldown(260).weight(8)
                 .windup(16).active(TIDE_WAVES * TIDE_WAVE + 2).recovery(16)
+                .persists()                                                     // waves and crushes through zones set in onStart
                 .animation("attack.coil")
                 .onStart((b, t, i) -> {
                     hint("gravity_tide");
