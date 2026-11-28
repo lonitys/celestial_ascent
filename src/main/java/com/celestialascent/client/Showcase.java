@@ -1823,30 +1823,54 @@ public final class Showcase {
     }
 
     /**
-     * As {@link #frostSequence}, for the Tide Titan (its stand where its attacks aim), except that the titan has no AI
-     * until the start: with its AI on, an idle titan was sometimes caught in a pose that is none of its clips' (upright,
-     * the trident raised) before anything started, which made the frames around the start unreadable. Its AI goes on
-     * in the start's step, before {@code start} runs (the stagger needs it: poise staggers on the next AI tick).
+     * As {@link #frostSequence}, for the Tide Titan (its stand where its attacks aim), with its AI on throughout. Its look
+     * goals turn an idle titan to the camera player now and then, and as an attack starts its body turns to where its
+     * head looks within a tick: seen head-on, the stage-3 idle (a crouch toward the viewer, the trident held forward)
+     * reads as the model's rest pose, though the clips play (logged and checked by anim_check). So as the frames freeze
+     * the titan faces its stand again ({@link #tideFaceStand}), and every frame is seen from the same angle.
      */
     private static void tideSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
         step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
-            tideSceneSetup(p, phase, false, true);
+            tideSceneSetup(p, phase, true, true);
             if (stand) cmd(p, "summon armor_stand 0 200 " + (TT_Z - 6) + " {Rotation:[0f,0f]}");
         });
-        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick freeze");
+            tideFaceStand(p);
+        });
         int[] at = {0};
         for (int k : frames) {
             int from = at[0];
             at[0] = k;
             step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
-                if (from == 0) {
-                    cmd(p, "data merge entity @e[type=celestialascent:tide_titan,limit=1] {NoAI:0b}");
-                    start.accept(p);
-                }
+                if (from == 0) start.accept(p);
                 cmd(p, "tick step " + (k - from));
             });
         }
         STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Turns the Tide Titan back to where it was summoned facing (its stand straight ahead), head and body, on the server
+     * and on the client: the body yaw is never sent, and a frozen client entity does not turn on its own.
+     */
+    private static void tideFaceStand(ServerPlayer p) {
+        for (var t : p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.TideTitan.class, p.getBoundingBox().inflate(48))) {
+            t.setYRot(180);
+            t.setYHeadRot(180);
+            t.setYBodyRot(180);
+        }
+        client(() -> {
+            for (var e : Minecraft.getInstance().level.entitiesForRendering()) {
+                if (!(e instanceof com.celestialascent.titans.TideTitan t)) continue;
+                t.setYRot(180);
+                t.yRotO = 180;
+                t.setYHeadRot(180);
+                t.yHeadRotO = 180;
+                t.setYBodyRot(180);
+                t.yBodyRotO = 180;
+            }
+        });
     }
 
     /**
