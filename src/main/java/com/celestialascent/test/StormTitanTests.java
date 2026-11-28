@@ -750,26 +750,30 @@ public final class StormTitanTests {
     }
 
     /**
-     * The eye of the storm on two players 10 blocks out, moved each tick as the game would move them under its pull: the
-     * one walking in reaches the calm eye ahead of the wall and is never hit; the one standing still is drawn in too
-     * slowly (0.084 a tick, settled) and the wall reaches it. A third standing in the eye is neither hit nor pulled.
+     * The eye of the storm on players moved each tick as the game would move them under its pull: from 10 blocks out
+     * the one walking in reaches the calm eye ahead of the wall and is never hit, the one standing still is drawn in too
+     * slowly (0.084 a tick, settled) and the wall reaches it; from 7 blocks the pull alone carries one standing still
+     * into the eye in time (and a block inside its rim, out of the wall's last stretch). One standing in the eye is
+     * neither hit nor pulled.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "storm_eye", skyAccess = true)
     public static void eyeIsCalmAndOnlyItsWallHits(GameTestHelper h) {
         ServerPlayer walker = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 2.5));
         ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 12.5));
         ServerPlayer calm = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 3.5));
+        ServerPlayer drifter = Bosses2Tests.survivalPlayer(h, new Vec3(2.5 + 7 * Math.sqrt(0.5), 2, 2.5 + 7 * Math.sqrt(0.5)));
         StormTitan boss = titan(h, new BlockPos(2, 1, 2), 2);
         boss.setSkyCalm(true);
         target(h, boss, walker);
         AiRuleTests.idle(boss);
         float[] walkerHurt = tracker(h, boss, walker), standerHurt = tracker(h, boss, stander), calmHurt = tracker(h, boss, calm);
+        float[] drifterHurt = tracker(h, boss, drifter);
         BossAttack eye = boss.attack("eye_of_storm");
         int impact = START + 1 + eye.impactTick();
         double[] calmPull = {0};
         h.runAfterDelay(START, () -> {
-            walkerHurt[0] = standerHurt[0] = calmHurt[0] = 0;
-            for (ServerPlayer q : List.of(walker, stander, calm)) q.setDeltaMovement(Vec3.ZERO);
+            walkerHurt[0] = standerHurt[0] = calmHurt[0] = drifterHurt[0] = 0;
+            for (ServerPlayer q : List.of(walker, stander, calm, drifter)) q.setDeltaMovement(Vec3.ZERO);
             boss.forceAttack(eye, walker);
         });
         for (int t = impact; t < impact + StormTitan.EYE_TICKS; t++) {
@@ -777,6 +781,7 @@ public final class StormTitanTests {
                 Vec3 c = boss.position();
                 if (walker.position().subtract(c).horizontalDistance() > 2) pulledTick(walker, c, WALK, LAND_FRICTION);
                 pulledTick(stander, c, 0, LAND_FRICTION);
+                pulledTick(drifter, c, 0, LAND_FRICTION);
                 calmPull[0] = Math.max(calmPull[0], calm.getDeltaMovement().horizontalDistance());
             });
         }
@@ -784,8 +789,11 @@ public final class StormTitanTests {
             CoreTests.eq(h, 0f, walkerHurt[0], "damage to the player who walked into the eye");
             CoreTests.eq(h, scaled(StormTitan.WALL_DAMAGE), standerHurt[0], "the player standing 10 blocks out, hit once by the wall");
             CoreTests.eq(h, 0f, calmHurt[0], "damage to the player in the eye");
+            CoreTests.eq(h, 0f, drifterHurt[0], "damage to the player the pull carried into the eye from 7 blocks");
+            double drifted = drifter.position().subtract(boss.position()).horizontalDistance();
+            h.assertTrue(drifted < StormTitan.EYE_RADIUS, "the pull carried it inside the eye, " + drifted);
             h.assertTrue(calmPull[0] < 1e-6, "the eye is calm: no pull on the player in it, " + calmPull[0]);
-            done(h, boss, walker, stander, calm);
+            done(h, boss, walker, stander, calm, drifter);
             h.succeed();
         });
     }

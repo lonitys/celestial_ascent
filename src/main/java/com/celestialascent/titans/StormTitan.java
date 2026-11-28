@@ -138,6 +138,8 @@ public class StormTitan extends TitanBoss {
      * players have no physics, so confirm by hand in a real client.
      */
     public static final double EYE_PULL = 0.07;
+    /** How far inside the eye's rim the pull carries a player before it stops (blocks). */
+    public static final double EYE_PULL_INSIDE = 1;
     /** Share of the eye's pull a target in water feels (water carries a push four times as far as land). */
     public static final double PULL_IN_WATER = 0.1;
     public static final float WALL_DAMAGE = 11;
@@ -792,16 +794,18 @@ public class StormTitan extends TitanBoss {
                 if (g != null) lightningAt(g);
             }
         }
-        for (LivingEntity e : enemiesIn(aimZone)) {
-            Vec3 in = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
-            double d = in.length();
-            if (d > EYE_RADIUS && Math.abs(d - r) <= WALL_BAND && wallZone.contains(e.position()) && !ringHits.contains(e.getUUID())
-                    && strike(e, WALL_DAMAGE)) {
-                ringHits.add(e.getUUID());
-                sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
-            }
+        for (LivingEntity e : enemiesIn(wallZone)) {
+            double d = Math.hypot(c.x - e.getX(), c.z - e.getZ());
+            if (d <= EYE_RADIUS || Math.abs(d - r) > WALL_BAND || ringHits.contains(e.getUUID()) || !strike(e, WALL_DAMAGE)) continue;
+            ringHits.add(e.getUUID());
+            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
+        }
+        // The pull: everyone in the storm, until it is a block inside the eye (where it stops: the eye is calm), so one it
+        // carries in never ends on the rim, where the wall's last stretch still reaches.
+        for (LivingEntity e : enemiesIn(Telegraph.circle(aimZone.origin(), STORM_RADIUS + WALL_BAND))) {
             if (!(e instanceof Player) && !(e instanceof Mob)) continue; // not an armour stand
-            if (d < EYE_RADIUS + 0.5) continue; // the eye is calm
+            Vec3 in = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
+            if (in.length() < EYE_RADIUS - EYE_PULL_INSIDE) continue;
             Vec3 dir = in.normalize();
             if (!SafePush.landsOnGround(level(), e.position(), dir)) continue; // no ground a block ahead: never into the void
             double pull = EYE_PULL * (inWater(e) ? PULL_IN_WATER : 1);
