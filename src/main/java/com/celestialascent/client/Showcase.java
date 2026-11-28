@@ -856,14 +856,16 @@ public final class Showcase {
     }
 
     /**
-     * An automated check of the bosses' animation controllers: run {@code -PshowcaseOnly="anim_check.*"} and look for
-     * "[AnimCheck]" in the log. Frost Titans with their AI are frozen and stepped a tick at a time as an attack starts and
-     * as it ends (vanilla's freeze frame ran GeckoLib's time back there, and a controller that lost its animation left
-     * the titan in the model's rest pose), and a 1.x boss (the Magma Titan) attacks while the camera looks away and is
-     * looked at once the attack is over (its finished attack replayed). {@link AnimCheck} watches every frame meanwhile.
+     * An automated check of the bosses' animation controllers: run {@code -PshowcaseOnly="anim_check.*"} (or add
+     * {@code |anim_check.*} to any tour's filter) and look for "[AnimCheck]" in the log. {@link AnimCheck} watches every
+     * boss in every frame of the whole run, not only these steps, so a lane's own tour is checked as well; the result step
+     * reports the run so far. The steps themselves: Frost Titans with their AI frozen and stepped a tick at a time as an
+     * attack starts and as it ends (vanilla's freeze frame ran GeckoLib's time back there, and a controller that lost its
+     * animation left the titan in the model's rest pose), and a 1.x boss (the Magma Titan) attacking while the camera
+     * looks away, looked at once the attack is over (its finished attack replayed).
      */
     private static void animCheckShots() {
-        STEPS.add(new Step(5, p -> client(AnimCheck::begin), "anim_check_begin", 0, 0, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> { }, "anim_check_begin", 0, 0, CameraType.FIRST_PERSON));
         for (int i = 0; i < 3; i++) {
             frostSequence("anim_check_start" + i, 2, true, p -> frostForce(p, "slam_triple"), 0, new int[]{1, 2, 3, 4, 5, 6});
         }
@@ -900,37 +902,32 @@ public final class Showcase {
 
     @SubscribeEvent
     public static void animCheckFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
-        if (ENABLED) AnimCheck.frame();
+        if (ENABLED && index >= 0) AnimCheck.frame();
     }
 
     /**
-     * The animation check's watch (client thread), every frame from its first step to its last, for every boss near the
+     * The animation check's watch (client thread), every frame of the showcase run, for every living boss near the
      * player that GeckoLib animated since the frame before: its animation time does not go back (client.HeadLookModel's
      * handleAnimations); "main" is not stopped without an animation for two such frames in a row, unless it stands aside
-     * for an attack clip (CelestialBoss's self-heal); and an attack clip that starts while the boss is not attacking is
+     * for an attack clip (CelestialBoss's self-heal); an attack clip that starts while the boss is not attacking is
      * followed by the attack within 3 ticks (the trigger comes a tick before the synced state; else it is a finished
-     * attack replayed). Each failure is logged as "[AnimCheck] FAIL ...", the end as "[AnimCheck] PASS ..." or the count.
+     * attack replayed); and some controller keys the rotation of at least one of its bones: a boss none of whose bones any
+     * animation turned for {@link #REST_TICKS} ticks of its animation time is easing into, or holding, the model's rest
+     * pose, whatever the cause. Each failure is logged once as "[AnimCheck] FAIL ...", the result step logs "[AnimCheck] PASS ..." or the
+     * count so far.
      */
     private static final class AnimCheck {
-        private static boolean on;
+        /** Ticks of animation time a boss may go with no bone keyed (a clip's end hands over in a frame or two). */
+        private static final double REST_TICKS = 2;
         private static int frames, failures;
         private static final java.util.Map<Integer, Double> time = new java.util.HashMap<>();
         private static final java.util.Map<Integer, Integer> stopped = new java.util.HashMap<>();
         private static final java.util.Map<Integer, Boolean> clip = new java.util.HashMap<>();
         private static final java.util.Map<Integer, Integer> clipWithoutAttack = new java.util.HashMap<>();
-
-        static void begin() {
-            on = true;
-            frames = failures = 0;
-            time.clear();
-            stopped.clear();
-            clip.clear();
-            clipWithoutAttack.clear();
-            com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] started");
-        }
+        /** Since when (animation time) no bone of the boss has been keyed; NaN once reported, until one is again. */
+        private static final java.util.Map<Integer, Double> unkeyedSince = new java.util.HashMap<>();
 
         static void end() {
-            on = false;
             if (failures == 0) com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] PASS: {} frames watched", frames);
             else com.mojang.logging.LogUtils.getLogger().error("[AnimCheck] {} failures in {} frames", failures, frames);
         }
@@ -943,10 +940,10 @@ public final class Showcase {
 
         static void frame() {
             Minecraft mc = Minecraft.getInstance();
-            if (!on || mc.level == null || mc.player == null) return;
+            if (mc.level == null || mc.player == null) return;
             frames++;
             for (var e : mc.level.entitiesForRendering()) {
-                if (!(e instanceof CelestialBoss b) || b.distanceTo(mc.player) > 64) continue;
+                if (!(e instanceof CelestialBoss b) || !b.isAlive() || b.distanceTo(mc.player) > 64) continue;
                 var manager = b.getAnimatableInstanceCache().getManagerForId(b.getId());
                 if (manager.isFirstTick()) continue; // not animated yet
                 double t = manager.getLastUpdateTime();
@@ -956,8 +953,20 @@ public final class Showcase {
                 var main = manager.getAnimationControllers().get("main");
                 var attack = manager.getAnimationControllers().get("attack");
                 if (main == null || attack == null) continue;
+                // Rotation only: StageBones sets the stage parts' scale every frame, which keeps GeckoLib from ever closing
+                // a scale key of theirs.
+                boolean keyed = false;
+                for (var snapshot : manager.getBoneSnapshotCollection().values()) keyed |= snapshot.isRotAnimInProgress();
+                Double since = keyed ? null : unkeyedSince.get(b.getId());
+                if (keyed) unkeyedSince.remove(b.getId());
+                else if (since == null) unkeyedSince.put(b.getId(), t);
+                else if (!since.isNaN() && t - since >= REST_TICKS) {
+                    fail(b, "no animation keys its bones (the rest pose), " + (t - since) + " ticks, \"main\" " + main.getAnimationState()
+                            + " " + (main.getCurrentAnimation() == null ? "-" : main.getCurrentAnimation().animation().name()));
+                    unkeyedSince.put(b.getId(), Double.NaN);
+                }
                 boolean standsAside = b.isAttacking() && attack.getTriggeredAnimation() != null;
-                boolean noAnimation = b.isAlive() && !standsAside && main.getCurrentAnimation() == null
+                boolean noAnimation = !standsAside && main.getCurrentAnimation() == null
                         && main.getAnimationState() == software.bernie.geckolib.animation.AnimationController.State.STOPPED;
                 if (noAnimation && stopped.merge(b.getId(), 1, Integer::sum) == 2) fail(b, "\"main\" stopped without an animation");
                 if (!noAnimation) stopped.remove(b.getId());
@@ -965,10 +974,10 @@ public final class Showcase {
                 boolean playing = trigger != null && attack.getCurrentRawAnimation() == trigger;
                 if (playing && Boolean.FALSE.equals(clip.get(b.getId())) && !b.isAttacking()) clipWithoutAttack.put(b.getId(), b.tickCount);
                 clip.put(b.getId(), playing);
-                Integer since = clipWithoutAttack.get(b.getId());
-                if (since != null && (b.isAttacking() || !playing)) {
+                Integer clipSince = clipWithoutAttack.get(b.getId());
+                if (clipSince != null && (b.isAttacking() || !playing)) {
                     clipWithoutAttack.remove(b.getId());
-                } else if (since != null && b.tickCount - since > 3) {
+                } else if (clipSince != null && b.tickCount - clipSince > 3) {
                     fail(b, "attack clip " + trigger.getAnimationStages().get(0).animationName() + " plays while it does not attack");
                     clipWithoutAttack.remove(b.getId());
                 }
