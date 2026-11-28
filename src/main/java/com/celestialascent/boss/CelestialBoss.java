@@ -1045,13 +1045,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         // AI rules (ranged cheese, flying targets, hiding): after the scene and stagger guards, so they wait in both.
         ai.tick(target);
         if (current != null) {
-            if (target == null) {
+            if (target == null && !current.persists) {
+                // A lost target (dead or gone) ends a targeted move at once. A persisting one (a channelled area move,
+                // BossAttack.persists) runs on to its end without one: its zones hit whoever stands in them.
                 endAttack(null);
             } else {
                 // RECOVERY is the player's opening: the boss holds still even in a mobile attack and only turns toward
                 // its target, its attack logic is over (current.tick), and no new attack starts until endAttack.
+                // Without a target (a persisting attack's) it turns nowhere, and its callbacks get null.
                 if (current.locksMovement || inRecovery()) getNavigation().stop();
-                getLookControl().setLookAt(target, 30f, 30f);
+                if (target != null) getLookControl().setLookAt(target, 30f, 30f);
                 AttackRun ticking = run;
                 current.tick(this, target, attackTick);
                 // The attack's own logic may have ended it (abortAttack) or started another one, even itself again: a
@@ -1227,7 +1230,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         endAttack(getTarget(), true);
     }
 
-    /** Ends the running attack, early if it has not reached its last tick (target lost, another attack forced over it). */
+    /**
+     * Ends the running attack, early if it has not reached its last tick (target lost and the attack does not
+     * {@link BossAttack#persists()}, another attack forced over it).
+     */
     private void endAttack(LivingEntity target) {
         endAttack(target, false);
     }
@@ -1273,7 +1279,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             stagger();
         } else if (combo != null && !early && target != null && comboLink + 1 < combo.size()) {
             // A combo goes on with its next link on this very tick, without the global cooldown, unless this link ended
-            // early: then the combo ends here, and the links already done keep their delayed hits.
+            // early: then the combo ends here, and the links already done keep their delayed hits. Never without a
+            // target: a persisting link that lost its own (and got no new one) ends the combo too.
             comboLink++;
             BossAttack next = combo.link(comboLink, this);
             startAttack(next, target, next.skipsWindupInChain() ? next.impactTick() : 0);

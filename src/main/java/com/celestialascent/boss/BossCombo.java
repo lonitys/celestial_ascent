@@ -17,7 +17,9 @@ import net.minecraft.world.entity.LivingEntity;
  *
  * <p>Every link is a normal attack run with its own zones and delayed hits. If one ends early (target lost, stage
  * change, an attack forced over it, {@link CelestialBoss#abortAttack()}, a stagger), the combo ends with it: no
- * further link starts, while the links already done keep their delayed hits. A chained link plays its WINDUP (its
+ * further link starts, while the links already done keep their delayed hits. A link that {@link BossAttack#persists()}
+ * runs on to its end when its target is lost, but the next link starts only with a target: if the boss has none when
+ * that link ends, the combo ends there. A chained link plays its WINDUP (its
  * telegraph) like any attack unless it has {@link BossAttack#chainSkipsWindup()}. An {@link BossAttack#ultimate()}
  * exhausts the boss when it completes, so it can only be the last link.
  */
