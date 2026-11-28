@@ -925,8 +925,10 @@ public class NebulaLeviathan extends FlyingBoss {
 
     /**
      * {@code e} thrown by {@code push} on top of the velocity it has (a hit's knockback included): the sum set as its
-     * velocity through {@link SafePush#of}, so a throw that would come down with nothing under it is shortened until it
-     * lands on ground, or keeps only its lift. Never into the void.
+     * velocity through {@link SafePush#of}, which follows {@code e} itself ({@link SafePush#landing(LivingEntity, Vec3)}:
+     * its gravity, Slow Falling, down to the ground under it when it is in the air) and wants safe ground under both its
+     * near and far landing; a throw that would come down with nothing under it is shortened until it lands on ground, or
+     * keeps only its lift. Never into the void.
      */
     private static void thrust(LivingEntity e, Vec3 push) {
         e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push)));
@@ -939,13 +941,15 @@ public class NebulaLeviathan extends FlyingBoss {
      * followed as vanilla moves a creature in the air (it moves by its velocity, then keeps {@link SafePush#AIR_DRAG} of
      * its horizontal speed, loses its gravity, Slow Falling's 0.01 falling, and keeps {@link SafePush#VERTICAL_DRAG} of
      * its vertical one), at most {@link #LAND_LOOKAHEAD} ticks. Null if it does not come down through that level from
-     * above in that time (below it already, or still rising). Unlike {@link SafePush#landing} it is not tied to the level
-     * it starts at: the rim asks for a player still high in the air.
+     * above in that time (below it already, or still rising). The rim's own: {@link SafePush#landing(LivingEntity, Vec3)}
+     * follows a creature down to the ground within 7 blocks under where it is now, else only to its own height, while
+     * the rim asks where a creature high over the island (or over the void, drifting in) comes down onto a column's
+     * level.
      */
     public static Vec3 landing(LivingEntity e, double y) {
         Vec3 v = e.getDeltaMovement();
         double px = e.getX(), py = e.getY(), pz = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
-        double g = e.getGravity(), gDown = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, 0.01) : g;
+        double g = e.getGravity(), gDown = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SafePush.SLOW_FALLING_GRAVITY) : g;
         for (int k = 0; k < LAND_LOOKAHEAD; k++) {
             double prev = py;
             px += vx;
@@ -1396,12 +1400,12 @@ public class NebulaLeviathan extends FlyingBoss {
     /**
      * A hit's own knockback never carries anyone off the island: vanilla knocks a creature hit by the leviathan or one of
      * its Starlings 0.4 away (and 0.4 up from the ground), about 2.6 blocks with its slide, off the edge for a player on
-     * the rim (a star, a rift, a squeeze from the island's middle). When that knockback would come down with nothing under
-     * it ({@link SafePush#landsOnGround}), it is given shortened instead ({@link SafePush#of}), or only its lift. Over
-     * ground nothing changes. The hit is the leviathan's while the victim's last attacker, set by {@code hurt} just
-     * before it knocks back, is one of them, this very tick. A hit from right over or under its victim (the burst comes
-     * up under it) has no direction, and vanilla then picks a random one: that one is chosen here as vanilla would and
-     * always given through {@link SafePush#of}, the event cancelled, so the random direction is checked too.
+     * the rim (a star, a rift, a squeeze from the island's middle). The knockback is cancelled and given as
+     * {@link SafePush#knockback} works it out instead: vanilla's (its random direction for a hit with none, from right
+     * over or under its victim as the burst comes up under it), shortened when it would come down with nothing under it,
+     * also for a victim in the air (a jump) followed down to the ground under it. Over ground it is vanilla's. The hit
+     * is the leviathan's while the victim's last attacker, set by {@code hurt} just before it knocks back, is one of
+     * them, this very tick.
      */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class EdgeGuard {
@@ -1413,22 +1417,10 @@ public class NebulaLeviathan extends FlyingBoss {
             LivingEntity by = v.getLastHurtByMob();
             if (v.level().isClientSide || !(by instanceof NebulaLeviathan || by instanceof Starling)
                     || v.getLastHurtByMobTimestamp() != v.tickCount) return;
-            double s = e.getStrength() * (1.0 - v.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
-            if (s <= 0) return;
-            double rx = e.getRatioX(), rz = e.getRatioZ();
-            boolean random = rx * rx + rz * rz < 1.0E-5;
-            while (rx * rx + rz * rz < 1.0E-5) {                                // vanilla's direction for a hit with none
-                rx = (Math.random() - Math.random()) * 0.01;
-                rz = (Math.random() - Math.random()) * 0.01;
-            }
-            Vec3 d = new Vec3(rx, 0, rz).normalize().scale(s);
-            Vec3 old = v.getDeltaMovement();
-            Vec3 after = new Vec3(old.x / 2 - d.x, v.onGround() ? Math.min(0.4, old.y / 2 + s) : old.y, old.z / 2 - d.z); // vanilla's knockback
-            Vec3 safe = SafePush.of(v, after);
-            if (!random && safe.equals(after)) return;
             e.setCanceled(true);
-            v.setDeltaMovement(safe);
+            v.setDeltaMovement(SafePush.knockback(v, e.getStrength(), e.getRatioX(), e.getRatioZ()));
             v.hasImpulse = true;
+            v.hurtMarked = true;
         }
     }
 

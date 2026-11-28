@@ -444,16 +444,19 @@ falling away (`Fx.fly`). On the leviathan's sanctum (radius 13) that is its oute
   - *throws* (the tail's, the swallow's spit, the burst's lift): the throw is added to the velocity the victim has (the
     hit's knockback included) and the sum goes through `SafePush.of` (`thrust`): shortened to 3/4, 1/2, 0.3, 0.15 until
     it lands on ground, else only its lift. The burst counts too: its 0.8 up lengthens the flight of the hit's
-    knockback.
+    knockback. Since the base's fix 1 (d0a9ad9) `SafePush.of` follows the victim itself: its gravity, Slow Falling, down
+    to the ground under it when it is in the air (a jump), safe ground under both its near and far landing.
   - *a hit's own knockback* (vanilla's 0.4 out, 0.4 up from the ground: about 2.6 blocks with its slide; every hit, from
     a star, a rift or a squeeze, from wherever the leviathan is): `EdgeGuard`, a nested `@EventBusSubscriber` on
-    `LivingKnockBackEvent`, recomputes vanilla's knockback and, when it would land over the void, gives it shortened
-    through `SafePush.of` instead. It acts on hits whose victim's last attacker, set by `hurt` the same tick just before
-    the knockback, is a leviathan or a Starling (their bite's knockback too). Over ground nothing changes. A hit with no
-    direction (from right over or under its victim: the burst comes up under it) gets vanilla's random direction, picked
-    in `EdgeGuard` as vanilla picks it and always given through `SafePush.of`. Tested: `knockbackNeverThrowsOffTheIsland`
-    (a leviathan's hit at the edge shortened, the same hit inland vanilla's 0.4, a zombie's at the edge unchanged, 16
-    hits from right over an edge player all landing on the island).
+    `LivingKnockBackEvent`, cancels the knockback and sets the velocity `SafePush.knockback` works out (the base's copy
+    of vanilla's, its random direction for a hit with none included, made safe by `SafePush.of`). It acts on hits whose
+    victim's last attacker, set by `hurt` the same tick just before the knockback, is a leviathan or a Starling (their
+    bite's knockback too). Over ground it is vanilla's. A hit with no direction comes from right over or under its
+    victim: the burst comes up under it. Tested: `knockbackNeverThrowsOffTheIsland` (a leviathan's hit at the edge
+    shortened, the same hit inland vanilla's 0.4, a zombie's at the edge unchanged, 16 hits from right over an edge
+    player all landing on the island) and `airborneVictimsAtTheEdgeComeDownOnTheIsland` (an edge player mid-jump, 1.2
+    up and falling at 0.3, hit plainly and swept by the tail: its velocity, followed down to the island's level by the
+    test, comes down on the island; the full knockback would land 1.4 out, past the edge).
   - *the devour's circle*: its maw reaches 2.4 out, and it orbits 12 out on a sanctum of radius ~15, so its maw is often
     over the void. The circle's centre is drawn back toward its target, half a block at a time, until there is ground
     under it (`devourCentre`); its inhale pulls toward that centre, so never toward the void.
@@ -545,13 +548,17 @@ Re-review ("ready after fix 1"), the local items:
 
 | Finding | Fix | Tests |
 |---|---|---|
-| `EdgeGuard` let a hit with no direction through, and vanilla then gave a full 0.4 in a random direction | the random direction is picked in `EdgeGuard` as vanilla picks it, and always given through `SafePush.of` | `knockbackNeverThrowsOffTheIsland` (16 hits from right over an edge player) |
+| `EdgeGuard` let a hit with no direction through, and vanilla then gave a full 0.4 in a random direction | the knockback always cancelled and given as `SafePush.knockback` works it out (vanilla's random direction included, made safe); before fix 1 merged, `EdgeGuard` picked that direction itself | `knockbackNeverThrowsOffTheIsland` (16 hits from right over an edge player) |
 | no test pinned `EdgeGuard` | - | `knockbackNeverThrowsOffTheIsland`: shortened at the edge, vanilla's 0.4 inland, a zombie's unchanged |
 | `ownPush`'s note was stale | 0.098 is the corrected brief's walking push | - |
 | the 8th rim batch, on tick 30, came a tick after the plain stage change | 7 batches, the last on tick 28 | `rimBatchesFitTheStageChange` (now n - 1), `rimBreaksWithinThePlainStageChange` |
 | fliers' simulated fall kept rim columns standing | only walkers count (players not flying, mobs with a ground navigation; no `FlyingMob`, `FlyingAnimal`, bat, vex) | `rimSparesWhereAFlungPlayerWillLand` (a bee and a phantom held over the east and north edges: those columns break) |
 
-Fix 1 (the base's entity-aware `SafePush`) is the base agent's.
+Fix 1 (the base's entity-aware `SafePush`, d0a9ad9) is merged: `thrust` goes through the new `SafePush.of` (it follows
+the victim itself), `EdgeGuard` uses `SafePush.knockback`, and `airborneVictimsAtTheEdgeComeDownOnTheIsland` pins a
+victim mid-jump at the edge. `NebulaLeviathan.landing(e, y)` stays, for the rim only: `SafePush.landing(e, v)` follows
+a creature down to the ground within 7 blocks under where it is now (else its own height), while the rim asks where a
+creature high over the island comes down onto a given column's level.
 
 ### Gotchas
 
@@ -565,6 +572,11 @@ Fix 1 (the base's entity-aware `SafePush`) is the base agent's.
 - **Test players are never on the ground** unless told (`onGround` comes from the client's move packets): to the rim's
   "who is in the air" check, a test player standing on the island would be a creature about to land where it is. The
   island tests set `onGround` each tick (`stand`), as a standing player's client would.
+- **A boss in a test may start ticking late**: once in about ten runs `rimBreaksWithinThePlainStageChange` saw no stage
+  change at all within 36 ticks of setting the health, the leviathan alive and never in a scene (no exception), most
+  likely not ticking yet at that far, freshly loaded spot of the GameTest grid. The test now sets the health once the
+  leviathan's own `tickCount` reaches the start tick, waits with `succeedWhen` instead of a fixed delay, and its
+  message carries the boss's ticks, stage, health and scene should it happen again.
 - **A hit's knockback is set inside `hurt`**, after `setLastHurtByMob`: a `LivingKnockBackEvent` listener can tell the
   hit is the leviathan's by the victim's last attacker and its timestamp (this tick), with no hook in `strike`.
 - **`teleportNear` needs room for the boss**: a 5x5 hut is too small for the 2.6-wide leviathan (the blink then fails

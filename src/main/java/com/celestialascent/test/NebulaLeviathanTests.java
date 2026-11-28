@@ -1251,11 +1251,17 @@ public final class NebulaLeviathanTests {
         target(h, boss, p);
         AiRuleTests.idle(boss);
         BlockPos west = h.absolutePos(new BlockPos(1, ISLAND_TOP, 8)), east = h.absolutePos(new BlockPos(15, ISLAND_TOP, 8));
-        boolean[] began = {false};
+        boolean[] began = {false}, hurt = {false};
         int[] transition = {0};
         List<String> after = new ArrayList<>();
         h.onEachTick(() -> {
             stand(p);
+            // Brought to stage 3 only once it has really ticked (its first AI ticks done): a far, freshly loaded spot of the
+            // GameTest grid may start its entities late.
+            if (!hurt[0] && boss.tickCount >= START) {
+                hurt[0] = true;
+                boss.setHealth(boss.getMaxHealth() * 0.3f);
+            }
             if (boss.inTransition()) {
                 began[0] = true;
                 transition[0]++;
@@ -1264,14 +1270,14 @@ public final class NebulaLeviathanTests {
                 after.add("east " + (h.getLevel().getBlockState(east).isAir() ? "gone" : "standing"));
             }
         });
-        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS_PLAIN + 6, () -> {
-            ModConfig.CINEMATIC_SCENES.set(rimScenesBefore);
-            rimScenesBefore = null;
+        h.succeedWhen(() -> {
+            h.assertFalse(after.isEmpty(), "the plain stage change is over (ticks " + boss.tickCount + ", stage " + boss.phase()
+                    + ", health " + boss.getHealth() / boss.getMaxHealth() + ", scene " + boss.scene() + ", transition ticks " + transition[0] + ")");
             CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS_PLAIN, transition[0], "ticks of the plain stage change");
             CoreTests.eq(h, List.of("west gone", "east gone"), after, "the rim the first tick after the plain stage change");
+            if (rimScenesBefore != null) ModConfig.CINEMATIC_SCENES.set(rimScenesBefore);
+            rimScenesBefore = null;
             islandDone(h, boss, island, p);
-            h.succeed();
         });
     }
 
@@ -1478,7 +1484,7 @@ public final class NebulaLeviathanTests {
         h.runAfterDelay(START + whip.duration() + 3, () -> {
             h.assertTrue(dealt[0] > 0, "the tail hit the player");
             Vec3 v = p.getDeltaMovement();
-            h.assertTrue(SafePush.landsOnGround(h.getLevel(), p.position(), v), "it comes down on the island: " + v + " from " + p.position());
+            h.assertTrue(SafePush.landsOnGround(p, v), "it comes down on the island: " + v + " from " + p.position());
             h.assertTrue(v.horizontalDistance() < 0.5, "the throw and the knockback were shortened (in full 1.2): " + v);
             h.assertTrue(v.y > 0.25, "the throw's lift stays: " + v);
             islandDone(h, boss, island, p);
@@ -1524,7 +1530,7 @@ public final class NebulaLeviathanTests {
             for (ServerPlayer p : all) p.setDeltaMovement(Vec3.ZERO);
             boss.hitTarget(east, 1);
             Vec3 v = east.getDeltaMovement();
-            h.assertTrue(SafePush.landsOnGround(h.getLevel(), east.position(), v), "the edge player comes down on the island: " + v);
+            h.assertTrue(SafePush.landsOnGround(east, v), "the edge player comes down on the island: " + v);
             h.assertTrue(v.x > 0 && v.horizontalDistance() < 0.4 - 1e-6, "its knockback shortened, away from the leviathan: " + v);
 
             boss.hitTarget(inside, 1);
@@ -1543,10 +1549,93 @@ public final class NebulaLeviathanTests {
                 south.setHealth(south.getMaxHealth());
                 boss.hitTarget(south, 1);
                 v = south.getDeltaMovement();
-                h.assertTrue(SafePush.landsOnGround(h.getLevel(), south.position(), v), "a hit from right over it, try " + k + ": " + v);
+                h.assertTrue(SafePush.landsOnGround(south, v), "a hit from right over it, try " + k + ": " + v);
             }
             zombie.discard();
             islandDone(h, boss, island, all);
+            h.succeed();
+        });
+    }
+
+    @AfterBatch(batch = "leviathan_edge_airborne")
+    public static void afterEdgeAirborne(ServerLevel level) {
+        unforce(level);
+    }
+
+    /**
+     * Where a test player (no physics of its own) moving off with {@code v} from {@code from} comes down to the level
+     * {@code y}, followed as vanilla moves a player in the air: it moves by its velocity, then loses 0.08 of its vertical
+     * speed and keeps 0.98 of it and 0.91 of its horizontal speed. Null if it never comes down within 200 ticks.
+     */
+    private static Vec3 comeDown(Vec3 from, Vec3 v, double y) {
+        double px = from.x, py = from.y, pz = from.z, vx = v.x, vy = v.y, vz = v.z;
+        for (int t = 0; t < 200; t++) {
+            px += vx;
+            py += vy;
+            pz += vz;
+            if (py <= y) return new Vec3(px, y, pz);
+            vy = (vy - 0.08) * 0.98;
+            vx *= 0.91;
+            vz *= 0.91;
+        }
+        return null;
+    }
+
+    /**
+     * A victim in the air at the edge (mid-jump: not on the ground, 1.2 blocks up, falling at 0.3) is followed down to
+     * the island's level, not judged at its height: hit by a plain hit of the leviathan from the island's middle (the
+     * west edge) and swept by its tail (the east edge), its velocity, followed down to the island's level, comes down on
+     * the island. Their full knockback (and throw) would land past the edge. In a batch of its own: the island.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_edge_airborne", skyAccess = true)
+    public static void airborneVictimsAtTheEdgeComeDownOnTheIsland(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 7.5, false);
+        double level = h.absoluteVec(onIsland(0, 0)).y;
+        Vec3 westAt = h.absoluteVec(onIsland(1.8, 8.5).add(0, 1.2, 0)), eastAt = h.absoluteVec(onIsland(15.2, 8.5).add(0, 1.2, 0));
+        Vec3 falling = new Vec3(0, -0.3, 0);
+        ServerPlayer west = Bosses2Tests.survivalPlayer(h, onIsland(1.8, 8.5).add(0, 1.2, 0));
+        ServerPlayer east = Bosses2Tests.survivalPlayer(h, onIsland(15.2, 8.5).add(0, 1.2, 0));
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        boss.setNoAi(true);
+        target(h, boss, east);
+        AiRuleTests.idle(boss);
+        float[] eastDealt = tracker(h, boss, east);
+        boolean[] eastHit = {false};
+        h.onEachTick(() -> {
+            // Held mid-jump until the tail's sweep lands on it; then its velocity is left to be read.
+            if (eastDealt[0] > 0) eastHit[0] = true;
+            if (eastHit[0]) return;
+            east.teleportTo(eastAt.x, eastAt.y, eastAt.z);
+            east.setDeltaMovement(falling);
+            east.setOnGround(false);
+        });
+        BossAttack whip = boss.attack("tail_whip");
+        h.runAfterDelay(START, () -> {
+            h.assertTrue(Double.isNaN(ZoneGround.groundY(h.getLevel(), (int) Math.floor(westAt.x - 1.4), (int) Math.floor(westAt.z), level, 4))
+                    && Double.isNaN(ZoneGround.groundY(h.getLevel(), (int) Math.floor(eastAt.x + 1.4), (int) Math.floor(eastAt.z), level, 4)),
+                    "a full knockback (1.4 blocks out from 1.2 up) would land over the void on both sides");
+            west.teleportTo(westAt.x, westAt.y, westAt.z);
+            west.setDeltaMovement(falling);
+            west.setOnGround(false);
+            boss.hitTarget(west, 1);
+            Vec3 v = west.getDeltaMovement();
+            Vec3 down = comeDown(west.position(), v, level);
+            h.assertTrue(west.getHealth() < west.getMaxHealth(), "the plain hit landed");
+            h.assertTrue(down != null && !Double.isNaN(ZoneGround.groundY(h.getLevel(), (int) Math.floor(down.x), (int) Math.floor(down.z), level, 4)),
+                    "the plain hit's knockback comes down on the island: " + v + " -> " + down);
+            west.setHealth(west.getMaxHealth());
+            eastDealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(whip, east);
+        });
+        h.runAfterDelay(START + whip.duration() + 3, () -> {
+            h.assertTrue(eastHit[0], "the tail swept the player in the air");
+            Vec3 v = east.getDeltaMovement();
+            Vec3 down = comeDown(east.position(), v, level);
+            h.assertTrue(down != null && !Double.isNaN(ZoneGround.groundY(h.getLevel(), (int) Math.floor(down.x), (int) Math.floor(down.z), level, 4)),
+                    "the tail's throw and knockback come down on the island: " + v + " from " + east.position() + " -> " + down);
+            islandDone(h, boss, island, west, east);
             h.succeed();
         });
     }
