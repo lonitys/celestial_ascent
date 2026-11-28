@@ -29,11 +29,11 @@
     {
       "id": "lightning_call",
       "clip": "attack.lightning_call",
-      "windup": 0,
-      "active": 40,
-      "recovery": 0,
+      "windup": 25,
+      "active": 3,
+      "recovery": 12,
       "duration": 40,
-      "impact": 0,
+      "impact": 25,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "wind_gust",
       "clip": "attack.wind_gust",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 14,
+      "active": 4,
+      "recovery": 12,
       "duration": 30,
-      "impact": 0,
+      "impact": 14,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,35 @@
     {
       "id": "thunder_clap",
       "clip": "attack.thunder_clap",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 16,
+      "active": 3,
+      "recovery": 11,
       "duration": 30,
-      "impact": 0,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "thunder_spear",
+      "clip": "attack.wind_gust",
+      "windup": 14,
+      "active": 10,
+      "recovery": 12,
+      "duration": 36,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sky_bolt",
+      "clip": "attack.lightning_call",
+      "windup": 25,
+      "active": 3,
+      "recovery": 12,
+      "duration": 40,
+      "impact": 25,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,11 +89,35 @@
     {
       "id": "storm_dash",
       "clip": "attack.storm_dash",
-      "windup": 0,
-      "active": 24,
-      "recovery": 0,
-      "duration": 24,
-      "impact": 0,
+      "windup": 11,
+      "active": 7,
+      "recovery": 14,
+      "duration": 32,
+      "impact": 11,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "chain_lightning",
+      "clip": "attack.thunder_clap",
+      "windup": 16,
+      "active": 32,
+      "recovery": 12,
+      "duration": 60,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "static_field",
+      "clip": "attack.lightning_call",
+      "windup": 25,
+      "active": 3,
+      "recovery": 14,
+      "duration": 42,
+      "impact": 25,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -77,17 +125,35 @@
     {
       "id": "tempest",
       "clip": "attack.lightning_call",
-      "windup": 0,
-      "active": 82,
-      "recovery": 0,
-      "duration": 82,
-      "impact": 0,
+      "windup": 12,
+      "active": 70,
+      "recovery": 14,
+      "duration": 96,
+      "impact": 12,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "eye_of_storm",
+      "clip": "phase",
+      "windup": 15,
+      "active": 50,
+      "recovery": 14,
+      "duration": 79,
+      "impact": 15,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
+  "combos": [
+    {
+      "id": "storm_surge",
+      "links": ["storm_dash", "thunder_clap", "chain_lightning"],
+      "fromStage": 2
+    }
+  ],
   "points": {},
   "beats": {}
 }

@@ -131,6 +131,9 @@ public final class Titans {
     public static final DeferredHolder<EntityType<?>, EntityType<TideBubble>> TIDE_BUBBLE = CAReg.ENTITIES.register("tide_bubble",
             () -> EntityType.Builder.<TideBubble>of(TideBubble::new, MobCategory.MISC).sized(1.2f, 2.4f).noSave().noSummon()
                     .clientTrackingRange(8).build("tide_bubble"));
+    /** The Storm Titan's minion (boss/BossMinion): a flying spark. */
+    public static final DeferredHolder<EntityType<?>, EntityType<StormWisp>> STORM_WISP = CAReg.ENTITIES.register("storm_wisp",
+            () -> EntityType.Builder.of(StormWisp::new, MobCategory.MONSTER).sized(0.7f, 0.9f).clientTrackingRange(8).build("storm_wisp"));
 
     public static EntityType<? extends TitanBoss> titanType(Element e) {
         return switch (e) {
@@ -149,6 +152,7 @@ public final class Titans {
         e.put(MAGMA_TITAN.get(), TitanBoss.titanAttributes(600, 16, 0.23, 18).build());
         e.put(FROST_SHARDLING.get(), FrostShardling.attributes().build());
         e.put(BRINE_CRAWLER.get(), BrineCrawler.attributes().build());
+        e.put(STORM_WISP.get(), StormWisp.attributes().build());
     }
 
     public static TagKey<Structure> shrineTag(Element e) {

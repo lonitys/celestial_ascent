@@ -498,6 +498,14 @@ public class LangGenDe extends LanguageProvider {
 
     private static void stormTitan() {
         de("boss.celestialascent.storm_titan.epithet", "Stimme der Gewitterfront");
+        de("entity.celestialascent.storm_wisp", "Sturmirrlicht");
+        // Hinweise zu Angriffen, auf die man reagieren muss (tempest steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.storm_dash", "Weich seinem Sturmangriff aus!");
+        de("message.celestialascent.hint.chain_lightning", "Kettenblitz: verteilt euch! Er springt auf jeden im Umkreis von 8 Blöcken über.");
+        de("message.celestialascent.hint.static_field", "Statisches Feld: raus aus den geladenen Kreisen!");
+        de("message.celestialascent.hint.eye_of_storm", "Auge des Sturms: hinein ins ruhige Auge oder raus aus dem Sturm!");
+        de("message.celestialascent.hint.sky_bolt", "Der Blitz sucht Flieger: runter mit dir!");
+        de("message.celestialascent.hint.storm_rods", "Blitzableiter wachsen! Zerstör sie, bevor sie einschlagen.");
     }
 
     private static void magmaTitan() {

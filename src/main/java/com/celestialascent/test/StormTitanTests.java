@@ -1,0 +1,1247 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SafePush;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.core.ModConfig;
+import com.celestialascent.effects.GroundedEffect;
+import com.celestialascent.titans.StormTitan;
+import com.celestialascent.titans.StormWisp;
+import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LightningRodBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+
+/**
+ * The Storm Titan on the 2.0 framework: every attack runs to its end on a real titan and lands on a survival player in
+ * its zone, holding still through its recovery; the combo; the visual lightning that changes nothing; the gust that never
+ * throws into the void; the dash; the chain's leaps (and its relay through a Storm Wisp); the static field's pulses; the
+ * tempest's gaps; the eye of the storm (its calm eye, its wall, its pull, never into the void); the sky bolt on fliers;
+ * the sky's strikes; the lightning rods (they grow, strike, fall when broken, survive a reload, draw no real lightning,
+ * and their stand-in without arena edits); the hiding answer; the Storm Wisp; and a real fight whose arena is restored.
+ *
+ * <p>As in {@link TideTitanTests}: the titan stands in the test floor (stone at y 1) or on it (y 2, without AI until the
+ * forced attack); players stand on it at y 2; each titan's only target is its test's player; attacks start at
+ * {@link #START}, once survival test players can be hurt. From stage 2 the sky strikes at random near the players: tests
+ * that count hits calm it ({@link StormTitan#setSkyCalm}).
+ */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class StormTitanTests {
+    private StormTitanTests() {}
+
+    private static final String ATTACKS = "storm_attacks", MECHANICS = "storm_mechanics";
+    /** First tick a survival test player can be hurt, with a margin. */
+    private static final int START = 65;
+    private static final BlockPos TITAN_AT = new BlockPos(8, 1, 11), TITAN_ON = new BlockPos(8, 2, 11);
+    private static final BlockPos CENTRE_AT = new BlockPos(8, 1, 8), CENTRE_ON = new BlockPos(8, 2, 8);
+    private static final Vec3 NEAR = new Vec3(8.5, 2, 8.5), MID = new Vec3(8.5, 2, 6.5), FAR = new Vec3(8.5, 2, 3.5);
+    /** A player's own push per tick (blocks): walking on land; and the friction kept per tick on land (0.6 x 0.91). */
+    private static final double WALK = 0.098, LAND_FRICTION = 0.546;
+
+    // ------------------------------------------------------------------ helpers
+
+    /** A Storm Titan in {@code phase} (loaded so, without a stage change: no rods, no minions), no intro. */
+    static StormTitan titan(GameTestHelper h, BlockPos at, int phase) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        StormTitan boss = Titans.STORM_TITAN.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Phase", phase);
+        tag.putBoolean("IntroDone", true);
+        boss.load(tag);
+        Vec3 pos = h.absoluteVec(Vec3.atBottomCenterOf(at));
+        boss.moveTo(pos.x, pos.y, pos.z, 0, 0);
+        h.getLevel().addFreshEntity(boss);
+        return boss;
+    }
+
+    private static void target(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        h.onEachTick(() -> {
+            if (boss.isAlive()) boss.setTarget(p);
+        });
+    }
+
+    /** Damage the boss dealt to {@code p} since the test began (reset by the test as it likes); the player is healed each tick. */
+    private static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        float[] dealt = {0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (lost > 0 && src != null && src.getEntity() == boss) dealt[0] += lost;
+            p.setHealth(p.getMaxHealth());
+        });
+        return dealt;
+    }
+
+    private static ServerPlayer flyer(GameTestHelper h, Vec3 relative) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, relative);
+        p.getAbilities().mayfly = true;
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+        return p;
+    }
+
+    private static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
+        AiRuleTests.unpin(boss);
+        for (BossMinion m : boss.minions()) m.discard();
+        boss.discard();
+        for (ServerPlayer p : players) h.getLevel().getServer().getPlayerList().remove(p);
+        CoreTests.clearWeather(h.getLevel());
+    }
+
+    private static void clearDrops(GameTestHelper h, AABB around) {
+        for (ItemEntity d : h.getLevel().getEntitiesOfClass(ItemEntity.class, around)) d.discard();
+        for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
+    }
+
+    /** The damage of a boss hit as a player takes it: the hit times the boss damage multiplier (no armour on test players). */
+    private static float scaled(float damage) {
+        return (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get());
+    }
+
+    /** The blocks of the test's area and 4 blocks round it, helper y 0 to 5, by position. */
+    private static Map<BlockPos, BlockState> snapshot(GameTestHelper h) {
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        for (int x = -4; x < 20; x++) {
+            for (int z = -4; z < 20; z++) {
+                for (int y = 0; y <= 5; y++) {
+                    BlockPos p = h.absolutePos(new BlockPos(x, y, z));
+                    out.put(p, h.getLevel().getBlockState(p));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<String> changes(GameTestHelper h, Map<BlockPos, BlockState> before) {
+        List<String> out = new ArrayList<>();
+        before.forEach((p, s) -> {
+            BlockState now = h.getLevel().getBlockState(p);
+            if (now != s && out.size() < 8) out.add(p + ": " + s + " -> " + now);
+        });
+        return out;
+    }
+
+    /** Fire blocks in the test's area and 4 blocks round it, helper y 0 to 8. */
+    private static List<BlockPos> fire(GameTestHelper h) {
+        List<BlockPos> out = new ArrayList<>();
+        for (int x = -4; x < 20; x++) {
+            for (int z = -4; z < 20; z++) {
+                for (int y = 0; y <= 8; y++) {
+                    BlockPos p = h.absolutePos(new BlockPos(x, y, z));
+                    if (h.getLevel().getBlockState(p).is(BlockTags.FIRE)) out.add(p);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Warning zones of that shape and size within 24 blocks of the boss. */
+    private static List<WarningZone> zones(GameTestHelper h, CelestialBoss boss, Telegraph.Shape shape, double size) {
+        return h.getLevel().getEntitiesOfClass(WarningZone.class, boss.getBoundingBox().inflate(24),
+                z -> !z.isRemoved() && z.shape() == shape && Math.abs(z.size() - size) < 0.01);
+    }
+
+    /** A player at {@code r} blocks from an absolute centre, at angle {@code a} (radians, from +x toward +z), at y. */
+    private static void placeAt(ServerPlayer p, Vec3 centre, double r, double a, double y) {
+        p.teleportTo(centre.x + Math.cos(a) * r, y, centre.z + Math.sin(a) * r);
+        p.setDeltaMovement(Vec3.ZERO);
+    }
+
+    // ------------------------------------------------------------------ every attack
+
+    /**
+     * Forces one attack on a titan in {@code phase} standing at {@code titanOn} (without AI until then), its target at
+     * {@code playerAt}, and runs it to its end: the titan is alive, a damaging attack has hurt the player, and through
+     * its whole RECOVERY the titan held still, kept the attack and dealt no ultimate damage. {@code atStart} runs right
+     * after the force (the attack's onStart has run); the check comes {@code settle} ticks after the attack's end.
+     */
+    private static void attackRuns(GameTestHelper h, String id, int phase, BlockPos titanOn, Vec3 playerAt, boolean flying,
+                                   boolean damages, BiConsumer<StormTitan, ServerPlayer> atStart, BiConsumer<StormTitan, ServerPlayer> after,
+                                   int settle) {
+        ServerPlayer p = flying ? flyer(h, playerAt) : Bosses2Tests.survivalPlayer(h, playerAt);
+        StormTitan boss = titan(h, titanOn, phase);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack a = boss.attack(id);
+        h.assertTrue(a != null, "the titan has " + id);
+        List<String> problems = new ArrayList<>();
+        Vec3[] still = {null};
+        int[] recovery = {0};
+        boolean[] running = {false};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            if (boss.currentAttack() != a) {
+                if (recovery[0] > 0) running[0] = false;
+                return;
+            }
+            if (!boss.inRecovery()) return;
+            recovery[0]++;
+            if (still[0] == null) still[0] = boss.position();
+            else if (boss.position().distanceTo(still[0]) > 1e-4) problems.add("moved in its recovery at " + h.getTick() + ": " + boss.position());
+            if (boss.dealingUltimate()) problems.add("ultimate damage in its recovery at " + h.getTick());
+        });
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+            running[0] = true;
+            if (atStart != null) atStart.accept(boss, p);
+        });
+        h.runAfterDelay(START + a.duration() + 4 + settle, () -> {
+            h.assertTrue(boss.isAlive(), id + ": the titan survived its attack");
+            h.assertTrue(boss.currentAttack() != a, id + " ended");
+            CoreTests.eq(h, List.of(), problems, id + ": its recovery");
+            h.assertTrue(recovery[0] >= a.recoveryTicks() - 1, id + ": recovery ticks seen " + recovery[0] + " of " + a.recoveryTicks());
+            if (damages) h.assertTrue(dealt[0] > 0, id + " hurt the player inside its zone");
+            if (after != null) after.accept(boss, p);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    private static void attackRuns(GameTestHelper h, String id, int phase, BlockPos titanOn, Vec3 playerAt) {
+        attackRuns(h, id, phase, titanOn, playerAt, false, true, null, null, 0);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void lightningCallRuns(GameTestHelper h) {
+        attackRuns(h, "lightning_call", 0, TITAN_ON, MID);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void windGustRuns(GameTestHelper h) {
+        attackRuns(h, "wind_gust", 0, TITAN_ON, NEAR);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void thunderClapRuns(GameTestHelper h) {
+        attackRuns(h, "thunder_clap", 0, TITAN_ON, NEAR, false, true, null,
+                (b, p) -> h.assertTrue(p.hasEffect(MobEffects.CONFUSION), "the clap dizzies"), 0);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void thunderSpearRuns(GameTestHelper h) {
+        attackRuns(h, "thunder_spear", 0, TITAN_ON, FAR);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void skyBoltRuns(GameTestHelper h) {
+        attackRuns(h, "sky_bolt", 0, TITAN_ON, new Vec3(8.5, 10, 4.5), true, true, null, (b, p) -> {
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "the sky bolt grounded the flier");
+            h.assertFalse(p.getAbilities().flying, "no longer flying");
+        }, 0);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
+    public static void stormDashRuns(GameTestHelper h) {
+        // From the floor's south edge north over the player: the dash ends on the floor.
+        attackRuns(h, "storm_dash", 1, new BlockPos(8, 2, 14), MID);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    public static void chainLightningRuns(GameTestHelper h) {
+        attackRuns(h, "chain_lightning", 1, TITAN_ON, MID);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = ATTACKS)
+    public static void staticFieldRuns(GameTestHelper h) {
+        // The first pulse comes 20 ticks after the impact, after the attack's own end.
+        attackRuns(h, "static_field", 1, TITAN_ON, MID, false, true, null,
+                (b, p) -> CoreTests.eq(h, StormTitan.STATIC_FIELDS, b.staticFields().size(), "static fields standing"), 6);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = ATTACKS, skyAccess = true)
+    public static void tempestRuns(GameTestHelper h) {
+        // The player 6 blocks out, half way between the gaps when the ring reaches it (12 ticks after the impact).
+        attackRuns(h, "tempest", 2, CENTRE_ON, NEAR, false, true, (b, p) -> {
+            double a = b.tempestAngle() + StormTitan.TEMPEST_DRIFT * 13 + Math.PI / 2;
+            placeAt(p, b.position(), 6, a, b.getY());
+        }, (b, p) -> h.assertTrue(b.isStaggered(), "the completed ultimate exhausts the titan"), 0);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = ATTACKS, skyAccess = true)
+    public static void eyeOfStormRuns(GameTestHelper h) {
+        // 7 blocks out, standing still (test players have no physics: the pull moves nobody here): the wall reaches it.
+        attackRuns(h, "eye_of_storm", 2, CENTRE_ON, new Vec3(8.5, 2, 1.5));
+    }
+
+    /** Every attack of the titan has a test above (a new attack without one fails here). */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void everyAttackIsTested(GameTestHelper h) {
+        StormTitan boss = Titans.STORM_TITAN.get().create(h.getLevel());
+        List<String> ids = boss.moveset().stream().map(a -> a.id).sorted().toList();
+        CoreTests.eq(h, List.of("chain_lightning", "eye_of_storm", "lightning_call", "sky_bolt", "static_field", "storm_dash", "tempest",
+                "thunder_clap", "thunder_spear", "wind_gust"), ids, "the Storm Titan's attacks");
+        for (BossAttack a : boss.moveset()) {
+            h.assertTrue(a.windupTicks() > 0 && a.recoveryTicks() > 0, a.id + " has a windup and a recovery (no legacy duration)");
+        }
+        for (String s1 : List.of("lightning_call", "wind_gust", "thunder_clap", "thunder_spear", "sky_bolt")) {
+            h.assertTrue(boss.attack(s1).allowedIn(0), s1 + ": from stage 1");
+        }
+        for (String s2 : List.of("storm_dash", "chain_lightning", "static_field")) {
+            h.assertTrue(!boss.attack(s2).allowedIn(0) && boss.attack(s2).allowedIn(1), s2 + ": from stage 2");
+        }
+        for (String s3 : List.of("tempest", "eye_of_storm")) {
+            h.assertTrue(!boss.attack(s3).allowedIn(1) && boss.attack(s3).allowedIn(2), s3 + ": stage 3");
+        }
+        h.assertTrue(boss.attack("storm_dash").isGapCloser(), "storm_dash is the gap closer");
+        h.assertTrue(boss.attack("sky_bolt").isAntiAir(), "sky_bolt is the anti-air move");
+        h.assertTrue(boss.attack("tempest").isUltimate(), "tempest is the ultimate");
+        CoreTests.eq(h, Titans.STORM_WISP.get(), boss.shownMinion(), "its minion");
+        boss.discard();
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------ combo
+
+    /** storm_surge runs its chain from stage 2: storm_dash, thunder_clap, chain_lightning, and the player is hurt on the way. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = MECHANICS, skyAccess = true)
+    public static void comboRunsItsChain(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        StormTitan boss = titan(h, new BlockPos(8, 2, 14), 1);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        List<String> order = new ArrayList<>();
+        float[] beforeChain = {-1};
+        h.onEachTick(() -> {
+            BossAttack now = boss.currentAttack();
+            if (now == null || (!order.isEmpty() && order.get(order.size() - 1).equals(now.id))) return;
+            order.add(now.id);
+            if (now.id.equals("chain_lightning")) beforeChain[0] = dealt[0];
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceCombo("storm_surge", p);
+        });
+        int length = boss.attack("storm_dash").duration() + boss.attack("thunder_clap").duration() + boss.attack("chain_lightning").duration();
+        h.runAfterDelay(START + length + 4, () -> {
+            CoreTests.eq(h, List.of("storm_dash", "thunder_clap", "chain_lightning"), order, "the chain");
+            h.assertTrue(beforeChain[0] > 0, "the dash or the clap hurt the player before the chain, " + beforeChain[0]);
+            h.assertTrue(dealt[0] > beforeChain[0], "the chain hurt the player too, " + dealt[0]);
+            h.assertTrue(boss.currentCombo() == null && boss.cooldownLeft(boss.attack("chain_lightning")) > 0, "the combo is over");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the lightning itself
+
+    /**
+     * The titan's lightning is visual only and changes nothing: bolts on a creeper and a pig neither charge nor turn them,
+     * no fire starts (difficulty normal, where a real bolt sets fire); a bolt on oxidized copper strikes a block higher
+     * and leaves the copper weathered; a bolt on a player's lightning rod strikes above it and leaves it unpowered.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = MECHANICS, skyAccess = true)
+    public static void lightningChangesNothing(GameTestHelper h) {
+        StormTitan boss = titan(h, TITAN_AT, 0);
+        boss.setNoAi(true);
+        h.setBlock(new BlockPos(3, 1, 3), Blocks.OXIDIZED_COPPER);
+        h.setBlock(new BlockPos(12, 2, 3), Blocks.LIGHTNING_ROD);
+        Creeper creeper = h.spawnWithNoFreeWill(EntityType.CREEPER, new Vec3(4.5, 2, 9.5));
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(12.5, 2, 9.5));
+        h.runAfterDelay(3, () -> {
+            boss.lightningAt(creeper.position());
+            boss.lightningAt(pig.position());
+            boss.lightningAt(h.absoluteVec(new Vec3(3.5, 2, 3.5)));
+            boss.lightningAt(h.absoluteVec(new Vec3(12.5, 3, 3.5)));
+            List<LightningBolt> bolts = h.getLevel().getEntitiesOfClass(LightningBolt.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(20));
+            CoreTests.eq(h, 4, bolts.size(), "bolts seen");
+            for (LightningBolt b : bolts) {
+                BlockPos under = BlockPos.containing(b.getX(), b.getY() - 1e-6, b.getZ());
+                h.assertFalse(h.getLevel().getBlockState(under).is(Blocks.OXIDIZED_COPPER) || h.getLevel().getBlockState(under).is(Blocks.LIGHTNING_ROD),
+                        "no bolt strikes the copper or the player's rod, " + h.relativeVec(b.position()));
+            }
+        });
+        h.runAfterDelay(30, () -> {
+            h.assertFalse(creeper.isPowered(), "the creeper is not charged");
+            h.assertTrue(pig.isAlive() && !pig.isRemoved(), "the pig is still a pig");
+            CoreTests.eq(h, List.of(), fire(h), "fire");
+            h.assertTrue(h.getBlockState(new BlockPos(3, 1, 3)).is(Blocks.OXIDIZED_COPPER), "the copper is still oxidized");
+            h.assertFalse(h.getBlockState(new BlockPos(12, 2, 3)).getValue(LightningRodBlock.POWERED), "the player's rod is not powered");
+            creeper.discard();
+            pig.discard();
+            boss.discard();
+            h.setBlock(new BlockPos(3, 1, 3), Blocks.STONE);
+            h.setBlock(new BlockPos(12, 2, 3), Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the gust, the dash
+
+    /** The void test's platform height (players stand one higher), and its block. */
+    private static final int PLATFORM_Y = 20;
+    private static final Block PLATFORM = Blocks.SMOOTH_STONE;
+
+    /** Where a push of {@code v} from {@code from} comes back to its launch height in vanilla's air (as Bosses2Tests). */
+    private static Vec3 flightLanding(Vec3 from, Vec3 v) {
+        Vec3 at = from;
+        for (int t = 0; t < 20; t++) {
+            at = at.add(v);
+            if (at.y <= from.y) break;
+            v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+        }
+        return at;
+    }
+
+    private static void platform(GameTestHelper h, int x0, int x1, int z0, int z1, Block b) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, PLATFORM_Y, z), b);
+        }
+    }
+
+    /**
+     * On a platform over the void (20 blocks up), the gust's throw (2.6 blocks a tick, about 24 blocks of flight) is
+     * shortened so the player still lands on the platform, and still away from the titan.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "storm_gust_void", skyAccess = true)
+    public static void windGustNeverThrowsIntoTheVoid(GameTestHelper h) {
+        platform(h, 0, 12, 3, 13, PLATFORM);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, PLATFORM_Y + 1, 8.5));
+        StormTitan boss = titan(h, new BlockPos(4, PLATFORM_Y + 1, 8), 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack gust = boss.attack("wind_gust");
+        Vec3[] thrown = {null};
+        Vec3[] from = {null};
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(gust, p);
+        });
+        h.runAfterDelay(START + 2 + gust.impactTick(), () -> {
+            thrown[0] = p.getDeltaMovement();
+            from[0] = p.position();
+        });
+        h.runAfterDelay(START + 4 + gust.impactTick(), () -> {
+            Vec3 full = new Vec3(StormTitan.GUST_PUSH, StormTitan.GUST_LIFT, 0);
+            h.assertFalse(SafePush.landsOnGround(h.getLevel(), from[0], full), "the full throw would land over the void");
+            Vec3 v = thrown[0];
+            h.assertTrue(v.x > 0.1 && v.horizontalDistance() < StormTitan.GUST_PUSH - 0.01, "thrown away from the titan, but less than in full: " + v);
+            Vec3 lands = flightLanding(from[0], v);
+            Vec3 rel = h.relativeVec(lands);
+            h.assertTrue(h.getBlockState(new BlockPos((int) Math.floor(rel.x), PLATFORM_Y, (int) Math.floor(rel.z))).is(PLATFORM),
+                    "it lands on the platform, at " + rel);
+            done(h, boss, p);
+            platform(h, 0, 12, 3, 13, Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    /**
+     * storm_dash on a player 4 blocks ahead: the titan dashes to it and {@link StormTitan#DASH_OVERSHOOT} past it along
+     * the floor, hits it once (13 before the scaling) and flings it aside.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void dashGoesPastItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 10.5));
+        StormTitan boss = titan(h, new BlockPos(8, 2, 14), 1);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack dash = boss.attack("storm_dash");
+        Vec3[] from = {null};
+        Vec3[] flung = {Vec3.ZERO};
+        h.onEachTick(() -> {
+            if (p.getDeltaMovement().horizontalDistance() > flung[0].horizontalDistance()) flung[0] = p.getDeltaMovement();
+        });
+        h.runAfterDelay(START, () -> {
+            from[0] = boss.position();
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(dash, p);
+        });
+        h.runAfterDelay(START + dash.duration() + 2, () -> {
+            double went = boss.position().subtract(from[0]).horizontalDistance();
+            h.assertTrue(Math.abs(went - (4 + StormTitan.DASH_OVERSHOOT)) < 0.6, "dashed to the player and 2 past it, " + went);
+            CoreTests.eq(h, scaled(StormTitan.DASH_DAMAGE), dealt[0], "the player was hit once");
+            h.assertTrue(Math.abs(flung[0].x) > 0.3, "flung aside, " + flung[0]);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** A wall across its way: the dash stops before it, and the player behind it is not hit. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void dashStopsAtAWall(GameTestHelper h) {
+        for (int x = 3; x <= 13; x++) {
+            for (int y = 2; y <= 7; y++) h.setBlock(new BlockPos(x, y, 7), Blocks.STONE_BRICKS);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        StormTitan boss = titan(h, new BlockPos(8, 2, 14), 1);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack dash = boss.attack("storm_dash");
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(dash, p);
+        });
+        h.runAfterDelay(START + dash.duration() + 2, () -> {
+            double z = h.relativeVec(boss.position()).z;
+            h.assertTrue(z >= 8 + boss.getBbWidth() / 2 - 0.01, "stopped before the wall, at z " + z);
+            CoreTests.eq(h, 0f, dealt[0], "damage to the player behind the wall");
+            done(h, boss, p);
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (int x = 3; x <= 13; x++) {
+                for (int y = 2; y <= 7; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, 7)), Blocks.AIR.defaultBlockState(), quiet);
+            }
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the chain
+
+    /** Players at fixed spots, each with its own damage tracker; the titan pinned to the first. */
+    private static StormTitan chainSetup(GameTestHelper h, List<ServerPlayer> players, List<float[]> dealt, Vec3... at) {
+        for (Vec3 v : at) players.add(Bosses2Tests.survivalPlayer(h, v));
+        StormTitan boss = titan(h, TITAN_AT, 1);
+        boss.setSkyCalm(true);
+        target(h, boss, players.get(0));
+        AiRuleTests.idle(boss);
+        for (ServerPlayer p : players) dealt.add(tracker(h, boss, p));
+        return boss;
+    }
+
+    /**
+     * chain_lightning leaps from its target to a player 6 blocks away (each hit once, 10 before the scaling), and no
+     * farther: a third player 9.5 blocks from the second is not reached.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_chain", skyAccess = true)
+    public static void chainLeapsBetweenPlayersInReach(GameTestHelper h) {
+        List<ServerPlayer> ps = new ArrayList<>();
+        List<float[]> dealt = new ArrayList<>();
+        StormTitan boss = chainSetup(h, ps, dealt, new Vec3(4.5, 2, 6.5), new Vec3(10.5, 2, 6.5), new Vec3(13.5, 2, 15.5));
+        BossAttack chain = boss.attack("chain_lightning");
+        h.runAfterDelay(START, () -> {
+            for (float[] d : dealt) d[0] = 0;
+            boss.forceAttack(chain, ps.get(0));
+        });
+        h.runAfterDelay(START + chain.duration() + 3, () -> {
+            CoreTests.eq(h, scaled(StormTitan.CHAIN_DAMAGE), dealt.get(0)[0], "the target's hit");
+            CoreTests.eq(h, scaled(StormTitan.CHAIN_DAMAGE), dealt.get(1)[0], "the second player's hit (6 blocks on)");
+            CoreTests.eq(h, 0f, dealt.get(2)[0], "the third player, out of reach");
+            done(h, boss, ps.toArray(new ServerPlayer[0]));
+            h.succeed();
+        });
+    }
+
+    /** The next link's circle shows as the bolt leaves the last: a player who steps out of it before the leap is not hit. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_chain", skyAccess = true)
+    public static void chainMissesAPlayerWhoStepsOut(GameTestHelper h) {
+        List<ServerPlayer> ps = new ArrayList<>();
+        List<float[]> dealt = new ArrayList<>();
+        StormTitan boss = chainSetup(h, ps, dealt, new Vec3(4.5, 2, 6.5), new Vec3(10.5, 2, 6.5));
+        BossAttack chain = boss.attack("chain_lightning");
+        int impact = START + 1 + chain.impactTick();
+        h.runAfterDelay(START, () -> {
+            for (float[] d : dealt) d[0] = 0;
+            boss.forceAttack(chain, ps.get(0));
+        });
+        h.runAfterDelay(impact + 2, () -> {
+            h.assertTrue(!zones(h, boss, Telegraph.Shape.CIRCLE, StormTitan.CHAIN_ZONE).isEmpty(), "the second link's circle shows");
+            ps.get(1).teleportTo(ps.get(1).getX() + 3, ps.get(1).getY(), ps.get(1).getZ() + 3); // out of its circle
+        });
+        h.runAfterDelay(START + chain.duration() + 3, () -> {
+            h.assertTrue(dealt.get(0)[0] > 0, "the target was hit");
+            CoreTests.eq(h, 0f, dealt.get(1)[0], "the player who stepped out of its circle");
+            done(h, boss, ps.toArray(new ServerPlayer[0]));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The chain carries on through the titan's own Storm Wisp: from its target (12 blocks from the other player) it
+     * leaps to the wisp 6 blocks away (not hurt), and from the wisp to the player 6 blocks beyond.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_chain", skyAccess = true)
+    public static void chainRelaysThroughAWisp(GameTestHelper h) {
+        List<ServerPlayer> ps = new ArrayList<>();
+        List<float[]> dealt = new ArrayList<>();
+        StormTitan boss = chainSetup(h, ps, dealt, new Vec3(2.5, 2, 4.5), new Vec3(14.5, 2, 4.5));
+        StormWisp wisp = Titans.STORM_WISP.get().create(h.getLevel());
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 2.5, 4.5));
+        wisp.moveTo(at.x, at.y, at.z, 0, 0);
+        wisp.setNoAi(true);
+        wisp.setNoGravity(true);
+        wisp.setBoss(boss);
+        h.getLevel().addFreshEntity(wisp);
+        BossAttack chain = boss.attack("chain_lightning");
+        h.runAfterDelay(START, () -> {
+            for (float[] d : dealt) d[0] = 0;
+            boss.forceAttack(chain, ps.get(0));
+        });
+        h.runAfterDelay(START + chain.duration() + 3, () -> {
+            h.assertTrue(dealt.get(0)[0] > 0, "the target was hit");
+            CoreTests.eq(h, scaled(StormTitan.CHAIN_DAMAGE), dealt.get(1)[0], "the player beyond the wisp");
+            CoreTests.eq(h, wisp.getMaxHealth(), wisp.getHealth(), "the wisp's health (the chain does not hurt it)");
+            wisp.discard();
+            done(h, boss, ps.toArray(new ServerPlayer[0]));
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the static field
+
+    /**
+     * Every pulse of the static field lands on a player standing in it: 9 pulses in its 10 s (one every 20 ticks, none in
+     * the damage cooldown, which nothing here resets), and the field outlives its attack cut short just after the impact.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = MECHANICS)
+    public static void staticFieldEveryPulseLandsAndOutlivesItsAttack(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        StormTitan boss = titan(h, TITAN_AT, 1);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        int[] hits = {0};
+        boolean[] counting = {false};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (counting[0] && lost > 0 && src != null && src.getEntity() == boss) hits[0]++;
+            p.setHealth(p.getMaxHealth());
+        });
+        BossAttack field = boss.attack("static_field");
+        int impact = START + 1 + field.impactTick();
+        h.runAfterDelay(START, () -> {
+            counting[0] = true;
+            boss.forceAttack(field, p);
+        });
+        h.runAfterDelay(impact + 1, () -> {
+            h.assertTrue(boss.currentAttack() == field, "static_field still runs");
+            boss.abortAttack();
+        });
+        h.runAfterDelay(impact + 5, () -> CoreTests.eq(h, StormTitan.STATIC_FIELDS, boss.staticFields().size(), "fields standing after the cut"));
+        h.runAfterDelay(impact + StormTitan.STATIC_TICKS + 5, () -> {
+            CoreTests.eq(h, StormTitan.STATIC_TICKS / StormTitan.STATIC_EVERY - 1, hits[0], "pulses that landed on the player standing in a field");
+            CoreTests.eq(h, 0, boss.staticFields().size(), "fields after their time");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the tempest
+
+    /** Two players on the tempest's ring: the one in a gap is not hit, the one between the gaps is, once. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "storm_tempest_gap", skyAccess = true)
+    public static void tempestGapIsSafe(GameTestHelper h) {
+        ServerPlayer inGap = Bosses2Tests.survivalPlayer(h, NEAR), between = Bosses2Tests.survivalPlayer(h, MID);
+        StormTitan boss = titan(h, CENTRE_AT, 2);
+        boss.setSkyCalm(true);
+        target(h, boss, between);
+        AiRuleTests.idle(boss);
+        float[] gapHurt = tracker(h, boss, inGap), betweenHurt = tracker(h, boss, between);
+        BossAttack tempest = boss.attack("tempest");
+        h.runAfterDelay(START, () -> {
+            gapHurt[0] = betweenHurt[0] = 0;
+            boss.forceAttack(tempest, between);
+            // The ring reaches 6 blocks 12 ticks after the impact; the gaps have drifted 13 steps by then.
+            double gap = boss.tempestAngle() + StormTitan.TEMPEST_DRIFT * 13;
+            placeAt(inGap, boss.position(), 6, gap, inGap.getY());
+            placeAt(between, boss.position(), 6, gap + Math.PI / 2, between.getY());
+        });
+        h.runAfterDelay(START + 1 + tempest.impactTick() + 30, () -> {
+            CoreTests.eq(h, 0f, gapHurt[0], "damage to the player in a gap");
+            CoreTests.eq(h, scaled(StormTitan.TEMPEST_DAMAGE), betweenHurt[0], "the player between the gaps, hit once");
+            h.assertTrue(between.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "and slowed");
+            done(h, boss, inGap, between);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the eye of the storm
+
+    /**
+     * One tick of a player in a pull, as the game moves it (test players have no physics): the server's velocity, this
+     * tick's pull in it, loses its friction, and the player moves by it plus one tick of its own push toward
+     * {@code centre} ({@code ownPush} negative: away). As TideTitanTests.pulledTick; confirm by hand in a real client.
+     */
+    private static void pulledTick(ServerPlayer q, Vec3 centre, double ownPush, double friction) {
+        Vec3 v = q.getDeltaMovement().multiply(friction, 0, friction);
+        Vec3 in = new Vec3(centre.x - q.getX(), 0, centre.z - q.getZ());
+        Vec3 dir = in.lengthSqr() < 1e-6 ? Vec3.ZERO : in.normalize();
+        q.setPos(q.getX() + v.x + dir.x * ownPush, q.getY(), q.getZ() + v.z + dir.z * ownPush);
+        q.setDeltaMovement(v.x, 0, v.z);
+    }
+
+    /**
+     * The eye of the storm on two players 10 blocks out, moved each tick as the game would move them under its pull: the
+     * one walking in reaches the calm eye ahead of the wall and is never hit; the one standing still is drawn in too
+     * slowly (0.084 a tick, settled) and the wall reaches it. A third standing in the eye is neither hit nor pulled.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "storm_eye", skyAccess = true)
+    public static void eyeIsCalmAndOnlyItsWallHits(GameTestHelper h) {
+        ServerPlayer walker = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 2.5));
+        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 12.5));
+        ServerPlayer calm = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 3.5));
+        StormTitan boss = titan(h, new BlockPos(2, 1, 2), 2);
+        boss.setSkyCalm(true);
+        target(h, boss, walker);
+        AiRuleTests.idle(boss);
+        float[] walkerHurt = tracker(h, boss, walker), standerHurt = tracker(h, boss, stander), calmHurt = tracker(h, boss, calm);
+        BossAttack eye = boss.attack("eye_of_storm");
+        int impact = START + 1 + eye.impactTick();
+        double[] calmPull = {0};
+        h.runAfterDelay(START, () -> {
+            walkerHurt[0] = standerHurt[0] = calmHurt[0] = 0;
+            for (ServerPlayer q : List.of(walker, stander, calm)) q.setDeltaMovement(Vec3.ZERO);
+            boss.forceAttack(eye, walker);
+        });
+        for (int t = impact; t < impact + StormTitan.EYE_TICKS; t++) {
+            h.runAfterDelay(t, () -> {
+                Vec3 c = boss.position();
+                if (walker.position().subtract(c).horizontalDistance() > 2) pulledTick(walker, c, WALK, LAND_FRICTION);
+                pulledTick(stander, c, 0, LAND_FRICTION);
+                calmPull[0] = Math.max(calmPull[0], calm.getDeltaMovement().horizontalDistance());
+            });
+        }
+        h.runAfterDelay(impact + StormTitan.EYE_TICKS + 4, () -> {
+            CoreTests.eq(h, 0f, walkerHurt[0], "damage to the player who walked into the eye");
+            CoreTests.eq(h, scaled(StormTitan.WALL_DAMAGE), standerHurt[0], "the player standing 10 blocks out, hit once by the wall");
+            CoreTests.eq(h, 0f, calmHurt[0], "damage to the player in the eye");
+            h.assertTrue(calmPull[0] < 1e-6, "the eye is calm: no pull on the player in it, " + calmPull[0]);
+            done(h, boss, walker, stander, calm);
+            h.succeed();
+        });
+    }
+
+    /**
+     * On a platform over the void: the storm draws a player on the platform toward its eye, but not a player on a pillar
+     * across a gap from it (no ground a block ahead toward the eye: never into the void).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "storm_eye_void", skyAccess = true)
+    public static void eyePullNeverDragsIntoTheVoid(GameTestHelper h) {
+        platform(h, 0, 9, 3, 13, PLATFORM);
+        h.setBlock(new BlockPos(13, PLATFORM_Y, 8), PLATFORM);
+        ServerPlayer onPillar = Bosses2Tests.survivalPlayer(h, new Vec3(13.5, PLATFORM_Y + 1, 8.5));
+        ServerPlayer onPlatform = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, PLATFORM_Y + 1, 13.5));
+        StormTitan boss = titan(h, new BlockPos(4, PLATFORM_Y + 1, 8), 2);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        target(h, boss, onPlatform);
+        AiRuleTests.idle(boss);
+        tracker(h, boss, onPillar);
+        tracker(h, boss, onPlatform);
+        BossAttack eye = boss.attack("eye_of_storm");
+        int impact = START + 1 + eye.impactTick();
+        h.runAfterDelay(START, () -> {
+            for (ServerPlayer q : List.of(onPillar, onPlatform)) q.setDeltaMovement(Vec3.ZERO);
+            boss.setNoAi(false);
+            boss.forceAttack(eye, onPlatform);
+        });
+        h.runAfterDelay(impact + 6, () -> {
+            Vec3 c = boss.position();
+            Vec3 in = new Vec3(c.x - onPlatform.getX(), 0, c.z - onPlatform.getZ()).normalize();
+            h.assertTrue(onPlatform.getDeltaMovement().dot(in) > 0.05, "the player on the platform is drawn in, " + onPlatform.getDeltaMovement());
+            h.assertTrue(onPillar.getDeltaMovement().horizontalDistance() < 1e-6, "the player across the gap is not, " + onPillar.getDeltaMovement());
+            done(h, boss, onPillar, onPlatform);
+            platform(h, 0, 9, 3, 13, Blocks.AIR);
+            h.setBlock(new BlockPos(13, PLATFORM_Y, 8), Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ fliers
+
+    /**
+     * The flying rule with a ground player standing under the flier: the titan answers with its own sky bolt (not the
+     * framework's pulse), which grounds the flier and hurts nobody on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS, skyAccess = true)
+    public static void flierMeetsTheSkyBolt(GameTestHelper h) {
+        ServerPlayer p = flyer(h, new Vec3(8.5, 10, 4.5));
+        ServerPlayer under = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        StormTitan boss = titan(h, TITAN_AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] underHurt = tracker(h, boss, under);
+        tracker(h, boss, p);
+        List<String> used = new ArrayList<>();
+        h.onEachTick(() -> {
+            BossAttack a = boss.currentAttack();
+            if (a != null && (used.isEmpty() || !used.get(used.size() - 1).equals(a.id))) used.add(a.id);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "grounded");
+            CoreTests.eq(h, List.of("sky_bolt"), used, "the titan's answer");
+            CoreTests.eq(h, 0f, underHurt[0], "damage to the player on the ground under the flier");
+            done(h, boss, p, under);
+        });
+    }
+
+    /**
+     * A creative-style flier hovering only 3 blocks up (below the flying rule's 6-block height; its flight counts at once)
+     * is answered by the sky bolt and grounded, though no zone on the ground reaches it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS, skyAccess = true)
+    public static void lowHovererMeetsTheSkyBolt(GameTestHelper h) {
+        ServerPlayer p = flyer(h, new Vec3(8.5, 5, 4.5));
+        StormTitan boss = titan(h, TITAN_AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        boolean[] bolted = {false};
+        h.onEachTick(() -> {
+            if (boss.currentAttack() == boss.attack("sky_bolt")) bolted[0] = true;
+            p.setHealth(p.getMaxHealth());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(bolted[0], "the titan answered with its sky bolt");
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "grounded");
+            h.assertFalse(p.getAbilities().flying, "no longer flying");
+            done(h, boss, p);
+        });
+    }
+
+    // ------------------------------------------------------------------ the sky's strikes
+
+    /**
+     * From stage 2 the sky strikes near the player: a steady warning circle first, then the hit inside it, 20 ticks
+     * later. The circle belongs to no attack: an attack forced and cut short meanwhile does not take it away.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_sky", skyAccess = true)
+    public static void skyStrikeWarnsThenHits(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        StormTitan boss = titan(h, TITAN_AT, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        WarningZone[] seen = {null};
+        int[] seenAt = {-1};
+        h.onEachTick(() -> {
+            if (seen[0] != null || h.getTick() < START) return;
+            List<WarningZone> z = zones(h, boss, Telegraph.Shape.CIRCLE, StormTitan.SKY_STRIKE_RADIUS);
+            if (z.isEmpty()) return;
+            seen[0] = z.get(0);
+            seenAt[0] = (int) h.getTick();
+            dealt[0] = 0;
+            Vec3 c = seen[0].position();
+            p.teleportTo(c.x, p.getY(), c.z); // into the circle
+            boss.forceAttack(boss.attack("thunder_clap"), p);
+            boss.abortAttack();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(seenAt[0] > 0 && h.getTick() >= seenAt[0] + StormTitan.SKY_STRIKE_WARN + 2, "a strike was warned, and its time is up");
+            h.assertTrue(dealt[0] >= scaled(StormTitan.SKY_STRIKE_DAMAGE) - 0.01, "the strike hit the player in its circle, " + dealt[0]);
+            done(h, boss, p);
+        });
+    }
+
+    // ------------------------------------------------------------------ the lightning rods
+
+    /** The rods' tests change the stage and reach the floor's edges: each in a batch of its own. */
+    private static void discardMinionsAsTheyCome(GameTestHelper h, CelestialBoss boss) {
+        h.onEachTick(() -> {
+            for (BossMinion m : boss.minions()) m.discard(); // they would bite the player (its damage cooldown) and block rod spots
+        });
+    }
+
+    /**
+     * Stage 2: rods grow in a ring (two lightning rods each, arena edits), strike every 6 s after a warning circle, and
+     * hit a player within 3 blocks of a rod (9 before the scaling), not one in the middle. A rod with a block broken falls
+     * (its other block goes) and strikes no more. A natural bolt drawn to a rod is visual only: the pig beside it stays
+     * a pig. Once the titan is gone, the arena is as it was.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "storm_rods", skyAccess = true)
+    public static void stageTwoGrowsRodsThatStrike(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer near = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        ServerPlayer middle = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 2, 7.5));
+        StormTitan boss = titan(h, CENTRE_AT, 0);
+        boss.setSkyCalm(true);
+        target(h, boss, near);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        float[] nearHurt = tracker(h, boss, near), middleHurt = tracker(h, boss, middle);
+        BlockPos[] rod = {null}, broken = {null};
+        Pig[] pig = {null};
+        long[] strike = {0};
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 30, () -> {
+            CoreTests.eq(h, 1, boss.phase(), "stage 2");
+            h.assertTrue(boss.rodTips().size() >= 4, "rods grew, " + boss.rodTips().size());
+            CoreTests.eq(h, boss.rodTips().size() * 2, boss.arena().count(), "two blocks of edits per rod");
+            for (BlockPos tip : boss.rodTips()) {
+                h.assertTrue(h.getLevel().getBlockState(tip).is(Blocks.LIGHTNING_ROD) && h.getLevel().getBlockState(tip.below()).is(Blocks.LIGHTNING_ROD),
+                        "a rod is two lightning rods, at " + h.relativePos(tip));
+            }
+            List<BlockPos> tips = new ArrayList<>(boss.rodTips());
+            rod[0] = tips.get(0);
+            broken[0] = tips.get(1);
+            Vec3 by = Vec3.atBottomCenterOf(rod[0].below()).add(1.2, 0, 0);
+            near.teleportTo(by.x, by.y, by.z);
+            strike[0] = boss.rodNextStrike();
+            h.assertTrue(strike[0] > h.getLevel().getGameTime(), "a strike is due");
+        });
+        int[] stage = {0};
+        long[] stageAt = {0};
+        h.onEachTick(() -> {
+            if (stage[0] != 0 || strike[0] <= 0 || h.getLevel().getGameTime() < strike[0] + 2) return;
+            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), nearHurt[0], "the player by a rod, hit once");
+            CoreTests.eq(h, 0f, middleHurt[0], "the player in the middle");
+            // A player breaks a rod's upper block; a real bolt of the thunderstorm strikes another rod, a pig beside it.
+            h.getLevel().setBlock(broken[0], Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            Pig pg = EntityType.PIG.create(h.getLevel());
+            Vec3 at = Vec3.atBottomCenterOf(rod[0].below()).add(0, 0, 1.2);
+            pg.moveTo(at.x, at.y, at.z, 0, 0);
+            pg.setNoAi(true);
+            h.getLevel().addFreshEntity(pg);
+            pig[0] = pg;
+            LightningBolt real = EntityType.LIGHTNING_BOLT.create(h.getLevel());
+            Vec3 top = Vec3.atBottomCenterOf(rod[0].above());
+            real.moveTo(top.x, top.y, top.z);
+            h.getLevel().addFreshEntity(real);
+            stage[0] = 1;
+            stageAt[0] = h.getLevel().getGameTime();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stage[0] == 1 && h.getLevel().getGameTime() >= stageAt[0] + 20, "time for the rod to fall and the bolt to pass");
+            h.assertTrue(h.getLevel().getBlockState(broken[0].below()).isAir(), "the broken rod's other block went with it");
+            h.assertFalse(boss.rodTips().contains(broken[0]), "the broken rod is no rod");
+            h.assertTrue(pig[0].isAlive() && !pig[0].isRemoved(), "the pig by the rod the real bolt struck is still a pig");
+            CoreTests.eq(h, List.of(), fire(h), "fire");
+            pig[0].discard();
+            done(h, boss, near, middle);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+        });
+    }
+
+    /** The rods' cycle is saved: after a reload the new titan knows the next strike and strikes on time. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "storm_rods_reload", skyAccess = true)
+    public static void rodStrikesSurviveAReload(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        StormTitan[] boss = {titan(h, CENTRE_AT, 0)};
+        boss[0].setSkyCalm(true);
+        AiRuleTests.pin(boss[0], p);
+        h.onEachTick(() -> {
+            if (boss[0].isAlive()) boss[0].setTarget(p);
+            for (BossMinion m : boss[0].minions()) m.discard();
+        });
+        AiRuleTests.idle(boss[0]);
+        float[] dealt = {0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            if (lost > 0) dealt[0] += lost;
+            p.setHealth(p.getMaxHealth());
+        });
+        long[] strike = {0};
+        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5, () -> {
+            h.assertTrue(!boss[0].rodTips().isEmpty(), "rods grew");
+            strike[0] = boss[0].rodNextStrike();
+            CompoundTag tag = new CompoundTag();
+            boss[0].saveWithoutId(tag);
+            boss[0].setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            AiRuleTests.unpin(boss[0]);
+            StormTitan again = Titans.STORM_TITAN.get().create(h.getLevel());
+            again.load(tag);
+            h.getLevel().addFreshEntity(again);
+            again.setSkyCalm(true);
+            AiRuleTests.pin(again, p);
+            AiRuleTests.idle(again);
+            boss[0] = again;
+            CoreTests.eq(h, strike[0], again.rodNextStrike(), "the next strike after the reload");
+        });
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 20, () -> {
+            h.assertTrue(!boss[0].rodTips().isEmpty(), "the reloaded titan found its rods");
+            BlockPos tip = boss[0].rodTips().iterator().next();
+            Vec3 by = Vec3.atBottomCenterOf(tip.below()).add(1.2, 0, 0);
+            p.teleportTo(by.x, by.y, by.z);
+            dealt[0] = 0;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(strike[0] > 0 && h.getLevel().getGameTime() >= strike[0] + 2, "the strike's time is up");
+            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), dealt[0], "the player by a rod, hit by the reloaded titan's rods");
+            done(h, boss[0], p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+        });
+    }
+
+    /** The config before arenaChangesOffFallsBack changed it, or null. */
+    private static Boolean arenaBefore;
+
+    @AfterBatch(batch = "storm_arena_off")
+    public static void restoreArenaChanges(ServerLevel level) {
+        if (arenaBefore != null) ModConfig.ARENA_CHANGES.set(arenaBefore);
+        arenaBefore = null;
+    }
+
+    /**
+     * {@code fights.arenaChanges=false}: no block changes all fight long. Stage 2's rods become storm points that strike
+     * as rods would (a player on one is hit), for {@link StormTitan#ROD_FALLBACK_STRIKES} strikes, then fade.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1000, batch = "storm_arena_off", skyAccess = true)
+    public static void arenaChangesOffFallsBack(GameTestHelper h) {
+        arenaBefore = ModConfig.ARENA_CHANGES.get();
+        ModConfig.ARENA_CHANGES.set(false);
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        StormTitan boss = titan(h, CENTRE_AT, 0);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        float[] dealt = tracker(h, boss, p);
+        long[] firstStrike = {0};
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 30, () -> {
+            h.assertTrue(boss.stormPoints().size() >= 4, "storm points stand in for the rods, " + boss.stormPoints().size());
+            h.assertTrue(boss.rodTips().isEmpty(), "no rods");
+            BlockPos point = boss.stormPoints().get(0);
+            Vec3 on = Vec3.atBottomCenterOf(point).add(1.0, 0, 0);
+            p.teleportTo(on.x, on.y, on.z);
+            firstStrike[0] = boss.rodNextStrike();
+            dealt[0] = 0;
+        });
+        int fades = START + CelestialBoss.TRANSITION_TICKS + StormTitan.ROD_EVERY * StormTitan.ROD_FALLBACK_STRIKES + 10;
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + StormTitan.ROD_EVERY + 5, () -> {
+            h.assertTrue(h.getLevel().getGameTime() > firstStrike[0], "the first strike's time is up");
+            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), dealt[0], "the player on a storm point, hit by its strike");
+        });
+        h.runAfterDelay(fades, () -> {
+            CoreTests.eq(h, List.of(), boss.stormPoints(), "the storm points after their strikes");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
+            CoreTests.eq(h, 0, boss.arena().count(), "no edit");
+            ModConfig.ARENA_CHANGES.set(arenaBefore);
+            arenaBefore = null;
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ hiding, minions, a real fight
+
+    /** A target hiding behind a wall: the titan rides the lightning to it (it teleports next to it) and no block changes. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS, skyAccess = true)
+    public static void hidingTargetIsReachedByLightning(GameTestHelper h) {
+        for (int z = 5; z <= 11; z++) {
+            for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(7, y, z), Blocks.STONE_BRICKS);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 8.5));
+        // Sunk into the floor (it cannot walk round the wall, so no other rule moves it first).
+        StormTitan boss = titan(h, new BlockPos(12, 1, 8), 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.runAfterDelay(3, () -> h.assertFalse(boss.hasLineOfSight(p), "the wall hides the player"));
+        h.runAfterDelay(130, () -> {
+            h.assertTrue(boss.ai().hiddenAnswers() >= 1, "the hiding rule answered");
+            h.assertTrue(boss.distanceTo(p) < 5, "the titan is next to the player, " + boss.distanceTo(p));
+            CoreTests.eq(h, 0, boss.arena().count(), "no block changed");
+            done(h, boss, p);
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (int z = 5; z <= 11; z++) {
+                for (int y = 2; y <= 6; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(7, y, z)), Blocks.AIR.defaultBlockState(), quiet);
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The Storm Wisp's zap: once its spawn is over it flies to a survival player, winds up and hits on its impact tick,
+     * for 4 times the boss damage multiplier, and numbs the player (Mining Fatigue). In a batch of its own: the survival
+     * player would draw the other tests' minions and bosses.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "storm_minion_combat", skyAccess = true)
+    public static void wispZapsAndNumbs(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        StormTitan boss = titan(h, new BlockPos(13, 1, 13), 0);
+        boss.setNoAi(true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        BossMinion[] m = {null};
+        long[] swungAt = {-1}, hitAt = {-1};
+        float[] lost = {0};
+        h.runAfterDelay(62, () -> {
+            CoreTests.eq(h, 1, boss.summonMinions(1), "the wisp appears");
+            m[0] = boss.minions().get(0);
+            h.assertTrue(m[0] instanceof StormWisp, "a Storm Wisp");
+            Vec3 pos = h.absoluteVec(new Vec3(4.5, 2, 7.5));
+            m[0].moveTo(pos.x, pos.y, pos.z, 180, 0);
+            m[0].setTarget(p);
+        });
+        h.onEachTick(() -> {
+            if (m[0] == null) return;
+            if (swungAt[0] < 0 && m[0].swingTick() >= 0) swungAt[0] = h.getTick();
+            if (hitAt[0] < 0 && p.getHealth() < p.getMaxHealth()) {
+                hitAt[0] = h.getTick();
+                lost[0] = p.getMaxHealth() - p.getHealth();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(hitAt[0] > 0, "the wisp hit the player");
+            CoreTests.eq(h, (long) m[0].attackImpactTick(), hitAt[0] - swungAt[0], "ticks from the swing to the hit");
+            float want = (float) (4 * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(lost[0] - want) < 0.01f, "the hit took " + lost[0] + ", expected " + want);
+            h.assertTrue(p.hasEffect(MobEffects.DIG_SLOWDOWN), "the zap numbs (Mining Fatigue)");
+            boss.discard();
+            h.getLevel().getServer().getPlayerList().remove(p);
+        });
+    }
+
+    /** Storm Wisps: at most four per titan, all of its kind, fliers, its allies; they die with it. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "boss_minions")
+    public static void wispsCapAndDieWithTheTitan(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        StormTitan boss = titan(h, new BlockPos(8, 1, 8), 0);
+        boss.setNoAi(true);
+        List<BossMinion> made = new ArrayList<>();
+        h.runAfterDelay(2, () -> {
+            CoreTests.eq(h, CelestialBoss.MAX_MINIONS, boss.summonMinions(10), "wisps made of ten asked for");
+            made.addAll(boss.minions());
+            for (BossMinion m : made) {
+                m.setNoAi(true);
+                h.assertTrue(m instanceof StormWisp && boss.isAlly(m), "a Storm Wisp of the titan's side");
+                h.assertTrue(m.getNavigation() instanceof FlyingPathNavigation, "a wisp flies");
+            }
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(made.stream().allMatch(m -> m.isDeadOrDying() || m.isRemoved()), "the wisps die with the titan");
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            for (BossMinion m : made) m.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The ranged rule: arrows from 16 blocks away bring storm_dash, the titan's gap closer (from stage 2), not the ward.
+     * The titan is kept busy meanwhile (a test attack), so it is the rule that starts the dash when it is free.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void rangedCheeseBringsTheDash(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 2.5));
+        StormTitan boss = titan(h, new BlockPos(13, 1, 13), 1);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack busy = BossAttack.of("test_busy").windup(0).active(30).recovery(0).noAnimation();
+        boolean[] dashed = {false};
+        int[] hitsAtDash = {-1};
+        h.onEachTick(() -> {
+            if (boss.currentAttack() == boss.attack("storm_dash") && !dashed[0]) {
+                dashed[0] = true;
+                hitsAtDash[0] = boss.ai().projectileHits();
+            }
+            p.setHealth(p.getMaxHealth());
+        });
+        h.runAfterDelay(START - 1, () -> {
+            boss.setCooldown(boss.attack("storm_dash"), 0);
+            boss.forceAttack(busy, p);
+        });
+        for (int i = 0; i < 5; i++) {
+            h.runAfterDelay(START + i, () -> {
+                net.minecraft.world.entity.projectile.Arrow arrow = new net.minecraft.world.entity.projectile.Arrow(boss.level(), p,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), null);
+                boss.invulnerableTime = 0;
+                boss.hurt(boss.damageSources().arrow(arrow, p), 2f);
+            });
+        }
+        h.runAfterDelay(START + 50, () -> {
+            h.assertTrue(dashed[0], "the titan answered with storm_dash");
+            CoreTests.eq(h, 0, hitsAtDash[0], "projectile hits on record as the dash began (the rule forgot them: the rule started it)");
+            h.assertFalse(boss.isWarded(), "no ward when the dash could answer");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A real fight on the titan's own AI through all three stages (its rods included), then its death: once the death
+     * scene is over, the arena is exactly as before, and no fire was ever lit. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 760, batch = "storm_fight", skyAccess = true)
+    public static void realFightRestoresTheArena(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        StormTitan boss = titan(h, TITAN_AT, 0);
+        target(h, boss, p);
+        List<String> seen = new ArrayList<>();
+        boolean[] rods = {false};
+        List<BlockPos> burning = new ArrayList<>();
+        int fightEnd = 520;
+        for (int t = 1; t <= fightEnd; t++) {
+            int tick = t;
+            h.runAfterDelay(t, () -> {
+                if (!boss.isAlive()) return;
+                p.setHealth(p.getMaxHealth());
+                p.removeAllEffects();
+                if (p.distanceTo(boss) > 12) p.teleportTo(boss.getX(), p.getY(), boss.getZ() - 6);
+                if (boss.currentAttack() != null && !seen.contains(boss.currentAttack().id)) seen.add(boss.currentAttack().id);
+                if (!boss.rodTips().isEmpty()) rods[0] = true;
+                if (tick % 20 == 0 && burning.isEmpty()) burning.addAll(fire(h));
+                if (tick == 140) boss.setHealth(boss.getMaxHealth() * 0.6f);
+                if (tick == 300) boss.setHealth(boss.getMaxHealth() * 0.3f);
+            });
+        }
+        h.runAfterDelay(fightEnd + 2, () -> {
+            h.assertTrue(boss.isAlive(), "the titan survived its own fight");
+            CoreTests.eq(h, 2, boss.phase(), "it reached stage 3");
+            h.assertTrue(seen.size() >= 3, "it used at least three attacks, " + seen);
+            h.assertTrue(rods[0], "rods grew during the fight");
+            CoreTests.eq(h, List.of(), burning, "fire during the fight");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(fightEnd + 6 + CelestialBoss.DEATH_TICKS, () -> {
+            h.assertTrue(boss.isRemoved(), "the death scene is over");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ after the fight");
+            CoreTests.eq(h, 0, boss.arena().count(), "no edit left");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            for (StormWisp m : h.getLevel().getEntitiesOfClass(StormWisp.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24))) m.discard();
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(p);
+            CoreTests.clearWeather(h.getLevel());
+            h.succeed();
+        });
+    }
+}

@@ -21,6 +21,7 @@ public final class ContentClient {
         e.registerEntityRenderer(Titans.FROST_SHARDLING.get(), ctx -> new MinionRenderer<>(ctx, "frost_shardling", 0.5f));
         e.registerEntityRenderer(Titans.BRINE_CRAWLER.get(), ctx -> new MinionRenderer<>(ctx, "brine_crawler", 0.55f));
         e.registerEntityRenderer(Titans.TIDE_BUBBLE.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
+        e.registerEntityRenderer(Titans.STORM_WISP.get(), ctx -> new MinionRenderer<>(ctx, "storm_wisp", 0.3f));
         e.registerEntityRenderer(com.celestialascent.empire.Empire.SENTINEL.get(), ctx -> new BossRenderer<>(ctx, "sentinel_construct", 1.0f));
         e.registerEntityRenderer(com.celestialascent.empire.Empire.COLOSSUS.get(), ctx -> new BossRenderer<>(ctx, "ender_colossus", 2.0f));
         e.registerEntityRenderer(com.celestialascent.stars.Stars.SERAPH.get(), ctx -> new BossRenderer<>(ctx, "astral_seraph", 1.2f));

@@ -459,6 +459,14 @@ public class LangGen extends LanguageProvider {
 
     private void stormTitan() {
         add("boss.celestialascent.storm_titan.epithet", "Voice of the Thunderhead");
+        add(Titans.STORM_WISP.get(), "Storm Wisp");
+        // Hints for the moves the player must answer (tempest's is with the 1.x hints above).
+        add("message.celestialascent.hint.storm_dash", "Sidestep its dash!");
+        add("message.celestialascent.hint.chain_lightning", "Chain lightning: spread out! It leaps to anyone within 8 blocks.");
+        add("message.celestialascent.hint.static_field", "Static field: stay out of the charged circles!");
+        add("message.celestialascent.hint.eye_of_storm", "Eye of the storm: get into the calm eye, or out of the storm!");
+        add("message.celestialascent.hint.sky_bolt", "Lightning seeks fliers: get down!");
+        add("message.celestialascent.hint.storm_rods", "Lightning rods rise! Break them before they strike.");
     }
 
     private void magmaTitan() {
