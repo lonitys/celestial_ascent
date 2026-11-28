@@ -7,6 +7,7 @@ import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.core.Fx;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.empire.Empire;
@@ -15,11 +16,15 @@ import com.celestialascent.empire.HealingCrystal;
 import com.celestialascent.empire.Riftling;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.progress.Progress;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,6 +32,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -1678,6 +1684,187 @@ public final class EnderColossusTests {
             for (SentinelConstruct g : guards(h, boss)) g.discard();
             done(h, boss, p);
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ intro, stage change and death effects
+
+    /** The Fx displays (portal pieces, fragments) within {@code r} blocks of a point. */
+    private static List<Display.BlockDisplay> fxNear(GameTestHelper h, Vec3 at, double r) {
+        return h.getLevel().getEntitiesOfClass(Display.BlockDisplay.class, new AABB(at, at).inflate(r), d -> d.getTags().contains(Fx.TAG));
+    }
+
+    /** The particles of that type sent to a test player since the last call (its connection keeps every packet; taken out). */
+    private static int particlesSent(ServerPlayer p, ParticleType<?> type) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return 0;
+        int n = 0;
+        for (Object o = channel.readOutbound(); o != null; o = channel.readOutbound()) {
+            if (o instanceof ClientboundLevelParticlesPacket pk && pk.getParticle().getType() == type) n += Math.max(1, pk.getCount());
+        }
+        return n;
+    }
+
+    /**
+     * The intro follows its clip ({@link EnderColossus#INTRO_GRIP}, shown {@code clipLag} ticks behind the scene, INTRO
+     * always at speed 1), in the full intro and in the veterans' short one: the End portal stands under it from the
+     * start (its pool, its rim and twelve frames), the puff of end stone at its fists reaches a watching player on exactly
+     * the grip's INTRO tick and on no other, and the portal is gone once it has closed (no display left behind). Each in
+     * a batch of its own: no other test's effects near the player, and for the veterans every player around must have
+     * defeated the Colossus.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "colossus_intro")
+    public static void introFollowsTheClipInTheFullIntro(GameTestHelper h) {
+        introFollowsTheClip(h, false);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "colossus_intro_veteran")
+    public static void introFollowsTheClipInTheVeteransIntro(GameTestHelper h) {
+        introFollowsTheClip(h, true);
+    }
+
+    private static void introFollowsTheClip(GameTestHelper h, boolean veteran) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(ON));
+        Map<ServerPlayer, Progress> before = new HashMap<>();
+        if (veteran) {
+            // Every player within the scene's reach (other tests' players too) a veteran until the boss has decided.
+            net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ender_colossus");
+            for (ServerPlayer other : h.getLevel().getEntitiesOfClass(ServerPlayer.class, new AABB(at, at).inflate(80))) {
+                Progress old = Progress.get(other);
+                before.put(other, old);
+                List<net.minecraft.resources.ResourceLocation> kills = new ArrayList<>(old.kills());
+                if (!kills.contains(id)) kills.add(id);
+                other.setData(Progress.TYPE, new Progress(kills));
+            }
+        }
+        EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON); // no IntroDone: its first AI tick starts the intro
+        long[] start = {-1};
+        int[] pieces = {-1};
+        Map<Integer, Integer> dust = new HashMap<>(); // INTRO tick -> end stone particles the player was sent
+        h.onEachTick(() -> {
+            if (start[0] < 0 && boss.scene() == BossScene.INTRO) start[0] = boss.sceneStart();
+            int n = particlesSent(p, ParticleTypes.BLOCK);
+            // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
+            if (n > 0 && start[0] >= 0) dust.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+        });
+        h.runAfterDelay(3, () -> {
+            before.forEach((pl, old) -> {
+                if (pl != p) pl.setData(Progress.TYPE, old);
+            });
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
+            CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
+            pieces[0] = boss.portalDisplays().size();
+        });
+        int close = 1 + 5 + EnderColossus.INTRO_CLOSE;
+        h.runAfterDelay(close + EnderColossus.PORTAL_SHUT + 8, () -> {
+            CoreTests.eq(h, 4 + 12, pieces[0], "the portal's pieces as the intro begins (pool, rim, frames)");
+            CoreTests.eq(h, 1 + boss.mainBlendTicks() + EnderColossus.INTRO_GRIP, boss.introGripTick(), "the grip's tick");
+            CoreTests.eq(h, List.of(boss.introGripTick()), new ArrayList<>(dust.keySet()), "INTRO ticks with end stone dust");
+            h.assertTrue(dust.get(boss.introGripTick()) >= 20, "a puff at each fist: " + dust.get(boss.introGripTick()) + " particles");
+            CoreTests.eq(h, 0, boss.portalDisplays().size(), "portal pieces left once it has closed");
+            CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left round it");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** A Colossus discarded mid-intro takes its portal with it at once (rule 4.17, trap 11). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "colossus_intro_removed")
+    public static void portalGoesWithTheColossus(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(ON));
+        EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON);
+        h.runAfterDelay(8, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
+            h.assertTrue(fxNear(h, at, 6).size() >= 16, "its portal stands");
+            boss.discard();
+        });
+        h.runAfterDelay(10, () -> {
+            CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left round it");
+            h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The stage change's surge follows its clip: the TRANSITION tick on which phase2 and phase3 show their surge, the
+     * plain 30-tick stage change playing the 70-tick clip at 2.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = MECHANICS)
+    public static void surgeFollowsTheClip(GameTestHelper h) {
+        EnderColossus boss = colossus(h, AT, 1);
+        boss.setNoAi(true);
+        boolean scenes = ModConfig.CINEMATIC_SCENES.get();
+        double speed = scenes ? 1.0 : 2.0;
+        CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + EnderColossus.PHASE2_SURGE) / speed), boss.surgeTick(1), "phase2's surge");
+        boss.discard();
+        h.succeed();
+    }
+
+    /**
+     * The death follows its clip in both scene modes: the end stone fragments fly on {@link
+     * EnderColossus#deathCollapseTick()}, in the cinematic 140-tick death on the clip's tick plus the lag, in the plain
+     * 80-tick one (the clip at 1.75) well before the Colossus is removed; the void it sinks into stands from its tick on
+     * and nothing of it is left once the Colossus is gone. The plain one in a batch of its own (the config is global; it
+     * is put back as soon as the death has begun, and after the batch).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_death")
+    public static void deathCollapseFollowsTheClip(GameTestHelper h) {
+        deathCollapse(h, false);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "colossus_death_plain")
+    public static void plainDeathCollapseFollowsTheClip(GameTestHelper h) {
+        deathCollapse(h, true);
+    }
+
+    /** The config before plainDeathCollapseFollowsTheClip changed it, or null. */
+    private static Boolean scenesBefore;
+
+    @AfterBatch(batch = "colossus_death_plain")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    private static void deathCollapse(GameTestHelper h, boolean plain) {
+        if (plain) {
+            scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+            ModConfig.CINEMATIC_SCENES.set(false);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        EnderColossus boss = colossus(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        Vec3 at = boss.position();
+        int[] flewAt = {-1}, voidAt = {-1};
+        h.onEachTick(() -> {
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            if (voidAt[0] < 0 && !boss.portalDisplays().isEmpty()) voidAt[0] = boss.deathTime;
+            if (flewAt[0] < 0 && fxNear(h, at, 6).size() - boss.portalDisplays().size() >= 12) flewAt[0] = boss.deathTime;
+        });
+        h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(7, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "dying");
+            int length = plain ? CelestialBoss.DEATH_TICKS_PLAIN : CelestialBoss.DEATH_TICKS;
+            CoreTests.eq(h, length, boss.sceneLength(), "the death's length");
+            double speed = plain ? 1.75 : 1.0;
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + EnderColossus.DEATH_COLLAPSE + 1) / speed),
+                    boss.deathCollapseTick(), "the collapse's tick");
+            h.assertTrue(boss.deathCollapseTick() < length - 10, "the collapse well before the end: " + boss.deathCollapseTick());
+            if (plain) restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(5 + (plain ? CelestialBoss.DEATH_TICKS_PLAIN : CelestialBoss.DEATH_TICKS) + 10, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after its death");
+            double speed = plain ? 1.75 : 1.0;
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + EnderColossus.DEATH_VOID) / speed), voidAt[0], "the void opened on its tick");
+            CoreTests.eq(h, boss.deathCollapseTick(), flewAt[0], "the fragments flew on the collapse's tick");
+            CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left once it is gone");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(p);
             h.succeed();
         });
     }
