@@ -2,14 +2,17 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.Fx;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
@@ -28,8 +31,8 @@ import java.util.function.BiConsumer;
 
 /**
  * The attack lifecycle's ends (boss overhaul, after the Frost Titan pilot): channel zones go on every end path, onEnd runs
- * on every end path (with a lost target too), a later() inside a later() keeps its attack, Fx displays never survive a
- * reload, and the anti-cheese teleports never cut into an attack.
+ * on every end path (with a lost target too), a persisting zone move outlives its target, a later() inside a later()
+ * keeps its attack, Fx displays never survive a reload, and the anti-cheese teleports never cut into an attack.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -37,6 +40,18 @@ public final class BossLifecycleTests {
     private BossLifecycleTests() {}
 
     private static final String BATCH = "boss_lifecycle";
+    /** The zone tests with a survival player: in a batch of their own, as one near other tests' bosses changes what they count. */
+    private static final String PERSIST_BATCH = "boss_persist";
+    /** That batch's survival players, removed after it even when a failed test never reached its clean-up. */
+    private static final List<ServerPlayer> PERSIST_PLAYERS = new ArrayList<>();
+
+    @AfterBatch(batch = PERSIST_BATCH)
+    public static void removePersistPlayers(ServerLevel level) {
+        for (ServerPlayer p : PERSIST_PLAYERS) {
+            if (!p.isRemoved()) level.getServer().getPlayerList().remove(p);
+        }
+        PERSIST_PLAYERS.clear();
+    }
 
     /** A frost titan in the floor (it cannot walk), no intro, its own attacks on cooldown. */
     private static CelestialBoss titan(GameTestHelper h, BlockPos at) {
@@ -154,6 +169,193 @@ public final class BossLifecycleTests {
         h.runAfterDelay(2 + shortOne.duration() + 8, () -> {
             CoreTests.eq(h, List.of("end " + shortOne.duration() + " with target", "lost end without target"), log, "onEnd calls");
             h.assertTrue(boss.cooldownLeft(lost) > 0, "the cut attack's cooldown started");
+            AiRuleTests.unpin(boss);
+            target.discard();
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * A zone move whose target dies mid-attack, with a second (survival) player standing in its channel. One that
+     * {@link BossAttack#persists()} runs to its normal end: its channel stays, it goes on hitting the second player, its
+     * onTick sees no target, onEnd runs once at the end without one, and nothing new starts without a target. One that
+     * does not ends at once, as a targeted move does, and hits no one after the death.
+     */
+    private static void targetDiesMidZone(GameTestHelper h, boolean persists) {
+        h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); // peaceful cancels hits on players
+        CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        Pig first = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 7.5));
+        first.setNoAi(true);
+        ServerPlayer second = Bosses2Tests.survivalPlayer(h, new Vec3(11.5, 2, 9.5));
+        PERSIST_PLAYERS.add(second);
+        pinned(h, boss, first);
+        h.onEachTick(() -> {
+            // Kept alive and open to every hit, so each one the zone deals lands.
+            second.setHealth(second.getMaxHealth());
+            second.invulnerableTime = 0;
+            second.setTicksFrozen(0);
+            second.removeAllEffects();
+        });
+        Telegraph[] area = {null};
+        int[] hitsBefore = {0}, hitsAfter = {0};
+        boolean[] sawNoTarget = {false};
+        List<String> ends = new ArrayList<>();
+        BossAttack zone = BossAttack.of(persists ? "test_storm" : "test_storm_targeted").windup(4).active(40).recovery(4).noAnimation()
+                .onImpact((b, t, i) -> {
+                    area[0] = Telegraph.circle(b.floor(b.position()), 6);
+                    b.telegraphChannel(area[0], b.currentAttack().activeTicks());
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
+                    if (t == null) sawNoTarget[0] = true;
+                    if ((i - b.currentAttack().impactTick()) % 4 != 0) return;
+                    for (LivingEntity e : b.enemiesIn(area[0])) {
+                        if (e == second && b.strike(e, 1)) {
+                            if (first.isAlive()) hitsBefore[0]++;
+                            else hitsAfter[0]++;
+                        }
+                    }
+                })
+                .onEnd((b, t, i) -> ends.add(i + (t == null ? " without target" : " with target")));
+        if (persists) zone.persists();
+        h.assertTrue(zone.isPersistent() == persists, "the flag reads back");
+        h.assertFalse(BossAttack.of("test_plain").isPersistent(), "attacks do not persist by default");
+        // The second player cannot be hurt for its first 60 ticks: the attack comes after that.
+        int start = 65, kill = start + 12;
+        h.runAfterDelay(start, () -> boss.forceAttack(zone, first));
+        h.runAfterDelay(kill, () -> {
+            CoreTests.eq(h, 1, channels(h, boss).size(), "the channel shows before the target dies");
+            h.assertTrue(hitsBefore[0] > 0, "the zone hits the second player while the target lives");
+            first.kill();
+            // Something the boss could start at once, if anything started without a target.
+            for (BossAttack a : boss.moveset()) boss.setCooldown(a, 0);
+        });
+        if (persists) {
+            h.runAfterDelay(kill + 20, () -> {
+                h.assertTrue(boss.currentAttack() == zone, "the persisting attack still runs after its target died");
+                CoreTests.eq(h, 1, channels(h, boss).size(), "its channel stays");
+                h.assertTrue(sawNoTarget[0], "its onTick gets no target once the target is dead");
+                h.assertTrue(hitsAfter[0] > 0, "it still hits the second player in its zone");
+                CoreTests.eq(h, List.of(), ends, "no end yet");
+            });
+            h.runAfterDelay(start + zone.duration() + 4, () -> {
+                CoreTests.eq(h, List.of(zone.duration() + " without target"), ends, "it ran to its normal end, without a target");
+                CoreTests.eq(h, List.of(), channels(h, boss), "its channel went with its end");
+                h.assertTrue(boss.currentAttack() == null, "nothing new starts without a target");
+                h.assertTrue(boss.cooldownLeft(zone) > 0, "its cooldown started");
+                AiRuleTests.unpin(boss);
+                first.discard();
+                CoreTests.cleanUp(h, boss, second);
+                h.succeed();
+            });
+        } else {
+            h.runAfterDelay(kill + 2, () -> {
+                h.assertTrue(boss.currentAttack() == null, "a targeted attack ends with its target");
+                CoreTests.eq(h, List.of(), channels(h, boss), "its channel went at once");
+                h.assertTrue(ends.size() == 1 && ends.get(0).endsWith(" without target"), "onEnd ran once, without a target: " + ends);
+            });
+            h.runAfterDelay(kill + 20, () -> {
+                CoreTests.eq(h, 0, hitsAfter[0], "hits on the second player after the target died");
+                h.assertTrue(boss.currentAttack() == null, "nothing new starts without a target");
+                AiRuleTests.unpin(boss);
+                first.discard();
+                CoreTests.cleanUp(h, boss, second);
+                h.succeed();
+            });
+        }
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = PERSIST_BATCH)
+    public static void persistingZoneOutlivesItsTarget(GameTestHelper h) {
+        targetDiesMidZone(h, true);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = PERSIST_BATCH)
+    public static void targetedZoneEndsWithItsTarget(GameTestHelper h) {
+        targetDiesMidZone(h, false);
+    }
+
+    /**
+     * One early end of a persisting attack that has already lost its target (it died, the attack ran on): {@code end}
+     * on the tick given still ends it, its channel goes one tick later, and its onEnd has run once.
+     */
+    private static void persistingEnds(GameTestHelper h, String what, BiConsumer<CelestialBoss, Pig> end) {
+        CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        Pig target = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
+        target.setNoAi(true);
+        pinned(h, boss, target);
+        int[] ends = {0};
+        BossAttack channel = BossAttack.of("test_persisting_channel").windup(4).active(60).recovery(4).noAnimation().persists()
+                .onImpact((b, t, i) -> b.telegraphChannel(Telegraph.circle(b.floor(b.position()), 4), 60))
+                .onEnd((b, t, i) -> ends[0]++);
+        h.runAfterDelay(2, () -> boss.forceAttack(channel, target));
+        h.runAfterDelay(10, () -> target.kill());
+        h.runAfterDelay(14, () -> {
+            h.assertTrue(boss.currentAttack() == channel, what + ": the attack runs on without its target");
+            CoreTests.eq(h, 1, channels(h, boss).size(), what + ": its channel shows");
+            end.accept(boss, target);
+        });
+        h.runAfterDelay(15, () -> {
+            CoreTests.eq(h, List.of(), channels(h, boss), what + ": the channel is gone one tick later");
+            CoreTests.eq(h, 1, ends[0], what + ": onEnd ran once");
+            h.assertTrue(boss.currentAttack() != channel, what + ": the attack ended");
+            AiRuleTests.unpin(boss);
+            target.discard();
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void persistingAttackEndsWithAStagger(GameTestHelper h) {
+        persistingEnds(h, "staggered", (b, t) -> {
+            b.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(0);
+            b.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+            ServerPlayer hitter = h.makeMockServerPlayerInLevel();
+            b.invulnerableTime = 0;
+            b.hurt(b.damageSources().playerAttack(hitter), (float) (0.09 * b.effectiveMaxHealth())); // staggers on its next tick
+            h.getLevel().getServer().getPlayerList().remove(hitter);
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void persistingAttackEndsWithAStageChange(GameTestHelper h) {
+        persistingEnds(h, "stage change", (b, t) -> b.setHealth(b.getMaxHealth() * 0.6f));
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void persistingAttackEndsWithTheBossesDeath(GameTestHelper h) {
+        persistingEnds(h, "death", (b, t) -> b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE));
+    }
+
+    /**
+     * A combo never starts its next link without a target: a persisting link whose target died runs to its end, then
+     * the combo ends there, its cooldown starts, and the next link never starts.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    public static void comboEndsAfterAPersistingLinkWithoutTarget(GameTestHelper h) {
+        CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        Pig target = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
+        target.setNoAi(true);
+        pinned(h, boss, target);
+        List<String> log = new ArrayList<>();
+        BossAttack storm = BossAttack.of("test_storm_link").windup(3).active(14).recovery(2).noAnimation().persists()
+                .onEnd((b, t, i) -> log.add("storm end " + i + (t == null ? " without target" : " with target")));
+        BossAttack next = BossAttack.of("test_next_link").windup(3).active(3).noAnimation()
+                .onStart((b, t, i) -> log.add("next start"));
+        BossCombo combo = BossCombo.ofAttacks("test_storm_combo", storm, next);
+        h.runAfterDelay(2, () -> boss.forceCombo(combo, target));
+        h.runAfterDelay(8, () -> target.kill());
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(boss.currentAttack() == storm, "the persisting link runs on without its target");
+            h.assertTrue(boss.currentCombo() == combo, "within its combo");
+        });
+        h.runAfterDelay(2 + storm.duration() + 4, () -> {
+            CoreTests.eq(h, List.of("storm end " + storm.duration() + " without target"), log, "the link ran to its end; no next link");
+            h.assertTrue(boss.currentAttack() == null, "no attack runs");
+            h.assertTrue(boss.currentCombo() == null, "the combo ended with the link");
+            h.assertTrue(boss.cooldownLeft(combo) > 0, "the combo's cooldown started");
             AiRuleTests.unpin(boss);
             target.discard();
             boss.discard();

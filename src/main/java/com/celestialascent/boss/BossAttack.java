@@ -17,6 +17,11 @@ public final class BossAttack {
     /** Part of an attack's timeline; see {@link #window(int)}. */
     public enum Window { WINDUP, ACTIVE, RECOVERY }
 
+    /**
+     * One callback of an attack, with the boss's current target: alive in onStart, and in onTick and onImpact unless the
+     * attack {@link #persists()} and its target died or was lost (then <b>null</b>, or the boss's new target once it has
+     * one). onEnd may always get null.
+     */
     @FunctionalInterface
     public interface Tick {
         void run(CelestialBoss boss, LivingEntity target, int tick);
@@ -43,6 +48,7 @@ public final class BossAttack {
     boolean gapCloser = false;
     boolean antiAir = false;
     boolean chainSkipsWindup = false;
+    boolean persists = false;
     /** Set by duration(n): the legacy single window, so windup/recovery may no longer be set. */
     private boolean singleWindow = false;
     /** Set by active(n) or duration(n): the ACTIVE time was named, not left at its default. */
@@ -160,6 +166,25 @@ public final class BossAttack {
      */
     public BossAttack antiAir() { this.antiAir = true; return this; }
     public boolean isAntiAir() { return antiAir; }
+    /**
+     * Keeps running when its target dies or is lost; for channelled area moves that hit whoever stands in the zone (a
+     * storm, a whirlpool, a blizzard, a gravity well, a choir burst). Without it an attack ends at once when its target
+     * is lost, which is right for a targeted move (a beam that follows its target, a grab, a lunge): in a group fight
+     * the first player to die would otherwise take a zone move away from everyone else, its zones and delayed hits
+     * with it. A persisting attack runs to its normal end, so its zones stay and its {@link CelestialBoss#later} hits
+     * come; every other early end still ends it (a stagger, a scene such as a stage change or the boss's death,
+     * {@link CelestialBoss#abortAttack()}, another attack forced over it).
+     *
+     * <p>From the tick its target is lost, its onTick and onImpact get a <b>null</b> target (or the boss's new target
+     * once it picks one), and the boss stops turning toward it. Its code must therefore never need the live target:
+     * hit through its zones ({@link CelestialBoss#enemiesIn(Telegraph)}), and anything it aims at the target is aimed
+     * in onStart and kept in a field (check that a captured entity is still {@link CelestialBoss#isEnemy} before acting
+     * on it). In a {@link BossCombo} the next link starts only with a target: without one the combo ends with this link.
+     * Off by default.
+     */
+    public BossAttack persists() { this.persists = true; return this; }
+    /** Whether the attack keeps running when its target dies or is lost ({@link #persists()}). */
+    public boolean isPersistent() { return persists; }
     /** Marks a stronger later-phase form of another attack (e.g. slam_triple of slam), so the AI and tests can relate them. */
     public BossAttack variantOf(String baseId) { this.variantOf = baseId; return this; }
     /** The id of the attack this one is a variant of, or its own id if it is no variant. */
@@ -193,7 +218,8 @@ public final class BossAttack {
     public BossAttack onImpact(Tick t) { this.onImpact = t; return this; }
     /**
      * Runs once when the attack ends, on every path: normally, or early ({@link CelestialBoss#abortAttack()}, a stagger,
-     * a scene or the boss's death, another attack forced over it, a lost target), with the attack tick it ended on.
+     * a scene or the boss's death, another attack forced over it, a lost target unless it {@link #persists()}), with the
+     * attack tick it ended on.
      * <b>The target may be null</b> (the target was lost or died): onEnd is the place for cleanup, which must not wait for a
      * target, so handle null. It counts as after the attack's work: damage dealt here is ordinary damage, never ultimate
      * damage ({@link CelestialBoss#dealingUltimate()}), even for an ultimate cut short in its windup. It cannot end the
