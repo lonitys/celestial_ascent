@@ -559,6 +559,13 @@ before you judge a shot. Back up the shots you report.
 - A stage change's shockwave sets players' velocity: do not mistake it for your attack's push in tests.
 - The stage-change shockwave never pushes players into the void; your own pushes must do the same (trap 10 / void):
   pass them through `SafePush.of(e, push)`, which shortens a push that would land without ground under it.
+- `SafePush` counts lava, fire (soul fire too) and magma blocks under a landing point as unsafe, like the void: a push
+  toward them is shortened the same way (`SafePushTests.pushNeverLandsInLavaFireOrMagma`).
+- `SafePush.of(e, push)` follows a living victim itself (`SafePush.landing(LivingEntity, Vec3)`): its gravity attribute
+  and Slow Falling, one in the air (a jump) down to the ground under it, and it needs safe ground under both the far
+  landing (air drag from the first tick) and the near one (`nearLanding`: 0.546 on the first tick from the ground);
+  flowing water is no ground, only a source is. Knockback: `SafePush.knockback(e, strength, rx, rz)` is vanilla's,
+  made safe; a knockback listener cancels the event and sets the returned velocity (plus `hasImpulse`/`hurtMarked`).
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
@@ -608,6 +615,17 @@ before you judge a shot. Back up the shots you report.
 - After editing a boss model, rerun `bosses/gen_stages.py` (the stage UV layouts move); stage 1 stays byte-identical.
 - The user dislikes pointless particles and white rods or flashes (except the Storm Titan's real lightning): prefer
   poses, model changes and warning zones. Particles were trimmed hard in the pilot (FROST-PILOT-NOTES, "Particles").
+- Vanilla draws frozen entities up to a tick back for one frame each time the game freezes (`/tick freeze`, the end of
+  every `/tick step`); GeckoLib then polled a blending-in controller's queue twice and lost its animation (the boss held
+  its rest pose, an attack clip vanished: the "AI on" idle pose). `HeadLookModel.handleAnimations` makes such a frame a
+  re-render, so GeckoLib's time never goes back (bosses and minions). No showcase needs its boss without AI for this.
+- Should GeckoLib still leave "main" stopped without an animation, its handler restarts the loop on the next frame
+  (`CelestialBoss.registerControllers`; only that state has no current animation while there is one to play).
+- GeckoLib animates only what is drawn: an attack triggered while the boss was off screen waited and replayed when it
+  was next drawn (1.x sets get no stop at a normal end). The client drops such a trigger as ATTACKING turns false
+  (`CelestialBoss.dropUnplayedAttackClip`); a clip playing on screen plays out as before.
+- `-PshowcaseOnly="anim_check.*"` checks all three every frame (freeze/step sequences, a 1.x attack off screen) and logs
+  `[AnimCheck] PASS` or `[AnimCheck] FAIL ...` lines (`Showcase.AnimCheck`).
 
 ---
 
