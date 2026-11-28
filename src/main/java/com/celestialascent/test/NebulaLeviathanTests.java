@@ -2074,4 +2074,51 @@ public final class NebulaLeviathanTests {
             h.succeed();
         });
     }
+
+    // ------------------------------------------------------------------ stage b: the shield
+
+    /**
+     * A hit a shield blocks whole: its knockback never reaches the blocker's screen. Vanilla's {@code hurt} marks the
+     * victim (so the server sends it its new velocity) only for a hit that is not blocked whole; {@link
+     * NebulaLeviathan.EdgeGuard}, which gives every leviathan hit's knockback its safe form, must not mark it either (it
+     * did: a fully blocking player was pushed back 0.4 on screen). An open hit is marked and knocked back as vanilla's.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "leviathan_shield")
+    public static void blockedHitIsNotPushedOnScreen(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        NebulaLeviathan boss = leviathan(h, LEV_ON, 0);
+        boss.setNoAi(true);
+        h.runAfterDelay(START, () -> {
+            raiseShield(h, p, boss);
+            p.setDeltaMovement(Vec3.ZERO);
+            p.hurtMarked = false;
+            h.assertTrue(boss.strike(p, NebulaLeviathan.BITE_DAMAGE), "a hit the shield blocks counts as landed");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "health after the blocked hit");
+            h.assertTrue(p.getOffhandItem().getDamageValue() > 0, "the shield took the hit");
+            h.assertFalse(p.hurtMarked, "a hit blocked whole: nothing sent to the blocker's screen (vanilla's way)");
+            p.stopUsingItem();
+            p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+            p.invulnerableTime = 0;
+            p.setDeltaMovement(Vec3.ZERO);
+            p.hurtMarked = false;
+            h.assertTrue(boss.strike(p, 2), "an open hit");
+            h.assertTrue(p.hurtMarked, "an open hit's knockback is sent to the player's screen");
+            Vec3 v = p.getDeltaMovement();
+            h.assertTrue(Math.abs(v.horizontalDistance() - 0.4) < 1e-6, "over ground vanilla's knockback: " + v);
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Raises a shield in the test player's off hand, facing that entity, until it blocks (as {@code Bosses2Tests}'s): a
+     * raised shield blocks after 5 ticks of use, and the test player's connection, which would tick that use, never ticks.
+     */
+    private static void raiseShield(GameTestHelper h, ServerPlayer p, net.minecraft.world.entity.Entity facing) {
+        p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
+        p.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND);
+        for (int i = 0; i < 5; i++) p.doTick();
+        p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.FEET, facing.position());
+        h.assertTrue(p.isBlocking(), "the player blocks with its shield");
+    }
 }

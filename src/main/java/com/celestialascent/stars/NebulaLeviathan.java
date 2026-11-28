@@ -1413,7 +1413,8 @@ public class NebulaLeviathan extends FlyingBoss {
      * over or under its victim as the burst comes up under it), shortened when it would come down with nothing under it,
      * also for a victim in the air (a jump) followed down to the ground under it. Over ground it is vanilla's. The hit
      * is the leviathan's while the victim's last attacker, set by {@code hurt} just before it knocks back, is one of
-     * them, this very tick.
+     * them, this very tick. As vanilla's, it reaches the victim's screen only when {@code hurt} marked the victim (every
+     * hit but one a shield blocks whole).
      */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class EdgeGuard {
@@ -1428,7 +1429,9 @@ public class NebulaLeviathan extends FlyingBoss {
             e.setCanceled(true);
             v.setDeltaMovement(SafePush.knockback(v, e.getStrength(), e.getRatioX(), e.getRatioZ()));
             v.hasImpulse = true;
-            v.hurtMarked = true;
+            // No hurtMarked here: vanilla's hurt has marked the victim already (markHurt, before the knockback) for every
+            // hit whose knockback it sends to the client, and skips it for a hit a shield blocks whole, whose knockback
+            // never reaches the blocker's screen. Marking it here pushed a fully blocking player back on screen.
         }
     }
 
