@@ -1878,11 +1878,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if (key.equals(WARDED) && level().isClientSide) wardChangedTick = tickCount;
+        if (key.equals(ATTACKING) && level().isClientSide && !isAttacking()) dropUnplayedAttackClip();
         if (key.equals(PHASE) && level().isClientSide) {
             stageBefore = tickCount > 5 ? stageNow : phase();
             stageNow = phase();
             if (tickCount > 5) stageChangedTick = tickCount;
         }
+    }
+
+    /**
+     * Client, as an attack ends: an attack clip the boss did not get to play goes. GeckoLib animates the boss only while it
+     * is drawn, so a trigger that came while it was off screen waits on the "attack" controller, and a 1.x set gets no stop
+     * at a normal end: the finished attack would play over the idle the next time the boss is drawn. A boss drawn since the
+     * last client tick keeps a clip that plays on past the end, as before (a converted boss's end has stopped it already).
+     */
+    private void dropUnplayedAttackClip() {
+        AnimatableManager<CelestialBoss> manager = getAnimatableInstanceCache().getManagerForId(getId());
+        if (tickCount - manager.getLastUpdateTime() > 1) manager.stopTriggeredAnimation("attack", null);
     }
 
     /** 0 to 1 over the second after the last stage change (eased); 1 otherwise. */
@@ -2769,6 +2781,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             // Back from standing aside for an attack clip: start the loop afresh, so GeckoLib blends into it from the pose
             // the clip left (as at every other change) instead of cutting back into the same loop mid-cycle.
             if (play != null && mainStoodAside) state.getController().forceAnimationReset();
+            // GeckoLib's stuck state: stopped without an animation (its queue polled empty, client.HeadLookModel's
+            // handleAnimations has how), where setting the same loop again never rebuilds the queue and the boss would
+            // hold the model's rest pose until its loop changes. Start the loop afresh. Only that state (and the first
+            // frame) has no current animation while there is one to play, so this never restarts a running loop.
+            if (play != null && state.getController().getCurrentAnimation() == null
+                    && state.getController().getAnimationState() == AnimationController.State.STOPPED) state.getController().forceAnimationReset();
             mainStoodAside = play == null && now == AnimState.ATTACK;
             return play == null ? PlayState.STOP : state.setAndContinue(play);
         });
