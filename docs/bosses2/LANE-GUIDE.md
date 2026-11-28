@@ -19,7 +19,7 @@ moved in your worktree, search for the method or field name.
 1. [Lane coordination](#1-lane-coordination)
 2. [Order of work for one boss](#2-order-of-work-for-one-boss)
 3. [Framework API cheat sheet](#3-framework-api-cheat-sheet)
-4. [Hard rules](#4-hard-rules) (19)
+4. [Hard rules](#4-hard-rules) (20)
 5. [Animation checklist](#5-animation-checklist)
 6. [Test checklist](#6-test-checklist)
 7. [Showcase checklist](#7-showcase-checklist)
@@ -195,6 +195,8 @@ BossAttack.of("id")                        // id = animation "attack.<id>"
     .when((b, t) -> ...)                   // extra start condition
     .ultimate()                            // stage-3 ultimate: exhausts the boss when it completes (a cut one does not)
     .gapCloser() / .antiAir()              // the AI rules start these (BossAi)
+    .persists()                            // keeps running when its target dies or is lost: channelled area moves
+                                           // that hit whoever stands in the zone; t may then be NULL in onTick/onImpact
     .variantOf("base")                     // an attack of the same boss (Bosses2Tests.variantsNameAnAttackOfTheirBoss);
                                            // shares the base's cooldown lane (baseId())
     .chainSkipsWindup()                    // as a chained combo link, starts on its impact; needs attack.<id>_chain
@@ -210,6 +212,17 @@ Windows: `window(tick)` WINDUP / ACTIVE / RECOVERY; `duration()` = sum; `impactT
 attack early from anywhere, also from its own callbacks. Tests: `forceAttack(id, target)`, `forceCombo(id, target)`;
 the boss's own rules: `startAttackInternal(a, target)` (refuses quietly in scenes, staggered, dying).
 `canStart(a, target)` tells whether an attack could be picked now; `setCooldown(a, ticks)` is a test hook.
+
+**A lost target** (it died, left, turned creative, or the boss dropped it) ends the running attack at once by default:
+right for a targeted move (a beam that follows its target, a grab, a lunge). An attack marked `.persists()` runs to its
+normal end instead, so its zones stay and its `later()` hits come: in a group fight the first player to die no longer
+takes a storm away from everyone else. From the tick the target is lost, its `onTick` and `onImpact` get `t == null`
+(or the boss's new target once it picks one) and the boss stops turning toward it. So its code never needs the live
+target: it hits through its zones (`enemiesIn(zone)`), and anything aimed at the target is aimed in `onStart` and kept
+in a field (check `isEnemy(e)` before acting on a captured entity, which may be dead). A stagger, a scene (stage change,
+death), `abortAttack()` or a forced attack still end it. In a combo the next link starts only with a target: without
+one the combo ends with the persisting link (`BossLifecycleTests.persistingZoneOutlivesItsTarget`,
+`comboEndsAfterAPersistingLinkWithoutTarget`).
 
 ### 3.2 Telegraphs and scheduling (`CelestialBoss`)
 
@@ -231,8 +244,9 @@ the boss's own rules: `startAttackInternal(a, target)` (refuses quietly in scene
 `BossCombo.of("id", "link1", "link2"[, "link3"]).phase(min).weight(w).cooldown(t).range(min, max)`, added to
 `combos` in `registerAttacks()`. `validate` (at construction) refuses: fewer than 2 links, a link not of the boss, a
 phase in which a link cannot run, a link repeating the one before, an ultimate anywhere but last, a duplicate id.
-Links chain on the tick the previous one ends, without the global cooldown; a link cut short ends the combo. Each link
-starts its own cooldown; the combo's starts when it ends.
+Links chain on the tick the previous one ends, without the global cooldown; a link cut short ends the combo, and so does
+a link that ends without a target (a `.persists()` link whose target was lost and not replaced). Each link starts its
+own cooldown; the combo's starts when it ends.
 
 ### 3.4 Arena edits (`boss/ArenaEdits.java`, `boss/ArenaEditData.java`)
 
@@ -394,6 +408,12 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     and kills the minions (`:2168`); the NBT methods save and load the scene, its length and start, the phase, the home
     and the pending loot (`:2348`, `:2376`); `registerControllers` builds both animation controllers (`:2537`). Add your
     own work before or after the super call, never instead of it (Frost: `FrostTitan.remove`, `:940`).
+20. **Mark channelled area moves `.persists()`; targeted moves don't.** A lost target ends an attack at once by
+    default, so in a group fight the first player to die would end a zone move for everyone: its zones vanish and its
+    delayed hits are dropped (a storm, a whirlpool or tsunami, a blizzard, absolute_zero, a gravity well, a choir
+    burst). A targeted move (a beam that follows its target, a grab, a lunge) must end with its target, so it keeps the
+    default. A persisting attack's `onTick` and `onImpact` must handle `t == null`: hit through its zones, and read the
+    target only from what `onStart` captured (section 3.1, "A lost target").
 
 ---
 
@@ -470,6 +490,9 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
       do not change).
 - [ ] **`everyAttackIsTested`** pins the moveset, the flags and the windows (`FrostTitanTests.java:364`).
 - [ ] **The combo** runs its chain in order (`comboRunsItsChain`, `:387`).
+- [ ] **Every `.persists()` attack outlives its target**: kill the target mid-attack; the attack runs on, its zone
+      stays and still hurts a second survival player standing in it (the pattern:
+      `BossLifecycleTests.persistingZoneOutlivesItsTarget`).
 - [ ] **The mechanics** of every new move (Frost: grasp hold and throw, let go when cut, victim gone mid-hold, cone gone
       with its target, walls rise and melt, a standing player's column left free, shatter only on titan ice).
 - [ ] **The arena is restored after a real AI fight** (`realFightRestoresTheArena`, `:1063`) and per stage change
@@ -554,7 +577,8 @@ before you judge a shot. Back up the shots you report.
   the impact (avalanche).
 - A stagger, a scene and the death end the running attack through `endAttack`, the only cleanup path; zones whose hit
   is still to come go, landed hits and steady hazards stay.
-- `onEnd` sees a null target when the target was lost; damage in `onEnd` is ordinary damage, never ultimate.
+- `onEnd` sees a null target when the target was lost, and so do `onTick` and `onImpact` of a `.persists()` attack
+  once its target is lost; damage in `onEnd` is ordinary damage, never ultimate.
 - An ending attack's `onEnd` cannot start another attack (chain them in a combo).
 - A stage change's shockwave sets players' velocity: do not mistake it for your attack's push in tests.
 - The stage-change shockwave never pushes players into the void; your own pushes must do the same (trap 10 / void):
@@ -624,8 +648,13 @@ before you judge a shot. Back up the shots you report.
 - GeckoLib animates only what is drawn: an attack triggered while the boss was off screen waited and replayed when it
   was next drawn (1.x sets get no stop at a normal end). The client drops such a trigger as ATTACKING turns false
   (`CelestialBoss.dropUnplayedAttackClip`); a clip playing on screen plays out as before.
-- `-PshowcaseOnly="anim_check.*"` checks all three every frame (freeze/step sequences, a 1.x attack off screen) and logs
-  `[AnimCheck] PASS` or `[AnimCheck] FAIL ...` lines (`Showcase.AnimCheck`).
+- `Showcase.AnimCheck` watches every boss in every frame of a showcase run (your own tour too: add `|anim_check.*` to
+  the filter for the summary): GeckoLib's time never goes back, "main" never stays stopped without an animation, no
+  attack clip plays without its attack, and some animation turns the boss's bones (else it is in the rest pose,
+  whatever the cause). Each problem is an `[AnimCheck] FAIL ...` line; `anim_check_result` logs PASS or the count.
+- A boss with AI turns to the camera player (its look goals) and, as an attack starts, its body to its head within a
+  tick: a stage idle seen head-on can read as the rest pose (the Tide Titan's crouch did). Judge it by the
+  `[AnimCheck]` lines, and freeze shots that compare frames at one angle (the Tide's `tideFaceStand`).
 
 ---
 

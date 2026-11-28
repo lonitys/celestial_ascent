@@ -290,7 +290,7 @@ public class FrostTitan extends TitanBoss {
     private void registerStageTwo() {
         // A storm around it, its reach a channel while it lasts: snow that chills and stings within it, and ice spikes
         // under every creature in it.
-        attacks.add(BossAttack.of("blizzard").phase(1).range(0, 22).cooldown(200).weight(9)
+        attacks.add(BossAttack.of("blizzard").phase(1).range(0, 22).cooldown(200).weight(9).persists()
                 .windup(16).active(60).recovery(20)
                 .onStart((b, t, i) -> {
                     aimZone = Telegraph.circle(floor(position()), BLIZZARD_RADIUS);
@@ -373,7 +373,7 @@ public class FrostTitan extends TitanBoss {
                 .onImpact((b, t, i) -> tripleSlam()));
 
         // Ultimate: whoever stands still freezes solid. Each player's circle shows where not to stay.
-        attacks.add(BossAttack.of("absolute_zero").ultimate().phase(2).range(0, ZERO_RADIUS).cooldown(400).weight(9)
+        attacks.add(BossAttack.of("absolute_zero").ultimate().phase(2).range(0, ZERO_RADIUS).cooldown(400).weight(9).persists()
                 .windup(ZERO_STEP).active(ZERO_STEP * (ZERO_CHECKS - 1) + 10).recovery(10)
                 .onStart((b, t, i) -> {
                     hint("absolute_zero");
