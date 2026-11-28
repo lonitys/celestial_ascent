@@ -196,6 +196,7 @@ public final class Showcase {
         animationShots();
         frostShots();
         tideShots();
+        stormShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -2322,5 +2323,261 @@ public final class Showcase {
             ServerPlayer p = server.getPlayerList().getPlayer(uuid);
             if (p != null) step.server().accept(p);
         });
+    }
+
+    // ------------------------------------------------------------------ the Storm Titan (Titans lane)
+
+    /** Where the Storm Titan stands in its shots, facing north (-z); its target stands north of it. */
+    private static final double ST_X = 0, ST_Y = 200, ST_Z = 12;
+    /** The floor of its shots: dark, so the yellow zones and the white lightning read on it. */
+    private static final String ST_FLOOR = "polished_deepslate";
+    /** The latest impact tick of a Storm Titan attack, so a frozen shot waits long enough for its /tick step. */
+    private static final int ST_LATEST_IMPACT = 25;
+
+    /**
+     * The Storm Titan's stage-a tour (Bosses 2.0 mechanics; the clips are still the 1.x ones and borrowed ones):
+     * <ul>
+     *   <li>every attack frozen two ticks before its impact (the zones nearly full), on its impact tick ({@code _impact},
+     *       from a player's eye height) and moments after it ({@code _t<k>}): the bolts, the gust, the spear in flight and
+     *       its burst, the dash, the chain's leaps between three pigs, the static fields' pulse, the tempest's ring with
+     *       its gaps, the eye's closing wall;</li>
+     *   <li>the arena before, at stage 2 (the lightning rods have grown), at stage 3, during the fight (the rods' warning
+     *       circles before a strike) and after (it must match before), and the stage change from in front;</li>
+     *   <li>the Storm Wisp: up close, three beside the titan, its spawn, its zap (tell and impact), its death, at night.</li>
+     * </ul>
+     * Every step is named boss2_storm_titan_* or boss2_minion_storm_wisp*, so
+     * -PshowcaseOnly="boss2_(storm_titan|minion_storm_wisp).*" runs exactly these.
+     */
+    private static void stormShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones nearly full), close frames}
+        Object[][] attacks = {
+                {"lightning_call", 0, "stand", new int[]{-2, 2}, new int[]{0}},
+                {"wind_gust", 0, "stand", new int[]{-2, 2}, new int[]{0}},
+                {"thunder_clap", 0, "stand_near", new int[]{-2, 2}, new int[]{0}},
+                {"thunder_spear", 0, "stand_far", new int[]{-2, 4, 8}, new int[]{0}},
+                {"sky_bolt", 0, "flier", new int[]{-2, 1}, new int[]{0}},
+                {"storm_dash", 1, "stand_far", new int[]{-2, 3, 6}, new int[]{0}},
+                {"chain_lightning", 1, "pigs", new int[]{-2, 1, 11, 21}, new int[]{0}},
+                {"static_field", 1, "stand", new int[]{-2, 20}, new int[]{0}},
+                {"tempest", 2, "stand_far", new int[]{-2, 12, 30}, new int[]{0}},
+                {"eye_of_storm", 2, "stand_far", new int[]{-2, 10, 30}, new int[]{0}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) stormAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) stormAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        stormArenaShots();
+        stormMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "weather clear");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** {@link #aiStage}, clear weather (its stage change starts a storm), and nothing earlier shots left. */
+    private static void stormStage(ServerPlayer p, int time) {
+        aiStage(p, ST_FLOOR, time);
+        cmd(p, "weather clear");
+        cmd(p, "kill @e[type=minecraft:pig]");
+        cmd(p, "kill @e[type=minecraft:item]");
+        cmd(p, "kill @e[type=minecraft:lightning_bolt]");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:storm_wisp]");
+    }
+
+    private static String stormSummon(int phase, boolean ai) {
+        return "summon celestialascent:storm_titan " + ST_X + " " + ST_Y + " " + ST_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:"
+                + phase + (ai ? "" : ",NoAI:1b") + "}";
+    }
+
+    /** One attack frame of the Storm Titan: a fresh stage, the titan in {@code phase} and its target, the attack forced, frozen. */
+    private static void stormAttackShot(String id, int phase, String target, int frame, boolean close) {
+        String shot = "boss2_storm_titan_" + id + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_windup_t" + (-frame) : "_pose_t" + frame)
+                : frame < 0 ? "" : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            stormStage(p, 6000);
+            cmd(p, stormSummon(phase, true));
+            double z = ST_Z;
+            switch (target) {
+                case "pigs" -> {
+                    cmd(p, "summon pig 0 200 " + (z - 6) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+                    cmd(p, "summon pig 5 200 " + (z - 9) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[30f,0f]}");
+                    cmd(p, "summon pig 9 200 " + (z - 13) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[60f,0f]}");
+                }
+                case "flier" -> cmd(p, "summon armor_stand -3 207 " + (z - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 " + (z - 10) + " {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 " + (z - 4) + " {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 " + (z - 6) + " {Rotation:[0f,0f]}");
+            }
+            boolean huge = id.equals("tempest") || id.equals("eye_of_storm");
+            boolean high = id.equals("lightning_call") || id.equals("static_field") || id.equals("chain_lightning") || id.equals("storm_dash");
+            if (close && id.equals("sky_bolt")) look(p, -9, 203, z - 12, -2, 205, z - 6);
+            else if (close) look(p, -4.2, 200, z - 5.4, 0, 201.3, z);                                 // a player's eye height
+            else if (id.equals("sky_bolt")) look(p, -12, 205, z - 10, -1, 203, z - 4);
+            else if (huge) look(p, -20, 226, z - 24, 0, 199, z);
+            else if (high) look(p, -15, 216, z - 17, 0, 200, z - 4);
+            else look(p, -11, 207, z - 11, 0, 200, z - 4);
+        });
+        step(Math.max(25, ST_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = stormForce(p, id);
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Forces one of the Storm Titan's attacks on its target (the stand, pig or flier nearest it); the titan, or null. */
+    private static CelestialBoss stormForce(ServerPlayer p, String id) {
+        var level = p.serverLevel();
+        CelestialBoss titan = level.getEntitiesOfClass(com.celestialascent.titans.StormTitan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        if (titan == null) return null;
+        net.minecraft.world.entity.LivingEntity target = level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                        p.getBoundingBox().inflate(48), e -> e instanceof net.minecraft.world.entity.decoration.ArmorStand
+                                || e instanceof net.minecraft.world.entity.animal.Pig)
+                .stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(titan))).orElse(null);
+        if (target == null) return null;
+        titan.setTarget(target);
+        titan.forceAttack(id, target);
+        return titan;
+    }
+
+    /**
+     * The arena: the dark floor with a grass patch (short grass and a poppy on it) and a torch, seen from above before,
+     * at stage 2 (six lightning rods have grown in a ring round the titan, two Storm Wisps came out), at stage 3, during
+     * the fight (the rods' warning circles before a strike) and after the death scene (it must match before); then the
+     * stage change from in front at eye height (the rods growing, each with a bolt).
+     */
+    private static void stormArenaShots() {
+        step(40, "boss2_storm_titan_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            stormStage(p, 6000);
+            cmd(p, "fill -8 199 9 -5 199 15 minecraft:grass_block");
+            cmd(p, "fill -8 200 9 -5 200 15 minecraft:short_grass");
+            cmd(p, "setblock -6 200 12 minecraft:poppy");
+            cmd(p, "setblock 6 200 4 minecraft:torch");
+            cmd(p, stormSummon(0, true));
+            look(p, -20, 222, ST_Z - 22, 0, 199, ST_Z);
+        });
+        step(60, "boss2_storm_titan_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:storm_titan,limit=1] {Health:320f}");
+        step(80, "boss2_storm_titan_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:storm_titan,limit=1] {Health:150f}");
+        // During: the rods' warning circles before a strike (its own attacks on hold, its wisps gone).
+        step(5, "boss2_storm_titan_arena_during_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:storm_wisp]");
+            cmd(p, "weather clear");
+            var titan = p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.StormTitan.class, p.getBoundingBox().inflate(48))
+                    .stream().findFirst().orElse(null);
+            if (titan != null) for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+        });
+        step(5, "boss2_storm_titan_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(170, "boss2_storm_titan_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:storm_titan]");
+            cmd(p, "kill @e[type=celestialascent:storm_wisp]");
+            cmd(p, "weather clear");
+        });
+        step(30, "boss2_storm_titan_stage_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 6000);
+            cmd(p, stormSummon(0, true));
+            look(p, 0, 202, ST_Z - 15, 0, 202, ST_Z);
+        });
+        step(16, "boss2_storm_titan_stage2", 0, 0, "data merge entity @e[type=celestialascent:storm_titan,limit=1] {Health:320f}");
+        step(60, "boss2_storm_titan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "weather clear"));
+    }
+
+    /** A Storm Titan without AI (no intro, it stands) for wisps to belong to. */
+    private static CelestialBoss showStorm(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss t = com.celestialascent.titans.Titans.STORM_TITAN.get().create(p.serverLevel());
+        t.moveTo(x, y, z, yaw, 0);
+        t.setYHeadRot(yaw);
+        t.setYBodyRot(yaw);
+        t.setNoAi(true);
+        t.skipIntro();
+        t.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(t);
+        return t;
+    }
+
+    /** A Storm Wisp of that titan without AI (it hangs where put), facing {@code yaw}; {@code emerging}: it appears. */
+    private static void showWisp(ServerPlayer p, CelestialBoss titan, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.titans.Titans.STORM_WISP.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setNoGravity(true);
+        m.setBoss(titan);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /**
+     * The Storm Wisp: up close in a front three-quarter view at its own height, three beside a Storm Titan for scale,
+     * its spawn (out of the ground), the zap's tell and impact, its death caught mid-burst, and at night (its core, eye
+     * and the tips of its slivers glow). The close-ups' titan stands behind the camera. Nothing has AI.
+     */
+    private static void stormMinionShots() {
+        step(60, "boss2_minion_storm_wisp", 0, 6, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 6000);
+            CelestialBoss titan = showStorm(p, 0.5, 200, -24, 0);
+            showWisp(p, titan, 0.5, 200.5, 4.5, 155, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.4 2.2 0 6");
+        });
+        step(60, "boss2_minion_storm_wisp_group", 0, 4, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 6000);
+            CelestialBoss titan = showStorm(p, 0.5, 200, 9.5, 180);
+            showWisp(p, titan, -2.6, 201.2, 5.4, 200, false);
+            showWisp(p, titan, 3.2, 200.8, 4.9, 158, false);
+            showWisp(p, titan, 1.0, 201.6, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.7 -3.2 0 4");
+        });
+        step(7, "boss2_minion_storm_wisp_spawn", 0, 10, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 6000);
+            CelestialBoss titan = showStorm(p, 0.5, 200, -24, 0);
+            showWisp(p, titan, 0.5, 200, 4.5, 160, true);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.4 2.2 0 10");
+        });
+        step(30, "boss2_minion_storm_wisp_swing_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 6000);
+            CelestialBoss titan = showStorm(p, 0.5, 200, -24, 0);
+            showWisp(p, titan, 0.5, 200.5, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.4 2.2 0 6");
+        });
+        step(7, "boss2_minion_storm_wisp_swing", 0, 6, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_storm_wisp_swing_end", 0, 6, CameraType.FIRST_PERSON, p -> {});
+        step(10, "boss2_minion_storm_wisp_swing_impact", 0, 6, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_storm_wisp_death_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 6000);
+            CelestialBoss titan = showStorm(p, 0.5, 200, -24, 0);
+            showWisp(p, titan, 0.5, 200.5, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 199.4 2.2 0 6");
+        });
+        step(9, "boss2_minion_storm_wisp_death", 0, 6, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        step(60, "boss2_minion_storm_wisp_night", 0, 4, CameraType.FIRST_PERSON, p -> {
+            stormStage(p, 18000);
+            CelestialBoss titan = showStorm(p, 0.5, 200, 9.5, 180);
+            showWisp(p, titan, -2.6, 201.2, 5.4, 200, false);
+            showWisp(p, titan, 3.2, 200.8, 4.9, 158, false);
+            showWisp(p, titan, 1.0, 201.6, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.7 -3.2 0 4");
+        });
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "time set 6000");
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 }
