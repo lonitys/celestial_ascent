@@ -601,6 +601,40 @@ public final class StormTitanTests {
     }
 
     /**
+     * The chain goes on when its first link kills its target (the framework then ends the attack, as its target is
+     * lost): a pig, the titan's target, dies to the first link, and the player 6 blocks beyond it is still hit.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_chain", skyAccess = true)
+    public static void chainGoesOnWhenItsTargetDies(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 7.5));
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(8.5, 2, 7.5));
+        pig.setHealth(1);
+        StormTitan boss = titan(h, TITAN_AT, 1);
+        boss.setSkyCalm(true);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> {
+            if (boss.isAlive() && pig.isAlive()) boss.setTarget(pig);
+        });
+        float[] dealt = tracker(h, boss, p);
+        BossAttack chain = boss.attack("chain_lightning");
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setTarget(pig);
+            boss.forceAttack(chain, pig);
+        });
+        h.runAfterDelay(START + 1 + chain.impactTick() + 3, () -> {
+            h.assertTrue(pig.isDeadOrDying(), "the first link killed its target");
+            h.assertTrue(boss.currentAttack() != chain, "the attack ended with its target");
+        });
+        h.runAfterDelay(START + chain.duration() + 3, () -> {
+            CoreTests.eq(h, scaled(StormTitan.CHAIN_DAMAGE), dealt[0], "the player beyond the dead target, hit by the chain");
+            pig.discard();
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
      * The chain carries on through the titan's own Storm Wisp: from its target (12 blocks from the other player) it
      * leaps to the wisp 6 blocks away (not hurt), and from the wisp to the player 6 blocks beyond.
      */

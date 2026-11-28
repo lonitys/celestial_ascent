@@ -2593,9 +2593,11 @@ public final class Showcase {
             cmd(p, "weather clear");
             var titan = p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.StormTitan.class, p.getBoundingBox().inflate(48))
                     .stream().findFirst().orElse(null);
-            if (titan != null) for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+            if (titan == null) return;
+            for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+            titan.strikeRodsIn(30); // the warning circles show from 10 ticks on
         });
-        step(5, "boss2_storm_titan_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(18, "boss2_storm_titan_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {});
         step(170, "boss2_storm_titan_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "kill @e[type=celestialascent:storm_titan]");
             cmd(p, "kill @e[type=celestialascent:storm_wisp]");
@@ -2658,12 +2660,17 @@ public final class Showcase {
             cmd(p, "gamemode spectator");
             cmd(p, "tp @s 0.5 200.7 -3.2 0 4");
         });
-        step(7, "boss2_minion_storm_wisp_spawn", 0, 10, CameraType.FIRST_PERSON, p -> {
+        // The stage first (its fills take the server a while), then the wisp, caught as it sparks up.
+        step(30, "boss2_minion_storm_wisp_spawn_setup", 0, 10, CameraType.FIRST_PERSON, p -> {
             stormStage(p, 6000);
-            CelestialBoss titan = showStorm(p, 0.5, 200, -24, 0);
-            showWisp(p, titan, 0.5, 200, 4.5, 160, true);
+            showStorm(p, 0.5, 200, -24, 0);
             cmd(p, "gamemode spectator");
             cmd(p, "tp @s 0.5 199.4 2.2 0 10");
+        });
+        step(8, "boss2_minion_storm_wisp_spawn", 0, 10, CameraType.FIRST_PERSON, p -> {
+            var titan = p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.StormTitan.class, p.getBoundingBox().inflate(48))
+                    .stream().findFirst().orElse(null);
+            if (titan != null) showWisp(p, titan, 0.5, 200, 4.5, 160, true);
         });
         step(30, "boss2_minion_storm_wisp_swing_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
             stormStage(p, 6000);
@@ -2684,7 +2691,7 @@ public final class Showcase {
             cmd(p, "gamemode spectator");
             cmd(p, "tp @s 0.5 199.4 2.2 0 6");
         });
-        step(9, "boss2_minion_storm_wisp_death", 0, 6, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        step(13, "boss2_minion_storm_wisp_death", 0, 6, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
         step(60, "boss2_minion_storm_wisp_night", 0, 4, CameraType.FIRST_PERSON, p -> {
             stormStage(p, 18000);
             CelestialBoss titan = showStorm(p, 0.5, 200, 9.5, 180);

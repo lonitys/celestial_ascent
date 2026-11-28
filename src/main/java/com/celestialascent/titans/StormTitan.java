@@ -369,10 +369,7 @@ public class StormTitan extends TitanBoss {
                     telegraph(aimZone);
                     playSound(SoundEvents.ELYTRA_FLYING, 3f, 0.5f);
                 })
-                .onImpact((b, t, i) -> {
-                    ringHits = new HashSet<>();
-                    telegraphChannel(aimZone, EYE_TICKS);
-                })
+                .onImpact((b, t, i) -> ringHits = new HashSet<>())
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
@@ -582,7 +579,11 @@ public class StormTitan extends TitanBoss {
      * to the next link within {@link #CHAIN_RANGE} blocks of the last: the nearest player or other creature it has not
      * reached yet that stands on the ground, or one of its own Storm Wisps (it carries the chain on and is not hurt).
      * Each player's link shows its circle as the bolt leaves the last one: step out of it. Each creature is hit once.
-     * Through later(), so a cut attack ends its chain.
+     * The leaps after the first link go on once it has struck, also if the attack ends meanwhile: the framework ends an
+     * attack whose target is lost, and a first link that kills its target must not spare the players beyond it. So they
+     * run through {@link #laterUnlessDead} with steady circles (trap 2: a zone made there belongs to no attack run, and a
+     * filling one would vanish with whatever attack ends next while its hit still came). None in a scene (a stage change
+     * deals no damage): the chain breaks there.
      */
     private void chainLightning(LivingEntity target) {
         Set<UUID> reached = new HashSet<>(), hit = new HashSet<>();
@@ -593,6 +594,7 @@ public class StormTitan extends TitanBoss {
 
     /** Link {@code k} of the chain: the bolt arcs from {@code from} to its circle (a player's) or to {@code relay} (a wisp). */
     private void chainLink(int k, Vec3 from, Telegraph zone, LivingEntity relay, Set<UUID> reached, Set<UUID> hit) {
+        if (k > 0 && inScene()) return; // a stage change, the death scene: the chain breaks
         if (relay != null && !relay.isAlive()) return; // the wisp died: the chain breaks
         Vec3 to = relay != null ? relay.position().add(0, relay.getBbHeight() * 0.5, 0) : zone.origin().add(0, 0.15, 0);
         Fx.bolt(sl(), from, to, stageColor(), 6);
@@ -609,13 +611,13 @@ public class StormTitan extends TitanBoss {
         if (next == null) return;
         reached.add(next.getUUID());
         if (next instanceof BossMinion) {
-            later(CHAIN_HOP, () -> chainLink(k + 1, to, null, next, reached, hit));
+            laterUnlessDead(CHAIN_HOP, () -> chainLink(k + 1, to, null, next, reached, hit));
             return;
         }
         Vec3 g = groundAt(next.getX(), next.getZ(), next.getY());
-        Telegraph nz = Telegraph.circle(g != null ? g : next.position(), CHAIN_ZONE);
+        Telegraph nz = Telegraph.circle(g != null ? g : next.position(), CHAIN_ZONE).steady();
         telegraph(nz, stageColor(), CHAIN_HOP);
-        later(CHAIN_HOP, () -> chainLink(k + 1, to, nz, null, reached, hit));
+        laterUnlessDead(CHAIN_HOP, () -> chainLink(k + 1, to, nz, null, reached, hit));
     }
 
     /**
@@ -750,6 +752,11 @@ public class StormTitan extends TitanBoss {
         }
     }
 
+    /** Ticks each zone of the closing wall shows: the stretch the wall sweeps meanwhile, then the next one. */
+    public static final int WALL_ZONE_TICKS = 3;
+    /** The zone of the wall's stretch now (eye_of_storm): its hits lie inside it. */
+    private Telegraph wallZone;
+
     /** The radius of the eye's wall {@code k} ticks after its impact. */
     public static double wallRadius(int k) {
         return STORM_RADIUS - k * WALL_SPEED;
@@ -757,13 +764,20 @@ public class StormTitan extends TitanBoss {
 
     /**
      * One tick of eye_of_storm, {@code k} ticks after its impact: the wall of lightning at {@link #wallRadius}, closing
-     * in; it hits (once each) every enemy in the storm's zone within {@link #WALL_BAND} of it, outside the eye (a hit
-     * swallowed by the damage cooldown is tried again while it is still on the wall). Everyone in the storm outside the
-     * eye is drawn toward the eye ({@link #EYE_PULL}; less in water), never toward a drop with no ground a block ahead.
+     * in, shown as a steady ring zone over the stretch it sweeps in the next {@link #WALL_ZONE_TICKS} ticks (so the
+     * ring is seen closing in; the windup's zone showed the whole storm); it hits (once each) every enemy in the storm
+     * within {@link #WALL_BAND} of it and inside that zone, outside the eye (a hit swallowed by the damage cooldown is
+     * tried again while it is still on the wall). Everyone in the storm outside the eye is drawn toward the eye
+     * ({@link #EYE_PULL}; less in water), never toward a drop with no ground a block ahead.
      */
     private void eyeTick(int k) {
         Vec3 c = aimFrom;
         double r = wallRadius(k);
+        if (k % WALL_ZONE_TICKS == 0) {
+            double inner = Math.max(EYE_RADIUS, wallRadius(k + WALL_ZONE_TICKS - 1) - WALL_BAND);
+            wallZone = Telegraph.ring(aimZone.origin(), inner, r + WALL_BAND).steady();
+            telegraph(wallZone, stageColor(), WALL_ZONE_TICKS);
+        }
         int n = Math.max(16, (int) (r * 4));
         for (int s = 0; s < n; s++) {
             double a = Math.PI * 2 * s / n + k * 0.05;
@@ -781,7 +795,8 @@ public class StormTitan extends TitanBoss {
         for (LivingEntity e : enemiesIn(aimZone)) {
             Vec3 in = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
             double d = in.length();
-            if (d > EYE_RADIUS && Math.abs(d - r) <= WALL_BAND && !ringHits.contains(e.getUUID()) && strike(e, WALL_DAMAGE)) {
+            if (d > EYE_RADIUS && Math.abs(d - r) <= WALL_BAND && wallZone.contains(e.position()) && !ringHits.contains(e.getUUID())
+                    && strike(e, WALL_DAMAGE)) {
                 ringHits.add(e.getUUID());
                 sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
             }
@@ -868,6 +883,13 @@ public class StormTitan extends TitanBoss {
     /** Its storm points (a GameTest hook). */
     public List<BlockPos> stormPoints() {
         return List.copyOf(stormPoints);
+    }
+
+    /** Showcase and GameTest hook: the rods (and storm points) strike {@code ticks} from now, their warning first. */
+    public void strikeRodsIn(int ticks) {
+        if (rodTips.isEmpty() && stormPoints.isEmpty()) return;
+        rodWarned.clear();
+        rodNextStrike = level().getGameTime() + ticks;
     }
 
     /** Game time of the next strike of the rods (a GameTest hook; 0: none). */
