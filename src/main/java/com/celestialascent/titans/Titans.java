@@ -147,8 +147,8 @@ public final class Titans {
         return TagKey.create(Registries.STRUCTURE, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, e.key + "_shrine"));
     }
 
-    /** Trade: a map to the nearest shrine of an element (Magma maps point into the Nether). */
-    private static VillagerTrades.ItemListing shrineMap(Element e) {
+    /** Trade: a map to the nearest shrine of an element (Magma maps point into the Nether). Public for the ruins' map bench. */
+    public static VillagerTrades.ItemListing shrineMap(Element e) {
         return (trader, random) -> {
             if (!(trader.level() instanceof ServerLevel here)) return null;
             ServerLevel level = e == Element.MAGMA ? here.getServer().getLevel(Level.NETHER) : here;

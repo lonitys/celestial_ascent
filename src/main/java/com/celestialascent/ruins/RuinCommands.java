@@ -25,7 +25,10 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *   <li>{@code /celestialascent ruins place <id>}: builds that ruin here, its floor at the ground under you;</li>
  *   <li>{@code /celestialascent ruins find <id> <x> <z>}: locates the nearest one, audits it ({@link RuinAudit});</li>
  *   <li>{@code /celestialascent ruins bench <x> <z> <chunks>}: times generating the chunks (fully) in a square of that
- *       many chunks around (x, z) and logs it (world generation cost).</li>
+ *       many chunks around (x, z) and logs it (world generation cost);</li>
+ *   <li>{@code mapbench <element> <x> <z>}: times the Titansmith's shrine-map offer of a villager at (x, z);</li>
+ *   <li>{@code sitebench <id> <x> <z> <cells>}: times the site search alone at the structure cells around (x, z);</li>
+ *   <li>{@code placebench <id> <x> <z> <times>}: times placing the ruin's core, per chunk.</li>
  * </ul>
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -89,6 +92,20 @@ public final class RuinCommands {
                                     }
                                     return say(src, sb.toString());
                                 })))))
+                        .then(Commands.literal("mapbench").then(Commands.argument("element", StringArgumentType.word())
+                                .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer()).executes(ctx ->
+                                        mapBench(ctx.getSource(), StringArgumentType.getString(ctx, "element"), IntegerArgumentType.getInteger(ctx, "x"),
+                                                IntegerArgumentType.getInteger(ctx, "z")))))))
+                        .then(Commands.literal("sitebench").then(Commands.argument("id", StringArgumentType.word())
+                                .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
+                                        .then(Commands.argument("cells", IntegerArgumentType.integer(0, 40)).executes(ctx ->
+                                                siteBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
+                                                        IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "cells"))))))))
+                        .then(Commands.literal("placebench").then(Commands.argument("id", StringArgumentType.word())
+                                .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
+                                        .then(Commands.argument("times", IntegerArgumentType.integer(1, 50)).executes(ctx ->
+                                                placeBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
+                                                        IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "times"))))))))
                         .then(Commands.literal("bench").then(Commands.argument("x", IntegerArgumentType.integer())
                                 .then(Commands.argument("z", IntegerArgumentType.integer()).then(Commands.argument("chunks", IntegerArgumentType.integer(1, 24)).executes(ctx -> {
                                     var src = ctx.getSource();
@@ -104,6 +121,101 @@ public final class RuinCommands {
                                     LOG.info("[ruins] {}", msg);
                                     return say(src, msg);
                                 })))))));
+    }
+
+    /**
+     * The Titansmith's shrine-map trade for {@code element}, offered by a villager standing at (x, z) (not added to the
+     * world): how long the offer takes on the server thread, and where its map points.
+     */
+    private static int mapBench(CommandSourceStack src, String element, int x, int z) {
+        ServerLevel level = src.getLevel();
+        com.celestialascent.titans.Element e;
+        try {
+            e = com.celestialascent.titans.Element.valueOf(element.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return say(src, "no such element");
+        }
+        var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+        level.getChunk(x >> 4, z >> 4);
+        villager.moveTo(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z + 0.5);
+        long t0 = System.nanoTime();
+        var offer = com.celestialascent.titans.Titans.shrineMap(e).getOffer(villager, level.getRandom());
+        double ms = (System.nanoTime() - t0) / 1e6;
+        return say(src, String.format(java.util.Locale.ROOT, "mapbench %s at %d %d: offer in %.1f ms on the server thread, map target %s",
+                e.key, x, z, ms, offer == null ? "none" : mapTarget(offer.getResult())));
+    }
+
+    /** Where a filled map's first decoration points ("x z"), or "pending" for a map without one yet. */
+    public static String mapTarget(net.minecraft.world.item.ItemStack map) {
+        var decorations = map.get(net.minecraft.core.component.DataComponents.MAP_DECORATIONS);
+        if (decorations == null || decorations.decorations().isEmpty()) return "pending";
+        var d = decorations.decorations().values().iterator().next();
+        return Math.round(d.x()) + " " + Math.round(d.z());
+    }
+
+    /**
+     * The site search alone for ruin {@code id} at the potential chunk of every structure cell within {@code cells} cells
+     * of (x, z) (the same chunks for every run: the seed decides them): time per check, accepted sites. Uncached.
+     */
+    private static int siteBench(CommandSourceStack src, String id, int x, int z, int cells) {
+        ServerLevel level = src.getLevel();
+        var holder = RuinPlacer.structure(level, id).orElse(null);
+        if (holder == null || !(holder.value() instanceof RuinStructure ruin)) return say(src, "no such ruin");
+        var set = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET).stream()
+                .filter(s -> s.structures().stream().anyMatch(en -> en.structure().value() == ruin)).findFirst().orElse(null);
+        if (set == null || !(set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement p)) {
+            return say(src, "no random spread set");
+        }
+        var gen = level.getChunkSource().getGenerator();
+        long seed = level.getChunkSource().getGeneratorState().getLevelSeed();
+        int sx = Math.floorDiv(x >> 4, p.spacing()), sz = Math.floorDiv(z >> 4, p.spacing());
+        SiteSearch.Stats stats = new SiteSearch.Stats();
+        long t0 = System.nanoTime();
+        for (int i = -cells; i <= cells; i++) {
+            for (int j = -cells; j <= cells; j++) {
+                ChunkPos c = p.getPotentialStructureChunk(seed, (sx + i) * p.spacing(), (sz + j) * p.spacing());
+                var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
+                        level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, ruin.biomes()::contains);
+                SiteSearch.find(SiteSearch.terrain(ctx), ruin.site(), c.getMiddleBlockX(), c.getMiddleBlockZ(), stats);
+            }
+        }
+        double ms = (System.nanoTime() - t0) / 1e6;
+        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s: %.0f ms in all; %s", id, ms, stats));
+    }
+
+    /**
+     * Places the core of ruin {@code id} (centred on (x, z), at the generator's ground there) into each chunk it covers,
+     * {@code times} times after a first placement that loads the chunks: the time per chunk the core piece costs.
+     */
+    private static int placeBench(CommandSourceStack src, String id, int x, int z, int times) {
+        ServerLevel level = src.getLevel();
+        var holder = RuinPlacer.structure(level, id).orElse(null);
+        if (holder == null || !(holder.value() instanceof RuinStructure ruin)) return say(src, "no such ruin");
+        var gen = level.getChunkSource().getGenerator();
+        int ground = gen.getFirstOccupiedHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
+        StructureStart start = ruin.startAt(level, holder, x, z, ground);
+        if (!start.isValid()) return say(src, "the ruin did not assemble");
+        var core = start.getPieces().get(0);
+        var box = core.getBoundingBox();
+        java.util.List<ChunkPos> chunks = new java.util.ArrayList<>();
+        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
+            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
+                level.getChunk(cx, cz);
+                chunks.add(new ChunkPos(cx, cz));
+            }
+        long total = 0;
+        for (int n = 0; n <= times; n++) {
+            long t0 = System.nanoTime();
+            for (ChunkPos cp : chunks) {
+                var chunkBox = new net.minecraft.world.level.levelgen.structure.BoundingBox(cp.getMinBlockX(), level.getMinBuildHeight(), cp.getMinBlockZ(),
+                        cp.getMaxBlockX(), level.getMaxBuildHeight() - 1, cp.getMaxBlockZ());
+                core.postProcess(level, level.structureManager(), gen, level.getRandom(), chunkBox, cp, box.getCenter());
+            }
+            if (n > 0) total += System.nanoTime() - t0;
+        }
+        double perChunk = total / 1e6 / times / chunks.size();
+        return say(src, String.format(java.util.Locale.ROOT, "placebench %s core %s: %d chunks, %.2f ms per chunk (%d runs)",
+                id, RuinAudit.name(core), chunks.size(), perChunk, times));
     }
 
     private static int say(CommandSourceStack src, String msg) {
