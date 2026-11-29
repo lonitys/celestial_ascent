@@ -199,8 +199,11 @@ public final class MinionTests {
     /**
      * A boss removed for good (discarded) takes its minions at once; one unloaded with its chunk leaves them, and they
      * leave on their own within a second, since their boss is not loaded. A minion whose boss is nowhere goes too.
+     * "Within a second" holds where the chunks round the boss have their entities loaded; where one of them is still
+     * loading (the GameTest grid loads entities in wall-clock time), the minion waits for its boss as after a restart, up
+     * to {@link BossMinion#MAX_MISSED_CHECKS} checks: the test gives it that long (it failed once on a fixed second).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = BATCH)
     public static void minionsDespawnWithoutBoss(GameTestHelper h) {
         CelestialBoss discarded = titan(h, 5, 5), unloaded = titan(h, 11, 11);
         discarded.setNoAi(true);
@@ -229,10 +232,11 @@ public final class MinionTests {
             unloaded.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
             for (BossMinion m : second) h.assertFalse(m.isRemoved(), "a chunk unload of the boss does not discard its minions");
         });
-        h.runAfterDelay(4 + BossMinion.BOSS_CHECK_TICKS + 2, () -> {
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 4 && !second.isEmpty() && orphan[0] != null, "the bosses are gone");
             for (BossMinion m : second) h.assertTrue(m.isRemoved(), "a minion whose boss is not loaded leaves");
             h.assertTrue(orphan[0].isRemoved(), "a minion whose boss is nowhere leaves");
-            h.succeed();
+            h.assertTrue(h.getTick() <= 4 + (BossMinion.MAX_MISSED_CHECKS + 1) * BossMinion.BOSS_CHECK_TICKS + 2, "within its checks, at " + h.getTick());
         });
     }
 
