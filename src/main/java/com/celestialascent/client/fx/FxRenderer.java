@@ -24,6 +24,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayList;
@@ -47,7 +48,13 @@ import java.util.SequencedCollection;
  * base and fill in the entity pass as always (seen through the water) and its lines (rim, the fill's front) here, after
  * the sheets and before their depth ({@link #takesOver}), so the lines lie on top of the water or lava. Never a zone
  * lying in real water or under stained glass: that is drawn after the translucent blocks, which would hide its lines, so
- * such a zone keeps all of itself in the entity pass.
+ * such a zone keeps all of itself in the entity pass. Volumes thin out inside the zones near the camera ({@link FxThin}),
+ * and a zone inside a volume has its lines drawn after the flakes too.
+ *
+ * <p><b>Fog and flash.</b> While the camera is inside a volume its local fog and tint fade in (and out when it leaves)
+ * over a few ticks, capped by the volume's style and the player's {@code fx.fog}; a bolt with {@link Fx2#FLASH} that
+ * strikes near brightens the sky and the fog for two ticks ({@link #flashHook}; off with {@code fx.flashes}). Both go to
+ * the game through {@link FxBackend#fog} and {@link FxBackend#flash} at the start of every frame.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class FxRenderer {
@@ -57,15 +64,46 @@ public final class FxRenderer {
     private static final double ACCENT_DISTANCE = 48;
 
     /**
-     * Called when a bolt with {@link Fx2#FLASH} shows a new stroke: where it strikes and how bright (0 to 1). FX-2 hangs
-     * the sky flash here (never full-screen white, switchable).
+     * Called when a bolt with {@link Fx2#FLASH} shows a new stroke (once per stroke): where it strikes and how bright (0
+     * to 1). The sky flash hangs here.
      */
     @FunctionalInterface
     public interface FlashHook {
         void strike(Vec3 at, float strength);
     }
 
-    public static FlashHook flashHook = (at, strength) -> { };
+    /** Full within this many blocks of a strike, none past {@link #FLASH_FAR}. */
+    static final double FLASH_NEAR = 24, FLASH_FAR = 96;
+    /** Ticks a flash lasts (it fades over them). */
+    static final double FLASH_TICKS = 2;
+    private static double flashAt = -1e9, flashPower;
+
+    /**
+     * The sky flash: a strike near the camera brightens the sky and the fog for {@link #FLASH_TICKS} ticks, fully within
+     * {@link #FLASH_NEAR} blocks, none past {@link #FLASH_FAR}; nothing with {@code fx.flashes} off.
+     */
+    public static FlashHook flashHook = (at, strength) -> {
+        if (!FxClientConfig.flashes()) return;
+        Minecraft mc = Minecraft.getInstance();
+        Camera camera = mc.gameRenderer.getMainCamera();
+        Vec3 cam = camera.isInitialized() ? camera.getPosition() : mc.player != null ? mc.player.getEyePosition() : at;
+        double power = strength * (1 - Fx2Shapes.smooth(FLASH_NEAR, FLASH_FAR, cam.distanceTo(at)));
+        double now = FxClock.CLIENT.now(mc.getTimer().getGameTimeDeltaPartialTick(false));
+        double left = flashPower * Math.max(0, 1 - (now - flashAt) / FLASH_TICKS);
+        if (power <= left) return;
+        flashAt = now;
+        flashPower = power;
+    };
+
+    /** The local fog: its colour, its strength last tick and this tick (faded toward the volume's), for the frames between. */
+    private static int fogRgb;
+    private static float fogBefore, fogNow;
+    /** How far the fog may move in one tick (it fades in and out over five). */
+    static final float FOG_STEP = 0.2f;
+    /** The warning zones near the camera, which volumes thin out around (filled once per client tick). */
+    private static final FxThin THIN = new FxThin();
+    /** Zones are gathered within this many blocks of the camera. */
+    private static final double THIN_RANGE = 96;
 
     /** The effects, timed on the clock the warning zones count on (never the level's game time: it jumps back). */
     private static final FxStore STORE = new FxStore(FxClock.CLIENT);
@@ -98,6 +136,10 @@ public final class FxRenderer {
      */
     public static long profileNanos, profileMaxNanos, profileFrames, profileVertices, profileEstimated, profileEffects, profileLowered,
             profileSilhouettes;
+    /** Dev (showcase, the fx_perf gate): each frame's drawing time in nanoseconds, the last {@code profileSamples.length}. */
+    public static final long[] profileSamples = new long[1 << 14];
+    /** Dev: of the drawing time, the painters' (summed over frames) and the stages' (the buffers sorted, uploaded, drawn). */
+    public static long profilePaintNanos, profileStageNanos;
 
     /** Per effect: what is sampled once (water colour), the bolt's lines, and its quality and form as decided. */
     private static final class Cache {
@@ -136,9 +178,11 @@ public final class FxRenderer {
         }
         if (level == null) return;
         // FxClockTicker advanced the clock first (the ticks the level's entities tick: the warning zones' age too)
+        fogTick(mc); // also with no effects left: the fog fades out
         if (STORE.isEmpty()) return;
         STORE.tick(id -> level.getEntity(id) != null);
         decide(mc);
+        zones(mc, level);
         if (!FxClockTicker.ran()) return; // frozen: no new spray
         accents(level);
     }
@@ -147,6 +191,82 @@ public final class FxRenderer {
     public static void loggingOut(ClientPlayerNetworkEvent.LoggingOut e) {
         STORE.clear();
         lastLevel = null;
+        fogBefore = fogNow = 0;
+        flashPower = 0;
+    }
+
+    /** The start of a frame, before the level's fog is set up: this frame's local fog and sky flash to the backend. */
+    @SubscribeEvent
+    public static void frame(RenderFrameEvent.Pre e) {
+        if (fogNow <= 0 && fogBefore <= 0 && flashPower <= 0) {
+            if (backend != null) {
+                backend.fog(fogRgb, 0);
+                backend.flash(0);
+            }
+            return;
+        }
+        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+        FxBackend be = backend();
+        be.fog(fogRgb, fogBefore + (fogNow - fogBefore) * pt);
+        double now = FxClock.CLIENT.now(pt);
+        double flash = flashPower * Math.max(0, 1 - (now - flashAt) / FLASH_TICKS);
+        if (flash <= 0 && now - flashAt > FLASH_TICKS) flashPower = 0;
+        be.flash(FxClientConfig.flashes() ? (float) flash : 0);
+    }
+
+    private static FxBackend backend() {
+        if (backend == null) backend = new VanillaFxBackend();
+        return backend;
+    }
+
+    /**
+     * Once per client tick: the strongest fog of the volumes the camera stands in (its style's colour and strength,
+     * deeper in it more, its life's fade, the player's {@code fx.fog}); the fog moves toward it by at most
+     * {@link #FOG_STEP} a tick.
+     */
+    private static void fogTick(Minecraft mc) {
+        Camera camera = mc.gameRenderer.getMainCamera();
+        Vec3 cam = camera.isInitialized() ? camera.getPosition() : mc.player != null ? mc.player.getEyePosition() : null;
+        float want = 0;
+        if (cam != null) {
+            double now = FxClock.CLIENT.ticks();
+            for (FxStore.Entry entry : STORE.entries()) {
+                Spec s = entry.spec;
+                if (s.kind() != Kind.VOLUME) continue;
+                double t = entry.age(now);
+                if (t < 0 || t > entry.life) continue;
+                double depth = Fx2Shapes.volumeDepth(s, cam.x, cam.y, cam.z);
+                if (depth <= -1) continue;
+                Fx2Shapes.VolumeStyle st = Fx2Shapes.volumeStyle(s);
+                float k = (float) (st.fog() * Fx2Shapes.smooth(-1, 3, depth) * Fx2Shapes.volumeLife(s, t) * entry.fade(now)
+                        * Math.min(1, Math.sqrt(Fx2Shapes.volumeDensity(s))));
+                if (k > want) {
+                    want = k;
+                    fogRgb = st.fogRgb();
+                }
+            }
+        }
+        want *= FxClientConfig.fogShare();
+        fogBefore = fogNow;
+        fogNow += Math.max(-FOG_STEP, Math.min(FOG_STEP, want - fogNow));
+        if (fogNow < 0.002f) fogNow = 0;
+    }
+
+    /** Once per client tick: the warning zones near the camera, for the volumes to thin out around. */
+    private static void zones(Minecraft mc, ClientLevel level) {
+        THIN.clear();
+        boolean volumes = false;
+        for (FxStore.Entry entry : STORE.entries()) volumes |= entry.spec.kind() == Kind.VOLUME;
+        if (!volumes || mc.player == null) {
+            PAINTERS.thin(null);
+            return;
+        }
+        Vec3 eye = mc.player.getEyePosition();
+        for (var entity : level.entitiesForRendering()) {
+            if (!(entity instanceof WarningZone z) || z.isRemoved() || z.distanceToSqr(eye) > THIN_RANGE * THIN_RANGE) continue;
+            THIN.add(z.shape(), z.getX(), z.getY(), z.getZ(), z.yaw(), z.size(), z.length());
+        }
+        PAINTERS.thin(THIN.isEmpty() ? null : THIN);
     }
 
     @SubscribeEvent
@@ -200,8 +320,14 @@ public final class FxRenderer {
         double now = FxClock.CLIENT.now(partialTick(e));
         for (FxStore.Entry entry : STORE.entries()) {
             double age = entry.age(now);
-            if (!entry.spec.kind().isSheet() || age < 0 || age > entry.life || entry.fade(now) <= 0) continue;
+            boolean volume = entry.spec.kind() == Kind.VOLUME;
+            if (!entry.spec.kind().isSheet() && !volume || age < 0 || age > entry.life || entry.fade(now) <= 0) continue;
             if (!e.getFrustum().isVisible(entry.bounds) && !entry.bounds.contains(cam)) continue;
+            if (volume) { // a zone inside a volume draws its lines after the flakes; the flakes hide nothing behind them
+                FOOTPRINTS.add(entry.bounds);
+                OPAQUE.add(false);
+                continue;
+            }
             AABB now1 = boundsNow(entry.spec, age);
             if (now1 == null) continue;
             FOOTPRINTS.add(now1);
@@ -325,8 +451,7 @@ public final class FxRenderer {
             return;
         }
         long started = System.nanoTime();
-        if (backend == null) backend = new VanillaFxBackend();
-        FxBackend be = backend;
+        FxBackend be = backend();
         Vec3 cam = e.getCamera().getPosition();
         float pt = partialTick(e);
         double now = FxClock.CLIENT.now(pt);
@@ -350,7 +475,8 @@ public final class FxRenderer {
                 if (q.ordinal() < it.wanted().ordinal()) profileLowered++;
                 if (it.silhouette()) profileSilhouettes++;
                 profileEstimated += it.cost(ESTIMATE);
-                int light = s.kind().isSheet() ? light(level, entry) : FxBackend.FULL_BRIGHT;
+                boolean lit = s.kind().isSheet() || s.kind() == Kind.VOLUME || s.kind() == Kind.DEBRIS;
+                int light = lit ? light(level, entry) : FxBackend.FULL_BRIGHT;
                 int strike = PAINTERS.paint(be, s, t, (float) entry.fade(now), q, form, waterColor(s, c, level), c.memo,
                         cam.x, cam.y, cam.z, light);
                 if (strike > c.memo.bolt.flashed && s.has(Fx2.FLASH)) { // strokes only count up: each flashes once
@@ -360,7 +486,11 @@ public final class FxRenderer {
                 effects++;
             }
         } finally {
+            long staged = System.nanoTime();
+            profilePaintNanos += staged - started;
+            be.endSolid();
             be.endSheets();
+            profileStageNanos -= staged;
             try {
                 for (WarningZone z : ON_TOP) {
                     if (!z.isRemoved()) be.zoneOnTop(z, z.getX() - cam.x, z.getY() - cam.y, z.getZ() - cam.z, pt);
@@ -370,9 +500,11 @@ public final class FxRenderer {
                 be.endZones();
                 be.endDepth();
                 be.endGlow();
+                profileStageNanos += System.nanoTime();
             }
         }
         long spent = System.nanoTime() - started;
+        profileSamples[(int) (profileFrames & (profileSamples.length - 1))] = spent;
         profileNanos += spent;
         profileMaxNanos = Math.max(profileMaxNanos, spent);
         profileFrames++;
