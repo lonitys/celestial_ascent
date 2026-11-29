@@ -33,16 +33,25 @@ TITANS = {
         "anims": {},
     },
     "tide_titan": {
+        # the 2.0 set (tide_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.0, 4.2), "legs": True,
-        "anims": {"attack.trident_throw": 1.5, "attack.tidal_wave": 2.0, "attack.whirlpool": 3.0, "attack.water_jet": 2.0},
+        "common": {"idle": 3.2, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
+                   "phase": 2.0},
+        "anims": {},
     },
     "storm_titan": {
+        # the 2.0 set (storm_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.2, 4.5), "legs": False,
-        "anims": {"attack.lightning_call": 2.0, "attack.wind_gust": 1.5, "attack.thunder_clap": 1.5, "attack.storm_dash": 1.2},
+        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.6, "walk_p2": 1.4, "walk_p3": 1.2,
+                   "phase": 2.0},
+        "anims": {},
     },
     "magma_titan": {
+        # the 2.0 set (magma_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.4, 4.6), "legs": True,
-        "anims": {"attack.meteor": 2.5, "attack.eruption": 1.8, "attack.flame_breath": 2.5, "attack.lava_pool": 1.5},
+        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.25, "walk_p2": 1.35, "walk_p3": 1.15,
+                   "phase": 2.0},
+        "anims": {},
     },
 }
 # Boss minions (boss/BossMinion): their own animation contract (client.MinionRenderer), fewer cubes.
@@ -52,8 +61,24 @@ MINIONS = {
         "common": {"idle": 2.4, "walk": 1.0, "death": 1.0},
         "anims": {"attack": 0.9, "spawn": 1.0},
     },
+    "brine_crawler": {
+        "hitbox": (0.95, 0.7), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.0, "walk": 0.8, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+    "storm_wisp": {
+        # flies: a vortex instead of legs, "fly" for its move loop
+        "hitbox": (0.7, 0.9), "legs": False, "cubes": (25, 70),
+        "common": {"idle": 2.0, "fly": 1.0, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+    "magma_brood": {
+        "hitbox": (0.9, 0.6), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.0, "walk": 0.8, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
 }
-LOOPING = {"idle", "walk", "idle_p2", "idle_p3", "walk_p2", "walk_p3"}
+LOOPING = {"idle", "walk", "idle_p2", "idle_p3", "walk_p2", "walk_p3", "fly"}
 ONCE = {"phase", "spawn", "intro", "phase2", "phase3", "stagger"}
 
 

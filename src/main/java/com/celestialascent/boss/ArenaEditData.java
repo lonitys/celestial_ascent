@@ -213,6 +213,23 @@ public final class ArenaEditData extends SavedData {
         return edit != null && broken.is(edit.placed().getBlock());
     }
 
+    /**
+     * The tag of the edit standing at this position (its top layer's), or null: no boss's edit there, an untagged one, or
+     * the block is no longer the one placed (broken, built over). Read from the record, so it answers also while the
+     * boss that made it is unloaded (the Storm Titan's RodGuard asks it of a natural bolt's strike position). Null in an
+     * unloaded chunk: the block there cannot be read without loading it.
+     */
+    @Nullable
+    public String standingTag(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) return null;
+        long key = pos.asLong();
+        UUID boss = owners.get(key);
+        Edit edit = boss == null ? null : edit(boss, key);
+        if (edit == null) return null;
+        Layer top = edit.top();
+        return level.getBlockState(pos).is(top.placed().getBlock()) ? top.tag() : null;
+    }
+
     /** Records (or updates) the boss's edit at a position; the boss is seen now. */
     void put(UUID boss, long pos, Edit edit, long now) {
         Entry e = entries.computeIfAbsent(boss, k -> new Entry());

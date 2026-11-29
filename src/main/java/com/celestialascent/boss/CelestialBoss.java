@@ -1372,6 +1372,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         syncBar();
     }
 
+    /**
+     * Staggers the boss now, as a completed ultimate does: also within the poise lockout, which it starts again. For a
+     * boss mechanic that breaks it (a channel interrupted by enough damage). It aborts the running attack, also when
+     * called from that attack's own callbacks. Nothing while dying, in a scene or already staggered.
+     */
+    protected final void staggerNow() {
+        if (isStaggered()) return;
+        stagger();
+    }
+
     /** Ends a running stagger (its time is up, a scene, a forced attack). */
     private void endStagger() {
         staggerTicks = 0;
@@ -1862,6 +1872,41 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     public List<String> flinchBones() {
         return DEFAULT_FLINCH_BONES;
+    }
+
+    /**
+     * A bone that spins freely about one of its own axes ({@code axis}, y unless given), {@code degreesPerTick} at
+     * {@link #spinSpeed} 1 (client.HeadLookModel turns it, on top of whatever the clips set).
+     *
+     * <p>GeckoLib turns a bone Z·Y·X: its x rotation first, then y, then z. The spin is added to the named axis, so it
+     * turns in the bone's own plane only where no rotation applied before it tilts that plane: about y, a bone whose
+     * rest rotation has no x part (a z tilt is fine); about x, any bone; about z, an untilted bone. A bone tilted about x
+     * and spun about y wobbles round the parent's y axis instead. <b>Recommended: keep a spinning bone untilted and tilt
+     * its parent bone</b> (a bone of its own between them, if need be): then the default y spin turns in the tilted plane.
+     */
+    public record SpinningBone(String bone, float degreesPerTick, net.minecraft.core.Direction.Axis axis) {
+        /** A bone spinning about its own y axis (the default). */
+        public SpinningBone(String bone, float degreesPerTick) {
+            this(bone, degreesPerTick, net.minecraft.core.Direction.Axis.Y);
+        }
+    }
+
+    /**
+     * Bones that spin on their own (client.HeadLookModel): none by default. Their turn is added after the animations,
+     * per entity, from its own time, so it runs on unbroken through every clip, blend, scene and stagger. No clip keys
+     * them: "main"'s blend would turn a part keyed in whole turns back the long way (why the bosses with spinning halos
+     * have {@link #animTransition()} 0), and an attack clip's blend-in would do the same.
+     */
+    public List<SpinningBone> spinningBones() {
+        return List.of();
+    }
+
+    /**
+     * How fast {@link #spinningBones()} turn now, as a share of their own rates (client; {@code moving}: the boss walks
+     * or flies). Changes ease in (client.HeadLookModel), so a stage may simply spin faster.
+     */
+    public float spinSpeed(boolean moving) {
+        return 1f;
     }
 
     private static final List<String> DEFAULT_FLINCH_BONES = List.of("body", "head");

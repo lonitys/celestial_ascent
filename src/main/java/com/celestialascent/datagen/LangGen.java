@@ -446,14 +446,40 @@ public class LangGen extends LanguageProvider {
 
     private void tideTitan() {
         add("boss.celestialascent.tide_titan.epithet", "Keeper of the Drowned Deep");
+        add(Titans.BRINE_CRAWLER.get(), "Brine Crawler");
+        add(Titans.TIDE_BUBBLE.get(), "Water Bubble");
+        // Hints for the moves the player must answer (tsunami's is with the 1.x hints above).
+        add("message.celestialascent.hint.riptide_lunge", "Sidestep its lunge!");
+        add("message.celestialascent.hint.bubble_prison", "Hit the bubble to pop it!");
+        add("message.celestialascent.hint.rising_tide", "The tide rises! Break its reef wall to drain it.");
+        add("message.celestialascent.hint.undertow", "Undertow: run against the pull!");
+        add("message.celestialascent.hint.trident_volley", "Trident volley: get down!");
+        add("message.celestialascent.hint.tide_spout", "The tide drags you out of your cover!");
     }
 
     private void stormTitan() {
         add("boss.celestialascent.storm_titan.epithet", "Voice of the Thunderhead");
+        add(Titans.STORM_WISP.get(), "Storm Wisp");
+        // Hints for the moves the player must answer (tempest's is with the 1.x hints above).
+        add("message.celestialascent.hint.storm_dash", "Sidestep its dash!");
+        add("message.celestialascent.hint.chain_lightning", "Chain lightning: spread out! It leaps to anyone within 8 blocks.");
+        add("message.celestialascent.hint.static_field", "Static field: stay out of the charged circles!");
+        add("message.celestialascent.hint.eye_of_storm", "Eye of the storm: get into the calm eye, or out of the storm!");
+        add("message.celestialascent.hint.sky_bolt", "Lightning seeks fliers: get down!");
+        add("message.celestialascent.hint.storm_rods", "Lightning rods rise! Break them before they strike.");
     }
 
     private void magmaTitan() {
         add("boss.celestialascent.magma_titan.epithet", "Heart of the Molten Core");
+        add(Titans.MAGMA_BROOD.get(), "Magma Brood");
+        // Hints for the moves the player must answer (cataclysm's is with the 1.x hints above).
+        add("message.celestialascent.hint.magma_fist", "Magma fist: cracks run on from its punch. Step off the line!");
+        add("message.celestialascent.hint.obsidian_shell", "Obsidian shell: break it to stagger the titan!");
+        add("message.celestialascent.hint.lava_geysers", "Lava geysers: step out of the circles!");
+        add("message.celestialascent.hint.molten_rain", "Molten rain! Keep moving.");
+        add("message.celestialascent.hint.fire_geyser", "Fire rises at fliers: get down!");
+        add("message.celestialascent.hint.magma_cracks", "The ground cracks into magma: sneak across it or go round.");
+        add("message.celestialascent.hint.lava_streams", "Lava streams flow! Stay out of them.");
     }
 
     private void sentinelConstruct() {

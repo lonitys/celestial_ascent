@@ -485,14 +485,40 @@ public class LangGenDe extends LanguageProvider {
 
     private static void tideTitan() {
         de("boss.celestialascent.tide_titan.epithet", "Hüter der versunkenen Tiefe");
+        de("entity.celestialascent.brine_crawler", "Salzkrabbler");
+        de("entity.celestialascent.tide_bubble", "Wasserblase");
+        // Hinweise zu Angriffen, auf die man reagieren muss (tsunami steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.riptide_lunge", "Weich seinem Ausfall aus!");
+        de("message.celestialascent.hint.bubble_prison", "Schlag auf die Blase, dann platzt sie!");
+        de("message.celestialascent.hint.rising_tide", "Die Flut steigt! Brich ihren Riffwall auf, dann läuft sie ab.");
+        de("message.celestialascent.hint.undertow", "Sog: lauf dagegen an!");
+        de("message.celestialascent.hint.trident_volley", "Dreizacksalve: runter mit dir!");
+        de("message.celestialascent.hint.tide_spout", "Die Flut zerrt dich aus deiner Deckung!");
     }
 
     private static void stormTitan() {
         de("boss.celestialascent.storm_titan.epithet", "Stimme der Gewitterfront");
+        de("entity.celestialascent.storm_wisp", "Sturmirrlicht");
+        // Hinweise zu Angriffen, auf die man reagieren muss (tempest steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.storm_dash", "Weich seinem Sturmangriff aus!");
+        de("message.celestialascent.hint.chain_lightning", "Kettenblitz: verteilt euch! Er springt auf jeden im Umkreis von 8 Blöcken über.");
+        de("message.celestialascent.hint.static_field", "Statisches Feld: raus aus den geladenen Kreisen!");
+        de("message.celestialascent.hint.eye_of_storm", "Auge des Sturms: hinein ins ruhige Auge oder raus aus dem Sturm!");
+        de("message.celestialascent.hint.sky_bolt", "Der Blitz sucht Flieger: runter mit dir!");
+        de("message.celestialascent.hint.storm_rods", "Blitzableiter wachsen! Zerstör sie, bevor sie einschlagen.");
     }
 
     private static void magmaTitan() {
         de("boss.celestialascent.magma_titan.epithet", "Herz des glühenden Kerns");
+        de("entity.celestialascent.magma_brood", "Magmabrut");
+        // Hinweise zu Angriffen, auf die man reagieren muss (cataclysm steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.magma_fist", "Magmafaust: Risse laufen von ihrem Schlag weiter. Runter von der Linie!");
+        de("message.celestialascent.hint.obsidian_shell", "Obsidianpanzer: Zerbrich ihn, um den Titanen taumeln zu lassen!");
+        de("message.celestialascent.hint.lava_geysers", "Lavageysire: raus aus den Kreisen!");
+        de("message.celestialascent.hint.molten_rain", "Glutregen! Bleib in Bewegung.");
+        de("message.celestialascent.hint.fire_geyser", "Feuer steigt zu Fliegern auf: runter mit dir!");
+        de("message.celestialascent.hint.magma_cracks", "Der Boden reißt zu Magma auf: schleich darüber oder geh außen herum.");
+        de("message.celestialascent.hint.lava_streams", "Lavaströme fließen! Bleib ihnen fern.");
     }
 
     private static void sentinelConstruct() {

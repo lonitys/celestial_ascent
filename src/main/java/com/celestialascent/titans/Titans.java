@@ -124,6 +124,19 @@ public final class Titans {
     /** The Frost Titan's minion (boss/BossMinion). */
     public static final DeferredHolder<EntityType<?>, EntityType<FrostShardling>> FROST_SHARDLING = CAReg.ENTITIES.register("frost_shardling",
             () -> EntityType.Builder.of(FrostShardling::new, MobCategory.MONSTER).sized(0.8f, 1.25f).clientTrackingRange(8).build("frost_shardling"));
+    /** The Tide Titan's minion (boss/BossMinion): narrower than its legs reach, so it paths as a one-block mob. */
+    public static final DeferredHolder<EntityType<?>, EntityType<BrineCrawler>> BRINE_CRAWLER = CAReg.ENTITIES.register("brine_crawler",
+            () -> EntityType.Builder.of(BrineCrawler::new, MobCategory.MONSTER).sized(0.95f, 0.7f).clientTrackingRange(8).build("brine_crawler"));
+    /** The Tide Titan's water bubble (bubble_prison): a hitbox round its creature, never saved. */
+    public static final DeferredHolder<EntityType<?>, EntityType<TideBubble>> TIDE_BUBBLE = CAReg.ENTITIES.register("tide_bubble",
+            () -> EntityType.Builder.<TideBubble>of(TideBubble::new, MobCategory.MISC).sized(1.2f, 2.4f).noSave().noSummon()
+                    .clientTrackingRange(8).build("tide_bubble"));
+    /** The Storm Titan's minion (boss/BossMinion): a flying spark. */
+    public static final DeferredHolder<EntityType<?>, EntityType<StormWisp>> STORM_WISP = CAReg.ENTITIES.register("storm_wisp",
+            () -> EntityType.Builder.of(StormWisp::new, MobCategory.MONSTER).sized(0.7f, 0.9f).clientTrackingRange(8).build("storm_wisp"));
+    /** The Magma Titan's minion (boss/BossMinion): a lava beetle, fire immune (its titan's magma does not hurt it). */
+    public static final DeferredHolder<EntityType<?>, EntityType<MagmaBrood>> MAGMA_BROOD = CAReg.ENTITIES.register("magma_brood",
+            () -> EntityType.Builder.of(MagmaBrood::new, MobCategory.MONSTER).sized(0.9f, 0.6f).fireImmune().clientTrackingRange(8).build("magma_brood"));
 
     public static EntityType<? extends TitanBoss> titanType(Element e) {
         return switch (e) {
@@ -141,6 +154,9 @@ public final class Titans {
         e.put(STORM_TITAN.get(), TitanBoss.titanAttributes(500, 15, 0.27, 12).build());
         e.put(MAGMA_TITAN.get(), TitanBoss.titanAttributes(600, 16, 0.23, 18).build());
         e.put(FROST_SHARDLING.get(), FrostShardling.attributes().build());
+        e.put(BRINE_CRAWLER.get(), BrineCrawler.attributes().build());
+        e.put(STORM_WISP.get(), StormWisp.attributes().build());
+        e.put(MAGMA_BROOD.get(), MagmaBrood.attributes().build());
     }
 
     public static TagKey<Structure> shrineTag(Element e) {

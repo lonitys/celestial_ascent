@@ -134,6 +134,58 @@ public final class AnimationTests {
     }
 
     /**
+     * The clips of an animation file ({@code animations}, its "animations" object) that key the rotation of one of
+     * {@code bones}, as "clip/bone".
+     */
+    static List<String> keyedRotations(com.google.gson.JsonObject animations, List<String> bones) {
+        List<String> keyed = new ArrayList<>();
+        for (String name : animations.keySet()) {
+            com.google.gson.JsonObject clip = animations.getAsJsonObject(name).getAsJsonObject("bones");
+            if (clip == null) continue;
+            for (String bone : bones) {
+                if (clip.has(bone) && clip.getAsJsonObject(bone).has("rotation")) keyed.add(name + "/" + bone);
+            }
+        }
+        return keyed;
+    }
+
+    /**
+     * No clip of a boss's animation file keys the rotation of one of its spinning bones
+     * ({@link CelestialBoss#spinningBones()}: client.HeadLookModel turns them after the clips). Every blend ("main"'s
+     * and the attack controller's blend-in alike) would turn a keyed one back the long way, the legacy "phase" clip's
+     * too (the grounding pulse falls back to it). Every boss of the mod with spinning bones is found in the entity
+     * registry, so a new adopter is checked as well. The check itself is shown on a synthetic file first.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void spinningBonesAreNeverKeyed(GameTestHelper h) {
+        com.google.gson.JsonObject sample = com.google.gson.JsonParser.parseString(
+                "{\"a\":{\"bones\":{\"ring\":{\"rotation\":[0,1,0]},\"arm\":{\"rotation\":[1,0,0]}}},"
+                        + "\"b\":{\"bones\":{\"ring\":{\"position\":[0,1,0]}}},\"c\":{}}").getAsJsonObject();
+        CoreTests.eq(h, List.of("a/ring"), keyedRotations(sample, List.of("ring")), "the check on a synthetic file");
+        List<String> problems = new ArrayList<>();
+        int checked = 0;
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            ResourceLocation id = EntityType.getKey(type);
+            if (!id.getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(type.create(h.getLevel()) instanceof CelestialBoss boss) || boss.spinningBones().isEmpty()) continue;
+            checked++;
+            List<String> bones = boss.spinningBones().stream().map(CelestialBoss.SpinningBone::bone).toList();
+            java.nio.file.Path file = net.neoforged.fml.ModList.get().getModFileById(CelestialAscent.MODID).getFile()
+                    .findResource("assets", CelestialAscent.MODID, "animations", "entity", id.getPath() + ".animation.json");
+            try {
+                com.google.gson.JsonObject anims = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file))
+                        .getAsJsonObject().getAsJsonObject("animations");
+                for (String k : keyedRotations(anims, bones)) problems.add(id.getPath() + ": " + k);
+            } catch (java.io.IOException | RuntimeException e) {
+                problems.add(id.getPath() + ": unreadable animation file (" + e + ")");
+            }
+        }
+        h.assertTrue(checked >= 1, "bosses with spinning bones checked (the Storm Titan at least), was " + checked);
+        CoreTests.eq(h, List.of(), problems, "clips that key a spinning bone's rotation");
+        h.succeed();
+    }
+
+    /**
      * The checker cannot pass by checking nothing, shown on synthetic attacks and clips (not a real moveset, which the
      * bosses' conversions change): with a 1.x file (idle, the move, death, phase and the attacks), the strict check of a
      * converted boss reports exactly the rest of the 2.0 set plus an attack reusing another's clip (also too short for

@@ -1,12 +1,12 @@
 {
   "boss": "magma_titan",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 5,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 6
   },
   "scenes": {
@@ -29,11 +29,11 @@
     {
       "id": "meteor",
       "clip": "attack.meteor",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 20,
+      "active": 26,
+      "recovery": 12,
+      "duration": 58,
+      "impact": 20,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "eruption",
       "clip": "attack.eruption",
-      "windup": 0,
-      "active": 36,
-      "recovery": 0,
-      "duration": 36,
-      "impact": 0,
+      "windup": 20,
+      "active": 11,
+      "recovery": 12,
+      "duration": 43,
+      "impact": 20,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,35 @@
     {
       "id": "flame_breath",
       "clip": "attack.flame_breath",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
+      "windup": 12,
+      "active": 26,
+      "recovery": 12,
       "duration": 50,
-      "impact": 0,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "magma_fist",
+      "clip": "attack.magma_fist",
+      "windup": 14,
+      "active": 19,
+      "recovery": 14,
+      "duration": 47,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "fire_geyser",
+      "clip": "attack.fire_geyser",
+      "windup": 16,
+      "active": 3,
+      "recovery": 12,
+      "duration": 31,
+      "impact": 16,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,29 +89,112 @@
     {
       "id": "lava_pool",
       "clip": "attack.lava_pool",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 16,
+      "active": 3,
+      "recovery": 11,
       "duration": 30,
-      "impact": 0,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "obsidian_shell",
+      "clip": "attack.obsidian_shell",
+      "windup": 15,
+      "active": 3,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 15,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "lava_geysers",
+      "clip": "attack.lava_geysers",
+      "windup": 16,
+      "active": 3,
+      "recovery": 12,
+      "duration": 31,
+      "impact": 16,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
     },
     {
       "id": "cataclysm",
-      "clip": "attack.eruption",
-      "windup": 0,
-      "active": 72,
-      "recovery": 0,
-      "duration": 72,
-      "impact": 0,
+      "clip": "attack.cataclysm",
+      "windup": 20,
+      "active": 32,
+      "recovery": 14,
+      "duration": 66,
+      "impact": 20,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "molten_rain",
+      "clip": "attack.molten_rain",
+      "windup": 15,
+      "active": 102,
+      "recovery": 14,
+      "duration": 131,
+      "impact": 15,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
-  "points": {},
-  "beats": {}
+  "combos": [
+    {
+      "id": "magma_surge",
+      "links": ["magma_fist", "eruption", "lava_geysers"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "slam_fist": [-15.0, 0.0, -38.0],
+    "punch_fist": [-8.0, 0.0, -42.0],
+    "death_knee": [-9.2, 1.0, 5.3],
+    "death_fist": [-17.0, 1.0, -40.0]
+  },
+  "beats": {
+    "attack.meteor": {
+      "calls": [0, 12, 24],
+      "landings": [20, 32, 44]
+    },
+    "attack.flame_breath": {
+      "hits": [12, 24, 36]
+    },
+    "attack.magma_fist": {
+      "punch": [20],
+      "crack_end": [30]
+    },
+    "attack.cataclysm": {
+      "second_shown": [32],
+      "second": [50]
+    },
+    "attack.molten_rain": {
+      "volleys": [15, 29, 43, 57, 71, 85, 99],
+      "rain_end": [115]
+    },
+    "intro": {
+      "heaves": [6, 11],
+      "burst": [16],
+      "slam": [88]
+    },
+    "phase2": {
+      "strike": [14]
+    },
+    "phase3": {
+      "strike": [14]
+    },
+    "death": {
+      "knees": [24],
+      "fists": [60],
+      "crumble": [96]
+    }
+  }
 }
