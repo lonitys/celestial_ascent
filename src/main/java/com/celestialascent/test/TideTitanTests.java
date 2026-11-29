@@ -939,7 +939,13 @@ public final class TideTitanTests {
             boolean wet = h.getLevel().getFluidState(mover.blockPosition()).isSource() && h.getLevel().getFluidState(stander.blockPosition()).isSource();
             h.assertTrue(wet == tide, tide ? "both players stand in the tide" : "both players stand on dry ground");
             AiRuleTests.idle(boss[0]);
-            for (ServerPlayer q : List.of(mover, stander)) q.setDeltaMovement(Vec3.ZERO);
+            for (ServerPlayer q : List.of(mover, stander)) {
+                // Test players never tick: one tick makes them see the water they stand in (isInWater, as walkablePull
+                // reads it), and they stand on the floor.
+                if (tide) q.doTick();
+                q.setOnGround(true);
+                q.setDeltaMovement(Vec3.ZERO);
+            }
             boss[0].forceAttack(pull, mover);
         });
         for (int t = pullImpact; t <= pullEnd; t++) {
@@ -979,12 +985,15 @@ public final class TideTitanTests {
         });
     }
 
-    /** The whirlpool in the tide: wading against it slows the drag, standing still is drawn in farther; both stay out of its eye. */
+    /**
+     * The whirlpool in the tide: its pull goes through {@code SafePush.walkablePull}, so in water it settles at 0.9 of a
+     * wader's own push: wading against it gets away (slowly), standing still is drawn in; both stay out of its eye.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_whirlpool_tide")
-    public static void wadingSlowsTheWhirlpoolInTheTide(GameTestHelper h) {
+    public static void wadingEscapesTheWhirlpoolInTheTide(GameTestHelper h) {
         pullRun(h, "whirlpool", true, WADE, WATER_FRICTION, 7, (start, wader, stander) -> {
-            h.assertTrue(wader > stander, "the wader ends farther out than the one standing still: " + wader + " against " + stander);
-            h.assertTrue(stander < start - 1, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(wader >= start, "the wader is not drawn in, from " + start + " to " + wader);
+            h.assertTrue(stander < start - 0.3, "standing still is drawn in, from " + start + " to " + stander);
             h.assertTrue(wader > 3.5 && stander > 3.5, "both stay out of the eye: " + wader + ", " + stander);
         });
     }
@@ -1015,7 +1024,76 @@ public final class TideTitanTests {
     public static void sprinterEscapesTheWhirlpoolOnLand(GameTestHelper h) {
         pullRun(h, "whirlpool", false, SPRINT, LAND_FRICTION, 8, (start, sprinter, stander) -> {
             h.assertTrue(sprinter > start + 0.5, "the sprinter got away, from " + start + " to " + sprinter);
-            h.assertTrue(stander < start - 3, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(stander < start - 2, "standing still is drawn in, from " + start + " to " + stander);
+        });
+    }
+
+    /**
+     * The whirlpool on land is still strong: walking against it (0.098 a tick) only just gets away (its draw, under
+     * walkablePull's land cap, settles at 0.088), far less than a sprinter, and standing still is drawn in.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_whirlpool_walk")
+    public static void walkerBarelyEscapesTheWhirlpoolOnLand(GameTestHelper h) {
+        pullRun(h, "whirlpool", false, WALK, LAND_FRICTION, 8, (start, walker, stander) -> {
+            h.assertTrue(walker > start - 0.05 && walker < start + 1, "the walker only just gets away, from " + start + " to " + walker);
+            h.assertTrue(stander < start - 2, "standing still is drawn in, from " + start + " to " + stander);
+        });
+    }
+
+    /**
+     * Away from plain land the whirlpool's pull is {@code SafePush.walkablePull} of it, per victim (trap 10, modelled as
+     * {@link PullMedia} does): a player walking out on packed ice and one in the air (a sprint-jump's flight, held), 6
+     * blocks off its middle, are never drawn closer; on a pig in a pool of water the pull settles below a swimmer's
+     * push. Before, the 0.09 land pull settled at 0.73 on ice and 0.91 in the air against their own 0.023 and 0.020.
+     * In a batch of its own (the pull reaches 14 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_whirlpool_media")
+    public static void whirlpoolCanBeWalkedOutOffLand(GameTestHelper h) {
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker onIce = media.iceWalker(new Vec3(2.5, 2, 11.5), 1, 4, 10, 12);   // 6 west of the titan, on ice
+        PullMedia.Walker inAir = media.airWalker(new Vec3(14.5, 3, 11.5));                 // 6 east of it, a jump up
+        net.minecraft.world.entity.animal.Pig swimmer = media.waterPig(8, 4);              // 7 north of it, in a pool
+        TideTitan boss = titan(h, TITAN_AT, 2);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        net.minecraft.world.entity.animal.Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 13.5));
+        pig.setNoAi(true);
+        pig.setInvulnerable(true);
+        BossAttack a = boss.attack("whirlpool");
+        double[] inward = {0};
+        boolean[] running = {false};
+        int[] ticks = {0};
+        Vec3[] centre = {null};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            ticks[0]++;
+            media.tick(centre[0]);
+            if (ticks[0] > a.impactTick() + 10) {
+                Vec3 v = swimmer.getDeltaMovement(), in = new Vec3(centre[0].x - swimmer.getX(), 0, centre[0].z - swimmer.getZ()).normalize();
+                inward[0] = Math.max(inward[0], v.x * in.x + v.z * in.z);
+            }
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
+            centre[0] = boss.position();
+            boss.setTarget(pig);
+            boss.forceAttack(a, pig);
+            running[0] = true;
+        });
+        h.runAfterDelay(START + a.duration() + 2, () -> {
+            for (PullMedia.Walker w : List.of(onIce, inAir)) {
+                h.assertTrue(w.closest > 5.95, w.where + ": the walker is never drawn closer than it began (6): " + w.closest);
+            }
+            // Read after the titan's push of the tick (the pig ticks first): its settled pull is that less the water's drag.
+            double settled = inward[0] * PullMedia.WATER;
+            h.assertTrue(settled > 0.001 && settled < PullMedia.WATER_PUSH, "in water: the pig's pull settles below a swimmer's push "
+                    + PullMedia.WATER_PUSH + ": " + settled);
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
+            h.succeed();
         });
     }
 

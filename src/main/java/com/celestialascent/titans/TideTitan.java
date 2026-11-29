@@ -149,16 +149,16 @@ public class TideTitan extends TitanBoss {
 
     // ---- pulls and waves in the tide ----
     /**
-     * Share of a pull (whirlpool, undertow) a target in water feels. The server keeps its own copy of a player's velocity,
-     * which only the pull and friction change (it never hears the player's input), and the motion packet each pulled tick
-     * replaces the client's velocity with it: the player's own push counts for one tick only. So a pull settles at
-     * pull x f/(1 - f), four times its size in water (f 0.8) and 1.2 times on land (f 0.546), against a player's own push
-     * of 0.0196 a tick wading or swimming (0.098 walking, 0.127 sprinting on land: speed 0.1 or 0.13 times the 0.98 input;
-     * on ground of friction 0.6 the input factor 0.216 / 0.6^3 is 1). At full strength the tide's pulls dragged everyone in
-     * at once. At this share both pulls (0.009 a tick) settle at 0.036: standing still is drawn in about 1.3 blocks over
-     * 2 s, wading against them about 0.5. Wading slows the drag but does not escape it; from 6 blocks or more no one ends
-     * in the undertow's crash or the whirlpool's eye. (Worked out from vanilla's movement code: test players have no
-     * physics, so confirm by hand in a real client.)
+     * Share of the undertow's pull a target in water feels (the whirlpool's goes through {@code SafePush.walkablePull}).
+     * The server keeps its own copy of a player's velocity, which only the pull and friction change (it never hears the
+     * player's input), and the motion packet each pulled tick replaces the client's velocity with it: the player's own
+     * push counts for one tick only. So a pull settles at pull x f/(1 - f), four times its size in water (f 0.8) and 1.2
+     * times on land (f 0.546), against a player's own push of 0.0196 a tick wading or swimming (0.098 walking, 0.127
+     * sprinting on land: speed 0.1 or 0.13 times the 0.98 input; on ground of friction 0.6 the input factor 0.216 / 0.6^3
+     * is 1). At full strength the undertow dragged everyone in at once. At this share (0.009 a tick) it settles at 0.036:
+     * standing still is drawn in about 1.3 blocks over 2 s, wading against it about 0.5. Wading slows the drag but does
+     * not escape it; from 6 blocks or more no one ends in its crash. (Worked out from vanilla's movement code: test
+     * players have no physics, so confirm by hand in a real client.)
      */
     public static final double PULL_IN_WATER = 0.1;
     /**
@@ -176,10 +176,15 @@ public class TideTitan extends TitanBoss {
     private static final double WAVE_STEP = 1.1, WAVE_HALF_WIDTH = 3.0;
     private static final double WHIRL_RADIUS = 14, WHIRL_EYE = 3.5;
     /**
-     * How hard the whirlpool draws in and round each tick on land (blocks per tick, toward its middle and sideways). The
-     * draw settles at 0.108 (as the undertow's): a sprinting player gets away, a walking one is drawn in slowly.
+     * How hard the whirlpool draws in and round each tick on land (blocks per tick, toward its middle and sideways), each
+     * given to every victim through {@link SafePush#walkablePull} (trap 10). The draw is just under walkablePull's land
+     * cap (0.0733; the 1.x draw of 0.09 was over it): it settles at 0.088 against a walking player's own 0.098, so a
+     * walker gets out, slowly (about 0.4 blocks over the 2 s), a sprinter at 0.127 easily, and one standing still is
+     * drawn in about 3 blocks. On ice, in water and in the air walkablePull cuts both so they settle at 0.9 of the
+     * victim's own push there: walking or swimming out always gets away. The spin (0.072 settled on land) carries a
+     * victim round, never in.
      */
-    private static final double WHIRL_PULL = 0.09, WHIRL_SPIN = 0.06;
+    private static final double WHIRL_PULL = 0.073, WHIRL_SPIN = 0.06;
     private static final double JET_LENGTH = 20, JET_HALF_WIDTH = 1.3;
     /** Ticks between the jet's hits, and between the whirlpool eye's: no hit falls in the victim's damage cooldown. */
     public static final int JET_EVERY = 10, WHIRL_EVERY = 10;
@@ -475,8 +480,8 @@ public class TideTitan extends TitanBoss {
     }
 
     /**
-     * One tick of the whirlpool, {@code k} ticks after its impact: the pull (in and round; less in water,
-     * {@link #PULL_IN_WATER}), and the eye's sting every 10 ticks.
+     * One tick of the whirlpool, {@code k} ticks after its impact: the pull (in and round, each through
+     * {@link SafePush#walkablePull}: walkable on land, ice, in water and in the air), and the eye's sting every 10 ticks.
      */
     private void whirl(int k) {
         Vec3 c = aimFrom;
@@ -492,9 +497,8 @@ public class TideTitan extends TitanBoss {
             pull = new Vec3(pull.x, 0, pull.z);
             double d = pull.length();
             if (d < 0.5) continue;
-            double share = pullShare(e);
-            Vec3 tangent = new Vec3(-pull.z, 0, pull.x).normalize().scale(WHIRL_SPIN * share);
-            Vec3 v = pull.normalize().scale(WHIRL_PULL * share).add(tangent);
+            Vec3 tangent = new Vec3(-pull.z, 0, pull.x).normalize().scale(SafePush.walkablePull(e, WHIRL_SPIN));
+            Vec3 v = pull.normalize().scale(SafePush.walkablePull(e, WHIRL_PULL)).add(tangent);
             e.push(v.x, 0, v.z);
             e.hurtMarked = true;
         }
@@ -753,7 +757,7 @@ public class TideTitan extends TitanBoss {
         return Double.POSITIVE_INFINITY;
     }
 
-    /** The share of a pull a target feels: all on land, {@link #PULL_IN_WATER} in water. */
+    /** The share of the undertow's pull a target feels: all on land, {@link #PULL_IN_WATER} in water. */
     private static double pullShare(LivingEntity e) {
         return inWater(e) ? PULL_IN_WATER : 1;
     }
