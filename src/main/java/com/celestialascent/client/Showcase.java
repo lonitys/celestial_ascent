@@ -2205,6 +2205,26 @@ public final class Showcase {
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) colossusAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame);
         }
+        // Stage b, the clips: {attack, phase, target, close frames: ticks after the impact (negative: before)}
+        Object[][] poses = {
+                {"void_slam", 0, "stand_near", new int[]{-6, 0}},
+                {"ender_beam", 0, "stand", new int[]{0, 16}},
+                {"rift_blink", 0, "stand_far", new int[]{-7, 0}},
+                {"portal_ambush", 0, "husk_far", new int[]{0, 10, 21}},
+                {"sky_inversion", 0, "flier", new int[]{-4, 0}},
+                {"shulker_barrage", 1, "stand_far", new int[]{0, 6}},
+                {"healing_crystals", 1, "stand", new int[]{0}},
+                {"inversion", 1, "husks", new int[]{0, 20, 40}},
+                {"gravity_well", 2, "husks", new int[]{-24, -12, 0}},
+                {"rift_storm", 2, "stand_far", new int[]{0}},
+        };
+        colossusIntroShots();
+        for (Object[] a : poses) {
+            for (int frame : (int[]) a[3]) colossusPoseShot((String) a[0], (Integer) a[1], (String) a[2], frame);
+        }
+        colossusSceneShots();
+        colossusBlendShots();
+        colossusLoopShots();
         colossusArenaShots();
         colossusMinionShots();
         STEPS.add(new Step(5, p -> {
@@ -2279,8 +2299,7 @@ public final class Showcase {
     /** Forces one of the Colossus's attacks on the target around it (a husk first, else a stand); the Colossus, or null. */
     private static CelestialBoss colossusForce(ServerPlayer p, String id) {
         var level = p.serverLevel();
-        CelestialBoss boss = level.getEntitiesOfClass(com.celestialascent.empire.EnderColossus.class, p.getBoundingBox().inflate(48))
-                .stream().findFirst().orElse(null);
+        CelestialBoss boss = colossus(p);
         net.minecraft.world.entity.LivingEntity target = level.getEntitiesOfClass(net.minecraft.world.entity.monster.Husk.class,
                 p.getBoundingBox().inflate(48)).stream().min(java.util.Comparator.comparingDouble(h -> h.getZ())).orElse(null);
         if (target == null) {
@@ -2290,9 +2309,337 @@ public final class Showcase {
         if (boss == null || target == null) return null;
         // Nothing of its own after the forced attack: a frame past its end shows what that attack left.
         for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+        boss.setNoAi(false); // a Colossus that waited facing its target (colossusSequence)
         boss.setTarget(target);
         boss.forceAttack(id, target);
         return boss;
+    }
+
+    /** The Ender Colossus near the camera player (the shots summon one at a time), or null. */
+    private static com.celestialascent.empire.EnderColossus colossus(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.empire.EnderColossus.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /**
+     * The camera of the scenes with a title card (the intro, the stage changes, the death): 12 blocks out in front of it
+     * at eye height, looking down past its feet, so the whole Colossus stands above the card.
+     */
+    private static void colossusCard(ServerPlayer p) {
+        look(p, -2.6, 200, 0.3, EC_X, 200.4, EC_Z);
+    }
+
+    /** The camera of the stand-still shots (loops, stagger, blends): in front of it to its left, at a player's eye height. */
+    private static void colossusFront(ServerPlayer p) {
+        look(p, -4.5, 200, 3.5, EC_X, 202.5, EC_Z);
+    }
+
+    /**
+     * The camera of the pose shots, set on the Colossus where it stands now (a rift moves it): where a player fighting it
+     * stands, at a player's eye height, in front of it to its left, looking at its chest.
+     */
+    private static void colossusEye(ServerPlayer p) {
+        CelestialBoss boss = colossus(p);
+        if (boss == null) return;
+        Vec3 f = Vec3.directionFromRotation(0, boss.yBodyRot);
+        Vec3 left = new Vec3(f.z, 0, -f.x);
+        Vec3 at = boss.position().add(f.scale(8.5)).add(left.scale(3.5));
+        look(p, at.x, boss.getY(), at.z, boss.getX(), boss.getY() + 3.0, boss.getZ());
+    }
+
+    /** The target of a shot: an armour stand, a flier (an elytra stand high up), a husk far off, or two husks with AI. */
+    private static void colossusTarget(ServerPlayer p, String target) {
+        switch (target) {
+            case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+            case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+            case "husk_far" -> cmd(p, husk(0.5, 1.5, 0, false));
+            case "husks" -> {
+                cmd(p, husk(-3.5, 6.5, 20, true));
+                cmd(p, husk(3.5, 7.5, -20, true));
+            }
+            default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+        }
+    }
+
+    /**
+     * One pose of an attack's clip from where a fighter stands (stage b): a fresh stage, the Colossus in {@code phase}
+     * and its target, the attack frozen {@code frame} ticks after its impact ({@code _impact} on the impact tick, the
+     * clip's impact pose; {@code _pose_t<k>} after it, {@code _pose_m<k>} before it), the camera then set on the
+     * Colossus where it stands (rift_blink and portal_ambush step elsewhere).
+     */
+    private static void colossusPoseShot(String id, int phase, String target, int frame) {
+        String shot = "boss2_ender_colossus_" + id + (frame == 0 ? "_impact" : frame > 0 ? "_pose_t" + frame : "_pose_m" + (-frame));
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            cmd(p, colossusSummon(phase, true));
+            colossusTarget(p, target);
+            colossusCard(p);
+        });
+        step(Math.max(25, EC_WAIT + frame), shot + "_step", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = colossusForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
+        step(6, shot, 0, 0, CameraType.FIRST_PERSON, Showcase::colossusEye);
+    }
+
+    private static String colossusIntroSummon() {
+        return "summon celestialascent:ender_colossus " + EC_X + " " + EC_Y + " " + EC_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}";
+    }
+
+    /**
+     * The intro: the showcase player's Colossus kill is forgotten first (else the 40-tick veterans' intro, without a
+     * card). The HUD shot comes 56 ticks in: it has climbed out of its portal and stands, the card is fully in. Then the
+     * clip, frozen at its clip ticks ({@link CelestialBoss#sceneTickOf}: the intro starts on the Colossus's first tick):
+     * under the ground, the crown and fists rising out of the portal, the grip on the rim, the haul, the steps out, the
+     * portal closing, the look about, the roar.
+     */
+    private static void colossusIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_ender_colossus_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                forgetKill(p, "ender_colossus");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                colossusCard(p);
+            });
+            step(56, "hud_boss2_ender_colossus_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, colossusIntroSummon());
+                colossusCard(p);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{2, 8, 12, 17, 22, 27, 31, 36, 52, 66, 84}) {
+            step(20, "boss2_ender_colossus_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                forgetKill(p, "ender_colossus");
+                colossusCard(p);
+            });
+            step(t + FROZEN_MARGIN, "boss2_ender_colossus_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, colossusIntroSummon());
+                cmd(p, "tick freeze");
+                var boss = colossus(p);
+                if (boss != null) cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The scenes frozen at their clip ticks ({@link CelestialBoss#sceneTickOf}): each stage change (stage 2: jolted, the
+     * gather, the surge, the hold; stage 3: doubled over, the arms up, the surge, the hold) and each from the card camera
+     * a second in ({@code _stage2}, {@code _stage3}: the ring of void at its feet, its guards stepping out behind it), the
+     * stagger (rocked, kneeling, twitching, rising) and the death (death_1 kneeling after its cracks, death_2 kneeling over
+     * the open void as its core flares, death_3 collapsing into it), also with cinematic scenes off, and two cracks frozen
+     * as they flash.
+     */
+    private static void colossusSceneShots() {
+        int[][] stages = {{1, 4}, {1, 12}, {1, 16}, {1, 32}, {2, 4}, {2, 13}, {2, 18}, {2, 32}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_ender_colossus_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(to - 1, true));
+                colossusCard(p);
+                cmd(p, "gamemode spectator"); // the stage change's shockwave pushes every other player back
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:ender_colossus,limit=1] {Health:" + (to == 1 ? 530 : 250) + "f}");
+                cmd(p, "tick freeze");
+                var boss = colossus(p);
+                if (boss != null) cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        for (int to : new int[]{1, 2}) {
+            String shot = "boss2_ender_colossus_stage" + (to + 1);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(to - 1, true));
+                colossusCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(24, shot, 0, 0, "data merge entity @e[type=celestialascent:ender_colossus,limit=1] {Health:" + (to == 1 ? 530 : 250) + "f}");
+        }
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamemode creative");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_ender_colossus_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(0, true));
+                colossusFront(p);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        colossusDeathShots("");
+        colossusCrackShots();
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        colossusDeathShots("_plain");
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The death at clip ticks 50, 92 and 102 on the DEATH tick that shows each ({@code suffix} "_plain": scenes off). */
+    private static void colossusDeathShots(String suffix) {
+        String[] deaths = {"death_1", "death_2", "death_3"};
+        int[] at = {50, 92, 102};
+        for (int k = 0; k < 3; k++) {
+            int t = at[k];
+            String shot = "boss2_ender_colossus_" + deaths[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(0, true));
+                colossusCard(p); // the death has its card too
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = colossus(p);
+                cmd(p, "kill @e[type=celestialascent:ender_colossus]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The death's first and last cracks, frozen on the DEATH tick their end stone flies ({@code EnderColossus.DEATH_CRACKS}
+     * + 2, as its deathFx): they must spring from the pauldron and the crown as the clip shows them flying off.
+     */
+    private static void colossusCrackShots() {
+        String[] parts = {"pauldron", "crown"};
+        int[] at = {com.celestialascent.empire.EnderColossus.DEATH_CRACKS.get(0) + 2, com.celestialascent.empire.EnderColossus.DEATH_CRACKS.get(2) + 2};
+        for (int k = 0; k < 2; k++) {
+            int t = at[k];
+            String shot = "boss2_ender_colossus_death_crack_" + parts[k];
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(0, true));
+                look(p, -5.0, 200, 4.0, EC_X, 203.5, EC_Z);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = colossus(p);
+                cmd(p, "kill @e[type=celestialascent:ender_colossus]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends where a pop would show, frame by frame: inversion forced from the stage-2 idle (it starts and ends on
+     * idle_p2's base pose), 0 (still idle) to 6 ticks; its end back into the idle; and the head as a stagger starts (the
+     * look fades while the stagger clip takes the head over).
+     */
+    private static void colossusBlendShots() {
+        colossusSequence("boss2_ender_colossus_blend_start", 1, true, p -> colossusForce(p, "inversion"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        colossusSequence("boss2_ender_colossus_blend_end", 1, true, p -> colossusForce(p, "inversion"), 74, new int[]{76, 77, 78, 80, 82});
+        colossusSequence("boss2_ender_colossus_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /**
+     * One Colossus frozen idle ({@code <name>_t0}), then {@code start} and a shot at each of {@code frames} (as
+     * sentinelSequence): with a stand as its target it waits without AI, facing it, until {@code start} forces the attack
+     * ({@link #colossusForce} turns the AI on), so the frames show the pose blend, not a turn.
+     */
+    private static void colossusSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            cmd(p, colossusSummon(phase, !stand));
+            if (stand) cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            colossusFront(p);
+        });
+        step(10, skip > 0 ? name + "_hold" : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The base loops: the three stand loops side by side (stage 1, 2, 3 from left to right), each stage's alone, each
+     * stage's walk across the view; sky_inversion from the side (anti-air: the tether on the flier, it slammed down).
+     */
+    private static void colossusLoopShots() {
+        step(50, "boss2_ender_colossus_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            for (int k = 0; k < 3; k++) {
+                cmd(p, "summon celestialascent:ender_colossus " + ((1 - k) * 6) + " 200 12 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 0, 200, -2.5, 0, 203.2, 12);
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_ender_colossus_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(phase, false));
+                colossusFront(p);
+            });
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_ender_colossus_walk_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, "summon celestialascent:ender_colossus -12 200 12 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -1.0, 200, 3.0, -7.0, 202.6, 12); // it walks east, toward the camera
+            });
+            step(36, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(18, 200, 12, 1.0);
+                }
+            });
+            step(8, shot + "_2", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
+        step(40, "boss2_ender_colossus_antiair_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            cmd(p, colossusSummon(0, true));
+            cmd(p, "summon armor_stand 0 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            look(p, -14, 203, 8, 0, 205, 8);
+        });
+        step(30, "boss2_ender_colossus_antiair", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = colossusForce(p, "sky_inversion");
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack("sky_inversion").impactTick() + 1 + 2));
+        });
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     /**

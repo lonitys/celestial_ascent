@@ -94,6 +94,11 @@ import java.util.UUID;
  * <p>Its arena is The End: every spot it steps to, every guard and every pillar needs ground under it (no-ground fallback:
  * that spot is left out, rule 4.8). Its legs hang from "body": the flinch tilts the torso. Every effect spares its own
  * minions and its guards (the framework's {@code enemiesIn}; its bullets are its own business, {@link #bulletHit}).
+ *
+ * <p>It has the full 2.0 animation set ({@link #fullAnimationSet}, tools/art/bosses/ender_colossus_anims.py, made to the
+ * timings it exports, {@link #exportTimings}): it climbs out of an End portal in its intro ({@link #onIntro}), the void
+ * surges through it at each stage change, and in its death it breaks apart and collapses into the void
+ * ({@link #deathFx}); each effect on its clip's beat ({@link #sceneTickOf}), in both scene modes.
  */
 public class EnderColossus extends CelestialBoss {
     // ---- void_slam ----
@@ -221,8 +226,9 @@ public class EnderColossus extends CelestialBoss {
     public static final List<Integer> DEATH_CRACKS = List.of(14, 26, 38);
     public static final int DEATH_VOID = 64, DEATH_COLLAPSE = 96, DEATH_CLOSE = 124;
     /**
-     * Where each crack flashes (model pixels): just outside the part it breaks off, where the clip shows that part 2 ticks
-     * after its beat. Exported as points: ender_colossus_anims.py measures the death clip on them.
+     * Where each crack flashes (model pixels): on the part it breaks off, where the clip shows that part 2 ticks after its
+     * beat, as it tumbles away (the Colossus reeling and sinking toward its knees meanwhile). Exported as points:
+     * ender_colossus_anims.py measures the death clip on them.
      */
     private static final List<Vec3> DEATH_CRACK_AT = List.of(new Vec3(-26, 75.5, 1.5), new Vec3(6, 83.5, 6), new Vec3(3.5, 79, -18.5));
     /** The parts of {@link #DEATH_CRACK_AT}, in order, as the timings export names their points ({@code death_crack_<part>}). */
@@ -1230,7 +1236,8 @@ public class EnderColossus extends CelestialBoss {
      * The pillars' feet: {@link #PILLAR_COUNT} spots {@link #PILLAR_RADIUS} blocks out (closer if need be), a third of a
      * circle apart, each on the ground where its column and the crystal's room above it are free; one without such a
      * spot (the void, a wall) is left out. Around the Colossus, or around its home when it stands so far from home that
-     * pillars around it would fall outside the arena's reach.
+     * pillars around it would fall outside the arena's reach. One stands right behind it and two 60 degrees to each side
+     * of where it faces, so none rises between it and the players it faces under the stage change's card (rule 4.6).
      */
     private void planPillars() {
         pillarBases.clear();
@@ -1239,7 +1246,7 @@ public class EnderColossus extends CelestialBoss {
         Vec3 home = Vec3.atBottomCenterOf(home());
         if (Math.hypot(centre.x - home.x, centre.z - home.z) > ArenaEdits.RADIUS - PILLAR_RADIUS - 1) centre = home;
         for (int k = 0; k < PILLAR_COUNT; k++) {
-            double a = Math.toRadians(90 + 360.0 * k / PILLAR_COUNT + getYRot());
+            double a = Math.toRadians(150 + 360.0 * k / PILLAR_COUNT + getYRot()); // k = 1 right behind it, 0 and 2 60 degrees off its front
             BlockPos base = null;
             for (double r = PILLAR_RADIUS; r >= PILLAR_RADIUS - 4 && base == null; r -= 1) {
                 BlockPos at = pillarFoot(Mth.floor(centre.x + Math.cos(a) * r), Mth.floor(centre.z + Math.sin(a) * r), centre.y);
