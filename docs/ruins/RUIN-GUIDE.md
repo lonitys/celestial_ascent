@@ -16,6 +16,8 @@ A structure of type `celestialascent:ruin` (`ruins/RuinStructure`). Its start ho
 
 Code finds the core with `RuinStructure.core(start)`, never by name. A "surface piece" is any rigid piece that is the core or is attached to a path (`RuinStructure.surfacePiece`); the skirt and the audit only look at those. Maps and the compass point at `RuinStructure.target(start)`, the core's middle.
 
+A ruin's own registrations (vault loot, inscriptions, arenas, showcase tour) live in `ruins/site/<Name>Site.java`, listed once in `RuinSites.ALL` (see "Parallel lanes"). Its arenas (`ruins/RuinArena`) are the fight floors the checks look at: usually one on the core, two in the ruined capital (see "More than one arena").
+
 ## Adding a ruin, step by step
 
 1. **Copy `tools/ruins/frost.py`** to `tools/ruins/<ruin>.py` and set `SID`, `P`, `LOOT`, `BIOMES` and the materials.
@@ -217,7 +219,7 @@ Three lanes build the remaining ruins at once: **A** tide, storm, magma; **B** t
 
 - The surface heightmap is the roof there. So no `"skirt"`, no `terrain_matching` paths and no `terrain_steps`.
 - They would do nothing anyway: the skirt and the steps skip such dimensions and log an error. At server start every ruin that can generate in such a dimension and has a skirt or terrain matching pieces is logged as an error (`RuinStructure.ceilingProblems`).
-- Use `site.fixed_y` (the lava sea: 31; the Abyss: the hall's floor) and connect rigid pieces with rigid causeways or stairs (rigid onto rigid joins jigsaw to jigsaw, no projection).
+- Use `site.fixed_y` (the lava sea: 31; the Abyss: the hall's floor, 0 to 40, see "The Abyss") and connect rigid pieces with rigid causeways or stairs (rigid onto rigid joins jigsaw to jigsaw, no projection).
 - Set foundation depths on purpose (see the do-nots).
 
 ## Water (tide)

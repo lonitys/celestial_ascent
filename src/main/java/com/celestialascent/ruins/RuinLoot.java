@@ -1,14 +1,9 @@
 package com.celestialascent.ruins;
 
 import com.celestialascent.CelestialAscent;
-import com.celestialascent.economy.CoinTier;
-import com.celestialascent.economy.Economy;
-import com.celestialascent.titans.Element;
-import com.celestialascent.titans.Titans;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.storage.loot.LootTable;
 

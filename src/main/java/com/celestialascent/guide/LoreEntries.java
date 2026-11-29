@@ -1,9 +1,6 @@
 package com.celestialascent.guide;
 
 import com.celestialascent.guide.GuideBook.Arg;
-import com.celestialascent.guide.GuideBook.ItemArg;
-import com.celestialascent.titans.Element;
-import com.celestialascent.titans.Titans;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
