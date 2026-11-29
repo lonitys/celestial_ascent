@@ -20,7 +20,7 @@
 | Storm shrine | Storm Titan | overworld, peaks and highlands | 33×33 disc |
 | Magma shrine | Magma Titan | Nether, lava seas | 33×33 platform |
 | Ruined capital | Sentinel Construct (and the Colossus's throne) | The End | 57×57 disc with a cube |
-| Star gate | (portal to the Fallen Stars) | overworld | 25×25 |
+| Star gate | (portal to the Fallen Stars) | The End (outer islands: end highlands and midlands; R-1d: it stays there, same id) | 25×25 |
 | Seraph, Leviathan and Herald sanctums | Astral Seraph, Nebula Leviathan, Sun Herald | Fallen Stars (sky islands) | 31×31 islands |
 | **New:** Abyss citadel | Void Sovereign | the Abyss | none today; the beacon works anywhere in the Abyss |
 
@@ -47,6 +47,8 @@ Each complex measures about 80–120 blocks across and is built from jigsaw piec
 ### Dimension specifics
 - **Nether, magma shrine:** basalt and blackstone causeways across the lava sea. Ruins sit on basalt pillars and the vault is in the netherrack shore.
 - **End, ruined capital:** the capital becomes a ruined city quarter: broken streets, plazas, the throne hall for the Colossus, purpur ruins. It stays on its island; outer pieces hang over the island edge only as broken bridges.
+  - **Two arenas (R-1d):** the Sentinel Construct fights on the core; the Ender Colossus fights in the throne hall, its own arena piece. The ruin framework checks every declared arena (`RuinArena`).
+- **End, star gate (R-1d):** it stays in the outer End (its biomes and id unchanged). Its set keeps 8 chunks from the capital's with an exclusion zone (RUIN-GUIDE, "Overlap and spacing").
 - **Fallen Stars, sanctums:** a main island with the arena, plus 3–6 small floating debris islands linked by broken bridges, with fallen star fragments. "Integration" here means floating debris and islands, not ground fit.
   - The Leviathan's rim break needs a real island edge near the fight floor; keep it (§5).
 - **Abyss, citadel:** a dark fortress ruin in a cave hall: void-crystal braziers, chasms, a throne floor as the arena.

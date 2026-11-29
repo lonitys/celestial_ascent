@@ -25,8 +25,21 @@ def write(b, size, path):
 # the structures, sets and tags.
 MIGRATED = set()
 
+# The legacy pools (and templates) this script always writes, migrated or not. A ruin complex must never write these ids:
+# its new starts get new pool ids under ruins/<key>/ (tools/ruins/checks.py refuses a legacy id). Old starts saved before
+# the update keep their pieces, which name the legacy templates.
+LEGACY_POOLS = ['%s:stars/%s' % (NS, n) for n in ('star_gate', 'seraph_sanctum', 'leviathan_sanctum', 'herald_sanctum')]
 
-def worldgen(name, pool_dir, biomes, start_height, project, spacing, separation, salt, adaptation='none'):
+# The star gate keeps its distance from the ruined capital (both in the outer End's highlands and midlands). A set has one
+# exclusion zone, and only one side may name the other: vanilla's check for a zone asks whether the other set places a
+# start nearby, which checks the other set's own zone, which would ask this set again (StructurePlacement
+# .isStructureChunk -> ChunkGeneratorStructureState.hasStructureChunkInRange, no end). Measured between start chunks, so
+# 8 chunks keep the two apart when their pieces reach at most 96 blocks together beyond their search radii (RUIN-GUIDE,
+# "Overlap and spacing"). tools/ruins/star_gate.py must pass the same zone once the gate is migrated.
+STAR_GATE_EXCLUSION = ('%s:ruined_capital' % NS, 8)
+
+
+def worldgen(name, pool_dir, biomes, start_height, project, spacing, separation, salt, adaptation='none', exclusion=None):
     s = {'type': 'minecraft:jigsaw', 'biomes': '#%s:has_structure/%s' % (NS, name), 'step': 'surface_structures',
          'spawn_overrides': {}, 'terrain_adaptation': adaptation, 'start_pool': '%s:%s/%s' % (NS, pool_dir, name), 'size': 1,
          'start_height': start_height, 'max_distance_from_center': 80, 'use_expansion_hack': False}
@@ -41,9 +54,11 @@ def worldgen(name, pool_dir, biomes, start_height, project, spacing, separation,
     if name in MIGRATED:
         print(name, 'legacy template only (tools/ruins builds it now)')
         return
+    placement = {'type': 'minecraft:random_spread', 'spacing': spacing, 'separation': separation, 'salt': salt}
+    if exclusion:
+        placement['exclusion_zone'] = {'other_set': exclusion[0], 'chunk_count': exclusion[1]}
     dump(os.path.join(ROOT, NS, 'worldgen', 'structure_set', name + '.json'), {
-        'structures': [{'structure': '%s:%s' % (NS, name), 'weight': 1}],
-        'placement': {'type': 'minecraft:random_spread', 'spacing': spacing, 'separation': separation, 'salt': salt}})
+        'structures': [{'structure': '%s:%s' % (NS, name), 'weight': 1}], 'placement': placement})
     dump(os.path.join(ROOT, NS, 'tags', 'worldgen', 'biome', 'has_structure', name + '.json'), {'values': biomes})
     dump(os.path.join(ROOT, NS, 'tags', 'worldgen', 'structure', name + '.json'), {'values': ['%s:%s' % (NS, name)]})
 
@@ -89,7 +104,7 @@ def star_gate():
         b.set(x, fy + 1 + h, z, 'end_rod', facing='up')
     write(b, size, os.path.join(ROOT, NS, 'structure', 'stars', 'star_gate.nbt'))
     worldgen('star_gate', 'stars', ['minecraft:end_highlands', 'minecraft:end_midlands'], {'absolute': -fy}, 'WORLD_SURFACE_WG',
-             26, 10, 715263001, adaptation='beard_thin')
+             26, 10, 715263001, adaptation='beard_thin', exclusion=STAR_GATE_EXCLUSION)
     print('star gate', len(b.blocks))
 
 

@@ -188,6 +188,10 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
 - `tools/make_shrines.py`: add the key to `MIGRATED` (`{'frost'}` now; R-2a adds `tide`, `storm`, `magma`). It then writes only the old template and pool, and `tools/ruins` writes the structure, its set and tags.
 - `tools/make_capital.py` and `tools/make_star_structures.py` have the same switch (`MIGRATED = set()`): add `ruined_capital`, or `star_gate`, `seraph_sanctum`, `leviathan_sanctum`, `herald_sanctum`.
 - Keep the structure's id and its set's spacing, separation and salt (the same grid as before).
+- **New starts get new pool ids.** The one-piece generators keep writing their legacy pool and template for old worlds, migrated or not (`LEGACY_POOLS` in `make_shrines.py`, `make_capital.py`, `make_star_structures.py`: `shrines/<key>`, `empire/capital`, `stars/<name>`). The ruin script's pools go under `ruins/<key>/` (`ruins/capital/core`, `ruins/star_gate/core`, ...), never a legacy id: the two scripts would overwrite each other's file. `checks.py` refuses a legacy id.
+  - Old starts saved before the update do not need any pool: their pieces are saved with them and name the legacy template (`empire/ruined_capital`, `stars/star_gate`), which stays.
+  - New starts use the new structure JSON's `start_pool` (`ruins/<key>/core`) and the pools its jigsaws name.
+  - `make_capital.py` writes only `empire/capital` (the legacy pool) once `ruined_capital` is in its `MIGRATED`; `make_star_structures.py` writes only the four `stars/<name>` pools and templates for migrated names. Neither writes the structure, set or tags then.
 - **Changelog item (2.0):** "Boss ruins generated before this update stay as they were. One that was only partly generated finishes in its old look, without its terrain beard in chunks generated after the update." (An old start loads with the new structure definition, whose terrain adaptation is `none`.)
 
 ## Core overhangs
@@ -202,7 +206,12 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
 
 ## Overlap and spacing
 
-- A structure set has one `exclusion_zone`. Frost uses it for villages (8 chunks).
+- A structure set has one `exclusion_zone` (frost uses it for villages, 8 chunks), and **only one of two sets may name the other**: vanilla checks a zone by asking whether the other set places a start nearby (`hasStructureChunkInRange`), which checks the other set's own zone, which asks the first set again, without end (a stack overflow at world generation).
+- **Star gate and ruined capital** (both in the outer End's highlands and midlands): the star gate's set has `exclusion_zone: {other_set: celestialascent:ruined_capital, chunk_count: 8}` (the newer structure gives way; `make_star_structures.py STAR_GATE_EXCLUSION`, and `tools/ruins/star_gate.py` must pass the same zone to `D.structure_set` once the gate is migrated). Why 8:
+  - The zone is measured between start chunks (Chebyshev), so two starts lie at least 9 chunks (144 blocks) apart along one axis.
+  - Each core may move `search_radius` (at most 24 planned) from its start chunk's middle, so their middles stay at least 144 - 2 x 24 = 96 blocks apart.
+  - The capital's pieces should reach at most about 56 blocks from its core's middle and the star gate's at most about 40 (96 together). Plan the R-2 layouts within that, or raise the zone (it may go up to 16).
+  - The cost: every capital start chunk (all of the grid, whether a capital stands there or not: the zone does not know the biome or the site) takes the star gates within 8 chunks of it, about (2 x 8 + 1)^2 / 28^2 = 37 % of the star gate cells (`sitebench star_gate` counts them; see the R-1d numbers below). 10 chunks would take 56 %.
 - Ruin sets that share biomes or meet at their edges need one: frost (frozen peaks, snowy slopes, grove) and storm (jagged and stony peaks) meet on the peaks. Give storm `exclusion=('celestialascent:frost_shrine', 6)` in `D.structure_set`.
 - Igloos (snowy plains, snowy slopes, snowy taiga): frost's one zone is taken. The skirt no longer cuts other structures, but the core still places over an igloo in its footprint. If a shot shows one, measure how often it happens before adding a datapack exclusion or a site check.
 - Measure the find rate with `sitebench <id> <x> <z> <cells> [biome_share]` before you change site rules.

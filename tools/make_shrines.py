@@ -236,6 +236,10 @@ def dump(path, obj):
 # written here, so shrines generated before the update can finish building in chunks that were not generated yet.
 MIGRATED = {'frost'}
 
+# The legacy pools (and templates) this script always writes, migrated or not. A ruin complex must never write these ids: its
+# new starts get new pool ids under ruins/<key>/ (tools/ruins/checks.py refuses a legacy id).
+LEGACY_POOLS = ['%s:shrines/%s' % (NS, k) for k in ('frost', 'tide', 'storm', 'magma')]
+
 
 def main():
     for key, (fn, biomes, mode, salt) in SHRINES.items():

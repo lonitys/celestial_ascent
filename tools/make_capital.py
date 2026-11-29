@@ -26,6 +26,11 @@ R = 27
 # pool are still written (old worlds finish their starts with them); tools/ruins writes the structure, set and tags.
 MIGRATED = set()
 
+# The legacy pool (and template) this script always writes, migrated or not. The ruin complex must never write this id: its
+# new starts get new pool ids under ruins/capital/ (tools/ruins/checks.py refuses a legacy id). Old starts keep their
+# pieces, which name the legacy template empire/ruined_capital.
+LEGACY_POOLS = ['%s:empire/capital' % NS]
+
 
 def main():
     make_shrines.SIZE = S

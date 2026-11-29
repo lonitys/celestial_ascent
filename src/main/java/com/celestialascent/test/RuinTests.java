@@ -196,6 +196,44 @@ public final class RuinTests {
     }
 
     /**
+     * The star gate keeps 8 chunks from the ruined capital (both stand in the outer End's highlands and midlands): a star
+     * gate cell whose start chunk lies within 8 chunks of a capital's is taken by the capital's exclusion zone, one farther
+     * out is not, and the capital never gives way (only one side may name the other: two zones naming each other would
+     * ask each other without end).
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void starGatesKeepTheirDistanceFromCapitals(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var sets = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        var gate = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) sets.get(
+                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "star_gate")).placement();
+        var capital = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) sets.get(
+                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ruined_capital")).placement();
+        var state = level.getChunkSource().getGeneratorState();
+        long seed = state.getLevelSeed();
+        java.util.List<net.minecraft.world.level.ChunkPos> capitals = new ArrayList<>();
+        for (int i = -12; i <= 12; i++) {
+            for (int j = -12; j <= 12; j++) {
+                var c = capital.getPotentialStructureChunk(seed, i * capital.spacing(), j * capital.spacing());
+                h.assertTrue(capital.isStructureChunk(state, c.x, c.z), "a capital never gives way: " + c);
+                capitals.add(c);
+            }
+        }
+        int near = 0, far = 0;
+        for (int i = -10; i <= 10; i++) {
+            for (int j = -10; j <= 10; j++) {
+                var g = gate.getPotentialStructureChunk(seed, i * gate.spacing(), j * gate.spacing());
+                boolean close = capitals.stream().anyMatch(c -> Math.abs(c.x - g.x) <= 8 && Math.abs(c.z - g.z) <= 8);
+                CoreTests.eq(h, !close, gate.isStructureChunk(state, g.x, g.z), "a star gate cell at " + g + (close ? " near" : " far from") + " a capital");
+                if (close) near++;
+                else far++;
+            }
+        }
+        h.assertTrue(near > 20 && far > 100, "star gate cells near and far from capitals: " + near + " / " + far);
+        h.succeed();
+    }
+
+    /**
      * Rules whose outer ring holds no sample of its grid are refused by the codec; built directly, the search leaves the
      * outer check out instead of reading index -1 (it crashed world generation before).
      */

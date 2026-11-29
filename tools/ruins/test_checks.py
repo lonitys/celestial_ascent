@@ -183,6 +183,20 @@ class CoreEdge(unittest.TestCase):
         self.assertEqual({NS + ':r/core_a', NS + ':r/core_b'}, checks.cores([NS + ':r/core'], pools))
 
 
+class LegacyPools(unittest.TestCase):
+    def test_the_generators_name_their_legacy_pools(self):
+        legacy = checks.legacy_pools()
+        for p in (NS + ':shrines/frost', NS + ':empire/capital', NS + ':stars/star_gate', NS + ':stars/herald_sanctum'):
+            self.assertIn(p, legacy)
+
+    def test_a_ruin_may_not_write_a_legacy_pool(self):
+        pools = {NS + ':empire/capital': {'elements': [], 'fallback': 'minecraft:empty'},
+                 NS + ':ruins/capital/core': {'elements': [], 'fallback': 'minecraft:empty'}}
+        errors = checks.legacy_errors(pools, checks.legacy_pools())
+        self.assertEqual(1, len(errors))
+        self.assertIn('empire/capital', errors[0])
+
+
 class Signs(unittest.TestCase):
     def test_hanging_sign_hangs_from_above(self):
         t = floor(3, 3)

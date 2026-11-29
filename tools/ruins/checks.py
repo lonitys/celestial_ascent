@@ -22,6 +22,8 @@ Checks
   core edge     a core (an element of a ruin's start pool) keeps its bottom layer off the template's sides, except at its
                 sockets (3 blocks either side of a jigsaw on that side): no square outline.
   Hanging signs hang from the block above (wall hanging signs from a block beside them), they are not standing signs.
+  legacy pools  a ruin never writes a pool id the one-piece generators still write for old worlds (make_shrines.py,
+                make_capital.py, make_star_structures.py: LEGACY_POOLS): its new starts get new ids under ruins/<key>/.
 """
 import json
 import os
@@ -320,6 +322,21 @@ def cores(starts, pools):
     return out
 
 
+# ---------------------------------------------------------------------- legacy pools
+def legacy_pools():
+    """The pool ids the one-piece generators keep writing for worlds from before Ruins 2.0 (their LEGACY_POOLS)."""
+    import make_capital
+    import make_shrines
+    import make_star_structures
+    return set(make_shrines.LEGACY_POOLS) | set(make_capital.LEGACY_POOLS) | set(make_star_structures.LEGACY_POOLS)
+
+
+def legacy_errors(pools, legacy):
+    """Pools this run wrote under a legacy id: the generator and the ruin script would overwrite each other's file."""
+    return ['pool %s is a legacy pool (written for old worlds by the one-piece generator): give the ruin\'s new starts new '
+            'pool ids under ruins/<key>/' % p for p in sorted(pools) if p in legacy]
+
+
 def run():
     """Runs every check over what this script wrote; exits with a report on failure."""
     errors = []
@@ -359,6 +376,7 @@ def run():
         elif not procs or procs[0].get('processor_type') != NS + ':terrain_steps':
             errors.append('%s: terrain_matching, but %s does not start with %s:terrain_steps' % (location, plist, NS))
     errors += jigsaw_errors(WRITTEN, D.POOLS)
+    errors += legacy_errors(D.POOLS, legacy_pools())
     core_set = cores(D.STARTS, D.POOLS)
     for location in sorted(core_set):
         t = WRITTEN.get(location)
