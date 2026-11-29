@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -15,6 +16,10 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FogType;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -30,9 +35,9 @@ import java.util.SequencedMap;
  * so blocks hide them and glow hides behind the sheets' depth. They draw into the translucent target, which with Fabulous
  * graphics is composited with water by depth. The warning zones drawn on top go through their own renderer
  * ({@link WarningZoneRenderer#renderOnTop}) into the shared buffer. The local fog and the sky flash go through NeoForge's
- * fog events ({@code ViewportEvent.RenderFog}, {@code ComputeFogColor}) and vanilla's own lightning sky flash
- * ({@code ClientLevel#setSkyFlashTime}, capped by vanilla and switched off by its "Hide Lightning Flashes"). Render
- * thread only.
+ * fog events ({@code ViewportEvent.RenderFog}, {@code ComputeFogColor}; late, and skipped in a fluid or for a blind
+ * camera) and vanilla's own lightning sky flash ({@code ClientLevel#setSkyFlashTime}, rate limited by the renderer,
+ * capped by vanilla and switched off by its "Hide Lightning Flashes"). Render thread only.
  */
 final class VanillaFxBackend implements FxBackend {
     private static RenderType type(String name, RenderStateShard.TransparencyStateShard blend, boolean sorted,
@@ -171,30 +176,45 @@ final class VanillaFxBackend implements FxBackend {
 
     @Override
     public void flash(float strength) {
-        float before = flashStrength;
         flashStrength = Math.max(0, Math.min(1, strength));
-        // vanilla's own lightning sky flash brightens the sky dome (capped at 45 % toward pale blue by vanilla itself and
-        // off with its "Hide Lightning Flashes"): two ticks, asked for when a flash starts
-        if (flashStrength > 0.05f && before <= 0.05f) {
-            var level = Minecraft.getInstance().level;
-            if (level != null && level.getSkyFlashTime() <= 0) level.setSkyFlashTime(2);
-        }
     }
 
     /**
-     * The fog's distances: a volume's fog closes in toward {@link FxBackend#FOG_NEAREST} blocks (never nearer, and never
-     * farther than the game's own fog already is), starting near the camera; the sky fogs over with it.
+     * Vanilla's own lightning sky flash: two ticks of a brighter sky and full sky light in the lightmap (vanilla caps the
+     * sky's colour and switches it all off with "Hide Lightning Flashes"); not in a fluid or for a blind or darkened
+     * camera ({@link #applies}).
+     */
+    @Override
+    public void skyFlash() {
+        Minecraft mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (level == null || level.getSkyFlashTime() > 0 || !applies(mc.gameRenderer.getMainCamera())) return;
+        level.setSkyFlashTime(2);
+    }
+
+    /**
+     * Whether our fog and flash apply this frame ({@link FxFog#applies}): not in water, lava or powder snow (the game's
+     * own fog there), not for a camera entity with blindness or darkness (theirs must win).
+     */
+    private static boolean applies(Camera camera) {
+        boolean blind = camera.getEntity() instanceof LivingEntity living
+                && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
+        return FxFog.applies(camera.getFluidInCamera() != FogType.NONE, blind);
+    }
+
+    private static final float[] FOG = new float[2];
+
+    /**
+     * The fog's distances ({@link FxFog#distances}): a volume's fog closes in toward {@link FxBackend#FOG_NEAREST} blocks
+     * and starts {@link FxFog#START} out; the sky fogs over with it. Listened to late ({@link EventPriority#LOW}, cancelled
+     * events too), so it works on whatever fog the game and other mods have set up.
      */
     private static void renderFog(ViewportEvent.RenderFog e) {
         float k = fogStrength;
-        if (k <= 0.001f) return;
-        float far = e.getFarPlaneDistance(), near = e.getNearPlaneDistance();
-        float nearest = Math.min(far, FOG_NEAREST); // never nearer than 24, never farther than the game's own fog
-        float open = (1 - k) * (1 - k) * (1 - k); // as the eye sees it: strength 0.7 is already a near whiteout
-        float end = nearest + (far - nearest) * open;
-        float start = near + (Math.min(near, end * 0.04f) - near) * k;
-        e.setFarPlaneDistance(end);
-        e.setNearPlaneDistance(Math.min(start, end - 1));
+        if (k <= 0.001f || e.getType() != FogType.NONE || !applies(e.getCamera())) return;
+        FxFog.distances(e.getNearPlaneDistance(), e.getFarPlaneDistance(), k, FOG);
+        e.setFarPlaneDistance(FOG[1]);
+        e.setNearPlaneDistance(FOG[0]);
         e.setCanceled(true); // NeoForge applies the new distances only for a cancelled event
     }
 
@@ -203,6 +223,7 @@ final class VanillaFxBackend implements FxBackend {
      * is a dark haze, not a lit one), then brightened by a flash (never to white).
      */
     private static void fogColor(ViewportEvent.ComputeFogColor e) {
+        if (!applies(e.getCamera())) return;
         float r = e.getRed(), g = e.getGreen(), b = e.getBlue();
         float k = fogStrength;
         if (k > 0.001f) {
@@ -229,8 +250,8 @@ final class VanillaFxBackend implements FxBackend {
         source = MultiBufferSource.immediateWithBuffers(fixed, new ByteBufferBuilder(1 << 16));
         if (listen && !listening) {
             listening = true;
-            NeoForge.EVENT_BUS.addListener(VanillaFxBackend::renderFog);
-            NeoForge.EVENT_BUS.addListener(VanillaFxBackend::fogColor);
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, true, ViewportEvent.RenderFog.class, VanillaFxBackend::renderFog);
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, true, ViewportEvent.ComputeFogColor.class, VanillaFxBackend::fogColor);
         }
     }
 }

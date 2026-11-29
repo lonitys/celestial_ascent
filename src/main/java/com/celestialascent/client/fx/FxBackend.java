@@ -229,11 +229,18 @@ public interface FxBackend {
     default void fog(int rgb, float strength) {}
 
     /**
-     * The sky flash for the frames from now on (a bolt struck near): 0 none, 1 the most, which brightens the sky and the
-     * fog colour but never to white ({@link #FLASH_MOST}). The renderer has faded it over its 2 ticks and applied the
-     * player's {@code fx.flashes} setting; it is never depth tested (it is the sky and the fog).
+     * The fog's flash for the frames from now on (a bolt struck near): 0 none, 1 the most, which brightens the fog colour
+     * but never to white ({@link #FLASH_MOST}). The renderer has faded it over its 2 ticks and applied the player's
+     * {@code fx.flashes} setting and vanilla's "Hide Lightning Flashes"; it is never depth tested (it is the fog).
      */
     default void flash(float strength) {}
+
+    /**
+     * A strong strike near the camera asks for the game's own lightning sky flash (vanilla's lights the whole world for
+     * its two ticks); the renderer asks at most once per {@link FxFlash#SKY_GAP} ticks ({@link FxFlash}), and the backend
+     * leaves it out where its fog is skipped (in a fluid, blind or in darkness).
+     */
+    default void skyFlash() {}
 
     /** The nearest a volume's fog ever closes in (blocks): the arena stays readable. */
     float FOG_NEAREST = 24;

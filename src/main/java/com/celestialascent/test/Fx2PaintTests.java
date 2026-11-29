@@ -598,6 +598,64 @@ public final class Fx2PaintTests {
         h.succeed();
     }
 
+    /**
+     * A volume's fog ({@link com.celestialascent.client.fx.FxFog}): at full strength it closes in to 24 blocks and starts
+     * 7 out (the nearest blocks stay clear), never past the game's own fog; none at strength 0; it stays out of the way
+     * in water, lava and powder snow and for a blind or darkened player.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void fogStartsAFewBlocksOut(GameTestHelper h) {
+        float[] d = new float[2];
+        com.celestialascent.client.fx.FxFog.distances(176, 192, 1, d);
+        check(h, Math.abs(d[0] - 7) < 1e-4 && Math.abs(d[1] - FxBackend.FOG_NEAREST) < 1e-4, "full: from 7 to 24, not " + d[0] + " to " + d[1]);
+        com.celestialascent.client.fx.FxFog.distances(176, 192, 0, d);
+        check(h, d[0] == 176 && d[1] == 192, "none: the game's own fog, not " + d[0] + " to " + d[1]);
+        com.celestialascent.client.fx.FxFog.distances(0, 192, 1, d);
+        check(h, d[0] == 0, "the sky's fog starts at 0 and stays there: " + d[0]);
+        com.celestialascent.client.fx.FxFog.distances(10, 16, 1, d);
+        check(h, d[1] == 16 && d[0] == 7, "never farther than a short render distance's fog: " + d[0] + " to " + d[1]);
+        float lastStart = 1e9f, lastEnd = 1e9f;
+        for (float k = 0; k <= 1.0001f; k += 0.05f) {
+            com.celestialascent.client.fx.FxFog.distances(176, 192, k, d);
+            check(h, d[0] <= lastStart && d[1] <= lastEnd && d[0] < d[1], "closing in steadily at " + k + ": " + d[0] + " to " + d[1]);
+            lastStart = d[0];
+            lastEnd = d[1];
+        }
+        check(h, com.celestialascent.client.fx.FxFog.applies(false, false), "in the open air");
+        check(h, !com.celestialascent.client.fx.FxFog.applies(true, false), "not in water, lava or powder snow");
+        check(h, !com.celestialascent.client.fx.FxFog.applies(false, true), "not for a blind or darkened player");
+        h.succeed();
+    }
+
+    /**
+     * The sky flash's rules ({@link com.celestialascent.client.fx.FxFlash}): a Storm Titan's stage 3 striking twice a
+     * second near the camera asks for vanilla's sky flash (which lights the whole world) at most once per 36 ticks, a
+     * weak or far strike never; our own flashes are off with {@code fx.flashes} off or vanilla's "Hide Lightning Flashes".
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void skyFlashIsRateLimited(GameTestHelper h) {
+        var flash = new com.celestialascent.client.fx.FxFlash();
+        List<Double> asked = new ArrayList<>();
+        for (double t = 0; t < 400; t += 10) { // two strikes every 10 ticks, one strong, one weaker
+            if (flash.sky(t, 0.95)) asked.add(t);
+            if (flash.sky(t + 0.5, 0.6)) asked.add(t + 0.5);
+        }
+        for (int i = 1; i < asked.size(); i++) {
+            check(h, asked.get(i) - asked.get(i - 1) >= com.celestialascent.client.fx.FxFlash.SKY_GAP, "at most once per 36 ticks: " + asked);
+        }
+        check(h, asked.size() >= 9 && asked.size() <= 11, "about every 40 ticks over 400: " + asked);
+        var weak = new com.celestialascent.client.fx.FxFlash();
+        boolean any = false;
+        for (double t = 0; t < 400; t += 10) any |= weak.sky(t, 0.45);
+        check(h, !any, "a weak or far strike (power under 0.5) never asks for it");
+        flash.reset();
+        check(h, flash.sky(401, 0.9), "after a reset the next strong strike asks again");
+        check(h, com.celestialascent.client.fx.FxFlash.allowed(true, false), "on by default");
+        check(h, !com.celestialascent.client.fx.FxFlash.allowed(false, false), "off with fx.flashes off");
+        check(h, !com.celestialascent.client.fx.FxFlash.allowed(true, true), "off with vanilla's Hide Lightning Flashes");
+        h.succeed();
+    }
+
     private static void check(GameTestHelper h, boolean ok, String what) {
         if (!ok) h.fail(what);
     }

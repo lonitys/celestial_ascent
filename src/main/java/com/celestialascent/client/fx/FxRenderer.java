@@ -53,8 +53,9 @@ import java.util.SequencedCollection;
  *
  * <p><b>Fog and flash.</b> While the camera is inside a volume its local fog and tint fade in (and out when it leaves)
  * over a few ticks, capped by the volume's style and the player's {@code fx.fog}; a bolt with {@link Fx2#FLASH} that
- * strikes near brightens the sky and the fog for two ticks ({@link #flashHook}; off with {@code fx.flashes}). Both go to
- * the game through {@link FxBackend#fog} and {@link FxBackend#flash} at the start of every frame.
+ * strikes near (in view or just behind the camera) brightens the fog for two ticks, and a strong one the sky at most
+ * once per 36 ticks ({@link #flashHook}, {@link FxFlash}; off with {@code fx.flashes} or vanilla's "Hide Lightning
+ * Flashes"). Both go to the game through {@link FxBackend#fog}, {@link FxBackend#flash} and {@link FxBackend#skyFlash}.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class FxRenderer {
@@ -78,9 +79,14 @@ public final class FxRenderer {
     static final double FLASH_TICKS = 2;
     private static double flashAt = -1e9, flashPower;
 
+    /** When vanilla's own sky flash may follow a strike (strong and near, at most once per 36 ticks). */
+    private static final FxFlash FLASH = new FxFlash();
+
     /**
-     * The sky flash: a strike near the camera brightens the sky and the fog for {@link #FLASH_TICKS} ticks, fully within
-     * {@link #FLASH_NEAR} blocks, none past {@link #FLASH_FAR}; nothing with {@code fx.flashes} off.
+     * The sky flash: a strike near the camera brightens the fog for {@link #FLASH_TICKS} ticks, fully within
+     * {@link #FLASH_NEAR} blocks, none past {@link #FLASH_FAR}; a strong one ({@link FxFlash#SKY_MIN}) also asks for
+     * vanilla's sky flash, at most once per {@link FxFlash#SKY_GAP} ticks (it lights the whole world: twice a second would
+     * flicker). Nothing with {@code fx.flashes} off or vanilla's "Hide Lightning Flashes" on.
      */
     public static FlashHook flashHook = (at, strength) -> {
         if (!FxClientConfig.flashes()) return;
@@ -89,6 +95,7 @@ public final class FxRenderer {
         Vec3 cam = camera.isInitialized() ? camera.getPosition() : mc.player != null ? mc.player.getEyePosition() : at;
         double power = strength * (1 - Fx2Shapes.smooth(FLASH_NEAR, FLASH_FAR, cam.distanceTo(at)));
         double now = FxClock.CLIENT.now(mc.getTimer().getGameTimeDeltaPartialTick(false));
+        if (FLASH.sky(now, power)) backend().skyFlash();
         double left = flashPower * Math.max(0, 1 - (now - flashAt) / FLASH_TICKS);
         if (power <= left) return;
         flashAt = now;
@@ -193,6 +200,7 @@ public final class FxRenderer {
         lastLevel = null;
         fogBefore = fogNow = 0;
         flashPower = 0;
+        FLASH.reset();
     }
 
     /** The start of a frame, before the level's fog is set up: this frame's local fog and sky flash to the backend. */
@@ -464,7 +472,15 @@ public final class FxRenderer {
                 Cache c = cache(entry);
                 FxBudget.Item it = c.item;
                 it.visible = e.getFrustum().isVisible(entry.bounds);
-                if (!it.visible || it.dropped()) continue; // past the hard ceiling the farthest are left out
+                if (!it.visible || it.dropped()) { // past the hard ceiling the farthest are left out
+                    // a bolt just behind the camera still flashes: its strokes counted without drawing it
+                    Spec s = entry.spec;
+                    if (s.has(Fx2.FLASH) && (s.kind() == Kind.BOLT || s.kind() == Kind.ARC)
+                            && Fx2Hits.boltBrightness(s, t) * entry.fade(now) >= 0.01) {
+                        flashed(c, s, Fx2Hits.boltStrike(s, t), t);
+                    }
+                    continue;
+                }
                 if (it.quality() == null) { // it came since the last tick: its quality now, the budget's say waits for the tick
                     it.distance = distance(entry.bounds, cam);
                     it.first(FxClientConfig.effective());
@@ -479,10 +495,7 @@ public final class FxRenderer {
                 int light = lit ? light(level, entry) : FxBackend.FULL_BRIGHT;
                 int strike = PAINTERS.paint(be, s, t, (float) entry.fade(now), q, form, waterColor(s, c, level), c.memo,
                         cam.x, cam.y, cam.z, light);
-                if (strike > c.memo.bolt.flashed && s.has(Fx2.FLASH)) { // strokes only count up: each flashes once
-                    c.memo.bolt.flashed = strike;
-                    flashHook.strike(s.to(), (float) Fx2Hits.boltBrightness(s, t));
-                }
+                if (s.has(Fx2.FLASH)) flashed(c, s, strike, t);
                 effects++;
             }
         } finally {
@@ -510,6 +523,13 @@ public final class FxRenderer {
         profileFrames++;
         profileVertices += be.vertices();
         profileEffects += effects;
+    }
+
+    /** A bolt with {@link Fx2#FLASH} shows stroke {@code strike} (-1: none): each stroke flashes once (they only count up). */
+    private static void flashed(Cache c, Spec s, int strike, double t) {
+        if (strike <= c.memo.bolt.flashed) return;
+        c.memo.bolt.flashed = strike;
+        flashHook.strike(s.to(), (float) Fx2Hits.boltBrightness(s, t));
     }
 
     private static Cache cache(FxStore.Entry entry) {
