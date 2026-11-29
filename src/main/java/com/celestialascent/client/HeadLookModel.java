@@ -10,6 +10,9 @@ import software.bernie.geckolib.constant.DataTickets;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 import software.bernie.geckolib.model.data.EntityModelData;
 
+import com.celestialascent.boss.CelestialBoss;
+
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
@@ -29,7 +32,8 @@ import java.util.function.Predicate;
  * cleared once it is set, so every frame starts from this entity's own clips (or GeckoLib's reset to the rest pose).
  *
  * <p>It also keeps GeckoLib's animation time from running backwards ({@link #handleAnimations}), which left a boss in its
- * rest pose after a {@code /tick freeze} or {@code /tick step}.
+ * rest pose after a {@code /tick freeze} or {@code /tick step}; and spins a boss's free-spinning parts
+ * ({@link CelestialBoss#spinningBones()}, {@link #spin}).
  */
 public class HeadLookModel<T extends GeoAnimatable> extends DefaultedEntityGeoModel<T> {
     /** Ticks the look takes to fade fully in or out. */
@@ -76,8 +80,41 @@ public class HeadLookModel<T extends GeoAnimatable> extends DefaultedEntityGeoMo
         super.handleAnimations(animatable, instanceId, state, partialTick);
     }
 
+    /** Each spinning boss's spin: [turn in ticks at speed 1, last time seen (ticks), current speed]. */
+    private final Map<T, double[]> spins = new WeakHashMap<>();
+    /** Share of the gap to a new spin speed closed per tick. */
+    private static final double SPIN_EASE = 0.06;
+
+    /**
+     * Turns a boss's {@link CelestialBoss#spinningBones()} about their y axis by its own spin, added to what the clips
+     * set (they key none of them: GeckoLib has just reset them to their rest pose this frame). The spin runs on the
+     * entity's own time (tick count plus partial tick, never backwards: frozen while the game is), at
+     * {@link CelestialBoss#spinSpeed} eased in. The bones' change markers are cleared once set, so GeckoLib resets them
+     * again next frame (else the turn would build up, and leak into another entity of the same model).
+     */
+    private void spin(T animatable, AnimationState<T> state) {
+        if (!(animatable instanceof CelestialBoss boss)) return;
+        List<CelestialBoss.SpinningBone> bones = boss.spinningBones();
+        if (bones.isEmpty()) return;
+        Double tick = state.getData(DataTickets.TICK);
+        double now = (tick != null ? tick : boss.tickCount) + state.getPartialTick();
+        double target = boss.spinSpeed(state.isMoving());
+        double[] s = spins.computeIfAbsent(animatable, a -> new double[]{0, now, target});
+        double dt = Mth.clamp(now - s[1], 0, 20);
+        s[1] = Math.max(s[1], now);
+        s[2] += (target - s[2]) * Math.min(1, dt * SPIN_EASE);
+        s[0] += dt * s[2];
+        for (CelestialBoss.SpinningBone sb : bones) {
+            GeoBone b = getAnimationProcessor().getBone(sb.bone());
+            if (b == null) continue;
+            b.setRotY(b.getRotY() + (float) Math.toRadians((sb.degreesPerTick() * s[0]) % 360.0));
+            b.resetStateChanges();
+        }
+    }
+
     @Override
     public void setCustomAnimations(T animatable, long instanceId, AnimationState<T> state) {
+        spin(animatable, state);
         GeoBone head = getAnimationProcessor().getBone("head");
         if (head == null) return;
         boolean on = looks.test(animatable);

@@ -6,6 +6,7 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.SafePush;
@@ -192,8 +193,31 @@ public class StormTitan extends TitanBoss {
     @Override public Element element() { return Element.STORM; }
     @Override public double baseMaxHealth() { return 500; }
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.ELECTRIC_SPARK; }
-    @Override protected int animTransition() { return 0; } // vortex rings spin in whole turns
+    /**
+     * "main" blends 5 ticks, as for the titans with legs: its vortex rings and shoulder shards spin on their own
+     * ({@link #spinningBones()}), so no clip keys them and no blend can turn them back the long way (1.x keyed them in
+     * whole turns per clip, which is why it had none). With the blend the stages have postures of their own.
+     */
+    @Override protected int animTransition() { return 5; }
     @Override protected EntityType<? extends BossMinion> minionType() { return Titans.STORM_WISP.get(); }
+
+    /** The vortex rings (each the other way round, faster toward the tip) and the charged shards on its shoulders. */
+    private static final List<SpinningBone> SPINNING = List.of(new SpinningBone("vortex_ring1", 7), new SpinningBone("vortex_ring2", -12),
+            new SpinningBone("vortex_ring3", 17), new SpinningBone("vortex_ring4", -24), new SpinningBone("shard_right", 2.5f),
+            new SpinningBone("shard_left", -2.5f));
+
+    @Override
+    public List<SpinningBone> spinningBones() {
+        return SPINNING;
+    }
+
+    /** The storm spins up with the stages and as it moves, sputters while it is exhausted, and races as it dies. */
+    @Override
+    public float spinSpeed(boolean moving) {
+        if (scene() == BossScene.DEATH) return 1.8f;
+        if (isStaggered()) return 0.45f;
+        return (1 + 0.35f * Mth.clamp(phase(), 0, 2)) * (moving ? 1.3f : 1f);
+    }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
@@ -272,7 +296,7 @@ public class StormTitan extends TitanBoss {
 
         // A spear of lightning thrown at the target's ground: it bursts in a circle where it lands.
         attacks.add(BossAttack.of("thunder_spear").range(4, 24).cooldown(100).weight(10)
-                .windup(SPEAR_WINDUP).active(SPEAR_FLIGHT + 2).recovery(12).animation("attack.wind_gust")
+                .windup(SPEAR_WINDUP).active(SPEAR_FLIGHT + 2).recovery(12)
                 .onStart((b, t, i) -> {
                     aimFrom = position();
                     Vec3 g = groundAt(t.getX(), t.getZ(), t.getY());
@@ -288,7 +312,7 @@ public class StormTitan extends TitanBoss {
 
         // Anti-air: lightning strikes a flying or perched target directly and grounds it.
         attacks.add(BossAttack.of("sky_bolt").antiAir().range(0, SKY_BOLT_RANGE).cooldown(100).weight(10)
-                .windup(CALL_WINDUP).active(3).recovery(12).animation("attack.lightning_call")
+                .windup(CALL_WINDUP).active(3).recovery(12)
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     playSound(SoundEvents.BEACON_ACTIVATE, 2.5f, 1.4f);
@@ -323,7 +347,7 @@ public class StormTitan extends TitanBoss {
 
         // A bolt that leaps from its target on to the next player (or a Storm Wisp) within reach, up to four links.
         attacks.add(BossAttack.of("chain_lightning").phase(1).range(0, 16).cooldown(160).weight(9)
-                .windup(16).active((CHAIN_LINKS - 1) * CHAIN_HOP + 2).recovery(12).animation("attack.thunder_clap")
+                .windup(16).active((CHAIN_LINKS - 1) * CHAIN_HOP + 2).recovery(12)
                 .onStart((b, t, i) -> {
                     hint("chain_lightning");
                     Vec3 g = groundAt(t.getX(), t.getZ(), t.getY());
@@ -339,7 +363,7 @@ public class StormTitan extends TitanBoss {
         // Charged circles under the players (and round the target) that pulse for 10 s. It persists (trap 13): its
         // impact makes the fields from the spots onStart chose and never reads the target.
         attacks.add(BossAttack.of("static_field").phase(1).range(0, 20).cooldown(240).weight(9)
-                .windup(CALL_WINDUP).active(3).recovery(14).animation("attack.lightning_call").persists()
+                .windup(CALL_WINDUP).active(3).recovery(14).persists()
                 .onStart((b, t, i) -> {
                     hint("static_field");
                     List<Telegraph> zones = new ArrayList<>();
@@ -362,7 +386,7 @@ public class StormTitan extends TitanBoss {
         // its ring hits through its zone, from the centre onStart kept, and never reads the target), and waits for the
         // static fields to go (trap 7: a field in a gap would take its safety away).
         attacks.add(BossAttack.of("tempest").ultimate().phase(2).range(0, 20).cooldown(360).weight(9)
-                .windup(12).active(TEMPEST_TICKS).recovery(14).animation("attack.lightning_call").persists()
+                .windup(12).active(TEMPEST_TICKS).recovery(14).persists()
                 .when((b, t) -> !staticFieldStands())
                 .onStart((b, t, i) -> {
                     hint("tempest");
@@ -388,7 +412,7 @@ public class StormTitan extends TitanBoss {
         // A wall of lightning closes in on the calm eye round the titan; the storm draws everyone toward the eye. It
         // persists (trap 13: its wall and pull work through its zones round the centre onStart kept).
         attacks.add(BossAttack.of("eye_of_storm").phase(2).range(0, STORM_RADIUS).cooldown(260).weight(9)
-                .windup(15).active(EYE_TICKS + 2).recovery(14).animation("phase").persists()
+                .windup(15).active(EYE_TICKS + 2).recovery(14).persists()
                 .when((b, t) -> !staticFieldStands()) // a static field in the eye would take away its calm
                 .onStart((b, t, i) -> {
                     hint("eye_of_storm");
@@ -503,7 +527,7 @@ public class StormTitan extends TitanBoss {
     /** The spear leaves its hand for the zone's middle and bursts there {@link #SPEAR_FLIGHT} ticks later. */
     private void throwSpear() {
         Telegraph zone = aimZone;
-        Vec3 hand = front(1.2, 0.8).add(Vec3.directionFromRotation(0, getYRot() + 90).scale(1.0));
+        Vec3 hand = modelPoint(SPEAR_HAND); // where the clip's right hand lets it go
         Vec3 to = zone.origin().add(0, 0.4, 0);
         Fx.fly(sl(), hand, to, SPEAR, 0.22f, 2.8f, SPEAR_FLIGHT);
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.6f);
@@ -623,7 +647,7 @@ public class StormTitan extends TitanBoss {
     private void chainLightning(LivingEntity target) {
         Set<UUID> reached = new HashSet<>(), hit = new HashSet<>();
         reached.add(target.getUUID());
-        chainLink(0, front(1.0, 0.75), aimZone, null, reached, hit);
+        chainLink(0, modelPoint(CHAIN_HAND), aimZone, null, reached, hit); // from the clip's right hand
         playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 2f, 1.2f);
     }
 
@@ -1024,10 +1048,14 @@ public class StormTitan extends TitanBoss {
         rodWarned.add(new RodStrike(spot.immutable(), rod, z));
     }
 
+    /** Ticks between two rods growing (and between the stage-3 change's bolts). */
+    public static final int ROD_GROW_EVERY = 3;
+
     /**
-     * Stage 2's rods: {@link #ROD_COUNT} spots in a ring {@link #ROD_RING} blocks round the titan; each rod grows a few
-     * ticks after the last, with a bolt. A spot where none fits (no free room on ground near it) or whose edit is refused
-     * gets a storm point instead; one without any ground gets nothing.
+     * Stage 2's rods: {@link #ROD_COUNT} spots in a ring {@link #ROD_RING} blocks round the titan; the first grows as the
+     * clip calls the lightning down ({@link #callTick()}), each next one {@link #ROD_GROW_EVERY} ticks after the last,
+     * each with a bolt. A spot where none fits (no free room on ground near it) or whose edit is refused gets a storm
+     * point instead; one without any ground gets nothing.
      */
     private void growRods() {
         Vec3 c = position();
@@ -1041,11 +1069,11 @@ public class StormTitan extends TitanBoss {
                 if (g == null) continue;
                 BlockPos at = BlockPos.containing(g.x, Math.ceil(g.y - 0.2), g.z);
                 planned.add(at);
-                laterUnlessDead(4 + 3 * k, () -> addStormPoint(at));
+                laterUnlessDead(callTick() + ROD_GROW_EVERY * k, () -> addStormPoint(at));
                 continue;
             }
             planned.add(spot);
-            laterUnlessDead(4 + 3 * k, () -> raiseRod(spot));
+            laterUnlessDead(callTick() + ROD_GROW_EVERY * k, () -> raiseRod(spot));
         }
         rodNextStrike = level().getGameTime() + sceneTicksLeft() + ROD_EVERY;
         hint("storm_rods");
@@ -1143,9 +1171,9 @@ public class StormTitan extends TitanBoss {
     /**
      * A stage change, in its TRANSITION scene: no damage and no push. The static fields go. The rods' cycle starts
      * afresh: a warning shown before the scene is dropped (no passive tick runs in the scene, so its strike would come
-     * as the scene ends, its circles long gone), and the rods strike next a whole cycle after the scene. Stage 2: the
-     * lightning rods grow in a ring, each with a bolt. Stage 3: a ring of harmless bolts. Either starts a thunderstorm
-     * where the weather cycle runs ({@link #startStorm}).
+     * as the scene ends, its circles long gone), and the rods strike next a whole cycle after the scene. On the clip's
+     * call ({@link #callTick()}): stage 2's lightning rods grow in a ring, each with a bolt; stage 3 gets a ring of
+     * harmless bolts. Either starts a thunderstorm where the weather cycle runs ({@link #startStorm}).
      */
     @Override
     protected void onPhaseChange(int phase) {
@@ -1160,7 +1188,7 @@ public class StormTitan extends TitanBoss {
             for (int k = 0; k < 8; k++) {
                 double a = Math.PI * 2 * k / 8;
                 Vec3 g = groundAt(c.x + Math.cos(a) * 7, c.z + Math.sin(a) * 7, c.y);
-                if (g != null) laterUnlessDead(4 + k * 3, () -> lightningAt(g));
+                if (g != null) laterUnlessDead(callTick() + ROD_GROW_EVERY * k, () -> lightningAt(g));
             }
         }
         if (rodNextStrike > 0) rodNextStrike = level().getGameTime() + sceneTicksLeft() + ROD_EVERY;
@@ -1175,6 +1203,212 @@ public class StormTitan extends TitanBoss {
         lightningAt(from);
         lightningAt(position());
         return true;
+    }
+
+    // ------------------------------------------------------------------ animations, the intro and the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * Ticks of the "intro" clip (tools/art/titans/storm_titan_anims.py reads them from the timings export): it sleeps in
+     * a knot of its storm until lightning strikes it ({@link #INTRO_STRIKE}), bursts up out of it ({@link #INTRO_WAKE}:
+     * the cloud flies apart) and later claps its hands over its head ({@link #INTRO_CLAP}: thunder, bolts round it; only
+     * in the full intro, the veterans' 40 ticks end before it).
+     */
+    public static final int INTRO_STRIKE = 12, INTRO_WAKE = 16, INTRO_CLAP = 84;
+    /** Clip tick of "phase2" and "phase3" on which it calls the lightning down: the rods rise (stage 2), the bolts (stage 3). */
+    public static final int PHASE_CALL = 14;
+    /**
+     * Ticks of the "death" clip: lightning arcs out of it into the ground ({@link #DEATH_ARCS}), a last bolt strikes it
+     * ({@link #DEATH_LAST}), its vortex blows apart and the body scatters ({@link #DEATH_BURST}; gone 16 ticks later).
+     */
+    public static final int DEATH_ARCS = 24, DEATH_LAST = 80, DEATH_BURST = 96;
+    /**
+     * Where its right hand lets the thunder spear go on the impact, and where it is as the chain lightning leaves it
+     * (model pixels, Bedrock axes: in front of it, at its right). Exported as points; the clips put the hand there.
+     */
+    public static final Vec3 SPEAR_HAND = new Vec3(-13.5, 64.5, -28), CHAIN_HAND = new Vec3(-12, 46.5, -31.5);
+    /** The cloud of the intro's knot and of the death's burst: puffs that fly out (Fx displays) and vanish. */
+    private static final BlockState PUFF = Blocks.WHITE_CONCRETE_POWDER.defaultBlockState(),
+            PUFF_DARK = Blocks.LIGHT_GRAY_CONCRETE_POWDER.defaultBlockState();
+    /** Puffs of the intro's knot and of the death's burst, and the ticks they fly. */
+    public static final int PUFFS = 10, PUFF_FLIGHT = 10;
+
+    /** The TRANSITION scene tick on which the clip calls the lightning down ({@link #PHASE_CALL}), in either scene mode. */
+    public int callTick() {
+        return sceneTickOf(BossScene.TRANSITION, PHASE_CALL);
+    }
+
+    /** Intro tick on which lightning strikes the knot it sleeps in: the clip's {@link #INTRO_STRIKE}, as the scene counts. */
+    public int introStrikeTick() {
+        return sceneTickOf(BossScene.INTRO, INTRO_STRIKE);
+    }
+
+    /** Intro tick on which it bursts out of its knot of storm: the clip's {@link #INTRO_WAKE}, as the scene counts. */
+    public int introWakeTick() {
+        return sceneTickOf(BossScene.INTRO, INTRO_WAKE);
+    }
+
+    /** Intro tick of its thunderclap (the clip's {@link #INTRO_CLAP}): only in an intro long enough for it. */
+    public int introClapTick() {
+        return sceneTickOf(BossScene.INTRO, INTRO_CLAP);
+    }
+
+    /**
+     * The intro: it wakes in a knot of its storm (the clip: hunched, arms wrapped round itself, the vortex drawn in).
+     * Lightning strikes it ({@link #introStrikeTick()}), it bursts up and the cloud flies apart round it
+     * ({@link #introWakeTick()}: puffs flung out to its sides and behind it, clear of the players and the title card).
+     * In the full intro it claps its hands over its head ({@link #introClapTick()}): bolts strike round it, at its sides
+     * and behind it. All on the ticks the clip shows them ({@link #sceneTickOf}); through {@link #laterUnlessRemoved}, so
+     * one killed mid-intro still wakes. Without cinematic scenes there is no intro.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        playSound(SoundEvents.ELYTRA_FLYING, 1.5f, 0.4f);
+        laterUnlessRemoved(introStrikeTick(), () -> {
+            lightningAt(position());
+            playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 2.5f, 0.7f);
+        });
+        laterUnlessRemoved(introWakeTick(), () -> {
+            puffs(s, modelPoint(new Vec3(0, 34, 0)), 1.0, 3.8);
+            playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 2f, 0.5f);
+        });
+        int clap = introClapTick();
+        if (clap < ticks) {
+            laterUnlessRemoved(clap, () -> {
+                for (double a : new double[]{75, 140, 220, 285}) boltBeside(a, 6.0);
+                playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 3f, 0.9f);
+            });
+        }
+    }
+
+    /**
+     * {@link #PUFFS} puffs of cloud flung out from {@code from}, up to {@code reach} blocks, to its sides and behind it
+     * (never toward where it faces: the players, and the title card under it), a little up or down, over
+     * {@link #PUFF_FLIGHT} ticks; {@code size} scales them.
+     */
+    private void puffs(ServerLevel s, Vec3 from, double size, double reach) {
+        for (int k = 0; k < PUFFS; k++) {
+            double deg = 60 + 240.0 * k / (PUFFS - 1) + random.nextDouble() * 12 - 6; // 60..300 degrees off its front
+            double r = reach * (0.75 + random.nextDouble() * 0.25);
+            Vec3 to = from.add(round(deg).scale(r)).add(0, (random.nextDouble() - 0.4) * 1.6, 0);
+            float w = (float) (size * (0.45 + random.nextDouble() * 0.25));
+            Fx.fly(s, from, to, k % 3 == 0 ? PUFF_DARK : PUFF, w, w * 1.3f, PUFF_FLIGHT);
+        }
+    }
+
+    /** The flat unit direction {@code deg} degrees round (toward its right first) from where its body faces. */
+    private Vec3 round(double deg) {
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double a = Math.toRadians(deg), fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
+        return new Vec3(fx * Math.cos(a) - fz * Math.sin(a), 0, fz * Math.cos(a) + fx * Math.sin(a));
+    }
+
+    /** A harmless bolt on the ground {@code r} blocks from it, {@code deg} degrees round from where it faces. */
+    private void boltBeside(double deg, double r) {
+        Vec3 d = round(deg);
+        Vec3 g = groundAt(getX() + d.x * r, getZ() + d.z * r, getY());
+        if (g != null) lightningAt(g);
+    }
+
+    /**
+     * The death, in step with its clip (instead of the default smoke): sparks off its chest as the blow rocks it,
+     * lightning arcing out of it into the ground beside and behind it ({@link #DEATH_ARCS}), a last bolt striking it
+     * ({@link #DEATH_LAST}), and as its vortex blows apart ({@link #DEATH_BURST}) its cloud flies off in puffs. Each fires
+     * on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Small and off the body
+     * until it scatters (the bolts are the one white flash it is allowed: its own lightning).
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (also for a titan loaded mid-death): the scene's speed is fixed.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 p = modelPoint(new Vec3(0, 46, -11)); // just before its chest
+            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 14, 0.4, 0.4, 0.4, 0.25);
+        }
+        if (deathTime == beats.arcs()) {
+            for (double a : new double[]{100, 180, 260}) boltBeside(a, 3.5);
+            playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 2f, 0.7f);
+        }
+        if (deathTime == beats.last()) {
+            lightningAt(position());
+            playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 3f, 0.6f);
+        }
+        if (deathTime == beats.burst()) {
+            puffs(sl, modelPoint(new Vec3(0, 22, 0)), 1.2, 4.5);
+            Vec3 c = position();
+            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 1.6, c.z, 24, 0.7, 0.9, 0.7, 0.3);
+            playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 3f, 0.4f);
+        }
+    }
+
+    /** The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow (clip tick 2), the arcs, the last bolt, the burst. */
+    private record DeathBeats(int blow, int arcs, int last, int burst) {
+        static DeathBeats of(StormTitan t) {
+            return new DeathBeats(t.sceneTickOf(BossScene.DEATH, 2), t.sceneTickOf(BossScene.DEATH, DEATH_ARCS),
+                    t.deathLastTick(), t.deathBurstTick());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene tick on which lightning arcs out of it (the clip's {@link #DEATH_ARCS}), in either mode. */
+    public int deathArcsTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_ARCS);
+    }
+
+    /** The DEATH scene tick of the last bolt (the clip's {@link #DEATH_LAST}), in either mode. */
+    public int deathLastTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_LAST);
+    }
+
+    /** The DEATH scene tick on which its vortex blows apart (the clip's {@link #DEATH_BURST}), in either mode. */
+    public int deathBurstTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_BURST);
+    }
+
+    /** A point of the model (model pixels, Bedrock axes) in the world: turned with the body, grown with the stage. */
+    private Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // the titan's right
+        double forward = -px.z * s, right = -px.x * s;     // Bedrock: -z is the front, -x the model's right
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (storm_titan_anims.py reads them): where the right
+     * hand lets the spear go and sends the chain lightning, the moments inside an attack (the spear's burst, the dash's
+     * end, the chain's leaps, the tempest's and the eye's end), and the moments of the intro, stage-change and death clips
+     * the server times its effects to.
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("spear_hand", SPEAR_HAND);
+        x.point("chain_hand", CHAIN_HAND);
+        x.beat("attack.thunder_spear", "burst", attack("thunder_spear").impactTick() + SPEAR_FLIGHT);
+        x.beat("attack.storm_dash", "dash_end", attack("storm_dash").impactTick() + DASH_TICKS - 1);
+        BossAttack chain = attack("chain_lightning");
+        int[] leaps = new int[CHAIN_LINKS];
+        for (int k = 0; k < CHAIN_LINKS; k++) leaps[k] = chain.impactTick() + k * CHAIN_HOP;
+        x.beat("attack.chain_lightning", "leaps", leaps);
+        x.beat("attack.tempest", "ring_end", attack("tempest").impactTick() + TEMPEST_TICKS - 1);
+        x.beat("attack.eye_of_storm", "wall_end", attack("eye_of_storm").impactTick() + EYE_TICKS - 1);
+        x.beat("intro", "strike", INTRO_STRIKE);
+        x.beat("intro", "wake", INTRO_WAKE);
+        x.beat("intro", "clap", INTRO_CLAP);
+        x.beat("phase2", "call", PHASE_CALL);
+        x.beat("phase3", "call", PHASE_CALL);
+        x.beat("death", "arcs", DEATH_ARCS);
+        x.beat("death", "last", DEATH_LAST);
+        x.beat("death", "burst", DEATH_BURST);
     }
 
     // ------------------------------------------------------------------ the weather

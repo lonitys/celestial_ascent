@@ -1154,7 +1154,7 @@ public final class StormTitanTests {
         Pig[] pig = {null};
         long[] strike = {0};
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(START + 30, () -> {
+        h.runAfterDelay(START + 45, () -> { // the rods (or storm points) have grown: from the clip's call, 3 ticks apart
             CoreTests.eq(h, 1, boss.phase(), "stage 2");
             h.assertTrue(boss.rodTips().size() >= 4, "rods grew, " + boss.rodTips().size());
             CoreTests.eq(h, boss.rodTips().size() * 2, boss.arena().count(), "two blocks of edits per rod");
@@ -1499,10 +1499,17 @@ public final class StormTitanTests {
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
         float[] dealt = tracker(h, boss, p);
+        // Held where it stands: sunk in the floor it cannot reach the player by a storm point, and after 8 s of that the
+        // anti-cheese rule blinks it next to the player, up to 2 blocks off the floor's edge, into a chunk that may not
+        // tick: its passive tick, and with it the storm points' cycle, stopped there (the flake this test had).
+        Vec3 stand = boss.position();
+        h.onEachTick(() -> {
+            if (boss.isAlive() && boss.position().distanceToSqr(stand) > 1e-4) boss.teleportTo(stand.x, stand.y, stand.z);
+        });
         long[] firstStrike = {0};
         int[] strikesSeen = {0};
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(START + 30, () -> {
+        h.runAfterDelay(START + 45, () -> { // the rods (or storm points) have grown: from the clip's call, 3 ticks apart
             h.assertTrue(boss.stormPoints().size() >= 4, "storm points stand in for the rods, " + boss.stormPoints().size());
             h.assertTrue(boss.rodTips().isEmpty(), "no rods");
             BlockPos point = boss.stormPoints().get(0);
@@ -1526,7 +1533,8 @@ public final class StormTitanTests {
         h.succeedWhen(() -> {
             long now = h.getLevel().getGameTime();
             String state = " (game time " + now + ", first strike " + firstStrike[0] + ", next strike " + boss.rodNextStrike()
-                    + ", cycles seen " + strikesSeen[0] + ", storm points " + boss.stormPoints().size() + ")";
+                    + ", cycles seen " + strikesSeen[0] + ", storm points " + boss.stormPoints().size() + ", titan at "
+                    + h.relativeVec(boss.position()) + (boss.isAlive() ? "" : ", dead") + (boss.inScene() ? ", in a scene" : "") + ")";
             h.assertTrue(firstStrike[0] > 0 && now > firstStrike[0] + 3, "the first strike's time is up" + state);
             CoreTests.eq(h, List.of(), boss.stormPoints(), "the storm points after their " + StormTitan.ROD_FALLBACK_STRIKES + " strikes" + state);
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
@@ -1939,6 +1947,189 @@ public final class StormTitanTests {
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);
             CoreTests.clearWeather(h.getLevel());
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ animations, the intro and the death (stage b)
+
+    /** Visual bolts (still there) within {@code r} blocks of a point. */
+    private static int bolts(GameTestHelper h, Vec3 at, double r) {
+        return h.getLevel().getEntitiesOfClass(LightningBolt.class, new AABB(at, at).inflate(r), e -> !e.isRemoved()).size();
+    }
+
+    /** Fx displays (tagged, still there) in {@code around}: the cloud's puffs. */
+    private static int puffs(GameTestHelper h, AABB around) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.BlockDisplay.class, around,
+                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG) && !d.isRemoved()).size();
+    }
+
+    /**
+     * The spinning parts are the renderer's (StormTitan.spinningBones, client.HeadLookModel): no clip of its animation
+     * file keys their rotation, so no blend can turn them back the long way, and "main" blends 5 ticks (its stage
+     * postures), so a scene clip shows 6 ticks behind the server.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void spinningPartsAreNeverKeyed(GameTestHelper h) {
+        StormTitan boss = Titans.STORM_TITAN.get().create(h.getLevel());
+        h.assertTrue(boss.fullAnimationSet(), "the full 2.0 set");
+        CoreTests.eq(h, 6, boss.clipLag(), "the scene lag of a 5-tick blend");
+        List<String> spinning = boss.spinningBones().stream().map(CelestialBoss.SpinningBone::bone).toList();
+        CoreTests.eq(h, List.of("vortex_ring1", "vortex_ring2", "vortex_ring3", "vortex_ring4", "shard_right", "shard_left"), spinning,
+                "the spinning parts");
+        java.nio.file.Path file = net.neoforged.fml.ModList.get().getModFileById(CelestialAscent.MODID).getFile()
+                .findResource("assets", CelestialAscent.MODID, "animations", "entity", "storm_titan.animation.json");
+        List<String> keyed = new ArrayList<>();
+        try {
+            com.google.gson.JsonObject anims = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file))
+                    .getAsJsonObject().getAsJsonObject("animations");
+            for (String name : anims.keySet()) {
+                if (name.equals("phase")) continue; // the 1.x clip, kept for the grounding pulse (this boss has its own anti-air)
+                com.google.gson.JsonObject bones = anims.getAsJsonObject(name).getAsJsonObject("bones");
+                if (bones == null) continue;
+                for (String bone : spinning) {
+                    if (bones.has(bone) && bones.getAsJsonObject(bone).has("rotation")) keyed.add(name + "/" + bone);
+                }
+            }
+        } catch (java.io.IOException e) {
+            h.fail("unreadable animation file: " + e);
+        }
+        CoreTests.eq(h, List.of(), keyed, "clips that key a spinning part's rotation");
+        boss.discard();
+        h.succeed();
+    }
+
+    /**
+     * The intro's effects in step with its clip (StormTitan#onIntro): lightning strikes the knot it sleeps in on the
+     * clip's {@link StormTitan#INTRO_STRIKE} (shown its lag later), its cloud flies apart in puffs on
+     * {@link StormTitan#INTRO_WAKE}, and in the full intro four bolts strike round it on the clap
+     * ({@link StormTitan#INTRO_CLAP}). A scheduled effect shows to the test a tick late; a tick of slack either way.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "storm_intro")
+    public static void introStrikesWakesAndClapsOnTheClip(GameTestHelper h) {
+        StormTitan boss = h.spawn(Titans.STORM_TITAN.get(), new BlockPos(8, 2, 8));
+        Vec3 at = boss.position();
+        AABB around = boss.getBoundingBox().inflate(8);
+        CoreTests.eq(h, StormTitan.INTRO_STRIKE + boss.clipLag(), boss.introStrikeTick(), "the strike: the clip's, shown its lag later");
+        CoreTests.eq(h, StormTitan.INTRO_WAKE + boss.clipLag(), boss.introWakeTick(), "the wake");
+        CoreTests.eq(h, StormTitan.INTRO_CLAP + boss.clipLag(), boss.introClapTick(), "the clap");
+        List<int[]> seen = new ArrayList<>();       // [scene tick, new bolts]
+        int[] lastBolts = {0}, puffAt = {-1};
+        h.onEachTick(() -> {
+            if (boss.scene() != com.celestialascent.boss.BossScene.INTRO) return;
+            int tick = (int) (h.getLevel().getGameTime() - boss.sceneStart());
+            int n = bolts(h, at, 9);
+            if (n > lastBolts[0]) seen.add(new int[]{tick, n - lastBolts[0]});
+            lastBolts[0] = n;
+            if (puffAt[0] < 0 && puffs(h, around) >= StormTitan.PUFFS) puffAt[0] = tick;
+        });
+        h.runAfterDelay(3, () -> CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs"));
+        h.runAfterDelay(CelestialBoss.INTRO_TICKS + 4, () -> {
+            h.assertTrue(seen.size() >= 2, "bolts seen: " + describe(seen));
+            int strike = seen.get(0)[0], clap = seen.get(seen.size() - 1)[0];
+            h.assertTrue(Math.abs(strike - boss.introStrikeTick() - 1) <= 1, "the strike's bolt on its tick: " + describe(seen));
+            CoreTests.eq(h, 1, seen.get(0)[1], "one bolt strikes the titan");
+            h.assertTrue(Math.abs(clap - boss.introClapTick() - 1) <= 1, "the clap's bolts on its tick: " + describe(seen));
+            CoreTests.eq(h, 4, seen.get(seen.size() - 1)[1], "four bolts round it on the clap");
+            h.assertTrue(Math.abs(puffAt[0] - boss.introWakeTick() - 1) <= 1, "the cloud's puffs on the wake: " + puffAt[0]);
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    private static String describe(List<int[]> seen) {
+        return seen.stream().map(a -> a[0] + "+" + a[1]).toList().toString();
+    }
+
+    /** The cinematic-scenes setting before {@link #deathStrikesInStepInBothModes} turned it off, or null. */
+    private static Boolean scenesBefore;
+
+    @AfterBatch(batch = "storm_plain_death")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    /**
+     * The death's effects in step with its clip in both scene modes (StormTitan#deathFx): with cinematic scenes its
+     * beats come on the clip's ticks, shown its lag later; without them the 80-tick death plays the 140-tick clip at 1.75
+     * and the effects fire on the ticks the faster clip shows the beats: lightning arcs out of it into the ground
+     * (three bolts), the last bolt strikes it, and its vortex blows apart (the puffs), each on exactly that tick, well
+     * before the titan is removed. In a batch of its own (the config is global); the config goes back once the death
+     * has begun (it keeps the length it began with).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "storm_plain_death", skyAccess = true)
+    public static void deathStrikesInStepInBothModes(GameTestHelper h) {
+        StormTitan boss = titan(h, TITAN_AT, 0);
+        boss.setSkyCalm(true);
+        CoreTests.eq(h, StormTitan.DEATH_LAST + boss.clipLag(), boss.deathLastTick(), "cinematic: the last bolt on the clip's tick, its lag later");
+        CoreTests.eq(h, StormTitan.DEATH_BURST + boss.clipLag(), boss.deathBurstTick(), "cinematic: the burst");
+        h.assertTrue(boss.deathBurstTick() < CelestialBoss.DEATH_TICKS - 20, "cinematic: it blows apart before the end");
+        scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        Vec3 at = boss.position();
+        AABB around = boss.getBoundingBox().inflate(8);
+        List<int[]> seen = new ArrayList<>();
+        int[] lastBolts = {0}, puffAt = {-1}, ticks = {0, 0, 0};
+        h.onEachTick(() -> {
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            int n = bolts(h, at, 8);
+            if (n > lastBolts[0]) seen.add(new int[]{boss.deathTime, n - lastBolts[0]});
+            lastBolts[0] = n;
+            if (puffAt[0] < 0 && puffs(h, around) >= StormTitan.PUFFS) puffAt[0] = boss.deathTime;
+        });
+        h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, com.celestialascent.boss.BossScene.DEATH, boss.scene(), "the plain death");
+            CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "synced plain death length");
+            ticks[0] = boss.deathArcsTick();
+            ticks[1] = boss.deathLastTick();
+            ticks[2] = boss.deathBurstTick();
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + StormTitan.DEATH_LAST) / 1.75), ticks[1], "the last bolt's tick");
+            h.assertTrue(ticks[2] < CelestialBoss.DEATH_TICKS_PLAIN - 10, "it blows apart well before the end: " + ticks[2]);
+            restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the plain death");
+            CoreTests.eq(h, 2, seen.size(), "bolts seen (deathTime+new): " + describe(seen));
+            CoreTests.eq(h, ticks[0], seen.get(0)[0], "the arcs on their tick");
+            CoreTests.eq(h, 3, seen.get(0)[1], "three bolts arc into the ground");
+            CoreTests.eq(h, ticks[1], seen.get(1)[0], "the last bolt on its tick");
+            CoreTests.eq(h, 1, seen.get(1)[1], "one last bolt");
+            CoreTests.eq(h, ticks[2], puffAt[0], "the vortex blew apart on the burst's tick");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
+            CoreTests.clearWeather(h.getLevel());
+            h.succeed();
+        });
+    }
+
+    /**
+     * Stage 2's rods rise on the stage-change clip's call ({@link StormTitan#PHASE_CALL}, shown its lag later): none
+     * before it, the first one then, the next ones {@link StormTitan#ROD_GROW_EVERY} ticks apart.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_rods_call", skyAccess = true)
+    public static void rodsRiseOnTheCall(GameTestHelper h) {
+        StormTitan boss = titan(h, CENTRE_AT, 0);
+        boss.setSkyCalm(true);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        CoreTests.eq(h, StormTitan.PHASE_CALL + boss.clipLag(), boss.callTick(), "the call: the clip's, shown its lag later");
+        int[] first = {-1}, count = {0};
+        List<Integer> grew = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (boss.scene() != com.celestialascent.boss.BossScene.TRANSITION) return;
+            int tick = (int) (h.getLevel().getGameTime() - boss.sceneStart());
+            int n = boss.rodTips().size();
+            if (n > count[0]) grew.add(tick);
+            count[0] = n;
+        });
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 50, () -> {
+            h.assertTrue(grew.size() >= 4, "rods grew on ticks " + grew);
+            first[0] = grew.get(0);
+            h.assertTrue(Math.abs(first[0] - boss.callTick() - 1) <= 1, "the first rod on the call: " + grew + ", call " + boss.callTick());
+            CoreTests.eq(h, StormTitan.ROD_GROW_EVERY, grew.get(1) - grew.get(0), "the next rod, " + grew);
+            done(h, boss);
             h.succeed();
         });
     }

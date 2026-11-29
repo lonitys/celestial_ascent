@@ -1848,6 +1848,30 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return DEFAULT_FLINCH_BONES;
     }
 
+    /**
+     * A bone that spins freely about its own y axis, {@code degreesPerTick} at {@link #spinSpeed} 1 (client.HeadLookModel
+     * turns it, on top of whatever the clips set).
+     */
+    public record SpinningBone(String bone, float degreesPerTick) {}
+
+    /**
+     * Bones that spin on their own (client.HeadLookModel): none by default. Their turn is added after the animations,
+     * per entity, from its own time, so it runs on unbroken through every clip, blend, scene and stagger. No clip keys
+     * them: "main"'s blend would turn a part keyed in whole turns back the long way (why the bosses with spinning halos
+     * have {@link #animTransition()} 0), and an attack clip's blend-in would do the same.
+     */
+    public List<SpinningBone> spinningBones() {
+        return List.of();
+    }
+
+    /**
+     * How fast {@link #spinningBones()} turn now, as a share of their own rates (client; {@code moving}: the boss walks
+     * or flies). Changes ease in (client.HeadLookModel), so a stage may simply spin faster.
+     */
+    public float spinSpeed(boolean moving) {
+        return 1f;
+    }
+
     private static final List<String> DEFAULT_FLINCH_BONES = List.of("body", "head");
 
     /** The flinch's lean backwards (-1 to 1; forwards when hit from behind), fixed when it starts. */

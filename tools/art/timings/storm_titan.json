@@ -1,13 +1,13 @@
 {
   "boss": "storm_titan",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
-    "main": 0,
-    "attack": 2
+    "main": 5,
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
-    "scene": 1
+    "attack": 4,
+    "scene": 6
   },
   "scenes": {
     "intro": {
@@ -64,7 +64,7 @@
     },
     {
       "id": "thunder_spear",
-      "clip": "attack.wind_gust",
+      "clip": "attack.thunder_spear",
       "windup": 14,
       "active": 10,
       "recovery": 12,
@@ -76,7 +76,7 @@
     },
     {
       "id": "sky_bolt",
-      "clip": "attack.lightning_call",
+      "clip": "attack.sky_bolt",
       "windup": 25,
       "active": 3,
       "recovery": 12,
@@ -100,7 +100,7 @@
     },
     {
       "id": "chain_lightning",
-      "clip": "attack.thunder_clap",
+      "clip": "attack.chain_lightning",
       "windup": 16,
       "active": 47,
       "recovery": 12,
@@ -112,7 +112,7 @@
     },
     {
       "id": "static_field",
-      "clip": "attack.lightning_call",
+      "clip": "attack.static_field",
       "windup": 25,
       "active": 3,
       "recovery": 14,
@@ -124,7 +124,7 @@
     },
     {
       "id": "tempest",
-      "clip": "attack.lightning_call",
+      "clip": "attack.tempest",
       "windup": 12,
       "active": 70,
       "recovery": 14,
@@ -136,7 +136,7 @@
     },
     {
       "id": "eye_of_storm",
-      "clip": "phase",
+      "clip": "attack.eye_of_storm",
       "windup": 15,
       "active": 50,
       "recovery": 14,
@@ -154,6 +154,41 @@
       "fromStage": 2
     }
   ],
-  "points": {},
-  "beats": {}
+  "points": {
+    "spear_hand": [-13.5, 64.5, -28.0],
+    "chain_hand": [-12.0, 46.5, -31.5]
+  },
+  "beats": {
+    "attack.thunder_spear": {
+      "burst": [22]
+    },
+    "attack.storm_dash": {
+      "dash_end": [16]
+    },
+    "attack.chain_lightning": {
+      "leaps": [16, 31, 46, 61]
+    },
+    "attack.tempest": {
+      "ring_end": [81]
+    },
+    "attack.eye_of_storm": {
+      "wall_end": [62]
+    },
+    "intro": {
+      "strike": [12],
+      "wake": [16],
+      "clap": [84]
+    },
+    "phase2": {
+      "call": [14]
+    },
+    "phase3": {
+      "call": [14]
+    },
+    "death": {
+      "arcs": [24],
+      "last": [80],
+      "burst": [96]
+    }
+  }
 }
