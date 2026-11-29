@@ -300,9 +300,38 @@ public final class RuinChecks {
     }
 
     /**
-     * World generation places a ruin one chunk at a time, in whatever order the chunks come: on the same hilly land the
-     * ruin comes out block for block the same whether its chunks are placed west to east or in reverse (skirt,
-     * foundations, cover and steps included). Another seed gives another layout.
+     * Trees on the sculpted land round a ruin, where the skirt cuts or fills: at chunk borders (their crowns reach into the
+     * next chunk) on all four sides of the core, and a bush whose leaves lie on the ground across a chunk border.
+     */
+    static void plantTrees(ServerLevel level, StructureStart start, int ground) {
+        BoundingBox core = RuinStructure.core(start).getBoundingBox();
+        int cx = (core.minX() + core.maxX()) / 2, cz = (core.minZ() + core.maxZ()) / 2;
+        BlockState oak = Blocks.OAK_LOG.defaultBlockState();
+        int[][] spots = {{(core.maxX() + 4) | 15, cz}, {(core.minX() - 4) & ~15, cz + 3}, {cx + 5, (core.maxZ() + 4) | 15}, {cx - 6, (core.minZ() - 4) & ~15}};
+        for (int[] s : spots) SkirtTests.tree(level, s[0], s[1], sculpted(ground, s[0], s[1]) + 1, 5, oak, false, -2, 2);
+        // a bush: one log at a chunk's east edge, its leaves round it on the ground (one in the next chunk)
+        int bx = (core.maxX() + 9) | 15, bz = cz - 9, by = sculpted(ground, bx, bz) + 1;
+        level.setBlock(new BlockPos(bx, by, bz), Blocks.JUNGLE_LOG.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0, 0}}) {
+            int x = bx + d[0], z = bz + d[1], y = d[0] == 0 && d[1] == 0 ? by + 1 : Math.max(by, sculpted(ground, x, z) + 1);
+            level.setBlock(new BlockPos(x, y, z), Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 1),
+                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
+    }
+
+    private static int countLogs(ServerLevel level, BoundingBox box) {
+        int n = 0;
+        for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            if (level.getBlockState(p).is(net.minecraft.tags.BlockTags.LOGS)) n++;
+        }
+        return n;
+    }
+
+    /**
+     * World generation places a ruin one chunk at a time, in whatever order the chunks come: on the same hilly land, with
+     * trees across chunk borders where the skirt cuts, the ruin comes out block for block the same whether its chunks are
+     * placed west to east or in reverse (skirt, trees, foundations, cover and steps included). Another seed gives another
+     * layout.
      */
     static void deterministic(GameTestHelper h, Case c, int x, int z) {
         ServerLevel level = h.getLevel();
@@ -313,10 +342,14 @@ public final class RuinChecks {
         List<ChunkPos> order = RuinPlacer.chunks(start.getBoundingBox());
         restore(level, area);
         sculpt(level, land, ground);
+        plantTrees(level, start, ground);
+        int logs = countLogs(level, area);
         RuinPlacer.place(level, start, order);
+        h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
         int[] first = read(level, area);
         restore(level, area);
         sculpt(level, land, ground);
+        plantTrees(level, start, ground);
         List<ChunkPos> reversed = new ArrayList<>(order);
         java.util.Collections.reverse(reversed);
         RuinPlacer.place(level, start(level, c, x, z), reversed); // a fresh start: the same layout, nothing carried over

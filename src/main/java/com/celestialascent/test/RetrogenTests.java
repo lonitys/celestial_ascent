@@ -95,6 +95,49 @@ public final class RetrogenTests {
     }
 
     /**
+     * The whole retrogen check on a ruin in water, end to end: a lake 6 deep over the core's spot, a submerged ruin (level
+     * ground: its floor on the lake bed) and one on the water's top (level surface), each built where its site rule puts
+     * it; the check passes both without moving them (it lifted a water core to the surface before R-1c).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "retrogen")
+    public static void waterRuinsPassTheRetrogenCheckWhereTheyStand(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int x = X + 1500, z = Z, bed = RuinChecks.ground(level, x, z);
+        var frostHolder = RuinPlacer.structure(level, "frost_shrine").orElseThrow();
+        RuinStructure frost = (RuinStructure) frostHolder.value();
+        // Its own biome (the test world's), so the biome check passes; no skirt (water ruins blend nothing in retrogen).
+        var settings = new Structure.StructureSettings(net.minecraft.core.HolderSet.direct(level.getBiome(new BlockPos(x, bed, z))), frost.spawnOverrides(),
+                frost.step(), frost.terrainAdaptation());
+        var pool = RuinPlacer.pool(level, "ruins/frost/core").orElseThrow();
+        SiteRules d = frost.site();
+        java.util.function.Function<SiteRules.Level, Holder<Structure>> ruin = lvl -> Holder.direct(new RuinStructure(settings, pool, 10, 88, 0,
+                new SiteRules(d.searchRadius(), d.searchStep(), d.coreRadius(), d.sampleStep(), d.maxSpread(), d.outerRadius(), d.maxOuterRise(),
+                        d.maxOuterDrop(), SiteRules.Water.SUBMERGED, lvl, 0, d.minY() - 200, d.maxY(), Optional.empty()), Optional.empty()));
+        BoundingBox lake = new BoundingBox(x - 50, bed + 1, z - 50, x + 50, bed + 6, z + 50);
+        RuinChecks.restore(level, lake.inflatedBy(1));
+        for (BlockPos p : BlockPos.betweenClosed(lake.minX(), lake.minY(), lake.minZ(), lake.maxX(), lake.maxY(), lake.maxZ())) {
+            level.setBlock(p, Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
+        try {
+            var ground = ruin.apply(SiteRules.Level.GROUND);
+            var onBed = ((RuinStructure) ground.value()).startAt(level, ground, x, z, bed);
+            for (var cp : RuinPlacer.chunks(onBed.getBoundingBox())) level.getChunk(cp.x, cp.z); // the land exists (no part generated)
+            SiteCheck.Site a = SiteCheck.evaluate(level, ground, onBed, true);
+            CoreTests.eq(h, SiteCheck.Result.OK, a.result(), "the submerged ruin on the lake bed: " + a.reason());
+            CoreTests.eq(h, 0, a.dy(), "not moved (" + a.reason() + ")");
+            var surface = ruin.apply(SiteRules.Level.SURFACE);
+            var onTop = ((RuinStructure) surface.value()).startAt(level, surface, x, z, lake.maxY());
+            for (var cp : RuinPlacer.chunks(onTop.getBoundingBox())) level.getChunk(cp.x, cp.z);
+            SiteCheck.Site b = SiteCheck.evaluate(level, surface, onTop, true);
+            CoreTests.eq(h, SiteCheck.Result.OK, b.result(), "the ruin on the water's top: " + b.reason());
+            CoreTests.eq(h, 0, b.dy(), "not moved (" + b.reason() + ")");
+        } finally {
+            RuinChecks.restore(level, lake.inflatedBy(1));
+        }
+        h.succeed();
+    }
+
+    /**
      * A cell whose spot was refused goes on with its relocation where it stopped: the next steps try its candidates
      * without generating and checking its own spot again (the verdict kept: "test verdict" in the result, and the cell
      * ends blocked, not as whatever its own spot would say now). The relocation belongs to its level only and is

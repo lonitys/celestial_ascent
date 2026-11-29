@@ -431,6 +431,9 @@ public final class Retrogen {
         BoundingBox box = start.getBoundingBox();
         var gen = level.getChunkSource().getGenerator();
         ChunkPos origin = start.getChunkPos();
+        // Every existing chunk first: the skirt judges a tree across a chunk border the same in any order (it reads only
+        // loaded chunks).
+        for (ChunkPos cp : SiteCheck.chunks(box)) if (chunkState(level, cp) == ChunkState.FULL) level.getChunk(cp.x, cp.z);
         for (ChunkPos cp : SiteCheck.chunks(box)) {
             if (chunkState(level, cp) != ChunkState.FULL) continue;
             LevelChunk chunk = level.getChunk(cp.x, cp.z);

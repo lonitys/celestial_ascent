@@ -160,15 +160,28 @@ public final class SkirtTests {
         RuinSkirtPiece single = new RuinSkirtPiece(List.of(core), MAX, MAX);
         single.shiftCore(3);
         CoreTests.eq(h, 73 + MAX, single.getBoundingBox().maxY(), "the box follows the core");
-        // Many threads at once see the same numbers (the fields are final and made before the piece is shared).
+        // One piece, loaded once, read by many threads at the same moment (as world generation threads share a start): all
+        // see the same numbers (its fields are final and made before the piece is shared).
         double want = made.target(9, 2, 60);
+        RuinSkirtPiece shared = new RuinSkirtPiece(tag);
         List<Thread> threads = new ArrayList<>();
         double[] seen = new double[8];
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
         for (int i = 0; i < seen.length; i++) {
             int k = i;
-            threads.add(new Thread(() -> seen[k] = new RuinSkirtPiece(tag).target(9, 2, 60)));
+            threads.add(new Thread(() -> {
+                try {
+                    go.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                double t = 0;
+                for (int n = 0; n < 200; n++) t = shared.target(9, 2, 60);
+                seen[k] = t;
+            }));
         }
         threads.forEach(Thread::start);
+        go.countDown();
         for (Thread t : threads) {
             try {
                 t.join();

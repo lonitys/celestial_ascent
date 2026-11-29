@@ -94,7 +94,13 @@ import java.util.Set;
  * foundation processor fills below it); water there stays.
  *
  * <p>Each column is computed from that column alone (and the chunk's structure references), so the result does not
- * depend on the order chunks generate in. In world generation the skirt also updates the chunk's world generation
+ * depend on the order chunks generate in, with one exception in world generation: tree parts that a neighbouring chunk's
+ * features put on the ground (a bush's leaves, the edge of a 2x2 trunk). Whether they are there when a column is placed
+ * depends on which chunk was decorated first, so such a column is left alone in one order and cut in the other (at most a
+ * bump of a column or two; a chunk's own trees come after its structures). In a live world (retrogen, /place, tests)
+ * there is no exception: every chunk of the start is loaded before it is placed ({@code RuinPlacer}, {@code Retrogen}),
+ * and a tree (or a bush, from its leaves) is taken whole across chunk borders whichever chunk comes first, so the same
+ * trees go in any order (the GameTest's chunk orders run over trees at chunk borders). In world generation the skirt also updates the chunk's world generation
  * heightmaps, which placement does not (vanilla features read them later); paths re-project themselves onto the land
  * ({@link StepsProcessor}). Its distance fields are computed when the piece is made or loaded, never lazily: several
  * world generation threads share a start.

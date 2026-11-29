@@ -64,11 +64,15 @@ public final class RuinPlacer {
         return out;
     }
 
-    /** Places a start into the given chunks in that order (as world generation does, one chunk at a time). */
+    /**
+     * Places a start into the given chunks in that order (as world generation does, one chunk at a time). Every chunk is
+     * loaded first, so the skirt judges a tree across a chunk border the same whichever chunk comes first (it never loads
+     * a chunk itself).
+     */
     public static BoundingBox place(ServerLevel level, StructureStart start, java.util.List<ChunkPos> order) {
         var gen = level.getChunkSource().getGenerator();
+        for (ChunkPos cp : order) level.getChunk(cp.x, cp.z);
         for (ChunkPos cp : order) {
-            level.getChunk(cp.x, cp.z);
             BoundingBox chunkBox = new BoundingBox(cp.getMinBlockX(), level.getMinBuildHeight(), cp.getMinBlockZ(),
                     cp.getMaxBlockX(), level.getMaxBuildHeight() - 1, cp.getMaxBlockZ());
             start.placeInChunk(level, level.structureManager(), gen, level.getRandom(), chunkBox, cp);

@@ -190,7 +190,7 @@ public final class SiteCheck {
      * Checks the spot of {@code start}. Loads the existing chunks it covers. On OK, {@code dy} moves the
      * structure from the generator's terrain height to the real ground (players may have dug or built up).
      */
-    static Site evaluate(ServerLevel level, Holder<Structure> structure, StructureStart start, boolean ignorePlayers) {
+    public static Site evaluate(ServerLevel level, Holder<Structure> structure, StructureStart start, boolean ignorePlayers) {
         BoundingBox box = start.getBoundingBox();
         String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
         boolean city = isCity(structure, start);
