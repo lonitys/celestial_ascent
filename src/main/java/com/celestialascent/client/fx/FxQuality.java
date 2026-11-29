@@ -8,12 +8,12 @@ package com.celestialascent.client.fx;
  * the frame's budget the farthest go low, then to a silhouette (decided once per client tick, {@link FxRenderer}).
  */
 public enum FxQuality {
-    // the budgets count estimates (true upper bounds), about twice what is drawn on average (the perf screen: 1.85 times
-    // at high, 2.45 at low), so they allow about the vertices the old rough estimates did: 15, 30, 60, 120 thousand drawn
-    LOW(2.0, 6, 10, 3, 2, 36_000, 0.25f),
+    // the budgets count estimates (true upper bounds), about twice what is drawn (the perf screen: 2.0 times at high, 2.7
+    // at low), so they let through about the vertices the old rough budgets did: 15, 30, 60, 120 thousand drawn
+    LOW(2.0, 6, 10, 3, 2, 40_000, 0.25f),
     MEDIUM(1.3, 10, 14, 4, 3, 64_000, 0.5f),
-    HIGH(0.85, 14, 20, 5, 4, 112_000, 1f),
-    ULTRA(0.55, 20, 28, 6, 4, 224_000, 1.5f);
+    HIGH(0.85, 14, 20, 5, 4, 120_000, 1f),
+    ULTRA(0.55, 20, 28, 6, 4, 240_000, 1.5f);
 
     /** Grid cell size of a sheet (blocks). */
     public final double cell;

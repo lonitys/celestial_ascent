@@ -166,7 +166,8 @@ final class CrystalPainter {
                 double el = Math.sqrt(ex * ex + ey * ey + ez * ez);
                 double sl = Math.min(H, 3.2) * (0.22 + 0.25 * h(seed, 15 + side, i));
                 shard(be, ice, out[0] + nx * side * 0.15, out[1] - 0.05, out[2] + nz * side * 0.15, ex / el, ey / el, ez / el, sl,
-                        sl * 0.3, 4, h(seed, 17 + side, i) * 6.283, 0.92f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz, light);
+                        sl * 0.3, 4, h(seed, 17 + side, i) * 6.283, 0.92f, 0.6f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz,
+                        light); // rime: frosted through
             }
         }
     }
@@ -301,10 +302,17 @@ final class CrystalPainter {
     /**
      * A crystal standing on (px, py, pz) (world) along the unit axis (ax, ay, az): a prism of {@code sides} faces
      * {@code rad} across its base, slightly tapering, to 62 % of {@code len}, then a pointed tip; its foot a little sunk
-     * into what it grows from. {@code foot} is how white the rime at its foot is.
+     * into what it grows from. {@code foot} is how white the rime at its foot is, {@code frost} how white the rest of it
+     * (a clear crystal 0, a rime shard frosted through).
      */
     private void shard(FxBackend be, Sprite sp, double px, double py, double pz, double ax, double ay, double az, double len,
                        double rad, int sides, double turn, float foot, float alpha, double cx, double cy, double cz, int light) {
+        shard(be, sp, px, py, pz, ax, ay, az, len, rad, sides, turn, foot, 0, alpha, cx, cy, cz, light);
+    }
+
+    private void shard(FxBackend be, Sprite sp, double px, double py, double pz, double ax, double ay, double az, double len,
+                       double rad, int sides, double turn, float foot, float frost, float alpha, double cx, double cy, double cz,
+                       int light) {
         if (alpha < 0.02 || len < 0.04) return;
         sides = Math.max(3, Math.min(MAX_SIDES, sides));
         // a frame across the axis
@@ -349,7 +357,7 @@ final class CrystalPainter {
             set(1, bx[j], by[j], bz[j], sp.u(1), sp.v(1));
             set(2, mx[j], my[j], mz[j], sp.u(1), sp.v(0.35f));
             set(3, mx[i], my[i], mz[i], sp.u(0), sp.v(0.35f));
-            face(foot, 0.16f, alpha);
+            face(foot, 0.16f + (0.75f - 0.16f) * frost, alpha);
             be.quad(Layer.SHEET, q, col, light);
             be.quad(Layer.DEPTH, q, col, light); // solid ice: glow behind it stays behind it
             // its facet of the tip
@@ -357,7 +365,7 @@ final class CrystalPainter {
             set(1, mx[j], my[j], mz[j], sp.u(1), sp.v(0.35f));
             set(2, tx, ty, tz, sp.u(0.5f), sp.v(0));
             set(3, tx, ty, tz, sp.u(0.5f), sp.v(0));
-            face(0.16f, 0.5f, alpha);
+            face(0.16f + (0.75f - 0.16f) * frost, 0.5f + (0.85f - 0.5f) * frost, alpha);
             be.quad(Layer.SHEET, q, col, light);
             be.quad(Layer.DEPTH, q, col, light);
         }
