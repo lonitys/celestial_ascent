@@ -48,7 +48,7 @@ final class BoltPainter {
             cache.depth = depth;
             cache.branches = branches;
         }
-        Sprite white = be.sprite(FxRenderer.WHITE);
+        Sprite white = be.sprite(FxSprites.WHITE);
         int glowRgb = s.color() != 0 ? s.color() : DEFAULT_GLOW;
         float gr = ((glowRgb >> 16) & 255) / 255f, gg = ((glowRgb >> 8) & 255) / 255f, gb = (glowRgb & 255) / 255f;
         float b = (float) bright;

@@ -223,8 +223,8 @@ final class SheetPainter {
         m.stillTile = tile(s.material(), false);
         switch (s.material()) {
             case WATER -> {
-                m.flow = be.sprite(FxRenderer.WATER_FLOW);
-                m.still = be.sprite(FxRenderer.WATER_STILL);
+                m.flow = be.sprite(FxSprites.WATER_FLOW);
+                m.still = be.sprite(FxSprites.WATER_STILL);
                 m.bodyLayer = Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : waterColor;
                 oceanColors(m, m.tint, s.color() != 0 ? 0.8f : 0.35f);
@@ -234,59 +234,59 @@ final class SheetPainter {
                 m.alpha = 1f; // times the texture's own 0.7
                 m.lit = true;
                 m.fresnel = true;
-                m.band = be.sprite(FxRenderer.FOAM);
+                m.band = be.sprite(FxSprites.FOAM);
                 m.bandLayer = Layer.SHEET; // sorted with its water: foam behind a wave stays behind it
                 m.bandTiles = still ? 2 : 1; // the foam's 64 pixels over 2 blocks: fine bubbles
                 m.bandTint = 0xF4F9FF;
                 m.bandAlpha = 0.97f;
                 m.bandLit = true;
-                m.deep = be.sprite(FxRenderer.WHITE);
+                m.deep = be.sprite(FxSprites.WHITE);
             }
             case LAVA -> {
-                m.flow = be.sprite(FxRenderer.LAVA_FLOW);
-                m.still = be.sprite(FxRenderer.LAVA_STILL); // still tiling 2: under its crust, half a pool's extra lines
+                m.flow = be.sprite(FxSprites.LAVA_FLOW);
+                m.still = be.sprite(FxSprites.LAVA_STILL); // still tiling 2: under its crust, half a pool's extra lines
                 m.bodyLayer = Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
                 m.alpha = 0.97f;
                 m.lit = false;
                 m.pulse = true;
-                m.band = be.sprite(FxRenderer.WHITE);
+                m.band = be.sprite(FxSprites.WHITE);
                 m.bandLayer = Layer.GLOW;
                 m.bandTint = 0xFFB040;
                 m.bandAlpha = 0.4f;
                 m.bandLit = false;
-                m.crust = be.sprite(FxRenderer.LAVA_CRUST);
-                m.broken = be.sprite(FxRenderer.LAVA_BROKEN);
-                m.cracks = be.sprite(FxRenderer.LAVA_CRACKS);
+                m.crust = be.sprite(FxSprites.LAVA_CRUST);
+                m.broken = be.sprite(FxSprites.LAVA_BROKEN);
+                m.cracks = be.sprite(FxSprites.LAVA_CRACKS);
                 m.crustTiles = 4; // one repeat over 8 blocks: plates from half a block to two and a half across
                 m.crustU = (float) (Fx2Shapes.hash(s.seed(), 61, 1) * 4);
                 m.crustV = (float) (Fx2Shapes.hash(s.seed(), 61, 2) * 4);
             }
             case ICE -> {
-                m.flow = m.still = be.sprite(FxRenderer.ICE_FX); // clear crystal: veils, bubbles, fracture planes (no blocks)
+                m.flow = m.still = be.sprite(FxSprites.ICE_FX); // clear crystal: veils, bubbles, fracture planes (no blocks)
                 m.bodyLayer = Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : 0xBFE2FF;
                 m.alpha = s.kind() == Kind.WALL ? 1f : 0.95f; // a wall's slab thick, frosted ice
                 m.lit = true;
                 m.fresnel = true;
-                m.band = be.sprite(FxRenderer.SNOW);
+                m.band = be.sprite(FxSprites.SNOW);
                 m.bandLayer = Layer.SHEET; // right after its ice (a stable sort): over its own sheet, behind nearer ones
                 m.bandTint = 0xFFFFFF;
                 m.bandAlpha = 0.85f;
                 m.bandLit = true;
                 m.sparkle = true;
-                m.spark = be.sprite(FxRenderer.SPARK);
+                m.spark = be.sprite(FxSprites.SPARK);
                 m.facets = true;
             }
             case LIGHT -> {
-                m.flow = m.still = be.sprite(FxRenderer.LIGHT);
+                m.flow = m.still = be.sprite(FxSprites.LIGHT);
                 m.bodyLayer = Layer.GLOW;
                 m.tint = s.color() != 0 ? s.color() : 0xFFC24A;
                 m.alpha = 0.75f;
                 m.lit = false;
                 m.rimGlow = true;
                 m.depth = false; // a shell of light hides nothing behind it
-                m.band = be.sprite(FxRenderer.WHITE);
+                m.band = be.sprite(FxSprites.WHITE);
                 m.bandLayer = Layer.GLOW;
                 m.bandTint = 0xFFF2D0;
                 m.bandAlpha = 0.5f;

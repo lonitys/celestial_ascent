@@ -4,7 +4,7 @@ package com.celestialascent.client.fx;
  * How finely the client draws real effects ({@code fx.quality} in celestialascent-client.toml). Every level draws every
  * effect; higher levels add mesh resolution, bolt detail and branches, glints, and a larger per-frame vertex budget, and
  * from medium up the spray and ice crystals ({@link FxForm}). Vanilla's "Particles: Minimal" lowers it one step
- * ({@link FxClientConfig#effective}); effects beyond {@link FxRenderer#LOD_DISTANCE} blocks use {@link #LOW}, and past
+ * ({@link FxClientConfig#effective}); effects beyond {@link FxBudget#LOD_DISTANCE} blocks use {@link #LOW}, and past
  * the frame's budget the farthest go low, then to a silhouette (decided once per client tick, {@link FxRenderer}).
  */
 public enum FxQuality {

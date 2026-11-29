@@ -116,7 +116,7 @@ final class CrystalPainter {
         tr = ((tint >> 16) & 255) / 255f;
         tg = ((tint >> 8) & 255) / 255f;
         tb = (tint & 255) / 255f;
-        Sprite ice = be.sprite(FxRenderer.ICE_FX);
+        Sprite ice = be.sprite(FxSprites.ICE_FX);
         int n = count(s, quality), n0 = count(s, FxQuality.HIGH);
         long seed = s.seed();
         switch (s.kind()) {

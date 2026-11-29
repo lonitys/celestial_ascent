@@ -125,17 +125,17 @@ final class SprayPainter {
         dirX = dx / dl;
         dirZ = dz / dl;
         if (s.kind() == Kind.WAVE && water) {
-            Sprite spray = be.sprite(FxRenderer.SPRAY), puff = be.sprite(FxRenderer.WHITEWATER), mist = be.sprite(FxRenderer.MIST);
+            Sprite spray = be.sprite(FxSprites.SPRAY), puff = be.sprite(FxSprites.WHITEWATER), mist = be.sprite(FxSprites.MIST);
             plunge(be, s, t, fade, quality, spray, mist, cx, cy, cz, light);
             crest(be, s, t, fade, quality, spray, cx, cy, cz, light);
             spindrift(be, s, t, fade, quality, mist, cx, cy, cz, light);
             lip(be, s, t, fade, quality, spray, cx, cy, cz, light);
             billows(be, s, t, fade, quality, puff, spray, cx, cy, cz, light);
         } else if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) && water) {
-            eye(be, s, t, fade, be.sprite(FxRenderer.SPRAY), cx, cy, cz, light);
-            rim(be, s, t, fade, quality, be.sprite(FxRenderer.SPRAY), be.sprite(FxRenderer.MIST), cx, cy, cz, light);
+            eye(be, s, t, fade, be.sprite(FxSprites.SPRAY), cx, cy, cz, light);
+            rim(be, s, t, fade, quality, be.sprite(FxSprites.SPRAY), be.sprite(FxSprites.MIST), cx, cy, cz, light);
         }
-        if (s.material() == Fx2.Material.LAVA) embers(be, s, t, fade, quality, be.sprite(FxRenderer.EMBER), cx, cy, cz);
+        if (s.material() == Fx2.Material.LAVA) embers(be, s, t, fade, quality, be.sprite(FxSprites.EMBER), cx, cy, cz);
     }
 
     // ------------------------------------------------------------------ the wave

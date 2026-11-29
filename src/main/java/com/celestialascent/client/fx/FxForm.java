@@ -7,7 +7,7 @@ package com.celestialascent.client.fx;
 public enum FxForm {
     /** Everything the quality draws: the sheet with its layers, spray, crystals, sparkles, bolt branches. */
     FULL,
-    /** No spray and no crystals (low quality, or past {@link FxRenderer#LOD_DISTANCE} blocks); an ice wall's slab stands its full height. */
+    /** No spray and no crystals (low quality, or past {@link FxBudget#LOD_DISTANCE} blocks); an ice wall's slab stands its full height. */
     PLAIN,
     /**
      * The least that still shows it, when even the low forms do not fit the frame's budget: a sheet's body and depth only
