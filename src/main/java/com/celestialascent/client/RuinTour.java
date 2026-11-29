@@ -219,14 +219,17 @@ final class RuinTour {
 
     /**
      * Whether the view from {@code eye} toward {@code target} is usable: nothing solid right at the eye (its first 3
-     * blocks), and no leaves or logs (a tree's crown) in its first {@code reach} blocks. The land rising in front is fine.
+     * blocks), and no leaves, logs or packed ice (a tree's crown, an ice spike) in its first {@code reach} blocks. The land
+     * rising in front is fine.
      */
     private static boolean clearView(ServerLevel level, Vec3 eye, Vec3 target, double reach) {
         Vec3 d = target.subtract(eye).normalize();
         for (double t = 0; t <= reach; t += 0.5) {
             BlockPos q = BlockPos.containing(eye.add(d.scale(t)));
             BlockState s = level.getBlockState(q);
-            if (s.is(net.minecraft.tags.BlockTags.LEAVES) || s.is(net.minecraft.tags.BlockTags.LOGS)) return false;
+            if (s.is(net.minecraft.tags.BlockTags.LEAVES) || s.is(net.minecraft.tags.BlockTags.LOGS) || s.is(net.minecraft.world.level.block.Blocks.PACKED_ICE)) {
+                return false; // a tree's crown or an ice spike
+            }
             if (t <= 3 && !s.isAir() && !s.canBeReplaced()) return false;
         }
         return true;

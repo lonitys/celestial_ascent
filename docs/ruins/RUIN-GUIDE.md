@@ -81,7 +81,7 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
   - The land on a footprint is set to that piece's floor (its pad), also for a building inside the core's margin.
   - Around it, the land is pulled toward the floor over a span that grows with the height to make up. The blend's own slope stays at 0.6 blocks per block or less, up to the margin.
   - Where several footprints reach, the floor the land moves toward is their mix, each weighted by its pull over its distance squared: next to a building its own floor counts, not the core's.
-  - The span wanders by up to 20 % with the angle round each footprint (an unstretched span takes at most 88 % of the margin, so it can grow too), and the height is dithered by a smooth noise (0.4 of a block) before rounding. The slope reads as land, not as concentric terraces.
+  - The span wanders by up to 20 % with the angle round each footprint (an unstretched span takes at most 88 % of the margin, so it can grow too), the distance is warped by up to 1.5 blocks in the middle of the band (a smooth noise, 10-block cells), and the height is dithered (0.4 of a block) before rounding. The slope's steps meander; they no longer run round the ruin in rings.
 - **What it cuts and copies:** only natural ground, the block tag `#celestialascent:skirt_ground` (soil, stone, sand, gravel, snow, ice, terracotta, ores, netherrack, end stone; datagen in `BlockTagGen`).
   - Powder snow and ice are copied as snow blocks, ores as their stone. No powder snow is left right under a laid top.
   - A column whose top is anything else (a crop, a block entity, a build) is left alone.

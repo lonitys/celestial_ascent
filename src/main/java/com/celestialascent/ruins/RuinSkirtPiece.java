@@ -55,8 +55,9 @@ import java.util.Set;
  * a weight that falls from 1 to 0 with the distance ({@link #pull}: over a span that grows with the height to make up, so
  * the slope stays under {@link #SLOPE} where the margin allows), and the column moves toward the floors by the strongest
  * pull. Where several footprints reach, the floor it moves toward is their mix weighted by pull over distance squared, so
- * next to a building its own floor counts, not the core's. The span wanders a little with the angle around each footprint
- * and the height is dithered by a smooth noise, so the blend reads as a natural slope, not as concentric terraces.
+ * next to a building its own floor counts, not the core's. The span wanders a little with the angle around each footprint,
+ * the distance is warped by a smooth noise in the middle of the band and the height is dithered, so the blend reads as a
+ * natural slope, not as concentric terraces.
  *
  * <p>What it changes, and what not:
  * <ul>
@@ -315,6 +316,12 @@ public final class RuinSkirtPiece extends StructurePiece {
     /** The dither's height (blocks) before rounding, and its noise cell. */
     static final float DITHER = 0.4f;
     static final int DITHER_CELL = 5;
+    /**
+     * How far (blocks) the distance to a footprint is warped by a smooth noise in the middle of its band (none at the
+     * footprint or the margin), and the noise cell: the slope's steps meander instead of running round the ruin in rings.
+     */
+    static final float WARP = 1.5f;
+    static final int WARP_CELL = 10;
 
     /**
      * How strongly a footprint pulls a column {@code d} blocks from it whose land stands {@code rise} blocks above (or
@@ -397,6 +404,10 @@ public final class RuinSkirtPiece extends StructurePiece {
             float d = distance(k, x, z);
             nearest = Math.min(nearest, d);
             if (d >= f.margin()) continue;
+            if (noise) {
+                float t = d / f.margin();
+                d = Math.max(0.5f, d + WARP * 4 * t * (1 - t) * noise(seed ^ (0x5A17L + k), x, z, WARP_CELL));
+            }
             int rise = h0 - (f.floorY() + 1);
             float stretch = noise ? stretch(k, x, z) : 1;
             float w = pull(d, rise, f.margin(), stretch, noise);
