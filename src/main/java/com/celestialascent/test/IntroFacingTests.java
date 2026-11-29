@@ -1,0 +1,47 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.titans.Titans;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** The INTRO faces the nearest player and holds it, whatever the look goals left behind. */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class IntroFacingTests {
+    private IntroFacingTests() {}
+
+    /**
+     * A look target 60 degrees off the player, as a look goal leaves it (cooldown 2) in the goals' tick just before the
+     * intro begins in the same AI step: the look control, which ticks after the step, must not turn the head (and the body
+     * after it, 40 degrees a tick in a scene) toward it. The body faces the player within a degree through the intro's
+     * first 10 ticks. The goals are cleared so nothing but the test sets that look target.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_intro_facing")
+    public static void introHoldsItsFacing(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new Vec3(8.5, 2, 11.5));
+        float toPlayer = (float) (Mth.atan2(p.getZ() - boss.getZ(), p.getX() - boss.getX()) * Mth.RAD_TO_DEG) - 90f;
+        boss.getLookControl().setLookAt(boss.getEyePosition().add(Vec3.directionFromRotation(0, toPlayer + 60).scale(8)));
+        int[] seen = {0};
+        float[] worst = {0};
+        h.onEachTick(() -> {
+            if (boss.scene() != BossScene.INTRO || seen[0] >= 10) return;
+            seen[0]++;
+            worst[0] = Math.max(worst[0], Math.abs(Mth.wrapDegrees(boss.yBodyRot - toPlayer)));
+        });
+        h.runAfterDelay(14, () -> {
+            CoreTests.eq(h, 10, seen[0], "intro ticks watched");
+            h.assertTrue(worst[0] < 1, "the body faces the player through the intro's first 10 ticks, at worst " + worst[0] + " degrees off");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+}
