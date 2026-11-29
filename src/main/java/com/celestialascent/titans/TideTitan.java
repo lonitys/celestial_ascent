@@ -343,7 +343,7 @@ public class TideTitan extends TitanBoss {
                 .when((b, t) -> isEnemy(t) && (t instanceof Player || t instanceof Mob))
                 .onStart((b, t, i) -> {
                     hint("bubble_prison");
-                    aimZone = Telegraph.circle(floor(t.position()), BUBBLE_ZONE);
+                    aimZone = Telegraph.circle(groundUnder(t), BUBBLE_ZONE);
                     telegraph(aimZone);
                     playSound(SoundEvents.BUBBLE_COLUMN_UPWARDS_INSIDE, 2f, 0.8f);
                 })

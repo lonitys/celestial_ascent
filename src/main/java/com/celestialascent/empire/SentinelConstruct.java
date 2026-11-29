@@ -757,7 +757,7 @@ public class SentinelConstruct extends CelestialBoss {
         double a = random.nextDouble() * Math.PI * 2, r = scatter <= 0 ? 0 : 1.2 + random.nextDouble() * (scatter - 1.2);
         double x = at.getX() + Math.cos(a) * r, z = at.getZ() + Math.sin(a) * r;
         // No ground under the spot (a pit, the void): it lands at the height of the one it was aimed at.
-        double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), at.getY() + 1, 8);
+        double gy = ZoneGround.groundUnder(level(), x, z, at.getY(), 8);
         Vec3 spot = new Vec3(x, Double.isNaN(gy) ? at.getY() : gy, z);
         Telegraph circle = Telegraph.circle(spot, SHELL_RADIUS);
         telegraph(circle, stageColor(), SHELL_FLIGHT);

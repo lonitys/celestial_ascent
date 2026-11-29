@@ -557,8 +557,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * The ground under a creature, for a zone the boss puts under it: from its feet down at its very point
+     * ({@link ZoneGround#groundUnder}, 16 deep), so a player in a low hut gets the zone on the hut's floor, not on the
+     * roof over it, and one in a door, on a ladder or in an open trapdoor on the floor it stands on. Where there is none
+     * (over the void, its feet in a wall) the old answer, {@link #ground} from its feet. Code that skips a zone without
+     * ground calls {@link #groundAtFeet} (null) or ZoneGround.groundUnder (NaN).
+     */
+    public Vec3 groundUnder(LivingEntity e) {
+        return groundUnder(e.getX(), e.getZ(), e.getY());
+    }
+
+    /** {@link #groundUnder(LivingEntity)} at a point by a creature (a spot a step or two off it), from its feet height. */
+    public Vec3 groundUnder(double x, double z, double feetY) {
+        double y = ZoneGround.groundUnder(level(), x, z, feetY, 16);
+        return Double.isNaN(y) ? ground(x, z, feetY) : new Vec3(x, y, z);
+    }
+
+    /** {@link ZoneGround#groundUnder} (16 deep) as a point, or null where there is none: no zone there. */
+    @org.jetbrains.annotations.Nullable
+    public Vec3 groundAtFeet(double x, double z, double feetY) {
+        double y = ZoneGround.groundUnder(level(), x, z, feetY, 16);
+        return Double.isNaN(y) ? null : new Vec3(x, y, z);
+    }
+
+    /**
      * The ground under a point, looked for from the boss's own height ({@link #ground}): where a warning zone, a spike or a
-     * wall stands. The usual origin for a telegraph.
+     * wall stands. The usual origin for a telegraph. Not for a zone under a creature: {@link #groundUnder}.
      */
     public Vec3 floor(Vec3 p) {
         return ground(p.x, p.z, getY());

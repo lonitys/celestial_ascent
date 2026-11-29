@@ -305,7 +305,7 @@ public class StormTitan extends TitanBoss {
                 .windup(SPEAR_WINDUP).active(SPEAR_FLIGHT + 2).recovery(12)
                 .onStart((b, t, i) -> {
                     aimFrom = position();
-                    Vec3 g = groundAt(t.getX(), t.getZ(), t.getY());
+                    Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
                     aimZone = Telegraph.circle(g != null ? g : t.position(), SPEAR_RADIUS);
                     // Full when the spear lands: SPEAR_FLIGHT after the impact (a zone made in onStart fills in windup + 1).
                     telegraph(aimZone, stageColor(), SPEAR_WINDUP + 1 + SPEAR_FLIGHT);
@@ -356,7 +356,7 @@ public class StormTitan extends TitanBoss {
                 .windup(16).active((CHAIN_LINKS - 1) * CHAIN_HOP + 2).recovery(12)
                 .onStart((b, t, i) -> {
                     hint("chain_lightning");
-                    Vec3 g = groundAt(t.getX(), t.getZ(), t.getY());
+                    Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
                     aimZone = Telegraph.circle(g != null ? g : t.position(), CHAIN_ZONE);
                     telegraph(aimZone);
                     playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 1.6f);
@@ -480,7 +480,7 @@ public class StormTitan extends TitanBoss {
     private List<Vec3> lightningSpots(LivingEntity t) {
         List<Vec3> spots = new ArrayList<>();
         for (Player p : playersNear(30)) {
-            Vec3 g = groundAt(p.getX(), p.getZ(), p.getY());
+            Vec3 g = groundAtFeet(p.getX(), p.getZ(), p.getY());
             if (g != null) spots.add(g);
         }
         int extra = 3 + phase() * 2;
@@ -679,7 +679,7 @@ public class StormTitan extends TitanBoss {
             laterUnlessDead(CHAIN_HOP, () -> chainLink(k + 1, to, null, next, reached, hit));
             return;
         }
-        Vec3 g = groundAt(next.getX(), next.getZ(), next.getY());
+        Vec3 g = groundAtFeet(next.getX(), next.getZ(), next.getY());
         Telegraph nz = Telegraph.circle(g != null ? g : next.position(), CHAIN_ZONE).steady();
         telegraph(nz, stageColor(), CHAIN_HOP);
         laterUnlessDead(CHAIN_HOP, () -> chainLink(k + 1, to, nz, null, reached, hit));
@@ -696,7 +696,7 @@ public class StormTitan extends TitanBoss {
             if (e instanceof ArmorStand || reached.contains(e.getUUID())) continue;
             double d = e.position().distanceTo(at);
             if (d > CHAIN_RANGE || d >= bestD) continue;
-            Vec3 g = groundAt(e.getX(), e.getZ(), e.getY());
+            Vec3 g = groundAtFeet(e.getX(), e.getZ(), e.getY());
             if (g == null || !Telegraph.circle(g, CHAIN_ZONE).contains(e.position())) continue; // in the air: no link
             best = e;
             bestD = d;
@@ -723,7 +723,7 @@ public class StormTitan extends TitanBoss {
         for (LivingEntity e : near) {
             if (spots.size() >= STATIC_FIELDS) break;
             if (!(e instanceof Player)) continue;
-            Vec3 g = groundAt(e.getX(), e.getZ(), e.getY());
+            Vec3 g = groundAtFeet(e.getX(), e.getZ(), e.getY());
             if (g != null && apart(spots, g)) spots.add(g);
         }
         Vec3 c = t.position();
@@ -919,7 +919,7 @@ public class StormTitan extends TitanBoss {
         if (!(level() instanceof ServerLevel)) return;
         if (phase() >= 1 && tickCount % SKY_STRIKE_EVERY == 0 && !stormBusy() && !skyCalm) {
             for (Player p : playersNear(24)) {
-                Vec3 s = groundAt(p.getX() + random.nextGaussian() * 3, p.getZ() + random.nextGaussian() * 3, p.getY());
+                Vec3 s = groundAtFeet(p.getX() + random.nextGaussian() * 3, p.getZ() + random.nextGaussian() * 3, p.getY());
                 if (s != null) skyStrike(s);
             }
         }

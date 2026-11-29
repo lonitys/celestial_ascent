@@ -295,6 +295,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `strike(e, dmg)` | `hitTarget` that returns whether the hit landed (`hurt` returned true; a stronger hit within the immunity lands for the difference). A hit blocked by a shield counts as landed: true, no health taken, so a retry does not cost the shield more durability. False when damage immunity or spawn invulnerability swallowed it (a raised shield changes nothing there), or for an ally. Mark a target struck only when `strike` returns true, so a swallowed hit is tried again |
 | `strikeHazard(e, dmg)` | `strike` for an area or environmental hazard: the boss's `celestialascent:boss_hazard` damage (`BossHazardDamage`), which no shield blocks and which knocks nobody back. Burns, streams, pools, fire patches, damage over time (auras, pulsing fields, `Hazard` pulses), what falls from above (rain, globs, meteors, strikes from the sky) or rises from below (geysers, pillars, a cave-in), an expanding nova aimed at no one. Directed blows stay `strike` (blockable, knocked back from the boss): melee, charges, projectiles, beams aimed at a player, a shockwave round the boss. A push the hazard gives on purpose (a geyser's lift) is the move's own. `strike(e, dmg, hazard)` is the one both go through: override that one to see every hit. The classification of every boss's hits: `docs/bosses2/PHASE3.md`, "Hazards and blows" |
 | `ground(x, z, fromY)`, `floor(p)` | the ground under a point (`:536`, `:545`) |
+| `groundUnder(e)`, `groundUnder(x, z, feetY)`, `groundAtFeet(x, z, feetY)` | the ground under a creature (or a spot by it) for a zone under it: `ZoneGround.groundUnder`, from its feet down at the very point, so a player in a low hut gets the zone on the hut's floor (not the roof `groundY` finds from 2 blocks over the feet), and one in a door, on a ladder or in an open trapdoor the floor it stands on. `groundUnder` falls back to `ground` where there is none; `groundAtFeet` gives null (phase 3) |
 | `holdFacing(p)`, `faceTowards(p)`, `front(fwd, heightFrac)` | aim |
 | `playersNear(r)`, `home()`, `horizontalDistance(e)` | |
 
@@ -378,7 +379,7 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
    during the title card (the Frost pilot's old ice spikes did).
 7. **Hits go in `onImpact`, not in `onTick` at `i == N`.** `onImpact` follows the windows; a hard-coded tick drifts
    when the windows change and skips for chained links that start at the impact.
-8. **Zones are placed with `ground()` / `floor()`; each boss chooses its own no-ground fallback.** `ground` puts a zone on
+8. **Zones are placed with `ground()` / `floor()` (under a creature: `groundUnder()`, phase 3); each boss chooses its own no-ground fallback.** `ground` puts a zone on
    snow layers and carpets (and counts candles, pots, heads and dripstone tips as ground: mind the Abyss caves). Without
    ground it keeps the old answer (13 blocks below); code that must tell "no ground" apart calls
    `ZoneGround.groundY(...)` (NaN) and decides: skip the zone, use the boss's height, or the void behaviour in your

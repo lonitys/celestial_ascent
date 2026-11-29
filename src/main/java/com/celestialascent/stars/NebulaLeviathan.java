@@ -531,7 +531,10 @@ public class NebulaLeviathan extends FlyingBoss {
      * so a flier is inside the zone it is shown and nobody on the ground under it; else on the ground ({@link #lowGround}).
      */
     public Vec3 aimGround(Vec3 p, LivingEntity t) {
-        return aloft(t) ? new Vec3(p.x, t.getY(), p.z) : lowGround(p, t.getY());
+        if (aloft(t)) return new Vec3(p.x, t.getY(), p.z);
+        // From its feet down at the point (ZoneGround.groundUnder): never on a roof over it; none there, lowGround's answer.
+        Vec3 g = groundAtFeet(p.x, p.z, t.getY());
+        return g != null ? g : lowGround(p, t.getY());
     }
 
     /** Whether a creature is in the air for its aim and its chase: gliding, flying, or high above the ground. */
@@ -803,7 +806,7 @@ public class NebulaLeviathan extends FlyingBoss {
         double len = to.length();
         for (double s = 0; s < len; s += 0.5) {
             Vec3 p = m.add(to.scale(s / len));
-            double y = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), t.getY(), 16);
+            double y = ZoneGround.groundUnder(level(), p.x, p.z, t.getY(), 16);
             if (!Double.isNaN(y)) return new Vec3(p.x, y, p.z);
         }
         return lowGround(t.position(), t.getY());

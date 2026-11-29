@@ -131,6 +131,68 @@ public final class ZoneGround {
     }
 
     /**
+     * The ground under a creature, for a zone a boss puts under it (or right by it, at its feet's height): under the
+     * point {@code x, z}, looked for from the feet height {@code feetY} down, at most {@code depth} blocks. The first block
+     * one can stand on at that point, at its standing height there ({@link #standingHeightAt}), if it has room over it (no
+     * block colliding at that point right above it); else NaN, as over the void. From the feet, never from above them: a
+     * player in a low hut gets its zone on the hut's floor, where it stands, not on the roof over it ({@link #groundY}
+     * starts 2 blocks over the height it is given). With room over it: a column inside a wall or a pillar at the feet's
+     * height is no ground, and the look goes no deeper.
+     *
+     * <p>Judged at the point, not by whole blocks: only collision boxes that hold the point (seen from above) count. A
+     * door (open or closed), a ladder or an open trapdoor collides only along one side of its block, the full block high,
+     * so a player standing in one has the floor under it and room over that, not a "wall" at its feet (or, in the open
+     * trapdoor, its zone at head height); a side slab or a door's edge beside the point never blocks, a wall or a pillar
+     * at the point still does. Slabs, carpets and snow lie as {@link #standingHeight} has them. (The Sun Herald's rule,
+     * moved here in phase 3 for every boss.)
+     */
+    public static double groundUnder(BlockGetter level, double x, double z, double feetY, int depth) {
+        int bx = Mth.floor(x), bz = Mth.floor(z), start = Mth.floor(feetY + 1e-3);
+        double fx = x - bx, fz = z - bz;
+        BlockPos.MutableBlockPos ground = new BlockPos.MutableBlockPos(bx, start, bz);
+        for (int i = 0; i < depth; i++) {
+            ground.setY(start - i);
+            double top = topAt(level.getBlockState(ground).getCollisionShape(level, ground), fx, fz);
+            if (top <= 0 || top > 1 + 1e-6) continue; // nothing at the point (air, a plant, a thin cover, a door's side beside it), a fence: further down
+            BlockPos above = ground.above();
+            double over = topAt(level.getBlockState(above).getCollisionShape(level, above), fx, fz);
+            if (over > 0 && over <= 1 + 1e-6) return Double.NaN; // inside a wall or a pillar
+            return standingHeightAt(level, ground.immutable(), fx, fz);
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * {@link #standingHeight} at a point {@code fx, fz} (0 to 1) of the block's column: the top one sees on the block at
+     * that point (its collision, or its drawn top where that is higher: snow layers), lifted to the top of a thin cover
+     * lying on it without collision (one snow layer, a carpet of petals).
+     */
+    public static double standingHeightAt(BlockGetter level, BlockPos pos, double fx, double fz) {
+        BlockState state = level.getBlockState(pos);
+        double top = Math.max(topAt(state.getCollisionShape(level, pos), fx, fz), Math.min(1, topAt(state.getShape(level, pos), fx, fz)));
+        double h = pos.getY() + top;
+        BlockPos above = pos.above();
+        BlockState cover = level.getBlockState(above);
+        if (cover.getCollisionShape(level, above).isEmpty()) {
+            double c = topAt(cover.getShape(level, above), fx, fz);
+            if (c > 0 && c <= MAX_COVER + 1e-6) h = Math.max(h, above.getY() + c);
+        }
+        return h;
+    }
+
+    /**
+     * The top of the boxes of {@code shape} that hold the point {@code fx, fz} of the block's column (0 to 1, seen from
+     * above; edges count), or 0 where none does.
+     */
+    public static double topAt(VoxelShape shape, double fx, double fz) {
+        double top = 0;
+        for (net.minecraft.world.phys.AABB box : shape.toAabbs()) {
+            if (fx >= box.minX - 1e-6 && fx <= box.maxX + 1e-6 && fz >= box.minZ - 1e-6 && fz <= box.maxZ + 1e-6) top = Math.max(top, box.maxY);
+        }
+        return top;
+    }
+
+    /**
      * The height one sees on top of a block one can stand on: its drawn top (two-layer snow is drawn higher than it
      * collides, soul sand too), lifted to the top of a thin cover lying on it without collision (one snow layer).
      */

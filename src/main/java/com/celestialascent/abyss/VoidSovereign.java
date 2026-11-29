@@ -318,7 +318,7 @@ public class VoidSovereign extends CelestialBoss {
         attacks.add(BossAttack.of("black_hole").range(0, 24).cooldown(160).weight(10)
                 .windup(HOLE_WINDUP).active(HOLE_ACTIVE).recovery(12).persists()
                 .onStart((b, t, i) -> {
-                    double gy = ZoneGround.groundY(level(), t.getBlockX(), t.getBlockZ(), t.getY(), 6);
+                    double gy = ZoneGround.groundUnder(level(), t.getX(), t.getZ(), t.getY(), 6);
                     // On ground under its target; with none there (a drop), on its own ground: a pull centre always
                     // stands on ground (trap 12).
                     holeGround = Double.isNaN(gy) ? floor(position()) : new Vec3(t.getX(), gy, t.getZ());
@@ -705,7 +705,7 @@ public class VoidSovereign extends CelestialBoss {
         if (aims.isEmpty()) return;
         LivingEntity v = aims.get(n % aims.size());
         double x = v.getX() + random.nextGaussian() * 1.5, z = v.getZ() + random.nextGaussian() * 1.5;
-        double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), v.getY(), 6);
+        double gy = ZoneGround.groundUnder(level(), x, z, v.getY(), 6);
         Vec3 at = new Vec3(x, Double.isNaN(gy) ? v.getY() : gy, z);
         Telegraph zone = Telegraph.circle(at, METEOR_RADIUS);
         telegraph(zone, stageColor(), METEOR_FALL);
@@ -762,7 +762,7 @@ public class VoidSovereign extends CelestialBoss {
      * caved in too: a drop of two). NaN where there is no ground under it.
      */
     private double collapseGround(LivingEntity e) {
-        double own = ZoneGround.groundY(level(), e.getBlockX(), e.getBlockZ(), e.getY(), 6);
+        double own = ZoneGround.groundUnder(level(), e.getX(), e.getZ(), e.getY(), 6);
         return Double.isNaN(own) ? own : surface(own, collapseColumns(e.getX(), e.getZ()));
     }
 

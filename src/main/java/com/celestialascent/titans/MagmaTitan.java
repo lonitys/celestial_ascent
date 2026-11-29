@@ -411,7 +411,15 @@ public class MagmaTitan extends TitanBoss {
      * shrine: no zone on the lava sea).
      */
     private Vec3 dryGroundAt(double x, double z, double fromY) {
-        Vec3 g = groundAt(x, z, fromY);
+        return dry(groundAt(x, z, fromY));
+    }
+
+    /** {@link #dryGroundAt} under or by a creature: from its feet down ({@link #groundAtFeet}), never on a roof over it. */
+    private Vec3 dryGroundAtFeet(double x, double z, double feetY) {
+        return dry(groundAtFeet(x, z, feetY));
+    }
+
+    private Vec3 dry(Vec3 g) {
         if (g == null) return null;
         return level().getFluidState(BlockPos.containing(g.x, g.y + 0.05, g.z)).isEmpty() ? g : null;
     }
@@ -428,7 +436,7 @@ public class MagmaTitan extends TitanBoss {
         for (LivingEntity e : near) {
             if (spots.size() >= count) break;
             if (!(e instanceof Player) && e != t) continue;
-            Vec3 g = dryGroundAt(e.getX(), e.getZ(), e.getY());
+            Vec3 g = dryGroundAtFeet(e.getX(), e.getZ(), e.getY());
             if (g != null && apart(spots, g, r)) spots.add(g);
         }
         Vec3 c = t.position();
@@ -474,7 +482,7 @@ public class MagmaTitan extends TitanBoss {
         List<Telegraph> zones = new ArrayList<>();
         for (LivingEntity v : victims) {
             double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * 1.5;
-            Vec3 g = dryGroundAt(v.getX() + Math.cos(a) * d, v.getZ() + Math.sin(a) * d, v.getY());
+            Vec3 g = dryGroundAtFeet(v.getX() + Math.cos(a) * d, v.getZ() + Math.sin(a) * d, v.getY());
             if (g == null) continue;
             Telegraph z = Telegraph.circle(g, METEOR_RADIUS);
             zones.add(z);
@@ -699,7 +707,7 @@ public class MagmaTitan extends TitanBoss {
      */
     private void fireGeyser(LivingEntity t) {
         if (!t.isAlive() || t.level() != level() || !isEnemy(t) || distanceTo(t) > GEYSER_RANGE || !hasLineOfSight(t)) return;
-        Vec3 g = groundAt(t.getX(), t.getZ(), t.getY());
+        Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
         double bottom = g != null ? g.y : t.getY() - 8;
         for (double y = bottom; y < t.getY() + t.getBbHeight(); y += 0.6) {
             sl().sendParticles(ParticleTypes.FLAME, t.getX(), y, t.getZ(), 4, 0.25, 0.2, 0.25, 0.02);
@@ -971,7 +979,7 @@ public class MagmaTitan extends TitanBoss {
         for (Player p : playersNear(RAIN_RADIUS + 2 + horizontalDistanceTo(c))) {
             if (!isEnemy(p) || Math.hypot(p.getX() - c.x, p.getZ() - c.z) > RAIN_RADIUS + 2) continue;
             double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * 0.8;
-            Vec3 g = dryGroundAt(p.getX() + Math.cos(a) * d, p.getZ() + Math.sin(a) * d, p.getY());
+            Vec3 g = dryGroundAtFeet(p.getX() + Math.cos(a) * d, p.getZ() + Math.sin(a) * d, p.getY());
             if (g != null) zones.add(Telegraph.circle(g, GLOB_RADIUS));
         }
         for (int s = 0, tries = 0; s < RAIN_STRAYS && tries < RAIN_STRAYS * 4; tries++) {

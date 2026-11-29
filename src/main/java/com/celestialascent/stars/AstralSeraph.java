@@ -438,7 +438,10 @@ public class AstralSeraph extends FlyingBoss {
      * the ground ({@link #lowGround}).
      */
     public Vec3 aimGround(Vec3 p, LivingEntity t) {
-        return aloft(t) ? new Vec3(p.x, t.getY(), p.z) : lowGround(p, t.getY());
+        if (aloft(t)) return new Vec3(p.x, t.getY(), p.z);
+        // From its feet down at the point (ZoneGround.groundUnder): never on a roof over it; none there, lowGround's answer.
+        Vec3 g = groundAtFeet(p.x, p.z, t.getY());
+        return g != null ? g : lowGround(p, t.getY());
     }
 
     /**

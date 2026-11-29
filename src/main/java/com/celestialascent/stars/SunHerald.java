@@ -43,7 +43,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -429,65 +428,12 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * The ground under the point {@code x, z} looked for from the feet height {@code feetY} down, at most {@code depth}
-     * blocks: the first block one can stand on at that point, at its standing height there ({@link #standingHeightAt}),
-     * if it has room over it (no block colliding at that point right above it); else null, as over the void (no strike
-     * lands there). From the feet, never from above them: a player in a low hut gets its zone on the hut's floor, where it
-     * stands, not on the roof over it ({@link ZoneGround#groundY} starts 2 blocks over the height it is given). With room
-     * over it: a column inside a wall or a pillar at the feet's height is no ground (a stray glob there would lie in the
-     * wall, and its fire reach the roof), and the look goes no deeper.
-     *
-     * <p>Judged at the point, not by whole blocks: only collision boxes that hold the point (seen from above) count. A
-     * door (open or closed), a ladder or an open trapdoor collides only along one side of its block, the full block high,
-     * so a player standing in one has the floor under it and room over that, not a "wall" at its feet (or, in the open
-     * trapdoor, its zone at head height); a side slab or a door's edge beside the point never blocks, a wall or a pillar
-     * at the point still does. A shared convention for phase 3: see the lane notes.
+     * blocks ({@link ZoneGround#groundUnder}: judged at the point, with room over it, never from above the feet), or null
+     * where there is none, as over the void (no strike lands there).
      */
     private Vec3 groundUnder(double x, double z, double feetY, int depth) {
-        int bx = Mth.floor(x), bz = Mth.floor(z), start = Mth.floor(feetY + 1e-3);
-        double fx = x - bx, fz = z - bz;
-        for (int i = 0; i < depth; i++) {
-            BlockPos ground = new BlockPos(bx, start - i, bz);
-            double top = topAt(collision(ground), fx, fz);
-            if (top <= 0 || top > 1 + 1e-6) continue; // nothing at the point (air, a plant, a thin cover, a door's side beside it), a fence: look further down
-            double over = topAt(collision(ground.above()), fx, fz);
-            if (over > 0 && over <= 1 + 1e-6) return null; // inside a wall or a pillar
-            return new Vec3(x, standingHeightAt(ground, fx, fz), z);
-        }
-        return null;
-    }
-
-    private VoxelShape collision(BlockPos pos) {
-        return level().getBlockState(pos).getCollisionShape(level(), pos);
-    }
-
-    /**
-     * The top of the boxes of {@code shape} that hold the point {@code fx, fz} of the block's column (0 to 1, seen from
-     * above; edges count), or 0 where none does.
-     */
-    private static double topAt(VoxelShape shape, double fx, double fz) {
-        double top = 0;
-        for (AABB box : shape.toAabbs()) {
-            if (fx >= box.minX - 1e-6 && fx <= box.maxX + 1e-6 && fz >= box.minZ - 1e-6 && fz <= box.maxZ + 1e-6) top = Math.max(top, box.maxY);
-        }
-        return top;
-    }
-
-    /**
-     * {@link ZoneGround#standingHeight} at a point of the column: the top one sees on the block at that point (its
-     * collision, or its drawn top where that is higher: snow layers), lifted to the top of a thin cover lying on it
-     * without collision (one snow layer, a carpet of petals).
-     */
-    private double standingHeightAt(BlockPos pos, double fx, double fz) {
-        BlockState state = level().getBlockState(pos);
-        double top = Math.max(topAt(state.getCollisionShape(level(), pos), fx, fz), Math.min(1, topAt(state.getShape(level(), pos), fx, fz)));
-        double h = pos.getY() + top;
-        BlockPos above = pos.above();
-        BlockState cover = level().getBlockState(above);
-        if (cover.getCollisionShape(level(), above).isEmpty()) {
-            double c = topAt(cover.getShape(level(), above), fx, fz);
-            if (c > 0 && c <= ZoneGround.MAX_COVER + 1e-6) h = Math.max(h, above.getY() + c);
-        }
-        return h;
+        double y = ZoneGround.groundUnder(level(), x, z, feetY, depth);
+        return Double.isNaN(y) ? null : new Vec3(x, y, z);
     }
 
     /** Whether a point is within the home leash with room to spare: a gap closer must end where it may stay. */

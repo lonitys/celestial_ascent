@@ -382,7 +382,7 @@ public class FrostTitan extends TitanBoss {
                     stillZones.clear();
                     for (LivingEntity e : enemiesIn(position(), ZERO_RADIUS)) {
                         if (!(e instanceof Player)) continue;
-                        Telegraph z = Telegraph.circle(floor(e.position()), ZERO_STILL);
+                        Telegraph z = Telegraph.circle(groundUnder(e), ZERO_STILL);
                         stillZones.put(e.getUUID(), z);
                         telegraph(z);
                     }
@@ -514,7 +514,7 @@ public class FrostTitan extends TitanBoss {
 
     /** One blizzard spike under a creature: its zone fills for BLIZZARD_SPIKE ticks, then the spike. */
     private void blizzardSpike(LivingEntity e) {
-        Vec3 at = ground(e.getX() + random.nextGaussian() * 1.2, e.getZ() + random.nextGaussian() * 1.2, e.getY());
+        Vec3 at = groundUnder(e.getX() + random.nextGaussian() * 1.2, e.getZ() + random.nextGaussian() * 1.2, e.getY());
         Telegraph zone = Telegraph.circle(at, 1.6);
         telegraph(zone, stageColor(), BLIZZARD_SPIKE);
         later(BLIZZARD_SPIKE, () -> {
@@ -676,7 +676,7 @@ public class FrostTitan extends TitanBoss {
         if (left <= 0) return;
         for (LivingEntity e : enemiesIn(position(), ZERO_RADIUS)) {
             if (!(e instanceof Player)) continue;
-            Telegraph z = Telegraph.circle(floor(e.position()), ZERO_STILL);
+            Telegraph z = Telegraph.circle(groundUnder(e), ZERO_STILL);
             stillZones.put(e.getUUID(), z);
             telegraph(z, stageColor(), ZERO_STEP);
         }
