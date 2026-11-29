@@ -100,12 +100,18 @@ final class SheetPainter {
     }
 
     /**
-     * Rows along a wave's body (back foot to lip) and its face: a whole number of rows per step between its profile
-     * points (8 steps on the body, 7 on the face), so even low quality draws every point of the curl and the lip.
+     * Rows along a wave's body (back foot to lip, 8 steps between its profile points) and its face (7 steps under the
+     * lip): Fx2Shapes puts the rows closer together toward the lip, where the profile turns, so even low draws the curl
+     * and the lip over its barrel; more rows round them off.
      */
     private static int waveRows(int part, FxQuality q) {
-        int per = q.ordinal() + 1;
-        return part == Fx2Shapes.WAVE_BODY ? 8 * per + 1 : 7 * per + 1;
+        boolean bodyPart = part == Fx2Shapes.WAVE_BODY;
+        return switch (q) {
+            case LOW -> bodyPart ? 9 : 6;
+            case MEDIUM -> bodyPart ? 11 : 8;
+            case HIGH -> bodyPart ? 13 : 10;
+            case ULTRA -> bodyPart ? 25 : 22;
+        };
     }
 
     /** Grid lines along u and v before the tiling's extra ones. */

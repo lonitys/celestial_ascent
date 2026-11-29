@@ -202,7 +202,9 @@ public final class FxRenderer {
                 estimate = estimate(s, q);
                 profileLowered++;
             }
-            if (be.vertices() + estimate > base.budget && effects > 0) {
+            // an effect that does not fit is drawn at low all the same (it must not vanish), up to half the budget
+            // again; only past that is it left out
+            if (be.vertices() + estimate > base.budget * 3 / 2 && effects > 0) {
                 profileSkipped++;
                 continue;
             }
@@ -298,7 +300,7 @@ public final class FxRenderer {
                 m.flow = be.sprite(LAVA_FLOW);
                 m.still = be.sprite(LAVA_STILL);
                 m.flowTile = 2;
-                m.stillTile = 1;
+                m.stillTile = 2; // under its crust: half the tiling's extra grid lines of a pool
                 m.bodyLayer = FxBackend.Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
                 m.alpha = 0.97f;
@@ -311,7 +313,7 @@ public final class FxRenderer {
                 m.bandLit = false;
                 m.crust = be.sprite(LAVA_CRUST);
                 m.cracks = be.sprite(LAVA_CRACKS);
-                m.crustTiles = still ? 4 : 2; // plates a block or two across
+                m.crustTiles = 2; // plates a block or two across
             }
             case ICE -> {
                 m.flow = m.still = be.sprite(ICE);
@@ -358,7 +360,7 @@ public final class FxRenderer {
         float r = keep * tr + (1 - keep) * 0.1f, g = keep * tg + (1 - keep) * 0.68f, b = keep * tb + (1 - keep) * 0.8f;
         m.body = rgb(r, g, b);
         m.thin = rgb(r + (0.5f - r) * 0.65f, g + (1f - g) * 0.65f, b + (0.93f - b) * 0.65f);
-        m.dark = rgb(r * 0.3f, g * 0.55f, b * 0.62f);
+        m.dark = rgb(r * 0.22f, g * 0.6f, b * 0.6f); // dark teal, not navy
     }
 
     private static int rgb(float r, float g, float b) {
@@ -367,7 +369,7 @@ public final class FxRenderer {
 
     // ------------------------------------------------------------------ accents
 
-    /** A little spray where waves curl and break and where jets land, pops over lava: accents, never clouds. */
+    /** A little spray where jets land, now and then a molten drop on lava: accents, never clouds. */
     private static void accents(ClientLevel level) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
@@ -380,21 +382,14 @@ public final class FxRenderer {
             Spec s = entry.spec;
             double t = entry.age(now);
             if (t < 0 || t > entry.life) continue;
-            if (s.material() == Fx2.Material.WATER && s.kind() == Kind.WAVE) {
-                double curl = Fx2Shapes.waveCurl(s, t), brk = Fx2Shapes.waveBreak(s, t);
-                int n = (int) ((curl > 0.55 ? 2 : 0) + 4 * Math.sin(Math.PI * brk));
-                for (int i = 0; i < n; i++) {
-                    Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, t, 0.1 + 0.8 * rnd.nextDouble(), 0.95, out);
-                    if (out[Fx2Shapes.BODY] < 0.2) continue;
-                    level.addParticle(ParticleTypes.SPLASH, out[0], out[1], out[2], 0, 0.1, 0);
-                }
-            } else if (s.material() == Fx2.Material.WATER && s.kind() == Kind.TUBE && Fx2Shapes.tubeHead(s, t) >= 1) {
+            // a wave's spray and lava's embers are SprayPainter's (deterministic); vanilla's lava pop trails black smoke
+            if (s.material() == Fx2.Material.WATER && s.kind() == Kind.TUBE && Fx2Shapes.tubeHead(s, t) >= 1) {
                 Vec3 end = Fx2Shapes.tubePoint(s, 1);
                 for (int i = 0; i < 2; i++) level.addParticle(ParticleTypes.SPLASH, end.x + rnd.nextGaussian() * 0.3, end.y, end.z + rnd.nextGaussian() * 0.3, 0, 0.2, 0);
-            } else if (s.material() == Fx2.Material.LAVA && rnd.nextInt(4) == 0) {
-                for (int part = 0; part < Math.max(1, Fx2Shapes.parts(s)) && part < 2; part++) {
-                    Fx2Shapes.surface(s, part, t, rnd.nextDouble(), rnd.nextDouble(), out);
-                    if (out[Fx2Shapes.BODY] > 0.3) level.addParticle(ParticleTypes.LAVA, out[0], out[1] + 0.05, out[2], 0, 0, 0);
+            } else if (s.material() == Fx2.Material.LAVA && rnd.nextInt(10) == 0) {
+                Fx2Shapes.surface(s, 0, t, rnd.nextDouble(), rnd.nextDouble(), out); // now and then a molten drop
+                if (out[Fx2Shapes.BODY] > 0.3 && out[Fx2Shapes.CRUST] < 0.3) {
+                    level.addParticle(ParticleTypes.DRIPPING_LAVA, out[0], out[1] + 0.05, out[2], 0, 0, 0);
                 }
             }
         }

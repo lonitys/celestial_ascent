@@ -2,7 +2,8 @@
 
     python tools/art/fx/gen_fx_textures.py
 
-fx_foam        sea-foam lace: soft white bubbles and their network, round holes, alpha falling off (64x64, tiles)
+fx_foam        sea-foam lace: soft white bubbles and their network, round holes, alpha falling off; even at a large
+               scale (the sheets lay their own patches over it, so no repeat shows) (64x64, tiles)
 fx_foam_puff   a lump of white water: soft bubbly blob fading out at its edge (64x64, white water and spray billows)
 fx_spray       a few soft droplets (32x32)
 fx_lava_crust  cooled crust plates (basalt dark, a dull red near their edges), cracks between them clear (64x64, tiles)
@@ -88,28 +89,32 @@ def save_cache(fn):
 
 
 def foam():
-    """Sea foam: soft white patches with lacy fringes reaching out from them and small round holes, no hard edges."""
+    """Sea foam as an even lace: soft bubble walls round cells of two sizes, a thin film inside them, small round holes.
+
+    Even at every scale above a few pixels (the sheets lay their own patches over it), so its repeat does not show.
+    """
     n = 64
     rng = random.Random(13)
-    cells = [(rng.random() * n, rng.random() * n) for _ in range(40)]
-    holes = [(rng.random() * n, rng.random() * n, 0.7 + rng.random() ** 2 * 2.6) for _ in range(60)]
+    big = [(rng.random() * n, rng.random() * n) for _ in range(34)]
+    small = [(rng.random() * n, rng.random() * n) for _ in range(110)]
+    holes = [(rng.random() * n, rng.random() * n, 0.6 + rng.random() ** 2 * 1.6) for _ in range(70)]
     im = Image.new('RGBA', (n, n))
     for y in range(n):
         for x in range(n):
             px, py = x + 0.5, y + 0.5
-            dens = fbm(px, py, n, 15, (4, 8, 16, 32), (0.5, 0.27, 0.15, 0.08))
-            patch = smooth(0.44, 0.64, dens)
-            wx = (fbm(px, py, n, 16, (8, 16), (0.6, 0.4)) - 0.5) * 7
-            wy = (fbm(px + 17, py + 5, n, 17, (8, 16), (0.6, 0.4)) - 0.5) * 7
-            f1, f2, _ = voronoi(n, cells, px + wx, py + wy)
-            lace = (1 - smooth(0.2, 1.4, f2 - f1)) * smooth(0.25, 0.45, dens) * 0.55
-            a = max(patch, lace)
+            wx = (fbm(px, py, n, 16, (8, 16), (0.6, 0.4)) - 0.5) * 6
+            wy = (fbm(px + 17, py + 5, n, 17, (8, 16), (0.6, 0.4)) - 0.5) * 6
+            f1, f2, _ = voronoi(n, big, px + wx, py + wy)
+            g1, g2, _ = voronoi(n, small, px - wy * 0.5, py + wx * 0.5)
+            wall = max(1 - smooth(0.25, 1.6, f2 - f1), 0.75 * (1 - smooth(0.2, 1.1, g2 - g1)))
+            film = 0.32 + 0.2 * fbm(px, py, n, 18, (16, 32), (0.6, 0.4))
+            a = max(wall * 0.95, film)
             for cx, cy, r in holes:
                 d = math.hypot(wrap_d(px, cx, n), wrap_d(py, cy, n))
                 if d < r + 0.8:
-                    a *= 1 - 0.7 * (1 - smooth(r - 0.8, r + 0.6, d))
+                    a *= 1 - 0.8 * (1 - smooth(r - 0.7, r + 0.5, d))
             a = max(0.0, min(1.0, a))
-            lum = 0.93 + 0.07 * a
+            lum = 0.92 + 0.08 * a
             im.putpixel((x, y), (int(255 * lum * 0.98), int(255 * lum * 0.995), int(255 * lum), int(255 * a)))
     return im
 

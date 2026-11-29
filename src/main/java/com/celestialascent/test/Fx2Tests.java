@@ -200,7 +200,7 @@ public final class Fx2Tests {
         Fx2Shapes.waveColumn(s, 15, 0.05, col); // one block in from its end of 20
         double nearEnd = col[Fx2Shapes.COL_H];
         Fx2Shapes.waveColumn(s, 15, 0.15, col); // three blocks in
-        check(h, nearEnd < 0.4 * s.height() && col[Fx2Shapes.COL_H] > nearEnd * 1.5, "it tapers over a few blocks: " + nearEnd
+        check(h, nearEnd < 0.45 * s.height() && col[Fx2Shapes.COL_H] > nearEnd * 1.5, "it tapers over a few blocks: " + nearEnd
                 + ", then " + col[Fx2Shapes.COL_H]);
         h.succeed();
     }

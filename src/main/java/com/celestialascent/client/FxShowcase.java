@@ -8,6 +8,7 @@ import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Material;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.core.Scheduler;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -53,6 +54,9 @@ final class FxShowcase {
             Showcase.cmd(p, "tp @s " + STRIP_CAM);
         });
         for (Material m : Material.values()) strips(m);
+        eyeLevel();
+        whirlpools();
+        lavaLooks();
         closeUps();
         bolts();
         waveOverZone();
@@ -122,6 +126,83 @@ final class FxShowcase {
         });
     }
 
+    /** A camera with its eyes at (x, y, z) looking at (tx, ty, tz), as a tp argument (the feet 1.62 below the eyes). */
+    private static String eyes(double x, double y, double z, double tx, double ty, double tz) {
+        double dx = tx - x, dy = ty - y, dz = tz - z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        return String.format(Locale.ROOT, "%.2f %.2f %.2f %.1f %.1f", x, y - 1.62, z, yaw, pitch);
+    }
+
+    /** The first seed whose wave starts to break at one end (false) or near its middle (true). */
+    private static long peelSeed(boolean middle) {
+        for (long seed = 1; seed < 10_000; seed++) {
+            double o = Fx2Shapes.wavePeelOrigin(Fx2.wave(at(0, 0), at(0, 1), 1, 1, 10).seed(seed));
+            if (middle ? o > 0.4 && o < 0.6 : o < 0.2) return seed;
+        }
+        return 1;
+    }
+
+    /**
+     * The Tide Titan's wave from a player's eyes (standing on the floor): coming at them (the rising face, the curling
+     * lip, the foam on its crest), breaking in front of them (the lip crashing, white water rolling at them, the foam
+     * left on the draining water); the barrel from the side and from in front of the shoulder as it curls.
+     */
+    private static void eyeLevel() {
+        long middle = peelSeed(true), end = peelSeed(false);
+        String eye = eyes(0, 201.62, 0, 0, 202.6, 12);
+        for (int k : new int[]{10, 18, 23, 26}) {
+            shot("fx_gallery_wave_eye_approach_t" + k, eye, 0,
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 30), at(0, 8), 10, 4.5, 30).seed(middle), k));
+        }
+        for (int k : new int[]{29, 32, 35, 39, 44}) {
+            shot("fx_gallery_wave_eye_break_t" + k, eye, 0,
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 30), at(0, 8), 10, 4.5, 30).seed(middle), k));
+        }
+        // from the side: travelling left to right across the view, the break starting at its far end
+        for (int k : new int[]{22, 26, 29}) {
+            shot("fx_gallery_wave_side_curl_t" + k, eyes(-8.5, 201.62, -1, -8.5, 202.2, 13), 0,
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(10, 13), at(-12, 13), 6, 4.5, 30).seed(end), k));
+        }
+        // from ahead of its shoulder, into the barrel
+        shot("fx_gallery_wave_barrel", eyes(-4.5, 201.62, 3, 1, 202.6, 14), 0,
+                (p, a) -> a.fxStartedAgo(Fx2.wave(at(10, 13), at(-3, 13), 7, 4.5, 30).seed(end), 27));
+        // the peel along a long crest, from high up
+        shot("fx_gallery_wave_peel", "0 210 -6 0 32", 0,
+                (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 26), at(0, 12), 14, 4, 30).seed(end), 31));
+    }
+
+    /** The whirlpool: from above (spiral arms, eye), from a player's eyes (the bowl sloping into the eye), and the spout. */
+    private static void whirlpools() {
+        shot("fx_gallery_whirlpool_top", eyes(0, 213, 6, 0, 200, 13), 0, (p, a) -> a.fxStartedAgo(Fx2.whirlpool(at(0, 13), 6, 200), 60));
+        shot("fx_gallery_whirlpool_eye", eyes(0, 201.62, 3, 0, 200.4, 13), 0, (p, a) -> a.fxStartedAgo(Fx2.whirlpool(at(0, 13), 6, 200), 60));
+        shot("fx_gallery_whirlpool_close", eyes(-3, 204.5, 7, 0, 200.5, 13), 0,
+                (p, a) -> a.fxStartedAgo(Fx2.whirlpool(at(0, 13), 4.5, 200), 60));
+        shot("fx_gallery_whirlpool_spout", eyes(0, 202.5, 3, 0, 201.5, 13), 0,
+                (p, a) -> a.fxStartedAgo(Fx2.whirlpool(at(0, 13), 5, 200).spout(3.5), 60));
+        shot("fx_gallery_whirlpool_opening", eyes(0, 206, 2, 0, 200, 13), 0, (p, a) -> {
+            for (int i = 0; i < 3; i++) a.fxStartedAgo(Fx2.whirlpool(at(-9 + 9 * i, 13), 3.6, 200), new int[]{4, 9, 40}[i]);
+        });
+    }
+
+    /** Lava: a wave from the side and from the front by night (crust, cracks, its hot nose), a pool by night (drifting islands). */
+    private static void lavaLooks() {
+        for (int k : new int[]{24, 40, 52}) {
+            shot("fx_gallery_lava_wave_side_t" + k, eyes(5, 202.2, 0, 5, 201.8, 13), 0,
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(-12, 13), at(10, 13), 5, 3.5, 40).material(Material.LAVA).seed(77), k));
+        }
+        shot("fx_gallery_lava_wave_night", eyes(0, 201.62, 0, 0, 202, 12), 0, (p, a) -> {
+            Showcase.cmd(p, "time set 18000");
+            a.fxStartedAgo(Fx2.wave(at(0, 26), at(0, 9), 7, 3.6, 40).material(Material.LAVA).seed(78), 34);
+        });
+        shot("fx_gallery_lava_pool_night", eyes(0, 206.5, 3, 0, 200, 12), 0, (p, a) -> {
+            Showcase.cmd(p, "time set 18000");
+            a.fxStartedAgo(Fx2.pool(at(0, 12), 6.5, 400).material(Material.LAVA).seed(79), 120);
+        });
+        shot("fx_gallery_lava_pool_day", eyes(0, 206.5, 3, 0, 200, 12), 0,
+                (p, a) -> a.fxStartedAgo(Fx2.pool(at(0, 12), 6.5, 400).material(Material.LAVA).seed(79), 120));
+    }
+
     /** The wave from a player's eyes: coming at them, then from the side as it passes; a few close looks at the rest. */
     private static void closeUps() {
         for (int k : new int[]{6, 16, 26, 32, 37}) {
@@ -138,6 +219,7 @@ final class FxShowcase {
         shot("fx_gallery_tube_water_close", "-4 202 4 -60 12", 0,
                 (p, a) -> a.fxStartedAgo(Fx2.tube(new Vec3(-2, 205, 6), at(6, 12), 0.7, 200).height(1.5), 30));
         shot("fx_gallery_dome_light_close", "0 202 3 0 6", 0, (p, a) -> a.fxStartedAgo(Fx2.dome(at(0, 10), 3.5, 200).material(Material.LIGHT), 40));
+        shot("fx_gallery_dome_water_close", "0 202 3 0 6", 0, (p, a) -> a.fxStartedAgo(Fx2.dome(at(0, 10), 3.5, 200), 40));
     }
 
     /** Storm, Seraph and Void bolts at their first flash (day and night), one up close, and a chain of arcs. */

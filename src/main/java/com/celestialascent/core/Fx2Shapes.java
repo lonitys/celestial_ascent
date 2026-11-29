@@ -26,8 +26,8 @@ public final class Fx2Shapes {
     public static final int WAVE_BREAK = 20;
     /** Most ticks between the first and the last part of a crest breaking. */
     static final double WAVE_PEEL = 10;
-    /** Share of a wave's width over which each of its ends tapers to nothing (at most 6 blocks). */
-    static final double WAVE_TAPER = 0.3;
+    /** Share of a wave's width over which each of its ends tapers to nothing (at most 5 blocks). */
+    static final double WAVE_TAPER = 0.22;
     /** The wave's parts: body (back, crest, lip), face (the front under the lip), foam (on the ground at its foot). */
     public static final int WAVE_BODY = 0, WAVE_FACE = 1, WAVE_FOAM = 2;
     /**
@@ -289,13 +289,17 @@ public final class Fx2Shapes {
         long seed = s.seed();
         double across = (2 * u - 1) * w;
         c.across = across;
-        double k = coverage(s, u, 2 * w, WAVE_TAPER);
+        double k = coverage(s, u, 2 * w, WAVE_TAPER, 5);
         c.k = k;
         // the crest's height varies along it (lava in heavy lumps)
         double var = lava
                 ? 0.2 * noise(across * 0.2, tt * 0.008, 0.5, seed) + 0.12 * noise(across * 0.6, tt * 0.012, 1.5, seed)
                 : 0.14 * noise(across * 0.18, tt * 0.012, 0.5, seed) + 0.07 * noise(across * 0.45, tt * 0.02, 1.5, seed);
-        double hu = s.height() * smooth(0, waveRiseTicks(s), tt) * Math.pow(k, 0.55) * (1 + var);
+        double crest = s.height() * smooth(0, waveRiseTicks(s), tt) * (1 + var);
+        double hu = crest * Math.pow(k, 0.55);
+        // toward its ends the wave gets lower but hardly shorter: a dying shoulder, not a shrinking cap (and its
+        // texture keeps its size there)
+        double hs = crest * (0.6 + 0.4 * k);
         c.hu = hu;
         // the column's own clock: the break peels along the crest
         double tau = tt + waveLead(s, u);
@@ -321,19 +325,19 @@ public final class Fx2Shapes {
         }
         c.phi = phi;
         c.b = b;
-        c.fade = Math.pow(k, 0.8) * (1 - 0.35 * smooth(0.75, 1.0, b)) * smooth(0, 2, tt)
+        c.fade = Math.pow(k, 0.6) * (1 - 0.35 * smooth(0.75, 1.0, b)) * smooth(0, 2, tt)
                 * (1 - smooth(T + WAVE_BREAK - 7, T + WAVE_BREAK, tt));
         int i0 = (int) Math.min(keys.length - 2, Math.max(0, Math.floor(phi)));
         double f = clamp(phi - i0, 0, 1);
         double[] ka = keys[i0], kb = keys[i0 + 1];
         // a tall wave's back slope is a little shorter, so it does not reach far behind its front
-        double bk = hu > 1e-6 ? Math.min(1, (1.7 * hu + 3) / (2.6 * hu)) : 1;
+        double bk = hs > 1e-6 ? Math.min(1, (1.7 * hs + 3) / (2.6 * hs)) : 1;
         double lobe = lava ? 0.24 * noise(across * 0.25, tt * 0.012, 7.5, seed) : 0;
         for (int i = 0; i < CHAIN; i++) {
             double sk = ka[2 * i] + (kb[2 * i] - ka[2 * i]) * f, yk = ka[2 * i + 1] + (kb[2 * i + 1] - ka[2 * i + 1]) * f;
             if (i < 5) sk *= bk + (1 - bk) * i / 5.0;
             if (lava) sk += lobe * LAVA_LOBE[i];
-            c.p[2 * i] = sk * hu;
+            c.p[2 * i] = sk * hs;
             c.p[2 * i + 1] = yk * hu;
             c.thick[i] = ink[i0][i] + (ink[i0 + 1][i] - ink[i0][i]) * f;
             c.foam[i] = foam == null ? 0 : foam[i0][i] + (foam[i0 + 1][i] - foam[i0][i]) * f;
@@ -390,7 +394,9 @@ public final class Fx2Shapes {
             band = lava ? 0 : clamp(Math.max(line * (1 - b), wash * patch), 0, 1) * c.k * smooth(0, 0.2, v) * (1 - smooth(0.75, 1, v));
             deep = 0;
         } else {
-            double x = part == WAVE_BODY ? TIP * v : FOOT - (FOOT - TIP) * v;
+            // rows closer together toward the lip's tip, where the profile turns fastest (both parts end there)
+            double toward = 1 - Math.pow(1 - clamp(v, 0, 1), 1.35);
+            double x = part == WAVE_BODY ? TIP * toward : FOOT - (FOOT - TIP) * toward;
             double[] o = CHAIN_OUT.get();
             chain(c, x, o);
             sl = o[0];
@@ -454,7 +460,7 @@ public final class Fx2Shapes {
         double nx = -hz / lh, nz = hx / lh;
         double fall = clamp(s.ticks() * 0.25, 3, 10);
         long seed = s.seed();
-        double k = coverage(s, u, lh, 0.22);
+        double k = coverage(s, u, lh, 0.22, 2.5);
         double hu = wallHeight(s, t) * Math.pow(k, 0.5) * (1 + 0.1 * noise(u * lh * 0.3, t * 0.05, 1.5, seed));
         double bulge = (0.15 + 0.5 * s.width()) * noise(u * lh * 0.35, v * hu * 0.35 - t * 0.3, 4.5, seed) * smooth(0, 0.25, v);
         out[X] = from.x + hx * u + nx * bulge;
@@ -679,8 +685,9 @@ public final class Fx2Shapes {
             // heavy, slow swells instead of rings; crust islands drift on the molten middle, the margin has cooled
             double wx = s.from().x + x - poolDriftX(s) * t, wz = s.from().z + z - poolDriftZ(s) * t;
             ripple = 0.5 + 0.5 * noise(wx * 0.35, wz * 0.35, t * 0.02, seed + 21);
-            double isl = noise(wx * 0.17, wz * 0.17, 0.5, seed + 17) + 0.35 * noise(wx * 0.45, wz * 0.45, 2.5, seed + 19);
-            crust = clamp(smooth(-0.05, 0.3, isl) + 0.85 * smooth(r - 1.8, r - 0.3, d), 0, 1)
+            // islands two or three blocks across, a cooled margin
+            double isl = noise(wx * 0.36, wz * 0.36, 0.5, seed + 17) + 0.4 * noise(wx * 0.8, wz * 0.8, 2.5, seed + 19);
+            crust = clamp(smooth(0.05, 0.28, isl) + 0.85 * smooth(r - 1.5, r - 0.3, d), 0, 1)
                     * (0.35 + 0.65 * smooth(0, clamp(s.ticks() * 0.25, 4, 30), t));
             band = (1 - crust) * 0.5 * edge * hole * show;
         } else {
@@ -936,10 +943,10 @@ public final class Fx2Shapes {
 
     /**
      * How much stands at {@code across} (0 to 1 along {@code extent} blocks): it tapers to 0 at both ends and into
-     * every gap of the spec's lane mask.
+     * every gap of the spec's lane mask; each end over {@code share} of the extent, at most {@code most} blocks.
      */
-    static double coverage(Spec s, double across, double extent, double share) {
-        double taper = Math.min(share >= WAVE_TAPER ? 6 : 2.5, extent * share);
+    static double coverage(Spec s, double across, double extent, double share, double most) {
+        double taper = Math.min(most, extent * share);
         double k = smooth(0, taper, Math.min(across, 1 - across) * extent);
         if (s.mask() == Fx2.NO_GAPS || k <= 0) return Math.max(0, k);
         double pos = clamp(across, 0, 1) * Fx2.LANES;
