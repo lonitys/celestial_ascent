@@ -320,8 +320,10 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 
 `BossAi` runs every 10 ticks after the scene and stagger guards: the ranged rule (starts the `gapCloser()` attack, else
 raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
-(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down. `breakCover(t)` opens the line of
-sight through arena edits, teleporting if refused.
+(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down, never into lava or the void: where
+the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets Slow Falling that
+Grounded leaves on and a flat steer to the nearest safe ground within `RESCUE_RADIUS` (none in reach: it only floats).
+`breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
 
 ### 3.9 The timings file
 

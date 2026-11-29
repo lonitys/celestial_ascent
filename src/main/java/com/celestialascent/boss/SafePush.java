@@ -202,4 +202,74 @@ public final class SafePush {
         Vec3 away = new Vec3(ratioX, 0, ratioZ).normalize().scale(strength);
         return of(e, new Vec3(v.x / 2 - away.x, e.onGround() ? Math.min(0.4, v.y / 2 + strength) : v.y, v.z / 2 - away.z));
     }
+
+    // ---- a fall from the sky: all the way down
+
+    /** Ticks of a fall {@link #descent} follows at most: a minute (Slow Falling floats down from the build limit in less). */
+    public static final int DESCENT_TICKS = 1200;
+
+    /**
+     * Where a fall down the column at {@code bx, bz} from the height {@code fromY} comes down, if that is safe ground:
+     * the first block that decides it, going down at most to the bottom of the world, as {@link #safeGround} judges
+     * blocks. A block one can stand on gives its standing height, a water source its top; lava, fire or a magma block,
+     * nothing at all down to the bottom (the void) or an unloaded chunk give NaN. Flowing water does not decide.
+     */
+    public static double fallGround(Level level, int bx, int bz, double fromY) {
+        if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return Double.NaN;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, Mth.floor(fromY), bz);
+        for (int y = Mth.floor(fromY); y >= level.getMinBuildHeight(); y--) {
+            double top = decides(level, p.setY(y));
+            if (!Double.isInfinite(top)) return top;
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * Where {@code e}, given the velocity {@code v}, comes down, if that is on safe ground; else null. Made for a flier
+     * pulled out of the sky ({@link BossAi#groundTarget}): unlike {@link #landing(LivingEntity, Vec3)} it looks all the
+     * way down. Its fall is followed tick by tick as vanilla's air moves it (its gravity attribute, at most
+     * {@link #SLOW_FALLING_GRAVITY} while it falls with {@code slowFalling}, {@link #VERTICAL_DRAG}, {@link #AIR_DRAG}),
+     * without collisions, and each tick the blocks it passes on its column decide as in {@link #fallGround}: a block one
+     * can stand on or a water source is where it comes down; lava, fire or a magma block is not safe, nor is falling out
+     * of the world (the void), nor still falling after {@link #DESCENT_TICKS} ticks, nor an unloaded chunk.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static Vec3 descent(LivingEntity e, Vec3 v, boolean slowFalling) {
+        Level level = e.level();
+        double g = e.getGravity(), falling = slowFalling ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int t = 0; t < DESCENT_TICKS; t++) {
+            double pull = vy <= 0 ? falling : g;
+            double ny = y + vy;
+            x += vx;
+            z += vz;
+            int bx = Mth.floor(x), bz = Mth.floor(z);
+            if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return null;
+            for (int by = Mth.floor(y); by >= Mth.floor(ny); by--) {
+                double top = decides(level, p.set(bx, by, bz));
+                if (Double.isNaN(top)) return null;
+                if (!Double.isInfinite(top)) return new Vec3(x, top, z);
+            }
+            y = ny;
+            if (y < level.getMinBuildHeight()) return null;
+            vy = (vy - pull) * VERTICAL_DRAG;
+            vx *= AIR_DRAG;
+            vz *= AIR_DRAG;
+        }
+        return null;
+    }
+
+    /**
+     * What a block does to a fall that reaches it: NaN for lava, fire or magma ({@link #burns}); the height one comes to
+     * rest at for a block one can stand on (its standing height) or a water source (its top); infinity where the fall
+     * goes on through it (air, flowing water, a plant).
+     */
+    private static double decides(Level level, BlockPos p) {
+        if (burns(level, p)) return Double.NaN;
+        if (ZoneGround.standable(level, p)) return ZoneGround.standingHeight(level, p);
+        FluidState fluid = level.getFluidState(p);
+        if (fluid.is(FluidTags.WATER) && fluid.isSource()) return p.getY() + 1;
+        return Double.POSITIVE_INFINITY;
+    }
 }
