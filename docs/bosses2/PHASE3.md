@@ -42,6 +42,20 @@ a boss that "did nothing". Time such tests by the boss's own `tickCount` and lea
 (`rimBreaksWithinThePlainStageChange` does both now). `FailedTestCleanup` did its job in that run: the one failure left
 no echo in the batches after it.
 
+*Phase 3, step A (the audit).* `-Dcelestialascent.test.lateBoss=N` (`CelestialBoss.LATE_START`, e.g. through
+`JAVA_TOOL_OPTIONS`) makes every boss start ticking N ticks after it was added. With N = 5, 64 tests failed: intros,
+stage changes, staggers, combos, channels, the ward, minions on stage changes, the reload tests' first part. They now
+schedule through `test/BossClock` (`clock.at(n, r)`: test tick n plus the boss's measured lag, the same tick when there
+is none), with 60 ticks more timeout, and so do the Leviathan, Seraph and Storm `arenaChangesOffFallsBack` (seen
+flaking) and every Leviathan island test (`rimBreaksAwayAndIsRestored` failed with "stage 3 has begun: 0" in this
+step). With N = 5 five reload tests still fail, only because the simulation makes a reloaded boss late again, which a
+boss added to a loaded chunk never is. With N = 40, 82 of the first 139 still fail: tests that force attacks or check
+deaths and ultimates on fixed test ticks (`*Ultimate`, `death*`, `channelGoes*`, `persistingAttackEnds*`,
+`rangedCheese*`, `stageChanges*`, the reload tests). They are left: a lag that long has not been seen outside the island
+tests, and each is a mechanical change to `BossClock` when one flakes. `FailedTestCleanupTests.aFailedTestCleansUpAfterItself`
+failed twice in a row (its nested test had not started at tick 6: a GameTest starts only once its chunks tick entities)
+and now waits for its nested tests.
+
 ## The unified minion contract (`tools/art/bosses/validate.py`)
 
 The Stars and the Empire lane had each ported the titans' minion check into the bosses family with its own schema
@@ -84,7 +98,8 @@ T Titans, S Stars, E Empire, G the lane guide.
 
 ### Framework
 
-- [ ] **Hazard damage vs shields** (T, S). Every hit is `mobAttack`/`strike`, so a raised shield blocks it:
+- [x] **Hazard damage vs shields** (T, S). Done in 3b69494 (`boss_hazard`, `strikeHazard`) and cb646c1 (every boss; the
+  table is "Hazards and blows" below). Every hit is `mobAttack`/`strike`, so a raised shield blocks it:
   - the Magma burn clock, streams and pools;
   - the Storm's strikes and the Tide's currents;
   - the Herald's supernova, from anywhere in the open;
@@ -92,25 +107,48 @@ T Titans, S Stars, E Empire, G the lane guide.
 
   Their knockback also comes from the boss's position. Decide on a damage type of their own (`bypasses_shield`, and
   `no_knockback` for falling ones, as the sun fire's type) or a framework option on `strike`.
-- [ ] **`passiveTick` during a stagger** (G, T): auras and ambient hazards keep running (Magma heat and burn clock, Storm
-  strikes). Decide whether a stagger pauses them.
+- [x] **`passiveTick` during a stagger** (G, T): auras and ambient hazards keep running (Magma heat and burn clock, Storm
+  strikes). Decide whether a stagger pauses them. Done in cfe1db5: the boss's own auras and ambient attacks moved to
+  `auraTick`, never called while staggered (the Magma heat, the Storm's strikes from the sky, the Void darkness, the
+  Herald's kindling); what it placed stays in `passiveTick` and runs on (streams, pools, the burn clock, rods, the
+  throne, sun fire, pylons, rifts, choir crystals).
 - [ ] **The stage-change explosion hides the boss** (S, E): `CelestialBoss` starts every TRANSITION with two
   `EXPLOSION_EMITTER`s at the boss's middle, which cover it for about 12 ticks under the title card (rule 4.6). Shrink or
   replace it, here or in the Fx 2.0 pass.
-- [ ] **`SafePush.burns()` names `stars.SunFireBlock`** (S): move unsafe landing ground (lava, fire, magma, sun fire) to a
-  block tag so `boss/` names no lane's block.
-- [ ] **One "ground under a player" helper in `ZoneGround`** (S): `groundY(level, x, z, e.getY(), depth)` starts 2 blocks
+- [x] **`SafePush.burns()` names `stars.SunFireBlock`** (S): move unsafe landing ground (lava, fire, magma, sun fire) to a
+  block tag so `boss/` names no lane's block. Done in 3cfaeb8: `celestialascent:unsafe_landing` (fire and soul fire,
+  campfires while lit, lava, magma, sun fire), filled in `BlockTagGen`.
+- [x] **One "ground under a player" helper in `ZoneGround`** (S): `groundY(level, x, z, e.getY(), depth)` starts 2 blocks
   above the feet, so a zone lands on a low roof over the player. Move `SunHerald.groundUnder` (from the feet down, a
   door, ladder or open trapdoor is no wall) to `ZoneGround` and use it wherever a boss puts a zone under a player.
+  Done in 4cadbfd: `ZoneGround.groundUnder`, `CelestialBoss.groundUnder` / `groundAtFeet`, used by every zone under or
+  right by a creature (Frost, Magma, Storm, Tide, Sentinel mortars, Seraph and Leviathan `aimGround`, Void).
 - [ ] **Spinning bones, blends, stage postures** (T, E): move the Void Sovereign's halo and chest star onto the Titans
   lane's `spinningBones`, then blend "main" 5 ticks (its walk cuts stop jumping) and give its stages postures; the same
   for any other boss with blend 0.
-- [ ] **`groundingPulseWithoutOwnAntiAir` needs a test boss of its own** (G, T): every ground boss has its own anti-air
-  now, so the test falls back to forcing the pulse on a Frost Titan and no longer tests the AI rule choosing it.
-- [ ] **Tests timed by test ticks** (merge): check the boss-heavy tests for timing by the test's ticks where a late
-  first boss tick would break them (see "The late-ticking boss"); time them by the boss's `tickCount`.
+- [x] **`groundingPulseWithoutOwnAntiAir` needs a test boss of its own** (G, T): every ground boss has its own anti-air
+  now, so the test falls back to forcing the pulse on a Frost Titan and no longer tests the AI rule choosing it. Done in
+  d7c05ad: `test/TestBoss`, a ground boss without anti-air registered nowhere (it borrows the Frost Titan's type).
+- [x] **Tests timed by test ticks** (merge): check the boss-heavy tests for timing by the test's ticks where a late
+  first boss tick would break them (see "The late-ticking boss"); time them by the boss's `tickCount`. Done in b0cd51a
+  and ce562d9, see "The late-ticking boss" for what is left.
 - [ ] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
   `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change").
+- [x] **Blink teleports slide on the client** (coordinator): vanilla lerps a teleported mob over 3 client ticks. Done in
+  36a390c: `CelestialBoss.lerpTo` snaps a move of more than `SNAP_DISTANCE` (4) blocks, old positions too.
+- [x] **The Magma Titan's `strike` override** (coordinator) left a refused hit's victim with no damage cooldown. Done in
+  d0f002f: the cooldown and the burn's mark are put back (kept as the titan's own override).
+- [x] **The void-mode Collapse** (coordinator; Void Sovereign N1): one raised block called the cave-in off over the whole
+  circle. Done in e78273a: the collapse circles and `ThroneY` take the most common ground (ties to the higher).
+- [x] **A leftover Sentinel Construct** (coordinator) 2 blocks off an old floor after a passing test. Traced in f5f17c4:
+  no mob of ours stays loaded at the end of a run, but a boss carried out of its test's loaded ground (a teleport, a
+  blink, a throw) into a chunk that is not loaded is unloaded and saved with it at once, past its test's discard and
+  succeed()'s sweep (homeTeleportWaitsForTheAttack every run; lowHovererMeetsTheFireGeyser,
+  shadowStepComesOutBehindItsTarget, bulletsLandAtMostOneEveryGap in one run), and comes back when a later test or run
+  loads that chunk. `FailedTestCleanup.dropLeftovers` drops a mob of ours that loads from disk outside every running
+  test's ground; homeTeleportWaitsForTheAttack holds its home chunk loaded.
+- [x] **Frozen showcase frames show one tick on** (coordinator): documented in LANE-GUIDE §7 (b780508), not changed (the
+  `/tick step` counts are spread over every tour).
 - Dropped: `findReady(predicate, target)` (G). No lane wrote that loop.
 
 ### Hazards and blows
@@ -207,9 +245,10 @@ Tide Titans, the Sun Herald, the Astral Seraph and the Void Sovereign, forced on
 
 ### Docs
 
-- [ ] **`BossKnockback.Ally`** (E): document it in LANE-GUIDE §3.6 (allies) and §8 ("Knockback is the framework's" still
+- [x] **`BossKnockback.Ally`** (E; done in 7f1dc7d): document it in LANE-GUIDE §3.6 (allies) and §8 ("Knockback is the framework's" still
   says the Void Sovereign's wraiths are not covered), and in `BossKnockback`'s class javadoc.
-- [ ] **The Codex** still says "four phases" for the Void Sovereign (E; the guide chapter).
+- [x] **The Codex** still says "four phases" for the Void Sovereign (E; the guide chapter). Done in e261750: "three
+  stages" / "drei Stufen", lang regenerated.
 
 ### Port pass (sub-project E)
 
@@ -217,4 +256,6 @@ Tide Titans, the Sun Herald, the Astral Seraph and the Void Sovereign, forced on
 - [ ] `VoidWraith.doHurtTarget` copies vanilla's (to send a Knockback weapon's push through `BossKnockback.knockback`);
   its signature changes in 1.21.2 and later (E).
 - [ ] The Storm Titan's lightning rod: newer versions add weathering copper parts (T).
-- [ ] The sun fire's data-driven damage type needs its JSON in each port's data pack (`SunFireDamage.of` looks it up).
+- [ ] The sun fire's data-driven damage type needs its JSON in each port's data pack (`SunFireDamage.of` looks it up), and
+  so does the boss hazard's (`BossHazardDamage.of`, `celestialascent:boss_hazard`, with its two damage type tags), and the
+  block tag `celestialascent:unsafe_landing`.
