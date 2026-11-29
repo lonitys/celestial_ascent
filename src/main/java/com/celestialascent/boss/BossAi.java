@@ -497,10 +497,12 @@ public final class BossAi {
      * down), the target gets, instead of the pull, a steer with no downward part toward the nearest safe ground within
      * {@link #RESCUE_RADIUS} blocks, fitted to bring it down there ({@link #safeDescent}), and Slow Falling for that
      * descent and {@link #RESCUE_MARGIN} more ticks, which Grounded leaves on ({@link GroundedEffect#allowSlowFalling});
-     * Grounded lasts at least as long. With no safe ground in reach it is not pulled at all and floats down with Slow
-     * Falling ({@link #RESCUE_SLOW_FALLING} ticks). Grounded renews both while it is still in the air, and takes the
-     * Slow Falling away as it lands. Over safe ground the pull is as it always was. Call it once per hit, not every tick:
-     * each call decides afresh.
+     * Grounded lasts at least as long, and both are renewed while it is still in the air. With no safe ground in reach it
+     * is not pulled at all and floats down with Slow Falling ({@link #RESCUE_SLOW_FALLING} ticks, renewed while it is in
+     * the air: {@link GroundedEffect#allowFloating}), but Grounded keeps its normal time, so it can glide or fly away once
+     * that ends: never kill through the void. Its Slow Falling is taken away as it lands; a floating descent also ends
+     * when it glides or flies again. Over safe ground the pull is as it always was. Call it once per hit, not every
+     * tick: each call decides afresh.
      */
     public static void groundTarget(CelestialBoss boss, LivingEntity t) {
         if (ignored(t) || !t.isAlive()) return;
@@ -514,10 +516,15 @@ public final class BossAi {
         if (SafePush.descent(t, pull, false) == null) {
             Descent d = safeDescent(boss, t);
             pull = d.steer();
-            int ticks = d.ticks() < 0 ? RESCUE_SLOW_FALLING : d.ticks() + RESCUE_MARGIN;
-            GroundedEffect.allowSlowFalling(t);
-            t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, ticks, 0, false, false, true), boss);
-            if (ticks > GROUNDED_TICKS) t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, ticks, 0, false, false, true), boss);
+            if (d.ticks() < 0) {
+                GroundedEffect.allowFloating(t); // Grounded keeps its normal time: it may glide away once that ends
+                t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, RESCUE_SLOW_FALLING, 0, false, false, true), boss);
+            } else {
+                int ticks = d.ticks() + RESCUE_MARGIN;
+                GroundedEffect.allowSlowFalling(t);
+                t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, ticks, 0, false, false, true), boss);
+                if (ticks > GROUNDED_TICKS) t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, ticks, 0, false, false, true), boss);
+            }
         }
         t.setDeltaMovement(pull);
         t.hasImpulse = true;

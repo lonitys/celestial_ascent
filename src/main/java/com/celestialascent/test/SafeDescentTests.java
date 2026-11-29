@@ -126,35 +126,98 @@ public final class SafeDescentTests {
 
     /**
      * With no safe ground in reach (a lava sea reaching farther than {@link BossAi#RESCUE_RADIUS} all round), the flier is
-     * not pulled down at all: Slow Falling, no velocity. A pig grounded 120 blocks over the sea floats down far longer
-     * than its first Slow Falling: past it, still in the air, it keeps Slow Falling and Grounded (renewed), neither ends
-     * mid-air.
+     * not pulled down at all: Slow Falling, no velocity, and Grounded for its normal time only, so it can glide away once
+     * that ends. A pig grounded 120 blocks over the sea floats down far longer: past its first Slow Falling and past
+     * Grounded's end, still in the air, it keeps Slow Falling (renewed) all the way, while Grounded has lapsed.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "safe_descent_sea", skyAccess = true)
     public static void flierOverALavaSeaOnlyFloats(GameTestHelper h) {
         Rig rig = new Rig(h);
         int r = BossAi.RESCUE_RADIUS + 1;
-        ServerPlayer[] p = {null};
         Pig[] pig = {null};
+        boolean[] lost = {false};
         rig.guard(() -> {
             rig.lavaPool(7 - r, 7 + r, 7 - r, 7 + r);
             CelestialBoss boss = rig.boss(new Vec3(7.5 - r - 3, TOP, 7.5));
-            p[0] = rig.glider(new Vec3(7.5, TOP + HIGH, 7.5));
-            pig[0] = rig.pig(new Vec3(3.5, TOP + 120, 7.5));
-            BossAi.groundTarget(boss, p[0]);
+            ServerPlayer p = rig.glider(new Vec3(7.5, TOP + HIGH, 7.5));
+            pig[0] = rig.pig(new Vec3(8.5, TOP + 120, 6.5)); // every column in its reach is lava too
+            BossAi.groundTarget(boss, p);
             BossAi.groundTarget(boss, pig[0]);
-            h.assertTrue(p[0].hasEffect(GroundedEffect.GROUNDED) && !p[0].isFallFlying(), "grounded, no longer gliding");
-            h.assertTrue(p[0].hasEffect(MobEffects.SLOW_FALLING), "Slow Falling");
-            h.assertTrue(p[0].getEffect(MobEffects.SLOW_FALLING).getDuration() <= BossAi.RESCUE_SLOW_FALLING,
-                    "for a while at first, " + p[0].getEffect(MobEffects.SLOW_FALLING).getDuration());
-            h.assertTrue(p[0].getDeltaMovement().equals(Vec3.ZERO), "not pulled at all, " + p[0].getDeltaMovement());
+            rig.assertOnlyFloats(p, "the glider over the lava sea");
+            rig.assertOnlyFloats(pig[0], "the pig over the lava sea");
+            rig.watchSlowFalling(pig[0], lost);
         });
-        h.runAfterDelay(BossAi.RESCUE_SLOW_FALLING + 30, () -> {
+        h.runAfterDelay(Math.max(BossAi.GROUNDED_TICKS, BossAi.RESCUE_SLOW_FALLING) + 30, () -> {
             try {
-                Pig high = pig[0];
-                h.assertTrue(high.isAlive() && !high.onGround() && high.getY() > rig.top() + 20, "the pig still floats down, at " + h.relativeVec(high.position()));
-                h.assertTrue(high.hasEffect(MobEffects.SLOW_FALLING) && GroundedEffect.slowFallingAllowed(high), "still in the air: still Slow Falling");
-                h.assertTrue(high.hasEffect(GroundedEffect.GROUNDED), "and still grounded");
+                rig.assertStillFloats(pig[0], 20, lost, "the pig over the lava sea");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The same over the void (the rule: never kill through the void): a flier high over a hole wider than
+     * {@link BossAi#RESCUE_RADIUS} all round gets Grounded for its normal time only, so it can glide away once that ends,
+     * and Slow Falling, and is not pulled; a pig grounded there keeps Slow Falling while it floats down, past Grounded's
+     * end, which lapses. In a batch of its own: the hole reaches past the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "safe_descent_void_float", skyAccess = true)
+    public static void flierOverTheVoidOutOfReachOnlyFloats(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        int r = BossAi.RESCUE_RADIUS + 1;
+        Pig[] pig = {null};
+        boolean[] lost = {false};
+        rig.guard(() -> {
+            rig.voidHole(7 - r, 7 + r, 7 - r, 7 + r);
+            CelestialBoss boss = rig.boss(new Vec3(7.5, TOP, 7.5 - r - 3));
+            ServerPlayer p = rig.glider(new Vec3(7.5, TOP + HIGH, 7.5));
+            pig[0] = rig.pig(new Vec3(8.5, TOP + 60, 6.5)); // every column in its reach is void too
+            BossAi.groundTarget(boss, p);
+            BossAi.groundTarget(boss, pig[0]);
+            rig.assertOnlyFloats(p, "the glider over the void");
+            rig.assertOnlyFloats(pig[0], "the pig over the void");
+            rig.watchSlowFalling(pig[0], lost);
+        });
+        h.runAfterDelay(Math.max(BossAi.GROUNDED_TICKS, BossAi.RESCUE_SLOW_FALLING) + 30, () -> {
+            try {
+                rig.assertStillFloats(pig[0], 5, lost, "the pig over the void");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A floating descent (no safe ground was in reach) ends as soon as its flier glides or flies again once Grounded has
+     * lapsed: its Slow Falling is no longer renewed (what is left of it stays), and the boss's flying rule answers the
+     * flight. A glide tried while Grounded still lasts is stopped and the descent goes on; so does one nobody breaks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH, skyAccess = true)
+    public static void glidingAgainEndsTheDescent(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer[] p = new ServerPlayer[4];
+        rig.guard(() -> {
+            p[0] = rig.floater(new Vec3(3.5, TOP + HIGH, 3.5), false);
+            p[1] = rig.floater(new Vec3(11.5, TOP + HIGH, 3.5), false);
+            p[2] = rig.floater(new Vec3(3.5, TOP + HIGH, 11.5), false);
+            p[3] = rig.floater(new Vec3(11.5, TOP + HIGH, 11.5), true);
+            p[0].startFallFlying();
+            p[1].getAbilities().mayfly = true;
+            p[1].getAbilities().flying = true;
+            p[1].onUpdateAbilities();
+            p[3].startFallFlying();
+        });
+        h.runAfterDelay(2, () -> {
+            try {
+                h.assertFalse(GroundedEffect.slowFallingAllowed(p[0]), "gliding again: the descent ends");
+                h.assertTrue(p[0].hasEffect(MobEffects.SLOW_FALLING), "gliding again: what is left of its Slow Falling stays");
+                h.assertFalse(GroundedEffect.slowFallingAllowed(p[1]), "flying again: the descent ends");
+                h.assertTrue(GroundedEffect.floating(p[2]), "nobody breaks it: the descent goes on");
+                h.assertFalse(p[3].isFallFlying(), "still grounded: its glide is stopped");
+                h.assertTrue(GroundedEffect.floating(p[3]), "still grounded: the descent goes on");
             } finally {
                 rig.cleanUp();
             }
@@ -279,6 +342,52 @@ public final class SafeDescentTests {
             p.setDeltaMovement(0.8, -0.3, 0.2);
             players.add(p);
             return p;
+        }
+
+        /**
+         * A mock survival player in the air, not gliding, in a floating descent (no safe ground was in reach): Slow Falling
+         * and the leave to keep it; Grounded too when {@code grounded}, else it has lapsed.
+         */
+        ServerPlayer floater(Vec3 rel, boolean grounded) {
+            ServerPlayer p = Bosses2Tests.survivalPlayer(h, rel);
+            players.add(p);
+            p.setOnGround(false);
+            GroundedEffect.allowFloating(p);
+            p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, BossAi.RESCUE_SLOW_FALLING, 0, false, false, true));
+            if (grounded) p.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, BossAi.GROUNDED_TICKS, 0, false, false, true));
+            return p;
+        }
+
+        /**
+         * {@code t}, grounded with no safe ground in reach, only floats: no longer gliding, Grounded for its normal time
+         * only (it may glide away once that ends), Slow Falling for a while in a floating descent, and not pulled at all.
+         */
+        void assertOnlyFloats(LivingEntity t, String what) {
+            h.assertTrue(t.hasEffect(GroundedEffect.GROUNDED) && !t.isFallFlying(), what + ": grounded, no longer gliding");
+            CoreTests.eq(h, BossAi.GROUNDED_TICKS, t.getEffect(GroundedEffect.GROUNDED).getDuration(), what + ": grounded for its normal time only");
+            h.assertTrue(t.hasEffect(MobEffects.SLOW_FALLING) && GroundedEffect.floating(t), what + ": Slow Falling, floating down");
+            h.assertTrue(t.getEffect(MobEffects.SLOW_FALLING).getDuration() <= BossAi.RESCUE_SLOW_FALLING,
+                    what + ": for a while at first, " + t.getEffect(MobEffects.SLOW_FALLING).getDuration());
+            h.assertTrue(t.getDeltaMovement().equals(Vec3.ZERO), what + ": not pulled at all, " + t.getDeltaMovement());
+        }
+
+        /** Sets {@code lost[0]} once {@code e} is in the air without Slow Falling. */
+        void watchSlowFalling(LivingEntity e, boolean[] lost) {
+            h.onEachTick(() -> {
+                if (e.isAlive() && !e.onGround() && !e.hasEffect(MobEffects.SLOW_FALLING)) lost[0] = true;
+            });
+        }
+
+        /**
+         * {@code pig} floated past Grounded's end and its first Slow Falling: still in the air more than {@code above}
+         * blocks over the ground's height, its Slow Falling renewed all the way ({@link #watchSlowFalling}), Grounded
+         * lapsed.
+         */
+        void assertStillFloats(Pig pig, double above, boolean[] lost, String what) {
+            h.assertTrue(pig.isAlive() && !pig.onGround() && pig.getY() > top() + above, what + ": still floats down, at " + h.relativeVec(pig.position()));
+            h.assertFalse(lost[0], what + ": never in the air without Slow Falling");
+            h.assertTrue(pig.hasEffect(MobEffects.SLOW_FALLING) && GroundedEffect.floating(pig), what + ": still in the air: still Slow Falling");
+            h.assertFalse(pig.hasEffect(GroundedEffect.GROUNDED), what + ": Grounded lapsed at its normal end, so it may glide away");
         }
 
         /** The block under an absolute position, at the ground's height. */
