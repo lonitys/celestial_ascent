@@ -1,38 +1,251 @@
 package com.celestialascent.abyss;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SafePush;
+import com.celestialascent.boss.SpreadingRings;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
-import com.celestialascent.core.Scheduler;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
 /**
- * Void Sovereign: 3000 HP, four phases. The final boss, far beyond the Ender Dragon (200 HP).
- * Cleaves, void meteors, black holes, abyssal rends; wraith calls, floor collapse and the Unmaking.
+ * Void Sovereign (3,000 HP), the final boss, deep in the Abyss, on the 2.0 framework.
+ *
+ * <p>Moveset by stage (phase 0, 1, 2):
+ * <ul>
+ *   <li>stage 1: void_cleave (a sweep before it), void_meteors (crying obsidian falls on circles round everyone near),
+ *       black_hole (a vortex that pulls everyone round it in: walk out of it), abyssal_rend (a long wedge of void before
+ *       it), shadow_step (the gap closer: it steps out of the shadows behind its target and cleaves), void_snare
+ *       (anti-air: a chain of void drags a flier down, grounded);</li>
+ *   <li>stage 2 adds wraith_call (its Void Wraiths, at most {@link #WRAITH_CAP}), collapse (the ground caves in under
+ *       everyone near) and void_chains (up to three chained to it for 4 s: farther than 8 blocks yanks them back and
+ *       hurts); the combo shadow_rend chains shadow_step, void_cleave and abyssal_rend;</li>
+ *   <li>stage 3 adds unmaking (the ultimate: it blinks onto four players in turn, a blast each) and abyssal_throne (the
+ *       floor crumbles into the void in rings from the outside in for 20 s, then comes back ring by ring: stand near it
+ *       on what remains).</li>
+ * </ul>
+ * Its arena is a cave of the Abyss: every spot it steps to and every zone stands on real ground (no-ground fallback: the
+ * spot or zone is left out, rule 4.8), and the floor crumbles only where the drop is one block (never into a cave under
+ * it). Its legs hang from "body": the flinch tilts the torso. Its minions are its own Void Wraiths (not boss minions:
+ * {@link #minionsOnStageChange} false); every effect of its spares them ({@link #isAlly}) and they leave with it. A hidden
+ * target is answered with shadow_step, or a plain step out of the shadows next to it.
  */
 public class VoidSovereign extends CelestialBoss {
     private static final DustParticleOptions VOID = new DustParticleOptions(new Vector3f(0.37f, 0.17f, 0.6f), 2.5f);
+    private static final BlockState CHAIN_CORE = Blocks.BLACK_CONCRETE.defaultBlockState();
+    private static final BlockState CHAIN_GLOW = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+
+    // ---- void_cleave ----
+    /** void_cleave: the reach and half angle of its sweep before it, and its damage (1.x: 26, Wither II 5 s, a push). */
+    public static final double CLEAVE_REACH = 6.5;
+    public static final float CLEAVE_HALF_ANGLE = 70, CLEAVE_DAMAGE = 26;
+    private static final int CLEAVE_WINDUP = 16;
+
+    // ---- void_meteors ----
+    /** void_meteors: each meteor's circle and damage, how many fall, how often they are launched and how long they fall. */
+    public static final double METEOR_RADIUS = 3;
+    public static final float METEOR_DAMAGE = 18;
+    public static final int METEOR_COUNT = 7, METEOR_EVERY = 6, METEOR_FALL = 20;
+    /** Least ticks between two meteors that land on one creature in a run: each one that lands lands in full (trap 1). */
+    public static final int METEOR_GAP = 12;
+    private static final int METEOR_WINDUP = 12;
+
+    // ---- black_hole ----
+    /** black_hole: how far its pull reaches, its core (the damage circle) and how high over the ground the vortex hangs. */
+    public static final double HOLE_PULL_RADIUS = 14, HOLE_CORE = 2.2, HOLE_HEIGHT = 1.5;
+    /**
+     * Its pull a tick, toward the vortex: {@code HOLE_PULL_MIN + HOLE_PULL_GAIN * (reach - distance)}, 0.03 at its edge
+     * to 0.072 at its middle. Trap 10: a player's server velocity settles at p * 0.546 / (1 - 0.546) = 1.2 p, at most
+     * 0.087, below a walker's own 0.098: everyone can walk out of it (slowly near the core), no one who stands still can.
+     */
+    public static final double HOLE_PULL_MIN = 0.03, HOLE_PULL_GAIN = 0.003;
+    public static final float HOLE_DAMAGE = 8;
+    /** Ticks between the core's hits (1.x: every 5, so damage immunity ate every second one). */
+    public static final int HOLE_EVERY = 12;
+    private static final int HOLE_WINDUP = 14, HOLE_ACTIVE = 60;
+
+    // ---- abyssal_rend ----
+    public static final double REND_REACH = 15;
+    public static final float REND_HALF_ANGLE = 30, REND_DAMAGE = 20;
+    private static final int REND_WINDUP = 20;
+
+    // ---- shadow_step ----
+    /** shadow_step: how far behind its target it steps out, its cleave there (a cone toward the target) and its damage. */
+    public static final double STEP_BEHIND = 2.5, STEP_REACH = 5;
+    public static final float STEP_HALF_ANGLE = 60, STEP_DAMAGE = 20;
+    /** The windup tick on which it steps out of the shadows (its cleave lands on the impact, STEP_WINDUP). */
+    public static final int STEP_AT = 8;
+    private static final int STEP_WINDUP = 14;
+
+    // ---- void_snare ----
+    public static final double SNARE_RANGE = 40;
+    public static final float SNARE_DAMAGE = 12;
+    private static final int SNARE_WINDUP = 12, SNARE_ACTIVE = 6;
+
+    // ---- wraith_call ----
+    /** Most of its Void Wraiths alive at once (as the framework's cap of boss minions). */
+    public static final int WRAITH_CAP = 4;
+    private static final int WRAITH_WINDUP = 15;
+
+    // ---- collapse ----
+    /** collapse: whom it reaches, the circle under each and its damage; the ground in it caves in for COLLAPSE_HOLD ticks. */
+    public static final double COLLAPSE_REACH = 30, COLLAPSE_RADIUS = 2.5;
+    public static final float COLLAPSE_DAMAGE = 12;
+    public static final int COLLAPSE_MAX = 6, COLLAPSE_HOLD = 200;
+    private static final int COLLAPSE_WINDUP = 25;
+    public static final String COLLAPSE_TAG = "collapse";
+    /**
+     * How far below the ground it is measured from a floor may lie and still crumble: less than a block, so a column
+     * one lower (an open pit, a natural hole) is left and no drop is ever two deep.
+     */
+    public static final double CRUMBLE_BELOW = 0.5;
+
+    // ---- void_chains ----
+    /** void_chains: how many it chains, from how far, how long; farther than CHAIN_LENGTH yanks a victim back and hurts. */
+    public static final int CHAINS_MAX = 3, CHAIN_TICKS = 80;
+    public static final double CHAIN_REACH = 16, CHAIN_LENGTH = 8;
+    public static final float CHAIN_DAMAGE = 10;
+    /** Least ticks between two yanks of one victim (each one's hit lands: trap 1). */
+    public static final int CHAIN_GAP = 20;
+    private static final int CHAIN_WINDUP = 16;
+
+    // ---- unmaking ----
+    /** unmaking: its blast's circle and damage; how many blinks, how often, and when it appears and blasts in each. */
+    public static final double UNMAKING_RADIUS = 5;
+    public static final float UNMAKING_DAMAGE = 22;
+    public static final int UNMAKING_BLINKS = 4, UNMAKING_EVERY = 18, UNMAKING_APPEAR = 6, UNMAKING_BLAST = 14;
+    private static final int UNMAKING_WINDUP = 20;
+
+    // ---- abyssal_throne ----
+    /**
+     * abyssal_throne: the floor from {@code THRONE_INNER} to {@code THRONE_OUTER} blocks round where it stood crumbles in
+     * rings of {@code THRONE_RING}, the outermost first, one every {@code THRONE_STEP} ticks after a warning of
+     * {@code THRONE_WARN} (the last 400 ticks in: 20 s); {@code THRONE_HOLD} ticks after the last, the rings come back
+     * one every {@code THRONE_RESTORE_EVERY} ticks, the innermost first. Standing where it crumbled hurts every
+     * {@code THRONE_PULSE} ticks.
+     */
+    public static final int THRONE_OUTER = 18, THRONE_INNER = 6, THRONE_RING = 2;
+    public static final int THRONE_RINGS = (THRONE_OUTER - THRONE_INNER) / THRONE_RING;
+    public static final int THRONE_WARN = 40, THRONE_STEP = 72, THRONE_HOLD = 40, THRONE_RESTORE_EVERY = 20, THRONE_PULSE = 20;
+    public static final float THRONE_DAMAGE = 8;
+    private static final int THRONE_WINDUP = 30;
+    public static final String THRONE_TAG = "throne";
+    /** How often the crumbled floor's warning zone is shown again (ticks; each lives one tick longer: Telegraph.moving). */
+    private static final int THRONE_ZONE_EVERY = 5;
+    /**
+     * After a load, the least ticks a ring put back in the schedule must stay open before it comes back (at most its own
+     * time in the schedule, so a ring on time always crumbles); one that would be open for less is skipped.
+     */
+    public static final int THRONE_MIN_OPEN = 60;
+
+    // ---- scene clips (tools/art/bosses/void_sovereign_anims.py reads these through the timings file) ----
+    /**
+     * "intro" (clip ticks): it kneels as it forms out of the void, the crown's shards lying round it; they rise into its
+     * crown from {@code INTRO_RISE}, its chest star kindles on {@code INTRO_IGNITE} (at {@link #INTRO_STAR}), it stands by
+     * {@code INTRO_STAND} (before the veterans' 40-tick cut) and roars on {@code INTRO_ROAR}.
+     */
+    public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 36, INTRO_ROAR = 70;
+    /** Where its chest star is as it kindles in the intro (model pixels, on the clip's {@link #INTRO_IGNITE}; measured). */
+    public static final Vec3 INTRO_STAR = new Vec3(0.0, 45.7, -10.7);
+    /** "phase2" / "phase3" (clip ticks): the void surges through it, its arms flung wide. */
+    public static final int PHASE2_SURGE = 16, PHASE3_SURGE = 16;
+    /**
+     * "death" (clip ticks, 140, held): the blow rocks it; the halo breaks on {@code DEATH_HALO} and the crown's shards fall
+     * round it; it is on its knees by {@code DEATH_KNEEL}; its star flares and implodes on {@code DEATH_COLLAPSE} (at
+     * {@link #DEATH_STAR}); it fades by {@code DEATH_FADE}.
+     */
+    public static final int DEATH_HALO = 30, DEATH_KNEEL = 62, DEATH_COLLAPSE = 96, DEATH_FADE = 128;
+    /** Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured). */
+    public static final Vec3 DEATH_STAR = new Vec3(0.6, 43.7, -13.5);
+
+    // ---- per-run state (fields set in onStart, rule 4.16) ----
+    private Vec3 aimDir = Vec3.ZERO;
+    private Telegraph aimZone;
+    private Vec3 stepSpot;
+    private Vec3 holeGround;
+    private Telegraph holeCore;
+    /** void_meteors: the creatures a meteor of this run landed on, and when (made in its onImpact, kept by its later()s). */
+    private Map<LivingEntity, Long> meteorHits = new HashMap<>();
+    private final List<Telegraph> collapseZones = new ArrayList<>();
+    private final List<Chain> chains = new ArrayList<>();
+    private final List<Beam> beams = new ArrayList<>();
+    private boolean snareStruck;
+
+    // ---- abyssal_throne (saved: it outlives the attack, and a reload) ----
+    private long throneStart = -1;
+    private BlockPos throneCentre;
+    /**
+     * The ground the rings crumble from, measured once as it starts ({@link #throneGround}): never again from its middle
+     * column, which may sink after the start. NaN until measured (a throne saved before this was).
+     */
+    private double throneY = Double.NaN;
+    /** Rings crumbled (bit k: ring k, 0 the outermost), and rings whose warning was shown (not saved). */
+    private int throneCrumbled, throneWarned;
+    /** The zone over the floor that is gone now (it hurts), or null. */
+    @Nullable
+    private Telegraph throneZone;
+    /**
+     * Game time each ring crumbles: its place in the schedule, or later after a load (a ring due while the Sovereign was
+     * away gets a fresh warning first: {@link #rescheduleAfterLoad}); {@link #RING_SKIPPED}: not at all.
+     */
+    private final long[] ringDue = new long[THRONE_RINGS];
+    private static final long RING_SKIPPED = Long.MAX_VALUE;
+    /** Set by a load: the next throne tick reschedules the rings that were due while it was away. */
+    private boolean throneLoaded;
+    /** The crumbled floor's warning zone shown now, when it was made, and the innermost ring gone when it was. */
+    @Nullable
+    private WarningZone throneZoneShown;
+    private long throneZoneAt;
+    private int throneDeepest = -1;
+
+    // ---- its Void Wraiths (saved: the cap counts them wherever they roam) ----
+    private final Set<UUID> wraithIds = new LinkedHashSet<>();
 
     public VoidSovereign(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -55,129 +268,902 @@ public class VoidSovereign extends CelestialBoss {
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
-    private void meteor(Vec3 at) {
-        Fx.marker(sl(), at, Blocks.PURPLE_STAINED_GLASS.defaultBlockState(), 3.2f, 22);
-        Fx.fall(sl(), at, Blocks.CRYING_OBSIDIAN.defaultBlockState(), 1.8f, 24f, 20);
-        Scheduler.later(sl(), 20, () -> {
-            if (!isAlive()) return;
-            level().explode(this, at.x, at.y + 0.5, at.z, 0f, false, Level.ExplosionInteraction.NONE);
-            sl().sendParticles(VOID, at.x, at.y + 0.5, at.z, 40, 1.4, 0.6, 1.4, 0);
-            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(3, 2.5, 3), e -> e != this)) {
-                hitTarget(e, 18);
-                e.addEffect(new MobEffectInstance(MobEffects.WITHER, 80, 1), this);
-            }
-        });
-    }
+    // ------------------------------------------------------------------ the moveset
 
     @Override
     protected void registerAttacks() {
-        attacks.add(BossAttack.of("void_cleave").range(0, 6.5).cooldown(60).duration(28).weight(14)
-                .onTick((b, t, i) -> {
-                    if (i != 16) return;
-                    Vec3 dir = Vec3.directionFromRotation(0, getYRot());
-                    for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6.5), e -> e != this)) {
-                        Vec3 to = e.position().subtract(position());
-                        if (to.length() < 6.5 && to.normalize().dot(dir) > 0.2) {
-                            hitTarget(e, 26);
-                            e.addEffect(new MobEffectInstance(MobEffects.WITHER, 100, 1), this);
-                            e.push(dir.x * 1.2, 0.4, dir.z * 1.2);
-                            e.hurtMarked = true;
-                        }
+        registerStageOne();
+        registerStageTwo();
+        registerStageThree();
+        // Stage 2 on: out of the shadows behind its target, the sweep, then the wedge of void.
+        combos.add(BossCombo.of("shadow_rend", "shadow_step", "void_cleave", "abyssal_rend").phase(1).weight(10).cooldown(400).range(6, 30));
+    }
+
+    private void registerStageOne() {
+        // It sweeps its blade of void through a wide arc before it.
+        attacks.add(BossAttack.of("void_cleave").range(0, CLEAVE_REACH).cooldown(60).weight(14)
+                .windup(CLEAVE_WINDUP).active(4).recovery(10)
+                .onStart((b, t, i) -> {
+                    aimDir = flatDir(position(), t.position());
+                    aimZone = Telegraph.cone(floor(position()), aimDir, CLEAVE_HALF_ANGLE, CLEAVE_REACH);
+                    telegraph(aimZone);
+                })
+                .onTick((b, t, i) -> holdFacing(position().add(aimDir)))
+                .onImpact((b, t, i) -> {
+                    for (LivingEntity e : enemiesIn(aimZone)) {
+                        if (strike(e, CLEAVE_DAMAGE)) e.addEffect(new MobEffectInstance(MobEffects.WITHER, 100, 1), this);
+                        safePush(e, new Vec3(aimDir.x * 1.2, 0.4, aimDir.z * 1.2));
                     }
-                    Fx.cone(sl(), VOID, front(1, 0.5), dir, 6.5, 4, 60);
+                    Fx.cone(sl(), VOID, front(1, 0.5), aimDir, CLEAVE_REACH, 4, 60);
                     playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 2f, 0.5f);
                 }));
-        attacks.add(BossAttack.of("void_meteors").range(0, 40).cooldown(110).duration(50).weight(12)
+
+        // Crying obsidian falls from the dark onto a circle round everyone near, one every few ticks.
+        attacks.add(BossAttack.of("void_meteors").range(0, 40).cooldown(110).weight(12)
+                .windup(METEOR_WINDUP).active(METEOR_EVERY * (METEOR_COUNT - 1) + 4).recovery(METEOR_FALL).persists()
+                .onStart((b, t, i) -> {
+                    hint("void_meteors");
+                    playSound(SoundEvents.WARDEN_ROAR, 1.5f, 0.6f);
+                })
+                .onImpact((b, t, i) -> {
+                    meteorHits = new HashMap<>(); // this run's own record
+                    meteor(t, 0);
+                })
                 .onTick((b, t, i) -> {
-                    if (i < 12 || i % 6 != 0) return;
-                    var ps = playersNear(40);
-                    LivingEntity v = ps.isEmpty() ? t : ps.get(random.nextInt(ps.size()));
-                    meteor(ground(v.getX() + random.nextGaussian() * 2, v.getZ() + random.nextGaussian() * 2, v.getY()));
+                    int k = i - b.currentAttack().impactTick();
+                    if (k > 0 && k % METEOR_EVERY == 0 && k / METEOR_EVERY < METEOR_COUNT) meteor(t, k / METEOR_EVERY);
                 }));
-        attacks.add(BossAttack.of("black_hole").range(0, 24).cooldown(160).duration(60).weight(10)
-                .onStart((b, t, i) -> getPersistentData().putLong("Hole", BlockPos.containing(t.position().add(0, 1.5, 0)).asLong()))
+
+        // A vortex of void opens at its target: it drags everyone round it in, and its core hurts.
+        attacks.add(BossAttack.of("black_hole").range(0, 24).cooldown(160).weight(10)
+                .windup(HOLE_WINDUP).active(HOLE_ACTIVE).recovery(12).persists()
+                .onStart((b, t, i) -> {
+                    double gy = ZoneGround.groundY(level(), t.getBlockX(), t.getBlockZ(), t.getY(), 6);
+                    // On ground under its target; with none there (a drop), on its own ground: a pull centre always
+                    // stands on ground (trap 12).
+                    holeGround = Double.isNaN(gy) ? floor(position()) : new Vec3(t.getX(), gy, t.getZ());
+                    holeCore = Telegraph.circle(holeGround, HOLE_CORE);
+                    telegraph(holeCore);
+                    // The pull's reach as a line round it (the core alone hurts: a filled disc would read as all of it hurting).
+                    telegraphChannel(Telegraph.ring(holeGround, HOLE_PULL_RADIUS - 0.35, HOLE_PULL_RADIUS), HOLE_WINDUP + HOLE_ACTIVE + 1);
+                    hint("black_hole");
+                    playSound(SoundEvents.PORTAL_TRIGGER, 2f, 0.4f);
+                })
+                .onImpact((b, t, i) -> telegraphChannel(holeCore.steady(), HOLE_ACTIVE))
                 .onTick((b, t, i) -> {
-                    Vec3 c = Vec3.atCenterOf(BlockPos.of(getPersistentData().getLong("Hole")));
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 12, 1.5, 1.5, 1.5, 0.3);
-                    sl().sendParticles(VOID, c.x, c.y, c.z, 6, 0.4, 0.4, 0.4, 0);
-                    for (Player p : playersNear(30)) {
-                        Vec3 to = c.subtract(p.position());
-                        double d = to.length();
-                        if (d < 14) {
-                            Vec3 pull = to.normalize().scale(0.09 + (14 - d) * 0.006);
-                            p.push(pull.x, pull.y * 0.5, pull.z);
-                            p.hurtMarked = true;
-                        }
-                        if (d < 2.2 && i % 5 == 0) hitTarget(p, 8);
+                    Vec3 c = holeGround.add(0, HOLE_HEIGHT, 0);
+                    if (i % 2 == 0) {
+                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 12, 1.5, 1.5, 1.5, 0.3);
+                        sl().sendParticles(VOID, c.x, c.y, c.z, 4, 0.4, 0.4, 0.4, 0);
                     }
-                    if (i % 20 == 0) playSound(SoundEvents.PORTAL_AMBIENT, 3f, 0.5f);
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
+                    int k = i - b.currentAttack().impactTick();
+                    pullTo(c);
+                    if (k % HOLE_EVERY == 0) {
+                        for (LivingEntity e : enemiesIn(holeCore)) strike(e, HOLE_DAMAGE);
+                    }
+                    if (k % 20 == 0) playSound(SoundEvents.PORTAL_AMBIENT, 3f, 0.5f);
                 }));
-        attacks.add(BossAttack.of("abyssal_rend").range(0, 15).cooldown(100).duration(40).weight(11)
-                .onTick((b, t, i) -> {
-                    if (i != 20) return;
-                    Vec3 o = front(1, 0.6);
-                    Vec3 dir = t.getEyePosition().subtract(o).normalize();
-                    Fx.cone(sl(), VOID, o, dir, 15, 4, 120);
-                    Fx.cone(sl(), ParticleTypes.SCULK_SOUL, o, dir, 12, 3, 20);
-                    for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(16), e -> e != this)) {
-                        Vec3 to = e.getEyePosition().subtract(o);
-                        if (to.length() < 15 && to.normalize().dot(dir) > Math.cos(Math.toRadians(30))) {
-                            hitTarget(e, 20);
-                            e.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 160, 0), this);
-                        }
+
+        // A wedge of void tears through the ground before it.
+        attacks.add(BossAttack.of("abyssal_rend").range(0, REND_REACH).cooldown(100).weight(11)
+                .windup(REND_WINDUP).active(4).recovery(16)
+                .onStart((b, t, i) -> {
+                    aimDir = flatDir(position(), t.position());
+                    aimZone = Telegraph.cone(floor(position()), aimDir, REND_HALF_ANGLE, REND_REACH);
+                    telegraph(aimZone);
+                })
+                .onTick((b, t, i) -> holdFacing(position().add(aimDir)))
+                .onImpact((b, t, i) -> {
+                    for (LivingEntity e : enemiesIn(aimZone)) {
+                        if (strike(e, REND_DAMAGE)) e.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 160, 0), this);
                     }
+                    Vec3 o = front(1, 0.4);
+                    Fx.cone(sl(), VOID, o, aimDir, REND_REACH, 4, 120);
+                    Fx.cone(sl(), ParticleTypes.SCULK_SOUL, o, aimDir, 12, 3, 20);
                     playSound(SoundEvents.WARDEN_SONIC_BOOM, 3f, 0.6f);
                 }));
-        attacks.add(BossAttack.of("wraith_call").phase(1).range(0, 40).cooldown(240).duration(30).weight(8)
-                .onTick((b, t, i) -> {
-                    if (i != 15) return;
-                    for (int k = 0; k < 2 + phase(); k++) {
-                        VoidWraith w = Abyss.VOID_WRAITH.get().create(sl());
-                        if (w == null) continue;
-                        w.moveTo(getX() + random.nextGaussian() * 3, getY() + 3, getZ() + random.nextGaussian() * 3, 0, 0);
-                        w.setTarget(t);
-                        sl().addFreshEntity(w);
+
+        // The gap closer: it sinks into the shadows and steps out behind its target, cleaving.
+        attacks.add(BossAttack.of("shadow_step").gapCloser().range(6, 30).cooldown(90).weight(11)
+                .windup(STEP_WINDUP).active(4).recovery(12)
+                .when((b, t) -> isEnemy(t) && spotBehind(t, STEP_BEHIND) != null)
+                .onStart((b, t, i) -> {
+                    stepSpot = spotBehind(t, STEP_BEHIND);
+                    if (stepSpot == null) {
+                        abortAttack();
+                        return;
                     }
+                    aimDir = flatDir(stepSpot, t.position());
+                    aimZone = Telegraph.cone(stepSpot, aimDir, STEP_HALF_ANGLE, STEP_REACH);
+                    telegraph(aimZone);
+                    hint("shadow_step");
+                    shadowPuff(position());
+                    shadowWisp(stepSpot);
+                    playSound(SoundEvents.WARDEN_SONIC_CHARGE, 1.5f, 0.8f);
+                })
+                .onTick((b, t, i) -> {
+                    if (i == STEP_AT && !stepTo(stepSpot, stepSpot.add(aimDir))) abortAttack(); // checked again
+                    else if (i > STEP_AT) holdFacing(position().add(aimDir));
+                })
+                .onImpact((b, t, i) -> {
+                    for (LivingEntity e : enemiesIn(aimZone)) {
+                        if (strike(e, STEP_DAMAGE)) e.addEffect(new MobEffectInstance(MobEffects.WITHER, 60, 0), this);
+                        safePush(e, new Vec3(aimDir.x * 0.6, 0.3, aimDir.z * 0.6));
+                    }
+                    Fx.cone(sl(), VOID, front(0.5, 0.5), aimDir, STEP_REACH, 3, 40);
+                    playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 2f, 0.7f);
+                }));
+
+        // Anti-air: a chain of void lashes out at a flier and drags it down (grounded).
+        attacks.add(BossAttack.of("void_snare").antiAir().range(0, SNARE_RANGE).cooldown(120).weight(10)
+                .windup(SNARE_WINDUP).active(SNARE_ACTIVE).recovery(12)
+                .when((b, t) -> airborne(t) && hasLineOfSight(t)) // never wasted through a wall
+                .onStart((b, t, i) -> {
+                    snareStruck = false;
+                    beams.add(Beam.of(sl(), chest(), middle(t), 0.05f, b.currentAttack().duration() + 2));
+                    playSound(SoundEvents.CHAIN_PLACE, 2.5f, 0.5f);
+                    // The warning goes to the one it is aimed at, not to everyone on the ground.
+                    if (t instanceof Player p) {
+                        p.displayClientMessage(Component.translatable("message.celestialascent.hint.void_snare").withColor(stageColor()), true);
+                    }
+                })
+                .onTick((b, t, i) -> {
+                    holdFacing(t.position());
+                    boolean firing = b.currentWindow() == BossAttack.Window.ACTIVE;
+                    float w = firing ? 0.25f : 0.05f + 0.12f * Math.max(0, i - (SNARE_WINDUP - 5)) / 5f;
+                    if (!beams.isEmpty()) beams.get(0).aim(chest(), middle(t), w);
+                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight, once. The grounding
+                    // is the move's point: it holds even when the flier's damage immunity swallows the damage.
+                    if (!firing || snareStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > SNARE_RANGE || !hasLineOfSight(t)) return;
+                    snareStruck = true;
+                    strike(t, SNARE_DAMAGE);
+                    BossAi.groundTarget(this, t);
+                    Vec3 c = t.position();
+                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 30, 0.3, 1.2, 0.3, 0.3);
+                    playSound(SoundEvents.CHAIN_BREAK, 2f, 0.5f);
+                })
+                .onEnd((b, t, i) -> dropBeams()));
+    }
+
+    private void registerStageTwo() {
+        // Its Void Wraiths come out of the dark (at most WRAITH_CAP of them at once).
+        attacks.add(BossAttack.of("wraith_call").phase(1).range(0, 40).cooldown(240).weight(8)
+                .windup(WRAITH_WINDUP).active(4).recovery(11)
+                .when((b, t) -> minionsEnabled() && wraiths().size() < WRAITH_CAP)
+                .onImpact((b, t, i) -> {
+                    callWraiths(Math.min(2 + phase(), WRAITH_CAP - wraiths().size()), t);
                     playSound(SoundEvents.VEX_CHARGE, 3f, 0.5f);
                 }));
-        attacks.add(BossAttack.of("collapse").phase(1).range(0, 30).cooldown(180).duration(40).weight(9)
-                .onTick((b, t, i) -> {
-                    if (i != 10) return;
-                    for (Player p : playersNear(30)) {
-                        BlockPos under = p.blockPosition().below();
-                        Fx.marker(sl(), Vec3.atBottomCenterOf(under.above()), Blocks.MAGENTA_STAINED_GLASS.defaultBlockState(), 5f, 25);
-                        for (BlockPos q : BlockPos.betweenClosed(under.offset(-2, -1, -2), under.offset(2, 0, 2))) {
-                            AbyssalStoneBlock.crack(sl(), q.immutable(), 4 + random.nextInt(10));
-                        }
-                        Scheduler.later(sl(), 25, () -> {
-                            if (isAlive() && p.distanceToSqr(Vec3.atCenterOf(under)) < 9) hitTarget(p, 12);
-                        });
+
+        // The ground cracks under everyone near, then caves in.
+        attacks.add(BossAttack.of("collapse").phase(1).range(0, COLLAPSE_REACH).cooldown(180).weight(9)
+                .windup(COLLAPSE_WINDUP).active(4).recovery(11).persists()
+                .onStart((b, t, i) -> {
+                    collapseZones.clear();
+                    for (LivingEntity e : collapseVictims(t)) {
+                        double gy = collapseGround(e);
+                        if (Double.isNaN(gy)) continue; // no ground under it: no zone there (rule 4.8)
+                        Telegraph z = Telegraph.circle(new Vec3(e.getX(), gy, e.getZ()), COLLAPSE_RADIUS);
+                        collapseZones.add(z);
+                        telegraph(z);
                     }
+                    hint("collapse");
                     playSound(SoundEvents.DEEPSLATE_BREAK, 3f, 0.4f);
-                }));
-        attacks.add(BossAttack.of("unmaking").ultimate().phase(2).range(0, 40).cooldown(200).duration(60).weight(10).mobile()
+                })
                 .onTick((b, t, i) -> {
-                    if (i % 18 != 4) return;
-                    var ps = playersNear(40);
-                    LivingEntity v = ps.isEmpty() ? t : ps.get(random.nextInt(ps.size()));
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 2, getZ(), 60, 1, 2, 1, 0.4);
-                    Vec3 g = ground(v.getX() + random.nextGaussian() * 2, v.getZ() + random.nextGaussian() * 2, v.getY());
-                    teleportTo(g.x, g.y, g.z);
-                    faceTowards(v.position());
-                    Scheduler.later(sl(), 8, () -> {
-                        if (!isAlive()) return;
-                        asUltimate(() -> hitArea(position(), 5, 22, 1.6));
-                        sl().sendParticles(VOID, getX(), getY() + 0.5, getZ(), 80, 2.5, 0.3, 2.5, 0);
-                        playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.4f);
-                    });
+                    if (i % 5 != 0 || b.currentWindow() != BossAttack.Window.WINDUP) return;
+                    for (Telegraph z : collapseZones) crackDust(z.origin(), COLLAPSE_RADIUS * 0.6, 6);
+                })
+                .onImpact((b, t, i) -> {
+                    Set<LivingEntity> tried = new HashSet<>(); // one hit each, even where two circles overlap
+                    for (Telegraph z : collapseZones) {
+                        for (LivingEntity e : enemiesIn(z)) if (tried.add(e)) strike(e, COLLAPSE_DAMAGE);
+                    }
+                    // Its pits would deepen the throne's trenches (a drop of two, no way out): none while it runs.
+                    boolean caveIn = !throneRunning();
+                    for (Telegraph z : collapseZones) {
+                        if (caveIn) caveIn(z.origin());
+                        crackDust(z.origin(), COLLAPSE_RADIUS * 0.7, 24);
+                    }
+                    playSound(SoundEvents.DEEPSLATE_BRICKS_BREAK, 3f, 0.5f);
+                }));
+
+        // It chains up to three of them to it: whoever strays farther than CHAIN_LENGTH is yanked back and hurt.
+        attacks.add(BossAttack.of("void_chains").phase(1).range(0, CHAIN_REACH).cooldown(300).weight(9)
+                .windup(CHAIN_WINDUP).active(CHAIN_TICKS).recovery(12).persists()
+                .when((b, t) -> isEnemy(t) && chainsLeaveAnAnswer() && !chainVictims(t).isEmpty())
+                .onStart((b, t, i) -> {
+                    dropBeams();
+                    chains.clear();
+                    int life = b.currentAttack().duration() + 2;
+                    for (LivingEntity e : chainVictims(t)) chains.add(new Chain(e, Beam.of(sl(), chest(), middle(e), 0.05f, life)));
+                    telegraphChannel(Telegraph.ring(floor(position()), CHAIN_LENGTH - 0.35, CHAIN_LENGTH), CHAIN_WINDUP + CHAIN_TICKS + 1);
+                    hint("void_chains");
+                    playSound(SoundEvents.CHAIN_PLACE, 3f, 0.4f);
+                })
+                .onImpact((b, t, i) -> {
+                    // The chains lock; a chained flier is dragged down at once.
+                    long now = level().getGameTime();
+                    for (Chain c : chains) {
+                        if (!chainHolds(c)) continue;
+                        if (airborne(c.victim)) yank(c, now);
+                    }
+                    playSound(SoundEvents.CHAIN_HIT, 3f, 0.5f);
+                })
+                .onTick((b, t, i) -> {
+                    boolean locked = b.currentWindow() == BossAttack.Window.ACTIVE;
+                    float w = locked ? 0.14f : 0.05f + 0.07f * i / (float) CHAIN_WINDUP;
+                    long now = level().getGameTime();
+                    for (Chain c : chains) {
+                        if (!chainHolds(c)) {
+                            c.drop();
+                            continue;
+                        }
+                        c.beam.aim(chest(), middle(c.victim), w);
+                        if (locked && horizontalDistance(c.victim) > CHAIN_LENGTH && now - c.lastYank >= CHAIN_GAP) yank(c, now);
+                    }
+                })
+                .onEnd((b, t, i) -> {
+                    for (Chain c : chains) c.drop();
+                    chains.clear();
                 }));
     }
 
-    @Override
-    protected void passiveTick(LivingEntity target) {
-        if (phase() >= 2 && tickCount % 40 == 0) {
-            for (Player p : playersNear(32)) p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60, 0), this);
+    private void registerStageThree() {
+        // The Unmaking: it blinks onto one of them after another, a blast of void each time.
+        attacks.add(BossAttack.of("unmaking").ultimate().phase(2).range(0, 40).cooldown(200).weight(10).mobile()
+                .windup(UNMAKING_WINDUP).active(UNMAKING_EVERY * (UNMAKING_BLINKS - 1) + UNMAKING_BLAST + 2).recovery(20).persists()
+                .onStart((b, t, i) -> {
+                    hint("unmaking");
+                    playSound(SoundEvents.WITHER_SPAWN, 2f, 0.6f);
+                })
+                .onImpact((b, t, i) -> unmakingBlink(t, 0))
+                .onTick((b, t, i) -> {
+                    int k = i - b.currentAttack().impactTick();
+                    if (k > 0 && k % UNMAKING_EVERY == 0 && k / UNMAKING_EVERY < UNMAKING_BLINKS) unmakingBlink(t, k / UNMAKING_EVERY);
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 3 == 0) {
+                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 2, getZ(), 20, 1, 2, 1, 0.3);
+                    }
+                }));
+
+        // The Abyssal Throne: the floor crumbles into the void in rings from the outside in, and comes back.
+        attacks.add(BossAttack.of("abyssal_throne").phase(2).range(0, 24).cooldown(900).weight(8)
+                .windup(THRONE_WINDUP).active(6).recovery(14).persists()
+                .when((b, t) -> !throneRunning() && !Double.isNaN(ZoneGround.groundY(level(), getBlockX(), getBlockZ(), getY(), 6)))
+                .onStart((b, t, i) -> {
+                    hint("abyssal_throne");
+                    playSound(SoundEvents.WARDEN_EMERGE, 2.5f, 0.5f);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 4 == 0) crackDust(floor(position()), 3, 10);
+                })
+                .onImpact((b, t, i) -> startThrone()));
+    }
+
+    // ------------------------------------------------------------------ helpers: aim, pushes, fliers
+
+    private Vec3 flatDir(Vec3 from, Vec3 to) {
+        Vec3 d = new Vec3(to.x - from.x, 0, to.z - from.z);
+        return d.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : d.normalize();
+    }
+
+    /** Its chest, where its chains leave it. */
+    private Vec3 chest() {
+        return position().add(0, getBbHeight() * 0.62, 0);
+    }
+
+    private static Vec3 middle(LivingEntity e) {
+        return e.position().add(0, e.getBbHeight() * 0.55, 0);
+    }
+
+    /**
+     * Adds {@code push} to a creature's velocity, made safe as a whole ({@link SafePush#of}: shortened until it lands on
+     * ground): the hit just before has set a knockback of its own, which would carry it on.
+     */
+    private static void safePush(LivingEntity e, Vec3 push) {
+        e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push)));
+        e.hasImpulse = true;
+        e.hurtMarked = true;
+    }
+
+    /** A target its snare answers: gliding, flying, or high above the ground for as long as the flying rule waits. */
+    private boolean airborne(LivingEntity t) {
+        if (!isEnemy(t)) return false;
+        return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || (t == getTarget() && ai().airTicks() >= BossAi.HIGH_TICKS);
+    }
+
+    /**
+     * black_hole's pull this tick toward the vortex {@code c}: horizontal, stronger toward its middle (see HOLE_PULL_MIN),
+     * tuned on land; each victim gets {@link SafePush#walkablePull} of it, so it stays walkable on ice, in water and in
+     * the air (a sprint-jump) too (trap 10).
+     */
+    private void pullTo(Vec3 c) {
+        for (LivingEntity e : enemiesIn(c, HOLE_PULL_RADIUS)) {
+            Vec3 to = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
+            double d = to.length();
+            if (d < 0.3 || d > HOLE_PULL_RADIUS) continue;
+            double p = SafePush.walkablePull(e, holePull(d));
+            e.push(to.x / d * p, 0, to.z / d * p);
+            e.hurtMarked = true; // a player's client gets the server's velocity
         }
+    }
+
+    /** The black hole's pull a tick at {@code d} blocks from its middle (horizontally). */
+    public static double holePull(double d) {
+        return HOLE_PULL_MIN + HOLE_PULL_GAIN * Math.max(0, HOLE_PULL_RADIUS - d);
+    }
+
+    /** Where it sinks into the shadows: a column of smoke and void over its body as it goes. */
+    private void shadowPuff(Vec3 at) {
+        sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 1.5, at.z, 30, 0.8, 1.2, 0.8, 0.02);
+        sl().sendParticles(VOID, at.x, at.y + 1.2, at.z, 24, 0.8, 1.0, 0.8, 0);
+    }
+
+    /**
+     * Where it comes out of the shadows (and, as a shadow_step starts, where it will): a low wisp of smoke and void round
+     * its feet, so its body shows through it at the impact that follows (the column it had hid the body then).
+     */
+    private void shadowWisp(Vec3 at) {
+        sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 0.2, at.z, 8, 0.9, 0.1, 0.9, 0.01);
+        sl().sendParticles(VOID, at.x, at.y + 0.3, at.z, 16, 0.9, 0.2, 0.9, 0);
+    }
+
+    private void crackDust(Vec3 at, double spread, int n) {
+        BlockState under = level().getBlockState(BlockPos.containing(at.x, at.y - 0.5, at.z));
+        if (under.isAir()) under = Blocks.DEEPSLATE.defaultBlockState();
+        sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, under), at.x, at.y + 0.1, at.z, n, spread, 0.05, spread, 0.1);
+    }
+
+    // ------------------------------------------------------------------ shadow steps (shadow_step, unmaking, hiding)
+
+    /**
+     * Where it can step out of the shadows {@code back} blocks behind {@code who} (its back to where it looks), else at
+     * one of the spots round it: on ground from 2 blocks above to 3 below {@code who}'s feet (never over a drop),
+     * with room for its whole body, within its home leash; null without one.
+     */
+    @Nullable
+    private Vec3 spotBehind(LivingEntity who, double back) {
+        Vec3 behind = Vec3.directionFromRotation(0, who.getYRot()).scale(-1);
+        for (double turn : new double[]{0, 40, -40, 80, -80, 130, -130, 180}) {
+            Vec3 dir = behind.yRot((float) Math.toRadians(turn));
+            double r = Math.max(back, getBbWidth() / 2 + who.getBbWidth() / 2 + 0.6); // never inside its victim
+            Vec3 at = standSpot(who.getX() + dir.x * r, who.getZ() + dir.z * r, who.getY());
+            if (at != null) return at;
+        }
+        return null;
+    }
+
+    /** A spot within 3 blocks of {@code who} (random, a few tries) where it can stand: unmaking's blinks. */
+    @Nullable
+    private Vec3 spotNear(LivingEntity who) {
+        for (int k = 0; k < 8; k++) {
+            double a = random.nextDouble() * Math.PI * 2, r = 1.5 + random.nextDouble() * 1.5;
+            Vec3 at = standSpot(who.getX() + Math.cos(a) * r, who.getZ() + Math.sin(a) * r, who.getY());
+            if (at != null) return at;
+        }
+        return null;
+    }
+
+    /** It can stand at (x, z): ground near {@code nearY} (2 above to 3 below), room for its body, within its leash. */
+    @Nullable
+    private Vec3 standSpot(double x, double z, double nearY) {
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        if (Math.hypot(x - home.x, z - home.z) > HOME_LEASH - 4) return null;
+        double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), nearY, 6);
+        if (Double.isNaN(gy)) return null;
+        Vec3 at = new Vec3(x, gy, z);
+        AABB box = getDimensions(getPose()).makeBoundingBox(at);
+        return level().noCollision(this, box) ? at : null;
+    }
+
+    /**
+     * Steps out of the shadows at a planned spot, facing {@code look}: smoke where it was, a low wisp where it comes
+     * out, the sound. The spot is checked again first (it was planned up to 8 ticks before): ground within a block of the
+     * planned height and room for its body. False, and nothing happens, when that is gone.
+     */
+    private boolean stepTo(Vec3 spot, Vec3 look) {
+        if (spot == null) return false;
+        double gy = ZoneGround.groundY(level(), Mth.floor(spot.x), Mth.floor(spot.z), spot.y, 5);
+        if (Double.isNaN(gy) || Math.abs(gy - spot.y) > 1.01) return false;
+        Vec3 to = new Vec3(spot.x, gy, spot.z);
+        if (!level().noCollision(this, getDimensions(getPose()).makeBoundingBox(to))) return false;
+        shadowPuff(position());
+        teleportTo(to.x, to.y, to.z);
+        getNavigation().stop();
+        setDeltaMovement(Vec3.ZERO);
+        float yaw = Telegraph.yawOf(flatDir(to, look));
+        if (!Float.isNaN(yaw)) {
+            setYRot(yaw);
+            setYBodyRot(yaw);
+            setYHeadRot(yaw);
+        }
+        shadowWisp(to);
+        playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.4f);
+        return true;
+    }
+
+    /** Hiding: shadow_step when it can start (behind the hidden target), else a plain step out of the shadows by it. */
+    @Override
+    protected boolean onTargetHidden(LivingEntity target) {
+        BossAttack step = attack("shadow_step");
+        if (step != null && canStart(step, target) && startAttackInternal(step, target)) return true;
+        Vec3 to = spotBehind(target, 1.5);
+        return to != null && stepTo(to, target.position());
+    }
+
+    // ------------------------------------------------------------------ void_meteors
+
+    /**
+     * The {@code n}-th meteor of void_meteors: at the creatures in reach in turn (its target first, then other players,
+     * then mobs after it or tamed animals), on a circle round where that one stands (ground under it; with none, the
+     * creature's own height), landing {@link #METEOR_FALL} ticks later. A creature takes at most one of this run's
+     * meteors every {@link #METEOR_GAP} ticks, so each one that lands lands in full.
+     */
+    private void meteor(@Nullable LivingEntity target, int n) {
+        List<LivingEntity> aims = meteorAims(target);
+        if (aims.isEmpty()) return;
+        LivingEntity v = aims.get(n % aims.size());
+        double x = v.getX() + random.nextGaussian() * 1.5, z = v.getZ() + random.nextGaussian() * 1.5;
+        double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), v.getY(), 6);
+        Vec3 at = new Vec3(x, Double.isNaN(gy) ? v.getY() : gy, z);
+        Telegraph zone = Telegraph.circle(at, METEOR_RADIUS);
+        telegraph(zone, stageColor(), METEOR_FALL);
+        Fx.fall(sl(), at, Blocks.CRYING_OBSIDIAN.defaultBlockState(), 1.8f, 24f, METEOR_FALL);
+        Map<LivingEntity, Long> hits = meteorHits;
+        later(METEOR_FALL, () -> {
+            long now = level().getGameTime();
+            for (LivingEntity e : enemiesIn(zone)) {
+                Long last = hits.get(e);
+                if (last != null && now - last < METEOR_GAP) continue;
+                if (strike(e, METEOR_DAMAGE)) {
+                    hits.put(e, now);
+                    e.addEffect(new MobEffectInstance(MobEffects.WITHER, 80, 1), this);
+                }
+            }
+            sl().sendParticles(VOID, at.x, at.y + 0.5, at.z, 40, 1.4, 0.6, 1.4, 0);
+            sl().sendParticles(ParticleTypes.EXPLOSION, at.x, at.y + 0.5, at.z, 2, 0.5, 0.2, 0.5, 0);
+            level().playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), getSoundSource(), 1.4f, 0.6f);
+        });
+    }
+
+    /** Whom its meteors fall on: its target, other players, then mobs after it or tamed animals, within 40 blocks. */
+    private List<LivingEntity> meteorAims(@Nullable LivingEntity target) {
+        List<LivingEntity> out = new ArrayList<>();
+        if (target != null && isEnemy(target) && target.distanceTo(this) <= 40) out.add(target);
+        List<LivingEntity> rest = enemiesIn(position(), 40);
+        rest.sort((a, b) -> Double.compare(a.distanceToSqr(this), b.distanceToSqr(this)));
+        for (LivingEntity e : rest) if (e instanceof Player && !out.contains(e)) out.add(e);
+        for (LivingEntity e : rest) if (!out.contains(e) && foe(e)) out.add(e);
+        return out;
+    }
+
+    /** A creature (no player) worth aiming at: a mob after it, or a tamed animal; never a passing cow or villager. */
+    private boolean foe(LivingEntity e) {
+        if (e instanceof Mob m && m.getTarget() == this) return true;
+        return e instanceof net.minecraft.world.entity.OwnableEntity o && o.getOwnerUUID() != null;
+    }
+
+    // ------------------------------------------------------------------ collapse
+
+    /** Under whom the ground cracks: its target, other players, then mobs after it or tamed animals, within reach. */
+    private List<LivingEntity> collapseVictims(@Nullable LivingEntity target) {
+        List<LivingEntity> out = new ArrayList<>();
+        for (LivingEntity e : meteorAims(target)) {
+            if (e.distanceTo(this) <= COLLAPSE_REACH && out.size() < COLLAPSE_MAX) out.add(e);
+        }
+        return out;
+    }
+
+    /**
+     * The ground a collapse circle under {@code e} lies on and caves in from: the surface round it ({@link #surface} over
+     * the circle's columns, from the ground under its feet), not the ground of its own column, so one standing in a hole a
+     * block deep caves in the floor round the hole and leaves the hole one deep (measured from the hole's floor, the hole
+     * caved in too: a drop of two). NaN where there is no ground under it.
+     */
+    private double collapseGround(LivingEntity e) {
+        double own = ZoneGround.groundY(level(), e.getBlockX(), e.getBlockZ(), e.getY(), 6);
+        return Double.isNaN(own) ? own : surface(own, collapseColumns(e.getX(), e.getZ()));
+    }
+
+    /** The columns of a collapse circle round (x, z), as {x, z}: those whose middle lies within its radius less half a block. */
+    private static List<int[]> collapseColumns(double cx, double cz) {
+        List<int[]> out = new ArrayList<>();
+        int r = (int) Math.ceil(COLLAPSE_RADIUS);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                int x = Mth.floor(cx) + dx, z = Mth.floor(cz) + dz;
+                if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) <= COLLAPSE_RADIUS - 0.5) out.add(new int[]{x, z});
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The surface a crumbling is measured from: the highest ground over {@code columns} ({@link ZoneGround#groundY}) that
+     * lies at most 1.5 above {@code ground}, the ground under the one it is measured round (a step up counts; a wall two
+     * or more blocks up does not), and never below that ground. Measured from the floor round a hole, {@link #crumble}
+     * leaves the hole's floor (more than {@link #CRUMBLE_BELOW} below), so no drop it makes is two deep.
+     */
+    private double surface(double ground, List<int[]> columns) {
+        double best = ground;
+        for (int[] c : columns) {
+            double gy = ZoneGround.groundY(level(), c[0], c[1], ground, 6);
+            if (!Double.isNaN(gy) && gy <= ground + 1.5 + 1e-6 && gy > best) best = gy;
+        }
+        return best;
+    }
+
+    /** The ground in a collapse circle caves in, a block deep, for {@link #COLLAPSE_HOLD} ticks (timed, tagged edits). */
+    private void caveIn(Vec3 c) {
+        long until = level().getGameTime() + COLLAPSE_HOLD;
+        for (int[] col : collapseColumns(c.x, c.z)) crumble(col[0], col[1], c.y, COLLAPSE_TAG, until);
+    }
+
+    /**
+     * The floor block of the column (x, z) crumbles away (air) until {@code until}, as an arena edit tagged {@code tag}:
+     * only a whole block from {@link #CRUMBLE_BELOW} below to 1.5 blocks above {@code fromY} (the ground it is measured
+     * from: the throne's ground, measured once as it starts, or the surface round a collapse victim; never a hole's floor)
+     * with nothing on it (no snow layer, candle, pot, head, plant or
+     * dripstone on top, no item frame or painting hung on it; a slab or a candle as the floor is left), no boss edit over
+     * it (the floor of a pit already), and a whole block under it, so the drop is one block, never two and never into a
+     * cave (trap 12). Abyssal stone that has begun to crack is left: it crumbles on its own, and the record would bring
+     * it back cracked for good.
+     * NOTHING where there is no such floor, REFUSED where the arena refuses the edit.
+     */
+    public SpreadingRings.Result crumble(int x, int z, double fromY, String tag, long until) {
+        double gy = ZoneGround.groundY(level(), x, z, fromY, 7);
+        // No floor, none near this height (the top of a wall, a ledge far below), or one lower than the ground it is
+        // measured from (an open pit, a natural hole): crumbling that would make the drop two deep.
+        if (Double.isNaN(gy) || gy < fromY - CRUMBLE_BELOW || gy > fromY + 1.5) return SpreadingRings.Result.NOTHING;
+        BlockPos f = new BlockPos(x, Mth.floor(gy - 1e-3), z);
+        BlockState floor = level().getBlockState(f);
+        if (!floor.isCollisionShapeFullBlock(level(), f)) return SpreadingRings.Result.NOTHING;
+        if (floor.getBlock() instanceof AbyssalStoneBlock && floor.getValue(AbyssalStoneBlock.CRACK) > 0) return SpreadingRings.Result.NOTHING;
+        BlockState over = level().getBlockState(f.above());
+        if (!over.isAir()) return SpreadingRings.Result.NOTHING;
+        // The floor of a pit a boss opened (its edit over it: a collapse pit, a throne ring) never crumbles deeper.
+        if (ArenaEditData.get(sl()).isBossPlaced(f.above(), over)) return SpreadingRings.Result.NOTHING;
+        BlockPos below = f.below();
+        if (!level().getBlockState(below).isCollisionShapeFullBlock(level(), below)) return SpreadingRings.Result.NOTHING;
+        // An item frame or painting on it would pop off and drop outside the record (trap 12: hanging entities).
+        if (!level().getEntitiesOfClass(net.minecraft.world.entity.decoration.HangingEntity.class, new AABB(f).inflate(0.1)).isEmpty()) {
+            return SpreadingRings.Result.NOTHING;
+        }
+        return arena().set(f, Blocks.AIR.defaultBlockState(), tag, until) ? SpreadingRings.Result.CHANGED : SpreadingRings.Result.REFUSED;
+    }
+
+    // ------------------------------------------------------------------ void_chains
+
+    /** One chained creature: its chain (two beams) and the game time it was last yanked. */
+    private static final class Chain {
+        final LivingEntity victim;
+        Beam beam;
+        long lastYank = Long.MIN_VALUE / 2;
+
+        Chain(LivingEntity victim, Beam beam) {
+            this.victim = victim;
+            this.beam = beam;
+        }
+
+        void drop() {
+            if (beam != null) beam.discard();
+            beam = null;
+        }
+    }
+
+    /** Whom void_chains chains: up to {@link #CHAINS_MAX} in reach and in sight, its target first, then the nearest players, then foes. */
+    private List<LivingEntity> chainVictims(LivingEntity target) {
+        List<LivingEntity> out = new ArrayList<>();
+        for (LivingEntity e : meteorAims(target)) {
+            if (out.size() >= CHAINS_MAX) break;
+            if (e.distanceTo(this) <= CHAIN_REACH && hasLineOfSight(e)) out.add(e);
+        }
+        return out;
+    }
+
+    /** Whether a chain still holds its victim: alive, about, still an enemy (a chain whose victim is gone just drops). */
+    private boolean chainHolds(Chain c) {
+        return c.beam != null && c.victim.isAlive() && !c.victim.isRemoved() && c.victim.level() == level() && isEnemy(c.victim);
+    }
+
+    /**
+     * The chain yanks its victim back toward the Sovereign and hurts it: a flier is dragged down (grounded), one on the
+     * ground thrown back toward it, about to {@code CHAIN_LENGTH - 3} blocks from it, never into the void
+     * ({@link SafePush}).
+     */
+    private void yank(Chain c, long now) {
+        LivingEntity e = c.victim;
+        c.lastYank = now;
+        strike(e, CHAIN_DAMAGE);
+        if (airborne(e)) {
+            BossAi.groundTarget(this, e);
+        } else {
+            Vec3 in = new Vec3(getX() - e.getX(), 0, getZ() - e.getZ());
+            double d = in.length();
+            if (d > 1e-3) {
+                double speed = Mth.clamp((d - (CHAIN_LENGTH - 3)) / 6.9, 0.4, 1.4); // about 6.9 times its speed before it lands
+                e.setDeltaMovement(SafePush.of(e, new Vec3(in.x / d * speed, 0.4, in.z / d * speed)));
+                e.hasImpulse = true;
+                e.hurtMarked = true;
+            }
+        }
+        Vec3 m = middle(e);
+        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, m.x, m.y, m.z, 16, 0.3, 0.6, 0.3, 0.2);
+        playSound(SoundEvents.CHAIN_BREAK, 2f, 0.6f);
+    }
+
+    /** The creatures void_chains holds right now (a GameTest hook, server). */
+    public List<LivingEntity> chained() {
+        List<LivingEntity> out = new ArrayList<>();
+        for (Chain c : chains) if (chainHolds(c)) out.add(c.victim);
+        return out;
+    }
+
+    // ------------------------------------------------------------------ unmaking
+
+    /**
+     * Blink {@code n} of the Unmaking: a circle on ground by one of them (in turn, its target first) shows at once; it
+     * steps out there {@link #UNMAKING_APPEAR} ticks later and blasts it {@link #UNMAKING_BLAST} ticks after the circle
+     * showed (ultimate damage). No spot with ground and room by that one: no blink this time.
+     */
+    private void unmakingBlink(@Nullable LivingEntity target, int n) {
+        List<LivingEntity> aims = meteorAims(target);
+        if (aims.isEmpty()) return;
+        LivingEntity v = aims.get(n % aims.size());
+        Vec3 spot = spotNear(v);
+        if (spot == null) return;
+        Telegraph zone = Telegraph.circle(spot, UNMAKING_RADIUS);
+        telegraph(zone, stageColor(), UNMAKING_BLAST);
+        Vec3 look = v.position();
+        later(UNMAKING_APPEAR, () -> stepTo(spot, look));
+        later(UNMAKING_BLAST, () -> asUltimate(() -> {
+            for (LivingEntity e : enemiesIn(zone)) {
+                strike(e, UNMAKING_DAMAGE);
+                Vec3 away = new Vec3(e.getX() - spot.x, 0, e.getZ() - spot.z);
+                away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
+                safePush(e, new Vec3(away.x * 1.6, 0.45, away.z * 1.6));
+            }
+            sl().sendParticles(VOID, spot.x, spot.y + 0.5, spot.z, 80, 2.5, 0.3, 2.5, 0);
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.4f);
+        }));
+    }
+
+    // ------------------------------------------------------------------ abyssal_throne
+
+    /** Whether the throne's floor is crumbled or crumbling (from its impact until its last ring is back). */
+    public boolean throneRunning() {
+        return throneStart >= 0 && level().getGameTime() < throneEnd();
+    }
+
+    private long throneEnd() {
+        return ringRestoreAt(0) + 1;
+    }
+
+    /** Game time ring {@code k} (0 the outermost) crumbles. */
+    public long ringCrumbleAt(int k) {
+        return throneStart + THRONE_WARN + (long) k * THRONE_STEP;
+    }
+
+    /** Game time ring {@code k} comes back (the innermost first, after the hold). */
+    public long ringRestoreAt(int k) {
+        return ringCrumbleAt(THRONE_RINGS - 1) + THRONE_HOLD + (long) (THRONE_RINGS - 1 - k) * THRONE_RESTORE_EVERY;
+    }
+
+    /** Ring {@code k}'s radii: {inner, outer}. */
+    public static double[] ringRadii(int k) {
+        return new double[]{THRONE_OUTER - THRONE_RING * (k + 1), THRONE_OUTER - THRONE_RING * k};
+    }
+
+    /** The throne's middle (the ground where it stood), or null when none runs (a GameTest hook, server). */
+    @Nullable
+    public BlockPos throneCentre() {
+        return throneRunning() ? throneCentre : null;
+    }
+
+    /** The throne's middle: its centre column at the ground it was measured at as it started ({@link #throneY}). */
+    private Vec3 throneMiddle() {
+        if (Double.isNaN(throneY)) { // a throne saved before its ground was: measured once now, round its centre
+            throneY = throneGround(throneCentre.getX() + 0.5, throneCentre.getZ() + 0.5);
+        }
+        return new Vec3(throneCentre.getX() + 0.5, throneY, throneCentre.getZ() + 0.5);
+    }
+
+    /**
+     * The ground the throne crumbles from, measured as it starts: the surface under the Sovereign standing at (x, z)
+     * ({@link #surface} over the columns under its body, from the ground of its middle column), so a hole under its middle
+     * (a player stood there) does not count, as it does not hold it up either. Its centre's own height where there is no
+     * ground.
+     */
+    private double throneGround(double x, double z) {
+        double own = ZoneGround.groundY(level(), throneCentre.getX(), throneCentre.getZ(), throneCentre.getY(), 6);
+        if (Double.isNaN(own)) return throneCentre.getY();
+        double half = getBbWidth() / 2;
+        List<int[]> under = new ArrayList<>();
+        for (int bx = Mth.floor(x - half); bx <= Mth.floor(x + half - 1e-6); bx++) {
+            for (int bz = Mth.floor(z - half); bz <= Mth.floor(z + half - 1e-6); bz++) under.add(new int[]{bx, bz});
+        }
+        return surface(own, under);
+    }
+
+    /** abyssal_throne's impact: the rings start round the ground it stands on (saved: they go on after a reload). */
+    private void startThrone() {
+        throneStart = level().getGameTime();
+        throneCentre = blockPosition();
+        throneY = throneGround(getX(), getZ());
+        throneCrumbled = 0;
+        throneWarned = 0;
+        throneLoaded = false;
+        for (int k = 0; k < THRONE_RINGS; k++) ringDue[k] = ringCrumbleAt(k);
+        dropThroneZone();
+        throneTick();
+    }
+
+    /**
+     * After a load (a restart, its chunk loaded again): the rings not crumbled yet go in ring order, the outermost first,
+     * each at its time in the schedule or, if that came while it was away or so soon that its warning would be cut
+     * short, after a fresh warning of {@link #THRONE_WARN} ticks, and at least {@link #THRONE_STEP} after the ring before
+     * it: never two at once (several due together used to drop a band up to 12 blocks wide on one tick). A ring that
+     * would then be open for less than {@link #THRONE_MIN_OPEN} ticks (or its own time in the schedule, if shorter)
+     * before it comes back does not crumble at all (one put back to a tick before its restore used to drop for that
+     * tick); nor do the rings inside it, which come back sooner. Rings crumbled before stay as they are (their edits end
+     * on time).
+     */
+    private void rescheduleAfterLoad(long now) {
+        throneLoaded = false;
+        long next = now + THRONE_WARN; // the soonest the next ring may crumble
+        for (int k = 0; k < THRONE_RINGS; k++) {
+            if ((throneCrumbled & (1 << k)) != 0) continue;
+            long at = ringCrumbleAt(k), back = ringRestoreAt(k), due = Math.max(at, next);
+            if (back - due < Math.min(THRONE_MIN_OPEN, back - at)) {
+                ringDue[k] = RING_SKIPPED;
+                continue;
+            }
+            ringDue[k] = due;
+            next = due + THRONE_STEP;
+        }
+    }
+
+    /** The crumbled floor's zone shown now goes (a ring changed, the throne ended). */
+    private void dropThroneZone() {
+        if (throneZoneShown != null && !throneZoneShown.isRemoved()) throneZoneShown.discard();
+        throneZoneShown = null;
+        throneDeepest = -1;
+    }
+
+    /**
+     * void_chains leaves a safe answer: no throne runs, or the Sovereign stands on the throne's safe disk (within
+     * {@link #THRONE_INNER} of its middle), so its leash takes in floor that never crumbles. Off the disk, the leash
+     * (8 round it) could lie wholly over the trenches, and no spot would be both inside it and unhurt.
+     */
+    private boolean chainsLeaveAnAnswer() {
+        if (!throneRunning()) return true;
+        Vec3 mid = throneMiddle();
+        return Math.hypot(getX() - mid.x, getZ() - mid.z) <= THRONE_INNER;
+    }
+
+    /**
+     * The throne from {@link #passiveTick} (outside scenes, also while staggered; from the saved start, so a reload
+     * picks it up): each ring's warning, its crumbling, and every {@link #THRONE_ZONE_EVERY} ticks the zone over the
+     * floor that is gone, which hurts every {@link #THRONE_PULSE} ticks. The rings come back on their own (their edits'
+     * expiry), also with the Sovereign unloaded.
+     */
+    private void throneTick() {
+        if (throneStart < 0) return;
+        long now = level().getGameTime();
+        if (now >= throneEnd()) {
+            throneStart = -1;
+            throneZone = null;
+            dropThroneZone();
+            return;
+        }
+        if (throneLoaded) rescheduleAfterLoad(now);
+        Vec3 mid = throneMiddle();
+        int deepest = -1; // the innermost ring crumbled and not back yet
+        for (int k = 0; k < THRONE_RINGS; k++) {
+            long at = ringDue[k], back = ringRestoreAt(k);
+            if (at == RING_SKIPPED) continue;
+            if ((throneWarned & (1 << k)) == 0 && now >= at - THRONE_WARN && now < at - 1) {
+                throneWarned |= 1 << k;
+                double[] r = ringRadii(k);
+                arenaZone(Telegraph.ring(mid, r[0], r[1]), stageColor(), (int) (at - now));
+            }
+            if ((throneCrumbled & (1 << k)) == 0 && now >= at && now < back) {
+                throneCrumbled |= 1 << k;
+                crumbleRing(k, mid, back);
+            }
+            if ((throneCrumbled & (1 << k)) != 0 && now < back) deepest = k;
+        }
+        if (deepest < 0) {
+            throneZone = null;
+            dropThroneZone();
+            return;
+        }
+        Telegraph gone = Telegraph.ring(mid, ringRadii(deepest)[0], THRONE_OUTER);
+        throneZone = gone;
+        // Shown again every THRONE_ZONE_EVERY ticks, and on the tick a ring crumbles or comes back (the old one goes
+        // then, so the zone never lags the floor).
+        if (deepest != throneDeepest) dropThroneZone();
+        if (throneZoneShown == null || throneZoneShown.isRemoved() || now - throneZoneAt >= THRONE_ZONE_EVERY) {
+            throneZoneShown = arenaZone(gone.moving(), stageColor(), THRONE_ZONE_EVERY + 1);
+            throneZoneAt = now;
+        }
+        throneDeepest = deepest;
+        long since = now - ringCrumbleAt(0);
+        if (since > 0 && since % THRONE_PULSE == 0) {
+            for (LivingEntity e : enemiesIn(gone)) strike(e, THRONE_DAMAGE);
+        }
+    }
+
+    /** Ring {@code k} crumbles: every column of its floor that can ({@link #crumble}), back at {@code back}. */
+    private void crumbleRing(int k, Vec3 mid, long back) {
+        double[] r = ringRadii(k);
+        int cx = throneCentre.getX(), cz = throneCentre.getZ(), n = (int) Math.ceil(r[1]);
+        for (int dx = -n; dx <= n; dx++) {
+            for (int dz = -n; dz <= n; dz++) {
+                double d = Math.sqrt(dx * dx + dz * dz);
+                if (d < r[0] || d >= r[1]) continue;
+                crumble(cx + dx, cz + dz, mid.y, THRONE_TAG, back);
+            }
+        }
+        for (int s = 0; s < 16; s++) {
+            double a = Math.PI * 2 * s / 16, rr = (r[0] + r[1]) / 2;
+            crackDust(new Vec3(mid.x + Math.cos(a) * rr, mid.y, mid.z + Math.sin(a) * rr), 0.8, 8);
+        }
+        playSound(SoundEvents.DEEPSLATE_BRICKS_BREAK, 3f, 0.4f);
+        playSound(SoundEvents.WARDEN_HEARTBEAT, 3f, 0.6f);
+    }
+
+    // ------------------------------------------------------------------ its Void Wraiths
+
+    /**
+     * Its own Void Wraiths alive now, wherever they roam (server): it keeps their UUIDs ({@link #trackWraith}, saved), so
+     * the cap counts one that flew off after a player too. A wraith in a chunk that is not loaded is out of the fight and
+     * not counted; it counts again within {@link VoidWraith#CHECK_TICKS} ticks of coming back (its own check reports it).
+     */
+    public List<VoidWraith> wraiths() {
+        List<VoidWraith> out = new ArrayList<>();
+        if (!(level() instanceof ServerLevel s)) return out;
+        for (java.util.Iterator<UUID> it = wraithIds.iterator(); it.hasNext(); ) {
+            if (s.getEntity(it.next()) instanceof VoidWraith w && w.isAlive() && getUUID().equals(w.sovereignId())) out.add(w);
+            else it.remove();
+        }
+        return out;
+    }
+
+    /** One of its Void Wraiths reports in (called, or found again by its own check): it counts toward the cap. */
+    void trackWraith(VoidWraith w) {
+        if (w.isAlive() && getUUID().equals(w.sovereignId())) wraithIds.add(w.getUUID());
+    }
+
+    /** {@code n} Void Wraiths come out of the dark round it, at its target (or the nearest player). */
+    private void callWraiths(int n, @Nullable LivingEntity target) {
+        LivingEntity aim = target != null && isEnemy(target) ? target : null;
+        if (aim == null) {
+            List<LivingEntity> aims = meteorAims(null);
+            if (!aims.isEmpty()) aim = aims.get(0);
+        }
+        for (int k = 0; k < n; k++) {
+            VoidWraith w = Abyss.VOID_WRAITH.get().create(sl());
+            if (w == null) return;
+            Vec3 at = null;
+            for (int tries = 0; tries < 6 && at == null; tries++) {
+                Vec3 p = position().add(random.nextGaussian() * 3, 3, random.nextGaussian() * 3);
+                if (level().noCollision(w, w.getDimensions(w.getPose()).makeBoundingBox(p))) at = p;
+            }
+            if (at == null) continue;
+            w.moveTo(at.x, at.y, at.z, getYRot(), 0);
+            w.setSovereign(this);
+            if (aim != null) w.setTarget(aim);
+            sl().addFreshEntity(w);
+            sl().sendParticles(ParticleTypes.SCULK_SOUL, at.x, at.y + 0.4, at.z, 12, 0.3, 0.3, 0.3, 0.05);
+        }
+    }
+
+    /** Its own Void Wraiths fight at its side: its zones, pulls and chains spare them, as a boss's minions. */
+    @Override
+    public boolean isAlly(Entity e) {
+        return super.isAlly(e) || (e instanceof VoidWraith w && getUUID().equals(w.sovereignId()));
     }
 
     /** It keeps its Void Wraiths (its wraith_call): no boss minions at its stage changes. */
@@ -192,14 +1178,307 @@ public class VoidSovereign extends CelestialBoss {
         return Abyss.VOID_WRAITH.get();
     }
 
+    // ------------------------------------------------------------------ passive, scenes, lifecycle
+
+    @Override
+    protected void passiveTick(LivingEntity target) {
+        if (phase() >= 2 && tickCount % 40 == 0) {
+            for (Player p : playersNear(32)) p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60, 0), this);
+        }
+        throneTick();
+    }
+
     @Override
     protected void onPhaseChange(int phase) {
-        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): this burst is only seen.
-        if (level() instanceof ServerLevel s) {
-            s.sendParticles(VOID, getX(), getY() + 2, getZ(), 300, 4, 3, 4, 0);
-            for (Player p : playersNear(48)) {
-                p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.celestialascent.sovereign_phase_" + (phase == 1 ? 1 : 3)).withColor(0xB45CFF));
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): its effects are only seen.
+        if (!(level() instanceof ServerLevel s)) return;
+        for (Player p : playersNear(48)) {
+            p.sendSystemMessage(Component.translatable("message.celestialascent.sovereign_phase_" + (phase == 1 ? 1 : 3)).withColor(0xB45CFF));
+        }
+        // The void surges through it as the clip shows (its arms flung wide, the star blazing): a ring of void round its
+        // feet and a burst over it, outside the body and clear of the card, in either scene mode.
+        laterUnlessDead(surgeTick(phase), () -> {
+            Fx.ring(s, VOID, position().add(0, 0.2, 0), 3.0, 30, 0);
+            s.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 0.3, getZ(), 40, 2.0, 0.1, 2.0, 0.2);
+            playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.4f);
+            playSound(SoundEvents.WARDEN_ROAR, 1.5f, 0.7f);
+        });
+    }
+
+    /** The TRANSITION tick on which the void surges through it into {@code phase}: the clip's surge, as it shows. */
+    public int surgeTick(int phase) {
+        return sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, phase >= 2 ? PHASE3_SURGE : PHASE2_SURGE);
+    }
+
+    // ------------------------------------------------------------------ timings, animations, intro and death
+
+    /**
+     * The timings its clips are made to beyond each attack's windows (void_sovereign_anims.py reads them): the shadow
+     * step's step, the meteors' launches, the Unmaking's steps and blasts, and the moments of its scene clips the server
+     * times its effects to ({@link #onIntro}, {@link #onPhaseChange}, {@link #deathFx}), with the points those effects come
+     * from.
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("intro_star", INTRO_STAR);
+        x.point("death_star", DEATH_STAR);
+        x.beat("attack.shadow_step", "step", STEP_AT);
+        int meteorsAt = attack("void_meteors").impactTick();
+        int[] launches = new int[METEOR_COUNT];
+        for (int k = 0; k < METEOR_COUNT; k++) launches[k] = meteorsAt + k * METEOR_EVERY;
+        x.beat("attack.void_meteors", "launches", launches);
+        int unmakingAt = attack("unmaking").impactTick();
+        int[] appear = new int[UNMAKING_BLINKS], blast = new int[UNMAKING_BLINKS];
+        for (int k = 0; k < UNMAKING_BLINKS; k++) {
+            appear[k] = unmakingAt + k * UNMAKING_EVERY + UNMAKING_APPEAR;
+            blast[k] = unmakingAt + k * UNMAKING_EVERY + UNMAKING_BLAST;
+        }
+        x.beat("attack.unmaking", "appear", appear);
+        x.beat("attack.unmaking", "blast", blast);
+        x.beat("intro", "rise", INTRO_RISE);
+        x.beat("intro", "ignite", INTRO_IGNITE);
+        x.beat("intro", "stand", INTRO_STAND);
+        x.beat("intro", "roar", INTRO_ROAR);
+        x.beat("phase2", "surge", PHASE2_SURGE);
+        x.beat("phase3", "surge", PHASE3_SURGE);
+        x.beat("death", "halo", DEATH_HALO);
+        x.beat("death", "kneel", DEATH_KNEEL);
+        x.beat("death", "collapse", DEATH_COLLAPSE);
+        x.beat("death", "fade", DEATH_FADE);
+    }
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * A point of its model (pixels, as the clips are authored: x to its left, z to its back) in the world, as it stands
+     * now (its body's yaw, its stage's size).
+     */
+    public Vec3 modelPoint(Vec3 px) {
+        double size = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // its right
+        double forward = -px.z * size, right = -px.x * size;
+        return position().add(fx * forward + rx * right, px.y * size, fz * forward + rz * right);
+    }
+
+    /**
+     * The intro, in step with its clip ({@link #sceneTickOf}): a mist of void round where it kneels as the scene begins
+     * (it forms out of the void), a burst of void at its chest star as the star kindles ({@link #INTRO_IGNITE}), a ring
+     * of void round its feet and its roar ({@link #INTRO_ROAR}). Each beat only if the scene ({@code ticks} long) shows
+     * it: the veterans' 40-tick intro cuts the clip before the roar, so it has none. The kindling and the roar are its own
+     * ({@link #laterUnlessDead}: one killed mid-intro does neither while it dies). Particles and sounds only.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        s.sendParticles(VOID, getX(), getY() + 0.5, getZ(), 40, 1.3, 0.3, 1.3, 0);
+        playSound(SoundEvents.PORTAL_TRIGGER, 1.5f, 0.5f);
+        if (introIgniteTick() < ticks) laterUnlessDead(introIgniteTick(), () -> {
+            Vec3 c = modelPoint(INTRO_STAR);
+            s.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 30, 0.15, 0.15, 0.15, 0.3);
+            s.sendParticles(VOID, c.x, c.y, c.z, 12, 0.2, 0.2, 0.2, 0);
+            playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.5f);
+        });
+        if (introRoarTick() < ticks) laterUnlessDead(introRoarTick(), () -> {
+            Fx.ring(s, VOID, position().add(0, 0.2, 0), 2.8, 28, 0);
+            playSound(SoundEvents.WARDEN_ROAR, 2.5f, 0.6f);
+        });
+    }
+
+    /** The INTRO tick on which its chest star kindles: the clip's {@link #INTRO_IGNITE}, as it shows. */
+    public int introIgniteTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_IGNITE);
+    }
+
+    /** The INTRO tick on which it roars: the clip's {@link #INTRO_ROAR}. */
+    public int introRoarTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_ROAR);
+    }
+
+    /**
+     * The death, in step with its clip (instead of the default explosions, which hid the body): a burst of void at its
+     * chest as the blow lands, a shatter of void where its halo breaks, a ring of dust as its knees reach the ground, its
+     * star's implosion (void drawn in, then a ring of void flung out at its feet), and a last mist of void as it fades.
+     * Each on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Nothing pushes
+     * anyone: particles and sounds only.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (the scene's speed is fixed for the whole scene).
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 c = chest();
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 16, 0.3, 0.3, 0.3, 0.15);
+            playSound(SoundEvents.WITHER_HURT, 2f, 0.4f);
+        }
+        if (deathTime == beats.halo()) {
+            Vec3 h = position().add(0, getBbHeight() * 0.96, 0);
+            sl.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.CRYING_OBSIDIAN.defaultBlockState()), h.x, h.y, h.z,
+                    24, 0.6, 0.4, 0.6, 0.15);
+            sl.sendParticles(VOID, h.x, h.y, h.z, 10, 0.5, 0.3, 0.5, 0);
+            playSound(SoundEvents.GLASS_BREAK, 2f, 0.4f);
+            playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.5f);
+        }
+        if (deathTime == beats.kneel()) {
+            crackDust(position(), 1.4, 30);
+            playSound(SoundEvents.DEEPSLATE_BRICKS_BREAK, 2f, 0.4f);
+        }
+        if (deathTime == beats.collapseIn()) {
+            Vec3 c = modelPoint(DEATH_STAR);
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 40, 1.4, 1.0, 1.4, -0.05);
+            playSound(SoundEvents.PORTAL_TRIGGER, 2f, 1.6f);
+        }
+        if (deathTime == beats.collapse()) {
+            Vec3 c = modelPoint(DEATH_STAR);
+            sl.sendParticles(VOID, c.x, c.y, c.z, 30, 0.2, 0.2, 0.2, 0);
+            Fx.ring(sl, VOID, position().add(0, 0.2, 0), 3.2, 32, 0);
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.5f);
+            playSound(SoundEvents.WITHER_DEATH, 0.7f, 1.2f);
+        }
+        if (deathTime == beats.fade()) {
+            sl.sendParticles(VOID, getX(), getY() + 1.0, getZ(), 40, 1.0, 0.8, 1.0, 0);
+            sl.sendParticles(ParticleTypes.SCULK_SOUL, getX(), getY() + 1.2, getZ(), 12, 0.8, 0.6, 0.8, 0.02);
+        }
+    }
+
+    /** The DEATH tick its star implodes (the clip's {@link #DEATH_COLLAPSE}), in either mode. */
+    public int deathCollapseTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.DEATH, DEATH_COLLAPSE);
+    }
+
+    /**
+     * The DEATH ticks of the death clip's beats: the blow (clip tick 2), the halo breaking, the knees reaching the ground,
+     * the void drawn into the star (6 clip ticks before the implosion), the implosion, the fade.
+     */
+    private record DeathBeats(int blow, int halo, int kneel, int collapseIn, int collapse, int fade) {
+        static DeathBeats of(VoidSovereign v) {
+            com.celestialascent.boss.BossScene d = com.celestialascent.boss.BossScene.DEATH;
+            return new DeathBeats(v.sceneTickOf(d, 2), v.sceneTickOf(d, DEATH_HALO), v.sceneTickOf(d, DEATH_KNEEL),
+                    v.sceneTickOf(d, DEATH_COLLAPSE - 6), v.deathCollapseTick(), v.sceneTickOf(d, DEATH_FADE - 16));
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /**
+     * As it dies: its Void Wraiths die with it (no loot, no XP). Only once it has really died: an event may cancel the
+     * death, and a Sovereign that lives on keeps them.
+     */
+    @Override
+    public void die(DamageSource src) {
+        boolean wasDead = dead;
+        super.die(src);
+        if (level().isClientSide || wasDead || !dead) return;
+        for (VoidWraith w : wraiths()) w.dieWithSovereign();
+        dropBeams();
+        for (Chain c : chains) c.drop();
+        chains.clear();
+    }
+
+    /** Removed for good (not a chunk unload): its chains go and its Void Wraiths leave with it; then the framework's. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) {
+            dropBeams();
+            for (Chain c : chains) c.drop();
+            chains.clear();
+            if (reason.shouldDestroy() && reason != RemovalReason.UNLOADED_TO_CHUNK) {
+                for (VoidWraith w : wraiths()) w.discard();
             }
         }
+        super.remove(reason);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (throneRunning() && throneCentre != null) {
+            tag.putLong("ThroneStart", throneStart);
+            tag.put("ThroneCentre", NbtUtils.writeBlockPos(throneCentre));
+            if (!Double.isNaN(throneY)) tag.putDouble("ThroneY", throneY);
+            tag.putInt("ThroneRings", throneCrumbled);
+        }
+        if (!wraithIds.isEmpty()) {
+            net.minecraft.nbt.ListTag ids = new net.minecraft.nbt.ListTag();
+            for (UUID id : wraithIds) ids.add(NbtUtils.createUUID(id));
+            tag.put("Wraiths", ids);
+        }
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        throneStart = -1;
+        if (tag.contains("ThroneStart")) {
+            NbtUtils.readBlockPos(tag, "ThroneCentre").ifPresent(p -> {
+                throneCentre = p;
+                throneY = tag.contains("ThroneY") ? tag.getDouble("ThroneY") : Double.NaN; // NaN: measured at its first use
+                throneStart = tag.getLong("ThroneStart");
+                throneCrumbled = tag.getInt("ThroneRings");
+                throneWarned = throneCrumbled;
+                for (int k = 0; k < THRONE_RINGS; k++) ringDue[k] = ringCrumbleAt(k);
+                throneLoaded = true; // the first throne tick gives the rings due meanwhile a fresh warning
+            });
+        }
+        wraithIds.clear();
+        for (net.minecraft.nbt.Tag t : tag.getList("Wraiths", net.minecraft.nbt.Tag.TAG_INT_ARRAY)) wraithIds.add(NbtUtils.loadUUID(t));
+    }
+
+    // ------------------------------------------------------------------ beams
+
+    private void dropBeams() {
+        for (Beam b : beams) b.discard();
+        beams.clear();
+    }
+
+    /** A chain or tether of void: a dark core in a violet glow, re-aimed every tick. */
+    private record Beam(Display.BlockDisplay core, Display.BlockDisplay glow) {
+        static Beam of(ServerLevel sl, Vec3 from, Vec3 to, float width, int life) {
+            return new Beam(Fx.beam(sl, from, to, CHAIN_CORE, width * 0.4f, life), Fx.beam(sl, from, to, CHAIN_GLOW, width, life));
+        }
+
+        void aim(Vec3 from, Vec3 to, float width) {
+            Fx.aimBeam(core, from, to, width * 0.4f, 1);
+            Fx.aimBeam(glow, from, to, width, 1);
+        }
+
+        void discard() {
+            core.discard();
+            glow.discard();
+        }
+    }
+
+    // ------------------------------------------------------------------ GameTest hooks
+
+    /** Where the running shadow_step steps out (planned in its onStart), or null. */
+    @Nullable
+    public Vec3 stepSpot() {
+        return stepSpot;
+    }
+
+    /** The throne's zone over the floor that is gone now (it hurts), or null. */
+    @Nullable
+    public Telegraph throneZone() {
+        return throneZone;
+    }
+
+    /**
+     * The game time ring {@code k} of the running throne is to crumble: its place in the schedule, or later after a load;
+     * -1 when it is skipped.
+     */
+    public long ringDueAt(int k) {
+        return ringDue[k] == RING_SKIPPED ? -1 : ringDue[k];
+    }
+
+    /** Where the running black_hole's vortex stands on the ground, or null. */
+    @Nullable
+    public Vec3 holeGround() {
+        return holeGround;
     }
 }

@@ -339,7 +339,6 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.tsunami", "Spring über die Welle!");
         de("message.celestialascent.hint.tempest", "Finde eine Lücke im Blitzring!");
         de("message.celestialascent.hint.cataclysm", "Weg von den glühenden Rissen!");
-        de("message.celestialascent.hint.overload", "Spring über den Strahl!");
         de("message.celestialascent.hint.crystal_choir", "Zerschlag die Kristalle, bevor sie ihn heilen!");
         de("message.celestialascent.hint.devour", "Lauf weg von seinem Schlund!");
         de("message.celestialascent.hint.grounding_pulse", "Erdungsimpuls: runter mit dir!");
@@ -521,10 +520,27 @@ public class LangGenDe extends LanguageProvider {
 
     private static void sentinelConstruct() {
         de("boss.celestialascent.sentinel_construct.epithet", "Letzte Wache des Imperiums");
+        de("entity.celestialascent.shield_drone", "Schilddrohne");
+        de("message.celestialascent.hint.overload", "Spring über den Strahl oder geh in Deckung!");
+        de("message.celestialascent.hint.sweep_laser", "Spring über den Strahl oder geh in Deckung!");
+        de("message.celestialascent.hint.mortar_salvo", "Mörsergranaten: raus aus den Kreisen!");
+        de("message.celestialascent.hint.shield_drones", "Zerstöre die Drohnen, um seinen Schild zu brechen!");
+        de("message.celestialascent.hint.self_repair", "Es repariert sich: Triff es hart, um die Reparatur zu unterbrechen!");
+        de("message.celestialascent.hint.tracking_laser", "Laser erfasst: runter!");
+        de("message.celestialascent.hint.pylons", "Die Pylonen schocken jeden in ihrer Nähe: Zerbrich ihre Endstäbe!");
     }
 
     private static void enderColossus() {
         de("boss.celestialascent.ender_colossus.epithet", "Wächter des zerbrochenen Endes");
+        de("entity.celestialascent.riftling", "Risswicht");
+        de("entity.celestialascent.healing_crystal", "Heilkristall");
+        de("message.celestialascent.hint.ender_beam", "Enderstrahl: raus aus dem Keil oder in Deckung!");
+        de("message.celestialascent.hint.portal_ambush", "Es tritt hinter dir aus einem Riss: weg da!");
+        de("message.celestialascent.hint.sky_inversion", "Die Schwerkraft packt dich: runter!");
+        de("message.celestialascent.hint.inversion", "Die Schwerkraft kehrt sich um: weg von ihm!");
+        de("message.celestialascent.hint.healing_crystals", "Zerschlag die Kristalle, bevor sie ihn heilen!");
+        de("message.celestialascent.hint.gravity_well", "Stemm dich gegen den Sog: raus aus dem inneren Kreis!");
+        de("message.celestialascent.hint.rift_storm", "Rissturm: schieß die Kugeln ab oder bleib in Bewegung!");
     }
 
     private static void astralSeraph() {
@@ -567,5 +583,13 @@ public class LangGenDe extends LanguageProvider {
 
     private static void voidSovereign() {
         de("boss.celestialascent.void_sovereign.epithet", "Herrscher über das Ungeschaffene");
+        de("message.celestialascent.hint.void_meteors", "Meteore fallen: raus aus den Kreisen!");
+        de("message.celestialascent.hint.black_hole", "Schwarzes Loch: geh aus seinem Sog heraus!");
+        de("message.celestialascent.hint.shadow_step", "Er tritt hinter dir aus den Schatten: weg da!");
+        de("message.celestialascent.hint.void_snare", "Eine Leerenkette greift nach dir: runter!");
+        de("message.celestialascent.hint.collapse", "Der Boden bricht ein: weg von den Rissen!");
+        de("message.celestialascent.hint.void_chains", "Leerenketten: bleib innerhalb von 8 Blöcken bei ihm!");
+        de("message.celestialascent.hint.unmaking", "Die Auslöschung: raus aus jedem Kreis, bevor er zuschlägt!");
+        de("message.celestialascent.hint.abyssal_throne", "Der Boden zerbröckelt vom Rand her: rück nah an ihn heran!");
     }
 }

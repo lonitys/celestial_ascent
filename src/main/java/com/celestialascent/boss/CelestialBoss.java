@@ -212,6 +212,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private DropSpot dropSpot;
     /** A minor boss (an add, like the Ender Colossus's guards) plays no scenes of its own. Saved. */
     private boolean minorBoss;
+    /** Set as it dies with its parent boss ({@link #dieWithParent}): no loot, no XP, no kill record. Saved. */
+    private boolean diesWithParent;
     /** Players who have the running scene's payload; newcomers within range get the rest of it. */
     private final java.util.Set<UUID> sceneViewers = new java.util.HashSet<>();
     /** A forced attack refused inside an ending attack's onEnd, reported when that end is done ({@link #refuseWhileEnding}). */
@@ -1475,14 +1477,27 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return ownedZone(t.isSteady() ? t : t.steady(), stageColor(), ticks, true);
     }
 
+    /**
+     * A zone of the boss's arena itself, with its own timing, that belongs to no attack (a pylon's zap warning shown
+     * every few seconds, a hazard's pulse): an attack cut short meanwhile, even one running as it was shown, never takes
+     * it along. It goes with the boss ({@link #remove}) or at the end of its life. Hit with {@link #laterUnlessDead}.
+     */
+    public WarningZone arenaZone(Telegraph t, int color, int ticks) {
+        return ownedZone(t, color, ticks, false, null);
+    }
+
     private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel) {
+        return ownedZone(t, color, ticks, channel, currentRunOwner());
+    }
+
+    private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel, AttackRun owner) {
         if (!(level() instanceof ServerLevel sl)) return null;
         if (t.needsDirection()) t = t.facing(getYRot());
         WarningZone zone = Fx.warn(sl, t, ticks, color);
         if (zone != null) {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
-            telegraphs.add(new OwnedZone(zone, currentRunOwner(), t.isSteady() ? now : now + zone.life(), channel));
+            telegraphs.add(new OwnedZone(zone, owner, t.isSteady() ? now : now + zone.life(), channel));
         }
         return zone;
     }
@@ -2276,6 +2291,34 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.remove(reason);
     }
 
+    /**
+     * Dies because the boss it fights for died: a minor boss (the Ender Colossus's guards) dies with its parent as a
+     * minion dies with its boss ({@link BossMinion#dieWithBoss}). Its DEATH scene plays as usual (a minor boss's plain
+     * one) and its arena edits are restored as it is removed, but it drops no loot and no XP and counts as nobody's
+     * kill, also when a player dealt it enough and hit it just before. Nothing for one already dead or dying.
+     */
+    public void dieWithParent() {
+        if (!isAlive()) return;
+        diesWithParent = true;
+        kill();
+        if (!isDeadOrDying()) diesWithParent = false; // an event cancelled the death: a later one is its own
+    }
+
+    /** Whether it dies, or died, with its parent boss ({@link #dieWithParent}). Saved. */
+    public boolean diesWithParent() {
+        return diesWithParent;
+    }
+
+    /**
+     * Nobody's kill while it dies with its parent ({@link #dieWithParent}): vanilla's death would credit whoever hit it
+     * last (its kill score: the mob-kill stat, the score, the {@code player_killed_entity} advancement trigger).
+     */
+    @Override
+    @org.jetbrains.annotations.Nullable
+    public LivingEntity getKillCredit() {
+        return diesWithParent ? null : super.getKillCredit();
+    }
+
     /** The players (online or not) who dealt at least the configured share of max health. */
     private List<UUID> eligibleIds() {
         List<UUID> out = new ArrayList<>();
@@ -2314,7 +2357,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * now and saved with the scene. An eligible player who is offline now still gets loot (at the boss's
      * {@link #safeDropSpot}), but no kill record and so no constellation message. The running attack and a stagger
      * end, every warning zone of the boss goes, and its minions die with it ({@link BossMinion#dieWithBoss}: their death
-     * plays, they drop nothing).
+     * plays, they drop nothing). A boss dying with its parent ({@link #dieWithParent}) has no loot recipients and records
+     * no kill.
      */
     @Override
     public void die(DamageSource src) {
@@ -2324,7 +2368,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         bossEvent.setProgress(0); // the AI step that updates the bar does not run while dying
         discardTelegraphs(null);
         for (BossMinion m : minions()) m.dieWithBoss();
-        lootRecipients = eligibleIds();
+        lootRecipients = diesWithParent ? new ArrayList<>() : eligibleIds(); // dying with its parent: nobody's kill
         firstKills.clear();
         for (UUID id : lootRecipients) {
             ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
@@ -2337,10 +2381,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * The death loot and XP wait for the end of the DEATH scene: what the boss died of and who last hurt it (and how
-     * recently, for the XP) are remembered here, the drop comes from {@link #finishDeath}.
+     * recently, for the XP) are remembered here, the drop comes from {@link #finishDeath}. A boss dying with its parent
+     * ({@link #dieWithParent}) drops nothing.
      */
     @Override
     protected void dropAllDeathLoot(ServerLevel level, DamageSource src) {
+        if (diesWithParent) return; // dying with its parent: no loot, no equipment, no XP
         lootPending = true;
         lootSource = src;
         lootPlayerId = lastHurtByPlayer == null ? null : lastHurtByPlayer.getUUID();
@@ -2381,7 +2427,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
         }
         firstKills.clear();
-        if (minorBoss) return;
+        if (minorBoss || diesWithParent) return; // an add's death, or one that died with its parent, is no news
         sl.getServer().getPlayerList().broadcastSystemMessage(
                 Component.translatable("message.celestialascent.boss_defeated", getDisplayName()).withColor(0xFFD966), false);
     }
@@ -2617,6 +2663,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (home != null) tag.put("Home", NbtUtils.writeBlockPos(home));
         tag.putBoolean("IntroDone", introDone);
         if (minorBoss) tag.putBoolean("MinorBoss", true);
+        if (diesWithParent) tag.putBoolean("DiesWithParent", true);
         tag.putByte("Scene", (byte) scene().ordinal());
         tag.putInt("SceneTicks", sceneTicks);
         tag.putInt("SceneLength", entityData.get(SCENE_LENGTH));
@@ -2642,6 +2689,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.readAdditionalSaveData(tag);
         introDone = tag.contains("IntroDone") ? tag.getBoolean("IntroDone") : tag.contains("Phase");
         minorBoss = tag.getBoolean("MinorBoss");
+        diesWithParent = tag.getBoolean("DiesWithParent");
         BossScene s = BossScene.byId(tag.getByte("Scene"));
         int ticks = tag.getInt("SceneTicks");
         if (tag.contains("DeathTicks")) {

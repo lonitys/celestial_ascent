@@ -299,7 +299,6 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.tsunami", "Jump over the wave!");
         add("message.celestialascent.hint.tempest", "Find a gap in the lightning ring!");
         add("message.celestialascent.hint.cataclysm", "Stay off the glowing cracks!");
-        add("message.celestialascent.hint.overload", "Jump over the beam!");
         add("message.celestialascent.hint.crystal_choir", "Break the crystals before they heal it!");
         add("message.celestialascent.hint.devour", "Run from its maw!");
         add("message.celestialascent.hint.grounding_pulse", "Grounding pulse: get down!");
@@ -482,10 +481,29 @@ public class LangGen extends LanguageProvider {
 
     private void sentinelConstruct() {
         add("boss.celestialascent.sentinel_construct.epithet", "Last Guard of the Empire");
+        add(com.celestialascent.empire.Empire.SHIELD_DRONE.get(), "Shield Drone");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.overload", "Jump the beam or take cover!");
+        add("message.celestialascent.hint.sweep_laser", "Jump the beam or take cover!");
+        add("message.celestialascent.hint.mortar_salvo", "Mortar shells: leave the circles!");
+        add("message.celestialascent.hint.shield_drones", "Destroy the drones to break its shield!");
+        add("message.celestialascent.hint.self_repair", "It is repairing itself: hit it hard to break the repair!");
+        add("message.celestialascent.hint.tracking_laser", "Laser lock: get down!");
+        add("message.celestialascent.hint.pylons", "The pylons zap anyone near them: break their end rods!");
     }
 
     private void enderColossus() {
         add("boss.celestialascent.ender_colossus.epithet", "Warden of the Shattered End");
+        add(com.celestialascent.empire.Empire.RIFTLING.get(), "Riftling");
+        add(com.celestialascent.empire.Empire.HEALING_CRYSTAL.get(), "Healing Crystal");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.ender_beam", "Ender beam: leave the wedge or take cover!");
+        add("message.celestialascent.hint.portal_ambush", "It steps out of a rift behind you: move!");
+        add("message.celestialascent.hint.sky_inversion", "Gravity turns on you: get down!");
+        add("message.celestialascent.hint.inversion", "Gravity turns over: get clear of it!");
+        add("message.celestialascent.hint.healing_crystals", "Break the crystals before they heal it!");
+        add("message.celestialascent.hint.gravity_well", "Fight its pull: get out of the inner circle!");
+        add("message.celestialascent.hint.rift_storm", "Rift storm: shoot the bullets down or keep moving!");
     }
 
     private void astralSeraph() {
@@ -528,5 +546,14 @@ public class LangGen extends LanguageProvider {
 
     private void voidSovereign() {
         add("boss.celestialascent.void_sovereign.epithet", "Sovereign of the Unmade");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.void_meteors", "Meteors fall: leave the circles!");
+        add("message.celestialascent.hint.black_hole", "Black hole: walk out of its pull!");
+        add("message.celestialascent.hint.shadow_step", "It steps out of the shadows behind you: move!");
+        add("message.celestialascent.hint.void_snare", "A chain of void reaches for you: get down!");
+        add("message.celestialascent.hint.collapse", "The ground caves in: step off the cracks!");
+        add("message.celestialascent.hint.void_chains", "Void chains: stay within 8 blocks of it!");
+        add("message.celestialascent.hint.unmaking", "The Unmaking: leave each circle before it strikes!");
+        add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
     }
 }
