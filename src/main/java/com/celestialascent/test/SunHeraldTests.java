@@ -2623,4 +2623,40 @@ public final class SunHeraldTests {
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
         });
     }
+
+    /**
+     * The eclipse's pillar comes down from the darkened sky through the whole column over its circle: a player climbing a
+     * ladder 5 blocks up (higher than a zone's usual reach over its ground) has its circle put on the floor under it, and
+     * the pillar still strikes it. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "herald_eclipse_ladder", skyAccess = true)
+    public static void eclipseStrikesAPlayerUpALadder(GameTestHelper h) {
+        BlockPos col = new BlockPos(4, 2, 5);
+        List<BlockPos> built = new ArrayList<>();
+        for (int y = 2; y <= 9; y++) {
+            BlockPos wall = new BlockPos(col.getX() - 1, y, col.getZ()), ladder = new BlockPos(col.getX(), y, col.getZ());
+            h.setBlock(wall, Blocks.STONE_BRICKS);
+            h.setBlock(ladder, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST));
+            built.add(wall);
+            built.add(ladder);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(col.getX() + 0.5, 7, col.getZ() + 0.5));
+        SunHerald boss = herald(h, ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack eclipse = boss.attack("eclipse");
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.forceAttack(eclipse, p);
+        });
+        h.runAfterDelay(START + 1 + eclipse.impactTick() + 2, () -> {
+            h.assertTrue(dealt[0] > 0, "the pillar struck the player 5 blocks up the ladder over its circle");
+            done(h, boss, p);
+            for (BlockPos b : built) h.setBlock(b, Blocks.AIR);
+            h.succeed();
+        });
+    }
 }

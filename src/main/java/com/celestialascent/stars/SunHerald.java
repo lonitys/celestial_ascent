@@ -152,6 +152,11 @@ public class SunHerald extends CelestialBoss {
      */
     public static final int ECLIPSE_FALL = 15, ECLIPSE_STEP = 15, ECLIPSE_STRIKES = 4, ECLIPSE_DARK = 80;
     public static final double ECLIPSE_RADIUS = 1.5, ECLIPSE_REACH = 32;
+    /**
+     * How high over its circle the eclipse's pillar strikes (blocks): it comes down from the sky through the whole column,
+     * so a player climbing a ladder or a tower over the circle (which lies on the floor under it) is struck too.
+     */
+    public static final double ECLIPSE_HEIGHT = 24;
     /** 15 a strike, flat (1.x's strike). */
     public static final float ECLIPSE_DAMAGE = 15;
 
@@ -657,8 +662,9 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * One round of the eclipse's strikes: a circle under each player it aims at ({@link #aimTargets}), filling for
-     * {@link #ECLIPSE_FALL} ticks, then a pillar of sunlight there that strikes everyone in the circle. The strike comes
-     * through later(), so a cut eclipse strikes no more.
+     * {@link #ECLIPSE_FALL} ticks, then a pillar of sunlight there that strikes everyone in the column over the circle
+     * ({@link #ECLIPSE_HEIGHT}: a player up a ladder over it too). The strike comes through later(), so a cut eclipse
+     * strikes no more.
      */
     private void eclipseMarks() {
         for (LivingEntity e : aimTargets(eclipseTarget, ECLIPSE_REACH)) {
@@ -669,7 +675,7 @@ public class SunHerald extends CelestialBoss {
             later(ECLIPSE_FALL, () -> {
                 Fx.spike(sl(), at, Blocks.SHROOMLIGHT.defaultBlockState(), 1.2f, 5f, 0, 3, 14, true);
                 sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.5, at.z, 20, 0.6, 1.2, 0.6, 0.02);
-                for (LivingEntity hit : enemiesIn(zone)) strikeHazard(hit, ECLIPSE_DAMAGE);
+                for (LivingEntity hit : enemiesInColumn(zone, ECLIPSE_HEIGHT)) strikeHazard(hit, ECLIPSE_DAMAGE);
                 playSound(SoundEvents.FIRECHARGE_USE, 1.2f, 0.7f);
             });
         }

@@ -452,20 +452,6 @@ public class AstralSeraph extends FlyingBoss {
         return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || BossAi.heightAboveGround(t) > BossAi.FLY_HEIGHT;
     }
 
-    /**
-     * The enemies in the column over a zone, up to {@code up} blocks above it (and the zone's usual reach below): what a
-     * crystal falling from the sky, or a beam from it, passes through. Measured as the zone measures, by position (the
-     * feet): across by its outline, and no lower than {@link Telegraph#HEIGHT_RANGE} below it (the box finds a creature
-     * whose head only reaches in, as from a pit beside the circle).
-     */
-    private List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
-        double[] b = zone.bounds();
-        Vec3 o = zone.origin();
-        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + up, b[3]));
-        out.removeIf(e -> e.getY() < o.y - Telegraph.HEIGHT_RANGE || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
-        return out;
-    }
-
     /** The seraph's chest, where its gust starts. */
     private Vec3 chest() {
         return position().add(0, getBbHeight() * 0.55, 0);

@@ -548,19 +548,6 @@ public class NebulaLeviathan extends FlyingBoss {
         return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || BossAi.heightAboveGround(t) > BossAi.FLY_HEIGHT;
     }
 
-    /**
-     * The enemies in the column over a zone, up to {@code up} blocks above it (and the zone's usual reach below): what a
-     * falling star, or its burst out of the ground, passes through. Measured as the zone measures, by position: across by
-     * its outline, and no lower than {@link Telegraph#HEIGHT_RANGE} below it.
-     */
-    private List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
-        double[] b = zone.bounds();
-        Vec3 o = zone.origin();
-        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + up, b[3]));
-        out.removeIf(e -> e.getY() < o.y - Telegraph.HEIGHT_RANGE || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
-        return out;
-    }
-
     /** Whether a point is within the home leash with room to spare: a gap closer must end where it may stay. */
     private boolean withinLeash(Vec3 p) {
         Vec3 h = Vec3.atBottomCenterOf(home());

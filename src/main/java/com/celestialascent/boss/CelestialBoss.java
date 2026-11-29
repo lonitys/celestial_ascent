@@ -539,6 +539,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * Whether a boss attack may act on this entity directly: the test {@link #enemiesIn} applies (alive, no ally, no
      * boss, no spectator or creative player). For moves aimed at one entity (a grab, a volley at its target).
      */
+    /**
+     * The enemies in the column over a zone, up to {@code up} blocks above it (and the zone's usual reach below): what a
+     * hit that comes down from the sky through the zone (a falling lance or star, a beam or pillar from the sky) or rises
+     * up through it strikes, a player climbing a ladder or flying over the zone too, where {@link #enemiesIn(Telegraph)}
+     * reaches only {@link Telegraph#REACH_UP} over its ground.
+     */
+    protected List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
+        double[] b = zone.bounds();
+        Vec3 o = zone.origin();
+        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + up, b[3]));
+        out.removeIf(e -> e.getY() < o.y - Telegraph.HEIGHT_RANGE || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
+        return out;
+    }
+
     public boolean isEnemy(LivingEntity e) {
         return e.isAlive() && !isAlly(e) && !(e instanceof CelestialBoss) && !e.isSpectator()
                 && !(e instanceof Player p && p.isCreative());
