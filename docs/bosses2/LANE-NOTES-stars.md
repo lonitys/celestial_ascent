@@ -760,8 +760,8 @@ effects, the full showcase tour). Code: `stars/SunHerald.java`, `stars/SunFireBl
 (the burn's damage type), `stars/EmberAcolyte.java`, `test/SunHeraldTests.java`, `datagen/SunFireDamageTagGen.java`; art
 `tools/art/bosses/sun_herald_anims.py` (its 2.0 clips), `tools/art/bosses/ember_acolyte.py` (the minion, on the herald's
 shaders), `tools/art/wave2/gen_sun_fire.py` (the sun fire block's textures, models and blockstate); timings
-`tools/art/timings/sun_herald.json`. 67 GameTests of its own (`SunHeraldTests`); the full suite, 471 tests, passes
-(counts of the final runs below).
+`tools/art/timings/sun_herald.json`. 67 GameTests of its own (`SunHeraldTests`); the full suite, 476 tests after the base's merge (981d6a6), passes twice
+in a row; both validators clean.
 
 ### Moveset, numbers and timings
 
