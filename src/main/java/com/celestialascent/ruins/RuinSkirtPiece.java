@@ -66,7 +66,10 @@ import java.util.Set;
  *       top is anything else (a crop, a block entity, a build) is left alone, and so is every column inside another
  *       structure's pieces. A cut stops above a buried block that is not natural ground (a chest, a cave), covering it.</li>
  *   <li>Ice with water under it is water. Columns under water are only ever filled above the water; nothing is cut below
- *       sea level, so no dry pit opens beside water.</li>
+ *       sea level, so no dry pit opens beside water. Under a building and within {@link #SHORE_BAND} of it the water is
+ *       filled up to its pad with the local shore, even where the pad is the water's own height (a building at a path's
+ *       end never stands in a lake), unless the building stands in the water by design ({@link Footprint#shore}). The
+ *       core's water stays (the tide shrine's pool needs it), and so does open water elsewhere.</li>
  *   <li>A fill reaches at most {@code max_fill} minus the distance to the nearest footprint above the old ground, and
  *       never higher than the blend still reaches beyond the column, so a ravine at the edge is plugged near the ruin and
  *       slopes down along itself, a block per block at most, never a free-standing plug.</li>
@@ -100,9 +103,19 @@ public final class RuinSkirtPiece extends StructurePiece {
 
     /**
      * One rigid piece's footprint: the column box, the template's floor height, the blend margin, whether it is the core,
-     * the footprint bits and (core only) the columns with template blocks above the bottom layer.
+     * the footprint bits, (core only) the columns with template blocks above the floor layer, and (buildings) whether it
+     * gets a shore: solid ground under and round it where it stands at the water's edge ({@link #SHORE_BAND}). A building
+     * standing in the water by design (a pier: most of it over water as the ruin is assembled) gets none.
      */
-    public record Footprint(int minX, int minZ, int sizeX, int sizeZ, int floorY, int margin, boolean core, long[] mask, long[] built) {
+    public record Footprint(int minX, int minZ, int sizeX, int sizeZ, int floorY, int margin, boolean core, long[] mask, long[] built, boolean shore) {
+        public Footprint(int minX, int minZ, int sizeX, int sizeZ, int floorY, int margin, boolean core, long[] mask, long[] built) {
+            this(minX, minZ, sizeX, sizeZ, floorY, margin, core, mask, built, false);
+        }
+
+        public Footprint withShore(boolean shore) {
+            return new Footprint(minX, minZ, sizeX, sizeZ, floorY, margin, core, mask, built, shore);
+        }
+
         public boolean inside(int x, int z) {
             return x >= minX && z >= minZ && x < minX + sizeX && z < minZ + sizeZ;
         }
@@ -120,7 +133,7 @@ public final class RuinSkirtPiece extends StructurePiece {
         }
 
         Footprint movedY(int dy) {
-            return new Footprint(minX, minZ, sizeX, sizeZ, floorY + dy, margin, core, mask, built);
+            return new Footprint(minX, minZ, sizeX, sizeZ, floorY + dy, margin, core, mask, built, shore);
         }
     }
 
@@ -158,7 +171,7 @@ public final class RuinSkirtPiece extends StructurePiece {
         for (Tag t : tag.getList("Footprints", Tag.TAG_COMPOUND)) {
             CompoundTag f = (CompoundTag) t;
             out.add(new Footprint(f.getInt("X"), f.getInt("Z"), f.getInt("SX"), f.getInt("SZ"), f.getInt("Floor"), f.getInt("Margin"),
-                    f.getBoolean("Core"), f.getLongArray("Mask"), f.getLongArray("Built")));
+                    f.getBoolean("Core"), f.getLongArray("Mask"), f.getLongArray("Built"), f.getBoolean("Shore")));
         }
         this.footprints = List.copyOf(out);
         this.weights = weights(this.footprints);
@@ -181,6 +194,7 @@ public final class RuinSkirtPiece extends StructurePiece {
             t.putBoolean("Core", f.core());
             t.put("Mask", new LongArrayTag(f.mask()));
             t.put("Built", new LongArrayTag(f.built()));
+            t.putBoolean("Shore", f.shore());
             list.add(t);
         }
         tag.put("Footprints", list);
@@ -382,7 +396,11 @@ public final class RuinSkirtPiece extends StructurePiece {
      * and how far the blend still reaches beyond the column (blocks: the longest span left of a pulling footprint), which
      * bounds a fill so that it never falls faster than a block per block toward the blend's end.
      */
-    record Blend(double height, float nearest, float reach) {}
+    record Blend(double height, float nearest, float reach, float shore, int shorePad) {
+        Blend(double height, float nearest, float reach) {
+            this(height, nearest, reach, Float.MAX_VALUE, Integer.MIN_VALUE);
+        }
+    }
 
     /**
      * The height (first free block above the ground) a column should get from the footprints' pull, given its own height
@@ -399,15 +417,22 @@ public final class RuinSkirtPiece extends StructurePiece {
 
     Blend blend(int x, int z, int h0, boolean noise) {
         List<Footprint> fps = footprints;
-        for (Footprint f : fps) if (f.filled(x, z)) return new Blend(f.floorY() + 1, 0, Float.MAX_VALUE); // its own pad
+        for (Footprint f : fps) {
+            if (f.filled(x, z)) return new Blend(f.floorY() + 1, 0, Float.MAX_VALUE, f.shore() ? 0 : Float.MAX_VALUE, f.floorY() + 1); // its own pad
+        }
         // The strongest pull decides how far the land moves (a sum would double the slope between two footprints); the
         // floor it moves toward is the floors' mix, each weighted by its pull over its distance squared.
         double total = 0, sum = 0, strongest = 0;
-        float nearest = Float.MAX_VALUE, reach = 0;
+        float nearest = Float.MAX_VALUE, reach = 0, shore = Float.MAX_VALUE;
+        int shorePad = Integer.MIN_VALUE;
         for (int k = 0; k < fps.size(); k++) {
             Footprint f = fps.get(k);
             float d = distance(k, x, z);
             nearest = Math.min(nearest, d);
+            if (f.shore() && d < shore) {
+                shore = d;
+                shorePad = f.floorY() + 1;
+            }
             if (d >= f.margin()) continue;
             if (noise) {
                 float t = d / f.margin();
@@ -423,11 +448,11 @@ public final class RuinSkirtPiece extends StructurePiece {
             sum += share * (f.floorY() + 1);
             strongest = Math.max(strongest, w);
         }
-        if (total <= 0) return new Blend(Double.NaN, nearest, 0);
+        if (total <= 0) return new Blend(Double.NaN, nearest, 0, shore, shorePad);
         double h = strongest * (sum / total) + (1 - strongest) * h0;
         // The dither: a smooth noise before rounding, so the steps' edges wander (none right at a footprint).
         if (noise) h += DITHER * strongest * Math.min(1, nearest / 3) * noise(seed ^ 0xD17E5L, x, z, DITHER_CELL);
-        return new Blend(h, nearest, reach);
+        return new Blend(h, nearest, reach, shore, shorePad);
     }
 
     // ------------------------------------------------------------------ noise
@@ -595,6 +620,8 @@ public final class RuinSkirtPiece extends StructurePiece {
                     continue;
                 }
                 Blend b = blend(x, z, c.ground(), true);
+                // A building at the water's edge stands on land: its pad and the water within SHORE_BAND of it are filled.
+                if (c.water() && b.shore() <= SHORE_BAND && shore(level, p, x, z, c, b.shorePad(), cap, worldgen)) continue;
                 if (Double.isNaN(b.height())) continue;
                 int target = (int) Math.floor(b.height() + 0.5);
                 // A fill reaches less far the farther it lies from the ruin, and never higher than the blend still reaches
@@ -715,6 +742,36 @@ public final class RuinSkirtPiece extends StructurePiece {
         settle(level, p, x, c.ground() - 1, z, filler);
         if (snow != null && c.ground() <= cap && level.getBlockState(p.set(x, c.ground(), z)).isAir()) level.setBlock(p, snow, FLAGS);
         if (worldgen) updateWorldgenHeightmaps(level, x, z, c.ground() - 1, c.ground(), null, top, snow);
+    }
+
+    /** How far (blocks) round a building's footprint the water is filled up to its pad (a shore). */
+    public static final float SHORE_BAND = 2.5f;
+
+    /**
+     * Fills a water column (a frozen lake's too) by a building up to its pad with the local shore: sand on a sandy
+     * shore (beaches, deserts), else grass over dirt, snowy with a snow layer where it is cold enough to snow. Not where the
+     * water's top lies more than a block over the pad (the building stands in the water), the fill would be deeper than
+     * {@code max_fill} or the pad lies over the height cap. Returns whether it filled.
+     */
+    private boolean shore(WorldGenLevel level, BlockPos.MutableBlockPos p, int x, int z, Column c, int pad, int cap, boolean worldgen) {
+        int want = Math.max(pad, c.surface());
+        if (c.surface() > pad + 1 || want - c.ground() > maxFill || want - 1 > cap) return false;
+        BlockPos at = new BlockPos(x, want, z);
+        var biome = level.getBiome(at);
+        boolean sandy = biome.is(net.neoforged.neoforge.common.Tags.Biomes.IS_SANDY) || biome.is(net.minecraft.tags.BiomeTags.IS_BEACH);
+        boolean cold = biome.value().coldEnoughToSnow(at);
+        BlockState top, filler;
+        if (sandy) {
+            BlockState bed = copy(c.top());
+            top = filler = bed.is(BlockTags.SAND) ? bed : Blocks.SAND.defaultBlockState();
+        } else {
+            top = Blocks.GRASS_BLOCK.defaultBlockState().setValue(SnowyDirtBlock.SNOWY, cold);
+            filler = Blocks.DIRT.defaultBlockState();
+        }
+        // A plant on the old water's top (a lily pad) would stand on the new ground: it goes.
+        if (vegetation(level.getBlockState(p.set(x, c.surface(), z)))) level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+        fill(level, p, x, z, c, want, top, filler, cold ? Blocks.SNOW.defaultBlockState() : null, worldgen);
+        return true;
     }
 
     /** Powder snow right under a laid top becomes the filler: no trap hidden under a lid. */

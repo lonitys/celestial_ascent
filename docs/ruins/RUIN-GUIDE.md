@@ -98,7 +98,9 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **Water:**
   - Ice with water under it counts as water, never as land.
   - Columns under water are only ever filled above the water. Nothing is cut below sea level.
-  - Inside the core, water over its floor stays.
+  - Inside the core, water over its floor stays (the tide pool needs it).
+  - **Buildings never stand in water:** under a building's footprint and within 2.5 blocks of it (`SHORE_BAND`; a path's end touching the building lies in that band) the water is filled up to the building's pad with the local shore: sand in sandy biomes and on beaches, else grass over dirt, snowy under a snow layer where it is cold enough to snow. That happens even where the pad is the water's own height (a frozen lake's top), which the plain blend never fills. Open water farther out stays.
+  - Not for a building that stands in the water by design: one with four or five of its footprint's middle and inset corners under water in the generator's terrain (a pier, a tower in a lake: `RuinStructure.inWater`) gets no shore. Not either where the water's top lies more than a block above the pad, or the fill would be deeper than `max_fill`.
 - **Ravines:** a fill reaches at most `max_fill` minus the distance to the nearest footprint, and never higher than the blend still reaches beyond the column. A ravine is plugged near the ruin and slopes down along itself, a block per block at most, never a free-standing plug.
 - **No snow blocks near walls:** within 6 blocks of a footprint no snow block stays on top: snowy grass with a snow layer instead (dirt below). Vanilla's ice spikes start on snow blocks and grew against the frost walls.
 - **Height cap:** nothing more than 6 blocks above the skirt's box changes (the retrogen's player-build scan reaches 6 over the start's box).

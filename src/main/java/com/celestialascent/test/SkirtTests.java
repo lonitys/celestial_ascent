@@ -74,11 +74,16 @@ public final class SkirtTests {
         final BoundingBox area;
 
         Scene(ServerLevel level, int cx, int cz, RuinSkirtPiece.Footprint core) {
+            this(level, cx, cz, List.of(core));
+        }
+
+        /** A scene with these footprints (the core first). */
+        Scene(ServerLevel level, int cx, int cz, List<RuinSkirtPiece.Footprint> footprints) {
             this.level = level;
             this.cx = cx;
             this.cz = cz;
-            this.floor = core.floorY();
-            this.skirt = new RuinSkirtPiece(List.of(core), MAX, MAX);
+            this.floor = footprints.get(0).floorY();
+            this.skirt = new RuinSkirtPiece(footprints, MAX, MAX);
             BoundingBox b = skirt.getBoundingBox();
             this.area = new BoundingBox(b.minX() - 2, RuinChecks.ground(level, cx, cz) - 1, b.minZ() - 2, b.maxX() + 2, floor + 40, b.maxZ() + 2);
             RuinChecks.restore(level, area);
@@ -234,6 +239,73 @@ public final class SkirtTests {
     }
 
     // ------------------------------------------------------------------ water, natural ground, structures
+
+    /**
+     * A building at a lake's edge (a watch post half in a frozen lake, an arrival gate on the ice) gets solid ground under
+     * it and within 2 blocks round it, up to its pad (the local shore: grass with snow where it is cold, sand on a sandy
+     * bed), even though its pad is the water's own height; the lake farther out stays open, and a building that stands in
+     * the water by design (a pier: no shore) keeps the water round it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void skirtGivesBuildingsAShoreInWater(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int cx = SHORE_X, cz = Z, floor = RuinChecks.ground(level, cx, cz) + 30;
+        var core = disc(cx, cz, R, floor, MARGIN, true);
+        var post = disc(cx + 14, cz, 2, floor, 12, false).withShore(true);
+        var pier = disc(cx - 14, cz, 2, floor, 12, false);
+        Scene s = new Scene(level, cx, cz, List.of(core, post, pier));
+        s.land(0, Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState());
+        // A lake round each building's outer half: its bed 4 under the pad, water up to the pad's height (the surface), frozen
+        // north of the post.
+        for (int side : new int[]{1, -1}) {
+            int bx = cx + 14 * side;
+            for (int x = bx; x != bx + 12 * side; x += side) {
+                for (int z = cz - 7; z <= cz + 7; z++) {
+                    s.set(x, floor - 4, z, Blocks.SAND.defaultBlockState());
+                    for (int y = floor - 3; y <= floor; y++) s.set(x, y, z, Blocks.WATER.defaultBlockState());
+                    if (side == 1 && z < cz) s.set(x, floor, z, Blocks.ICE.defaultBlockState());
+                }
+            }
+        }
+        s.place();
+        int shore = 0, wet = 0, open = 0, openChecked = 0, pierWater = 0, pierChecked = 0;
+        List<String> where = new ArrayList<>();
+        for (int x = cx + 9; x <= cx + 25; x++) {
+            for (int z = cz - 7; z <= cz + 7; z++) {
+                double d = Math.hypot(x - (cx + 14), z - cz) - 2;
+                if (x < cx + 14) continue;
+                if (d <= 2) {
+                    shore++;
+                    BlockState top = s.get(x, floor, z), above = s.get(x, floor + 1, z);
+                    boolean ok = top.isCollisionShapeFullBlock(level, new BlockPos(x, floor, z)) && !top.is(net.minecraft.tags.BlockTags.ICE)
+                            && above.getFluidState().isEmpty();
+                    for (int y = floor - 3; y < floor; y++) ok &= s.get(x, y, z).getFluidState().isEmpty();
+                    if (!ok) {
+                        wet++;
+                        if (where.size() < 4) where.add(x + " " + z + ": " + top.getBlock() + " / " + above.getBlock());
+                    }
+                } else if (d >= 5) {
+                    openChecked++;
+                    if (s.get(x, floor - 1, z).is(Blocks.WATER)) open++;
+                }
+            }
+        }
+        for (int x = cx - 25; x <= cx - 14; x++) {
+            for (int z = cz - 7; z <= cz + 7; z++) {
+                if (Math.hypot(x - (cx - 14), z - cz) - 2 > 2) continue;
+                pierChecked++;
+                if (s.get(x, floor - 1, z).is(Blocks.WATER)) pierWater++;
+            }
+        }
+        h.assertTrue(shore > 15, "columns of the lake within 2 blocks of the post: " + shore);
+        CoreTests.eq(h, 0, wet, "of them, still water or ice up to the pad " + where);
+        CoreTests.eq(h, Blocks.GRASS_BLOCK, s.get(cx + 17, floor, cz + 1).getBlock(), "the shore's top beside the post");
+        CoreTests.eq(h, openChecked, open, "lake columns 5 or more blocks from the post still open water");
+        h.assertTrue(openChecked > 30, "open lake columns checked: " + openChecked);
+        CoreTests.eq(h, pierChecked, pierWater, "water round the pier (no shore)");
+        s.restore();
+        h.succeed();
+    }
 
     /**
      * A core partly in a lake: the water over the core's floor stays (it was drained wherever the core's template had
