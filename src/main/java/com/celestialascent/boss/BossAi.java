@@ -423,7 +423,8 @@ public final class BossAi {
 
     /**
      * A projectile hits a warded boss: the impact is cancelled, the projectile flies back the way it came at the same
-     * speed and belongs to the boss now, so it hurts the shooter as the boss's. Reflected: arrows and tridents, fireballs
+     * speed and belongs to the boss now, so it hurts the shooter as the boss's (an arrow without its bow: no Punch), and
+     * its knockback, its explosion's too, is made safe ({@link BossKnockback}). Reflected: arrows and tridents, fireballs
      * and wind charges, thrown items (snowballs, potions). Not reflected: ender pearls (they would teleport the boss),
      * fishing hooks and anything else, nor an ally's projectiles ({@link CelestialBoss#isAlly}: its own, its minions'). A trident keeps
      * its thrower, so its loyalty brings it home once it has hit something; with its thrower offline or in another
@@ -469,6 +470,9 @@ public final class BossAi {
             proj.getPersistentData().putUUID(THROWER, thrower.getUUID());
         }
         proj.setOwner(boss);
+        // The shooter's bow goes with it: its Punch is a raw push in vanilla's arrow hit (no knockback event), and the
+        // arrow's knockback is now the boss's, made safe (BossKnockback).
+        if (proj instanceof AbstractArrow arrow) arrow.firedFromWeapon = null;
         proj.hasImpulse = true;
         boss.level().playSound(null, proj.getX(), proj.getY(), proj.getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.HOSTILE, 1.6f, 1.6f);
         boss.level().broadcastEntityEvent(boss, WARD_HIT_EVENT);
