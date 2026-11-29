@@ -622,9 +622,12 @@ public final class VoidSovereignTests {
             boss.forceAttack(a, p);
             spot[0] = boss.stepSpot();
         });
+        int[] blinks = {0};
+        h.runAfterDelay(START - 1, () -> blinks[0] = boss.blinkCount());
         h.runAfterDelay(START + 1 + VoidSovereign.STEP_AT + 1, () -> {
             h.assertTrue(spot[0] != null, "a spot was planned");
             h.assertTrue(boss.position().distanceTo(spot[0]) < 0.6, "it stepped out on its spot: " + boss.position() + " for " + spot[0]);
+            CoreTests.eq(h, blinks[0] + 1, boss.blinkCount(), "the step was announced as a blink (its clients snap it)");
             h.assertTrue(boss.getZ() > p.getZ() + 1.5, "behind the player (south of it): " + h.relativeVec(boss.position()));
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {

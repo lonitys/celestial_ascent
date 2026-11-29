@@ -1062,32 +1062,74 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
-    /** Farther than this (blocks) from where the client has it, a boss's new position is a blink: it snaps there. */
-    public static final double SNAP_DISTANCE = 4;
+    /**
+     * Entity event: the boss blinks (a teleport) this tick. Sent to the clients tracking it right before the move, so the
+     * next position they hear of is put down at once ({@link #lerpTo}) instead of glided to.
+     */
+    public static final byte BLINK_EVENT = 102;
+    /** Client ticks a blink's flag waits for the position it announced, at most (the server sends a move every 3 ticks). */
+    public static final int BLINK_WAIT = 10;
+
+    /** Server: blinks announced so far (a GameTest hook). */
+    private int blinks;
+    /** Client: the tick a {@link #BLINK_EVENT} came, or -1: the next move it hears of snaps. */
+    private int blinkAt = -1;
+
+    /** How many blinks this boss has announced to its clients (server, a GameTest hook). */
+    public int blinkCount() {
+        return blinks;
+    }
 
     /**
-     * Whether the client should put a boss at {@code to} at once rather than glide there from {@code from}: a move of more
-     * than {@link #SNAP_DISTANCE} blocks (a blink, the hiding or home teleport, an Unmaking step). A walk's correction
-     * and a short step still glide.
+     * Tells the clients tracking this boss that its next move is a blink, so they put it there at once. Every teleport
+     * of a boss calls it before moving ({@link #teleportTo} does): the hiding and home teleports, the anti-cheese blink,
+     * the Void Sovereign's shadow step and Unmaking, the Ender Colossus's rifts. A move by walking, a dash or a fall
+     * never does: those glide as vanilla's, however fast.
      */
-    public static boolean snapsTo(Vec3 from, Vec3 to) {
-        return from.distanceToSqr(to) > SNAP_DISTANCE * SNAP_DISTANCE;
+    protected void announceBlink() {
+        if (level().isClientSide) return;
+        blinks++;
+        level().broadcastEntityEvent(this, BLINK_EVENT);
+    }
+
+    /** A boss's every teleport is a blink ({@link #announceBlink}). */
+    @Override
+    public void teleportTo(double x, double y, double z) {
+        announceBlink();
+        super.teleportTo(x, y, z);
+    }
+
+    /**
+     * Whether the client puts a boss at {@code to} at once rather than glide there: only a move announced as a blink
+     * ({@code blinking}: a {@link #BLINK_EVENT} came and no move has used it), and only one that goes somewhere
+     * ({@code to} is not the {@code target} it glides to already: a packet with only a new turn keeps the flag). A move
+     * without the flag glides as vanilla's whatever its length: a dash or a fall seen in steps of three ticks (the
+     * boss's update interval) is still one smooth slide.
+     */
+    public static boolean snapsOnLerp(boolean blinking, Vec3 target, Vec3 to) {
+        return blinking && to.distanceToSqr(target) > 1e-8;
     }
 
     /**
      * The client's move toward a position the server sent. Vanilla glides a mob there over {@code steps} ticks (3 for a
-     * teleport), so a boss that blinks 10 to 30 blocks streaks across the arena. A long move ({@link #snapsTo}) puts it
-     * there now instead, its old positions too, so no frame draws it on the way (and its walk animation sees no step);
-     * only its turn still eases in over one tick.
+     * teleport), so a boss that blinks 10 to 30 blocks streaks across the arena. A move announced as a blink
+     * ({@link #snapsOnLerp}) puts it there now instead, its old positions too, so no frame draws it on the way (and its
+     * walk animation sees no step); only its turn still eases in over one tick.
      */
     @Override
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
-        if (level().isClientSide && snapsTo(position(), new Vec3(x, y, z))) {
-            setPos(x, y, z);
-            xo = xOld = x;
-            yo = yOld = y;
-            zo = zOld = z;
-            steps = 1;
+        if (level().isClientSide) {
+            boolean blinking = blinkAt >= 0 && tickCount - blinkAt <= BLINK_WAIT;
+            if (snapsOnLerp(blinking, new Vec3(lerpTargetX(), lerpTargetY(), lerpTargetZ()), new Vec3(x, y, z))) {
+                setPos(x, y, z);
+                xo = xOld = x;
+                yo = yOld = y;
+                zo = zOld = z;
+                steps = 1;
+                blinkAt = -1;
+            } else if (!blinking) {
+                blinkAt = -1;
+            }
         }
         super.lerpTo(x, y, z, yRot, xRot, steps);
     }
@@ -1934,6 +1976,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public void handleEntityEvent(byte id) {
         if (id == BossAi.WARD_HIT_EVENT) {
             wardHitTick = tickCount;
+            return;
+        }
+        if (id == BLINK_EVENT) {
+            blinkAt = tickCount;
             return;
         }
         super.handleEntityEvent(id);

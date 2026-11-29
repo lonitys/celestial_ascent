@@ -527,6 +527,45 @@ public final class StormTitanTests {
         });
     }
 
+    /**
+     * storm_dash is a slide, not a blink: it moves the titan up to 3 blocks a tick, which its clients hear of in steps of
+     * three ticks (9 blocks), and it never announces a blink ({@code blinkCount} stays 0), so the clients glide it as
+     * vanilla does ({@code CelestialBoss.snapsOnLerp}): a distance rule snapped such a step and drew the dash as hops.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    public static void dashGlidesWithoutABlink(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        StormTitan boss = titan(h, new BlockPos(8, 2, 14), 1);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack dash = boss.attack("storm_dash");
+        Vec3[] from = {null}, last = {null};
+        double[] fastest = {0};
+        boolean[] running = {false};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            if (last[0] != null) fastest[0] = Math.max(fastest[0], boss.position().subtract(last[0]).horizontalDistance());
+            last[0] = boss.position();
+        });
+        h.runAfterDelay(START, () -> {
+            from[0] = boss.position();
+            boss.setNoAi(false);
+            boss.forceAttack(dash, p);
+            running[0] = true;
+        });
+        h.runAfterDelay(START + dash.duration() + 2, () -> {
+            double went = boss.position().subtract(from[0]).horizontalDistance();
+            h.assertTrue(went > 8, "it dashed across the floor, " + went);
+            h.assertTrue(fastest[0] * 3 > 4, "a step of three ticks longer than 4 blocks, "
+                    + fastest[0] + " a tick");
+            CoreTests.eq(h, 0, boss.blinkCount(), "blinks the dash announced");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     /** A wall across its way: the dash stops before it, and the player behind it is not hit. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
     public static void dashStopsAtAWall(GameTestHelper h) {

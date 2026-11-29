@@ -543,6 +543,7 @@ public final class BossLifecycleTests {
             h.assertTrue(boss.currentAttack() == null, "the attack was cut for the home teleport");
             double d = Math.hypot(boss.getX() - (home.getX() + 0.5), boss.getZ() - (home.getZ() + 0.5));
             h.assertTrue(d < 1, "pulled home after the longest wait, " + d + " from home");
+            CoreTests.eq(h, 1, boss.blinkCount(), "the home teleport was announced as a blink (its clients snap it)");
             AiRuleTests.unpin(boss);
             target.discard();
             boss.discard();

@@ -42,6 +42,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -1768,21 +1769,35 @@ public final class Bosses2Tests {
     }
 
     /**
-     * A boss that blinks far (the Void Sovereign's shadow step and Unmaking, the hiding teleports, the home teleport)
-     * snaps there on the client instead of sliding: vanilla spreads a teleport over 3 client ticks, a streak across 10 to
-     * 30 blocks. {@code CelestialBoss.snapsTo} decides: more than {@code SNAP_DISTANCE} (4) blocks from where the client
-     * has it, in any direction; a walk's or a short step's correction still glides.
+     * A boss's blink snaps on the client, nothing else does: vanilla spreads a move over 3 client ticks, a streak across 10
+     * to 30 blocks for a teleport, but a boss sends its position only every 3 ticks, so a fast move it really makes (the
+     * Storm Titan's dash, 3 blocks a tick; the Tide's lunge; a long fall) arrives as jumps of 4 to 9 blocks that must
+     * still glide. {@code CelestialBoss.snapsOnLerp} decides by the {@code BLINK_EVENT} flag alone: with it, any real move
+     * snaps (a packet that only turns it keeps the flag); without it, none does, however long. A teleport announces
+     * itself ({@code blinkCount}): {@code teleportNear} (the hiding and anti-cheese blink) and {@code teleportTo} itself.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_snap")
-    public static void longBlinksSnapOnTheClient(GameTestHelper h) {
+    public static void onlyBlinksSnapOnTheClient(GameTestHelper h) {
         Vec3 at = new Vec3(100, 64, -40);
-        CoreTests.eq(h, 4.0, CelestialBoss.SNAP_DISTANCE, "the snap distance");
-        h.assertTrue(CelestialBoss.snapsTo(at, at.add(12, 0, 0)), "a 12-block blink snaps");
-        h.assertTrue(CelestialBoss.snapsTo(at, at.add(0, 4.5, 0)), "4.5 blocks straight up snaps");
-        h.assertTrue(CelestialBoss.snapsTo(at, at.add(3, 2, 2)), "4.1 blocks on a slant snaps");
-        h.assertFalse(CelestialBoss.snapsTo(at, at.add(4, 0, 0)), "exactly 4 blocks glides");
-        h.assertFalse(CelestialBoss.snapsTo(at, at.add(0.3, 0, 0.2)), "a walk's correction glides");
-        h.assertFalse(CelestialBoss.snapsTo(at, at), "no move");
+        h.assertFalse(CelestialBoss.snapsOnLerp(false, at, at.add(9, 0, 0)), "a dash's 9-block packet glides");
+        h.assertFalse(CelestialBoss.snapsOnLerp(false, at, at.add(0, -12, 0)), "a long fall glides");
+        h.assertFalse(CelestialBoss.snapsOnLerp(false, at, at.add(30, 0, 0)), "without the flag nothing snaps, however far");
+        h.assertTrue(CelestialBoss.snapsOnLerp(true, at, at.add(12, 0, 0)), "a blink snaps");
+        h.assertTrue(CelestialBoss.snapsOnLerp(true, at, at.add(0.3, 0, 0.2)), "a short blink snaps too");
+        h.assertFalse(CelestialBoss.snapsOnLerp(true, at, at), "a packet with only a turn waits for the move");
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 12));
+        boss.setNoAi(true);
+        boss.skipIntro();
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 4.5));
+        pig.setNoAi(true);
+        CoreTests.eq(h, 0, boss.blinkCount(), "blinks of a boss just spawned");
+        h.assertTrue(boss.teleportNear(pig), "it teleports next to the pig");
+        CoreTests.eq(h, 1, boss.blinkCount(), "blinks after the teleport next to the pig");
+        Vec3 back = h.absoluteVec(new Vec3(8.5, 2, 12.5));
+        boss.teleportTo(back.x, back.y, back.z);
+        CoreTests.eq(h, 2, boss.blinkCount(), "blinks after a plain teleport");
+        boss.discard();
+        pig.discard();
         h.succeed();
     }
 

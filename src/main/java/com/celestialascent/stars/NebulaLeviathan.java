@@ -1692,6 +1692,7 @@ public class NebulaLeviathan extends FlyingBoss {
         for (int k = 0; k <= 32; k++) {
             Vec3 at = new Vec3(h.getX() + 0.5, base + k, h.getZ() + 0.5);
             if (level().noCollision(this, getDimensions(getPose()).makeBoundingBox(at))) {
+                announceBlink(); // set down at home at once: a blink, not a flight across the arena
                 setPos(at);
                 return true;
             }
