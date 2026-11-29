@@ -946,7 +946,7 @@ borrow (below). MagmaTitanTests: 42 tests; the full suite 434 of 434.
 
 Fix round from the stage-a review: `e104322` (below, "Fix round"). Stage b (the full animation set, the strict check
 on, the scene effects on the clips, the full tour): `76ea906` and the showcase and notes commit. MagmaTitanTests: 48
-tests; the full suite 454 (see the report for the final counts).
+tests; after merging `feature/bosses-2` at 938a227 the full suite 462 of 462, three runs in a row.
 
 ### Moveset
 
