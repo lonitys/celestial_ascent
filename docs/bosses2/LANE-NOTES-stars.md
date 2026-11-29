@@ -305,10 +305,12 @@ Stage b:
 
 ## Nebula Leviathan
 
-Done: stage a (mechanics, minion, texts, tests) and its review fix round ("Fix round (stage a)" below). Code:
-`stars/NebulaLeviathan.java`, `stars/Starling.java`, `test/NebulaLeviathanTests.java`; art `tools/art/bosses/starling.py`
-(the boss's own `nebula_leviathan.py` is unchanged: its 1.x clips play until stage b); timings
-`tools/art/timings/nebula_leviathan.json`.
+Done: stage a (mechanics, minion, texts, tests) and its review fix round ("Fix round (stage a)" below), and stage b
+(the full animation set, its intro, stage-change and death effects, the full showcase tour; "Animations (stage b)"
+below), with the persisting channelled moves (rule 20) and the shield fix of `EdgeGuard`. Code:
+`stars/NebulaLeviathan.java`, `stars/Starling.java`, `test/NebulaLeviathanTests.java`; art
+`tools/art/bosses/nebula_leviathan_anims.py` (every 2.0 clip; `nebula_leviathan.py` keeps the model, the shaders and
+the 1.x "phase"), `tools/art/bosses/starling.py`; timings `tools/art/timings/nebula_leviathan.json`.
 
 ### Moveset, numbers and timings
 
@@ -500,8 +502,9 @@ only in line endings, put back).
 | `gravity_tide` (154) | `attack.coil` (60) |
 | `devour` (74) | `attack.nebula_breath` (50), as in 1.x |
 
-The old attacks keep their own 1.x clips, now shorter than the retimed attacks: `void_bite` 26 of 32, `nebula_breath`
-50 of 56, `coil` 60 of 72, `star_rain` 50 of 76. For stage b: the burrow's clip must plunge head first (to tick 10),
+All of these are replaced in stage b: every attack plays its own `attack.<id>`, as long as its attack. Stage a's
+notes: the old attacks kept their own 1.x clips, then shorter than the retimed attacks: `void_bite` 26 of 32,
+`nebula_breath` 50 of 56, `coil` 60 of 72, `star_rain` 50 of 76. For stage b: the burrow's clip must plunge head first (to tick 10),
 stay out of sight (it is under the ground until the impact) and burst up on the impact; the tail whip's turn is the
 body's (its yaw turns away from the target over 12 ticks) with the tail lashing on the impact; the coil laps round
 its target (its body curved round a 4.5 circle).
@@ -560,6 +563,140 @@ victim mid-jump at the edge. `NebulaLeviathan.landing(e, y)` stays, for the rim 
 a creature down to the ground within 7 blocks under where it is now (else its own height), while the rim asks where a
 creature high over the island comes down onto a given column's level.
 
+### Channelled moves persist (rule 20)
+
+Since the base's `BossAttack.persists()` (05101a7): `nebula_breath` (a cone aimed in `onStart`), `coil` (a ring placed
+in `onStart`), `star_rain` (stars on every player; `starTargets` takes a null target), `devour` (its inhale and
+swallow through the zones and centre set in `onStart`) and `gravity_tide` (waves and crushes through its zones) are
+marked `.persists()`: the first player to die in a group no longer cancels them for the others. Their `onTick` and
+`onImpact` never read the live target (`dragFor` reads only the victim, `devourCentre` runs in `onStart`). The targeted
+ones keep the default: `void_bite` (the lunge), `tail_whip` (a single sweep), `burrow_dive` (it reads its target at the
+mark, tick 10) and `starspawn`. Tested: `everyAttackIsTested` pins the flag per attack, and one test per marked attack
+kills its target (a pig) mid-move while a survival player stands in its zone: the attack runs to its end and still
+hurts that player (`breathOutlivesItsTarget`, `coilOutlivesItsTarget`, `starRainOutlivesItsTarget`,
+`devourOutlivesItsTarget`, `gravityTideOutlivesItsTarget`).
+
+### EdgeGuard and shields (stage b)
+
+`EdgeGuard` no longer sets `hurtMarked`. Vanilla's `hurt` calls `markHurt()` before the knockback for every hit it
+sends to the victim's client, and skips it for a hit a shield blocks whole, so that knockback never reaches the
+blocker's screen; `EdgeGuard` marked every knockback it reshaped, so a player fully blocking a Starling bite or a
+leviathan hit was pushed back 0.4 on screen. It still sets `hasImpulse` (vanilla's `knockback` would). Tested:
+`blockedHitIsNotPushedOnScreen` (a shield-blocked hit counts as landed, takes no health, leaves the player unmarked;
+an open hit is marked and knocked back vanilla's 0.4; `raiseShield` copied from `Bosses2Tests`, private there).
+
+### Animations (stage b)
+
+`fullAnimationSet()` is true; `AnimationTests` checks the set strictly, validate.py checks it against the timings (the
+leads, the lengths, the stage poses). Every clip is in `nebula_leviathan_anims.py`, on `animkit` (`animkit.attacks`
+for the attack clips: `ATTACKS.clip`/`ATTACKS.beat`, no copy of the contract); `nebula_leviathan.py` keeps the model
+and shaders byte-identical and takes `clips()` from it, plus the 1.x "phase" (the grounding pulse's fallback; a flier
+never gets it). The 1.x clips stay in `nebula_leviathan.py` as reference, unexported, and the anims module reuses its
+chain model (`wave_joint`, `heading`, `REST`, `joints_from_headings`).
+
+| Clip | Ticks | What it is |
+|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 80, 60, 40 (loops) | the hover: a wave travelling down the body once a loop (stage 1: the 1.x idle's motion), the jaw breathing, frills and fins drifting; alert, a stronger and quicker wave, fins working, frills flicking; enraged, a fast wave, the jaw snapping in its snarl, a shiver, frills shivering |
+| `fly`, `fly_p2`, `fly_p3` | 40, 32, 24 (loops) | the swim: one wave a loop, the body rocking forward with it, the pectoral fins stroking twice, frills and whiskers streaming back as it surges; stronger and quicker; fast, the jaw open and snapping |
+| `intro` | 120 | coiled tight in a ball inside the rift behind it (0-12), uncoils out of it from `uncoil` 12, each element of its body unwinding a tick after the one before, drawn out of the rift by 26; settles (near the base pose by 38, before the veterans' cut at 40); rears up and roars (`roar` 60), sweeps its body through a great S, settles by 112 |
+| `phase2`, `phase3` | 70 | jolted (0-3), coils in, head bowed, frills and fins folded (3-12), bursts out straight and stretched on `flare` 16, head up, jaw wide, frills (scaled 1.2), fins and fan spread, holds it roaring and shimmering, settles into the new stage's posture by 60 |
+| `stagger` | 50 | knocked back, the head jerking up (0-4), slumps, head hanging, body sagging and sinking 6 pixels, jaw open, frills and fins limp (4-12), feeble twitches, shakes its head and lifts back up (38-50) |
+| `death` (held) | 140 | the blow rears it up (`blow` 2), death throes (great thrashing waves, the jaw snapping, 6-40), weakening and sinking (40-70), goes slack on `slack` 70 with a last shudder and hangs in a loose U, head drooping, sunk 9 pixels; unravels into stardust tail first, each part shrinking away over 4 ticks on its `unravel` beat (82, 85 ... 106), its head lifting in a last look up; its body and head last (110, gone by 114) |
+| `attack.void_bite` | 32 | rears back, the front of its body folding into a striking S, jaw gaping (0-8, `lunge` 8), lunges, body whipping straight, head thrust down at the circle (8-13), snaps shut on 14 with a shake, low through the recovery |
+| `attack.nebula_breath` | 56 | rears its head back, jaw shut, frills folded (0-12), thrusts forward with the maw wide on 14, breathes, the head sweeping a little across the cone, recoiling on each pulse (`pulses` 14, 26, 38), shuts its jaw and shakes its head |
+| `attack.coil` | 72 | gathers (0-6), swoops (`swoop` 6), its body curling round to its right toward the ring's middle (Java laps it round with the ring's centre on its right), the head turned in and down (6-20); on each squeeze (`squeezes` 20, 32, 44, 56) the coil clenches tighter and the jaw snaps; uncoils by 72 |
+| `attack.tail_whip` | 34 | cocks its tail far round to its left, the head looking back over its shoulder (0-12, `turn` 12), trembles, lashes across to its right from 14, crossing behind it on the impact (16) and overshooting by 19, each element 0.4 ticks behind the one before; swings back and settles |
+| `attack.star_rain` | 64 | rears up into an arch, head thrown back, roaring, frills and fins flared (0-10), holds the roar, its tail lashing, jolting as each wave lands (`waves` 22, 34, 46) |
+| `attack.burrow_dive` | 52 | rears up (`rear` 4), plunges head first, the body arching after it (to `mark` 10), swims under the ground with fast strokes, turns straight up (`rise` 26), bursts out on 30, head thrown back, jaw and frills wide, nearly upright, levels out by 52 |
+| `attack.starspawn` | 34 | curls in on itself, head bowed (0-12), trembles, bursts open on 16 as the Starlings appear, head back, roaring, frills and fins spread, body uncurling past straight |
+| `attack.devour` | 74 | rears back a little (to `pull` 6), lowers its head and opens its maw wider and wider (to `sink` 12), inhales, gaping, frills flared forward, straining and trembling, the throat pumping; lunges (44-49) and snaps shut on 50, gulps and shakes |
+| `attack.gravity_tide` | 154 | coils round into a ring to its right, the head raised (0-16); through each pull wave (`waves` 16, 56, 96) the ring clenches and the maw gapes, snapping shut on the crush (`crushes` 35, 75, 115); through each push wave (36, 76, 116) the ring loosens, frills and fins flare and it roars |
+
+Decisions:
+- **A posture per stage.** Its "main" blends 5 ticks (`animTransition()` 5), so unlike the seraph it changes posture
+  with the stage (spec section 3): stage 1 hovers in its rest S-curve; stage 2 is alert (the front of its body raised
+  6 degrees, the neck 8, jaw parted 5, frills and fins spread, raised 1 pixel); stage 3 enraged (front 10, neck 14,
+  jaw 12 in a snarl, frills and fins flared wide, raised 2 pixels) (`POSE`). Loops start on their stage's pose, the
+  stage changes end on the new one, and the stage-2/3-only attacks fade it out and back in through `stage_base` (the
+  contract's `ends`). A stage-1 attack played in stage 3 starts from rest: the "attack" controller's 4-tick blend
+  takes it there, "main"'s 5-tick blend back.
+- **Offsets from the rest S-curve.** The model's chain bones carry the rest S-curve (the 1.x idle's wave at phase 0
+  plus a static vertical S); the 1.x clips wrote absolute angles minus the rest. The 2.0 clips write offsets from the
+  rest, and a travelling wave as its offset from its own phase 0 (`rel_wave`), so every loop starts exactly on its
+  stage's pose. A wave stronger than the rest's oscillates round a slightly reversed S (by the extra share); the loops
+  keep their lateral amplitude within 1.3 of the rest's and show speed by tempo and fin strokes, so it does not show.
+- **The coil curls to its right**, as Java laps it (counterclockwise seen from above, the ring's centre on its right);
+  the tide's ring the same way.
+- **The tail's lash crosses behind it on the impact**: its sweep starts 2 ticks before (each element 0.4 ticks behind
+  the one before), so the tail is in the cone through the active ticks.
+- **The intro: a nebula rift.** As the intro begins a rift opens 3.6 blocks behind it (`onIntro`): three dark plates
+  (black concrete) before three of purple light (full-bright purple glass, 16 % larger), upright, facing the way it
+  faces, turned 30 degrees apart in their plane (a twelve-pointed star 4.4 blocks across), Fx displays opening from a
+  point over 8 ticks. It lies coiled in it (the clip moves it 2 blocks back) and uncoils out of it toward the players
+  on `introUncoil()`, with a puff of nebula at its head; the rift closes from `introClose()` (the clip's 28, shown its
+  lag later: scene tick 34) and is gone 5 ticks later (39), before the veterans' 40-tick intro ends, so both intros
+  get it. A roar at 60. Nothing comes toward the players or across the title card. `laterUnlessRemoved`: a leviathan
+  killed mid-intro still closes its rift; the plates have lifetimes of their own (Fx displays, dropped on load: trap
+  11) and go with the leviathan (`remove`).
+- **The stage change: the scales flare.** On `phaseFlare()` (the clip's `flare` 16 at the stage change's speed: scene
+  tick 22 cinematic, 12 plain) starlight (a pale blue dust, a glow) bursts along its whole body, head to tail
+  (`SPINE`, its parts' middles in the rest pose: the flare pose is stretched near rest), with a resonant chime; the
+  clip flares its frills, fins and fan at the same moment. The start's nebula puff is smaller than in stage a (16 +
+  16 instead of 40 + 40), so the boss stays clear under the card.
+- **The death: it unravels into stardust over the island.** `deathFx` with `DeathBeats` (the Frost pattern): a puff
+  of nebula from its head on the blow, a low moan as it goes slack, and as each part unravels (tail first) a burst of
+  stardust at that part's middle (starlight, nebula, and purple grains of falling dust that drift down onto the
+  ground under it), its head and body last and largest, with rising chimes. The parts' middles at their beats and the
+  head at the last beat are Java's points `dust_0`..`dust_9` and `death_head` (`DEATH_DUST`, `DEATH_HEAD`), asserted
+  by the anim script (`death_check`) within 1.5 pixels. Until it goes slack it keeps `DEATH_ROOM` (2 blocks) of air
+  under it, rising 0.2 a tick (its slack body hangs at most 18 pixels under its feet, `check.py`), not while it rises
+  out of ground it died in. It never moves sideways and pushes nothing (trap 12); over the void its loot and XP go
+  through the base's `safeDropSpot` (the nearest recipient on ground, else its home's ground).
+- **Rule 4.12 holds**: no scene effect touches anything.
+
+Clipping (`python tools/art/animkit/check.py nebula_leviathan`): no pair of its groups (head against the middle and the
+back of its body, the front against the middle and the back) passes the 1.0 threshold in any clip, the coils and the
+tide's ring included. Lowest points: the death 18 pixels under its feet, the stagger 21, the burrow (underground on
+purpose) 54.
+
+Shared files touched in stage b (stage a's table above still holds): `client/Showcase.java` only
+(`leviathanShots()` grows the tour: more named poses in its attack table, then `leviathanTour()` with
+`leviathanIntroShots`, `leviathanSceneShots`, `leviathanDeathShots`, `leviathanBlendShots`, `leviathanSequence`,
+`leviathanLoopShots` and two cameras (`leviathanClose`, `leviathanCard`), all called from `leviathanShots()`). No
+framework class, no shared art file (`bosslib.py`, `validate.py` unchanged: the seraph's stage b already brought the
+compact export and the head rule).
+
+Every other animation file rebuilds byte-identical (every boss and minion of both families, rebuilt from its script
+and compared). The `-PwriteTimings` runs again rewrote the other timings files in line endings only (put back).
+
+### Showcase (stage b)
+
+`-PshowcaseOnly="(hud_)?boss2_(nebula_leviathan|minion_starling).*"` (`[AnimCheck] PASS` first, 4824 frames): stage a's
+steps (their attack table grown by named poses: the bite's rear `_pose_m4`/`_m8`, the breath's `_pose_m4`/`_t12`, the
+coil's `_pose_m8`/`_t12`, the whip's `_pose_m6`/`_t2`, the stars' `_pose_m12`, the burrow's `_pose_m24`/`_t4`, the
+starspawn's `_pose_m4`, the devour's `_pose_m20`/`_t3`, the tide's `_pose_t19` (a crush) and `_t28` (a push)), then
+`leviathanTour()`: `hud_boss2_nebula_leviathan_intro` and `_de`, `_intro_t4` .. `_t110` (coiled in its rift, uncoiling
+out of it, the rift closing by `_t31`, settled at `_t40`, the roar at `_t60`), `_phase2_t10/16/24/56`,
+`_phase3_t12/16/30/56`, `_stage2`, `_stage2_end`, `_stagger`, `_stagger_t4/26/42`, `_death_1/2/3` (30, 80, 96) with
+`_t106`/`_t112` and `_plain`, `_blend_start_t*` and `_blend_end_t*` (devour from idle_p3 and back), `_blend_stagger_t*`,
+`_idles`, `_idle_p1/2/3`, `_fly_p1/2/3`, besides the arena, flier and Starling shots of stage a. 136 shots, backed up
+in `run/screenshots/nebula_leviathan_stage_b/`.
+
+What the shots changed:
+- **Its whole body in view.** A leviathan with its AI on looks at the camera player and turns its body to face it, so
+  every scene shot first showed its head with the body hidden behind it. The scene, stagger, death and hover shots
+  now use a leviathan without AI turned 70 degrees (`LV_ANGLED`), its AI switched on with the health change or the
+  hit that starts the scene (the scene then holds its yaw); the card camera (`leviathanCard`) looks from below and to
+  the side, so it hovers in profile above the card. Its intro turns it to face the players as it begins, so the
+  intro shots stand the camera player at a decoy spot along that yaw for the first 2 ticks (`leviathanDecoy`), then
+  move it to the card camera. The swim shots take their side from its body's yaw (it faces its target as it circles,
+  not the way it flies).
+- The rift's purple rim plates sat in front of the dark ones (a display's translation is applied after its
+  rotation): moved behind them before the first shot.
+- The flare's starlight is small and close to the body (pale specks along it, visible at `_phase2_t16`); left so.
+- Another lane wrote the lock as its own at 10:25 while this lane's first pass still held it (to 10:29): the shots
+  taken after 10:25 (the scenes, the death, the loops) were retaken in the later passes.
+
 ### Gotchas
 
 - **A GameTest forces only its structure's chunks**: an entity that leaves them (the leviathan circling 12 blocks round
@@ -590,3 +727,25 @@ creature high over the island comes down onto a given column's level.
   breath's cone missing at the flier's height while the bite's small circle showed.
 - **Particles reach 32 blocks**: `sendParticles` sends nothing to a player farther away, so a wide showcase camera 37
   blocks from the tide saw none of its rings; its shots come from closer.
+
+Stage b:
+- **Chain signs** (FK on the built model): `y+` on a chain element turns its front to its right and swings its tail end
+  to its left (`+x`); `x-` raises its front and lowers its tail end; the neck's `x-` raises the head. A coil round a
+  centre on its right is a negative yaw on the segments and a positive one on the neck.
+- **Scaling a chain element scales everything behind it** (its children): the death unravels tail first, and the
+  body, the last part, takes the neck, head, jaw and pectoral fins with it.
+- **A scene clip that does not exist yet** falls back to "phase" (40 ticks) in `sceneClipTicks`, so before the clips
+  are exported the plain stage change runs at 40/30 instead of 2: the first `-PwriteTimings` run fails
+  `plainScenesFitTheirClips` (and `AnimationTests`) until the anim script has written the file.
+- **`sceneSpeed` of a scene that is not running reads the config now**: a test that turns cinematic scenes off and
+  back on reads a plain scene's ticks while it runs (`plainScenesFitTheirClips` keeps them as the death begins).
+- **The key-frame sheets centre on a standing model**: the serpent (its tail 6 blocks behind its hitbox) needs a
+  centre per view, the rest pose's middle in that view (`nebula_leviathan_anims._sheet`), and a top view for its
+  coils.
+- **A display's translation is applied after its rotation**: an offset along the plate's own z is along the way the
+  plate faces (the leviathan's), so the rift's purple rim plates go at negative z, behind the dark ones (the first try
+  put them in front, covering them).
+- **A lock script must judge only its own lock format**: the stars lane's first showcase wait read another lane's
+  owner.txt (`titans (titans worktree) ...`), whose words in brackets GNU `date -d` takes as a comment (so "today
+  00:00"), judged it stale and removed it while that lane's client ran; it was put back within two minutes. The script
+  now trusts only a `YYYY-MM-DD HH:MM:SS` time in the file and releases the lock only while owner.txt is its own.
