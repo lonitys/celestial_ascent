@@ -28,17 +28,18 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 3. **Build the paths.** `path()`: terrain_matching, `terrain_steps` first in their list.
 4. **Build the buildings.** Rigid, front to the north, with the door socket at y = 1. Put a ground block (y = 0) under everything that stands, since the foundation only builds under the bottom layer.
 5. **Build the vault.** Rigid. It goes down from a building through a vertical socket, at least 12 blocks under that building's floor. It must fit above the world's bottom: the jigsaw drops pieces below the build height.
-6. **Set up the content.**
-   - Chests: `Tpl.chest(..., 'celestialascent:chests/ruins/<id>_vault')`. Add a `RuinLoot.Vault` to `RuinLoot.ALL`.
-   - Tablets: `Tpl.tablet(..., '<ruin>/<name>')`. Add the texts to `guide.LoreEntries`, in EN and DE. One tablet must name the summoning item.
+6. **Set up the content**, all in your ruin's own file `ruins/site/<Name>Site.java` (it exists already; see "Parallel lanes"):
+   - Chests: `Tpl.chest(..., 'celestialascent:chests/ruins/<key>_vault')`. Return a `RuinLoot.Vault` from `vault()`.
+   - Tablets: `Tpl.tablet(..., '<ruin>/<name>')`. Register the texts in `lore()` (`LoreEntries.ruin(...)`, then `LoreEntries.entry(...)` per tablet), in EN and DE. One tablet must name the summoning item.
+   - Arenas: return them from `arenas()` (see "More than one arena").
    - Guardians: `Tpl.guardian(x, y, z, id)`. Mod minions get `Guardian:1b`; every guardian gets `PersistenceRequired`.
 7. **Write the structure JSON.** Call `D.ruin_structure(SID, ..., terrain='none', skirt={...}, site={...})`.
    - Keep the old structure set's spacing and salt.
    - `D.tags`.
 8. **Run `python tools/ruins/<ruin>.py`.** It writes everything, then runs `checks.run()`, which must pass.
-9. **Run `./gradlew runData`** if you added lang keys, tags or loot tables.
-10. **Add the per-ruin tests** (below), then run `./gradlew runGameTestServer`.
-11. **Add the showcase tour.** One `Tour` line in `client/RuinTour.TOURS`, with origins found with `/celestialascent ruins find`. Run the tour (below) and look at every shot.
+9. **Run `./gradlew runData`** if you added lang keys, tags or loot tables (commit `src/generated` only after rebasing or merging: see "Parallel lanes").
+10. **Add the per-ruin tests** in your own class `test/<Name>RuinTests.java` (copy `FrostRuinTests`; below), then run `./gradlew runGameTestServer`.
+11. **Add the showcase tour:** return a `RuinSite.Tour` from your site's `tour()` (dimension, origins found with `/celestialascent ruins find`, the pieces to photograph, the boss check). Run the tour (below) and look at every shot.
 
 ## Processors and their order
 
@@ -136,9 +137,9 @@ Every rule has fixtures in `tools/ruins/test_checks.py` (`python tools/ruins/tes
 
 The builders in `shapes.py` keep decay safe: `crumble(..., y_max=)` leaves roofs whole, and `prune()` removes what decay left hanging.
 
-## Per-ruin tests (`test/RuinChecks`, `test/RuinTests`)
+## Per-ruin tests (`test/RuinChecks`, `test/<Name>RuinTests`)
 
-Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table, and its arenas (`RuinArena`, below; one on the core: `new Case(id, pool, sigil, loot, fightFloor, ringOuter, altarAbove)`). Then add one short test per check, as the frost lines do:
+Add a `RuinChecks.Case` (`Case.of(<Name>Site.SITE, vaultPool, sigil)` takes the structure, loot table and arenas from your site): structure id, vault pool, sigil inscription, loot table, and its arenas (`RuinArena`, below; one on the core: `new Case(id, pool, sigil, loot, fightFloor, ringOuter, altarAbove)`). Then add one short test per check, as the frost lines do:
 
 - **`generates`:** pieces and their names, the main arena's altar at the site's middle and ground height, and for every arena a clear fight ring, a floor without holes and with its headroom, and the altar reachable on foot (`RuinChecks.arenaProblems`).
 - **`vault`:** chambers, chests, the sigil tablet, guardians that stay.
@@ -149,7 +150,8 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
   - Spawn the boss at its altar, then drive its arena edits: stage changes and forced attacks.
   - The edits must happen, and the arena must be identical once the boss is gone.
   - Give it its own batch.
-- **Spots:** every test that places blocks uses its own spot, 500 blocks apart. It calls `RuinChecks.restore` before and after, and `keepLoaded` (an expiring ticket) instead of forcing chunks.
+- **Spots:** every test that places blocks uses its own spot, 500 blocks apart, inside your ruin's coordinate band ("Parallel lanes"). It calls `RuinChecks.restore` before and after, and `keepLoaded` (an expiring ticket) instead of forcing chunks.
+- **Batches:** `ruins_<key>` and `ruins_<key>_arena` (each boss's arena round trip in its own batch), never another ruin's.
 
 ## More than one arena (the ruined capital)
 
@@ -169,13 +171,37 @@ A ruin may hold several fight floors: the capital's Sentinel Construct fights on
 - Keep a hall's walls beyond its `ringOuter`, and its roof above the boss's tallest arena edit (the Colossus's crystal pillars).
 - The synthetic two-arena test: `RuinTests.everyArenaOfARuinIsChecked` (a made-up core and a roofed hall with the throne, at another height; a pillar in the hall's ring is found and named).
 
+## Parallel lanes (R-2)
+
+Three lanes build the remaining ruins at once: **A** tide, storm, magma; **B** the ruined capital and the Abyss citadel; **C** the star gate and the three sanctums. Each lane works in its own worktree and branch; they are merged one after another.
+
+- **Your own files.** Every ruin has its registrations in `ruins/site/<Name>Site.java` (vault, lore, arenas, tour), already listed once in `RuinSites.ALL`; its tests in `test/<Name>RuinTests.java`; its generator in `tools/ruins/<ruin>.py`. Never edit a shared list: `RuinLoot.ALL`, `guide.LoreEntries` and `client.RuinTour.TOURS` are made from `RuinSites.ALL`, and no ruin is added there. A shared file you must touch (the guide, `checks.py`) gets a short, separate hunk.
+- **Coordinate bands** for the tests (X; Z 12000 as frost's; spots 500 apart inside your band). Frost uses 12000 to 14800, the shared skirt tests 15000 to 20000, the surveys and retrogen 30000 to 31500.
+
+| Lane | Ruin | X band |
+|---|---|---|
+| A | tide | 40000 to 42000 |
+| A | storm | 42500 to 44500 |
+| A | magma | 45000 to 47000 |
+| B | ruined capital | 50000 to 53500 |
+| B | Abyss citadel | 54000 to 57500 |
+| C | star gate | 60000 to 61500 |
+| C | Seraph sanctum | 62000 to 63500 |
+| C | Leviathan sanctum | 64000 to 65500 |
+| C | Herald sanctum | 66000 to 67500 |
+
+- **Batch names** are unique per ruin: `ruins_<key>`, `ruins_<key>_arena`.
+- **Generated data:** run `./gradlew runData` to test, but commit `src/generated` (lang files, loot tables, tags) only after rebasing onto or merging the latest base, then run it again: every lane's lang keys land in the same two generated files, and a regenerated file merges cleanly where a hand-merged one does not.
+- **What the GameTests cannot see:** the per-ruin GameTests run in the flat overworld test level. The Nether's lava sea, the End's void, the Fallen Stars' islands and the ceilings of the Nether and the Abyss are not there, so they are checked only in the shots (the tour runs in the real dimension: `RuinSite.Tour.dimension`). A test may use the real Nether or End level of the test server (`SkirtTests.skirtAndStepsDoNothingUnderACeiling` does), but its terrain is generated, not made for the test.
+- **Showcase lock:** one tour at a time across all lanes (see the lock below).
+
 ## Dev world, showcase and benches
 
 - **Real-terrain world:** `bash tools/devworld/prepare.sh` makes `run/saves/devworld`, seed 1448277976, from the committed `tools/devworld/level.dat`.
   - `--server <name>`: a dev server world.
   - `--fresh`: only new land, for benches.
   - The GameTest server writes a flat level.dat over the world it opens. Never run tests in the showcase world.
-- **Tour:** `./gradlew runClient -Pshowcase -PshowcaseOnly="ruin_.*"`. Shots go to `run/screenshots/ca_ruin_*`. Back them up; the next run overwrites them.
+- **Tour:** `./gradlew runClient -Pshowcase -PshowcaseOnly="ruin_.*"` (one ruin: `"ruin_<key>_.*"`). Shots go to `run/screenshots/ca_ruin_*`. Back them up; the next run overwrites them.
 - **Lock** (`C:/modwork/ca_feature/.showcase.lock`):
   - Take it with mkdir, retrying every 60 s.
   - Write `owner.txt` = exactly `<lane> YYYY-MM-DD HH:MM:SS`.

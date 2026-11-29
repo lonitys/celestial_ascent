@@ -74,6 +74,11 @@ public final class RuinChecks {
             this(structure, vaultPool, sigil, loot, List.of(RuinArena.core(fightFloor, ringOuter, altarAbove)));
         }
 
+        /** A ruin's case from its site (structure id, vault table, arenas), its vault's first pool and its summoning inscription. */
+        public static Case of(com.celestialascent.ruins.site.RuinSite site, String vaultPool, String sigil) {
+            return new Case(site.structure(), vaultPool, sigil, site.vault().table(), site.arenas());
+        }
+
         /** The arena on the core (the site's middle, at the site's ground height), or the first one. */
         public RuinArena main() {
             return arenas.stream().filter(RuinArena::onCore).findFirst().orElse(arenas.get(0));

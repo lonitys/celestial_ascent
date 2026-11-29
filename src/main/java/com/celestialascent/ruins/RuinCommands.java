@@ -81,8 +81,12 @@ public final class RuinCommands {
                                         var box = start.getBoundingBox();
                                         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
                                             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) level.getChunk(cx, cz);
-                                        BlockPos altar = RuinAudit.findAltar(level, start.getPieces().get(0).getBoundingBox());
-                                        what += "; altar " + (altar == null ? "none" : altar.toShortString()) + "; audit: " + RuinAudit.audit(level, start, altar);
+                                        // The ruin's arenas from its site (a capital has two), else one like frost's on the core.
+                                        var arenas = com.celestialascent.ruins.site.RuinSites.byStructure(holder.unwrapKey().get().location().getPath())
+                                                .map(com.celestialascent.ruins.site.RuinSite::arenas).filter(l -> !l.isEmpty())
+                                                .orElse(java.util.List.of(RuinArena.core(15.5, 24.5, 3)));
+                                        BlockPos altar = arenas.get(0).findAltar(level, start);
+                                        what += "; altar " + (altar == null ? "none" : altar.toShortString()) + "; audit: " + RuinAudit.audit(level, start, arenas);
                                         for (var piece : start.getPieces()) LOG.info("[ruins]   {} {}", RuinAudit.name(piece), piece.getBoundingBox());
                                     }
                                     return say(src, "found " + holder.unwrapKey().get().location() + " at " + p.toShortString() + " in " + ms + " ms: " + what);

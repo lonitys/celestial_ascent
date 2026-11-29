@@ -71,9 +71,8 @@ public final class RuinTests {
     /** Far from the test grid: each test that builds a ruin uses its own spot (a ruin and its skirt fit in 300 blocks). */
     static final int RUIN_X = 12000, VAULT_X = 12400, PROC_X = 12800, DET_X = 13300, ARENA_X = 13800, SKIRT_X = 14300, ARENAS_X = 14800, Z = 12000;
 
-    /** The frost shrine for the shared checks ({@link RuinChecks}). R-2: one Case per ruin, then its lines below. */
-    static final RuinChecks.Case FROST = new RuinChecks.Case("frost_shrine", "ruins/frost/vault_hall", "frost_shrine/sigil",
-            RuinLoot.key("frost"), 15.5, 24.5, 3);
+    /** The frost shrine, for the shared checks here (its own tests: {@link FrostRuinTests}). */
+    static final RuinChecks.Case FROST = FrostRuinTests.FROST;
 
     // ------------------------------------------------------------------ site check
 
@@ -352,75 +351,6 @@ public final class RuinTests {
         var holder = RuinPlacer.structure(h.getLevel(), "frost_shrine").orElse(null);
         h.assertTrue(holder != null && holder.value() instanceof RuinStructure, "frost_shrine is a ruin structure");
         return (RuinStructure) holder.value();
-    }
-
-    /** The frost shrine generates in full: core, skirt, four paths, two outlying buildings, the vault hall and the arrival gate. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void frostRuinGeneratesWithClearRingAndReachableAltar(GameTestHelper h) {
-        RuinChecks.generates(h, FROST, RUIN_X, Z, names -> {
-            h.assertTrue(names.stream().filter(n -> n.contains("_path_") || n.contains("approach_a") || n.contains("approach_b")).count() >= 4,
-                    "four paths leave the gates: " + names);
-            h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_hall_")), "the vault hall stands at the end of a wing: " + names);
-            h.assertTrue(names.stream().filter(n -> n.contains("watch_post") || n.contains("shrine_house")).count() == 2, "two outlying buildings: " + names);
-            h.assertTrue(names.stream().anyMatch(n -> n.contains("approach_gate")), "the approach ends in an arrival gate: " + names);
-        });
-        h.succeed();
-    }
-
-    /** The frost vault: chambers, chests rolling the frost vault table, the sigil tablet, guardians that stay. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void frostVaultHasChambersChestsTabletsAndGuardians(GameTestHelper h) {
-        RuinChecks.vault(h, FROST, VAULT_X, Z);
-    }
-
-    /** The frost shrine comes out the same in any chunk order, on hilly land; another seed, another layout. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void frostRuinIsTheSameInAnyChunkOrder(GameTestHelper h) {
-        RuinChecks.deterministic(h, FROST, DET_X, Z);
-        h.succeed();
-    }
-
-    /** The frost core turns as predicted, and its altar lands on the site's middle. */
-    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
-    public static void frostAltarLandsWherePredicted(GameTestHelper h) {
-        RuinChecks.altarWherePredicted(h, FROST, RUIN_X + 160, Z + 160);
-        h.succeed();
-    }
-
-    /** Over many seeds every frost shrine has its vault, the sigil tablet and its chests. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void frostStartsAlwaysHaveTheirVault(GameTestHelper h) {
-        RuinChecks.manyStarts(h, FROST, RUIN_X + 200, Z + 200, 64);
-        h.succeed();
-    }
-
-    /**
-     * The Frost Titan on the real frost core: its stage change freezes the ground and its glacier walls rise (arena edits
-     * on the ruin's blocks, none refused), and once it is gone the arena is as before, block for block.
-     */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "ruins_arena")
-    public static void frostArenaRestoresOnTheRuin(GameTestHelper h) {
-        int wallAt = 2 + com.celestialascent.boss.CelestialBoss.TRANSITION_TICKS + 20;
-        RuinChecks.arenaRoundTrip(h, FROST, ARENA_X, Z, (level, altar) -> {
-            level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
-            com.celestialascent.titans.FrostTitan titan = Titans.FROST_TITAN.get().create(level);
-            CompoundTag tag = new CompoundTag();
-            tag.putBoolean("IntroDone", true);
-            tag.putBoolean("PersistenceRequired", true);
-            titan.load(tag);
-            titan.moveTo(altar.getX() + 0.5, altar.getY() - 2, altar.getZ() + 7.5, 180, 0);
-            titan.setHome(altar);
-            level.addFreshEntity(titan);
-            return titan;
-        }, (helper, boss, target) -> {
-            AiRuleTests.idle(boss); // only what the test forces
-            AiRuleTests.pin(boss, target);
-            helper.onEachTick(() -> {
-                if (boss.isAlive()) boss.setTarget(target);
-            });
-            helper.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f)); // stage 2: the ground freezes
-            helper.runAfterDelay(wallAt, () -> boss.forceAttack("glacier_wall", target));
-        }, wallAt + 90, 20);
     }
 
     /**

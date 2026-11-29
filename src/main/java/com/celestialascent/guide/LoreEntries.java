@@ -15,9 +15,11 @@ import java.util.Set;
  * The inscriptions of the ruins' lore tablets (ruins.LoreTabletBlock) and how the codex shows them: chapter "lore"
  * lists every ruin's inscriptions, the ones a player has read in full, the others as a hint where to look.
  *
- * <p>To add a ruin's inscriptions (R-2): add a {@link #ruin} with its heading and hint, then its {@link #entry}s. The
- * id ("frost_shrine/sigil") is what the tablet's block entity holds ({@code "Lore"} in the structure NBT), so keep ids
- * stable once released. Texts go through the codex string table (both languages, LangGen).
+ * <p>To add a ruin's inscriptions (R-2): in the ruin's own {@code ruins.site.<Name>Site#lore}, call {@link #ruin} with its
+ * heading and hint, then {@link #entry} per tablet (never edit a shared list here: the sites are read from
+ * {@code RuinSites.ALL}). The id ("frost_shrine/sigil") is what the tablet's block entity holds ({@code "Lore"} in the
+ * structure NBT), so keep ids stable once released. Texts go through the codex string table (both languages, LangGen:
+ * run datagen after rebasing or merging).
  */
 public final class LoreEntries {
     private LoreEntries() {}
@@ -35,32 +37,19 @@ public final class LoreEntries {
         return "lore." + id.replace('/', '.') + "." + part;
     }
 
-    private static void ruin(String id, String en, String de, String hintEn, String hintDe) {
+    /** One ruin's group of inscriptions: its heading and the hint for an unread one (EN, DE). */
+    public static void ruin(String id, String en, String de, String hintEn, String hintDe) {
         RUINS.put(id, new Ruin(id, GuideBook.text("lore." + id, en, de), GuideBook.text("lore." + id + ".hint", hintEn, hintDe)));
     }
 
-    private static void entry(String ruin, String name, String titleEn, String titleDe, String en, String de, Arg... args) {
+    /** One inscription of a ruin's group: its title and text (EN, DE), and the %s arguments of the text. */
+    public static void entry(String ruin, String name, String titleEn, String titleDe, String en, String de, Arg... args) {
         String id = ruin + "/" + name;
         ENTRIES.put(id, new Entry(id, ruin, GuideBook.text(key(id, "title"), titleEn, titleDe), GuideBook.text(key(id, "text"), en, de), List.of(args)));
     }
 
     static {
-        ruin("frost_shrine", "The Frost Shrine", "Der Frostschrein",
-                "An unread inscription. It waits somewhere in the ruins of the frost shrine.",
-                "Eine ungelesene Inschrift. Sie wartet irgendwo in den Ruinen des Frostschreins.");
-        entry("frost_shrine", "choir", "The Ice Choir", "Der Eischor",
-                "We were the Ice Choir. Our song kept the cold asleep beneath the ring of pillars, and the mountain kept its peace. When the Empire came for the songstones, we fell silent one by one, and the cold beneath the floor began to dream.",
-                "Wir waren der Eischor. Unser Gesang hielt die Kälte unter dem Säulenring im Schlaf, und der Berg hielt Frieden. Als das Imperium die Singsteine holte, verstummten wir einer nach dem anderen, und die Kälte unter dem Boden begann zu träumen.");
-        entry("frost_shrine", "sigil", "The Sigil of Frost", "Das Frostsiegel",
-                "To wake the sleeper, bring the %s: blue ice at its four corners, diamonds along its edges and a scrap of netherite at its heart. Lay it on the altar in the middle of the ring. The ritual is short. What follows is not.",
-                "Wer den Schläfer wecken will, bringe das %s: Blaueis an seinen vier Ecken, Diamanten an seinen Kanten und ein Stück Netherit in seinem Herzen. Leg es auf den Altar in der Mitte des Rings. Das Ritual ist kurz. Was danach kommt, nicht.",
-                new ItemArg(Titans.SIGILS.get(Element.FROST)));
-        entry("frost_shrine", "sleeper", "What Sleeps Beneath", "Was darunter schläft",
-                "It wakes as a block of ice and walks as a mountain. Wounded, it freezes the ground around it, and in its anger it raises walls of glacier ice across the floor. Do not stand where its frost gathers, and never stand still when the air turns white.",
-                "Es erwacht als Eisblock und geht als Berg. Verwundet lässt es den Boden um sich gefrieren, und in seinem Zorn wachsen Wände aus Gletschereis über den Boden. Steh nicht dort, wo sein Frost sich sammelt, und bleib niemals stehen, wenn die Luft weiß wird.");
-        entry("frost_shrine", "keepers", "The Keepers", "Die Hüter",
-                "The last of us sealed the vault and bound the shardlings to guard it. They do not answer to the sleeper; they answer to no one now. Take what you need for the climb ahead, and leave the rest to the cold.",
-                "Die Letzten von uns versiegelten das Gewölbe und banden die Frostsplitter an seinen Schutz. Sie gehorchen nicht dem Schläfer, sie gehorchen niemandem mehr. Nimm, was du für den Aufstieg brauchst, und überlass den Rest der Kälte.");
+        for (com.celestialascent.ruins.site.RuinSite site : com.celestialascent.ruins.site.RuinSites.ALL) site.lore();
     }
 
     public static Map<String, Entry> entries() {
