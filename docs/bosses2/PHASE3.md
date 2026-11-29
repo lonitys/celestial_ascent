@@ -112,9 +112,12 @@ T Titans, S Stars, E Empire, G the lane guide.
   `auraTick`, never called while staggered (the Magma heat, the Storm's strikes from the sky, the Void darkness, the
   Herald's kindling); what it placed stays in `passiveTick` and runs on (streams, pools, the burn clock, rods, the
   throne, sun fire, pylons, rifts, choir crystals).
-- [ ] **The stage-change explosion hides the boss** (S, E): `CelestialBoss` starts every TRANSITION with two
+- [x] **The stage-change explosion hides the boss** (S, E): `CelestialBoss` starts every TRANSITION with two
   `EXPLOSION_EMITTER`s at the boss's middle, which cover it for about 12 ticks under the title card (rule 4.6). Shrink or
-  replace it, here or in the Fx 2.0 pass.
+  replace it, here or in the Fx 2.0 pass. Done in 1ecb40a: `stageBurst`, ground dust out along the ground and a ring of
+  the stage colour just outside the body, plus the boom (Fx 2.0 replaces it). Re-shot: the Ender Colossus's
+  `phase2_t4` and `_t12` and the Frost Titan's `phase2_t10` show the whole body under the card (the Frost frame had
+  white arcs over it before).
 - [x] **`SafePush.burns()` names `stars.SunFireBlock`** (S): move unsafe landing ground (lava, fire, magma, sun fire) to a
   block tag so `boss/` names no lane's block. Done in 3cfaeb8: `celestialascent:unsafe_landing` (fire and soul fire,
   campfires while lit, lava, magma, sun fire), filled in `BlockTagGen`.
@@ -135,7 +138,8 @@ T Titans, S Stars, E Empire, G the lane guide.
 - [ ] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
   `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change").
 - [x] **Blink teleports slide on the client** (coordinator): vanilla lerps a teleported mob over 3 client ticks. Done in
-  36a390c: `CelestialBoss.lerpTo` snaps a move of more than `SNAP_DISTANCE` (4) blocks, old positions too.
+  36a390c: `CelestialBoss.lerpTo` snaps a move of more than `SNAP_DISTANCE` (4) blocks, old positions too. The Void
+  tour's `shadow_step_m5` (a tick after the step) shows it at its spot behind the target, its puff left behind.
 - [x] **The Magma Titan's `strike` override** (coordinator) left a refused hit's victim with no damage cooldown. Done in
   d0f002f: the cooldown and the burn's mark are put back (kept as the titan's own override).
 - [x] **The void-mode Collapse** (coordinator; Void Sovereign N1): one raised block called the cave-in off over the whole

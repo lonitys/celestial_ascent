@@ -5285,7 +5285,7 @@ public final class Showcase {
                 {"void_meteors", 0, "stand", new int[]{1, 9, 21}},
                 {"black_hole", 0, "husks", new int[]{-2, 12, 40}},
                 {"abyssal_rend", 0, "stand", new int[]{-2, 1}},
-                {"shadow_step", 0, "stand_far", new int[]{-8, -2, 1}},
+                {"shadow_step", 0, "stand_far", new int[]{-8, -5, -2, 1}}, // -5: a tick after the step (it snaps, never slides)
                 {"void_snare", 0, "flier", new int[]{-2, 1}},
                 {"wraith_call", 1, "stand", new int[]{2, 24}},
                 {"collapse", 1, "stand", new int[]{-2, 2}},
