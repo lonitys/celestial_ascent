@@ -231,6 +231,7 @@ one the combo ends with the persisting link (`BossLifecycleTests.persistingZoneO
 | `Telegraph.circle(c, r)`, `ring(c, in, out)`, `line(a, b, halfWidth)`, `cone(apex, dir, halfAngle, reach)`, `square(c, dir, half)` | shapes; `t.contains(pos)` is the hit test; `t.steady()`, `t.grown(reach)` |
 | `telegraph(t)` / `telegraph(t, color)` | the running attack's zone, full on its impact tick; only in WINDUP, at least 2 ticks before the impact (`:1398`) |
 | `telegraph(t, color, ticks)` | a zone with its own timing: later waves, staggered hits, steady hazards (`:1420`) |
+| `t.moving()` with `telegraph(t, color, n + 1)` every `n` ticks | one step of a sweep (a wall closing in, a lava wave, a sun ring): a steady zone at full strength from its first tick to its last, no fade in or out (a plain `steady()` zone of 3 ticks never gets past ~15 %). Re-make it every `n` ticks where the sweep is then, with a life of **`n + 1`**; the client draws only the newest step, so the one-tick overlap never shows twice and never leaves a gap (`WarningZone.takesOverFrom`: same shape and colour, within 8 blocks, made in the older step's last tick or later). Not `n`: the old step goes on the tick the new one comes, and from a `later()` the client can miss a frame between them. Not more than `n + 1`: the extra ticks show both. Owned and hit-tested like any steady zone; `steady()` and `moving()` replace each other (the last wins) |
 | `telegraphChannel(t, ticks)` | the running attack's steady area while it lasts, gone on every end path; only for the attack running now, from its callbacks or its own `later()` while it runs (`:1434`) |
 | `later(ticks, r)` | a delayed part of the attack: dropped if the attack ended early or the boss died; nested `later()` and zones keep the outer run (`:1479`) |
 | `laterUnlessDead(ticks, r)` | hazard pulses and cleanup: runs unless the boss is dead or gone, whatever happens to the attack (`:1499`) |
@@ -648,8 +649,13 @@ before you judge a shot. Back up the shots you report.
 - GeckoLib animates only what is drawn: an attack triggered while the boss was off screen waited and replayed when it
   was next drawn (1.x sets get no stop at a normal end). The client drops such a trigger as ATTACKING turns false
   (`CelestialBoss.dropUnplayedAttackClip`); a clip playing on screen plays out as before.
-- `-PshowcaseOnly="anim_check.*"` checks all three every frame (freeze/step sequences, a 1.x attack off screen) and logs
-  `[AnimCheck] PASS` or `[AnimCheck] FAIL ...` lines (`Showcase.AnimCheck`).
+- `Showcase.AnimCheck` watches every boss in every frame of a showcase run (your own tour too: add `|anim_check.*` to
+  the filter for the summary): GeckoLib's time never goes back, "main" never stays stopped without an animation, no
+  attack clip plays without its attack, and some animation turns the boss's bones (else it is in the rest pose,
+  whatever the cause). Each problem is an `[AnimCheck] FAIL ...` line; `anim_check_result` logs PASS or the count.
+- A boss with AI turns to the camera player (its look goals) and, as an attack starts, its body to its head within a
+  tick: a stage idle seen head-on can read as the rest pose (the Tide Titan's crouch did). Judge it by the
+  `[AnimCheck]` lines, and freeze shots that compare frames at one angle (the Tide's `tideFaceStand`).
 
 ---
 

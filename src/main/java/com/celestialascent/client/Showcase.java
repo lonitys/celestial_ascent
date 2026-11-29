@@ -858,14 +858,16 @@ public final class Showcase {
     }
 
     /**
-     * An automated check of the bosses' animation controllers: run {@code -PshowcaseOnly="anim_check.*"} and look for
-     * "[AnimCheck]" in the log. Frost Titans with their AI are frozen and stepped a tick at a time as an attack starts and
-     * as it ends (vanilla's freeze frame ran GeckoLib's time back there, and a controller that lost its animation left
-     * the titan in the model's rest pose), and a 1.x boss (the Magma Titan) attacks while the camera looks away and is
-     * looked at once the attack is over (its finished attack replayed). {@link AnimCheck} watches every frame meanwhile.
+     * An automated check of the bosses' animation controllers: run {@code -PshowcaseOnly="anim_check.*"} (or add
+     * {@code |anim_check.*} to any tour's filter) and look for "[AnimCheck]" in the log. {@link AnimCheck} watches every
+     * boss in every frame of the whole run, not only these steps, so a lane's own tour is checked as well; the result step
+     * reports the run so far. The steps themselves: Frost Titans with their AI frozen and stepped a tick at a time as an
+     * attack starts and as it ends (vanilla's freeze frame ran GeckoLib's time back there, and a controller that lost its
+     * animation left the titan in the model's rest pose), and a 1.x boss (the Magma Titan) attacking while the camera
+     * looks away, looked at once the attack is over (its finished attack replayed).
      */
     private static void animCheckShots() {
-        STEPS.add(new Step(5, p -> client(AnimCheck::begin), "anim_check_begin", 0, 0, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> { }, "anim_check_begin", 0, 0, CameraType.FIRST_PERSON));
         for (int i = 0; i < 3; i++) {
             frostSequence("anim_check_start" + i, 2, true, p -> frostForce(p, "slam_triple"), 0, new int[]{1, 2, 3, 4, 5, 6});
         }
@@ -902,37 +904,32 @@ public final class Showcase {
 
     @SubscribeEvent
     public static void animCheckFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
-        if (ENABLED) AnimCheck.frame();
+        if (ENABLED && index >= 0) AnimCheck.frame();
     }
 
     /**
-     * The animation check's watch (client thread), every frame from its first step to its last, for every boss near the
+     * The animation check's watch (client thread), every frame of the showcase run, for every living boss near the
      * player that GeckoLib animated since the frame before: its animation time does not go back (client.HeadLookModel's
      * handleAnimations); "main" is not stopped without an animation for two such frames in a row, unless it stands aside
-     * for an attack clip (CelestialBoss's self-heal); and an attack clip that starts while the boss is not attacking is
+     * for an attack clip (CelestialBoss's self-heal); an attack clip that starts while the boss is not attacking is
      * followed by the attack within 3 ticks (the trigger comes a tick before the synced state; else it is a finished
-     * attack replayed). Each failure is logged as "[AnimCheck] FAIL ...", the end as "[AnimCheck] PASS ..." or the count.
+     * attack replayed); and some controller keys the rotation of at least one of its bones: a boss none of whose bones any
+     * animation turned for {@link #REST_TICKS} ticks of its animation time is easing into, or holding, the model's rest
+     * pose, whatever the cause. Each failure is logged once as "[AnimCheck] FAIL ...", the result step logs "[AnimCheck] PASS ..." or the
+     * count so far.
      */
     private static final class AnimCheck {
-        private static boolean on;
+        /** Ticks of animation time a boss may go with no bone keyed (a clip's end hands over in a frame or two). */
+        private static final double REST_TICKS = 2;
         private static int frames, failures;
         private static final java.util.Map<Integer, Double> time = new java.util.HashMap<>();
         private static final java.util.Map<Integer, Integer> stopped = new java.util.HashMap<>();
         private static final java.util.Map<Integer, Boolean> clip = new java.util.HashMap<>();
         private static final java.util.Map<Integer, Integer> clipWithoutAttack = new java.util.HashMap<>();
-
-        static void begin() {
-            on = true;
-            frames = failures = 0;
-            time.clear();
-            stopped.clear();
-            clip.clear();
-            clipWithoutAttack.clear();
-            com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] started");
-        }
+        /** Since when (animation time) no bone of the boss has been keyed; NaN once reported, until one is again. */
+        private static final java.util.Map<Integer, Double> unkeyedSince = new java.util.HashMap<>();
 
         static void end() {
-            on = false;
             if (failures == 0) com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] PASS: {} frames watched", frames);
             else com.mojang.logging.LogUtils.getLogger().error("[AnimCheck] {} failures in {} frames", failures, frames);
         }
@@ -945,10 +942,10 @@ public final class Showcase {
 
         static void frame() {
             Minecraft mc = Minecraft.getInstance();
-            if (!on || mc.level == null || mc.player == null) return;
+            if (mc.level == null || mc.player == null) return;
             frames++;
             for (var e : mc.level.entitiesForRendering()) {
-                if (!(e instanceof CelestialBoss b) || b.distanceTo(mc.player) > 64) continue;
+                if (!(e instanceof CelestialBoss b) || !b.isAlive() || b.distanceTo(mc.player) > 64) continue;
                 var manager = b.getAnimatableInstanceCache().getManagerForId(b.getId());
                 if (manager.isFirstTick()) continue; // not animated yet
                 double t = manager.getLastUpdateTime();
@@ -958,8 +955,20 @@ public final class Showcase {
                 var main = manager.getAnimationControllers().get("main");
                 var attack = manager.getAnimationControllers().get("attack");
                 if (main == null || attack == null) continue;
+                // Rotation only: StageBones sets the stage parts' scale every frame, which keeps GeckoLib from ever closing
+                // a scale key of theirs.
+                boolean keyed = false;
+                for (var snapshot : manager.getBoneSnapshotCollection().values()) keyed |= snapshot.isRotAnimInProgress();
+                Double since = keyed ? null : unkeyedSince.get(b.getId());
+                if (keyed) unkeyedSince.remove(b.getId());
+                else if (since == null) unkeyedSince.put(b.getId(), t);
+                else if (!since.isNaN() && t - since >= REST_TICKS) {
+                    fail(b, "no animation keys its bones (the rest pose), " + (t - since) + " ticks, \"main\" " + main.getAnimationState()
+                            + " " + (main.getCurrentAnimation() == null ? "-" : main.getCurrentAnimation().animation().name()));
+                    unkeyedSince.put(b.getId(), Double.NaN);
+                }
                 boolean standsAside = b.isAttacking() && attack.getTriggeredAnimation() != null;
-                boolean noAnimation = b.isAlive() && !standsAside && main.getCurrentAnimation() == null
+                boolean noAnimation = !standsAside && main.getCurrentAnimation() == null
                         && main.getAnimationState() == software.bernie.geckolib.animation.AnimationController.State.STOPPED;
                 if (noAnimation && stopped.merge(b.getId(), 1, Integer::sum) == 2) fail(b, "\"main\" stopped without an animation");
                 if (!noAnimation) stopped.remove(b.getId());
@@ -967,10 +976,10 @@ public final class Showcase {
                 boolean playing = trigger != null && attack.getCurrentRawAnimation() == trigger;
                 if (playing && Boolean.FALSE.equals(clip.get(b.getId())) && !b.isAttacking()) clipWithoutAttack.put(b.getId(), b.tickCount);
                 clip.put(b.getId(), playing);
-                Integer since = clipWithoutAttack.get(b.getId());
-                if (since != null && (b.isAttacking() || !playing)) {
+                Integer clipSince = clipWithoutAttack.get(b.getId());
+                if (clipSince != null && (b.isAttacking() || !playing)) {
                     clipWithoutAttack.remove(b.getId());
-                } else if (since != null && b.tickCount - since > 3) {
+                } else if (clipSince != null && b.tickCount - clipSince > 3) {
                     fail(b, "attack clip " + trigger.getAnimationStages().get(0).animationName() + " plays while it does not attack");
                     clipWithoutAttack.remove(b.getId());
                 }
@@ -2521,7 +2530,8 @@ public final class Showcase {
     /**
      * Warning zones: one of each shape, frozen at about 60 % fill, on grass (plus a close-up, and one frozen 3 ticks
      * before the hit: nearly full, rim pulsing), snow, dark abyssal stone at night, sand / end stone, uneven ground
-     * (crater, terrace, roof, slabs) with a steady hazard, and the renderer's cost on bumpy ground. Each ground gets the
+     * (crater, terrace, roof, slabs) with a steady hazard, sweeps (moving zones next to steady ones, frozen on three
+     * consecutive ticks), and the renderer's cost on bumpy ground. Each ground gets the
      * accent colours that are hardest to read on it.
      * Everything happens in the named steps (skipped by other -PshowcaseOnly runs); the last, unnamed step unfreezes
      * and restores the stage.
@@ -2548,6 +2558,7 @@ public final class Showcase {
         zoneShot("boss2_warning_sand_end", 6000, "sand", "end_stone", ZONE_FREEZE,
                 p -> warningShapes(p, new String[]{"astral_seraph", "sun_herald", "ender_colossus", "storm_titan", "sentinel_construct"}));
         zoneShot("boss2_warning_drape", 6000, "grass_block", null, ZONE_FREEZE, Showcase::drapedZones);
+        movingZoneShots();
         perfShots();
         step(5, null, 0, 0, "tick unfreeze", "kill @e[type=celestialascent:warning_zone]", "fill -24 200 -12 24 212 24 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 197 -12 24 198 24 minecraft:air", "time set 6000");
@@ -2616,6 +2627,119 @@ public final class Showcase {
         Fx.warn(level, Telegraph.line(new Vec3(-16, 200, -4), new Vec3(12, 200, 24), 1.1), ZONE_LIFE, CelestialBoss.accentColor("storm_titan"));
         Fx.warn(level, Telegraph.square(new Vec3(-10, 200, 17), new Vec3(0.3, 0, 1), 3), ZONE_LIFE, CelestialBoss.accentColor("void_sovereign"));
         Fx.warn(level, Telegraph.circle(new Vec3(-11, 200, 8), 3.2).steady(), ZONE_LIFE, CelestialBoss.accentColor("sun_herald"));
+    }
+
+    /** The tick the moving-zone shots first freeze on: a new ring is made on it (see {@link #movingZones}). */
+    private static final int MOVING_FREEZE = 10;
+
+    /**
+     * Sweeps ({@link Telegraph#moving()}): a ring closing in like the Storm Titan's eye wall, re-made every 3 ticks with
+     * a 4-tick life, on the left (+x), and the same ring made of plain steady zones on the right; in front, a wall
+     * sweeping outward, re-made every tick with a 2-tick life, moving on the left and steady on the right. Frozen on the
+     * tick a new ring is made, while the one before lives its last tick ({@code _new}: only the new one may show), and
+     * on the two ticks after it. The moving zones must show at full strength, once each, in all three; the steady ones
+     * barely show (they fade in over 3 ticks and out over their last 5).
+     */
+    private static void movingZoneShots() {
+        String[] phase = {"new", "mid", "late"};
+        for (int i = 0; i < phase.length; i++) {
+            int freezeAt = MOVING_FREEZE + i;
+            zoneShot("boss2_warning_moving_" + phase[i], 6000, "grass_block", null, freezeAt, p -> movingZones(p, freezeAt));
+        }
+        // Live, not frozen: the same sweeps for MOVING_LIVE ticks, shot halfway, while MovingCheck watches every frame.
+        STEPS.add(new Step(MOVING_LIVE / 2, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "fill -24 199 -12 24 199 24 minecraft:grass_block");
+            cmd(p, "tp @s 0 212 -9 0 50");
+            client(MovingCheck::begin);
+            movingZones(p, MOVING_LIVE);
+        }, "boss2_warning_moving_live", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(MOVING_LIVE / 2 + 10, p -> { }, "boss2_warning_moving_live_end", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> client(MovingCheck::end), "boss2_warning_moving_live_result", 0, 50, CameraType.FIRST_PERSON));
+    }
+
+    /** How long the live moving-zone step runs its sweeps, in ticks. */
+    private static final int MOVING_LIVE = 24;
+
+    @SubscribeEvent
+    public static void movingCheckFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+        if (ENABLED) MovingCheck.frame();
+    }
+
+    /**
+     * The live moving-zone check (client thread), every frame of the live step: per sweep (accent colour), the moving
+     * zones the renderer draws (not handed over, not past their life): never two at once, and no frame without one
+     * between the sweep's first drawn step and its last (a flicker). Logs "[MovingCheck] PASS ..." or each failure.
+     */
+    private static final class MovingCheck {
+        private static boolean on;
+        private static int frames, failures;
+        /** Per sweep: frames in a row without a drawn step since one was drawn, and the steps (zone ids) drawn. */
+        private static final java.util.Map<Integer, Integer> gap = new java.util.HashMap<>();
+        private static final java.util.Map<Integer, java.util.Set<Integer>> steps = new java.util.HashMap<>();
+
+        static void begin() {
+            on = true;
+            frames = failures = 0;
+            gap.clear();
+            steps.clear();
+        }
+
+        static void frame() {
+            Minecraft mc = Minecraft.getInstance();
+            if (!on || mc.level == null) return;
+            frames++;
+            java.util.Map<Integer, Integer> drawn = new java.util.HashMap<>();
+            for (var e : mc.level.entitiesForRendering()) {
+                if (e instanceof com.celestialascent.boss.WarningZone z && z.isMoving() && z.age() <= z.life() + 3 && !z.handedOver()) {
+                    drawn.merge(z.color(), 1, Integer::sum);
+                    steps.computeIfAbsent(z.color(), c -> new java.util.HashSet<>()).add(z.getId());
+                }
+            }
+            for (int color : steps.keySet()) {
+                int n = drawn.getOrDefault(color, 0), missing = gap.getOrDefault(color, 0);
+                if (n > 1) fail(String.format("sweep %06X: %d steps drawn at once", color, n));
+                if (n > 0 && missing > 0) fail(String.format("sweep %06X: no step drawn for %d frames (flicker)", color, missing));
+                gap.put(color, n > 0 ? 0 : missing + 1);
+            }
+        }
+
+        private static void fail(String what) {
+            failures++;
+            com.mojang.logging.LogUtils.getLogger().error("[MovingCheck] FAIL {}", what);
+        }
+
+        static void end() {
+            on = false;
+            StringBuilder seen = new StringBuilder();
+            steps.forEach((c, ids) -> seen.append(String.format(" %06X: %d steps", c, ids.size())));
+            if (failures == 0) com.mojang.logging.LogUtils.getLogger().info("[MovingCheck] PASS: {} frames,{}", frames, seen);
+            else com.mojang.logging.LogUtils.getLogger().error("[MovingCheck] {} failures in {} frames,{}", failures, frames, seen);
+        }
+    }
+
+    /**
+     * The sweeps of {@link #movingZoneShots}, one step per server tick from the next tick on, up to tick {@code until}
+     * (the freeze: nothing is left scheduled for the shots after it). The ring covers the stretch it sweeps until the
+     * next one, as the eye wall's does; a ring is made on ticks 1, 4, 7, 10.
+     */
+    private static void movingZones(ServerPlayer p, int until) {
+        var level = p.serverLevel();
+        int ring = CelestialBoss.accentColor("storm_titan"), wall = CelestialBoss.accentColor("magma_titan");
+        for (int t = 0; t < until; t++) {
+            int k = t;
+            com.celestialascent.core.Scheduler.later(level, 1 + t, () -> {
+                if (k % 3 == 0) {
+                    double outer = 7.5 - 0.25 * k + 0.6, inner = 7.5 - 0.25 * (k + 2) - 0.6;
+                    Fx.warn(level, Telegraph.ring(new Vec3(7, 200, 6), inner, outer).moving(), 4, ring);
+                    Fx.warn(level, Telegraph.ring(new Vec3(-7, 200, 6), inner, outer).steady(), 4, ring);
+                }
+                double x = 1.5 + 0.6 * k;
+                Fx.warn(level, Telegraph.line(new Vec3(x, 200, -5), new Vec3(x, 200, -1.5), 0.5).moving(), 2, wall);
+                Fx.warn(level, Telegraph.line(new Vec3(-x, 200, -5), new Vec3(-x, 200, -1.5), 0.5).steady(), 2, wall);
+            });
+        }
     }
 
     // ---- dev: renderer cost (perf shots) ----
