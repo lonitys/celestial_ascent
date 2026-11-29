@@ -471,6 +471,15 @@ public class LangGen extends LanguageProvider {
 
     private void magmaTitan() {
         add("boss.celestialascent.magma_titan.epithet", "Heart of the Molten Core");
+        add(Titans.MAGMA_BROOD.get(), "Magma Brood");
+        // Hints for the moves the player must answer (cataclysm's is with the 1.x hints above).
+        add("message.celestialascent.hint.magma_fist", "Magma fist: cracks run on from its punch. Step off the line!");
+        add("message.celestialascent.hint.obsidian_shell", "Obsidian shell: break it to stagger the titan!");
+        add("message.celestialascent.hint.lava_geysers", "Lava geysers: step out of the circles!");
+        add("message.celestialascent.hint.molten_rain", "Molten rain! Keep moving.");
+        add("message.celestialascent.hint.fire_geyser", "Fire rises at fliers: get down!");
+        add("message.celestialascent.hint.magma_cracks", "The ground cracks into magma: sneak across it or go round.");
+        add("message.celestialascent.hint.lava_streams", "Lava streams flow! Stay out of them.");
     }
 
     private void sentinelConstruct() {

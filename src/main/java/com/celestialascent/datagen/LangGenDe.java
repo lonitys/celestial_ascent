@@ -510,6 +510,15 @@ public class LangGenDe extends LanguageProvider {
 
     private static void magmaTitan() {
         de("boss.celestialascent.magma_titan.epithet", "Herz des glühenden Kerns");
+        de("entity.celestialascent.magma_brood", "Magmabrut");
+        // Hinweise zu Angriffen, auf die man reagieren muss (cataclysm steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.magma_fist", "Magmafaust: Risse laufen von ihrem Schlag weiter. Runter von der Linie!");
+        de("message.celestialascent.hint.obsidian_shell", "Obsidianpanzer: Zerbrich ihn, um den Titanen taumeln zu lassen!");
+        de("message.celestialascent.hint.lava_geysers", "Lavageysire: raus aus den Kreisen!");
+        de("message.celestialascent.hint.molten_rain", "Glutregen! Bleib in Bewegung.");
+        de("message.celestialascent.hint.fire_geyser", "Feuer steigt zu Fliegern auf: runter mit dir!");
+        de("message.celestialascent.hint.magma_cracks", "Der Boden reißt zu Magma auf: schleich darüber oder geh außen herum.");
+        de("message.celestialascent.hint.lava_streams", "Lavaströme fließen! Bleib ihnen fern.");
     }
 
     private static void sentinelConstruct() {

@@ -134,6 +134,9 @@ public final class Titans {
     /** The Storm Titan's minion (boss/BossMinion): a flying spark. */
     public static final DeferredHolder<EntityType<?>, EntityType<StormWisp>> STORM_WISP = CAReg.ENTITIES.register("storm_wisp",
             () -> EntityType.Builder.of(StormWisp::new, MobCategory.MONSTER).sized(0.7f, 0.9f).clientTrackingRange(8).build("storm_wisp"));
+    /** The Magma Titan's minion (boss/BossMinion): a lava beetle, fire immune (its titan's magma does not hurt it). */
+    public static final DeferredHolder<EntityType<?>, EntityType<MagmaBrood>> MAGMA_BROOD = CAReg.ENTITIES.register("magma_brood",
+            () -> EntityType.Builder.of(MagmaBrood::new, MobCategory.MONSTER).sized(0.9f, 0.6f).fireImmune().clientTrackingRange(8).build("magma_brood"));
 
     public static EntityType<? extends TitanBoss> titanType(Element e) {
         return switch (e) {
@@ -153,6 +156,7 @@ public final class Titans {
         e.put(FROST_SHARDLING.get(), FrostShardling.attributes().build());
         e.put(BRINE_CRAWLER.get(), BrineCrawler.attributes().build());
         e.put(STORM_WISP.get(), StormWisp.attributes().build());
+        e.put(MAGMA_BROOD.get(), MagmaBrood.attributes().build());
     }
 
     public static TagKey<Structure> shrineTag(Element e) {

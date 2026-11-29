@@ -13,7 +13,7 @@ import titanlib as tl
 NAMES = ["frost_titan", "tide_titan", "storm_titan", "magma_titan"]
 FRAMES = {"frost_titan": (120, 84), "tide_titan": (120, 90), "storm_titan": (120, 92), "magma_titan": (130, 92)}
 # Boss minions: each module builds itself (build(preview) -> preview paths).
-MINIONS = ["frost_shardling", "brine_crawler", "storm_wisp"]
+MINIONS = ["frost_shardling", "brine_crawler", "storm_wisp", "magma_brood"]
 
 
 def main():

@@ -264,6 +264,7 @@ public final class GuideTests {
             if (b instanceof FrostTitan) CoreTests.eq(h, Titans.FROST_SHARDLING.get(), own, "the Frost Titan's Frost Shardling");
             if (b instanceof com.celestialascent.titans.TideTitan) CoreTests.eq(h, Titans.BRINE_CRAWLER.get(), own, "the Tide Titan's Brine Crawler");
             if (b instanceof com.celestialascent.titans.StormTitan) CoreTests.eq(h, Titans.STORM_WISP.get(), own, "the Storm Titan's Storm Wisp");
+            if (b instanceof com.celestialascent.titans.MagmaTitan) CoreTests.eq(h, Titans.MAGMA_BROOD.get(), own, "the Magma Titan's Magma Brood");
             b.discard();
             checked.add(id);
         }

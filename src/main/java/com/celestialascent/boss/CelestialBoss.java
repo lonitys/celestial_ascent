@@ -1371,6 +1371,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         syncBar();
     }
 
+    /**
+     * Staggers the boss now, as a completed ultimate does: also within the poise lockout, which it starts again. For a
+     * boss mechanic that breaks it (a channel interrupted by enough damage). It aborts the running attack, also when
+     * called from that attack's own callbacks. Nothing while dying, in a scene or already staggered.
+     */
+    protected final void staggerNow() {
+        if (isStaggered()) return;
+        stagger();
+    }
+
     /** Ends a running stagger (its time is up, a scene, a forced attack). */
     private void endStagger() {
         staggerTicks = 0;

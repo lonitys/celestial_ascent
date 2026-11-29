@@ -29,11 +29,11 @@
     {
       "id": "meteor",
       "clip": "attack.meteor",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 20,
+      "active": 26,
+      "recovery": 12,
+      "duration": 58,
+      "impact": 20,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "eruption",
       "clip": "attack.eruption",
-      "windup": 0,
-      "active": 36,
-      "recovery": 0,
-      "duration": 36,
-      "impact": 0,
+      "windup": 20,
+      "active": 11,
+      "recovery": 12,
+      "duration": 43,
+      "impact": 20,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,35 @@
     {
       "id": "flame_breath",
       "clip": "attack.flame_breath",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
+      "windup": 12,
+      "active": 26,
+      "recovery": 12,
       "duration": 50,
-      "impact": 0,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "magma_fist",
+      "clip": "attack.eruption",
+      "windup": 14,
+      "active": 19,
+      "recovery": 14,
+      "duration": 47,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "fire_geyser",
+      "clip": "attack.lava_pool",
+      "windup": 16,
+      "active": 3,
+      "recovery": 12,
+      "duration": 31,
+      "impact": 16,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,11 +89,35 @@
     {
       "id": "lava_pool",
       "clip": "attack.lava_pool",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 16,
+      "active": 3,
+      "recovery": 11,
       "duration": 30,
-      "impact": 0,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "obsidian_shell",
+      "clip": "attack.meteor",
+      "windup": 15,
+      "active": 3,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 15,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "lava_geysers",
+      "clip": "attack.lava_pool",
+      "windup": 16,
+      "active": 3,
+      "recovery": 12,
+      "duration": 31,
+      "impact": 16,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -77,17 +125,35 @@
     {
       "id": "cataclysm",
       "clip": "attack.eruption",
-      "windup": 0,
-      "active": 72,
-      "recovery": 0,
-      "duration": 72,
-      "impact": 0,
+      "windup": 20,
+      "active": 32,
+      "recovery": 14,
+      "duration": 66,
+      "impact": 20,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "molten_rain",
+      "clip": "attack.meteor",
+      "windup": 15,
+      "active": 102,
+      "recovery": 14,
+      "duration": 131,
+      "impact": 15,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
+  "combos": [
+    {
+      "id": "magma_surge",
+      "links": ["magma_fist", "eruption", "lava_geysers"],
+      "fromStage": 2
+    }
+  ],
   "points": {},
   "beats": {}
 }

@@ -63,6 +63,7 @@ public class EntityLootGen extends EntityLootSubProvider {
         add(com.celestialascent.titans.Titans.FROST_SHARDLING.get(), LootTable.lootTable());
         add(com.celestialascent.titans.Titans.BRINE_CRAWLER.get(), LootTable.lootTable());
         add(com.celestialascent.titans.Titans.STORM_WISP.get(), LootTable.lootTable());
+        add(com.celestialascent.titans.Titans.MAGMA_BROOD.get(), LootTable.lootTable());
         add(com.celestialascent.abyss.Abyss.VOID_WRAITH.get(), LootTable.lootTable()
                 .withPool(LootPool.lootPool().setRolls(ConstantValue.exactly(1))
                         .add(LootItem.lootTableItem(com.celestialascent.abyss.Abyss.VOID_ESSENCE)
