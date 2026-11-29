@@ -134,6 +134,62 @@ public final class WalkablePullTests {
         h.succeed();
     }
 
+    /**
+     * The swims vanilla moves differently: sprint-swimming keeps 0.9 of its speed (not 0.8), Depth Strider brings the
+     * water's 0.8 toward land's 0.546 and the push toward the walk (by its water movement efficiency, halved off the
+     * bottom), Dolphin's Grace keeps 0.96. Pigs in water, the pull walkable for each.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH, skyAccess = true)
+    public static void everySwimStaysWalkable(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        Pig sprinting = rig.pigIn(2, 2, Blocks.WATER), strider = rig.pigIn(8, 2, Blocks.WATER), dolphin = rig.pigIn(2, 8, Blocks.WATER);
+        strider.getAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY).setBaseValue(1);
+        dolphin.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 200));
+        h.runAfterDelay(2, () -> {
+            try {
+                sprinting.setSprinting(true);
+                h.assertTrue(sprinting.isInWater() && strider.isInWater() && dolphin.isInWater(), "the pigs swim");
+                rig.assertWalkable(sprinting, "sprint-swimming", 0.9F, 0.02F * 0.98F);
+                float eff = strider.onGround() ? 1 : 0.5F;
+                double walk = strider.getAttributeValue(Attributes.MOVEMENT_SPEED);
+                rig.assertWalkable(strider, "with Depth Strider", 0.8F + (0.54600006F - 0.8F) * eff, (0.02F + (walk - 0.02F) * eff) * 0.98F);
+                rig.assertWalkable(dolphin, "with Dolphin's Grace", 0.96F, 0.02F * 0.98F);
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * Gliding (0.99 kept, no push of its own) is not pulled; creative flight pushes with its flying speed (0.05 a tick,
+     * times 0.98) and keeps 0.91, and its pull is walkable; a passenger is not pulled (its vehicle is).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH, skyAccess = true)
+    public static void glidersFliersAndPassengers(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer glider = rig.player(new Vec3(2.5, TOP + 3, 2.5), false);
+        ServerPlayer flier = rig.player(new Vec3(6.5, TOP + 3, 2.5), false);
+        ServerPlayer rider = rig.player(new Vec3(10.5, TOP + 1, 2.5), false);
+        Pig mount = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(10.5, TOP + 1, 2.5));
+        try {
+            glider.startFallFlying();
+            flier.getAbilities().mayfly = true;
+            flier.getAbilities().flying = true;
+            h.assertTrue(rider.startRiding(mount, true), "the rider mounts");
+            for (double pull : LAND_PULLS) {
+                CoreTests.eq(h, 0.0, SafePush.walkablePull(glider, pull), "a glider is not pulled (" + pull + ")");
+                CoreTests.eq(h, 0.0, SafePush.walkablePull(rider, pull), "a passenger is not pulled (" + pull + ")");
+            }
+            rig.assertWalkable(flier, "in creative flight", 0.91F, flier.getAbilities().getFlyingSpeed() * 0.98F);
+        } finally {
+            rider.stopRiding();
+            mount.discard();
+            rig.cleanUp();
+        }
+        h.succeed();
+    }
+
     private static final class Rig {
         private final GameTestHelper h;
         private final Map<BlockPos, BlockState> before = new LinkedHashMap<>();
@@ -184,6 +240,7 @@ public final class WalkablePullTests {
         void assertWalkable(LivingEntity v, String where, double f, double own) {
             for (double land : new double[]{0.03, 0.06, 0.072, 0.09}) {
                 double p = SafePush.walkablePull(v, land), u = 0;
+                h.assertTrue(p >= 0 && Double.isFinite(p), where + ": a pull, finite and toward the centre, " + p);
                 for (int t = 0; t < 400; t++) u = (u + p) * f;
                 h.assertTrue(u < own && u <= 0.9 * own + 1e-9, where + ": " + land + " (as " + p + ") settles at " + u + ", below its push " + own);
             }

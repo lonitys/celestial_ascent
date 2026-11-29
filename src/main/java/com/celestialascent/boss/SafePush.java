@@ -284,6 +284,11 @@ public final class SafePush {
     public static final double LAND_FRICTION = 0.546;
     /** The most a pull may settle at, as a share of its victim's own push ({@link #ownPush}): walking out always wins. */
     public static final double PULL_SHARE = 0.9;
+    /**
+     * The friction {@link #walkablePull} works with is kept within these: a block a mod gives no friction would ask for
+     * an endless pull, one with a friction of 1 or more for a negative one (every pull piles up there: next to none).
+     */
+    public static final double MIN_PULL_FRICTION = 0.01, MAX_PULL_FRICTION = 0.99;
     /** The sprint's modifier of the movement speed (vanilla's {@code LivingEntity.SPRINTING_MODIFIER_ID}). */
     private static final ResourceLocation SPRINTING = ResourceLocation.withDefaultNamespace("sprinting");
 
@@ -303,24 +308,27 @@ public final class SafePush {
      * <p>
      * On most ground it is {@code landPush} itself up to 0.0733 (a player's walk there is 0.098); a stronger land pull is
      * cut to 0.0733. Slow Falling and the gravity attribute change nothing: they act on the fall, not across. A glider
-     * keeps 0.99 of its speed and has no push of its own: it is not pulled (Grounded is the answer to gliders).
+     * keeps 0.99 of its speed and has no push of its own: it is not pulled (Grounded is the answer to gliders). A
+     * passenger is not pulled either: pull its vehicle. The friction is kept within {@link #MIN_PULL_FRICTION} and
+     * {@link #MAX_PULL_FRICTION}.
      */
     public static double walkablePull(LivingEntity victim, double landPush) {
-        double f = pullFriction(victim);
+        if (victim.isPassenger()) return 0; // its vehicle is pulled
+        double f = Mth.clamp(pullFriction(victim), MIN_PULL_FRICTION, MAX_PULL_FRICTION);
         double settled = Math.min(landPush * LAND_FRICTION / (1 - LAND_FRICTION), PULL_SHARE * ownPush(victim));
         return settled * (1 - f) / f;
     }
 
     /**
      * The share of its speed across that {@code victim} keeps a tick where it is now, as vanilla's travel
-     * ({@code LivingEntity.travel}) takes it off: in water 0.8 (Depth Strider brings it toward 0.546, Dolphin's Grace makes
-     * it 0.96), in lava 0.5, gliding 0.99, on the ground its block's friction times 0.91 (0.546 on most blocks, 0.892 on
+     * ({@code LivingEntity.travel}) takes it off: in water 0.8, 0.9 swimming with the sprint (Depth Strider brings it
+     * toward 0.546, Dolphin's Grace makes it 0.96), in lava 0.5, gliding 0.99, on the ground its block's friction times 0.91 (0.546 on most blocks, 0.892 on
      * ice), in the air 0.91.
      */
     public static double pullFriction(LivingEntity victim) {
         if (victim.isInWater()) {
             if (victim.hasEffect(MobEffects.DOLPHINS_GRACE)) return 0.96F;
-            float f = 0.8F, efficiency = waterEfficiency(victim);
+            float f = victim.isSprinting() ? 0.9F : 0.8F, efficiency = waterEfficiency(victim);
             return efficiency > 0 ? f + (0.54600006F - f) * efficiency : f;
         }
         if (victim.isInLava()) return 0.5;

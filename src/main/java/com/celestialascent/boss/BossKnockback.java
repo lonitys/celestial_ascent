@@ -4,10 +4,13 @@ import com.celestialascent.CelestialAscent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.level.ExplosionKnockbackEvent;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -91,6 +94,22 @@ public final class BossKnockback {
             explicitVictim = outer;
         }
         victim.hurtMarked = true;
+    }
+
+    /**
+     * An explosion a boss is behind knocks back safely: one whose source is a boss or a boss minion or is owned by one (a
+     * wind charge or a fireball the ward reflected; {@code Explosion.getIndirectSourceEntity}: the source itself when it
+     * is living, a projectile's owner, a TNT's igniter). Its knockback is added to the victim's velocity raw (no knockback event); the listener sets it
+     * so that the velocity it leaves is {@link SafePush#of} the one it would. Its knockback reaches a player's client as
+     * that changed vector.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onExplosionKnockback(ExplosionKnockbackEvent e) {
+        if (!(e.getAffectedEntity() instanceof LivingEntity victim) || victim.level().isClientSide) return;
+        Explosion explosion = e.getExplosion();
+        if (!bossSide(explosion.getIndirectSourceEntity())) return;
+        Vec3 now = victim.getDeltaMovement();
+        e.setKnockbackVelocity(SafePush.of(victim, now.add(e.getKnockbackVelocity())).subtract(now));
     }
 
     /**
