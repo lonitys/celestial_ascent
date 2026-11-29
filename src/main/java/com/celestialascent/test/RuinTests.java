@@ -8,6 +8,7 @@ import com.celestialascent.guide.LoreEntries;
 import com.celestialascent.ruins.Lore;
 import com.celestialascent.ruins.LoreTabletBlock;
 import com.celestialascent.ruins.LoreTabletBlockEntity;
+import com.celestialascent.ruins.RuinAudit;
 import com.celestialascent.ruins.RuinLoot;
 import com.celestialascent.ruins.RuinPlacer;
 import com.celestialascent.ruins.RuinStructure;
@@ -68,7 +69,7 @@ public final class RuinTests {
 
     static final String BATCH = "ruins";
     /** Far from the test grid: each test that builds a ruin uses its own spot (a ruin and its skirt fit in 300 blocks). */
-    static final int RUIN_X = 12000, VAULT_X = 12400, PROC_X = 12800, DET_X = 13300, ARENA_X = 13800, SKIRT_X = 14300, Z = 12000;
+    static final int RUIN_X = 12000, VAULT_X = 12400, PROC_X = 12800, DET_X = 13300, ARENA_X = 13800, SKIRT_X = 14300, ARENAS_X = 14800, Z = 12000;
 
     /** The frost shrine for the shared checks ({@link RuinChecks}). R-2: one Case per ruin, then its lines below. */
     static final RuinChecks.Case FROST = new RuinChecks.Case("frost_shrine", "ruins/frost/vault_hall", "frost_shrine/sigil",
@@ -420,6 +421,66 @@ public final class RuinTests {
             helper.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f)); // stage 2: the ground freezes
             helper.runAfterDelay(wallAt, () -> boss.forceAttack("glacier_wall", target));
         }, wallAt + 90, 20);
+    }
+
+    /**
+     * A ruin with two arenas (as the ruined capital: the Sentinel on the core, the Colossus in its throne hall, a piece of
+     * its own): a small made-up core with a frost altar and a roofed hall with the Empty Throne, at another height. Both
+     * pass the arena checks; a pillar in the hall's fight ring (not the core's) is found and named, by the checks and the
+     * audit.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void everyArenaOfARuinIsChecked(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int x0 = ARENAS_X, z0 = Z, y0 = RuinChecks.ground(level, x0, z0) + 20;
+        BoundingBox all = new BoundingBox(x0 - 2, y0 - 2, z0 - 2, x0 + 70, y0 + 16, z0 + 30);
+        RuinChecks.restore(level, all);
+        BlockState floorBlock = Blocks.STONE_BRICKS.defaultBlockState();
+        // The core: a 25 x 25 floor, the altar in its middle.
+        for (int x = 0; x < 25; x++) for (int z = 0; z < 25; z++) level.setBlock(new BlockPos(x0 + x, y0, z0 + z), floorBlock, 2);
+        level.setBlock(new BlockPos(x0 + 12, y0 + 1, z0 + 12), Titans.ALTARS.get(Element.FROST).get().defaultBlockState(), 2);
+        var templates = level.getStructureManager();
+        ResourceLocation coreId = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "test/arena_core");
+        ResourceLocation hallId = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "test/arena_hall");
+        templates.getOrCreate(coreId).fillFromWorld(level, new BlockPos(x0, y0, z0), new net.minecraft.core.Vec3i(25, 10, 25), false, null);
+        // The throne hall: a 15 x 15 floor, walls and a roof 6 over it, the Empty Throne in its middle.
+        int hx = x0 + 35;
+        for (int x = 0; x < 15; x++) {
+            for (int z = 0; z < 15; z++) {
+                level.setBlock(new BlockPos(hx + x, y0, z0 + z), floorBlock, 2);
+                level.setBlock(new BlockPos(hx + x, y0 + 6, z0 + z), floorBlock, 2);
+                if (x == 0 || z == 0 || x == 14 || z == 14) for (int y = 1; y <= 5; y++) level.setBlock(new BlockPos(hx + x, y0 + y, z0 + z), floorBlock, 2);
+            }
+        }
+        level.setBlock(new BlockPos(hx + 7, y0 + 1, z0 + 7), com.celestialascent.empire.Empire.THRONE.get().defaultBlockState(), 2);
+        templates.getOrCreate(hallId).fillFromWorld(level, new BlockPos(hx, y0, z0), new net.minecraft.core.Vec3i(15, 7, 15), false, null);
+        RuinChecks.restore(level, all);
+        // The start: the core, and the hall 40 blocks east of it and 3 higher.
+        java.util.function.BiFunction<ResourceLocation, BlockPos, PoolElementStructurePiece> piece = (id, at) -> {
+            var element = net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement.single(id.toString())
+                    .apply(net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.RIGID);
+            return new PoolElementStructurePiece(templates, element, at, 0, Rotation.NONE, element.getBoundingBox(templates, at, Rotation.NONE),
+                    LiquidSettings.APPLY_WATERLOGGING);
+        };
+        StructureStart start = new StructureStart(frost(h), new net.minecraft.world.level.ChunkPos(x0 >> 4, z0 >> 4), 0,
+                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(List.of(
+                        piece.apply(coreId, new BlockPos(x0, y0, z0)), piece.apply(hallId, new BlockPos(x0 + 40, y0 + 3, z0)))));
+        RuinPlacer.place(level, start);
+        List<com.celestialascent.ruins.RuinArena> arenas = List.of(
+                new com.celestialascent.ruins.RuinArena("core", null, com.celestialascent.ruins.RuinArena.BOSS_ALTAR, 6.5, 10.5, 1, 8),
+                new com.celestialascent.ruins.RuinArena("throne hall", "test/arena_hall", s -> s.getBlock() instanceof com.celestialascent.empire.ThroneBlock,
+                        3.5, 5.5, 1, 5));
+        CoreTests.eq(h, List.of(), RuinChecks.arenaProblems(level, start, arenas), "what is wrong with the two arenas");
+        BlockPos throne = arenas.get(1).findAltar(level, start);
+        CoreTests.eq(h, new BlockPos(x0 + 47, y0 + 4, z0 + 7), throne, "the throne found in the hall's piece");
+        CoreTests.eq(h, 0, RuinAudit.audit(level, start, arenas).ringBlocked(), "blocks the audit finds in the fight rings");
+        for (int y = 1; y <= 3; y++) level.setBlock(throne.offset(5, y - 1, 0), floorBlock, 2); // a pillar 5 from the throne
+        List<String> problems = RuinChecks.arenaProblems(level, start, arenas);
+        h.assertTrue(problems.size() == 1 && problems.get(0).startsWith("throne hall: blocks over 1 high"), "the hall's ring is checked: " + problems);
+        var audit = RuinAudit.audit(level, start, arenas);
+        h.assertTrue(audit.ringBlocked() == 2 && audit.arenas().contains("throne hall: 2"), "the audit names the hall: " + audit);
+        RuinChecks.restore(level, all);
+        h.succeed();
     }
 
     // ------------------------------------------------------------------ processors

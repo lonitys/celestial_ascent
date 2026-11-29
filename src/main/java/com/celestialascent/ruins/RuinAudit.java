@@ -10,19 +10,28 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 
 /**
  * Checks a generated ruin for integration faults (spec 3, the showcase and the audit command): rigid pieces standing
- * over open space (a solid block of the bottom layer with air, water or plants right under it: floating), and for the
- * core, anything over one block high in its fight ring.
+ * over open space (a solid block of the bottom layer with air, water or plants right under it: floating), and for every
+ * arena the ruin declares ({@link RuinArena}: the core's, a throne hall's), anything over one block high in its fight
+ * ring.
  */
 public final class RuinAudit {
     private RuinAudit() {}
 
-    public record Report(int pieces, int floating, int checked, int ringBlocked, String worst) {
+    public record Report(int pieces, int floating, int checked, int ringBlocked, String worst, String arenas) {
+        public Report(int pieces, int floating, int checked, int ringBlocked, String worst) {
+            this(pieces, floating, checked, ringBlocked, worst, "");
+        }
+
         @Override
         public String toString() {
             return pieces + " pieces, " + floating + " of " + checked + " bottom columns over open space"
-                    + (worst.isEmpty() ? "" : " (most in " + worst + ")") + ", " + ringBlocked + " blocks over 1 high in the fight ring";
+                    + (worst.isEmpty() ? "" : " (most in " + worst + ")") + ", " + ringBlocked + " blocks over 1 high in the fight ring"
+                    + (arenas.isEmpty() ? "" : "s (" + arenas + ")");
         }
     }
+
+    /** The frost shrine's arena, for callers that know only an altar ({@link #audit(ServerLevel, StructureStart, BlockPos)}). */
+    static final RuinArena DEFAULT_ARENA = RuinArena.core(15.5, 24.5, 3);
 
     /** The piece's template location ("celestialascent:ruins/frost/core_a"), or its class. */
     public static String name(StructurePiece p) {
@@ -45,7 +54,8 @@ public final class RuinAudit {
 
     /**
      * The boss altar in a ruin's core (a titan altar or a summoning altar standing in the core's lowest 8 layers), or
-     * null. The fight ring is measured from it.
+     * null. The fight ring is measured from it. For other arenas (another piece, another altar, a high floor layer) see
+     * {@link RuinArena#findAltar}.
      */
     public static BlockPos findAltar(ServerLevel level, BoundingBox core) {
         for (BlockPos q : BlockPos.betweenClosed(core.minX(), core.minY(), core.minZ(), core.maxX(), core.minY() + 8, core.maxZ())) {
@@ -57,7 +67,25 @@ public final class RuinAudit {
         return null;
     }
 
-    /** Audits a placed ruin; {@code altar} (or null) is its boss altar (the fight ring is measured from it). */
+    /**
+     * Audits a placed ruin with every arena it declares: floating surface pieces, and per arena the blocks over 1 high in
+     * its fight ring (an arena whose piece or altar is missing counts as one blocked block and is named).
+     */
+    public static Report audit(ServerLevel level, StructureStart start, java.util.List<RuinArena> arenas) {
+        Report base = audit(level, start, (BlockPos) null);
+        int blocked = 0;
+        StringBuilder sb = new StringBuilder();
+        for (RuinArena a : arenas) {
+            BlockPos altar = a.findAltar(level, start);
+            int here = altar == null ? 1 : a.ringBlocked(level, altar, Integer.MAX_VALUE).size();
+            blocked += here;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(a.name()).append(": ").append(altar == null ? "no altar" : here + " at " + altar.toShortString());
+        }
+        return new Report(base.pieces(), base.floating(), base.checked(), blocked, base.worst(), sb.toString());
+    }
+
+    /** Audits a placed ruin; {@code altar} (or null) is its boss altar (the fight ring is measured from it, frost's radii). */
     public static Report audit(ServerLevel level, StructureStart start, BlockPos altar) {
         int floating = 0, checked = 0, worstCount = 0;
         String worst = "";
@@ -88,20 +116,7 @@ public final class RuinAudit {
                 worst = name(p).replace("celestialascent:", "");
             }
         }
-        int blocked = 0;
-        if (altar != null) {
-            int floor = altar.getY() - 3;
-            for (int dx = -25; dx <= 25; dx++) {
-                for (int dz = -25; dz <= 25; dz++) {
-                    double d = Math.hypot(dx, dz);
-                    if (d <= 15.5 || d > 24.5) continue;
-                    for (int y = floor + 2; y <= floor + 14; y++) {
-                        BlockState s = level.getBlockState(new BlockPos(altar.getX() + dx, y, altar.getZ() + dz));
-                        if (!s.isAir() && !s.canBeReplaced()) blocked++;
-                    }
-                }
-            }
-        }
+        int blocked = altar == null ? 0 : DEFAULT_ARENA.ringBlocked(level, altar, Integer.MAX_VALUE).size();
         return new Report(start.getPieces().size(), floating, checked, blocked, worst + (where.isEmpty() ? "" : " " + where));
     }
 }

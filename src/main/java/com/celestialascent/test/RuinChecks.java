@@ -4,6 +4,7 @@ import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.guide.LoreEntries;
 import com.celestialascent.ruins.LoreTabletBlockEntity;
+import com.celestialascent.ruins.RuinArena;
 import com.celestialascent.ruins.RuinAudit;
 import com.celestialascent.ruins.RuinPlacer;
 import com.celestialascent.ruins.RuinSkirtPiece;
@@ -63,11 +64,21 @@ public final class RuinChecks {
 
     /**
      * One ruin for the checks: its structure id, its vault's first pool (the piece the vault hangs from, built alone for
-     * the vault check), the inscription that names the summoning item, the vault chests' loot table, the fight floor's
-     * and fight ring's radii around the altar, and how far the altar stands above the core's floor layer.
+     * the vault check), the inscription that names the summoning item, the vault chests' loot table, and its arenas
+     * ({@link RuinArena}: each with its piece, altar, fight floor, ring and headroom; one is usually on the core, the
+     * ruined capital has a second in its throne hall).
      */
-    public record Case(String structure, String vaultPool, String sigil, ResourceKey<LootTable> loot, double fightFloor, double ringOuter,
-                       int altarAbove) {
+    public record Case(String structure, String vaultPool, String sigil, ResourceKey<LootTable> loot, List<RuinArena> arenas) {
+        /** A ruin with one arena, on its core, measured from a boss altar {@code altarAbove} over the floor. */
+        public Case(String structure, String vaultPool, String sigil, ResourceKey<LootTable> loot, double fightFloor, double ringOuter, int altarAbove) {
+            this(structure, vaultPool, sigil, loot, List.of(RuinArena.core(fightFloor, ringOuter, altarAbove)));
+        }
+
+        /** The arena on the core (the site's middle, at the site's ground height), or the first one. */
+        public RuinArena main() {
+            return arenas.stream().filter(RuinArena::onCore).findFirst().orElse(arenas.get(0));
+        }
+
         public Holder<Structure> holder(ServerLevel level) {
             return RuinPlacer.structure(level, structure).orElseThrow(() -> new IllegalStateException("no structure " + structure));
         }
@@ -122,27 +133,52 @@ public final class RuinChecks {
         for (ChunkPos cp : RuinPlacer.chunks(box)) level.getChunkSource().addRegionTicket(TICKET, cp, 2, cp);
     }
 
-    /** The core's altar in the placed ruin (any boss altar in its lowest layers), or null. */
-    static BlockPos altar(ServerLevel level, StructureStart start) {
-        return RuinAudit.findAltar(level, RuinStructure.core(start).getBoundingBox());
+    /** The main arena's altar in the placed ruin (the core's), or null. */
+    static BlockPos altar(ServerLevel level, StructureStart start, Case c) {
+        return c.main().findAltar(level, start);
     }
 
-    /** Blocks over 1 high in the fight ring (between the fight floor and the ring's outer radius), at most a few. */
-    static List<String> ringBlocked(ServerLevel level, BlockPos altar, Case c, int floor) {
-        List<String> blocked = new ArrayList<>();
-        int r = (int) Math.ceil(c.ringOuter());
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dz = -r; dz <= r; dz++) {
-                double d = Math.hypot(dx, dz);
-                if (d <= c.fightFloor() || d > c.ringOuter()) continue;
-                for (int y = floor + 2; y <= floor + 14; y++) {
-                    BlockPos p = new BlockPos(altar.getX() + dx, y, altar.getZ() + dz);
-                    BlockState s = level.getBlockState(p);
-                    if (!s.isAir() && !s.canBeReplaced() && blocked.size() < 6) blocked.add(p.toShortString() + " " + s.getBlock());
+    /**
+     * What is wrong with the arenas of a placed start, per arena (empty if nothing): its piece and altar are there, nothing
+     * over 1 block high stands in its fight ring, its fight floor has no holes and its headroom (most of it open up to the
+     * arena's headroom), and the altar can be reached on foot from the ring's edge within the arena's piece.
+     */
+    public static List<String> arenaProblems(ServerLevel level, StructureStart start, List<RuinArena> arenas) {
+        List<String> out = new ArrayList<>();
+        for (RuinArena a : arenas) {
+            StructurePiece piece = a.pieceIn(start);
+            if (piece == null) {
+                out.add(a.name() + ": no piece " + a.piece());
+                continue;
+            }
+            BlockPos altar = a.findAltar(level, piece.getBoundingBox());
+            if (altar == null) {
+                out.add(a.name() + ": no altar in " + RuinAudit.name(piece));
+                continue;
+            }
+            int floor = a.floor(altar);
+            List<BlockPos> blocked = a.ringBlocked(level, altar, 6);
+            if (!blocked.isEmpty()) out.add(a.name() + ": blocks over 1 high in the fight ring " + blocked.stream()
+                    .map(p -> p.toShortString() + " " + level.getBlockState(p).getBlock()).toList());
+            // A big floor has a dais round the altar and pillars near its edge; a small one (a hall) is checked whole.
+            double inner = a.fightFloor() > 8 ? a.fightFloor() - 4.5 : a.fightFloor() - 0.5;
+            int dais = a.fightFloor() > 8 ? 3 : 0, r = (int) Math.ceil(inner), checked = 0, open = 0;
+            List<String> holes = new ArrayList<>();
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.hypot(dx, dz) > inner || Math.abs(dx) <= dais && Math.abs(dz) <= dais) continue;
+                    BlockPos p = new BlockPos(altar.getX() + dx, floor, altar.getZ() + dz);
+                    checked++;
+                    if (level.getBlockState(p).isAir() && holes.size() < 4) holes.add(p.toShortString());
+                    if (level.getBlockState(p.above(Math.min(6, a.headroom()))).isAir() && level.getBlockState(p.above(a.headroom())).isAir()) open++;
                 }
             }
+            if (!holes.isEmpty()) out.add(a.name() + ": holes in the fight floor " + holes);
+            if (open < checked * 0.9) out.add(a.name() + ": the fight floor lacks its headroom: " + open + " of " + checked + " open");
+            String walk = walkTo(level, altar.offset((int) a.ringOuter() - 1, -a.altarAbove() + 1, 0), altar, piece.getBoundingBox());
+            if (walk != null) out.add(a.name() + ": walking from the ring's edge to the altar: " + walk);
         }
-        return blocked;
+        return out;
     }
 
     // ------------------------------------------------------------------ the checks
@@ -165,25 +201,16 @@ public final class RuinChecks {
         pieces.accept(names);
         RuinPlacer.place(level, start);
         BoundingBox core = RuinStructure.core(start).getBoundingBox();
-        BlockPos altar = altar(level, start);
-        h.assertTrue(altar != null, "the altar stands in the core");
-        int floor = altar.getY() - c.altarAbove();
-        CoreTests.eq(h, ground(level, x, z), floor, "the fight floor lies at the site's ground height");
-        CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
-        CoreTests.eq(h, List.of(), ringBlocked(level, altar, c, floor), "the fight ring is clear above 1 block");
-        var audit = RuinAudit.audit(level, start, altar);
-        h.assertTrue(audit.checked() > 1000 && audit.floating() == 0, "no surface piece floats: " + audit);
-        int open = 0, r = (int) c.fightFloor();
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dz = -r; dz <= r; dz++) {
-                if (Math.hypot(dx, dz) > c.fightFloor() - 4.5 || Math.abs(dx) <= 3 && Math.abs(dz) <= 3) continue;
-                BlockPos p = new BlockPos(altar.getX() + dx, floor, altar.getZ() + dz);
-                if (level.getBlockState(p).isAir()) h.fail("a hole in the fight floor at " + p.toShortString());
-                if (level.getBlockState(p.above(6)).isAir() && level.getBlockState(p.above(14)).isAir()) open++;
-            }
+        BlockPos altar = altar(level, start, c);
+        h.assertTrue(altar != null, "the main arena's altar stands in its piece");
+        if (c.main().onCore()) {
+            CoreTests.eq(h, ground(level, x, z), c.main().floor(altar), "the core's fight floor lies at the site's ground height");
+            CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
         }
-        h.assertTrue(open > 300, "the fight floor has its headroom: " + open);
-        CoreTests.eq(h, null, walkTo(level, altar.offset((int) c.ringOuter() - 1, -c.altarAbove() + 1, 0), altar, core), "walking from the ring's edge to the altar");
+        // Every arena the ruin declares: its ring clear, its floor whole with its headroom, its altar reachable on foot.
+        CoreTests.eq(h, List.of(), arenaProblems(level, start, c.arenas()), "what is wrong with the arenas");
+        var audit = RuinAudit.audit(level, start, c.arenas());
+        h.assertTrue(audit.checked() > 1000 && audit.floating() == 0 && audit.ringBlocked() == 0, "no surface piece floats, no ring blocked: " + audit);
         restore(level, area);
     }
 
@@ -332,12 +359,12 @@ public final class RuinChecks {
             BlockPos altar = null;
             var template = level.getStructureManager().get(ResourceLocation.parse(RuinAudit.name(core))).orElseThrow();
             for (var info : template.palettes.get(0).blocks()) {
-                if (info.state().getBlock() instanceof com.celestialascent.titans.AltarBlock || info.state().getBlock() instanceof com.celestialascent.boss.SummonAltarBlock) {
+                if (c.main().altar().test(info.state())) {
                     altar = StructureTemplate.transform(info.pos(), Mirror.NONE, core.getRotation(), BlockPos.ZERO).offset(core.getPosition());
                 }
             }
             h.assertTrue(altar != null, "the core has an altar");
-            CoreTests.eq(h, new BlockPos(x, ground + c.altarAbove(), z), altar, "where the altar lands (seed " + seed + ", " + core.getRotation() + ")");
+            CoreTests.eq(h, new BlockPos(x, ground + c.main().altarAbove(), z), altar, "where the altar lands (seed " + seed + ", " + core.getRotation() + ")");
         }
     }
 
@@ -463,15 +490,21 @@ public final class RuinChecks {
      */
     static void arenaRoundTrip(GameTestHelper h, Case c, int x, int z, BiFunction<ServerLevel, BlockPos, CelestialBoss> spawn,
                                ArenaFight fight, int settle, int minEdits) {
+        arenaRoundTrip(h, c, c.main(), x, z, spawn, fight, settle, minEdits);
+    }
+
+    /** {@link #arenaRoundTrip(GameTestHelper, Case, int, int, BiFunction, ArenaFight, int, int)} on one of the ruin's arenas (a throne hall). */
+    static void arenaRoundTrip(GameTestHelper h, Case c, RuinArena arenaOf, int x, int z, BiFunction<ServerLevel, BlockPos, CelestialBoss> spawn,
+                               ArenaFight fight, int settle, int minEdits) {
         ServerLevel level = h.getLevel();
         StructureStart start = start(level, c, x, z);
         BoundingBox area = area(start);
         restore(level, area);
         RuinPlacer.place(level, start);
         keepLoaded(level, area);
-        BlockPos altar = altar(level, start);
-        h.assertTrue(altar != null, "the altar stands in the core");
-        int floor = altar.getY() - c.altarAbove();
+        BlockPos altar = arenaOf.findAltar(level, start);
+        h.assertTrue(altar != null, "the altar of the " + arenaOf.name() + " arena stands in its piece");
+        int floor = arenaOf.floor(altar);
         BoundingBox arena = new BoundingBox(altar.getX() - 33, floor - 3, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33);
         int[] before = read(level, arena);
         CelestialBoss boss = spawn.apply(level, altar);

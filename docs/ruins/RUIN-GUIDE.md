@@ -138,9 +138,9 @@ The builders in `shapes.py` keep decay safe: `crumble(..., y_max=)` leaves roofs
 
 ## Per-ruin tests (`test/RuinChecks`, `test/RuinTests`)
 
-Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table, fight floor and ring radii, and altar height. Then add one short test per check, as the frost lines do:
+Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table, and its arenas (`RuinArena`, below; one on the core: `new Case(id, pool, sigil, loot, fightFloor, ringOuter, altarAbove)`). Then add one short test per check, as the frost lines do:
 
-- **`generates`:** pieces and their names, the altar, a clear fight ring, a flat floor with headroom, and the altar reachable on foot.
+- **`generates`:** pieces and their names, the main arena's altar at the site's middle and ground height, and for every arena a clear fight ring, a floor without holes and with its headroom, and the altar reachable on foot (`RuinChecks.arenaProblems`).
 - **`vault`:** chambers, chests, the sigil tablet, guardians that stay.
 - **`deterministic`:** two chunk orders on hilly land give the same blocks; another seed gives another layout.
 - **`altarWherePredicted`:** the core's rotation matches the prediction, and the altar lands on the site's middle. The port pass relies on this.
@@ -150,6 +150,24 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
   - The edits must happen, and the arena must be identical once the boss is gone.
   - Give it its own batch.
 - **Spots:** every test that places blocks uses its own spot, 500 blocks apart. It calls `RuinChecks.restore` before and after, and `keepLoaded` (an expiring ticket) instead of forcing chunks.
+
+## More than one arena (the ruined capital)
+
+A ruin may hold several fight floors: the capital's Sentinel Construct fights on the core, its Ender Colossus in the throne hall, a piece of its own. Declare each as a `ruins.RuinArena`:
+
+| Field | Meaning |
+|---|---|
+| `name` | what the checks call it ("core", "throne hall") |
+| `piece` | null for the core, else a regular expression the arena piece's template name contains (`"throne_hall"`); the first matching piece of the start |
+| `altar` | what the arena is measured from: `RuinArena.BOSS_ALTAR` (titan and summoning altars), the Empty Throne (`s -> s.getBlock() instanceof ThroneBlock`), a pylon |
+| `fightFloor`, `ringOuter` | the floor's radius and the fight ring's outer radius round the altar |
+| `altarAbove` | how far the altar stands above the fight floor |
+| `headroom` | how high the ring must be clear and the floor open: 14 under the sky, the inner height in a roofed hall |
+
+- **What checks them:** `RuinChecks.generates` runs `arenaProblems` on every arena (ring clear, no holes, 90 % of the floor open up to its headroom, the altar reachable on foot from the ring's edge within the arena's piece); `RuinAudit.audit(level, start, arenas)` counts each ring's blocks for the showcase and `/celestialascent ruins find` and names the arena; `RuinChecks.arenaRoundTrip(h, case, arena, ...)` drives one boss's arena edits on its own arena.
+- **The main arena** is the core's (`Case.main()`): its altar lands on the site's middle at the site's ground height (`altarWherePredicted`), and maps and the compass point at the core's middle (`RuinStructure.target`). An arena in another piece has its own floor height: the jigsaw decides it, nothing else.
+- Keep a hall's walls beyond its `ringOuter`, and its roof above the boss's tallest arena edit (the Colossus's crystal pillars).
+- The synthetic two-arena test: `RuinTests.everyArenaOfARuinIsChecked` (a made-up core and a roofed hall with the throne, at another height; a pillar in the hall's ring is found and named).
 
 ## Dev world, showcase and benches
 
