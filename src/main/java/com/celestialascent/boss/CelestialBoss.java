@@ -33,6 +33,7 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -1394,7 +1395,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * A staggered boss, and one in a scene, neither walks nor turns: the goals that move it or turn its head are
-     * switched off (Mob.tick renews this every 5 ticks).
+     * switched off (Mob.tick renews this every 5 ticks), and those running stop at once. A switched-off flag alone stops
+     * a running goal only on the selector's next full tick (every other tick); one that ticks every tick in between
+     * (RandomLookAroundGoal) would still turn the head to its spot on the scene's second tick, and the scene's body turn
+     * would follow it (the intro facing flake).
      */
     @Override
     protected void updateControlFlags() {
@@ -1402,6 +1406,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (isStaggered() || inScene()) {
             goalSelector.setControlFlag(Goal.Flag.MOVE, false);
             goalSelector.setControlFlag(Goal.Flag.LOOK, false);
+            for (WrappedGoal g : goalSelector.getAvailableGoals()) {
+                if (g.isRunning() && (g.getFlags().contains(Goal.Flag.MOVE) || g.getFlags().contains(Goal.Flag.LOOK))) g.stop();
+            }
         }
     }
 
@@ -2143,14 +2150,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Applies scaled boss damage and its knockback to everything {@link #enemiesIn(Vec3, double)} finds within radius of
-     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way.
+     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way. The
+     * push away from the center (0.35 of it up) comes on top of the hit's own knockback, and the two together are made
+     * safe ({@link SafePush#of}): never into the void, lava, fire or onto magma.
      */
     public void hitArea(Vec3 center, double radius, float damage, double knockback) {
         for (LivingEntity e : enemiesIn(center, radius)) {
             hitTarget(e, damage);
             if (knockback > 0) {
                 Vec3 push = e.position().subtract(center).normalize().scale(knockback);
-                e.push(push.x, 0.35 * knockback, push.z);
+                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push.x, 0.35 * knockback, push.z)));
+                e.hasImpulse = true;
                 e.hurtMarked = true;
             }
         }

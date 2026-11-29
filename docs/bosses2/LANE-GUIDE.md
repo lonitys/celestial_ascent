@@ -601,7 +601,9 @@ before you judge a shot. Back up the shots you report.
   settles at `p f / (1 - f)` and the player's own push counts for one tick only. Tune `p` on land, then each tick, for
   each victim, push by `walkablePull(victim, p)`: on most ground it is `p` (up to 0.0733, a stronger one is cut to it);
   on ice, in water, in lava and in the air it is cut so the pull settles at 0.9 of the victim's own push there
-  (`ownPush`, `pullFriction`: vanilla's travel); a glider is not pulled. `WalkablePullTests` runs the model.
+  (`ownPush`, `pullFriction`: vanilla's travel; sprint-swimming keeps 0.9); a glider is not pulled, nor a passenger
+  (pull its vehicle). Walkable is not safe: one who stands still still drifts to the centre, so a pull's centre must not
+  lie over lava or the void. `WalkablePullTests` runs the model.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
