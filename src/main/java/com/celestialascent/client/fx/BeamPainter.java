@@ -63,6 +63,8 @@ final class BeamPainter {
         double swell = s.has(Fx2.PULSE) ? 0.88 + 0.24 * pulse : 1, bright = s.has(Fx2.PULSE) ? 0.82 + 0.3 * pulse : 1;
         double ax = s.from().x, ay = s.from().y, az = s.from().z;
         double dx = (s.to().x - ax) * reach, dy = (s.to().y - ay) * reach, dz = (s.to().z - az) * reach;
+        // the line relative to the camera, worked out in double: far out in the world an absolute float snaps to a grid
+        double rx = ax - cx, ry = ay - cy, rz = az - cz;
         double len = Math.sqrt(dx * dx + dy * dy + dz * dz), full = s.from().distanceTo(s.to());
         if (len < 1e-4) return;
         int seg = sil ? SEGMENTS[0] / 2 : SEGMENTS[quality.ordinal()];
@@ -86,19 +88,14 @@ final class BeamPainter {
                 double a0 = prevV, a1 = vRaw;
                 for (double k = Math.floor(a0) + 1; k <= a1 && n + 2 < most; k++) {
                     double fk = (k + scroll) * tileLen / len;
-                    n = point(n, ax, ay, az, dx, dy, dz, fk, 1f);
-                    n = point(n, ax, ay, az, dx, dy, dz, fk, 0f);
+                    n = point(n, rx, ry, rz, dx, dy, dz, fk, 1f);
+                    n = point(n, rx, ry, rz, dx, dy, dz, fk, 0f);
                 }
             }
             double v = vRaw - Math.floor(vRaw);
             if (i == seg && v == 0 && vRaw > 0) v = 1; // the end lands on a seam: keep it at the top of its repeat
-            if (n < most) n = point(n, ax, ay, az, dx, dy, dz, fr, (float) v);
+            if (n < most) n = point(n, rx, ry, rz, dx, dy, dz, fr, (float) v);
             prevV = vRaw;
-        }
-        for (int i = 0; i < n * 3; i += 3) { // relative to the camera
-            pts[i] -= (float) cx;
-            pts[i + 1] -= (float) cy;
-            pts[i + 2] -= (float) cz;
         }
         int rgb = s.color() != 0 ? s.color() : glowColor(s.material());
         float gr = ((rgb >> 16) & 255) / 255f, gg = ((rgb >> 8) & 255) / 255f, gb = (rgb & 255) / 255f;
@@ -148,10 +145,11 @@ final class BeamPainter {
         };
     }
 
-    private int point(int n, double ax, double ay, double az, double dx, double dy, double dz, double f, float v) {
-        pts[n * 3] = (float) (ax + dx * f);
-        pts[n * 3 + 1] = (float) (ay + dy * f);
-        pts[n * 3 + 2] = (float) (az + dz * f);
+    /** Point {@code f} of the way along the line from {@code (rx, ry, rz)} (its start relative to the camera, in double). */
+    private int point(int n, double rx, double ry, double rz, double dx, double dy, double dz, double f, float v) {
+        pts[n * 3] = (float) (rx + dx * f);
+        pts[n * 3 + 1] = (float) (ry + dy * f);
+        pts[n * 3 + 2] = (float) (rz + dz * f);
         vs[n] = v;
         return n + 1;
     }

@@ -554,6 +554,50 @@ public final class Fx2PaintTests {
         h.succeed();
     }
 
+    /**
+     * A beam far out in the world (x 1e6 and 2e7) draws the same quads, relative to the camera, as the same beam near the
+     * origin: its points are worked out relative to the camera in double, never as absolute floats (which snap to a 1/16
+     * grid at 1e6 and jitter).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void beamsHoldTheirPlaceFarOut(GameTestHelper h) {
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        Vec3 camOff = new Vec3(-3.3, 1.7, -5.1);
+        List<List<String>> drawn = new ArrayList<>();
+        for (Vec3 base : new Vec3[]{O, new Vec3(1.0e6 + 0.37, 64, -1.0e6 + 0.81), new Vec3(2.0e7 + 0.37, 64, 2.0e7 + 0.81)}) {
+            Spec s = Fx2.beam(base.add(0.13, 9.71, 0.29), base.add(14.27, 2.31, 6.43), 0.8, 60).with(Fx2.PULSE).seed(52);
+            Vec3 cam = base.add(camOff);
+            r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+            r.cx = cam.x;
+            r.cy = cam.y;
+            r.cz = cam.z;
+            r.quads = new ArrayList<>();
+            r.only = null;
+            r.begin();
+            painters.paint(r, s, 17.3, 1, FxQuality.HIGH, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y, cam.z,
+                    FxBackend.FULL_BRIGHT);
+            drawn.add(r.quads);
+        }
+        r.quads = null;
+        for (int k = 1; k < drawn.size(); k++) {
+            List<String> near = drawn.get(0), far = drawn.get(k);
+            CoreTests.eq(h, near.size(), far.size(), "as many quads far out (" + k + ")");
+            double worst = 0;
+            for (int i = 0; i < near.size(); i++) {
+                String[] a = near.get(i).split(","), b = far.get(i).split(",");
+                for (int c = 1; c < a.length; c++) {
+                    double off = c <= 20 ? Math.abs(Double.parseDouble(a[c]) - Double.parseDouble(b[c])) : 0;
+                    if (c <= 20 && (c - 1) % 5 < 3) worst = Math.max(worst, off); // a corner
+                    else if (c <= 20) check(h, off < 1e-5, "quad " + i + " uv " + c + " far out (" + k + "): " + a[c] + " vs " + b[c]);
+                    else check(h, a[c].equals(b[c]), "quad " + i + " colour " + c + " far out (" + k + "): " + a[c] + " vs " + b[c]);
+                }
+            }
+            check(h, worst < 2e-3, "corners within 2e-3 of the near beam's far out (" + k + "): off by " + worst);
+        }
+        h.succeed();
+    }
+
     private static void check(GameTestHelper h, boolean ok, String what) {
         if (!ok) h.fail(what);
     }
