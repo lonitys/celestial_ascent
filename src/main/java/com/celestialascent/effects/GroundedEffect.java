@@ -18,7 +18,8 @@ import net.neoforged.neoforge.registries.DeferredHolder;
  * <ul>
  * <li>a player cannot glide with an elytra or fly ({@code abilities.flying}, which also stops modded flight that uses
  *     it);</li>
- * <li>Slow Falling is taken away when it is applied and whenever it comes back;</li>
+ * <li>Slow Falling is taken away when it is applied and whenever it comes back, except while a flier floats down to safe
+ *     ground ({@link #allowSlowFalling}: its pull would have brought it down in lava or the void);</li>
  * <li>a fall never counts for more than {@link #MAX_FALL} blocks, for any living thing that has it, so being pulled out
  *     of the sky hurts ({@code MAX_FALL - 3} points, 4 hearts, before armour and Feather Falling) but does not kill a
  *     healthy player.</li>
@@ -50,22 +51,43 @@ public final class GroundedEffect extends MobEffect {
         return e instanceof Player p && (p.isCreative() || p.isSpectator());
     }
 
-    /** Runs whenever the effect is applied, also when it is refreshed: Slow Falling goes. */
+    /** The game time until which a grounded living thing may keep Slow Falling ({@link #allowSlowFalling}); saved with it. */
+    private static final String SAFE_DESCENT = CelestialAscent.MODID + ":safe_descent_until";
+
+    /**
+     * Lets {@code e} keep Slow Falling for the next {@code ticks} ticks although it is grounded: a flier whose pull would
+     * bring it down in lava or the void floats down instead ({@code BossAi.groundTarget}).
+     */
+    public static void allowSlowFalling(LivingEntity e, int ticks) {
+        e.getPersistentData().putLong(SAFE_DESCENT, e.level().getGameTime() + ticks);
+    }
+
+    /** Ends what {@link #allowSlowFalling} allowed: Slow Falling goes again while it is grounded. */
+    public static void endSafeDescent(LivingEntity e) {
+        e.getPersistentData().remove(SAFE_DESCENT);
+    }
+
+    /** Whether {@code e} may keep Slow Falling while grounded now ({@link #allowSlowFalling}). */
+    public static boolean slowFallingAllowed(LivingEntity e) {
+        return e.getPersistentData().getLong(SAFE_DESCENT) > e.level().getGameTime();
+    }
+
+    /** Runs whenever the effect is applied, also when it is refreshed: Slow Falling goes (unless it is allowed). */
     @Override
     public void onEffectStarted(LivingEntity entity, int amplifier) {
-        if (!entity.level().isClientSide && !exempt(entity)) entity.removeEffect(MobEffects.SLOW_FALLING);
+        if (!entity.level().isClientSide && !exempt(entity) && !slowFallingAllowed(entity)) entity.removeEffect(MobEffects.SLOW_FALLING);
     }
 
     /**
-     * Every tick of a grounded living thing: its fall is clamped (server), Slow Falling that comes back goes again
-     * (server), and a player stops gliding and flying.
+     * Every tick of a grounded living thing: its fall is clamped (server), Slow Falling that comes back goes again unless
+     * it is allowed (server), and a player stops gliding and flying.
      */
     @SubscribeEvent
     public static void tick(EntityTickEvent.Post e) {
         if (!(e.getEntity() instanceof LivingEntity living) || !living.hasEffect(GROUNDED) || exempt(living)) return;
         if (!living.level().isClientSide) {
             if (living.fallDistance > MAX_FALL) living.fallDistance = MAX_FALL;
-            if (living.hasEffect(MobEffects.SLOW_FALLING)) living.removeEffect(MobEffects.SLOW_FALLING);
+            if (living.hasEffect(MobEffects.SLOW_FALLING) && !slowFallingAllowed(living)) living.removeEffect(MobEffects.SLOW_FALLING);
         }
         if (!(living instanceof Player p)) return;
         if (p.isFallFlying()) p.stopFallFlying();
