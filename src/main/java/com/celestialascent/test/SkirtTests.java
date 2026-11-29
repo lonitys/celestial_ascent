@@ -49,7 +49,8 @@ public final class SkirtTests {
     private SkirtTests() {}
 
     static final String BATCH = "ruins_skirt";
-    static final int Z = 12000, WATER_X = 15000, GROUND_X = 15500, TREE_X = 16000, ARCH_X = 16500, RAVINE_X = 17000, NETHER_X = 20000;
+    static final int Z = 12000, WATER_X = 15000, GROUND_X = 15500, TREE_X = 16000, ARCH_X = 16500, RAVINE_X = 17000, LOGS_X = 17500, EDGE_X = 18000,
+            SHORE_X = 18500, SPIKES_X = 19000, NETHER_X = 20000;
     /** The disc's radius and the skirt's margin, cut and fill (the frost shrine's). */
     static final int R = 5, MARGIN = 16, MAX = 16;
 
@@ -405,18 +406,112 @@ public final class SkirtTests {
 
     /** An oak: a trunk {@code height} high from y, leaves round its top two blocks (distances as vanilla counts them). */
     private static void tree(Scene s, int x, int z, int y, int height) {
-        for (int k = 0; k < height; k++) s.set(x, y + k, z, Blocks.OAK_LOG.defaultBlockState());
+        tree(s.level, x, z, y, height, Blocks.OAK_LOG.defaultBlockState(), false, -2, 2);
+    }
+
+    /**
+     * A tree of {@code log}s {@code height} high from y, leaves round its top two blocks from dx {@code west} to {@code east}
+     * (distances as vanilla counts them; {@code persistent}: placed by a player).
+     */
+    static void tree(ServerLevel level, int x, int z, int y, int height, BlockState log, boolean persistent, int west, int east) {
+        for (int k = 0; k < height; k++) level.setBlock(new BlockPos(x, y + k, z), log, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         int ty = y + height - 1;
         for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -2; dx <= 2; dx++) {
+            for (int dx = west; dx <= east; dx++) {
                 for (int dz = -2; dz <= 2; dz++) {
                     if (dx == 0 && dz == 0 && dy <= 0) continue;
                     int dist = Math.max(1, Math.abs(dx) + Math.abs(dz) + Math.max(0, dy));
                     if (dist > 3) continue;
-                    s.set(x + dx, ty + dy, z + dz, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, dist));
+                    level.setBlock(new BlockPos(x + dx, ty + dy, z + dz), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, dist)
+                            .setValue(LeavesBlock.PERSISTENT, persistent), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                 }
             }
         }
+    }
+
+    /**
+     * What counts as a tree on land the skirt cuts, in a live world: a palisade of logs without leaves, a "tree" of stripped
+     * logs or bark blocks, and a tree with a player's (persistent) leaves beside it are builds: they stay, with their
+     * columns. A natural tree goes whole, and so does a bush whose leaves lie on a cut column next to its log's (no
+     * one-column bump of leaves is left).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void skirtKeepsLogBuildsButTakesNaturalTrees(GameTestHelper h) {
+        Scene s = new Scene(h.getLevel(), LOGS_X, Z);
+        s.land(5, Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState());
+        int top = s.floor + 5, cx = s.cx, cz = s.cz;
+        // a palisade east of the core: five logs in a row, three high, no leaves
+        for (int dz = -2; dz <= 2; dz++) for (int y = 1; y <= 3; y++) s.set(cx + 8, top + y, cz + dz, Blocks.SPRUCE_LOG.defaultBlockState());
+        // stripped logs and bark blocks with leaves on them: builds
+        tree(s.level, cx + 6, cz + 7, top + 1, 4, Blocks.STRIPPED_OAK_LOG.defaultBlockState(), false, -2, 2);
+        tree(s.level, cx + 6, cz - 7, top + 1, 4, Blocks.OAK_WOOD.defaultBlockState(), false, -2, 2);
+        // a natural trunk with a player's hedge (persistent leaves) against it
+        tree(s.level, cx - 7, cz + 6, top + 1, 4, Blocks.OAK_LOG.defaultBlockState(), false, -2, 2);
+        s.set(cx - 8, top + 1, cz + 6, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        // a natural tree, and a bush: one log, its leaves on the ground round it
+        tree(s.level, cx - 7, cz - 6, top + 1, 5, Blocks.OAK_LOG.defaultBlockState(), false, -2, 2);
+        s.set(cx, top + 1, cz + 9, Blocks.JUNGLE_LOG.defaultBlockState());
+        for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            s.set(cx + d[0], top + 1, cz + 9 + d[1], Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        }
+        s.set(cx, top + 2, cz + 9, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        s.place();
+        for (int dz = -2; dz <= 2; dz++) {
+            for (int y = 1; y <= 3; y++) CoreTests.eq(h, Blocks.SPRUCE_LOG, s.get(cx + 8, top + y, cz + dz).getBlock(), "the palisade at " + dz + " " + y);
+            CoreTests.eq(h, Blocks.GRASS_BLOCK, s.get(cx + 8, top, cz + dz).getBlock(), "the palisade's ground at " + dz);
+        }
+        CoreTests.eq(h, Blocks.STRIPPED_OAK_LOG, s.get(cx + 6, top + 1, cz + 7).getBlock(), "the stripped trunk stays");
+        CoreTests.eq(h, Blocks.OAK_WOOD, s.get(cx + 6, top + 1, cz - 7).getBlock(), "the bark trunk stays");
+        CoreTests.eq(h, Blocks.OAK_LOG, s.get(cx - 7, top + 1, cz + 6).getBlock(), "the trunk by the hedge stays");
+        CoreTests.eq(h, Blocks.OAK_LEAVES, s.get(cx - 8, top + 1, cz + 6).getBlock(), "the hedge stays");
+        int natural = 0;
+        for (int x = cx - 10; x <= cx - 4; x++)
+            for (int z = cz - 9; z <= cz - 3; z++)
+                for (int y = s.floor; y <= top + 9; y++) if (s.get(x, y, z).is(net.minecraft.tags.BlockTags.LOGS) || s.get(x, y, z).is(net.minecraft.tags.BlockTags.LEAVES)) natural++;
+        CoreTests.eq(h, 0, natural, "logs and leaves left of the natural tree");
+        h.assertTrue(s.height(cx - 7, cz - 6) < top, "the natural tree's column was cut: " + s.height(cx - 7, cz - 6));
+        int bush = 0;
+        for (int x = cx - 1; x <= cx + 1; x++)
+            for (int z = cz + 8; z <= cz + 10; z++)
+                for (int y = s.floor; y <= top + 3; y++) if (s.get(x, y, z).is(net.minecraft.tags.BlockTags.LOGS) || s.get(x, y, z).is(net.minecraft.tags.BlockTags.LEAVES)) bush++;
+        CoreTests.eq(h, 0, bush, "logs and leaves left of the bush");
+        h.assertTrue(s.height(cx + 1, cz + 9) < top, "the column under the bush's leaves was cut: " + s.height(cx + 1, cz + 9));
+        s.restore();
+        h.succeed();
+    }
+
+    /**
+     * A tree the skirt would take, in a live world, is left alone when any of it reaches a chunk that is not loaded (it
+     * would load or generate that chunk on the server thread) or lies beyond the skirt's box plus the player-build scan's
+     * reach; the same tree in the middle of a loaded chunk goes.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void skirtLeavesTreesAtUnloadedChunksAlone(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ChunkPos chunk = new ChunkPos(EDGE_X >> 4, Z >> 4);
+        level.getChunk(chunk.x, chunk.z);
+        int ground = RuinChecks.ground(level, chunk.getMinBlockX(), Z) + 1, z = chunk.getMinBlockZ() + 8;
+        BlockPos east = new BlockPos(chunk.getMaxBlockX(), ground, z), middle = new BlockPos(chunk.getMinBlockX() + 7, ground, z);
+        BlockPos beyond = east.east();
+        h.assertFalse(level.hasChunkAt(beyond), "the chunk to the east is not loaded (else this test shows nothing)");
+        BoundingBox whole = new BoundingBox(chunk.getMinBlockX() - 30, ground - 4, z - 30, chunk.getMaxBlockX() + 30, ground + 30, z + 30);
+        int cap = ground + 30;
+        // At the chunk's east edge, its crown only toward the west: the search for its logs reads the next chunk.
+        tree(level, east.getX(), z, ground, 5, Blocks.OAK_LOG.defaultBlockState(), false, -2, 0);
+        h.assertFalse(RuinSkirtPiece.removeTree(level, east, cap, whole), "the tree by the unloaded chunk is not taken");
+        CoreTests.eq(h, Blocks.OAK_LOG, level.getBlockState(east).getBlock(), "its trunk stays");
+        h.assertFalse(level.hasChunkAt(beyond), "the chunk to the east was not loaded");
+        // In the middle, but the skirt's box ends 9 blocks west of it: beyond the scan's reach.
+        tree(level, middle.getX(), z, ground, 5, Blocks.OAK_LOG.defaultBlockState(), false, -2, 2);
+        BoundingBox short_ = new BoundingBox(middle.getX() - 60, ground - 4, z - 30, middle.getX() - 9 - RuinSkirtPiece.TREE_BEYOND, ground + 30, z + 30);
+        h.assertFalse(RuinSkirtPiece.removeTree(level, middle, cap, short_), "a tree beyond the skirt's box and the scan's reach is not taken");
+        CoreTests.eq(h, Blocks.OAK_LOG, level.getBlockState(middle).getBlock(), "that trunk stays");
+        h.assertTrue(RuinSkirtPiece.removeTree(level, middle, cap, whole), "the same tree inside the box goes");
+        int left = 0;
+        for (BlockPos q : BlockPos.betweenClosed(middle.getX() - 2, ground, z - 2, middle.getX() + 2, ground + 6, z + 2)) if (!level.getBlockState(q).isAir()) left++;
+        CoreTests.eq(h, 0, left, "blocks left of it");
+        for (BlockPos q : BlockPos.betweenClosed(east.getX() - 2, ground, z - 2, east.getX(), ground + 6, z + 2)) level.setBlock(q, Blocks.AIR.defaultBlockState(), 2);
+        h.succeed();
     }
 
     /**

@@ -70,10 +70,13 @@ import java.util.Set;
  *   <li>A fill reaches at most {@code max_fill} minus the distance to the nearest footprint above the old ground, and
  *       never higher than the blend still reaches beyond the column, so a ravine at the edge is plugged near the ruin and
  *       slopes down along itself, a block per block at most, never a free-standing plug.</li>
- *   <li>Trees: a column with a trunk (or a bush) standing on it is cut only in a live world (retrogen, /place), and then
- *       the whole tree goes (logs, and the leaves no other log holds), unless it touches a block entity or a build, or
- *       reaches over the scanned height. World generation places trees after structures, so it rarely meets one; it
- *       leaves those columns as they are. Leaves overhanging a column stay: their tree still holds them.</li>
+ *   <li>Trees: a column with a trunk (or a bush's leaves) standing on it is cut only in a live world (retrogen, /place),
+ *       and then the whole natural tree goes (logs, and the leaves no other log holds; {@link #removeTree}). Logs
+ *       without leaves of their own, stripped logs, bark blocks or a player's leaves beside them are a build and stay with
+ *       their column, as does a tree touching a block entity or a player-made block, reaching over the scanned height or
+ *       beyond the skirt's box plus the player-build scan's reach, or touching a chunk that is not loaded. World
+ *       generation places trees after structures, so it rarely meets one; it leaves those columns as they are. Leaves
+ *       overhanging a column stay: their tree still holds them.</li>
  *   <li>Within {@link #SNOW_FREE} blocks of a footprint no snow block is left on top (vanilla's ice spikes start on snow
  *       blocks and would grow against the walls): snowy grass with a snow layer instead.</li>
  *   <li>Nothing above {@link #CAP_ABOVE} blocks over the skirt's box changes (the retrogen's player-build scan reaches
@@ -585,7 +588,7 @@ public final class RuinSkirtPiece extends StructurePiece {
                 if (core != null && core.filled(x, z)) {
                     // The core is in place: only natural land above its ground layer goes, where its template has nothing there.
                     if (core.builtAbove(x, z) || c.water() || c.ground() <= core.floorY() + 1 || c.ground() + c.plants() - 1 > cap) continue;
-                    if (c.tree() && (worldgen || !removeTree(level, p.set(x, c.ground(), z), cap))) continue;
+                    if (c.tree() && (worldgen || !removeTree(level, p.set(x, c.ground(), z), cap, boundingBox))) continue;
                     cut(level, p, x, z, c, core.floorY() + 1, null, null, null, cap, worldgen);
                     continue;
                 }
@@ -609,7 +612,7 @@ public final class RuinSkirtPiece extends StructurePiece {
                         relay(level, p, x, z, c, topBlock, filler, snow, cap, worldgen);
                         continue;
                     }
-                    if (c.tree() && (worldgen || !removeTree(level, p.set(x, c.ground(), z), cap))) continue;
+                    if (c.tree() && (worldgen || !removeTree(level, p.set(x, c.ground(), z), cap, boundingBox))) continue;
                     cut(level, p, x, z, c, target, topBlock, filler, snow, cap, worldgen);
                 } else if (target > c.ground()) {
                     fill(level, p, x, z, c, target, topBlock, filler, snow, worldgen);
@@ -738,22 +741,39 @@ public final class RuinSkirtPiece extends StructurePiece {
 
     // ------------------------------------------------------------------ trees (live worlds only)
 
-    /** At most this many logs (and huge mushroom blocks) make one tree, and this far it reaches from its trunk. */
+    /** At most this many logs make one tree, and this far it reaches from its trunk. */
     static final int TREE_MAX = 400, TREE_REACH = 10;
+    /**
+     * How far beyond the skirt's box a tree it removes may reach: as far as the retrogen's player-build scan looks round
+     * a start ({@code SiteCheck.BLEND + 2}), so nothing it takes lies where no check has looked.
+     */
+    public static final int TREE_BEYOND = 8;
 
     /**
-     * Removes the tree standing at {@code base} (its trunk on a column the skirt cuts) in a live world: its logs
-     * (26-connected, huge mushrooms too), and the leaves no other log holds (their distance is as far as from these logs).
-     * It removes nothing and returns false when the tree touches a block entity or a build (a bee nest, a tree house),
-     * reaches over {@code cap} (the scanned height) or is too big.
+     * Removes the tree standing at {@code base} (its trunk on a column the skirt cuts, or a bush's leaves lying there) in a
+     * live world: its logs (26-connected) and the leaves no other log holds (their distance is as far as from these
+     * logs). Only a natural tree goes: it must hold at least one leaf block at distance 1 that no player placed, and have
+     * no stripped log or bark block. It removes nothing and returns false when it is a build (a palisade of logs without
+     * leaves, stripped logs, bark blocks, a player's leaves beside it), touches a block entity or a player-made block,
+     * reaches over {@code cap} (the scanned height) or beyond {@code skirtBox} plus {@link #TREE_BEYOND}, is too big, or
+     * touches a chunk that is not loaded (every position is checked before it is read, so it never loads or generates a
+     * chunk on the server thread).
      */
-    static boolean removeTree(LevelAccessor level, BlockPos base, int cap) {
+    public static boolean removeTree(LevelAccessor level, BlockPos base, int cap, BoundingBox skirtBox) {
+        BoundingBox allowed = new BoundingBox(skirtBox.minX() - TREE_BEYOND, Integer.MIN_VALUE / 2, skirtBox.minZ() - TREE_BEYOND,
+                skirtBox.maxX() + TREE_BEYOND, cap, skirtBox.maxZ() + TREE_BEYOND);
+        if (!level.hasChunkAt(base)) return false;
         BlockPos start = base.immutable();
-        if (!wood(level.getBlockState(start))) return false; // leaves on the ground (a bush): left alone
+        if (level.getBlockState(start).getBlock() instanceof LeavesBlock) {
+            start = trunkOf(level, start); // a bush's leaves on the ground: its log stands on a neighbouring column
+            if (start == null) return false;
+        }
+        if (!wood(level.getBlockState(start))) return false;
         Set<BlockPos> wood = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         wood.add(start);
         queue.add(start);
+        boolean leafy = false;
         while (!queue.isEmpty()) {
             BlockPos q = queue.poll();
             for (int dx = -1; dx <= 1; dx++) {
@@ -761,11 +781,16 @@ public final class RuinSkirtPiece extends StructurePiece {
                     for (int dz = -1; dz <= 1; dz++) {
                         BlockPos n = q.offset(dx, dy, dz);
                         if (wood.contains(n) || n.getY() < start.getY()) continue;
+                        if (!level.hasChunkAt(n)) return false;
                         BlockState s = level.getBlockState(n);
-                        boolean part = wood(s);
-                        if (s.hasBlockEntity() || s.is(com.celestialascent.retrogen.SiteCheck.PLAYER_MADE)) return false;
-                        if (!part) continue;
-                        if (n.getY() > cap || Math.abs(n.getX() - start.getX()) > TREE_REACH || Math.abs(n.getZ() - start.getZ()) > TREE_REACH
+                        if (s.hasBlockEntity() || s.is(com.celestialascent.retrogen.SiteCheck.PLAYER_MADE) || crafted(s)) return false;
+                        if (s.getBlock() instanceof LeavesBlock) {
+                            if (s.getValue(LeavesBlock.PERSISTENT)) return false; // a player's leaves beside it: a hedge, a build
+                            if (s.getValue(LeavesBlock.DISTANCE) == 1) leafy = true;
+                            continue;
+                        }
+                        if (!wood(s)) continue;
+                        if (!allowed.isInside(n) || Math.abs(n.getX() - start.getX()) > TREE_REACH || Math.abs(n.getZ() - start.getZ()) > TREE_REACH
                                 || wood.size() >= TREE_MAX) return false;
                         wood.add(n);
                         queue.add(n);
@@ -773,6 +798,7 @@ public final class RuinSkirtPiece extends StructurePiece {
                 }
             }
         }
+        if (!leafy) return false; // logs without leaves of their own: a palisade, a build
         // The leaves this tree holds: reached from its logs at the distance their own count says (no other log is nearer).
         Map<BlockPos, Integer> leaves = new HashMap<>();
         ArrayDeque<BlockPos> front = new ArrayDeque<>(wood);
@@ -785,11 +811,12 @@ public final class RuinSkirtPiece extends StructurePiece {
             for (Direction dir : Direction.values()) {
                 BlockPos n = q.relative(dir);
                 if (depth.containsKey(n)) continue;
+                if (!level.hasChunkAt(n)) return false;
                 BlockState s = level.getBlockState(n);
                 if (!(s.getBlock() instanceof LeavesBlock) || s.getValue(LeavesBlock.PERSISTENT)) continue;
                 depth.put(n, d);
                 if (s.getValue(LeavesBlock.DISTANCE) < d) continue; // another log is nearer: that tree keeps it
-                if (n.getY() > cap) return false;
+                if (!allowed.isInside(n)) return false;
                 leaves.put(n, d);
                 front.add(n);
             }
@@ -800,8 +827,44 @@ public final class RuinSkirtPiece extends StructurePiece {
         return true;
     }
 
+    /**
+     * The bottom log of the trunk that holds the (natural) leaf block at {@code leaf}: followed through leaves of falling
+     * distance to a log, then down the trunk. Null when none is found, a leaf was placed by a player or a chunk on the
+     * way is not loaded.
+     */
+    static BlockPos trunkOf(LevelAccessor level, BlockPos leaf) {
+        BlockPos q = leaf;
+        for (int steps = 0; steps <= LeavesBlock.DECAY_DISTANCE; steps++) {
+            BlockState s = level.getBlockState(q);
+            if (!(s.getBlock() instanceof LeavesBlock) || s.getValue(LeavesBlock.PERSISTENT)) return null;
+            int d = s.getValue(LeavesBlock.DISTANCE);
+            BlockPos next = null;
+            for (Direction dir : Direction.values()) {
+                BlockPos n = q.relative(dir);
+                if (!level.hasChunkAt(n)) return null;
+                BlockState ns = level.getBlockState(n);
+                if (d == 1 && wood(ns) && !crafted(ns)) {
+                    BlockPos log = n;
+                    for (int k = 0; k < TREE_REACH && level.hasChunkAt(log.below()) && wood(level.getBlockState(log.below())); k++) log = log.below();
+                    return log;
+                }
+                if (ns.getBlock() instanceof LeavesBlock && !ns.getValue(LeavesBlock.PERSISTENT) && ns.getValue(LeavesBlock.DISTANCE) == d - 1) next = n;
+            }
+            if (next == null) return null;
+            q = next;
+        }
+        return null;
+    }
+
+    /** Parts of a tree's wood: logs (not stripped ones or bark blocks), mangrove roots and cocoa on the trunk. */
     private static boolean wood(BlockState s) {
-        return s.is(BlockTags.LOGS) || s.is(Blocks.MUSHROOM_STEM) || s.is(Blocks.BROWN_MUSHROOM_BLOCK) || s.is(Blocks.RED_MUSHROOM_BLOCK)
-                || s.is(Blocks.MANGROVE_ROOTS) || s.is(Blocks.COCOA);
+        return s.is(BlockTags.LOGS) && !crafted(s) || s.is(Blocks.MANGROVE_ROOTS) || s.is(Blocks.COCOA);
+    }
+
+    /** Stripped logs and bark blocks ({@code *_wood}, {@code *_hyphae}): wood a player made, never part of a natural tree. */
+    private static boolean crafted(BlockState s) {
+        if (!s.is(BlockTags.LOGS)) return false;
+        String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath();
+        return path.startsWith("stripped_") || path.endsWith("_wood") || path.endsWith("_hyphae");
     }
 }

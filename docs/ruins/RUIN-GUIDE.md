@@ -89,9 +89,12 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
   - A cut stops one block above a buried block that is not natural ground (a chest, a cave), so that block stays covered.
 - **Trees:**
   - World generation places trees after structures, so the skirt rarely meets a trunk there; it leaves such a column as it is.
-  - In a live world (retrogen, `/place`, tests), the whole tree goes with the cut: its logs and the leaves no other log holds. It stays, with its column, if it touches a block entity or a build, or reaches above the height cap.
+  - In a live world (retrogen, `/place`, tests), the whole natural tree goes with the cut: its logs and the leaves no other log holds (`RuinSkirtPiece.removeTree`). A bush's leaves on a cut column take their bush along (its log stands next to them), so no one-column bump of leaves is left.
+  - Only a natural tree goes: it must hold a leaf block at distance 1 that no player placed, and have no stripped log or bark block (`*_wood`, `*_hyphae`). A palisade of logs, stripped logs, bark blocks or a player's (persistent) leaves beside it make it a build: it stays, with its column.
+  - It also stays if it touches a block entity or a player-made block (`#celestialascent:retrogen_avoid`), reaches above the height cap or beyond the skirt's box plus 8 blocks (`TREE_BEYOND`: the retrogen's player-build scan reaches as far), or touches a chunk that is not loaded. Every position is checked with `hasChunkAt` before it is read, so a tree never loads or generates a chunk on the server thread.
   - Leaves that only overhang a column stay; their tree still holds them.
   - Why whole trees: a skipped trunk column would stand as a pillar in the slope, and a cut trunk would leave its crown floating.
+  - Huge mushrooms, chorus plants and mossy-cobble boulders are never taken: they have no leaves (mushrooms), players farm them (chorus) or build with them (mossy cobblestone), and the skirt cannot tell those from a build. Their columns stay as they are. World generation places chorus and mushrooms after structures; boulders come before (old-growth taigas, no ruin biome so far): put a ruin there only after checking the shots.
 - **Water:**
   - Ice with water under it counts as water, never as land.
   - Columns under water are only ever filled above the water. Nothing is cut below sea level.
