@@ -735,12 +735,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return base * (1.0 + perPlayer * Math.max(0, players - 1));
     }
 
-    /** Phase index for a health fraction: number of thresholds at or above the fraction. */
+    /**
+     * Phase index for a health fraction: number of thresholds at or above the fraction. A fraction within
+     * {@link #PHASE_EPSILON} above a threshold counts as reaching it: health set to exactly a threshold share
+     * ({@code max * 0.6f}) divides back to an ulp above it for some maxima, which would otherwise never change stage.
+     */
     public static int phaseFor(float fraction, float[] thresholds) {
         int p = 0;
-        for (float t : thresholds) if (fraction <= t) p++;
+        for (float t : thresholds) if (fraction <= t + PHASE_EPSILON) p++;
         return p;
     }
+
+    /** Float slack in {@link #phaseFor}: far below one hit point of any boss, above float rounding. */
+    public static final float PHASE_EPSILON = 1e-5f;
 
     // ---- setup ---------------------------------------------------------------------------
 

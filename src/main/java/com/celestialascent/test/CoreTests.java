@@ -136,6 +136,14 @@ public final class CoreTests {
         eq(h, 0, CelestialBoss.phaseFor(1.0f, t), "full health");
         eq(h, 1, CelestialBoss.phaseFor(0.6f, t), "below 66%");
         eq(h, 2, CelestialBoss.phaseFor(0.1f, t), "below 33%");
+        // Health set to exactly a threshold share reaches the stage for every max health: float rounding of
+        // (max * share) / max lands up to an ulp above the threshold for some maxima (e.g. 429-454 at 0.6).
+        float[] t6 = {0.6f, 0.3f};
+        for (int max = 100; max <= 3000; max++) {
+            float m = max;
+            if (CelestialBoss.phaseFor((m * 0.6f) / m, t6) != 1 || CelestialBoss.phaseFor((m * 0.3f) / m, t6) != 2)
+                throw new net.minecraft.gametest.framework.GameTestAssertException("a threshold share misses its stage at max health " + max);
+        }
         h.succeed();
     }
 
