@@ -308,6 +308,52 @@ public final class SkirtTests {
     }
 
     /**
+     * Snow blocks near the walls (vanilla's ice spikes start on them, placed after structures): on flat land at the floor's
+     * height, which the blend does not move, none stays on top within 6 blocks of the core, and within 12 in the
+     * ice_spikes biome (a big spike reached a vault hall's wall from 7 blocks); farther out the land keeps them.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void skirtKeepsSnowBlocksOffTheWalls(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Scene s = new Scene(level, SPIKES_X, Z);
+        s.land(0, Blocks.SNOW_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState());
+        var biomes = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        BlockPos from = new BlockPos(s.cx, s.floor - 2, s.cz - 30), to = new BlockPos(s.cx + 30, s.floor + 6, s.cz + 30);
+        var before = level.getBiome(from.offset(8, 3, 30));
+        net.minecraft.server.commands.FillBiomeCommand.fill(level, from, to, biomes.getHolderOrThrow(net.minecraft.world.level.biome.Biomes.ICE_SPIKES));
+        try {
+            h.assertTrue(level.getBiome(new BlockPos(s.cx + 12, s.floor + 1, s.cz)).is(net.minecraft.world.level.biome.Biomes.ICE_SPIKES), "ice spikes east of the core");
+            s.place();
+        } finally {
+            net.minecraft.server.commands.FillBiomeCommand.fill(level, from, to, before);
+        }
+        int westNear = 0, westFar = 0, eastNear = 0, eastFar = 0, wn = 0, wf = 0, en = 0, ef = 0;
+        for (int x = s.cx - 20; x <= s.cx + 20; x++) {
+            if (Math.abs(x - s.cx) < 6) continue; // where the biome changes (it is set in 4-block cells)
+            for (int z = s.cz - 20; z <= s.cz + 20; z++) {
+                double d = Math.hypot(x - s.cx, z - s.cz) - R;
+                boolean snowBlock = s.get(x, s.floor, z).is(Blocks.SNOW_BLOCK);
+                if (x < s.cx) {
+                    if (d >= 1 && d < 5) { wn++; if (snowBlock) westNear++; }
+                    if (d > 7 && d < 11) { wf++; if (!snowBlock) westFar++; }
+                } else {
+                    if (d >= 1 && d < 11) { en++; if (snowBlock) eastNear++; }
+                    if (d > 13 && d < 15) { ef++; if (!snowBlock) eastFar++; }
+                }
+            }
+        }
+        h.assertTrue(wn > 10 && wf > 10 && en > 10 && ef > 10, "columns checked: " + wn + " " + wf + " " + en + " " + ef);
+        CoreTests.eq(h, 0, westNear, "snow blocks on top within 6 blocks (plains)");
+        CoreTests.eq(h, 0, westFar, "plains columns 7 to 11 blocks out that lost their snow block");
+        CoreTests.eq(h, 0, eastNear, "snow blocks on top within 12 blocks (ice spikes)");
+        CoreTests.eq(h, 0, eastFar, "ice spikes columns 13 to 15 blocks out that lost their snow block");
+        h.assertTrue(s.get(s.cx - 8, s.floor, s.cz).is(Blocks.GRASS_BLOCK) && s.get(s.cx - 8, s.floor + 1, s.cz).is(Blocks.SNOW),
+                "snowy grass with a snow layer instead");
+        s.restore();
+        h.succeed();
+    }
+
+    /**
      * A core partly in a lake: the water over the core's floor stays (it was drained wherever the core's template had
      * nothing above its floor), the natural land over the floor goes, and the lake beside the core stays.
      */

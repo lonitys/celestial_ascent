@@ -80,8 +80,9 @@ import java.util.Set;
  *       beyond the skirt's box plus the player-build scan's reach, or touching a chunk that is not loaded. World
  *       generation places trees after structures, so it rarely meets one; it leaves those columns as they are. Leaves
  *       overhanging a column stay: their tree still holds them.</li>
- *   <li>Within {@link #SNOW_FREE} blocks of a footprint no snow block is left on top (vanilla's ice spikes start on snow
- *       blocks and would grow against the walls): snowy grass with a snow layer instead.</li>
+ *   <li>Within {@link #SNOW_FREE} blocks of a footprint ({@link #SNOW_FREE_ICE_SPIKES} in the ice_spikes biome) no snow
+ *       block is left on top, also where the land keeps its height (vanilla's ice spikes start on snow blocks and would
+ *       grow against the walls): snowy grass with a snow layer instead.</li>
  *   <li>Nothing above {@link #CAP_ABOVE} blocks over the skirt's box changes (the retrogen's player-build scan reaches
  *       that high).</li>
  *   <li>In dimensions with a ceiling (the Nether, the Abyss) it does nothing: the surface heightmap is the roof there.</li>
@@ -144,8 +145,12 @@ public final class RuinSkirtPiece extends StructurePiece {
     static final int FLAGS = net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE;
     /** How far above its box the skirt may change blocks (the retrogen's player-build scan reaches 6 over the start's box). */
     static final int CAP_ABOVE = 6;
-    /** No snow block stays on top within this many blocks of a footprint (ice spikes start on snow blocks). */
-    public static final float SNOW_FREE = 6;
+    /**
+     * No snow block stays on top within this many blocks of a footprint (vanilla's ice spikes start on snow blocks and
+     * would grow against the walls), and within the second distance in the ice_spikes biome (its big spikes are wider and
+     * lean: one reached a vault hall's wall from 7 blocks).
+     */
+    public static final float SNOW_FREE = 6, SNOW_FREE_ICE_SPIKES = 12;
 
     private volatile List<Footprint> footprints;
     private final int maxCut, maxFill;
@@ -622,16 +627,20 @@ public final class RuinSkirtPiece extends StructurePiece {
                 Blend b = blend(x, z, c.ground(), true);
                 // A building at the water's edge stands on land: its pad and the water within SHORE_BAND of it are filled.
                 if (c.water() && b.shore() <= SHORE_BAND && shore(level, p, x, z, c, b.shorePad(), cap, worldgen)) continue;
-                if (Double.isNaN(b.height())) continue;
+                boolean snowFree = b.nearest() < SNOW_FREE || b.nearest() < SNOW_FREE_ICE_SPIKES
+                        && level.getBiome(p.set(x, c.ground(), z)).is(net.minecraft.world.level.biome.Biomes.ICE_SPIKES);
+                BlockState topBlock = laid(copy(c.top()), snowFree, true), filler = laid(copy(c.filler()), snowFree, false);
+                BlockState snow = c.snow() != null ? c.snow() : snowFree && copy(c.top()).is(Blocks.SNOW_BLOCK) ? Blocks.SNOW.defaultBlockState() : null;
+                if (Double.isNaN(b.height())) { // no footprint moves this column (flat at a floor's height, or out of reach)
+                    if (snowFree) relay(level, p, x, z, c, topBlock, filler, snow, cap, worldgen);
+                    continue;
+                }
                 int target = (int) Math.floor(b.height() + 0.5);
                 // A fill reaches less far the farther it lies from the ruin, and never higher than the blend still reaches
                 // beyond it: a ravine is plugged near the ruin and slopes away at a block per block at most.
                 int fillCap = Math.max(0, Math.min(maxFill - (int) b.nearest(), (int) b.reach()));
                 target = Math.max(c.ground() - maxCut, Math.min(c.ground() + fillCap, target));
                 target = Math.min(target, cap + 1);
-                boolean snowFree = b.nearest() < SNOW_FREE;
-                BlockState topBlock = laid(copy(c.top()), snowFree, true), filler = laid(copy(c.filler()), snowFree, false);
-                BlockState snow = c.snow() != null ? c.snow() : snowFree && copy(c.top()).is(Blocks.SNOW_BLOCK) ? Blocks.SNOW.defaultBlockState() : null;
                 if (c.water()) {
                     if (target <= c.surface()) continue; // under water: left alone
                     fill(level, p, x, z, c, target, topBlock, filler, snow, worldgen);
