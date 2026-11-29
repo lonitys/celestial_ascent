@@ -547,6 +547,67 @@ public final class FrostTitanTests {
         });
     }
 
+    /**
+     * The grasp's throw never carries its victim over the void: the titan skates north to a pig, turns and throws it back
+     * south, where the floor ends 2 blocks behind where the titan started (a hole down through the world beyond). The
+     * full throw (about 10 blocks) would land in the hole; it comes shorter and the pig lands on the floor, still thrown.
+     * In a batch of its own: the hole reaches past the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "frost_grasp_void")
+    public static void frozenGraspNeverThrowsOverTheVoid(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = new HashMap<>();
+        int bottom = h.getLevel().getMinBuildHeight() - h.absolutePos(BlockPos.ZERO).getY();
+        for (int x = 2; x <= 14; x++) {
+            for (int z = 13; z <= 26; z++) {
+                for (int y = 2; y >= bottom; y--) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    before.put(pos, h.getBlockState(pos));
+                    h.setBlock(pos, Blocks.AIR);
+                }
+            }
+        }
+        FrostTitan boss = titan(h, TITAN_ON, 0);
+        boss.setNoAi(true);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, FAR);
+        AiRuleTests.pin(boss, pig);
+        idle(boss);
+        BossAttack grasp = boss.attack("frozen_grasp");
+        int impact = START + 1 + grasp.impactTick(), deadline = impact + FrostTitan.GRASP_HOLD + 60;
+        Vec3[] release = {null}, landed = {null};
+        double floorTop = h.absoluteVec(FAR).y;
+        boolean[] fell = {false}, done = {false};
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(grasp, pig);
+        });
+        h.runAfterDelay(impact + FrostTitan.GRASP_HOLD - 1, () -> release[0] = pig.position());
+        h.onEachTick(() -> {
+            if (done[0]) return;
+            if (boss.isAlive() && pig.isAlive()) boss.setTarget(pig);
+            if (pig.getY() < floorTop - 0.5) fell[0] = true;
+            if (release[0] != null && landed[0] == null && h.getTick() > impact + FrostTitan.GRASP_HOLD + 3 && pig.onGround()) {
+                landed[0] = pig.position();
+            }
+            if (landed[0] == null && !fell[0] && h.getTick() < deadline) return;
+            done[0] = true;
+            try {
+                h.assertTrue(release[0] != null, "the pig was grasped and thrown");
+                h.assertFalse(fell[0], "the pig never fell below the floor");
+                h.assertTrue(landed[0] != null, "the pig landed");
+                Vec3 rel = h.relativeVec(landed[0]);
+                h.assertTrue(rel.z < 13, "on the floor, short of the hole, at " + rel);
+                double d = landed[0].subtract(release[0]).horizontalDistance();
+                h.assertTrue(d > 1.5, "still thrown, " + d + " blocks");
+            } finally {
+                AiRuleTests.unpin(boss);
+                pig.discard();
+                boss.discard();
+                before.forEach(h::setBlock);
+            }
+            h.succeed();
+        });
+    }
+
     /** The ranged rule: arrows from 16 blocks away bring frozen_grasp, the titan's gap closer, not the ward. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = MECHANICS)
     public static void rangedCheeseBringsTheGrasp(GameTestHelper h) {
