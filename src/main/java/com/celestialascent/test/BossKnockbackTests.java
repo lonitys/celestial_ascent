@@ -19,6 +19,8 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
@@ -32,7 +34,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -195,7 +200,7 @@ public final class BossKnockbackTests {
         ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
         h.runAfterDelay(HIT_AT, () -> {
             try {
-                CelestialBoss boss = rig.boss(new Vec3(-6.5, TOP, 5.5)); // the shardling's boss, out of the way
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 12.5)); // the shardling's boss, out of the way
                 BossMinion shardling = rig.minion(boss, new Vec3(3.5, TOP, 5.5), -90); // faces +x, toward the player
                 rig.ready(p, Vec3.ZERO);
                 double vanilla = HIT / 2 + BITE;
@@ -380,6 +385,110 @@ public final class BossKnockbackTests {
             }
             h.succeed();
         });
+    }
+
+    /**
+     * A stale boss damage on the victim's stack claims no knockback: a boss's hit whose incoming-damage event a listener
+     * cancels (NeoForge 21.1 leaves its damage on the stack then), and in the same tick another mod's shove toward the
+     * void, outside any hurt. The shove is vanilla's in full: the boss is not the victim's last attacker.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void staleBossDamageClaimsNoKnockback(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                rig.ready(p, Vec3.ZERO);
+                CancelDamage.victim = p;
+                h.assertFalse(boss.strike(p, 1), "the cancelled hit does not land");
+                CancelDamage.victim = null;
+                h.assertTrue(p.damageContainers.size() == 1 && p.damageContainers.peek().getSource().getEntity() == boss,
+                        "the boss's damage stays on the stack, " + p.damageContainers.size());
+                p.knockback(HIT, -1, 0); // another mod's shove toward the void
+                Vec3 v = p.getDeltaMovement();
+                h.assertTrue(v.distanceTo(new Vec3(HIT, LIFT, 0)) < 1e-9, "the shove is vanilla's in full, " + v);
+            } finally {
+                CancelDamage.victim = null;
+                p.damageContainers.clear();
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A shove right after a boss's hit, in the same tick but outside its hurt, is not the boss's: the boss is the
+     * victim's last attacker this tick, but no boss damage is under way. Vanilla's knockback on top of the hit's safe
+     * one, in full, toward the void.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void sameTickShoveAfterABossHitIsLeftAlone(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                rig.ready(p, Vec3.ZERO);
+                h.assertTrue(boss.strike(p, 1), "the hit lands");
+                h.assertTrue(p.getLastHurtByMob() == boss && p.getLastHurtByMobTimestamp() == p.tickCount, "the boss is the last attacker, this tick");
+                Vec3 hit = p.getDeltaMovement();
+                h.assertTrue(hit.x < HIT - 1e-6, "the hit's knockback was made safe, " + hit);
+                p.knockback(HIT, -1, 0);
+                Vec3 v = p.getDeltaMovement(), vanilla = new Vec3(hit.x / 2 + HIT, Math.min(LIFT, hit.y / 2 + HIT), 0);
+                h.assertTrue(v.distanceTo(vanilla) < 1e-9, "the shove is vanilla's in full, " + v + " vs " + vanilla);
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * Knockback resistance counts as in vanilla: at 0.5 a boss's hit half a block from the void knocks back half as hard
+     * (0.2 away, 0.2 up) and that is still made safe; at 1 it does nothing at all, the velocity untouched.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void knockbackResistanceIsHonoured(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 1, 11);
+        ServerPlayer half = rig.player(new Vec3(5.5, TOP, 3.5)), full = rig.player(new Vec3(5.0, TOP, 9.5));
+        half.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0.5);
+        full.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 3.5));
+                rig.ready(half, Vec3.ZERO);
+                rig.ready(full, Vec3.ZERO);
+                double reduced = HIT * 0.5;
+                rig.assertUnsafe(half, new Vec3(reduced, reduced, 0), "the void");
+                h.assertTrue(boss.strike(half, 1), "the hit on the half resistant player lands");
+                Vec3 v = half.getDeltaMovement();
+                h.assertTrue(v.x > 0.02 && v.x < reduced - 1e-6 && Math.abs(v.y - reduced) < 1e-9, "half as hard, made safe, " + v);
+                rig.assertLandsOnGround(half, "half resistant by the void");
+                boss.moveTo(h.absoluteVec(new Vec3(1.5, TOP, 9.5)));
+                h.assertTrue(boss.strike(full, 1), "the hit on the fully resistant player lands");
+                h.assertTrue(full.getDeltaMovement().equals(Vec3.ZERO) && !full.hasImpulse, "fully resistant: no knockback, " + full.getDeltaMovement());
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /** Cancels the incoming damage of one victim (a test's), as a mod's damage immunity might. */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class CancelDamage {
+        private CancelDamage() {}
+
+        static LivingEntity victim;
+
+        @SubscribeEvent
+        public static void incoming(LivingIncomingDamageEvent e) {
+            if (victim != null && e.getEntity() == victim) e.setCanceled(true);
+        }
     }
 
     /** The ground, lava, players and attackers of one test, all taken away again by {@link #cleanUp}. */
