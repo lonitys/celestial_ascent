@@ -163,6 +163,18 @@ public final class RuinStructure extends Structure {
         return out;
     }
 
+    /**
+     * What makes this ruin's skirt useless in a dimension whose natural ground (its generator's default block) is
+     * {@code ground}: the skirt cuts and copies only {@code #celestialascent:skirt_ground}, so on starstone (the Fallen
+     * Stars) or abyssal stone it does nothing. Empty if fine. Logged as an error at server start for every ruin that can
+     * generate in such a dimension ({@link Ruins}).
+     */
+    public List<String> groundProblems(net.minecraft.world.level.block.state.BlockState ground) {
+        if (skirt.isEmpty() || ground.is(Ruins.SKIRT_GROUND)) return List.of();
+        return List.of("a skirt on " + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(ground.getBlock())
+                + ", which is not #celestialascent:skirt_ground (it would cut and copy nothing)");
+    }
+
     // ------------------------------------------------------------------ sites
 
     private Cache<Long, Optional<SiteSearch.Site>> sitesFor(ChunkGenerator gen) {

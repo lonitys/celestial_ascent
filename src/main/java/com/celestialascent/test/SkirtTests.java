@@ -763,4 +763,25 @@ public final class SkirtTests {
                 "the frost shrine needs an open sky: " + problems);
         h.succeed();
     }
+
+    /**
+     * The skirt cuts and copies only skirt ground: in the Fallen Stars (starstone) or on abyssal stone it would do nothing,
+     * so a ruin with a skirt that can generate there is reported at server start (as one under a ceiling is); sand and
+     * gravel of other mods count as skirt ground (#c:sands, #c:gravels). This server's ruins have no such problem.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void skirtsAreReportedWhereTheGroundIsNotSkirtGround(GameTestHelper h) {
+        RuinStructure frost = (RuinStructure) RuinPlacer.structure(h.getLevel(), "frost_shrine").orElseThrow().value();
+        var starstone = com.celestialascent.stars.Stars.STARSTONE.get().defaultBlockState();
+        h.assertFalse(starstone.is(com.celestialascent.ruins.Ruins.SKIRT_GROUND), "starstone is no skirt ground");
+        h.assertTrue(frost.groundProblems(starstone).size() == 1 && frost.groundProblems(starstone).get(0).contains("starstone"),
+                "a skirt on starstone is reported: " + frost.groundProblems(starstone));
+        CoreTests.eq(h, List.of(), frost.groundProblems(Blocks.STONE.defaultBlockState()), "a skirt on stone is fine");
+        CoreTests.eq(h, List.of(), frost.groundProblems(Blocks.END_STONE.defaultBlockState()), "and on end stone (End islands)");
+        for (var b : new net.minecraft.world.level.block.Block[]{Blocks.SAND, Blocks.RED_SAND, Blocks.GRAVEL}) {
+            h.assertTrue(b.defaultBlockState().is(com.celestialascent.ruins.Ruins.SKIRT_GROUND), b + " is skirt ground");
+        }
+        CoreTests.eq(h, List.of(), com.celestialascent.ruins.Ruins.startProblems(h.getLevel().getServer()), "this server's ruins at start");
+        h.succeed();
+    }
 }

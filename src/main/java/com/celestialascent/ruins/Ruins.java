@@ -72,24 +72,37 @@ public final class Ruins {
 
     /**
      * At server start: a ruin that can generate in a dimension with a ceiling (the Nether, the Abyss) must not have a skirt
-     * or terrain matching pieces (they would follow the roof); logged loudly, as the structure codec cannot know where a
-     * ruin's biomes lie.
+     * or terrain matching pieces (they would follow the roof), and one that can generate where the natural ground is not
+     * skirt ground (the Fallen Stars' starstone) must not have a skirt (it would do nothing); logged loudly, as the
+     * structure codec cannot know where a ruin's biomes lie.
      */
     @SubscribeEvent
     public static void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent e) {
-        var structures = e.getServer().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
-        for (var level : e.getServer().getAllLevels()) {
-            if (!level.dimensionType().hasCeiling()) continue;
-            var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
+        for (String problem : startProblems(e.getServer())) org.slf4j.LoggerFactory.getLogger(Ruins.class).error(problem);
+    }
+
+    /** What {@link #onServerStarted} logs: every ruin's skirt or terrain matching pieces where they cannot work. */
+    public static java.util.List<String> startProblems(net.minecraft.server.MinecraftServer server) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        var structures = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        for (var level : server.getAllLevels()) {
+            var gen = level.getChunkSource().getGenerator();
+            var biomes = gen.getBiomeSource().possibleBiomes();
+            var ground = gen instanceof net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator noise ? noise.generatorSettings().value().defaultBlock() : null;
             for (var entry : structures.entrySet()) {
                 if (!(entry.getValue() instanceof RuinStructure ruin) || ruin.biomes().stream().noneMatch(biomes::contains)) continue;
-                var problems = ruin.ceilingProblems(e.getServer().registryAccess(), e.getServer().getStructureManager());
-                if (!problems.isEmpty()) {
-                    org.slf4j.LoggerFactory.getLogger(Ruins.class).error("Ruin {} can generate in {}, which has a ceiling, but has {}: use fixed_y and rigid "
-                            + "causeways there (docs/ruins/RUIN-GUIDE.md)", entry.getKey().location(), level.dimension().location(), problems);
+                if (level.dimensionType().hasCeiling()) {
+                    var problems = ruin.ceilingProblems(server.registryAccess(), server.getStructureManager());
+                    if (!problems.isEmpty()) out.add("Ruin " + entry.getKey().location() + " can generate in " + level.dimension().location()
+                            + ", which has a ceiling, but has " + problems + ": use fixed_y and rigid causeways there (docs/ruins/RUIN-GUIDE.md)");
+                } else if (ground != null) {
+                    var problems = ruin.groundProblems(ground);
+                    if (!problems.isEmpty()) out.add("Ruin " + entry.getKey().location() + " can generate in " + level.dimension().location()
+                            + ", but has " + problems + ": shape its island in the template instead (docs/ruins/RUIN-GUIDE.md)");
                 }
             }
         }
+        return out;
     }
 
     @SubscribeEvent
