@@ -2491,6 +2491,7 @@ public final class Showcase {
                 colossusFront(p);
             });
             step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusEye(p); // from in front of it, however its idle turned it
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
@@ -2552,6 +2553,7 @@ public final class Showcase {
             });
             step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
                 var boss = colossus(p);
+                colossusEye(p); // from in front of it, however its idle turned it
                 cmd(p, "kill @e[type=celestialascent:ender_colossus]");
                 cmd(p, "tick freeze");
                 if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));

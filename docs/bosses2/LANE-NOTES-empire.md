@@ -263,8 +263,8 @@ blend, no turn.
 - **`BodyLegs` refuses a rig it would solve wrong:** a thigh not hung straight from the body bone (a hips bone between
   them) or a body bone with a rest rotation fails its constructor.
 - **The shared `boss2_anim_attack_long_*` showcase step** used the Sentinel's overload as an attack longer than its clip;
-  with its own 96-tick clip it no longer shows one. Another unconverted boss (the Ender Colossus) would do until every
-  boss is converted.
+  with its own 96-tick clip it no longer shows one. Another unconverted boss (the Void Sovereign, now that the Colossus is
+  converted too) would do until every boss is converted.
 
 ## Ender Colossus
 
