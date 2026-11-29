@@ -629,7 +629,7 @@ public class NebulaLeviathan extends FlyingBoss {
         for (int k = 0; k < COIL_SQUEEZES; k++) {
             Runnable squeeze = () -> {
                 for (LivingEntity e : enemiesIn(zone)) {
-                    hitTarget(e, COIL_DAMAGE);
+                    strikeHazard(e, COIL_DAMAGE);
                     e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, COIL_SLOW_TICKS, 1), this);
                 }
                 Vec3 c = zone.origin();
@@ -704,7 +704,7 @@ public class NebulaLeviathan extends FlyingBoss {
         later(STAR_FALL, () -> {
             sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, starstone()), at.x, at.y + 0.4, at.z, 20, 0.6, 0.4, 0.6, 0.15);
             sl().sendParticles(NEBULA, at.x, at.y + 0.6, at.z, 8, 0.8, 0.4, 0.8, 0);
-            for (LivingEntity hit : enemiesInColumn(zone, STAR_HEIGHT)) hitTarget(hit, STAR_DAMAGE);
+            for (LivingEntity hit : enemiesInColumn(zone, STAR_HEIGHT)) strikeHazard(hit, STAR_DAMAGE);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.6f, 1.6f);
         });
     }
@@ -756,7 +756,7 @@ public class NebulaLeviathan extends FlyingBoss {
         for (int k = 0; k < ticks; k++) {
             Runnable rise = () -> {
                 for (LivingEntity e : enemiesInColumn(zone, BURROW_REACH_UP)) {
-                    if (struck.contains(e.getUUID()) || !strike(e, BURROW_DAMAGE)) continue; // swallowed: tried again
+                    if (struck.contains(e.getUUID()) || !strikeHazard(e, BURROW_DAMAGE)) continue; // swallowed: tried again
                     struck.add(e.getUUID());
                     thrust(e, new Vec3(0, BURROW_LIFT, 0)); // the lift lengthens the flight of the hit's knockback
                 }
@@ -1265,7 +1265,7 @@ public class NebulaLeviathan extends FlyingBoss {
             }
             rifts.add(Hazard.start(this, Telegraph.circle(at, RIFT_RADIUS), RIFT_TICKS, RIFT_EVERY, e -> {
                 if (inScene()) return;
-                hitTarget(e, RIFT_DAMAGE);
+                strikeHazard(e, RIFT_DAMAGE);
                 sl().sendParticles(ParticleTypes.REVERSE_PORTAL, e.getX(), e.getY() + 0.5, e.getZ(), 8, 0.3, 0.4, 0.3, 0.1);
             }));
         }

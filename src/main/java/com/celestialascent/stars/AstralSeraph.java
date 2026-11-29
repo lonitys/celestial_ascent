@@ -489,7 +489,7 @@ public class AstralSeraph extends FlyingBoss {
         Fx.fall(sl(), at, crystal(), 1.6f, (float) LANCE_HEIGHT, LANCE_FALL);
         later(LANCE_FALL, () -> {
             shatterBurst(at, 24);
-            for (LivingEntity hit : enemiesInColumn(zone, LANCE_HEIGHT)) hitTarget(hit, LANCE_DAMAGE);
+            for (LivingEntity hit : enemiesInColumn(zone, LANCE_HEIGHT)) strikeHazard(hit, LANCE_DAMAGE);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.8f);
         });
     }
@@ -664,7 +664,7 @@ public class AstralSeraph extends FlyingBoss {
                 Telegraph band = Telegraph.ring(c, Math.max(0, r - NOVA_BAND), r + NOVA_BAND);
                 for (LivingEntity e : enemiesIn(band)) {
                     if (e.getY() - c.y > NOVA_JUMP || hit.contains(e.getUUID())) continue;
-                    if (strike(e, NOVA_DAMAGE)) hit.add(e.getUUID()); // swallowed: tried again while the band crosses it
+                    if (strikeHazard(e, NOVA_DAMAGE)) hit.add(e.getUUID()); // swallowed: tried again while the band crosses it
                 }
             };
             if (step == 0) ring.run();
@@ -730,7 +730,7 @@ public class AstralSeraph extends FlyingBoss {
         telegraph(zone, stageColor(), BEAM_DELAY);
         later(BEAM_DELAY, () -> {
             beam(at);
-            for (LivingEntity e : enemiesInColumn(zone, BEAM_HEIGHT)) hitTarget(e, BEAM_DAMAGE);
+            for (LivingEntity e : enemiesInColumn(zone, BEAM_HEIGHT)) strikeHazard(e, BEAM_DAMAGE);
             playSound(SoundEvents.BEACON_DEACTIVATE, 2f, 0.8f);
         });
     }
@@ -851,7 +851,7 @@ public class AstralSeraph extends FlyingBoss {
                 shatterBurst(c.add(0, 1, 0), 30);
                 for (LivingEntity e : enemiesIn(Telegraph.circle(c, CHOIR_BURST_REACH))) {
                     // Once, from the first crystal whose burst lands on it (a swallowed one leaves it to the next).
-                    if (!hit.contains(e.getUUID()) && strike(e, CHOIR_BURST_DAMAGE)) hit.add(e.getUUID());
+                    if (!hit.contains(e.getUUID()) && strikeHazard(e, CHOIR_BURST_DAMAGE)) hit.add(e.getUUID());
                 }
             }
         });
@@ -964,7 +964,7 @@ public class AstralSeraph extends FlyingBoss {
         Vec3 at = Vec3.atBottomCenterOf(bottom);
         Hazard.start(this, Telegraph.circle(at, WELL_RADIUS), WELL_TICKS, WELL_EVERY, e -> {
             if (inScene()) return;
-            hitTarget(e, WELL_DAMAGE);
+            strikeHazard(e, WELL_DAMAGE);
             sl().sendParticles(ParticleTypes.WAX_ON, e.getX(), e.getY() + 0.5, e.getZ(), 6, 0.3, 0.4, 0.3, 0.2);
         });
     }

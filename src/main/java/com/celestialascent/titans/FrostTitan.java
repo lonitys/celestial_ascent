@@ -309,7 +309,7 @@ public class FrostTitan extends TitanBoss {
                     // The storm stings within the radius it shows.
                     if (k % 5 == 0) {
                         for (LivingEntity e : enemiesIn(aimZone)) {
-                            hitTarget(e, 2);
+                            strikeHazard(e, 2);
                             chill(e, 12, 1);
                         }
                     }
@@ -355,7 +355,7 @@ public class FrostTitan extends TitanBoss {
                 })
                 .onImpact((b, t, i) -> {
                     for (LivingEntity e : enemiesIn(aimZone)) {
-                        hitTarget(e, 10);
+                        strikeHazard(e, 10);
                         chill(e, 80, 1);
                     }
                     playSound(SoundEvents.GLASS_BREAK, 2f, 0.6f);
@@ -520,7 +520,7 @@ public class FrostTitan extends TitanBoss {
         later(BLIZZARD_SPIKE, () -> {
             Fx.spike(sl(), at, BLUE_ICE, 1.0f, 3.2f, 10, 3, 30, false);
             for (LivingEntity hit : enemiesIn(zone)) {
-                hitTarget(hit, 10);
+                strikeHazard(hit, 10);
                 chill(hit, 100, 2);
             }
             playSound(SoundEvents.GLASS_BREAK, 1.5f, 0.6f);
@@ -664,7 +664,7 @@ public class FrostTitan extends TitanBoss {
                 if (z.contains(e.position())) {
                     e.setTicksFrozen(Math.min(e.getTicksRequiredToFreeze() + 160, e.getTicksFrozen() + 120));
                     e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 3), this);
-                    hitTarget(e, 7);
+                    strikeHazard(e, 7);
                     Fx.spike(sl(), e.position(), PACKED_ICE, 1.4f, 2.4f, 8, 4, 30, false);
                     playSound(SoundEvents.GLASS_BREAK, 1.5f, 0.5f);
                 } else {
@@ -702,7 +702,7 @@ public class FrostTitan extends TitanBoss {
         for (Telegraph zone : artifacts().zones(FROST, SHATTER_REACH)) {
             for (LivingEntity e : enemiesIn(zone)) {
                 if (!hit.add(e.getUUID())) continue;
-                hitTarget(e, 12);
+                strikeHazard(e, 12);
                 chill(e, 60, 1);
             }
         }
@@ -750,7 +750,7 @@ public class FrostTitan extends TitanBoss {
     /** The stand-in for a refused glacier wall: a frost line for {@link #WALL_FALLBACK_TICKS} that hurts (2) and slows. */
     private void frostLine(WallPlan w) {
         Hazard line = Hazard.start(this, Telegraph.line(w.from(), w.to(), 0.75), WALL_FALLBACK_TICKS, 20, e -> {
-            hitTarget(e, 2);
+            strikeHazard(e, 2);
             chill(e, 30, 1);
         });
         artifacts().hazard(FROST, line, SHATTER_REACH);

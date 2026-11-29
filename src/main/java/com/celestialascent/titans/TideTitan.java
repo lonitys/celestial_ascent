@@ -498,7 +498,7 @@ public class TideTitan extends TitanBoss {
             e.hurtMarked = true;
         }
         if (k % WHIRL_EVERY == 0) {
-            for (LivingEntity e : enemiesIn(eye)) hitTarget(e, 4);
+            for (LivingEntity e : enemiesIn(eye)) strikeHazard(e, 4);
         }
         if (k % 15 == 0) playSound(SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_INSIDE, 2f, 0.7f);
     }
@@ -781,7 +781,7 @@ public class TideTitan extends TitanBoss {
     /** The undertow's end: the water crashes down round the titan, hitting and throwing out everything in its circle. */
     private void undertowCrash(Telegraph crash, Vec3 c) {
         for (LivingEntity e : enemiesIn(crash)) {
-            hitTarget(e, 10);
+            strikeHazard(e, 10);
             Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
             away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
             e.push(away.x * 1.1, 0.45, away.z * 1.1);
@@ -1186,7 +1186,7 @@ public class TideTitan extends TitanBoss {
             Hazard.start(this, area, TIDE_FALLBACK_TICKS, 20, this::wade); // no damage at a stage change
         } else {
             Hazard.start(this, area, TIDE_FALLBACK_TICKS, 20, e -> {
-                hitTarget(e, 2);
+                strikeHazard(e, 2);
                 wade(e);
             });
         }

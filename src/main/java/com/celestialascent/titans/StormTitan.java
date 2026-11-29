@@ -270,7 +270,7 @@ public class StormTitan extends TitanBoss {
                         lightningAt(z.origin());
                         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, z.origin().x, z.origin().y + 0.4, z.origin().z, 16, 0.6, 0.3, 0.6, 0.3);
                         for (LivingEntity e : enemiesIn(z)) {
-                            if (!hit.contains(e.getUUID()) && strike(e, LIGHTNING_DAMAGE)) hit.add(e.getUUID());
+                            if (!hit.contains(e.getUUID()) && strikeHazard(e, LIGHTNING_DAMAGE)) hit.add(e.getUUID());
                         }
                     }
                 }));
@@ -744,7 +744,7 @@ public class StormTitan extends TitanBoss {
 
     /** One static field: a steady circle that stings everyone in it every {@link #STATIC_EVERY} ticks (it outlives its attack). */
     private void staticField(Telegraph zone) {
-        Hazard h = Hazard.start(this, zone, STATIC_TICKS, STATIC_EVERY, e -> hitTarget(e, STATIC_DAMAGE));
+        Hazard h = Hazard.start(this, zone, STATIC_TICKS, STATIC_EVERY, e -> strikeHazard(e, STATIC_DAMAGE));
         staticFields.removeIf(Hazard::gone);
         staticFields.add(h);
         Vec3 c = zone.origin();
@@ -815,7 +815,7 @@ public class StormTitan extends TitanBoss {
             double d = Math.hypot(e.getX() - c.x, e.getZ() - c.z);
             double a = Math.atan2(e.getZ() - c.z, e.getX() - c.x);
             if (Math.abs(d - r) > TEMPEST_BAND || inTempestGap(a) || ringHits.contains(e.getUUID())) continue;
-            if (!strike(e, TEMPEST_DAMAGE)) continue;
+            if (!strikeHazard(e, TEMPEST_DAMAGE)) continue;
             ringHits.add(e.getUUID());
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1), this);
             sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
@@ -869,7 +869,7 @@ public class StormTitan extends TitanBoss {
         }
         for (LivingEntity e : enemiesIn(wallZone)) {
             double d = Math.hypot(c.x - e.getX(), c.z - e.getZ());
-            if (d <= EYE_RADIUS || Math.abs(d - r) > WALL_BAND || ringHits.contains(e.getUUID()) || !strike(e, WALL_DAMAGE)) continue;
+            if (d <= EYE_RADIUS || Math.abs(d - r) > WALL_BAND || ringHits.contains(e.getUUID()) || !strikeHazard(e, WALL_DAMAGE)) continue;
             ringHits.add(e.getUUID());
             sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
         }
@@ -937,7 +937,7 @@ public class StormTitan extends TitanBoss {
             if (stormBusy()) return;
             lightningAt(spot);
             if (inScene()) return;
-            for (LivingEntity e : enemiesIn(z)) hitTarget(e, SKY_STRIKE_DAMAGE);
+            for (LivingEntity e : enemiesIn(z)) strikeHazard(e, SKY_STRIKE_DAMAGE);
         });
     }
 
@@ -1043,7 +1043,7 @@ public class StormTitan extends TitanBoss {
                 points |= !s.rod();
                 // On the tip, just above it: the bolt strikes the air over the rod, so the rod powers nothing.
                 lightningAt(s.rod() ? Vec3.atBottomCenterOf(s.spot().above()).add(0, BOLT_LIFT, 0) : s.zone().origin());
-                for (LivingEntity e : enemiesIn(s.zone())) hitTarget(e, ROD_DAMAGE);
+                for (LivingEntity e : enemiesIn(s.zone())) strikeHazard(e, ROD_DAMAGE);
             }
         }
         if (points && --stormPointStrikes <= 0) stormPoints.clear();

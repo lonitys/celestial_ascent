@@ -499,7 +499,7 @@ public class MagmaTitan extends TitanBoss {
             sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.5, c.z, 16, 1, 0.5, 1, 0.05);
             sl().sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 0.5, c.z, 1, 0, 0, 0, 0);
             for (LivingEntity e : enemiesIn(z)) {
-                if (hit.contains(e.getUUID()) || !strike(e, METEOR_DAMAGE)) continue;
+                if (hit.contains(e.getUUID()) || !strikeHazard(e, METEOR_DAMAGE)) continue;
                 hit.add(e.getUUID());
                 Vec3 out = away(c, e);
                 throwSafely(e, new Vec3(out.x * 0.8, 0.45, out.z * 0.8));
@@ -705,7 +705,7 @@ public class MagmaTitan extends TitanBoss {
             sl().sendParticles(ParticleTypes.FLAME, t.getX(), y, t.getZ(), 4, 0.25, 0.2, 0.25, 0.02);
             sl().sendParticles(ParticleTypes.LAVA, t.getX(), y, t.getZ(), 1, 0.2, 0.2, 0.2, 0);
         }
-        if (stillAirborne(t)) hitTarget(t, FIRE_GEYSER_DAMAGE);
+        if (stillAirborne(t)) strikeHazard(t, FIRE_GEYSER_DAMAGE);
         BossAi.groundTarget(this, t);
         playSound(SoundEvents.FIRECHARGE_USE, 2.5f, 0.4f);
     }
@@ -754,7 +754,7 @@ public class MagmaTitan extends TitanBoss {
             sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.5, c.z, 14, 0.6, 1.4, 0.6, 0.2);
             sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 1.0, c.z, 20, 0.5, 1.6, 0.5, 0.05);
             for (LivingEntity e : enemiesIn(z)) {
-                if (hit.contains(e.getUUID()) || !strike(e, GEYSER_DAMAGE)) continue;
+                if (hit.contains(e.getUUID()) || !strikeHazard(e, GEYSER_DAMAGE)) continue;
                 hit.add(e.getUUID());
                 throwSafely(e, new Vec3(0, GEYSER_LIFT, 0));
             }
@@ -952,7 +952,7 @@ public class MagmaTitan extends TitanBoss {
                 sl().sendParticles(ParticleTypes.FLAME, q.x, q.y + 0.5, q.z, 3, 0.3, 0.6, 0.3, 0.02);
             }
             for (LivingEntity e : enemiesIn(z)) {
-                if (hit.contains(e.getUUID()) || !strike(e, FISSURE_DAMAGE)) continue;
+                if (hit.contains(e.getUUID()) || !strikeHazard(e, FISSURE_DAMAGE)) continue;
                 hit.add(e.getUUID());
                 throwSafely(e, new Vec3(0, 0.4, 0));
             }
@@ -991,7 +991,7 @@ public class MagmaTitan extends TitanBoss {
                 Vec3 o = z.origin();
                 sl().sendParticles(ParticleTypes.LAVA, o.x, o.y + 0.2, o.z, 6, 0.6, 0.2, 0.6, 0.2);
                 for (LivingEntity e : enemiesIn(z)) {
-                    if (!hit.contains(e.getUUID()) && strike(e, GLOB_DAMAGE)) hit.add(e.getUUID());
+                    if (!hit.contains(e.getUUID()) && strikeHazard(e, GLOB_DAMAGE)) hit.add(e.getUUID());
                 }
             }
             playSound(SoundEvents.LAVA_POP, 2f, 0.6f);
@@ -1382,10 +1382,13 @@ public class MagmaTitan extends TitanBoss {
         }
     }
 
-    /** One burn on {@code e} through {@link #strike}; landed, it is marked, so a designed hit right after is dealt in full. */
+    /**
+     * One burn on {@code e}, a hazard ({@link #strikeHazard}: past a shield, no knockback); landed, it is marked, so a
+     * designed hit right after is dealt in full.
+     */
     private boolean burnOnce(LivingEntity e, float damage) {
         DamageSource before = e.getLastDamageSource();
-        boolean landed = strike(e, damage);
+        boolean landed = strikeHazard(e, damage);
         DamageSource after = e.getLastDamageSource();
         if (landed && after != null && after != before && after.getEntity() == this) {
             burnMarks.put(e.getUUID(), new BurnMark(after, level().getGameTime()));
@@ -1404,16 +1407,16 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * {@link CelestialBoss#strike}, but a designed hit that comes while its target's damage cooldown is one of its own
-     * burns (the burn clock's, the last hit that landed on it, within {@link #COOLDOWN} ticks) clears that cooldown
-     * first, for this target only: the hit is dealt in full instead of for what it has over the burn (trap 1: the
-     * titan's own hits never cut each other). Any other cooldown (another mob's hit, its own designed hit) stays.
+     * {@link CelestialBoss#strike}, but a designed hit (a blow or a hazard) that comes while its target's damage cooldown
+     * is one of its own burns (the burn clock's, the last hit that landed on it, within {@link #COOLDOWN} ticks) clears
+     * that cooldown first, for this target only: the hit is dealt in full instead of for what it has over the burn (trap
+     * 1: the titan's own hits never cut each other). Any other cooldown (another mob's hit, its own designed hit) stays.
      */
     @Override
-    public boolean strike(LivingEntity e, float damage) {
+    public boolean strike(LivingEntity e, float damage, boolean hazard) {
         BurnMark m = burnMarks.remove(e.getUUID());
         if (m != null && e.invulnerableTime > COOLDOWN && e.getLastDamageSource() == m.source()) e.invulnerableTime = 0;
-        return super.strike(e, damage);
+        return super.strike(e, damage, hazard);
     }
 
     /** Adds {@code damage} to the burn of every enemy in any of {@code zones} (once however many it stands in). */

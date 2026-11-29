@@ -113,6 +113,37 @@ T Titans, S Stars, E Empire, G the lane guide.
   `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change").
 - Dropped: `findReady(predicate, target)` (G). No lane wrote that loop.
 
+### Hazards and blows
+
+The coordinator's rule (phase 3): area and environmental hazards pass shields and knock nobody back
+(`CelestialBoss.strikeHazard`, damage type `celestialascent:boss_hazard`: `#bypasses_shield`, `#no_knockback`, scaled
+like `mob_attack`, credited to the boss, death message "%1$s was caught in the onslaught of %2$s"); directed blows stay
+`strike` (`mob_attack`: a shield raised toward the boss blocks them, and they knock back away from the boss). What each
+boss's hits are now:
+
+- **hazard**: burns, streams, pools, fire patches, damage over time; what falls from above or rises from below; an
+  expanding nova or ring aimed at no one;
+- **blow**: melee, charges, thrown or shot projectiles, beams and bolts aimed at a player, a blast round the boss, a wave
+  it sends at its target along a line.
+
+A push a hazard gives on purpose (a geyser's lift, a meteor's throw out of its circle) stays the move's own. Minions'
+hits stay blows. Tests: `Bosses2Tests.hazardPassesAShieldWithoutKnockback` (the framework: a hazard passes the shield
+with no knockback, a blow is still blocked and knocks back), `HazardTests` (one hazard each of the Magma, Storm and
+Tide Titans, the Sun Herald, the Astral Seraph and the Void Sovereign, forced on a shielded player).
+
+| Boss | Hazards | Blows |
+|---|---|---|
+| Frost Titan | blizzard's stings and its spikes under creatures; avalanche (falls); absolute_zero's freeze; shatter (the frost bursts); the frost line (fallback) | frost_breath (a cone aimed); frozen_grasp; slam, slam_triple; ice_spikes (a wave run from it at the target); icicle_volley |
+| Tide Titan | whirlpool's eye (the current stings); undertow's crash (the water comes down round it); bubble_prison's sting; the tide field (fallback) | trident_throw, trident_volley (projectiles); tidal_wave and tsunami (waves it sends at the target); riptide_lunge; water_jet (aimed) |
+| Storm Titan | lightning_call (bolts from the sky on circles); static_field; tempest's ring; eye_of_storm's wall (closing in from outside); the sky's strikes; the rods and storm points | wind_gust; thunder_clap; thunder_spear (thrown, bursts where it lands); sky_bolt and chain_lightning (bolts aimed at a target); storm_dash |
+| Magma Titan | the burn clock (streams, pools, crack hazards, the heat); meteor (falls); fire_geyser and lava_geysers (from below); cataclysm's fissures (erupt from below); molten_rain's globs | eruption (a blast round it); flame_breath (a cone aimed); magma_fist's punch and the crack line it runs on |
+| Sentinel Construct | mortar_salvo's shells (lobbed, fall on circles); the pylons' zaps | laser, sweep_laser, tracking_laser, overload (beams from it); stomp; charge |
+| Ender Colossus | inversion's slam down (gravity); gravity_well's crush | void_slam; ender_beam; rift_blink's blast where it steps out; portal_ambush; sky_inversion (a tether aimed); the shulker bullets (projectiles with their own damage) |
+| Void Sovereign | void_meteors (fall); black_hole's core (damage over time); collapse (the ground caves in); the throne's band | void_cleave; abyssal_rend (a wedge aimed); shadow_step; void_snare and void_chains' yank (chains from it); unmaking's blast (round it where it steps out) |
+| Astral Seraph | light_lances (fall); radiant_nova (a ring racing out); judgement_beam (from the sky); the choir's burst; the radiant wells (fallback) | wing_gust; dive; halo_disc (thrown); feather_storm (volleys down a cone) |
+| Nebula Leviathan | coil's squeezes (from all round, again and again); star_rain (falls); burrow_dive's burst (from below); the rim's rifts (fallback) | void_bite; nebula_breath (aimed); tail_whip; devour's swallow and gravity_tide's crush (its maw) |
+| Sun Herald | corona_ring (a ring racing out); eclipse's pillars (from above); supernova (burns everyone in the open); heliacal_rise's rain globs; its sun fire (its own `sun_fire` type, kept: also past shields, no knockback) | solar_flare (a beam aimed); sunburst (a blast round it); dawn_blade; skyward_spears, sunspear_volley (thrown); the heliacal landing |
+
 ### Per boss
 
 - [ ] **Tide** (T): `WHIRL_PULL` 0.09 to `SafePush.walkablePull` (the land cap is 0.0733); the drain's edge cases with

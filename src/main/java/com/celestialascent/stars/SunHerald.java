@@ -588,9 +588,15 @@ public class SunHerald extends CelestialBoss {
      * whose hit was swallowed (immunity frames, a cancelled hit) is tried again on each of the next {@code retries}
      * ticks, while it is still an enemy here. Nobody else: one who steps into the zone after the hit is not hit (the
      * blast is over). {@code landed}, if any, runs once for each victim the hit landed on. The retries come through
-     * later(), so a cut attack tries no more.
+     * later(), so a cut attack tries no more. A blow ({@link #strike}).
      */
     private void strikeOnce(List<LivingEntity> victims, float damage, int retries, java.util.function.Consumer<LivingEntity> landed) {
+        strikeOnce(victims, damage, retries, landed, false);
+    }
+
+    /** {@link #strikeOnce}, a hazard when {@code hazard} ({@link #strikeHazard}: past shields, no knockback). */
+    private void strikeOnce(List<LivingEntity> victims, float damage, int retries, java.util.function.Consumer<LivingEntity> landed,
+                            boolean hazard) {
         Set<LivingEntity> left = new LinkedHashSet<>(victims);
         for (int k = 0; k <= retries; k++) {
             Runnable hit = () -> {
@@ -598,7 +604,7 @@ public class SunHerald extends CelestialBoss {
                     LivingEntity e = it.next();
                     if (!isEnemy(e) || e.level() != level()) {
                         it.remove();
-                    } else if (strike(e, damage)) {
+                    } else if (strike(e, damage, hazard)) {
                         it.remove();
                         if (landed != null) landed.accept(e);
                     }
@@ -642,7 +648,7 @@ public class SunHerald extends CelestialBoss {
                 if (step % 2 == 0) Fx.ring(sl(), ParticleTypes.FLAME, c.add(0, 0.2, 0), r, 12 + (int) (r * 3), 0.05);
                 for (LivingEntity e : enemiesIn(band)) {
                     if (e.getY() - c.y > CORONA_JUMP || struck.contains(e.getUUID())) continue;
-                    if (strike(e, CORONA_DAMAGE)) struck.add(e.getUUID());
+                    if (strikeHazard(e, CORONA_DAMAGE)) struck.add(e.getUUID());
                 }
             };
             if (step == 0) ring.run();
@@ -717,7 +723,7 @@ public class SunHerald extends CelestialBoss {
             later(ECLIPSE_FALL, () -> {
                 Fx.spike(sl(), at, Blocks.SHROOMLIGHT.defaultBlockState(), 1.2f, 5f, 0, 3, 14, true);
                 sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.5, at.z, 20, 0.6, 1.2, 0.6, 0.02);
-                for (LivingEntity hit : enemiesIn(zone)) strike(hit, ECLIPSE_DAMAGE);
+                for (LivingEntity hit : enemiesIn(zone)) strikeHazard(hit, ECLIPSE_DAMAGE);
                 playSound(SoundEvents.FIRECHARGE_USE, 1.2f, 0.7f);
             });
         }
@@ -806,7 +812,7 @@ public class SunHerald extends CelestialBoss {
         for (LivingEntity e : enemiesIn(core, NOVA_REACH)) {
             if (Math.hypot(e.getX() - o.x, e.getZ() - o.z) <= NOVA_REACH && exposed(e, core)) burnt.add(e);
         }
-        strikeOnce(burnt, NOVA_DAMAGE, ticks - 1, null);
+        strikeOnce(burnt, NOVA_DAMAGE, ticks - 1, null, true); // a hazard: it burns from wherever one stands in the open
     }
 
     /** Whether the supernova's core sees a creature's eyes: no block (with collision) between them. */
@@ -905,7 +911,7 @@ public class SunHerald extends CelestialBoss {
         later(RAIN_FALL, () -> {
             sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.3, at.z, 24, 0.7, 0.3, 0.7, 0.08);
             sl().sendParticles(ParticleTypes.LAVA, at.x, at.y + 0.3, at.z, 4, 0.5, 0.2, 0.5, 0);
-            for (LivingEntity e : enemiesIn(zone)) strike(e, RAIN_DAMAGE);
+            for (LivingEntity e : enemiesIn(zone)) strikeHazard(e, RAIN_DAMAGE);
             ignitePatch(at, RAIN_FIRE_RADIUS, RAIN_FIRE_TICKS, false);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.6f, 1.5f);
         });

@@ -119,7 +119,7 @@ public class TideBubble extends Interaction {
         // No breathing: its breath runs out over the bubble's time, whatever it does meanwhile.
         int air = Math.max(0, startAir - startAir * age / life);
         if (victim.getAirSupply() > air) victim.setAirSupply(air);
-        if (age % TideTitan.BUBBLE_PULSE == 0) owner.hitTarget(victim, TideTitan.BUBBLE_DAMAGE);
+        if (age % TideTitan.BUBBLE_PULSE == 0) owner.strikeHazard(victim, TideTitan.BUBBLE_DAMAGE);
         if (age % 4 == 0 && level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.BUBBLE, hold.x, hold.y + 0.3, hold.z, 3, getBbWidth() * 0.25, 0.2, getBbWidth() * 0.25, 0.05);
         }

@@ -563,7 +563,7 @@ public class EnderColossus extends CelestialBoss {
                 .onImpact((b, t, i) -> {
                     Vec3 c = position();
                     for (LivingEntity e : enemiesIn(aimZone)) {
-                        hitTarget(e, WELL_DAMAGE);
+                        strikeHazard(e, WELL_DAMAGE);
                         e.removeEffect(MobEffects.LEVITATION);
                         e.setDeltaMovement(SafePush.of(e, new Vec3(e.getDeltaMovement().x, -0.8, e.getDeltaMovement().z)));
                         e.hurtMarked = true;
@@ -651,8 +651,8 @@ public class EnderColossus extends CelestialBoss {
      * tests.
      */
     @Override
-    public boolean strike(LivingEntity e, float damage) {
-        boolean landed = super.strike(e, damage);
+    public boolean strike(LivingEntity e, float damage, boolean hazard) {
+        boolean landed = super.strike(e, damage, hazard);
         if (!landed) swallowed++;
         return landed;
     }
@@ -981,7 +981,7 @@ public class EnderColossus extends CelestialBoss {
         for (LivingEntity e : lifted) {
             if (!e.isAlive() || e.isRemoved() || e.level() != level() || !isEnemy(e) || e.distanceTo(this) > INVERSION_RADIUS + 12) continue;
             e.removeEffect(MobEffects.LEVITATION);
-            strike(e, INVERSION_DAMAGE);
+            strikeHazard(e, INVERSION_DAMAGE);
             BossAi.groundTarget(this, e);
             Vec3 c = e.position();
             sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 16, 0.3, 0.6, 0.3, 0.2);

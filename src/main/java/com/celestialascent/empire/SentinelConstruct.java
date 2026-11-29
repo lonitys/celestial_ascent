@@ -674,13 +674,13 @@ public class SentinelConstruct extends CelestialBoss {
      * only when it landed, so a swallowed one is tried again), counting the hits that did not land for the tests.
      */
     @Override
-    public boolean strike(LivingEntity e, float damage) {
-        boolean landed = super.strike(e, damage);
+    public boolean strike(LivingEntity e, float damage, boolean hazard) {
+        boolean landed = super.strike(e, damage, hazard);
         if (!landed) swallowed++;
         return landed;
     }
 
-    /** Its {@link #strike}s (and so its hitTarget hits) that did not land (damage immunity, a shield, an ally): a GameTest hook. */
+    /** Its {@link #strike}s and hazards (and so its hitTarget hits) that did not land (damage immunity, a shield, an ally): a GameTest hook. */
     public int swallowedStrikes() {
         return swallowed;
     }
@@ -770,7 +770,7 @@ public class SentinelConstruct extends CelestialBoss {
             for (LivingEntity e : enemiesIn(circle)) {
                 long[] c = caught.computeIfAbsent(e.getUUID(), u -> new long[]{0, Long.MIN_VALUE / 2});
                 if (c[0] >= SHELL_HITS_MAX || now - c[1] < SHELL_HIT_GAP) continue; // its share of this salvo, or too soon
-                if (!strike(e, SHELL_DAMAGE)) continue;
+                if (!strikeHazard(e, SHELL_DAMAGE)) continue;
                 c[0]++;
                 c[1] = now;
                 pushAway(e, spot, 0.5, 0.35);
@@ -1048,7 +1048,7 @@ public class SentinelConstruct extends CelestialBoss {
             Vec3 top = Vec3.atCenterOf(emitter(w.base)).add(0, 0.4, 0);
             boolean any = false;
             for (LivingEntity e : enemiesIn(w.area)) {
-                hitTarget(e, ZAP_DAMAGE);
+                strikeHazard(e, ZAP_DAMAGE);
                 Fx.beam(sl(), top, chest(e), BEAM_CORE, 0.08f, 5);
                 any = true;
             }

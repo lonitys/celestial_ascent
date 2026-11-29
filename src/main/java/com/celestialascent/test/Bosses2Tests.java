@@ -1929,7 +1929,7 @@ public final class Bosses2Tests {
      * ticks of use. A real player's connection ticks that use every tick ({@code doTick}); the test player's connection
      * is never ticked, so this ticks it.
      */
-    private static void raiseShield(GameTestHelper h, ServerPlayer p, Entity facing) {
+    static void raiseShield(GameTestHelper h, ServerPlayer p, Entity facing) {
         p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
         p.startUsingItem(InteractionHand.OFF_HAND);
         for (int i = 0; i < 5; i++) p.doTick();

@@ -340,7 +340,7 @@ public class VoidSovereign extends CelestialBoss {
                     int k = i - b.currentAttack().impactTick();
                     pullTo(c);
                     if (k % HOLE_EVERY == 0) {
-                        for (LivingEntity e : enemiesIn(holeCore)) strike(e, HOLE_DAMAGE);
+                        for (LivingEntity e : enemiesIn(holeCore)) strikeHazard(e, HOLE_DAMAGE);
                     }
                     if (k % 20 == 0) playSound(SoundEvents.PORTAL_AMBIENT, 3f, 0.5f);
                 }));
@@ -458,7 +458,7 @@ public class VoidSovereign extends CelestialBoss {
                 .onImpact((b, t, i) -> {
                     Set<LivingEntity> tried = new HashSet<>(); // one hit each, even where two circles overlap
                     for (Telegraph z : collapseZones) {
-                        for (LivingEntity e : enemiesIn(z)) if (tried.add(e)) strike(e, COLLAPSE_DAMAGE);
+                        for (LivingEntity e : enemiesIn(z)) if (tried.add(e)) strikeHazard(e, COLLAPSE_DAMAGE);
                     }
                     // Its pits would deepen the throne's trenches (a drop of two, no way out): none while it runs.
                     boolean caveIn = !throneRunning();
@@ -716,7 +716,7 @@ public class VoidSovereign extends CelestialBoss {
             for (LivingEntity e : enemiesIn(zone)) {
                 Long last = hits.get(e);
                 if (last != null && now - last < METEOR_GAP) continue;
-                if (strike(e, METEOR_DAMAGE)) {
+                if (strikeHazard(e, METEOR_DAMAGE)) {
                     hits.put(e, now);
                     e.addEffect(new MobEffectInstance(MobEffects.WITHER, 80, 1), this);
                 }
@@ -1091,7 +1091,7 @@ public class VoidSovereign extends CelestialBoss {
         throneDeepest = deepest;
         long since = now - ringCrumbleAt(0);
         if (since > 0 && since % THRONE_PULSE == 0) {
-            for (LivingEntity e : enemiesIn(gone)) strike(e, THRONE_DAMAGE);
+            for (LivingEntity e : enemiesIn(gone)) strikeHazard(e, THRONE_DAMAGE);
         }
     }
 

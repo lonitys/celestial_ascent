@@ -30,8 +30,9 @@ import org.jetbrains.annotations.Nullable;
  * with its source. A knockback is a boss's ({@link #byBoss}) when that source's attacker ({@code getEntity()}) is a
  * boss or a boss minion ({@link #bossSide}). That covers every way a boss hurts with itself as the attacker:
  * <ul>
- * <li>{@link CelestialBoss#strike} (and {@code hitTarget}, {@code hitArea}), so every telegraphed impact and every
- *     damage-over-time zone ({@link Hazard}, persisting zones) that hits through it;</li>
+ * <li>{@link CelestialBoss#strike} (and {@code hitTarget}, {@code hitArea}), so every telegraphed blow that hits through
+ *     it. A hazard ({@link CelestialBoss#strikeHazard}: {@link BossHazardDamage}, a burn, damage over time, what falls
+ *     from above or rises from below) has no knockback at all ({@code #minecraft:no_knockback}), so none comes here;</li>
  * <li>a minion's bite and its own area or projectile hits ({@link BossMinion#hitTarget});</li>
  * <li>projectiles a boss or minion owns (the Tide Titan's tridents, the Ender Colossus's shulker bullets, every
  *     projectile the ward reflects back as the boss's own): their damage names their owner as the attacker;</li>
