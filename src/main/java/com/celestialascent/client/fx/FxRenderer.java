@@ -85,6 +85,7 @@ public final class FxRenderer {
     private static FxBackend backend;
     private static final FxPainters PAINTERS = new FxPainters();
     private static final FxBudget BUDGET = new FxBudget();
+    private static final FxBudget.Estimator ESTIMATE = PAINTERS::estimate;
     private static final List<FxBudget.Item> ITEMS = new ArrayList<>();
     /** This frame's sheets (where a warning zone under or behind them is drawn on top), and the zones taken over. */
     private static final List<AABB> FOOTPRINTS = new ArrayList<>();
@@ -96,10 +97,11 @@ public final class FxRenderer {
     private static final double[] ACCENT_OUT = new double[Fx2Shapes.OUT];
 
     /**
-     * Dev (showcase): time spent drawing (and its longest frame), frames, vertices and effects drawn, effects drawn
-     * below their quality and as silhouettes (summed over frames).
+     * Dev (showcase): time spent drawing (and its longest frame), frames, vertices drawn and estimated (what the budget
+     * counted for them), effects drawn, effects drawn below their quality and as silhouettes (summed over frames).
      */
-    public static long profileNanos, profileMaxNanos, profileFrames, profileVertices, profileEffects, profileLowered, profileSilhouettes;
+    public static long profileNanos, profileMaxNanos, profileFrames, profileVertices, profileEstimated, profileEffects, profileLowered,
+            profileSilhouettes;
 
     /** Per effect: what is sampled once (water colour), the bolt's lines, and its quality and form as decided. */
     private static final class Cache {
@@ -177,7 +179,7 @@ public final class FxRenderer {
             it.live = !entry.stopped();
             ITEMS.add(it);
         }
-        BUDGET.decide(ITEMS, FxClientConfig.effective(), PAINTERS::estimate);
+        BUDGET.decide(ITEMS, FxClientConfig.effective(), ESTIMATE);
     }
 
     // ------------------------------------------------------------------ the frame
@@ -284,6 +286,7 @@ public final class FxRenderer {
                 FxForm form = it.form();
                 if (q.ordinal() < it.wanted().ordinal()) profileLowered++;
                 if (it.silhouette()) profileSilhouettes++;
+                profileEstimated += it.cost(ESTIMATE);
                 int light = s.kind().isSheet() ? light(level, entry) : FxBackend.FULL_BRIGHT;
                 int strike = PAINTERS.paint(be, s, t, (float) entry.fade(now), q, form, waterColor(s, c, level), c.memo,
                         cam.x, cam.y, cam.z, light);

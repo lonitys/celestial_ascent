@@ -404,7 +404,7 @@ final class FxShowcase {
         mc.options.enableVsync().set(false);
         frames = frameNanos = frameMaxNanos = lastFrame = 0;
         FxRenderer.profileNanos = FxRenderer.profileFrames = FxRenderer.profileVertices = FxRenderer.profileEffects = 0;
-        FxRenderer.profileLowered = FxRenderer.profileSilhouettes = FxRenderer.profileMaxNanos = 0;
+        FxRenderer.profileLowered = FxRenderer.profileSilhouettes = FxRenderer.profileMaxNanos = FxRenderer.profileEstimated = 0;
         measuring = true;
     }
 
@@ -412,12 +412,13 @@ final class FxShowcase {
         double frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
         long fxFrames = Math.max(1, frames); // per frame measured (the renderer skips frames without effects)
         com.mojang.logging.LogUtils.getLogger().info("[showcase] fx perf, {}: {} frames, {} ms per frame ({} fps), peak frame {} ms; "
-                        + "fx renderer {} ms per frame, peak {} ms; {} vertices and {} effects per frame, {} lowered and {} "
+                        + "fx renderer {} ms per frame, peak {} ms; {} vertices ({} estimated) and {} effects per frame, {} lowered and {} "
                         + "silhouettes per frame by the budget", what, frames,
                 String.format(Locale.ROOT, "%.2f", frameMs), String.format(Locale.ROOT, "%.0f", frameMs > 0 ? 1000 / frameMs : 0),
                 String.format(Locale.ROOT, "%.2f", frameMaxNanos / 1e6),
                 String.format(Locale.ROOT, "%.3f", FxRenderer.profileNanos / 1e6 / fxFrames),
                 String.format(Locale.ROOT, "%.3f", FxRenderer.profileMaxNanos / 1e6), FxRenderer.profileVertices / fxFrames,
+                FxRenderer.profileEstimated / fxFrames,
                 FxRenderer.profileEffects / fxFrames, String.format(Locale.ROOT, "%.2f", FxRenderer.profileLowered / (double) fxFrames),
                 String.format(Locale.ROOT, "%.2f", FxRenderer.profileSilhouettes / (double) fxFrames));
     }

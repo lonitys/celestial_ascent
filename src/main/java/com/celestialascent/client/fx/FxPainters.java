@@ -59,9 +59,12 @@ public final class FxPainters {
         crystals.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
     }
 
-    /** The length a wave's drawn profile never exceeds (its tiling counts on it; the painters' tests check it). */
-    public static double waveArcBound(Spec s) {
-        return SheetPainter.waveArcBound(s);
+    /**
+     * The length a wave's drawn profile never exceeds, its body ({@code Fx2Shapes.WAVE_BODY}) or its face (its tiling
+     * counts on it; the painters' tests check it).
+     */
+    public static double waveArcBound(Spec s, int part) {
+        return SheetPainter.waveArcBound(s, part);
     }
 
     private static boolean bolt(Fx2.Kind kind) {

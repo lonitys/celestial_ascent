@@ -134,7 +134,8 @@ final class CrystalPainter {
 
     /**
      * A palisade of crystals standing along the wall, as high as it stands where they are (some spikes higher), leaning
-     * a little either way; rime shards at its foot leaning out to both sides.
+     * a little either way; rime shards at its foot leaning out to both sides. Their feet are frosted nearly white: in front
+     * of the slab's frosted foot they carry its white base on (the frost lies under them, sorted behind).
      */
     private void wall(FxBackend be, Spec s, double t, float fade, int n, int n0, long seed, Sprite ice,
                       double cx, double cy, double cz, int light) {
@@ -156,7 +157,7 @@ final class CrystalPainter {
             double rad = (0.26 + 0.24 * h(seed, 6, i)) * Math.min(1, 0.35 + H / 3);
             int sides = 4 + (int) (h(seed, 7, i) * 2.4);
             shard(be, ice, out[0], out[1] - 0.08, out[2], dx / l, dy / l, dz / l, len, rad, sides,
-                    h(seed, 8, i) * 6.283, 0.55f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz, light);
+                    h(seed, 8, i) * 6.283, 0.8f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz, light);
             for (int side = -1; side <= 1; side += 2) { // rime shards at its foot
                 if (h(seed, 9 + side, i) > 0.65) continue;
                 double out2 = 0.7 + 0.5 * h(seed, 11 + side, i);
@@ -165,7 +166,7 @@ final class CrystalPainter {
                 double el = Math.sqrt(ex * ex + ey * ey + ez * ez);
                 double sl = Math.min(H, 3.2) * (0.22 + 0.25 * h(seed, 15 + side, i));
                 shard(be, ice, out[0] + nx * side * 0.15, out[1] - 0.05, out[2] + nz * side * 0.15, ex / el, ey / el, ez / el, sl,
-                        sl * 0.3, 4, h(seed, 17 + side, i) * 6.283, 0.65f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz, light);
+                        sl * 0.3, 4, h(seed, 17 + side, i) * 6.283, 0.92f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz, light);
             }
         }
     }

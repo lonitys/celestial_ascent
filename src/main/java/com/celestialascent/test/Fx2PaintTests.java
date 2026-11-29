@@ -331,24 +331,26 @@ public final class Fx2PaintTests {
                             ly = out[1];
                             lz = out[2];
                         }
-                        worst = Math.max(worst, (len - 1) / s.height());
-                        check(h, len <= FxPainters.waveArcBound(s), s.material() + " wave profile " + len + " past its bound "
-                                + FxPainters.waveArcBound(s));
+                        worst = Math.max(worst, len / FxPainters.waveArcBound(s, part));
+                        check(h, len <= FxPainters.waveArcBound(s, part), s.material() + " wave profile (part " + part + ") " + len
+                                + " past its bound " + FxPainters.waveArcBound(s, part));
                     }
                 }
             }
         }
-        check(h, worst < 4, "profiles stay well under the 4.5 heights the bound allows: " + worst);
+        check(h, worst < 0.95, "profiles stay under their bounds with room: " + worst);
         h.succeed();
     }
 
-    /** A pretend cost per quality and form (high 10 000, medium 6 000, low 3 000, a silhouette 1 000; ultra 15 000). */
-    private static final FxBudget.Estimator COST = (spec, q, f) -> f == FxForm.SILHOUETTE ? 1000
+    /** High's budget: the pretend costs below are shares of it. */
+    private static final int B = FxQuality.HIGH.budget;
+    /** A pretend cost per quality and form: high a sixth of high's budget, medium a tenth, low a twentieth, a silhouette a sixtieth, ultra a quarter. */
+    private static final FxBudget.Estimator COST = (spec, q, f) -> f == FxForm.SILHOUETTE ? B / 60
             : switch (q) {
-                case LOW -> 3000;
-                case MEDIUM -> 6000;
-                case HIGH -> 10000;
-                case ULTRA -> 15000;
+                case LOW -> B / 20;
+                case MEDIUM -> B / 10;
+                case HIGH -> B / 6;
+                case ULTRA -> B / 4;
             };
 
     private static List<FxBudget.Item> items(int n, double first, double gap) {
@@ -369,7 +371,7 @@ public final class Fx2PaintTests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void budgetLowersTheFarthestAndKeeps(GameTestHelper h) {
         FxBudget budget = new FxBudget();
-        List<FxBudget.Item> l = items(8, 5, 4); // 8 at high: 80 000 against high's 60 000
+        List<FxBudget.Item> l = items(8, 5, 4); // 8 at high: 8/6 of the budget
         budget.decide(l, FxQuality.HIGH, COST);
         for (int i = 0; i < 8; i++) {
             CoreTests.eq(h, i < 5 ? FxQuality.HIGH : FxQuality.LOW, l.get(i).quality(), "effect " + i + " (the 3 farthest go low)");
@@ -385,7 +387,7 @@ public final class Fx2PaintTests {
             seen.add(b.toString());
         }
         check(h, seen.stream().distinct().count() == 1, "no flips while it stays within 10 % over and 20 % under: " + seen.stream().distinct().toList());
-        // two near ones end: 6 effects, 3 low = 39 000 < 48 000 -> the nearest low ones come back while it fits
+        // two near ones end: 3 high and 3 low, 0.65 of the budget, under 0.8 -> the nearest low ones come back while it fits
         l.remove(0);
         l.remove(0);
         budget.decide(l, FxQuality.HIGH, COST);

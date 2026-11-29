@@ -139,7 +139,7 @@ final class SheetPainter {
     /**
      * The largest ranges of TU and TV a part's tiling makes over its whole life, for {@link #estimate}: the tile sizes of
      * {@link #paintPart}, with what grows (a wall's height, a jet between its tail and head, a wave's profile, capped at
-     * {@link #waveArcBound}) at its most.
+     * {@link #waveArcBound}) at their most.
      */
     private void bounds(Spec s, int part, double tile) {
         double w = s.width();
@@ -148,7 +148,7 @@ final class SheetPainter {
             case WAVE -> {
                 double ut = waveTile(s, tile);
                 boundU = 2 * w / ut;
-                boundV = part == Fx2Shapes.WAVE_FOAM ? Math.max(1, s.height()) * 2.5 / ut : Math.max(1, waveArcBound(s) / ut);
+                boundV = part == Fx2Shapes.WAVE_FOAM ? Math.max(1, s.height()) * 2.5 / ut : Math.max(1, waveArcBound(s, part) / ut);
             }
             case WALL -> {
                 double lh = Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z);
@@ -356,7 +356,7 @@ final class SheetPainter {
                 resU = Math.max(6, quality.around * 2 / 3) + 1;
                 resV = lines(s.from().distanceTo(s.to()), cell, 3);
             }
-            case POOL -> resU = resV = lines(2 * w, cell, 3);
+            case POOL -> resU = resV = lines(2 * w, Math.min(cell, w / 3), 3); // at least 7 lines: its round edge stays round
             case DOME -> {
                 if (s.material() == Fx2.Material.ICE) {
                     resU = Math.max(7, quality.around * 3 / 5) + 1;
@@ -371,19 +371,22 @@ final class SheetPainter {
     }
 
     /**
-     * The length a wave's profile (back foot over the crest to the lip, or foot up the face to the lip) never exceeds,
-     * with its ripples: its tiling counts on it.
+     * The length a wave's profile never exceeds, with its ripples: its body (back foot over the crest to the lip) or its
+     * face (foot up under the lip to its tip). Its tiling and its estimate count on it.
      */
-    static double waveArcBound(Spec s) {
-        return WAVE_ARC * s.height() + 1;
+    static double waveArcBound(Spec s, int part) {
+        return (part == Fx2Shapes.WAVE_FACE ? WAVE_ARC_FACE : WAVE_ARC) * s.height() + 1;
     }
 
-    /** Most profile lengths per wave height ({@link #waveArcBound}; measured at most 3.5 over Fx2PaintTests' shapes). */
-    private static final double WAVE_ARC = 4.5;
+    /**
+     * Most profile lengths per wave height ({@link #waveArcBound}; measured at most 4.04 for the body and 2.07 for the
+     * face, the +1 included, over Fx2PaintTests' shapes).
+     */
+    private static final double WAVE_ARC = 4.5, WAVE_ARC_FACE = 2.4;
 
     /** A wave's tile size (blocks per repeat): never more than {@link #MAX_TILES} across it or up its profile. */
     private static double waveTile(Spec s, double tile) {
-        return Math.max(tile, Math.max(2 * s.width(), waveArcBound(s)) / MAX_TILES);
+        return Math.max(tile, Math.max(2 * s.width(), waveArcBound(s, Fx2Shapes.WAVE_BODY)) / MAX_TILES);
     }
 
     private static int lines(double extent, double cell, int min) {
@@ -516,7 +519,7 @@ final class SheetPainter {
             }
             // the tiles up the profile: never more than its bound allows (the estimate counts on it), so a profile
             // longer than its bound (never seen) stretches its texture a little instead
-            double ut = waveTile(s, tile), unit = Math.max(ut, len / Math.max(1, waveArcBound(s) / ut));
+            double ut = waveTile(s, tile), unit = Math.max(ut, len / Math.max(1, waveArcBound(s, part) / ut));
             for (int j = 0; j < n0; j++) baseT[j] = (float) (baseT[j] / unit + bV);
             nv = splitTable(vs, tv, n0);
         } else {
@@ -911,13 +914,14 @@ final class SheetPainter {
     }
 
     /**
-     * Ice's glint candidates on one part: as many as about a fifth of high quality's grid points, at most 120. Each
-     * quality keeps the candidates whose hash lies under its share (low a sixth of ultra's), so a lower quality only drops
-     * glints and never moves one.
+     * Ice's glint candidates on one part: about two fifths of high quality's grid points, at most 240 (the far side's are
+     * hidden by the near side's depth, so about as many show as when every grid point could glint). Each quality keeps the
+     * candidates whose hash lies under its share (low a sixth of ultra's), so a lower quality only drops glints and never
+     * moves one.
      */
     private int sparkleCandidates(Spec s, int part) {
         resolution(s, part, FxQuality.HIGH);
-        return (int) Math.max(4, Math.min(120, Math.round(0.46 * resU * resV)));
+        return (int) Math.max(4, Math.min(240, Math.round(0.92 * resU * resV)));
     }
 
     private static boolean sparkleKept(Spec s, int part, int i, FxQuality quality) {
