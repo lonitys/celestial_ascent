@@ -487,7 +487,8 @@ public final class BossAi {
 
     /**
      * The hit of an anti-air move (the boss's own or the {@link #GROUNDING_PULSE}): {@link GroundedEffect} for
-     * {@link #GROUNDED_TICKS} ticks (no gliding, no flight; Slow Falling goes; no particles, the icon shows), and a pull
+     * {@link #GROUNDED_TICKS} ticks (no gliding, no flight; Slow Falling goes; no particles, the icon shows; a longer one
+     * left from an earlier descent is cut back to that), and a pull
      * down and toward the boss. The fall starts afresh here, and while the effect lasts it never counts for more than
      * {@link GroundedEffect#MAX_FALL} blocks, so the landing hurts but does not kill. Creative and spectator players are
      * left alone.
@@ -508,6 +509,8 @@ public final class BossAi {
     public static void groundTarget(CelestialBoss boss, LivingEntity t) {
         if (ignored(t) || !t.isAlive()) return;
         GroundedEffect.endSafeDescent(t); // a new hit decides afresh
+        MobEffectInstance earlier = t.getEffect(GroundedEffect.GROUNDED);
+        if (earlier != null && earlier.getDuration() > GROUNDED_TICKS) t.removeEffect(GroundedEffect.GROUNDED); // an earlier descent's: afresh too
         t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, GROUNDED_TICKS, 0, false, false, true), boss);
         t.resetFallDistance();
         if (t instanceof Player p && p.isFallFlying()) p.stopFallFlying();

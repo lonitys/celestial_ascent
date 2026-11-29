@@ -20,10 +20,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.EffectCures;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -101,7 +103,8 @@ public final class SafeDescentTests {
     /**
      * Over safe ground nothing changes: a gliding player 8 blocks above ground, with Slow Falling of its own and a safe
      * descent left from an earlier hit, is pulled exactly as before (0.5 toward the boss, 1.4 down), loses its Slow
-     * Falling and gets none.
+     * Falling and gets none. The long Grounded that earlier descent left does not survive at its old length: this hit
+     * decides afresh, Grounded for its normal time.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH, skyAccess = true)
     public static void flierOverGroundIsPulledAsBefore(GameTestHelper h) {
@@ -112,6 +115,7 @@ public final class SafeDescentTests {
             ServerPlayer p = rig.glider(new Vec3(10.5, TOP + HIGH, 8.5));
             p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600));
             GroundedEffect.allowSlowFalling(p);
+            p.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, 600, 0, false, false, true));
             BossAi.groundTarget(boss, p);
             Vec3 in = new Vec3(boss.getX() - p.getX(), 0, boss.getZ() - p.getZ()).normalize().scale(BossAi.PULL_IN);
             Vec3 v = p.getDeltaMovement();
@@ -220,6 +224,50 @@ public final class SafeDescentTests {
                 h.assertTrue(GroundedEffect.floating(p[2]), "nobody breaks it: the descent goes on");
                 h.assertFalse(p[3].isFallFlying(), "still grounded: its glide is stopped");
                 h.assertTrue(GroundedEffect.floating(p[3]), "still grounded: the descent goes on");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The saved descent goes with Grounded, so none is left behind: when Grounded is removed (on its own, by milk, or by
+     * {@code /effect clear} or a totem, which clear everything), for either kind of descent; when Grounded runs out under
+     * a descent toward safe ground (a potion's longer Slow Falling stays, its own); and when its player turns creative
+     * mid-descent. (A floating descent outlives Grounded's normal end on purpose: flierOverALavaSeaOnlyFloats.)
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH, skyAccess = true)
+    public static void descentGoesWithGrounded(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer[] creative = {null};
+        Pig[] pig = {null};
+        rig.guard(() -> {
+            ServerPlayer p = rig.descender(new Vec3(2.5, TOP + HIGH, 2.5), false);
+            p.removeEffect(GroundedEffect.GROUNDED);
+            h.assertFalse(GroundedEffect.slowFallingAllowed(p), "Grounded removed: the descent goes");
+            p = rig.descender(new Vec3(6.5, TOP + HIGH, 2.5), true);
+            p.removeEffect(GroundedEffect.GROUNDED);
+            h.assertFalse(GroundedEffect.slowFallingAllowed(p), "Grounded removed: a floating descent goes too");
+            p = rig.descender(new Vec3(10.5, TOP + HIGH, 2.5), false);
+            p.removeEffectsCuredBy(EffectCures.MILK);
+            h.assertFalse(GroundedEffect.slowFallingAllowed(p), "milk: the descent goes");
+            p = rig.descender(new Vec3(14.5, TOP + HIGH, 2.5), true);
+            p.removeAllEffects();
+            h.assertFalse(GroundedEffect.slowFallingAllowed(p), "everything cleared (/effect clear, a totem): the descent goes");
+            creative[0] = rig.descender(new Vec3(2.5, TOP + HIGH, 12.5), false);
+            creative[0].setGameMode(GameType.CREATIVE);
+            pig[0] = rig.pig(new Vec3(8.5, TOP + 60, 10.5));
+            GroundedEffect.allowSlowFalling(pig[0]);
+            pig[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600)); // a potion's, longer than Grounded
+            pig[0].addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, 5, 0, false, false, true));
+        });
+        h.runAfterDelay(15, () -> {
+            try {
+                h.assertFalse(GroundedEffect.slowFallingAllowed(creative[0]), "turned creative mid-descent: the descent goes");
+                h.assertFalse(pig[0].hasEffect(GroundedEffect.GROUNDED), "the pig's Grounded ran out");
+                h.assertTrue(pig[0].hasEffect(MobEffects.SLOW_FALLING), "its own Slow Falling stays");
+                h.assertFalse(GroundedEffect.slowFallingAllowed(pig[0]), "Grounded ran out: the descent goes");
             } finally {
                 rig.cleanUp();
             }
@@ -451,6 +499,13 @@ public final class SafeDescentTests {
             GroundedEffect.allowFloating(p);
             p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, BossAi.RESCUE_SLOW_FALLING, 0, false, false, true));
             if (grounded) p.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, BossAi.GROUNDED_TICKS, 0, false, false, true));
+            return p;
+        }
+
+        /** A mock survival player in the air, grounded, in a safe descent: floating, or toward safe ground. */
+        ServerPlayer descender(Vec3 rel, boolean floating) {
+            ServerPlayer p = floater(rel, true);
+            if (!floating) GroundedEffect.allowSlowFalling(p);
             return p;
         }
 
