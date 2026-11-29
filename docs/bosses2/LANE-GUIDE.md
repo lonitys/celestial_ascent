@@ -66,7 +66,7 @@ the table: `boss/BossTimings.java`, `BossClips.java`, `BossCombo.java`, `ZoneGro
 | `datagen/LangGen.java`, `LangGenDe.java` | only your bosses' own methods (`tideTitan()`, ...), already in place; then `./gradlew runData` |
 | `datagen/EntityLootGen.java` | one empty loot table line per minion, as `EntityLootGen.java:63` |
 | `animkit/` (`tools/art/animkit`) | add; never fork its contract into a script (`animkit.attacks`); the Frost Titan's animation file must stay byte-identical (rebuild it and compare) |
-| `titans/validate.py`, `bosses/validate.py`, `titans/build_all.py` | add your bosses' and minions' entries |
+| `titans/validate.py`, `bosses/validate.py`, `titans/build_all.py` | add your bosses' and minions' entries (a bosses-family minion: one `MINIONS` entry in the unified contract, `docs/bosses2/PHASE3.md`) |
 | the shared test classes (`AiRuleTests`, `Bosses2Tests`, `BossAiTests`, `AnimationTests`, `MinionTests`) | only the lines that name your boss (see "AI rule tests change" in section 8) |
 | `tools/art/timings/*.json` | only your bosses' files; if a shared change rewrites all of them (`-PwriteTimings` after a blend change), say so |
 
@@ -712,6 +712,9 @@ before you judge a shot. Back up the shots you report.
 
 ## 9. Open for phase 3
 
+**Phase 3 has started: the consolidated TODO list, merged from this section and the three lanes' lists, is in
+`docs/bosses2/PHASE3.md`; track open work there.** This section is kept as it stood at the end of phase 1.
+
 - **Poise against the cap:** one capped hit (8 %) exceeds the 6 % poise, so a single strong hit staggers every 20 s.
   With strong modded weapons that may make bosses too easy. Consider requiring 2 hits or a higher share; decide in the
   balance pass with sub-project B's presets.
@@ -722,7 +725,8 @@ before you judge a shot. Back up the shots you report.
   the same. Add one if two lanes write the same loop.
 - **`groundingPulseWithoutOwnAntiAir`** needs a test boss once no unconverted ground boss is left (section 8).
 - **The bosses family's `validate.py` has no minion contract yet** (`titans/validate.py:44` has): the Empire and Stars
-  lanes add theirs (additively, the first one in ports the titans' check).
+  lanes add theirs (additively, the first one in ports the titans' check). Done in phase 3: one contract for both
+  lanes' minions (`docs/bosses2/PHASE3.md`, "The unified minion contract").
 - **Merging:** shared-file changes from the three lane reports; the timings files (one per boss, so few conflicts);
   `Showcase` (keep all sides); registries (keep all lines).
 

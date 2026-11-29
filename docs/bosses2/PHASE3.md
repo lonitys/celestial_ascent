@@ -1,0 +1,189 @@
+# Bosses 2.0, phase 3: integration
+
+The three phase-2 lanes were merged into `feature/bosses-2` on 2026-11-29. This file records how the merge went and
+holds the one phase-3 TODO list. It replaces the three lanes' "Open for phase 3" sections
+(`LANE-NOTES-titans.md`, `LANE-NOTES-stars.md` under "Sun Herald", `LANE-NOTES-empire.md`) and section 9 of
+`LANE-GUIDE.md` as the place to track what is left. The lane notes stay as the record of each lane's decisions.
+
+## How the merge went
+
+| Step | Commit | Conflicts and how they were resolved |
+|---|---|---|
+| Titans (`feature/bosses-2-titans`, 0e69414) | 86b3b70 (`--no-ff`) | none (it would have fast-forwarded); 482 GameTests pass |
+| Stars (`feature/bosses-2-stars`, b1cd221) | ea556c4 | `client/Showcase.java`: both lanes only inserted (diffed with `--patience`, each side is 0 deletions), so every side was kept in full and `build()` calls each lane's tour; `datagen/EntityLootGen.java`: every minion's loot line kept; lang `en_us`/`de_de`: one side taken, then regenerated with `runData`. 661 GameTests pass |
+| Empire (`feature/bosses-2-empire`, f91779f) | e3d8ce0 | the same three as above, plus `tools/art/bosses/validate.py` (below). `build()` now calls all nine bosses' tours, Frost to Sovereign |
+| Fix | 9cda3c2 | `NebulaLeviathanTests.rimBreaksWithinThePlainStageChange` failed once after the merge (54 boss ticks in its 200 test ticks; see below). Timeout 200 to 500 |
+
+Checked after the merge:
+- `CelestialBoss.staggerNow` came identically from Titans and Empire: one copy. No other helper was added by two lanes:
+  the only shared framework class two lanes touched is `CelestialBoss` (Titans: `SpinningBone`, `spinningBones`,
+  `spinSpeed`; Empire: `arenaZone`, `dieWithParent`), and `bosslib.export_anims` changed identically in Stars and
+  Empire. EdgeGuard is gone from both Stars bosses (replaced by the base's `BossKnockback`); what is left of the name
+  are the batch hooks `afterEdgeGuard` of their tests, which are real batches. `ZoneGround`'s flat drawing of a zone
+  with no ground under it (Stars, render only) is now the base's, as the Stars lane asked.
+- `./gradlew runData` writes nothing new: the generated files are committed and current.
+- `bosses/validate.py`: 6 bosses, 5 minions, 0 errors, 0 warnings. `titans/validate.py`: 4 titans, 4 minions, 0 errors.
+- `python -m unittest animkit.test_attacks animkit.test_euler` (from `tools/art`): 24 tests OK.
+- Every art script rebuilt (`titans/build_all.py --no-preview`; each bosses-family boss and minion script, then
+  `gen_stages.py`): every animation, geo and texture file byte-identical, `git status` clean.
+- Euler scan of every animation file: animkit's own rule (`euler.long_way`, with the lerp path and the 1 ms step rule)
+  finds only the minion death tumbles (Crystal Warden, Frost Shardling, Riftling). The coarser scratch scan
+  (`euler_wrap2.py`) also lists the 360-degree step pairs (Sentinel, Colossus, Shield Drone) and five Sun Herald staff
+  pairs: `settle` seams 0.2-0.4 ms apart and two lock passes (y near 90) whose real turn is 20-27 degrees; none is a bug.
+- GameTests: 803, all passing three times in a row after the fix below (the lanes' 482 + 499 + 462 with the base's 320
+  counted once: 1443 - 2 x 320).
+- The showcase's animation check (`runClient -Pshowcase -PshowcaseOnly="anim_check.*"`): `[AnimCheck] PASS: 6790 frames
+  watched`.
+
+**The late-ticking boss.** The GameTest server ticks as fast as it can (a 200-tick test takes well under a second),
+while the entity sections of a far, freshly loaded spot of the grid load asynchronously in wall-clock time. A boss can
+therefore start ticking a hundred and more test ticks after its test began. A test timed by the test's ticks then sees
+a boss that "did nothing". Time such tests by the boss's own `tickCount` and leave the timeout room for a late start
+(`rimBreaksWithinThePlainStageChange` does both now). `FailedTestCleanup` did its job in that run: the one failure left
+no echo in the batches after it.
+
+## The unified minion contract (`tools/art/bosses/validate.py`)
+
+The Stars and the Empire lane had each ported the titans' minion check into the bosses family with its own schema
+(Stars: `{move, anims: {name: seconds}}`, `check_minion`; Empire: `{anims: {name: (seconds, mode)}}`,
+`check_minion_anims` and a `cubes` parameter for `check_geo`). There is one now:
+
+```python
+MINIONS = {
+    "riftling": {"hitbox": (0.7, 1.0), "move": "walk", "cubes": (12, 70),
+                 "anims": {"idle": (2.4, "loop"), "walk": (0.8, "loop"), "attack": (0.9, "once"),
+                           "spawn": (1.0, "once"), "death": (1.0, "hold")}},
+    ...
+}
+```
+
+- `move`: the move loop, as the minion's Java class's `moveAnimation()` returns it (`walk` or `fly`).
+- `cubes`: the model's cube range.
+- `anims`: exactly the five clips of `BossMinion.animationNames()`, each `(seconds, mode)`, the mode `loop` (idle and
+  the move loop), `once` (attack, spawn) or `hold` (death, `hold_on_last_frame`).
+
+`check_minion` checks, in this order:
+1. The entry (`check_minion_spec`): the five clips and their modes; the move loop against the class's
+   `moveAnimation()`; `attack` against its `attackDuration()` (18 ticks unless overridden), `spawn` against
+   `BossMinion.SPAWN_TICKS`, `death` against vanilla's 20 ticks before removal.
+2. The four files.
+3. The geo through the bosses' `check_geo` with the minion's cube range: the format, the identifier, a sound bone tree
+   under root, root/body/head, no head rest rotation x/y, box and face UVs inside the atlas.
+4. The textures: 2x the declared size, the glowmask on the texture.
+5. The clips (`check_minion_anims`): each clip's length and loop mode; keys numeric and inside their clip, on bones
+   that exist; head x/y keys only in `spawn` and `death`; loop seams (a warning); any clip outside the contract (a
+   warning: it is never played).
+
+It covers every minion of the family: Crystal Warden, Starling and Ember Acolyte (Stars), Shield Drone and Riftling
+(Empire). The titans' four minions stay in `titans/validate.py`, which has its own contract in its titans' style.
+
+## Phase-3 TODO
+
+Merged from the three lanes' lists and the lane guide's section 9, with duplicates removed. Each item names its source:
+T Titans, S Stars, E Empire, G the lane guide.
+
+### Framework
+
+- [ ] **Hazard damage vs shields** (T, S). Every hit is `mobAttack`/`strike`, so a raised shield blocks it:
+  - the Magma burn clock, streams and pools;
+  - the Storm's strikes and the Tide's currents;
+  - the Herald's supernova, from anywhere in the open;
+  - the Herald's eclipse pillars and rain globs, which fall from above, blocked by a shield raised toward the herald.
+
+  Their knockback also comes from the boss's position. Decide on a damage type of their own (`bypasses_shield`, and
+  `no_knockback` for falling ones, as the sun fire's type) or a framework option on `strike`.
+- [ ] **`passiveTick` during a stagger** (G, T): auras and ambient hazards keep running (Magma heat and burn clock, Storm
+  strikes). Decide whether a stagger pauses them.
+- [ ] **The stage-change explosion hides the boss** (S, E): `CelestialBoss` starts every TRANSITION with two
+  `EXPLOSION_EMITTER`s at the boss's middle, which cover it for about 12 ticks under the title card (rule 4.6). Shrink or
+  replace it, here or in the Fx 2.0 pass.
+- [ ] **`SafePush.burns()` names `stars.SunFireBlock`** (S): move unsafe landing ground (lava, fire, magma, sun fire) to a
+  block tag so `boss/` names no lane's block.
+- [ ] **One "ground under a player" helper in `ZoneGround`** (S): `groundY(level, x, z, e.getY(), depth)` starts 2 blocks
+  above the feet, so a zone lands on a low roof over the player. Move `SunHerald.groundUnder` (from the feet down, a
+  door, ladder or open trapdoor is no wall) to `ZoneGround` and use it wherever a boss puts a zone under a player.
+- [ ] **Spinning bones, blends, stage postures** (T, E): move the Void Sovereign's halo and chest star onto the Titans
+  lane's `spinningBones`, then blend "main" 5 ticks (its walk cuts stop jumping) and give its stages postures; the same
+  for any other boss with blend 0.
+- [ ] **`groundingPulseWithoutOwnAntiAir` needs a test boss of its own** (G, T): every ground boss has its own anti-air
+  now, so the test falls back to forcing the pulse on a Frost Titan and no longer tests the AI rule choosing it.
+- [ ] **Tests timed by test ticks** (merge): check the boss-heavy tests for timing by the test's ticks where a late
+  first boss tick would break them (see "The late-ticking boss"); time them by the boss's `tickCount`.
+- [ ] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
+  `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change").
+- Dropped: `findReady(predicate, target)` (G). No lane wrote that loop.
+
+### Per boss
+
+- [ ] **Tide** (T): `WHIRL_PULL` 0.09 to `SafePush.walkablePull` (the land cap is 0.0733); the drain's edge cases with
+  chunks unloaded; a waterlogged slab keeps its water.
+- [ ] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
+  the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed.
+- [ ] **Magma** (T): the obsidian shell as model parts instead of block displays moved at 20 Hz (with Fx 2.0).
+- [ ] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
+  (`NebulaLeviathan.java:692`) lead by `getDeltaMovement()`, which never holds a player's walking on the server: use
+  `getKnownMovement()`, as the Herald's rain does.
+- [ ] **Herald** (S): the eclipse misses a player climbing a ladder higher than `Telegraph.REACH_UP` (its circle goes on
+  the floor below): a column hit for the pillar, as the anti-air moves have. The supernova does not reach a player more
+  than ~40 blocks above its core (accepted unless it plays badly).
+- [ ] **Void Sovereign** (E): the Abyss's own cracking stone sinks under a standing player inside a live arena, outside
+  any record (refill by its raw 1200 ticks); only the pits and the holes beside them are spared
+  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone.
+- [ ] **Confirm in a real client** (E; test players have no physics): the black hole and the gravity well can be walked
+  out of on land, packed ice, water and in the air (a sprint-jump).
+
+### Animation
+
+- [ ] **Euler for every boss** (S, T): key solved rotations through `animkit.euler.track`, call `euler.settle` (and
+  `euler.sample_finer` for a held prop's chain) last in each clip, run `euler.check` after the export, as the Herald's
+  build does. Make the shared helper pick the branch with the following fixed keys in view (the Tide's local `near`
+  fixes only the two flagged trident keys; applied to all it would lengthen the water jet's turn).
+- [ ] **The Frost Titan's `_transition`** lifts both feet at once and holds them up until the strike (T): step one foot at
+  a time and rear up with the trunk, as the Magma Titan's fix did.
+- [ ] **Walk strides vs `stageSize`** (T): the feet slide 8-16 % in stages 2 and 3 (every titan, the Frost Titan too).
+- [ ] **Move `solve(..., ground=)` and the Magma script's `check_contacts` into `animkit.rig`** (T).
+- [ ] **The bake's 0.35-degree key reduction** lets a planted sole drift up to ~0.07 (T; Magma intro tick 4: 0.05).
+- [ ] **Magma limb overlaps** (T): the shoulder boulders against the chest ("Limb overlaps left in"); a model change if
+  wanted.
+
+### Balance (with sub-project B's presets)
+
+- [ ] **Poise vs the 8 % cap** (G, T, S): one capped hit exceeds the 6 % poise, so a single strong hit staggers every
+  20 s; while the Seraph is shielded one capped hit (8 % x 0.7) no longer staggers it. Consider 2 hits or a higher share.
+- [ ] **Fight lengths** within ±20 % of 1.1.0 at the same gear (G, T).
+- [ ] **Magma** (T): the molten rain deals 49 to a player standing still, a lava pool 25, all damage over time at once up
+  to 11 a second.
+- [ ] **Tide** (T): the tsunami is easier to clear by swimming up than by jumping.
+- [ ] **Herald** (S): single hits 7 to 38 with the halved burns (the coordinator's fix round); tune them.
+- [ ] **Colossus** (E):
+  - the healing crystals mend 3 % a second, up to 90 % of its health over their 600-tick life;
+  - the crystals can come back to back (cooldown 500, shorter than their life);
+  - overlapping rift_storm bullets can keep a player levitating through the whole 160-tick storm (30 ticks per bullet,
+    one every 12 ticks);
+  - five guards plus up to four Riftlings at stage 3.
+- [ ] **Void Sovereign** (E):
+  - the throne's band damage, 8 every 20 ticks where the floor is gone;
+  - the Unmaking deals up to 88 to one player in every circle;
+  - a possible fifth Void Wraith for up to 20 ticks after an unload.
+
+### Effects (Fx 2.0, `feature/bosses-2-fx`)
+
+- [ ] **All nine bosses** (T, S, E): their effects are still particles and block displays. The lists are in the lane
+  notes: "Effects for stage c to replace (Fx 2.0)" (Storm), "Effects for the effects pass (Fx 2.0)" (Magma), "Effects
+  for the Fx 2.0 pass" (Herald), "Effects for Fx 2.0" (Void Sovereign). The other five bosses have no list of their own:
+  take their effects from their moveset tables (the Sentinel and the Colossus: lasers, cannon fire, rifts, bullets,
+  portals, the crystals' beams). The Herald's flare beam should start at the staff's sun (a model point).
+
+### Docs
+
+- [ ] **`BossKnockback.Ally`** (E): document it in LANE-GUIDE §3.6 (allies) and §8 ("Knockback is the framework's" still
+  says the Void Sovereign's wraiths are not covered), and in `BossKnockback`'s class javadoc.
+- [ ] **The Codex** still says "four phases" for the Void Sovereign (E; the guide chapter).
+
+### Port pass (sub-project E)
+
+- [ ] The Fx 2.0 renderer backend per MC version.
+- [ ] `VoidWraith.doHurtTarget` copies vanilla's (to send a Knockback weapon's push through `BossKnockback.knockback`);
+  its signature changes in 1.21.2 and later (E).
+- [ ] The Storm Titan's lightning rod: newer versions add weathering copper parts (T).
+- [ ] The sun fire's data-driven damage type needs its JSON in each port's data pack (`SunFireDamage.of` looks it up).
