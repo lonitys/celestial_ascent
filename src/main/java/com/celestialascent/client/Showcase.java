@@ -2514,7 +2514,7 @@ public final class Showcase {
 
     /**
      * The camera of the death's close beats: in front of it to its left, 9.5 blocks out at a player's eye height, looking
-     * 3.6 degrees down (at a point a block up its body), so the whole Sovereign, its crown too, lies between the top
+     * 6.7 degrees down (at a point half a block up its body), so the whole Sovereign, its crown too, lies between the top
      * letterbox bar and the DEFEATED card (sovereignEye's camera looked up at its chest: the card hid its legs and hips).
      */
     private static void sovereignDeathEye(ServerPlayer p) {
@@ -2523,7 +2523,7 @@ public final class Showcase {
         Vec3 f = Vec3.directionFromRotation(0, boss.yBodyRot);
         Vec3 left = new Vec3(f.z, 0, -f.x);
         Vec3 at = boss.position().add(f.scale(9.0)).add(left.scale(3.0));
-        look(p, at.x, boss.getY(), at.z, boss.getX(), boss.getY() + 1.0, boss.getZ());
+        look(p, at.x, boss.getY(), at.z, boss.getX(), boss.getY() + 0.5, boss.getZ());
     }
 
     /**
@@ -3521,8 +3521,9 @@ public final class Showcase {
     /**
      * The blends where a pop would show, frame by frame, at one angle (it faces the camera throughout): an attack forced
      * from the stage-2 idle (it starts and ends on the base pose), 0 to 4 ticks (the attack's 4-tick blend); its end back
-     * into the idle ("main" blends 0: the clip must end on the idle's first frame), void_cleave's (a quiet end: by then no
-     * cone of void crosses the view); and "main"'s cuts out of the stage-3 idle at the middle of its loop (where the old
+     * into the idle ("main" blends 0: the clip must end on the idle's first frame), collapse's (a quiet one: its circles
+     * and cracks lie under the target behind the camera; abyssal_rend's and void_cleave's cones of void still filled the
+     * view at their ends); and "main"'s cuts out of the stage-3 idle at the middle of its loop (where the old
      * idle crouched deepest): into the stagger (its clip comes on screen {@link CelestialBoss#clipLag} ticks after the
      * stagger began: 1 for the Sovereign), into the death (which always starts from stage 3), and into the walk
      * (walk_p3's first frame: the feet together). abyssal_rend for the start, from the stage-2 idle: a move that neither
@@ -3530,7 +3531,7 @@ public final class Showcase {
      */
     private static void sovereignBlendShots() {
         sovereignSequence("boss2_void_sovereign_blend_start", 1, p -> sovereignForce(p, "abyssal_rend"), 0, new int[]{1, 2, 3, 4, 6});
-        sovereignSequence("boss2_void_sovereign_blend_end", 1, p -> sovereignForce(p, "void_cleave"), 26, new int[]{28, 29, 30, 31, 33});
+        sovereignSequence("boss2_void_sovereign_blend_end", 1, p -> sovereignForce(p, "collapse"), 36, new int[]{38, 39, 40, 41, 43});
         sovereignSequence("boss2_void_sovereign_blend_stagger", 2, p -> {
             CelestialBoss b = sovereign(p);
             if (b == null) return;
