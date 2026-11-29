@@ -1,6 +1,8 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
+import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
@@ -16,6 +18,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
@@ -342,6 +345,36 @@ public final class BossKnockbackTests {
                 rig.assertOffGround(byNobody, byNobody.getDeltaMovement());
                 h.assertTrue(byBoss.getDeltaMovement().x >= 0, "the boss's still pushes away (or only lifts), " + byBoss.getDeltaMovement());
                 rig.assertLandsOnGround(byBoss, "a boss's explosion by the void");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The Void set's dash refuses damage without leaving it on NeoForge's damage stack (a cancelled incoming-damage event
+     * would: NeoForge 21.1 pushes the damage, then returns without popping it, and a stale boss damage could claim a
+     * later knockback). A player in the full set dashes: a zombie's hit does nothing, the stack stays empty; falling out
+     * of the world still hurts.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void voidDashLeavesNoStaleDamage(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer p = rig.player(new Vec3(5.5, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Abyss.VOID_HELMET.get()));
+                p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Abyss.VOID_CHESTPLATE.get()));
+                p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Abyss.VOID_LEGGINGS.get()));
+                p.setItemSlot(EquipmentSlot.FEET, new ItemStack(Abyss.VOID_BOOTS.get()));
+                ArmorSets.onKey(p, 0); // the dash
+                Zombie zombie = rig.zombie(new Vec3(3.5, TOP, 5.5));
+                float health = p.getHealth();
+                h.assertFalse(p.hurt(p.damageSources().mobAttack(zombie), 4), "the dash shrugs the hit off");
+                CoreTests.eq(h, health, p.getHealth(), "health after the refused hit");
+                h.assertTrue(p.damageContainers.isEmpty(), "no damage left on the stack, " + p.damageContainers.size());
+                h.assertTrue(p.hurt(p.damageSources().fellOutOfWorld(), 1), "falling out of the world still hurts");
             } finally {
                 rig.cleanUp();
             }

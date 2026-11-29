@@ -68,7 +68,12 @@ public class AscendantAbilities implements ArmorAbility {
             return;
         }
         titan.onHurt(p, e);
-        voidSet.onHurt(p, e);
+    }
+
+    /** The Void set's dash. */
+    @Override
+    public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
+        return voidSet.invulnerableTo(p, source);
     }
 
     @Override
