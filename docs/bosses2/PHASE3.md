@@ -171,13 +171,14 @@ boss's hits are now:
 A push a hazard gives on purpose (a geyser's lift, a meteor's throw out of its circle) stays the move's own. Minions'
 hits stay blows. Tests: `Bosses2Tests.hazardPassesAShieldWithoutKnockback` (the framework: a hazard passes the shield
 with no knockback, a blow is still blocked and knocks back), `HazardTests` (one hazard each of the Magma, Storm and
-Tide Titans, the Sun Herald, the Astral Seraph and the Void Sovereign, forced on a shielded player).
+Tide Titans, the Sun Herald, the Astral Seraph and the Void Sovereign, forced on a shielded player; the Storm's sky bolt
+on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash blocked as a blow, `tideUndertowCrashIsABlow`).
 
 | Boss | Hazards | Blows |
 |---|---|---|
 | Frost Titan | blizzard's stings and its spikes under creatures; avalanche (falls); absolute_zero's freeze; shatter (the frost bursts); the frost line (fallback) | frost_breath (a cone aimed); frozen_grasp; slam, slam_triple; ice_spikes (a wave run from it at the target); icicle_volley |
-| Tide Titan | whirlpool's eye (the current stings); undertow's crash (the water comes down round it); bubble_prison's sting; the tide field (fallback) | trident_throw, trident_volley (projectiles); tidal_wave and tsunami (waves it sends at the target); riptide_lunge; water_jet (aimed) |
-| Storm Titan | lightning_call (bolts from the sky on circles); static_field; tempest's ring; eye_of_storm's wall (closing in from outside); the sky's strikes; the rods and storm points | wind_gust; thunder_clap; thunder_spear (thrown, bursts where it lands); sky_bolt and chain_lightning (bolts aimed at a target); storm_dash |
+| Tide Titan | whirlpool's eye (the current stings); bubble_prison's sting; the tide field (fallback) | trident_throw, trident_volley (projectiles); tidal_wave and tsunami (waves it sends at the target); riptide_lunge; water_jet (aimed); undertow's crash (a blast round it; phase 3 step B) |
+| Storm Titan | lightning_call (bolts from the sky on circles); static_field; tempest's ring; eye_of_storm's wall (closing in from outside); the sky's strikes; the rods and storm points; sky_bolt (lightning from the sky on the flier; phase 3 step B) | wind_gust; thunder_clap; thunder_spear (thrown, bursts where it lands); chain_lightning (a bolt aimed at a target, leaping on); storm_dash |
 | Magma Titan | the burn clock (streams, pools, crack hazards, the heat); meteor (falls); fire_geyser and lava_geysers (from below); cataclysm's fissures (erupt from below); molten_rain's globs | eruption (a blast round it); flame_breath (a cone aimed); magma_fist's punch and the crack line it runs on |
 | Sentinel Construct | mortar_salvo's shells (lobbed, fall on circles); the pylons' zaps | laser, sweep_laser, tracking_laser, overload (beams from it); stomp; charge |
 | Ender Colossus | inversion's slam down (gravity); gravity_well's crush | void_slam; ender_beam; rift_blink's blast where it steps out; portal_ambush; sky_inversion (a tether aimed); the shulker bullets (projectiles with their own damage) |

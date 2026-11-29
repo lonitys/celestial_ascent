@@ -573,12 +573,14 @@ public class StormTitan extends TitanBoss {
     /**
      * The sky bolt: lightning strikes the target itself, if it is still in reach and sight, and pulls it down (grounded).
      * Only the target: nothing on the ground under it is hit. A target that obeyed the warning and came down (it is no
-     * longer in the air) is not hit, but grounded all the same, so it cannot take off again at once.
+     * longer in the air) is not hit, but grounded all the same, so it cannot take off again at once. Lightning from the
+     * sky: a hazard (strikeHazard), as the sky's other strikes, so a shield does not stop it and it knocks nobody back;
+     * the pull down is the grounding's own.
      */
     private void skyBolt(LivingEntity t) {
         if (!t.isAlive() || t.level() != level() || !isEnemy(t) || distanceTo(t) > SKY_BOLT_RANGE || !hasLineOfSight(t)) return;
         lightningAt(t.position());
-        if (stillAirborne(t)) hitTarget(t, SKY_BOLT_DAMAGE);
+        if (stillAirborne(t)) strikeHazard(t, SKY_BOLT_DAMAGE);
         BossAi.groundTarget(this, t);
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, t.getX(), t.getY() + t.getBbHeight() * 0.5, t.getZ(), 24, 0.4, 0.6, 0.4, 0.3);
     }

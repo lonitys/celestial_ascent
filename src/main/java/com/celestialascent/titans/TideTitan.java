@@ -9,6 +9,7 @@ import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
@@ -778,13 +779,18 @@ public class TideTitan extends TitanBoss {
         if (k % 10 == 0) playSound(SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_INSIDE, 2f, 0.5f);
     }
 
-    /** The undertow's end: the water crashes down round the titan, hitting and throwing out everything in its circle. */
+    /**
+     * The undertow's end: the water crashes down round the titan, hitting and throwing out everything in its circle. A
+     * blast round the titan, so a blow ({@code strike}): a shield raised toward it blocks the hit, and the hit knocks back
+     * away from it. The throw out comes on top of that knockback, the two made safe together ({@link SafePush#of}).
+     */
     private void undertowCrash(Telegraph crash, Vec3 c) {
         for (LivingEntity e : enemiesIn(crash)) {
-            strikeHazard(e, 10);
+            strike(e, 10);
             Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
             away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
-            e.push(away.x * 1.1, 0.45, away.z * 1.1);
+            e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * 1.1, 0.45, away.z * 1.1)));
+            e.hasImpulse = true;
             e.hurtMarked = true;
         }
         sl().sendParticles(ParticleTypes.SPLASH, c.x, c.y + 0.6, c.z, 40, UNDERTOW_CRASH * 0.6, 0.4, UNDERTOW_CRASH * 0.6, 0.4);
