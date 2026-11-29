@@ -341,14 +341,15 @@ public final class ArenaEdits {
     }
 
     /**
-     * Ends this boss's edits with that tag now, as their expiry would (loaded chunks): each block becomes what was under
-     * that layer. Shatter bursting the walls, a pillar sinking early.
+     * Ends this boss's edits with that tag now, as their expiry would: each block becomes what was under that layer.
+     * Shatter bursting the walls, a pillar sinking early. In unloaded chunks they end as their chunk loads
+     * ({@link ArenaEditData#expire}).
      *
-     * @return the number of positions that changed
+     * @return the number of positions that changed now
      */
     public int expire(String tag) {
         if (!(boss.level() instanceof ServerLevel level)) return 0;
-        return ArenaEditData.get(level).take(level, boss.getUUID(), p -> true, l -> tag.equals(l.tag()));
+        return ArenaEditData.get(level).expire(level, boss.getUUID(), tag);
     }
 
     /** Number of positions this boss has changed that are not restored yet. */

@@ -1460,6 +1460,52 @@ public final class TideTitanTests {
     }
 
     /**
+     * The titan unloaded with its tide standing (its chunk unloads: the edits stay for its return) still has its tide
+     * watched: a player's slab put into the water, then the reef wall broken in a loaded chunk, drains the whole tide on
+     * the next tick, before any water flows, and the slab gives the titan's water back (the record's own rule, with no
+     * titan there to see it). Without it the water poured out of the gap, free to make new sources outside the record,
+     * and the slab poured for ever after the expiry. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_orphan")
+    public static void tideWithItsTitanUnloadedStillDrains(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        BlockPos slab = new BlockPos(5, 2, 5);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        BlockPos[] gap = {null};
+        h.runAfterDelay(impact + 6, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            h.assertTrue(h.getLevel().getFluidState(h.absolutePos(slab)).isSource(), "the slab's place is tide water");
+            h.getLevel().setBlock(h.absolutePos(slab), Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), Block.UPDATE_ALL);
+            gap[0] = boss[0].tideReef().get(0);
+            AiRuleTests.unpin(boss[0]);
+            boss[0].setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // remove() is not called: the edits stay
+        });
+        h.runAfterDelay(impact + 8, () -> {
+            h.assertTrue(TideTitan.tideOrphaned(boss[0].getUUID()), "the tide is watched without its titan");
+            CoreTests.eq(h, List.of(slab), soaked(h, List.of(slab)), "the slab is waterlogged");
+            h.assertFalse(water(h, false).isEmpty(), "the tide's water stands");
+            h.getLevel().destroyBlock(gap[0], false); // as a player breaks it: neighbours woken
+        });
+        h.runAfterDelay(impact + 10, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water right after the gap");
+            CoreTests.eq(h, List.of(), soaked(h, List.of(slab)), "the slab after the drain");
+            h.assertFalse(TideTitan.tideOrphaned(boss[0].getUUID()), "the drained tide is let go");
+        });
+        h.runAfterDelay(impact + 25, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+            for (ServerPlayer q : List.of(p)) h.getLevel().getServer().getPlayerList().remove(q);
+            quietly(h, Blocks.AIR.defaultBlockState(), List.of(slab));
+            CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(h.getLevel()).count(boss[0].getUUID()), "records left");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
+            h.succeed();
+        });
+    }
+
+    /**
      * A creature where the reef wall would go keeps its place: no wall block goes into it (it would suffocate, or a crawler
      * die), the tide shrinks there instead. A player stands in the floor's north-west corner, in the cell where both
      * layers' wall would stand (the tide's round edge cuts the corner; the test's barrier walls close it elsewhere). In a
