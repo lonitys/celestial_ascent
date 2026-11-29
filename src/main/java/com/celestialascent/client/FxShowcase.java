@@ -67,6 +67,10 @@ final class FxShowcase {
         zoneOnLava();
         zonesInWaterAndLight();
         depthOrder();
+        volumes();
+        beams();
+        debris();
+        flashes();
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 199 25 24 199 30 minecraft:air", "time set 6000");
@@ -356,6 +360,160 @@ final class FxShowcase {
         });
     }
 
+    // ------------------------------------------------------------------ FX-2: volumes, beams, debris, the flash
+
+    private static void night(ServerPlayer p) {
+        Showcase.cmd(p, "time set 18000");
+    }
+
+    /**
+     * Every volume from outside and from inside (the camera in its fog), by day and by night where it matters: a driving
+     * blizzard with warning zones in it (thinned around them), rain, embers over a lava pool, star dust, void motes, motes
+     * of light; and four small blizzards at low, medium, high and ultra.
+     */
+    private static void volumes() {
+        String outside = eyes(-3, 203.5, -9, 0, 206, 16), inside = eyes(0, 201.62, 9, 0, 201.8, 24);
+        BiConsumer<ServerPlayer, CelestialBoss> blizzard = (p, a) -> {
+            a.fxStartedAgo(Fx2.blizzard(at(0, 16), 13, 14, 2000).wind(11, -1, 3).seed(901), 100);
+            var level = p.serverLevel();
+            Fx.warn(level, Telegraph.circle(at(-1, 19), 3), 40, CelestialBoss.accentColor("frost_titan"));
+            Fx.warn(level, Telegraph.line(at(-9, 13), at(9, 13), 1.1), 40, CelestialBoss.accentColor("frost_titan"));
+        };
+        shot("fx_gallery_blizzard", outside, 20, blizzard);
+        shot("fx_gallery_blizzard_night", outside, 20, (p, a) -> {
+            night(p);
+            blizzard.accept(p, a);
+        });
+        shot("fx_gallery_blizzard_inside", inside, 20, blizzard);
+        shot("fx_gallery_blizzard_inside_night", inside, 20, (p, a) -> {
+            night(p);
+            blizzard.accept(p, a);
+        });
+        BiConsumer<ServerPlayer, CelestialBoss> rain = (p, a) -> a.fxStartedAgo(Fx2.rain(at(0, 16), 14, 15, 2000).wind(5, 0, 2).seed(902), 100);
+        shot("fx_gallery_rain", outside, 0, rain);
+        shot("fx_gallery_rain_inside", inside, 0, rain);
+        shot("fx_gallery_rain_night", outside, 0, (p, a) -> {
+            night(p);
+            rain.accept(p, a);
+        });
+        BiConsumer<ServerPlayer, CelestialBoss> embers = (p, a) -> {
+            a.fxStartedAgo(Fx2.pool(at(0, 16), 6, 2000).material(Material.LAVA).seed(903), 100);
+            a.fxStartedAgo(Fx2.embers(at(0, 16), 10, 10, 2000).seed(904), 100);
+        };
+        shot("fx_gallery_embers_night", outside, 0, (p, a) -> {
+            night(p);
+            embers.accept(p, a);
+        });
+        shot("fx_gallery_embers_inside_night", inside, 0, (p, a) -> {
+            night(p);
+            embers.accept(p, a);
+        });
+        BiConsumer<ServerPlayer, CelestialBoss> dust = (p, a) -> a.fxStartedAgo(Fx2.stardust(at(0, 16), 11, 12, 2000).seed(905), 100);
+        shot("fx_gallery_stardust_night", outside, 0, (p, a) -> {
+            night(p);
+            dust.accept(p, a);
+        });
+        shot("fx_gallery_stardust_inside_night", inside, 0, (p, a) -> {
+            night(p);
+            dust.accept(p, a);
+        });
+        BiConsumer<ServerPlayer, CelestialBoss> motes = (p, a) -> a.fxStartedAgo(Fx2.motes(at(0, 16), 11, 12, 2000).seed(906), 100);
+        shot("fx_gallery_motes", outside, 0, motes);
+        shot("fx_gallery_motes_inside", inside, 0, motes);
+        shot("fx_gallery_glints_night", outside, 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(Fx2.volume(at(0, 16), 9, 10, 2000).material(Material.LIGHT).seed(907), 100);
+        });
+        shot("fx_gallery_volume_quality", STRIP_CAM, 0, (p, a) -> {
+            for (int i = 0; i < 4; i++) a.fxStartedAgo(Fx2.blizzard(at(ROW[i], 14), 4, 8, 2000).seed(908).quality(i + 1), 100);
+        });
+    }
+
+    /**
+     * Beams: a light pillar, a pulsing red laser, a void ray and a green repair beam by day and by night, one up close;
+     * and beams behind sheets: behind a wave (its thick body hides them, its thin lip and the sky above do not) and
+     * through a water dome (a bubble's clear face lets it show).
+     */
+    private static void beams() {
+        String cam = eyes(0, 203.5, -3, 0, 205, 14);
+        BiConsumer<ServerPlayer, CelestialBoss> four = (p, a) -> {
+            a.fxStartedAgo(Fx2.beam(new Vec3(-10, 224, 18), at(-10, 18), 1.5, 400).seed(911), 30);
+            a.fxStartedAgo(Fx2.beam(new Vec3(-4, 204, 24), new Vec3(5, 201.2, 9), 0.42, 400).color(0xFF3A3A).with(Fx2.PULSE).seed(912), 30);
+            a.fxStartedAgo(Fx2.beam(new Vec3(12, 213, 24), at(6, 13), 1.1, 400).material(Material.VOID).seed(913), 30);
+            a.fxStartedAgo(Fx2.beam(new Vec3(-7, 202, 10), new Vec3(1, 204.5, 13), 0.32, 400).color(0x5CFF8A).seed(914), 30);
+        };
+        shot("fx_gallery_beams", cam, 0, four);
+        shot("fx_gallery_beams_night", cam, 0, (p, a) -> {
+            night(p);
+            four.accept(p, a);
+        });
+        shot("fx_gallery_beam_close", eyes(-2.5, 202.5, 6, 0, 205, 12), 0,
+                (p, a) -> a.fxStartedAgo(Fx2.beam(new Vec3(1, 216, 12), at(0, 11), 1.2, 400).seed(915), 30));
+        long end = peelSeed(false);
+        shot("fx_gallery_depth_beam_behind_wave", eyes(0, 201.62, 0, 0, 204, 14), 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.wave(at(0, 19), at(0, 9), 8, 4.5, 30).seed(end), 20);
+            a.fxStartedAgo(Fx2.beam(new Vec3(-3, 216, 24), at(-2, 23), 1.2, 400).seed(916), 30);
+            a.fxStartedAgo(Fx2.beam(new Vec3(14, 202.5, 24), new Vec3(-14, 203, 23), 0.45, 400).color(0xFF3A3A).seed(917), 30);
+        });
+        shot("fx_gallery_depth_beam_behind_dome", eyes(0, 202, 2, 0, 202, 12), 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.dome(at(0, 11), 3.5, 400).seed(918), 60);
+            a.fxStartedAgo(Fx2.beam(new Vec3(-8, 202.5, 13), new Vec3(8, 202.5, 13), 0.5, 400).color(0xFF3A3A).seed(919), 30);
+            a.fxStartedAgo(Fx2.beam(new Vec3(1.2, 214, 14), at(1.2, 14), 0.9, 400).seed(920), 30);
+        });
+    }
+
+    /**
+     * Debris: rock, ice shards, lava bombs, armour plates and star fragments thrown up and landing (left to right), in
+     * flight, bouncing and lying; by night the lava bombs and stars glow and trail; feathers swinging down.
+     */
+    private static void debris() {
+        String cam = eyes(0, 202.6, 5, 0, 201.2, 13);
+        Fx2.Piece[] pieces = {Fx2.Piece.ROCK, Fx2.Piece.ICE_SHARD, Fx2.Piece.LAVA_BOMB, Fx2.Piece.ARMOR, Fx2.Piece.STAR};
+        for (int k : new int[]{8, 16, 34}) {
+            shot("fx_gallery_debris_t" + k, cam, 0, (p, a) -> {
+                for (int i = 0; i < pieces.length; i++) {
+                    double x = 8 - 4 * i;
+                    a.fxStartedAgo(Fx2.debris(new Vec3(x, 200.6, 13), new Vec3(x, 200, 13), 1.7, pieces[i], 80).height(2.2)
+                            .color(i == 3 ? 0xB8C4D6 : 0).seed(930 + i), k);
+                }
+            });
+        }
+        shot("fx_gallery_debris_night_t10", eyes(0, 203, 2, 0, 203.5, 14), 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(Fx2.debris(new Vec3(-4, 201, 14), new Vec3(-4, 200, 14), 4, Fx2.Piece.LAVA_BOMB, 80).height(5).seed(940), 10);
+            a.fxStartedAgo(Fx2.debris(new Vec3(5, 210, 14), new Vec3(5, 200, 14), 3, Fx2.Piece.STAR, 80).height(0.5).seed(941), 10);
+        });
+        shot("fx_gallery_debris_feathers", eyes(0, 202.5, 6, 0, 203.2, 12), 0, (p, a) -> a.fxStartedAgo(
+                Fx2.debris(new Vec3(0, 205, 12), new Vec3(0, 200, 12), 4, Fx2.Piece.FEATHER, 400).count(40).height(2).seed(942), 30));
+        shot("fx_gallery_debris_end_stone", cam, 0, (p, a) -> a.fxStartedAgo(
+                Fx2.debris(new Vec3(0, 202, 14), new Vec3(0, 200, 14), 6, Fx2.Piece.END_STONE, 80).count(30).height(4).seed(943), 18));
+    }
+
+    /**
+     * The sky flash: a bolt with the flash striking near, by night; the same bolt without it; and with the player's
+     * {@code fx.flashes} off.
+     */
+    private static void flashes() {
+        String cam = eyes(0, 201.62, 0, 0, 205, 14);
+        Spec bolt = Fx2.bolt(new Vec3(4, 232, 22), at(2, 18), 8).seed(1000);
+        shot("fx_gallery_flash", cam, 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(bolt.with(Fx2.FLASH), 0);
+        });
+        shot("fx_gallery_flash_none", cam, 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(bolt, 0);
+        });
+        Showcase.STEPS.add(new Showcase.Step(2, p -> Showcase.client(() -> FxClientConfig.FLASHES.set(false)), null, 0, 0,
+                CameraType.FIRST_PERSON));
+        shot("fx_gallery_flash_off", cam, 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(bolt.with(Fx2.FLASH), 0);
+        });
+        Showcase.STEPS.add(new Showcase.Step(2, p -> Showcase.client(() -> FxClientConfig.FLASHES.set(true)), null, 0, 0,
+                CameraType.FIRST_PERSON));
+    }
+
     // ------------------------------------------------------------------ cost
 
     private static boolean measuring;
@@ -363,64 +521,151 @@ final class FxShowcase {
     private static int fpsBefore = -1;
     private static boolean vsyncBefore;
     private static FxQuality qualityBefore;
+    /** The fx_perf gate: the fx renderer's 99th percentile frame after warm-up at HIGH may not pass this (ms). */
+    static final double GATE_MS = 2.0;
+    /** Frames left out at the start of each measurement (the quality settles, buffers grow). */
+    static final int WARMUP = 40;
+    /** The renderer's frame count when the current measurement began, and what it measures (null: the empty view). */
+    private static long measuredFrom;
+    private static String measuredWhat;
+    private static double highP99 = -1;
+    private static final java.util.List<String> PERF_LINES = new java.util.ArrayList<>();
+    private static final String PERF_CAM = eyes(-4, 203, 2, 2, 201.5, 16);
 
     /**
-     * Frame time with a busy stage-3 screen of effects at the client's high setting, the same effects at the client's low
-     * setting ({@code fx.quality}, as a player sets it: the renderer decides the rest on its own), then the same view
-     * without them; each with its average and its longest frame.
+     * The fx_perf gate (spec 1.3): the heaviest realistic stage-3 mix from the bosses' effect lists at once (the Storm
+     * Titan's eye wall, rain and bolts, the Frost Titan's blizzard and ice debris, the Tide Titan's whirlpool and waves,
+     * the Magma Titan's lava pools, embers and lava bombs, the Sentinel's lasers and zaps, a light pillar), the camera
+     * inside the blizzard and the rain (their fog on), measured through the client's own {@code fx.quality} at HIGH (the
+     * gate), then LOW, MEDIUM and ULTRA, then the same view without effects. Each logs the fx renderer's mean, 99th
+     * percentile and peak frame and the frame rate; the gate fails (a crash report ends the run, after the shots) when
+     * the 99th percentile at HIGH passes {@link #GATE_MS}.
      */
     private static void perf() {
-        Showcase.STEPS.add(new Showcase.Step(40, p -> {
+        Showcase.STEPS.add(new Showcase.Step(60, p -> {
             Showcase.cmd(p, "tick unfreeze");
-            Showcase.cmd(p, "tp @s 0 207 -8 0 24");
+            Showcase.cmd(p, "time set 6000");
+            Showcase.cmd(p, "tp @s " + PERF_CAM);
             CelestialBoss a = anchor(p);
             if (a == null) return;
             a.clearFx();
-            perfEffects(a, 0);
+            perfScene(a);
+            perfPulses(p, 60);
         }, "fx_gallery_perf", 0, 0, CameraType.FIRST_PERSON));
-        Showcase.STEPS.add(new Showcase.Step(100, p -> Showcase.client(FxShowcase::startMeasuring), "fx_gallery_perf_effects", 0, 0,
-                CameraType.FIRST_PERSON));
-        Showcase.STEPS.add(new Showcase.Step(100, p -> {
+        FxQuality[] order = {FxQuality.HIGH, FxQuality.LOW, FxQuality.MEDIUM, FxQuality.ULTRA};
+        for (FxQuality q : order) {
+            Showcase.STEPS.add(new Showcase.Step(200, p -> {
+                Showcase.client(() -> {
+                    finish();
+                    setQuality(q);
+                    startMeasuring();
+                    measuredWhat = q.name();
+                });
+                perfPulses(p, 200);
+            }, "fx_gallery_perf_" + q.name().toLowerCase(Locale.ROOT), 0, 0, CameraType.FIRST_PERSON));
+        }
+        Showcase.STEPS.add(new Showcase.Step(20, p -> { // the effects fade out before the empty view is measured
             Showcase.client(() -> {
-                report("27 effects (4 waves, 3 funnels, 4 pools, 3 domes, 2 walls, 2 jets, 6 arcs), fx.quality HIGH");
-                setQuality(FxQuality.LOW);
-                startMeasuring();
-            });
-            CelestialBoss a = anchor(p);
-            if (a == null) return;
-            a.clearFx();
-            perfEffects(a, 0);
-        }, "fx_gallery_perf_low", 0, 0, CameraType.FIRST_PERSON));
-        Showcase.STEPS.add(new Showcase.Step(100, p -> {
-            Showcase.client(() -> {
-                report("the same 27 effects, fx.quality LOW");
+                finish();
                 setQuality(qualityBefore);
-                startMeasuring();
             });
             CelestialBoss a = anchor(p);
             if (a != null) a.clearFx();
-        }, "fx_gallery_perf_base", 0, 0, CameraType.FIRST_PERSON));
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        Showcase.STEPS.add(new Showcase.Step(100, p -> Showcase.client(() -> {
+            startMeasuring();
+            measuredWhat = "no effects";
+        }), "fx_gallery_perf_base", 0, 0, CameraType.FIRST_PERSON));
         Showcase.STEPS.add(new Showcase.Step(5, p -> Showcase.client(() -> {
             if (!measuring) return;
-            report("the same view without effects");
+            finish();
             measuring = false;
             Minecraft mc = Minecraft.getInstance();
             mc.options.framerateLimit().set(fpsBefore);
             mc.options.enableVsync().set(vsyncBefore);
+            var log = com.mojang.logging.LogUtils.getLogger();
+            for (String line : PERF_LINES) log.info("[FxPerf] {}", line);
+            if (highP99 < 0) {
+                log.error("[FxPerf] FAIL: no HIGH measurement");
+            } else if (highP99 > GATE_MS) {
+                String what = String.format(Locale.ROOT, "fx renderer p99 %.3f ms at HIGH, over the %.1f ms gate", highP99, GATE_MS);
+                log.error("[FxPerf] FAIL: {}", what);
+                mc.delayCrash(net.minecraft.CrashReport.forThrowable(new IllegalStateException("fx_perf gate: " + what), "Fx perf gate"));
+            } else {
+                log.info("[FxPerf] PASS: fx renderer p99 {} ms at HIGH (gate {} ms)", String.format(Locale.ROOT, "%.3f", highP99), GATE_MS);
+            }
         }), "fx_gallery_perf_end", 0, 0, CameraType.FIRST_PERSON));
     }
 
-    /** The perf screen's 27 effects, at a forced quality (0: the client's setting). */
-    private static void perfEffects(CelestialBoss a, int q) {
-        for (int i = 0; i < 4; i++) a.fx(Fx2.wave(at(ROW[i], 26), at(ROW[i], 2), 4, 3.6, 320).quality(q));
-        for (int i = 0; i < 3; i++) a.fx(Fx2.funnel(at(-9 + 9 * i, 16), 3, 6, 400).material(i == 1 ? Material.LAVA : Material.WATER).quality(q));
-        for (int i = 0; i < 4; i++) a.fx(Fx2.pool(at(ROW[i], 6), 3.5, 400).material(i % 2 == 0 ? Material.LAVA : Material.ICE).quality(q));
-        for (int i = 0; i < 3; i++) a.fx(Fx2.dome(at(-9 + 9 * i, 22), 2.5, 400).material(i == 2 ? Material.LIGHT : Material.ICE).quality(q));
-        a.fx(Fx2.wall(at(-16, 24), at(-8, 24), 4, 400).quality(q));
-        a.fx(Fx2.wall(at(8, 24), at(16, 24), 4, 400).material(Material.LAVA).quality(q));
-        a.fx(Fx2.tube(new Vec3(-4, 206, 4), at(0, 14), 0.6, 400).height(1).quality(q));
-        a.fx(Fx2.tube(new Vec3(4, 206, 4), at(0, 14), 0.6, 400).height(1).material(Material.LAVA).quality(q));
-        for (int i = 0; i < 6; i++) a.fx(Fx2.arc(new Vec3(-12 + 4 * i, 202, 10), new Vec3(-8 + 4 * i, 203, 12), 400).color(0xB06BFF).quality(q));
+    /** The stage-3 full load's lasting effects (2000 ticks: they outlive the measurements). */
+    private static void perfScene(CelestialBoss a) {
+        int life = 2000;
+        a.fx(Fx2.funnel(at(2, 16), 15, 15, life).inner(12.5).seed(801)); // the Storm Titan's eye wall
+        a.fx(Fx2.rain(at(0, 12), 24, 16, life).wind(5, 0, 2).seed(802));
+        a.fx(Fx2.blizzard(at(-6, 10), 18, 15, life).wind(11, -1, 4).seed(803));
+        a.fx(Fx2.whirlpool(at(10, 16), 7, life).spout(4).seed(804));
+        a.fx(Fx2.wave(at(-12, 28), at(-12, 2), 5, 4, life - 20).seed(805));
+        a.fx(Fx2.wave(at(14, 28), at(14, 2), 4, 3.5, life - 20).seed(806));
+        for (int i = 0; i < 3; i++) a.fx(Fx2.pool(at(-16 + 14 * i, i == 1 ? 26 : 22), 4.5, life).material(Material.LAVA).seed(807 + i));
+        a.fx(Fx2.embers(at(-2, 22), 12, 9, life).seed(810));
+        a.fx(Fx2.beam(new Vec3(-14, 214, 18), at(-14, 18), 1.4, life).seed(811)); // a light pillar
+        for (int i = 0; i < 3; i++) {
+            a.fx(Fx2.beam(new Vec3(-8 + 8 * i, 203, 28), new Vec3(-4 + 6 * i, 201, 6), 0.42, life).color(0xFF3A3A).with(Fx2.PULSE).seed(812 + i));
+        }
+        a.fx(Fx2.beam(new Vec3(16, 210, 26), at(8, 12), 1.0, life).material(Material.VOID).seed(815));
+        for (int i = 0; i < 4; i++) a.fx(Fx2.arc(new Vec3(-10 + 6 * i, 202, 12), new Vec3(-6 + 6 * i, 203, 15), life).color(0xB06BFF).seed(816 + i));
+    }
+
+    /** During a measurement: two bolts every 10 ticks (the Storm Titan's strikes), debris bursts every 30 (ice, rock, lava bombs). */
+    private static void perfPulses(ServerPlayer p, int ticks) {
+        for (int k = 0; k < ticks; k += 10) {
+            int tick = k;
+            Scheduler.later(p.serverLevel(), tick, () -> {
+                CelestialBoss a = anchor(p);
+                if (a == null) return;
+                for (int j = 0; j < 2; j++) {
+                    double x = -14 + ((tick / 10 * 7 + j * 13) % 28);
+                    a.fx(Fx2.bolt(new Vec3(x + 3, 228, 20), at(x, 18), 8).with(Fx2.FLASH));
+                }
+                if (tick % 30 == 0) {
+                    a.fx(Fx2.debris(new Vec3(-6, 214, 12), at(-6, 12), 6, Fx2.Piece.ICE_SHARD, 60).height(0.5));
+                    a.fx(Fx2.debris(at(6, 16), at(6, 16), 5, Fx2.Piece.ROCK, 60).height(4));
+                    a.fx(Fx2.debris(at(-2, 22), at(-2, 22), 6, Fx2.Piece.LAVA_BOMB, 60).height(5));
+                }
+            });
+        }
+    }
+
+    /** Ends the current measurement: its line for the report (the renderer's mean, p99 and peak; the frame rate). */
+    private static void finish() {
+        if (!measuring || measuredWhat == null) return;
+        long[] all = FxRenderer.profileSamples;
+        long from = measuredFrom + WARMUP, to = FxRenderer.profileFrames;
+        int n = (int) Math.max(0, Math.min(all.length, to - from));
+        double frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
+        if (n == 0) {
+            PERF_LINES.add(String.format(Locale.ROOT, "%s: %d frames, %.2f ms a frame (%.0f fps), fx renderer idle", measuredWhat, frames,
+                    frameMs, frameMs > 0 ? 1000 / frameMs : 0));
+            measuredWhat = null;
+            return;
+        }
+        long[] s = new long[n];
+        for (int i = 0; i < n; i++) s[i] = all[(int) ((from + i) & (all.length - 1))];
+        java.util.Arrays.sort(s);
+        double sum = 0;
+        for (long v : s) sum += v;
+        double p99 = s[Math.min(n - 1, (int) Math.ceil(0.99 * n) - 1)] / 1e6, p50 = s[n / 2] / 1e6, peak = s[n - 1] / 1e6;
+        long fxFrames = Math.max(1, FxRenderer.profileFrames - measuredFrom);
+        PERF_LINES.add(String.format(Locale.ROOT,
+                "%s: fx renderer mean %.3f ms (painting %.3f, sorting, uploading and drawing %.3f), median %.3f, p99 %.3f, peak %.3f over "
+                        + "%d frames (after %d warm-up); whole frame %.2f ms (%.0f fps), peak %.2f ms; %d vertices (%d estimated) and %d "
+                        + "effects a frame, %.2f lowered and %.2f silhouettes",
+                measuredWhat, sum / n / 1e6, FxRenderer.profilePaintNanos / 1e6 / fxFrames, FxRenderer.profileStageNanos / 1e6 / fxFrames,
+                p50, p99, peak, n, WARMUP, frameMs, frameMs > 0 ? 1000 / frameMs : 0, frameMaxNanos / 1e6,
+                FxRenderer.profileVertices / fxFrames, FxRenderer.profileEstimated / fxFrames, FxRenderer.profileEffects / fxFrames,
+                FxRenderer.profileLowered / (double) fxFrames, FxRenderer.profileSilhouettes / (double) fxFrames));
+        if ("HIGH".equals(measuredWhat)) highP99 = p99;
+        measuredWhat = null;
     }
 
     /** The client's own fx.quality setting (the config value a player changes), remembering the one before. */
@@ -439,24 +684,11 @@ final class FxShowcase {
         mc.options.framerateLimit().set(260); // unlimited
         mc.options.enableVsync().set(false);
         frames = frameNanos = frameMaxNanos = lastFrame = 0;
-        FxRenderer.profileNanos = FxRenderer.profileFrames = FxRenderer.profileVertices = FxRenderer.profileEffects = 0;
+        FxRenderer.profileNanos = FxRenderer.profileVertices = FxRenderer.profileEffects = 0;
         FxRenderer.profileLowered = FxRenderer.profileSilhouettes = FxRenderer.profileMaxNanos = FxRenderer.profileEstimated = 0;
+        FxRenderer.profilePaintNanos = FxRenderer.profileStageNanos = 0;
+        measuredFrom = FxRenderer.profileFrames; // the samples go on counting (a ring of the last frames)
         measuring = true;
-    }
-
-    private static void report(String what) {
-        double frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
-        long fxFrames = Math.max(1, frames); // per frame measured (the renderer skips frames without effects)
-        com.mojang.logging.LogUtils.getLogger().info("[showcase] fx perf, {}: {} frames, {} ms per frame ({} fps), peak frame {} ms; "
-                        + "fx renderer {} ms per frame, peak {} ms; {} vertices ({} estimated) and {} effects per frame, {} lowered and {} "
-                        + "silhouettes per frame by the budget", what, frames,
-                String.format(Locale.ROOT, "%.2f", frameMs), String.format(Locale.ROOT, "%.0f", frameMs > 0 ? 1000 / frameMs : 0),
-                String.format(Locale.ROOT, "%.2f", frameMaxNanos / 1e6),
-                String.format(Locale.ROOT, "%.3f", FxRenderer.profileNanos / 1e6 / fxFrames),
-                String.format(Locale.ROOT, "%.3f", FxRenderer.profileMaxNanos / 1e6), FxRenderer.profileVertices / fxFrames,
-                FxRenderer.profileEstimated / fxFrames,
-                FxRenderer.profileEffects / fxFrames, String.format(Locale.ROOT, "%.2f", FxRenderer.profileLowered / (double) fxFrames),
-                String.format(Locale.ROOT, "%.2f", FxRenderer.profileSilhouettes / (double) fxFrames));
     }
 
     @SubscribeEvent
