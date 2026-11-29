@@ -2,6 +2,7 @@ package com.celestialascent.abyss;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
@@ -46,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -53,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * Void Sovereign (3,000 HP), the final boss, deep in the Abyss, on the 2.0 framework.
@@ -681,6 +684,35 @@ public class VoidSovereign extends CelestialBoss {
         shadowWisp(to);
         playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.4f);
         return true;
+    }
+
+    /** Sovereigns that ticked lately (server thread only; weakly held: an unloaded or removed one drops out). */
+    private static final Set<VoidSovereign> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * Whether {@code pos} lies in the arena of a live Void Sovereign in that level: one loaded and alive (its death scene
+     * included), within {@link ArenaEdits#RADIUS} of its home (horizontally, and 16 blocks up or down). The Abyss's
+     * cracking stone holds there ({@link AbyssalStoneBlock#sparedByAnArena}).
+     */
+    public static boolean arenaHolds(ServerLevel level, BlockPos pos) {
+        if (LIVE.isEmpty()) return false;
+        for (VoidSovereign s : List.copyOf(LIVE)) {
+            if (s.isRemoved()) {
+                LIVE.remove(s);
+                continue;
+            }
+            if (s.level() != level) continue;
+            BlockPos h = s.home();
+            if (Math.abs(pos.getY() - h.getY()) <= 16 && ArenaEdits.withinReach(h, pos)) return true;
+        }
+        return false;
+    }
+
+    /** A Sovereign joining a level counts as live there ({@link #arenaHolds}) until it is removed. */
+    @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        if (!level().isClientSide) LIVE.add(this);
     }
 
     /** Hiding: shadow_step when it can start (behind the hidden target), else a plain step out of the shadows by it. */

@@ -1913,4 +1913,37 @@ public final class VoidSovereignTests {
             h.succeed();
         });
     }
+
+    /**
+     * The Abyss's own cracking stone holds under a standing player inside a live Void Sovereign's arena: its floor is
+     * spared ({@code AbyssalStoneBlock.stepOn} schedules no crack), so the arena never changes outside its record. Outside
+     * the arena's reach, or once the Sovereign is gone, it cracks under a player as ever. Test players have no physics:
+     * the step is called as an entity's move calls it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = MECHANICS)
+    public static void abyssalStoneHoldsInALiveArena(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        VoidSovereign boss = sovereign(h, AT, 0);
+        boss.setNoAi(true);
+        BlockPos rel = new BlockPos(4, 1, 4);
+        h.setBlock(rel, com.celestialascent.abyss.Abyss.ABYSSAL_STONE.get());
+        BlockPos at = h.absolutePos(rel);
+        net.minecraft.world.level.block.state.BlockState stone = h.getLevel().getBlockState(at);
+        BlockPos far = at.offset(com.celestialascent.boss.ArenaEdits.RADIUS + 8, 0, 0);
+        h.runAfterDelay(2, () -> {
+            stone.getBlock().stepOn(h.getLevel(), at, stone, p);
+            h.assertFalse(h.getLevel().getBlockTicks().hasScheduledTick(at, stone.getBlock()), "the arena's stone holds under the player");
+            h.assertTrue(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "spared inside the live arena");
+            h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), far), "not beyond its reach");
+            done(h, boss);
+        });
+        h.runAfterDelay(4, () -> {
+            stone.getBlock().stepOn(h.getLevel(), at, stone, p);
+            h.assertTrue(h.getLevel().getBlockTicks().hasScheduledTick(at, stone.getBlock()), "without the Sovereign it cracks as ever");
+            h.getLevel().getServer().getPlayerList().remove(p);
+            h.setBlock(rel, Blocks.STONE);
+            h.getLevel().getBlockTicks().clearArea(new net.minecraft.world.level.levelgen.structure.BoundingBox(at));
+            h.succeed();
+        });
+    }
 }
