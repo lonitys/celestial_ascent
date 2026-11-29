@@ -569,6 +569,49 @@ public final class Fx2Tests {
         h.succeed();
     }
 
+    /**
+     * The wire ids are the ordinals, append-only: the known ones stay put, an unknown one is null (never wrapped onto an
+     * old kind), and only the named kinds are sheets (a kind FX-2 appends is no sheet by default).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void kindAndMaterialIdsAreSafe(GameTestHelper h) {
+        Kind[] kinds = {Kind.WAVE, Kind.WALL, Kind.FUNNEL, Kind.TUBE, Kind.POOL, Kind.DOME, Kind.BOLT, Kind.ARC};
+        for (int i = 0; i < kinds.length; i++) {
+            CoreTests.eq(h, i, kinds[i].ordinal(), kinds[i] + "'s id never moves");
+            CoreTests.eq(h, kinds[i], Kind.byId(i), "id " + i);
+            CoreTests.eq(h, i < 6, kinds[i].isSheet(), kinds[i] + " is a sheet");
+        }
+        CoreTests.eq(h, kinds.length, Kind.values().length, "every kind pinned here");
+        Fx2.Material[] mats = {Fx2.Material.WATER, Fx2.Material.LAVA, Fx2.Material.ICE, Fx2.Material.LIGHT};
+        for (int i = 0; i < mats.length; i++) {
+            CoreTests.eq(h, i, mats[i].ordinal(), mats[i] + "'s id never moves");
+            CoreTests.eq(h, mats[i], Fx2.Material.byId(i), "material id " + i);
+        }
+        CoreTests.eq(h, mats.length, Fx2.Material.values().length, "every material pinned here");
+        for (int id : new int[]{-1, 8, 9, 127, 255}) check(h, Kind.byId(id) == null, "unknown kind id " + id);
+        for (int id : new int[]{-1, 4, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
+        h.succeed();
+    }
+
+    /** A payload with a kind or material id this version does not know decodes as null and the client's store drops it. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void unknownKindsAreDropped(GameTestHelper h) {
+        Spec s = Fx2.pool(new Vec3(1, 64, 2), 3, 50).seed(5);
+        for (int[] patch : new int[][]{{4, 8}, {4, 200}, {5, 4}}) { // byte 4: the kind (a future BEAM is 8), 5: the material
+            ByteBuf buf = Unpooled.buffer();
+            BossFxPayload.STREAM_CODEC.encode(buf, BossFxPayload.start(5, 1, s, 0)); // entity, op, id, elapsed: one byte each
+            buf.setByte(patch[0], patch[1]);
+            BossFxPayload back = BossFxPayload.STREAM_CODEC.decode(buf);
+            CoreTests.eq(h, 0, buf.readableBytes(), "the rest of the payload still reads");
+            buf.release();
+            check(h, patch[0] == 4 ? back.spec().kind() == null : back.spec().material() == null, "the unknown id decodes as null");
+            FxStore store = new FxStore();
+            store.accept(back, 100);
+            check(h, store.entries().isEmpty(), "the client drops it (byte " + patch[0] + " = " + patch[1] + ")");
+        }
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ the boss's bookkeeping
 
     /** A frost titan that does nothing (no AI, no intro, its attacks on cooldown). */

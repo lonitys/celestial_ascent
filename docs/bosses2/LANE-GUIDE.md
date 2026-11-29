@@ -361,6 +361,12 @@ Every spec: `.material(WATER | LAVA | ICE | LIGHT)` (water by default, its biome
 ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; FX-2 adds nebula and void), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
 Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band).
 
+**Ids are append-only.** A kind and a material go over the wire as their ordinals (`BossFxPayload`): FX-2 appends new
+kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never reorders or removes one. A client that
+gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
+kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Bump the payload
+registrar version (`core/Net.java`, now `"2"`) whenever a payload's layout or decoding changes.
+
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
 `BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a
 late joiner sees it at the right point. Death (`die`) and removal end every effect of the boss; the DEATH scene may start

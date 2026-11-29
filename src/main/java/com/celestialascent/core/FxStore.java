@@ -1,7 +1,9 @@
 package com.celestialascent.core;
 
 import com.celestialascent.boss.BossFxPayload;
+import com.mojang.logging.LogUtils;
 import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -60,14 +62,28 @@ public final class FxStore {
         }
     }
 
+    private static final Logger LOGGER = LogUtils.getLogger();
+    /** Unknown kinds or materials are logged once per run. */
+    private static boolean warnedUnknown;
+
     private final List<Entry> entries = new ArrayList<>();
     private final List<Entry> view = Collections.unmodifiableList(entries);
 
-    /** Applies a payload at this client's game time {@code now}. A spec that cannot be drawn is ignored. */
+    /**
+     * Applies a payload at this client's game time {@code now}. A spec that cannot be drawn is ignored, and so is one of a
+     * kind or material this version does not know (logged once).
+     */
     public void accept(BossFxPayload msg, long now) {
         switch (msg.op()) {
             case BossFxPayload.START -> {
                 if (msg.spec() == null) return;
+                if (msg.spec().kind() == null || msg.spec().material() == null) { // an id this version does not know
+                    if (!warnedUnknown) {
+                        warnedUnknown = true;
+                        LOGGER.warn("Dropping a boss effect of a kind or material this client does not know (a newer server?)");
+                    }
+                    return;
+                }
                 Fx2.Spec spec = msg.spec().problem() == null ? msg.spec() : msg.spec().sanitized();
                 if (spec == null) return;
                 entries.removeIf(e -> e.entity == msg.entity() && e.id == msg.id());

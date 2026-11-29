@@ -14,7 +14,9 @@ public final class Net {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent e) {
-        PayloadRegistrar r = e.registrar("1");
+        // Bump on any payload layout or decode change, so mismatched client and server refuse to connect instead of
+        // misreading each other. 2: BossFxPayload drops unknown effect kinds and materials (Fx 2.0).
+        PayloadRegistrar r = e.registrar("2");
         r.playToClient(ProgressSync.TYPE, ProgressSync.STREAM_CODEC, ProgressSync::handle);
         r.playToServer(AbilityKey.TYPE, AbilityKey.STREAM_CODEC, AbilityKey::handle);
         r.playToClient(com.celestialascent.boss.BossStagePayload.TYPE, com.celestialascent.boss.BossStagePayload.STREAM_CODEC,

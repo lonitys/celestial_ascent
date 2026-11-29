@@ -16,6 +16,10 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * tracking the boss while it runs. The client draws it (client.fx.FxRenderer) until its life is over, it is stopped, or
  * the boss's entity is gone on that client.
  *
+ * <p>Layout (registrar version in {@code core.Net}; bump it whenever this changes): entity, op, then for STOP and START the
+ * effect's id, then for START the elapsed ticks and the spec, its kind and material as their ids (append-only ordinals,
+ * {@link Fx2.Kind}); a kind or material this version does not know decodes as null and the client drops the effect.
+ *
  * @param entity  the boss's entity id: its effects go with it
  * @param op      {@link #START}, {@link #STOP} or {@link #CLEAR}
  * @param id      the effect's number within the boss (START, STOP)
@@ -69,8 +73,8 @@ public record BossFxPayload(int entity, int op, int id, Fx2.Spec spec, int elaps
         int id = VarInt.read(buf);
         if (op != START) return stop(entity, id);
         int elapsed = VarInt.read(buf);
-        Fx2.Kind kind = Fx2.Kind.byId(buf.readByte());
-        Fx2.Material material = Fx2.Material.byId(buf.readByte());
+        Fx2.Kind kind = Fx2.Kind.byId(buf.readUnsignedByte()); // null for an id this version does not know: dropped
+        Fx2.Material material = Fx2.Material.byId(buf.readUnsignedByte());
         Vec3 from = readVec(buf), to = readVec(buf);
         float width = buf.readFloat(), height = buf.readFloat(), inner = buf.readFloat();
         int ticks = VarInt.read(buf);

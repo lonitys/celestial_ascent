@@ -23,7 +23,14 @@ import net.minecraft.world.phys.Vec3;
 public final class Fx2 {
     private Fx2() {}
 
-    /** The shapes. The first six are sheets (a deformable textured mesh), the last two lightning. */
+    /**
+     * The shapes. The first six are sheets (a deformable textured mesh), the last two lightning.
+     *
+     * <p><b>Append only.</b> A kind's id on the wire is its ordinal ({@code BossFxPayload}): new kinds go at the end, none
+     * is ever reordered or removed. A client that gets an id it does not know drops that effect ({@link #byId} null) and
+     * logs it once, so an old client never draws a new kind as an old one. Bump the payload registrar version
+     * ({@code core.Net}) whenever the payload's layout changes.
+     */
     public enum Kind {
         /** A wave crest that rises, travels from {@code from} to {@code to}, curls, breaks into foam and drains. */
         WAVE,
@@ -44,16 +51,25 @@ public final class Fx2 {
 
         private static final Kind[] VALUES = values();
 
+        /** Whether it is drawn as a sheet (a deformable textured mesh): named kinds only, so a new kind is no sheet by default. */
         public boolean isSheet() {
-            return this != BOLT && this != ARC;
+            return switch (this) {
+                case WAVE, WALL, FUNNEL, TUBE, POOL, DOME -> true;
+                default -> false;
+            };
         }
 
+        /** The kind with this id (its ordinal), or null for an id this version does not know. */
         public static Kind byId(int id) {
-            return VALUES[Math.floorMod(id, VALUES.length)];
+            return id >= 0 && id < VALUES.length ? VALUES[id] : null;
         }
     }
 
-    /** What a sheet is made of (FX-2 adds the mod's own nebula and void). Bolts take only their colour. */
+    /**
+     * What a sheet is made of (FX-2 adds the mod's own nebula and void). Bolts take only their colour.
+     *
+     * <p><b>Append only</b>, as {@link Kind}: the id on the wire is the ordinal; an unknown id is dropped by the client.
+     */
     public enum Material {
         /** water_still / water_flow, tinted by the biome's water colour (or {@link Spec#color}), white foam band. */
         WATER,
@@ -66,8 +82,9 @@ public final class Fx2 {
 
         private static final Material[] VALUES = values();
 
+        /** The material with this id (its ordinal), or null for an id this version does not know. */
         public static Material byId(int id) {
-            return VALUES[Math.floorMod(id, VALUES.length)];
+            return id >= 0 && id < VALUES.length ? VALUES[id] : null;
         }
     }
 
