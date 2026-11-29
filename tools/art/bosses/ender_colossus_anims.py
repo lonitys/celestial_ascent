@@ -52,6 +52,9 @@ CRACKS = (("pauldron", "right_pauldron", (-24.0, 76.0, 0.0)), ("spires", "spires
 CRACK_FLASH = 2
 # How far a gameplay point may be from where the clip shows it (model pixels).
 POINT_TOL = 1.0
+# How far a fist meant to rest on the ground (the slams, the kneels) may miss it (model pixels): asserted, so a pose
+# change that lifts a fist off the ground fails the build instead of printing a warning.
+CONTACT_TOL = 1.0
 
 # anim_check's bone groups (python tools/art/animkit/check.py ender_colossus --stage N).
 CHECK = {
@@ -576,18 +579,18 @@ def anim_rift_blink():
     c = attack_clip("rift_blink", 16, 4, 12)
     st = beat("attack.rift_blink", "step", (12,))[0]
     hipT = T((0, (0, 0, 0)), (9, (0, -8.0, 0.8)), (11, (0, -8.5, 0.8)), (st, (0, 1.5, 0), "snap"), (14, (0, 1.0, 0)),
-             (16, (0, -10.0, -1.0), "in3"), (20, (0, -9.5, -0.8)), (32, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (9, (10, 0, 0)), (11, (10, 0, 0)), (st, (-6, 0, 0), "snap"), (16, (14, 0, 0), "in3"),
-              (20, (13, 0, 0)), (32, (0, 0, 0)))
+             (16, (0, -12.0, -1.0), "in3"), (20, (0, -11.5, -0.8)), (32, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (9, (10, 0, 0)), (11, (10, 0, 0)), (st, (-6, 0, 0), "snap"), (16, (16, 0, 0), "in3"),
+              (20, (15, 0, 0)), (32, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 16, 16.5, 18, 22, 0.7, 30), 0)), body_rot=v3(bodyT),
                  feet=lambda t: stance(1.5 * env(t, 0, tk(6), tk(24), tk(31)), (1.5 * env(t, 0, tk(6), tk(24), tk(31)),
                                                                                   -1.5 * env(t, 0, tk(6), tk(24), tk(31)))),
                  knee_out=lambda t: 8 * env(t, tk(2), tk(9), tk(20), tk(30)))
-    c.rot("torso", K((0, (0, 0, 0)), (9, (22, 0, 0)), (11, (24, 0, 0)), (st, (-14, -14, 0), "snap"), (16, (32, -20, 0), "in3"),
-                     (20, (30, -18, 0)), (32, (0, 0, 0))))
+    c.rot("torso", K((0, (0, 0, 0)), (9, (22, 0, 0)), (11, (24, 0, 0)), (st, (-14, -14, 0), "snap"), (16, (36, -20, 0), "in3"),
+                     (20, (34, -18, 0)), (32, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (tremor(t, 16, 16.5, 18, 22, 1.4, 26), 0, 0))
     c.rot("neck", K((0, (0, 0, 0)), (9, (-14, 0, 0)), (st, (-10, 0, 0), "snap"), (16, (-6, 0, 0), "in3"), (32, (0, 0, 0))))
-    slam = solve(c, 16, -1, (-12.0, 2.5, -34.0), (-90, 10, 8, -10))
+    slam = solve(c, 16, -1, (-12.0, 2.5, -34.0), (-90, 10, 8, -10), strict=CONTACT_TOL)
     solved_arm(c, "right", ((0, ((0, 0, 0), 0)), (9, ((-58, 0, -4), -100)), (11, ((-60, 0, -5), -104)),
                             (st, ((-174, 0, 16), -20), "snap"), (16, slam, "in3"), (20, slam), (32, ((0, 0, 0), 0))))
     solved_arm(c, "left", ((0, ((0, 0, 0), 0)), (9, (M((-58, 0, -4), 1), -100)), (11, (M((-60, 0, -5), 1), -104)),
@@ -614,7 +617,7 @@ def anim_portal_ambush():
              (22, (0, -5.0, -2.0)), (24, hold, "out"), (th, hold), (th + 3, (0, -4.0, -0.5), "snap"), (52, (0, -2.0, 0)),
              (62, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (7, (10, 0, 0)), (9, (10, 0, 0)), (st, (-4, 0, 0), "snap"), (18, (10, 0, 0)), (22, (12, 0, 0)),
-              (24, (4, 0, 0), "out"), (th, (4, 0, 0)), (th + 3, (6, 14, 0), "snap"), (52, (2, 4, 0)), (62, (0, 0, 0)))
+              (24, (1, 0, 0), "out"), (th, (1, 0, 0)), (th + 3, (6, 14, 0), "snap"), (52, (2, 4, 0)), (62, (0, 0, 0)))
 
     def feet(t):
         k = t / 0.05
@@ -625,8 +628,10 @@ def anim_portal_ambush():
             lz = rk.step_arc(k, th + 9, th + 15, (2.0, 0, 3.0), (0, 0, 0), 2.5)
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
     legs().apply(c, hip=v3(hipT), body_rot=v3(bodyT), feet=feet, knee_out=lambda t: 6 * env(t, tk(2), tk(8), tk(th + 4), tk(60)))
+    # Through the hold it stands up straight, leaning back a little from its victim: its chest stays clear of the right
+    # forearm and fist holding the victim out before it (bowed over it, the forearm sank 4.4 into its chest).
     c.rot("torso", K((0, (0, 0, 0)), (7, (22, 0, 0)), (9, (24, 0, 0)), (st, (-8, 0, 0), "snap"), (18, (16, 0, 0)),
-                     (22, (20, 0, 0)), (24, (6, -4, 0), "out"), (th, (6, -4, 0)), (th + 3, (10, 22, 0), "snap"),
+                     (22, (20, 0, 0)), (24, (-2, -4, 0), "out"), (th, (-2, -4, 0)), (th + 3, (10, 22, 0), "snap"),
                      (52, (4, 8, 0)), (62, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (tremor(t, 24, 26, th - 2, th, 0.5, 17), 0, 0))
     c.rot("neck", K((0, (0, 0, 0)), (7, (-12, 0, 0)), (st, (-6, 0, 0), "snap"), (22, (-10, 0, 0)), (24, (-14, 0, 0)),
@@ -634,7 +639,7 @@ def anim_portal_ambush():
     # the right hand: open as it reaches, the grip through the hold, then the fling
     c.rot("right_hand", K((0, (0, 0, 0)), (18, (24, 0, 18)), (23, (26, 0, 20)), (24, (0, 0, -6), "snap"), (th, (0, 0, -6)),
                           (th + 2, (20, 0, 24), "snap"), (62, (0, 0, 0))))
-    grip = [solve(c, k, -1, AMBUSH_GRIP, (-50, -20, 50, -90), where="mid", strict=POINT_TOL) for k in (24, 34, th)]
+    grip = [solve(c, k, -1, AMBUSH_GRIP, (-50, -20, 70, -90), where="mid", strict=POINT_TOL) for k in (24, 34, th)]
     solved_arm(c, "right", ((0, ((0, 0, 0), 0)), (7, ((-58, 0, -4), -100)), (9, ((-60, 0, -5), -104)),
                             (st, ((-30, 0, 24), -30), "snap"), (18, ((-86, 0, 26), -22)), (23, ((-90, 0, 28), -18)),
                             (24, grip[0], "out"), (34, grip[1]), (th, grip[2]), (th + 3, ((-70, -20, 70), -10), "snap"),
@@ -743,7 +748,7 @@ def anim_healing_crystals():
 
 def _bow_slam(c, at, hip_y=-12.0, s_range=(-1, 1)):
     """Both fists into the ground before it at tick ``at``, bowed deep (the void_slam's impact pose): returns the solves."""
-    return {s: solve(c, at, s, MP((-16.0, 2.5, -36.0), s), (-95, 0, 6, -10)) for s in s_range}
+    return {s: solve(c, at, s, MP((-16.0, 2.5, -36.0), s), (-95, 0, 6, -10), strict=CONTACT_TOL) for s in s_range}
 
 
 def anim_inversion():
@@ -908,8 +913,8 @@ KNEEL_HIP = -18.0
 
 
 def anim_stagger():
-    """stagger (50): rocked back (0-4), sinks onto its right knee, the right fist on the ground and the left forearm across
-    its knee, head hanging, the core dim, twitching (4-38), pushes back up (38-50)."""
+    """stagger (50): rocked back (0-4), sinks onto its right knee, leaning over it with both fists on the ground (the left
+    foot stepped forward), head hanging, the core dim, twitching (4-38), pushes back up (38-50)."""
     assert TIMINGS.scene("stagger") == 50, "stagger: authored for 50 ticks"
     c = Clip("stagger", tk(TIMINGS.scene("stagger")))
     hipT = T((0, (0, 0, 0)), (4, (0, -0.8, 2.0), "out"), (12, (0.8, KNEEL_HIP, 1.0)), (38, (0.8, KNEEL_HIP + 0.4, 1.0)),
@@ -921,13 +926,13 @@ def anim_stagger():
                                  "left": (tuple(rk.step_arc(t / 0.05, 3, 9, (0, 0, 0), (1.0, 0, -8.0), 3.0) if t / 0.05 < 39 else
                                                 rk.step_arc(t / 0.05, 40, 47, (1.0, 0, -8.0), (0, 0, 0), 3.0)), (0, 0, 0))},
                  knee_out=lambda t: 6 * env(t, tk(4), tk(12), tk(38), tk(48)))
-    c.rot("torso", K((0, (0, 0, 0)), (4, (-14, 0, 0), "out"), (12, (22, -6, 4)), (38, (20, -6, 4)), (48, (2, 0, 0)), (50, (0, 0, 0))))
+    c.rot("torso", K((0, (0, 0, 0)), (4, (-14, 0, 0), "out"), (12, (30, -6, -1)), (38, (28, -6, -1)), (48, (2, 0, 0)), (50, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (3 * twitch(t), 2 * shake(t, 9, 1.0, 2) * env(t, tk(12), tk(16), tk(34), tk(38)), 0))
     c.rot("neck", K((0, (0, 0, 0)), (4, (-10, 0, 0), "out"), (12, (10, 0, 0)), (38, (10, 0, 0)), (46, (0, 0, 0))))
     c.rot("head", K((0, (0, 0, 0)), (4, (-14, 0, 0), "out"), (12, (18, 0, 6)), (38, (16, 0, 6)), (42, (-4, 0, 0)), (50, (0, 0, 0))))
     c.f("head", "rotation", lambda t: (0, 6 * math.sin(TAU * (t - tk(18)) / 1.1) * env(t, tk(18), tk(24), tk(32), tk(38)), 0))
-    fist_r = solve(c, 12, -1, (-20.0, 2.5, -14.0), (-30, 0, 10, -20))
-    fist_l = solve(c, 12, 1, (30.0, 2.5, -6.0), (-10, 0, 24, -20))
+    fist_r = solve(c, 12, -1, (-20.0, 2.5, -14.0), (-30, 0, 10, -20), strict=CONTACT_TOL)
+    fist_l = solve(c, 12, 1, (30.0, 2.5, -6.0), (-10, 0, 24, -20), strict=CONTACT_TOL)
     c.rot("right_arm", K((0, (0, 0, 0)), (4, (24, 0, 34), "out"), (12, tuple(fist_r.arm)), (38, tuple(fist_r.arm)), (48, (-4, 0, 2)),
                          (50, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (4, (-20, 0, 0)), (12, tuple(fist_r.fore)), (38, tuple(fist_r.fore)), (50, (0, 0, 0))))
@@ -1132,8 +1137,10 @@ def anim_death():
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.6 * spasm(t) + tremor(t, 84, 92, 94, C, 0.6, 24) - 100 * plunge(t), 0)),
                  body_rot=v3(bodyT), feet=lambda t: kneel_feet(t, right=(32, 42), left=(40, 50)),
                  knee_out=lambda t: 6 * min(1.0, t / tk(40)))
-    c.rot("torso", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (14, (6, 0, -4)), (30, (8, 0, 4)), (50, (14, 0, 4)), (V, (18, 0, 4)),
-                     (84, (22, 0, 4), "in"), (C, (14, 0, 2)), (140, (14, 0, 2))))
+    # Bowed deep over its fists as it kneels (both on the ground, CONTACT_TOL); the key at 40 keeps the pose the crown's
+    # crack flashes on (EnderColossus.DEATH_CRACK_AT) where it was.
+    c.rot("torso", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (14, (6, 0, -4)), (30, (8, 0, 4)), (40, (11, 0, 4)),
+                     (50, (30, 0, -2)), (V, (30, 0, -2)), (84, (32, 0, -2), "in"), (C, (14, 0, 2)), (140, (14, 0, 2))))
     c.f("torso", "rotation", lambda t: (4 * spasm(t) + tremor(t, 5, 8, 26, 32, 1.2, 21) + tremor(t, 84, 90, 94, C, 2.2, 26),
                                         tremor(t, 5, 8, 26, 32, 0.8, 17, 3) + tremor(t, 84, 90, 94, C, 1.2, 23, 2), 0))
     c.rot("neck", K((0, (0, 0, 0)), (5, (-10, 0, 0), "out"), (30, (6, 0, 0)), (50, (14, 0, 0)), (C - 1, (18, 0, 0)), (C + 2, (-10, 0, 0), "snap"),
@@ -1141,7 +1148,7 @@ def anim_death():
     c.rot("head", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (14, (6, 0, 0)), (CR[2], (8, 0, 4)), (CR[2] + 2, (-16, 10, -8), "snap"),
                     (CR[2] + 8, (12, -4, 6)), (84, (24, 0, 8), "in"), (C - 1, (24, 0, 8)), (C + 2, (-20, 0, 0), "snap"), (140, (-20, 0, 0))))
     # fists to the ground before it as it kneels; flung up as it collapses
-    kneel = {s: solve(c, 50, s, MP((-26.0, 2.5, -10.0), s), (-20, 0, 20, -20)) for s, _ in SIDES}
+    kneel = {s: solve(c, 50, s, MP((-24.0, 2.5, -16.0), s), (-20, 0, 20, -20), strict=CONTACT_TOL) for s, _ in SIDES}
     for s, nm in SIDES:
         g = kneel[s]
         solved_arm(c, nm, ((0, ((0, 0, 0), 0)), (5, (M((-26, 0, 30), s), -36), "out"), (14, (M((-8, 0, 14 if s > 0 else 6), s), -14)),
