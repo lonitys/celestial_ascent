@@ -99,7 +99,10 @@ public final class ArmorSets {
         for (ArmorAbility a : abilities(set)) a.tick(p);
     }
 
-    /** A worn set's own invulnerability ({@link ArmorAbility#invulnerableTo}: the Void set's dash). */
+    /**
+     * A worn set's own invulnerability ({@link ArmorAbility#invulnerableTo}: the Void set's dash, the Ascendant set's
+     * immunities, the Titan set's frost).
+     */
     @SubscribeEvent
     public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent e) {
         if (e.isInvulnerable() || !(e.getEntity() instanceof ServerPlayer p)) return;
