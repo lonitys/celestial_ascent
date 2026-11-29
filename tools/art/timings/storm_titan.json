@@ -1,13 +1,13 @@
 {
   "boss": "storm_titan",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
-    "main": 0,
-    "attack": 2
+    "main": 5,
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
-    "scene": 1
+    "attack": 4,
+    "scene": 6
   },
   "scenes": {
     "intro": {
@@ -29,11 +29,11 @@
     {
       "id": "lightning_call",
       "clip": "attack.lightning_call",
-      "windup": 0,
-      "active": 40,
-      "recovery": 0,
+      "windup": 25,
+      "active": 3,
+      "recovery": 12,
       "duration": 40,
-      "impact": 0,
+      "impact": 25,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "wind_gust",
       "clip": "attack.wind_gust",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 14,
+      "active": 4,
+      "recovery": 12,
       "duration": 30,
-      "impact": 0,
+      "impact": 14,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,35 @@
     {
       "id": "thunder_clap",
       "clip": "attack.thunder_clap",
-      "windup": 0,
-      "active": 30,
-      "recovery": 0,
+      "windup": 16,
+      "active": 3,
+      "recovery": 11,
       "duration": 30,
-      "impact": 0,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "thunder_spear",
+      "clip": "attack.thunder_spear",
+      "windup": 14,
+      "active": 10,
+      "recovery": 12,
+      "duration": 36,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sky_bolt",
+      "clip": "attack.sky_bolt",
+      "windup": 25,
+      "active": 3,
+      "recovery": 12,
+      "duration": 40,
+      "impact": 25,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,29 +89,106 @@
     {
       "id": "storm_dash",
       "clip": "attack.storm_dash",
-      "windup": 0,
-      "active": 24,
-      "recovery": 0,
-      "duration": 24,
-      "impact": 0,
+      "windup": 11,
+      "active": 7,
+      "recovery": 14,
+      "duration": 32,
+      "impact": 11,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "chain_lightning",
+      "clip": "attack.chain_lightning",
+      "windup": 16,
+      "active": 47,
+      "recovery": 12,
+      "duration": 75,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "static_field",
+      "clip": "attack.static_field",
+      "windup": 25,
+      "active": 3,
+      "recovery": 14,
+      "duration": 42,
+      "impact": 25,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
     },
     {
       "id": "tempest",
-      "clip": "attack.lightning_call",
-      "windup": 0,
-      "active": 82,
-      "recovery": 0,
-      "duration": 82,
-      "impact": 0,
+      "clip": "attack.tempest",
+      "windup": 12,
+      "active": 70,
+      "recovery": 14,
+      "duration": 96,
+      "impact": 12,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "eye_of_storm",
+      "clip": "attack.eye_of_storm",
+      "windup": 15,
+      "active": 50,
+      "recovery": 14,
+      "duration": 79,
+      "impact": 15,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
-  "points": {},
-  "beats": {}
+  "combos": [
+    {
+      "id": "storm_surge",
+      "links": ["storm_dash", "thunder_clap", "chain_lightning"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "spear_hand": [-13.5, 64.5, -28.0],
+    "chain_hand": [-12.0, 46.5, -31.5]
+  },
+  "beats": {
+    "attack.thunder_spear": {
+      "burst": [22]
+    },
+    "attack.storm_dash": {
+      "dash_end": [16]
+    },
+    "attack.chain_lightning": {
+      "leaps": [16, 31, 46, 61]
+    },
+    "attack.tempest": {
+      "ring_end": [81]
+    },
+    "attack.eye_of_storm": {
+      "wall_end": [62]
+    },
+    "intro": {
+      "strike": [12],
+      "wake": [16],
+      "clap": [84]
+    },
+    "phase2": {
+      "call": [14]
+    },
+    "phase3": {
+      "call": [14]
+    },
+    "death": {
+      "arcs": [24],
+      "last": [80],
+      "burst": [96]
+    }
+  }
 }

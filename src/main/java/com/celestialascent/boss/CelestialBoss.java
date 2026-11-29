@@ -33,6 +33,7 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -211,6 +212,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private DropSpot dropSpot;
     /** A minor boss (an add, like the Ender Colossus's guards) plays no scenes of its own. Saved. */
     private boolean minorBoss;
+    /** Set as it dies with its parent boss ({@link #dieWithParent}): no loot, no XP, no kill record. Saved. */
+    private boolean diesWithParent;
     /** Players who have the running scene's payload; newcomers within range get the rest of it. */
     private final java.util.Set<UUID> sceneViewers = new java.util.HashSet<>();
     /** A forced attack refused inside an ending attack's onEnd, reported when that end is done ({@link #refuseWhileEnding}). */
@@ -1371,6 +1374,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         syncBar();
     }
 
+    /**
+     * Staggers the boss now, as a completed ultimate does: also within the poise lockout, which it starts again. For a
+     * boss mechanic that breaks it (a channel interrupted by enough damage). It aborts the running attack, also when
+     * called from that attack's own callbacks. Nothing while dying, in a scene or already staggered.
+     */
+    protected final void staggerNow() {
+        if (isStaggered()) return;
+        stagger();
+    }
+
     /** Ends a running stagger (its time is up, a scene, a forced attack). */
     private void endStagger() {
         staggerTicks = 0;
@@ -1382,7 +1395,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * A staggered boss, and one in a scene, neither walks nor turns: the goals that move it or turn its head are
-     * switched off (Mob.tick renews this every 5 ticks).
+     * switched off (Mob.tick renews this every 5 ticks), and those running stop at once. A switched-off flag alone stops
+     * a running goal only on the selector's next full tick (every other tick); one that ticks every tick in between
+     * (RandomLookAroundGoal) would still turn the head to its spot on the scene's second tick, and the scene's body turn
+     * would follow it (the intro facing flake).
      */
     @Override
     protected void updateControlFlags() {
@@ -1390,6 +1406,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (isStaggered() || inScene()) {
             goalSelector.setControlFlag(Goal.Flag.MOVE, false);
             goalSelector.setControlFlag(Goal.Flag.LOOK, false);
+            for (WrappedGoal g : goalSelector.getAvailableGoals()) {
+                if (g.isRunning() && (g.getFlags().contains(Goal.Flag.MOVE) || g.getFlags().contains(Goal.Flag.LOOK))) g.stop();
+            }
         }
     }
 
@@ -1458,14 +1477,27 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return ownedZone(t.isSteady() ? t : t.steady(), stageColor(), ticks, true);
     }
 
+    /**
+     * A zone of the boss's arena itself, with its own timing, that belongs to no attack (a pylon's zap warning shown
+     * every few seconds, a hazard's pulse): an attack cut short meanwhile, even one running as it was shown, never takes
+     * it along. It goes with the boss ({@link #remove}) or at the end of its life. Hit with {@link #laterUnlessDead}.
+     */
+    public WarningZone arenaZone(Telegraph t, int color, int ticks) {
+        return ownedZone(t, color, ticks, false, null);
+    }
+
     private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel) {
+        return ownedZone(t, color, ticks, channel, currentRunOwner());
+    }
+
+    private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel, AttackRun owner) {
         if (!(level() instanceof ServerLevel sl)) return null;
         if (t.needsDirection()) t = t.facing(getYRot());
         WarningZone zone = Fx.warn(sl, t, ticks, color);
         if (zone != null) {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
-            telegraphs.add(new OwnedZone(zone, currentRunOwner(), t.isSteady() ? now : now + zone.life(), channel));
+            telegraphs.add(new OwnedZone(zone, owner, t.isSteady() ? now : now + zone.life(), channel));
         }
         return zone;
     }
@@ -1652,7 +1684,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         int ticks = introTicks(scenesOn(), Progress.allDefeated(watching, bossId()));
         if (ticks <= 0) return;
         Player nearest = level().getNearestPlayer(this, SCENE_RADIUS);
-        if (nearest != null) faceTowards(nearest.position());
+        // holdFacing, not faceTowards: the look goals ticked just before this step and may have left a look target
+        // (cooldown 2), which the look control, ticking after it, would turn the head to, and the scene the body after it.
+        if (nearest != null) holdFacing(nearest.position());
         startScene(BossScene.INTRO, ticks);
         onIntro(ticks);
     }
@@ -1853,6 +1887,41 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     public List<String> flinchBones() {
         return DEFAULT_FLINCH_BONES;
+    }
+
+    /**
+     * A bone that spins freely about one of its own axes ({@code axis}, y unless given), {@code degreesPerTick} at
+     * {@link #spinSpeed} 1 (client.HeadLookModel turns it, on top of whatever the clips set).
+     *
+     * <p>GeckoLib turns a bone Z·Y·X: its x rotation first, then y, then z. The spin is added to the named axis, so it
+     * turns in the bone's own plane only where no rotation applied before it tilts that plane: about y, a bone whose
+     * rest rotation has no x part (a z tilt is fine); about x, any bone; about z, an untilted bone. A bone tilted about x
+     * and spun about y wobbles round the parent's y axis instead. <b>Recommended: keep a spinning bone untilted and tilt
+     * its parent bone</b> (a bone of its own between them, if need be): then the default y spin turns in the tilted plane.
+     */
+    public record SpinningBone(String bone, float degreesPerTick, net.minecraft.core.Direction.Axis axis) {
+        /** A bone spinning about its own y axis (the default). */
+        public SpinningBone(String bone, float degreesPerTick) {
+            this(bone, degreesPerTick, net.minecraft.core.Direction.Axis.Y);
+        }
+    }
+
+    /**
+     * Bones that spin on their own (client.HeadLookModel): none by default. Their turn is added after the animations,
+     * per entity, from its own time, so it runs on unbroken through every clip, blend, scene and stagger. No clip keys
+     * them: "main"'s blend would turn a part keyed in whole turns back the long way (why the bosses with spinning halos
+     * have {@link #animTransition()} 0), and an attack clip's blend-in would do the same.
+     */
+    public List<SpinningBone> spinningBones() {
+        return List.of();
+    }
+
+    /**
+     * How fast {@link #spinningBones()} turn now, as a share of their own rates (client; {@code moving}: the boss walks
+     * or flies). Changes ease in (client.HeadLookModel), so a stage may simply spin faster.
+     */
+    public float spinSpeed(boolean moving) {
+        return 1f;
     }
 
     private static final List<String> DEFAULT_FLINCH_BONES = List.of("body", "head");
@@ -2116,14 +2185,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Applies scaled boss damage and its knockback to everything {@link #enemiesIn(Vec3, double)} finds within radius of
-     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way.
+     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way. The
+     * push away from the center (0.35 of it up) comes on top of the hit's own knockback, and the two together are made
+     * safe ({@link SafePush#of}): never into the void, lava, fire or onto magma.
      */
     public void hitArea(Vec3 center, double radius, float damage, double knockback) {
         for (LivingEntity e : enemiesIn(center, radius)) {
             hitTarget(e, damage);
             if (knockback > 0) {
                 Vec3 push = e.position().subtract(center).normalize().scale(knockback);
-                e.push(push.x, 0.35 * knockback, push.z);
+                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push.x, 0.35 * knockback, push.z)));
+                e.hasImpulse = true;
                 e.hurtMarked = true;
             }
         }
@@ -2219,6 +2291,34 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.remove(reason);
     }
 
+    /**
+     * Dies because the boss it fights for died: a minor boss (the Ender Colossus's guards) dies with its parent as a
+     * minion dies with its boss ({@link BossMinion#dieWithBoss}). Its DEATH scene plays as usual (a minor boss's plain
+     * one) and its arena edits are restored as it is removed, but it drops no loot and no XP and counts as nobody's
+     * kill, also when a player dealt it enough and hit it just before. Nothing for one already dead or dying.
+     */
+    public void dieWithParent() {
+        if (!isAlive()) return;
+        diesWithParent = true;
+        kill();
+        if (!isDeadOrDying()) diesWithParent = false; // an event cancelled the death: a later one is its own
+    }
+
+    /** Whether it dies, or died, with its parent boss ({@link #dieWithParent}). Saved. */
+    public boolean diesWithParent() {
+        return diesWithParent;
+    }
+
+    /**
+     * Nobody's kill while it dies with its parent ({@link #dieWithParent}): vanilla's death would credit whoever hit it
+     * last (its kill score: the mob-kill stat, the score, the {@code player_killed_entity} advancement trigger).
+     */
+    @Override
+    @org.jetbrains.annotations.Nullable
+    public LivingEntity getKillCredit() {
+        return diesWithParent ? null : super.getKillCredit();
+    }
+
     /** The players (online or not) who dealt at least the configured share of max health. */
     private List<UUID> eligibleIds() {
         List<UUID> out = new ArrayList<>();
@@ -2257,7 +2357,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * now and saved with the scene. An eligible player who is offline now still gets loot (at the boss's
      * {@link #safeDropSpot}), but no kill record and so no constellation message. The running attack and a stagger
      * end, every warning zone of the boss goes, and its minions die with it ({@link BossMinion#dieWithBoss}: their death
-     * plays, they drop nothing).
+     * plays, they drop nothing). A boss dying with its parent ({@link #dieWithParent}) has no loot recipients and records
+     * no kill.
      */
     @Override
     public void die(DamageSource src) {
@@ -2267,7 +2368,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         bossEvent.setProgress(0); // the AI step that updates the bar does not run while dying
         discardTelegraphs(null);
         for (BossMinion m : minions()) m.dieWithBoss();
-        lootRecipients = eligibleIds();
+        lootRecipients = diesWithParent ? new ArrayList<>() : eligibleIds(); // dying with its parent: nobody's kill
         firstKills.clear();
         for (UUID id : lootRecipients) {
             ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
@@ -2280,10 +2381,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * The death loot and XP wait for the end of the DEATH scene: what the boss died of and who last hurt it (and how
-     * recently, for the XP) are remembered here, the drop comes from {@link #finishDeath}.
+     * recently, for the XP) are remembered here, the drop comes from {@link #finishDeath}. A boss dying with its parent
+     * ({@link #dieWithParent}) drops nothing.
      */
     @Override
     protected void dropAllDeathLoot(ServerLevel level, DamageSource src) {
+        if (diesWithParent) return; // dying with its parent: no loot, no equipment, no XP
         lootPending = true;
         lootSource = src;
         lootPlayerId = lastHurtByPlayer == null ? null : lastHurtByPlayer.getUUID();
@@ -2324,7 +2427,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
         }
         firstKills.clear();
-        if (minorBoss) return;
+        if (minorBoss || diesWithParent) return; // an add's death, or one that died with its parent, is no news
         sl.getServer().getPlayerList().broadcastSystemMessage(
                 Component.translatable("message.celestialascent.boss_defeated", getDisplayName()).withColor(0xFFD966), false);
     }
@@ -2560,6 +2663,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (home != null) tag.put("Home", NbtUtils.writeBlockPos(home));
         tag.putBoolean("IntroDone", introDone);
         if (minorBoss) tag.putBoolean("MinorBoss", true);
+        if (diesWithParent) tag.putBoolean("DiesWithParent", true);
         tag.putByte("Scene", (byte) scene().ordinal());
         tag.putInt("SceneTicks", sceneTicks);
         tag.putInt("SceneLength", entityData.get(SCENE_LENGTH));
@@ -2585,6 +2689,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.readAdditionalSaveData(tag);
         introDone = tag.contains("IntroDone") ? tag.getBoolean("IntroDone") : tag.contains("Phase");
         minorBoss = tag.getBoolean("MinorBoss");
+        diesWithParent = tag.getBoolean("DiesWithParent");
         BossScene s = BossScene.byId(tag.getByte("Scene"));
         int ticks = tag.getInt("SceneTicks");
         if (tag.contains("DeathTicks")) {

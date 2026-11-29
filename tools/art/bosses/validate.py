@@ -8,15 +8,21 @@ the declared texture size; glowmask is transparent except emissive pixels; bone 
 no rest rotation; cube count 40-140; UVs inside the atlas; every animation exists with the right
 length/loop mode, references only existing bones, has finite keys inside its length, and never keys
 head rotation x/y (GeckoLib's look control overwrites it); attacks start and end near the rest pose;
-loops are seamless; the leviathan has a chain of 8+ bones.
+loops are seamless; the leviathan has a chain of 8+ bones. Head x/y keys are allowed only in the scene and stagger
+clips (animkit.clip.Clip.HEAD_FREE), where the look is off.
 
 A boss converted to the 2.0 set (its timings file, tools/art/timings/<boss>.json, says fullAnimationSet) is checked
 against its timings instead (animkit.contract): every attack clip as long as its attack, the scene clips as long as their
 scenes, and every attack starting and ending on the base pose of the lowest stage it runs in.
+
+The family's boss minions (MINIONS, both lanes' under one contract) are checked by check_minion: the entry against
+BossMinion's five clips and the minion's Java class (move loop, swing and spawn lengths), the geo as a boss's with the
+minion's cube range, the textures, and every clip's length and loop mode (loop, once or hold).
 """
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -25,6 +31,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
 from animkit import contract, timings  # noqa: E402
+from animkit.clip import Clip  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 SPEC = {
@@ -43,6 +50,37 @@ SPEC = {
                        "attacks": {"void_cleave": 1.4, "void_meteors": 2.5, "black_hole": 3.0, "abyssal_rend": 2.0,
                                    "wraith_call": 1.5, "collapse": 2.0, "unmaking": 3.0}},
 }
+# Boss minions of this family (boss/BossMinion), one contract for both lanes' minions. Each entry:
+#   "move":  its move loop, the name its Java class's moveAnimation() returns ("walk", or "fly" for a flier);
+#   "cubes": (min, max) cubes in its model (minions have fewer than bosses);
+#   "anims": {clip: (seconds, mode)} for exactly the clips BossMinion.animationNames() names: "idle" and the move loop
+#            "loop", "attack" and "spawn" "once", "death" "hold" (held on its last frame). The lengths are the art's;
+#            "attack" lasts the class's swing (attackDuration(), 18 ticks unless overridden), "spawn" BossMinion's
+#            SPAWN_TICKS and "death" vanilla's 20 ticks before removal.
+# check_minion checks the entry against that contract and the Java class, then the files (see its docstring).
+MINION_MODES = {"idle": "loop", "attack": "once", "spawn": "once", "death": "hold"}   # and the move loop: "loop"
+MINION_HEAD_FREE = ("spawn", "death")   # the only clips that may key head rotation x/y (the look is off there)
+MINIONS = {
+    # the Stars lane: the Astral Seraph's, the Nebula Leviathan's and the Sun Herald's
+    "crystal_warden": {"hitbox": (0.8, 1.4), "move": "fly", "cubes": (20, 70),
+                       "anims": {"idle": (3.0, "loop"), "fly": (1.6, "loop"), "attack": (0.9, "once"),
+                                 "spawn": (1.0, "once"), "death": (1.0, "hold")}},
+    "starling": {"hitbox": (0.9, 0.7), "move": "fly", "cubes": (20, 70),
+                 "anims": {"idle": (2.0, "loop"), "fly": (1.0, "loop"), "attack": (0.9, "once"),
+                           "spawn": (1.0, "once"), "death": (1.0, "hold")}},
+    "ember_acolyte": {"hitbox": (0.7, 1.5), "move": "walk", "cubes": (20, 70),
+                      "anims": {"idle": (2.0, "loop"), "walk": (1.0, "loop"), "attack": (0.9, "once"),
+                                "spawn": (1.0, "once"), "death": (1.0, "hold")}},
+    # the Empire lane: the Sentinel Construct's and the Ender Colossus's (the Void Sovereign keeps its Void Wraiths)
+    "shield_drone": {"hitbox": (0.75, 0.75), "move": "fly", "cubes": (12, 70),
+                     "anims": {"idle": (2.0, "loop"), "fly": (1.0, "loop"), "attack": (0.9, "once"),
+                               "spawn": (1.0, "once"), "death": (1.0, "hold")}},
+    "riftling": {"hitbox": (0.7, 1.0), "move": "walk", "cubes": (12, 70),
+                 "anims": {"idle": (2.4, "loop"), "walk": (0.8, "loop"), "attack": (0.9, "once"),
+                           "spawn": (1.0, "once"), "death": (1.0, "hold")}},
+}
+LOOP_VALUES = {"loop": True, "once": False, "hold": "hold_on_last_frame"}   # mode -> GeckoLib's "loop" value
+JAVA = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "java", "com", "celestialascent"))
 REQUIRED_BONES = ("root", "body", "head")
 CUBES = (40, 140)
 NEAR_REST_DEG = 12.0      # attacks must start/end within this of the rest pose (rotation)
@@ -127,7 +165,7 @@ def check_png_sizes(name, paths, tw, th, R):
     R.note(f"{name}: texture {tex.size[0]}x{tex.size[1]} (declared {tw}x{th}), glow {frac:.1%} of atlas")
 
 
-def check_geo(name, spec, geo, R):
+def check_geo(name, spec, geo, R, cubes=CUBES):
     if geo.get("format_version") != "1.12.0":
         R.err(f"{name}: geo format_version {geo.get('format_version')}")
     gs = geo.get("minecraft:geometry", [])
@@ -200,8 +238,8 @@ def check_geo(name, spec, geo, R):
                         R.err(f"{name}: face UV {f} of a cube in {b['name']} leaves the atlas")
             else:
                 R.err(f"{name}: cube without uv in {b['name']}")
-    if not CUBES[0] <= ncubes <= CUBES[1]:
-        R.err(f"{name}: {ncubes} cubes (allowed {CUBES[0]}-{CUBES[1]})")
+    if not cubes[0] <= ncubes <= cubes[1]:
+        R.err(f"{name}: {ncubes} cubes (allowed {cubes[0]}-{cubes[1]})")
     if spec.get("chain"):
         longest = max(depth.values())
         # longest root-to-leaf path minus root itself
@@ -275,7 +313,7 @@ def check_anims(name, spec, anim, geo_info, R):
                     if t < -1e-6 or t > length + 1e-6:
                         R.err(f"{name}: {an}/{bn}/{ch} key at {t} outside 0..{length}")
                         break
-                if bn == "head" and ch == "rotation":
+                if bn == "head" and ch == "rotation" and an not in Clip.HEAD_FREE:   # scenes and stagger own the head
                     if any(abs(float(v[0])) > 1e-6 or abs(float(v[1])) > 1e-6 for v in allv if vec3_ok(v)):
                         R.err(f"{name}: {an} keys head rotation x/y (overwritten by GeckoLib look control)")
         # attacks/phase start and end near the idle pose (idle at t=0 is the reference)
@@ -337,18 +375,129 @@ def check_boss(name, spec, R):
     check_anims(name, spec, anim, info, R)
 
 
+def _java_int(src, method, default):
+    m = re.search(method + r"\(\)\s*\{\s*return\s+(\d+)\s*;", src)
+    return int(m.group(1)) if m else default
+
+
+def check_minion_spec(name, spec, R):
+    """The entry itself: exactly the five clips of BossMinion.animationNames() with their modes, and the move loop, the
+    swing and the spawn as the Java side has them (the minion's class, moveAnimation(), attackDuration(), SPAWN_TICKS)."""
+    move = spec["move"]
+    want = dict(MINION_MODES, **{move: "loop"})
+    have = spec["anims"]
+    for an in sorted(set(want) - set(have)):
+        R.err(f"{name}: spec lacks the clip '{an}' (BossMinion.animationNames: idle, {move}, attack, spawn, death)")
+    for an in sorted(set(have) - set(want)):
+        R.err(f"{name}: spec names '{an}', not a clip of the minion contract (move loop: {move})")
+    for an, (_, mode) in have.items():
+        if an in want and mode != want[an]:
+            R.err(f"{name}: spec gives '{an}' the mode {mode}, the contract {want[an]}")
+    cls = "".join(w.capitalize() for w in name.split("_")) + ".java"
+    found = [os.path.join(d, cls) for d, _, fs in os.walk(JAVA) if cls in fs]
+    base = os.path.join(JAVA, "boss", "BossMinion.java")
+    if len(found) != 1 or not os.path.isfile(base):
+        R.err(f"{name}: expected one Java class {cls} under {JAVA}, found {len(found)}")
+        return
+    src = open(found[0], encoding="utf-8").read()
+    m = re.search(r"moveAnimation\(\)\s*\{\s*return\s+\"(\w+)\"\s*;", src)
+    java_move = m.group(1) if m else "walk"
+    if java_move != move:
+        R.err(f"{name}: spec move loop '{move}', its class's moveAnimation() '{java_move}'")
+    bm = open(base, encoding="utf-8").read()
+    swing = _java_int(src, "attackDuration", _java_int(bm, "attackDuration", 18))
+    sm = re.search(r"SPAWN_TICKS\s*=\s*(\d+)\s*;", bm)
+    spawn = int(sm.group(1)) if sm else 20
+    for an, ticks in (("attack", swing), ("spawn", spawn), ("death", 20)):
+        if an in have and abs(have[an][0] - ticks / 20.0) > 1e-3:
+            R.err(f"{name}: spec gives '{an}' {have[an][0]} s, the Java side {ticks} ticks ({ticks / 20.0} s)")
+
+
+def check_minion_anims(name, spec, anim, geo_info, R):
+    """A minion's clips: every clip of its contract with its length and mode; any other clip is never played (warning);
+    keys numeric and inside their clip, only on bones that exist; head x/y keys only where the head does not look
+    (spawn, death); loops seamless (warning)."""
+    if anim.get("format_version") != "1.8.0":
+        R.err(f"{name}: animation format_version {anim.get('format_version')}")
+    A = anim.get("animations", {})
+    for an, (L, mode) in spec["anims"].items():
+        a = A.get(an)
+        if a is None:
+            R.err(f"{name}: missing animation '{an}'")
+            continue
+        length, loop = float(a.get("animation_length", 0) or 0), a.get("loop", False)
+        if abs(length - L) > 1e-3:
+            R.err(f"{name}: {an} length {length} != {L}")
+        if loop != LOOP_VALUES[mode]:
+            R.err(f"{name}: {an} loop is {loop!r}, its mode {mode} wants {LOOP_VALUES[mode]!r}")
+    for an in sorted(set(A) - set(spec["anims"])):
+        R.warn(f"{name}: animation '{an}' is no clip of the minion contract (never played)")
+    for an, a in A.items():
+        length = float(a.get("animation_length", 0) or 0)
+        for bn, chans in a.get("bones", {}).items():
+            if bn not in geo_info["bones"]:
+                R.err(f"{name}: {an} references missing bone '{bn}'")
+                continue
+            for ch, data in chans.items():
+                keys, allv = channel_keys(data)
+                if any(not vec3_ok(v) for v in allv):
+                    R.err(f"{name}: {an}/{bn}/{ch} has a non-numeric key")
+                    continue
+                if any(t < -1e-6 or t > length + 1e-6 for t, _ in keys):
+                    R.err(f"{name}: {an}/{bn}/{ch} has a key outside 0..{length}")
+                if bn == "head" and ch == "rotation" and an not in MINION_HEAD_FREE:
+                    if any(abs(float(v[0])) > 1e-6 or abs(float(v[1])) > 1e-6 for v in allv):
+                        R.err(f"{name}: {an} keys head rotation x/y (overwritten by GeckoLib look control)")
+                if a.get("loop") is True:
+                    d = sample(keys, 0.0) - sample(keys, length)
+                    if ch == "rotation":
+                        d = (d + 180) % 360 - 180
+                    if float(np.abs(d).max()) > 1.0:
+                        R.warn(f"{name}: loop {an}/{bn}/{ch} differs by {float(np.abs(d).max()):.2f} between its ends")
+    R.note(f"{name} (minion): {len(A)} animations")
+
+
+def check_minion(name, spec, R):
+    """A minion of this family: its entry (check_minion_spec); its four files; the geo as a boss's (check_geo: format,
+    identifier, a sound bone tree under root, root/body/head, no head rest rotation x/y, UVs inside the atlas) with the
+    minion's cube range; the textures 2x the declared size, the glowmask on the texture; its clips
+    (check_minion_anims)."""
+    check_minion_spec(name, spec, R)
+    paths = {k: os.path.join(ASSETS, sub, "entity", f"{name}{ext}") for k, sub, ext in
+             (("geo", "geo", ".geo.json"), ("anim", "animations", ".animation.json"), ("tex", "textures", ".png"),
+              ("glow", "textures", "_glowmask.png"))}
+    missing = [k for k, p in paths.items() if not os.path.isfile(p)]
+    for k in missing:
+        R.err(f"{name}: missing {k} file {paths[k]}")
+    if missing:
+        return
+    try:
+        geo = json.load(open(paths["geo"], encoding="utf-8"))
+        anim = json.load(open(paths["anim"], encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        R.err(f"{name}: JSON parse error: {e}")
+        return
+    info = check_geo(name, spec, geo, R, cubes=spec["cubes"])
+    if info is None:
+        return
+    check_png_sizes(name, paths, info["tw"], info["th"], R)
+    check_minion_anims(name, spec, anim, info, R)
+
+
 def main():
     R = Report()
     for name, spec in SPEC.items():
         check_boss(name, spec, R)
+    for name, spec in MINIONS.items():
+        check_minion(name, spec, R)
     for n in R.notes:
         print("  ", n)
     for w in R.warnings:
         print("WARN ", w)
     for e in R.errors:
         print("ERROR", e)
-    nfiles = 4 * len(SPEC)
-    print(f"\n{len(SPEC)} bosses, {nfiles} files checked: {len(R.errors)} errors, {len(R.warnings)} warnings")
+    nfiles = 4 * (len(SPEC) + len(MINIONS))
+    print(f"\n{len(SPEC)} bosses, {len(MINIONS)} minions, {nfiles} files checked: {len(R.errors)} errors, {len(R.warnings)} warnings")
     sys.exit(1 if R.errors else 0)
 
 

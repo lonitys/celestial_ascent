@@ -1,0 +1,200 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestListener;
+import net.minecraft.gametest.framework.GameTestTicker;
+import net.minecraft.gametest.framework.RetryOptions;
+import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * {@link FailedTestCleanup}: what a failed GameTest leaves behind is gone once it fails. A deliberately failing test
+ * cannot be part of the green suite, so the cleanup is checked twice: called directly, through the listener the hook put
+ * on this very test, and on the real failure path, a nested test that fails for real while the outer one watches. The
+ * nested tests are no part of the run (no reporter listens to them), so their failure does not count.
+ */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class FailedTestCleanupTests {
+    private FailedTestCleanupTests() {}
+
+    private static final String BATCH = "test_cleanup";
+    /**
+     * How far above the outer test the nested ones are built (blocks): beyond its cleanup's reach and every other test's,
+     * with their own ground and air around them (the grid has every test at the same height).
+     */
+    private static final int LIFT = 100;
+    /** The grid's step from one test to the next in a row: a 16-block floor and 5 blocks between. */
+    private static final int NEXT_IN_ROW = 21;
+
+    /** A Frost Titan without an intro or AI, standing in the floor at the relative position. */
+    private static CelestialBoss boss(GameTestHelper h, Vec3 at) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // monsters leave at once in peaceful
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), at);
+        boss.skipIntro();
+        boss.setNoAi(true);
+        return boss;
+    }
+
+    /** One of the boss's minions, without AI, at the relative position. */
+    private static BossMinion minion(GameTestHelper h, CelestialBoss boss, Vec3 at) {
+        BossMinion m = Titans.FROST_SHARDLING.get().create(h.getLevel());
+        Vec3 pos = h.absoluteVec(at);
+        m.moveTo(pos.x, pos.y, pos.z, 0, 0);
+        m.setBoss(boss);
+        m.setNoAi(true);
+        h.getLevel().addFreshEntity(m);
+        return m;
+    }
+
+    /** The GameTest framework's own mock player, moved to the relative position. */
+    @SuppressWarnings("removal")
+    private static ServerPlayer mockPlayer(GameTestHelper h, Vec3 at) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.moveTo(h.absoluteVec(at));
+        return p;
+    }
+
+    private static boolean inPlayerList(ServerPlayer p) {
+        return p.getServer().getPlayerList().getPlayer(p.getUUID()) != null;
+    }
+
+    private static void assertGone(GameTestHelper h, Entity e, String what) {
+        h.assertTrue(e.isRemoved(), what + " is removed (" + e.getRemovalReason() + ")");
+        if (e instanceof ServerPlayer p) h.assertFalse(inPlayerList(p), what + " is out of the player list");
+    }
+
+    /** What a test left, if it is still there: the boss discarded, the players out of the player list. */
+    private static void sweep(List<? extends Entity> left) {
+        for (Entity e : left) {
+            if (e instanceof ServerPlayer p) p.getServer().getPlayerList().remove(p);
+            else if (!e.isRemoved()) e.discard();
+        }
+    }
+
+    /**
+     * A test of its own on a floor whose north-west corner is {@code at}, run by the real GameTest ticker as the
+     * framework runs one (GameTestRunner's in-place spawner, then the ticker), but known to no runner or reporter.
+     */
+    private static GameTestInfo nested(GameTestHelper h, String name, BlockPos at, int maxTicks, Consumer<GameTestHelper> body) {
+        TestFunction function = new TestFunction("test_cleanup_nested", name, h.testInfo.getStructureName(), Rotation.NONE,
+                maxTicks, 0L, false, body);
+        GameTestInfo info = new GameTestInfo(function, Rotation.NONE, h.getLevel(), RetryOptions.noRetries());
+        info.setNorthWestCorner(at);
+        info.prepareTestStructure().placeStructure().startExecution(0);
+        GameTestTicker.SINGLETON.add(info);
+        return info;
+    }
+
+    /**
+     * The cleanup a failed test gets, called as the framework calls it: through the listener the hook attached to this
+     * test, which never asked for it. Afterwards the test's boss, its minion, a pig on its floor and both kinds of test
+     * player (the framework's mock player and a survival one) are gone, the players out of the player list too, and the
+     * sky is clear (rain and thunder set in the same tick, so no other test sees them).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH)
+    public static void cleanupTakesTheTestsBossMinionAndPlayers(GameTestHelper h) {
+        CelestialBoss boss = boss(h, new Vec3(8.5, 1, 11.5));
+        BossMinion minion = minion(h, boss, new Vec3(4.5, 2, 11.5));
+        Entity pig = h.spawn(EntityType.PIG, new Vec3(12.5, 2, 4.5));
+        ServerPlayer survival = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ServerPlayer mock = mockPlayer(h, new Vec3(4.5, 2, 4.5));
+        h.runAfterDelay(2, () -> {
+            try {
+                GameTestListener cleanup = h.testInfo.getListeners().filter(l -> l == FailedTestCleanup.LISTENER).findFirst().orElse(null);
+                h.assertTrue(cleanup != null, "the failure cleanup listens to every test, this one too");
+                ServerLevel level = h.getLevel();
+                level.setWeatherParameters(0, 6000, true, true);
+                level.setRainLevel(1);
+                level.setThunderLevel(1);
+                try {
+                    cleanup.testFailed(h.testInfo, null);
+                    h.assertFalse(level.isRaining() || level.isThundering() || level.getLevelData().isRaining(),
+                            "the sky is clear after the cleanup");
+                } finally {
+                    CoreTests.clearWeather(level);
+                }
+                assertGone(h, boss, "the boss");
+                assertGone(h, minion, "its minion");
+                assertGone(h, pig, "a vanilla mob on the floor");
+                assertGone(h, survival, "the survival player");
+                assertGone(h, mock, "the framework's mock player");
+            } finally {
+                sweep(List.of(boss, minion, pig, survival, mock));
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The real failure path: a nested test fails (an assertion thrown from its body, as any test fails) after making a
+     * boss, its minion, a second boss thrown 12 blocks off its floor, a survival player and a mock player. By the time
+     * the outer test looks, all five are gone and both players are out of the player list. A second nested test, still
+     * running one grid step away (inside the cleanup's margin), keeps its boss and its player.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    public static void aFailedTestCleansUpAfterItself(GameTestHelper h) {
+        AABB bounds = h.getBounds();
+        BlockPos above = BlockPos.containing(bounds.minX, bounds.minY + LIFT, bounds.minZ);
+        List<Entity> made = new ArrayList<>();
+        List<Entity> bystanders = new ArrayList<>();
+        GameTestInfo failing = nested(h, "cleanup_failing", above, 20, n -> {
+            CelestialBoss boss = boss(n, new Vec3(8.5, 1, 11.5));
+            made.add(boss);
+            made.add(minion(n, boss, new Vec3(4.5, 2, 11.5)));
+            CelestialBoss thrown = boss(n, new Vec3(8.5, 2, -12.5)); // thrown off its floor, held in the air
+            thrown.setNoGravity(true);
+            made.add(thrown);
+            made.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
+            made.add(mockPlayer(n, new Vec3(4.5, 2, 4.5)));
+            n.fail("deliberate failure of a nested test (FailedTestCleanupTests): the outer test checks its cleanup");
+        });
+        GameTestInfo bystander = nested(h, "cleanup_bystander", above.east(NEXT_IN_ROW), 100, n -> {
+            bystanders.add(boss(n, new Vec3(8.5, 1, 11.5)));
+            bystanders.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
+        });
+        h.runAfterDelay(6, () -> {
+            try {
+                h.assertTrue(failing.hasFailed(), "the nested test failed");
+                CoreTests.eq(h, 5, made.size(), "things the failing test made");
+                assertGone(h, made.get(0), "the failed test's boss");
+                assertGone(h, made.get(1), "its minion");
+                assertGone(h, made.get(2), "its boss thrown off the floor");
+                assertGone(h, made.get(3), "its survival player");
+                assertGone(h, made.get(4), "its mock player");
+                h.assertTrue(bystander.getListeners().anyMatch(l -> l == FailedTestCleanup.LISTENER),
+                        "the cleanup listens to the second nested test too");
+                h.assertTrue(bystander.hasStarted() && !bystander.isDone(), "the second nested test still runs");
+                CoreTests.eq(h, 2, bystanders.size(), "things the running test made");
+                h.assertTrue(bystanders.get(0).isAlive(), "a running neighbour's boss is left alone");
+                h.assertTrue(inPlayerList((ServerPlayer) bystanders.get(1)), "a running neighbour's player is left alone");
+            } finally {
+                if (!bystander.isDone()) bystander.succeed();
+                sweep(made);
+                sweep(bystanders);
+                CoreTests.clearWeather(h.getLevel());
+            }
+            h.succeed();
+        });
+    }
+}

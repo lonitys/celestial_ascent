@@ -1,27 +1,184 @@
 package com.celestialascent.titans;
 
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossCombo;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.SafePush;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
-import com.celestialascent.core.Scheduler;
+import com.mojang.math.Transformation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-/** Magma Titan: 600 HP, three phases. Meteors, eruptions, flame breath; burning ground; enrage at 30%. */
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Magma Titan (600 HP), on the 2.0 framework (docs/bosses2/LANE-NOTES-titans.md has its decisions and numbers).
+ *
+ * <p>Moveset by stage (phase 0, 1, 2):
+ * <ul>
+ *   <li>stage 1: meteor (volleys of meteors on warning circles at every player), eruption (a circle round it),
+ *       flame_breath (a cone, aimed as it starts), magma_fist (the gap closer: it charges at its target and punches the
+ *       ground; a line of magma cracks runs on from the fist) and fire_geyser (anti-air: a geyser of fire bursts up
+ *       under a flier and grounds it);</li>
+ *   <li>stage 2 adds lava_pool (a lava pool under every player), obsidian_shell (a shell of obsidian with
+ *       {@link #SHELL_SHARE} of its max health: while it holds, the titan loses {@link #SHELL_CUT} less health; broken,
+ *       it staggers the titan) and lava_geysers ({@link #GEYSERS} geysers under the players, warning circles). The combo
+ *       magma_surge chains magma_fist, eruption and lava_geysers;</li>
+ *   <li>stage 3 adds cataclysm (the ultimate: six glowing fissures erupt, then six more, turned) and molten_rain
+ *       (magma globs fall on warning circles round it for 5 s); from stage 3 the heat round it scorches (an aura).</li>
+ * </ul>
+ * Every attack runs WINDUP (its warning zone fills), ACTIVE (the hit lands on its first tick) and RECOVERY.
+ *
+ * <p>It sets nothing alight: every burn of 1.x is folded into its hits (vanilla fire ticks swallowed designed hits, and
+ * Fire Resistance erased them), and no lava or fire is ever placed. Its arena: as stage 2 begins, magma cracks run out
+ * from it ({@link #CRACK_LINES} jagged lines of magma blocks, fight-long arena edits tagged {@link #CRACKS}); as stage 3
+ * begins, {@link #STREAM_COUNT} lava streams flow out from it: steady zones that burn whoever stands in them all fight
+ * long ({@link #STREAM_DAMAGE} every {@link #STREAM_EVERY} ticks), the ground under them turned to magma (edits tagged
+ * {@link #STREAMS}), never under a creature. Without arena edits the cracks are hazards for a while and the streams are
+ * their zones alone. The shapes (pools, streams, fissures, geysers, falling globs) are where Fx 2.0 will draw real lava.
+ * A hidden target: it melts through the cover ({@link #breakCover}).
+ *
+ * <p>Its scenes (tools/art/titans/magma_titan_anims.py, timed through {@link #exportTimings}): the intro bursts a crust of
+ * cooled rock ({@link #onIntro}), the stage changes strike its fists onto the ground on the clip's beat (the cracks run,
+ * the streams flow), the death kneels, slumps onto its fists and crumbles ({@link #deathFx}).
+ */
 public class MagmaTitan extends TitanBoss {
+    // ---- meteor ----
+    /** Volleys of meteors, ticks between them, and ticks a meteor falls (its circle fills meanwhile). */
+    public static final int METEOR_VOLLEYS = 3, METEOR_EVERY = 12, METEOR_FALL = 20;
+    public static final double METEOR_RADIUS = 2.5;
+    public static final float METEOR_DAMAGE = 13;
+    // ---- eruption ----
+    public static final double ERUPTION_RADIUS = 6;
+    public static final float ERUPTION_DAMAGE = 16;
+    // ---- flame_breath ----
+    public static final double BREATH_HALF_ANGLE = 28, BREATH_REACH = 10;
+    /** Ticks between the breath's hits (each victim once per hit: no damage cooldown swallows one). */
+    public static final int BREATH_EVERY = 12, BREATH_HITS = 3;
+    public static final float BREATH_DAMAGE = 4;
+    // ---- magma_fist (gap closer) ----
+    /** The charge: it stops {@link #FIST_STOP} short of its target's centre, at most {@link #FIST_SLIDE_MAX} blocks, in {@link #FIST_SLIDE_TICKS} ticks. */
+    public static final double FIST_STOP = 3, FIST_SLIDE_MAX = 14, FIST_REACH = 2.2, PUNCH_RADIUS = 2.5;
+    public static final int FIST_SLIDE_TICKS = 6;
+    /** The crack line beyond the punch: its length (one block a tick), half width, and how long its magma stays. */
+    public static final int CRACK_LENGTH = 10, FIST_CRACK_TICKS = 200;
+    public static final double CRACK_HALF_WIDTH = 1.0;
+    public static final float FIST_DAMAGE = 15, CRACK_DAMAGE = 13;
+    private static final int FIST_WINDUP = 14;
+    // ---- fire_geyser (anti-air) ----
+    public static final double GEYSER_RANGE = 40;
+    public static final float FIRE_GEYSER_DAMAGE = 13;
+    // ---- the burn clock (every damage over time) ----
+    /**
+     * The one clock of its damage over time: streams, the heat, the pools and the crack hazards all burn on game time
+     * {@code % BURN_EVERY == 0}, one summed hit per victim per pulse, so none lands inside another's damage cooldown.
+     */
+    public static final int BURN_EVERY = 20;
+    // ---- lava_pool ----
+    public static final double POOL_RADIUS = 2.5;
+    /** A pool burns {@link #POOL_PULSES} times on the burn clock (its zone stands at most {@link #POOL_TICKS} + 1 ticks), then goes. */
+    public static final int POOL_TICKS = 100, POOL_EVERY = BURN_EVERY, POOL_PULSES = 5;
+    public static final float POOL_DAMAGE = 5;
+    // ---- obsidian_shell ----
+    /** The shell's health, as a share of the titan's max health; the share of health a hit takes the titan loses less. */
+    public static final float SHELL_SHARE = 0.15f, SHELL_CUT = 0.5f;
+    /** Ticks the shell holds at most (it crumbles then, no stagger). */
+    public static final int SHELL_TICKS = 400;
+    /** Obsidian plates of the shell (one falls off for each share of the shell's health lost). */
+    public static final int SHELL_PLATES = 8;
+    // ---- lava_geysers ----
+    public static final int GEYSERS = 5;
+    public static final double GEYSER_RADIUS = 1.6, GEYSER_LIFT = 0.95;
+    public static final float GEYSER_DAMAGE = 14;
+    // ---- cataclysm (ultimate) ----
+    public static final int FISSURES = 6;
+    public static final double FISSURE_FROM = 2, FISSURE_TO = 16, FISSURE_HALF_WIDTH = 1.0;
+    /** Ticks after the impact on which the second set of fissures shows, and on which it erupts. */
+    public static final int FISSURE_SECOND_SHOWN = 12, FISSURE_SECOND = 30;
+    public static final float FISSURE_DAMAGE = 14;
+    // ---- molten_rain ----
+    /** Volleys of globs, ticks between them (each player's glob at most once in that time), ticks a glob falls. */
+    public static final int RAIN_VOLLEYS = 7, RAIN_EVERY = 14, RAIN_FALL = 16, RAIN_STRAYS = 3;
+    public static final double RAIN_RADIUS = 12, GLOB_RADIUS = 1.5;
+    public static final float GLOB_DAMAGE = 7;
+    // ---- the heat (stage 3 aura) ----
+    public static final double AURA_RADIUS = 4.5;
+    public static final int AURA_EVERY = BURN_EVERY;
+    public static final float AURA_DAMAGE = 1;
+    // ---- the arena ----
+    /** Arena-edit tag of the stage-2 magma cracks, of the stage-3 streams' ground and of magma_fist's crack line. */
+    public static final String CRACKS = "magma_cracks", STREAMS = "magma_streams", FIST_CRACKS = "magma_fist_cracks";
+    /** Clip tick of the stage change on which its fists strike the ground and it cracks (stage 2) or the streams flow (stage 3). */
+    public static final int PHASE_BEAT = 14;
+    public static final int CRACK_LINES = 7;
+    public static final double CRACK_FROM = 3, CRACK_TO = 14;
+    /** Ticks the hazard of a crack line lasts whose magma could not be placed (no arena edits). */
+    public static final int CRACK_FALLBACK_TICKS = 600;
+    public static final float CRACK_FALLBACK_DAMAGE = 1;
+    public static final int STREAM_COUNT = 3, STREAM_SEGMENTS = 4;
+    public static final double STREAM_FROM = 3, STREAM_TO = 14, STREAM_HALF_WIDTH = 1.0;
+    /** Ticks between a stream's burns (the burn clock), and between two steps of its (moving, so steady at full strength) zones. */
+    public static final int STREAM_EVERY = BURN_EVERY, STREAM_ZONE_EVERY = 40;
+    public static final float STREAM_DAMAGE = 4;
+    /** How far from home the shrine's own floor (polished blackstone) may crack; natural ground cracks anywhere. */
+    public static final double SHRINE_RADIUS = 16;
+
+    private static final BlockState MAGMA = Blocks.MAGMA_BLOCK.defaultBlockState();
+    private static final BlockState OBSIDIAN = Blocks.OBSIDIAN.defaultBlockState(), CRYING = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+    /** The magma shrine's floor (tools/make_shrines.py): it cracks too, near home. */
+    private static final Set<Block> SHRINE_FLOOR = Set.of(Blocks.POLISHED_BLACKSTONE, Blocks.POLISHED_BLACKSTONE_BRICKS,
+            Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, Blocks.GILDED_BLACKSTONE);
+    private static final ResourceLocation ENRAGE = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "magma_enrage");
+
     public MagmaTitan(EntityType<? extends Monster> type, Level level) {
         super(type, level);
     }
@@ -29,166 +186,1731 @@ public class MagmaTitan extends TitanBoss {
     @Override public Element element() { return Element.MAGMA; }
     @Override public double baseMaxHealth() { return 600; }
     @Override protected ParticleOptions ambientParticle() { return ParticleTypes.LAVA; }
+    @Override protected EntityType<? extends BossMinion> minionType() { return Titans.MAGMA_BROOD.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
-    private void burn(LivingEntity e, int seconds) {
-        if (!e.fireImmune()) e.igniteForSeconds(seconds);
-    }
-
-    private void meteorAt(Vec3 at) {
-        Fx.marker(sl(), at, Blocks.ORANGE_STAINED_GLASS.defaultBlockState(), 3.0f, 22);
-        Fx.fall(sl(), at, Blocks.MAGMA_BLOCK.defaultBlockState(), 1.6f, 22f, 20);
-        Scheduler.later(sl(), 20, () -> {
-            if (!isAlive()) return;
-            level().explode(this, at.x, at.y + 0.5, at.z, 0.0f, false, Level.ExplosionInteraction.NONE);
-            sl().sendParticles(ParticleTypes.LAVA, at.x, at.y + 0.3, at.z, 20, 1, 0.3, 1, 0.3);
-            sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 0.5, at.z, 20, 1, 0.5, 1, 0.05);
-            for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(2.8, 2.5, 2.8), e -> e != this)) {
-                hitTarget(e, 13);
-                burn(e, 5);
-                Vec3 push = e.position().subtract(at).normalize();
-                e.push(push.x, 0.5, push.z);
-                e.hurtMarked = true;
-            }
-        });
-    }
-
-    private final java.util.Set<java.util.UUID> fissureHits = new java.util.HashSet<>();
+    // ---- per-run state, set in each attack's onStart ----
+    /** Where the running attack was aimed from and toward (flat), the zone (or zones) it showed, and its target then. */
+    private Vec3 aimFrom, aimDir;
+    private Telegraph aimZone, aimZone2;
+    private List<Telegraph> aimZones = List.of();
+    private LivingEntity aimTarget;
+    /** How far the running magma_fist charges. */
+    private double fistSlide;
+    /** The cataclysm's first set of fissures' angle. */
     private double fissureAngle;
+    /** Its lava pools standing (a stage change takes them), each with the burns it has left. */
+    private final List<Pool> pools = new ArrayList<>();
 
-    /** Six lines out from the titan: marked first, then erupting in magma. */
-    private void fissures(double base, boolean erupt) {
-        Vec3 c = position();
-        fissureHits.clear();
-        for (int line = 0; line < 6; line++) {
-            double a = base + line * Math.PI / 3;
-            for (double d = 2; d <= 16; d += 1.3) {
-                Vec3 q = ground(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, c.y);
-                if (!erupt) {
-                    Fx.marker(sl(), q, Blocks.MAGMA_BLOCK.defaultBlockState(), 1.1f, 20);
-                    continue;
-                }
-                Fx.spike(sl(), q, Blocks.MAGMA_BLOCK.defaultBlockState(), 0.9f, 1.4f + random.nextFloat(), 10, 3, 24, true);
-                sl().sendParticles(ParticleTypes.LAVA, q.x, q.y + 0.5, q.z, 3, 0.3, 0.3, 0.3, 0);
-                sl().sendParticles(ParticleTypes.FLAME, q.x, q.y + 0.5, q.z, 4, 0.3, 0.6, 0.3, 0.02);
-                for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(q, q).inflate(1.0, 2, 1.0), e -> e != this)) {
-                    if (fissureHits.add(e.getUUID())) {
-                        hitTarget(e, 14);
-                        burn(e, 5);
-                    }
-                }
-            }
+    /**
+     * A lava pool: its zone (a hazard without pulses of its own: the burn clock burns it), the burns it has left, and the
+     * pulse it last counted one down on (a pulse counts once, whether its burn landed then or on its retry).
+     */
+    private static final class Pool {
+        final Hazard hazard;
+        int left = POOL_PULSES;
+        long counted = -1;
+
+        Pool(Hazard hazard) {
+            this.hazard = hazard;
         }
-        playSound(erupt ? SoundEvents.GENERIC_EXPLODE.value() : SoundEvents.LAVA_AMBIENT, 2.5f, 0.5f);
     }
+    /** Hazards standing in for magma that could not be placed (crack lines): a stage change takes them. */
+    private final List<Hazard> crackHazards = new ArrayList<>();
 
     @Override
     protected void registerAttacks() {
-        attacks.add(BossAttack.of("meteor").range(0, 32).cooldown(110).duration(50).weight(12)
-                .onTick((b, t, i) -> {
-                    if (i < 15 || (i - 15) % 6 != 0) return;
-                    var players = playersNear(32);
-                    LivingEntity victim = players.isEmpty() ? t : players.get(random.nextInt(players.size()));
-                    meteorAt(ground(victim.getX() + random.nextGaussian() * 2.5, victim.getZ() + random.nextGaussian() * 2.5, victim.getY()));
-                    if (i == 15) playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.5f);
-                }));
+        registerStageOne();
+        registerStageTwo();
+        registerStageThree();
+        // From stage 2: the fist closes in, the eruption where it lands, the geysers under whoever got away.
+        combos.add(BossCombo.of("magma_surge", "magma_fist", "eruption", "lava_geysers").phase(1).weight(10).cooldown(360).range(4, 20));
+    }
 
-        attacks.add(BossAttack.of("eruption").range(0, 6.5).cooldown(80).duration(36).weight(13)
-                .onTick((b, t, i) -> {
-                    if (i != 20) return;
-                    Vec3 c = position();
-                    hitArea(c, 6, 16, 1.4);
-                    for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(6), e -> e != this)) burn(e, 5);
-                    for (int ring = 1; ring <= 3; ring++) {
-                        int r = ring;
-                        Scheduler.later(sl(), ring * 3, () -> {
-                            int n = 6 + r * 4;
-                            for (int k = 0; k < n; k++) {
-                                double a = Math.PI * 2 * k / n + r;
-                                Vec3 p = ground(c.x + Math.cos(a) * r * 2, c.z + Math.sin(a) * r * 2, c.y);
-                                Fx.spike(sl(), p, (k % 3 == 0 ? Blocks.MAGMA_BLOCK : Blocks.BASALT).defaultBlockState(),
-                                        0.8f, 1.2f + random.nextFloat() * 1.4f, 20, 3, 24, k % 3 == 0);
-                            }
-                        });
-                    }
-                    sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.5, c.z, 60, 3, 0.4, 3, 0.4);
-                    playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.6f);
-                }));
-
-        attacks.add(BossAttack.of("flame_breath").range(0, 10).cooldown(120).duration(50).weight(10)
-                .onTick((b, t, i) -> {
-                    if (i < 10 || i > 45) return;
-                    faceTowards(t.position());
-                    Vec3 mouth = front(1.4, 0.82);
-                    Vec3 dir = t.getEyePosition().subtract(mouth).normalize();
-                    Fx.cone(sl(), ParticleTypes.FLAME, mouth, dir, 10, 2.4, 18);
-                    Fx.cone(sl(), ParticleTypes.SMOKE, mouth, dir, 8, 1.6, 4);
-                    if (i % 2 == 0) {
-                        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(11), e -> e != this)) {
-                            if (inCone(e, mouth, dir, 28, 10.5)) {
-                                hitTarget(e, 2.5f);
-                                burn(e, 4);
-                            }
-                        }
-                    }
-                    if (i % 10 == 0) playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.5f);
-                }));
-
-        attacks.add(BossAttack.of("lava_pool").phase(1).range(0, 20).cooldown(140).duration(30).weight(10)
-                .onTick((b, t, i) -> {
-                    if (i != 16) return;
-                    for (Player p : playersNear(20)) {
-                        Vec3 c = ground(p.getX(), p.getZ(), p.getY());
-                        Fx.marker(sl(), c, Blocks.MAGMA_BLOCK.defaultBlockState(), 4.0f, 110);
-                        for (int k = 1; k <= 10; k++) {
-                            Scheduler.later(sl(), 10 + k * 10, () -> {
-                                if (!isAlive()) return;
-                                sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.2, c.z, 12, 1.4, 0.05, 1.4, 0.01);
-                                for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(2, 1.5, 2), e -> e != this)) {
-                                    hitTarget(e, 3);
-                                    burn(e, 3);
-                                }
-                            });
-                        }
-                    }
-                    playSound(SoundEvents.LAVA_POP, 2f, 0.5f);
-                }));
-    
-        // Stage 3: the ground splits in six glowing fissures that erupt, then again, turned.
-        attacks.add(BossAttack.of("cataclysm").ultimate().phase(2).range(0, 18).cooldown(380).duration(72).weight(9).animation("attack.eruption")
+    private void registerStageOne() {
+        // Meteors fall in volleys, one on a warning circle at every player each volley. It persists (trap 13): its
+        // volleys aim at the players near it then, never at the target.
+        attacks.add(BossAttack.of("meteor").range(0, 32).cooldown(110).weight(12)
+                .windup(METEOR_FALL).active((METEOR_VOLLEYS - 1) * METEOR_EVERY + 2).recovery(12).persists()
                 .onStart((b, t, i) -> {
-                    hint("cataclysm");
-                    fissureAngle = random.nextDouble() * Math.PI * 2;
+                    aimTarget = t;
+                    meteorZones.clear();
+                    playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.5f);
                 })
                 .onTick((b, t, i) -> {
-                    if (i == 0) fissures(fissureAngle, false);
-                    if (i == 18) fissures(fissureAngle, true);
-                    if (i == 30) fissures(fissureAngle + Math.PI / 6, false);
-                    if (i == 48) fissures(fissureAngle + Math.PI / 6, true);
+                    int k = i - b.currentAttack().impactTick();
+                    if ((k + METEOR_FALL) % METEOR_EVERY == 0 && (k + METEOR_FALL) / METEOR_EVERY < METEOR_VOLLEYS) {
+                        meteorVolley();
+                    }
+                    if (k >= 0 && k % METEOR_EVERY == 0 && k / METEOR_EVERY < METEOR_VOLLEYS) meteorsLand(k / METEOR_EVERY);
+                }));
+
+        // A circle round it erupts: hit and thrown back (never into the void or lava).
+        attacks.add(BossAttack.of("eruption").range(0, 6.5).cooldown(80).weight(13)
+                .windup(20).active(11).recovery(12)
+                .onStart((b, t, i) -> {
+                    aimFrom = position();
+                    aimZone = Telegraph.circle(floor(aimFrom), ERUPTION_RADIUS);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.LAVA_AMBIENT, 2.5f, 0.5f);
+                })
+                .onImpact((b, t, i) -> eruption()));
+
+        // A cone of fire, aimed as it starts (step out of it); while it breathes the cone is a channel.
+        attacks.add(BossAttack.of("flame_breath").range(0, 10).cooldown(120).weight(10)
+                .windup(12).active((BREATH_HITS - 1) * BREATH_EVERY + 2).recovery(12)
+                .onStart((b, t, i) -> {
+                    aimFrom = position();
+                    aimDir = flatDirTo(t);
+                    aimZone = Telegraph.cone(floor(aimFrom.add(aimDir.scale(0.8))), aimDir, BREATH_HALF_ANGLE, BREATH_REACH);
+                    telegraph(aimZone);
+                    playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.4f);
+                })
+                .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks()))
+                .onTick((b, t, i) -> {
+                    holdFacing(aimFrom.add(aimDir));
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
+                    int k = i - b.currentAttack().impactTick();
+                    breathTick(k);
+                }));
+
+        // Gap closer: it charges at its target, punches the ground before it, and a line of magma cracks runs on.
+        attacks.add(BossAttack.of("magma_fist").gapCloser().range(3, 20).cooldown(120).weight(10)
+                .windup(FIST_WINDUP).active(FIST_SLIDE_TICKS + 1 + CRACK_LENGTH + 2).recovery(14)
+                .when((b, t) -> isEnemy(t)) // never charges at a target it could not hurt (creative)
+                .onStart((b, t, i) -> {
+                    hint("magma_fist");
+                    aimFrom = position();
+                    aimDir = flatDirTo(t);
+                    fistSlide = fistSlide(t);
+                    Vec3 fist = fistPoint();
+                    aimZone = Telegraph.circle(fist, PUNCH_RADIUS);
+                    aimZone2 = crackLine();
+                    // Both full on the punch: the charge's end, FIST_SLIDE_TICKS after the impact (made in onStart: + 1).
+                    telegraph(aimZone, stageColor(), FIST_WINDUP + 1 + FIST_SLIDE_TICKS);
+                    telegraph(aimZone2, stageColor(), FIST_WINDUP + 1 + FIST_SLIDE_TICKS);
+                    playSound(SoundEvents.RAVAGER_ROAR, 1.5f, 0.6f);
+                })
+                .onTick((b, t, i) -> holdFacing(position().add(aimDir)))
+                .onImpact((b, t, i) -> magmaFist()));
+
+        // Anti-air: a geyser of fire bursts up under a flying or perched target and grounds it.
+        attacks.add(BossAttack.of("fire_geyser").antiAir().range(0, GEYSER_RANGE).cooldown(100).weight(10)
+                .windup(16).active(3).recovery(12)
+                .when((b, t) -> airborne(t))
+                .onStart((b, t, i) -> {
+                    playSound(SoundEvents.LAVA_POP, 2.5f, 0.5f);
+                    // The warning goes to the one it is aimed at, not to everyone on the ground.
+                    if (t instanceof Player p) {
+                        p.displayClientMessage(Component.translatable("message.celestialascent.hint.fire_geyser").withColor(stageColor()), true);
+                    }
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(t.position());
+                })
+                .onImpact((b, t, i) -> fireGeyser(t)));
+    }
+
+    private void registerStageTwo() {
+        // A lava pool under every player near: hazards that burn for 5 s. It persists (trap 13): the pools come where
+        // onStart showed them.
+        attacks.add(BossAttack.of("lava_pool").phase(1).range(0, 20).cooldown(140).weight(10)
+                .windup(16).active(3).recovery(11).persists()
+                .onStart((b, t, i) -> {
+                    List<Telegraph> zones = new ArrayList<>();
+                    for (Vec3 s : spotsUnder(t, 20, POOL_RADIUS, 4, false)) {
+                        Telegraph z = Telegraph.circle(s, POOL_RADIUS);
+                        zones.add(z);
+                        telegraph(z);
+                    }
+                    aimZones = zones;
+                    playSound(SoundEvents.LAVA_AMBIENT, 2f, 0.6f);
+                })
+                .onImpact((b, t, i) -> {
+                    for (Telegraph z : aimZones) lavaPool(z);
+                    playSound(SoundEvents.LAVA_POP, 2f, 0.5f);
+                }));
+
+        // A shell of obsidian: while it holds, the titan loses half the health a hit takes; broken, it staggers.
+        attacks.add(BossAttack.of("obsidian_shell").phase(1).range(0, 24).cooldown(600).weight(8)
+                .windup(15).active(3).recovery(12)
+                .when((b, t) -> !shellHolds())
+                .onStart((b, t, i) -> playSound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f))
+                .onImpact((b, t, i) -> raiseShell()));
+
+        // Geysers of lava under the players (and round the target), on warning circles: hit and thrown up. It persists
+        // (trap 13): the geysers erupt where onStart showed them.
+        attacks.add(BossAttack.of("lava_geysers").phase(1).range(0, 24).cooldown(140).weight(10)
+                .windup(16).active(3).recovery(12).persists()
+                .onStart((b, t, i) -> {
+                    hint("lava_geysers");
+                    List<Telegraph> zones = new ArrayList<>();
+                    for (Vec3 s : spotsUnder(t, 24, GEYSER_RADIUS, GEYSERS, true)) {
+                        Telegraph z = Telegraph.circle(s, GEYSER_RADIUS);
+                        zones.add(z);
+                        telegraph(z);
+                    }
+                    aimZones = zones;
+                    playSound(SoundEvents.LAVA_AMBIENT, 2.5f, 0.4f);
+                })
+                .onImpact((b, t, i) -> lavaGeysers()));
+    }
+
+    private void registerStageThree() {
+        // Ultimate: six glowing fissures out from it erupt, then six more between them. It persists (trap 13): the
+        // fissures are drawn from where it stood as it began.
+        attacks.add(BossAttack.of("cataclysm").ultimate().phase(2).range(0, 18).cooldown(380).weight(9)
+                .windup(20).active(FISSURE_SECOND + 2).recovery(14).persists()
+                .onStart((b, t, i) -> {
+                    hint("cataclysm");
+                    aimFrom = position();
+                    fissureAngle = random.nextDouble() * Math.PI * 2;
+                    aimZones = fissures(fissureAngle);
+                    for (Telegraph z : aimZones) telegraph(z);
+                    playSound(SoundEvents.LAVA_AMBIENT, 3f, 0.4f);
+                })
+                .onImpact((b, t, i) -> erupt(aimZones))
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
+                    int k = i - b.currentAttack().impactTick();
+                    if (k == FISSURE_SECOND_SHOWN) {
+                        aimZones = fissures(fissureAngle + Math.PI / FISSURES);
+                        for (Telegraph z : aimZones) telegraph(z, stageColor(), FISSURE_SECOND - FISSURE_SECOND_SHOWN);
+                        playSound(SoundEvents.LAVA_AMBIENT, 3f, 0.5f);
+                    }
+                    if (k == FISSURE_SECOND) erupt(aimZones);
+                }));
+
+        // Magma globs fall round it for 5 s, one on a warning circle at every player each volley, more at random. It
+        // persists (trap 13): the rain falls round where it stood as it began.
+        attacks.add(BossAttack.of("molten_rain").phase(2).range(0, 16).cooldown(260).weight(9)
+                .windup(15).active((RAIN_VOLLEYS - 1) * RAIN_EVERY + RAIN_FALL + 2).recovery(14).persists()
+                .onStart((b, t, i) -> {
+                    hint("molten_rain");
+                    aimFrom = position();
+                    playSound(SoundEvents.BLAZE_SHOOT, 2.5f, 0.4f);
+                })
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
+                    int k = i - b.currentAttack().impactTick();
+                    if (k % RAIN_EVERY == 0 && k / RAIN_EVERY < RAIN_VOLLEYS) rainVolley();
                 }));
     }
+
+    // ------------------------------------------------------------------ ground
+
+    /** The ground (top of the block one can stand on) under a point, looked for from {@code fromY}; null where there is none. */
+    private Vec3 groundAt(double x, double z, double fromY) {
+        double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, 16);
+        return Double.isNaN(y) ? null : new Vec3(x, y, z);
+    }
+
+    /**
+     * Ground for a zone at a column: as {@link #groundAt}, but none where a fluid stands on it (lava round its Nether
+     * shrine: no zone on the lava sea).
+     */
+    private Vec3 dryGroundAt(double x, double z, double fromY) {
+        Vec3 g = groundAt(x, z, fromY);
+        if (g == null) return null;
+        return level().getFluidState(BlockPos.containing(g.x, g.y + 0.05, g.z)).isEmpty() ? g : null;
+    }
+
+    /**
+     * Spots for circles of radius {@code r}: one under every enemy player within {@code reach} blocks (and its target;
+     * dry ground only), with {@code fill} the rest round its target, 2 to 8 blocks from it; none overlapping another;
+     * {@code count} at most.
+     */
+    private List<Vec3> spotsUnder(LivingEntity t, double reach, double r, int count, boolean fill) {
+        List<Vec3> spots = new ArrayList<>();
+        List<LivingEntity> near = enemiesIn(position(), reach);
+        near.sort((a, b) -> Double.compare(a.distanceToSqr(this), b.distanceToSqr(this)));
+        for (LivingEntity e : near) {
+            if (spots.size() >= count) break;
+            if (!(e instanceof Player) && e != t) continue;
+            Vec3 g = dryGroundAt(e.getX(), e.getZ(), e.getY());
+            if (g != null && apart(spots, g, r)) spots.add(g);
+        }
+        Vec3 c = t.position();
+        for (int tries = 0; fill && spots.size() < count && tries < 32; tries++) {
+            double a = random.nextDouble() * Math.PI * 2, d = 2 + random.nextDouble() * 6;
+            Vec3 g = dryGroundAt(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, c.y);
+            if (g != null && apart(spots, g, r)) spots.add(g);
+        }
+        return spots;
+    }
+
+    private static boolean apart(List<Vec3> spots, Vec3 g, double r) {
+        for (Vec3 s : spots) {
+            if (Math.hypot(s.x - g.x, s.z - g.z) < r * 2 + 0.5) return false;
+        }
+        return true;
+    }
+
+    /** Sets a throw on {@code e}, made safe ({@link SafePush#of}: never off the ground into the void, onto lava or magma). */
+    private static void throwSafely(LivingEntity e, Vec3 push) {
+        e.setDeltaMovement(SafePush.of(e, push));
+        e.hasImpulse = true;
+        e.hurtMarked = true;
+    }
+
+    /** The flat unit direction from {@code c} to {@code e} (or where the titan faces, if on top of it). */
+    private Vec3 away(Vec3 c, LivingEntity e) {
+        Vec3 d = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
+        return d.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : d.normalize();
+    }
+
+    // ------------------------------------------------------------------ stage 1
+
+    /**
+     * One volley of meteors, {@link #METEOR_FALL} ticks before it lands: a meteor at every enemy player within 32 blocks
+     * (a step or two off where it stands), or at the target the attack began with when no player is near; each with its
+     * circle filling as it falls. They belong to this run: a cut attack drops them.
+     */
+    private void meteorVolley() {
+        List<LivingEntity> victims = new ArrayList<>();
+        for (Player p : playersNear(32)) if (isEnemy(p)) victims.add(p);
+        if (victims.isEmpty() && aimTarget != null && aimTarget.isAlive() && isEnemy(aimTarget)) victims.add(aimTarget);
+        List<Telegraph> zones = new ArrayList<>();
+        for (LivingEntity v : victims) {
+            double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * 1.5;
+            Vec3 g = dryGroundAt(v.getX() + Math.cos(a) * d, v.getZ() + Math.sin(a) * d, v.getY());
+            if (g == null) continue;
+            Telegraph z = Telegraph.circle(g, METEOR_RADIUS);
+            zones.add(z);
+            telegraph(z, stageColor(), METEOR_FALL);
+            Fx.fall(sl(), g, MAGMA, 1.6f, 22f, METEOR_FALL);
+        }
+        meteorZones.add(zones);
+    }
+
+    /** The volleys shown and not landed yet, in order (a run's own: each run starts with an empty list). */
+    private final List<List<Telegraph>> meteorZones = new ArrayList<>();
+
+    /** Volley {@code v} lands: each meteor hits everyone in its circle (once a volley) and knocks them out of it. */
+    private void meteorsLand(int v) {
+        if (meteorZones.isEmpty()) return;
+        List<Telegraph> zones = meteorZones.remove(0);
+        if (v == METEOR_VOLLEYS - 1) meteorZones.clear();
+        Set<UUID> hit = new HashSet<>();
+        for (Telegraph z : zones) {
+            Vec3 c = z.origin();
+            sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.3, c.z, 16, 1, 0.3, 1, 0.3);
+            sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.5, c.z, 16, 1, 0.5, 1, 0.05);
+            sl().sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 0.5, c.z, 1, 0, 0, 0, 0);
+            for (LivingEntity e : enemiesIn(z)) {
+                if (hit.contains(e.getUUID()) || !strike(e, METEOR_DAMAGE)) continue;
+                hit.add(e.getUUID());
+                Vec3 out = away(c, e);
+                throwSafely(e, new Vec3(out.x * 0.8, 0.45, out.z * 0.8));
+            }
+        }
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
+    }
+
+    /** The eruption: everyone in its circle is hit and thrown back; rings of basalt and magma spikes rise round it. */
+    private void eruption() {
+        Vec3 c = aimFrom;
+        for (LivingEntity e : enemiesIn(aimZone)) {
+            hitTarget(e, ERUPTION_DAMAGE);
+            Vec3 out = away(c, e);
+            throwSafely(e, new Vec3(out.x * 1.2, 0.5, out.z * 1.2));
+        }
+        for (int ring = 1; ring <= 3; ring++) {
+            int r = ring;
+            later(ring * 3, () -> {
+                int n = 6 + r * 4;
+                for (int k = 0; k < n; k++) {
+                    double a = Math.PI * 2 * k / n + r;
+                    Vec3 p = ground(c.x + Math.cos(a) * r * 2, c.z + Math.sin(a) * r * 2, c.y);
+                    Fx.spike(sl(), p, (k % 3 == 0 ? Blocks.MAGMA_BLOCK : Blocks.BASALT).defaultBlockState(),
+                            0.8f, 1.2f + random.nextFloat() * 1.4f, 20, 3, 24, k % 3 == 0);
+                }
+            });
+        }
+        sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.5, c.z, 40, 3, 0.4, 3, 0.4);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.6f);
+    }
+
+    /**
+     * Tick {@code k} of the breath (after its impact): flames along the cone, and every {@link #BREATH_EVERY} ticks
+     * everyone in the cone it showed is hit (the cone does not follow anyone: it was aimed as the breath began).
+     */
+    private void breathTick(int k) {
+        if (k % 2 == 0) {
+            // Flames inside the cone it showed (a stand-in for Fx 2.0's breath): never past the zone's edge.
+            Vec3 apex = aimZone.origin();
+            for (int n = 0; n < 22; n++) {
+                double d = 0.8 + random.nextDouble() * (BREATH_REACH - 1.3);
+                double a = Math.toRadians((random.nextDouble() * 2 - 1) * (BREATH_HALF_ANGLE - 4));
+                double x = aimDir.x * Math.cos(a) - aimDir.z * Math.sin(a), z = aimDir.z * Math.cos(a) + aimDir.x * Math.sin(a);
+                double y = apex.y + 0.2 + random.nextDouble() * (1.6 - d * 0.1);
+                sl().sendParticles(n % 6 == 0 ? ParticleTypes.SMOKE : ParticleTypes.FLAME, apex.x + x * d, y, apex.z + z * d, 1, 0, 0, 0, 0);
+            }
+        }
+        if (k % BREATH_EVERY == 0 && k / BREATH_EVERY < BREATH_HITS) {
+            for (LivingEntity e : enemiesIn(aimZone)) hitTarget(e, BREATH_DAMAGE);
+        }
+        if (k % 10 == 0) playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.5f);
+    }
+
+    /**
+     * How far magma_fist charges along {@link #aimDir}: to {@link #FIST_STOP} short of the target's centre, at most
+     * {@link #FIST_SLIDE_MAX}, and only as far as the titan fits (no wall, no step higher than it climbs, no drop of
+     * more than two blocks, ground under its middle, its front edge and both its sides that holds no lava or water:
+     * never onto lava, never a side over lava or air) and stays within {@link CelestialBoss#HOME_LEASH} (less a margin)
+     * of home.
+     */
+    private double fistSlide(LivingEntity t) {
+        double want = Mth.clamp(horizontalDistance(t) - FIST_STOP, 0, FIST_SLIDE_MAX);
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        double max = CelestialBoss.HOME_LEASH - 4, len = 0, half = getBbWidth() / 2;
+        Vec3 side = new Vec3(-aimDir.z, 0, aimDir.x).scale(half);
+        for (double d = 0.5; d <= want + 1e-6; d += 0.5) {
+            Vec3 p = aimFrom.add(aimDir.scale(d));
+            if (Math.hypot(p.x - home.x, p.z - home.z) > max) break;
+            double gy = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), getY(), 6);
+            if (Double.isNaN(gy) || gy < getY() - 2.01 || gy > getY() + 1.61) break;
+            if (wet(p.x, p.z, gy)) break;
+            Vec3 front = p.add(aimDir.scale(half));
+            double fy = ZoneGround.groundY(level(), Mth.floor(front.x), Mth.floor(front.z), getY(), 6);
+            if (Double.isNaN(fy) || wet(front.x, front.z, fy)) break;
+            if (!sideHolds(p.add(side)) || !sideHolds(p.subtract(side))) break;
+            AABB box = getBoundingBox().move(p.x - getX(), gy - getY() + 0.01, p.z - getZ());
+            if (!level().noCollision(this, box)) break;
+            len = d;
+        }
+        return len;
+    }
+
+    /** Whether the charge's side column at {@code p} has ground (no drop of more than two blocks) with no lava or water on it. */
+    private boolean sideHolds(Vec3 p) {
+        double sy = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), getY(), 6);
+        return !Double.isNaN(sy) && sy >= getY() - 2.01 && !wet(p.x, p.z, sy);
+    }
+
+    /** Whether a fluid stands on the ground at a column (its surface at {@code groundY}): lava, water. */
+    private boolean wet(double x, double z, double groundY) {
+        return !level().getFluidState(BlockPos.containing(x, groundY + 0.05, z)).isEmpty();
+    }
+
+    /** Where the fist lands: {@link #FIST_REACH} before where the charge ends, on the ground. */
+    private Vec3 fistPoint() {
+        Vec3 p = aimFrom.add(aimDir.scale(fistSlide + FIST_REACH));
+        Vec3 g = groundAt(p.x, p.z, aimFrom.y);
+        return g != null ? g : new Vec3(p.x, floor(aimFrom).y, p.z);
+    }
+
+    /** The crack line: from the punch circle's rim {@link #CRACK_LENGTH} blocks on. */
+    private Telegraph crackLine() {
+        Vec3 fist = fistPoint();
+        Vec3 from = fist.add(aimDir.scale(PUNCH_RADIUS));
+        return Telegraph.line(from, from.add(aimDir.scale(CRACK_LENGTH)), CRACK_HALF_WIDTH);
+    }
+
+    /** How far the running (or last) magma_fist charges (a GameTest hook). */
+    public double fistSlide() {
+        return fistSlide;
+    }
+
+    /** The running (or last) cataclysm's first set of fissures' angle (a GameTest hook: where a player stands on one). */
+    public double fissureAngle() {
+        return fissureAngle;
+    }
+
+    /**
+     * magma_fist: the titan charges the same step every tick for {@link #FIST_SLIDE_TICKS} ticks (it hits nothing on the
+     * way), then punches: everyone in the punch circle is hit and thrown back. A line of cracks then runs on from the
+     * circle's rim, a block a tick: everyone on the stretch it has run so far, inside the line it showed, is hit once
+     * (a hit swallowed by the damage cooldown is tried again on the next steps; one the punch hit is spared), and the
+     * ground there turns to magma for {@link #FIST_CRACK_TICKS} ticks (timed edits; refused, a hazard on the line).
+     * Every step after the first comes through later(): a cut charge stops where it is and punches nothing.
+     */
+    private void magmaFist() {
+        Vec3 dir = aimDir;
+        double step = fistSlide / FIST_SLIDE_TICKS;
+        Telegraph punch = aimZone, line = aimZone2;
+        Set<UUID> struck = new HashSet<>();
+        playSound(SoundEvents.RAVAGER_STEP, 2f, 0.5f);
+        for (int k = 0; k < FIST_SLIDE_TICKS; k++) {
+            Runnable r = () -> {
+                if (step > 0) move(MoverType.SELF, new Vec3(dir.x * step, 0, dir.z * step));
+                sl().sendParticles(ParticleTypes.LAVA, getX(), getY() + 0.3, getZ(), 2, 0.6, 0.1, 0.6, 0);
+            };
+            if (k == 0) r.run();
+            else later(k, r);
+        }
+        later(FIST_SLIDE_TICKS, () -> {
+            Vec3 c = punch.origin();
+            for (LivingEntity e : enemiesIn(punch)) {
+                if (!strike(e, FIST_DAMAGE)) continue;
+                struck.add(e.getUUID());
+                Vec3 out = away(c, e);
+                throwSafely(e, new Vec3(out.x * 0.9, 0.5, out.z * 0.9));
+            }
+            sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.3, c.z, 18, 1.2, 0.2, 1.2, 0.3);
+            sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.4, c.z, 12, 1.0, 0.3, 1.0, 0.03);
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.5f);
+            // The rest of the line keeps its warning while the cracks run along it.
+            telegraph(line.steady(), stageColor(), CRACK_LENGTH + 1);
+        });
+        int[] refused = {0};
+        long until = level().getGameTime() + FIST_SLIDE_TICKS + 1 + CRACK_LENGTH + FIST_CRACK_TICKS;
+        for (int s = 0; s < CRACK_LENGTH; s++) {
+            int seg = s;
+            later(FIST_SLIDE_TICKS + 1 + s, () -> {
+                Vec3 from = line.origin();
+                Vec3 to = from.add(dir.scale(seg + 1));
+                Telegraph swept = Telegraph.line(from, new Vec3(to.x, from.y, to.z), CRACK_HALF_WIDTH);
+                for (LivingEntity e : enemiesIn(swept)) {
+                    if (!line.contains(e.position()) || struck.contains(e.getUUID()) || !strike(e, CRACK_DAMAGE)) continue;
+                    struck.add(e.getUUID());
+                    throwSafely(e, new Vec3(0, 0.4, 0));
+                }
+                Vec3 cell = from.add(dir.scale(seg + 0.5));
+                if (crack(cell, FIST_CRACKS, until) == Crack.REFUSED) refused[0]++;
+                sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 2, 0.3, 0.1, 0.3, 0);
+                sl().sendParticles(ParticleTypes.FLAME, cell.x, cell.y + 0.3, cell.z, 3, 0.3, 0.2, 0.3, 0.01);
+                if (seg == CRACK_LENGTH - 1 && refused[0] > 0) {
+                    // Magma could not be placed (no arena edits, a claim): the hot line stands as a hazard instead
+                    // (the burn clock burns it; no pulses of its own).
+                    crackHazards.add(Hazard.start(this, line, FIST_CRACK_TICKS, FIST_CRACK_TICKS, e -> {}));
+                }
+            });
+        }
+    }
+
+    /** A target the fire geyser answers: gliding, flying, or high above the ground for as long as the flying rule waits. */
+    private boolean airborne(LivingEntity t) {
+        if (!isEnemy(t)) return false;
+        return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || ai().airTicks() >= BossAi.HIGH_TICKS;
+    }
+
+    /** Whether the target is still in the air at the impact: gliding, flying, or high above the ground (not levitating). */
+    private static boolean stillAirborne(LivingEntity t) {
+        return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying)
+                || (!t.hasEffect(MobEffects.LEVITATION) && BossAi.heightAboveGround(t) > BossAi.FLY_HEIGHT);
+    }
+
+    /**
+     * The fire geyser: a column of fire bursts up from the ground under the target to it, if it is still in reach and
+     * sight, and pulls it down (grounded). Only the target: nothing on the ground under it is hit (no zone was shown
+     * there). A target that obeyed the warning and came down is not hit, but grounded all the same.
+     */
+    private void fireGeyser(LivingEntity t) {
+        if (!t.isAlive() || t.level() != level() || !isEnemy(t) || distanceTo(t) > GEYSER_RANGE || !hasLineOfSight(t)) return;
+        Vec3 g = groundAt(t.getX(), t.getZ(), t.getY());
+        double bottom = g != null ? g.y : t.getY() - 8;
+        for (double y = bottom; y < t.getY() + t.getBbHeight(); y += 0.6) {
+            sl().sendParticles(ParticleTypes.FLAME, t.getX(), y, t.getZ(), 4, 0.25, 0.2, 0.25, 0.02);
+            sl().sendParticles(ParticleTypes.LAVA, t.getX(), y, t.getZ(), 1, 0.2, 0.2, 0.2, 0);
+        }
+        if (stillAirborne(t)) hitTarget(t, FIRE_GEYSER_DAMAGE);
+        BossAi.groundTarget(this, t);
+        playSound(SoundEvents.FIRECHARGE_USE, 2.5f, 0.4f);
+    }
+
+    // ------------------------------------------------------------------ stage 2
+
+    /**
+     * One lava pool: a steady circle that burns everyone in it on the burn clock ({@link #burnTick}), {@link #POOL_PULSES}
+     * times, then goes (it outlives its attack). Its zone stands until that last burn: {@link #POOL_TICKS} + 1 ticks at
+     * most as a rule, as the clock's fifth pulse after it comes by then; one pulse more where every burn of a pulse was
+     * swallowed and its retry too (a burn counts only where it landed, or where no one stood in the pool).
+     */
+    private void lavaPool(Telegraph zone) {
+        int life = POOL_TICKS + BURN_EVERY + 1;
+        Hazard h = Hazard.start(this, zone, life, life, e -> {}); // no pulses of its own
+        pools.removeIf(p -> p.hazard.gone());
+        pools.add(new Pool(h));
+        Vec3 c = zone.origin();
+        for (int k = 0; k < POOL_TICKS; k += 10) {
+            laterUnlessDead(k, () -> {
+                if (h.gone()) return;
+                sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.1, c.z, 3, POOL_RADIUS * 0.4, 0.05, POOL_RADIUS * 0.4, 0);
+                sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.15, c.z, 6, POOL_RADIUS * 0.45, 0.05, POOL_RADIUS * 0.45, 0.01);
+            });
+        }
+    }
+
+    /** The hazards standing in for magma that could not be placed (a GameTest hook). */
+    public List<Hazard> crackHazards() {
+        crackHazards.removeIf(Hazard::gone);
+        return List.copyOf(crackHazards);
+    }
+
+    /** Its lava pools standing (a GameTest hook). */
+    public List<Hazard> pools() {
+        pools.removeIf(p -> p.hazard.gone());
+        return pools.stream().map(p -> p.hazard).toList();
+    }
+
+    /** The geysers erupt: everyone in a circle is hit (once, however many it stands in) and thrown up. */
+    private void lavaGeysers() {
+        Set<UUID> hit = new HashSet<>();
+        for (Telegraph z : aimZones) {
+            Vec3 c = z.origin();
+            Fx.spike(sl(), c, MAGMA, 1.0f, 3.5f, 6, 2, 14, true);
+            sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 0.5, c.z, 14, 0.6, 1.4, 0.6, 0.2);
+            sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 1.0, c.z, 20, 0.5, 1.6, 0.5, 0.05);
+            for (LivingEntity e : enemiesIn(z)) {
+                if (hit.contains(e.getUUID()) || !strike(e, GEYSER_DAMAGE)) continue;
+                hit.add(e.getUUID());
+                throwSafely(e, new Vec3(0, GEYSER_LIFT, 0));
+            }
+        }
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.8f, 0.8f);
+    }
+
+    // ---- the obsidian shell ----
+
+    /** The shell's health left and at its start, and the game time it crumbles (0: no shell). Saved. */
+    private float shellHp, shellMax;
+    private long shellUntil;
+    /** Set when a hit broke the shell: the titan staggers on its next tick (not inside the hit). */
+    private boolean shellBroke;
+    /** The shell's plates (Fx displays) and where each stands from the titan's feet. Not saved: re-made on load. */
+    private final List<ShellPlate> plates = new ArrayList<>();
+
+    private record ShellPlate(Display.BlockDisplay display, Vec3 offset) {}
+
+    /** Whether the obsidian shell holds. */
+    public boolean shellHolds() {
+        return shellHp > 0 && level().getGameTime() < shellUntil;
+    }
+
+    /** The shell's health left (0: none). */
+    public float shellHealth() {
+        return shellHolds() ? shellHp : 0;
+    }
+
+    /**
+     * The shell forms: health {@link #SHELL_SHARE} of the titan's max health, for {@link #SHELL_TICKS} ticks at most;
+     * obsidian plates rise round it.
+     */
+    private void raiseShell() {
+        shellMax = getMaxHealth() * SHELL_SHARE;
+        shellHp = shellMax;
+        shellUntil = level().getGameTime() + SHELL_TICKS;
+        shellBroke = false;
+        makePlates(true);
+        hint("obsidian_shell");
+        playSound(SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, 2f, 0.5f);
+    }
+
+    /**
+     * A hit while the shell holds ({@link ShellGuard}, after armour and effects): the shell takes the hit up to the health
+     * it has left, and of that part the titan loses only {@code 1 - }{@link #SHELL_CUT}; the rest of a hit that breaks it
+     * goes through in full (5 shell left, a hit of 48: the titan loses 2.5 + 43). A plate falls off for each eighth of
+     * the shell lost; the hit that breaks it makes the titan stagger on its next tick.
+     *
+     * @return the health the titan loses
+     */
+    float shellTakes(float damage) {
+        if (!shellHolds() || damage <= 0) return damage;
+        float absorbed = Math.min(damage, shellHp);
+        shellHp -= absorbed;
+        if (shellHp <= 0) {
+            shellHp = 0;
+            shellBroke = true;
+            shatterPlates(true);
+        } else {
+            int keep = Mth.ceil(SHELL_PLATES * shellHp / shellMax);
+            while (plates.size() > keep) dropPlate(plates.remove(plates.size() - 1));
+            playSound(SoundEvents.DEEPSLATE_BREAK, 1.5f, 0.6f);
+        }
+        return absorbed * (1 - SHELL_CUT) + (damage - absorbed);
+    }
+
+    /** Scoreboard tag of the shell's plates (with {@link Fx#TAG}): plates left over from before a reload go first. */
+    public static final String PLATE_TAG = CelestialAscent.MODID + "_magma_shell";
+
+    /**
+     * The plates rise round the titan (or stand at once after a reload): a ring of obsidian and crying obsidian round its
+     * legs and belly, leaning in (a ring: it needs no turning with the body). Plates of a shell still standing round it
+     * (an unload kept them in a loaded chunk) go first: none doubles up.
+     */
+    private void makePlates(boolean rise) {
+        clearPlates();
+        if (!(level() instanceof ServerLevel s)) return;
+        for (Display.BlockDisplay old : s.getEntitiesOfClass(Display.BlockDisplay.class, getBoundingBox().inflate(4),
+                d -> d.getTags().contains(PLATE_TAG))) {
+            old.discard();
+        }
+        int keep = shellMax > 0 ? Mth.ceil(SHELL_PLATES * shellHp / shellMax) : SHELL_PLATES;
+        double scale = stageSize(); // grown with the stage, as the model is
+        for (int k = 0; k < Math.min(keep, SHELL_PLATES); k++) {
+            double a = Math.PI * 2 * k / SHELL_PLATES + 0.3;
+            Vec3 offset = new Vec3(Math.cos(a) * 1.45 * scale, 0, Math.sin(a) * 1.45 * scale);
+            float w = 1.15f, h = 3.0f, d = 0.35f;
+            float yaw = (float) (-a + Math.PI / 2);
+            Quaternionf rot = new Quaternionf().rotateY(yaw).rotateX(-0.22f);
+            Transformation full = plateShape(w, h, d, rot);
+            Vec3 at = position().add(offset);
+            Display.BlockDisplay disp = Fx.block(s, at, k % 3 == 0 ? CRYING : OBSIDIAN,
+                    rise ? plateShape(w, 0.01f, d, rot) : full, SHELL_TICKS + 40);
+            disp.addTag(PLATE_TAG);
+            if (rise) laterUnlessDead(2, () -> Fx.reshape(disp, full, 6));
+            plates.add(new ShellPlate(disp, offset));
+        }
+    }
+
+    /** A plate {@code w x h x d}, its base centred on the display's position, turned by {@code rot}. */
+    private static Transformation plateShape(float w, float h, float d, Quaternionf rot) {
+        Vector3f t = new Vector3f(-w / 2f, 0, -d / 2f).rotate(rot);
+        return new Transformation(t, rot, new Vector3f(w, h, d), new Quaternionf());
+    }
+
+    /** A plate falls off: it flies out and down and is gone. */
+    private void dropPlate(ShellPlate p) {
+        Display.BlockDisplay d = p.display();
+        if (d.isRemoved()) return;
+        Vec3 from = d.position().add(0, 1, 0);
+        Vec3 out = new Vec3(p.offset().x, 0, p.offset().z);
+        out = out.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : out.normalize();
+        if (level() instanceof ServerLevel s) {
+            Fx.fly(s, from, from.add(out.scale(2.2)).add(0, -0.8, 0), d.getBlockState(), 0.5f, 1.2f, 8);
+            s.sendParticles(ParticleTypes.LARGE_SMOKE, from.x, from.y, from.z, 4, 0.2, 0.3, 0.2, 0.02);
+        }
+        d.discard();
+    }
+
+    /** Every plate falls off (the shell broke, or crumbled with its time); with a crash when broken. */
+    private void shatterPlates(boolean broken) {
+        for (ShellPlate p : plates) dropPlate(p);
+        plates.clear();
+        if (broken) {
+            playSound(SoundEvents.GLASS_BREAK, 2.5f, 0.4f);
+            playSound(SoundEvents.ANVIL_LAND, 1.5f, 0.5f);
+        } else {
+            playSound(SoundEvents.DEEPSLATE_BREAK, 2f, 0.5f);
+        }
+    }
+
+    private void clearPlates() {
+        for (ShellPlate p : plates) p.display().discard();
+        plates.clear();
+    }
+
+    /** The shell goes without a stagger (its time is up, a stage change, the titan's end). */
+    private void dropShell() {
+        boolean had = shellHp > 0;
+        shellHp = 0;
+        shellUntil = 0;
+        if (had) shatterPlates(false);
+        else clearPlates();
+    }
+
+    /** The shell's plates standing (a GameTest hook). */
+    public int shellPlates() {
+        plates.removeIf(p -> p.display().isRemoved());
+        return plates.size();
+    }
+
+    /**
+     * The shell cuts what the titan loses (spec: "takes 50% less damage") where every reduction is done: in
+     * {@link LivingDamageEvent.Pre}, after armour, enchantments and effects (trap 4), so armour-piercing weapons pierce
+     * the armour but not the shell. At the lowest priority: the shell takes the final number, after other mods.
+     */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class ShellGuard {
+        private ShellGuard() {}
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void onDamage(LivingDamageEvent.Pre e) {
+            if (e.getEntity() instanceof MagmaTitan m && !m.level().isClientSide && m.shellHolds()) {
+                e.setNewDamage(m.shellTakes(e.getNewDamage()));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ stage 3
+
+    /** The cataclysm's fissures: {@link #FISSURES} lines out from where it stood, starting at {@code base}. */
+    private List<Telegraph> fissures(double base) {
+        Vec3 c = floor(aimFrom);
+        List<Telegraph> out = new ArrayList<>();
+        for (int k = 0; k < FISSURES; k++) {
+            double a = base + Math.PI * 2 * k / FISSURES;
+            Vec3 d = new Vec3(Math.cos(a), 0, Math.sin(a));
+            out.add(Telegraph.line(c.add(d.scale(FISSURE_FROM)), c.add(d.scale(FISSURE_TO)), FISSURE_HALF_WIDTH));
+        }
+        return out;
+    }
+
+    /** One set of fissures erupts: magma spikes along each, and everyone in one is hit once (as ultimate damage). */
+    private void erupt(List<Telegraph> fissures) {
+        Set<UUID> hit = new HashSet<>();
+        for (Telegraph z : fissures) {
+            Vec3 o = z.origin();
+            double a = Math.toRadians(z.yaw());
+            Vec3 d = new Vec3(-Math.sin(a), 0, Math.cos(a));
+            for (double s = 0; s <= z.length(); s += 1.3) {
+                Vec3 q = ground(o.x + d.x * s, o.z + d.z * s, o.y);
+                Fx.spike(sl(), q, MAGMA, 0.9f, 1.4f + random.nextFloat(), 10, 3, 24, true);
+                sl().sendParticles(ParticleTypes.LAVA, q.x, q.y + 0.5, q.z, 2, 0.3, 0.3, 0.3, 0);
+                sl().sendParticles(ParticleTypes.FLAME, q.x, q.y + 0.5, q.z, 3, 0.3, 0.6, 0.3, 0.02);
+            }
+            for (LivingEntity e : enemiesIn(z)) {
+                if (hit.contains(e.getUUID()) || !strike(e, FISSURE_DAMAGE)) continue;
+                hit.add(e.getUUID());
+                throwSafely(e, new Vec3(0, 0.4, 0));
+            }
+        }
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 2.5f, 0.5f);
+    }
+
+    /**
+     * One volley of the molten rain: a glob at every enemy player within {@link #RAIN_RADIUS} + 2 of where the titan
+     * stood (a little off where it stands), and {@link #RAIN_STRAYS} more at random within {@link #RAIN_RADIUS}; each
+     * falls {@link #RAIN_FALL} ticks onto its warning circle and hits everyone in it (once a volley).
+     */
+    private void rainVolley() {
+        Vec3 c = aimFrom;
+        List<Telegraph> zones = new ArrayList<>();
+        for (Player p : playersNear(RAIN_RADIUS + 2 + horizontalDistanceTo(c))) {
+            if (!isEnemy(p) || Math.hypot(p.getX() - c.x, p.getZ() - c.z) > RAIN_RADIUS + 2) continue;
+            double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * 0.8;
+            Vec3 g = dryGroundAt(p.getX() + Math.cos(a) * d, p.getZ() + Math.sin(a) * d, p.getY());
+            if (g != null) zones.add(Telegraph.circle(g, GLOB_RADIUS));
+        }
+        for (int s = 0, tries = 0; s < RAIN_STRAYS && tries < RAIN_STRAYS * 4; tries++) {
+            double a = random.nextDouble() * Math.PI * 2, d = 3 + random.nextDouble() * (RAIN_RADIUS - 3);
+            Vec3 g = dryGroundAt(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, c.y);
+            if (g == null) continue;
+            zones.add(Telegraph.circle(g, GLOB_RADIUS));
+            s++;
+        }
+        for (Telegraph z : zones) {
+            telegraph(z, stageColor(), RAIN_FALL);
+            Fx.fall(sl(), z.origin(), MAGMA, 0.8f, 16f, RAIN_FALL);
+        }
+        later(RAIN_FALL, () -> {
+            Set<UUID> hit = new HashSet<>();
+            for (Telegraph z : zones) {
+                Vec3 o = z.origin();
+                sl().sendParticles(ParticleTypes.LAVA, o.x, o.y + 0.2, o.z, 6, 0.6, 0.2, 0.6, 0.2);
+                for (LivingEntity e : enemiesIn(z)) {
+                    if (!hit.contains(e.getUUID()) && strike(e, GLOB_DAMAGE)) hit.add(e.getUUID());
+                }
+            }
+            playSound(SoundEvents.LAVA_POP, 2f, 0.6f);
+        });
+    }
+
+    /** Horizontal distance from the titan to a point. */
+    private double horizontalDistanceTo(Vec3 p) {
+        return Math.hypot(p.x - getX(), p.z - getZ());
+    }
+
+    // ------------------------------------------------------------------ the arena: cracks and streams
+
+    /** What a crack did at a column. */
+    public enum Crack { CHANGED, NOTHING, REFUSED }
+
+    /**
+     * Turns the top of the ground at a column to magma ({@code tag}, until {@code until}): natural ground
+     * ({@link ArenaEdits#NATURAL_GROUND}), or the magma shrine's floor near home ({@link #SHRINE_RADIUS}); only with
+     * air above it (a plant, a torch or a carpet on it would pop off outside the record) and no creature standing on it
+     * or in the air up to 3 blocks over it (a jump, a hover: it would land on magma).
+     * Magma already there counts as changed. Anything else leaves the column as it is. (Public: a GameTest hook too.)
+     */
+    public Crack crack(Vec3 at, String tag, long until) {
+        BlockPos.MutableBlockPos p = BlockPos.containing(at.x, at.y + 2, at.z).mutable();
+        for (int i = 0; i < 6; i++, p.move(0, -1, 0)) {
+            BlockState s = level().getBlockState(p);
+            if (s.isAir()) continue;
+            if (!crackable(s, p)) return Crack.NOTHING;
+            BlockPos top = p.immutable(), up = top.above();
+            if (!level().getBlockState(up).isAir() || !level().getFluidState(up).isEmpty()) return Crack.NOTHING;
+            // Never under a creature, also one in the air over it (a jump, a hover): 3 blocks up.
+            AABB over = new AABB(up).inflate(0.1, 0, 0.1).expandTowards(0, 3, 0);
+            if (!level().getEntitiesOfClass(LivingEntity.class, over, LivingEntity::isAlive).isEmpty()) {
+                return Crack.NOTHING;
+            }
+            return arena().set(top, MAGMA, tag, until) ? Crack.CHANGED : Crack.REFUSED;
+        }
+        return Crack.NOTHING;
+    }
+
+    /** Whether the titan may turn this ground block to magma (see {@link #crack}). */
+    private boolean crackable(BlockState s, BlockPos p) {
+        if (s.is(Blocks.MAGMA_BLOCK) || s.is(ArenaEdits.NATURAL_GROUND)) return true;
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        return SHRINE_FLOOR.contains(s.getBlock()) && Math.hypot(p.getX() + 0.5 - home.x, p.getZ() + 0.5 - home.z) <= SHRINE_RADIUS;
+    }
+
+    /** The scene tick of a stage change on which its clip beats ({@link #PHASE_BEAT}): the cracks run, the streams flow. */
+    public int beatTick() {
+        return sceneTickOf(BossScene.TRANSITION, PHASE_BEAT);
+    }
+
+    /**
+     * Runs {@code r} at game time {@code at}, unless the titan is dead or gone by then: now when that time has come (a
+     * plan resumed after a reload), else through {@link #laterUnlessDead}.
+     */
+    private void atTime(long at, Runnable r) {
+        long d = at - level().getGameTime();
+        if (d <= 0) r.run();
+        else laterUnlessDead((int) d, r);
+    }
+
+    /**
+     * A crack line of stage 2: its straight line (from, to: where its hazard stands if a cell is refused) and its jagged
+     * cells, a column every half block of its way.
+     */
+    private record CrackLine(Vec3 from, Vec3 to, List<Vec3> cells) {}
+
+    /**
+     * Stage 2's cracks as planned at the stage change, and the game time they start running (the clip's beat). Saved
+     * while they run (as ticks from now: {@code CracksIn}), so a save or an unload in the scene still brings every one of
+     * them; empty once they have run.
+     */
+    private final List<CrackLine> plannedCracks = new ArrayList<>();
+    private long cracksAt;
+    /** Set as a titan loads with a plan still running (cracks, streams): the rest of it is scheduled on its first tick. */
+    private boolean resumePlans;
+
+    /**
+     * Stage 2's magma cracks: {@link #CRACK_LINES} jagged lines from {@link #CRACK_FROM} to {@link #CRACK_TO} blocks out
+     * (unbroken: a column every half block of their way), planned now and run from the clip's beat ({@link #runCracks}).
+     */
+    private void spreadCracks() {
+        Vec3 c = position();
+        double a0 = random.nextDouble() * Math.PI * 2;
+        plannedCracks.clear();
+        for (int k = 0; k < CRACK_LINES; k++) {
+            double base = a0 + Math.PI * 2 * k / CRACK_LINES + (random.nextDouble() - 0.5) * 0.3;
+            List<Vec3> cells = new ArrayList<>();
+            Set<Long> columns = new HashSet<>();
+            double a = base, px = c.x + Math.cos(a) * CRACK_FROM, pz = c.z + Math.sin(a) * CRACK_FROM;
+            for (double d = CRACK_FROM; d <= CRACK_TO; d += 0.5) {
+                if ((int) (d * 2) % 2 == 0) a = Mth.clamp(a + (random.nextDouble() - 0.5) * 0.5, base - 0.45, base + 0.45);
+                if (d > CRACK_FROM) {
+                    px += Math.cos(a) * 0.5;
+                    pz += Math.sin(a) * 0.5;
+                }
+                if (columns.add(BlockPos.asLong(Mth.floor(px), 0, Mth.floor(pz)))) cells.add(new Vec3(px, c.y, pz));
+            }
+            Vec3 from = new Vec3(c.x + Math.cos(base) * CRACK_FROM, c.y, c.z + Math.sin(base) * CRACK_FROM);
+            Vec3 to = new Vec3(c.x + Math.cos(base) * CRACK_TO, c.y, c.z + Math.sin(base) * CRACK_TO);
+            plannedCracks.add(new CrackLine(from, to, cells));
+        }
+        cracksAt = level().getGameTime() + beatTick();
+        runCracks();
+        hint("magma_cracks");
+    }
+
+    /** The cells of the stage-2 cracks still running, line by line (a GameTest hook; empty once they have run). */
+    public List<List<Vec3>> crackPlan() {
+        return plannedCracks.stream().map(CrackLine::cells).toList();
+    }
+
+    /**
+     * The planned cracks run from {@link #cracksAt}: two cells of each line turn to magma every tick (fight-long edits
+     * tagged {@link #CRACKS}), so they run out during the scene. A line with a cell refused (no arena edits, a claim) is
+     * a hazard on its straight line instead for {@link #CRACK_FALLBACK_TICKS} ticks (it burns only once the scene is
+     * over). Resumed after a reload: the cells already due crack again at once (magma already there changes nothing, and
+     * counts its refusals again), the rest on their ticks.
+     */
+    private void runCracks() {
+        long at = cracksAt;
+        boolean editsOff = !arena().allowed();
+        int span = 0;
+        for (CrackLine l : plannedCracks) {
+            List<Vec3> cells = l.cells();
+            int[] refused = {0};
+            for (int s = 0; s < cells.size(); s++) {
+                Vec3 cell = cells.get(s);
+                atTime(at + s / 2, () -> {
+                    if (crack(cell, CRACKS, ArenaEditData.FOREVER) == Crack.REFUSED) refused[0]++;
+                    sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 1, 0.2, 0.05, 0.2, 0);
+                });
+            }
+            int end = cells.size() / 2 + 1;
+            span = Math.max(span, end);
+            atTime(at + end, () -> {
+                if (!editsOff && refused[0] == 0) return;
+                Telegraph line = Telegraph.line(floor(l.from()), floor(l.to()), 1.0);
+                // The burn clock burns it (never in a scene: passiveTick); no pulses of its own.
+                crackHazards.add(Hazard.start(this, line, CRACK_FALLBACK_TICKS, CRACK_FALLBACK_TICKS, e -> {}));
+            });
+        }
+        atTime(at + span + 1, plannedCracks::clear);
+    }
+
+    /** Stage 3's lava streams once they flow: each a line of points on the ground (its segments' zones burn). Saved. */
+    private final List<List<Vec3>> streams = new ArrayList<>();
+    /**
+     * Stage 3's streams as planned at the stage change, until they flow on the clip's beat, and the game time of that
+     * beat. Saved (the time as ticks from now: {@code StreamsIn}), so a save or an unload in the scene before the beat
+     * still brings them on time, and the magma under them.
+     */
+    private final List<List<Vec3>> plannedStreams = new ArrayList<>();
+    private long streamsAt;
+    /** Game time the streams' zones must be made again (their moving steps). */
+    private long streamZonesNext;
+
+    /**
+     * The streams' segments as zones (their hit test and what is shown), stream k's segment j at
+     * {@code k * STREAM_SEGMENTS + j}. A bend is at most about 10 degrees, so the wedge left open on its outer side is
+     * under a tenth of a block (round joints drew a rim inside the stream, busier than the step).
+     */
+    public List<Telegraph> streamZones() {
+        List<Telegraph> out = new ArrayList<>();
+        for (List<Vec3> s : streams) {
+            for (int k = 0; k + 1 < s.size(); k++) out.add(Telegraph.line(s.get(k), s.get(k + 1), STREAM_HALF_WIDTH));
+        }
+        return out;
+    }
+
+    /** The streams (each its points on the ground, from the inner end out; a GameTest and showcase hook). */
+    public List<List<Vec3>> streams() {
+        return List.copyOf(streams);
+    }
+
+    /**
+     * Stage 3's lava streams: {@link #STREAM_COUNT} streams from {@link #STREAM_FROM} to {@link #STREAM_TO} blocks out,
+     * {@link #STREAM_SEGMENTS} bending segments each, {@link #STREAM_HALF_WIDTH} each side of their line, planned now and
+     * flowing from the clip's beat ({@link #runStreams}).
+     */
+    private void flowStreams() {
+        Vec3 c = position();
+        double a0 = random.nextDouble() * Math.PI * 2;
+        List<List<Vec3>> made = new ArrayList<>();
+        for (int k = 0; k < STREAM_COUNT; k++) {
+            double a = a0 + Math.PI * 2 * k / STREAM_COUNT;
+            List<Vec3> pts = new ArrayList<>();
+            for (int s = 0; s <= STREAM_SEGMENTS; s++) {
+                double d = STREAM_FROM + (STREAM_TO - STREAM_FROM) * s / STREAM_SEGMENTS;
+                if (s > 0) a += (random.nextDouble() - 0.5) * 0.36;
+                Vec3 g = groundAt(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, c.y);
+                pts.add(g != null ? g : new Vec3(c.x + Math.cos(a) * d, floor(c).y, c.z + Math.sin(a) * d));
+            }
+            made.add(pts);
+        }
+        streams.clear();
+        plannedStreams.clear();
+        plannedStreams.addAll(made);
+        streamsAt = level().getGameTime() + beatTick();
+        runStreams();
+    }
+
+    /**
+     * The planned streams flow at {@link #streamsAt} ({@link #releaseStreams}: their zones show, the burning starts once
+     * the scene is over: passiveTick) and the ground under them turns to magma, a row a tick from the inner end out
+     * (fight-long edits tagged {@link #STREAMS}, never under a creature, nothing where the edit is refused: the zone
+     * burns all the same). Resumed after a reload: the streams flow on their time (at once if it has passed), the rows
+     * already due crack again at once (magma already there changes nothing), the rest on their ticks.
+     */
+    private void runStreams() {
+        long at = streamsAt;
+        List<List<Vec3>> all = List.copyOf(plannedStreams.isEmpty() ? streams : plannedStreams);
+        if (!plannedStreams.isEmpty()) atTime(at, this::releaseStreams);
+        for (List<Vec3> pts : all) {
+            List<List<Vec3>> rows = streamRows(pts);
+            for (int r = 0; r < rows.size(); r++) {
+                List<Vec3> row = rows.get(r);
+                atTime(at + r, () -> {
+                    for (Vec3 cell : row) {
+                        crack(cell, STREAMS, ArenaEditData.FOREVER);
+                        if (random.nextInt(3) == 0) sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 1, 0.2, 0.05, 0.2, 0);
+                    }
+                });
+            }
+        }
+    }
+
+    /** The planned streams flow: their zones show at once (through the rest of the scene), then passiveTick's steps. */
+    private void releaseStreams() {
+        if (plannedStreams.isEmpty()) return;
+        streams.clear();
+        streams.addAll(plannedStreams);
+        plannedStreams.clear();
+        int life = Math.max(2, sceneTicksLeft() + 1);
+        for (Telegraph z : streamZones()) telegraph(z.moving(), stageColor(), life);
+        streamZonesNext = level().getGameTime() + life - 1;
+        hint("lava_streams");
+    }
+
+    /** The last tick a row of magma is still to come under the streams (planned or flowing), from {@link #streamsAt}. */
+    private long streamGroundEnd() {
+        int rows = 0;
+        for (List<Vec3> pts : plannedStreams.isEmpty() ? streams : plannedStreams) rows = Math.max(rows, streamRows(pts).size());
+        return streamsAt + rows;
+    }
+
+    /** The block columns under a stream, in rows a block apart along it (from its inner end), each column once. */
+    private static List<List<Vec3>> streamRows(List<Vec3> pts) {
+        Set<Long> seen = new HashSet<>();
+        List<List<Vec3>> rows = new ArrayList<>();
+        for (int k = 0; k + 1 < pts.size(); k++) {
+            Vec3 a = pts.get(k), b = pts.get(k + 1);
+            Vec3 d = new Vec3(b.x - a.x, 0, b.z - a.z);
+            double len = d.length();
+            if (len < 1e-6) continue;
+            Vec3 u = d.scale(1 / len), side = new Vec3(-u.z, 0, u.x);
+            for (double s = 0; s < len; s += 1) {
+                List<Vec3> row = new ArrayList<>();
+                for (double w = -STREAM_HALF_WIDTH + 0.25; w <= STREAM_HALF_WIDTH - 0.25 + 1e-6; w += 0.5) {
+                    for (double f = 0; f < 1; f += 0.5) {
+                        double x = a.x + u.x * (s + f) + side.x * w, z = a.z + u.z * (s + f) + side.z * w;
+                        if (seen.add(BlockPos.asLong(Mth.floor(x), 0, Mth.floor(z)))) {
+                            row.add(new Vec3(Mth.floor(x) + 0.5, a.y + (b.y - a.y) * (s / len), Mth.floor(z) + 0.5));
+                        }
+                    }
+                }
+                if (!row.isEmpty()) rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * The streams' look each tick outside scenes: their zones made again every {@link #STREAM_ZONE_EVERY} ticks (moving
+     * steps, so the steady stream shows at full strength without a flicker; also after a reload). They burn on the burn
+     * clock ({@link #burnTick}).
+     */
+    private void tickStreams() {
+        if (streams.isEmpty()) return;
+        long now = level().getGameTime();
+        List<Telegraph> zones = streamZones();
+        if (now >= streamZonesNext) {
+            for (Telegraph z : zones) telegraph(z.moving(), stageColor(), STREAM_ZONE_EVERY + 1);
+            streamZonesNext = now + STREAM_ZONE_EVERY;
+        }
+        if (now % (STREAM_EVERY * 2) == 0) {
+            for (Telegraph z : zones) {
+                Vec3 o = z.origin();
+                sl().sendParticles(ParticleTypes.LAVA, o.x, o.y + 0.2, o.z, 1, 0.6, 0.05, 0.6, 0);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ passive, stage changes, hiding
+
+    /** Game time the heat's zone last showed round it (stage 3), or 0. */
+    private long auraShownAt;
 
     @Override
     protected void passiveTick(LivingEntity target) {
-        if (phase() >= 2 && tickCount % 20 == 0 && level() instanceof ServerLevel) {
-            for (Player p : playersNear(4.5)) burn(p, 3);
-            Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, 0.2, 0), 4.5, 30, 0);
+        if (!(level() instanceof ServerLevel)) return;
+        tickStreams();
+        burnTick();
+    }
+
+    /**
+     * The burn clock: on game time {@code % }{@link #BURN_EVERY}{@code == 0} (outside scenes: passiveTick), every victim
+     * takes ONE hit, the sum of what burns it: a stream ({@link #STREAM_DAMAGE}), the heat round the titan from stage 3
+     * ({@link #AURA_DAMAGE}, shown as a ring that moves with it, burning from its second pulse), a lava pool
+     * ({@link #POOL_DAMAGE}) and a crack hazard ({@link #CRACK_FALLBACK_DAMAGE}); each kind once however many of its
+     * zones the victim stands in. Hits of separate clocks fell inside each other's damage cooldown and were swallowed
+     * or cut short; one summed hit loses none of them.
+     * <p>
+     * Against a designed hit's damage cooldown (vanilla's 10 ticks): a burn it swallowed (a meteor a few ticks before the
+     * pulse) is kept for that victim and tried once more as the cooldown ends, within {@link #COOLDOWN} ticks
+     * ({@link #retryBurns}); and a designed hit right after a burn is dealt in full ({@link #strike}). A pool counts a
+     * burn down when it landed on someone in it (on the pulse or its retry), or when no one stood in it.
+     */
+    private void burnTick() {
+        long now = level().getGameTime();
+        retryBurns(now);
+        if (now % BURN_EVERY != 0) return;
+        pendingBurns.clear(); // tried once, within the cooldown: never carried into the next pulse
+        Map<LivingEntity, Float> burn = new LinkedHashMap<>();
+        addBurn(burn, streamZones(), STREAM_DAMAGE);
+        if (phase() >= 2) {
+            Telegraph z = Telegraph.circle(floor(position()), AURA_RADIUS).moving();
+            boolean shown = auraShownAt > 0 && now - auraShownAt <= AURA_EVERY;
+            telegraph(z, stageColor(), AURA_EVERY + 1);
+            auraShownAt = now;
+            if (shown) addBurn(burn, List.of(z), AURA_DAMAGE);
+            Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, 0.2, 0), AURA_RADIUS, 30, 0);
+        }
+        pools.removeIf(p -> p.hazard.gone());
+        Map<LivingEntity, List<Pool>> poolsOf = new LinkedHashMap<>();
+        for (Pool p : pools) {
+            for (LivingEntity e : enemiesIn(p.hazard.area())) poolsOf.computeIfAbsent(e, k -> new ArrayList<>()).add(p);
+        }
+        for (LivingEntity e : poolsOf.keySet()) burn.merge(e, POOL_DAMAGE, Float::sum); // once however many pools
+        crackHazards.removeIf(Hazard::gone);
+        addBurn(burn, crackHazards.stream().map(Hazard::area).toList(), CRACK_FALLBACK_DAMAGE);
+        Set<Pool> landed = new HashSet<>(), stoodIn = new HashSet<>();
+        burn.forEach((e, damage) -> {
+            List<Pool> in = poolsOf.getOrDefault(e, List.of());
+            stoodIn.addAll(in);
+            if (burnOnce(e, damage)) landed.addAll(in);
+            else pendingBurns.put(e.getUUID(), new PendingBurn(e, damage, in, now));
+        });
+        for (Pool p : List.copyOf(pools)) {
+            if (!stoodIn.contains(p) || landed.contains(p)) countDown(p, now);
+        }
+    }
+
+    /** Vanilla's damage cooldown: a hit within this many ticks of the last that is no stronger is swallowed. */
+    private static final int COOLDOWN = 10;
+
+    /** A burn a victim's damage cooldown swallowed on pulse {@code pulse}, with the pools it would count down. */
+    private record PendingBurn(LivingEntity victim, float damage, List<Pool> pools, long pulse) {}
+
+    /** The burns swallowed on the last pulse, by victim: each tried once more as its cooldown ends. */
+    private final Map<UUID, PendingBurn> pendingBurns = new LinkedHashMap<>();
+
+    /** A burn that landed: its damage source (which tells its cooldown from another hit's) and when. By victim. */
+    private record BurnMark(DamageSource source, long at) {}
+
+    private final Map<UUID, BurnMark> burnMarks = new LinkedHashMap<>();
+
+    /**
+     * Each swallowed burn ({@link #pendingBurns}) is tried once, on the first tick its victim's cooldown has ended
+     * (within {@link #COOLDOWN} ticks of its pulse); landed, it counts its pools down for that pulse. A victim gone, or
+     * still in a cooldown past that, is dropped. (passiveTick: never in a scene.)
+     */
+    private void retryBurns(long now) {
+        burnMarks.values().removeIf(m -> now - m.at() > COOLDOWN);
+        for (var it = pendingBurns.values().iterator(); it.hasNext(); ) {
+            PendingBurn b = it.next();
+            LivingEntity e = b.victim();
+            if (now - b.pulse() > COOLDOWN || !isEnemy(e) || e.level() != level()) {
+                it.remove();
+            } else if (e.invulnerableTime <= COOLDOWN) {
+                it.remove();
+                if (burnOnce(e, b.damage())) {
+                    for (Pool p : b.pools()) if (pools.contains(p)) countDown(p, b.pulse());
+                }
+            }
+        }
+    }
+
+    /** One burn on {@code e} through {@link #strike}; landed, it is marked, so a designed hit right after is dealt in full. */
+    private boolean burnOnce(LivingEntity e, float damage) {
+        DamageSource before = e.getLastDamageSource();
+        boolean landed = strike(e, damage);
+        DamageSource after = e.getLastDamageSource();
+        if (landed && after != null && after != before && after.getEntity() == this) {
+            burnMarks.put(e.getUUID(), new BurnMark(after, level().getGameTime()));
+        }
+        return landed;
+    }
+
+    /** A pool's burn for {@code pulse} counted (once per pulse); after its last it goes. */
+    private void countDown(Pool p, long pulse) {
+        if (p.counted == pulse) return;
+        p.counted = pulse;
+        if (--p.left <= 0) {
+            p.hazard.discard();
+            pools.remove(p);
+        }
+    }
+
+    /**
+     * {@link CelestialBoss#strike}, but a designed hit that comes while its target's damage cooldown is one of its own
+     * burns (the burn clock's, the last hit that landed on it, within {@link #COOLDOWN} ticks) clears that cooldown
+     * first, for this target only: the hit is dealt in full instead of for what it has over the burn (trap 1: the
+     * titan's own hits never cut each other). Any other cooldown (another mob's hit, its own designed hit) stays.
+     */
+    @Override
+    public boolean strike(LivingEntity e, float damage) {
+        BurnMark m = burnMarks.remove(e.getUUID());
+        if (m != null && e.invulnerableTime > COOLDOWN && e.getLastDamageSource() == m.source()) e.invulnerableTime = 0;
+        return super.strike(e, damage);
+    }
+
+    /** Adds {@code damage} to the burn of every enemy in any of {@code zones} (once however many it stands in). */
+    private void addBurn(Map<LivingEntity, Float> burn, List<Telegraph> zones, float damage) {
+        Set<LivingEntity> in = new LinkedHashSet<>();
+        for (Telegraph z : zones) in.addAll(enemiesIn(z));
+        for (LivingEntity e : in) burn.merge(e, damage, Float::sum);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide) return;
+        if (resumePlans) {
+            // Loaded with a plan still running (saved in the scene before the beat, or while its magma ran): its
+            // scheduled steps were lost with the old titan, so the rest comes now and on time.
+            resumePlans = false;
+            if (isAlive() && !plannedCracks.isEmpty()) runCracks();
+            if (isAlive() && resumeStreams) runStreams();
+            resumeStreams = false;
+        }
+        if (shellBroke) {
+            shellBroke = false;
+            shellHp = 0;
+            shellUntil = 0;
+            staggerNow();
+        } else if (shellHp > 0 && level().getGameTime() >= shellUntil) {
+            dropShell(); // it crumbles with its time: no stagger
+        }
+        if (!plates.isEmpty()) {
+            if (shellHp <= 0) clearPlates();
+            else for (ShellPlate p : plates) if (!p.display().isRemoved()) p.display().setPos(position().add(p.offset()));
+        } else if (shellHolds() && tickCount % 20 == 0) {
+            makePlates(false); // loaded with a shell: its plates (Fx displays are not saved) stand again
+        }
+    }
+
+    /**
+     * A stage change, in its TRANSITION scene: no damage and no push. The lava pools and the hazards of refused cracks
+     * go, and so does the shell (it crumbles, no stagger). On the clip's beat ({@link #beatTick()}: its fists strike the
+     * ground, lava bursts up at them): stage 2's magma cracks run out, stage 3's lava streams flow. Stage 3 also enrages
+     * it (faster).
+     */
+    @Override
+    protected void onPhaseChange(int phase) {
+        if (!(level() instanceof ServerLevel s)) return;
+        for (Pool p : pools) p.hazard.discard();
+        pools.clear();
+        for (Hazard h : crackHazards) h.discard();
+        crackHazards.clear();
+        dropShell();
+        // Its fists strike the ground on the clip's beat (lava bursts up at them): only seen (spec 1.6: no damage).
+        laterUnlessDead(beatTick(), () -> fistsStrike(s, false));
+        if (phase == 1) spreadCracks();
+        if (phase == 2) {
+            flowStreams();
+            enrage();
+        }
+    }
+
+    /** Stage 3: it moves a quarter faster (the 1.x enrage; a transient modifier, so it is put back on load). */
+    private void enrage() {
+        AttributeInstance speed = getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) speed.addOrUpdateTransientModifier(new AttributeModifier(ENRAGE, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+    }
+
+    /** A hidden target: it melts through the cover (arena edits, restored after the fight), or teleports if it cannot. */
+    @Override
+    protected boolean onTargetHidden(LivingEntity target) {
+        Vec3 from = getEyePosition(), to = target.getEyePosition();
+        if (!breakCover(target)) return false;
+        if (level() instanceof ServerLevel s) {
+            for (double f = 0.1; f < 1; f += 0.08) {
+                Vec3 p = from.lerp(to, f);
+                s.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 1, 0.2, 0.2, 0.2, 0);
+                s.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 1, 0.2, 0.2, 0.2, 0.01);
+            }
+        }
+        playSound(SoundEvents.LAVA_EXTINGUISH, 2f, 0.5f);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ animations, the intro and the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * Ticks of the "intro" clip (tools/art/titans/magma_titan_anims.py reads them from the timings export): the titan
+     * crouches as a heap of cooled rock under a crust of plates, which cracks open as it heaves ({@link #INTRO_HEAVES}:
+     * lava glows out between them), bursts off as it rears up ({@link #INTRO_BURST}: the plates fly apart) and, in the
+     * full intro only (the veterans' 40 ticks end before it), it pounds the ground with both fists ({@link #INTRO_SLAM}:
+     * lava bursts up at them and in a ring).
+     */
+    public static final List<Integer> INTRO_HEAVES = List.of(6, 11);
+    public static final int INTRO_BURST = 16, INTRO_SLAM = 88;
+    /**
+     * Where its right fist strikes the ground in the intro's slam and in the stage changes (model pixels, Bedrock axes:
+     * before it, at its right; the left fist mirrored). Exported as the point "slam_fist"; the clips solve the fists there.
+     */
+    public static final Vec3 SLAM_FIST = new Vec3(-15, 0, -38);
+    /**
+     * Where its right fist strikes the ground in magma_fist's punch (model pixels): before it, a little right of its
+     * middle, inside the punch circle ({@link #FIST_REACH} before it). Exported as the point "punch_fist".
+     */
+    public static final Vec3 PUNCH_FIST = new Vec3(-8, 0, -42);
+
+    /** Pieces of the intro's crust: plates standing round it, plates over its back. */
+    public static final int CRUST_SLABS = 9, CRUST_CAPS = 3;
+    /** Ticks the crust's plates take to fly apart and crumble after the burst. */
+    public static final int CRUST_FLIGHT = 14;
+    /** Radius of the crust (blocks), and how far its centre sits in front of the titan's (it crouches forward in it). */
+    private static final double CRUST_RADIUS = 1.6, CRUST_FORWARD = 0.35;
+
+    /** The intro crust's pieces while they stand or fly (server): discarded with the titan. */
+    private List<CrustPiece> crust = List.of();
+
+    /** One piece of the crust: its display, the way it flies, its shape. */
+    private record CrustPiece(Display.BlockDisplay display, Vec3 out, Vector3f offset, Quaternionf rot, Vector3f size, boolean cap) {}
+
+    /** Intro tick on which the crust bursts: the clip's {@link #INTRO_BURST}, as the scene counts ({@link #sceneTickOf}). */
+    public int crustBurst() {
+        return sceneTickOf(BossScene.INTRO, INTRO_BURST);
+    }
+
+    /** The intro crust's pieces still standing or flying (a GameTest hook). */
+    public int crustPieces() {
+        return (int) crust.stream().filter(p -> !p.display().isRemoved()).count();
+    }
+
+    /**
+     * The intro: the titan wakes as a heap of cooled rock, crouched under a crust of basalt and blackstone plates with
+     * magma in the cracks (Fx displays round it, their tops leaning in, and plates over its back). On each heave of the
+     * clip ({@link #INTRO_HEAVES}) the crust jolts and lava spits out between the plates; on {@link #crustBurst()} it
+     * bursts: the plates fly out, turned away from the side it faces (the players, and the title card under it), tumble,
+     * fall and crumble within {@link #CRUST_FLIGHT} ticks. In the full intro its fists strike the ground on
+     * {@link #INTRO_SLAM} (lava at both fists and a ring of it round them). All on the ticks the clip shows them
+     * ({@link #sceneTickOf}). A titan removed mid-intro takes its crust with it ({@link #remove}); every piece also has
+     * its own lifetime, and Fx displays never survive a reload. Without cinematic scenes there is no intro.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        List<CrustPiece> pieces = buildCrust(s);
+        crust = pieces;
+        playSound(SoundEvents.BASALT_PLACE, 2f, 0.5f);
+        // laterUnlessRemoved, not laterUnlessDead: a titan killed mid-intro still bursts out of its crust. Gone
+        // (discarded), it took the pieces with it (remove).
+        int burst = crustBurst();
+        int sign = 1;
+        for (int heave : INTRO_HEAVES) {
+            int k = sign;
+            laterUnlessRemoved(sceneTickOf(BossScene.INTRO, heave), () -> crackCrust(pieces, k));
+            sign = -sign;
+        }
+        laterUnlessRemoved(burst, () -> burstCrust(s, pieces));
+        laterUnlessRemoved(burst + CRUST_FLIGHT + 2, () -> {
+            if (crust == pieces) crust = List.of();
+        });
+        int slam = sceneTickOf(BossScene.INTRO, INTRO_SLAM);
+        if (slam < ticks) laterUnlessRemoved(slam, () -> fistsStrike(s, true));
+    }
+
+    private List<CrustPiece> buildCrust(ServerLevel s) {
+        List<CrustPiece> out = new ArrayList<>();
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 c = position().add(front.scale(CRUST_FORWARD));
+        int life = crustBurst() + CRUST_FLIGHT + 2;
+        for (int k = 0; k < CRUST_SLABS + CRUST_CAPS; k++) {
+            boolean cap = k >= CRUST_SLABS;
+            double a = cap ? Math.PI * 2 * (k - CRUST_SLABS) / CRUST_CAPS + 0.5 : Math.PI * 2 * k / CRUST_SLABS + random.nextDouble() * 0.3;
+            Vec3 dir = new Vec3(Math.cos(a), 0, Math.sin(a));
+            float yaw = (float) Math.atan2(dir.x, dir.z);
+            Quaternionf rot;
+            Vector3f size, offset;
+            if (cap) { // plates over its back, leaning out: a dome of rock
+                size = new Vector3f(1.6f + random.nextFloat() * 0.3f, 0.5f, 1.5f);
+                rot = new Quaternionf().rotateY(yaw).rotateX(0.35f + random.nextFloat() * 0.15f);
+                offset = new Vector3f((float) dir.x * 0.55f, 2.6f + random.nextFloat() * 0.25f, (float) dir.z * 0.55f);
+            } else { // slabs standing round it, their tops leaning in
+                float r = (float) (CRUST_RADIUS + random.nextDouble() * 0.15);
+                size = new Vector3f(1.3f + random.nextFloat() * 0.35f, 2.5f + random.nextFloat() * 0.6f, 0.45f);
+                rot = new Quaternionf().rotateY(yaw).rotateX(-(0.22f + random.nextFloat() * 0.12f));
+                offset = new Vector3f((float) dir.x * r, 0, (float) dir.z * r);
+            }
+            BlockState state = k % 4 == 3 ? MAGMA : k % 4 == 1 ? Blocks.BLACKSTONE.defaultBlockState() : Blocks.BASALT.defaultBlockState();
+            Display.BlockDisplay d = Fx.block(s, c, state, crustShape(offset, rot, size), life);
+            out.add(new CrustPiece(d, dir, offset, rot, size, cap));
+        }
+        return out;
+    }
+
+    /** A crust piece's shape: the block scaled to {@code size}, centred on its base, turned, moved to {@code offset}. */
+    private static Transformation crustShape(Vector3f offset, Quaternionf rot, Vector3f size) {
+        Vector3f t = new Vector3f(-size.x / 2f, 0, -size.z / 2f).rotate(rot).add(offset);
+        return new Transformation(t, rot, size, new Quaternionf());
+    }
+
+    /** A heave inside the crust: every piece jolts a little ({@code sign}: which way) and lava spits out between them. */
+    private void crackCrust(List<CrustPiece> pieces, int sign) {
+        for (CrustPiece p : pieces) {
+            Quaternionf r = new Quaternionf(p.rot()).rotateZ(sign * 0.05f * (random.nextFloat() + 0.5f));
+            Vector3f o = new Vector3f(p.offset()).add((float) p.out().x * 0.07f, 0, (float) p.out().z * 0.07f);
+            Fx.reshape(p.display(), crustShape(o, r, p.size()), 2);
+        }
+        playSound(SoundEvents.BASALT_BREAK, 2f, 0.5f);
+        playSound(SoundEvents.LAVA_POP, 1.5f, 0.6f);
+        Vec3 c = position();
+        sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 1.6, c.z, 6, 1.0, 0.8, 1.0, 0.1);
+        sl().sendParticles(ParticleTypes.SMOKE, c.x, c.y + 2.2, c.z, 6, 1.0, 0.6, 1.0, 0.02);
+    }
+
+    /**
+     * The burst: each piece flies out and up, tumbling, then falls and crumbles away. Pieces on the side the titan faces
+     * fly out sideways and a little back instead, so nothing flies at the players watching or across the title card
+     * under the titan.
+     */
+    private void burstCrust(ServerLevel s, List<CrustPiece> pieces) {
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 side = new Vec3(-front.z, 0, front.x);
+        for (CrustPiece p : pieces) {
+            Vec3 dir = p.out();
+            if (dir.dot(front) > 0) { // out to the nearer side and a little back instead: clear of the card below it
+                double toSide = dir.dot(side) >= 0 ? 1 : -1;
+                dir = side.scale(toSide).add(front.scale(-0.35)).normalize();
+            }
+            float fly = p.cap() ? 1.6f + random.nextFloat() * 0.8f : 2.2f + random.nextFloat() * 1.0f;
+            float up = p.cap() ? 1.8f + random.nextFloat() * 0.6f : 1.1f + random.nextFloat() * 0.6f;
+            Vector3f mid = new Vector3f(p.offset()).add((float) dir.x * fly, up, (float) dir.z * fly);
+            Quaternionf spin = new Quaternionf(p.rot()).rotateX(0.9f + random.nextFloat() * 0.6f).rotateZ((random.nextFloat() - 0.5f) * 0.8f);
+            Fx.reshape(p.display(), crustShape(mid, spin, new Vector3f(p.size()).mul(0.85f)), 6);
+            Display.BlockDisplay d = p.display();
+            Vector3f end = new Vector3f(mid).add((float) dir.x * 0.9f, 0, (float) dir.z * 0.9f);
+            end.y = 0;
+            Quaternionf land = new Quaternionf(spin).rotateX(0.7f);
+            Vector3f gone = new Vector3f(p.size()).mul(0.05f);
+            // laterUnlessRemoved as the rest of the intro: a titan killed in these 6 ticks still lets its plates fall.
+            laterUnlessRemoved(6, () -> Fx.reshape(d, crustShape(end, land, gone), CRUST_FLIGHT - 7));
+        }
+        Vec3 c = position();
+        s.sendParticles(ParticleTypes.LAVA, c.x, c.y + 1.5, c.z, 24, 1.4, 1.0, 1.4, 0.3);
+        s.sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 2.0, c.z, 14, 1.4, 0.8, 1.4, 0.04);
+        playSound(SoundEvents.BASALT_BREAK, 3f, 0.4f);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.8f);
+    }
+
+    /**
+     * Its fists strike the ground ({@link #SLAM_FIST} and its mirror): lava and smoke burst up at both; with
+     * {@code ring} a ring of lava runs out round them (the intro's slam). Seen only: no damage, no push.
+     */
+    private void fistsStrike(ServerLevel s, boolean ring) {
+        for (int side : new int[]{1, -1}) {
+            Vec3 p = modelPoint(new Vec3(SLAM_FIST.x * side, SLAM_FIST.y, SLAM_FIST.z));
+            s.sendParticles(ParticleTypes.LAVA, p.x, p.y + 0.2, p.z, 10, 0.4, 0.15, 0.4, 0.3);
+            s.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y + 0.4, p.z, 5, 0.4, 0.2, 0.4, 0.03);
+        }
+        if (ring) Fx.ring(s, ParticleTypes.LAVA, modelPoint(new Vec3(0, 0, SLAM_FIST.z)), 2.6, 18, 0.1);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.6f);
+    }
+
+    /**
+     * Ticks of the "death" clip (magma_titan_anims.py reads them from the timings export): it drops onto its knees
+     * ({@link #DEATH_KNEES}), slumps forward onto its fists ({@link #DEATH_FISTS}) and crumbles into the ground as its
+     * fire goes out ({@link #DEATH_CRUMBLE}; gone 16 ticks later).
+     */
+    public static final int DEATH_KNEES = 24, DEATH_FISTS = 60, DEATH_CRUMBLE = 96;
+    /**
+     * Where those happen on the model (model pixels, the right side; the left mirrored): its right knee as it meets the
+     * ground, its right fist as it lands. Exported as the points "death_knee" and "death_fist": the clip solves its fists
+     * onto death_fist and checks that its knee comes down on death_knee (magma_titan_anims.py).
+     */
+    public static final Vec3 DEATH_KNEE = new Vec3(-9.2, 1, 5.3), DEATH_FIST = new Vec3(-17, 1, -40);
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body): smoke and sparks off its chest
+     * as the blow rocks it, dust and lava at each knee as it drops onto them, lava splashing where its fists land as it
+     * slumps onto them, and as it crumbles a ring of rock chunks flung out round it, magma spikes sinking back and smoke.
+     * Each fires on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Small and off
+     * the body until it crumbles.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (also for a titan loaded mid-death): the scene's speed is fixed.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 p = modelPoint(new Vec3(0, 44, -16)); // just before its chest
+            sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 6, 0.4, 0.3, 0.4, 0.2);
+            sl.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 8, 0.4, 0.3, 0.4, 0.02);
+        }
+        if (deathTime == beats.knees()) {
+            for (int side : new int[]{1, -1}) {
+                Vec3 p = modelPoint(new Vec3(DEATH_KNEE.x * side, DEATH_KNEE.y, DEATH_KNEE.z));
+                sl.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 4, 0.3, 0.1, 0.3, 0.02);
+                sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 3, 0.3, 0.1, 0.3, 0.1);
+            }
+            playSound(SoundEvents.ANVIL_LAND, 1.2f, 0.4f);
+        }
+        if (deathTime == beats.fists()) {
+            for (int side : new int[]{1, -1}) {
+                Vec3 p = modelPoint(new Vec3(DEATH_FIST.x * side, DEATH_FIST.y, DEATH_FIST.z));
+                sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 8, 0.35, 0.1, 0.35, 0.25);
+                sl.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 4, 0.35, 0.1, 0.35, 0.02);
+            }
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.5f);
+        }
+        if (deathTime == beats.crumble()) {
+            Vec3 c = floor(position());
+            Vec3 mid = c.add(0, 1.0, 0);
+            for (int k = 0; k < 10; k++) {
+                double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.4;
+                Vec3 out = new Vec3(Math.cos(a), 0.3 + random.nextDouble() * 0.4, Math.sin(a)).normalize();
+                Fx.fly(sl, mid, mid.add(out.scale(3.0 + random.nextDouble() * 1.5)).subtract(0, 1.2, 0),
+                        k % 3 == 0 ? MAGMA : Blocks.BASALT.defaultBlockState(), 0.35f, 0.8f, 8);
+            }
+            for (int k = 0; k < 10; k++) {
+                double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.3;
+                double r = 1.8 + random.nextDouble() * 0.6;
+                Fx.spike(sl, c.add(Math.cos(a) * r, 0, Math.sin(a) * r), MAGMA, 0.6f, 0.8f + random.nextFloat() * 0.6f, 16, 3, 12, false);
+            }
+            sl.sendParticles(ParticleTypes.LAVA, mid.x, mid.y, mid.z, 30, 1.2, 0.5, 1.2, 0.3);
+            sl.sendParticles(ParticleTypes.LARGE_SMOKE, mid.x, mid.y + 0.5, mid.z, 20, 1.4, 0.8, 1.4, 0.05);
+            playSound(SoundEvents.BASALT_BREAK, 3f, 0.4f);
+            playSound(SoundEvents.LAVA_EXTINGUISH, 2.5f, 0.5f);
+        }
+    }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow (clip tick 2), the knees, the fists
+     * and the crumble ({@link #deathCrumbleTick()}).
+     */
+    private record DeathBeats(int blow, int knees, int fists, int crumble) {
+        static DeathBeats of(MagmaTitan t) {
+            return new DeathBeats(t.sceneTickOf(BossScene.DEATH, 2), t.sceneTickOf(BossScene.DEATH, DEATH_KNEES),
+                    t.sceneTickOf(BossScene.DEATH, DEATH_FISTS), t.deathCrumbleTick());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene tick on which it crumbles (the clip's {@link #DEATH_CRUMBLE}), in either mode. */
+    public int deathCrumbleTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_CRUMBLE);
+    }
+
+    /** A point of the model (model pixels, Bedrock axes) in the world: turned with the body, grown with the stage. */
+    private Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // the titan's right
+        double forward = -px.z * s, right = -px.x * s;     // Bedrock: -z is the front, -x the model's right
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (magma_titan_anims.py reads them): where its fists
+     * strike (the slam, the punch), the moments inside an attack (the meteors' calls and landings, the breath's hits,
+     * the punch, the cataclysm's second set, the rain's volleys and end), and the moments of the intro, stage-change and
+     * death clips the server times its effects to ({@link #onIntro}, {@link #onPhaseChange}, {@link #deathFx}).
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("slam_fist", SLAM_FIST);
+        x.point("punch_fist", PUNCH_FIST);
+        x.point("death_knee", DEATH_KNEE);
+        x.point("death_fist", DEATH_FIST);
+        int meteorAt = attack("meteor").impactTick();
+        int[] landings = new int[METEOR_VOLLEYS], calls = new int[METEOR_VOLLEYS];
+        for (int k = 0; k < METEOR_VOLLEYS; k++) {
+            landings[k] = meteorAt + k * METEOR_EVERY;
+            calls[k] = landings[k] - METEOR_FALL;
+        }
+        x.beat("attack.meteor", "calls", calls);
+        x.beat("attack.meteor", "landings", landings);
+        int breathAt = attack("flame_breath").impactTick();
+        int[] breaths = new int[BREATH_HITS];
+        for (int k = 0; k < BREATH_HITS; k++) breaths[k] = breathAt + k * BREATH_EVERY;
+        x.beat("attack.flame_breath", "hits", breaths);
+        int fistAt = attack("magma_fist").impactTick();
+        x.beat("attack.magma_fist", "punch", fistAt + FIST_SLIDE_TICKS);
+        x.beat("attack.magma_fist", "crack_end", fistAt + FIST_SLIDE_TICKS + CRACK_LENGTH);
+        int cataAt = attack("cataclysm").impactTick();
+        x.beat("attack.cataclysm", "second_shown", cataAt + FISSURE_SECOND_SHOWN);
+        x.beat("attack.cataclysm", "second", cataAt + FISSURE_SECOND);
+        int rainAt = attack("molten_rain").impactTick();
+        int[] volleys = new int[RAIN_VOLLEYS];
+        for (int k = 0; k < RAIN_VOLLEYS; k++) volleys[k] = rainAt + k * RAIN_EVERY;
+        x.beat("attack.molten_rain", "volleys", volleys);
+        x.beat("attack.molten_rain", "rain_end", volleys[RAIN_VOLLEYS - 1] + RAIN_FALL);
+        x.beat("intro", "heaves", INTRO_HEAVES.stream().mapToInt(Integer::intValue).toArray());
+        x.beat("intro", "burst", INTRO_BURST);
+        x.beat("intro", "slam", INTRO_SLAM);
+        x.beat("phase2", "strike", PHASE_BEAT);
+        x.beat("phase3", "strike", PHASE_BEAT);
+        x.beat("death", "knees", DEATH_KNEES);
+        x.beat("death", "fists", DEATH_FISTS);
+        x.beat("death", "crumble", DEATH_CRUMBLE);
+    }
+
+    // ------------------------------------------------------------------ end, saving
+
+    @Override
+    public void die(DamageSource src) {
+        boolean wasDead = dead;
+        super.die(src);
+        if (!level().isClientSide && !wasDead && dead) dropShell(); // an event may cancel the death
+    }
+
+    /** The shell's plates and the intro crust go with the titan (on any removal: Fx displays never survive a reload anyway). */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide) {
+            clearPlates();
+            for (CrustPiece p : crust) p.display().discard();
+            crust = List.of();
+        }
+        super.remove(reason);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (shellHp > 0) {
+            tag.putFloat("ShellHp", shellHp);
+            tag.putFloat("ShellMax", shellMax);
+            tag.putLong("ShellUntil", shellUntil);
+        }
+        long now = level().getGameTime();
+        if (!streams.isEmpty()) tag.put("Streams", writeLines(streams));
+        // Plans still running (trap 5): their times as ticks from now, so an unload that stops the titan's clock while
+        // the level's runs on keeps them in step with its scene.
+        if (!plannedStreams.isEmpty()) tag.put("PlannedStreams", writeLines(plannedStreams));
+        if (!plannedStreams.isEmpty() || (!streams.isEmpty() && now <= streamGroundEnd())) tag.putLong("StreamsIn", streamsAt - now);
+        if (!plannedCracks.isEmpty()) {
+            List<List<Vec3>> lines = new ArrayList<>();
+            for (CrackLine l : plannedCracks) {
+                List<Vec3> pts = new ArrayList<>(List.of(l.from(), l.to()));
+                pts.addAll(l.cells());
+                lines.add(pts);
+            }
+            tag.put("CrackPlan", writeLines(lines));
+            tag.putLong("CracksIn", cracksAt - now);
         }
     }
 
     @Override
-    protected void onPhaseChange(int phase) {
-        if (!(level() instanceof ServerLevel)) return;
-        Vec3 c = position();
-        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): the eruption is only seen.
-        sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 2, c.z, 120, 3, 2, 3, 0.5);
-        if (phase == 2) {
-            AttributeInstance speed = getAttribute(Attributes.MOVEMENT_SPEED);
-            if (speed != null) {
-                speed.addOrUpdateTransientModifier(new AttributeModifier(
-                        ResourceLocation.fromNamespaceAndPath("celestialascent", "magma_enrage"), 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        shellHp = tag.getFloat("ShellHp");
+        shellMax = tag.getFloat("ShellMax");
+        shellUntil = tag.getLong("ShellUntil");
+        long now = level().getGameTime();
+        streams.clear();
+        streams.addAll(readLines(tag, "Streams", 2));
+        plannedStreams.clear();
+        plannedStreams.addAll(readLines(tag, "PlannedStreams", 2));
+        resumeStreams = tag.contains("StreamsIn");
+        streamsAt = now + tag.getLong("StreamsIn");
+        plannedCracks.clear();
+        for (List<Vec3> pts : readLines(tag, "CrackPlan", 3)) plannedCracks.add(new CrackLine(pts.get(0), pts.get(1), List.copyOf(pts.subList(2, pts.size()))));
+        cracksAt = now + tag.getLong("CracksIn");
+        resumePlans = resumeStreams || !plannedCracks.isEmpty();
+        streamZonesNext = 0;
+        if (phase() >= 2) enrage();
+    }
+
+    /** Whether the streams' plan (their flowing, the magma under them) was saved still running: resumed on the first tick. */
+    private boolean resumeStreams;
+
+    /** Lines of points as NBT: a list per line, its points' x, y, z after each other. */
+    private static ListTag writeLines(List<List<Vec3>> lines) {
+        ListTag list = new ListTag();
+        for (List<Vec3> s : lines) {
+            ListTag pts = new ListTag();
+            for (Vec3 p : s) {
+                pts.add(DoubleTag.valueOf(p.x));
+                pts.add(DoubleTag.valueOf(p.y));
+                pts.add(DoubleTag.valueOf(p.z));
             }
+            list.add(pts);
         }
+        return list;
+    }
+
+    /** {@link #writeLines}' lines back, each with at least {@code min} points (shorter ones are dropped). */
+    private static List<List<Vec3>> readLines(CompoundTag tag, String key, int min) {
+        List<List<Vec3>> out = new ArrayList<>();
+        for (Tag t : tag.getList(key, Tag.TAG_LIST)) {
+            ListTag pts = (ListTag) t;
+            List<Vec3> s = new ArrayList<>();
+            for (int k = 0; k + 2 < pts.size(); k += 3) s.add(new Vec3(pts.getDouble(k), pts.getDouble(k + 1), pts.getDouble(k + 2)));
+            if (s.size() >= min) out.add(s);
+        }
+        return out;
     }
 }

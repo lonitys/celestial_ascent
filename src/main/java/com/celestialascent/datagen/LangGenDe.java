@@ -247,8 +247,6 @@ public class LangGenDe extends LanguageProvider {
         de("direction.celestialascent.north_west", "Nordwesten");
         de("message.celestialascent.altar_offer", "Opfere dem Altar %s × %s");
         de("message.celestialascent.altar_requires", "Du musst zuerst den %s besiegen");
-        de("message.celestialascent.herald_eclipse", "Der Sonnenherold verdunkelt den Himmel: FINSTERNIS!");
-        de("message.celestialascent.herald_supernova", "Der Sonnenherold glüht weiß. Such Deckung vor der SUPERNOVA!");
         de("tooltip.celestialascent.set.stellar", "Stellares Set (alle 4 Teile):");
         de("tooltip.celestialascent.set.stellar.1", "Sternengleiten: sanft fallen (schleichen zum Fallenlassen)");
         de("tooltip.celestialascent.set.stellar.2", "Regeneration unter dem Nachthimmel");
@@ -348,7 +346,6 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.tsunami", "Spring über die Welle!");
         de("message.celestialascent.hint.tempest", "Finde eine Lücke im Blitzring!");
         de("message.celestialascent.hint.cataclysm", "Weg von den glühenden Rissen!");
-        de("message.celestialascent.hint.overload", "Spring über den Strahl!");
         de("message.celestialascent.hint.crystal_choir", "Zerschlag die Kristalle, bevor sie ihn heilen!");
         de("message.celestialascent.hint.devour", "Lauf weg von seinem Schlund!");
         de("message.celestialascent.hint.grounding_pulse", "Erdungsimpuls: runter mit dir!");
@@ -492,37 +489,114 @@ public class LangGenDe extends LanguageProvider {
 
     private static void tideTitan() {
         de("boss.celestialascent.tide_titan.epithet", "Hüter der versunkenen Tiefe");
+        de("entity.celestialascent.brine_crawler", "Salzkrabbler");
+        de("entity.celestialascent.tide_bubble", "Wasserblase");
+        // Hinweise zu Angriffen, auf die man reagieren muss (tsunami steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.riptide_lunge", "Weich seinem Ausfall aus!");
+        de("message.celestialascent.hint.bubble_prison", "Schlag auf die Blase, dann platzt sie!");
+        de("message.celestialascent.hint.rising_tide", "Die Flut steigt! Brich ihren Riffwall auf, dann läuft sie ab.");
+        de("message.celestialascent.hint.undertow", "Sog: lauf dagegen an!");
+        de("message.celestialascent.hint.trident_volley", "Dreizacksalve: runter mit dir!");
+        de("message.celestialascent.hint.tide_spout", "Die Flut zerrt dich aus deiner Deckung!");
     }
 
     private static void stormTitan() {
         de("boss.celestialascent.storm_titan.epithet", "Stimme der Gewitterfront");
+        de("entity.celestialascent.storm_wisp", "Sturmirrlicht");
+        // Hinweise zu Angriffen, auf die man reagieren muss (tempest steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.storm_dash", "Weich seinem Sturmangriff aus!");
+        de("message.celestialascent.hint.chain_lightning", "Kettenblitz: verteilt euch! Er springt auf jeden im Umkreis von 8 Blöcken über.");
+        de("message.celestialascent.hint.static_field", "Statisches Feld: raus aus den geladenen Kreisen!");
+        de("message.celestialascent.hint.eye_of_storm", "Auge des Sturms: hinein ins ruhige Auge oder raus aus dem Sturm!");
+        de("message.celestialascent.hint.sky_bolt", "Der Blitz sucht Flieger: runter mit dir!");
+        de("message.celestialascent.hint.storm_rods", "Blitzableiter wachsen! Zerstör sie, bevor sie einschlagen.");
     }
 
     private static void magmaTitan() {
         de("boss.celestialascent.magma_titan.epithet", "Herz des glühenden Kerns");
+        de("entity.celestialascent.magma_brood", "Magmabrut");
+        // Hinweise zu Angriffen, auf die man reagieren muss (cataclysm steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.magma_fist", "Magmafaust: Risse laufen von ihrem Schlag weiter. Runter von der Linie!");
+        de("message.celestialascent.hint.obsidian_shell", "Obsidianpanzer: Zerbrich ihn, um den Titanen taumeln zu lassen!");
+        de("message.celestialascent.hint.lava_geysers", "Lavageysire: raus aus den Kreisen!");
+        de("message.celestialascent.hint.molten_rain", "Glutregen! Bleib in Bewegung.");
+        de("message.celestialascent.hint.fire_geyser", "Feuer steigt zu Fliegern auf: runter mit dir!");
+        de("message.celestialascent.hint.magma_cracks", "Der Boden reißt zu Magma auf: schleich darüber oder geh außen herum.");
+        de("message.celestialascent.hint.lava_streams", "Lavaströme fließen! Bleib ihnen fern.");
     }
 
     private static void sentinelConstruct() {
         de("boss.celestialascent.sentinel_construct.epithet", "Letzte Wache des Imperiums");
+        de("entity.celestialascent.shield_drone", "Schilddrohne");
+        de("message.celestialascent.hint.overload", "Spring über den Strahl oder geh in Deckung!");
+        de("message.celestialascent.hint.sweep_laser", "Spring über den Strahl oder geh in Deckung!");
+        de("message.celestialascent.hint.mortar_salvo", "Mörsergranaten: raus aus den Kreisen!");
+        de("message.celestialascent.hint.shield_drones", "Zerstöre die Drohnen, um seinen Schild zu brechen!");
+        de("message.celestialascent.hint.self_repair", "Es repariert sich: Triff es hart, um die Reparatur zu unterbrechen!");
+        de("message.celestialascent.hint.tracking_laser", "Laser erfasst: runter!");
+        de("message.celestialascent.hint.pylons", "Die Pylonen schocken jeden in ihrer Nähe: Zerbrich ihre Endstäbe!");
     }
 
     private static void enderColossus() {
         de("boss.celestialascent.ender_colossus.epithet", "Wächter des zerbrochenen Endes");
+        de("entity.celestialascent.riftling", "Risswicht");
+        de("entity.celestialascent.healing_crystal", "Heilkristall");
+        de("message.celestialascent.hint.ender_beam", "Enderstrahl: raus aus dem Keil oder in Deckung!");
+        de("message.celestialascent.hint.portal_ambush", "Es tritt hinter dir aus einem Riss: weg da!");
+        de("message.celestialascent.hint.sky_inversion", "Die Schwerkraft packt dich: runter!");
+        de("message.celestialascent.hint.inversion", "Die Schwerkraft kehrt sich um: weg von ihm!");
+        de("message.celestialascent.hint.healing_crystals", "Zerschlag die Kristalle, bevor sie ihn heilen!");
+        de("message.celestialascent.hint.gravity_well", "Stemm dich gegen den Sog: raus aus dem inneren Kreis!");
+        de("message.celestialascent.hint.rift_storm", "Rissturm: schieß die Kugeln ab oder bleib in Bewegung!");
     }
 
     private static void astralSeraph() {
         de("boss.celestialascent.astral_seraph.epithet", "Chor des gefallenen Lichts");
+        de("entity.celestialascent.crystal_warden", "Kristallwächter");
+        // Hinweise zu Angriffen, auf die man reagieren muss (crystal_choir steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.halo_disc", "Sein Heiligenschein kehrt zurück: runter von der Linie!");
+        de("message.celestialascent.hint.radiant_nova", "Spring über den Lichtring!");
+        de("message.celestialascent.hint.judgement_beam", "Bleib in Bewegung: der Strahl folgt dir!");
+        de("message.celestialascent.hint.crystal_pillars", "Zerschlag die Kristalle auf den Säulen: sie schützen ihn!");
     }
 
     private static void nebulaLeviathan() {
         de("boss.celestialascent.nebula_leviathan.epithet", "Verschlinger zwischen den Sternen");
+        de("entity.celestialascent.starling", "Sternling");
+        // Hinweise zu Angriffen, auf die man reagieren muss (devour steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.coil", "Raus aus dem Ring, bevor er sich um dich windet!");
+        de("message.celestialascent.hint.tail_whip", "Er dreht dir den Schwanz zu: lauf an seinem Kopf vorbei!");
+        de("message.celestialascent.hint.burrow_dive", "Er taucht unter dir auf: raus aus dem Kreis!");
+        de("message.celestialascent.hint.gravity_tide", "Die Flut zieht und stößt: geh dagegen an!");
+        de("message.celestialascent.hint.island_edge", "Der Inselrand bricht weg: bleib vom Rand fern!");
     }
 
     private static void sunHerald() {
         de("boss.celestialascent.sun_herald.epithet", "Bote der sterbenden Sonne");
+        de("entity.celestialascent.ember_acolyte", "Glutakolyth");
+        de("block.celestialascent.sun_fire", "Sonnenfeuer");
+        de("death.attack.celestialascent.sun_fire", "%1$s verbrannte im Sonnenfeuer von %2$s");
+        // Hinweise zu Angriffen, auf die man reagieren muss.
+        de("message.celestialascent.hint.dawn_blade", "Drei Hiebe seines Stabs: weich zurück!");
+        de("message.celestialascent.hint.corona_ring", "Ein Feuerring rast heran: spring darüber!");
+        de("message.celestialascent.hint.skyward_spears", "Sonnenspeere steigen zu dir auf: runter mit dir!");
+        de("message.celestialascent.hint.eclipse", "Bleib in Bewegung: das Licht schlägt ein, wo du standest!");
+        de("message.celestialascent.hint.sunspear_volley", "Tritt aus den Warnlinien!");
+        de("message.celestialascent.hint.solar_wind", "Der Sonnenwind schleudert dich zurück!");
+        de("message.celestialascent.hint.supernova", "Such Deckung vor der Supernova!");
+        de("message.celestialascent.hint.heliacal_rise", "Feuer regnet herab, dann landet er auf dir: bleib in Bewegung!");
+        de("message.celestialascent.hint.sun_fire", "Sonnenfeuer brennt: halte dich fern!");
     }
 
     private static void voidSovereign() {
         de("boss.celestialascent.void_sovereign.epithet", "Herrscher über das Ungeschaffene");
+        de("message.celestialascent.hint.void_meteors", "Meteore fallen: raus aus den Kreisen!");
+        de("message.celestialascent.hint.black_hole", "Schwarzes Loch: geh aus seinem Sog heraus!");
+        de("message.celestialascent.hint.shadow_step", "Er tritt hinter dir aus den Schatten: weg da!");
+        de("message.celestialascent.hint.void_snare", "Eine Leerenkette greift nach dir: runter!");
+        de("message.celestialascent.hint.collapse", "Der Boden bricht ein: weg von den Rissen!");
+        de("message.celestialascent.hint.void_chains", "Leerenketten: bleib innerhalb von 8 Blöcken bei ihm!");
+        de("message.celestialascent.hint.unmaking", "Die Auslöschung: raus aus jedem Kreis, bevor er zuschlägt!");
+        de("message.celestialascent.hint.abyssal_throne", "Der Boden zerbröckelt vom Rand her: rück nah an ihn heran!");
     }
 }

@@ -66,7 +66,7 @@ the table: `boss/BossTimings.java`, `BossClips.java`, `BossCombo.java`, `ZoneGro
 | `datagen/LangGen.java`, `LangGenDe.java` | only your bosses' own methods (`tideTitan()`, ...), already in place; then `./gradlew runData` |
 | `datagen/EntityLootGen.java` | one empty loot table line per minion, as `EntityLootGen.java:63` |
 | `animkit/` (`tools/art/animkit`) | add; never fork its contract into a script (`animkit.attacks`); the Frost Titan's animation file must stay byte-identical (rebuild it and compare) |
-| `titans/validate.py`, `bosses/validate.py`, `titans/build_all.py` | add your bosses' and minions' entries |
+| `titans/validate.py`, `bosses/validate.py`, `titans/build_all.py` | add your bosses' and minions' entries (a bosses-family minion: one `MINIONS` entry in the unified contract, `docs/bosses2/PHASE3.md`) |
 | the shared test classes (`AiRuleTests`, `Bosses2Tests`, `BossAiTests`, `AnimationTests`, `MinionTests`) | only the lines that name your boss (see "AI rule tests change" in section 8) |
 | `tools/art/timings/*.json` | only your bosses' files; if a shared change rewrites all of them (`-PwriteTimings` after a blend change), say so |
 
@@ -320,8 +320,21 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 
 `BossAi` runs every 10 ticks after the scene and stagger guards: the ranged rule (starts the `gapCloser()` attack, else
 raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
-(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down. `breakCover(t)` opens the line of
-sight through arena edits, teleporting if refused.
+(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down, never into lava or the void: where
+the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets a flat steer to the
+nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Grounded at least as long), both renewed
+while it is still in the air, Slow Falling taken away as it lands. With no safe ground in reach it only floats: Slow
+Falling renewed while it is in the air, but Grounded keeps its normal `GROUNDED_TICKS`, so it can glide or fly away once
+that ends (a standing rule: never kill through the void); gliding or flying again ends that descent, and the flying rule
+grounds it again. A passenger counts as down; a target that never falls (`SafePush.falls`: a Ghast, anything without
+gravity) gets no descent and, where the pull is unsafe, no pull. Call it once per hit, never every tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
+player's own steering.
+`breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
+
+**Never apply a long Grounded yourself.** Each `groundTarget` call cuts any Grounded longer than `GROUNDED_TICKS` back to
+that, whatever gave it, so the next anti-air hit would end yours early. Worse, a raw Grounded takes Slow Falling away
+and keeps a flier from gliding outside the safe-descent rules, which breaks "never kill through the void". Ground
+through `groundTarget`, which also sets the longer Grounded a safe descent needs.
 
 ### 3.9 The timings file
 
@@ -507,6 +520,9 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
       (`rangedCheeseBringsTheGrasp`, `flierMeetsTheVolley`); the hiding answer.
 - [ ] **`AnimationTests.animationSetsComplete`** passes strictly once `fullAnimationSet()` is true; **`TimingsTests`**
       passes (rewrite the files after timing changes).
+- [ ] **No raw push on an enemy**: `grep -n "push(\|setDeltaMovement(" src/main/java/.../<lane>/` finds no velocity set
+      or added on an enemy that does not go through `SafePush` (`SafePush.of` on the combined velocity, or
+      `walkablePull` for a pull).
 - [ ] **The suite 3 times in a row**, all passing.
 
 Rules for writing them:
@@ -537,6 +553,18 @@ Rules for writing them:
   loaded into the level's data storage.
 - **Clean up**: `CoreTests.cleanUp(h, boss, player)` (discards the boss, removes the mock player, clears the Storm
   Titan's thunderstorm).
+- **A failed test cleans up after itself** (`test/FailedTestCleanup`, for every test, nothing to opt into). A test that
+  fails or times out never reaches its own `cleanUp`/`done`, and the framework's `fail()` discards nothing. So a
+  listener on every test then does it: everything but players in the test's bounds (what `succeed()` discards), this
+  mod's entities (bosses, minions, their projectiles) and the test players up to 32 blocks around, the players out of
+  the player list, and a clear sky. The ground of tests still running is left alone. Passing tests are not touched:
+  keep calling `cleanUp` at the end of yours. Known limit: a test player never moved from the world spawn stays (it is
+  far from every test).
+- **Several failures in neighbouring batches: look at the FIRST failure** (the first in the log). Before the cleanup
+  above, one real failure left its boss fighting and its players loaded, and the tests of the next batches broke on that
+  every run (`colossus_ambush`, then `colossus_ambush_throw`, `colossus_guards`, `sovereign_unmaking_persist`). The
+  cleanup should stop that cascade, but if failures still come in a run, fix the first one and rerun before you read
+  the others as flakes.
 
 ---
 
@@ -589,8 +617,31 @@ before you judge a shot. Back up the shots you report.
 - `SafePush.of(e, push)` follows a living victim itself (`SafePush.landing(LivingEntity, Vec3)`): its gravity attribute
   and Slow Falling, one in the air (a jump) down to the ground under it, and it needs safe ground under both the far
   landing (air drag from the first tick) and the near one (`nearLanding`: 0.546 on the first tick from the ground);
-  flowing water is no ground, only a source is. Knockback: `SafePush.knockback(e, strength, rx, rz)` is vanilla's,
-  made safe; a knockback listener cancels the event and sets the returned velocity (plus `hasImpulse`/`hurtMarked`).
+  flowing water is no ground, only a source is.
+- **Knockback is the framework's** (`boss/BossKnockback.java`, `SafePush.knockback`: vanilla's wherever it lands on
+  ground). It covers every hit whose attacker is a boss or a `BossMinion`: `strike`, `hitTarget`, `hitArea` and every
+  zone through them, a minion's bite and its own knockback, projectiles a boss or minion owns (a reflected arrow loses
+  its bow, so no Punch), and explosions whose source is one of them or owned by one (a reflected wind charge or
+  fireball). It does not cover helpers that are not `BossMinion`s (vanilla adds such as the Void Sovereign's wraiths or
+  the Tide Titan's drowned): their hits are their own. Lanes write no knockback listener of their own; an explicit
+  knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`, never `victim.knockback(...)`.
+  To make something immune, answer `EntityInvulnerabilityCheckEvent` (an armour set: `ArmorAbility.invulnerableTo`),
+  never cancel `LivingIncomingDamageEvent`: NeoForge 21.1 then leaves the damage on the victim's damage stack.
+- **A boss explosion names the boss or its projectile as the explosion's source entity** (`level().explode(this, ...)`),
+  never null: `BossKnockback`'s explosion listener can only attribute it through that source, so a null one's knockback
+  stays vanilla's raw push, into the void or lava.
+- **A push after a hit** (an area's shove, a lift, a throw) is made safe together with the hit's knockback:
+  `e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push))); e.hasImpulse = true; e.hurtMarked = true;`
+  (`CelestialBoss.hitArea`, the Frost Titan's slam, spikes and throw). `SafePush.of(e, push)` followed by `e.push(...)`
+  is still unsafe: the check never saw the knockback the push lands on top of.
+- **Pulls (trap 10): `SafePush.walkablePull(victim, landPush)` is THE way to write a pull.** The server sets a pulled
+  player's velocity every tick (`hurtMarked`) from the pull and the drag alone, `u' = (u + p) f`, so a per-tick pull
+  settles at `p f / (1 - f)` and the player's own push counts for one tick only. Tune `p` on land, then each tick, for
+  each victim, push by `walkablePull(victim, p)`: on most ground it is `p` (up to 0.0733, a stronger one is cut to it);
+  on ice, in water, in lava and in the air it is cut so the pull settles at 0.9 of the victim's own push there
+  (`ownPush`, `pullFriction`: vanilla's travel; sprint-swimming keeps 0.9); a glider is not pulled, nor a passenger
+  (pull its vehicle). Walkable is not safe: one who stands still still drifts to the centre, so a pull's centre must not
+  lie over lava or the void. `WalkablePullTests` runs the model.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
@@ -661,6 +712,9 @@ before you judge a shot. Back up the shots you report.
 
 ## 9. Open for phase 3
 
+**Phase 3 has started: the consolidated TODO list, merged from this section and the three lanes' lists, is in
+`docs/bosses2/PHASE3.md`; track open work there.** This section is kept as it stood at the end of phase 1.
+
 - **Poise against the cap:** one capped hit (8 %) exceeds the 6 % poise, so a single strong hit staggers every 20 s.
   With strong modded weapons that may make bosses too easy. Consider requiring 2 hits or a higher share; decide in the
   balance pass with sub-project B's presets.
@@ -671,7 +725,8 @@ before you judge a shot. Back up the shots you report.
   the same. Add one if two lanes write the same loop.
 - **`groundingPulseWithoutOwnAntiAir`** needs a test boss once no unconverted ground boss is left (section 8).
 - **The bosses family's `validate.py` has no minion contract yet** (`titans/validate.py:44` has): the Empire and Stars
-  lanes add theirs (additively, the first one in ports the titans' check).
+  lanes add theirs (additively, the first one in ports the titans' check). Done in phase 3: one contract for both
+  lanes' minions (`docs/bosses2/PHASE3.md`, "The unified minion contract").
 - **Merging:** shared-file changes from the three lane reports; the timings files (one per boss, so few conflicts);
   `Showcase` (keep all sides); registries (keep all lines).
 

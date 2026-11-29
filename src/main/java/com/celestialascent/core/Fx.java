@@ -156,6 +156,46 @@ public final class Fx {
         Scheduler.later(level, ticks + 1, disp::discard);
     }
 
+    /**
+     * A straight beam from {@code from} to {@code to}: a box of {@code state}, {@code width} thick, at full brightness,
+     * gone after {@code lifeTicks} whatever happens to whoever made it (a laser, a tether, a zap). Re-aim it every tick
+     * with {@link #aimBeam} (the client eases from one aim to the next).
+     */
+    public static Display.BlockDisplay beam(ServerLevel level, Vec3 from, Vec3 to, BlockState state, float width, int lifeTicks) {
+        Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
+        d.setBlockState(state);
+        d.setPos(from.x, from.y, from.z);
+        d.setViewRange(3.0f);
+        d.setBrightnessOverride(new Brightness(15, 15));
+        d.setTransformation(beamShape(Vec3.ZERO, to.subtract(from), width));
+        spawn(level, d);
+        Scheduler.later(level, lifeTicks, d::discard);
+        return d;
+    }
+
+    /**
+     * Points a {@link #beam} from {@code from} to {@code to} (both in the world: the display stays where it appeared, the
+     * shape moves) over {@code ticks}; a beam without length shrinks to nothing. Nothing once it is gone. Within 2 ticks of
+     * the beam's spawn it jumps (see {@link #reshape}).
+     */
+    public static void aimBeam(Display.BlockDisplay d, Vec3 from, Vec3 to, float width, int ticks) {
+        if (d.isRemoved()) return;
+        Vec3 at = d.position();
+        reshape(d, beamShape(from.subtract(at), to.subtract(from), width), ticks);
+    }
+
+    /** A box {@code width} thick from {@code start} (relative to the display) along {@code way}, its length along it. */
+    private static Transformation beamShape(Vec3 start, Vec3 way, float width) {
+        double len = way.length();
+        if (len < 1e-4) {
+            return new Transformation(new Vector3f((float) start.x, (float) start.y, (float) start.z), new Quaternionf(),
+                    new Vector3f(0.001f, 0.001f, 0.001f), new Quaternionf());
+        }
+        Quaternionf rot = new Quaternionf().rotationTo(0, 0, 1, (float) way.x, (float) way.y, (float) way.z);
+        Vector3f t = new Vector3f(-width / 2f, -width / 2f, 0).rotate(rot).add((float) start.x, (float) start.y, (float) start.z);
+        return new Transformation(t, rot, new Vector3f(width, width, (float) len), new Quaternionf());
+    }
+
     /** A block {@code width x width x length} centred on {@code at} (relative to the entity), its length along rot's +z. */
     private static Transformation along(float width, float length, Quaternionf rot, Vector3f at) {
         Vector3f t = new Vector3f(-width / 2f, -width / 2f, -length / 2f).rotate(rot).add(at);

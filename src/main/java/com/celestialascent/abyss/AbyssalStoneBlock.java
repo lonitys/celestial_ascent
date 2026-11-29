@@ -1,8 +1,10 @@
 package com.celestialascent.abyss;
 
+import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.core.Scheduler;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -45,11 +47,27 @@ public class AbyssalStoneBlock extends Block {
     @Override
     public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
         if (!level.isClientSide && entity instanceof Player p && !p.isCreative() && !p.isSpectator() && state.getValue(CRACK) == 0
-                && !level.getBlockTicks().hasScheduledTick(pos, this)) {
+                && !level.getBlockTicks().hasScheduledTick(pos, this) && !(level instanceof ServerLevel sl && pitFloor(sl, pos))) {
             int t = stageTicks(pos.getY());
             if (t != Integer.MAX_VALUE) level.scheduleTick(pos, this, t);
         }
         super.stepOn(level, pos, state, entity);
+    }
+
+    /**
+     * Whether this block is the floor of a pit a boss opened (an arena edit over it, or beside the space over it: the
+     * Void Sovereign's collapse and throne): it holds while the pit is open, so the pit is never two blocks deep. Once the
+     * edit ends it cracks again as ever.
+     */
+    static boolean pitFloor(ServerLevel level, BlockPos pos) {
+        ArenaEditData data = ArenaEditData.get(level);
+        BlockPos up = pos.above();
+        if (data.isBossPlaced(up, level.getBlockState(up))) return true;
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            BlockPos n = up.relative(d);
+            if (data.isBossPlaced(n, level.getBlockState(n))) return true;
+        }
+        return false;
     }
 
     /** Starts crumbling this block (used by the Void Sovereign's collapse attack). */

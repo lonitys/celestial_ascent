@@ -39,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -99,6 +100,20 @@ public final class BossAi {
     public static final int GROUNDED_TICKS = 100;
     /** An anti-air hit pulls its target down at this speed (blocks per tick), and this fast toward the boss. */
     public static final double PULL_DOWN = 1.4, PULL_IN = 0.5;
+    /**
+     * Blocks around a grounded flier where {@link #groundTarget} looks for safe ground to bring it down on, when its pull
+     * would bring it down in lava or the void.
+     */
+    public static final int RESCUE_RADIUS = 12;
+    /** The fastest such a flier is steered toward that ground (blocks per tick): with Slow Falling, about 13 blocks. */
+    public static final double RESCUE_SPEED = 1.2;
+    /**
+     * Ticks of Slow Falling (and Grounded) such a flier gets when no safe ground is in reach (5 s). Grounded renews both
+     * while it is still in the air ({@link GroundedEffect}), and takes the Slow Falling away as it lands.
+     */
+    public static final int RESCUE_SLOW_FALLING = 100;
+    /** Ticks of Slow Falling such a flier gets on top of the descent its steer was fitted to (2 s). */
+    public static final int RESCUE_MARGIN = 40;
     /** Ticks without line of sight to the target before the hiding rule answers (4 s). */
     public static final int HIDDEN_TICKS = 80;
     /** The hiding rule watches targets within this many blocks. */
@@ -413,7 +428,8 @@ public final class BossAi {
 
     /**
      * A projectile hits a warded boss: the impact is cancelled, the projectile flies back the way it came at the same
-     * speed and belongs to the boss now, so it hurts the shooter as the boss's. Reflected: arrows and tridents, fireballs
+     * speed and belongs to the boss now, so it hurts the shooter as the boss's (an arrow without its bow: no Punch), and
+     * its knockback, its explosion's too, is made safe ({@link BossKnockback}). Reflected: arrows and tridents, fireballs
      * and wind charges, thrown items (snowballs, potions). Not reflected: ender pearls (they would teleport the boss),
      * fishing hooks and anything else, nor an ally's projectiles ({@link CelestialBoss#isAlly}: its own, its minions'). A trident keeps
      * its thrower, so its loyalty brings it home once it has hit something; with its thrower offline or in another
@@ -459,6 +475,9 @@ public final class BossAi {
             proj.getPersistentData().putUUID(THROWER, thrower.getUUID());
         }
         proj.setOwner(boss);
+        // The shooter's bow goes with it: its Punch is a raw push in vanilla's arrow hit (no knockback event), and the
+        // arrow's knockback is now the boss's, made safe (BossKnockback).
+        if (proj instanceof AbstractArrow arrow) arrow.firedFromWeapon = null;
         proj.hasImpulse = true;
         boss.level().playSound(null, proj.getX(), proj.getY(), proj.getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.HOSTILE, 1.6f, 1.6f);
         boss.level().broadcastEntityEvent(boss, WARD_HIT_EVENT);
@@ -468,21 +487,111 @@ public final class BossAi {
 
     /**
      * The hit of an anti-air move (the boss's own or the {@link #GROUNDING_PULSE}): {@link GroundedEffect} for
-     * {@link #GROUNDED_TICKS} ticks (no gliding, no flight; Slow Falling goes; no particles, the icon shows), and a pull
+     * {@link #GROUNDED_TICKS} ticks (no gliding, no flight; Slow Falling goes; no particles, the icon shows; any longer
+     * Grounded the target already has is cut back to that, whatever gave it, an earlier descent's or not), and a pull
      * down and toward the boss. The fall starts afresh here, and while the effect lasts it never counts for more than
      * {@link GroundedEffect#MAX_FALL} blocks, so the landing hurts but does not kill. Creative and spectator players are
      * left alone.
+     * <p>
+     * The pull never brings anyone down in lava, fire, on magma or into the void (a flier near the Magma Titan's lava sea,
+     * over an End or Fallen Stars arena): where it would come down there ({@link SafePush#descent}, followed all the way
+     * down), the target gets, instead of the pull, a steer with no downward part toward the nearest safe ground within
+     * {@link #RESCUE_RADIUS} blocks, fitted to bring it down there ({@link #safeDescent}), and Slow Falling for that
+     * descent and {@link #RESCUE_MARGIN} more ticks, which Grounded leaves on ({@link GroundedEffect#allowSlowFalling});
+     * Grounded lasts at least as long, and both are renewed while it is still in the air. With no safe ground in reach it
+     * is not pulled at all and floats down with Slow Falling ({@link #RESCUE_SLOW_FALLING} ticks, renewed while it is in
+     * the air: {@link GroundedEffect#allowFloating}), but Grounded keeps its normal time, so it can glide or fly away once
+     * that ends: never kill through the void. Its Slow Falling is taken away as it lands; a floating descent also ends
+     * when it glides or flies again. A target that never falls ({@link SafePush#falls}: a Ghast, anything without
+     * gravity) would never land: where its pull is unsafe it gets no descent and no pull at all. Over safe ground the
+     * pull is as it always was. Call it once per hit, not every tick: each call decides afresh.
      */
     public static void groundTarget(CelestialBoss boss, LivingEntity t) {
         if (ignored(t) || !t.isAlive()) return;
+        GroundedEffect.endSafeDescent(t); // a new hit decides afresh
+        MobEffectInstance earlier = t.getEffect(GroundedEffect.GROUNDED);
+        if (earlier != null && earlier.getDuration() > GROUNDED_TICKS) t.removeEffect(GroundedEffect.GROUNDED); // any longer one: afresh too
         t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, GROUNDED_TICKS, 0, false, false, true), boss);
         t.resetFallDistance();
         if (t instanceof Player p && p.isFallFlying()) p.stopFallFlying();
         Vec3 in = new Vec3(boss.getX() - t.getX(), 0, boss.getZ() - t.getZ());
         in = in.lengthSqr() > 1.0E-4 ? in.normalize().scale(PULL_IN) : Vec3.ZERO;
-        t.setDeltaMovement(in.x, -PULL_DOWN, in.z);
+        Vec3 pull = new Vec3(in.x, -PULL_DOWN, in.z);
+        if (SafePush.descent(t, pull, false) == null) {
+            if (!SafePush.falls(t)) {
+                pull = Vec3.ZERO; // it never comes down: no descent (it would never end), and no pull toward the lava or void
+            } else {
+                Descent d = safeDescent(boss, t);
+                pull = d.steer();
+                if (d.ticks() < 0) {
+                    GroundedEffect.allowFloating(t); // Grounded keeps its normal time: it may glide away once that ends
+                    t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, RESCUE_SLOW_FALLING, 0, false, false, true), boss);
+                } else {
+                    int ticks = d.ticks() + RESCUE_MARGIN;
+                    GroundedEffect.allowSlowFalling(t);
+                    t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, ticks, 0, false, false, true), boss);
+                    if (ticks > GROUNDED_TICKS) t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, ticks, 0, false, false, true), boss);
+                }
+            }
+        }
+        t.setDeltaMovement(pull);
         t.hasImpulse = true;
         t.hurtMarked = true; // a player's client gets the pull
+    }
+
+    /**
+     * The steer of a grounded flier whose pull would bring it down off safe ground: flat (no downward part), toward the
+     * centre of the nearest block column within {@link #RESCUE_RADIUS} blocks that has safe ground under it
+     * ({@link SafePush#fallGround}; of two as near, the one nearer the boss), as fast as brings it down there with Slow
+     * Falling (it floats down from rest, keeping {@link SafePush#AIR_DRAG} of its speed a tick) and at most
+     * {@link #RESCUE_SPEED}, checked with {@link SafePush#descent}; with the ticks that descent takes. No steer and -1
+     * ticks when no column in reach will do, or when the flier does not fall at all ({@link SafePush#falls}).
+     */
+    public static Descent safeDescent(CelestialBoss boss, LivingEntity t) {
+        if (!SafePush.falls(t)) return new Descent(Vec3.ZERO, -1);
+        Level level = t.level();
+        int cx = Mth.floor(t.getX()), cz = Mth.floor(t.getZ());
+        List<int[]> columns = new ArrayList<>();
+        for (int dx = -RESCUE_RADIUS; dx <= RESCUE_RADIUS; dx++) {
+            for (int dz = -RESCUE_RADIUS; dz <= RESCUE_RADIUS; dz++) {
+                if (dx * dx + dz * dz <= RESCUE_RADIUS * RESCUE_RADIUS) columns.add(new int[]{cx + dx, cz + dz});
+            }
+        }
+        columns.sort(Comparator.<int[]>comparingDouble(c -> sq(c, t.getX(), t.getZ())).thenComparingDouble(c -> sq(c, boss.getX(), boss.getZ())));
+        for (int[] c : columns) {
+            double ground = SafePush.fallGround(level, c[0], c[1], t.getY());
+            if (Double.isNaN(ground) || ground > t.getY()) continue;
+            Vec3 to = new Vec3(c[0] + 0.5 - t.getX(), 0, c[1] + 0.5 - t.getZ());
+            int ticks = floatDownTicks(t, ground);
+            double speed = to.length() * (1 - SafePush.AIR_DRAG) / (1 - Math.pow(SafePush.AIR_DRAG, ticks));
+            if (speed > RESCUE_SPEED) continue;
+            Vec3 steer = to.lengthSqr() < 1.0E-8 ? Vec3.ZERO : to.normalize().scale(speed);
+            if (SafePush.descent(t, steer, true) != null) return new Descent(steer, ticks);
+        }
+        return new Descent(Vec3.ZERO, -1);
+    }
+
+    /** A grounded flier's steer to safe ground ({@link #safeDescent}) and the ticks its descent takes (-1: none in reach). */
+    public record Descent(Vec3 steer, int ticks) {}
+
+    /** Squared distance from the centre of a block column to x, z. */
+    private static double sq(int[] c, double x, double z) {
+        double dx = c[0] + 0.5 - x, dz = c[1] + 0.5 - z;
+        return dx * dx + dz * dz;
+    }
+
+    /** Ticks {@code t} takes to float down from rest to the height {@code ground} with Slow Falling (each one a move). */
+    private static int floatDownTicks(LivingEntity t, double ground) {
+        double g = t.getGravity(), falling = Math.min(g, SafePush.SLOW_FALLING_GRAVITY), y = t.getY(), vy = 0;
+        int ticks = 0;
+        while (ticks < SafePush.DESCENT_TICKS) {
+            double pull = vy <= 0 ? falling : g;
+            y += vy;
+            ticks++;
+            if (y <= ground) break;
+            vy = (vy - pull) * SafePush.VERTICAL_DRAG;
+        }
+        return ticks;
     }
 
     /** The {@link #GROUNDING_PULSE} lands: a tether to the target that follows its fall, then it is grounded. */

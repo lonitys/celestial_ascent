@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -96,6 +97,21 @@ public final class ArmorSets {
             }
         }
         for (ArmorAbility a : abilities(set)) a.tick(p);
+    }
+
+    /**
+     * A worn set's own invulnerability ({@link ArmorAbility#invulnerableTo}: the Void set's dash, the Ascendant set's
+     * immunities, the Titan set's frost).
+     */
+    @SubscribeEvent
+    public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent e) {
+        if (e.isInvulnerable() || !(e.getEntity() instanceof ServerPlayer p)) return;
+        for (ArmorAbility a : abilities(fullSet(p))) {
+            if (a.invulnerableTo(p, e.getSource())) {
+                e.setInvulnerable(true);
+                return;
+            }
+        }
     }
 
     @SubscribeEvent

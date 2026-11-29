@@ -591,157 +591,7 @@ SHADERS = {
 }
 
 # =============================================================================== animations
-
-
-def _breath(c, T):
-    w = lambda t, ph=0.0: math.sin(TAU * t / T + ph)
-    c.f("chest", "rotation", lambda t: (-1.4 * w(t), 0, 0.6 * w(t, 1.2)))
-    c.f("chest", "position", lambda t: (0, 0.3 * w(t), 0))
-    c.f("neck", "rotation", lambda t: (1.2 * w(t, 0.8), 2.0 * w(t, 0.2), 0))
-    c.f("jaw", "rotation", lambda t: (2.0 + 2.0 * w(t, -0.5), 0, 0))
-    c.f("tail", "rotation", lambda t: (2 * w(t, 0.5), 7 * w(t), 0))
-    c.f("tail_tip", "rotation", lambda t: (3 * w(t, 1.0), 11 * w(t, -1.0), 0))
-    return w
-
-
-def anim_idle():
-    T = 3.0
-    c = Clip("idle", T, loop=True)
-    w = _breath(c, T)
-    c.f("right_arm", "rotation", lambda t: (1.5 * w(t, 0.6), 0, 1.2 * w(t, 0.3)))
-    c.f("left_arm", "rotation", lambda t: (2.2 * w(t, 0.9), 0, -1.6 * w(t, 0.3)))
-    c.f("left_forearm", "rotation", lambda t: (-3 * w(t, 1.4), 0, 0))
-    c.f("trident", "rotation", lambda t: (0.8 * w(t, 1.0), 0, 0.8 * w(t, 2.0)))
-    return c
-
-
-def anim_walk():
-    T = 1.6
-    c = Clip("walk", T, loop=True)
-    ph = lambda t: TAU * t / T
-    sn = lambda t: math.sin(ph(t))
-    c.f("right_leg", "rotation", lambda t: (-26 * sn(t), 0, 0))
-    c.f("left_leg", "rotation", lambda t: (26 * sn(t), 0, 0))
-    kr = lambda t: 34 * max(0.0, math.cos(ph(t))) ** 1.3
-    kl = lambda t: 34 * max(0.0, -math.cos(ph(t))) ** 1.3
-    c.f("right_shin", "rotation", lambda t: (kr(t), 0, 0))
-    c.f("left_shin", "rotation", lambda t: (kl(t), 0, 0))
-    c.f("right_foot", "rotation", lambda t: (26 * sn(t) - kr(t), 0, 0))
-    c.f("left_foot", "rotation", lambda t: (-26 * sn(t) - kl(t), 0, 0))
-    c.f("body", "position", lambda t: (0, 0.6 - 2.0 * sn(t) ** 4, 0))
-    c.f("body", "rotation", lambda t: (0, 6 * sn(t), -3 * sn(t)))
-    c.f("chest", "rotation", lambda t: (3 + 2 * sn(t) ** 4, -8 * sn(t), 2 * sn(t)))
-    c.f("right_arm", "rotation", lambda t: (8 * sn(t - 0.25), 0, 2))               # trident arm: restrained
-    c.f("left_arm", "rotation", lambda t: (-22 * sn(t - 0.25), 0, -2 - 2 * sn(t) ** 2))
-    c.f("left_forearm", "rotation", lambda t: (-10 - 10 * max(0.0, math.sin(ph(t) - 0.6)), 0, 0))
-    c.f("right_forearm", "rotation", lambda t: (-4 * sn(t), 0, 0))
-    c.f("trident", "rotation", lambda t: (-6 * sn(t - 0.4), 0, 0))
-    c.f("neck", "rotation", lambda t: (-2 - 2 * sn(t) ** 4, 4 * sn(t), 2 * sn(t)))
-    c.f("tail", "rotation", lambda t: (3 * math.sin(2 * ph(t)), -14 * sn(t - 0.5), 0))
-    c.f("tail_tip", "rotation", lambda t: (4 * math.sin(2 * ph(t) - 0.6), -20 * sn(t - 1.2), 0))
-    c.f("jaw", "rotation", lambda t: (2 + 2 * math.sin(2 * ph(t)), 0, 0))
-    return c
-
-
-def anim_trident_throw():
-    c = Clip("attack.trident_throw", 1.5)
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.55, (-158, 0, 18), "io"), (0.75, (-62, 0, 4), "snap"),
-                        (0.95, (-40, 0, 0), "out"), (1.5, (0, 0, 0), "io")])
-    c.rot("right_forearm", [(0, (0, 0, 0)), (0.55, (-34, 0, 0)), (0.75, (0, 0, 0), "snap"), (1.5, (0, 0, 0))])
-    c.rot("trident", [(0, (0, 0, 0)), (0.55, (-54, 0, 9), "io"), (0.75, (-54, 0, 9)), (1.15, (0, 0, 0), "hold"),
-                      (1.5, (0, 0, 0))])
-    # vanishes on release, re-forms from water in the hand
-    c.scl("trident", [(0, (1, 1, 1)), (0.74, (1, 1, 1)), (0.76, (0.01, 0.01, 0.01), "lin"), (1.12, (0.01, 0.01, 0.01)),
-                      (1.38, (1.08, 1.08, 1.08), "out"), (1.5, (1, 1, 1))])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.55, (-55, 0, -12)), (0.75, (30, 0, -20), "snap"), (1.0, (25, 0, -18)),
-                       (1.5, (0, 0, 0))])
-    c.rot("left_forearm", [(0, (0, 0, 0)), (0.55, (-30, 0, 0)), (0.75, (-10, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("chest", [(0, (0, 0, 0)), (0.55, (-14, 26, -4), "io"), (0.75, (16, -22, 2), "snap"),
-                    (1.0, (12, -16, 0)), (1.5, (0, 0, 0))])
-    c.rot("body", [(0, (0, 0, 0)), (0.55, (-3, 10, 0)), (0.75, (5, -10, 0), "snap"), (1.5, (0, 0, 0))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.55, (-6, -14, 0)), (0.75, (-10, 14, 0), "snap"), (1.5, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.6, (8, 0, 0)), (0.75, (26, 0, 0), "snap"), (1.1, (8, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("right_leg", [(0, (0, 0, 0)), (0.55, (8, 0, 0)), (0.75, (-22, 0, 0), "snap"), (1.0, (-20, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("right_shin", [(0, (0, 0, 0)), (0.75, (14, 0, 0), "snap"), (1.0, (14, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("right_foot", [(0, (0, 0, 0)), (0.55, (-8, 0, 0)), (0.75, (8, 0, 0), "snap"), (1.0, (6, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("left_leg", [(0, (0, 0, 0)), (0.55, (-6, 0, 0)), (0.75, (14, 0, 0), "snap"), (1.0, (12, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("left_foot", [(0, (0, 0, 0)), (0.55, (6, 0, 0)), (0.75, (-14, 0, 0), "snap"), (1.0, (-12, 0, 0)), (1.5, (0, 0, 0))])
-    drop = tl.Track([(0, 0), (0.55, 1.0), (0.75, 3.0, "snap"), (1.0, 3.0), (1.5, 0)])
-    c.f("body", "position", lambda t: (0, -float(drop(t)), 0))
-    c.rot("tail", [(0, (0, 0, 0)), (0.55, (0, -18, 0)), (0.75, (8, 22, 0), "snap"), (1.5, (0, 0, 0))])
-    c.rot("tail_tip", [(0, (0, 0, 0)), (0.6, (0, -24, 0)), (0.85, (6, 28, 0), "snap"), (1.5, (0, 0, 0))])
-    return c
-
-
-def anim_tidal_wave():
-    c = Clip("attack.tidal_wave", 2.0)
-    # gather both arms low on the right, then sweep them across and up (0.8 s)
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.5, (-30, 0, 30), "io"), (0.8, (-105, 0, -30), "snap"),
-                        (1.2, (-100, 0, -28)), (2.0, (0, 0, 0), "io")])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.5, (-40, 0, 40), "io"), (0.8, (-110, 0, -55), "snap"),
-                       (1.2, (-104, 0, -52)), (2.0, (0, 0, 0), "io")])
-    c.rot("right_forearm", [(0, (0, 0, 0)), (0.5, (-35, 0, 0)), (0.8, (-10, 0, 0), "snap"), (2.0, (0, 0, 0))])
-    c.rot("left_forearm", [(0, (0, 0, 0)), (0.5, (-45, 0, 0)), (0.8, (-12, 0, 0), "snap"), (2.0, (0, 0, 0))])
-    c.rot("trident", [(0, (0, 0, 0)), (0.5, (30, 0, 0)), (0.8, (60, 0, 0), "snap"), (1.2, (58, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("chest", [(0, (0, 0, 0)), (0.5, (14, 38, 6), "io"), (0.8, (-12, -34, -4), "snap"), (1.2, (-10, -30, -4)),
-                    (2.0, (0, 0, 0), "io")])
-    c.rot("body", [(0, (0, 0, 0)), (0.5, (4, 14, 0)), (0.8, (-4, -14, 0), "snap"), (2.0, (0, 0, 0))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.5, (6, -16, 0)), (0.8, (-14, 12, 0), "snap"), (1.2, (-12, 10, 0)), (2.0, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.5, (6, 0, 0)), (0.8, (30, 0, 0), "snap"), (1.3, (22, 0, 0)), (2.0, (0, 0, 0))])
-    drop = tl.Track([(0, 0), (0.5, 5.0, "io"), (0.8, -0.5, "snap"), (1.2, 0), (2.0, 0)])
-    legs_for_drop(c, lambda t: max(0.0, float(drop(t))), thigh=THIGH, shin=SHIN)
-    c.f("body", "position", lambda t: (0, max(0.0, -float(drop(t))), 0))
-    c.rot("tail", [(0, (0, 0, 0)), (0.5, (0, 25, 0)), (0.8, (10, -30, 0), "snap"), (2.0, (0, 0, 0))])
-    c.rot("tail_tip", [(0, (0, 0, 0)), (0.55, (0, 30, 0)), (0.9, (8, -35, 0), "snap"), (2.0, (0, 0, 0))])
-    return c
-
-
-def anim_whirlpool():
-    c = Clip("attack.whirlpool", 3.0)
-    e = lambda t: env(t, 0.0, 0.5, 2.5, 3.0)
-    om = lambda t: TAU * 2 * (t - 0.5) / 2.0                       # two full circles over 2 s
-    # arms reach forward and circle; trident stirs like a ladle
-    c.f("right_arm", "rotation", lambda t: (-70 * e(t) + 28 * math.sin(om(t)) * e(t), 0, 22 * math.cos(om(t)) * e(t)))
-    c.f("left_arm", "rotation", lambda t: (-70 * e(t) + 28 * math.sin(om(t) + math.pi) * e(t), 0,
-                                           22 * math.cos(om(t) + math.pi) * e(t)))
-    c.f("right_forearm", "rotation", lambda t: (-20 * e(t), 0, 0))
-    c.f("left_forearm", "rotation", lambda t: (-20 * e(t), 0, 0))
-    c.f("trident", "rotation", lambda t: (-118 * e(t), 0, 9 * e(t)))
-    c.f("chest", "rotation", lambda t: (8 * e(t), 18 * math.sin(om(t)) * e(t), 4 * math.cos(om(t)) * e(t)))
-    c.f("body", "rotation", lambda t: (0, 8 * math.sin(om(t) - 0.4) * e(t), 0))
-    c.f("neck", "rotation", lambda t: (6 * e(t), -10 * math.sin(om(t)) * e(t), 0))
-    c.f("jaw", "rotation", lambda t: (18 * e(t), 0, 0))
-    c.f("tail", "rotation", lambda t: (0, -20 * math.sin(om(t) - 0.6) * e(t), 0))
-    c.f("tail_tip", "rotation", lambda t: (0, -26 * math.sin(om(t) - 1.2) * e(t), 0))
-    legs_for_drop(c, lambda t: 3.0 * e(t), thigh=THIGH, shin=SHIN, spread=0.0)
-    return c
-
-
-def anim_water_jet():
-    c = Clip("attack.water_jet", 2.0)
-    # flip the trident to point forward, brace with the left hand, fire 0.6-1.6
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.45, (-60, 0, 10), "io"), (0.6, (-88, 0, -6), "snap"), (1.6, (-86, 0, -6)),
-                        (2.0, (0, 0, 0), "io")])
-    c.rot("right_forearm", [(0, (0, 0, 0)), (0.45, (-40, 0, 0)), (0.6, (-2, 0, 0), "snap"), (1.6, (0, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("trident", [(0, (0, 0, 0)), (0.45, (150, 0, 0), "io"), (0.6, (178, 0, -7), "snap"), (1.6, (178, 0, -7)),
-                      (2.0, (0, 0, 0), "io")])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.45, (-40, 0, 10)), (0.6, (-70, 0, 26), "snap"), (1.6, (-68, 0, 26)),
-                       (2.0, (0, 0, 0))])
-    c.rot("left_forearm", [(0, (0, 0, 0)), (0.45, (-30, 0, 0)), (0.6, (-28, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("chest", [(0, (0, 0, 0)), (0.45, (-8, 16, 0)), (0.6, (10, 10, 0), "snap"), (1.6, (10, 10, 0)), (2.0, (0, 0, 0))])
-    c.f("chest", "rotation", lambda t: (shake(t, 15, 1.2) * env(t, 0.6, 0.65, 1.5, 1.6), shake(t, 11, 1.0, 2) * env(t, 0.6, 0.65, 1.5, 1.6), 0))
-    c.f("right_arm", "rotation", lambda t: (shake(t, 19, 1.5, 4) * env(t, 0.6, 0.65, 1.5, 1.6), 0, 0))
-    c.rot("neck", [(0, (0, 0, 0)), (0.6, (-4, -10, 0), "snap"), (1.6, (-4, -10, 0)), (2.0, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.6, (16, 0, 0), "snap"), (1.6, (14, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("right_leg", [(0, (0, 0, 0)), (0.6, (-18, 0, 0), "snap"), (1.6, (-18, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("right_foot", [(0, (0, 0, 0)), (0.6, (18, 0, 0), "snap"), (1.6, (18, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("left_leg", [(0, (0, 0, 0)), (0.6, (14, 0, 0), "snap"), (1.6, (14, 0, 0)), (2.0, (0, 0, 0))])
-    c.rot("left_foot", [(0, (0, 0, 0)), (0.6, (-14, 0, 0), "snap"), (1.6, (-14, 0, 0)), (2.0, (0, 0, 0))])
-    c.pos("body", [(0, (0, 0, 0)), (0.6, (0, -1.5, 0), "snap"), (1.6, (0, -1.5, 0)), (2.0, (0, 0, 0))])
-    c.f("body", "position", lambda t: (0, 0, 0.8 * env(t, 0.6, 0.7, 1.5, 1.7)))           # recoil
-    c.rot("tail", [(0, (0, 0, 0)), (0.6, (-10, 0, 0), "snap"), (1.6, (-8, 0, 0)), (2.0, (0, 0, 0))])
-    return c
-
+# The 2.0 clips live in tide_titan_anims.py. "phase" (1.x) stays: the AI's grounding pulse falls back to it.
 
 def anim_phase():
     c = Clip("phase", 2.0)
@@ -765,41 +615,21 @@ def anim_phase():
     return c
 
 
-def anim_death():
-    c = Clip("death", 2.8, loop="hold")
-    # staggers, drops the trident, falls to its knees, topples backward and sinks away like water
-    c.rot("chest", [(0, (0, 0, 0)), (0.35, (16, 0, 0), "out"), (1.1, (-8, 0, 6)), (1.8, (-28, 0, 10), "in"), (2.8, (-28, 0, 10))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.35, (18, 0, 0), "out"), (1.1, (-14, 0, 0)), (1.8, (-30, 0, -8), "in"), (2.8, (-30, 0, -8))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.35, (30, 0, 0), "out"), (1.1, (20, 0, 0)), (1.8, (36, 0, 0)), (2.8, (36, 0, 0))])
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.35, (-30, 0, 20), "out"), (1.1, (10, 0, 30)), (1.8, (-20, 0, 50), "in"), (2.8, (-20, 0, 50))])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.35, (-40, 0, -25), "out"), (1.1, (10, 0, -30)), (1.8, (-20, 0, -50), "in"), (2.8, (-20, 0, -50))])
-    c.rot("trident", [(0, (0, 0, 0)), (0.35, (0, 0, -10)), (1.0, (-75, 0, -30), "in"), (2.8, (-75, 0, -30))])
-    c.pos("trident", [(0, (0, 0, 0)), (0.35, (0, 0, 0)), (1.0, (-4, -16, -6), "in"), (2.8, (-4, -16, -6))])
-    c.scl("trident", [(0, (1, 1, 1)), (0.95, (1, 1, 1)), (1.35, (0.01, 0.01, 0.01), "in"), (2.8, (0.01, 0.01, 0.01))])
-    drop = tl.Track([(0, 0), (0.35, 1.0, "out"), (1.1, 11.0, "io"), (2.8, 11.0)])
-    legs_for_drop(c, lambda t: float(drop(t)), thigh=THIGH, shin=SHIN)
-    c.rot("body", [(0, (0, 0, 0)), (1.1, (-4, 0, 0)), (1.8, (-22, 0, 0), "in"), (2.8, (-22, 0, 0))])
-    c.rot("tail", [(0, (0, 0, 0)), (1.0, (-20, 0, 0)), (1.8, (-30, 0, 0)), (2.8, (-30, 0, 0))])
-    sink = lambda t: tl.ease("in", (t - 1.8) / 1.0) if t > 1.8 else 0.0
-    c.f("root", "position", lambda t: (0, -22 * sink(t), 0))
-    c.f("root", "scale", lambda t: (1 - 0.35 * sink(t), 1 - 0.6 * sink(t), 1 - 0.35 * sink(t)))
-    return c
-
-
 def clips():
-    return [anim_idle(), anim_walk(), anim_trident_throw(), anim_tidal_wave(), anim_whirlpool(), anim_water_jet(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (tide_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
+    import tide_titan_anims
+    return tide_titan_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 1.5]),
-    ("walk", [0.0, 0.4, 0.8, 1.2]),
-    ("attack.trident_throw", [0.55, 0.75, 1.0, 1.35]),
-    ("attack.tidal_wave", [0.5, 0.8, 1.2]),
-    ("attack.whirlpool", [0.75, 1.25, 1.75]),
-    ("attack.water_jet", [0.45, 0.8, 1.4]),
-    ("phase", [0.45, 0.8, 1.2]),
-    ("death", [0.35, 1.1, 1.9, 2.5]),
+    ("idle_p3", [0.0, 0.4, 0.8]),
+    ("walk_p2", [0.0, 0.33, 0.65, 0.98]),
+    ("attack.trident_throw", [0.5, 0.6, 0.75, 1.2]),
+    ("attack.tidal_wave", [0.5, 0.65, 1.0]),
+    ("attack.water_jet", [0.4, 0.5, 1.5]),
+    ("attack.tsunami", [0.5, 0.65, 2.0]),
+    ("intro", [0.0, 0.8, 2.0, 4.4]),
+    ("death", [1.2, 2.4, 4.0, 5.2]),
 ]
 
 

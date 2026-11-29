@@ -97,11 +97,23 @@ public final class Empire {
             () -> EntityType.Builder.of(SentinelConstruct::new, MobCategory.MONSTER).sized(1.6f, 3.2f).clientTrackingRange(10).build("sentinel_construct"));
     public static final DeferredHolder<EntityType<?>, EntityType<EnderColossus>> COLOSSUS = CAReg.ENTITIES.register("ender_colossus",
             () -> EntityType.Builder.of(EnderColossus::new, MobCategory.MONSTER).sized(3.0f, 6.0f).fireImmune().clientTrackingRange(12).build("ender_colossus"));
+    /** The Sentinel Construct's minion (boss overhaul): a flying drone that also holds up its shield. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ShieldDrone>> SHIELD_DRONE = CAReg.ENTITIES.register("shield_drone",
+            () -> EntityType.Builder.of(ShieldDrone::new, MobCategory.MONSTER).sized(0.75f, 0.75f).clientTrackingRange(8).build("shield_drone"));
+    /** The Ender Colossus's minion (boss overhaul): a small end creature that blinks behind its target. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Riftling>> RIFTLING = CAReg.ENTITIES.register("riftling",
+            () -> EntityType.Builder.of(Riftling::new, MobCategory.MONSTER).sized(0.7f, 1.0f).clientTrackingRange(8).build("riftling"));
+    /** The Ender Colossus's healing crystal (its healing_crystals): drawn as an end crystal (but none), never saved, no blast. */
+    public static final DeferredHolder<EntityType<?>, EntityType<HealingCrystal>> HEALING_CRYSTAL = CAReg.ENTITIES.register("healing_crystal",
+            () -> EntityType.Builder.<HealingCrystal>of(HealingCrystal::new, MobCategory.MISC).sized(2.0f, 2.0f).fireImmune()
+                    .clientTrackingRange(16).updateInterval(Integer.MAX_VALUE).build("healing_crystal"));
 
     @SubscribeEvent
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(SENTINEL.get(), SentinelConstruct.attributes().build());
         e.put(COLOSSUS.get(), EnderColossus.attributes().build());
+        e.put(SHIELD_DRONE.get(), ShieldDrone.attributes().build());
+        e.put(RIFTLING.get(), Riftling.attributes().build());
     }
 
     @SubscribeEvent

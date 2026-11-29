@@ -243,8 +243,6 @@ public class LangGen extends LanguageProvider {
         add("direction.celestialascent.north_west", "north-west");
         add("message.celestialascent.night_vision_on", "Night vision on");
         add("message.celestialascent.night_vision_off", "Night vision off");
-        add("message.celestialascent.herald_eclipse", "The Sun Herald darkens the sky: ECLIPSE!");
-        add("message.celestialascent.herald_supernova", "The Sun Herald burns white-hot. Find cover before the SUPERNOVA!");
         add("message.celestialascent.abyss_rejects", "The void below rejects you. Defeat the Sun Herald first.");
         add("message.celestialascent.abyss_enter", "You fall through the bottom of the stars... into the Abyss.");
         add("message.celestialascent.beacon_deeper", "The beacon only answers deep in the Abyss (below y=40)");
@@ -304,7 +302,6 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.tsunami", "Jump over the wave!");
         add("message.celestialascent.hint.tempest", "Find a gap in the lightning ring!");
         add("message.celestialascent.hint.cataclysm", "Stay off the glowing cracks!");
-        add("message.celestialascent.hint.overload", "Jump over the beam!");
         add("message.celestialascent.hint.crystal_choir", "Break the crystals before they heal it!");
         add("message.celestialascent.hint.devour", "Run from its maw!");
         add("message.celestialascent.hint.grounding_pulse", "Grounding pulse: get down!");
@@ -455,37 +452,117 @@ public class LangGen extends LanguageProvider {
 
     private void tideTitan() {
         add("boss.celestialascent.tide_titan.epithet", "Keeper of the Drowned Deep");
+        add(Titans.BRINE_CRAWLER.get(), "Brine Crawler");
+        add(Titans.TIDE_BUBBLE.get(), "Water Bubble");
+        // Hints for the moves the player must answer (tsunami's is with the 1.x hints above).
+        add("message.celestialascent.hint.riptide_lunge", "Sidestep its lunge!");
+        add("message.celestialascent.hint.bubble_prison", "Hit the bubble to pop it!");
+        add("message.celestialascent.hint.rising_tide", "The tide rises! Break its reef wall to drain it.");
+        add("message.celestialascent.hint.undertow", "Undertow: run against the pull!");
+        add("message.celestialascent.hint.trident_volley", "Trident volley: get down!");
+        add("message.celestialascent.hint.tide_spout", "The tide drags you out of your cover!");
     }
 
     private void stormTitan() {
         add("boss.celestialascent.storm_titan.epithet", "Voice of the Thunderhead");
+        add(Titans.STORM_WISP.get(), "Storm Wisp");
+        // Hints for the moves the player must answer (tempest's is with the 1.x hints above).
+        add("message.celestialascent.hint.storm_dash", "Sidestep its dash!");
+        add("message.celestialascent.hint.chain_lightning", "Chain lightning: spread out! It leaps to anyone within 8 blocks.");
+        add("message.celestialascent.hint.static_field", "Static field: stay out of the charged circles!");
+        add("message.celestialascent.hint.eye_of_storm", "Eye of the storm: get into the calm eye, or out of the storm!");
+        add("message.celestialascent.hint.sky_bolt", "Lightning seeks fliers: get down!");
+        add("message.celestialascent.hint.storm_rods", "Lightning rods rise! Break them before they strike.");
     }
 
     private void magmaTitan() {
         add("boss.celestialascent.magma_titan.epithet", "Heart of the Molten Core");
+        add(Titans.MAGMA_BROOD.get(), "Magma Brood");
+        // Hints for the moves the player must answer (cataclysm's is with the 1.x hints above).
+        add("message.celestialascent.hint.magma_fist", "Magma fist: cracks run on from its punch. Step off the line!");
+        add("message.celestialascent.hint.obsidian_shell", "Obsidian shell: break it to stagger the titan!");
+        add("message.celestialascent.hint.lava_geysers", "Lava geysers: step out of the circles!");
+        add("message.celestialascent.hint.molten_rain", "Molten rain! Keep moving.");
+        add("message.celestialascent.hint.fire_geyser", "Fire rises at fliers: get down!");
+        add("message.celestialascent.hint.magma_cracks", "The ground cracks into magma: sneak across it or go round.");
+        add("message.celestialascent.hint.lava_streams", "Lava streams flow! Stay out of them.");
     }
 
     private void sentinelConstruct() {
         add("boss.celestialascent.sentinel_construct.epithet", "Last Guard of the Empire");
+        add(com.celestialascent.empire.Empire.SHIELD_DRONE.get(), "Shield Drone");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.overload", "Jump the beam or take cover!");
+        add("message.celestialascent.hint.sweep_laser", "Jump the beam or take cover!");
+        add("message.celestialascent.hint.mortar_salvo", "Mortar shells: leave the circles!");
+        add("message.celestialascent.hint.shield_drones", "Destroy the drones to break its shield!");
+        add("message.celestialascent.hint.self_repair", "It is repairing itself: hit it hard to break the repair!");
+        add("message.celestialascent.hint.tracking_laser", "Laser lock: get down!");
+        add("message.celestialascent.hint.pylons", "The pylons zap anyone near them: break their end rods!");
     }
 
     private void enderColossus() {
         add("boss.celestialascent.ender_colossus.epithet", "Warden of the Shattered End");
+        add(com.celestialascent.empire.Empire.RIFTLING.get(), "Riftling");
+        add(com.celestialascent.empire.Empire.HEALING_CRYSTAL.get(), "Healing Crystal");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.ender_beam", "Ender beam: leave the wedge or take cover!");
+        add("message.celestialascent.hint.portal_ambush", "It steps out of a rift behind you: move!");
+        add("message.celestialascent.hint.sky_inversion", "Gravity turns on you: get down!");
+        add("message.celestialascent.hint.inversion", "Gravity turns over: get clear of it!");
+        add("message.celestialascent.hint.healing_crystals", "Break the crystals before they heal it!");
+        add("message.celestialascent.hint.gravity_well", "Fight its pull: get out of the inner circle!");
+        add("message.celestialascent.hint.rift_storm", "Rift storm: shoot the bullets down or keep moving!");
     }
 
     private void astralSeraph() {
         add("boss.celestialascent.astral_seraph.epithet", "Choir of the Fallen Light");
+        add("entity.celestialascent.crystal_warden", "Crystal Warden");
+        // Hints for the moves the player must answer (crystal_choir's is with the 1.x hints above).
+        add("message.celestialascent.hint.halo_disc", "Its halo comes back: step off the line!");
+        add("message.celestialascent.hint.radiant_nova", "Jump over the ring of light!");
+        add("message.celestialascent.hint.judgement_beam", "Keep moving: the beam follows you!");
+        add("message.celestialascent.hint.crystal_pillars", "Break the crystals on the pillars: they shield it!");
     }
 
     private void nebulaLeviathan() {
         add("boss.celestialascent.nebula_leviathan.epithet", "Devourer Between the Stars");
+        add("entity.celestialascent.starling", "Starling");
+        // Hints for the moves the player must answer (devour's is with the 1.x hints above).
+        add("message.celestialascent.hint.coil", "Leave the ring before it coils round you!");
+        add("message.celestialascent.hint.tail_whip", "It turns its tail on you: run past its head!");
+        add("message.celestialascent.hint.burrow_dive", "It comes up under you: leave the circle!");
+        add("message.celestialascent.hint.gravity_tide", "The tide pulls and pushes: walk against it!");
+        add("message.celestialascent.hint.island_edge", "The island's edge breaks away: stay off the rim!");
     }
 
     private void sunHerald() {
         add("boss.celestialascent.sun_herald.epithet", "Herald of the Dying Sun");
+        add("entity.celestialascent.ember_acolyte", "Ember Acolyte");
+        add(com.celestialascent.stars.Stars.SUN_FIRE.get(), "Sun Fire");
+        add("death.attack.celestialascent.sun_fire", "%1$s burned in the sun fire of %2$s");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.dawn_blade", "Three sweeps of its staff: back away!");
+        add("message.celestialascent.hint.corona_ring", "A ring of fire races out: jump over it!");
+        add("message.celestialascent.hint.skyward_spears", "Sunspears rise at you: get down!");
+        add("message.celestialascent.hint.eclipse", "Keep moving: the light strikes where you stood!");
+        add("message.celestialascent.hint.sunspear_volley", "Step out of the warning lines!");
+        add("message.celestialascent.hint.solar_wind", "The solar wind throws you back!");
+        add("message.celestialascent.hint.supernova", "Find cover from the supernova!");
+        add("message.celestialascent.hint.heliacal_rise", "Fire rains down, then it lands on you: keep moving!");
+        add("message.celestialascent.hint.sun_fire", "Sun fire burns: stay out of it!");
     }
 
     private void voidSovereign() {
         add("boss.celestialascent.void_sovereign.epithet", "Sovereign of the Unmade");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.void_meteors", "Meteors fall: leave the circles!");
+        add("message.celestialascent.hint.black_hole", "Black hole: walk out of its pull!");
+        add("message.celestialascent.hint.shadow_step", "It steps out of the shadows behind you: move!");
+        add("message.celestialascent.hint.void_snare", "A chain of void reaches for you: get down!");
+        add("message.celestialascent.hint.collapse", "The ground caves in: step off the cracks!");
+        add("message.celestialascent.hint.void_chains", "Void chains: stay within 8 blocks of it!");
+        add("message.celestialascent.hint.unmaking", "The Unmaking: leave each circle before it strikes!");
+        add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
     }
 }

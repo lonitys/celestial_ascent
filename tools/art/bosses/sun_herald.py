@@ -13,6 +13,7 @@ import numpy as np
 import bosslib as tl
 import bossfx as fx
 import geo_preview as gp
+from animkit import euler
 from bosslib import Clip, env
 from rig import TAU, knee_bend, sides, tremor
 from sun_herald_mats import SHADERS
@@ -254,7 +255,6 @@ def staff_world(c, tilt_keys, spin_keys=None):
     tilt = K(tilt_keys)
     spin = K(spin_keys or [(0, 0.0)])
     rest_s = rest_rot("staff")
-    state = {"t": None, "prev": None}
 
     def fn(t):
         R = np.eye(3)
@@ -262,12 +262,10 @@ def staff_world(c, tilt_keys, spin_keys=None):
             a = c.eval(b, "rotation", t)
             R = R @ gp.rot_b(rest_rot(b) + (a if a is not None else 0.0))
         Rd = gp.rot_b(np.asarray(tilt(t), dtype=float)) @ gp.rot_b((0.0, float(spin(t)), 0.0))
-        e = np.array(gp.euler_from_matrix(R.T @ Rd)) - rest_s
-        if state["prev"] is not None and t >= state["t"]:
-            e = state["prev"] + (e - state["prev"] + 180.0) % 360.0 - 180.0
-        state["t"], state["prev"] = t, e
-        return e
-    c.f("staff", "rotation", fn)
+        return np.array(gp.euler_from_matrix(R.T @ Rd)) - rest_s
+    # the solver's angles wrap and change branch from one sample to the next: keep them continuous, so GeckoLib's
+    # per-axis interpolation never turns the staff the long way round between two keys (animkit.euler)
+    euler.track(c, "staff", fn, rest_s)
 
 
 def clip_matrix(c, bone, t, skip=()):
@@ -401,6 +399,9 @@ def flutter(t, amp, freq=5.0, ph=0.0):
 
 
 # =============================================================================== animations
+# The 2.0 clips live in sun_herald_anims.py (which uses the model and the helpers above). These 1.x clips stay as they
+# were: "phase" is the fallback the AI's grounding pulse names (the herald has its own anti-air move); the others are
+# kept for reference only (not exported).
 
 
 def anim_idle():
@@ -774,20 +775,23 @@ def anim_death():
 
 
 def clips():
-    return [anim_idle(), anim_walk(), anim_solar_flare(), anim_sunburst(), anim_corona_ring(), anim_eclipse(),
-            anim_supernova(), anim_phase(), anim_death()]
+    """The 2.0 set (sun_herald_anims.py): stand and walk loops per stage, scenes, one clip per attack, plus the 1.x
+    "phase" (anim_phase above)."""
+    import sun_herald_anims
+    return sun_herald_anims.clips()
 
 
 POSES = [
     ("idle", [0.0, 1.0, 2.0, 3.0]),
     ("walk", [0.0, 0.4, 0.8, 1.2]),
-    ("attack.solar_flare", [0.3, 0.55, 0.8, 1.6]),
-    ("attack.sunburst", [0.5, 0.8, 0.95, 1.3]),
-    ("attack.corona_ring", [0.7, 1.2, 1.8, 2.5]),
-    ("attack.eclipse", [0.6, 0.9, 1.3, 1.8, 2.6]),
-    ("attack.supernova", [0.6, 1.8, 2.9, 3.15, 3.6]),
+    ("attack.solar_flare", [0.25, 0.5, 1.0, 2.2]),
+    ("attack.sunburst", [0.5, 0.7, 0.9, 1.3]),
+    ("attack.corona_ring", [0.4, 0.6, 0.8, 2.5]),
+    ("attack.dawn_blade", [0.5, 0.7, 1.35, 2.0]),
+    ("attack.eclipse", [0.45, 0.8, 1.5, 3.4]),
+    ("attack.supernova", [0.6, 2.4, 2.9, 3.0, 3.6]),
     ("phase", [0.5, 0.8, 1.3]),
-    ("death", [0.25, 1.2, 1.8, 2.8]),
+    ("death", [0.25, 2.2, 3.3, 5.0]),
 ]
 HERO = ("attack.supernova", 2.9)
 
@@ -795,6 +799,8 @@ HERO = ("attack.supernova", 2.9)
 def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, SHADERS, clips(), visible=(6, 7, 3.0))
+    import sun_herald_anims
+    sun_herald_anims.euler_check(anims)      # no key pair turns the long way round (animkit.euler)
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))
         if "--hero" in sys.argv or "--all" in sys.argv:

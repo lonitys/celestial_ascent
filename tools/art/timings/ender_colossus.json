@@ -1,12 +1,12 @@
 {
   "boss": "ender_colossus",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 5,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 6
   },
   "scenes": {
@@ -29,11 +29,11 @@
     {
       "id": "void_slam",
       "clip": "attack.void_slam",
-      "windup": 0,
-      "active": 32,
-      "recovery": 0,
+      "windup": 18,
+      "active": 4,
+      "recovery": 10,
       "duration": 32,
-      "impact": 0,
+      "impact": 18,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -41,11 +41,11 @@
     {
       "id": "ender_beam",
       "clip": "attack.ender_beam",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 11,
+      "active": 32,
+      "recovery": 12,
+      "duration": 55,
+      "impact": 11,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -53,11 +53,35 @@
     {
       "id": "rift_blink",
       "clip": "attack.rift_blink",
-      "windup": 0,
-      "active": 28,
-      "recovery": 0,
-      "duration": 28,
-      "impact": 0,
+      "windup": 16,
+      "active": 4,
+      "recovery": 12,
+      "duration": 32,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "portal_ambush",
+      "clip": "attack.portal_ambush",
+      "windup": 24,
+      "active": 22,
+      "recovery": 16,
+      "duration": 62,
+      "impact": 24,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sky_inversion",
+      "clip": "attack.sky_inversion",
+      "windup": 12,
+      "active": 6,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 12,
       "stages": [1, 2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -65,11 +89,35 @@
     {
       "id": "shulker_barrage",
       "clip": "attack.shulker_barrage",
-      "windup": 0,
-      "active": 40,
-      "recovery": 0,
-      "duration": 40,
-      "impact": 0,
+      "windup": 12,
+      "active": 25,
+      "recovery": 12,
+      "duration": 49,
+      "impact": 12,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "healing_crystals",
+      "clip": "attack.healing_crystals",
+      "windup": 16,
+      "active": 4,
+      "recovery": 14,
+      "duration": 34,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "inversion",
+      "clip": "attack.inversion",
+      "windup": 20,
+      "active": 42,
+      "recovery": 14,
+      "duration": 76,
+      "impact": 20,
       "stages": [2, 3],
       "ultimate": false,
       "chainSkipsWindup": false
@@ -77,17 +125,83 @@
     {
       "id": "gravity_well",
       "clip": "attack.gravity_well",
-      "windup": 0,
-      "active": 50,
-      "recovery": 0,
-      "duration": 50,
-      "impact": 0,
+      "windup": 46,
+      "active": 4,
+      "recovery": 10,
+      "duration": 60,
+      "impact": 46,
       "stages": [3],
       "ultimate": true,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "rift_storm",
+      "clip": "attack.rift_storm",
+      "windup": 20,
+      "active": 6,
+      "recovery": 14,
+      "duration": 40,
+      "impact": 20,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
-  "combos": [],
-  "points": {},
-  "beats": {}
+  "combos": [
+    {
+      "id": "rift_ambush",
+      "links": ["rift_blink", "portal_ambush", "void_slam"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "ambush_grip": [-6.0, 56.0, -26.0],
+    "intro_grip_right": [-38.0, 0.0, -12.0],
+    "intro_grip_left": [38.0, 0.0, -12.0],
+    "death_crack_pauldron": [-26.0, 75.5, 1.5],
+    "death_crack_spires": [6.0, 83.5, 6.0],
+    "death_crack_crown": [3.5, 79.0, -18.5]
+  },
+  "beats": {
+    "attack.ender_beam": {
+      "sweep_end": [42]
+    },
+    "attack.rift_blink": {
+      "step": [12]
+    },
+    "attack.portal_ambush": {
+      "step": [10],
+      "throw": [44]
+    },
+    "attack.sky_inversion": {
+      "flare": [7]
+    },
+    "attack.shulker_barrage": {
+      "shots": [12, 18, 24, 30, 36]
+    },
+    "attack.inversion": {
+      "slam": [60]
+    },
+    "attack.gravity_well": {
+      "lift": [34]
+    },
+    "intro": {
+      "grip": [12],
+      "out": [30],
+      "close": [34],
+      "roar": [66]
+    },
+    "phase2": {
+      "surge": [14]
+    },
+    "phase3": {
+      "surge": [16]
+    },
+    "death": {
+      "cracks": [14, 26, 38],
+      "void": [64],
+      "collapse": [96],
+      "close": [124]
+    }
+  }
 }

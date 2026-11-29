@@ -393,7 +393,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
 
     /**
      * Its melee hit: its attack damage times the boss damage multiplier (as {@link CelestialBoss#hitTarget}), its
-     * knockback, then {@link #onHit}. Never on an ally.
+     * knockback (made safe, as the hit's own: {@link BossKnockback}), then {@link #onHit}. Never on an ally.
      */
     @Override
     public boolean doHurtTarget(Entity target) {
@@ -403,7 +403,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         if (hit) {
             float knockback = getKnockback(target, src);
             if (knockback > 0) {
-                living.knockback(knockback * 0.5, Mth.sin(getYRot() * Mth.DEG_TO_RAD), -Mth.cos(getYRot() * Mth.DEG_TO_RAD));
+                BossKnockback.knockback(living, knockback * 0.5, Mth.sin(getYRot() * Mth.DEG_TO_RAD), -Mth.cos(getYRot() * Mth.DEG_TO_RAD));
                 setDeltaMovement(getDeltaMovement().multiply(0.6, 1, 0.6));
             }
             if (level() instanceof ServerLevel sl) EnchantmentHelper.doPostAttackEffects(sl, target, src);
