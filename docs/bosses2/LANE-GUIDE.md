@@ -291,6 +291,7 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `enemiesIn(Telegraph)`, `enemiesIn(Vec3, r)`, `enemiesIn(AABB)` | alive, not an ally, no boss, no spectator or creative player (`:494-512`) |
 | `isEnemy(e)` | the same test for one entity (`:524`) |
 | `isAlly(e)` | itself, its minions and their projectiles (`:710`): their damage never reaches the boss, adds no poise and is no ranged evidence, the ward does not reflect their projectiles, and the boss's hits and shockwave spare them |
+| `BossKnockback.Ally` | an interface for a helper that fights on a boss's side without being a `BossMinion` (the Void Sovereign's Void Wraiths, vexes underneath: `VoidWraith implements BossKnockback.Ally`). While its `fightsForBoss()` says true (a wraith with its Sovereign), its hits knock back as a boss's do, made safe (`BossKnockback.bossSide` counts it), and its own knockback on top of a hit goes through `BossKnockback.knockback`; a wild one answers false and keeps vanilla's knockback. Being an `Ally` is about knockback only: whether the boss's effects spare it is the boss's own `isAlly` (the Sovereign overrides it to count its own wraiths), and it does not count toward the minion cap |
 | `hitTarget(e, dmg)` / `hitArea(c, r, dmg, kb)` | scaled boss damage; never to an ally |
 | `strike(e, dmg)` | `hitTarget` that returns whether the hit landed (`hurt` returned true; a stronger hit within the immunity lands for the difference). A hit blocked by a shield counts as landed: true, no health taken, so a retry does not cost the shield more durability. False when damage immunity or spawn invulnerability swallowed it (a raised shield changes nothing there), or for an ally. Mark a target struck only when `strike` returns true, so a swallowed hit is tried again |
 | `strikeHazard(e, dmg)` | `strike` for an area or environmental hazard: the boss's `celestialascent:boss_hazard` damage (`BossHazardDamage`), which no shield blocks and which knocks nobody back. Burns, streams, pools, fire patches, damage over time (auras, pulsing fields, `Hazard` pulses), what falls from above (rain, globs, meteors, strikes from the sky) or rises from below (geysers, pillars, a cave-in), an expanding nova aimed at no one. Directed blows stay `strike` (blockable, knocked back from the boss): melee, charges, projectiles, beams aimed at a player, a shockwave round the boss. A push the hazard gives on purpose (a geyser's lift) is the move's own. `strike(e, dmg, hazard)` is the one both go through: override that one to see every hit. The classification of every boss's hits: `docs/bosses2/PHASE3.md`, "Hazards and blows" |
@@ -643,8 +644,10 @@ before you judge a shot. Back up the shots you report.
   ground). It covers every hit whose attacker is a boss or a `BossMinion`: `strike`, `hitTarget`, `hitArea` and every
   zone through them, a minion's bite and its own knockback, projectiles a boss or minion owns (a reflected arrow loses
   its bow, so no Punch), and explosions whose source is one of them or owned by one (a reflected wind charge or
-  fireball). It does not cover helpers that are not `BossMinion`s (vanilla adds such as the Void Sovereign's wraiths or
-  the Tide Titan's drowned): their hits are their own. Lanes write no knockback listener of their own; an explicit
+  fireball). A helper that is no `BossMinion` is covered when it implements `BossKnockback.Ally` and its
+  `fightsForBoss()` says so: the Void Sovereign's Void Wraiths do (phase 3 note: the empire lane added it; a wild wraith
+  of the Abyss keeps vanilla's knockback). Other vanilla adds (the Tide Titan's drowned) are not: their hits are their
+  own. A boss's hazards (`strikeHazard`) knock nobody back at all. Lanes write no knockback listener of their own; an explicit
   knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`, never `victim.knockback(...)`.
   To make something immune, answer `EntityInvulnerabilityCheckEvent` (an armour set: `ArmorAbility.invulnerableTo`),
   never cancel `LivingIncomingDamageEvent`: NeoForge 21.1 then leaves the damage on the victim's damage stack.
