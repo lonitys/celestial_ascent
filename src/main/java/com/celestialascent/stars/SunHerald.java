@@ -261,7 +261,7 @@ public class SunHerald extends CelestialBoss {
         attacks.add(BossAttack.of("sunburst").range(0, SUNBURST_RADIUS).cooldown(70).weight(13).persists()
                 .windup(18).active(4).recovery(14)
                 .onStart((b, t, i) -> {
-                    aimZone = Telegraph.circle(floor(position()), SUNBURST_RADIUS);
+                    aimZone = Telegraph.circle(base(position()), SUNBURST_RADIUS);
                     telegraph(aimZone);
                     playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.6f);
                 })
@@ -272,7 +272,7 @@ public class SunHerald extends CelestialBoss {
                 .windup(16).active(CORONA_TICKS + 1).recovery(14)
                 .onStart((b, t, i) -> {
                     hint("corona_ring");
-                    aimZone = Telegraph.circle(floor(position()), CORONA_RADIUS);
+                    aimZone = Telegraph.circle(base(position()), CORONA_RADIUS);
                     telegraph(aimZone);
                     playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.8f);
                 })
@@ -348,7 +348,7 @@ public class SunHerald extends CelestialBoss {
                 .animation("attack.corona_ring")
                 .onStart((b, t, i) -> {
                     hint("solar_wind");
-                    aimZone = Telegraph.circle(floor(position()), WIND_RADIUS);
+                    aimZone = Telegraph.circle(base(position()), WIND_RADIUS);
                     telegraph(aimZone);
                     playSound(SoundEvents.ELYTRA_FLYING, 2f, 1.4f);
                 })
@@ -361,7 +361,7 @@ public class SunHerald extends CelestialBoss {
                 .windup(NOVA_CHARGE).active(4).recovery(20)
                 .onStart((b, t, i) -> {
                     hint("supernova");
-                    aimZone = Telegraph.circle(floor(position()), NOVA_REACH);
+                    aimZone = Telegraph.circle(base(position()), NOVA_REACH);
                     telegraph(aimZone);
                 })
                 .onTick((b, t, i) -> {
@@ -409,6 +409,21 @@ public class SunHerald extends CelestialBoss {
         return flat.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : flat.normalize();
     }
 
+    /**
+     * The ground under a point near it, looked for from its own height (rule 4.8: where its zones lie). Its no-ground
+     * answer: its own height, so a zone reaching over the island's edge still lies at the level it fights on.
+     */
+    private Vec3 base(Vec3 p) {
+        double y = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), getY(), 16);
+        return new Vec3(p.x, Double.isNaN(y) ? getY() : y, p.z);
+    }
+
+    /** The ground under {@code x, z} looked for from {@code fromY}, or null over the void (no strike lands there). */
+    private Vec3 groundUnder(double x, double z, double fromY) {
+        double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, 16);
+        return Double.isNaN(y) ? null : new Vec3(x, y, z);
+    }
+
     /** Whether a point is within the home leash with room to spare: a gap closer must end where it may stay. */
     private boolean withinLeash(Vec3 p) {
         Vec3 h = Vec3.atBottomCenterOf(home());
@@ -453,7 +468,7 @@ public class SunHerald extends CelestialBoss {
 
     /** The beam's line along the ground from under it along {@code dir}, as far as nothing stands in its way. */
     private Telegraph flareLine(Vec3 dir) {
-        Vec3 from = floor(position().add(dir.scale(0.6)));
+        Vec3 from = base(position().add(dir.scale(0.6)));
         return Telegraph.line(from, from.add(dir.scale(reachAlong(dir, FLARE_REACH) - 0.6)), FLARE_HALF);
     }
 
@@ -561,7 +576,7 @@ public class SunHerald extends CelestialBoss {
     private Telegraph dawnSweep(Vec3 at) {
         Vec3 d = new Vec3(at.x - getX(), 0, at.z - getZ());
         Vec3 dir = d.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : d.normalize();
-        return Telegraph.cone(floor(position()), dir, DAWN_HALF, DAWN_REACH);
+        return Telegraph.cone(base(position()), dir, DAWN_HALF, DAWN_REACH);
     }
 
     /**
@@ -624,7 +639,8 @@ public class SunHerald extends CelestialBoss {
      */
     private void eclipseMarks() {
         for (LivingEntity e : aimTargets(eclipseTarget, ECLIPSE_REACH)) {
-            Vec3 at = ground(e.getX(), e.getZ(), e.getY());
+            Vec3 at = groundUnder(e.getX(), e.getZ(), e.getY());
+            if (at == null) continue; // over the void: nothing to strike
             Telegraph zone = Telegraph.circle(at, ECLIPSE_RADIUS);
             telegraph(zone, stageColor(), ECLIPSE_FALL);
             later(ECLIPSE_FALL, () -> {
@@ -649,7 +665,7 @@ public class SunHerald extends CelestialBoss {
         for (int j = 0; j < SPEARS; j++) {
             double deg = (j - (SPEARS - 1) / 2.0) * SPEAR_SPREAD;
             Vec3 d = dir.yRot((float) Math.toRadians(deg));
-            Vec3 from = floor(position().add(d.scale(SPEAR_FROM)));
+            Vec3 from = base(position().add(d.scale(SPEAR_FROM)));
             Telegraph line = Telegraph.line(from, from.add(d.scale(Math.max(1, reachAlong(d, SPEAR_LENGTH + SPEAR_FROM) - SPEAR_FROM))), SPEAR_HALF);
             lines.add(line);
             int toHit = 1 + impact + j * SPEAR_GAP; // onStart runs a tick before onTick(0)
@@ -767,7 +783,7 @@ public class SunHerald extends CelestialBoss {
         } else {
             moveToward(landSpot, Math.max(1, impact + LAND_AT - i));
         }
-        if (landSpot != null) holdFacing(landSpot);
+        if (landSpot != null && Math.hypot(landSpot.x - getX(), landSpot.z - getZ()) > 0.5) holdFacing(landSpot);
         else if (t != null) holdFacing(t.position());
     }
 
@@ -782,7 +798,8 @@ public class SunHerald extends CelestialBoss {
             Vec3 lead = e.position().add(e.getDeltaMovement().multiply(RAIN_LEAD, 0, RAIN_LEAD));
             double x = lead.x + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
             double z = lead.z + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
-            glob(ground(x, z, e.getY()));
+            Vec3 at = groundUnder(x, z, e.getY());
+            if (at != null) glob(at);
         }
         Vec3 base = Vec3.atBottomCenterOf(home());
         for (int k = 0; k < RAIN_STRAYS; k++) {
