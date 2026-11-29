@@ -1753,6 +1753,44 @@ public final class Bosses2Tests {
     }
 
     /**
+     * A staggered boss's own auras and ambient attacks pause ({@code auraTick} is not called), while what it placed in
+     * the arena works on ({@code passiveTick} runs every tick of the stagger); the auras come back as it ends. A
+     * {@link TestBoss}, staggered once both hooks have run a few times: timed by its own ticks, not the test's (a boss
+     * can start ticking late).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    public static void aurasPauseWhileStaggered(GameTestHelper h) {
+        TestBoss boss = new TestBoss(h.getLevel());
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(new BlockPos(8, 1, 11)));
+        boss.moveTo(at.x, at.y, at.z, 0, 0);
+        boss.skipIntro();
+        h.getLevel().addFreshEntity(boss);
+        int[] state = {0}; // 0 before the stagger, 1 in it, 2 after it
+        int[] passiveIn = {0}, auraIn = {0}, auraAfter = {0}, last = {0, 0};
+        h.onEachTick(() -> {
+            int dp = boss.passiveTicks - last[0], da = boss.auraTicks - last[1];
+            last[0] = boss.passiveTicks;
+            last[1] = boss.auraTicks;
+            if (boss.isStaggered()) {
+                state[0] = 1;
+                passiveIn[0] += dp;
+                auraIn[0] += da;
+            } else if (state[0] >= 1) {
+                state[0] = 2;
+                auraAfter[0] += da;
+            } else if (boss.passiveTicks > 5 && boss.auraTicks > 5) {
+                boss.staggerForTest();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(state[0] == 2 && auraAfter[0] >= 3, "the stagger came and went, and the auras came back");
+            CoreTests.eq(h, 0, auraIn[0], "aura ticks while staggered");
+            h.assertTrue(passiveIn[0] >= CelestialBoss.STAGGER_TICKS - 1, "passive ticks while staggered: " + passiveIn[0]);
+            boss.discard();
+        });
+    }
+
+    /**
      * A stage change deals no damage (spec 1.6): nothing the boss itself does during its TRANSITION hurts a survival
      * player beside it. Its attacks are kept on cooldown, so only its stage change (the shockwave, onPhaseChange) could;
      * minions it calls fight on their own. The Ender Colossus's guards are minor bosses (no scenes of their own).

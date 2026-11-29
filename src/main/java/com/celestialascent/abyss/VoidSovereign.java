@@ -1180,11 +1180,17 @@ public class VoidSovereign extends CelestialBoss {
 
     // ------------------------------------------------------------------ passive, scenes, lifecycle
 
+    /** Its darkness (stage 3), its own aura: it pauses while it is staggered. */
     @Override
-    protected void passiveTick(LivingEntity target) {
+    protected void auraTick(LivingEntity target) {
         if (phase() >= 2 && tickCount % 40 == 0) {
             for (Player p : playersNear(32)) p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60, 0), this);
         }
+    }
+
+    /** The throne's floor (placed in the arena): it crumbles and comes back on its own time, also while it is staggered. */
+    @Override
+    protected void passiveTick(LivingEntity target) {
         throneTick();
     }
 

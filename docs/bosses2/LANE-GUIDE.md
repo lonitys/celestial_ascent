@@ -315,7 +315,8 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `flinchBones()` | bones the procedural flinch tilts (default `body`, `head`) (`:1834`) |
 | `exportTimings(Extras x)` | points and beats your clips and gameplay share (`x.point(name, Vec3)`, `x.beat(clip, name, ticks...)`) |
 | `skipIntro()` | test and screenshot hook (summons: `{IntroDone:1b}`) |
-| `passiveTick(target)` | auras and ambient hazards; runs outside scenes, also while staggered |
+| `passiveTick(target)` | what the boss placed in the arena (pools, streams, fire patches, pits, pylons, rifts, the burn clock over them); runs outside scenes, also while staggered |
+| `auraTick(target)` | the boss's OWN auras and ambient attacks (the Magma heat, the Storm's strikes from the sky, the Void darkness, the Herald's kindling); runs outside scenes and never while staggered, before `passiveTick` (phase 3) |
 
 ### 3.8 AI rules
 

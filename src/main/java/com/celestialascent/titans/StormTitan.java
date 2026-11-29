@@ -902,12 +902,21 @@ public class StormTitan extends TitanBoss {
 
     // ------------------------------------------------------------------ the sky's strikes and the rods
 
+    /** Its rods and storm points (placed in the arena): they strike on their own clock, also while it is staggered. */
     @Override
     protected void passiveTick(LivingEntity target) {
         if (!(level() instanceof ServerLevel)) return;
         if (tickCount % 10 == 0) refreshRods();
         tickRods();
-        // From stage 2 the sky itself attacks, near every player (not while the tempest or the eye runs).
+    }
+
+    /**
+     * From stage 2 the sky itself attacks, near every player (not while the tempest or the eye runs): its own ambient
+     * attack, so none is called down while it is staggered (a strike already warned still falls).
+     */
+    @Override
+    protected void auraTick(LivingEntity target) {
+        if (!(level() instanceof ServerLevel)) return;
         if (phase() >= 1 && tickCount % SKY_STRIKE_EVERY == 0 && !stormBusy() && !skyCalm) {
             for (Player p : playersNear(24)) {
                 Vec3 s = groundAt(p.getX() + random.nextGaussian() * 3, p.getZ() + random.nextGaussian() * 3, p.getY());

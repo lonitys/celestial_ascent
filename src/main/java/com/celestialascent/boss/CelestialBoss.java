@@ -322,8 +322,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     protected void onIntro(int ticks) {}
 
-    /** Called every server tick outside scenes, also while staggered (auras, ambient hazards). Target may be null. */
+    /**
+     * Called every server tick outside scenes, also while staggered: what the boss has placed in the arena keeps working
+     * (pools, streams, fire patches, pits, pylons, rifts, the burn clock over them). Runs after {@link #auraTick}. Target
+     * may be null.
+     */
     protected void passiveTick(LivingEntity target) {}
+
+    /**
+     * Called every server tick outside scenes, but never while staggered: the boss's OWN auras and ambient attacks (a heat
+     * round it, strikes from the sky it calls down, a darkness it spreads, new patches it kindles). An exhausted boss
+     * reels, so they pause with it and come back as the stagger ends; what they already placed (a warned strike, a
+     * kindled patch) runs on through {@link #passiveTick} and its own timers. Runs before passiveTick in the same tick.
+     * Target may be null.
+     */
+    protected void auraTick(LivingEntity target) {}
 
     /**
      * What this boss adds to its timings file ({@link BossTimings}, tools/art/timings/&lt;boss&gt;.json): model points that
@@ -868,8 +881,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * True while the boss is exhausted (staggered, {@link #STAGGER_TICKS}): after losing more than
      * {@link #POISE_SHARE} of its max health within {@link #POISE_WINDOW} ticks (at most once per
      * {@link #STAGGER_LOCKOUT} ticks), and after every ultimate that completes. It then starts nothing, stands still,
-     * does not turn and takes {@link #STAGGER_DAMAGE} times the damage; its cooldowns, auras and ambient hazards
-     * ({@link #passiveTick}) keep going. Synced: true on the client too.
+     * does not turn and takes {@link #STAGGER_DAMAGE} times the damage; its cooldowns and the hazards it placed
+     * ({@link #passiveTick}) keep going, its own auras and ambient attacks ({@link #auraTick}) pause. Synced: true on the
+     * client too.
      */
     public boolean isStaggered() { return entityData.get(STAGGERED); }
     /**
@@ -1037,10 +1051,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         comboCooldowns.replaceAll((k, v) -> Math.max(0, v - 1));
         LivingEntity target = getTarget();
         if (target != null && !target.isAlive()) target = null;
+        // Its own auras and ambient attacks pause while it reels; the hazards it placed in the arena work on.
+        if (!isStaggered()) auraTick(target);
         passiveTick(target);
 
         // Exhaustion: a staggered boss reels. It starts nothing, stands still and does not turn (updateControlFlags);
-        // its cooldowns (the global one too), auras and ambient hazards keep going.
+        // its cooldowns (the global one too) and the hazards it placed keep going, its auras wait (auraTick).
         if (staggerTicks > 0) {
             if (globalCooldown > 0) globalCooldown--;
             getNavigation().stop();

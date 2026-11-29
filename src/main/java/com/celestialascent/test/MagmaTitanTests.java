@@ -1502,6 +1502,53 @@ public final class MagmaTitanTests {
         });
     }
 
+    /**
+     * A staggered titan's heat pauses (its own aura: auraTick), while the lava stream it laid burns on (a hazard placed in
+     * the arena: passiveTick): a player in both takes the stream's burn alone on every pulse of the stagger, the summed
+     * burn before it, and the summed burn again once the heat has shown round it after the stagger (it burns from its
+     * second pulse). The stagger comes from a capped player hit past its poise.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = "magma_heat_stagger")
+    public static void heatPausesWhileStaggeredTheStreamBurnsOn(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5)); // 3 from the titan: in its heat
+        MagmaTitan boss = withStream(h, p, new Vec3(3.5, 2, 5.5), new Vec3(13.5, 2, 5.5));
+        List<float[]> hits = new ArrayList<>();
+        int[] state = {0}; // 0 before the stagger, 1 in it, 2 after it
+        List<String> during = new ArrayList<>();
+        float bare = scaled(MagmaTitan.STREAM_DAMAGE), all = scaled(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE);
+        int[] summedBefore = {0}, summedAfter = {0}, streamDuring = {0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            boolean hit = h.getTick() >= START && lost > 0 && src != null && src.getEntity() == boss;
+            if (boss.isStaggered()) state[0] = 1;
+            else if (state[0] == 1) state[0] = 2;
+            if (hit) {
+                if (state[0] == 1) {
+                    if (Math.abs(lost - bare) < 0.01) streamDuring[0]++;
+                    else during.add(h.getTick() + ":" + lost);
+                } else if (Math.abs(lost - all) < 0.01) {
+                    if (state[0] == 0) summedBefore[0]++;
+                    else summedAfter[0]++;
+                }
+            }
+            // Staggered once the heat burned with the stream twice: a capped hit (8 %) breaks the 6 % poise.
+            if (state[0] == 0 && summedBefore[0] >= 2 && !boss.isStaggered()) {
+                boss.invulnerableTime = 0;
+                boss.hurt(boss.damageSources().playerAttack(p), boss.getMaxHealth());
+            }
+            p.setHealth(p.getMaxHealth());
+            p.setDeltaMovement(Vec3.ZERO);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(state[0] == 2, "the stagger came and went");
+            CoreTests.eq(h, List.of(), during, "burns other than the stream's alone while staggered");
+            h.assertTrue(streamDuring[0] >= 2, "the stream burned on through the stagger: " + streamDuring[0]);
+            h.assertTrue(summedAfter[0] >= 1, "the heat burned again after the stagger");
+            done(h, boss, p);
+        });
+    }
+
     /** A target hiding behind a wall: the titan melts through it (arena edits) and the wall is back once it is gone. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS, skyAccess = true)
     public static void hidingTargetIsMeltedOut(GameTestHelper h) {

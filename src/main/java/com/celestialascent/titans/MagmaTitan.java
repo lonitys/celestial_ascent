@@ -1291,7 +1291,31 @@ public class MagmaTitan extends TitanBoss {
 
     /** Game time the heat's zone last showed round it (stage 3), or 0. */
     private long auraShownAt;
+    /** The heat's zone that burns on the pulse of {@link #heatAt} (null: shown, not burning yet), set by {@link #auraTick}. */
+    private Telegraph heatZone;
+    /** Game time of the pulse {@link #heatZone} is for. */
+    private long heatAt = -1;
 
+    /**
+     * Its heat (stage 3), its own aura: on each pulse of the burn clock the ring round it shows, and burns from its second
+     * pulse on (the clock sums it into that pulse's burn, {@link #burnTick}, which runs right after). Never while
+     * staggered: the heat pauses, and after the stagger it shows once before it burns again.
+     */
+    @Override
+    protected void auraTick(LivingEntity target) {
+        if (!(level() instanceof ServerLevel) || phase() < 2) return;
+        long now = level().getGameTime();
+        if (now % BURN_EVERY != 0) return;
+        Telegraph z = Telegraph.circle(floor(position()), AURA_RADIUS).moving();
+        boolean shown = auraShownAt > 0 && now - auraShownAt <= AURA_EVERY;
+        telegraph(z, stageColor(), AURA_EVERY + 1);
+        auraShownAt = now;
+        heatZone = shown ? z : null;
+        heatAt = now;
+        Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, 0.2, 0), AURA_RADIUS, 30, 0);
+    }
+
+    /** What it laid in the arena, also while staggered: the streams' look and the burn clock over them. */
     @Override
     protected void passiveTick(LivingEntity target) {
         if (!(level() instanceof ServerLevel)) return;
@@ -1302,7 +1326,8 @@ public class MagmaTitan extends TitanBoss {
     /**
      * The burn clock: on game time {@code % }{@link #BURN_EVERY}{@code == 0} (outside scenes: passiveTick), every victim
      * takes ONE hit, the sum of what burns it: a stream ({@link #STREAM_DAMAGE}), the heat round the titan from stage 3
-     * ({@link #AURA_DAMAGE}, shown as a ring that moves with it, burning from its second pulse), a lava pool
+     * ({@link #AURA_DAMAGE}, shown as a ring that moves with it, burning from its second pulse: {@link #auraTick}, not
+     * while staggered), a lava pool
      * ({@link #POOL_DAMAGE}) and a crack hazard ({@link #CRACK_FALLBACK_DAMAGE}); each kind once however many of its
      * zones the victim stands in. Hits of separate clocks fell inside each other's damage cooldown and were swallowed
      * or cut short; one summed hit loses none of them.
@@ -1319,14 +1344,7 @@ public class MagmaTitan extends TitanBoss {
         pendingBurns.clear(); // tried once, within the cooldown: never carried into the next pulse
         Map<LivingEntity, Float> burn = new LinkedHashMap<>();
         addBurn(burn, streamZones(), STREAM_DAMAGE);
-        if (phase() >= 2) {
-            Telegraph z = Telegraph.circle(floor(position()), AURA_RADIUS).moving();
-            boolean shown = auraShownAt > 0 && now - auraShownAt <= AURA_EVERY;
-            telegraph(z, stageColor(), AURA_EVERY + 1);
-            auraShownAt = now;
-            if (shown) addBurn(burn, List.of(z), AURA_DAMAGE);
-            Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, 0.2, 0), AURA_RADIUS, 30, 0);
-        }
+        if (heatAt == now && heatZone != null) addBurn(burn, List.of(heatZone), AURA_DAMAGE); // the heat, shown this pulse
         pools.removeIf(p -> p.hazard.gone());
         Map<LivingEntity, List<Pool>> poolsOf = new LinkedHashMap<>();
         for (Pool p : pools) {
