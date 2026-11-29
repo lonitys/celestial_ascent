@@ -330,6 +330,73 @@ scripts read it (`animkit.timings`). Numbers are doubles (points) or ints (beats
 re-registering attacks, beats or points in another order makes the file stale (on purpose: the scripts read them in
 order too). After any timing change in Java: rewrite the files, then retime the clips the asserts name.
 
+
+### 3.10 Fx 2.0: real effects (`core/Fx2.java`, `core/Fx2Shapes.java`)
+
+Spec: `docs/superpowers/specs/2026-11-29-bosses-2-fx-design.md`. Elemental attacks are drawn as real geometry with the
+vanilla textures (waves, lava, ice, light, lightning) instead of particle clouds. The server only **describes** an
+effect; every client draws it as a pure function of its spec and the ticks since it started. Effects never decide a hit:
+hits stay zone based (rule 14).
+
+```java
+Fx2.Handle wave = fx(Fx2.wave(from, to, halfWidth, height, ticks));     // CelestialBoss.fx: server only
+fx(Fx2.pool(floor(position()), 6, 80).material(Fx2.Material.LAVA));
+fx(Fx2.bolt(sky, strike, 6).color(0x9FC4FF).with(Fx2.FLASH));
+wave.stop();                                                            // ends it early (fades out on the clients)
+```
+
+| Builder | Shape | Sizes (`width`, `height`, `inner`) and time |
+|---|---|---|
+| `Fx2.wave(from, to, halfWidth, height, ticks)` | crest rising, travelling `from` to `to`, curling, then breaking into foam and draining | travels `ticks` at constant speed, breaks in `Fx2Shapes.WAVE_BREAK` (14) more; `.gaps(mask)`: 32 lanes across, bit set = water |
+| `Fx2.wall(from, to, height, ticks)` | wall along the line: rises, holds, falls | `.width(t)` thickens its ripple; `.gaps(mask)` along it |
+| `Fx2.funnel(base, radius, height, ticks)` | spinning cone (whirlpool, gravity well, eye wall) | top radius, bottom `inner` (default a fifth); `COUNTER_CLOCKWISE` |
+| `Fx2.tube(from, to, radius, ticks)` | jet: head shoots out, holds, tail follows | `.height(arc)` bulges it, `.inner(r)` tapers it |
+| `Fx2.pool(centre, radius, ticks)` | disc with ripples: spreads, holds, shrinks | `.inner(r)` makes a ring, `.height(h)` the ripples |
+| `Fx2.dome(centre, radius, ticks)` | dome growing with a wobble, popping at its end | `.height(h)` its vertical radius; `SPHERE` a whole bubble |
+| `Fx2.bolt(from, to, ticks)` | branching lightning, 2 to 4 branches, flickers 2 to 8 ticks | glow `width`, core `inner`; `FLASH` calls the sky-flash hook |
+| `Fx2.arc(from, to, ticks)` | crackling arc, re-forms every 2 ticks (chain lightning, zaps, tethers) | glow `width`, core `inner` |
+
+Every spec: `.material(WATER | LAVA | ICE | LIGHT)` (water by default, tinted by the biome's water colour; FX-2 adds
+nebula and void), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
+Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band).
+
+**What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
+`BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a
+late joiner sees it at the right point. Death (`die`) and removal end every effect of the boss; the DEATH scene may start
+its own (from `deathFx`). Nothing is saved: after a chunk unload (which never calls `remove()`, trap 11) the clients drop
+the effects with the entity, and the boss that loads again has none. Clients also end an effect on its own life, so a
+missed stop never leaves one behind. A spec that cannot be drawn (`Spec.problem()`: not finite, sizes past 64, life past
+12 000 ticks, a wave without a direction) throws in development like `Fx.warn`.
+
+**Pattern: the hit front is the `Fx2Shapes` function the effect is drawn with.** Where an effect moves, the hit logic
+reads the same pure function as the renderer, never a speed of its own, so what players see and what hits them cannot
+drift apart:
+
+```java
+Fx2.Spec spec = Fx2.wave(from, to, HALF_WIDTH, 4, STEPS);    // its line zone: telegraph(Telegraph.line(from, to, HALF_WIDTH), color, STEPS)
+Fx2.Handle wave = fx(spec);
+for (int k = 1; k <= STEPS; k++) {
+    int step = k;
+    later(step, () -> {
+        Telegraph band = Fx2Shapes.waveBand(spec, step, 0.9);         // around Fx2Shapes.waveFront(spec, step)
+        for (LivingEntity e : enemiesIn(band)) { /* hit once */ }
+    });
+}
+```
+
+`Fx2Shapes.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
+fill front is the wave's foot: `fx_gallery_wave_zone_t*`). The others: `waveFrontPoint`, `waveHeight`, `waveCurl`,
+`covers` (gaps), `tubeHead` / `tubeTail` / `tubePoint`, `funnelRadius` / `funnelScale` / `funnelSpin`, `poolRadius` /
+`poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`; `bounds(spec)` is the box an effect never leaves.
+An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
+
+**Client.** `client/fx/FxRenderer` draws after the translucent blocks: frustum culling, effects past 64 blocks or past the
+frame's vertex budget in their low form, `fx.quality` (low, medium, high, ultra; `config/celestialascent-client.toml`;
+"Particles: Minimal" lowers it one step). A warning zone under a sheet keeps its fill under the effect (seen through it)
+and draws its rim and its moving front after the sheets, so a zone's outline and timing always show on top of the
+effects. The painters talk only to `FxBackend` (quads, strips, beams, cubes, fog): the port pass reimplements
+`VanillaFxBackend` per Minecraft version. Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material.
+
 ---
 
 ## 4. Hard rules

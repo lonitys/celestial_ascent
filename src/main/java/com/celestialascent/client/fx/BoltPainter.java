@@ -70,6 +70,8 @@ final class BoltPainter {
             for (int i = 0; i < n; i++) widths[i] = s.inner() * 0.5f * scale * taper(branch, i, n);
             be.beam(Layer.GLOW, pts, n, widths, SheetPainter.argb(b, 1, 1, 1), SheetPainter.argb(b * 0.8f, 1, 1, 1), white,
                     FxBackend.FULL_BRIGHT);
+            be.beam(Layer.DEPTH, pts, n, widths, SheetPainter.argb(b, 1, 1, 1), SheetPainter.argb(b, 1, 1, 1), white,
+                    FxBackend.FULL_BRIGHT); // the core keeps clouds and rain behind it
         }
         // where it strikes (a bolt) or both ends (an arc): a soft glow
         float[] main = cache.lines[0];

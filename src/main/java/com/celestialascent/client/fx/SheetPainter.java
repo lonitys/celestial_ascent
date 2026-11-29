@@ -40,13 +40,20 @@ final class SheetPainter {
         float alpha, bandAlpha;
         boolean lit, bandLit, pulse, sparkle, fresnel;
         Sprite spark;
+        /** Water's thickness: a dark untextured layer where it is deep (the vanilla texture alone is 70 % opaque). */
+        Sprite deep;
+        /** Whether the body writes depth (everything but faint glow). */
+        boolean depth = true;
     }
 
     private final double[] us = new double[MAX], vs = new double[MAX], base = new double[MAX];
     private final float[] tu = new float[MAX], tv = new float[MAX], baseT = new float[MAX];
     private final float[] px = new float[MAX * MAX], py = new float[MAX * MAX], pz = new float[MAX * MAX];
-    private final float[] body = new float[MAX * MAX], band = new float[MAX * MAX];
+    private final float[] body = new float[MAX * MAX], band = new float[MAX * MAX], deep = new float[MAX * MAX];
     private final float[] shade = new float[MAX * MAX], fres = new float[MAX * MAX];
+    /** Per point, worked out once (each point is a corner of four cells): body, band, deep and glow colours. */
+    private final int[] bodyCol = new int[MAX * MAX], bandCol = new int[MAX * MAX], deepCol = new int[MAX * MAX],
+            glowCol = new int[MAX * MAX];
     private final double[] out = new double[Fx2Shapes.OUT];
     private final float[] q = new float[20];
     private final int[] col = new int[4];
@@ -57,7 +64,7 @@ final class SheetPainter {
         int total = 0;
         for (int part = 0; part < Fx2Shapes.parts(s); part++) {
             int[] r = resolution(s, part, quality);
-            total += r[0] * r[1] * 4 * (s.material() == Fx2.Material.WATER ? 2 : 3);
+            total += r[0] * r[1] * 4 * (s.material() == Fx2.Material.WATER ? 4 : 3);
         }
         return total + total / 3; // the tiling's extra lines
     }
@@ -122,7 +129,7 @@ final class SheetPainter {
                 bV = t * 0.12; // falling
             }
             case FUNNEL -> {
-                double r = Math.max(w, s.inner()), len = s.from().distanceTo(s.to());
+                double r = Math.max(w, s.inner()), len = Math.hypot(s.from().distanceTo(s.to()), w - s.inner());
                 double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
                 int around = (int) Math.max(1, Math.round(2 * Math.PI * r / ut));
                 aU = around;
@@ -169,9 +176,9 @@ final class SheetPainter {
         } else {
             nv = split(vs, tv, res[1], aV, bV);
         }
-        // ---- the surface
-        for (int j = 0; j < nv; j++) {
-            for (int i = 0; i < nu; i++) {
+        // ---- the surface, a column at a time (Fx2Shapes keeps a wave's column values while it walks down one)
+        for (int i = 0; i < nu; i++) {
+            for (int j = 0; j < nv; j++) {
                 Fx2Shapes.surface(s, part, t, us[i], vs[j], out);
                 int k = j * nu + i;
                 px[k] = (float) (out[0] - cx);
@@ -179,6 +186,7 @@ final class SheetPainter {
                 pz[k] = (float) (out[2] - cz);
                 body[k] = (float) out[Fx2Shapes.BODY];
                 band[k] = (float) out[Fx2Shapes.BAND];
+                deep[k] = (float) out[Fx2Shapes.DEEP];
             }
         }
         shadeGrid(closed);
@@ -188,6 +196,15 @@ final class SheetPainter {
         float lift = s.kind() == Kind.WAVE ? (part == Fx2Shapes.WAVE_FACE ? -0.14f : 0) : 0;
         int bodyLight = m.lit ? light : FxBackend.FULL_BRIGHT, bandLight = m.bandLit ? light : FxBackend.FULL_BRIGHT;
         float pulse = m.pulse ? (float) (0.5 + 0.5 * Math.sin(t * 0.22)) : 0;
+        for (int j = 0; j < nv; j++) {
+            for (int i = 0; i < nu; i++) {
+                int k = j * nu + i;
+                if (bodyOn) bodyCol[k] = bodyColor(m, k, fade, lift);
+                if (bandOn) bandCol[k] = bandColor(m, k, fade);
+                if (m.deep != null) deepCol[k] = deepColor(m, k, fade);
+                if (m.pulse) glowCol[k] = glowColor(k, fade, pulse, us[i], vs[j]);
+            }
+        }
         for (int j = 0; j + 1 < nv; j++) {
             float v0 = tv[j], v1 = tv[j + 1];
             float vb = (float) Math.floor(Math.min(v0, v1));
@@ -199,25 +216,27 @@ final class SheetPainter {
                 float fu0 = Math.min(1, u0 - ub), fu1 = Math.min(1, u1 - ub);
                 if (bodyOn && Math.max(Math.max(body[a], body[b]), Math.max(body[c], body[d])) * fade > 0.003f) {
                     corners(a, b, c, d, sprite, fu0, fu1, fv0, fv1);
-                    col[0] = bodyColor(m, a, fade, lift, s, part);
-                    col[1] = bodyColor(m, b, fade, lift, s, part);
-                    col[2] = bodyColor(m, c, fade, lift, s, part);
-                    col[3] = bodyColor(m, d, fade, lift, s, part);
+                    colors(bodyCol, a, b, c, d);
                     be.quad(m.bodyLayer, q, col, bodyLight);
+                    if (m.depth) be.quad(Layer.DEPTH, q, col, bodyLight);
+                    if (m.deep != null && Math.max(Math.max(deep[a], deep[b]), Math.max(deep[c], deep[d])) > 0.02f) {
+                        float du = m.deep.u(0.5f), dv = m.deep.v(0.5f);
+                        for (int k = 0; k < 4; k++) {
+                            q[k * 5 + 3] = du;
+                            q[k * 5 + 4] = dv;
+                        }
+                        colors(deepCol, a, b, c, d);
+                        be.quad(Layer.SHEET, q, col, bodyLight);
+                        corners(a, b, c, d, sprite, fu0, fu1, fv0, fv1);
+                    }
                     if (m.pulse) {
-                        col[0] = glowColor(a, fade, pulse, us[i], vs[j]);
-                        col[1] = glowColor(b, fade, pulse, us[i + 1], vs[j]);
-                        col[2] = glowColor(c, fade, pulse, us[i + 1], vs[j + 1]);
-                        col[3] = glowColor(d, fade, pulse, us[i], vs[j + 1]);
+                        colors(glowCol, a, b, c, d);
                         be.quad(Layer.GLOW, q, col, FxBackend.FULL_BRIGHT);
                     }
                 }
                 if (bandOn && Math.max(Math.max(band[a], band[b]), Math.max(band[c], band[d])) * fade > 0.01f) {
                     corners(a, b, c, d, m.band, fu0, fu1, fv0, fv1);
-                    col[0] = bandColor(m, a, fade);
-                    col[1] = bandColor(m, b, fade);
-                    col[2] = bandColor(m, c, fade);
-                    col[3] = bandColor(m, d, fade);
+                    colors(bandCol, a, b, c, d);
                     be.quad(m.bandLayer, q, col, bandLight);
                 }
             }
@@ -301,6 +320,13 @@ final class SheetPainter {
         }
     }
 
+    private void colors(int[] from, int a, int b, int c, int d) {
+        col[0] = from[a];
+        col[1] = from[b];
+        col[2] = from[c];
+        col[3] = from[d];
+    }
+
     private void corners(int a, int b, int c, int d, Sprite sp, float fu0, float fu1, float fv0, float fv1) {
         put(0, a, sp.u(fu0), sp.v(fv0));
         put(1, b, sp.u(fu1), sp.v(fv0));
@@ -317,24 +343,33 @@ final class SheetPainter {
         q[o + 4] = v;
     }
 
-    private int bodyColor(Mat m, int k, float fade, float lift, Spec s, int part) {
-        float sh = (m.lit ? shade[k] : 1) * (1 + lift);
+    /**
+     * The body: tinted, lit by the sky light, darker where deep; where thin (a crest, a lip, a film) lighter and a
+     * little see-through; a touch of sky at grazing angles (fresnel).
+     */
+    private int bodyColor(Mat m, int k, float fade, float lift) {
+        float dp = deep[k];
+        float sh = (m.lit ? shade[k] : 1) * (1 + lift) * (m.deep != null ? 1 - 0.28f * dp : 1);
         float r = ((m.tint >> 16) & 255) / 255f * sh, g = ((m.tint >> 8) & 255) / 255f * sh, b = (m.tint & 255) / 255f * sh;
-        float white = m.fresnel ? fres[k] * 0.3f : 0;
-        if (s.kind() == Kind.WAVE && part == Fx2Shapes.WAVE_BODY) {
-            // lighter where the water is thin: toward the crest and over the lip
-            float v = vAt(k);
-            white += (float) Fx2Shapes.smooth(0.5, 0.85, v) * 0.16f;
+        if (m.deep != null) { // thin water (a lip, a crest, a film) is lighter and greener: light shines through it
+            float thin = (1 - dp) * 0.4f;
+            r += (0.45f * sh - r) * thin;
+            g += (0.85f * sh - g) * thin;
+            b += (0.9f * sh - b) * thin;
         }
+        float white = m.fresnel ? fres[k] * 0.22f + (1 - dp) * 0.06f : 0;
         r += (1 - r) * white;
         g += (1 - g) * white;
         b += (1 - b) * white;
-        float a = m.alpha * body[k] * fade * (m.fresnel ? 0.86f + 0.3f * fres[k] : 1);
+        float a = m.alpha * body[k] * fade * (m.fresnel ? 0.8f + 0.2f * dp + 0.2f * fres[k] : 1);
         return argb(a, r, g, b);
     }
 
-    private float vAt(int k) {
-        return (float) vs[k / nu];
+    /** The deep layer: the tint darkened, as opaque as the water is deep. */
+    private int deepColor(Mat m, int k, float fade) {
+        float sh = (m.lit ? shade[k] : 1) * 0.3f;
+        float r = ((m.tint >> 16) & 255) / 255f * sh, g = ((m.tint >> 8) & 255) / 255f * sh, b = (m.tint & 255) / 255f * sh;
+        return argb(0.5f * deep[k] * body[k] * fade, r, g, b);
     }
 
     private int bandColor(Mat m, int k, float fade) {

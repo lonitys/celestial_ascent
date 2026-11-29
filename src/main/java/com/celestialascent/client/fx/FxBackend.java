@@ -11,10 +11,11 @@ package com.celestialascent.client.fx;
 public interface FxBackend {
     /**
      * Draw layers, drawn in this order after the translucent blocks: translucent sheets (sorted back to front), the
-     * bands lying on them (foam, frost: always over their sheet), then additive glow (lava glow, light, lightning).
-     * None writes depth, so the warning zones drawn after them stay on top.
+     * bands lying on them (foam, frost: always over their sheet), additive glow (lava glow, light, lightning); then the
+     * warning zones under the sheets; then {@code DEPTH}, the sheets' depth alone (no colour), so what is drawn later
+     * (clouds, rain, particles) stays behind them. Only DEPTH writes depth, so the zones before it stay on top.
      */
-    enum Layer { SHEET, SHEET_TOP, GLOW }
+    enum Layer { SHEET, SHEET_TOP, GLOW, DEPTH }
 
     /** Block light 15, sky light 15. */
     int FULL_BRIGHT = 0xF000F0;

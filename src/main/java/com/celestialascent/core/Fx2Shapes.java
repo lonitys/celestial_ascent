@@ -23,8 +23,13 @@ public final class Fx2Shapes {
     public static final int WAVE_BREAK = 14;
     /** The wave's parts: body (back, crest, lip), face (the front under the lip), foam (on the ground at its foot). */
     public static final int WAVE_BODY = 0, WAVE_FACE = 1, WAVE_FOAM = 2;
-    /** Slots of {@link #surface}'s output: position, the body's opacity (0 to 1), the band's (foam or glow) opacity. */
-    public static final int X = 0, Y = 1, Z = 2, BODY = 3, BAND = 4, OUT = 5;
+    /**
+     * Slots of {@link #surface}'s output: position, the body's opacity (0 to 1), the band's (foam or glow) opacity, and
+     * how deep the material is there (0 a thin edge or film, 1 its thick body: darker and more opaque).
+     */
+    public static final int X = 0, Y = 1, Z = 2, BODY = 3, BAND = 4, DEEP = 5, OUT = 6;
+    /** How far a funnel's surface turns from its bottom to its top (radians): its streaks spiral. */
+    static final double FUNNEL_TWIST = 1.6;
     /** Bolt and arc roughness: how far (share of the length) the channel may stray sideways. */
     static final double BOLT_ROUGH = 0.32, ARC_ROUGH = 0.22, BRANCH_ROUGH = 0.35, BRANCH_MAX = 0.42;
 
@@ -66,7 +71,7 @@ public final class Fx2Shapes {
                 out[X] = s.from().x;
                 out[Y] = s.from().y;
                 out[Z] = s.from().z;
-                out[BODY] = out[BAND] = 0;
+                out[BODY] = out[BAND] = out[DEEP] = 0;
             }
         }
     }
@@ -108,7 +113,7 @@ public final class Fx2Shapes {
 
     /** The crest's height now: it rises over its first ticks, stands while it travels and falls as it breaks. */
     public static double waveHeight(Spec s, double t) {
-        return s.height() * smooth(0, waveRiseTicks(s), t) * (1 - smooth(0.1, 0.8, waveBreak(s, t)));
+        return s.height() * smooth(0, waveRiseTicks(s), t) * (1 - smooth(0.15, 0.95, waveBreak(s, t)));
     }
 
     /** How far the crest has curled over (0 to 1): it steepens and curls on its way, fully at its end. */
@@ -130,6 +135,14 @@ public final class Fx2Shapes {
         return 0.3 * s.height() * smooth(0, 1, waveBreak(s, t));
     }
 
+    /** One column of a wave (its height, curl and coverage at u), kept while the painter walks down it. */
+    private static final class Column {
+        Spec spec;
+        double t = Double.NaN, u = Double.NaN, k, hu, cu;
+    }
+
+    private static final ThreadLocal<Column> COLUMN = ThreadLocal.withInitial(Column::new);
+
     private static void wave(Spec s, int part, double t, double u, double v, double[] out) {
         double w = s.width(), full = s.height(), len = waveLength(s);
         Vec3 from = s.from();
@@ -141,16 +154,24 @@ public final class Fx2Shapes {
         double front = len * frac + waveSurge(s, tt);
         double baseY = from.y + (s.to().y - from.y) * frac;
         double across = (2 * u - 1) * w;
-        double k = coverage(s, u, 2 * w);
         long seed = s.seed();
-        double hu = waveHeight(s, tt) * Math.pow(k, 0.6) * (1 + 0.14 * noise(across * 0.23, tt * 0.035, 0.5, seed));
-        double cu = clamp(waveCurl(s, tt) * (0.85 + 0.2 * noise(across * 0.17 + 31.7, tt * 0.03, 2.5, seed)), 0, 1);
+        Column col = COLUMN.get();
+        if (col.spec != s || col.t != tt || col.u != u) {
+            col.spec = s;
+            col.t = tt;
+            col.u = u;
+            col.k = coverage(s, u, 2 * w);
+            double peaks = 0.2 * noise(across * 0.15, tt * 0.03, 0.5, seed) + 0.08 * noise(across * 0.45, tt * 0.05, 1.5, seed);
+            col.hu = waveHeight(s, tt) * Math.pow(col.k, 0.6) * (1 + peaks);
+            col.cu = clamp(waveCurl(s, tt) * (0.8 + 0.25 * noise(across * 0.17 + 31.7, tt * 0.03, 2.5, seed)), 0, 1);
+        }
+        double k = col.k, hu = col.hu, cu = col.cu;
         // The profile in the plane of travel: sl along it from the front (the foot), yl up from the ground.
         double top = -hu * (0.6 - 0.45 * cu);                    // the crest moves forward as it curls
-        double rho = hu * (0.18 + 0.12 * cu);                     // the lip's radius
-        double theta = 0.3 + 1.9 * cu + 1.4 * smooth(0, 0.6, b);  // how far round the lip goes (it plunges as it breaks)
-        double fade = Math.pow(k, 0.5) * (1 - smooth(0.45, 1.0, b)) * smooth(0, 2, tt);
-        double sl, yl, body, band;
+        double rho = hu * (0.18 + 0.16 * cu);                     // the lip's radius
+        double theta = 0.3 + 2.2 * cu + 1.2 * smooth(0, 0.6, b);  // how far round the lip goes (it plunges as it breaks)
+        double fade = Math.sqrt(k) * (1 - smooth(0.6, 1.0, b)) * smooth(0, 2, tt);
+        double sl, yl, body, band, deep;
         switch (part) {
             case WAVE_BODY -> {
                 double back = 1.1 * hu + 1.6 * k;
@@ -163,8 +184,13 @@ public final class Fx2Shapes {
                     sl = top + rho * (Math.sin(th) + 0.25 * th);
                     yl = hu - rho + rho * Math.cos(th);
                 }
+                // a white line along the crest and the lip's tip, whitecaps coming and going along it; breaking, the
+                // whole crest turns to white water
+                double patch = clamp(0.6 + 0.6 * noise(across * 0.35, v * 1.5 - tt * 0.05, 9.5, seed), 0, 1);
+                double crest = Math.max(1 - Math.abs(v - 0.57) / 0.07, 0) * (0.45 + 0.55 * cu) + smooth(0.86, 1, v) * cu;
+                band = clamp(crest * patch + smooth(0, 0.4, b) * smooth(0.2, 0.45, v) * (0.5 + 0.5 * patch), 0, 1) * fade;
                 body = fade * smooth(0, 0.12, v);
-                band = clamp(smooth(0.42, 0.62, v) * (0.35 + 0.65 * cu) + 0.6 * b * smooth(0.25, 0.5, v), 0, 1) * fade;
+                deep = smooth(0, 0.3, v) * (1 - 0.85 * smooth(0.35, 0.95, hu > 1e-6 ? yl / hu : 0));
             }
             case WAVE_FACE -> {
                 double thJ = 0.5 * theta;
@@ -172,19 +198,24 @@ public final class Fx2Shapes {
                 double m = 2 * (1 - v) * v;
                 sl = m * 0.7 * sJ + v * v * sJ;
                 yl = m * 0.2 * yJ + v * v * yJ;
+                // white water runs down from under the lip in streaks
+                double streak = clamp(0.45 + 0.8 * noise(across * 1.3, v * 0.7 - tt * 0.12, 4.5, seed), 0, 1);
+                band = clamp(smooth(0.72, 1, v) * (0.1 + 0.5 * cu) * streak + smooth(0, 0.4, b) * v, 0, 1) * fade;
                 body = fade;
-                band = smooth(0.75, 1, v) * 0.5 * cu * fade;
+                deep = 1 - 0.8 * v;
             }
             default -> { // foam on the ground: a whitewater line at the foot, spreading ahead as it breaks
                 double back = -0.4 * full;
-                double ahead = 0.25 * full + Math.min(1.1 * full * smooth(0, 0.7, b), 3.5);
+                double ahead = 0.25 * full + Math.min(1.4 * full * smooth(0, 0.8, b), 4);
                 sl = back + (ahead - back) * v;
                 yl = 0.04 + 0.015 * (1 + noise(across * 0.7, sl * 0.7, tt * 0.05, seed + 7));
-                double travel = (0.15 + 0.4 * cu) * smooth(0, 3, tt);
-                double breaking = smooth(0, 0.15, b) * (1 - smooth(0.35, 1, b));
+                double patch = clamp(0.6 + 0.6 * noise(across * 0.35, v * 1.5 - tt * 0.05, 9.5, seed), 0, 1);
+                double travel = (0.1 + 0.3 * cu) * smooth(0, 3, tt);
+                double breaking = smooth(0, 0.2, b) * (1 - smooth(0.6, 1, b));
                 double foam = b > 0 ? Math.max(travel * (1 - b), breaking) : travel;
                 body = 0;
-                band = foam * k * smooth(0, 0.25, v) * (1 - smooth(0.75, 1, v));
+                band = foam * k * patch * smooth(0, 0.25, v) * (1 - smooth(0.75, 1, v));
+                deep = 0;
             }
         }
         if (part != WAVE_FOAM && hu > 1e-6) { // ripples on the surface, more the higher up (the foot stays exact)
@@ -198,6 +229,7 @@ public final class Fx2Shapes {
         out[Z] = from.z + dz * along + rz * across;
         out[BODY] = body;
         out[BAND] = band;
+        out[DEEP] = deep;
     }
 
     // ================================================================== wall
@@ -222,7 +254,9 @@ public final class Fx2Shapes {
         out[Z] = from.z + hz * u + nz * bulge;
         double body = Math.pow(k, 0.5) * smooth(0, 2, t) * (1 - smooth(s.ticks() - fall * 0.5, s.ticks(), t));
         out[BODY] = body;
-        out[BAND] = clamp(smooth(0.8, 1, v) + 0.8 * (1 - smooth(0, 0.12, v)), 0, 1) * body;
+        out[BAND] = clamp(smooth(0.8, 1, v) + 0.8 * (1 - smooth(0, 0.12, v)), 0, 1) * body
+                * clamp(0.6 + 0.6 * noise(u * lh * 0.4, v * 2 - t * 0.1, 8.5, seed), 0, 1);
+        out[DEEP] = 0.75 * (1 - smooth(0.7, 1, v));
     }
 
     // ================================================================== funnel
@@ -253,7 +287,7 @@ public final class Fx2Shapes {
         double ax = s.to().x - from.x, ay = s.to().y - from.y, az = s.to().z - from.z;
         double[] e = frame(ax, ay, az);
         long seed = s.seed();
-        double a = 2 * Math.PI * u, spin = funnelSpin(s, t);
+        double a = 2 * Math.PI * u + FUNNEL_TWIST * v, spin = funnelSpin(s, t);
         double rise = smooth(0, funnelGrow(s) * 0.7, t);
         double wob = 1 + 0.07 * noise(Math.cos(a - spin) * 1.6, Math.sin(a - spin) * 1.6, v * 2.2 - t * 0.04, seed);
         double r = funnelRadius(s, t, v) * wob;
@@ -265,7 +299,9 @@ public final class Fx2Shapes {
         out[Z] = from.z + az * h + e[2] * c1 + e[5] * c2;
         double body = smooth(0, 3, t) * (1 - smooth(s.ticks() - 3, s.ticks(), t));
         out[BODY] = body;
-        out[BAND] = smooth(0.85, 1, v) * body;
+        out[BAND] = smooth(0.85, 1, v) * body
+                * clamp(0.55 + 0.6 * noise(Math.cos(a - spin) * 2, Math.sin(a - spin) * 2, 5.5, seed), 0, 1);
+        out[DEEP] = 0.15 + 0.7 * (1 - v);
     }
 
     // ================================================================== tube
@@ -316,6 +352,7 @@ public final class Fx2Shapes {
         double body = smooth(0, 1.5, t) * (head - tail > 1e-4 ? 1 : 0);
         out[BODY] = body;
         out[BAND] = smooth(head - Math.min(1, 1.2 / len), head, f) * body;
+        out[DEEP] = 0.6;
     }
 
     // ================================================================== pool
@@ -343,25 +380,9 @@ public final class Fx2Shapes {
         double big = s.width();
         double r = poolRadius(s, t), ri = s.inner() > 0 ? poolInner(s, t) : 0;
         double x = (2 * u - 1) * big, z = (2 * v - 1) * big, d = Math.hypot(x, z);
-        if (d > r) {
-            if (d > 1e-9) {
-                x *= r / d;
-                z *= r / d;
-            }
-            d = r;
-        }
-        if (ri > 0 && d < ri) {
-            if (d < 1e-9) {
-                x = ri;
-                z = 0;
-            } else {
-                x *= ri / d;
-                z *= ri / d;
-            }
-            d = ri;
-        }
         double end = poolEnd(s, t), grow = poolGrow(s, t);
         double soft = Math.max(0.05, Math.min(0.8, 0.3 * r));
+        // the edge is drawn by opacity alone (the grid stays square): no squeezed cells along the rim
         double edge = 1 - smooth(r - soft, r, d);
         double hole = ri > 0 ? smooth(ri, ri + soft, d) : 1;
         double show = smooth(0, 2, t) * Math.pow(end, 0.7);
@@ -370,7 +391,9 @@ public final class Fx2Shapes {
         out[Y] = s.from().y + 0.05 + s.height() * grow * end * ripple * edge;
         out[Z] = s.from().z + z;
         out[BODY] = edge * hole * show;
-        out[BAND] = smooth(r - 1.1, r - 0.3, d) * (1 - smooth(r - 0.3, r, d)) * hole * show;
+        out[BAND] = smooth(r - 1.1, r - 0.3, d) * (1 - smooth(r - 0.3, r, d)) * hole * show
+                * clamp(0.55 + 0.6 * noise(x * 0.6, z * 0.6, t * 0.04 + 3.5, s.seed()), 0, 1);
+        out[DEEP] = r > 1e-6 ? clamp(0.3 + 0.55 * (1 - d / r), 0, 1) : 0;
     }
 
     // ================================================================== dome
@@ -398,6 +421,7 @@ public final class Fx2Shapes {
         double body = smooth(0, 2, t) * (1 - domePop(s, t));
         out[BODY] = body;
         out[BAND] = sphere ? 0 : (1 - smooth(0, 0.12, v)) * body;
+        out[DEEP] = 0.35;
     }
 
     // ================================================================== bolt and arc
@@ -427,7 +451,10 @@ public final class Fx2Shapes {
         return i * s.ticks() / (n + 0.6);
     }
 
-    /** How bright it is now (0 to 1): each flash jumps up and decays, the last fades out by the end of its life. */
+    /**
+     * How bright it is now (0 to 1): each flash jumps up, holds for a tick and decays; the last fades out by the end of
+     * its life.
+     */
     public static double boltBrightness(Spec s, double t) {
         if (t < 0 || t >= s.ticks()) return 0;
         if (s.kind() == Kind.ARC) {
@@ -437,7 +464,7 @@ public final class Fx2Shapes {
         double best = 0;
         for (int i = 0; i < n; i++) {
             double at = flashAt(s, i, n);
-            if (t >= at) best = Math.max(best, Math.exp(-(t - at) * 1.1));
+            if (t >= at) best = Math.max(best, Math.exp(-Math.max(0, t - at - 1) * 1.1));
         }
         return best * (1 - smooth(s.ticks() * 0.55, s.ticks(), t));
     }
@@ -525,7 +552,7 @@ public final class Fx2Shapes {
             case WAVE -> {
                 double len = waveLength(s);
                 double dx = (to.x - from.x) / len, dz = (to.z - from.z) / len, rx = -dz, rz = dx;
-                double back = -(1.32 * h + 1.61), ahead = len + 0.7 * h + Math.min(1.1 * h, 3.5) + 0.01;
+                double back = -(1.48 * h + 1.61), ahead = len + 0.8 * h + Math.min(1.4 * h, 4) + 0.01;
                 double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
                 for (double sl : new double[]{back, ahead}) {
                     for (double a : new double[]{-w, w}) {
@@ -537,7 +564,7 @@ public final class Fx2Shapes {
                     }
                 }
                 return new AABB(minX - 0.01, Math.min(from.y, to.y) - 0.01, minZ - 0.01,
-                        maxX + 0.01, Math.max(from.y, to.y) + 1.21 * h + 0.08, maxZ + 0.01);
+                        maxX + 0.01, Math.max(from.y, to.y) + 1.36 * h + 0.08, maxZ + 0.01);
             }
             case WALL -> {
                 double side = 0.15 + 0.5 * w + 0.01;
@@ -598,7 +625,7 @@ public final class Fx2Shapes {
      * every gap of the spec's lane mask.
      */
     static double coverage(Spec s, double across, double extent) {
-        double taper = Math.min(1.2, extent * 0.15);
+        double taper = Math.min(2.5, extent * 0.22);
         double k = smooth(0, taper, Math.min(across, 1 - across) * extent);
         if (s.mask() == Fx2.NO_GAPS || k <= 0) return Math.max(0, k);
         double pos = clamp(across, 0, 1) * Fx2.LANES;

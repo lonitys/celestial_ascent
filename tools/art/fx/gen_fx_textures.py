@@ -2,7 +2,7 @@
 
     python tools/art/fx/gen_fx_textures.py
 
-fx_foam   white water foam with bubble holes (alpha), the band on water sheets
+fx_foam   white water foam with bubble holes (alpha), the band on water sheets (32x32)
 fx_white  plain white, for glow ribbons and bands (lightning, hot lava crust)
 fx_light  soft bright shimmer, the body of the light material (drawn additive, tinted gold)
 fx_spark  a four-point glint, ice sparkles
@@ -39,32 +39,37 @@ def value_noise(x, y, grid, cells, period):
 
 
 def foam():
-    big, small = lattice(11, 4), lattice(12, 8)
+    """32x32 (two blocks per repeat on the sheets): soft-edged foam patches, small round bubbles with bright rims."""
+    n = 32
+    big, mid, small = lattice(11, 4), lattice(12, 8), lattice(14, 16)
     rng = random.Random(13)
-    im = Image.new('RGBA', (N, N))
-    for y in range(N):
-        for x in range(N):
-            n = 0.65 * value_noise(x, y, big, 4, 4) + 0.35 * value_noise(x, y, small, 8, 2) + (rng.random() - 0.5) * 0.18
-            if n > 0.52:
-                a, lum = 255, 252
-            elif n > 0.44:
-                a, lum = 205, 238
-            elif n > 0.36:
-                a, lum = 120, 226
-            else:
-                a, lum = 0, 220
-            im.putpixel((x, y), (lum - 6, lum - 2, 255 if lum > 240 else lum + 8, a))
-    # bubbles: little round holes with a bright rim
-    for cx, cy, r in [(3, 4, 1.6), (11, 3, 1.2), (7, 10, 1.9), (13, 12, 1.3), (1, 13, 1.1), (9, 6, 0.9)]:
-        for y in range(N):
-            for x in range(N):
-                dx = min(abs(x - cx), N - abs(x - cx))
-                dy = min(abs(y - cy), N - abs(y - cy))
+    im = Image.new('RGBA', (n, n))
+    alpha = [[0.0] * n for _ in range(n)]
+    for y in range(n):
+        for x in range(n):
+            v = (0.5 * value_noise(x, y, big, 4, 8) + 0.32 * value_noise(x, y, mid, 8, 4)
+                 + 0.18 * value_noise(x, y, small, 16, 2) + (rng.random() - 0.5) * 0.1)
+            alpha[y][x] = max(0.0, min(1.0, (v - 0.36) / 0.22))
+    bubbles = []
+    for _ in range(26):
+        bubbles.append((rng.random() * n, rng.random() * n, 0.7 + rng.random() * 1.6))
+    for y in range(n):
+        for x in range(n):
+            a = alpha[y][x]
+            rim = 0.0
+            for cx, cy, r in bubbles:
+                dx = min(abs(x + 0.5 - cx), n - abs(x + 0.5 - cx))
+                dy = min(abs(y + 0.5 - cy), n - abs(y + 0.5 - cy))
                 d = math.hypot(dx, dy)
                 if d < r:
-                    im.putpixel((x, y), (230, 240, 250, 0))
-                elif d < r + 0.9:
-                    im.putpixel((x, y), (255, 255, 255, 255))
+                    a *= 0.15
+                elif d < r + 1.0:
+                    rim = max(rim, 1 - (d - r))
+            a = max(a, rim * 0.95)
+            if rng.random() < 0.04:
+                a = max(a, 0.7)
+            lum = int(228 + 27 * min(1.0, a + rim * 0.3))
+            im.putpixel((x, y), (lum - 8, lum - 3, min(255, lum + 6), int(255 * a)))
     return im
 
 

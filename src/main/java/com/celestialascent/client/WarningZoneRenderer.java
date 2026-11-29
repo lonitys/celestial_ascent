@@ -107,7 +107,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
     private final Painter painter = new Painter();
 
-    /** Set while FxRenderer draws the zones it took over (the ones under its sheets), so they draw then. */
+    /** Set while FxRenderer draws the lines of the zones under its sheets ({@link #renderOnTop}). */
     private static boolean onTop;
 
     public WarningZoneRenderer(EntityRendererProvider.Context ctx) {
@@ -121,8 +121,9 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
     @Override
     public void render(WarningZone zone, float entityYaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int packedLight) {
-        // Under a real effect (Fx 2.0): drawn later, after the effect's sheets, so the zone shows on top of them.
-        if (!onTop && com.celestialascent.client.fx.FxRenderer.takesOver(zone)) return;
+        // Under a real effect (Fx 2.0): the base and fill now, seen through the effect; the rim and the fill's front
+        // after the effect's sheets, on top of them (renderOnTop), so outline and timing always read.
+        boolean under = !onTop && com.celestialascent.client.fx.FxRenderer.takesOver(zone);
         long started = PROFILE ? System.nanoTime() : 0;
         int life = zone.life();
         float age = zone.age() + partialTick;
@@ -155,6 +156,8 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         pose.translate(0, lift, 0); // no turn: the painter turns the zone's corners into world axes (block columns)
         Painter p = painter;
         p.begin(buffers.getBuffer(TYPE), pose.last(), zone, ground, rimWhite, appear, appear * rimAlpha, detail);
+        p.fills = !onTop;
+        p.lines = !under;
         float fill = zone.fill(partialTick);
         switch (zone.shape()) {
             case CIRCLE -> p.circle(zone.size(), fill, !steady);
@@ -171,9 +174,10 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
     }
 
     /**
-     * Draws a zone FxRenderer took over ({@link com.celestialascent.client.fx.FxRenderer#takesOver}), after the effects'
-     * sheets: the same zone, at {@code (x, y, z)} relative to the camera. The effects write no depth, so it lies on top
-     * of the water or lava over it and still hides behind blocks and creatures.
+     * Draws the lines (rim, and the fill's front) of a zone under a real effect
+     * ({@link com.celestialascent.client.fx.FxRenderer#takesOver}) after the effects' sheets, at {@code (x, y, z)}
+     * relative to the camera: the effects write no depth until after this, so the lines lie on top of the water or lava
+     * over them and still hide behind blocks and creatures. Its base and fill were drawn in the entity pass, under.
      */
     public static void renderOnTop(WarningZone zone, double x, double y, double z, float partialTick, MultiBufferSource buffers) {
         if (!(net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(zone) instanceof WarningZoneRenderer r)) return;
@@ -211,6 +215,8 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         ZoneGround ground;
         double zoneX, zoneZ;
         float cos, sin, appear, rimAlpha, detail;
+        /** Which layers to emit: base and fill, and the lines (crest and rim); both unless a real effect covers the zone. */
+        boolean fills = true, lines = true;
         final float[] accent = new float[3], dark = new float[3], rim = new float[3], front = new float[3];
 
         /** Outline and fill-front points ({x}, {z}); strip work arrays; the corners of the quad being emitted. */
@@ -375,6 +381,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
         /** Triangles from (cx, cz) to each edge of a polyline (closed: back to its start), alpha from centre to edge. */
         void fan(float cx, float cz, float[] xs, float[] zs, int n, boolean closed, float aCentre, float aEdge, float[] c) {
+            if (!fills) return;
             int edges = closed ? n : n - 1;
             float ac = aCentre * appear, ae = aEdge * appear;
             for (int i = 0; i < edges; i++) {
@@ -389,6 +396,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
         /** A band between two circles, alpha from the inner to the outer one. */
         void annulus(float r0, float r1, int n, float a0, float a1, float[] c) {
+            if (!fills) return;
             float[][] u = unit(n);
             a0 *= appear;
             a1 *= appear;
@@ -404,6 +412,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
         /** An axis-aligned rectangle, alpha from z0 to z1. */
         void gradient(float x0, float z0, float x1, float z1, float a0, float a1, float[] c) {
+            if (!fills) return;
             a0 *= appear;
             a1 *= appear;
             corner(0, x0, z0, SOLID_U, a0);
@@ -421,6 +430,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
          * gets a round join at sharp outward corners (a miter would draw the soft dark edge out into a spike).
          */
         void strip(float[] xs, float[] zs, int n, boolean closed, int side, float out, float in, Band band, float[] c, float alpha) {
+            if (!lines) return;
             int edges = closed ? n : n - 1;
             if (closed) side *= signedArea(xs, zs, n) >= 0 ? 1 : -1;
             for (int i = 0; i < edges; i++) {

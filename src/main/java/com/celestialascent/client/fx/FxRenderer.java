@@ -34,8 +34,9 @@ import java.util.List;
  * first, skipping what is outside the view, drawing effects past {@link #LOD_DISTANCE} blocks or past the frame's vertex
  * budget at low quality ({@link FxQuality}). The painters talk only to an {@link FxBackend} (the port boundary).
  *
- * <p>Warning zones stay readable: a zone under a sheet is not drawn in the entity pass but here, after the sheets
- * ({@link #takesOver}), and nothing of the effects writes depth, so the zone shows on top of the water or lava over it.
+ * <p>Warning zones stay readable: a zone under a sheet draws its base and fill in the entity pass as always (seen
+ * through the water) and its lines (rim, and the fill's front) here, after the sheets ({@link #takesOver}); the sheets'
+ * depth is written only after that, so the lines lie on top of the water or lava over them.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class FxRenderer {
@@ -144,8 +145,8 @@ public final class FxRenderer {
     }
 
     /**
-     * Whether FxRenderer draws this zone this frame, after its sheets, instead of the entity pass (WarningZoneRenderer
-     * asks): yes for a zone under a sheet.
+     * Whether FxRenderer draws this zone's lines this frame, after its sheets (WarningZoneRenderer asks, and then draws
+     * only its base and fill in the entity pass): yes for a zone under a sheet.
      */
     public static boolean takesOver(WarningZone zone) {
         if (FOOTPRINTS.isEmpty()) return false;
@@ -223,6 +224,7 @@ public final class FxRenderer {
             ON_TOP.clear();
             be.endZones();
         }
+        be.endDepth();
         profileNanos += System.nanoTime() - started;
         profileFrames++;
         profileVertices += be.vertices();
@@ -257,8 +259,9 @@ public final class FxRenderer {
     private static SheetPainter.Mat mat(Spec s, Cache c, ClientLevel level) {
         VanillaFxBackend be = backend;
         SheetPainter.Mat m = MAT;
-        m.spark = null;
+        m.spark = m.deep = null;
         m.pulse = m.sparkle = m.fresnel = false;
+        m.depth = true;
         switch (s.material()) {
             case WATER -> {
                 if (c.waterColor < 0) c.waterColor = BiomeColors.getAverageWaterColor(level, BlockPos.containing(s.from())) & 0xFFFFFF;
@@ -276,6 +279,7 @@ public final class FxRenderer {
                 m.bandTint = 0xF2F8FF;
                 m.bandAlpha = 0.95f;
                 m.bandLit = true;
+                m.deep = be.sprite(WHITE);
             }
             case LAVA -> {
                 m.flow = be.sprite(LAVA_FLOW);

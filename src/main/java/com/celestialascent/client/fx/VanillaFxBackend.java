@@ -26,7 +26,8 @@ import java.util.SequencedMap;
  * graphics is composited with water by depth. Render thread only.
  */
 final class VanillaFxBackend implements FxBackend {
-    private static RenderType type(String name, RenderStateShard.TransparencyStateShard blend, boolean sorted) {
+    private static RenderType type(String name, RenderStateShard.TransparencyStateShard blend, boolean sorted,
+                                   RenderStateShard.WriteMaskStateShard write) {
         return RenderType.create(CelestialAscent.MODID + "_fx_" + name, DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS,
                 1 << 16, false, sorted, RenderType.CompositeState.builder()
                         .setShaderState(new RenderStateShard.ShaderStateShard(GameRenderer::getParticleShader))
@@ -34,18 +35,24 @@ final class VanillaFxBackend implements FxBackend {
                         .setTransparencyState(blend)
                         .setLightmapState(RenderStateShard.LIGHTMAP)
                         .setCullState(RenderStateShard.NO_CULL)
-                        .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                        .setWriteMaskState(write)
                         .setOutputState(RenderStateShard.TRANSLUCENT_TARGET)
                         .createCompositeState(false));
     }
 
     /** Translucent sheets, sorted back to front on upload. */
-    static final RenderType SHEET = type("sheet", RenderStateShard.TRANSLUCENT_TRANSPARENCY, true);
+    static final RenderType SHEET = type("sheet", RenderStateShard.TRANSLUCENT_TRANSPARENCY, true, RenderStateShard.COLOR_WRITE);
     /** Bands on the sheets: a batch of their own after the sheets, so foam always lies on its water. */
-    static final RenderType SHEET_TOP = type("sheet_top", RenderStateShard.TRANSLUCENT_TRANSPARENCY, true);
+    static final RenderType SHEET_TOP = type("sheet_top", RenderStateShard.TRANSLUCENT_TRANSPARENCY, true, RenderStateShard.COLOR_WRITE);
     /** Additive glow (order free). */
-    static final RenderType GLOW = type("glow", RenderStateShard.LIGHTNING_TRANSPARENCY, false);
-    private static final RenderType[] TYPES = {SHEET, SHEET_TOP, GLOW};
+    static final RenderType GLOW = type("glow", RenderStateShard.LIGHTNING_TRANSPARENCY, false, RenderStateShard.COLOR_WRITE);
+    /**
+     * The sheets' depth, no colour: drawn last, after the warning zones on top. The shader drops fragments below 0.1
+     * alpha, so faint fringes leave no depth. With Fabulous graphics it lands in the translucent target's depth, which
+     * the composite sorts clouds and weather by.
+     */
+    static final RenderType DEPTH = type("depth", RenderStateShard.NO_TRANSPARENCY, false, RenderStateShard.DEPTH_WRITE);
+    private static final RenderType[] TYPES = {SHEET, SHEET_TOP, GLOW, DEPTH};
 
     private final MultiBufferSource.BufferSource source;
     private final VertexConsumer[] consumers = new VertexConsumer[TYPES.length];
@@ -98,12 +105,19 @@ final class VanillaFxBackend implements FxBackend {
         return vertices;
     }
 
-    /** Draws the three layers, in order. */
+    /** Draws the colour layers, in order (the depth pass waits for {@link #endDepth}). */
     void endEffects() {
         for (int i = 0; i < TYPES.length; i++) {
+            if (TYPES[i] == DEPTH) continue;
             source.endBatch(TYPES[i]);
             consumers[i] = null;
         }
+    }
+
+    /** Writes the sheets' depth, after the warning zones drawn on top of them. */
+    void endDepth() {
+        source.endBatch(DEPTH);
+        consumers[Layer.DEPTH.ordinal()] = null;
     }
 
     /** Where the warning zones drawn on top go (their own render type, through the shared buffer). */
