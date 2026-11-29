@@ -203,10 +203,14 @@ public class MagmaTitan extends TitanBoss {
     /** Its lava pools standing (a stage change takes them), each with the burns it has left. */
     private final List<Pool> pools = new ArrayList<>();
 
-    /** A lava pool: its zone (a hazard without pulses of its own: the burn clock burns it) and the burns it has left. */
+    /**
+     * A lava pool: its zone (a hazard without pulses of its own: the burn clock burns it), the burns it has left, and the
+     * pulse it last counted one down on (a pulse counts once, whether its burn landed then or on its retry).
+     */
     private static final class Pool {
         final Hazard hazard;
         int left = POOL_PULSES;
+        long counted = -1;
 
         Pool(Hazard hazard) {
             this.hazard = hazard;
@@ -710,11 +714,13 @@ public class MagmaTitan extends TitanBoss {
 
     /**
      * One lava pool: a steady circle that burns everyone in it on the burn clock ({@link #burnTick}), {@link #POOL_PULSES}
-     * times, then goes (it outlives its attack). Its zone stands until that last burn: at most {@link #POOL_TICKS} + 1
-     * ticks, as the clock's fifth pulse after it comes by then.
+     * times, then goes (it outlives its attack). Its zone stands until that last burn: {@link #POOL_TICKS} + 1 ticks at
+     * most as a rule, as the clock's fifth pulse after it comes by then; one pulse more where every burn of a pulse was
+     * swallowed and its retry too (a burn counts only where it landed, or where no one stood in the pool).
      */
     private void lavaPool(Telegraph zone) {
-        Hazard h = Hazard.start(this, zone, POOL_TICKS + 1, POOL_TICKS + 1, e -> {}); // no pulses of its own
+        int life = POOL_TICKS + BURN_EVERY + 1;
+        Hazard h = Hazard.start(this, zone, life, life, e -> {}); // no pulses of its own
         pools.removeIf(p -> p.hazard.gone());
         pools.add(new Pool(h));
         Vec3 c = zone.origin();
@@ -1040,15 +1046,39 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
+     * Runs {@code r} at game time {@code at}, unless the titan is dead or gone by then: now when that time has come (a
+     * plan resumed after a reload), else through {@link #laterUnlessDead}.
+     */
+    private void atTime(long at, Runnable r) {
+        long d = at - level().getGameTime();
+        if (d <= 0) r.run();
+        else laterUnlessDead((int) d, r);
+    }
+
+    /**
+     * A crack line of stage 2: its straight line (from, to: where its hazard stands if a cell is refused) and its jagged
+     * cells, a column every half block of its way.
+     */
+    private record CrackLine(Vec3 from, Vec3 to, List<Vec3> cells) {}
+
+    /**
+     * Stage 2's cracks as planned at the stage change, and the game time they start running (the clip's beat). Saved
+     * while they run (as ticks from now: {@code CracksIn}), so a save or an unload in the scene still brings every one of
+     * them; empty once they have run.
+     */
+    private final List<CrackLine> plannedCracks = new ArrayList<>();
+    private long cracksAt;
+    /** Set as a titan loads with a plan still running (cracks, streams): the rest of it is scheduled on its first tick. */
+    private boolean resumePlans;
+
+    /**
      * Stage 2's magma cracks: {@link #CRACK_LINES} jagged lines from {@link #CRACK_FROM} to {@link #CRACK_TO} blocks out
-     * (unbroken: a column every half block of their way), two blocks of each turning to magma every tick from the clip's
-     * beat (fight-long edits tagged {@link #CRACKS}), so they run out during the scene. A line with a cell refused (no arena edits, a claim) is a hazard instead for
-     * {@link #CRACK_FALLBACK_TICKS} ticks (it burns only once the scene is over).
+     * (unbroken: a column every half block of their way), planned now and run from the clip's beat ({@link #runCracks}).
      */
     private void spreadCracks() {
         Vec3 c = position();
         double a0 = random.nextDouble() * Math.PI * 2;
-        int beat = beatTick();
+        plannedCracks.clear();
         for (int k = 0; k < CRACK_LINES; k++) {
             double base = a0 + Math.PI * 2 * k / CRACK_LINES + (random.nextDouble() - 0.5) * 0.3;
             List<Vec3> cells = new ArrayList<>();
@@ -1062,29 +1092,62 @@ public class MagmaTitan extends TitanBoss {
                 }
                 if (columns.add(BlockPos.asLong(Mth.floor(px), 0, Mth.floor(pz)))) cells.add(new Vec3(px, c.y, pz));
             }
+            Vec3 from = new Vec3(c.x + Math.cos(base) * CRACK_FROM, c.y, c.z + Math.sin(base) * CRACK_FROM);
+            Vec3 to = new Vec3(c.x + Math.cos(base) * CRACK_TO, c.y, c.z + Math.sin(base) * CRACK_TO);
+            plannedCracks.add(new CrackLine(from, to, cells));
+        }
+        cracksAt = level().getGameTime() + beatTick();
+        runCracks();
+        hint("magma_cracks");
+    }
+
+    /** The cells of the stage-2 cracks still running, line by line (a GameTest hook; empty once they have run). */
+    public List<List<Vec3>> crackPlan() {
+        return plannedCracks.stream().map(CrackLine::cells).toList();
+    }
+
+    /**
+     * The planned cracks run from {@link #cracksAt}: two cells of each line turn to magma every tick (fight-long edits
+     * tagged {@link #CRACKS}), so they run out during the scene. A line with a cell refused (no arena edits, a claim) is
+     * a hazard on its straight line instead for {@link #CRACK_FALLBACK_TICKS} ticks (it burns only once the scene is
+     * over). Resumed after a reload: the cells already due crack again at once (magma already there changes nothing, and
+     * counts its refusals again), the rest on their ticks.
+     */
+    private void runCracks() {
+        long at = cracksAt;
+        boolean editsOff = !arena().allowed();
+        int span = 0;
+        for (CrackLine l : plannedCracks) {
+            List<Vec3> cells = l.cells();
             int[] refused = {0};
             for (int s = 0; s < cells.size(); s++) {
                 Vec3 cell = cells.get(s);
-                laterUnlessDead(beat + s / 2, () -> {
+                atTime(at + s / 2, () -> {
                     if (crack(cell, CRACKS, ArenaEditData.FOREVER) == Crack.REFUSED) refused[0]++;
                     sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 1, 0.2, 0.05, 0.2, 0);
                 });
             }
-            Vec3 from = new Vec3(c.x + Math.cos(base) * CRACK_FROM, c.y, c.z + Math.sin(base) * CRACK_FROM);
-            Vec3 to = new Vec3(c.x + Math.cos(base) * CRACK_TO, c.y, c.z + Math.sin(base) * CRACK_TO);
-            boolean editsOff = !arena().allowed();
-            laterUnlessDead(beat + cells.size() / 2 + 1, () -> {
+            int end = cells.size() / 2 + 1;
+            span = Math.max(span, end);
+            atTime(at + end, () -> {
                 if (!editsOff && refused[0] == 0) return;
-                Telegraph line = Telegraph.line(floor(from), floor(to), 1.0);
+                Telegraph line = Telegraph.line(floor(l.from()), floor(l.to()), 1.0);
                 // The burn clock burns it (never in a scene: passiveTick); no pulses of its own.
                 crackHazards.add(Hazard.start(this, line, CRACK_FALLBACK_TICKS, CRACK_FALLBACK_TICKS, e -> {}));
             });
         }
-        hint("magma_cracks");
+        atTime(at + span + 1, plannedCracks::clear);
     }
 
-    /** Stage 3's lava streams: each a line of points on the ground (its segments' zones burn). Saved. */
+    /** Stage 3's lava streams once they flow: each a line of points on the ground (its segments' zones burn). Saved. */
     private final List<List<Vec3>> streams = new ArrayList<>();
+    /**
+     * Stage 3's streams as planned at the stage change, until they flow on the clip's beat, and the game time of that
+     * beat. Saved (the time as ticks from now: {@code StreamsIn}), so a save or an unload in the scene before the beat
+     * still brings them on time, and the magma under them.
+     */
+    private final List<List<Vec3>> plannedStreams = new ArrayList<>();
+    private long streamsAt;
     /** Game time the streams' zones must be made again (their moving steps). */
     private long streamZonesNext;
 
@@ -1108,10 +1171,8 @@ public class MagmaTitan extends TitanBoss {
 
     /**
      * Stage 3's lava streams: {@link #STREAM_COUNT} streams from {@link #STREAM_FROM} to {@link #STREAM_TO} blocks out,
-     * {@link #STREAM_SEGMENTS} bending segments each, {@link #STREAM_HALF_WIDTH} each side of their line. On the clip's
-     * beat their zones show (the burning starts once the scene is over: passiveTick) and the ground under them turns to
-     * magma, the inner end first (fight-long edits tagged {@link #STREAMS}, never under a creature, nothing where the
-     * edit is refused: the zone burns all the same).
+     * {@link #STREAM_SEGMENTS} bending segments each, {@link #STREAM_HALF_WIDTH} each side of their line, planned now and
+     * flowing from the clip's beat ({@link #runStreams}).
      */
     private void flowStreams() {
         Vec3 c = position();
@@ -1129,20 +1190,28 @@ public class MagmaTitan extends TitanBoss {
             made.add(pts);
         }
         streams.clear();
-        int beat = beatTick();
-        laterUnlessDead(beat, () -> {
-            streams.addAll(made);
-            int life = Math.max(2, sceneTicksLeft() + 1);
-            for (Telegraph z : streamZones()) telegraph(z.moving(), stageColor(), life);
-            streamZonesNext = level().getGameTime() + life - 1;
-            hint("lava_streams");
-        });
-        // The ground under them, a row a tick from the inner end out.
-        for (List<Vec3> pts : made) {
+        plannedStreams.clear();
+        plannedStreams.addAll(made);
+        streamsAt = level().getGameTime() + beatTick();
+        runStreams();
+    }
+
+    /**
+     * The planned streams flow at {@link #streamsAt} ({@link #releaseStreams}: their zones show, the burning starts once
+     * the scene is over: passiveTick) and the ground under them turns to magma, a row a tick from the inner end out
+     * (fight-long edits tagged {@link #STREAMS}, never under a creature, nothing where the edit is refused: the zone
+     * burns all the same). Resumed after a reload: the streams flow on their time (at once if it has passed), the rows
+     * already due crack again at once (magma already there changes nothing), the rest on their ticks.
+     */
+    private void runStreams() {
+        long at = streamsAt;
+        List<List<Vec3>> all = List.copyOf(plannedStreams.isEmpty() ? streams : plannedStreams);
+        if (!plannedStreams.isEmpty()) atTime(at, this::releaseStreams);
+        for (List<Vec3> pts : all) {
             List<List<Vec3>> rows = streamRows(pts);
             for (int r = 0; r < rows.size(); r++) {
                 List<Vec3> row = rows.get(r);
-                laterUnlessDead(beat + r, () -> {
+                atTime(at + r, () -> {
                     for (Vec3 cell : row) {
                         crack(cell, STREAMS, ArenaEditData.FOREVER);
                         if (random.nextInt(3) == 0) sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 1, 0.2, 0.05, 0.2, 0);
@@ -1150,6 +1219,25 @@ public class MagmaTitan extends TitanBoss {
                 });
             }
         }
+    }
+
+    /** The planned streams flow: their zones show at once (through the rest of the scene), then passiveTick's steps. */
+    private void releaseStreams() {
+        if (plannedStreams.isEmpty()) return;
+        streams.clear();
+        streams.addAll(plannedStreams);
+        plannedStreams.clear();
+        int life = Math.max(2, sceneTicksLeft() + 1);
+        for (Telegraph z : streamZones()) telegraph(z.moving(), stageColor(), life);
+        streamZonesNext = level().getGameTime() + life - 1;
+        hint("lava_streams");
+    }
+
+    /** The last tick a row of magma is still to come under the streams (planned or flowing), from {@link #streamsAt}. */
+    private long streamGroundEnd() {
+        int rows = 0;
+        for (List<Vec3> pts : plannedStreams.isEmpty() ? streams : plannedStreams) rows = Math.max(rows, streamRows(pts).size());
+        return streamsAt + rows;
     }
 
     /** The block columns under a stream, in rows a block apart along it (from its inner end), each column once. */
@@ -1217,11 +1305,18 @@ public class MagmaTitan extends TitanBoss {
      * ({@link #AURA_DAMAGE}, shown as a ring that moves with it, burning from its second pulse), a lava pool
      * ({@link #POOL_DAMAGE}) and a crack hazard ({@link #CRACK_FALLBACK_DAMAGE}); each kind once however many of its
      * zones the victim stands in. Hits of separate clocks fell inside each other's damage cooldown and were swallowed
-     * or cut short; one summed hit loses none of them. A pool's burn counts down with every pulse, a victim in it or not.
+     * or cut short; one summed hit loses none of them.
+     * <p>
+     * Against a designed hit's damage cooldown (vanilla's 10 ticks): a burn it swallowed (a meteor a few ticks before the
+     * pulse) is kept for that victim and tried once more as the cooldown ends, within {@link #COOLDOWN} ticks
+     * ({@link #retryBurns}); and a designed hit right after a burn is dealt in full ({@link #strike}). A pool counts a
+     * burn down when it landed on someone in it (on the pulse or its retry), or when no one stood in it.
      */
     private void burnTick() {
         long now = level().getGameTime();
+        retryBurns(now);
         if (now % BURN_EVERY != 0) return;
+        pendingBurns.clear(); // tried once, within the cooldown: never carried into the next pulse
         Map<LivingEntity, Float> burn = new LinkedHashMap<>();
         addBurn(burn, streamZones(), STREAM_DAMAGE);
         if (phase() >= 2) {
@@ -1233,16 +1328,92 @@ public class MagmaTitan extends TitanBoss {
             Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, 0.2, 0), AURA_RADIUS, 30, 0);
         }
         pools.removeIf(p -> p.hazard.gone());
-        addBurn(burn, pools.stream().map(p -> p.hazard.area()).toList(), POOL_DAMAGE);
-        for (Pool p : List.copyOf(pools)) {
-            if (--p.left <= 0) {
-                p.hazard.discard();
-                pools.remove(p);
-            }
+        Map<LivingEntity, List<Pool>> poolsOf = new LinkedHashMap<>();
+        for (Pool p : pools) {
+            for (LivingEntity e : enemiesIn(p.hazard.area())) poolsOf.computeIfAbsent(e, k -> new ArrayList<>()).add(p);
         }
+        for (LivingEntity e : poolsOf.keySet()) burn.merge(e, POOL_DAMAGE, Float::sum); // once however many pools
         crackHazards.removeIf(Hazard::gone);
         addBurn(burn, crackHazards.stream().map(Hazard::area).toList(), CRACK_FALLBACK_DAMAGE);
-        burn.forEach(this::hitTarget);
+        Set<Pool> landed = new HashSet<>(), stoodIn = new HashSet<>();
+        burn.forEach((e, damage) -> {
+            List<Pool> in = poolsOf.getOrDefault(e, List.of());
+            stoodIn.addAll(in);
+            if (burnOnce(e, damage)) landed.addAll(in);
+            else pendingBurns.put(e.getUUID(), new PendingBurn(e, damage, in, now));
+        });
+        for (Pool p : List.copyOf(pools)) {
+            if (!stoodIn.contains(p) || landed.contains(p)) countDown(p, now);
+        }
+    }
+
+    /** Vanilla's damage cooldown: a hit within this many ticks of the last that is no stronger is swallowed. */
+    private static final int COOLDOWN = 10;
+
+    /** A burn a victim's damage cooldown swallowed on pulse {@code pulse}, with the pools it would count down. */
+    private record PendingBurn(LivingEntity victim, float damage, List<Pool> pools, long pulse) {}
+
+    /** The burns swallowed on the last pulse, by victim: each tried once more as its cooldown ends. */
+    private final Map<UUID, PendingBurn> pendingBurns = new LinkedHashMap<>();
+
+    /** A burn that landed: its damage source (which tells its cooldown from another hit's) and when. By victim. */
+    private record BurnMark(DamageSource source, long at) {}
+
+    private final Map<UUID, BurnMark> burnMarks = new LinkedHashMap<>();
+
+    /**
+     * Each swallowed burn ({@link #pendingBurns}) is tried once, on the first tick its victim's cooldown has ended
+     * (within {@link #COOLDOWN} ticks of its pulse); landed, it counts its pools down for that pulse. A victim gone, or
+     * still in a cooldown past that, is dropped. (passiveTick: never in a scene.)
+     */
+    private void retryBurns(long now) {
+        burnMarks.values().removeIf(m -> now - m.at() > COOLDOWN);
+        for (var it = pendingBurns.values().iterator(); it.hasNext(); ) {
+            PendingBurn b = it.next();
+            LivingEntity e = b.victim();
+            if (now - b.pulse() > COOLDOWN || !isEnemy(e) || e.level() != level()) {
+                it.remove();
+            } else if (e.invulnerableTime <= COOLDOWN) {
+                it.remove();
+                if (burnOnce(e, b.damage())) {
+                    for (Pool p : b.pools()) if (pools.contains(p)) countDown(p, b.pulse());
+                }
+            }
+        }
+    }
+
+    /** One burn on {@code e} through {@link #strike}; landed, it is marked, so a designed hit right after is dealt in full. */
+    private boolean burnOnce(LivingEntity e, float damage) {
+        DamageSource before = e.getLastDamageSource();
+        boolean landed = strike(e, damage);
+        DamageSource after = e.getLastDamageSource();
+        if (landed && after != null && after != before && after.getEntity() == this) {
+            burnMarks.put(e.getUUID(), new BurnMark(after, level().getGameTime()));
+        }
+        return landed;
+    }
+
+    /** A pool's burn for {@code pulse} counted (once per pulse); after its last it goes. */
+    private void countDown(Pool p, long pulse) {
+        if (p.counted == pulse) return;
+        p.counted = pulse;
+        if (--p.left <= 0) {
+            p.hazard.discard();
+            pools.remove(p);
+        }
+    }
+
+    /**
+     * {@link CelestialBoss#strike}, but a designed hit that comes while its target's damage cooldown is one of its own
+     * burns (the burn clock's, the last hit that landed on it, within {@link #COOLDOWN} ticks) clears that cooldown
+     * first, for this target only: the hit is dealt in full instead of for what it has over the burn (trap 1: the
+     * titan's own hits never cut each other). Any other cooldown (another mob's hit, its own designed hit) stays.
+     */
+    @Override
+    public boolean strike(LivingEntity e, float damage) {
+        BurnMark m = burnMarks.remove(e.getUUID());
+        if (m != null && e.invulnerableTime > COOLDOWN && e.getLastDamageSource() == m.source()) e.invulnerableTime = 0;
+        return super.strike(e, damage);
     }
 
     /** Adds {@code damage} to the burn of every enemy in any of {@code zones} (once however many it stands in). */
@@ -1256,6 +1427,14 @@ public class MagmaTitan extends TitanBoss {
     public void tick() {
         super.tick();
         if (level().isClientSide) return;
+        if (resumePlans) {
+            // Loaded with a plan still running (saved in the scene before the beat, or while its magma ran): its
+            // scheduled steps were lost with the old titan, so the rest comes now and on time.
+            resumePlans = false;
+            if (isAlive() && !plannedCracks.isEmpty()) runCracks();
+            if (isAlive() && resumeStreams) runStreams();
+            resumeStreams = false;
+        }
         if (shellBroke) {
             shellBroke = false;
             shellHp = 0;
@@ -1473,7 +1652,8 @@ public class MagmaTitan extends TitanBoss {
             end.y = 0;
             Quaternionf land = new Quaternionf(spin).rotateX(0.7f);
             Vector3f gone = new Vector3f(p.size()).mul(0.05f);
-            laterUnlessDead(6, () -> Fx.reshape(d, crustShape(end, land, gone), CRUST_FLIGHT - 7));
+            // laterUnlessRemoved as the rest of the intro: a titan killed in these 6 ticks still lets its plates fall.
+            laterUnlessRemoved(6, () -> Fx.reshape(d, crustShape(end, land, gone), CRUST_FLIGHT - 7));
         }
         Vec3 c = position();
         s.sendParticles(ParticleTypes.LAVA, c.x, c.y + 1.5, c.z, 24, 1.4, 1.0, 1.4, 0.3);
@@ -1502,9 +1682,12 @@ public class MagmaTitan extends TitanBoss {
      * fire goes out ({@link #DEATH_CRUMBLE}; gone 16 ticks later).
      */
     public static final int DEATH_KNEES = 24, DEATH_FISTS = 60, DEATH_CRUMBLE = 96;
-    /** Where those happen on the model (model pixels): its knees as they meet the ground, its fists as they land. */
-    private static final List<Vec3> DEATH_KNEES_AT = List.of(new Vec3(-9.5, 1, 6.5), new Vec3(9.5, 1, 6.5));
-    private static final List<Vec3> DEATH_FISTS_AT = List.of(new Vec3(-17, 1, -40), new Vec3(17, 1, -40));
+    /**
+     * Where those happen on the model (model pixels, the right side; the left mirrored): its right knee as it meets the
+     * ground, its right fist as it lands. Exported as the points "death_knee" and "death_fist": the clip solves its fists
+     * onto death_fist and checks that its knee comes down on death_knee (magma_titan_anims.py).
+     */
+    public static final Vec3 DEATH_KNEE = new Vec3(-9.2, 1, 5.3), DEATH_FIST = new Vec3(-17, 1, -40);
 
     /**
      * The death, in step with its clip (instead of the default smoke, which hid the body): smoke and sparks off its chest
@@ -1524,16 +1707,16 @@ public class MagmaTitan extends TitanBoss {
             sl.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 8, 0.4, 0.3, 0.4, 0.02);
         }
         if (deathTime == beats.knees()) {
-            for (Vec3 at : DEATH_KNEES_AT) {
-                Vec3 p = modelPoint(at);
+            for (int side : new int[]{1, -1}) {
+                Vec3 p = modelPoint(new Vec3(DEATH_KNEE.x * side, DEATH_KNEE.y, DEATH_KNEE.z));
                 sl.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 4, 0.3, 0.1, 0.3, 0.02);
                 sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 3, 0.3, 0.1, 0.3, 0.1);
             }
             playSound(SoundEvents.ANVIL_LAND, 1.2f, 0.4f);
         }
         if (deathTime == beats.fists()) {
-            for (Vec3 at : DEATH_FISTS_AT) {
-                Vec3 p = modelPoint(at);
+            for (int side : new int[]{1, -1}) {
+                Vec3 p = modelPoint(new Vec3(DEATH_FIST.x * side, DEATH_FIST.y, DEATH_FIST.z));
                 sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 8, 0.35, 0.1, 0.35, 0.25);
                 sl.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 4, 0.35, 0.1, 0.35, 0.02);
             }
@@ -1599,6 +1782,8 @@ public class MagmaTitan extends TitanBoss {
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
         x.point("slam_fist", SLAM_FIST);
         x.point("punch_fist", PUNCH_FIST);
+        x.point("death_knee", DEATH_KNEE);
+        x.point("death_fist", DEATH_FIST);
         int meteorAt = attack("meteor").impactTick();
         int[] landings = new int[METEOR_VOLLEYS], calls = new int[METEOR_VOLLEYS];
         for (int k = 0; k < METEOR_VOLLEYS; k++) {
@@ -1660,18 +1845,21 @@ public class MagmaTitan extends TitanBoss {
             tag.putFloat("ShellMax", shellMax);
             tag.putLong("ShellUntil", shellUntil);
         }
-        if (!streams.isEmpty()) {
-            ListTag list = new ListTag();
-            for (List<Vec3> s : streams) {
-                ListTag pts = new ListTag();
-                for (Vec3 p : s) {
-                    pts.add(DoubleTag.valueOf(p.x));
-                    pts.add(DoubleTag.valueOf(p.y));
-                    pts.add(DoubleTag.valueOf(p.z));
-                }
-                list.add(pts);
+        long now = level().getGameTime();
+        if (!streams.isEmpty()) tag.put("Streams", writeLines(streams));
+        // Plans still running (trap 5): their times as ticks from now, so an unload that stops the titan's clock while
+        // the level's runs on keeps them in step with its scene.
+        if (!plannedStreams.isEmpty()) tag.put("PlannedStreams", writeLines(plannedStreams));
+        if (!plannedStreams.isEmpty() || (!streams.isEmpty() && now <= streamGroundEnd())) tag.putLong("StreamsIn", streamsAt - now);
+        if (!plannedCracks.isEmpty()) {
+            List<List<Vec3>> lines = new ArrayList<>();
+            for (CrackLine l : plannedCracks) {
+                List<Vec3> pts = new ArrayList<>(List.of(l.from(), l.to()));
+                pts.addAll(l.cells());
+                lines.add(pts);
             }
-            tag.put("Streams", list);
+            tag.put("CrackPlan", writeLines(lines));
+            tag.putLong("CracksIn", cracksAt - now);
         }
     }
 
@@ -1681,14 +1869,48 @@ public class MagmaTitan extends TitanBoss {
         shellHp = tag.getFloat("ShellHp");
         shellMax = tag.getFloat("ShellMax");
         shellUntil = tag.getLong("ShellUntil");
+        long now = level().getGameTime();
         streams.clear();
-        for (Tag t : tag.getList("Streams", Tag.TAG_LIST)) {
+        streams.addAll(readLines(tag, "Streams", 2));
+        plannedStreams.clear();
+        plannedStreams.addAll(readLines(tag, "PlannedStreams", 2));
+        resumeStreams = tag.contains("StreamsIn");
+        streamsAt = now + tag.getLong("StreamsIn");
+        plannedCracks.clear();
+        for (List<Vec3> pts : readLines(tag, "CrackPlan", 3)) plannedCracks.add(new CrackLine(pts.get(0), pts.get(1), List.copyOf(pts.subList(2, pts.size()))));
+        cracksAt = now + tag.getLong("CracksIn");
+        resumePlans = resumeStreams || !plannedCracks.isEmpty();
+        streamZonesNext = 0;
+        if (phase() >= 2) enrage();
+    }
+
+    /** Whether the streams' plan (their flowing, the magma under them) was saved still running: resumed on the first tick. */
+    private boolean resumeStreams;
+
+    /** Lines of points as NBT: a list per line, its points' x, y, z after each other. */
+    private static ListTag writeLines(List<List<Vec3>> lines) {
+        ListTag list = new ListTag();
+        for (List<Vec3> s : lines) {
+            ListTag pts = new ListTag();
+            for (Vec3 p : s) {
+                pts.add(DoubleTag.valueOf(p.x));
+                pts.add(DoubleTag.valueOf(p.y));
+                pts.add(DoubleTag.valueOf(p.z));
+            }
+            list.add(pts);
+        }
+        return list;
+    }
+
+    /** {@link #writeLines}' lines back, each with at least {@code min} points (shorter ones are dropped). */
+    private static List<List<Vec3>> readLines(CompoundTag tag, String key, int min) {
+        List<List<Vec3>> out = new ArrayList<>();
+        for (Tag t : tag.getList(key, Tag.TAG_LIST)) {
             ListTag pts = (ListTag) t;
             List<Vec3> s = new ArrayList<>();
             for (int k = 0; k + 2 < pts.size(); k += 3) s.add(new Vec3(pts.getDouble(k), pts.getDouble(k + 1), pts.getDouble(k + 2)));
-            if (s.size() >= 2) streams.add(s);
+            if (s.size() >= min) out.add(s);
         }
-        streamZonesNext = 0;
-        if (phase() >= 2) enrage();
+        return out;
     }
 }

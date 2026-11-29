@@ -541,6 +541,116 @@ public final class MagmaTitanTests {
         });
     }
 
+    /**
+     * A stage-3 titan at the centre, loaded with a lava stream from {@code from} to {@code to} (relative; no stage
+     * change), held in place and idle, targeting {@code p}.
+     */
+    private static MagmaTitan withStream(GameTestHelper h, ServerPlayer p, Vec3 from, Vec3 to) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        MagmaTitan boss = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Phase", 2);
+        tag.putBoolean("IntroDone", true);
+        net.minecraft.nbt.ListTag streams = new net.minecraft.nbt.ListTag(), pts = new net.minecraft.nbt.ListTag();
+        for (Vec3 q : List.of(h.absoluteVec(from), h.absoluteVec(to))) {
+            pts.add(net.minecraft.nbt.DoubleTag.valueOf(q.x));
+            pts.add(net.minecraft.nbt.DoubleTag.valueOf(q.y));
+            pts.add(net.minecraft.nbt.DoubleTag.valueOf(q.z));
+        }
+        streams.add(pts);
+        tag.put("Streams", streams);
+        boss.load(tag);
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(CENTRE_AT));
+        boss.moveTo(at.x, at.y, at.z, 0, 0);
+        h.getLevel().addFreshEntity(boss);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        holdInPlace(h, () -> boss);
+        return boss;
+    }
+
+    /**
+     * Trap 1 against the burn clock: a player stands in a lava stream (a burn every pulse, game time % BURN_EVERY == 0)
+     * out of the heat, and a meteor is forced so that its first volley lands {@code offset} ticks after a pulse (the
+     * force comes after the titan's tick: its impact BossAttack.impactTick + 1 ticks later). Checks that every meteor
+     * hits in full ({@link MagmaTitan#METEOR_VOLLEYS}, {@link MagmaTitan#METEOR_EVERY} apart), that every hit is a whole
+     * burn or a whole meteor, and that every pulse's burn lands within the cooldown after it; then hands the first
+     * landing's tick, the burns' ticks and the pulses' ticks to {@code check}.
+     */
+    private static void meteorAgainstTheBurns(GameTestHelper h, int offset, TriConsumer check) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5)); // 6 from the titan: out of its heat
+        MagmaTitan boss = withStream(h, p, new Vec3(3.5, 2, 2.5), new Vec3(13.5, 2, 2.5));
+        List<float[]> hits = hitLog(h, boss, p, START);
+        BossAttack a = boss.attack("meteor");
+        int lead = a.impactTick() + 1;
+        int[] forcedAt = {-1}, base = {0};
+        h.onEachTick(() -> {
+            long now = h.getLevel().getGameTime();
+            base[0] = (int) Math.floorMod(now - h.getTick(), (long) MagmaTitan.BURN_EVERY);
+            if (forcedAt[0] < 0 && h.getTick() >= START && Math.floorMod(now + lead - offset, MagmaTitan.BURN_EVERY) == 0) {
+                forcedAt[0] = (int) h.getTick();
+                boss.forceAttack(a, p);
+            }
+        });
+        int end = START + MagmaTitan.BURN_EVERY + a.duration() + 2 * MagmaTitan.BURN_EVERY;
+        h.runAfterDelay(end, () -> {
+            int land = forcedAt[0] + lead;
+            float meteor = scaled(MagmaTitan.METEOR_DAMAGE), burn = scaled(MagmaTitan.STREAM_DAMAGE);
+            List<Integer> meteors = new ArrayList<>(), burns = new ArrayList<>(), pulses = new ArrayList<>();
+            for (float[] hit : hits) {
+                if (Math.abs(hit[1] - meteor) < 0.01) meteors.add((int) hit[0]);
+                else if (Math.abs(hit[1] - burn) < 0.01) burns.add((int) hit[0]);
+                else h.fail("every hit a whole meteor (" + meteor + ") or a whole burn (" + burn + "): " + describe(hits));
+            }
+            List<Integer> want = new ArrayList<>();
+            for (int k = 0; k < MagmaTitan.METEOR_VOLLEYS; k++) want.add(land + k * MagmaTitan.METEOR_EVERY);
+            CoreTests.eq(h, want, meteors, "every meteor in full, on its volley: " + describe(hits));
+            for (int t = START + MagmaTitan.BURN_EVERY; t < end - MagmaTitan.BURN_EVERY; t++) {
+                if (Math.floorMod(t + base[0], MagmaTitan.BURN_EVERY) != 0) continue;
+                pulses.add(t);
+                int pulse = t;
+                long landed = burns.stream().filter(b -> b >= pulse && b <= pulse + 10).count();
+                CoreTests.eq(h, 1L, landed, "the burn of the pulse at " + pulse + " landed once within the cooldown: " + describe(hits));
+            }
+            check.accept(land, burns, pulses);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** What {@link #meteorAgainstTheBurns} hands on: the first landing's tick, the burns' ticks, the pulses' ticks. */
+    @FunctionalInterface
+    private interface TriConsumer {
+        void accept(int land, List<Integer> burns, List<Integer> pulses);
+    }
+
+    /**
+     * M1: a meteor landing 3 ticks after a burn pulse deals its full damage (the burn's cooldown is cleared for it), and
+     * so does every later volley; the pulse 5 ticks after the second meteor is swallowed and retried as its cooldown ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "magma_burn_meteor_after", skyAccess = true)
+    public static void meteorJustAfterAPulseHitsInFull(GameTestHelper h) {
+        meteorAgainstTheBurns(h, 3, (land, burns, pulses) -> {
+            h.assertTrue(burns.contains(land - 3), "the pulse 3 ticks before the meteor burned: " + burns + ", landing " + land);
+            int second = land + MagmaTitan.METEOR_EVERY;
+            // As its cooldown ends: 10 ticks after the meteor (11 if the player ticks after the titan).
+            h.assertTrue(burns.contains(second + 10) || burns.contains(second + 11), "the pulse 5 ticks after the second meteor came as its cooldown ended: " + burns);
+        });
+    }
+
+    /**
+     * M1: a burn pulse 9 ticks after a meteor (inside its damage cooldown) is not lost: it is retried as the cooldown
+     * ends, one tick later, and lands; the next meteor, 2 ticks after that burn, still hits in full.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "magma_burn_meteor_before", skyAccess = true)
+    public static void pulseJustAfterAMeteorIsRetried(GameTestHelper h) {
+        meteorAgainstTheBurns(h, MagmaTitan.BURN_EVERY - 9, (land, burns, pulses) -> {
+            h.assertTrue(pulses.contains(land + 9), "a pulse 9 ticks after the first meteor: " + pulses + ", landing " + land);
+            h.assertTrue(burns.contains(land + 10) || burns.contains(land + 11), "its burn retried as the cooldown ended, and landed: " + burns);
+            h.assertTrue(!burns.contains(land + 9), "not on the pulse itself (the cooldown swallowed it): " + burns);
+        });
+    }
+
     /** Every volley of the molten rain drops a glob on a player standing still: one full hit a volley, 14 ticks apart. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_rain_volleys")
     public static void moltenRainEveryVolleyLands(GameTestHelper h) {
@@ -1180,6 +1290,135 @@ public final class MagmaTitanTests {
             List<com.celestialascent.boss.WarningZone> zones = h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
                     boss[0].getBoundingBox().inflate(24), z -> !z.isRemoved() && z.shape() == Telegraph.Shape.LINE && !oldZones.contains(z.getUUID()));
             h.assertTrue(zones.size() >= MagmaTitan.STREAM_COUNT, "the reloaded titan shows the streams' zones again, " + zones.size());
+            done(h, boss[0], p);
+            h.succeed();
+        });
+    }
+
+    /** Saves {@code old}, unloads it (as a chunk unload does) and loads a new titan from the save, pinned to {@code p}. */
+    private static MagmaTitan reload(GameTestHelper h, MagmaTitan old, ServerPlayer p) {
+        CompoundTag tag = new CompoundTag();
+        old.saveWithoutId(tag);
+        old.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        AiRuleTests.unpin(old);
+        MagmaTitan again = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        again.load(tag);
+        h.getLevel().addFreshEntity(again);
+        AiRuleTests.pin(again, p);
+        AiRuleTests.idle(again);
+        return again;
+    }
+
+    /**
+     * Trap 5: a save and reload in the stage-3 scene before its beat loses nothing. The streams were planned as the scene
+     * began; the reloaded titan's streams flow on the beat all the same, the magma comes under them, and once the scene
+     * is over they burn a player standing in one.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "magma_streams_midscene", skyAccess = true)
+    public static void streamsSurviveAReloadInTheScene(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 1.5));
+        MagmaTitan[] boss = {titan(h, CENTRE_AT, 1)};
+        AiRuleTests.pin(boss[0], p);
+        AiRuleTests.idle(boss[0]);
+        h.onEachTick(() -> {
+            for (BossMinion m : boss[0].minions()) m.discard();
+        });
+        holdInPlace(h, () -> boss[0]);
+        float[] dealt = {0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            if (lost > 0) dealt[0] += lost;
+            p.setHealth(p.getMaxHealth());
+        });
+        long[] flowedAt = {-1};
+        h.onEachTick(() -> {
+            if (flowedAt[0] < 0 && !boss[0].streams().isEmpty()) flowedAt[0] = h.getLevel().getGameTime() - boss[0].sceneStart();
+        });
+        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.3f));
+        h.runAfterDelay(START + 6, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss[0].scene(), "in the scene");
+            CoreTests.eq(h, List.of(), boss[0].streams(), "no stream before the beat");
+            h.assertTrue(h.getLevel().getGameTime() - boss[0].sceneStart() + 4 < boss[0].beatTick(), "saved well before the beat");
+            boss[0] = reload(h, boss[0], p);
+            CoreTests.eq(h, BossScene.TRANSITION, boss[0].scene(), "the reloaded titan goes on with the scene");
+            CoreTests.eq(h, List.of(), boss[0].streams(), "no stream before the beat after the reload");
+        });
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS - 2, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss[0].scene(), "still the scene");
+            CoreTests.eq(h, MagmaTitan.STREAM_COUNT, boss[0].streams().size(), "the reloaded titan's streams");
+            h.assertTrue(Math.abs(flowedAt[0] - boss[0].beatTick() - 1) <= 1, "they flowed on the beat: " + flowedAt[0] + ", beat " + boss[0].beatTick());
+            List<BlockPos> ground = boss[0].arena().positions(MagmaTitan.STREAMS);
+            h.assertTrue(ground.size() >= 10, "magma under the streams, " + ground.size());
+            for (BlockPos q : ground) h.assertTrue(h.getLevel().getBlockState(q).is(Blocks.MAGMA_BLOCK), "magma at " + q);
+            Vec3 m = middle(boss[0].streamZones().get(0));
+            p.teleportTo(m.x, m.y, m.z);
+            dealt[0] = 0;
+        });
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + MagmaTitan.STREAM_EVERY + 4, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss[0].scene(), "the scene is over");
+            h.assertTrue(dealt[0] >= scaled(MagmaTitan.STREAM_DAMAGE) - 0.01, "the stream burned the player once the scene was over, " + dealt[0]);
+            done(h, boss[0], p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Trap 5 for the stage-2 cracks: a save and reload in the scene before its beat, and one while they run, lose none of
+     * them: the first crack comes on the beat, and every planned cell on the stone floor is magma in the end (but the
+     * one under the player).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_cracks_midscene", skyAccess = true)
+    public static void cracksSurviveAReloadInTheScene(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        MagmaTitan[] boss = {titan(h, CENTRE_AT, 0)};
+        AiRuleTests.pin(boss[0], p);
+        AiRuleTests.idle(boss[0]);
+        h.onEachTick(() -> {
+            for (BossMinion m : boss[0].minions()) m.discard();
+        });
+        holdInPlace(h, () -> boss[0]);
+        long[] firstAt = {-1};
+        h.onEachTick(() -> {
+            if (firstAt[0] < 0 && boss[0].scene() == BossScene.TRANSITION && !boss[0].arena().positions(MagmaTitan.CRACKS).isEmpty()) {
+                firstAt[0] = h.getLevel().getGameTime() - boss[0].sceneStart();
+            }
+        });
+        int[] beat = {-1};
+        List<Vec3> planned = new ArrayList<>();
+        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 6, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss[0].scene(), "in the scene");
+            CoreTests.eq(h, List.of(), boss[0].arena().positions(MagmaTitan.CRACKS), "no crack before the beat");
+            beat[0] = boss[0].beatTick();
+            boss[0].crackPlan().forEach(planned::addAll);
+            boss[0] = reload(h, boss[0], p);
+            CoreTests.eq(h, MagmaTitan.CRACK_LINES, boss[0].crackPlan().size(), "the plan came through the reload");
+        });
+        // A second reload while the cracks run (a few cells of each line made, the rest still to come).
+        h.onEachTick(() -> {
+            if (beat[0] < 0 || boss[0].scene() != BossScene.TRANSITION) return;
+            if (h.getLevel().getGameTime() - boss[0].sceneStart() == beat[0] + 3) boss[0] = reload(h, boss[0], p);
+        });
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 4, () -> {
+            h.assertTrue(Math.abs(firstAt[0] - beat[0] - 1) <= 1, "the first crack on the beat: " + firstAt[0] + ", beat " + beat[0]);
+            CoreTests.eq(h, List.of(), boss[0].crackPlan(), "the plan has run");
+            int onFloor = 0;
+            for (Vec3 cell : planned) {
+                Vec3 rel = h.relativeVec(cell);
+                // The top of the ground at the cell, as MagmaTitan.crack finds it.
+                BlockPos q = BlockPos.containing(cell.x, cell.y + 2, cell.z);
+                while (h.getLevel().getBlockState(q).isAir() && q.getY() > cell.y - 4) q = q.below();
+                // Never under a creature (MagmaTitan.crack: the titan's own feet, the player): those columns stay.
+                AABB over = new AABB(q.above()).inflate(0.1, 0, 0.1).expandTowards(0, 3, 0);
+                if (rel.x < 0 || rel.x >= 16 || rel.z < 0 || rel.z >= 16 || over.intersects(boss[0].getBoundingBox()) || over.intersects(p.getBoundingBox())) continue;
+                onFloor++;
+                h.assertTrue(h.getLevel().getBlockState(q).is(Blocks.MAGMA_BLOCK), "magma at the planned cell " + q + " (relative " + rel
+                        + ", index " + planned.indexOf(cell) + "): " + h.getLevel().getBlockState(q));
+            }
+            h.assertTrue(onFloor >= MagmaTitan.CRACK_LINES * 3, "planned cells on the floor, " + onFloor);
+            List<BlockPos> cracks = boss[0].arena().positions(MagmaTitan.CRACKS);
+            for (BlockPos q : cracks) h.assertTrue(h.getLevel().getBlockState(q).is(Blocks.MAGMA_BLOCK), "magma at " + q);
+            CoreTests.eq(h, List.of(), boss[0].crackHazards(), "no hazard while the magma stands");
             done(h, boss[0], p);
             h.succeed();
         });
