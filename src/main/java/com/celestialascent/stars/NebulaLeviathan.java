@@ -55,10 +55,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -114,7 +110,7 @@ import java.util.UUID;
  *
  * <p>Nothing of it moves a player off solid ground into the void: no drag without ground a step ahead
  * ({@link #groundAhead}), its throws and its hits' knockback shortened until they land on ground ({@link #thrust},
- * {@link EdgeGuard}), the devour's circle drawn back onto the island, and the rim breaking only once the stage change's
+ * the framework's {@link com.celestialascent.boss.BossKnockback}), the devour's circle drawn back onto the island, and the rim breaking only once the stage change's
  * shockwave has set everyone down, sparing where somebody stands, will land, or something hangs.
  */
 public class NebulaLeviathan extends FlyingBoss {
@@ -1714,36 +1710,6 @@ public class NebulaLeviathan extends FlyingBoss {
     /** {@link #onTargetHidden}, as the hiding rule calls it: a GameTest hook. */
     public boolean answerHidden(LivingEntity target) {
         return onTargetHidden(target);
-    }
-
-    /**
-     * A hit's own knockback never carries anyone off the island: vanilla knocks a creature hit by the leviathan or one of
-     * its Starlings 0.4 away (and 0.4 up from the ground), about 2.6 blocks with its slide, off the edge for a player on
-     * the rim (a star, a rift, a squeeze from the island's middle). The knockback is cancelled and given as
-     * {@link SafePush#knockback} works it out instead: vanilla's (its random direction for a hit with none, from right
-     * over or under its victim as the burst comes up under it), shortened when it would come down with nothing under it,
-     * also for a victim in the air (a jump) followed down to the ground under it. Over ground it is vanilla's. The hit
-     * is the leviathan's while the victim's last attacker, set by {@code hurt} just before it knocks back, is one of
-     * them, this very tick. As vanilla's, it reaches the victim's screen only when {@code hurt} marked the victim (every
-     * hit but one a shield blocks whole).
-     */
-    @EventBusSubscriber(modid = CelestialAscent.MODID)
-    public static final class EdgeGuard {
-        private EdgeGuard() {}
-
-        @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void knockback(LivingKnockBackEvent e) {
-            LivingEntity v = e.getEntity();
-            LivingEntity by = v.getLastHurtByMob();
-            if (v.level().isClientSide || !(by instanceof NebulaLeviathan || by instanceof Starling)
-                    || v.getLastHurtByMobTimestamp() != v.tickCount) return;
-            e.setCanceled(true);
-            v.setDeltaMovement(SafePush.knockback(v, e.getStrength(), e.getRatioX(), e.getRatioZ()));
-            v.hasImpulse = true;
-            // No hurtMarked here: vanilla's hurt has marked the victim already (markHurt, before the knockback) for every
-            // hit whose knockback it sends to the client, and skips it for a hit a shield blocks whole, whose knockback
-            // never reaches the blocker's screen. Marking it here pushed a fully blocking player back on screen.
-        }
     }
 
     /** Its death ends a refused rim's rifts (CelestialBoss.die takes its zones away as well). */

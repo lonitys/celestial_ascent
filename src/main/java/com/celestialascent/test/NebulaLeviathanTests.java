@@ -1577,7 +1577,7 @@ public final class NebulaLeviathanTests {
 
     /**
      * A hit's own knockback (vanilla's 0.4 out and 0.4 up from the ground), on the velocity it sets (test players have no
-     * physics), by {@code NebulaLeviathan.EdgeGuard}:
+     * physics), by the framework's {@code BossKnockback} (which replaced the leviathan's own EdgeGuard):
      * <ul>
      *   <li>a plain hit of the leviathan, from the island's middle, on a player at the east edge: shortened, so it comes
      *       down on the island;</li>
@@ -2082,7 +2082,7 @@ public final class NebulaLeviathanTests {
     /**
      * A hit a shield blocks whole: its knockback never reaches the blocker's screen. Vanilla's {@code hurt} marks the
      * victim (so the server sends it its new velocity) only for a hit that is not blocked whole; {@link
-     * NebulaLeviathan.EdgeGuard}, which gives every leviathan hit's knockback its safe form, must not mark it either (it
+     * com.celestialascent.boss.BossKnockback} (which replaced the leviathan's EdgeGuard), which gives every leviathan hit's knockback its safe form, must not mark it either (it
      * did: a fully blocking player was pushed back 0.4 on screen). An open hit is marked and knocked back as vanilla's.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "leviathan_shield")

@@ -44,10 +44,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1486,30 +1482,6 @@ public class SunHerald extends CelestialBoss {
         int[] out = new int[n];
         for (int k = 0; k < n; k++) out[k] = from + k * step;
         return out;
-    }
-
-    /**
-     * A hit's own knockback never carries anyone off the island: vanilla knocks a creature hit by the herald or one of
-     * its Ember Acolytes 0.4 away (and 0.4 up from the ground), off the edge for a player on the rim (a sweep, a strike;
-     * its sun fire knocks nobody back, {@link SunFireDamage}). The knockback is cancelled and given as {@link SafePush#knockback} works it out instead: vanilla's,
-     * shortened when it would come down with nothing under it. Over ground it is vanilla's. As the Nebula Leviathan's:
-     * the hit is the herald's while the victim's last attacker, set by {@code hurt} just before it knocks back, is one of
-     * them, this very tick; it reaches the victim's screen only when {@code hurt} marked the victim.
-     */
-    @EventBusSubscriber(modid = CelestialAscent.MODID)
-    public static final class EdgeGuard {
-        private EdgeGuard() {}
-
-        @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void knockback(LivingKnockBackEvent e) {
-            LivingEntity v = e.getEntity();
-            LivingEntity by = v.getLastHurtByMob();
-            if (v.level().isClientSide || !(by instanceof SunHerald || by instanceof EmberAcolyte)
-                    || v.getLastHurtByMobTimestamp() != v.tickCount) return;
-            e.setCanceled(true);
-            v.setDeltaMovement(SafePush.knockback(v, e.getStrength(), e.getRatioX(), e.getRatioZ()));
-            v.hasImpulse = true;
-        }
     }
 
     /** Its death ends its kindling and its fallback patches (CelestialBoss.die takes their zones away too). */

@@ -955,7 +955,7 @@ public final class SunHeraldTests {
     }
 
     /**
-     * A hit's own knockback never carries anyone off the island ({@link SunHerald.EdgeGuard}): the herald's hit on a
+     * A hit's own knockback never carries anyone off the island (the framework's {@link com.celestialascent.boss.BossKnockback}, which replaced the herald's own EdgeGuard): the herald's hit on a
      * player at the edge, its knockback toward the void, is shortened so it lands on the island; inland it is vanilla's
      * 0.4; a zombie's hit at the edge is left alone.
      */
