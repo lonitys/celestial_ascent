@@ -17,7 +17,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -40,7 +39,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightningRodBlock;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -1443,54 +1441,23 @@ public class StormTitan extends TitanBoss {
     // ------------------------------------------------------------------ the weather
 
     /**
-     * The weather before its first thunderstorm (clear, rain and thunder times; raining, thundering), put back when the
-     * fight ends ({@link #restoreWeather}); null while it has changed nothing. Saved: a chunk unload keeps the storm and
-     * the fight resumes.
-     */
-    private CompoundTag weatherBefore;
-    /** Game time its last thunderstorm began ({@link #startStorm}). Saved with {@link #weatherBefore}. */
-    private long stormStart;
-
-    /**
      * Its stage change's thunderstorm ({@link #STORM_TICKS}, the 1.x storm), only where the weather cycle runs: with
      * doWeatherCycle false the storm's time would never run down (a lasting storm: monsters by day, real lightning
-     * starting fires and charging creepers), so the weather stays as it is. The first one keeps the weather before it.
+     * starting fires and charging creepers), so the weather stays as it is. The weather before it is the level's to keep
+     * ({@link StormWeather}): the first titan's storm saves it, a second titan fighting meanwhile never takes the first
+     * one's storm for it.
      */
     private void startStorm(ServerLevel s) {
         if (!s.getGameRules().getBoolean(GameRules.RULE_WEATHER_CYCLE)) return;
-        if (weatherBefore == null) {
-            ServerLevelData d = (ServerLevelData) s.getLevelData();
-            CompoundTag w = new CompoundTag();
-            w.putInt("ClearTime", d.getClearWeatherTime());
-            w.putInt("RainTime", d.getRainTime());
-            w.putInt("ThunderTime", d.getThunderTime());
-            w.putBoolean("Raining", d.isRaining());
-            w.putBoolean("Thundering", d.isThundering());
-            weatherBefore = w;
-        }
-        s.setWeatherParameters(0, STORM_TICKS, true, true);
-        stormStart = s.getGameTime();
+        StormWeather.get(s).begin(s, getUUID());
     }
 
     /**
-     * The fight is over (its death, or a removal that is no unload): the weather before its storm comes back, once, while
-     * its storm still runs (less than {@link #STORM_TICKS} since it began, still thundering). A storm that ended on its
-     * own or was changed (a /weather command, a long unload) is the world's weather now: the saved one, with its stale
-     * times, is dropped.
+     * The fight is over (its death, or a removal that is no unload): it lets go of the storm, and the last titan to let
+     * go brings the weather before back while the storm still runs ({@link StormWeather#end}).
      */
     private void restoreWeather() {
-        if (weatherBefore == null || !(level() instanceof ServerLevel s)) return;
-        ServerLevelData d = (ServerLevelData) s.getLevelData();
-        if (s.getGameTime() - stormStart >= STORM_TICKS || !d.isThundering()) {
-            weatherBefore = null;
-            return;
-        }
-        d.setClearWeatherTime(weatherBefore.getInt("ClearTime"));
-        d.setRainTime(weatherBefore.getInt("RainTime"));
-        d.setThunderTime(weatherBefore.getInt("ThunderTime"));
-        d.setRaining(weatherBefore.getBoolean("Raining"));
-        d.setThundering(weatherBefore.getBoolean("Thundering"));
-        weatherBefore = null;
+        if (level() instanceof ServerLevel s) StormWeather.get(s).end(s, getUUID());
     }
 
     @Override
@@ -1517,10 +1484,6 @@ public class StormTitan extends TitanBoss {
             tag.putLongArray("StormPoints", stormPoints.stream().mapToLong(BlockPos::asLong).toArray());
             tag.putInt("StormPointStrikes", stormPointStrikes);
         }
-        if (weatherBefore != null) {
-            tag.put("WeatherBefore", weatherBefore.copy());
-            tag.putLong("StormStart", stormStart);
-        }
     }
 
     @Override
@@ -1530,7 +1493,5 @@ public class StormTitan extends TitanBoss {
         stormPoints.clear();
         for (long p : tag.getLongArray("StormPoints")) stormPoints.add(BlockPos.of(p));
         stormPointStrikes = tag.getInt("StormPointStrikes");
-        weatherBefore = tag.contains("WeatherBefore", Tag.TAG_COMPOUND) ? tag.getCompound("WeatherBefore").copy() : null;
-        stormStart = tag.getLong("StormStart");
     }
 }

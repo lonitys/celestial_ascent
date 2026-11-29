@@ -11,6 +11,7 @@ import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.titans.StormTitan;
+import com.celestialascent.titans.StormWeather;
 import com.celestialascent.titans.StormWisp;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
@@ -1972,10 +1973,11 @@ public final class StormTitanTests {
         h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
         h.runAfterDelay(START + 10, () -> {
             h.assertTrue(data.isRaining() && data.isThundering(), "a thunderstorm");
+            StormWeather weather = StormWeather.get(level);
+            h.assertTrue(weather.saved() && weather.holds(boss[0].getUUID()), "the level keeps the weather before, the titan holds the storm");
+            weather.backdate(level.getGameTime() - StormTitan.STORM_TICKS - 1); // as if loaded again much later
             CompoundTag tag = new CompoundTag();
             boss[0].saveWithoutId(tag);
-            h.assertTrue(tag.contains("WeatherBefore") && tag.contains("StormStart"), "the weather before and the storm's start are saved");
-            tag.putLong("StormStart", level.getGameTime() - StormTitan.STORM_TICKS - 1); // as if loaded again much later
             boss[0].setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
             StormTitan again = Titans.STORM_TITAN.get().create(level);
             again.load(tag);
@@ -1989,10 +1991,58 @@ public final class StormTitanTests {
             h.assertTrue(boss[0].isDeadOrDying(), "the titan died");
             h.assertTrue(data.isThundering(), "the storm is left alone (no stale rain put back)");
             h.assertTrue(data.getRainTime() <= StormTitan.STORM_TICKS, "the storm's rain time, not the saved one, " + data.getRainTime());
-            CompoundTag tag = new CompoundTag();
-            boss[0].saveWithoutId(tag);
-            h.assertFalse(tag.contains("WeatherBefore"), "the stale weather before is dropped");
+            h.assertFalse(StormWeather.get(level).saved(), "the stale weather before is dropped");
             boss[0].discard();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            CoreTests.clearWeather(level);
+            restoreWeatherCycle(level);
+            h.succeed();
+        });
+    }
+
+    @AfterBatch(batch = "storm_weather_two")
+    public static void afterWeatherTwo(ServerLevel level) {
+        restoreWeatherCycle(level);
+    }
+
+    /**
+     * Two Storm Titans fighting in one level share one storm: the first one's stage change saves the weather before it
+     * (a rain), the second one's keeps that save (it never takes the first one's storm for the weather before). The
+     * first one's death leaves the storm to the second (it still fights); the second one's brings the rain back, with
+     * its times. In a batch of its own (the weather is the level's).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "storm_weather_two", skyAccess = true)
+    public static void twoTitansShareOneStorm(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ServerLevelData data = rainBefore(level);
+        StormTitan first = titan(h, new BlockPos(3, 1, 3), 0), second = titan(h, new BlockPos(13, 1, 13), 0);
+        for (StormTitan t : List.of(first, second)) {
+            t.setSkyCalm(true);
+            AiRuleTests.idle(t);
+            discardMinionsAsTheyCome(h, t);
+        }
+        int kill = START + 12 + CelestialBoss.TRANSITION_TICKS + 8;
+        h.runAfterDelay(START, () -> first.setHealth(first.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 8, () -> h.assertTrue(data.isRaining() && data.isThundering(), "the first titan's thunderstorm"));
+        h.runAfterDelay(START + 12, () -> second.setHealth(second.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 20, () -> {
+            CoreTests.eq(h, 1, second.phase(), "the second titan in stage 2");
+            StormWeather w = StormWeather.get(level);
+            h.assertTrue(w.holds(first.getUUID()) && w.holds(second.getUUID()), "both titans hold the storm");
+        });
+        h.runAfterDelay(kill, () -> first.hurt(level.damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(kill + 3, () -> {
+            h.assertTrue(first.isDeadOrDying(), "the first titan died");
+            h.assertTrue(data.isThundering(), "the storm goes on: the second titan still fights");
+        });
+        h.runAfterDelay(kill + 6, () -> second.hurt(level.damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(kill + 9, () -> {
+            h.assertTrue(second.isDeadOrDying(), "the second titan died");
+            h.assertTrue(data.isRaining() && !data.isThundering(), "the rain before both fights is back, without thunder");
+            h.assertTrue(data.getRainTime() > 29_000 && data.getRainTime() <= 30_000, "its rain time is back, " + data.getRainTime());
+            h.assertFalse(StormWeather.get(level).saved(), "nothing saved any more");
+            first.discard();
+            second.discard();
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
             CoreTests.clearWeather(level);
             restoreWeatherCycle(level);
