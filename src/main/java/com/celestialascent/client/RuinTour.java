@@ -229,7 +229,7 @@ final class RuinTour {
         Vec3 c = new Vec3(b.getCenter().getX() + 0.5, b.minY() + 1, b.getCenter().getZ() + 0.5);
         Vec3 t = target == null ? c : Vec3.atCenterOf(target);
         Vec3 dir = new Vec3(c.x - t.x, 0, c.z - t.z);
-        Vec3 eye = (dir.lengthSqr() < 0.1 ? c.add(2, 0, 2) : c.add(dir.normalize().scale(1.5))).add(0, 1.4, 0);
+        Vec3 eye = (dir.lengthSqr() < 0.1 ? c.add(2, 0, 2) : c.add(dir.normalize().scale(3.5))).add(0, 1.4, 0);
         Showcase.cmd(p, "effect give @s night_vision 999 0 true");
         lookFrom(p, eye, t);
     }
