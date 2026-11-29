@@ -874,6 +874,42 @@ public final class VoidSovereignTests {
     }
 
     /**
+     * One raised block in a collapse circle (a block a player put down, a chest, a step) no longer calls the whole cave-in
+     * off: the circle is measured from the most common ground over its columns, not the highest, so the floor round the
+     * block caves in under the player as on open ground. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sovereign_collapse_block")
+    public static void collapseIgnoresOneRaisedBlock(GameTestHelper h) {
+        Runnable undo = thickFloor(h);
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        BlockPos raised = h.absolutePos(new BlockPos(9, 2, 4)); // beside the player, in its circle
+        h.getLevel().setBlock(raised, Blocks.COBBLESTONE.defaultBlockState(), quiet);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        VoidSovereign boss = sovereign(h, AT, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossClock clock = BossClock.of(h, boss);
+        BossAttack a = boss.attack("collapse");
+        int impact = START + 1 + a.impactTick();
+        clock.at(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        clock.at(impact + 1, () -> {
+            h.assertTrue(floorAt(h, 8, 4).isAir(), "the floor under the player caved in");
+            h.assertTrue(floorAt(h, 7, 4).isAir() && floorAt(h, 8, 5).isAir() && floorAt(h, 8, 3).isAir(), "the floor round it caved in");
+            h.assertTrue(boss.arena().positions(VoidSovereign.COLLAPSE_TAG).size() >= 9, "most of the circle caved in: "
+                    + boss.arena().positions(VoidSovereign.COLLAPSE_TAG).size() + " columns");
+            CoreTests.eq(h, List.of(), deepCells(h, new BlockPos(-1, 0, -1)), "columns two deep");
+            done(h, boss, p);
+            h.getLevel().setBlock(raised, Blocks.AIR.defaultBlockState(), quiet);
+            undo.run();
+            h.succeed();
+        });
+    }
+
+    /**
      * collapse on a player standing in a natural hole a block deep (the Abyss's stone cracks away under anyone who stands
      * still) is measured from the floor round the hole, not from the hole's floor: the floor round it caves in, the hole's
      * floor stands, so the hole stays one deep (it used to cave in too: a drop of two). In a batch of its own.

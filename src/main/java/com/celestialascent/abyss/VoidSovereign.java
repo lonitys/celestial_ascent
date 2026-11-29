@@ -780,18 +780,30 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     /**
-     * The surface a crumbling is measured from: the highest ground over {@code columns} ({@link ZoneGround#groundY}) that
-     * lies at most 1.5 above {@code ground}, the ground under the one it is measured round (a step up counts; a wall two
-     * or more blocks up does not), and never below that ground. Measured from the floor round a hole, {@link #crumble}
+     * The surface a crumbling is measured from: the most common ground over {@code columns} ({@link ZoneGround#groundY}),
+     * ties to the higher, among the grounds within 1.5 of {@code ground}, the ground under the one it is measured round
+     * (a step up or down counts; a wall or a drop of two or more does not); {@code ground} itself where no column has
+     * one. The most common, not the highest: one raised block in the circle (a block a player put down, a chest, a step)
+     * would otherwise lift the whole circle a block, and {@link #crumble} refuses every floor block lower than that, so
+     * the cave-in was called off over the whole circle. Measured from the floor round a hole, {@link #crumble} still
      * leaves the hole's floor (more than {@link #CRUMBLE_BELOW} below), so no drop it makes is two deep.
      */
     private double surface(double ground, List<int[]> columns) {
-        double best = ground;
+        Map<Long, Integer> count = new HashMap<>();
         for (int[] c : columns) {
             double gy = ZoneGround.groundY(level(), c[0], c[1], ground, 6);
-            if (!Double.isNaN(gy) && gy <= ground + 1.5 + 1e-6 && gy > best) best = gy;
+            if (Double.isNaN(gy) || Math.abs(gy - ground) > 1.5 + 1e-6) continue;
+            count.merge(Math.round(gy * 16), 1, Integer::sum); // to the pixel: one height per kind of top
         }
-        return best;
+        long best = Long.MIN_VALUE;
+        int most = 0;
+        for (Map.Entry<Long, Integer> e : count.entrySet()) {
+            if (e.getValue() > most || e.getValue() == most && e.getKey() > best) {
+                best = e.getKey();
+                most = e.getValue();
+            }
+        }
+        return most == 0 ? ground : best / 16.0;
     }
 
     /** The ground in a collapse circle caves in, a block deep, for {@link #COLLAPSE_HOLD} ticks (timed, tagged edits). */
