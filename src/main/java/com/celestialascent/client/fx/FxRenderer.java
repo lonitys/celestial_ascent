@@ -95,6 +95,7 @@ public final class FxRenderer {
     private static final List<Boolean> OPAQUE = new ArrayList<>();
     private static final List<WarningZone> ON_TOP = new ArrayList<>();
     private static double camX, camY, camZ;
+    private static final double[] SPAN = new double[2];
     private static ClientLevel lastLevel;
     private static final double[] ACCENT_OUT = new double[Fx2Shapes.OUT];
 
@@ -299,9 +300,11 @@ public final class FxRenderer {
         return false;
     }
 
-    /** Whether the line from the camera to (x, y, z) passes through the box (the slab test). */
+    /** Whether the line from the camera to (x, y, z) passes through the box (the slab test; render thread only). */
     private static boolean crosses(AABB b, double x, double y, double z) {
-        double[] span = {0, 1};
+        double[] span = SPAN;
+        span[0] = 0;
+        span[1] = 1;
         return slab(span, camX, x - camX, b.minX, b.maxX) && slab(span, camY, y - camY, b.minY, b.maxY)
                 && slab(span, camZ, z - camZ, b.minZ, b.maxZ);
     }

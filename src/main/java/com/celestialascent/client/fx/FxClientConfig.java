@@ -15,7 +15,8 @@ public final class FxClientConfig {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         b.push("fx");
         QUALITY = b.comment("How finely boss effects (waves, lava, lightning, ...) are drawn: LOW, MEDIUM, HIGH or ULTRA.",
-                        "Every level shows every effect; lower levels use coarser meshes and fewer bolt branches.",
+                        "Every level shows every effect; lower levels use coarser meshes and fewer bolt branches, and LOW",
+                        "leaves out the spray and ice crystals.",
                         "\"Particles: Minimal\" in the video settings lowers it one more step.")
                 .defineEnum("quality", FxQuality.HIGH);
         b.pop();

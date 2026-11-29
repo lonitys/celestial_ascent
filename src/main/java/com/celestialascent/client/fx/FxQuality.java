@@ -2,9 +2,10 @@ package com.celestialascent.client.fx;
 
 /**
  * How finely the client draws real effects ({@code fx.quality} in celestialascent-client.toml). Every level draws every
- * effect's silhouette; higher levels add mesh resolution, bolt detail and branches, sparkles, and a larger per-frame
- * vertex budget. Vanilla's "Particles: Minimal" lowers it one step ({@link FxClientConfig#effective}); effects beyond
- * {@link FxRenderer#LOD_DISTANCE} blocks, or past the frame's budget, use {@link #LOW}.
+ * effect; higher levels add mesh resolution, bolt detail and branches, glints, and a larger per-frame vertex budget, and
+ * from medium up the spray and ice crystals ({@link FxForm}). Vanilla's "Particles: Minimal" lowers it one step
+ * ({@link FxClientConfig#effective}); effects beyond {@link FxRenderer#LOD_DISTANCE} blocks use {@link #LOW}, and past
+ * the frame's budget the farthest go low, then to a silhouette (decided once per client tick, {@link FxRenderer}).
  */
 public enum FxQuality {
     LOW(2.0, 6, 10, 3, 2, 15_000, 0.25f),
@@ -20,9 +21,9 @@ public enum FxQuality {
     public final int around;
     /** Bolt subdivisions (2^depth segments on the main channel) and the most side branches drawn. */
     public final int boltDepth, branches;
-    /** Vertices per frame for all effects together. */
+    /** Vertices per frame for all effects together (their estimates: true upper bounds). */
     public final int budget;
-    /** Share of the sparkles drawn. */
+    /** Share of the glints and spray drawn (ultra's share is all of them). */
     public final float sparkle;
 
     FxQuality(double cell, int rows, int around, int boltDepth, int branches, int budget, float sparkle) {

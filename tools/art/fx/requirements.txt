@@ -1,0 +1,5 @@
+# gen_fx_textures.py: these versions reproduce the committed fx_*.png byte for byte (checked 2026-11-29 on
+# Python 3.14.7, Windows 11). Other versions may change the sprites slightly (numpy's float paths, Pillow's PNG writer);
+# install these before regenerating:  python -m pip install -r tools/art/fx/requirements.txt
+numpy==2.5.4
+Pillow==13.0.0

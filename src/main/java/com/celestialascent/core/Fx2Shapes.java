@@ -438,7 +438,8 @@ public final class Fx2Shapes {
     private static void funnel(Spec s, double t, double u, double v, double[] out) {
         Vec3 from = s.from();
         double ax = s.to().x - from.x, ay = s.to().y - from.y, az = s.to().z - from.z;
-        double[] e = frame(ax, ay, az);
+        Scratch k = SCRATCH.get();
+        double[] e = frame(ax, ay, az, k.e);
         long seed = s.seed();
         double a = 2 * Math.PI * u + FUNNEL_TWIST * v, spin = funnelSpin(s, t);
         double rise = smooth(0, funnelGrow(s) * 0.7, t);
@@ -561,9 +562,11 @@ public final class Fx2Shapes {
     private static void tube(Spec s, double t, double u, double v, double[] out) {
         double head = tubeHead(s, t), tail = tubeTail(s, t);
         double f = tail + (head - tail) * v;
-        Vec3 c = tubePoint(s, f);
+        Scratch k = SCRATCH.get();
+        double[] c = k.p;
+        tubePoint(s, f, c);
         double tx = s.to().x - s.from().x, ty = s.to().y - s.from().y + 4 * s.height() * (1 - 2 * f), tz = s.to().z - s.from().z;
-        double[] e = frame(tx, ty, tz);
+        double[] e = frame(tx, ty, tz, k.e);
         double len = Math.max(1e-3, s.from().distanceTo(s.to()));
         double rad = tubeRadius(s, f);
         double cap = Math.min(rad * 1.2, (head - tail) * len * 0.5);
@@ -572,9 +575,9 @@ public final class Fx2Shapes {
         double a = 2 * Math.PI * u;
         double r = rad * capK * (1 + 0.12 * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed()));
         double c1 = Math.cos(a) * r, c2 = Math.sin(a) * r;
-        out[X] = c.x + e[0] * c1 + e[3] * c2;
-        out[Y] = c.y + e[1] * c1 + e[4] * c2;
-        out[Z] = c.z + e[2] * c1 + e[5] * c2;
+        out[X] = c[0] + e[0] * c1 + e[3] * c2;
+        out[Y] = c[1] + e[1] * c1 + e[4] * c2;
+        out[Z] = c[2] + e[2] * c1 + e[5] * c2;
         double body = smooth(0, 1.5, t) * (head - tail > 1e-4 ? 1 : 0);
         out[BODY] = body;
         out[BAND] = smooth(head - Math.min(1, 1.2 / len), head, f) * body;
@@ -848,8 +851,18 @@ public final class Fx2Shapes {
 
     /** Two unit vectors at right angles to (x, y, z) and to each other: {e1x, e1y, e1z, e2x, e2y, e2z}. */
     static double[] frame(double x, double y, double z) {
+        return frame(x, y, z, new double[6]);
+    }
+
+    /** {@link #frame} into {@code e} (six doubles), returned: for the per-vertex loops, without a new array. */
+    static double[] frame(double x, double y, double z, double[] e) {
         double l = Math.sqrt(x * x + y * y + z * z);
-        if (l < 1e-9) return new double[]{1, 0, 0, 0, 0, 1};
+        if (l < 1e-9) {
+            e[0] = 1;
+            e[1] = e[2] = e[3] = e[4] = 0;
+            e[5] = 1;
+            return e;
+        }
         x /= l;
         y /= l;
         z /= l;
@@ -866,8 +879,21 @@ public final class Fx2Shapes {
         e1y /= l1;
         e1z /= l1;
         double e2x = e1y * z - e1z * y, e2y = e1z * x - e1x * z, e2z = e1x * y - e1y * x; // e1 x axis
-        return new double[]{e1x, e1y, e1z, e2x, e2y, e2z};
+        e[0] = e1x;
+        e[1] = e1y;
+        e[2] = e1z;
+        e[3] = e2x;
+        e[4] = e2y;
+        e[5] = e2z;
+        return e;
     }
+
+    /** Per-thread working arrays of the per-vertex shapes (the render thread; the server's tests). */
+    private static final class Scratch {
+        final double[] e = new double[6], p = new double[3];
+    }
+
+    private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
 
     /** Smooth value noise in [-1, 1], the same on every machine for the same arguments. */
     public static double noise(double x, double y, double z, long seed) {

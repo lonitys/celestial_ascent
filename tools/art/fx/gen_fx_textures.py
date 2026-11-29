@@ -1,6 +1,6 @@
 """Sprites of Fx 2.0 that vanilla has no texture for (block atlas, tileable where they tile).
 
-    python tools/art/fx/gen_fx_textures.py
+    python tools/art/fx/gen_fx_textures.py   (numpy and Pillow as pinned in requirements.txt next to it)
 
 fx_foam        sea-foam lace: soft white bubbles and their network, round holes, alpha falling off; even at a large
                scale (the sheets lay their own patches over it, so no repeat shows) (64x64, tiles)

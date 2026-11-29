@@ -372,8 +372,10 @@ registrar version (`core/Net.java`, now `"2"`) whenever a payload's layout or de
 late joiner sees it at the right point. Death (`die`) and removal end every effect of the boss; the DEATH scene may start
 its own (from `deathFx`). Nothing is saved: after a chunk unload (which never calls `remove()`, trap 11) the clients drop
 the effects with the entity, and the boss that loads again has none. Clients also end an effect on its own life, so a
-missed stop never leaves one behind. A spec that cannot be drawn (`Spec.problem()`: not finite, sizes past 64, life past
-12 000 ticks, a wave without a direction) throws in development like `Fx.warn`.
+missed stop never leaves one behind, and keeps at most 64 effects per boss and 512 in all (the oldest go first). A spec
+that cannot be drawn (`Spec.problem()`: not finite, a position past 30 million blocks, sizes past 64, life past 12 000
+ticks, a wave without a direction; `fx` also refuses positions outside the level's world border) throws in development
+like `Fx.warn`.
 
 **Pattern: the hit front is the `Fx2Hits` function the effect is drawn with.** Where an effect moves, the hit logic
 reads the same pure function as the renderer, never a speed of its own, so what players see and what hits them cannot
@@ -412,12 +414,31 @@ its white water outlasts it, so a vertical check uses `waveEnvelope` (a true bou
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
 
-**Client.** `client/fx/FxRenderer` draws after the translucent blocks: frustum culling, effects past 64 blocks or past the
-frame's vertex budget in their low form, `fx.quality` (low, medium, high, ultra; `config/celestialascent-client.toml`;
-"Particles: Minimal" lowers it one step). A warning zone under a sheet keeps its fill under the effect (seen through it)
-and draws its rim and its moving front after the sheets, so a zone's outline and timing always show on top of the
-effects. The painters talk only to `FxBackend` (quads, strips, beams, cubes, fog): the port pass reimplements
-`VanillaFxBackend` per Minecraft version. Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material.
+**Client.** `client/fx/FxRenderer` draws after the translucent blocks, with frustum culling. Its clock is
+`core/FxClock.CLIENT`, a tick count that only goes up (the level's game time jumps back with the server's time packet);
+a warning zone's client-side age reads the same clock, so a wave's foot and its zone's fill front stay in step.
+
+- **Quality**, decided once per client tick per effect (never per frame): `fx.quality` (low, medium, high, ultra;
+  `config/celestialascent-client.toml`; "Particles: Minimal" lowers it one step), low past 68 blocks and back under 60,
+  and the frame's vertex budget over the effects in view: the nearest keep their quality, the farthest go low, then to a
+  silhouette (body and depth only); nothing is ever left out. The decision keeps until the effects together are more
+  than 10 % over or 20 % under the budget. The estimates are true upper bounds (`Fx2PaintTests`).
+- **Details**: spray and crystals only in the full form (medium and up, within 64 blocks); a lower quality's details are
+  exactly some of a higher one's, so nothing jumps when the quality changes.
+- **Layers**, in order: the sheets with their foam, frost and crust, spray and crystals (sorted back to front); the
+  warning zones' lines on top of them; the sheets' depth; additive glow (lava glow and cracks, light, lightning, glints,
+  embers), depth tested, so glow behind a nearer sheet stays hidden; the lightning cores' depth.
+- **Warning zones stay readable**: a zone under a sheet, or behind a sheet that hides what is behind it (not light)
+  from where the camera stands, keeps its fill under the effect (seen through it) and draws its rim and its moving front
+  after the sheets, so a zone's outline and timing always show on top of the effects.
+- **Real water and glass hide effects**: the sheets are depth tested against the world, so an effect behind (or under)
+  real water or stained glass is cut off by it. Place an effect on the water's surface, not below it: `floor(p)` finds
+  the bed under water (water is not ground), so lift such an origin to the top of its water column (the first block up
+  that is not water); keep effects out of glassed rooms.
+- **Port boundary**: the painters and the renderer talk only to `FxBackend` (sprites, quads into the four layers, the
+  frame's stages, the zones drawn on top); the port pass reimplements `VanillaFxBackend` per Minecraft version.
+
+Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
 
 ---
 
