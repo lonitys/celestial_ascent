@@ -1426,7 +1426,7 @@ public class NebulaLeviathan extends FlyingBoss {
      */
     private Transformation riftShape(int k, float size) {
         float w = (float) (RIFT_SIZE * stageSize() * size * (k < 3 ? 1f : 1.16f));
-        float depth = 0.06f, behind = k < 3 ? 0f : 0.08f;
+        float depth = 0.06f, behind = k < 3 ? 0f : -0.08f;   // the purple ones on the far side, away from it
         Quaternionf rot = new Quaternionf().rotateY(-yBodyRot * Mth.DEG_TO_RAD).rotateZ((float) Math.toRadians(30 * (k % 3) + 15));
         Vector3f t = new Vector3f(-w / 2f, -w / 2f, behind).rotate(rot);
         return new Transformation(t, rot, new Vector3f(w, w, depth), new Quaternionf());
