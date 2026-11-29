@@ -179,6 +179,26 @@ public class VoidSovereign extends CelestialBoss {
     /** How often the crumbled floor's warning zone is shown again (ticks; each lives one tick longer: Telegraph.moving). */
     private static final int THRONE_ZONE_EVERY = 5;
 
+    // ---- scene clips (tools/art/bosses/void_sovereign_anims.py reads these through the timings file) ----
+    /**
+     * "intro" (clip ticks): it kneels as it forms out of the void, the crown's shards lying round it; they rise into its
+     * crown from {@code INTRO_RISE}, its chest star kindles on {@code INTRO_IGNITE} (at {@link #INTRO_STAR}), it stands by
+     * {@code INTRO_STAND} (before the veterans' 40-tick cut) and roars on {@code INTRO_ROAR}.
+     */
+    public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 36, INTRO_ROAR = 70;
+    /** Where its chest star is as it kindles in the intro (model pixels, on the clip's {@link #INTRO_IGNITE}; measured). */
+    public static final Vec3 INTRO_STAR = new Vec3(0, 41.5, -6.5);
+    /** "phase2" / "phase3" (clip ticks): the void surges through it, its arms flung wide. */
+    public static final int PHASE2_SURGE = 16, PHASE3_SURGE = 16;
+    /**
+     * "death" (clip ticks, 140, held): the blow rocks it; the halo breaks on {@code DEATH_HALO} and the crown's shards fall
+     * round it; it is on its knees by {@code DEATH_KNEEL}; its star flares and implodes on {@code DEATH_COLLAPSE} (at
+     * {@link #DEATH_STAR}); it fades by {@code DEATH_FADE}.
+     */
+    public static final int DEATH_HALO = 30, DEATH_KNEEL = 62, DEATH_COLLAPSE = 96, DEATH_FADE = 128;
+    /** Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured). */
+    public static final Vec3 DEATH_STAR = new Vec3(0, 31.0, -12.0);
+
     // ---- per-run state (fields set in onStart, rule 4.16) ----
     private Vec3 aimDir = Vec3.ZERO;
     private Telegraph aimZone;
@@ -1085,14 +1105,181 @@ public class VoidSovereign extends CelestialBoss {
 
     @Override
     protected void onPhaseChange(int phase) {
-        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): this burst is only seen.
-        if (level() instanceof ServerLevel s) {
-            s.sendParticles(VOID, getX(), getY() + 2, getZ(), 300, 4, 3, 4, 0);
-            for (Player p : playersNear(48)) {
-                p.sendSystemMessage(Component.translatable("message.celestialascent.sovereign_phase_" + (phase == 1 ? 1 : 3)).withColor(0xB45CFF));
-            }
+        // The stage change's scene pushes everyone back and deals no damage (spec 1.6): its effects are only seen.
+        if (!(level() instanceof ServerLevel s)) return;
+        for (Player p : playersNear(48)) {
+            p.sendSystemMessage(Component.translatable("message.celestialascent.sovereign_phase_" + (phase == 1 ? 1 : 3)).withColor(0xB45CFF));
+        }
+        // The void surges through it as the clip shows (its arms flung wide, the star blazing): a ring of void round its
+        // feet and a burst over it, outside the body and clear of the card, in either scene mode.
+        laterUnlessDead(surgeTick(phase), () -> {
+            Fx.ring(s, VOID, position().add(0, 0.2, 0), 3.0, 30, 0);
+            s.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 0.3, getZ(), 40, 2.0, 0.1, 2.0, 0.2);
+            playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.4f);
+            playSound(SoundEvents.WARDEN_ROAR, 1.5f, 0.7f);
+        });
+    }
+
+    /** The TRANSITION tick on which the void surges through it into {@code phase}: the clip's surge, as it shows. */
+    public int surgeTick(int phase) {
+        return sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, phase >= 2 ? PHASE3_SURGE : PHASE2_SURGE);
+    }
+
+    // ------------------------------------------------------------------ timings, animations, intro and death
+
+    /**
+     * The timings its clips are made to beyond each attack's windows (void_sovereign_anims.py reads them): the shadow
+     * step's step, the meteors' launches, the Unmaking's steps and blasts, and the moments of its scene clips the server
+     * times its effects to ({@link #onIntro}, {@link #onPhaseChange}, {@link #deathFx}), with the points those effects come
+     * from.
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("intro_star", INTRO_STAR);
+        x.point("death_star", DEATH_STAR);
+        x.beat("attack.shadow_step", "step", STEP_AT);
+        int meteorsAt = attack("void_meteors").impactTick();
+        int[] launches = new int[METEOR_COUNT];
+        for (int k = 0; k < METEOR_COUNT; k++) launches[k] = meteorsAt + k * METEOR_EVERY;
+        x.beat("attack.void_meteors", "launches", launches);
+        int unmakingAt = attack("unmaking").impactTick();
+        int[] appear = new int[UNMAKING_BLINKS], blast = new int[UNMAKING_BLINKS];
+        for (int k = 0; k < UNMAKING_BLINKS; k++) {
+            appear[k] = unmakingAt + k * UNMAKING_EVERY + UNMAKING_APPEAR;
+            blast[k] = unmakingAt + k * UNMAKING_EVERY + UNMAKING_BLAST;
+        }
+        x.beat("attack.unmaking", "appear", appear);
+        x.beat("attack.unmaking", "blast", blast);
+        x.beat("intro", "rise", INTRO_RISE);
+        x.beat("intro", "ignite", INTRO_IGNITE);
+        x.beat("intro", "stand", INTRO_STAND);
+        x.beat("intro", "roar", INTRO_ROAR);
+        x.beat("phase2", "surge", PHASE2_SURGE);
+        x.beat("phase3", "surge", PHASE3_SURGE);
+        x.beat("death", "halo", DEATH_HALO);
+        x.beat("death", "kneel", DEATH_KNEEL);
+        x.beat("death", "collapse", DEATH_COLLAPSE);
+        x.beat("death", "fade", DEATH_FADE);
+    }
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * A point of its model (pixels, as the clips are authored: x to its left, z to its back) in the world, as it stands
+     * now (its body's yaw, its stage's size).
+     */
+    public Vec3 modelPoint(Vec3 px) {
+        double size = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // its right
+        double forward = -px.z * size, right = -px.x * size;
+        return position().add(fx * forward + rx * right, px.y * size, fz * forward + rz * right);
+    }
+
+    /**
+     * The intro, in step with its clip ({@link #sceneTickOf}): a mist of void round where it kneels as the scene begins
+     * (it forms out of the void), a burst of void at its chest star as the star kindles ({@link #INTRO_IGNITE}), a ring
+     * of void round its feet and its roar ({@link #INTRO_ROAR}). Each beat only if the scene ({@code ticks} long) shows
+     * it: the veterans' 40-tick intro cuts the clip before the roar, so it has none. The kindling and the roar are its own
+     * ({@link #laterUnlessDead}: one killed mid-intro does neither while it dies). Particles and sounds only.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        s.sendParticles(VOID, getX(), getY() + 0.5, getZ(), 40, 1.3, 0.3, 1.3, 0);
+        playSound(SoundEvents.PORTAL_TRIGGER, 1.5f, 0.5f);
+        if (introIgniteTick() < ticks) laterUnlessDead(introIgniteTick(), () -> {
+            Vec3 c = modelPoint(INTRO_STAR);
+            s.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 30, 0.15, 0.15, 0.15, 0.3);
+            s.sendParticles(VOID, c.x, c.y, c.z, 12, 0.2, 0.2, 0.2, 0);
+            playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.5f);
+        });
+        if (introRoarTick() < ticks) laterUnlessDead(introRoarTick(), () -> {
+            Fx.ring(s, VOID, position().add(0, 0.2, 0), 2.8, 28, 0);
+            playSound(SoundEvents.WARDEN_ROAR, 2.5f, 0.6f);
+        });
+    }
+
+    /** The INTRO tick on which its chest star kindles: the clip's {@link #INTRO_IGNITE}, as it shows. */
+    public int introIgniteTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_IGNITE);
+    }
+
+    /** The INTRO tick on which it roars: the clip's {@link #INTRO_ROAR}. */
+    public int introRoarTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_ROAR);
+    }
+
+    /**
+     * The death, in step with its clip (instead of the default explosions, which hid the body): a burst of void at its
+     * chest as the blow lands, a shatter of void where its halo breaks, a ring of dust as its knees reach the ground, its
+     * star's implosion (void drawn in, then a ring of void flung out at its feet), and a last mist of void as it fades.
+     * Each on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Nothing pushes
+     * anyone: particles and sounds only.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (the scene's speed is fixed for the whole scene).
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 c = chest();
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 16, 0.3, 0.3, 0.3, 0.15);
+            playSound(SoundEvents.WITHER_HURT, 2f, 0.4f);
+        }
+        if (deathTime == beats.halo()) {
+            Vec3 h = position().add(0, getBbHeight() * 0.96, 0);
+            sl.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.CRYING_OBSIDIAN.defaultBlockState()), h.x, h.y, h.z,
+                    24, 0.6, 0.4, 0.6, 0.15);
+            sl.sendParticles(VOID, h.x, h.y, h.z, 10, 0.5, 0.3, 0.5, 0);
+            playSound(SoundEvents.GLASS_BREAK, 2f, 0.4f);
+            playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.5f);
+        }
+        if (deathTime == beats.kneel()) {
+            crackDust(position(), 1.4, 30);
+            playSound(SoundEvents.DEEPSLATE_BRICKS_BREAK, 2f, 0.4f);
+        }
+        if (deathTime == beats.collapseIn()) {
+            Vec3 c = modelPoint(DEATH_STAR);
+            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 40, 1.4, 1.0, 1.4, -0.05);
+            playSound(SoundEvents.PORTAL_TRIGGER, 2f, 1.6f);
+        }
+        if (deathTime == beats.collapse()) {
+            Vec3 c = modelPoint(DEATH_STAR);
+            sl.sendParticles(VOID, c.x, c.y, c.z, 30, 0.2, 0.2, 0.2, 0);
+            Fx.ring(sl, VOID, position().add(0, 0.2, 0), 3.2, 32, 0);
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.5f);
+            playSound(SoundEvents.WITHER_DEATH, 0.7f, 1.2f);
+        }
+        if (deathTime == beats.fade()) {
+            sl.sendParticles(VOID, getX(), getY() + 1.0, getZ(), 40, 1.0, 0.8, 1.0, 0);
+            sl.sendParticles(ParticleTypes.SCULK_SOUL, getX(), getY() + 1.2, getZ(), 12, 0.8, 0.6, 0.8, 0.02);
         }
     }
+
+    /** The DEATH tick its star implodes (the clip's {@link #DEATH_COLLAPSE}), in either mode. */
+    public int deathCollapseTick() {
+        return sceneTickOf(com.celestialascent.boss.BossScene.DEATH, DEATH_COLLAPSE);
+    }
+
+    /**
+     * The DEATH ticks of the death clip's beats: the blow (clip tick 2), the halo breaking, the knees reaching the ground,
+     * the void drawn into the star (6 clip ticks before the implosion), the implosion, the fade.
+     */
+    private record DeathBeats(int blow, int halo, int kneel, int collapseIn, int collapse, int fade) {
+        static DeathBeats of(VoidSovereign v) {
+            com.celestialascent.boss.BossScene d = com.celestialascent.boss.BossScene.DEATH;
+            return new DeathBeats(v.sceneTickOf(d, 2), v.sceneTickOf(d, DEATH_HALO), v.sceneTickOf(d, DEATH_KNEEL),
+                    v.sceneTickOf(d, DEATH_COLLAPSE - 6), v.deathCollapseTick(), v.sceneTickOf(d, DEATH_FADE - 16));
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
 
     /**
      * As it dies: its Void Wraiths die with it (no loot, no XP). Only once it has really died: an event may cancel the

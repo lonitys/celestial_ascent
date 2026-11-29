@@ -1,12 +1,12 @@
 {
   "boss": "void_sovereign",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 0,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 1
   },
   "scenes": {
@@ -166,6 +166,38 @@
       "fromStage": 2
     }
   ],
-  "points": {},
-  "beats": {}
+  "points": {
+    "intro_star": [0.0, 41.5, -6.5],
+    "death_star": [0.0, 31.0, -12.0]
+  },
+  "beats": {
+    "attack.shadow_step": {
+      "step": [8]
+    },
+    "attack.void_meteors": {
+      "launches": [12, 18, 24, 30, 36, 42, 48]
+    },
+    "attack.unmaking": {
+      "appear": [26, 44, 62, 80],
+      "blast": [34, 52, 70, 88]
+    },
+    "intro": {
+      "rise": [6],
+      "ignite": [22],
+      "stand": [36],
+      "roar": [70]
+    },
+    "phase2": {
+      "surge": [16]
+    },
+    "phase3": {
+      "surge": [16]
+    },
+    "death": {
+      "halo": [30],
+      "kneel": [62],
+      "collapse": [96],
+      "fade": [128]
+    }
+  }
 }
