@@ -50,7 +50,7 @@ public final class SkirtTests {
 
     static final String BATCH = "ruins_skirt";
     static final int Z = 12000, WATER_X = 15000, GROUND_X = 15500, TREE_X = 16000, ARCH_X = 16500, RAVINE_X = 17000, LOGS_X = 17500, EDGE_X = 18000,
-            SHORE_X = 18500, SPIKES_X = 19000, NETHER_X = 20000;
+            SHORE_X = 18500, SPIKES_X = 19000, LAYER_X = 19500, NETHER_X = 20000;
     /** The disc's radius and the skirt's margin, cut and fill (the frost shrine's). */
     static final int R = 5, MARGIN = 16, MAX = 16;
 
@@ -528,7 +528,7 @@ public final class SkirtTests {
             for (int z = -R; z <= R; z++) if (x * x + z * z <= R * R) blocks.add(new StructureBlockInfo(new BlockPos(x + 8, 0, z + 8), Blocks.STONE_BRICKS.defaultBlockState(), null));
         for (int x = -8; x <= 8; x++) blocks.add(new StructureBlockInfo(new BlockPos(x + 8, 4, 8), x % 2 == 0 ? Blocks.STONE.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState(), null));
         BlockPos at = new BlockPos(cx - 8, floor, cz - 8);
-        var fp = RuinSkirtPiece.footprint(blocks, Rotation.NONE, at, new BoundingBox(at.getX(), floor, at.getZ(), at.getX() + 16, floor + 4, at.getZ() + 16), MARGIN, true);
+        var fp = RuinSkirtPiece.footprint(blocks, Rotation.NONE, at, new BoundingBox(at.getX(), floor, at.getZ(), at.getX() + 16, floor + 4, at.getZ() + 16), MARGIN, true, 0);
         h.assertTrue(fp != null && fp.builtAbove(cx + 7, cz) && !fp.filled(cx + 7, cz), "the arch's outer columns are built above, not on the bottom layer");
         Scene s = new Scene(level, cx, cz, fp);
         s.land(3, Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState());
@@ -540,6 +540,47 @@ public final class SkirtTests {
         CoreTests.eq(h, Blocks.GRASS_BLOCK, s.get(cx + 7, floor + 3, cz).getBlock(), "the land under the arch is left as it was");
         h.assertTrue(s.height(cx + 7, cz + 3) < floor + 4, "the land beside the arch is blended: " + s.height(cx + 7, cz + 3));
         s.restore();
+        h.succeed();
+    }
+
+    /**
+     * A core whose floor is not its bottom layer ({@code ground_level} 2: two layers of foundation under the floor) has its
+     * footprint on the floor layer, at that layer's height: the skirt levels the land to the floor, not to the
+     * foundation two blocks under it. The ruin hands its ground level to the skirt (the frost core read with level 2).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void skirtPadLiesOnTheGroundLevelLayer(GameTestHelper h) {
+        List<StructureBlockInfo> blocks = new ArrayList<>();
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -5; z <= 5; z++) {
+                int d2 = x * x + z * z;
+                if (d2 <= 9) for (int y = 0; y <= 1; y++) blocks.add(new StructureBlockInfo(new BlockPos(x + 5, y, z + 5), Blocks.COBBLESTONE.defaultBlockState(), null));
+                if (d2 <= 25) blocks.add(new StructureBlockInfo(new BlockPos(x + 5, 2, z + 5), Blocks.STONE_BRICKS.defaultBlockState(), null));
+            }
+        }
+        blocks.add(new StructureBlockInfo(new BlockPos(5, 3, 5), Blocks.STONE_BRICK_WALL.defaultBlockState(), null));
+        BlockPos at = new BlockPos(100, 70, 200);
+        BoundingBox box = new BoundingBox(100, 70, 200, 110, 73, 210);
+        var floor = RuinSkirtPiece.footprint(blocks, Rotation.NONE, at, box, MARGIN, true, 2);
+        h.assertTrue(floor != null, "a footprint");
+        CoreTests.eq(h, 72, floor.floorY(), "the floor: the ground level layer's height");
+        h.assertTrue(floor.filled(110, 205) && !floor.filled(110, 206), "the floor layer's disc (radius 5)");
+        h.assertTrue(floor.builtAbove(105, 205), "the wall over the floor is built above it");
+        var bottom = RuinSkirtPiece.footprint(blocks, Rotation.NONE, at, box, MARGIN, true, 0);
+        CoreTests.eq(h, 70, bottom.floorY(), "read from the bottom layer instead");
+        h.assertFalse(bottom.filled(109, 205), "the bottom layer's smaller disc");
+        // The ruin passes its ground level: the frost core read as if its floor were its third layer.
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, RuinTests.FROST, LAYER_X, Z);
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> pieces = new ArrayList<>(start.getPieces());
+        pieces.removeIf(p -> p instanceof RuinSkirtPiece);
+        var gen = level.getChunkSource().getGenerator();
+        var ctx = new Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(), level.getChunkSource().randomState(),
+                level.getStructureManager(), level.getSeed(), start.getChunkPos(), level, b -> true);
+        RuinStructure frost = RuinTests.FROST.ruin(level);
+        var skirt = RuinStructure.skirt(ctx, pieces, frost.skirt().orElseThrow(), 2);
+        CoreTests.eq(h, RuinStructure.core(start).getBoundingBox().minY() + 2, skirt.footprints().get(0).floorY(), "the core's pad at ground level 2");
+        CoreTests.eq(h, RuinStructure.core(start).getBoundingBox().minY(), RuinStructure.skirtOf(start).footprints().get(0).floorY(), "and at its own (0)");
         h.succeed();
     }
 

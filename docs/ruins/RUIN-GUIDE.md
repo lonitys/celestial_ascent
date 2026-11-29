@@ -21,7 +21,7 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 1. **Copy `tools/ruins/frost.py`** to `tools/ruins/<ruin>.py` and set `SID`, `P`, `LOOT`, `BIOMES` and the materials.
 2. **Build the core.**
    - Copy the old arena block for block from its `make_*.py` (see `old_arena`).
-   - Its floor is the template's bottom layer (y = 0). Nothing over 1 block high may stand in the fight ring.
+   - Its floor is the template's bottom layer (y = 0) on land; on a sky island or in a hall, the `ground_level` layer (see "`ground_level` and `fixed_y`"). Nothing over 1 block high may stand in the fight ring.
    - Give it an irregular ground disc (`footprint()`, the `EDGE` band), never a full square. Make the template wide enough that the disc never touches its sides (frost: 71 x 71 for a disc of radius 31 to 37).
    - Bake the cracking in with `age()`. Rule processors on the core read the world for each of its 25 000 entries in every chunk.
    - Put the sockets at the template's edge, facing out.
@@ -76,7 +76,7 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 
 `{"margin": 16, "building_margin": 12, "max_cut": 16, "max_fill": 16}`, used with `"terrain_adaptation": "none"`.
 
-- **Footprints:** each surface piece's footprint is the set of columns its bottom layer fills. The core's is irregular.
+- **Footprints:** each surface piece's footprint is the set of columns its floor layer fills (the core's `ground_level` layer, a building's bottom layer). The core's is irregular.
 - **How it blends:**
   - The land on a footprint is set to that piece's floor (its pad), also for a building inside the core's margin.
   - Around it, the land is pulled toward the floor over a span that grows with the height to make up. The blend's own slope stays at 0.6 blocks per block or less, up to the margin.
@@ -105,6 +105,15 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **Core overhangs:** protected, see below. **Ceilings:** it does nothing there, see below.
 - **Margins:** the largest margin counts toward the 128-block range: `max_distance_from_center + search_radius + margin <= 128`.
 - **Why not vanilla's beard:** `beard_thin` falls off within about 4 blocks. It left 3-block banks at the core, dug-in buildings and the square outline. `beard_box` per piece is impossible, since terrain adaptation is set per structure.
+
+## `ground_level` and `fixed_y`
+
+- **`ground_level`** (structure JSON, default 0) is the core template's layer that lies at the site's height: the median ground (`level: ground`), the water's top (`level: surface`) or exactly `fixed_y`. `RuinStructure.assemble` puts that layer there, in place of the top ground block.
+- **The skirt's pad is that layer too** (`RuinSkirtPiece.footprint(..., layer)`: the core's footprint is the columns its `ground_level` layer fills, at that layer's height; buildings use their bottom layer). Before R-1d it was always layer 0, so a core with `ground_level` 2 had its land blended two blocks under its floor.
+- **Layers under `ground_level`** lie under the site's height: on land a basement or foundation in the ground, on a sky island the island's underside, in the Abyss the hall's floor and what is under it. They are not part of the footprint.
+- **`fixed_y` lands on the `ground_level` layer**, like a sampled site height. Retrogen's height correction reads the same layer (`SiteCheck.floorOffset`).
+- **Sky islands and the Abyss hall need `ground_level` > 0**, with the island or hall layers below it: an island cone 14 blocks thick under its floor is `ground_level: 14`, and `fixed_y` is the floor's height.
+- **Never copy frost's `old_arena` for an island.** It drops every layer of the old template below `fy` (the old shrine's foundation under its floor), which is right on land, where the foundation processor builds down to the real ground. The old sanctums have a 14-layer island cone under their floor (`make_star_structures.py`, `sanctum()`: `depth = 14`, the cone at lines 96-110): drop it and the floor floats over the void. Keep the cone and set `ground_level` to its depth.
 
 ## What the toolkit checks (`tools/ruins/checks.py`)
 

@@ -46,7 +46,9 @@ import java.util.concurrent.ExecutionException;
  *   <li>{@code max_distance_from_center}: as in vanilla jigsaws; with the site search radius and the terrain margin
  *       (12: the beard or the skirt) it must stay within 128 (the structure reference range);</li>
  *   <li>{@code ground_level} (default 0): the template layer of the core that lies at the site's ground height (the floor
- *       layer). Keep the floor as the template's bottom layer (0);</li>
+ *       layer), also at {@code fixed_y}; the skirt's pad is that layer too. Layers under it are in the ground (a
+ *       foundation), under the sky island or under the hall's floor. Keep it 0 on land unless the core needs a basement;
+ *       sky islands and the Abyss hall need it above 0 (RUIN-GUIDE, "ground_level and fixed_y");</li>
  *   <li>{@code site}: the site rules ({@link SiteRules});</li>
  *   <li>{@code skirt} (optional, {@link SkirtRules}): blends the land into the core and the outer buildings
  *       ({@link RuinSkirtPiece}). Use it with {@code "terrain_adaptation": "none"}: vanilla's beard falls off within
@@ -233,18 +235,22 @@ public final class RuinStructure extends Structure {
         SiteSearch.STATS.assembleNanos.addAndGet(System.nanoTime() - t0);
         SiteSearch.STATS.assembled.incrementAndGet();
         if (skirt.isPresent() && !pieces.isEmpty()) {
-            RuinSkirtPiece s = skirt(ctx, pieces, skirt.get());
+            RuinSkirtPiece s = skirt(ctx, pieces, skirt.get(), groundLevel);
             if (s != null) pieces.add(1, s);
         }
         return pieces;
     }
 
-    /** The skirt over the core and every outer building ({@link #surfacePiece}), or null if no footprint could be read. */
-    static RuinSkirtPiece skirt(GenerationContext ctx, List<StructurePiece> pieces, SkirtRules rules) {
+    /**
+     * The skirt over the core and every outer building ({@link #surfacePiece}), or null if no footprint could be read. The
+     * core's pad is its {@code groundLevel} layer (the one at the site's height), a building's its bottom layer.
+     */
+    public static RuinSkirtPiece skirt(GenerationContext ctx, List<StructurePiece> pieces, SkirtRules rules, int groundLevel) {
         List<RuinSkirtPiece.Footprint> fps = new ArrayList<>();
         for (int k = 0; k < pieces.size(); k++) {
             if (!(pieces.get(k) instanceof PoolElementStructurePiece pe) || !surfacePiece(pe, k == 0)) continue;
-            var f = RuinSkirtPiece.footprint(ctx.structureTemplateManager(), pe, k == 0 ? rules.margin() : rules.buildingMargin(), k == 0);
+            var f = RuinSkirtPiece.footprint(ctx.structureTemplateManager(), pe, k == 0 ? rules.margin() : rules.buildingMargin(), k == 0,
+                    k == 0 ? groundLevel : 0);
             if (f != null) fps.add(f);
             else if (k == 0) return null;
         }

@@ -222,18 +222,20 @@ public final class RuinSkirtPiece extends StructurePiece {
     }
 
     /**
-     * The footprint of a rigid piece: the columns its template fills on its bottom layer, turned and placed like the
-     * piece; for the core also the columns with template blocks above that layer.
+     * The footprint of a rigid piece: the columns its template fills on its floor layer ({@code layer}: the core's
+     * {@code ground_level}, the layer that lies at the site's ground height; 0 for buildings), turned and placed like the
+     * piece, its pad at that layer's height; for the core also the columns with template blocks above that layer. Layers
+     * under the floor layer (a foundation, an island's underside) are not part of it: they are in the ground.
      */
-    public static Footprint footprint(StructureTemplateManager templates, PoolElementStructurePiece piece, int margin, boolean core) {
+    public static Footprint footprint(StructureTemplateManager templates, PoolElementStructurePiece piece, int margin, boolean core, int layer) {
         StructureTemplate template = templates.get(ResourceLocation.parse(RuinAudit.name(piece))).orElse(null);
         if (template == null || template.palettes.isEmpty()) return null;
-        return footprint(template.palettes.get(0).blocks(), piece.getRotation(), piece.getPosition(), piece.getBoundingBox(), margin, core);
+        return footprint(template.palettes.get(0).blocks(), piece.getRotation(), piece.getPosition(), piece.getBoundingBox(), margin, core, layer);
     }
 
-    /** The footprint of template blocks placed with this rotation at {@code at}, inside box {@code b}. */
+    /** The footprint of template blocks placed with this rotation at {@code at}, inside box {@code b}, on floor layer {@code layer}. */
     public static Footprint footprint(List<StructureTemplate.StructureBlockInfo> blocks, net.minecraft.world.level.block.Rotation rotation, BlockPos at,
-                               BoundingBox b, int margin, boolean core) {
+                               BoundingBox b, int margin, boolean core, int layer) {
         int sx = b.getXSpan(), sz = b.getZSpan();
         long[] mask = new long[(sx * sz + 63) >> 6], built = core ? new long[mask.length] : new long[0];
         int floor = Integer.MAX_VALUE;
@@ -242,10 +244,10 @@ public final class RuinSkirtPiece extends StructurePiece {
             BlockPos p = StructureTemplate.transform(info.pos(), Mirror.NONE, rotation, BlockPos.ZERO).offset(at);
             int i = (p.getX() - b.minX()) * sz + (p.getZ() - b.minZ());
             if (i < 0 || i >= sx * sz) continue;
-            if (info.pos().getY() == 0) {
+            if (info.pos().getY() == layer) {
                 mask[i >> 6] |= 1L << (i & 63);
                 floor = Math.min(floor, p.getY());
-            } else if (core) {
+            } else if (core && info.pos().getY() > layer) {
                 built[i >> 6] |= 1L << (i & 63);
             }
         }
