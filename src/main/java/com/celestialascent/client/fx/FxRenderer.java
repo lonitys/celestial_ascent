@@ -53,8 +53,11 @@ public final class FxRenderer {
     static final String FOAM = CelestialAscent.MODID + ":block/fx_foam", WHITE = CelestialAscent.MODID + ":block/fx_white";
     static final String LIGHT = CelestialAscent.MODID + ":block/fx_light", SPARK = CelestialAscent.MODID + ":block/fx_spark";
     static final String FOAM_PUFF = CelestialAscent.MODID + ":block/fx_foam_puff", SPRAY = CelestialAscent.MODID + ":block/fx_spray";
-    static final String EMBER = CelestialAscent.MODID + ":block/fx_ember";
+    static final String EMBER = CelestialAscent.MODID + ":block/fx_ember", MIST = CelestialAscent.MODID + ":block/fx_mist";
+    static final String WHITEWATER = CelestialAscent.MODID + ":block/fx_whitewater";
     static final String LAVA_CRUST = CelestialAscent.MODID + ":block/fx_lava_crust", LAVA_CRACKS = CelestialAscent.MODID + ":block/fx_lava_cracks";
+    static final String LAVA_BROKEN = CelestialAscent.MODID + ":block/fx_lava_crust_broken";
+    static final String ICE_FX = CelestialAscent.MODID + ":block/fx_ice";
 
     /**
      * Called when a bolt with {@link Fx2#FLASH} shows a new stroke: where it strikes and how bright (0 to 1). FX-2 hangs
@@ -72,6 +75,7 @@ public final class FxRenderer {
     private static final SheetPainter SHEETS = new SheetPainter();
     private static final BoltPainter BOLTS = new BoltPainter();
     private static final SprayPainter SPRAYS = new SprayPainter();
+    private static final CrystalPainter CRYSTALS = new CrystalPainter();
     private static final SheetPainter.Mat MAT = new SheetPainter.Mat();
     private static final List<FxStore.Entry> ORDER = new ArrayList<>();
     /** This frame's sheets (where a warning zone under them is drawn on top), and the zones taken over. */
@@ -214,6 +218,7 @@ public final class FxRenderer {
                 int light = light(level, entry);
                 SHEETS.paint(be, s, t, fade, q, mat(s, c, level), cam.x, cam.y, cam.z, light);
                 SPRAYS.paint(be, s, t, fade, q, cam.x, cam.y, cam.z, light);
+                CRYSTALS.paint(be, s, t, fade, q, cam.x, cam.y, cam.z, light);
             } else {
                 int strike = BOLTS.paint(be, s, t, fade, q, c.bolt, cam.x, cam.y, cam.z);
                 if (strike >= 0 && s.has(Fx2.FLASH) && c.bolt.flashed != strike) {
@@ -240,7 +245,7 @@ public final class FxRenderer {
     }
 
     private static int estimate(Spec s, FxQuality q) {
-        return s.kind().isSheet() ? SHEETS.estimate(s, q) + SPRAYS.estimate(s, q) : BoltPainter.estimate(s, q);
+        return s.kind().isSheet() ? SHEETS.estimate(s, q) + SPRAYS.estimate(s, q) + CRYSTALS.estimate(s, q) : BoltPainter.estimate(s, q);
     }
 
     private static Cache cache(FxStore.Entry entry) {
@@ -267,12 +272,12 @@ public final class FxRenderer {
     private static SheetPainter.Mat mat(Spec s, Cache c, ClientLevel level) {
         VanillaFxBackend be = backend;
         SheetPainter.Mat m = MAT;
-        m.spark = m.deep = m.crust = m.cracks = null;
-        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = false;
+        m.spark = m.deep = m.crust = m.broken = m.cracks = null;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = false;
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
-        m.rim = s.kind() == Kind.DOME ? 0.8f : 0;
+        m.rim = s.kind() == Kind.DOME ? s.material() == Fx2.Material.ICE ? 0.3f : 0.8f : 0; // ice: a shell, not a bubble
         switch (s.material()) {
             case WATER -> {
                 if (c.waterColor < 0) c.waterColor = BiomeColors.getAverageWaterColor(level, BlockPos.containing(s.from())) & 0xFFFFFF;
@@ -283,8 +288,9 @@ public final class FxRenderer {
                 m.bodyLayer = FxBackend.Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : c.waterColor;
                 oceanColors(m, m.tint, s.color() != 0 ? 0.8f : 0.35f);
-                m.baseDark = s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? 0.65f : 0.22f;
+                m.baseDark = s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? 0.65f : s.kind() == Kind.WAVE ? 0.45f : 0.22f;
                 m.water = true;
+                m.wave = s.kind() == Kind.WAVE;
                 m.alpha = 1f; // times the texture's own 0.7
                 m.lit = true;
                 m.fresnel = true;
@@ -309,18 +315,21 @@ public final class FxRenderer {
                 m.band = be.sprite(WHITE);
                 m.bandLayer = FxBackend.Layer.GLOW;
                 m.bandTint = 0xFFB040;
-                m.bandAlpha = 0.55f;
+                m.bandAlpha = 0.4f;
                 m.bandLit = false;
                 m.crust = be.sprite(LAVA_CRUST);
+                m.broken = be.sprite(LAVA_BROKEN);
                 m.cracks = be.sprite(LAVA_CRACKS);
-                m.crustTiles = 2; // plates a block or two across
+                m.crustTiles = 4; // one repeat over 8 blocks: plates from half a block to two and a half across
+                m.crustU = (float) (Fx2Shapes.hash(s.seed(), 61, 1) * 4);
+                m.crustV = (float) (Fx2Shapes.hash(s.seed(), 61, 2) * 4);
             }
             case ICE -> {
-                m.flow = m.still = be.sprite(ICE);
-                m.flowTile = m.stillTile = 1.5f;
+                m.flow = m.still = be.sprite(ICE_FX); // clear crystal: veils, bubbles, fracture planes (no blocks)
+                m.flowTile = m.stillTile = 2.5f;
                 m.bodyLayer = FxBackend.Layer.SHEET;
-                m.tint = s.color() != 0 ? s.color() : 0xEAF6FF;
-                m.alpha = 0.95f; // times the texture's own 0.75
+                m.tint = s.color() != 0 ? s.color() : 0xBFE2FF;
+                m.alpha = s.kind() == Kind.WALL ? 1f : 0.95f; // a wall's slab thick, frosted ice
                 m.lit = true;
                 m.fresnel = true;
                 m.band = be.sprite(SNOW);

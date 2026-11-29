@@ -149,15 +149,16 @@ final class FxShowcase {
      * left on the draining water); the barrel from the side and from in front of the shoulder as it curls.
      */
     private static void eyeLevel() {
-        long middle = peelSeed(true), end = peelSeed(false);
+        long end = peelSeed(false);
         String eye = eyes(0, 201.62, 0, 0, 202.6, 12);
+        // the break peels from one end: that end rears up and pitches first while the rest still swells
         for (int k : new int[]{10, 18, 23, 26}) {
             shot("fx_gallery_wave_eye_approach_t" + k, eye, 0,
-                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 30), at(0, 8), 10, 4.5, 30).seed(middle), k));
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 30), at(0, 8), 10, 4.5, 30).seed(end), k));
         }
         for (int k : new int[]{29, 32, 35, 39, 44}) {
             shot("fx_gallery_wave_eye_break_t" + k, eye, 0,
-                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 30), at(0, 8), 10, 4.5, 30).seed(middle), k));
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 30), at(0, 8), 10, 4.5, 30).seed(end), k));
         }
         // from the side: travelling left to right across the view, the break starting at its far end
         for (int k : new int[]{22, 26, 29}) {

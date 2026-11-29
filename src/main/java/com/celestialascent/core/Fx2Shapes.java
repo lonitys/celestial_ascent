@@ -32,10 +32,12 @@ public final class Fx2Shapes {
     public static final int WAVE_BODY = 0, WAVE_FACE = 1, WAVE_FOAM = 2;
     /**
      * Slots of {@link #surface}'s output: position, the body's opacity (0 to 1), the band's (foam or glow) opacity, how
-     * deep the material is there (0 a thin edge or film, 1 its thick body: darker and more opaque), and for lava how much
-     * cooled crust floats on it there (0 molten, 1 crust; 0 for the other materials).
+     * deep the material is there (0 a thin edge or film, 1 its thick body: darker and more opaque), for lava how far it
+     * has cooled there (0 molten, glowing; toward 0.3 torn crust floating apart; 1 a closed crust with hairline cracks; 0 for
+     * the other materials), and how much of the sky it does not
+     * see (visual only: 0 open, 1 deep under a wave's lip or down a whirlpool's throat).
      */
-    public static final int X = 0, Y = 1, Z = 2, BODY = 3, BAND = 4, DEEP = 5, CRUST = 6, OUT = 7;
+    public static final int X = 0, Y = 1, Z = 2, BODY = 3, BAND = 4, DEEP = 5, CRUST = 6, SHADE = 7, OUT = 8;
     /** How far a funnel's surface turns from its bottom to its top (radians): its streaks spiral. */
     static final double FUNNEL_TWIST = 1.6;
     /** How far a whirlpool's surface turns from its rim to its eye (radians): its flow lines spiral in. */
@@ -73,6 +75,7 @@ public final class Fx2Shapes {
      * </ul>
      */
     public static void surface(Spec s, int part, double t, double u, double v, double[] out) {
+        out[SHADE] = 0;
         switch (s.kind()) {
             case WAVE -> wave(s, part, t, u, v, out);
             case WALL -> wall(s, t, u, v, out);
@@ -143,6 +146,14 @@ public final class Fx2Shapes {
     /** Whether the lane at {@code across} (0 the left edge, 1 the right, seen along the wave's travel) has water. */
     public static boolean covers(Spec s, double across) {
         return filled(s, laneOf(across));
+    }
+
+    /**
+     * Visual only: how far a water wave's swell has built up (0 to 1, times its height): it grows over the first half of
+     * its travel, low and broad at first, under {@link #waveHeight}, its envelope. Lava rises as waveHeight does.
+     */
+    public static double waveSwell(Spec s, double t) {
+        return s.material() == Fx2.Material.LAVA ? 1 : smooth(0, Math.max(waveRiseTicks(s), 0.55 * s.ticks()), Math.max(0, t));
     }
 
     private static double waveRiseTicks(Spec s) {
@@ -235,14 +246,14 @@ public final class Fx2Shapes {
             {0, 0.35, 0.6, 0.8, 0.9, 0.88, 0.75, 0.55, 0.35, 0.45, 0.6, 0.75, 0.85, 0.85, 0.75, 0.5},
             {0, 0.35, 0.6, 0.8, 0.88, 0.8, 0.55, 0.22, 0, 0.08, 0.2, 0.42, 0.68, 0.78, 0.7, 0.5},
             {0, 0.3, 0.55, 0.7, 0.75, 0.7, 0.55, 0.3, 0.1, 0.2, 0.35, 0.5, 0.6, 0.7, 0.65, 0.45},
-            {0, 0.25, 0.4, 0.5, 0.55, 0.55, 0.5, 0.35, 0.15, 0.2, 0.3, 0.35, 0.35, 0.3, 0.25, 0.2},
+            {0, 0.35, 0.55, 0.65, 0.7, 0.7, 0.65, 0.55, 0.35, 0.4, 0.5, 0.55, 0.5, 0.45, 0.35, 0.25},
             {0, 0.1, 0.15, 0.2, 0.2, 0.2, 0.15, 0.1, 0, 0, 0, 0, 0, 0, 0, 0},
     };
     /** Water: how much foam each point carries (the crest line, the lip, white water). */
     private static final double[][] WATER_FOAM = {
             {0, 0, 0, 0, 0, 0.08, 0.15, 0.08, 0.04, 0.03, 0.03, 0.03, 0.03, 0.05, 0.1, 0.2},
-            {0, 0, 0, 0, 0.03, 0.1, 0.22, 0.26, 0.4, 0.25, 0.12, 0.1, 0.1, 0.1, 0.12, 0.25},
-            {0, 0, 0, 0.02, 0.05, 0.2, 0.55, 0.3, 1, 0.7, 0.16, 0.1, 0.12, 0.15, 0.18, 0.3},
+            {0, 0, 0, 0, 0.02, 0.04, 0.06, 0.06, 0.3, 0.15, 0.08, 0.06, 0.06, 0.06, 0.08, 0.25},
+            {0, 0, 0, 0.02, 0.03, 0.06, 0.12, 0.08, 0.75, 0.3, 0.1, 0.06, 0.08, 0.1, 0.14, 0.3},
             {0, 0, 0.05, 0.12, 0.25, 0.5, 0.8, 0.95, 1, 0.95, 0.9, 0.85, 0.8, 0.7, 0.6, 0.6},
             {0.05, 0.12, 0.25, 0.4, 0.6, 0.8, 0.95, 1, 1, 0.95, 0.9, 0.9, 0.85, 0.8, 0.7, 0.5},
             {0.15, 0.25, 0.32, 0.38, 0.42, 0.46, 0.46, 0.4, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25},
@@ -272,7 +283,7 @@ public final class Fx2Shapes {
     /** One column of a wave (its height, phase and cross-section at u), kept while the painter walks down it. */
     private static final class Column {
         Spec spec;
-        double t = Double.NaN, u = Double.NaN, k, hu, phi, b, fade, across;
+        double t = Double.NaN, u = Double.NaN, k, hu, hs, phi, b, fade, across, tipS, tipY;
         final double[] p = new double[CHAIN * 2], thick = new double[CHAIN], foam = new double[CHAIN];
     }
 
@@ -291,16 +302,25 @@ public final class Fx2Shapes {
         c.across = across;
         double k = coverage(s, u, 2 * w, WAVE_TAPER, 5);
         c.k = k;
-        // the crest's height varies along it (lava in heavy lumps)
-        double var = lava
-                ? 0.2 * noise(across * 0.2, tt * 0.008, 0.5, seed) + 0.12 * noise(across * 0.6, tt * 0.012, 1.5, seed)
-                : 0.14 * noise(across * 0.18, tt * 0.012, 0.5, seed) + 0.07 * noise(across * 0.45, tt * 0.02, 1.5, seed);
-        double crest = s.height() * smooth(0, waveRiseTicks(s), tt) * (1 + var);
-        double hu = crest * Math.pow(k, 0.55);
+        // the crest's height varies along it: water in peaks over broader saddles, lava in heavy lumps
+        double var;
+        if (lava) {
+            var = 0.2 * noise(across * 0.2, tt * 0.008, 0.5, seed) + 0.12 * noise(across * 0.6, tt * 0.012, 1.5, seed);
+        } else {
+            double q = 0.5 + 0.5 * noise(across * 0.21, tt * 0.012, 0.5, seed);
+            double peak = 1 - smooth(0, Math.min(0.3, 3.5 / Math.max(1, w)), Math.abs(u - wavePeelOrigin(s)));
+            var = -0.17 + 0.28 * q * q + 0.11 * peak + 0.04 * noise(across * 0.5, tt * 0.02, 1.5, seed);
+        }
+        // water's swell builds over the first half of its travel, low and broad at first (drawn only: waveHeight is its
+        // envelope)
+        double full = s.height() * smooth(0, waveRiseTicks(s), tt) * (1 + var);
+        double crest = full * waveSwell(s, tt);
+        double hu = crest * Math.pow(k, lava ? 0.55 : 1.8);
         // toward its ends the wave gets lower but hardly shorter: a dying shoulder, not a shrinking cap (and its
         // texture keeps its size there)
-        double hs = crest * (0.6 + 0.4 * k);
+        double hs = full * (lava ? 0.6 + 0.4 * k : 0.5 + 0.5 * k);
         c.hu = hu;
+        c.hs = hs;
         // the column's own clock: the break peels along the crest
         double tau = tt + waveLead(s, u);
         double shoulder = 0.4 + 0.6 * smooth(0.1, 0.75, k); // the tapering ends curl less
@@ -342,6 +362,8 @@ public final class Fx2Shapes {
             c.thick[i] = ink[i0][i] + (ink[i0 + 1][i] - ink[i0][i]) * f;
             c.foam[i] = foam == null ? 0 : foam[i0][i] + (foam[i0 + 1][i] - foam[i0][i]) * f;
         }
+        c.tipS = c.p[2 * TIP];
+        c.tipY = c.p[2 * TIP + 1];
         return c;
     }
 
@@ -417,13 +439,14 @@ public final class Fx2Shapes {
             }
             body = fade * (part == WAVE_BODY ? smooth(0, 0.6, x) : 1);
             if (lava) {
-                // crust covers the cooler back; toward the hot nose it breaks into fragments, the molten core shining
-                // between them, brightest at the front; it cools over again as the wave slumps
-                double cool = clamp(1.12 - ink + 0.35 * smooth(0, 0.8, b), 0, 1), th = 0.62 - 1.3 * cool;
-                crust = smooth(th - 0.12, th + 0.12, noise(across * 0.42, x * 0.7 - tt * 0.012, 13.5, seed));
+                // a closed crust on the cooler back; toward the hot nose it tears apart, the molten core shining between
+                // the plates, brightest at the front; it cools over again as the wave slumps (unevenly: slow patches)
+                double cool = clamp(1.12 - ink + 0.35 * smooth(0, 0.8, b), 0, 1);
+                crust = clamp(cool + 0.24 * noise(across * 0.3, x * 0.45 - tt * 0.01, 13.5, seed), 0, 1);
                 band = clamp((ink - 0.55) * 2.2, 0, 1) * fade;
                 deep = 0.6;
             } else {
+                double phi = c.phi;
                 double patch = clamp(0.4 + 0.8 * noise(across * 0.6, x * 0.8 - tt * 0.05, 9.5, seed), 0, 1);
                 // streaks along the flow: white water down the face, foam drawn over the crest and round the lip
                 double streaky = part == WAVE_FACE ? 0.55 : smooth(5, 7.5, x) * 0.6;
@@ -431,8 +454,31 @@ public final class Fx2Shapes {
                     double streak = clamp(0.1 + 1.15 * noise(across * 1.3, x * 0.24 - tt * 0.11, 4.5, seed), 0, 1);
                     patch += (streak - patch) * streaky;
                 }
+                // white water: broken up into patches of dense foam with darker water between them, churning on
+                double ww = smooth(2.5, 3.3, phi);
+                if (ww > 0) {
+                    double n = noise(across * 0.42, x * 0.55 - tt * 0.1, 21.5, seed)
+                            + 0.55 * noise(across * 1.15, x * 1.3 - tt * 0.17, 23.5, seed);
+                    patch += (smooth(-0.1, 0.5, n) - patch) * ww;
+                }
                 double f = 0.25 + 0.95 * patch;
-                band = clamp(fw * (f + (1.1 - f) * fw * fw), 0, 1) * fade;
+                band = clamp(fw * (f + (1.1 - f) * fw * fw), 0, 1);
+                band *= 1 - 0.8 * ww * (1 - patch);
+                if (part == WAVE_FACE) {
+                    // foam streaks running down the steep face from under the lip, fading toward the trough
+                    double on = smooth(1.05, 1.8, phi) * (1 - smooth(2.9, 3.6, phi));
+                    if (on > 0) {
+                        double n = noise(across * 1.7, x * 0.13 - tt * 0.08, 6.5, seed);
+                        double line = smooth(0.7, 0.94, 1 - Math.abs(n));
+                        double under = 1 - smooth(TIP + 0.8, FOOT - 0.3, x);
+                        band = Math.max(band, line * on * (0.3 + 0.55 * under));
+                    }
+                    // under the lip: the sky does not reach the face the lip hangs over
+                    out[SHADE] = smooth(0, 1, (c.tipS - sl) / (0.45 * c.hs + 0.05)) * smooth(0.9, 1.9, phi)
+                            * (1 - smooth(2.9, 3.6, phi)) * smooth(0.04, 0.3, yl / Math.max(hu, 1e-6));
+                }
+                band = clamp(band, 0, 1) * fade;
+                body *= 1 - 0.45 * ww * (1 - patch);
                 deep = ink;
             }
         }
@@ -448,6 +494,9 @@ public final class Fx2Shapes {
 
     // ================================================================== wall
 
+    /** An ice wall's sheet is a low slab this share of its height: its crystals (client side) stand above it. */
+    public static final double ICE_SLAB = 0.5;
+
     /** The wall's height now: it rises over its first ticks, stands, and falls back over its last. */
     public static double wallHeight(Spec s, double t) {
         double rise = clamp(s.ticks() * 0.2, 2, 8), fall = clamp(s.ticks() * 0.25, 3, 10);
@@ -461,15 +510,24 @@ public final class Fx2Shapes {
         double fall = clamp(s.ticks() * 0.25, 3, 10);
         long seed = s.seed();
         double k = coverage(s, u, lh, 0.22, 2.5);
-        double hu = wallHeight(s, t) * Math.pow(k, 0.5) * (1 + 0.1 * noise(u * lh * 0.3, t * 0.05, 1.5, seed));
-        double bulge = (0.15 + 0.5 * s.width()) * noise(u * lh * 0.35, v * hu * 0.35 - t * 0.3, 4.5, seed) * smooth(0, 0.25, v);
+        boolean ice = s.material() == Fx2.Material.ICE;
+        // ice stands still: its ends break off steeply, its face is creased into flat facets (drawn only; its crystals
+        // stand above it, client side)
+        double hu = wallHeight(s, t) * Math.pow(k, ice ? 0.25 : 0.5) * (1 + 0.1 * noise(u * lh * 0.3, ice ? 0.5 : t * 0.05, 1.5, seed))
+                * (ice ? ICE_SLAB : 1);
+        double bulge = (0.15 + 0.5 * s.width()) * smooth(0, 0.25, v) * (ice
+                ? 1 - 2 * Math.abs(noise(u * lh * 0.55, v * hu * 0.45, 4.5, seed))
+                : noise(u * lh * 0.35, v * hu * 0.35 - t * 0.3, 4.5, seed));
         out[X] = from.x + hx * u + nx * bulge;
         out[Y] = from.y + (to.y - from.y) * u + v * hu;
         out[Z] = from.z + hz * u + nz * bulge;
         double body = Math.pow(k, 0.5) * smooth(0, 2, t) * (1 - smooth(s.ticks() - fall * 0.5, s.ticks(), t));
         out[BODY] = body;
-        out[BAND] = clamp(smooth(0.8, 1, v) + 0.8 * (1 - smooth(0, 0.12, v)), 0, 1) * body
-                * clamp(0.6 + 0.6 * noise(u * lh * 0.4, v * 2 - t * 0.1, 8.5, seed), 0, 1);
+        out[BAND] = ice // a frosted foot where it meets the ground, rime along its top
+                ? clamp(0.55 * smooth(0.82, 1, v) + 0.95 * (1 - smooth(0.1, 0.5, v)), 0, 1) * body
+                        * clamp(0.65 + 0.6 * noise(u * lh * 0.6, v * 3, 8.5, seed), 0, 1)
+                : clamp(smooth(0.8, 1, v) + 0.8 * (1 - smooth(0, 0.12, v)), 0, 1) * body
+                        * clamp(0.6 + 0.6 * noise(u * lh * 0.4, v * 2 - t * 0.1, 8.5, seed), 0, 1);
         out[DEEP] = 0.75 * (1 - smooth(0.7, 1, v));
         out[CRUST] = s.material() == Fx2.Material.LAVA
                 ? smooth(-0.1, 0.3, noise(u * lh * 0.3, v * hu * 0.3 + t * 0.02, 13.5, seed)) * (1 - smooth(0.75, 1, v)) : 0;
@@ -533,7 +591,19 @@ public final class Fx2Shapes {
 
     /** How high the whirlpool's outer water stands above its eye (its bowl's depth). */
     public static double vortexRim(Spec s) {
-        return clamp(0.2 * s.width() + 0.2, 0.3, 2.2);
+        return clamp(0.13 * s.width() + 0.15, 0.25, 1.8);
+    }
+
+    /** Where (share of its radius) a whirlpool's raised lip runs round it. */
+    static final double VORTEX_LIP = 0.8;
+
+    /**
+     * A whirlpool's bowl rows: v (0 the eye, 1 the edge) to its share of the radius, closer together toward the eye, where
+     * it is steep, and over its lip.
+     */
+    static double vortexX(double v) {
+        double x = Math.pow(clamp(v, 0, 1), 1.35);
+        return x - 0.035 * Math.sin(2 * Math.PI * (x - VORTEX_LIP)) * smooth(0.45, 0.65, x) * (1 - smooth(0.95, 1, x));
     }
 
     /** How many foam arms a whirlpool has (3 or 4, from its seed). */
@@ -554,27 +624,39 @@ public final class Fx2Shapes {
         double show = smooth(0, 3, t) * (1 - smooth(s.ticks() - 3, s.ticks(), t));
         boolean lava = s.material() == Fx2.Material.LAVA;
         if (part == 0) {
-            double x = Math.pow(v, 1.35); // rows closer together toward the eye, where it is steep
+            double x = vortexX(v); // rows closer together toward the eye, where it is steep, and over the rim
             double r = rad * x;
             double a = 2 * Math.PI * u + VORTEX_TWIST * (1 - v);
             double rim = vortexRim(s) * scale, e = eye / Math.max(rad, 1e-6);
-            double y = r <= eye ? 0 : rim * (1 - Math.pow(eye / r, 1.1));
-            y *= 1 - smooth(0.8, 1, x);
+            // the bowl: steep into the eye (a free vortex), straighter further out, so its far side faces a player
+            double y = r <= eye ? 0 : rim * (0.6 * (1 - Math.pow(eye / r, 1.1)) + 0.4 * clamp((x - e) / (VORTEX_LIP - e), 0, 1));
+            // a raised lip of churning water round it, falling steeply outside into the ground
+            y += 0.16 * rim * Math.exp(-sq((x - VORTEX_LIP) / 0.07));
+            y *= 1 - smooth(VORTEX_LIP + 0.03, 1, x);
             double ca = Math.cos(a - spin), sa = Math.sin(a - spin);
             y += 0.07 * rim * noise(ca * 2.2 * x, sa * 2.2 * x, t * 0.05, seed) * smooth(0.15, 0.5, x) * (1 - smooth(0.85, 1, x));
+            y += 0.06 * rim * noise(ca * 6, sa * 6, t * 0.12, seed + 5) * Math.exp(-sq((x - VORTEX_LIP) / 0.09)); // churn
             out[X] = c.x + Math.cos(a) * r;
             out[Y] = c.y + 0.04 + Math.max(0, y);
             out[Z] = c.z + Math.sin(a) * r;
-            double body = show * (1 - smooth(0.82, 1, x));
+            double body = show * (1 - smooth(0.9, 1, x));
             out[BODY] = body;
-            // foam arms spiralling in (they turn faster than the water's texture), broken up; a ring of churn at the eye
+            // many thin foam streaks spiralling in (they turn faster than the water's texture): the main arms and finer
+            // ones between them, broken up; a foam lip along the rim, churn on its outer slope, a ring of churn at the eye
             int arms = vortexArms(s);
-            double arm = smooth(0.55, 0.93, 0.5 + 0.5 * Math.cos(arms * (a - spin * 1.5) + 1.3 * x));
+            double sw = a - spin * 1.5;
             double broken = clamp(0.55 + 0.6 * noise(x * 4 - t * 0.06, ca * 1.6, sa * 1.6, seed + 3), 0, 1);
-            double window = smooth(e * 1.2, e * 1.2 + 0.15, x) * (1 - smooth(0.7, 0.92, x));
-            double churn = smooth(e * 0.9, e * 1.25, x) * (1 - smooth(e * 1.3, e * 1.9, x)) * (0.5 + 0.5 * broken);
-            out[BAND] = clamp(arm * broken * window + churn, 0, 1) * body;
+            double main = smooth(0.86, 0.99, 0.5 + 0.5 * Math.cos(arms * sw + 2.2 * x));
+            double fine = smooth(0.88, 0.99, 0.5 + 0.5 * Math.cos((3 * arms + 2) * sw + 4.5 * x
+                    + 1.6 * noise(x * 3, ca * 1.2, sa * 1.2, seed + 4)));
+            double window = smooth(e * 1.2, e * 1.2 + 0.12, x) * (1 - smooth(VORTEX_LIP - 0.08, VORTEX_LIP - 0.02, x));
+            double lip = Math.exp(-sq((x - VORTEX_LIP) / 0.065)) * clamp(1 + 0.5 * noise(ca * 3.5, sa * 3.5, t * 0.08, seed + 7), 0, 1);
+            double slope = smooth(VORTEX_LIP + 0.02, VORTEX_LIP + 0.06, x) * (1 - smooth(0.93, 1, x))
+                    * clamp(0.1 + 0.6 * noise(ca * 4 + x * 2, sa * 4, t * 0.1, seed + 8), 0, 1);
+            double churn = smooth(e * 0.9, e * 1.2, x) * (1 - smooth(e * 1.25, e * 1.6, x)) * (0.5 + 0.5 * broken);
+            out[BAND] = clamp((0.9 * main + 0.6 * fine) * broken * window + lip + 0.7 * slope + churn, 0, 1) * body;
             out[DEEP] = clamp(0.5 + 0.5 * (1 - smooth(e, e + 0.45, x)), 0, 1);
+            out[SHADE] = 0.92 * (1 - smooth(e, VORTEX_LIP - 0.1, x)) * (1 - smooth(e, e + 0.5, x) * 0.45); // its throat
             out[CRUST] = lava ? smooth(-0.1, 0.3, noise(ca * 2 * x, sa * 2 * x, 13.5 + t * 0.01, seed)) * smooth(e, e + 0.3, x) : 0;
         } else {
             double grow = funnelGrow(s);
@@ -682,14 +764,16 @@ public final class Fx2Shapes {
         long seed = s.seed();
         double ripple, band, crust = 0;
         if (s.material() == Fx2.Material.LAVA) {
-            // heavy, slow swells instead of rings; crust islands drift on the molten middle, the margin has cooled
+            // heavy, slow swells instead of rings; molten and bright in the middle, crust drifting on it torn apart,
+            // closing toward the cooled margin
             double wx = s.from().x + x - poolDriftX(s) * t, wz = s.from().z + z - poolDriftZ(s) * t;
             ripple = 0.5 + 0.5 * noise(wx * 0.35, wz * 0.35, t * 0.02, seed + 21);
-            // islands two or three blocks across, a cooled margin
-            double isl = noise(wx * 0.36, wz * 0.36, 0.5, seed + 17) + 0.4 * noise(wx * 0.8, wz * 0.8, 2.5, seed + 19);
-            crust = clamp(smooth(0.05, 0.28, isl) + 0.85 * smooth(r - 1.5, r - 0.3, d), 0, 1)
+            double isl = noise(wx * 0.3, wz * 0.3, 0.5, seed + 17) + 0.45 * noise(wx * 0.75, wz * 0.75, 2.5, seed + 19);
+            double margin = smooth(0.25 * r, 0.9 * r, d);
+            double islands = 0.45 * smooth(0.02, 0.2, isl + 0.6 * margin); // torn crust drifting on the molten middle
+            crust = clamp(Math.max(1.15 * margin - 0.12 + 0.2 * isl, islands), 0, 1)
                     * (0.35 + 0.65 * smooth(0, clamp(s.ticks() * 0.25, 4, 30), t));
-            band = (1 - crust) * 0.5 * edge * hole * show;
+            band = (1 - crust) * 0.3 * edge * hole * show;
         } else {
             ripple = 0.5 + 0.5 * Math.sin(d * 2.4 - t * 0.5 + 2 * noise(x * 0.3, z * 0.3, t * 0.03, seed));
             band = smooth(r - 1.1, r - 0.3, d) * (1 - smooth(r - 0.3, r, d)) * hole * show
@@ -730,7 +814,9 @@ public final class Fx2Shapes {
     private static void dome(Spec s, double t, double u, double v, double[] out) {
         boolean sphere = s.has(Fx2.SPHERE);
         double a = 2 * Math.PI * u, phi = sphere ? (v - 0.5) * Math.PI : v * Math.PI / 2;
-        double scale = domeScale(s, t) * (1 + 0.045 * noise(Math.cos(a) * 1.5, Math.sin(a) * 1.5, phi * 1.5 + t * 0.06, s.seed()));
+        boolean ice = s.material() == Fx2.Material.ICE; // ice: a crystal shell, irregular facets that stand still
+        double scale = domeScale(s, t) * (1 + (ice ? 0.1 : 0.045) * noise(Math.cos(a) * (ice ? 2.3 : 1.5), Math.sin(a) * (ice ? 2.3 : 1.5),
+                phi * (ice ? 2.3 : 1.5) + (ice ? 0.5 : t * 0.06), s.seed()));
         double cy = s.from().y + (sphere ? s.height() : 0);
         out[X] = s.from().x + s.width() * Math.cos(phi) * Math.cos(a) * scale;
         out[Y] = cy + s.height() * Math.sin(phi) * scale;
@@ -888,24 +974,28 @@ public final class Fx2Shapes {
                         maxX + 0.01, Math.max(from.y, to.y) + 1.5 * h + 1, maxZ + 0.01);
             }
             case WALL -> {
-                double side = 0.15 + 0.5 * w + 0.01;
-                return new AABB(Math.min(from.x, to.x) - side, Math.min(from.y, to.y) - 0.01, Math.min(from.z, to.z) - side,
-                        Math.max(from.x, to.x) + side, Math.max(from.y, to.y) + 1.1 * h + 0.01, Math.max(from.z, to.z) + side);
+                boolean ice = s.material() == Fx2.Material.ICE; // its crystals lean out and stand above it
+                double side = 0.15 + 0.5 * w + 0.01 + (ice ? 0.65 * h : 0);
+                return new AABB(Math.min(from.x, to.x) - side, Math.min(from.y, to.y) - 0.1, Math.min(from.z, to.z) - side,
+                        Math.max(from.x, to.x) + side, Math.max(from.y, to.y) + (ice ? 1.45 : 1.1) * h + 0.01, Math.max(from.z, to.z) + side);
             }
-            case FUNNEL -> {
-                return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01); // wobble, sway
+            case FUNNEL -> { // wobble, sway; an ice funnel's crystals round its rim
+                double ice = s.material() == Fx2.Material.ICE ? 0.4 * w : 0;
+                return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice);
             }
             case TUBE -> {
-                double r = Math.max(w, s.inner()) * 1.12 + 0.01;
+                double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2 : 1.12) + 0.01;
                 return new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
             }
-            case POOL -> {
-                return new AABB(from.x - w, from.y - 0.01, from.z - w, from.x + w, from.y + 0.06 + h, from.z + w);
+            case POOL -> { // an ice pool grows crystals
+                double up = s.material() == Fx2.Material.ICE ? 1.8 : 0;
+                return new AABB(from.x - w, from.y - 0.01, from.z - w, from.x + w, from.y + 0.06 + h + up, from.z + w);
             }
             case DOME -> {
-                double r = 1.25 * w + 0.01, cy = from.y + (s.has(Fx2.SPHERE) ? h : 0);
+                double r = (s.material() == Fx2.Material.ICE ? 1.85 : 1.25) * w + 0.01, cy = from.y + (s.has(Fx2.SPHERE) ? h : 0);
                 double down = s.has(Fx2.SPHERE) ? 1.25 * h + 0.01 : 0.01;
-                return new AABB(from.x - r, cy - down, from.z - r, from.x + r, cy + 1.25 * h + 0.01, from.z + r);
+                double up = s.material() == Fx2.Material.ICE ? 0.6 * w : 0;
+                return new AABB(from.x - r, cy - down, from.z - r, from.x + r, cy + 1.25 * h + 0.01 + up, from.z + r);
             }
             default -> { // bolt, arc
                 double len = from.distanceTo(to);
@@ -922,6 +1012,10 @@ public final class Fx2Shapes {
         if (e1 == e0) return x < e0 ? 0 : 1;
         double t = clamp((x - e0) / (e1 - e0), 0, 1);
         return t * t * (3 - 2 * t);
+    }
+
+    private static double sq(double x) {
+        return x * x;
     }
 
     public static double clamp(double v, double lo, double hi) {

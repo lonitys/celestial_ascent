@@ -56,26 +56,33 @@ final class SheetPainter {
         int thin, body, dark;
         /** The band sprite repeats every this many body tiles (a whole number). */
         int bandTiles = 1;
-        /** Lava: crust plates (lit like rock) and the glow in their cracks, repeating every crustTiles body tiles. */
-        Sprite crust, cracks;
+        /**
+         * Lava: the closed crust (plates with hairline cracks, lit like rock), the same crust torn into fragments (where it
+         * is warmer: drawn under the plates, so the cracks widen as they fade) and the glow in the cracks; repeating every
+         * crustTiles body tiles, shifted by crustU and crustV tiles (from the seed: no two effects line up).
+         */
+        Sprite crust, broken, cracks;
         int crustTiles = 1;
+        float crustU, crustV;
         /** Ice: flat-shaded facets, each catching the light its own way. */
         boolean facets;
         /** Dome: how strongly its rim lights up and its face goes clear (a bubble's skin), 0 none. */
         float rim;
         /** Water: how much darker its base is than its crest (a whirlpool's eye: much). */
         float baseDark = 0.22f;
+        /** A wave: light through its thin upper water, its lower face a deep wall. */
+        boolean wave;
     }
 
     private final double[] us = new double[MAX], vs = new double[MAX], base = new double[MAX];
     private final float[] tu = new float[MAX], tv = new float[MAX], baseT = new float[MAX];
     private final float[] px = new float[MAX * MAX], py = new float[MAX * MAX], pz = new float[MAX * MAX];
     private final float[] body = new float[MAX * MAX], band = new float[MAX * MAX], deep = new float[MAX * MAX],
-            crust = new float[MAX * MAX];
+            crust = new float[MAX * MAX], dark = new float[MAX * MAX];
     private final float[] shade = new float[MAX * MAX], fres = new float[MAX * MAX];
     /** Per point, worked out once (each point is a corner of four cells): body, band, deep, glow and crust colours. */
     private final int[] bodyCol = new int[MAX * MAX], bandCol = new int[MAX * MAX], deepCol = new int[MAX * MAX],
-            glowCol = new int[MAX * MAX], crustCol = new int[MAX * MAX], crackCol = new int[MAX * MAX],
+            glowCol = new int[MAX * MAX], crustCol = new int[MAX * MAX], crackCol = new int[MAX * MAX], brokenCol = new int[MAX * MAX],
             foamCol = new int[MAX * MAX];
     private final double[] out = new double[Fx2Shapes.OUT];
     private final float[] q = new float[20];
@@ -123,12 +130,14 @@ final class SheetPainter {
                     part == Fx2Shapes.WAVE_FOAM ? Math.max(4, quality.rows / 3 + 1) : waveRows(part, quality)};
             case WALL -> new int[]{lines(Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z), cell, 3), lines(h, cell, 3)};
             case FUNNEL -> s.has(Fx2.VORTEX)
-                    ? part == 0 ? new int[]{quality.around * 3 / 2 + 1, lines(w, cell * 0.6, 6)}
+                    ? part == 0 ? new int[]{quality.around * 3 / 2 + 1, lines(w, cell * 0.45, 8)}
                             : new int[]{Math.max(10, quality.around * 3 / 4) + 1, lines(s.from().distanceTo(s.to()), cell * 0.7, 5)}
                     : new int[]{quality.around + 1, lines(s.from().distanceTo(s.to()), cell * 1.3, 4)};
             case TUBE -> new int[]{Math.max(6, quality.around * 2 / 3) + 1, lines(s.from().distanceTo(s.to()), cell, 3)};
             case POOL -> new int[]{lines(2 * w, cell, 3), lines(2 * w, cell, 3)};
-            case DOME -> new int[]{quality.around + 1, Math.max(4, quality.around / (s.has(Fx2.SPHERE) ? 2 : 3) + 1)};
+            case DOME -> s.material() == Fx2.Material.ICE
+                    ? new int[]{Math.max(7, quality.around * 3 / 5) + 1, Math.max(3, quality.around / (s.has(Fx2.SPHERE) ? 3 : 5) + 1)}
+                    : new int[]{quality.around + 1, Math.max(4, quality.around / (s.has(Fx2.SPHERE) ? 2 : 3) + 1)};
             default -> new int[]{2, 2};
         };
     }
@@ -144,7 +153,8 @@ final class SheetPainter {
     void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, Mat m, double cx, double cy, double cz, int light) {
         double ground = s.kind() == Kind.WAVE ? Fx2Shapes.waveFrontPoint(s, t).y : s.from().y;
         groundY = (float) (ground - cy);
-        heightScale = (float) Math.max(1, s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? Fx2Shapes.vortexRim(s) : s.height());
+        heightScale = (float) Math.max(1, s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? Fx2Shapes.vortexRim(s)
+                : s.kind() == Kind.WAVE ? s.height() * Fx2Shapes.waveSwell(s, t) : s.height());
         for (int part = 0; part < Fx2Shapes.parts(s); part++) paintPart(be, s, part, t, fade, quality, m, cx, cy, cz, light);
     }
 
@@ -231,6 +241,10 @@ final class SheetPainter {
             }
             default -> aU = 1;
         }
+        if (lava) { // the crust's own offset (a whole number of body tiles: its edges stay on the tiling's lines)
+            bU += Math.round(m.crustU);
+            bV += Math.round(m.crustV);
+        }
         nu = split(us, tu, res[0], aU, bU);
         if (arcV) {
             // v by arc length along the middle of the profile, so the texture keeps its size up the curl
@@ -260,7 +274,8 @@ final class SheetPainter {
                 body[k] = (float) out[Fx2Shapes.BODY];
                 band[k] = (float) out[Fx2Shapes.BAND];
                 deep[k] = (float) out[Fx2Shapes.DEEP];
-                crust[k] = (float) out[Fx2Shapes.CRUST];
+                crust[k] = lava ? terrace((float) out[Fx2Shapes.CRUST]) : (float) out[Fx2Shapes.CRUST];
+                dark[k] = (float) out[Fx2Shapes.SHADE];
             }
         }
         shadeGrid(closed);
@@ -280,9 +295,12 @@ final class SheetPainter {
                 if (m.deep != null) deepCol[k] = deepColor(m, k, fade);
                 if (m.pulse) glowCol[k] = glowColor(k, fade, pulse, us[i], vs[j]);
                 if (crustOn) {
-                    float a = crust[k] * body[k] * fade;
-                    crustCol[k] = argb(Math.min(1, a * 1.1f), 0.95f, 0.92f, 0.9f);
-                    crackCol[k] = argb(a * crust[k] * (0.5f + 0.3f * pulse), 1f, 0.5f, 0.12f);
+                    float cool = crust[k], a = body[k] * fade;
+                    crustCol[k] = argb(a * smoothf(0.5f, 0.62f, cool), 0.95f, 0.92f, 0.9f);
+                    brokenCol[k] = argb(a * smoothf(0.14f, 0.24f, cool), 0.97f, 0.93f, 0.9f);
+                    float hot = 1 - cool;
+                    crackCol[k] = argb(a * smoothf(0.2f, 0.38f, cool) * (0.22f + 0.78f * hot) * (0.6f + 0.3f * pulse), 1f,
+                            0.38f + 0.3f * hot, 0.08f + 0.1f * hot);
                 }
             }
         }
@@ -303,10 +321,18 @@ final class SheetPainter {
                         colors(deepCol, a, b, c, d);
                         be.quad(Layer.SHEET, q, col, bodyLight);
                     }
-                    if (crustOn && max4(crust, a, b, c, d) > 0.02f) {
-                        corners(a, b, c, d, m.crust, u0, u1, v0, v1, m.crustTiles);
-                        colors(crustCol, a, b, c, d);
-                        be.quad(Layer.SHEET, q, col, light); // rock: lit by the world, dark at night
+                    if (crustOn && max4(crust, a, b, c, d) > 0.14f) {
+                        // rock: lit by the world, dark at night; the torn crust only where the closed one is not whole
+                        if (min4(crust, a, b, c, d) < 0.62f) {
+                            corners(a, b, c, d, m.broken, u0, u1, v0, v1, m.crustTiles);
+                            colors(brokenCol, a, b, c, d);
+                            be.quad(Layer.SHEET, q, col, light);
+                        }
+                        if (max4(crust, a, b, c, d) > 0.5f) {
+                            corners(a, b, c, d, m.crust, u0, u1, v0, v1, m.crustTiles);
+                            colors(crustCol, a, b, c, d);
+                            be.quad(Layer.SHEET, q, col, light);
+                        }
                         corners(a, b, c, d, m.cracks, u0, u1, v0, v1, m.crustTiles);
                         colors(crackCol, a, b, c, d);
                         be.quad(Layer.GLOW, q, col, FxBackend.FULL_BRIGHT);
@@ -318,7 +344,7 @@ final class SheetPainter {
                     }
                 }
                 if (bandOn && max4(band, a, b, c, d) * fade > 0.01f) {
-                    if (m.water && max4(band, a, b, c, d) > 0.45f) { // dense foam: soft white under the lace
+                    if (m.water && max4(band, a, b, c, d) > 0.55f) { // dense foam: soft white under the lace
                         flat(m.deep);
                         colors(foamCol, a, b, c, d);
                         be.quad(m.bandLayer, q, col, bandLight);
@@ -334,6 +360,18 @@ final class SheetPainter {
 
     private static float max4(float[] f, int a, int b, int c, int d) {
         return Math.max(Math.max(f[a], f[b]), Math.max(f[c], f[d]));
+    }
+
+    /**
+     * Lava's cooling in steps (visual): molten below a quarter, torn crust in the middle, a closed crust above two thirds,
+     * each change over a short span, so no wide band of half-faded crust films the lava.
+     */
+    private static float terrace(float cool) {
+        return 0.45f * smoothf(0.22f, 0.32f, cool) + 0.55f * smoothf(0.55f, 0.7f, cool);
+    }
+
+    private static float min4(float[] f, int a, int b, int c, int d) {
+        return Math.min(Math.min(f[a], f[b]), Math.min(f[c], f[d]));
     }
 
     /**
@@ -477,15 +515,21 @@ final class SheetPainter {
         }
         float r = mix(ch(from, 16), ch(to, 16), f), g = mix(ch(from, 8), ch(to, 8), f), b = mix(ch(from, 0), ch(to, 0), f);
         float yf = yGrad ? clamp01((py[k] - groundY) / heightScale) : 0.5f;
-        float hk = sh * (1 - m.baseDark + (m.baseDark + 0.1f) * yf);
+        float hk = sh * (1 - m.baseDark + (m.baseDark + 0.1f) * yf) * (1 - 0.6f * dark[k]);
         r *= hk;
         g *= hk;
         b *= hk;
-        float white = m.rim > 0 ? (float) Math.sqrt(fres[k]) * 0.8f * m.rim + fres[k] * 0.28f : fres[k] * 0.28f;
+        if (m.wave) { // light through the thin water high on the wave: a turquoise glow under the crest
+            float glow = smoothf(0.45f, 0.95f, yf) * (1 - 0.4f * d) * (1 - dark[k]) * 0.6f;
+            r += (ch(m.thin, 16) * 1.12f - r) * glow;
+            g += (ch(m.thin, 8) * 1.12f - g) * glow;
+            b += (ch(m.thin, 0) * 1.05f - b) * glow;
+        }
+        float white = m.rim > 0 ? (float) Math.sqrt(fres[k]) * 0.8f * m.rim + fres[k] * 0.28f : fres[k] * (m.wave ? 0.45f : 0.28f);
         r += (0.92f - r) * white;
         g += (0.97f - g) * white;
         b += (1f - b) * white;
-        float a = m.alpha * body[k] * fade * (0.68f + 0.32f * d);
+        float a = m.alpha * body[k] * fade * Math.min(1, 0.68f + 0.32f * d + 0.25f * dark[k] + (m.wave ? 0.3f * (1 - yf) * d : 0));
         if (m.rim > 0) a *= 1 - m.rim + m.rim * (0.3f + 1.1f * (float) Math.sqrt(fres[k]));
         return argb(Math.min(1, a), r, g, b);
     }
@@ -495,6 +539,12 @@ final class SheetPainter {
         float dp = deep[k];
         float sh = (m.lit ? shade[k] : 1) * (m.deep != null ? 1 - 0.28f * dp : 1);
         float r = ch(m.tint, 16) * sh, g = ch(m.tint, 8) * sh, b = ch(m.tint, 0) * sh;
+        if (m.crust != null) { // lava: white-hot where molten, a deep red glow under a cooled crust
+            float cool = crust[k];
+            r *= 1 - 0.32f * cool;
+            g *= 1 - 0.72f * cool;
+            b *= 1 - 0.85f * cool;
+        }
         float white = m.fresnel ? fres[k] * (0.22f + m.rim * 0.5f) + (1 - dp) * 0.06f : 0;
         r += (1 - r) * white;
         g += (1 - g) * white;
@@ -514,17 +564,43 @@ final class SheetPainter {
         float fx = px[d] - px[b], fy = py[d] - py[b], fz = pz[d] - pz[b];
         float nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
         float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-        float lit = l < 1e-8f ? 0.8f : Math.abs(nx * LX + ny * LY + nz * LZ) / l;
+        if (l < 1e-8f) {
+            nx = 0;
+            ny = 1;
+            nz = 0;
+        } else {
+            nx /= l;
+            ny /= l;
+            nz /= l;
+        }
+        float lit = Math.abs(nx * LX + ny * LY + nz * LZ);
+        // a sharp glint where the facet mirrors the sky light toward the eye
+        float cxp = (px[a] + px[c]) * 0.5f, cyp = (py[a] + py[c]) * 0.5f, czp = (pz[a] + pz[c]) * 0.5f;
+        float vl = (float) Math.sqrt(cxp * cxp + cyp * cyp + czp * czp);
+        float glint = 0;
+        if (vl > 1e-4f) {
+            float dx = -cxp / vl, dy = -cyp / vl, dz = -czp / vl, nv = nx * dx + ny * dy + nz * dz;
+            if (nv < 0) {
+                nx = -nx;
+                ny = -ny;
+                nz = -nz;
+                nv = -nv;
+            }
+            float rl = (2 * nv * nx - dx) * LX + (2 * nv * ny - dy) * LY + (2 * nv * nz - dz) * LZ;
+            glint = rl > 0 ? (float) Math.pow(rl, 20) : 0;
+        }
         int h = a * 73856093 ^ b * 19349663;
         float jitter = ((h >>> 8) & 255) / 255f - 0.5f;
-        float sh = 0.55f + 0.5f * lit + 0.22f * jitter;
-        float r = ch(m.tint, 16) * sh, g = ch(m.tint, 8) * sh, bl = ch(m.tint, 0) * sh;
+        float dp = (deep[a] + deep[c]) * 0.5f;
+        float sh = 0.45f + 0.55f * lit + 0.32f * jitter;
+        // blue depth: thick ice a deeper, more saturated blue
+        float r = ch(m.tint, 16) * sh * (1 - 0.45f * dp), g = ch(m.tint, 8) * sh * (1 - 0.18f * dp), bl = ch(m.tint, 0) * sh;
         float fr = (fres[a] + fres[b] + fres[c] + fres[d]) * 0.25f;
-        float white = fr * 0.35f + Math.max(0, jitter) * 0.18f;
+        float white = Math.min(1, fr * 0.35f + Math.max(0, jitter) * 0.14f + glint * 0.9f);
         r += (1 - r) * white;
         g += (1 - g) * white;
         bl += (1 - bl) * white;
-        float alpha = m.alpha * fade * (body[a] + body[b] + body[c] + body[d]) * 0.25f * (0.78f + 0.3f * fr);
+        float alpha = m.alpha * fade * (body[a] + body[b] + body[c] + body[d]) * 0.25f * (0.74f + 0.3f * fr + 0.3f * glint);
         int cc = argb(Math.min(1, alpha), r, g, bl);
         col[0] = col[1] = col[2] = col[3] = cc;
     }
@@ -541,7 +617,7 @@ final class SheetPainter {
     /** Under dense foam (white water, a crest line): smooth white filling the lace's holes, none under thin foam. */
     private int foamBase(Mat m, int k, float fade) {
         float sh = 0.72f + 0.28f * shade[k]; // its shaded side a little grey-blue
-        float a = 0.66f * smoothf(0.45f, 1f, band[k]) * fade;
+        float a = 0.6f * smoothf(0.55f, 1f, band[k]) * fade;
         return argb(a, 0.9f * sh, 0.95f * sh, 1f * sh);
     }
 
@@ -559,7 +635,7 @@ final class SheetPainter {
     /** Lava's pulsing glow: the whole sheet breathes, unevenly, brighter at its band, dimmer under its crust. */
     private int glowColor(int k, float fade, float pulse, double u, double v) {
         float patch = (float) (0.5 + 0.5 * Fx2Shapes.noise(u * 7, v * 5, pulse * 0.6, 99));
-        float a = (0.05f + 0.1f * pulse * patch + 0.45f * band[k]) * body[k] * fade * (1 - 0.9f * crust[k]);
+        float a = ((0.03f + 0.06f * pulse * patch) * (1 - 0.9f * crust[k]) + 0.2f * band[k]) * body[k] * fade;
         return argb(a, 1f, 0.5f + 0.25f * band[k], 0.16f + 0.2f * band[k]);
     }
 
