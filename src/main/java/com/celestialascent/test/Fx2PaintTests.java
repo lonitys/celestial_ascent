@@ -406,6 +406,17 @@ public final class Fx2PaintTests {
         budget.decide(crowd, FxQuality.HIGH, COST);
         CoreTests.eq(h, FxQuality.ULTRA, forced.quality(), "forced ultra stays ultra, far and over budget");
         check(h, !forced.silhouette(), "and no silhouette");
+        check(h, crowd.stream().noneMatch(FxBudget.Item::dropped) && budget.dropped() == 0, "30 silhouettes fit under the ceiling: none left out");
+        // a flood (200 effects, 200 silhouettes are 3.3 times the budget): past the hard ceiling the farthest are left out
+        List<FxBudget.Item> flood = items(200, 2, 0.5);
+        budget.decide(flood, FxQuality.HIGH, COST);
+        long out = flood.stream().filter(FxBudget.Item::dropped).count();
+        check(h, out > 0 && flood.getLast().dropped() && !flood.getFirst().dropped(), "the farthest are left out: " + out);
+        check(h, budget.total() <= FxQuality.HIGH.budget * FxBudget.CEILING, "the rest fits under the ceiling: " + budget.total());
+        CoreTests.eq(h, (int) out, budget.dropped(), "the count of those left out");
+        flood.subList(100, 200).clear();
+        budget.decide(flood, FxQuality.HIGH, COST);
+        check(h, flood.stream().noneMatch(FxBudget.Item::dropped), "half the flood gone: everything drawn again");
         // unseen and fading effects do not count
         List<FxBudget.Item> hidden = items(8, 5, 4);
         for (int i = 0; i < 4; i++) hidden.get(i).visible = false;

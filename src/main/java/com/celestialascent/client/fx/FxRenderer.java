@@ -37,36 +37,24 @@ import java.util.SequencedCollection;
  * talk only to an {@link FxBackend} (the port boundary): a port reimplements the backend.
  *
  * <p><b>Quality.</b> Once per client tick each effect gets its quality and form ({@link FxBudget}): {@code fx.quality}
- * ({@link FxQuality}), low past {@link #LOD_DISTANCE} blocks (with a band, 60 to 68, so one standing at the edge does not
+ * ({@link FxQuality}), low past {@link FxBudget#LOD_DISTANCE} blocks (with a band, 60 to 68, so one standing at the edge does not
  * flip), and the frame's vertex budget: the nearest keep their quality, the farthest go low, then to a silhouette
- * ({@link FxForm}); nothing is ever left out. The decision keeps until the effects together are more than 10 % over the
- * budget or more than 20 % under it ({@link FxPainters#estimate}: true upper bounds), so effects near the cut do not flip
- * from frame to frame.
+ * ({@link FxForm}). The decision keeps until the effects together are more than 10 % over the budget or more than 20 %
+ * under it ({@link FxPainters#estimate}: true upper bounds), so effects near the cut do not flip from frame to frame.
+ * Only past a hard ceiling (three budgets, a flood of effects) are the farthest left out, logged once.
  *
  * <p><b>Warning zones stay readable.</b> A zone under a sheet, or behind one from where the camera stands, draws its
  * base and fill in the entity pass as always (seen through the water) and its lines (rim, the fill's front) here, after
- * the sheets and before their depth ({@link #takesOver}), so the lines lie on top of the water or lava.
+ * the sheets and before their depth ({@link #takesOver}), so the lines lie on top of the water or lava. Never a zone
+ * lying in real water or under stained glass: that is drawn after the translucent blocks, which would hide its lines, so
+ * such a zone keeps all of itself in the entity pass.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class FxRenderer {
     private FxRenderer() {}
 
-    /** Beyond this many blocks effects are drawn in their low form (no spray or crystals): past 68 they go low, under 60 back. */
-    public static final double LOD_DISTANCE = 64;
     /** Accent particles (spray, lava pops) only this close. */
     private static final double ACCENT_DISTANCE = 48;
-
-    static final String WATER_STILL = "minecraft:block/water_still", WATER_FLOW = "minecraft:block/water_flow";
-    static final String LAVA_STILL = "minecraft:block/lava_still", LAVA_FLOW = "minecraft:block/lava_flow";
-    static final String SNOW = "minecraft:block/snow";
-    static final String FOAM = CelestialAscent.MODID + ":block/fx_foam", WHITE = CelestialAscent.MODID + ":block/fx_white";
-    static final String LIGHT = CelestialAscent.MODID + ":block/fx_light", SPARK = CelestialAscent.MODID + ":block/fx_spark";
-    static final String SPRAY = CelestialAscent.MODID + ":block/fx_spray";
-    static final String EMBER = CelestialAscent.MODID + ":block/fx_ember", MIST = CelestialAscent.MODID + ":block/fx_mist";
-    static final String WHITEWATER = CelestialAscent.MODID + ":block/fx_whitewater";
-    static final String LAVA_CRUST = CelestialAscent.MODID + ":block/fx_lava_crust", LAVA_CRACKS = CelestialAscent.MODID + ":block/fx_lava_cracks";
-    static final String LAVA_BROKEN = CelestialAscent.MODID + ":block/fx_lava_crust_broken";
-    static final String ICE_FX = CelestialAscent.MODID + ":block/fx_ice";
 
     /**
      * Called when a bolt with {@link Fx2#FLASH} shows a new stroke: where it strikes and how bright (0 to 1). FX-2 hangs
@@ -87,14 +75,22 @@ public final class FxRenderer {
     private static final FxBudget BUDGET = new FxBudget();
     private static final FxBudget.Estimator ESTIMATE = PAINTERS::estimate;
     private static final List<FxBudget.Item> ITEMS = new ArrayList<>();
-    /** This frame's sheets (where a warning zone under or behind them is drawn on top), and the zones taken over. */
+    /**
+     * This frame's sheets as they stand now (where a warning zone under or behind them is drawn on top), whether each
+     * hides what is behind it, and the zones taken over.
+     */
     private static final List<AABB> FOOTPRINTS = new ArrayList<>();
     private static final List<Boolean> OPAQUE = new ArrayList<>();
     private static final List<WarningZone> ON_TOP = new ArrayList<>();
     private static double camX, camY, camZ;
     private static final double[] SPAN = new double[2];
     private static ClientLevel lastLevel;
-    private static final double[] ACCENT_OUT = new double[Fx2Shapes.OUT];
+    private static final double[] ACCENT_OUT = new double[Fx2Shapes.OUT], SAMPLE = new double[Fx2Shapes.OUT];
+    /** Effects left out past the hard ceiling are logged once per run. */
+    private static boolean warnedCeiling;
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    /** For the block models' render types (a stained-glass roof over a zone). */
+    private static final net.minecraft.util.RandomSource MODEL_RANDOM = net.minecraft.util.RandomSource.create(42);
 
     /**
      * Dev (showcase): time spent drawing (and its longest frame), frames, vertices drawn and estimated (what the budget
@@ -139,13 +135,11 @@ public final class FxRenderer {
             lastLevel = level;
         }
         if (level == null) return;
-        // the clock counts the ticks the level's entities tick (not paused, not frozen): the warning zones' age too
-        boolean runs = !mc.isPaused() && level.tickRateManager().runsNormally();
-        if (runs) FxClock.CLIENT.advance();
+        // FxClockTicker advanced the clock first (the ticks the level's entities tick: the warning zones' age too)
         if (STORE.isEmpty()) return;
         STORE.tick(id -> level.getEntity(id) != null);
         decide(mc);
-        if (!runs) return; // frozen: no new spray
+        if (!FxClockTicker.ran()) return; // frozen: no new spray
         accents(level);
     }
 
@@ -180,13 +174,18 @@ public final class FxRenderer {
             ITEMS.add(it);
         }
         BUDGET.decide(ITEMS, FxClientConfig.effective(), ESTIMATE);
+        if (BUDGET.dropped() > 0 && !warnedCeiling) {
+            warnedCeiling = true;
+            LOGGER.warn("Boss effects: {} effects in view cost more than {} times the vertex budget even as silhouettes; the {} "
+                    + "farthest are not drawn (logged once)", ITEMS.size(), FxBudget.CEILING, BUDGET.dropped());
+        }
     }
 
     // ------------------------------------------------------------------ the frame
 
     /**
-     * Before the entities: the sheets' boxes (and which of them hide what is behind), so a warning zone under or behind
-     * one is drawn after them ({@link #takesOver}).
+     * Before the entities: the sheets' boxes as they stand now (and which of them hide what is behind), so a warning zone
+     * under or behind one is drawn after them ({@link #takesOver}).
      */
     private static void prepare(RenderLevelStageEvent e) {
         FOOTPRINTS.clear();
@@ -202,26 +201,90 @@ public final class FxRenderer {
         for (FxStore.Entry entry : STORE.entries()) {
             double age = entry.age(now);
             if (!entry.spec.kind().isSheet() || age < 0 || age > entry.life || entry.fade(now) <= 0) continue;
-            FOOTPRINTS.add(entry.bounds);
+            if (!e.getFrustum().isVisible(entry.bounds) && !entry.bounds.contains(cam)) continue;
+            AABB now1 = boundsNow(entry.spec, age);
+            if (now1 == null) continue;
+            FOOTPRINTS.add(now1);
             OPAQUE.add(entry.spec.material() != Fx2.Material.LIGHT); // light is additive: it hides nothing
         }
     }
 
     /**
+     * The box a sheet covers now (not its whole life's): its surface sampled on a 9 by 9 grid per part, grown by half a
+     * block for what lies between the samples; null when nothing of it stands (all its samples have no body or band).
+     */
+    private static AABB boundsNow(Spec s, double t) {
+        double[] o = SAMPLE;
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        boolean any = false;
+        for (int part = 0; part < Fx2Shapes.parts(s); part++) {
+            for (int i = 0; i <= 8; i++) {
+                for (int j = 0; j <= 8; j++) {
+                    Fx2Shapes.surface(s, part, t, i / 8.0, j / 8.0, o);
+                    if (o[Fx2Shapes.BODY] <= 0.01 && o[Fx2Shapes.BAND] <= 0.01) continue;
+                    if (!Double.isFinite(o[0] + o[1] + o[2])) continue;
+                    any = true;
+                    minX = Math.min(minX, o[0]);
+                    minY = Math.min(minY, o[1]);
+                    minZ = Math.min(minZ, o[2]);
+                    maxX = Math.max(maxX, o[0]);
+                    maxY = Math.max(maxY, o[1]);
+                    maxZ = Math.max(maxZ, o[2]);
+                }
+            }
+        }
+        return any ? new AABB(minX, minY, minZ, maxX, maxY, maxZ).inflate(0.5) : null;
+    }
+
+    /**
      * Whether FxRenderer draws this zone's lines this frame, after its sheets (WarningZoneRenderer asks, and then draws
-     * only its base and fill in the entity pass): yes for a zone under a sheet (their boxes meet), and for one a sheet that
-     * hides what is behind it (not light) stands in front of, seen from the camera (its box meets the line from the camera
-     * to the zone's origin or to its middle). So a wave or a lava wall between the player and a zone never hides it.
+     * only its base and fill in the entity pass): yes for a zone under a sheet (their boxes as they stand now meet), and
+     * for one a sheet that hides what is behind it (not light) stands in front of, seen from the camera (its box meets
+     * the line from the camera to the zone's origin, its middle or its far end: a long line or a cone is covered). So a
+     * wave or a lava wall between the player and a zone never hides it. Never a zone in real water or under translucent
+     * blocks ({@link #underTranslucent}): its lines stay in the entity pass, where the water drawn after them still lets
+     * them show.
      */
     public static boolean takesOver(WarningZone zone) {
         if (FOOTPRINTS.isEmpty()) return false;
         AABB box = zone.getBoundingBoxForCulling();
         Vec3 mid = box.getCenter();
+        double y = zone.getY();
+        double a = Math.toRadians(Float.isNaN(zone.yaw()) ? 0 : zone.yaw());
+        boolean reaches = zone.shape() == com.celestialascent.boss.Telegraph.Shape.LINE || zone.shape() == com.celestialascent.boss.Telegraph.Shape.CONE;
+        double farX = reaches ? zone.getX() - Math.sin(a) * zone.length() : mid.x, farZ = reaches ? zone.getZ() + Math.cos(a) * zone.length() : mid.z;
         for (int i = 0; i < FOOTPRINTS.size(); i++) {
             AABB f = FOOTPRINTS.get(i);
-            if (f.intersects(box) || OPAQUE.get(i) && (crosses(f, zone.getX(), zone.getY(), zone.getZ()) || crosses(f, mid.x, zone.getY(), mid.z))) {
+            if (f.intersects(box) || OPAQUE.get(i) && (crosses(f, zone.getX(), y, zone.getZ()) || crosses(f, mid.x, y, mid.z)
+                    || crosses(f, farX, y, farZ))) {
+                if (underTranslucent(zone, mid.x, mid.z, farX, farZ)) return false;
                 ON_TOP.add(zone);
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a zone lies in real water (any fluid) or under translucent blocks (stained glass, ice, slime) at its origin,
+     * its middle or its far end: from its own block up to 8 above. Lines drawn after the translucent blocks would be
+     * hidden by them there.
+     */
+    private static boolean underTranslucent(WarningZone zone, double midX, double midZ, double farX, double farZ) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return false;
+        double[] xs = {zone.getX(), midX, farX}, zs = {zone.getZ(), midZ, farZ};
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        var blocks = Minecraft.getInstance().getBlockRenderer();
+        for (int k = 0; k < 3; k++) {
+            for (int dy = 0; dy <= 8; dy++) {
+                pos.set(xs[k], zone.getY() + 0.05 + dy, zs[k]);
+                if (!level.getFluidState(pos).isEmpty()) return true;
+                var state = level.getBlockState(pos);
+                if (state.isAir()) continue;
+                if (blocks.getBlockModel(state).getRenderTypes(state, MODEL_RANDOM, net.neoforged.neoforge.client.model.data.ModelData.EMPTY)
+                        .contains(net.minecraft.client.renderer.RenderType.translucent())) return true;
             }
         }
         return false;
@@ -276,7 +339,7 @@ public final class FxRenderer {
                 Cache c = cache(entry);
                 FxBudget.Item it = c.item;
                 it.visible = e.getFrustum().isVisible(entry.bounds);
-                if (!it.visible) continue;
+                if (!it.visible || it.dropped()) continue; // past the hard ceiling the farthest are left out
                 if (it.quality() == null) { // it came since the last tick: its quality now, the budget's say waits for the tick
                     it.distance = distance(entry.bounds, cam);
                     it.first(FxClientConfig.effective());

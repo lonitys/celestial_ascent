@@ -16,14 +16,21 @@ import java.util.List;
  *   <li>the frame's budget ({@link FxQuality#budget}) over the effects seen last frame: more than {@link #OVER} of it and
  *       the farthest go low, then to a silhouette ({@link FxForm#SILHOUETTE}), until it fits; less than {@link #UNDER}
  *       and the nearest get back what they lost while it still fits. In between nothing changes, so effects near the cut
- *       keep their quality. Lowering for distance or a lower setting happens at once; nothing is ever left out.</li>
+ *       keep their quality. Lowering for distance or a lower setting happens at once;</li>
+ *   <li>a hard ceiling, {@link #CEILING} times the budget: silhouettes are never dropped by the budget, so a flood of
+ *       effects (64 arena-wide pools) could still cost millions of vertices; past the ceiling the farthest are left out
+ *       ({@link Item#dropped}), forced ones too, until the rest fits under it. Only then is anything left out.</li>
  * </ul>
  */
 public final class FxBudget {
+    /** Beyond this many blocks effects are drawn in their low form (no spray or crystals), with a band around it. */
+    public static final double LOD_DISTANCE = 64;
     /** Past this many blocks an effect goes low; it comes back under {@link #LOD_NEAR}. */
-    public static final double LOD_FAR = FxRenderer.LOD_DISTANCE + 4, LOD_NEAR = FxRenderer.LOD_DISTANCE - 4;
+    public static final double LOD_FAR = LOD_DISTANCE + 4, LOD_NEAR = LOD_DISTANCE - 4;
     /** The decision keeps while the effects together are within these shares of the budget. */
     public static final double OVER = 1.1, UNDER = 0.8;
+    /** The most the effects in view may cost, as a share of the budget: past it the farthest are not drawn at all. */
+    public static final double CEILING = 3;
 
     /** What an effect costs at a quality and form (vertices: {@link FxPainters#estimate}). */
     @FunctionalInterface
@@ -38,7 +45,7 @@ public final class FxBudget {
         public double distance;
         /** Seen in the last frame (only those count against the budget); still running (not fading out). */
         public boolean visible = true, live = true;
-        boolean far, silhouette;
+        boolean far, silhouette, dropped;
         FxQuality quality, wanted;
         private final int[] costs = new int[FxQuality.values().length * FxForm.values().length];
 
@@ -63,6 +70,11 @@ public final class FxBudget {
 
         public boolean silhouette() {
             return silhouette;
+        }
+
+        /** Left out this tick: even as silhouettes the effects in view cost more than the {@link #CEILING}. */
+        public boolean dropped() {
+            return dropped;
         }
 
         /** The form it is drawn in: a silhouette, the low form (low quality or far), or all of it. */
@@ -93,16 +105,24 @@ public final class FxBudget {
     private final List<Item> order = new ArrayList<>();
     private static final Comparator<Item> NEAREST = Comparator.comparingDouble(i -> i.distance);
     private long total;
+    private int dropped;
 
-    /** The cost of the effects counted at the last decision (after it). */
+    /** The cost of the effects counted at the last decision (after it), the ones left out not counted. */
     public long total() {
         return total;
+    }
+
+    /** How many effects the last decision left out ({@link #CEILING}). */
+    public int dropped() {
+        return dropped;
     }
 
     /** One decision over every effect, with the client's quality {@code base} (its budget). */
     public void decide(Iterable<Item> items, FxQuality base, Estimator est) {
         order.clear();
+        dropped = 0;
         for (Item it : items) {
+            it.dropped = false;
             it.far = it.far ? it.distance > LOD_NEAR : it.distance > LOD_FAR;
             FxQuality forced = FxQuality.forced(it.spec.quality());
             it.wanted = forced != null ? forced : it.far ? FxQuality.LOW : base;
@@ -129,6 +149,12 @@ public final class FxBudget {
                 sum -= it.cost(est);
                 it.silhouette = true;
                 sum += it.cost(est);
+            }
+            for (int i = order.size() - 1; i >= 0 && sum > budget * CEILING; i--) { // past the ceiling: the farthest go
+                Item it = order.get(i);
+                sum -= it.cost(est);
+                it.dropped = true;
+                dropped++;
             }
         } else if (sum < budget * UNDER) {
             raise:

@@ -11,7 +11,7 @@ package com.celestialascent.core;
  * level's entities tick, and an effect that arrives with {@code elapsed} ticks starts at {@code ticks() - elapsed}.
  */
 public final class FxClock {
-    /** The client's clock (client.fx.FxRenderer advances it); never advanced or read on a dedicated server. */
+    /** The client's clock (client.fx.FxClockTicker advances it); never advanced or read on a dedicated server. */
     public static final FxClock CLIENT = new FxClock();
 
     private long ticks;

@@ -65,6 +65,7 @@ final class FxShowcase {
         waveOverZone();
         quality();
         zoneOnLava();
+        zonesInWaterAndLight();
         depthOrder();
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
@@ -290,6 +291,41 @@ final class FxShowcase {
             Fx.warn(level, Telegraph.circle(at(-5, 12), 2.5), 40, CelestialBoss.accentColor("magma_titan"));
             Fx.warn(level, Telegraph.ring(at(7, 12), 1.5, 3.5), 40, CelestialBoss.accentColor("tide_titan"));
             Fx.warn(level, Telegraph.line(at(-12, 7), at(12, 7), 1.1), 40, CelestialBoss.accentColor("storm_titan"));
+        });
+    }
+
+    /**
+     * A zone on a flooded floor (real water) with a whirlpool and a wave near the camera: it keeps its lines in the entity
+     * pass, so the water drawn after it does not hide them. Then zones under the light material (a Seraph light dome and a
+     * halo disc): their rims keep their contrast through the additive gold.
+     */
+    private static void zonesInWaterAndLight() {
+        shot("fx_gallery_zone_flooded", eyes(0, 204, 1, 0, 200.2, 12), 20, (p, a) -> {
+            Showcase.cmd(p, "fill -11 200 5 11 200 21 minecraft:water");
+            var level = p.serverLevel();
+            a.fxStartedAgo(Fx2.whirlpool(new Vec3(-5, 200.9, 13), 4, 300), 60); // on the water's surface
+            a.fxStartedAgo(Fx2.wave(new Vec3(6, 200.9, 22), new Vec3(6, 200.9, 8), 3, 3, 30), 14);
+            Fx.warn(level, Telegraph.circle(at(-5, 13), 2.5), 40, CelestialBoss.accentColor("tide_titan")); // on the bed, under water
+            Fx.warn(level, Telegraph.line(at(-9, 8), at(9, 8), 1.1), 40, CelestialBoss.accentColor("storm_titan"));
+            Fx.warn(level, Telegraph.circle(at(6, 15), 2), 40, CelestialBoss.accentColor("magma_titan"));
+        });
+        Showcase.step(5, null, 0, 0, "fill -24 200 -12 24 201 30 minecraft:air"); // the water and what flowed out of it
+        shot("fx_gallery_zone_under_light", eyes(0, 206, 2, 0, 200, 13), 20, (p, a) -> {
+            var level = p.serverLevel();
+            a.fxStartedAgo(Fx2.dome(at(-5.5, 13), 4, 300).material(Material.LIGHT).seed(61), 40);
+            a.fxStartedAgo(Fx2.pool(at(6, 13), 4.5, 300).material(Material.LIGHT).seed(62), 40);
+            Fx.warn(level, Telegraph.circle(at(-5.5, 13), 3), 40, CelestialBoss.accentColor("astral_seraph"));
+            Fx.warn(level, Telegraph.ring(at(6, 13), 1.5, 3.5), 40, CelestialBoss.accentColor("astral_seraph"));
+            Fx.warn(level, Telegraph.line(at(-12, 8), at(12, 8), 1.1), 40, CelestialBoss.accentColor("storm_titan"));
+        });
+        shot("fx_gallery_zone_under_light_night", eyes(0, 206, 2, 0, 200, 13), 20, (p, a) -> {
+            Showcase.cmd(p, "time set 18000");
+            var level = p.serverLevel();
+            a.fxStartedAgo(Fx2.dome(at(-5.5, 13), 4, 300).material(Material.LIGHT).seed(61), 40);
+            a.fxStartedAgo(Fx2.pool(at(6, 13), 4.5, 300).material(Material.LIGHT).seed(62), 40);
+            Fx.warn(level, Telegraph.circle(at(-5.5, 13), 3), 40, CelestialBoss.accentColor("astral_seraph"));
+            Fx.warn(level, Telegraph.ring(at(6, 13), 1.5, 3.5), 40, CelestialBoss.accentColor("astral_seraph"));
+            Fx.warn(level, Telegraph.line(at(-12, 8), at(12, 8), 1.1), 40, CelestialBoss.accentColor("storm_titan"));
         });
     }
 
