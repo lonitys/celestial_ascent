@@ -7,6 +7,7 @@ import com.celestialascent.client.WarningZoneRenderer;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.core.FxStore;
 import net.minecraft.client.Minecraft;
@@ -223,7 +224,7 @@ public final class FxRenderer {
                 int strike = BOLTS.paint(be, s, t, fade, q, c.bolt, cam.x, cam.y, cam.z);
                 if (strike >= 0 && s.has(Fx2.FLASH) && c.bolt.flashed != strike) {
                     c.bolt.flashed = strike;
-                    flashHook.strike(s.to(), (float) Fx2Shapes.boltBrightness(s, t));
+                    flashHook.strike(s.to(), (float) Fx2Hits.boltBrightness(s, t));
                 }
             }
             effects++;
@@ -392,8 +393,8 @@ public final class FxRenderer {
             double t = entry.age(now);
             if (t < 0 || t > entry.life) continue;
             // a wave's spray and lava's embers are SprayPainter's (deterministic); vanilla's lava pop trails black smoke
-            if (s.material() == Fx2.Material.WATER && s.kind() == Kind.TUBE && Fx2Shapes.tubeHead(s, t) >= 1) {
-                Vec3 end = Fx2Shapes.tubePoint(s, 1);
+            if (s.material() == Fx2.Material.WATER && s.kind() == Kind.TUBE && Fx2Hits.tubeHead(s, t) >= 1) {
+                Vec3 end = Fx2Hits.tubePoint(s, 1);
                 for (int i = 0; i < 2; i++) level.addParticle(ParticleTypes.SPLASH, end.x + rnd.nextGaussian() * 0.3, end.y, end.z + rnd.nextGaussian() * 0.3, 0, 0.2, 0);
             } else if (s.material() == Fx2.Material.LAVA && rnd.nextInt(10) == 0) {
                 Fx2Shapes.surface(s, 0, t, rnd.nextDouble(), rnd.nextDouble(), out); // now and then a molten drop

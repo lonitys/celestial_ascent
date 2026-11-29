@@ -4,6 +4,7 @@ import com.celestialascent.client.fx.FxBackend.Layer;
 import com.celestialascent.client.fx.FxBackend.Sprite;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 
 /**
@@ -30,9 +31,9 @@ final class BoltPainter {
      * when it is dark now.
      */
     int paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, Cached cache, double cx, double cy, double cz) {
-        double bright = Fx2Shapes.boltBrightness(s, t) * fade;
+        double bright = Fx2Hits.boltBrightness(s, t) * fade;
         if (bright < 0.01) return -1;
-        int strike = Fx2Shapes.boltStrike(s, t);
+        int strike = Fx2Hits.boltStrike(s, t);
         int depth = s.kind() == Kind.ARC ? Math.max(2, quality.boltDepth - 1) : quality.boltDepth;
         if (cache.lines == null || cache.strike != strike || cache.depth != depth || cache.branches != quality.branches) {
             cache.lines = Fx2Shapes.bolt(s, strike, depth, quality.branches);

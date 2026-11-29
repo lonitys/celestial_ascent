@@ -5,6 +5,7 @@ import com.celestialascent.client.fx.FxBackend.Sprite;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 
 /**
@@ -122,7 +123,7 @@ final class SprayPainter {
             double fwd = (0.04 + 0.22 * Fx2Shapes.hash(seed, 704, j)) * scale, side = (Fx2Shapes.hash(seed, 705, j) - 0.5) * 0.14;
             double y = out[1] + up * age - 0.0225 * age * age;
             if (y < out[1] - 0.3) continue;
-            double adv = Fx2Shapes.waveFront(s, t) - Fx2Shapes.waveFront(s, at); // carried on with the wave
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the wave
             double x = out[0] + (dir[0] * fwd - dir[1] * side) * age + dir[0] * adv, z = out[2] + (dir[1] * fwd + dir[0] * side) * age
                     + dir[1] * adv;
             double vx = dir[0] * fwd - dir[1] * side, vy = up - 0.045 * age, vz = dir[1] * fwd + dir[0] * side;
@@ -144,7 +145,7 @@ final class SprayPainter {
             Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, at, u, 1, out);
             double f = age / life;
             double size = hu * (0.2 + 0.12 * Fx2Shapes.hash(seed, 733, j)) * (0.7 + 0.6 * f);
-            double adv = Fx2Shapes.waveFront(s, t) - Fx2Shapes.waveFront(s, at);
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at);
             double x = out[0] + dir[0] * (0.08 * age + adv), z = out[2] + dir[1] * (0.08 * age + adv), y = out[1] + size * 0.3 + 0.02 * age;
             float a = (float) (0.32 * Math.sin(Math.PI * Math.min(1, f * 1.4 + 0.05)) * (1 - f) * fade);
             billboard(be, Layer.SHEET, mist, (float) (x - cx), (float) (y - cy), (float) (z - cz), (float) size, (float) size,
@@ -169,7 +170,7 @@ final class SprayPainter {
             if (on < 0.05 || hu < 0.5 || col[Fx2Shapes.COL_K] < 0.2) continue;
             Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, at, u, 0.8, out); // at the crest
             double back = 0.05 + 0.08 * Fx2Shapes.hash(seed, 722, j), up = 0.05 + 0.07 * Fx2Shapes.hash(seed, 723, j);
-            double adv = Fx2Shapes.waveFront(s, t) - Fx2Shapes.waveFront(s, at); // carried on with the crest
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the crest
             double x = out[0] + dir[0] * (adv - back * age), z = out[2] + dir[1] * (adv - back * age);
             double y = out[1] + up * age - 0.006 * age * age;
             double f = age / period;
@@ -202,7 +203,7 @@ final class SprayPainter {
             double scale = Math.sqrt(hu / 4);
             double up = (0.03 + 0.05 * Fx2Shapes.hash(seed, 762, j)) * scale, back = (0.1 + 0.12 * Fx2Shapes.hash(seed, 763, j)) * scale;
             double f = age / period;
-            double adv = Fx2Shapes.waveFront(s, t) - Fx2Shapes.waveFront(s, at); // carried on with the crest
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the crest
             double x = out[0] + dir[0] * (adv - back * age), z = out[2] + dir[1] * (adv - back * age);
             double y = out[1] + 0.04 * hu + up * age;
             double size = hu * (0.09 + 0.08 * Fx2Shapes.hash(seed, 764, j)) * (0.6 + 1.3 * f);
@@ -238,7 +239,7 @@ final class SprayPainter {
             double f = age / period;
             float w = (float) ((0.04 + 0.07 * Fx2Shapes.hash(seed, 775, j)) * (0.8 + 0.4 * scale));
             float a = (float) (on * (1 - f * f) * fade * 0.85);
-            double adv = Fx2Shapes.waveFront(s, t) - Fx2Shapes.waveFront(s, at);
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at);
             out[0] += dir[0] * adv;
             out[2] += dir[1] * adv;
             streak(be, spray, (float) (out[0] + vx * age - cx), (float) (y - cy), (float) (out[2] + vz * age - cz), vx, up - 0.06 * age, vz,
@@ -265,8 +266,8 @@ final class SprayPainter {
         double[] dir = dir(s);
         double rx = -dir[1], rz = dir[0];
         double w = s.width();
-        net.minecraft.world.phys.Vec3 front = Fx2Shapes.waveFrontPoint(s, t);
-        double life = Fx2Shapes.life(s);
+        net.minecraft.world.phys.Vec3 front = Fx2Hits.waveFrontPoint(s, t);
+        double life = Fx2Hits.life(s);
         for (int j = 0; j < n; j++) {
             double u = (j + 0.5 + 0.7 * (Fx2Shapes.hash(seed, 780, j) - 0.5)) / n;
             double plunge = Fx2Shapes.wavePlungeTick(s, u);
@@ -346,7 +347,7 @@ final class SprayPainter {
 
     /** Spray spun up out of the eye, round and round, rising and thinning out. */
     private void eye(FxBackend be, Spec s, double t, float fade, Sprite spray, double cx, double cy, double cz, int light) {
-        double scale = Fx2Shapes.funnelScale(s, t), spin = Fx2Shapes.funnelSpin(s, t);
+        double scale = Fx2Hits.funnelScale(s, t), spin = Fx2Hits.funnelSpin(s, t);
         double eye = Math.max(0.15, s.inner()) * scale;
         if (eye < 0.1) return;
         long seed = s.seed();
@@ -371,7 +372,7 @@ final class SprayPainter {
      */
     private void rim(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite spray, Sprite mist,
                      double cx, double cy, double cz, int light) {
-        double scale = Fx2Shapes.funnelScale(s, t);
+        double scale = Fx2Hits.funnelScale(s, t);
         if (scale < 0.15) return;
         int n = rimDrops(s, quality);
         long seed = s.seed();

@@ -5,6 +5,7 @@ import com.celestialascent.client.fx.FxBackend.Sprite;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 
 /**
@@ -151,7 +152,7 @@ final class SheetPainter {
      * {@code (cx, cy, cz)}.
      */
     void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, Mat m, double cx, double cy, double cz, int light) {
-        double ground = s.kind() == Kind.WAVE ? Fx2Shapes.waveFrontPoint(s, t).y : s.from().y;
+        double ground = s.kind() == Kind.WAVE ? Fx2Hits.waveFrontPoint(s, t).y : s.from().y;
         groundY = (float) (ground - cy);
         heightScale = (float) Math.max(1, s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? Fx2Shapes.vortexRim(s)
                 : s.kind() == Kind.WAVE ? s.height() * Fx2Shapes.waveSwell(s, t) : s.height());
@@ -185,7 +186,7 @@ final class SheetPainter {
                 }
             }
             case WALL -> {
-                double lh = Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z), hn = Fx2Shapes.wallHeight(s, t);
+                double lh = Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z), hn = Fx2Hits.wallHeight(s, t);
                 double ut = Math.max(tile, Math.max(lh, hn) / MAX_TILES);
                 aU = lh / ut;
                 aV = hn / ut;
@@ -196,14 +197,14 @@ final class SheetPainter {
                     double r = w, ut = Math.max(tile, 2 * Math.PI * r / MAX_TILES);
                     int around = (int) Math.max(1, Math.round(2 * Math.PI * r / ut));
                     aU = around;
-                    bU = -Fx2Shapes.funnelSpin(s, t) / (2 * Math.PI) * around; // the water turns
+                    bU = -Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * around; // the water turns
                     aV = r / ut;
                     bV = t * (lava ? 0.02 : 0.09); // drawn in to the eye along the spiral
                 } else if (vortex) {
                     double r = Math.max(0.3, s.inner()), len = s.from().distanceTo(s.to());
                     double ut = Math.max(tile * 0.5, len / MAX_TILES);
                     aU = Math.max(1, Math.round(2 * Math.PI * r / ut));
-                    bU = -3 * Fx2Shapes.funnelSpin(s, t) / (2 * Math.PI) * aU;
+                    bU = -3 * Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * aU;
                     aV = len / ut;
                     bV = -t * 0.3; // spun up out of the eye
                 } else {
@@ -211,7 +212,7 @@ final class SheetPainter {
                     double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
                     int around = (int) Math.max(1, Math.round(2 * Math.PI * r / ut));
                     aU = around;
-                    bU = -Fx2Shapes.funnelSpin(s, t) / (2 * Math.PI) * around; // the texture turns with the funnel
+                    bU = -Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * around; // the texture turns with the funnel
                     aV = len / ut;
                     bV = t * 0.08; // drawn down into its eye
                 }
@@ -220,7 +221,7 @@ final class SheetPainter {
                 double r = Math.max(w, s.inner()), len = s.from().distanceTo(s.to());
                 double ut = Math.max(tile, len / MAX_TILES);
                 aU = Math.max(1, Math.round(2 * Math.PI * r / ut));
-                double head = Fx2Shapes.tubeHead(s, t), tail = Fx2Shapes.tubeTail(s, t);
+                double head = Fx2Hits.tubeHead(s, t), tail = Fx2Hits.tubeTail(s, t);
                 aV = (head - tail) * len / ut;
                 bV = tail * len / ut - t * (lava ? 0.12 : 0.35); // rushing toward the head
             }

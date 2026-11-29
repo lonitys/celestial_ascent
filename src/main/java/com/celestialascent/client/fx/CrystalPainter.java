@@ -4,6 +4,7 @@ import com.celestialascent.client.fx.FxBackend.Layer;
 import com.celestialascent.client.fx.FxBackend.Sprite;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import net.minecraft.world.phys.Vec3;
 
@@ -106,7 +107,7 @@ final class CrystalPainter {
             double u = (i + 0.5 + 0.6 * (h(seed, 1, i) - 0.5)) / n;
             Fx2Shapes.surface(s, 0, t, u, 0, out);
             Fx2Shapes.surface(s, 0, t, u, 1, top);
-            double H = Math.min((top[1] - out[1]) / Fx2Shapes.ICE_SLAB, Fx2Shapes.wallHeight(s, t) * 1.1); // the wall's height there
+            double H = Math.min((top[1] - out[1]) / Fx2Shapes.ICE_SLAB, Fx2Hits.wallHeight(s, t) * 1.1); // the wall's height there
             double body = out[Fx2Shapes.BODY];
             if (H < 0.12 || body < 0.03) continue;
             double lean = (h(seed, 2, i) - 0.5) * 0.5, tilt = (h(seed, 3, i) - 0.5) * 0.35;
@@ -136,7 +137,7 @@ final class CrystalPainter {
                       int light) {
         Vec3 c = s.from();
         double cyc = c.y + (s.has(Fx2.SPHERE) ? s.height() : 0);
-        double scale = Fx2Shapes.domeScale(s, t);
+        double scale = Fx2Hits.domeScale(s, t);
         for (int i = 0; i < n; i++) {
             double u = h(seed, 21, i), v = s.has(Fx2.SPHERE) ? 0.08 + 0.84 * h(seed, 22, i) : 0.04 + 0.82 * Math.pow(h(seed, 22, i), 1.3);
             Fx2Shapes.surface(s, 0, t, u, v, out);
@@ -165,7 +166,7 @@ final class CrystalPainter {
     private void pool(FxBackend be, Spec s, double t, float fade, int clusters, boolean rime, long seed, Sprite ice,
                       double cx, double cy, double cz, int light) {
         Vec3 c = s.from();
-        double r = Fx2Shapes.poolRadius(s, t), ri = s.inner() > 0 ? Fx2Shapes.poolInner(s, t) : 0;
+        double r = Fx2Hits.poolRadius(s, t), ri = s.inner() > 0 ? Fx2Hits.poolInner(s, t) : 0;
         for (int i = 0; i < clusters; i++) {
             double ang = h(seed, 31, i) * 6.283, dist = s.width() * 0.88 * Math.sqrt(h(seed, 32, i));
             double reach = r - dist;
@@ -190,7 +191,7 @@ final class CrystalPainter {
     /** Shards along an ice jet, pointing out and swept back from its head. */
     private void tube(FxBackend be, Spec s, double t, float fade, int n, long seed, Sprite ice, double cx, double cy, double cz,
                       int light) {
-        double head = Fx2Shapes.tubeHead(s, t), tail = Fx2Shapes.tubeTail(s, t);
+        double head = Fx2Hits.tubeHead(s, t), tail = Fx2Hits.tubeTail(s, t);
         if (head - tail < 1e-3) return;
         for (int i = 0; i < n; i++) {
             double u = h(seed, 41, i), v = 0.05 + 0.85 * h(seed, 42, i);
@@ -198,14 +199,14 @@ final class CrystalPainter {
             double body = out[Fx2Shapes.BODY];
             if (body < 0.03) continue;
             double f = tail + (head - tail) * v;
-            Vec3 axis = Fx2Shapes.tubePoint(s, f);
-            Vec3 ahead = Fx2Shapes.tubePoint(s, Math.min(1, f + 0.02)).subtract(Fx2Shapes.tubePoint(s, Math.max(0, f - 0.02)));
+            Vec3 axis = Fx2Hits.tubePoint(s, f);
+            Vec3 ahead = Fx2Hits.tubePoint(s, Math.min(1, f + 0.02)).subtract(Fx2Hits.tubePoint(s, Math.max(0, f - 0.02)));
             double al = Math.max(1e-6, ahead.length());
             double rx = out[0] - axis.x, ry = out[1] - axis.y, rz = out[2] - axis.z, rl = Math.sqrt(rx * rx + ry * ry + rz * rz);
             if (rl < 1e-4) continue;
             double dx = rx / rl - 0.6 * ahead.x / al, dy = ry / rl - 0.6 * ahead.y / al, dz = rz / rl - 0.6 * ahead.z / al;
             double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            double len = Fx2Shapes.tubeRadius(s, f) * (0.7 + 1.1 * h(seed, 43, i));
+            double len = Fx2Hits.tubeRadius(s, f) * (0.7 + 1.1 * h(seed, 43, i));
             shard(be, ice, out[0], out[1], out[2], dx / l, dy / l, dz / l, len, len * 0.24, 4, h(seed, 44, i) * 6.283, 0.3f,
                     (float) (fade * body), cx, cy, cz, light);
         }
@@ -236,7 +237,7 @@ final class CrystalPainter {
     /** Shards round a funnel's rim, pointing out and up. */
     private void funnel(FxBackend be, Spec s, double t, float fade, int n, long seed, Sprite ice, double cx, double cy, double cz,
                         int light) {
-        double scale = Fx2Shapes.funnelScale(s, t);
+        double scale = Fx2Hits.funnelScale(s, t);
         if (scale < 0.05) return;
         Vec3 c = s.from();
         for (int i = 0; i < n; i++) {

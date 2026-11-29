@@ -8,6 +8,7 @@ import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Material;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.core.Scheduler;
 import net.minecraft.client.CameraType;
@@ -137,7 +138,7 @@ final class FxShowcase {
     /** The first seed whose wave starts to break at one end (false) or near its middle (true). */
     private static long peelSeed(boolean middle) {
         for (long seed = 1; seed < 10_000; seed++) {
-            double o = Fx2Shapes.wavePeelOrigin(Fx2.wave(at(0, 0), at(0, 1), 1, 1, 10).seed(seed));
+            double o = Fx2Hits.wavePeelOrigin(Fx2.wave(at(0, 0), at(0, 1), 1, 1, 10).seed(seed));
             if (middle ? o > 0.4 && o < 0.6 : o < 0.2) return seed;
         }
         return 1;

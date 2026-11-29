@@ -8,6 +8,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.core.FxStore;
 import com.celestialascent.titans.Titans;
@@ -51,20 +52,20 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void waveFrontMovesAtConstantSpeed(GameTestHelper h) {
         Spec s = wave(); // a 20-block path (16 x, 12 z) in 40 ticks: half a block a tick
-        CoreTests.eq(h, 20.0, Fx2Shapes.waveLength(s), "path length");
+        CoreTests.eq(h, 20.0, Fx2Hits.waveLength(s), "path length");
         for (double t = 0; t <= 40; t += 0.25) {
-            check(h, Math.abs(Fx2Shapes.waveFront(s, t) - t / 2) < EPS, "front at t=" + t + ": " + Fx2Shapes.waveFront(s, t));
-            Vec3 p = Fx2Shapes.waveFrontPoint(s, t), want = new Vec3(10 + 16 * t / 40, 64, 20 + 12 * t / 40);
+            check(h, Math.abs(Fx2Hits.waveFront(s, t) - t / 2) < EPS, "front at t=" + t + ": " + Fx2Hits.waveFront(s, t));
+            Vec3 p = Fx2Hits.waveFrontPoint(s, t), want = new Vec3(10 + 16 * t / 40, 64, 20 + 12 * t / 40);
             check(h, p.distanceTo(want) < EPS, "front point at t=" + t + ": " + p + " instead of " + want);
         }
-        CoreTests.eq(h, 20.0, Fx2Shapes.waveFront(s, 50), "the front stays at the end while the wave breaks");
-        CoreTests.eq(h, 0.0, Fx2Shapes.waveFront(s, -3), "nothing before the start");
-        CoreTests.eq(h, 40 + Fx2Shapes.WAVE_BREAK, s.life(), "life: travel plus the break");
+        CoreTests.eq(h, 20.0, Fx2Hits.waveFront(s, 50), "the front stays at the end while the wave breaks");
+        CoreTests.eq(h, 0.0, Fx2Hits.waveFront(s, -3), "nothing before the start");
+        CoreTests.eq(h, 40 + Fx2Hits.WAVE_BREAK, s.life(), "life: travel plus the break");
         // The band a hit front checks: around the front, as wide as the wave
-        var band = Fx2Shapes.waveBand(s, 20, 0.8);
-        Vec3 mid = Fx2Shapes.waveFrontPoint(s, 20);
+        var band = Fx2Hits.waveBand(s, 20, 0.8);
+        Vec3 mid = Fx2Hits.waveFrontPoint(s, 20);
         check(h, band.contains(mid), "the band holds the front");
-        check(h, !band.contains(Fx2Shapes.waveFrontPoint(s, 26)), "the band ends ahead of the front");
+        check(h, !band.contains(Fx2Hits.waveFrontPoint(s, 26)), "the band ends ahead of the front");
         h.succeed();
     }
 
@@ -75,7 +76,7 @@ public final class Fx2Tests {
         for (Spec s : List.of(wave(), wave().gaps(0xFF00FFFF), Fx2.wave(new Vec3(0, 70, 0), new Vec3(-9, 66, 3), 2, 6, 17).seed(9))) {
             for (double t = 0; t <= s.ticks(); t += 0.25) {
                 Fx2Shapes.surface(s, Fx2Shapes.WAVE_FACE, t, 0.5, 0, out);
-                Vec3 foot = new Vec3(out[0], out[1], out[2]), front = Fx2Shapes.waveFrontPoint(s, t);
+                Vec3 foot = new Vec3(out[0], out[1], out[2]), front = Fx2Hits.waveFrontPoint(s, t);
                 check(h, foot.distanceTo(front) < 1e-4, "foot at t=" + t + " is " + foot + ", front " + front);
             }
         }
@@ -94,10 +95,10 @@ public final class Fx2Tests {
         Spec w = Fx2.wave(new Vec3(0.5, 70, -3), new Vec3(-8.5, 66, 9), 2, 6, 17).seed(9);
         double[][] fronts = {{0, 0}, {4.25, 3.75}, {8.5, 7.5}, {12.75, 11.25}, {17, 15}, {30, 15}};
         for (double[] f : fronts) {
-            close(h, f[1], Fx2Shapes.waveFront(w, f[0]), "wave front at t=" + f[0]);
+            close(h, f[1], Fx2Hits.waveFront(w, f[0]), "wave front at t=" + f[0]);
             double k = f[1] / 15;
             Vec3 want = new Vec3(0.5 - 9 * k, 70 - 4 * k, -3 + 12 * k);
-            check(h, Fx2Shapes.waveFrontPoint(w, f[0]).distanceTo(want) < 1e-9, "wave front point at t=" + f[0]);
+            check(h, Fx2Hits.waveFrontPoint(w, f[0]).distanceTo(want) < 1e-9, "wave front point at t=" + f[0]);
             for (double u = 0; u <= 1.0001; u += 0.125) { // the drawn foot lies on the front line, all along the crest
                 Fx2Shapes.surface(w, Fx2Shapes.WAVE_FACE, f[0], u, 0, out);
                 Vec3 foot = want.add(-0.8 * (2 * u - 1) * 2, 0, -0.6 * (2 * u - 1) * 2);
@@ -106,7 +107,7 @@ public final class Fx2Tests {
             }
         }
         Vec3 p = new Vec3(-4, 68, 3), d = new Vec3(-0.6, 0, 0.8), r = new Vec3(-0.8, 0, -0.6);
-        var band = Fx2Shapes.waveBand(w, 8.5, 0.9);
+        var band = Fx2Hits.waveBand(w, 8.5, 0.9);
         check(h, band.contains(p.add(d.scale(0.85))) && band.contains(p.add(d.scale(-0.85))), "the band reaches 0.9 each way");
         check(h, !band.contains(p.add(d.scale(0.97))) && !band.contains(p.add(d.scale(-0.97))), "and no further");
         check(h, band.contains(p.add(r.scale(1.97))) && band.contains(p.add(r.scale(-1.97))), "the band is the wave's width");
@@ -114,30 +115,188 @@ public final class Fx2Tests {
         // the wall: 60 ticks (rise 8, fall 10) and 20 ticks (rise 4, fall 5)
         Spec wall = Fx2.wall(new Vec3(0, 64, 0), new Vec3(10, 64, 0), 4.5, 60);
         double[][] walls = {{0, 0}, {2, 0.703125}, {4, 2.25}, {8, 4.5}, {30, 4.5}, {52, 4.032}, {55, 2.25}, {60, 0}};
-        for (double[] f : walls) close(h, f[1], Fx2Shapes.wallHeight(wall, f[0]), "wall height at t=" + f[0]);
+        for (double[] f : walls) close(h, f[1], Fx2Hits.wallHeight(wall, f[0]), "wall height at t=" + f[0]);
         Spec wall2 = Fx2.wall(new Vec3(0, 64, 0), new Vec3(0, 64, 6), 9, 20);
         double[][] walls2 = {{1, 1.40625}, {10, 9}, {17, 5.832}};
-        for (double[] f : walls2) close(h, f[1], Fx2Shapes.wallHeight(wall2, f[0]), "short wall height at t=" + f[0]);
+        for (double[] f : walls2) close(h, f[1], Fx2Hits.wallHeight(wall2, f[0]), "short wall height at t=" + f[0]);
         // the pool: 100 ticks (spreads over 20, shrinks over 20), a ring of 2; and 40 ticks (12, 10)
         Spec pool = Fx2.pool(new Vec3(0, 64, 0), 5, 100).inner(2);
         double[][] pools = {{0, 0, 0}, {5, 2.1875, 0.875}, {10, 3.75, 1.5}, {50, 5, 2}, {90, 3.375, 1.35}, {95, 2.2578125, 0.903125}};
         for (double[] f : pools) {
-            close(h, f[1], Fx2Shapes.poolRadius(pool, f[0]), "pool radius at t=" + f[0]);
-            close(h, f[2], Fx2Shapes.poolInner(pool, f[0]), "ring pool's hole at t=" + f[0]);
+            close(h, f[1], Fx2Hits.poolRadius(pool, f[0]), "pool radius at t=" + f[0]);
+            close(h, f[2], Fx2Hits.poolInner(pool, f[0]), "ring pool's hole at t=" + f[0]);
         }
         Spec pool2 = Fx2.pool(new Vec3(0, 64, 0), 8, 40).material(Fx2.Material.LAVA);
-        close(h, 6, Fx2Shapes.poolRadius(pool2, 6), "lava pool radius while it spreads");
-        close(h, 5.4, Fx2Shapes.poolRadius(pool2, 35), "lava pool radius while it shrinks");
+        close(h, 6, Fx2Hits.poolRadius(pool2, 6), "lava pool radius while it spreads");
+        close(h, 5.4, Fx2Hits.poolRadius(pool2, 35), "lava pool radius while it shrinks");
         // the whirlpool (opens over 12 ticks) and a funnel
         Spec whirl = Fx2.whirlpool(new Vec3(0, 64, 0), 6, 120);
         double[][] whirls = {{0, 0, 0}, {6, 3, 0.5}, {60, 6, 1}, {114, 3, 0.5}, {120, 0, 0}};
         for (double[] f : whirls) {
-            close(h, f[1], Fx2Shapes.funnelRadius(whirl, f[0], 1), "whirlpool radius at t=" + f[0]);
-            close(h, f[2], Fx2Shapes.funnelRadius(whirl, f[0], 0), "whirlpool eye at t=" + f[0]);
+            close(h, f[1], Fx2Hits.funnelRadius(whirl, f[0], 1), "whirlpool radius at t=" + f[0]);
+            close(h, f[2], Fx2Hits.funnelRadius(whirl, f[0], 0), "whirlpool eye at t=" + f[0]);
         }
         Spec funnel = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 80);
-        close(h, 6, Fx2Shapes.funnelRadius(funnel, 40, 1), "funnel top radius");
-        close(h, 1.2 + 4.8 * Math.pow(0.5, 1.6), Fx2Shapes.funnelRadius(funnel, 40, 0.5), "funnel radius half way up");
+        close(h, 6, Fx2Hits.funnelRadius(funnel, 40, 1), "funnel top radius");
+        close(h, 1.2 + 4.8 * Math.pow(0.5, 1.6), Fx2Hits.funnelRadius(funnel, 40, 0.5), "funnel radius half way up");
+        h.succeed();
+    }
+
+    /**
+     * The rest of the hit side ({@link Fx2Hits}) pinned the same way, golden values from the formulas as of FX-1c: a
+     * jet's head, tail and path over its whole life, a dome's size, a funnel's spin, a wave's nominal height and where its
+     * crest breaks when, a bolt's strokes and brightness, and the lanes of a wave with gaps.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void hitTimingsAreUnchanged(GameTestHelper h) {
+        // the jet: 40 ticks, its head out over 8, its tail after 32; and a 6-tick one (2 each)
+        Spec tube = Fx2.tube(new Vec3(0, 70, 0), new Vec3(12, 64, 0), 0.8, 40).height(2);
+        double[][] tubes = {{0, 0, 0}, {2, 0.25, 0}, {4, 0.5, 0}, {8, 1, 0}, {20, 1, 0}, {32, 1, 0}, {36, 1, 0.5}, {40, 1, 1}, {44, 1, 1}};
+        for (double[] f : tubes) {
+            close(h, f[1], Fx2Hits.tubeHead(tube, f[0]), "jet head at t=" + f[0]);
+            close(h, f[2], Fx2Hits.tubeTail(tube, f[0]), "jet tail at t=" + f[0]);
+        }
+        double[][] path = {{0, 0, 70}, {0.25, 3, 70}, {0.5, 6, 69}, {0.75, 9, 67}, {1, 12, 64}};
+        double[] xyz = new double[3];
+        for (double[] f : path) {
+            check(h, Fx2Hits.tubePoint(tube, f[0]).distanceTo(new Vec3(f[1], f[2], 0)) < 1e-9, "jet path at f=" + f[0]);
+            Fx2Hits.tubePoint(tube, f[0], xyz);
+            check(h, new Vec3(xyz[0], xyz[1], xyz[2]).distanceTo(new Vec3(f[1], f[2], 0)) < 1e-9, "jet path (no vector) at f=" + f[0]);
+        }
+        Spec jab = Fx2.tube(new Vec3(0, 70, 0), new Vec3(4, 70, 0), 0.5, 6);
+        double[][] jabs = {{1, 0.5, 0}, {2, 1, 0}, {4, 1, 0}, {5, 1, 0.5}, {6, 1, 1}};
+        for (double[] f : jabs) {
+            close(h, f[1], Fx2Hits.tubeHead(jab, f[0]), "short jet head at t=" + f[0]);
+            close(h, f[2], Fx2Hits.tubeTail(jab, f[0]), "short jet tail at t=" + f[0]);
+        }
+        // the dome: 60 ticks (grows over 8, pops over 6) and 12 (3, 2)
+        Spec dome = Fx2.dome(new Vec3(0, 64, 0), 3, 60), quick = Fx2.dome(new Vec3(0, 64, 0), 3, 12);
+        double[][] domes = {{0, 0}, {2, 0.6108286886298778}, {4, 0.945}, {8, 1}, {30, 1}, {55, 1.008888888888889}, {57, 1.06}, {60, 1.12}};
+        for (double[] f : domes) close(h, f[1], Fx2Hits.domeScale(dome, f[0]), "dome size at t=" + f[0]);
+        double[][] quicks = {{0, 0}, {1.5, 0.945}, {3, 1}, {10, 1}, {12, 1.12}};
+        for (double[] f : quicks) close(h, f[1], Fx2Hits.domeScale(quick, f[0]), "quick dome size at t=" + f[0]);
+        // a funnel's spin: faster the narrower, 0.05 to 0.35 radians a tick
+        double[][] spins = {{0.3, 0.35}, {3, 0.35}, {6, 0.25}, {40, 0.05}};
+        for (double[] f : spins) close(h, 10 * f[1], Fx2Hits.funnelSpin(Fx2.funnel(new Vec3(0, 64, 0), f[0], 5, 80), 10), "funnel spin, radius " + f[0]);
+        // the wave (17 ticks, 6 high): its nominal height rises over 5.1 ticks and falls with the break
+        Spec w = Fx2.wave(new Vec3(0.5, 70, -3), new Vec3(-8.5, 66, 9), 2, 6, 17).seed(9);
+        double[][] heights = {{0, 0}, {2, 2.0444625370332687}, {5.1, 6}, {10, 6}, {17, 6}, {22, 5.7421875}, {30, 1.8984375}, {37, 0}};
+        for (double[] f : heights) close(h, f[1], Fx2Hits.waveHeight(w, f[0]), "wave height at t=" + f[0]);
+        CoreTests.eq(h, 37, Fx2Hits.life(w), "a wave's life: travel and break");
+        // where its crest breaks when (water peels from its origin; seed 9's origin is near the middle, 1's near an end)
+        Object[][] peels = {{w, 0.4100501208732983, new double[]{18.87712232322649, 16.57184174241987, 15.925438838386754, 18.230719419193377, 20.536}},
+                {Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 24), 8, 4, 30).seed(1), 0.9,
+                        new double[]{36.24, 33.57333333333333, 30.906666666666666, 28.240000000000002, 27.706666666666667}}};
+        for (Object[] pe : peels) {
+            Spec s = (Spec) pe[0];
+            close(h, (double) pe[1], Fx2Hits.wavePeelOrigin(s), "peel origin, seed " + s.seed());
+            double[] at = (double[]) pe[2];
+            for (int i = 0; i < at.length; i++) close(h, at[i], Fx2Hits.waveBreakStart(s, i / 4.0), "break start, seed " + s.seed() + ", u=" + i / 4.0);
+        }
+        // a bolt (8 ticks, seed 77: 3 flashes) and an arc
+        Spec bolt = Fx2.bolt(new Vec3(0, 90, 0), new Vec3(0, 64, 0), 8).seed(77);
+        double[][] flashes = {{0, 0, 1}, {1, 0, 1}, {2, 0, 0.33287108369807955}, {3, 1, 1}, {4, 1, 0.42504698826075404},
+                {5, 2, 0.925925925925926}, {6, 2, 0.31641656995170697}, {7, 2, 0.03407603505701155}, {8, 2, 0}};
+        for (double[] f : flashes) {
+            CoreTests.eq(h, (int) f[1], Fx2Hits.boltStrike(bolt, f[0]), "bolt stroke at t=" + f[0]);
+            close(h, f[2], Fx2Hits.boltBrightness(bolt, f[0]), "bolt brightness at t=" + f[0]);
+        }
+        CoreTests.eq(h, 3, Fx2Hits.boltStrike(Fx2.arc(new Vec3(0, 65, 0), new Vec3(4, 65, 0), 20), 7.5), "an arc's stroke every 2 ticks");
+        // the lanes of a wave with gaps, by lane and by world position (across: 0 left, 1 right, seen along its travel)
+        Spec gappy = Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 20), 4, 3, 20).gaps(~(0b1111 << 8)); // lanes 8 to 11 empty
+        for (int lane = 0; lane < Fx2.LANES; lane++) {
+            boolean filled = lane < 8 || lane > 11;
+            double a = (lane + 0.5) / Fx2.LANES;
+            CoreTests.eq(h, filled, Fx2Hits.covers(gappy, a), "lane " + lane);
+            // travelling +z, its right is -x: across a maps to x = 4 - 8a
+            Vec3 pos = new Vec3(4 - 8 * a, 64, 7.5);
+            close(h, a, Fx2Hits.across(gappy, pos), "across at lane " + lane);
+            close(h, 7.5, Fx2Hits.along(gappy, pos), "along at lane " + lane);
+            CoreTests.eq(h, filled, Fx2Hits.covers(gappy, pos), "lane " + lane + " by position");
+        }
+        check(h, !Fx2Hits.covers(gappy, new Vec3(4.2, 64, 7.5)) && !Fx2Hits.covers(gappy, new Vec3(-4.2, 64, 7.5)), "nothing beside it");
+        Spec wall = Fx2.wall(new Vec3(0, 64, 0), new Vec3(8, 64, 0), 4, 40).gaps(~1); // lane 0 (the first quarter block) empty
+        close(h, 0.5, Fx2Hits.across(wall, new Vec3(4, 64, 1)), "a wall's lanes run along it");
+        check(h, !Fx2Hits.covers(wall, new Vec3(0.1, 64, 0)) && Fx2Hits.covers(wall, new Vec3(0.3, 64, 0)), "a wall's gap by position");
+        h.succeed();
+    }
+
+    /**
+     * The documented hit pattern ({@link Fx2Hits#waveSweep} between the last tick and this one, each target struck
+     * once) reaches every point of the path exactly once at any speed; bands at whole ticks miss points of a fast wave.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void waveSweepHitsEveryPointOnce(GameTestHelper h) {
+        for (double speed = 0.5; speed <= 4.0001; speed += 0.25) {
+            int ticks = 10;
+            double len = speed * ticks;
+            Spec s = Fx2.wave(new Vec3(3.5, 64, -2), new Vec3(3.5 + len * 0.6, 64, -2 + len * 0.8), 3, 3, ticks).seed(3);
+            Vec3 d = new Vec3(0.6, 0, 0.8), r = new Vec3(-0.8, 0, 0.6);
+            for (double x = 0; x <= len; x += 0.05) {
+                for (double side : new double[]{-2.9, 0, 2.9}) {
+                    Vec3 p = s.from().add(d.scale(x)).add(r.scale(side)).add(0, 1, 0);
+                    int hits = 0, inSweeps = 0;
+                    boolean struck = false;
+                    for (int k = 1; k <= ticks; k++) {
+                        if (!Fx2Hits.waveSweep(s, k - 1, k, 0.9).contains(p)) continue;
+                        inSweeps++;
+                        if (!struck) {
+                            struck = true;
+                            hits++;
+                        }
+                    }
+                    if (hits != 1) {
+                        h.fail("speed " + speed + ": the point " + x + " along, " + side + " across is hit " + hits + " times (in "
+                                + inSweeps + " sweeps)");
+                        return;
+                    }
+                }
+            }
+            if (speed > 1.8) { // the old pattern, a band at each whole tick, misses some point of this path
+                boolean missed = false;
+                for (double x = 0; x <= len && !missed; x += 0.05) {
+                    Vec3 p = s.from().add(d.scale(x));
+                    boolean any = false;
+                    for (int k = 1; k <= ticks && !any; k++) any = Fx2Hits.waveBand(s, k, 0.9).contains(p);
+                    missed = !any;
+                }
+                check(h, missed, "at " + speed + " blocks a tick the bands alone leave gaps");
+            }
+        }
+        h.succeed();
+    }
+
+    /** {@link Fx2Hits#waveEnvelope} is a true bound of the drawn wave (body, face and foam), every moment of its life. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
+    public static void waveEnvelopeBoundsTheDrawnWave(GameTestHelper h) {
+        double[] out = new double[Fx2Shapes.OUT];
+        Vec3 o = new Vec3(10.5, 64, 3);
+        List<Spec> specs = new ArrayList<>();
+        for (long seed = 1; seed <= 12; seed++) {
+            specs.add(Fx2.wave(o, o.add(0, 0, 20), 2 + seed, 1 + seed * 0.7, 10 + (int) seed * 3).seed(seed));
+            specs.add(Fx2.wave(o, o.add(15, 2, 4), 3 + seed * 0.5, 2 + seed * 0.4, 30).material(Fx2.Material.LAVA).seed(seed));
+        }
+        specs.add(Fx2.wave(o, o.add(-9, -4, 12), 2, 6, 17).seed(9));
+        double worst = 0;
+        for (Spec s : specs) {
+            for (double t = 0; t <= s.life() + 1; t += 0.5) {
+                double ground = Fx2Hits.waveFrontPoint(s, t).y, env = Fx2Hits.waveEnvelope(s, t);
+                for (int part = 0; part < Fx2Shapes.parts(s); part++) {
+                    for (int i = 0; i <= 24; i++) {
+                        for (int j = 0; j <= 24; j++) {
+                            Fx2Shapes.surface(s, part, t, i / 24.0, j / 24.0, out);
+                            double up = out[1] - ground;
+                            worst = Math.max(worst, up / Math.max(1e-9, s.height()));
+                            if (up > env) {
+                                h.fail(s.material() + " wave, part " + part + " at t=" + t + ": " + up + " above its ground, envelope " + env);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        check(h, worst > 1.05, "the drawn crest does stand over its nominal height (so waveHeight is no bound): " + worst);
         h.succeed();
     }
 
@@ -148,23 +307,23 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void waveRisesCurlsBreaksAndDrains(GameTestHelper h) {
         Spec s = wave();
-        CoreTests.eq(h, 0.0, Fx2Shapes.waveHeight(s, 0), "flat at its start");
-        check(h, Fx2Shapes.waveHeight(s, 20) > 0.99 * s.height(), "full height on its way: " + Fx2Shapes.waveHeight(s, 20));
+        CoreTests.eq(h, 0.0, Fx2Hits.waveHeight(s, 0), "flat at its start");
+        check(h, Fx2Hits.waveHeight(s, 20) > 0.99 * s.height(), "full height on its way: " + Fx2Hits.waveHeight(s, 20));
         double last = -1;
         for (double t = 0; t <= 40; t += 1) {
-            double c = Fx2Shapes.waveCurl(s, t);
+            double c = Fx2Hits.waveCurl(s, t);
             check(h, c >= last, "the curl only grows: " + c + " after " + last + " at t=" + t);
             last = c;
         }
-        check(h, Fx2Shapes.waveCurl(s, 2) < 0.05 && Fx2Shapes.waveCurl(s, 40) > 0.99, "curls toward its end");
-        CoreTests.eq(h, 0.0, Fx2Shapes.waveBreak(s, 40), "not broken while it travels");
-        CoreTests.eq(h, 1.0, Fx2Shapes.waveBreak(s, s.life()), "broken at its end");
-        check(h, Fx2Shapes.waveHeight(s, s.life()) < EPS, "fallen at its end");
+        check(h, Fx2Hits.waveCurl(s, 2) < 0.05 && Fx2Hits.waveCurl(s, 40) > 0.99, "curls toward its end");
+        CoreTests.eq(h, 0.0, Fx2Hits.waveBreak(s, 40), "not broken while it travels");
+        CoreTests.eq(h, 1.0, Fx2Hits.waveBreak(s, s.life()), "broken at its end");
+        check(h, Fx2Hits.waveHeight(s, s.life()) < EPS, "fallen at its end");
         // Its body drains away; the foam peaks while it breaks
         double[] out = new double[Fx2Shapes.OUT];
         Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, s.life(), 0.5, 0.5, out);
         check(h, out[Fx2Shapes.BODY] < EPS, "the body is gone at its end: " + out[Fx2Shapes.BODY]);
-        double travelFoam = foam(s, 20), breakFoam = foam(s, 40 + 0.2 * Fx2Shapes.WAVE_BREAK), endFoam = foam(s, s.life());
+        double travelFoam = foam(s, 20), breakFoam = foam(s, 40 + 0.2 * Fx2Hits.WAVE_BREAK), endFoam = foam(s, s.life());
         check(h, breakFoam > travelFoam, "more foam breaking (" + breakFoam + ") than travelling (" + travelFoam + ")");
         check(h, endFoam < EPS, "the foam drains: " + endFoam);
         h.succeed();
@@ -188,7 +347,7 @@ public final class Fx2Tests {
             }
         }
         check(h, tc > s.ticks() * 0.6 && tc < s.ticks() + 4, "it curls toward its end: " + tc);
-        Vec3 foot = Fx2Shapes.waveFrontPoint(s, tc);
+        Vec3 foot = Fx2Hits.waveFrontPoint(s, tc);
         double hu = col[Fx2Shapes.COL_H];
         // along: forward from the foot; the highest body point, the lip's tip, the face's backmost point
         double topY = -1e9, topAlong = 0, faceBack = 1e9, backFoot = 0;
@@ -223,16 +382,16 @@ public final class Fx2Tests {
     public static void waveBreakPeelsAlongTheCrest(GameTestHelper h) {
         for (long seed = 1; seed <= 30; seed++) {
             Spec s = Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 24), 8, 4, 30).seed(seed);
-            double origin = Fx2Shapes.wavePeelOrigin(s);
+            double origin = Fx2Hits.wavePeelOrigin(s);
             double first = Double.MAX_VALUE, last = -Double.MAX_VALUE;
             for (double u = 0; u <= 1; u += 0.05) {
-                double b = Fx2Shapes.waveBreakStart(s, u);
+                double b = Fx2Hits.waveBreakStart(s, u);
                 first = Math.min(first, b);
                 last = Math.max(last, b);
             }
             check(h, last - first >= 8 && last - first <= 12, "it peels over 8 to 12 ticks (seed " + seed + "): " + (last - first));
-            check(h, Fx2Shapes.waveBreakStart(s, origin) <= first + 1e-6, "earliest at its origin " + origin);
-            check(h, last <= s.ticks() + Fx2Shapes.WAVE_BREAK - 10, "the last part still has time to break and drain: " + last);
+            check(h, Fx2Hits.waveBreakStart(s, origin) <= first + 1e-6, "earliest at its origin " + origin);
+            check(h, last <= s.ticks() + Fx2Hits.WAVE_BREAK - 10, "the last part still has time to break and drain: " + last);
             // mid-peel the origin is further along than the far end
             double mid = (first + last) / 2, far = origin < 0.5 ? 1 : 0;
             double[] col = new double[Fx2Shapes.COL];
@@ -286,11 +445,11 @@ public final class Fx2Tests {
         for (int lane = 0; lane < Fx2.LANES; lane++) {
             double u = (lane + 0.5) / Fx2.LANES;
             boolean gap = lane >= 13 && lane <= 18;
-            CoreTests.eq(h, !gap, Fx2Shapes.covers(s, u), "lane " + lane + " covered");
+            CoreTests.eq(h, !gap, Fx2Hits.covers(s, u), "lane " + lane + " covered");
             double height = 0, body = 0;
             for (int j = 0; j <= 16; j++) { // the crest: the highest point of the body in this lane
                 Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, 20, u, j / 16.0, out);
-                height = Math.max(height, out[1] - Fx2Shapes.waveFrontPoint(s, 20).y);
+                height = Math.max(height, out[1] - Fx2Hits.waveFrontPoint(s, 20).y);
                 body = Math.max(body, out[Fx2Shapes.BODY]);
             }
             if (gap) {
@@ -307,13 +466,13 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void funnelOpensSpinsAndCloses(GameTestHelper h) {
         Spec s = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 80);
-        CoreTests.eq(h, 0.0, Fx2Shapes.funnelScale(s, 0), "closed at its start");
-        check(h, Math.abs(Fx2Shapes.funnelRadius(s, 40, 1) - 6) < 1e-5, "top radius while it stands: " + Fx2Shapes.funnelRadius(s, 40, 1));
-        check(h, Math.abs(Fx2Shapes.funnelRadius(s, 40, 0) - 1.2) < 1e-5, "bottom radius a fifth: " + Fx2Shapes.funnelRadius(s, 40, 0));
-        check(h, Fx2Shapes.funnelRadius(s, 40, 0.5) < Fx2Shapes.funnelRadius(s, 40, 1), "narrower lower down");
-        check(h, Fx2Shapes.funnelScale(s, 80) < EPS, "closed at its end");
-        check(h, Fx2Shapes.funnelSpin(s, 10) > 0, "clockwise seen from above by default");
-        check(h, Fx2Shapes.funnelSpin(s.with(Fx2.COUNTER_CLOCKWISE), 10) < 0, "counter-clockwise on request");
+        CoreTests.eq(h, 0.0, Fx2Hits.funnelScale(s, 0), "closed at its start");
+        check(h, Math.abs(Fx2Hits.funnelRadius(s, 40, 1) - 6) < 1e-5, "top radius while it stands: " + Fx2Hits.funnelRadius(s, 40, 1));
+        check(h, Math.abs(Fx2Hits.funnelRadius(s, 40, 0) - 1.2) < 1e-5, "bottom radius a fifth: " + Fx2Hits.funnelRadius(s, 40, 0));
+        check(h, Fx2Hits.funnelRadius(s, 40, 0.5) < Fx2Hits.funnelRadius(s, 40, 1), "narrower lower down");
+        check(h, Fx2Hits.funnelScale(s, 80) < EPS, "closed at its end");
+        check(h, Fx2Hits.funnelSpin(s, 10) > 0, "clockwise seen from above by default");
+        check(h, Fx2Hits.funnelSpin(s.with(Fx2.COUNTER_CLOCKWISE), 10) < 0, "counter-clockwise on request");
         h.succeed();
     }
 
@@ -347,7 +506,7 @@ public final class Fx2Tests {
         for (int i = 0; i <= 400; i++) {
             Fx2Shapes.surface(s, 0, t, i / 400.0, 0.55, out);
             double a = Math.atan2(out[2], out[0]);
-            double phase = Math.cos(arms * (a - Fx2Shapes.funnelSpin(s, t) * 1.5) + 1.3 * Math.pow(0.55, 1.35));
+            double phase = Math.cos(arms * (a - Fx2Hits.funnelSpin(s, t) * 1.5) + 1.3 * Math.pow(0.55, 1.35));
             if (!high && phase > 0.8) {
                 peaks++;
                 high = true;
@@ -399,11 +558,11 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void tubeHeadAndTailRun(GameTestHelper h) {
         Spec s = Fx2.tube(new Vec3(0, 70, 0), new Vec3(12, 64, 0), 0.8, 40).height(2);
-        CoreTests.eq(h, 0.0, Fx2Shapes.tubeHead(s, 0), "no jet yet");
-        CoreTests.eq(h, 1.0, Fx2Shapes.tubeHead(s, 8), "the head arrives after its extend ticks");
-        CoreTests.eq(h, 0.0, Fx2Shapes.tubeTail(s, 31), "the tail waits");
-        CoreTests.eq(h, 1.0, Fx2Shapes.tubeTail(s, 40), "the tail arrives at the end");
-        Vec3 mid = Fx2Shapes.tubePoint(s, 0.5);
+        CoreTests.eq(h, 0.0, Fx2Hits.tubeHead(s, 0), "no jet yet");
+        CoreTests.eq(h, 1.0, Fx2Hits.tubeHead(s, 8), "the head arrives after its extend ticks");
+        CoreTests.eq(h, 0.0, Fx2Hits.tubeTail(s, 31), "the tail waits");
+        CoreTests.eq(h, 1.0, Fx2Hits.tubeTail(s, 40), "the tail arrives at the end");
+        Vec3 mid = Fx2Hits.tubePoint(s, 0.5);
         check(h, mid.distanceTo(new Vec3(6, 69, 0)) < EPS, "its middle lifted by the arc: " + mid);
         h.succeed();
     }
@@ -411,10 +570,10 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void poolSpreadsAndShrinks(GameTestHelper h) {
         Spec s = Fx2.pool(new Vec3(0, 64, 0), 5, 100).inner(2);
-        CoreTests.eq(h, 0.0, Fx2Shapes.poolRadius(s, 0), "nothing at its start");
-        CoreTests.eq(h, 5.0, Fx2Shapes.poolRadius(s, 50), "full while it holds");
-        CoreTests.eq(h, 2.0, Fx2Shapes.poolInner(s, 50), "its ring's hole");
-        check(h, Math.abs(Fx2Shapes.poolRadius(s, 100) - 5 * 0.35) < EPS, "shrunk to a third at its end");
+        CoreTests.eq(h, 0.0, Fx2Hits.poolRadius(s, 0), "nothing at its start");
+        CoreTests.eq(h, 5.0, Fx2Hits.poolRadius(s, 50), "full while it holds");
+        CoreTests.eq(h, 2.0, Fx2Hits.poolInner(s, 50), "its ring's hole");
+        check(h, Math.abs(Fx2Hits.poolRadius(s, 100) - 5 * 0.35) < EPS, "shrunk to a third at its end");
         h.succeed();
     }
 
@@ -522,14 +681,14 @@ public final class Fx2Tests {
         Vec3 sky = new Vec3(0, 90, 0), ground = new Vec3(0, 64, 0);
         for (int seed = 1; seed <= 40; seed++) {
             Spec s = Fx2.bolt(sky, ground, 8).seed(seed);
-            check(h, Fx2Shapes.boltBrightness(s, 0) > 0.99, "bright on its first tick (seed " + seed + ")");
-            CoreTests.eq(h, 0.0, Fx2Shapes.boltBrightness(s, 8), "dark at its end (seed " + seed + ")");
-            check(h, Fx2Shapes.boltStrike(s, 7.9) >= Fx2Shapes.boltStrike(s, 0), "strokes only count up");
+            check(h, Fx2Hits.boltBrightness(s, 0) > 0.99, "bright on its first tick (seed " + seed + ")");
+            CoreTests.eq(h, 0.0, Fx2Hits.boltBrightness(s, 8), "dark at its end (seed " + seed + ")");
+            check(h, Fx2Hits.boltStrike(s, 7.9) >= Fx2Hits.boltStrike(s, 0), "strokes only count up");
         }
         Spec arc = Fx2.arc(new Vec3(0, 65, 0), new Vec3(5, 66, 1), 20).seed(3);
         CoreTests.eq(h, 0, Fx2Shapes.boltBranches(arc), "an arc has no branches");
         CoreTests.eq(h, 1, Fx2Shapes.bolt(arc, 0, 4, 4).length, "only its channel");
-        CoreTests.eq(h, 2, Fx2Shapes.boltStrike(arc, 5), "it re-forms every 2 ticks");
+        CoreTests.eq(h, 2, Fx2Hits.boltStrike(arc, 5), "it re-forms every 2 ticks");
         check(h, !Arrays.equals(Fx2Shapes.bolt(arc, 0, 4, 4)[0], Fx2Shapes.bolt(arc, 1, 4, 4)[0]), "a new path each time");
         h.succeed();
     }

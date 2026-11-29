@@ -1,16 +1,18 @@
 package com.celestialascent.core;
 
-import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import static com.celestialascent.core.Fx2Hits.*;
+
 /**
  * The shapes of Fx 2.0 as pure functions of a {@link Spec} and the ticks since it started ({@code t}, fractional between
- * ticks). Common code: the client renderer draws exactly these surfaces, and a boss's hit logic reads the same functions
- * for what moves (a wave's front, a jet's head, a funnel's radius), so what players see and what hits them never drift
- * apart. Nothing here is random: noise and branches come from the spec's seed.
+ * ticks). Common code: the client renderer draws exactly these surfaces. What moves (a wave's front, a jet's head, a
+ * funnel's radius) comes from {@link Fx2Hits}, which a boss's hit logic reads too, so what players see and what hits them
+ * never drift apart; everything here is looks only and may change for them. Nothing here is random: noise and branches
+ * come from the spec's seed.
  *
  * <p>Sheets are surfaces over two parameters {@code u, v} in [0, 1] ({@link #surface}); a wave has three parts (its
  * body, its face, the foam on the ground), every other sheet one. {@link #bounds} is the box an effect never leaves in
@@ -19,13 +21,6 @@ import net.minecraft.world.phys.Vec3;
 public final class Fx2Shapes {
     private Fx2Shapes() {}
 
-    /**
-     * Ticks a wave takes after its travel to break, roll on as white water and drain (its crest breaks a little earlier
-     * where the break starts and later where it ends: the break peels along it, {@link #waveBreakStart}).
-     */
-    public static final int WAVE_BREAK = 20;
-    /** Most ticks between the first and the last part of a crest breaking. */
-    static final double WAVE_PEEL = 10;
     /** Share of a wave's width over which each of its ends tapers to nothing (at most 5 blocks). */
     static final double WAVE_TAPER = 0.22;
     /** The wave's parts: body (back, crest, lip), face (the front under the lip), foam (on the ground at its foot). */
@@ -44,11 +39,6 @@ public final class Fx2Shapes {
     static final double VORTEX_TWIST = 3.4;
     /** Bolt and arc roughness: how far (share of the length) the channel may stray sideways. */
     static final double BOLT_ROUGH = 0.32, ARC_ROUGH = 0.22, BRANCH_ROUGH = 0.35, BRANCH_MAX = 0.42;
-
-    /** Ticks from the start until the effect is gone. */
-    public static int life(Spec s) {
-        return s.kind() == Kind.WAVE ? s.ticks() + WAVE_BREAK : s.ticks();
-    }
 
     /** How many sheets make up the effect (0 for bolts and arcs): a wave 3, a whirlpool with a spout 2. */
     public static int parts(Spec s) {
@@ -97,57 +87,6 @@ public final class Fx2Shapes {
 
     // ================================================================== wave
 
-    /** Horizontal length of the wave's path. */
-    public static double waveLength(Spec s) {
-        return Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z);
-    }
-
-    /**
-     * How far the wave's front (its foot on the ground) has come from {@code from}, in blocks along the path: at constant
-     * speed, from 0 at the start to the path's end after {@code ticks}, then it stays there while the wave breaks. A line
-     * zone over the same path with the same life fills in step with it.
-     */
-    public static double waveFront(Spec s, double t) {
-        return waveLength(s) * clamp(t / s.ticks(), 0, 1);
-    }
-
-    /** The front's point on the path ({@link #waveFront}), its height going linearly from {@code from} to {@code to}. */
-    public static Vec3 waveFrontPoint(Spec s, double t) {
-        return s.from().lerp(s.to(), clamp(t / s.ticks(), 0, 1));
-    }
-
-    /**
-     * The band the front sweeps: {@code depth} blocks behind and ahead of the front, as wide as the wave. A hit front
-     * checks {@code band.contains(pos)} (and {@link #covers} for a wave with gaps).
-     */
-    public static Telegraph waveBand(Spec s, double t, double depth) {
-        Vec3 p = waveFrontPoint(s, t), d = flatDir(s);
-        return Telegraph.line(p.subtract(d.scale(depth)), p.add(d.scale(depth)), s.width());
-    }
-
-    /**
-     * 0 while the wave travels, rising to 1 over the {@link #WAVE_BREAK} ticks after it arrived (the wave as a whole: its
-     * crest breaks a few ticks earlier where the break starts and later where it ends, {@link #waveColumn}).
-     */
-    public static double waveBreak(Spec s, double t) {
-        return clamp((t - s.ticks()) / WAVE_BREAK, 0, 1);
-    }
-
-    /** The crest's height now: it rises over its first ticks, stands while it travels and falls as it breaks. */
-    public static double waveHeight(Spec s, double t) {
-        return s.height() * smooth(0, waveRiseTicks(s), t) * (1 - smooth(0.15, 0.95, waveBreak(s, t)));
-    }
-
-    /** How far the crest has curled over (0 to 1): it steepens and curls on its way, fully at its end. */
-    public static double waveCurl(Spec s, double t) {
-        return smooth(0.1, 0.9, t / s.ticks());
-    }
-
-    /** Whether the lane at {@code across} (0 the left edge, 1 the right, seen along the wave's travel) has water. */
-    public static boolean covers(Spec s, double across) {
-        return filled(s, laneOf(across));
-    }
-
     /**
      * Visual only: how far a water wave's swell has built up (0 to 1, times its height): it grows over the first half of
      * its travel, low and broad at first, under {@link #waveHeight}, its envelope. Lava rises as waveHeight does.
@@ -156,42 +95,9 @@ public final class Fx2Shapes {
         return s.material() == Fx2.Material.LAVA ? 1 : smooth(0, Math.max(waveRiseTicks(s), 0.55 * s.ticks()), Math.max(0, t));
     }
 
-    private static double waveRiseTicks(Spec s) {
-        return clamp(s.ticks() * 0.3, 2, 10);
-    }
-
-    /** Ticks between the first and the last part of the crest breaking (the break peels along it). */
-    static double wavePeel(Spec s) {
-        return s.material() == Fx2.Material.LAVA ? clamp(0.2 * s.ticks(), 1, 5) : clamp(0.32 * s.ticks(), 1.5, WAVE_PEEL);
-    }
-
-    /** Where along the crest (0 left .. 1 right) the break starts: at one end or near the middle, from the seed. */
-    public static double wavePeelOrigin(Spec s) {
-        double h = hash(s.seed(), 31, 7);
-        return h < 0.3 ? 0.1 : h < 0.6 ? 0.9 : 0.35 + 0.3 * hash(s.seed(), 31, 8);
-    }
-
-    /**
-     * The tick the part of the crest at {@code u} starts to break: around the end of the travel, earliest at the peel's
-     * origin ({@link #WAVE_PEEL}). Water's lip lands a fifth of its break later ({@link #wavePlungeTick}).
-     */
-    public static double waveBreakStart(Spec s, double u) {
-        return s.ticks() - waveLead(s, u);
-    }
-
     /** The tick water's lip lands at u, a fifth into its column's break (where its spray and white water start). */
     public static double wavePlungeTick(Spec s, double u) {
         return waveBreakStart(s, u) + 0.22 * waveColumnBreak(s);
-    }
-
-    /** How many ticks the column at u runs ahead of the wave as a whole (negative: behind). */
-    private static double waveLead(Spec s, double u) {
-        double p = wavePeel(s);
-        if (s.material() == Fx2.Material.LAVA) { // lava has no peel: its lobes just come on unevenly
-            return p * 0.5 * noise((2 * u - 1) * s.width() * 0.18, 3.3, 0.5, s.seed());
-        }
-        double o = wavePeelOrigin(s), dn = Math.abs(u - o) / Math.max(o, 1 - o);
-        return p * (0.35 - dn);
     }
 
     /** A column's break lasts this long (the wave's break less its peel's lag). */
@@ -497,12 +403,6 @@ public final class Fx2Shapes {
     /** An ice wall's sheet is a low slab this share of its height: its crystals (client side) stand above it. */
     public static final double ICE_SLAB = 0.5;
 
-    /** The wall's height now: it rises over its first ticks, stands, and falls back over its last. */
-    public static double wallHeight(Spec s, double t) {
-        double rise = clamp(s.ticks() * 0.2, 2, 8), fall = clamp(s.ticks() * 0.25, 3, 10);
-        return s.height() * smooth(0, rise, t) * (1 - smooth(s.ticks() - fall, s.ticks(), t));
-    }
-
     private static void wall(Spec s, double t, double u, double v, double[] out) {
         Vec3 from = s.from(), to = s.to();
         double hx = to.x - from.x, hz = to.z - from.z, lh = Math.hypot(hx, hz);
@@ -534,27 +434,6 @@ public final class Fx2Shapes {
     }
 
     // ================================================================== funnel
-
-    private static double funnelGrow(Spec s) {
-        return clamp(s.ticks() * 0.2, 3, 12);
-    }
-
-    /** How far the funnel has opened (0 to 1): it widens over its first ticks and closes over its last. */
-    public static double funnelScale(Spec s, double t) {
-        double g = funnelGrow(s);
-        return smooth(0, g, t) * (1 - smooth(s.ticks() - g, s.ticks(), t));
-    }
-
-    /** The funnel's radius at height {@code v} (0 bottom, 1 top) now, without its wobble. */
-    public static double funnelRadius(Spec s, double t, double v) {
-        return (s.inner() + (s.width() - s.inner()) * Math.pow(clamp(v, 0, 1), 1.6)) * funnelScale(s, t);
-    }
-
-    /** How far the funnel has turned (radians; clockwise seen from above is positive): faster the narrower it is. */
-    public static double funnelSpin(Spec s, double t) {
-        double rate = clamp(1.5 / Math.max(s.width(), 0.5), 0.05, 0.35);
-        return (s.has(Fx2.COUNTER_CLOCKWISE) ? -rate : rate) * t;
-    }
 
     private static void funnel(Spec s, double t, double u, double v, double[] out) {
         Vec3 from = s.from();
@@ -679,32 +558,6 @@ public final class Fx2Shapes {
 
     // ================================================================== tube
 
-    private static double tubeExtend(Spec s) {
-        return clamp(s.ticks() * 0.25, 2, 8);
-    }
-
-    /** How far the jet's head has come along its path (0 to 1): at constant speed over its first ticks. */
-    public static double tubeHead(Spec s, double t) {
-        return clamp(t / tubeExtend(s), 0, 1);
-    }
-
-    /** How far the jet's tail has followed (0 until its last ticks, then up to 1 at its end). */
-    public static double tubeTail(Spec s, double t) {
-        double e = tubeExtend(s);
-        return clamp((t - (s.ticks() - e)) / e, 0, 1);
-    }
-
-    /** The point {@code f} (0 to 1) of the way along the jet's path: a straight line lifted by its arc. */
-    public static Vec3 tubePoint(Spec s, double f) {
-        return s.from().lerp(s.to(), f).add(0, 4 * s.height() * f * (1 - f), 0);
-    }
-
-    /** The jet's radius {@code f} of the way along, without its wobble and its rounded ends. */
-    public static double tubeRadius(Spec s, double f) {
-        double end = s.inner() > 0 ? s.inner() : s.width();
-        return s.width() + (end - s.width()) * clamp(f, 0, 1);
-    }
-
     private static void tube(Spec s, double t, double u, double v, double[] out) {
         double head = tubeHead(s, t), tail = tubeTail(s, t);
         double f = tail + (head - tail) * v;
@@ -731,25 +584,6 @@ public final class Fx2Shapes {
     }
 
     // ================================================================== pool
-
-    private static double poolGrow(Spec s, double t) {
-        double x = clamp(t / clamp(s.ticks() * 0.3, 3, 20), 0, 1);
-        return 1 - (1 - x) * (1 - x);
-    }
-
-    private static double poolEnd(Spec s, double t) {
-        return 1 - smooth(s.ticks() - clamp(s.ticks() * 0.25, 3, 20), s.ticks(), t);
-    }
-
-    /** The pool's radius now: it spreads (fast, then slowing) and shrinks to a third over its last ticks. */
-    public static double poolRadius(Spec s, double t) {
-        return s.width() * poolGrow(s, t) * (0.35 + 0.65 * poolEnd(s, t));
-    }
-
-    /** A ring pool's inner radius now (0 for a plain pool): it spreads with the outer edge. */
-    public static double poolInner(Spec s, double t) {
-        return Math.min(s.inner() * poolGrow(s, t) * (0.35 + 0.65 * poolEnd(s, t)), poolRadius(s, t) * 0.98);
-    }
 
     private static void pool(Spec s, double t, double u, double v, double[] out) {
         double big = s.width();
@@ -799,18 +633,6 @@ public final class Fx2Shapes {
 
     // ================================================================== dome
 
-    /** The dome's size now (share of its radii): grows with an overshoot, holds, swells a little as it pops. */
-    public static double domeScale(Spec s, double t) {
-        double x = clamp(t / clamp(s.ticks() * 0.15, 3, 8), 0, 1);
-        double grow = (1 - Math.pow(1 - x, 3)) * (1 + 0.08 * Math.sin(x * Math.PI));
-        return grow * (1 + 0.12 * domePop(s, t));
-    }
-
-    /** How far the dome has popped (0 to 1) over its last ticks; it is gone at 1. */
-    public static double domePop(Spec s, double t) {
-        return smooth(s.ticks() - clamp(s.ticks() * 0.12, 2, 6), s.ticks(), t);
-    }
-
     private static void dome(Spec s, double t, double u, double v, double[] out) {
         boolean sphere = s.has(Fx2.SPHERE);
         double a = 2 * Math.PI * u, phi = sphere ? (v - 0.5) * Math.PI : v * Math.PI / 2;
@@ -834,44 +656,6 @@ public final class Fx2Shapes {
     /** How many side branches a bolt has (2 to 4, from its seed); arcs have none. */
     public static int boltBranches(Spec s) {
         return s.kind() == Kind.BOLT ? 2 + (int) (hash(s.seed(), 1001, 0) * 3) : 0;
-    }
-
-    /** How often a bolt flashes in its life (1 to 3, from its seed, at most one per 2 ticks). */
-    private static int boltFlashes(Spec s) {
-        return Math.max(1, Math.min(1 + (int) (hash(s.seed(), 2002, 0) * 3), s.ticks() / 2));
-    }
-
-    /**
-     * Which stroke shows now: a bolt counts its flashes (its main channel stays, its branches change), an arc re-forms
-     * every 2 ticks.
-     */
-    public static int boltStrike(Spec s, double t) {
-        if (s.kind() == Kind.ARC) return (int) Math.floor(Math.max(0, t) / 2);
-        int n = boltFlashes(s), k = 0;
-        for (int i = 1; i < n; i++) if (t >= flashAt(s, i, n)) k = i;
-        return k;
-    }
-
-    private static double flashAt(Spec s, int i, int n) {
-        return i * s.ticks() / (n + 0.6);
-    }
-
-    /**
-     * How bright it is now (0 to 1): each flash jumps up, holds for a tick and decays; the last fades out by the end of
-     * its life.
-     */
-    public static double boltBrightness(Spec s, double t) {
-        if (t < 0 || t >= s.ticks()) return 0;
-        if (s.kind() == Kind.ARC) {
-            return (0.75 + 0.25 * hash(s.seed(), boltStrike(s, t), 3)) * smooth(0, 1, t) * (1 - smooth(s.ticks() - 2, s.ticks(), t));
-        }
-        int n = boltFlashes(s);
-        double best = 0;
-        for (int i = 0; i < n; i++) {
-            double at = flashAt(s, i, n);
-            if (t >= at) best = Math.max(best, Math.exp(-Math.max(0, t - at - 1) * 1.1));
-        }
-        return best * (1 - smooth(s.ticks() * 0.55, s.ticks(), t));
     }
 
     /**
@@ -1020,19 +804,6 @@ public final class Fx2Shapes {
 
     public static double clamp(double v, double lo, double hi) {
         return v < lo ? lo : v > hi ? hi : v;
-    }
-
-    private static Vec3 flatDir(Spec s) {
-        double len = waveLength(s);
-        return new Vec3((s.to().x - s.from().x) / len, 0, (s.to().z - s.from().z) / len);
-    }
-
-    private static int laneOf(double across) {
-        return (int) Math.min(Fx2.LANES - 1, Math.max(0, Math.floor(across * Fx2.LANES)));
-    }
-
-    private static boolean filled(Spec s, int lane) {
-        return (s.mask() >>> lane & 1) != 0;
     }
 
     /**

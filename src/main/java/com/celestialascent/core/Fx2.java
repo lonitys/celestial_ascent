@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
  * }</pre>
  *
  * <p>The effects only show what happens; hits stay zone based on the server. Where an effect moves (a wave's crest, a
- * jet's head) the hit logic reads the same {@link Fx2Shapes} function the renderer draws with, so what players see
+ * jet's head) the hit logic reads the same {@link Fx2Hits} function the renderer draws with, so what players see
  * moving and what hits them cannot drift apart.
  */
 public final class Fx2 {
@@ -130,7 +130,7 @@ public final class Fx2 {
      *       ring), a bolt's core width.</li>
      * </ul>
      *
-     * @param ticks  how long it runs: for a wave its travel (it breaks and drains in {@link Fx2Shapes#WAVE_BREAK} more
+     * @param ticks  how long it runs: for a wave its travel (it breaks and drains in {@link Fx2Hits#WAVE_BREAK} more
      *               ticks), for every other kind its whole life
      * @param color  0xRRGGBB tint, or 0 for the material's own (water: the biome's water colour; bolts: white-blue)
      * @param seed   the noise and the bolt's branches; 0 lets {@code CelestialBoss.fx} pick one
@@ -205,7 +205,7 @@ public final class Fx2 {
 
         /** Ticks from its start until it is gone. */
         public int life() {
-            return Fx2Shapes.life(this);
+            return Fx2Hits.life(this);
         }
 
         /**
@@ -307,8 +307,8 @@ public final class Fx2 {
 
     /**
      * A wave crest travelling along the ground from {@code from} to {@code to} in {@code ticks} (its front at
-     * {@link Fx2Shapes#waveFront}, at constant speed, as a line zone over the same path fills), then breaking and
-     * draining in {@link Fx2Shapes#WAVE_BREAK} more ticks. Water rises with a gentle back and a steep front, curls into a
+     * {@link Fx2Hits#waveFront}, at constant speed, as a line zone over the same path fills), then breaking and
+     * draining in {@link Fx2Hits#WAVE_BREAK} more ticks. Water rises with a gentle back and a steep front, curls into a
      * thrown lip over a barrel toward its end, and breaks (peeling along the crest) into rolling white water and foam;
      * lava swells into a heavy, bulging, crusted nose and slumps. Its ends taper to nothing.
      *
@@ -336,7 +336,7 @@ public final class Fx2 {
      * A whirlpool on the ground at {@code centre} ({@link #VORTEX}): a wide, shallow bowl {@code radius} across whose water
      * slopes down, ever steeper, into a dark eye ({@link Spec#inner}, a sixth of the radius), with 3 or 4 spiral foam arms
      * turning on it and spray spun up out of the eye; {@link Spec#spout} adds a narrow spinning spout rising from the eye.
-     * It opens, spins and closes as a funnel: {@code Fx2Shapes.funnelScale}, {@code funnelRadius} (1: the bowl's),
+     * It opens, spins and closes as a funnel: {@code Fx2Hits.funnelScale}, {@code funnelRadius} (1: the bowl's),
      * {@code funnelSpin}.
      */
     public static Spec whirlpool(Vec3 centre, double radius, int ticks) {

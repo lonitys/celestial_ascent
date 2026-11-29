@@ -42,7 +42,7 @@ public final class FxStore {
             this.id = id;
             this.spec = spec;
             this.start = start;
-            this.life = Fx2Shapes.life(spec);
+            this.life = Fx2Hits.life(spec);
             this.bounds = Fx2Shapes.bounds(spec);
         }
 

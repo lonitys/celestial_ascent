@@ -1,6 +1,7 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
@@ -68,7 +69,7 @@ public final class BossFx {
 
         @Override
         public boolean running() {
-            return !ended && age() < Fx2Shapes.life(spec) && !boss.isRemoved();
+            return !ended && age() < Fx2Hits.life(spec) && !boss.isRemoved();
         }
 
         @Override
@@ -80,7 +81,7 @@ public final class BossFx {
         }
 
         boolean isLong() {
-            return Fx2Shapes.life(spec) > LONG;
+            return Fx2Hits.life(spec) > LONG;
         }
     }
 
@@ -134,7 +135,7 @@ public final class BossFx {
     /** Forgets effects past their life. */
     void prune() {
         running.removeIf(r -> {
-            boolean over = r.age() >= Fx2Shapes.life(r.spec);
+            boolean over = r.age() >= Fx2Hits.life(r.spec);
             if (over) r.ended = true;
             return over;
         });

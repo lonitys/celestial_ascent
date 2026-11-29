@@ -331,7 +331,7 @@ re-registering attacks, beats or points in another order makes the file stale (o
 order too). After any timing change in Java: rewrite the files, then retime the clips the asserts name.
 
 
-### 3.10 Fx 2.0: real effects (`core/Fx2.java`, `core/Fx2Shapes.java`)
+### 3.10 Fx 2.0: real effects (`core/Fx2.java`, `core/Fx2Hits.java`, `core/Fx2Shapes.java`)
 
 Spec: `docs/superpowers/specs/2026-11-29-bosses-2-fx-design.md`. Elemental attacks are drawn as real geometry with the
 vanilla textures (waves, lava, ice, light, lightning) instead of particle clouds. The server only **describes** an
@@ -347,7 +347,7 @@ wave.stop();                                                            // ends 
 
 | Builder | Shape | Sizes (`width`, `height`, `inner`) and time |
 |---|---|---|
-| `Fx2.wave(from, to, halfWidth, height, ticks)` | water: a crest with a gentle back and a steep concave face rising as it travels `from` to `to`, curling into a thin lip over a barrel, breaking (peeling along the crest) into rolling white water and spray, draining with foam left on it; lava: a heavy, crusted, bulging nose that slumps | travels `ticks` at constant speed, breaks in `Fx2Shapes.WAVE_BREAK` (20) more (each part of the crest a few ticks earlier or later: `waveBreakStart(spec, u)`); its ends taper over 22 % of its width; `.gaps(mask)`: 32 lanes across, bit set = water |
+| `Fx2.wave(from, to, halfWidth, height, ticks)` | water: a crest with a gentle back and a steep concave face rising as it travels `from` to `to`, curling into a thin lip over a barrel, breaking (peeling along the crest) into rolling white water and spray, draining with foam left on it; lava: a heavy, crusted, bulging nose that slumps | travels `ticks` at constant speed, breaks in `Fx2Hits.WAVE_BREAK` (20) more (each part of the crest a few ticks earlier or later: `waveBreakStart(spec, u)`); its ends taper over 22 % of its width; `.gaps(mask)`: 32 lanes across, bit set = water |
 | `Fx2.wall(from, to, height, ticks)` | wall along the line: rises, holds, falls | `.width(t)` thickens its ripple; `.gaps(mask)` along it |
 | `Fx2.whirlpool(centre, radius, ticks)` | a wide, shallow bowl on the ground sloping into a dark throat, a raised churning lip with a foam ring and spray, many thin spiral foam streaks over 3 or 4 main arms turning on it, spray spun up out of the eye (the Tide Titan's whirlpool) | a funnel with `VORTEX`: `inner` the eye (a sixth), `.spout(h)` adds a spinning spout `h` high; `COUNTER_CLOCKWISE` |
 | `Fx2.funnel(base, radius, height, ticks)` | spinning cone with spiral streaks (waterspout, gravity well, eye wall) | top radius, bottom `inner` (default a fifth); `COUNTER_CLOCKWISE` |
@@ -375,27 +375,41 @@ the effects with the entity, and the boss that loads again has none. Clients als
 missed stop never leaves one behind. A spec that cannot be drawn (`Spec.problem()`: not finite, sizes past 64, life past
 12 000 ticks, a wave without a direction) throws in development like `Fx.warn`.
 
-**Pattern: the hit front is the `Fx2Shapes` function the effect is drawn with.** Where an effect moves, the hit logic
+**Pattern: the hit front is the `Fx2Hits` function the effect is drawn with.** Where an effect moves, the hit logic
 reads the same pure function as the renderer, never a speed of its own, so what players see and what hits them cannot
-drift apart:
+drift apart. Every function a hit may read lives in `core/Fx2Hits.java`, pinned by golden values
+(`Fx2Tests.hitFrontsAreUnchanged`, `hitTimingsAreUnchanged`); the looks live in `Fx2Shapes` and the client painters, so a
+visual tweak can never move a hit. Check what the front **swept since the last tick**, never a band at whole ticks only
+(a wave faster than 1.8 blocks a tick would jump over a player standing between two bands):
 
 ```java
 Fx2.Spec spec = Fx2.wave(from, to, HALF_WIDTH, 4, STEPS);    // its line zone: telegraph(Telegraph.line(from, to, HALF_WIDTH), color, STEPS)
 Fx2.Handle wave = fx(spec);
+Set<LivingEntity> struck = new HashSet<>();                  // consecutive sweeps overlap: strike each target once
 for (int k = 1; k <= STEPS; k++) {
     int step = k;
     later(step, () -> {
-        Telegraph band = Fx2Shapes.waveBand(spec, step, 0.9);         // around Fx2Shapes.waveFront(spec, step)
-        for (LivingEntity e : enemiesIn(band)) { /* hit once */ }
+        Telegraph swept = Fx2Hits.waveSweep(spec, step - 1, step, 0.9);   // front(step - 1) - 0.9 to front(step) + 0.9
+        for (LivingEntity e : enemiesIn(swept)) {
+            if (!Fx2Hits.covers(spec, e.position()) || struck.contains(e)) continue;  // a gap lane, or already hit
+            if (e.getY() - Fx2Hits.waveFrontPoint(spec, step).y > Fx2Hits.waveEnvelope(spec, step)) continue; // above it
+            if (strike(e, DAMAGE)) struck.add(e);
+        }
     });
 }
 ```
 
-`Fx2Shapes.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
-fill front is the wave's foot: `fx_gallery_wave_zone_t*`). The others: `waveFrontPoint`, `waveHeight`, `waveCurl`,
-`covers` (gaps), `waveBreakStart` (where along the crest it breaks when), `waveSwell` (visual only: the drawn swell under `waveHeight`), `tubeHead` / `tubeTail` / `tubePoint`,
-`funnelRadius` / `funnelScale` / `funnelSpin` (a whirlpool's too), `poolRadius` /
-`poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`; `bounds(spec)` is the box an effect never leaves.
+`Fx2Hits.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
+fill front is the wave's foot: `fx_gallery_wave_zone_t*`). `waveSweep` reaches every point of the path once at any speed
+(`waveSweepHitsEveryPointOnce`); `waveBand(spec, t, depth)` is the band at one moment (kept, pinned). `across(spec, pos)`
+and `along(spec, pos)` map a world position to the lane coordinate (0 left .. 1 right across a wave, seen along its
+travel; 0 to 1 along a wall) and to blocks along the path, and `covers(spec, pos)` asks the gap mask with them, so no lane
+writes its own projection. `waveHeight` is the crest's nominal height: the drawn crest stands up to about 1.3 times it and
+its white water outlasts it, so a vertical check uses `waveEnvelope` (a true bound of everything drawn but the spray,
+`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCurl`, `waveBreakStart` (where along the crest it breaks when),
+`tubeHead` / `tubeTail` / `tubePoint`, `funnelRadius` / `funnelScale` / `funnelSpin` (a whirlpool's too), `poolRadius` /
+`poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`, `life`. `Fx2Shapes.waveSwell` is visual only
+(the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
 
 **Client.** `client/fx/FxRenderer` draws after the translucent blocks: frustum culling, effects past 64 blocks or past the
