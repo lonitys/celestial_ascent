@@ -138,9 +138,9 @@
       "id": "heliacal_rise",
       "clip": "attack.eclipse",
       "windup": 20,
-      "active": 97,
+      "active": 119,
       "recovery": 20,
-      "duration": 137,
+      "duration": 159,
       "impact": 20,
       "stages": [3],
       "ultimate": false,
@@ -177,9 +177,9 @@
     },
     "attack.heliacal_rise": {
       "rise": [6],
-      "waves": [20, 42, 64, 86],
-      "descend": [100],
-      "land": [114]
+      "waves": [20, 42, 64, 86, 108],
+      "descend": [122],
+      "land": [136]
     }
   }
 }

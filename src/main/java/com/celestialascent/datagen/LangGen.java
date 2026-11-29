@@ -240,8 +240,6 @@ public class LangGen extends LanguageProvider {
         add("direction.celestialascent.north_west", "north-west");
         add("message.celestialascent.night_vision_on", "Night vision on");
         add("message.celestialascent.night_vision_off", "Night vision off");
-        add("message.celestialascent.herald_eclipse", "The Sun Herald darkens the sky: ECLIPSE!");
-        add("message.celestialascent.herald_supernova", "The Sun Herald burns white-hot. Find cover before the SUPERNOVA!");
         add("message.celestialascent.abyss_rejects", "The void below rejects you. Defeat the Sun Herald first.");
         add("message.celestialascent.abyss_enter", "You fall through the bottom of the stars... into the Abyss.");
         add("message.celestialascent.beacon_deeper", "The beacon only answers deep in the Abyss (below y=40)");
@@ -489,6 +487,7 @@ public class LangGen extends LanguageProvider {
         add("boss.celestialascent.sun_herald.epithet", "Herald of the Dying Sun");
         add("entity.celestialascent.ember_acolyte", "Ember Acolyte");
         add(com.celestialascent.stars.Stars.SUN_FIRE.get(), "Sun Fire");
+        add("death.attack.celestialascent.sun_fire", "%1$s burned in the sun fire of %2$s");
         // Hints for the moves the player must answer.
         add("message.celestialascent.hint.dawn_blade", "Three sweeps of its staff: back away!");
         add("message.celestialascent.hint.corona_ring", "A ring of fire races out: jump over it!");

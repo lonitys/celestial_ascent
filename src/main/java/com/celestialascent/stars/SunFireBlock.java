@@ -36,9 +36,9 @@ import org.jetbrains.annotations.Nullable;
  * block light above 11, minus a block of light lost entering them), so it makes no water outside the record. It needs
  * sturdy ground under it and goes out without it.
  *
- * <p>It burns whoever stands in it only through its Herald: the Herald's own tick strikes every enemy standing in its
- * sun fire ({@code SunHerald.SUN_FIRE_DAMAGE} every {@code SunHerald.SUN_FIRE_EVERY} ticks), as its boss damage, and
- * only while it is there. Left without its Herald (unloaded, gone), its sun fire is only light until the record takes it
+ * <p>It burns whoever stands in it only through its Herald: the Herald's own tick burns every enemy standing in its
+ * sun fire ({@code SunHerald.SUN_FIRE_DAMAGE} every {@code SunHerald.SUN_FIRE_EVERY} ticks), as its boss damage of its
+ * own type ({@link SunFireDamage}: no knockback, past shields, no fire damage), and only while it is there. Left without its Herald (unloaded, gone), its sun fire is only light until the record takes it
  * back.
  *
  * <p>It never outlives the record: every {@value #CHECK_TICKS} ticks (a scheduled tick from the moment it is placed, and

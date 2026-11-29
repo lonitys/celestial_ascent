@@ -13,6 +13,7 @@ import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.ModConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
@@ -68,20 +69,23 @@ import java.util.UUID;
  *       spears down five warning lines) and solar_wind (its gap breaker: a blast of wind that throws everyone near it
  *       about 8 blocks away); the combo high_noon chains dawn_blade, sunburst and sunspear_volley;</li>
  *   <li>stage 3 adds supernova (the ultimate: everyone in the open burns, cover saves) and heliacal_rise (its gap
- *       closer: it rises 8 blocks, rains fire for 4 s and comes down on its target).</li>
+ *       closer: it rises 8 blocks, rains fire for 5 s and comes down on its target).</li>
  * </ul>
  * Every attack runs WINDUP (its warning zone fills), ACTIVE (the hit lands on the first tick, {@code onImpact}) and
  * RECOVERY (the player's opening). Every designed hit lands: hits of one run on one victim come at least
  * {@link #HIT_GAP} ticks apart (the beam's pulses, the sweeps, the eclipse's strikes, the rain's waves), and a move that
  * hits each victim once marks it struck only when {@link #strike} says the hit landed, so a swallowed hit is tried again
- * while the victim is still in reach. It sets nothing alight: its burn is in its designed hits and its sun fire.
+ * on the next few ticks ({@link #strikeOnce}): only for a victim its zone held as it landed, never for one who steps in
+ * after. It sets nothing alight: the 1.x burn is folded into its designed hits (half of the burn each hit used to
+ * leave) and its sun fire.
  *
  * <p>Its arena: sun fire ({@link SunFireBlock}, the mod's own non-spreading fire), as saved, timed arena edits tagged
  * {@link #SUN_FIRE}. As each stage begins, {@link #STAGE_PATCHES} patches kindle round its home once the stage change's
  * shockwave has thrown everyone (sparing where anyone stands), and every {@link #PATCH_EVERY} ticks after that new ones
- * kindle, shown by a steady zone first; the rain of heliacal_rise leaves small patches where it lands. Whoever stands in
- * its sun fire burns ({@link #SUN_FIRE_DAMAGE} every {@link #SUN_FIRE_EVERY} ticks). Without arena edits (config, mob
- * griefing, claims) a patch is a steady zone that burns the same.
+ * kindle while it fights (a target, or a player in its arena), shown by a steady zone first; the rain of heliacal_rise
+ * leaves small patches where it lands. Whoever stands in its sun fire burns ({@link #SUN_FIRE_DAMAGE} every
+ * {@link #SUN_FIRE_EVERY} ticks, its own damage type, {@link SunFireDamage}: no knockback, past shields). Without arena
+ * edits (config, mob griefing, claims) a patch is a steady zone that burns the same.
  *
  * <p>A target hiding behind cover sees it step out of the light next to it (the default teleport) and swing its staff:
  * it never breaks cover, which its supernova asks players to find. Its minion is the Ember Acolyte.
@@ -118,17 +122,20 @@ public class SunHerald extends CelestialBoss {
     /** The beam: its reach along the ground, half its width, how far it turns toward its target a tick (degrees). */
     public static final double FLARE_REACH = 24, FLARE_HALF = 0.9, FLARE_TURN = 1.5;
     public static final int FLARE_WINDUP = 14, FLARE_PULSES = 3;
-    public static final float FLARE_DAMAGE = 8;
+    /** 5 (its 1.x pulse) and half of a 4 s burn: 1.x's immunity frames let one 5 land every 12 ticks, as these do. */
+    public static final float FLARE_DAMAGE = 7;
 
     // ---- sunburst ----
     public static final double SUNBURST_RADIUS = 7, SUNBURST_PUSH = 0.9, SUNBURST_LIFT = 0.4;
-    public static final float SUNBURST_DAMAGE = 20;
+    /** 20 (1.x) and half of its 6 s burn. */
+    public static final float SUNBURST_DAMAGE = 23;
 
     // ---- corona_ring ----
     /** The ring: how far it races out, how fast (blocks a tick), half its band, and how high it still hits (jump it). */
     public static final double CORONA_RADIUS = 24, CORONA_SPEED = 0.6, CORONA_BAND = 0.9, CORONA_JUMP = 1.0;
     public static final int CORONA_TICKS = (int) Math.ceil(CORONA_RADIUS / CORONA_SPEED);
-    public static final float CORONA_DAMAGE = 12;
+    /** 12 (1.x) and half of its 5 s burn. */
+    public static final float CORONA_DAMAGE = 14.5f;
 
     // ---- dawn_blade ----
     /** Three sweeps, this many ticks apart, each a wedge this long and this wide to each side (degrees). */
@@ -143,10 +150,15 @@ public class SunHerald extends CelestialBoss {
     public static final float SKY_DAMAGE = 10;
 
     // ---- eclipse ----
-    /** A strike's circle fills this many ticks before the strike; strikes come this many ticks apart. */
-    public static final int ECLIPSE_FALL = 15, ECLIPSE_STEP = 15, ECLIPSE_STRIKES = 4, ECLIPSE_DARK = 160;
+    /**
+     * A strike's circle fills this many ticks before the strike; strikes come this many ticks apart. Its Darkness, from
+     * the impact (the first strike), lasts about as long as the eclipse: vanilla fades it out over its last 22 ticks, so
+     * its fog is gone soon after the eclipse ends and never darkens the next attack's warning.
+     */
+    public static final int ECLIPSE_FALL = 15, ECLIPSE_STEP = 15, ECLIPSE_STRIKES = 4, ECLIPSE_DARK = 80;
     public static final double ECLIPSE_RADIUS = 1.5, ECLIPSE_REACH = 32;
-    public static final float ECLIPSE_DAMAGE = 12;
+    /** 15 a strike, flat (1.x's strike). */
+    public static final float ECLIPSE_DAMAGE = 15;
 
     // ---- sunspear_volley ----
     /** Five spears, fanned this many degrees apart, one landing every this many ticks; each line this long and wide. */
@@ -161,14 +173,15 @@ public class SunHerald extends CelestialBoss {
     // ---- supernova ----
     public static final int NOVA_CHARGE = 60;
     public static final double NOVA_REACH = 40;
-    public static final float NOVA_DAMAGE = 34;
+    /** 34 (1.x) and half of its 8 s burn. */
+    public static final float NOVA_DAMAGE = 38;
 
     // ---- heliacal_rise ----
     /** It rises this high, after crouching this many ticks of its windup. */
     public static final double RISE_HEIGHT = 8;
     public static final int RISE_WINDUP = 20, RISE_CROUCH = 6;
-    /** The rain: waves this many ticks apart, each glob's circle filling while it falls this many ticks. */
-    public static final int RAIN_WAVES = 4, RAIN_GAP = 22, RAIN_FALL = 14, RAIN_STRAYS = 2, RAIN_FIRE_TICKS = 160;
+    /** The rain (5 s): waves this many ticks apart, each glob's circle filling while it falls this many ticks. */
+    public static final int RAIN_WAVES = 5, RAIN_GAP = 22, RAIN_FALL = 14, RAIN_STRAYS = 2, RAIN_FIRE_TICKS = 160;
     public static final double RAIN_RADIUS = 1.6, RAIN_SPREAD = 12, RAIN_FIRE_RADIUS = 1.0, RAIN_HEIGHT = 14;
     public static final float RAIN_DAMAGE = 9;
     /** The landing: its circle fills while it comes down; it lands this far short of its target. */
@@ -223,6 +236,8 @@ public class SunHerald extends CelestialBoss {
     private final List<FallbackPatch> fallbackPatches = new ArrayList<>();
     /** Game time of the next kindling of stage patches, or -1 (stage 1). Saved: a reload keeps it. */
     private long nextKindle = -1;
+    /** The stage whose sun-fire hint was sent (once a stage), or -1. */
+    private int sunFireHinted = -1;
 
     /** A refused patch: its area (steady), until when it burns, its zone. */
     private record FallbackPatch(Telegraph area, long until, WarningZone zone) {}
@@ -317,10 +332,13 @@ public class SunHerald extends CelestialBoss {
                 .onStart((b, t, i) -> {
                     hint("eclipse");
                     eclipseTarget = t;
+                    playSound(SoundEvents.WARDEN_SONIC_CHARGE, 3f, 0.5f);
+                })
+                // The sky darkens as the first strike falls, for about as long as the strikes come.
+                .onImpact((b, t, i) -> {
                     for (LivingEntity e : enemiesIn(position(), ECLIPSE_REACH + 8)) {
                         if (e instanceof Player p) p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, ECLIPSE_DARK, 0), this);
                     }
-                    playSound(SoundEvents.WARDEN_SONIC_CHARGE, 3f, 0.5f);
                 })
                 .onTick((b, t, i) -> {
                     int first = b.currentAttack().impactTick() - ECLIPSE_FALL;
@@ -371,7 +389,7 @@ public class SunHerald extends CelestialBoss {
                 })
                 .onImpact((b, t, i) -> supernova(aimZone, b.currentAttack().activeTicks())));
 
-        // Gap closer: it rises 8 blocks, rains fire round its target for 4 s, and comes down on it.
+        // Gap closer: it rises 8 blocks, rains fire round its target for 5 s, and comes down on it.
         attacks.add(BossAttack.of("heliacal_rise").gapCloser().phase(2).range(0, 30).cooldown(300).weight(8).persists()
                 .windup(RISE_WINDUP).active(LAND_AT + LAND_RETRY + 1).recovery(20)
                 .animation("attack.eclipse")
@@ -418,10 +436,32 @@ public class SunHerald extends CelestialBoss {
         return new Vec3(p.x, Double.isNaN(y) ? getY() : y, p.z);
     }
 
-    /** The ground under {@code x, z} looked for from {@code fromY}, or null over the void (no strike lands there). */
-    private Vec3 groundUnder(double x, double z, double fromY) {
-        double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, 16);
-        return Double.isNaN(y) ? null : new Vec3(x, y, z);
+    /**
+     * The ground under {@code x, z} looked for from the feet height {@code feetY} down, at most {@code depth} blocks: the
+     * first block one can stand on, at its {@linkplain ZoneGround#standingHeight standing height}, if it has room over it
+     * (no block with collision right above it); else null, as over the void (no strike lands there). From the feet,
+     * never from above them: a player in a low hut gets its zone on the hut's floor, where it stands, not on the roof
+     * over it ({@link ZoneGround#groundY} starts 2 blocks over the height it is given). With room over it: a column
+     * inside a wall or a pillar at the feet's height is no ground (a stray glob there would lie in the wall, and its fire
+     * reach the roof), and the look goes no deeper. A shared convention for phase 3: see the lane notes.
+     */
+    private Vec3 groundUnder(double x, double z, double feetY, int depth) {
+        int bx = Mth.floor(x), bz = Mth.floor(z), start = Mth.floor(feetY + 1e-3);
+        for (int i = 0; i < depth; i++) {
+            BlockPos ground = new BlockPos(bx, start - i, bz);
+            double top = collisionTop(ground);
+            if (top <= 0 || top > 1 + 1e-6) continue; // air, a plant, a thin cover, a fence: look further down
+            double over = collisionTop(ground.above());
+            if (over > 0 && over <= 1 + 1e-6) return null; // inside a wall or a pillar
+            return new Vec3(x, ZoneGround.standingHeight(level(), ground), z);
+        }
+        return null;
+    }
+
+    /** The top of a block's collision (0 without any: air, a plant, a thin cover), as ZoneGround reads ground. */
+    private double collisionTop(BlockPos pos) {
+        var shape = level().getBlockState(pos).getCollisionShape(level(), pos);
+        return shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
     }
 
     /** Whether a point is within the home leash with room to spare: a gap closer must end where it may stay. */
@@ -506,22 +546,36 @@ public class SunHerald extends CelestialBoss {
     // ------------------------------------------------------------------ sunburst
 
     /**
-     * The sunburst: everyone in its circle is hurt and thrown back from it, once each, on the impact or, if the hit was
-     * swallowed, on one of the next active ticks while still in the circle.
+     * The sunburst: everyone in its circle at the impact is hurt and thrown back from it, once each (a swallowed hit
+     * tried again on the next active ticks: {@link #strikeOnce}).
      */
     private void sunburst(int ticks) {
-        Telegraph zone = aimZone;
         Vec3 c = position();
-        Set<UUID> struck = new HashSet<>();
         sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 1, c.z, 120, 3, 1, 3, 0.2);
         sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 1, c.z, 16, 2.5, 0.5, 2.5, 0);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.8f);
-        for (int k = 0; k < ticks; k++) {
+        strikeOnce(enemiesIn(aimZone), SUNBURST_DAMAGE, ticks - 1, e -> throwFrom(e, c, SUNBURST_PUSH, SUNBURST_LIFT));
+    }
+
+    /**
+     * A hit that lands once on each of {@code victims}, those its zone held as it landed: each is struck now, and one
+     * whose hit was swallowed (immunity frames, a cancelled hit) is tried again on each of the next {@code retries}
+     * ticks, while it is still an enemy here. Nobody else: one who steps into the zone after the hit is not hit (the
+     * blast is over). {@code landed}, if any, runs once for each victim the hit landed on. The retries come through
+     * later(), so a cut attack tries no more.
+     */
+    private void strikeOnce(List<LivingEntity> victims, float damage, int retries, java.util.function.Consumer<LivingEntity> landed) {
+        Set<LivingEntity> left = new LinkedHashSet<>(victims);
+        for (int k = 0; k <= retries; k++) {
             Runnable hit = () -> {
-                for (LivingEntity e : enemiesIn(zone)) {
-                    if (struck.contains(e.getUUID()) || !strike(e, SUNBURST_DAMAGE)) continue;
-                    struck.add(e.getUUID());
-                    throwFrom(e, c, SUNBURST_PUSH, SUNBURST_LIFT);
+                for (var it = left.iterator(); it.hasNext(); ) {
+                    LivingEntity e = it.next();
+                    if (!isEnemy(e) || e.level() != level()) {
+                        it.remove();
+                    } else if (strike(e, damage)) {
+                        it.remove();
+                        if (landed != null) landed.accept(e);
+                    }
                 }
             };
             if (k == 0) hit.run();
@@ -580,28 +634,19 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * Sweep {@code k}: everyone in its wedge is struck once (a swallowed hit tried again on the next {@link #DAWN_RETRY}
-     * ticks while still in it); then the next sweep's wedge, aimed where its target is now, fills for {@link #DAWN_GAP}
-     * ticks. Nested later() calls: a cut blade sweeps no more.
+     * Sweep {@code k}: everyone in its wedge as it lands is struck once (a swallowed hit tried again on the next
+     * {@link #DAWN_RETRY} ticks: {@link #strikeOnce}); then the next sweep's wedge, aimed where its target is now, fills
+     * for {@link #DAWN_GAP} ticks. Nested later() calls: a cut blade sweeps no more.
      */
     private void sweep(int k) {
         Telegraph zone = dawnZone;
-        Set<UUID> struck = new HashSet<>();
         float damage = DAWN_DAMAGE[k];
         Vec3 c = position();
         Vec3 tip = c.add(new Vec3(dawnAim.x - c.x, 0, dawnAim.z - c.z).normalize().scale(2.5)).add(0, 1.2, 0);
         sl().sendParticles(ParticleTypes.FLAME, tip.x, tip.y, tip.z, 30, 1.6, 0.3, 1.6, 0.05);
         sl().sendParticles(ParticleTypes.SWEEP_ATTACK, tip.x, tip.y, tip.z, 3, 1.0, 0.2, 1.0, 0);
         playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 2f, k == DAWN_SWEEPS - 1 ? 0.5f : 0.8f);
-        for (int r = 0; r <= DAWN_RETRY; r++) {
-            Runnable hit = () -> {
-                for (LivingEntity e : enemiesIn(zone)) {
-                    if (!struck.contains(e.getUUID()) && strike(e, damage)) struck.add(e.getUUID());
-                }
-            };
-            if (r == 0) hit.run();
-            else later(r, hit);
-        }
+        strikeOnce(enemiesIn(zone), damage, DAWN_RETRY, null);
         if (k + 1 >= DAWN_SWEEPS) return;
         LivingEntity t = getTarget();
         if (t != null && t.isAlive()) dawnAim = t.position();
@@ -639,7 +684,7 @@ public class SunHerald extends CelestialBoss {
      */
     private void eclipseMarks() {
         for (LivingEntity e : aimTargets(eclipseTarget, ECLIPSE_REACH)) {
-            Vec3 at = groundUnder(e.getX(), e.getZ(), e.getY());
+            Vec3 at = groundUnder(e.getX(), e.getZ(), e.getY(), 16);
             if (at == null) continue; // over the void: nothing to strike
             Telegraph zone = Telegraph.circle(at, ECLIPSE_RADIUS);
             telegraph(zone, stageColor(), ECLIPSE_FALL);
@@ -677,31 +722,25 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * The spears land, one every {@link #SPEAR_GAP} ticks from the impact: each strikes everyone in its line, every
-     * victim once for the whole volley (a swallowed hit tried again on the next {@link #SPEAR_RETRY} ticks while it is in
-     * that line, or by a later spear).
+     * The spears land, one every {@link #SPEAR_GAP} ticks from the impact: each strikes everyone in its line as it
+     * lands, every victim once for the whole volley (a swallowed hit tried again on the next {@link #SPEAR_RETRY} ticks,
+     * {@link #strikeOnce}, or by a later spear whose line holds it).
      */
     private void volley() {
         List<Telegraph> lines = spearLines;
         Set<UUID> struck = new HashSet<>();
         for (int j = 0; j < lines.size(); j++) {
             Telegraph line = lines.get(j);
-            for (int r = 0; r <= SPEAR_RETRY; r++) {
-                int at = j * SPEAR_GAP + r;
-                boolean first = r == 0;
-                Runnable hit = () -> {
-                    if (first) {
-                        Vec3 end = line.origin().add(Vec3.directionFromRotation(0, line.yaw()).scale(line.length()));
-                        sl().sendParticles(ParticleTypes.FLAME, end.x, end.y + 0.3, end.z, 12, 0.3, 0.3, 0.3, 0.05);
-                        playSound(SoundEvents.TRIDENT_HIT, 1.2f, 0.8f);
-                    }
-                    for (LivingEntity e : enemiesIn(line)) {
-                        if (!struck.contains(e.getUUID()) && strike(e, SPEAR_DAMAGE)) struck.add(e.getUUID());
-                    }
-                };
-                if (at == 0) hit.run();
-                else later(at, hit);
-            }
+            Runnable land = () -> {
+                Vec3 end = line.origin().add(Vec3.directionFromRotation(0, line.yaw()).scale(line.length()));
+                sl().sendParticles(ParticleTypes.FLAME, end.x, end.y + 0.3, end.z, 12, 0.3, 0.3, 0.3, 0.05);
+                playSound(SoundEvents.TRIDENT_HIT, 1.2f, 0.8f);
+                List<LivingEntity> victims = enemiesIn(line);
+                victims.removeIf(e -> struck.contains(e.getUUID()));
+                strikeOnce(victims, SPEAR_DAMAGE, SPEAR_RETRY, e -> struck.add(e.getUUID()));
+            };
+            if (j == 0) land.run();
+            else later(j * SPEAR_GAP, land);
         }
     }
 
@@ -726,25 +765,22 @@ public class SunHerald extends CelestialBoss {
     // ------------------------------------------------------------------ supernova
 
     /**
-     * The supernova (an ultimate hit): everyone in its circle whom its core sees (no block between the core and their
-     * eyes) burns, once each; a swallowed hit is tried again on the next active ticks while still in the open.
+     * The supernova (an ultimate hit): everyone within its reach of its core and inside its circle seen from above, whom
+     * its core sees (no block between the core and their eyes), burns, once each (a swallowed hit tried again on the next
+     * active ticks: {@link #strikeOnce}). Its circle is the warning on the ground; the burst reaches up too, so a player
+     * on a pillar, on a tower of blocks or flying burns unless a block stands between: cover saves, height does not.
      */
     private void supernova(Telegraph zone, int ticks) {
         Vec3 core = position().add(0, getBbHeight() / 2, 0);
-        Set<UUID> struck = new HashSet<>();
+        Vec3 o = zone.origin();
         sl().sendParticles(ParticleTypes.FLAME, core.x, core.y, core.z, 300, 8, 4, 8, 0.4);
         sl().sendParticles(ParticleTypes.LAVA, core.x, core.y, core.z, 40, 4, 2, 4, 0);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 4f, 0.4f);
-        for (int k = 0; k < ticks; k++) {
-            Runnable hit = () -> {
-                for (LivingEntity e : enemiesIn(zone)) {
-                    if (struck.contains(e.getUUID()) || !exposed(e, core)) continue;
-                    if (strike(e, NOVA_DAMAGE)) struck.add(e.getUUID());
-                }
-            };
-            if (k == 0) hit.run();
-            else later(k, hit);
+        List<LivingEntity> burnt = new ArrayList<>();
+        for (LivingEntity e : enemiesIn(core, NOVA_REACH)) {
+            if (Math.hypot(e.getX() - o.x, e.getZ() - o.z) <= NOVA_REACH && exposed(e, core)) burnt.add(e);
         }
+        strikeOnce(burnt, NOVA_DAMAGE, ticks - 1, null);
     }
 
     /** Whether the supernova's core sees a creature's eyes: no block (with collision) between them. */
@@ -798,15 +834,14 @@ public class SunHerald extends CelestialBoss {
             Vec3 lead = e.position().add(e.getDeltaMovement().multiply(RAIN_LEAD, 0, RAIN_LEAD));
             double x = lead.x + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
             double z = lead.z + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
-            Vec3 at = groundUnder(x, z, e.getY());
+            Vec3 at = groundUnder(x, z, e.getY(), 16);
             if (at != null) glob(at);
         }
         Vec3 base = Vec3.atBottomCenterOf(home());
         for (int k = 0; k < RAIN_STRAYS; k++) {
             double a = random.nextDouble() * Math.PI * 2, r = 3 + random.nextDouble() * (RAIN_SPREAD - 3);
-            double x = getX() + Math.cos(a) * r, z = getZ() + Math.sin(a) * r;
-            double y = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), base.y, 8);
-            if (!Double.isNaN(y)) glob(new Vec3(x, y, z));
+            Vec3 at = groundUnder(getX() + Math.cos(a) * r, getZ() + Math.sin(a) * r, base.y, 8);
+            if (at != null) glob(at);
         }
         playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.7f);
     }
@@ -826,12 +861,19 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * The landing begins (as the last glob lands): where it comes down ({@link #landingSpot}), its circle filling for
-     * {@link #LAND_FALL} ticks while it descends, then the landing itself.
+     * The landing begins (as the last glob lands): where it comes down ({@link #landingSpot}), or straight down where it
+     * hovers if a block stands in the way of its glide there ({@link #glideClear}: a pillar, a wall, a roof, which would
+     * stop it on or against them, away from its circle), its circle filling for {@link #LAND_FALL} ticks while it
+     * descends, then the landing itself.
      */
     private void landStart() {
         LivingEntity t = riseTarget != null && isEnemy(riseTarget) ? riseTarget : getTarget();
-        landSpot = landingSpot(t);
+        Vec3 spot = landingSpot(t);
+        if (!glideClear(spot)) {
+            Vec3 down = groundUnder(getX(), getZ(), getY(), 24);
+            if (down != null) spot = down;
+        }
+        landSpot = spot;
         landZone = Telegraph.circle(landSpot, LAND_RADIUS);
         telegraph(landZone, stageColor(), LAND_FALL);
         playSound(SoundEvents.BEACON_DEACTIVATE, 2.5f, 0.7f);
@@ -840,7 +882,8 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * Where it comes down: {@link #LAND_SHORT} blocks short of its target on the ground (so it lands beside it, not on
-     * it), if that lies within the home leash and has ground; else straight under its hover; else on home's ground.
+     * it), if that lies within the home leash and has ground; else straight under its hover; else on home's ground. The
+     * ground is looked for from the feet ({@link #groundUnder}).
      */
     private Vec3 landingSpot(LivingEntity t) {
         Vec3 here = new Vec3(getX(), riseTop != null ? riseTop.y : getY(), getZ());
@@ -853,17 +896,32 @@ public class SunHerald extends CelestialBoss {
         tries.add(here);
         for (Vec3 p : tries) {
             if (!withinLeash(p)) continue;
-            double y = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), p.y, 24);
-            if (!Double.isNaN(y)) return new Vec3(p.x, y, p.z);
+            Vec3 g = groundUnder(p.x, p.z, p.y, 24);
+            if (g != null) return g;
         }
         Vec3 h = Vec3.atBottomCenterOf(home());
-        double y = ZoneGround.groundY(level(), home().getX(), home().getZ(), h.y + 2, 24);
-        return new Vec3(h.x, Double.isNaN(y) ? h.y : y, h.z);
+        Vec3 g = groundUnder(h.x, h.z, h.y, 24);
+        return g != null ? g : h;
     }
 
     /**
-     * It lands: on its spot (gravity back), everyone in the circle is struck and thrown out (never off the island), once
-     * each; a swallowed hit is tried again on the next {@link #LAND_RETRY} ticks while still in the circle.
+     * Whether its body can glide in a straight line from where it is to {@code to} without meeting a block: its bounding
+     * box (a hair smaller, so the ground it lands on does not count) at every half block along the way, the end
+     * included (no room for it there, under a low roof, is a block in the way too).
+     */
+    private boolean glideClear(Vec3 to) {
+        Vec3 way = to.subtract(position());
+        int steps = Math.max(1, Mth.ceil(way.length() / 0.5));
+        AABB box = getBoundingBox().deflate(0.05);
+        for (int k = 1; k <= steps; k++) {
+            if (!level().noCollision(this, box.move(way.scale((double) k / steps)))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * It lands: on its spot (gravity back), everyone in the circle as it lands is struck and thrown out (never off the
+     * island), once each (a swallowed hit tried again on the next {@link #LAND_RETRY} ticks: {@link #strikeOnce}).
      */
     private void land() {
         Telegraph zone = landZone;
@@ -871,21 +929,10 @@ public class SunHerald extends CelestialBoss {
         if (zone == null || c == null) return;
         moveToward(c, 1);
         setNoGravity(false);
-        Set<UUID> struck = new HashSet<>();
         sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 0.3, c.z, 80, 2.2, 0.3, 2.2, 0.15);
         sl().sendParticles(ParticleTypes.EXPLOSION, c.x, c.y + 0.5, c.z, 3, 1.2, 0.2, 1.2, 0);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.7f);
-        for (int r = 0; r <= LAND_RETRY; r++) {
-            Runnable hit = () -> {
-                for (LivingEntity e : enemiesIn(zone)) {
-                    if (struck.contains(e.getUUID()) || !strike(e, LAND_DAMAGE)) continue;
-                    struck.add(e.getUUID());
-                    throwFrom(e, c, LAND_PUSH, LAND_LIFT);
-                }
-            };
-            if (r == 0) hit.run();
-            else later(r, hit);
-        }
+        strikeOnce(enemiesIn(zone), LAND_DAMAGE, LAND_RETRY, e -> throwFrom(e, c, LAND_PUSH, LAND_LIFT));
     }
 
     /** Whether it is up in the air in its heliacal rise now (gravity off). A GameTest hook. */
@@ -897,9 +944,11 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * Sun fire over the cells of a patch (their middles within {@code radius} of {@code centre}) for {@code ticks}: timed
-     * arena edits tagged {@link #SUN_FIRE}, in the air over sturdy ground (a full block's top, near the patch's level),
-     * sparing the cells a creature stands in if asked. A patch none of whose cells could burn (arena edits refused) burns
-     * as a steady zone instead ({@link FallbackPatch}). Its burn comes from {@link #passiveTick}.
+     * arena edits tagged {@link #SUN_FIRE}, in the air over sturdy ground (a full block's top, near the patch's level:
+     * {@link #fireCell}), sparing the cells a creature stands in if asked. A cell burning already is skipped: it keeps its
+     * own time (an edit of the state already there changes nothing, so it would keep the older expiry all the same and
+     * only be counted twice). A patch none of whose cells could burn (arena edits refused) burns as a steady zone instead
+     * ({@link FallbackPatch}). Its burn comes from {@link #passiveTick}.
      *
      * @return how many cells burn (0 for a fallback patch)
      */
@@ -912,7 +961,7 @@ public class SunHerald extends CelestialBoss {
             for (int z = Mth.floor(centre.z) - r; z <= Mth.floor(centre.z) + r; z++) {
                 if (Math.hypot(x + 0.5 - centre.x, z + 0.5 - centre.z) > radius) continue;
                 BlockPos cell = fireCell(x, z, centre.y);
-                if (cell == null) continue;
+                if (cell == null || level().getBlockState(cell).is(Stars.SUN_FIRE.get())) continue;
                 if (spareStanding && !level().getEntitiesOfClass(LivingEntity.class, new AABB(cell).inflate(0.3), LivingEntity::isAlive).isEmpty()) continue;
                 tried++;
                 if (fire.set(cell, sunFire())) lit++;
@@ -925,30 +974,50 @@ public class SunHerald extends CelestialBoss {
         return lit;
     }
 
+    /** Heights a sun-fire cell may lie at from a patch's own level, the closest first: level, a step up, a step down. */
+    private static final int[] CELL_STEPS = {0, 1, -1, 2, -2};
+
     /**
-     * The cell sun fire may burn in over the column {@code x, z}, near the height {@code y}: the air (or a plant one
-     * may walk through, no fluid) right over the first ground there, if that ground is a full block's sturdy top within
-     * {@link #PATCH_LEVEL} of {@code y}. Null where there is none (the void, a slab, a pit, a pillar).
+     * The cell sun fire may burn in over the column {@code x, z}, near the height {@code y} (a patch's ground): of the
+     * cells at most {@link #PATCH_LEVEL} above or below it, the one closest to it that {@link #burnable may burn}.
+     * Looked for from the patch's own level outward, never from above: the roof over a player's low hut is no ground
+     * for a patch on its floor (the cell on the floor is), and a pillar or a wall gives none. Null where there is none
+     * (the void, a slab, a pit, a pillar, a wall).
      */
     private BlockPos fireCell(int x, int z, double y) {
-        double g = ZoneGround.groundY(level(), x, z, y, 6);
-        if (Double.isNaN(g) || Math.abs(g - y) > PATCH_LEVEL || Math.abs(g - Math.rint(g)) > 1e-6) return null;
-        BlockPos cell = new BlockPos(x, (int) Math.rint(g), z);
-        BlockState now = level().getBlockState(cell);
-        if (!now.isAir() && !(now.canBeReplaced() && now.getFluidState().isEmpty() && !now.hasBlockEntity() && !now.is(Blocks.SNOW))) return null;
-        BlockPos below = cell.below();
-        return level().getBlockState(below).isFaceSturdy(level(), below, Direction.UP) ? cell : null;
+        int level = Mth.floor(y + 1e-3);
+        for (int dy : CELL_STEPS) {
+            BlockPos cell = new BlockPos(x, level + dy, z);
+            if (Math.abs(cell.getY() - y) <= PATCH_LEVEL + 1e-6 && burnable(cell)) return cell;
+        }
+        return null;
     }
 
     /**
-     * Kindles {@code count} stage patches round home ({@link #patchSpots}). With {@code warn} ticks, their steady zones
+     * Whether sun fire may stand at {@code cell}: air (or a plant one may walk through: no fluid, no block entity, no
+     * snow) over a full block's sturdy top.
+     */
+    private boolean burnable(BlockPos cell) {
+        BlockState now = level().getBlockState(cell);
+        if (!now.isAir() && !(now.canBeReplaced() && now.getFluidState().isEmpty() && !now.hasBlockEntity() && !now.is(Blocks.SNOW))) return false;
+        BlockPos below = cell.below();
+        BlockState ground = level().getBlockState(below);
+        return ground.isFaceSturdy(level(), below, Direction.UP) && ground.getCollisionShape(level(), below).max(Direction.Axis.Y) <= 1 + 1e-6;
+    }
+
+    /**
+     * Kindles {@code count} stage patches round home ({@link #patchSpots}), with the sun-fire hint the first time in a
+     * stage. With {@code warn} ticks, their steady zones
      * show first (steady: they belong to no attack, so nothing cuts them short) and the fire comes after them; without,
      * they burn at once, sparing where anyone stands (the stage change, where nobody was warned).
      */
     private void kindle(int count, int warn) {
         List<Vec3> spots = patchSpots(count);
         if (spots.isEmpty()) return;
-        hint("sun_fire");
+        if (sunFireHinted != phase()) {
+            sunFireHinted = phase();
+            hint("sun_fire"); // once a stage: the patches are no news after that
+        }
         if (warn <= 0) {
             for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, true);
             return;
@@ -964,7 +1033,8 @@ public class SunHerald extends CelestialBoss {
     /**
      * Up to {@code count} spots for stage patches: on the ground at home's level, {@link #PATCH_MIN} to
      * {@link #PATCH_MAX} blocks from home, {@link #PATCH_SPACING} apart and {@link #PATCH_CLEAR} from every enemy and the
-     * herald, each on a block's middle. Fewer if the arena has no room for them.
+     * herald, each on a block's middle, and over no cell burning already (its cells would keep the older patch's time
+     * and go out with it, holes in the new one). Fewer if the arena has no room for them.
      */
     public List<Vec3> patchSpots(int count) {
         List<Vec3> out = new ArrayList<>();
@@ -972,43 +1042,63 @@ public class SunHerald extends CelestialBoss {
         double level = ZoneGround.groundY(level(), home().getX(), home().getZ(), h.y + 1, 6);
         if (Double.isNaN(level)) level = h.y;
         List<LivingEntity> near = enemiesIn(h, PATCH_MAX + PATCH_CLEAR + 2);
+        List<BlockPos> burning = arena().positions(SUN_FIRE);
         for (int k = 0; k < count * 40 && out.size() < count; k++) {
             double a = random.nextDouble() * Math.PI * 2, r = PATCH_MIN + random.nextDouble() * (PATCH_MAX - PATCH_MIN);
             int bx = Mth.floor(h.x + Math.cos(a) * r), bz = Mth.floor(h.z + Math.sin(a) * r);
             Vec3 c = new Vec3(bx + 0.5, level, bz + 0.5);
-            if (fireCell(bx, bz, level) == null) continue;
+            BlockPos cell = fireCell(bx, bz, level);
+            if (cell == null) continue;
             if (Math.hypot(c.x - getX(), c.z - getZ()) < PATCH_CLEAR + PATCH_RADIUS) continue;
             if (out.stream().anyMatch(o -> Math.hypot(o.x - c.x, o.z - c.z) < PATCH_SPACING)) continue;
             if (near.stream().anyMatch(e -> Math.hypot(e.getX() - c.x, e.getZ() - c.z) < PATCH_CLEAR)) continue;
-            out.add(new Vec3(c.x, Math.rint(ZoneGround.groundY(level(), bx, bz, level, 6)), c.z));
+            if (burning.stream().anyMatch(b -> Math.hypot(b.getX() + 0.5 - c.x, b.getZ() + 0.5 - c.z) <= PATCH_RADIUS)) continue;
+            out.add(new Vec3(c.x, cell.getY(), c.z));
         }
         return out;
     }
 
     /**
      * Burns everyone standing in its sun fire (the cell their feet are in is one of its sun-fire edits) or in a fallback
-     * patch's zone: {@link #SUN_FIRE_DAMAGE} each, one strike a pulse however many cells they touch.
+     * patch's zone, wherever that lies: {@link #SUN_FIRE_DAMAGE} each, one burn a pulse however many cells they touch
+     * ({@link #burn}).
      */
     private void burnStanding() {
         long now = level().getGameTime();
         fallbackPatches.removeIf(p -> p.until() <= now);
-        Set<Long> cells = new HashSet<>();
-        for (BlockPos p : arena().positions(SUN_FIRE)) cells.add(p.asLong());
-        if (cells.isEmpty() && fallbackPatches.isEmpty()) return;
-        Vec3 h = Vec3.atBottomCenterOf(home());
-        AABB arenaBox = new AABB(h, h).inflate(ArenaEdits.RADIUS + 2, 24, ArenaEdits.RADIUS + 2);
-        for (LivingEntity e : enemiesIn(arenaBox)) {
-            boolean burning = cells.contains(BlockPos.containing(e.position()).asLong());
-            if (!burning) {
-                for (FallbackPatch p : fallbackPatches) {
-                    if (p.area().contains(e.position())) {
-                        burning = true;
-                        break;
-                    }
-                }
+        List<BlockPos> fire = arena().positions(SUN_FIRE);
+        if (fire.isEmpty() && fallbackPatches.isEmpty()) return;
+        Set<LivingEntity> burning = new LinkedHashSet<>();
+        if (!fire.isEmpty()) {
+            Set<Long> cells = new HashSet<>();
+            int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+            for (BlockPos p : fire) {
+                cells.add(p.asLong());
+                x0 = Math.min(x0, p.getX());
+                y0 = Math.min(y0, p.getY());
+                z0 = Math.min(z0, p.getZ());
+                x1 = Math.max(x1, p.getX());
+                y1 = Math.max(y1, p.getY());
+                z1 = Math.max(z1, p.getZ());
             }
-            if (burning) strike(e, SUN_FIRE_DAMAGE);
+            for (LivingEntity e : enemiesIn(new AABB(x0, y0, z0, x1 + 1, y1 + 1, z1 + 1).inflate(1))) {
+                if (cells.contains(BlockPos.containing(e.position()).asLong())) burning.add(e);
+            }
         }
+        for (FallbackPatch p : fallbackPatches) burning.addAll(enemiesIn(p.area()));
+        for (LivingEntity e : burning) burn(e);
+    }
+
+    /**
+     * One pulse of its sun fire on {@code e}: scaled boss damage ({@code bosses.damageMultiplier}) of its own type,
+     * {@link SunFireDamage} (the herald's: no knockback, past shields, no fire damage), never to an ally. Not a blow:
+     * {@link #strike} would knock the victim away from wherever the herald stands and a raised shield would block it.
+     *
+     * @return whether the burn landed
+     */
+    private boolean burn(LivingEntity e) {
+        if (isAlly(e)) return false;
+        return e.hurt(SunFireDamage.of(this), (float) (SUN_FIRE_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get()));
     }
 
     /** Where its stage patches stand as sun fire now (from the saved record). A GameTest hook. */
@@ -1042,6 +1132,11 @@ public class SunHerald extends CelestialBoss {
         return ignitePatch(centre, radius, ticks, false);
     }
 
+    /** The ground its zones under a creature use ({@link #groundUnder}, 16 blocks deep), or null. A GameTest hook. */
+    public Vec3 groundAt(double x, double z, double feetY) {
+        return groundUnder(x, z, feetY, 16);
+    }
+
     /** The solar flare's beam yaw now (degrees, as an entity's). A GameTest hook. */
     public float flareYaw() {
         return flareYaw;
@@ -1050,7 +1145,7 @@ public class SunHerald extends CelestialBoss {
     /**
      * Outside scenes (also while staggered): its sun fire burns whoever stands in it every {@link #SUN_FIRE_EVERY}
      * ticks, and in stages 2 and 3 new patches kindle every {@link #PATCH_EVERY} ticks (the time saved, so a reload or
-     * an unload keeps it).
+     * an unload keeps it) while it fights ({@link #fighting}); an idle herald's kindling waits for someone to come.
      */
     @Override
     protected void passiveTick(LivingEntity target) {
@@ -1058,10 +1153,20 @@ public class SunHerald extends CelestialBoss {
         if (now % SUN_FIRE_EVERY == 0) burnStanding();
         if (phase() < 1) return;
         if (nextKindle < 0) nextKindle = now + PATCH_EVERY;
-        else if (now >= nextKindle) {
+        else if (now >= nextKindle && fighting(target)) {
             nextKindle = now + PATCH_EVERY;
             kindle(STAGE_PATCHES[Math.min(phase(), STAGE_PATCHES.length - 1)], KINDLE_WARN);
         }
+    }
+
+    /** Whether it is in a fight: it has a target, or a player (an enemy: not creative) stands in its arena. */
+    private boolean fighting(LivingEntity target) {
+        if (target != null && isEnemy(target)) return true;
+        Vec3 h = Vec3.atBottomCenterOf(home());
+        for (LivingEntity e : enemiesIn(new AABB(h, h).inflate(ArenaEdits.RADIUS + 2, 24, ArenaEdits.RADIUS + 2))) {
+            if (e instanceof Player) return true;
+        }
+        return false;
     }
 
     /**
@@ -1136,8 +1241,8 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * A hit's own knockback never carries anyone off the island: vanilla knocks a creature hit by the herald or one of
-     * its Ember Acolytes 0.4 away (and 0.4 up from the ground), off the edge for a player on the rim (a sweep, a strike,
-     * its sun fire). The knockback is cancelled and given as {@link SafePush#knockback} works it out instead: vanilla's,
+     * its Ember Acolytes 0.4 away (and 0.4 up from the ground), off the edge for a player on the rim (a sweep, a strike;
+     * its sun fire knocks nobody back, {@link SunFireDamage}). The knockback is cancelled and given as {@link SafePush#knockback} works it out instead: vanilla's,
      * shortened when it would come down with nothing under it. Over ground it is vanilla's. As the Nebula Leviathan's:
      * the hit is the herald's while the victim's last attacker, set by {@code hurt} just before it knocks back, is one of
      * them, this very tick; it reaches the victim's screen only when {@code hurt} marked the victim.

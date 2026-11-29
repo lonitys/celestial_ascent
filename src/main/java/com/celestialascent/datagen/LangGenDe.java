@@ -240,8 +240,6 @@ public class LangGenDe extends LanguageProvider {
         de("direction.celestialascent.north_west", "Nordwesten");
         de("message.celestialascent.altar_offer", "Opfere dem Altar %s × %s");
         de("message.celestialascent.altar_requires", "Du musst zuerst den %s besiegen");
-        de("message.celestialascent.herald_eclipse", "Der Sonnenherold verdunkelt den Himmel: FINSTERNIS!");
-        de("message.celestialascent.herald_supernova", "Der Sonnenherold glüht weiß. Such Deckung vor der SUPERNOVA!");
         de("tooltip.celestialascent.set.stellar", "Stellares Set (alle 4 Teile):");
         de("tooltip.celestialascent.set.stellar.1", "Sternengleiten: sanft fallen (schleichen zum Fallenlassen)");
         de("tooltip.celestialascent.set.stellar.2", "Regeneration unter dem Nachthimmel");
@@ -528,6 +526,7 @@ public class LangGenDe extends LanguageProvider {
         de("boss.celestialascent.sun_herald.epithet", "Bote der sterbenden Sonne");
         de("entity.celestialascent.ember_acolyte", "Glutakolyth");
         de("block.celestialascent.sun_fire", "Sonnenfeuer");
+        de("death.attack.celestialascent.sun_fire", "%1$s verbrannte im Sonnenfeuer von %2$s");
         // Hinweise zu Angriffen, auf die man reagieren muss.
         de("message.celestialascent.hint.dawn_blade", "Drei Hiebe seines Stabs: weich zurück!");
         de("message.celestialascent.hint.corona_ring", "Ein Feuerring rast heran: spring darüber!");
