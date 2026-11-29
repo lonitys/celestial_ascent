@@ -651,6 +651,38 @@ public final class MagmaTitanTests {
         });
     }
 
+    /**
+     * Trap 1's override refused: a designed hit that comes within one of its burns' damage cooldowns clears that cooldown
+     * for itself; when the hit is then refused anyway (the target cannot be hurt now), the target keeps its cooldown as it
+     * was, and the burn's mark, so a hit right after still lands in full. A player in a stream, out of the heat; checked
+     * on the tick its first burn lands (timed by the burn, not by the test's ticks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_burn_refused")
+    public static void refusedHitAfterABurnKeepsTheCooldown(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5)); // 6 from the titan: out of its heat
+        MagmaTitan boss = withStream(h, p, new Vec3(3.5, 2, 2.5), new Vec3(13.5, 2, 2.5));
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0] || h.getTick() < START) return;
+            DamageSource src = p.getLastDamageSource();
+            if (p.getHealth() >= p.getMaxHealth() || src == null || src.getEntity() != boss) return;
+            done[0] = true;
+            h.assertTrue(src.is(com.celestialascent.boss.BossHazardDamage.TYPE), "the burn is a hazard: " + src);
+            int cooldown = p.invulnerableTime;
+            h.assertTrue(cooldown > 10, "the burn's damage cooldown runs: " + cooldown);
+            p.setInvulnerable(true); // the hit is refused: the target cannot be hurt now
+            h.assertFalse(boss.strike(p, 5), "the refused hit");
+            CoreTests.eq(h, cooldown, p.invulnerableTime, "the cooldown after the refused hit");
+            p.setInvulnerable(false);
+            p.setHealth(p.getMaxHealth());
+            h.assertTrue(boss.strike(p, 5), "a designed hit right after");
+            float lost = p.getMaxHealth() - p.getHealth();
+            h.assertTrue(Math.abs(lost - scaled(5)) < 0.01, "it lands in full (the burn's mark is kept): " + lost);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     /** Every volley of the molten rain drops a glob on a player standing still: one full hit a volley, 14 ticks apart. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_rain_volleys")
     public static void moltenRainEveryVolleyLands(GameTestHelper h) {

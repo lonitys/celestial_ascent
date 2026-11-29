@@ -1437,12 +1437,21 @@ public class MagmaTitan extends TitanBoss {
      * is one of its own burns (the burn clock's, the last hit that landed on it, within {@link #COOLDOWN} ticks) clears
      * that cooldown first, for this target only: the hit is dealt in full instead of for what it has over the burn (trap
      * 1: the titan's own hits never cut each other). Any other cooldown (another mob's hit, its own designed hit) stays.
+     * A hit refused all the same (the target cannot be hurt now) leaves the target as it was: its cooldown back, and the
+     * burn's mark, for the next designed hit.
      */
     @Override
     public boolean strike(LivingEntity e, float damage, boolean hazard) {
         BurnMark m = burnMarks.remove(e.getUUID());
-        if (m != null && e.invulnerableTime > COOLDOWN && e.getLastDamageSource() == m.source()) e.invulnerableTime = 0;
-        return super.strike(e, damage, hazard);
+        int cooldown = e.invulnerableTime;
+        boolean cleared = m != null && e.invulnerableTime > COOLDOWN && e.getLastDamageSource() == m.source();
+        if (cleared) e.invulnerableTime = 0;
+        boolean landed = super.strike(e, damage, hazard);
+        if (cleared && !landed) {
+            e.invulnerableTime = cooldown;
+            burnMarks.put(e.getUUID(), m);
+        }
+        return landed;
     }
 
     /** Adds {@code damage} to the burn of every enemy in any of {@code zones} (once however many it stands in). */
