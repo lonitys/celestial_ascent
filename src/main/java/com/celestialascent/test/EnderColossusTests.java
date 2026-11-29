@@ -28,7 +28,9 @@ import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
@@ -460,6 +462,85 @@ public final class EnderColossusTests {
         });
     }
 
+    /**
+     * inversion outlives its target (rule 20): forced on a pig that dies while everyone floats, it runs to its normal end,
+     * and its slam (a delayed hit of the attack's own, {@code later}) still lands on a second player it lifted: hurt,
+     * grounded, no longer floating. In a batch of its own (its circle reaches 16 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "colossus_inversion_persists")
+    public static void inversionOutlivesItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        EnderColossus boss = colossus(h, ON, 1);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(5.5, 2, 8.5));
+        pig.setNoAi(true);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack inversion = boss.attack("inversion");
+        h.assertTrue(inversion.isPersistent(), "inversion persists");
+        int impact = START + inversion.impactTick();
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.setNoAi(false);
+            boss.setTarget(pig);
+            boss.forceAttack(inversion, pig);
+        });
+        h.runAfterDelay(impact + 10, () -> {
+            h.assertTrue(boss.currentAttack() == inversion, "holding them up when its target dies");
+            h.assertTrue(p.hasEffect(MobEffects.LEVITATION), "the player floats");
+            pig.kill();
+        });
+        h.runAfterDelay(impact + 14, () -> h.assertTrue(boss.currentAttack() == inversion, "it still runs after its target died"));
+        h.runAfterDelay(START + inversion.duration() + 4, () -> {
+            h.assertTrue(boss.currentAttack() != inversion, "it ran to its end");
+            h.assertTrue(dealt[0] > 0, "the slam still landed on the second player");
+            h.assertTrue(p.hasEffect(GroundedEffect.GROUNDED), "and grounded it");
+            h.assertFalse(p.hasEffect(MobEffects.LEVITATION), "no longer floating");
+            p.removeAllEffects();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * rift_storm outlives its target (rule 20): forced on a pig that dies in its windup, it runs on, its rifts still tear
+     * open on the impact and fire the Colossus's bullets at a second player they see. In a batch of its own (its bullets
+     * aim at every enemy around).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "colossus_storm_persists")
+    public static void riftStormOutlivesItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        EnderColossus boss = colossus(h, ON, 2);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(6.5, 2, 6.5));
+        pig.setNoAi(true);
+        BulletLog log = trackBullets(h, () -> boss, p);
+        BossAttack storm = boss.attack("rift_storm");
+        h.assertTrue(storm.isPersistent(), "rift_storm persists");
+        int impact = START + storm.impactTick();
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(pig);
+            boss.forceAttack(storm, pig);
+        });
+        h.runAfterDelay(START + 10, () -> {
+            h.assertTrue(boss.currentAttack() == storm && boss.riftSpots().isEmpty(), "in its windup when its target dies");
+            pig.kill();
+        });
+        h.runAfterDelay(START + 14, () -> h.assertTrue(boss.currentAttack() == storm, "it still runs after its target died"));
+        h.runAfterDelay(impact + 24, () -> {
+            CoreTests.eq(h, EnderColossus.RIFTS, boss.riftSpots().size(), "rifts open");
+            h.assertTrue(!log.fired().isEmpty(), "the rifts fired at the second player" + bulletsLeft(h));
+            for (ShulkerBullet b : h.getLevel().getEntitiesOfClass(ShulkerBullet.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(48))) b.discard();
+            p.removeAllEffects();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     /** Every attack of the Colossus has a test above, with its flags and stages. */
     @GameTest(template = CoreTests.FLOOR, batch = ATTACKS)
     public static void everyAttackIsTested(GameTestHelper h) {
@@ -640,6 +721,56 @@ public final class EnderColossusTests {
             Vec3 home = Vec3.atBottomCenterOf(boss.home());
             Vec3 toHome = new Vec3(home.x - p.getX(), 0, home.z - p.getZ()).normalize();
             h.assertTrue(new Vec3(thrown[0].x, 0, thrown[0].z).normalize().dot(toHome) > 0.7, "toward its home: " + thrown[0]);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The clip flings the victim to the Colossus's right, so the Colossus turns over the end of its hold until its right
+     * side faces home, carrying the victim round in its fist: with home behind it as it steps out (the player looks away
+     * from home, so the rift opens on home's side of it), the victim flies off to its right, toward home and away from
+     * its body, never back through it. In a batch of its own (it ambushes the farthest player around).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "colossus_ambush_fling")
+    public static void ambushFlingsToItsRightTowardHome(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        p.setYRot(180); // it looks north, away from home: the rift opens south of it, home behind the Colossus
+        p.setYHeadRot(180);
+        EnderColossus boss = colossus(h, ON, 0);
+        boss.setNoAi(true);
+        boss.setHome(h.absolutePos(new BlockPos(8, 2, 14)));
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack a = boss.attack("portal_ambush");
+        boolean[] heldSeen = {false};
+        Vec3[] thrown = {null}, offset = {null}, right = {null};
+        double[] homeAhead = {Double.NaN}; // as it grabbed: home's direction along where it faced (-1: right behind it)
+        h.onEachTick(() -> {
+            if (boss.ambushHeld() == p && !heldSeen[0]) {
+                heldSeen[0] = true;
+                Vec3 toHome = Vec3.atBottomCenterOf(boss.home()).subtract(boss.position()).multiply(1, 0, 1).normalize();
+                homeAhead[0] = toHome.dot(Vec3.directionFromRotation(0, boss.yBodyRot));
+            }
+            if (heldSeen[0] && boss.ambushHeld() == null && thrown[0] == null && p.getDeltaMovement().horizontalDistance() > 0.2) {
+                thrown[0] = p.getDeltaMovement().multiply(1, 0, 1).normalize();
+                offset[0] = p.position().subtract(boss.position()).multiply(1, 0, 1);
+                float yaw = boss.yBodyRot * Mth.DEG_TO_RAD;
+                right[0] = new Vec3(-Mth.cos(yaw), 0, -Mth.sin(yaw)); // as modelPoint: -x of the model is its right
+            }
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.windupTicks() + EnderColossus.AMBUSH_HOLD + 4, () -> {
+            h.assertTrue(heldSeen[0], "it grabbed the player");
+            h.assertTrue(homeAhead[0] < -0.5, "home lay behind it as it grabbed (the case under test): " + homeAhead[0]);
+            h.assertTrue(thrown[0] != null, "and threw it");
+            h.assertTrue(right[0].dot(thrown[0]) > 0.7, "flung to its right, as the clip shows: " + thrown[0] + ", its right " + right[0]);
+            h.assertTrue(offset[0].dot(thrown[0]) > 0, "away from its body, not back through it: from " + offset[0] + " along " + thrown[0]);
+            Vec3 home = Vec3.atBottomCenterOf(boss.home());
+            h.assertTrue(thrown[0].dot(new Vec3(home.x - p.getX(), 0, home.z - p.getZ()).normalize()) > 0.7, "toward its home");
             done(h, boss, p);
             h.succeed();
         });
@@ -1695,12 +1826,37 @@ public final class EnderColossusTests {
         return h.getLevel().getEntitiesOfClass(Display.BlockDisplay.class, new AABB(at, at).inflate(r), d -> d.getTags().contains(Fx.TAG));
     }
 
-    /** The particles of that type sent to a test player since the last call (its connection keeps every packet; taken out). */
-    private static int particlesSent(ServerPlayer p, ParticleType<?> type) {
-        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return 0;
+    /** Every packet sent to a test player since the last call (its connection keeps every packet; taken out). */
+    private static List<Object> packetsSent(ServerPlayer p) {
+        List<Object> out = new ArrayList<>();
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return out;
+        for (Object o = channel.readOutbound(); o != null; o = channel.readOutbound()) out.add(o);
+        return out;
+    }
+
+    /** The particles of that type in those packets. */
+    private static int particles(List<Object> sent, ParticleType<?> type) {
         int n = 0;
-        for (Object o = channel.readOutbound(); o != null; o = channel.readOutbound()) {
+        for (Object o : sent) {
             if (o instanceof ClientboundLevelParticlesPacket pk && pk.getParticle().getType() == type) n += Math.max(1, pk.getCount());
+        }
+        return n;
+    }
+
+    /** The single REVERSE_PORTAL particles in those packets: the points of a ring of void ({@link Fx#ring}, one a packet). */
+    private static List<ClientboundLevelParticlesPacket> ringPoints(List<Object> sent) {
+        List<ClientboundLevelParticlesPacket> out = new ArrayList<>();
+        for (Object o : sent) {
+            if (o instanceof ClientboundLevelParticlesPacket pk && pk.getParticle().getType() == ParticleTypes.REVERSE_PORTAL && pk.getCount() == 1) out.add(pk);
+        }
+        return out;
+    }
+
+    /** The sounds of that event in those packets. */
+    private static int sounds(List<Object> sent, net.minecraft.sounds.SoundEvent sound) {
+        int n = 0;
+        for (Object o : sent) {
+            if (o instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket pk && pk.getSound().value() == sound) n++;
         }
         return n;
     }
@@ -1708,10 +1864,13 @@ public final class EnderColossusTests {
     /**
      * The intro follows its clip ({@link EnderColossus#INTRO_GRIP}, shown {@code clipLag} ticks behind the scene, INTRO
      * always at speed 1), in the full intro and in the veterans' short one: the End portal stands under it from the
-     * start (its pool, its rim and twelve frames), the puff of end stone at its fists reaches a watching player on exactly
-     * the grip's INTRO tick and on no other, and the portal is gone once it has closed (no display left behind). Each in
-     * a batch of its own: no other test's effects near the player, and for the veterans every player around must have
-     * defeated the Colossus.
+     * start (its pool, its rim and twelve frames), turned with its body so its fists land on the glowing rim (between the
+     * pool's edge and the rim's, clear of the frames), the puff of end stone at its fists reaches a watching player on
+     * exactly the grip's INTRO tick and on no other, and the portal is gone once it has closed (no display left behind).
+     * The roar (a ring of void and the growl) comes on its tick in the full intro; the veterans' 40-tick intro ends
+     * before it, and neither follows that scene (the clip it belongs to was cut). The player stands off the Colossus's
+     * axes, so a portal square to the world would not do. Each in a batch of its own: no other test's effects near the
+     * player, and for the veterans every player around must have defeated the Colossus.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "colossus_intro")
     public static void introFollowsTheClipInTheFullIntro(GameTestHelper h) {
@@ -1725,7 +1884,7 @@ public final class EnderColossusTests {
 
     private static void introFollowsTheClip(GameTestHelper h, boolean veteran) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
-        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 3.5)); // it turns to face it: about 27 degrees off the axes
         Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(ON));
         Map<ServerPlayer, Progress> before = new HashMap<>();
         if (veteran) {
@@ -1742,12 +1901,18 @@ public final class EnderColossusTests {
         EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON); // no IntroDone: its first AI tick starts the intro
         long[] start = {-1};
         int[] pieces = {-1};
-        Map<Integer, Integer> dust = new HashMap<>(); // INTRO tick -> end stone particles the player was sent
+        // INTRO tick -> end stone particles, points of a ring of void and growls the player was sent
+        Map<Integer, Integer> dust = new HashMap<>(), ring = new HashMap<>(), growl = new HashMap<>();
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == BossScene.INTRO) start[0] = boss.sceneStart();
-            int n = particlesSent(p, ParticleTypes.BLOCK);
+            List<Object> sent = packetsSent(p);
+            if (start[0] < 0) return;
             // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
-            if (n > 0 && start[0] >= 0) dust.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+            int tick = (int) (h.getLevel().getGameTime() - 1 - start[0]);
+            int n = particles(sent, ParticleTypes.BLOCK), r = ringPoints(sent).size(), g = sounds(sent, SoundEvents.ENDER_DRAGON_GROWL);
+            if (n > 0) dust.merge(tick, n, Integer::sum);
+            if (r > 0) ring.merge(tick, r, Integer::sum);
+            if (g > 0) growl.merge(tick, g, Integer::sum);
         });
         h.runAfterDelay(3, () -> {
             before.forEach((pl, old) -> {
@@ -1756,16 +1921,76 @@ public final class EnderColossusTests {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
             CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
             pieces[0] = boss.portalDisplays().size();
+            // Its fists come down on the glowing rim: past the black pool, inside the rim, clear of the frames round it.
+            for (Vec3 grip : List.of(EnderColossus.INTRO_GRIP_RIGHT, EnderColossus.INTRO_GRIP_LEFT)) {
+                Vec3 fist = boss.modelPoint(grip);
+                double d = Math.hypot(fist.x - boss.getX(), fist.z - boss.getZ());
+                double[] edge = boss.portalEdgesToward(fist);
+                h.assertTrue(edge[0] < d && d < edge[1], String.format("a fist on the rim: %.2f out, the pool's edge %.2f, the rim's %.2f", d, edge[0], edge[1]));
+                h.assertTrue(d + 0.3 < EnderColossus.PORTAL_FRAMES - 0.4, String.format("a fist clear of the frames: %.2f out", d));
+            }
+            AiRuleTests.idle(boss); // nothing of its own after the veterans' short intro: what follows that scene is the intro's
         });
         int close = 1 + 5 + EnderColossus.INTRO_CLOSE;
         h.runAfterDelay(close + EnderColossus.PORTAL_SHUT + 8, () -> {
+            CoreTests.eq(h, 0, boss.portalDisplays().size(), "portal pieces left once it has closed");
+            CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left round it");
+        });
+        h.runAfterDelay(1 + 5 + EnderColossus.INTRO_ROAR + 8, () -> {
             CoreTests.eq(h, 4 + 12, pieces[0], "the portal's pieces as the intro begins (pool, rim, frames)");
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + EnderColossus.INTRO_GRIP, boss.introGripTick(), "the grip's tick");
             CoreTests.eq(h, List.of(boss.introGripTick()), new ArrayList<>(dust.keySet()), "INTRO ticks with end stone dust");
             h.assertTrue(dust.get(boss.introGripTick()) >= 20, "a puff at each fist: " + dust.get(boss.introGripTick()) + " particles");
-            CoreTests.eq(h, 0, boss.portalDisplays().size(), "portal pieces left once it has closed");
-            CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left round it");
+            if (veteran) {
+                h.assertTrue(boss.introRoarTick() >= CelestialBoss.INTRO_TICKS_SEEN, "the roar comes after the veterans' intro");
+                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(), growl, "growls during or after the veterans' intro (INTRO tick -> growls)");
+            } else {
+                CoreTests.eq(h, 1 + boss.mainBlendTicks() + EnderColossus.INTRO_ROAR, boss.introRoarTick(), "the roar's tick");
+                CoreTests.eq(h, Map.of(boss.introRoarTick(), 26), ring, "the ring of void of the roar (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(boss.introRoarTick(), 1), growl, "the roar's growl (INTRO tick -> growls)");
+            }
             CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A Colossus killed mid-intro (a /kill: nothing else hurts it in a scene) closes its portal still, but its fists
+     * grip no rim and it roars no more after it has died: no end stone dust on the grip's tick and no growl, though its
+     * death runs on through the intro's ticks. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "colossus_intro_killed")
+    public static void colossusKilledMidIntroNeitherGripsNorRoars(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON); // no IntroDone: its first AI tick starts the intro
+        long[] start = {-1};
+        Map<Integer, Integer> dust = new HashMap<>(), growl = new HashMap<>();
+        h.onEachTick(() -> {
+            if (start[0] < 0 && boss.scene() == BossScene.INTRO) start[0] = boss.sceneStart();
+            List<Object> sent = packetsSent(p);
+            if (start[0] < 0) return;
+            int tick = (int) (h.getLevel().getGameTime() - 1 - start[0]);
+            int n = particles(sent, ParticleTypes.BLOCK), g = sounds(sent, SoundEvents.ENDER_DRAGON_GROWL);
+            if (n > 0) dust.merge(tick, n, Integer::sum);
+            if (g > 0) growl.merge(tick, g, Integer::sum);
+        });
+        h.runAfterDelay(8, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
+            h.assertTrue(boss.introGripTick() > 8 && boss.introRoarTick() > 8, "killed before the grip and the roar");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(1 + 5 + EnderColossus.INTRO_CLOSE + EnderColossus.PORTAL_SHUT + 8, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "dying");
+            CoreTests.eq(h, 0, boss.portalDisplays().size(), "the intro's portal closed all the same");
+        });
+        h.runAfterDelay(1 + 5 + EnderColossus.INTRO_ROAR + 8, () -> {
+            h.assertFalse(dust.containsKey(boss.introGripTick()), "end stone dust on the grip's tick: " + dust);
+            CoreTests.eq(h, Map.of(), growl, "growls after it died (INTRO tick -> growls)");
+            boss.discard();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.getLevel().getServer().getPlayerList().remove(p);
             h.succeed();
         });
     }
@@ -1789,18 +2014,46 @@ public final class EnderColossusTests {
     }
 
     /**
-     * The stage change's surge follows its clip: the TRANSITION tick on which phase2 and phase3 show their surge, the
-     * plain 30-tick stage change playing the 70-tick clip at 2.
+     * The stage change's surge follows its clip: a real stage change to stage 2, and the ring of void round its feet (28
+     * points 2.6 blocks out, at its feet) reaches a watching player on exactly the TRANSITION tick on which phase2 shows
+     * its surge (the plain 30-tick stage change plays the 70-tick clip at 2), and on no other; the guards' rifts (their own
+     * bursts of void) are no ring. In a batch of its own (its pillars, guards and Riftlings).
      */
-    @GameTest(template = CoreTests.FLOOR, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "colossus_surge")
     public static void surgeFollowsTheClip(GameTestHelper h) {
-        EnderColossus boss = colossus(h, AT, 1);
-        boss.setNoAi(true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        EnderColossus boss = colossus(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noAdds(h, boss);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
         boolean scenes = ModConfig.CINEMATIC_SCENES.get();
         double speed = scenes ? 1.0 : 2.0;
         CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + EnderColossus.PHASE2_SURGE) / speed), boss.surgeTick(1), "phase2's surge");
-        boss.discard();
-        h.succeed();
+        long[] start = {-1};
+        Map<Integer, Integer> ring = new HashMap<>(); // TRANSITION tick -> ring points round its feet the player was sent
+        h.onEachTick(() -> {
+            if (start[0] < 0 && boss.scene() == BossScene.TRANSITION) start[0] = boss.sceneStart();
+            List<Object> sent = packetsSent(p);
+            if (start[0] < 0) return;
+            int n = 0;
+            for (ClientboundLevelParticlesPacket pk : ringPoints(sent)) {
+                double out = Math.hypot(pk.getX() - boss.getX(), pk.getZ() - boss.getZ());
+                if (Math.abs(out - 2.6) < 0.15 && Math.abs(pk.getY() - (boss.getY() + 0.2)) < 0.1) n++;
+            }
+            // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
+            if (n > 0) ring.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+        });
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(5 + CelestialBoss.TRANSITION_TICKS + 5, () -> {
+            h.assertTrue(start[0] >= 0, "its stage change ran");
+            CoreTests.eq(h, 1, boss.phase(), "in stage 2");
+            CoreTests.eq(h, Map.of(boss.surgeTick(1), 28), ring, "the surge's ring (TRANSITION tick -> points)");
+            for (SentinelConstruct g : guards(h, boss)) g.discard();
+            done(h, boss, p);
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            h.succeed();
+        });
     }
 
     /**

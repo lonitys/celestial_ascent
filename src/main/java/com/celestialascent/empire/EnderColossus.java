@@ -124,8 +124,11 @@ public class EnderColossus extends CelestialBoss {
     /** portal_ambush: how far behind the farthest player it steps out, the grab's reach (its zone) and damage. */
     public static final double AMBUSH_BEHIND = 2.5, AMBUSH_REACH = 3.5;
     public static final float AMBUSH_DAMAGE = 12;
-    /** The windup tick on which it steps out of the rift, and the ticks it holds its victim before the throw. */
-    public static final int AMBUSH_AT = 10, AMBUSH_HOLD = 20;
+    /**
+     * The windup tick on which it steps out of the rift, the ticks it holds its victim before the throw, and the last
+     * ticks of that hold over which it turns until its right side faces home (the clip flings the victim to its right).
+     */
+    public static final int AMBUSH_AT = 10, AMBUSH_HOLD = 20, AMBUSH_TURN = 10;
     private static final int AMBUSH_WINDUP = 24;
     /** Where it holds its victim (model pixels: -z its front, -x its right): before its chest, in its right fist. */
     public static final Vec3 AMBUSH_GRIP = new Vec3(-6, 56, -26);
@@ -212,8 +215,15 @@ public class EnderColossus extends CelestialBoss {
     public static final int INTRO_GRIP = 12, INTRO_OUT = 30, INTRO_CLOSE = 34, INTRO_ROAR = 66;
     /** Where its fists grip the portal's rim in the intro (model pixels, on the ground; the clip puts them there). */
     public static final Vec3 INTRO_GRIP_RIGHT = new Vec3(-38, 0, -12), INTRO_GRIP_LEFT = new Vec3(38, 0, -12);
-    /** The End portal of the intro and the void of the death: its radius (blocks), the ticks it takes to open and shut. */
-    public static final double PORTAL_RADIUS = 2.4, VOID_RADIUS = 2.7;
+    /**
+     * The End portal of the intro and the void of the death: a black pool of two squares turned 45 degrees apart, square
+     * to its body ({@link #openPortal}), {@code PORTAL_RADIUS} / {@code VOID_RADIUS} blocks from the middle to each side,
+     * in a glowing rim {@link #PORTAL_RIM} wider; the intro's ring of frames (0.8 blocks each) stands
+     * {@link #PORTAL_FRAMES} out. Its fists (2.49 blocks out at stage 1, 17.5 degrees from its sides toward its front,
+     * where the pool's edge is 1.13 times its radius) come down on the rim between the pool's edge (2.37) and the rim's
+     * (2.65), clear of the frames (from 2.8). The ticks the portal takes to open and shut.
+     */
+    public static final double PORTAL_RADIUS = 2.1, VOID_RADIUS = 2.7, PORTAL_RIM = 0.25, PORTAL_FRAMES = 3.2;
     public static final int PORTAL_OPEN = 5, PORTAL_SHUT = 6;
     /** "phase2" / "phase3": the void surges through it on these clip ticks (a ring of void round its feet). */
     public static final int PHASE2_SURGE = 14, PHASE3_SURGE = 16;
@@ -274,6 +284,8 @@ public class EnderColossus extends CelestialBoss {
     /** portal_ambush: the one it held now, and whether its grab's damage has landed. */
     private LivingEntity held;
     private boolean heldHurt;
+    /** portal_ambush: where it faces at the throw (its right side toward home), or null (nothing grabbed, home right here). */
+    private Vec3 throwFacing;
     /** sky_inversion: whether its strike has landed in this run. */
     private boolean skyStruck;
     /** shulker_barrage: the game time each creature was last aimed at in this run. */
@@ -405,6 +417,7 @@ public class EnderColossus extends CelestialBoss {
                     telegraph(aimZone);
                     held = null;
                     heldHurt = false;
+                    throwFacing = null;
                     hint("portal_ambush");
                     portalSwirl(position());
                     portalSwirl(riftSpot);
@@ -416,9 +429,9 @@ public class EnderColossus extends CelestialBoss {
                         else if (i > AMBUSH_AT) holdFacing(position().add(aimDir));
                         return;
                     }
-                    holdFacing(position().add(aimDir));
+                    holdFacing(position().add(ambushFacing(i - b.currentAttack().impactTick())));
                     if (held == null) return;
-                    pin(held);
+                    pin(held); // after the turn: the victim goes round with its fist
                     // A grab swallowed by the victim's damage immunity (another hit just before) is tried again.
                     if (held != null && !heldHurt) heldHurt = strike(held, AMBUSH_DAMAGE);
                 })
@@ -430,6 +443,7 @@ public class EnderColossus extends CelestialBoss {
                     }
                     LivingEntity victim = held;
                     victim.stopRiding();
+                    throwFacing = facingRightTo(Vec3.atBottomCenterOf(home()));
                     playSound(SoundEvents.ENDERMAN_SCREAM, 1.2f, 0.6f);
                     later(AMBUSH_HOLD, () -> throwVictim(victim));
                 })
@@ -772,6 +786,32 @@ public class EnderColossus extends CelestialBoss {
             }
         }
         return best;
+    }
+
+    /**
+     * Where portal_ambush faces on the {@code k}-th tick from its impact: at its victim, then over the last
+     * {@link #AMBUSH_TURN} ticks of the hold round (the shorter way) to {@link #throwFacing}, which it keeps after the
+     * throw. The clip flings the victim to its right, so with home behind it the victim no longer flies back through it.
+     */
+    private Vec3 ambushFacing(int k) {
+        if (throwFacing == null) return aimDir;
+        float f = Mth.clamp((k - (AMBUSH_HOLD - AMBUSH_TURN)) / (float) AMBUSH_TURN, 0, 1);
+        if (f <= 0) return aimDir;
+        double turn = Math.atan2(aimDir.x * throwFacing.z - aimDir.z * throwFacing.x, aimDir.dot(throwFacing));
+        return aimDir.yRot((float) (-turn * f));
+    }
+
+    /**
+     * Where it must face for its right side to face {@code target} (flat, unit), or null when the target is about where
+     * it stands (no throw goes there: {@link #throwVictim} lets go).
+     */
+    @Nullable
+    private Vec3 facingRightTo(Vec3 target) {
+        Vec3 d = new Vec3(target.x - getX(), 0, target.z - getZ());
+        if (d.lengthSqr() < 1.5 * 1.5) return null;
+        d = d.normalize();
+        // Its right is its front turned a quarter clockwise seen from above (modelPoint): front (x, z) -> right (-z, x).
+        return new Vec3(d.z, 0, -d.x);
     }
 
     /** Where portal_ambush holds its victim: its {@link #AMBUSH_GRIP} fist round the victim's middle. */
@@ -1643,18 +1683,21 @@ public class EnderColossus extends CelestialBoss {
     /**
      * The intro, in step with its clip ({@link #sceneTickOf}): an End portal opens on the ground under it (a black pool in
      * a violet rim, a ring of portal frames with their eyes rising round it); its fists grip the rim with a puff of end
-     * stone dust, the portal closes once it stands on both feet, and it roars. Scheduled to run unless it was removed, so
-     * one killed mid-intro still finishes it; the veterans' short intro gets the same, the portal closing as it ends. With
-     * no ground under it (nothing to open a portal in) only the sounds play.
+     * stone dust, the portal closes once it stands on both feet, and it roars. Each beat only if the scene
+     * ({@code ticks} long) shows it: the veterans' 40-tick intro cuts the clip before the roar, so it has none (else it
+     * would ring and growl some 30 ticks into the fight, for a roar the cut clip never shows). The grip and the roar are
+     * the Colossus's own ({@link #laterUnlessDead}: one killed mid-intro neither grips nor roars while it dies); the
+     * portal closes unless the Colossus was removed ({@link #laterUnlessRemoved}: one killed mid-intro still shuts it), by
+     * the end of the scene at the latest. With no ground under it (nothing to open a portal in) only the sounds play.
      */
     @Override
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
-        int close = sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_CLOSE);
+        int close = Math.min(sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_CLOSE), ticks);
         List<PortalPiece> pieces = openPortal(s, PORTAL_RADIUS, true, close + PORTAL_SHUT + 2);
         portal = pieces;
         playSound(SoundEvents.END_PORTAL_SPAWN, 1.5f, 0.8f);
-        laterUnlessRemoved(sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_GRIP), () -> {
+        if (introGripTick() < ticks) laterUnlessDead(introGripTick(), () -> {
             BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.END_STONE.defaultBlockState());
             for (Vec3 g : List.of(INTRO_GRIP_RIGHT, INTRO_GRIP_LEFT)) {
                 Vec3 p = modelPoint(g);
@@ -1669,7 +1712,7 @@ public class EnderColossus extends CelestialBoss {
         laterUnlessRemoved(close + PORTAL_SHUT + 2, () -> {
             if (portal == pieces) portal = List.of();
         });
-        laterUnlessRemoved(introRoarTick(), () -> {
+        if (introRoarTick() < ticks) laterUnlessDead(introRoarTick(), () -> {
             Fx.ring(s, ParticleTypes.REVERSE_PORTAL, position().add(0, 0.2, 0), 2.4, 26, 0);
             playSound(SoundEvents.ENDER_DRAGON_GROWL, 2.5f, 0.6f);
         });
@@ -1689,30 +1732,54 @@ public class EnderColossus extends CelestialBoss {
     private record PortalPiece(Display.BlockDisplay display, Transformation open, Transformation shut) {}
 
     /**
-     * A portal on the ground under it ({@code frames}: the intro's End portal, a ring of portal frames round it; else the
-     * death's void): a black pool in a violet rim, which grows from nothing over {@link #PORTAL_OPEN} ticks, gone after
-     * {@code life} ticks whatever happens. None without ground under it.
+     * A portal on the ground under it ({@code frames}: the intro's End portal, a ring of portal frames
+     * {@link #PORTAL_FRAMES} out; else the death's void): a black pool in a violet rim, which grows from nothing over
+     * {@link #PORTAL_OPEN} ticks, gone after {@code life} ticks whatever happens. Square to its body (one square's sides
+     * face its front and its sides, the frames start at its right), so its intro fists always come down on the rim
+     * ({@link #portalEdgesToward}). None without ground under it.
      */
     private List<PortalPiece> openPortal(ServerLevel s, double radius, boolean frames, int life) {
         double gy = ZoneGround.groundY(level(), getBlockX(), getBlockZ(), getY(), 6);
         if (Double.isNaN(gy)) return List.of();
         Vec3 at = new Vec3(getX(), gy, getZ());
+        portalTurn = -yBodyRot * Mth.DEG_TO_RAD; // a display's turn that lines a square's sides up with its body
         List<PortalPiece> out = new ArrayList<>();
         for (int k = 0; k < 2; k++) {
-            float yaw = k * Mth.HALF_PI / 2;
-            out.add(portalPiece(s, at, RIFT_RIM, flatSquare(radius + 0.25, 0.02f, yaw, 0.01f), flatSquare(0.05, 0.02f, yaw, 0.01f), life, true));
+            float yaw = portalTurn + k * Mth.HALF_PI / 2;
+            out.add(portalPiece(s, at, RIFT_RIM, flatSquare(radius + PORTAL_RIM, 0.02f, yaw, 0.01f), flatSquare(0.05, 0.02f, yaw, 0.01f), life, true));
             out.add(portalPiece(s, at, RIFT_FACE, flatSquare(radius, 0.02f, yaw, 0.03f), flatSquare(0.04, 0.02f, yaw, 0.03f), life, false));
         }
         if (frames) {
             BlockState frame = Blocks.END_PORTAL_FRAME.defaultBlockState().setValue(net.minecraft.world.level.block.EndPortalFrameBlock.HAS_EYE, true);
+            float right = (yBodyRot + 180) * Mth.DEG_TO_RAD; // its right, as an angle from +x toward +z
             for (int k = 0; k < 12; k++) {
-                float a = Mth.TWO_PI * k / 12;
-                Vec3 o = new Vec3(Mth.cos(a) * (radius + 0.45), 0, Mth.sin(a) * (radius + 0.45));
+                float a = right + Mth.TWO_PI * k / 12;
+                Vec3 o = new Vec3(Mth.cos(a) * PORTAL_FRAMES, 0, Mth.sin(a) * PORTAL_FRAMES);
                 out.add(portalPiece(s, at, frame, frameShape(o, a, 0), frameShape(o, a, -0.8f), life, false));
             }
         }
         s.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y + 0.3, at.z, 30, radius * 0.4, 0.2, radius * 0.4, 0.05);
         return out;
+    }
+
+    /** The turn (radians, a display's rotation about y) of the last portal it opened: square to its body then. */
+    private float portalTurn;
+
+    /**
+     * The intro portal's pool edge and rim edge toward {@code p} (blocks from its middle, in p's direction), as the last
+     * portal it opened stands: its fists' grips must lie between the two (a GameTest hook, server).
+     */
+    public double[] portalEdgesToward(Vec3 p) {
+        // A square's edge toward a direction at angle a from one of its sides' normals is radius / cos(a), a folded into
+        // [-45, 45]; the pool is two squares (the second 45 degrees on), so its edge there is the farther of the two.
+        double a = Math.atan2(p.z - getZ(), p.x - getX()) + portalTurn; // in the squares' own frame (the display turn undone)
+        double f = 0;
+        for (int k = 0; k < 2; k++) {
+            double off = a - k * Math.PI / 4;
+            off = off - Math.PI / 2 * Math.floor(off / (Math.PI / 2) + 0.5);
+            f = Math.max(f, 1 / Math.cos(off));
+        }
+        return new double[]{PORTAL_RADIUS * f, (PORTAL_RADIUS + PORTAL_RIM) * f};
     }
 
     private PortalPiece portalPiece(ServerLevel s, Vec3 at, BlockState state, Transformation open, Transformation shut, int life, boolean glow) {
