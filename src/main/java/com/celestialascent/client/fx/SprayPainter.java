@@ -39,7 +39,7 @@ final class SprayPainter {
         int n = 0;
         if (s.kind() == Kind.WAVE && s.material() == Fx2.Material.WATER) {
             n = plungeDrops(s, quality) + crestDrops(s, quality) + lipDrops(s, quality) + frontDrops(s, quality)
-                    + nested(seed, 732, mists(s, quality), mists(s, FxQuality.HIGH))
+                    + nested(seed, 739, mists(s, quality), mists(s, FxQuality.HIGH))
                     + nested(seed, 766, spindrifts(s, quality), spindrifts(s, FxQuality.HIGH))
                     + nested(seed, 789, billowColumns(s, quality), billowColumns(s, FxQuality.HIGH)) * BILLOW_PUFFS;
         } else if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) && s.material() == Fx2.Material.WATER) {
@@ -174,7 +174,7 @@ final class SprayPainter {
         }
         int m = mists(s, quality), m0 = mists(s, FxQuality.HIGH);
         for (int j = 0; j < Math.max(m, m0); j++) {
-            if (!kept(seed, 732, j, m, m0)) continue;
+            if (!kept(seed, 739, j, m, m0)) continue;
             double u = spread(seed, 734, j, m0, 0.6, Fx2Shapes.hash(seed, 730, j));
             double at = Fx2Shapes.wavePlungeTick(s, u) + 1.5 * Fx2Shapes.hash(seed, 731, j);
             double age = t - at, life = 12 + 6 * Fx2Shapes.hash(seed, 732, j);
