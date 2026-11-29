@@ -5,9 +5,12 @@ import com.celestialascent.ruins.RuinStructure;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.ChunkPos;
@@ -19,6 +22,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureCheckResult;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -26,6 +30,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,12 +40,18 @@ import java.util.function.Consumer;
 /**
  * Finds the nearest structure of a tag without stalling the server, for shrine maps and the star compass. It walks the
  * structure grid in rings around the origin like vanilla's map search ({@code ChunkGenerator.findNearestMapStructure}),
- * but a few cells per tick within a time budget, and a ruin's costly site search ({@link RuinStructure#prefetch}) runs on
+ * but a cell at a time within a time budget, and a ruin's costly site search ({@link RuinStructure#prefetch}) runs on
  * the background executor before the walk reaches its cell; the walk itself only asks the structure check, which then
- * finds the site in the ruin's cache. Retrogen's moved structures count too ({@link Retrogen#nearestWithMoved}).
+ * finds the site in the ruin's cache. Each ring is walked to its end and the nearest structure in it wins (with "skip
+ * known", only that one is referenced). Retrogen's moved structures count too ({@link Retrogen#nearestWithMoved}).
  *
- * <p>One survey per dimension, tag, origin chunk and "skip known" flag; done surveys keep their result until the server
- * stops, so every map of a villager points at the same place.
+ * <p>The budget is shared: the running surveys take a cell each in turn, from where the last tick stopped, while the
+ * budget lasts, and over budget the whole set gets one cell a tick (a cell can generate a start chunk on the spot).
+ *
+ * <p>One survey per dimension, tag, origin chunk and "skip known" flag. A finished survey drops its walk at once and is
+ * forgotten {@link #EVICT_TICKS} later (at most {@link #MAX_DONE} are kept); what a "skip known" survey found is saved
+ * with the world ({@link Results}), so every map of a villager points at the same place, also after a restart, when the
+ * structure it found is already referenced and a new walk would skip it.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class StructureSurvey {
@@ -57,12 +68,25 @@ public final class StructureSurvey {
     static final long BUDGET_NANOS = 2_000_000L;
     /** How many cells ahead of the walk the site searches run. */
     static final int PREFETCH_AHEAD = 24;
+    /** A finished survey is forgotten this long after it finished (five minutes), and at most this many are kept. */
+    public static final int EVICT_TICKS = 6000, MAX_DONE = 256;
 
-    public record Key(ResourceKey<Level> dimension, TagKey<Structure> tag, long origin, boolean skipKnown, int rings) {}
+    public record Key(ResourceKey<Level> dimension, TagKey<Structure> tag, long origin, boolean skipKnown, int rings) {
+        String id() {
+            return dimension.location() + "|" + tag.location() + "|" + origin + "|" + skipKnown + "|" + rings;
+        }
+    }
 
     private record Placement(RandomSpreadStructurePlacement placement, List<Holder<Structure>> structures) {}
 
-    private record Cell(Placement placement, ChunkPos chunk) {}
+    /** One cell of the walk: a placement's potential chunk, or (tests) a made-up target found there at once. */
+    record Cell(Placement placement, ChunkPos chunk, BlockPos fake) {}
+
+    /** A made-up cell that holds nothing (tests). */
+    private static final BlockPos NOTHING = new BlockPos(Integer.MIN_VALUE, 0, 0);
+
+    /** What a cell holds: the structure's target and its start (referenced only if it is the one chosen), or none. */
+    record Found(BlockPos target, StructureStart start) {}
 
     /** A running or finished search. */
     public static final class Survey {
@@ -75,9 +99,16 @@ public final class StructureSurvey {
         int ring = -1, next;
         boolean done;
         BlockPos result;
+        /** The nearest structure found in the current ring so far, and its start. */
+        Found best;
         final long started = System.nanoTime();
         long serverNanos;
-        int ticks, cellsChecked;
+        int ticks, cellsChecked, lastTick = -1;
+        long finishedAt = -1;
+        /** Tests: made-up rings (the targets of ring k), each cell costing this much busy time. */
+        java.util.function.IntFunction<List<BlockPos>> fakeRings;
+        long fakeNanos;
+        final List<BlockPos> chosen = new ArrayList<>();
 
         Survey(Key key, ServerLevel level, BlockPos from) {
             this.key = key;
@@ -96,6 +127,21 @@ public final class StructureSurvey {
 
         public int ticks() {
             return ticks;
+        }
+
+        /** Cells checked so far (tests: fairness). */
+        public int cellsChecked() {
+            return cellsChecked;
+        }
+
+        /** How many cells of its walk it still holds (tests: none once done). */
+        public int cellsHeld() {
+            return cells.size();
+        }
+
+        /** The targets it referenced as found ("skip known"; tests: only the chosen one). */
+        public List<BlockPos> chosen() {
+            return chosen;
         }
 
         /** The structure found (a ruin's core middle), or empty: none within reach, or not done yet. */
@@ -125,6 +171,14 @@ public final class StructureSurvey {
 
     private static Survey start(Key key, ServerLevel level, BlockPos from) {
         Survey s = new Survey(key, level, from);
+        // Found before (this session or another): the same target again, never the next one (its start is referenced).
+        Long saved = key.skipKnown() ? Results.get(level.getServer()).found.get(key.id()) : null;
+        if (saved != null) {
+            s.result = BlockPos.of(saved);
+            s.done = true;
+            s.finishedAt = level.getServer().getTickCount();
+            return s;
+        }
         var state = level.getChunkSource().getGeneratorState();
         Map<RandomSpreadStructurePlacement, List<Holder<Structure>>> by = new LinkedHashMap<>();
         for (Holder<Structure> h : level.registryAccess().registryOrThrow(Registries.STRUCTURE).getTagOrEmpty(key.tag())) {
@@ -140,6 +194,10 @@ public final class StructureSurvey {
     /** The cells of ring {@code k} for every placement, in vanilla's order. */
     private static List<Cell> ring(Survey s, int k) {
         List<Cell> out = new ArrayList<>();
+        if (s.fakeRings != null) {
+            for (BlockPos p : s.fakeRings.apply(k)) out.add(new Cell(null, ChunkPos.ZERO, p == null ? NOTHING : p));
+            return out;
+        }
         long seed = s.level.getChunkSource().getGeneratorState().getLevelSeed();
         int cx = SectionPos.blockToSectionCoord(s.from.getX()), cz = SectionPos.blockToSectionCoord(s.from.getZ());
         for (Placement p : s.placements) {
@@ -148,7 +206,7 @@ public final class StructureSurvey {
                 boolean edgeJ = j == -k || j == k;
                 for (int l = -k; l <= k; l++) {
                     if (!edgeJ && l != -k && l != k) continue;
-                    out.add(new Cell(p, p.placement().getPotentialStructureChunk(seed, cx + spacing * j, cz + spacing * l)));
+                    out.add(new Cell(p, p.placement().getPotentialStructureChunk(seed, cx + spacing * j, cz + spacing * l), null));
                 }
             }
         }
@@ -157,6 +215,7 @@ public final class StructureSurvey {
 
     /** Whether the cell's ruins know their sites (each unknown search starts off the server thread now). */
     private static boolean known(Survey s, Cell c) {
+        if (c.fake() != null) return true;
         boolean known = true;
         for (Holder<Structure> h : c.placement().structures()) {
             if (h.value() instanceof RuinStructure ruin) known &= ruin.prefetch(s.level, c.chunk());
@@ -174,8 +233,13 @@ public final class StructureSurvey {
         for (Cell c : ahead) known(s, c);
     }
 
-    /** Checks one cell like vanilla's {@code getStructureGeneratingAt}; the target, or null. */
-    private static BlockPos check(Survey s, Cell c) {
+    /** Checks one cell like vanilla's {@code getStructureGeneratingAt} (without referencing what it finds), or null. */
+    private static Found check(Survey s, Cell c) {
+        if (c.fake() != null) {
+            long until = System.nanoTime() + s.fakeNanos;
+            while (System.nanoTime() < until) Thread.onSpinWait();
+            return c.fake() == NOTHING ? null : new Found(c.fake(), null);
+        }
         StructureManager sm = s.level.structureManager();
         for (Holder<Structure> h : c.placement().structures()) {
             StructureCheckResult r = sm.checkStructurePresence(c.chunk(), h.value(), c.placement().placement(), s.key.skipKnown());
@@ -183,31 +247,27 @@ public final class StructureSurvey {
             ChunkAccess chunk = s.level.getChunk(c.chunk().x, c.chunk().z, ChunkStatus.STRUCTURE_STARTS);
             StructureStart start = sm.getStartForStructure(SectionPos.bottomOf(chunk), h.value(), chunk);
             if (start == null || !start.isValid()) continue;
-            if (s.key.skipKnown()) {
-                if (!start.canBeReferenced()) continue;
-                sm.addReference(start);
-            }
-            return Retrogen.targetOf(start);
+            if (s.key.skipKnown() && !start.canBeReferenced()) continue;
+            return new Found(Retrogen.targetOf(start), start);
         }
         return null;
     }
 
-    /** Walks the survey on until its budget is spent, a ruin's site is not known yet, or it is done. */
-    static void step(Survey s, long deadline) {
-        long t0 = System.nanoTime();
-        s.ticks++;
+    /**
+     * Walks a survey on by one cell (through ring ends): true if it checked one, false if it is done or a ruin's site is
+     * not known yet (it waits for the next tick).
+     */
+    static boolean advance(Survey s) {
         try {
-            boolean first = true; // every running survey gets at least one cell a tick
-            while (!s.done && (first || System.nanoTime() < deadline)) {
-                first = false;
+            while (!s.done) {
                 if (s.next >= s.cells.size()) {
-                    if (s.ring >= 0 && s.result != null) {
-                        finish(s, s.result);
-                        break;
+                    if (s.ring >= 0 && s.best != null) { // the ring is walked: its nearest wins
+                        finish(s, s.best.target());
+                        return false;
                     }
                     if (++s.ring > s.key.rings()) {
                         finish(s, null);
-                        break;
+                        return false;
                     }
                     s.cells = ring(s, s.ring);
                     s.next = 0;
@@ -216,23 +276,66 @@ public final class StructureSurvey {
                 if (s.next % 8 == 0) prefetchAhead(s);
                 if (!known(s, s.cells.get(s.next))) { // its site is being searched off the thread: go on next tick
                     prefetchAhead(s);
-                    break;
+                    return false;
                 }
-                BlockPos found = check(s, s.cells.get(s.next++));
+                Found found = check(s, s.cells.get(s.next++));
                 s.cellsChecked++;
-                if (found != null && (s.result == null || found.distSqr(s.from) < s.result.distSqr(s.from))) s.result = found;
-                if (found != null) s.next = s.cells.size(); // like vanilla: the first one in the ring
+                if (found != null && (s.best == null || found.target().distSqr(s.from) < s.best.target().distSqr(s.from))) s.best = found;
+                return true;
             }
         } catch (RuntimeException e) {
             LOG.error("Structure survey for {} failed", s.key.tag().location(), e);
             finish(s, null);
         }
-        s.serverNanos += System.nanoTime() - t0;
+        return false;
+    }
+
+    /** Where the next tick's round starts (round-robin over the running surveys). */
+    private static int roundStart;
+
+    /**
+     * One tick's work for these surveys: a cell each in turn, starting one further than last tick, while the budget
+     * lasts; at least one cell for the whole set (not one per survey), so over budget they take turns tick by tick.
+     */
+    static void round(List<Survey> surveys, long deadline, int tick) {
+        int n = surveys.size();
+        if (n == 0) return;
+        int first = Math.floorMod(roundStart++, n);
+        boolean any = false, progress = true;
+        while (progress) {
+            progress = false;
+            for (int i = 0; i < n; i++) {
+                if (any && System.nanoTime() >= deadline) return;
+                Survey s = surveys.get((first + i) % n);
+                if (s.done) continue;
+                long t0 = System.nanoTime();
+                if (s.lastTick != tick) {
+                    s.lastTick = tick;
+                    s.ticks++;
+                }
+                boolean worked = advance(s);
+                s.serverNanos += System.nanoTime() - t0;
+                if (worked) {
+                    any = true;
+                    progress = true;
+                }
+            }
+        }
     }
 
     private static void finish(Survey s, BlockPos found) {
         s.result = Retrogen.nearestWithMoved(s.level, s.key.tag(), s.from, found);
         s.done = true;
+        s.finishedAt = s.level.getServer().getTickCount();
+        if (s.best != null && s.result != null && s.result.equals(s.best.target())) {
+            // "skip known": only the structure chosen is referenced, not every one the ring held.
+            if (s.key.skipKnown() && s.best.start() != null) s.level.structureManager().addReference(s.best.start());
+            s.chosen.add(s.result);
+        }
+        if (s.key.skipKnown() && s.result != null) Results.get(s.level.getServer()).put(s.key.id(), s.result);
+        s.cells = List.of();
+        s.best = null;
+        s.placements.clear();
         LOG.info("[ruins] survey {} from {}: {} after {} ms ({} ms on the server thread over {} ticks, {} cells)", s.key.tag().location(),
                 s.from.toShortString(), s.result == null ? "none" : s.result.toShortString(), (System.nanoTime() - s.started) / 1_000_000,
                 s.serverNanos / 1_000_000, s.ticks, s.cellsChecked);
@@ -241,14 +344,29 @@ public final class StructureSurvey {
         for (var c : then) c.accept(s.result());
     }
 
+    /** Forgets finished surveys {@link #EVICT_TICKS} after they finished, and the oldest beyond {@link #MAX_DONE}. */
+    static void evict(int now) {
+        int finished = 0;
+        for (Survey s : SURVEYS.values()) if (s.done) finished++;
+        Iterator<Survey> it = SURVEYS.values().iterator();
+        while (it.hasNext()) {
+            Survey s = it.next();
+            if (!s.done) continue;
+            if (now - s.finishedAt >= EVICT_TICKS || finished > MAX_DONE) {
+                it.remove();
+                finished--;
+            }
+        }
+    }
+
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post e) {
         if (SURVEYS.isEmpty()) return;
-        long deadline = System.nanoTime() + BUDGET_NANOS;
-        for (Survey s : List.copyOf(SURVEYS.values())) {
-            if (s.done) continue;
-            step(s, deadline);
-        }
+        int now = e.getServer().getTickCount();
+        evict(now);
+        List<Survey> running = new ArrayList<>();
+        for (Survey s : SURVEYS.values()) if (!s.done) running.add(s);
+        round(running, System.nanoTime() + BUDGET_NANOS, now);
     }
 
     @SubscribeEvent
@@ -266,8 +384,97 @@ public final class StructureSurvey {
         if (!s.done) finish(s, found);
     }
 
-    /** Forgets every survey (tests). */
+    /** Forgets every survey in memory (tests; what the world saved stays, as after a restart). */
     public static void clear() {
         SURVEYS.clear();
+    }
+
+    /** Forgets what the world saved too (tests). */
+    public static void clearSaved(MinecraftServer server) {
+        Results r = Results.get(server);
+        r.found.clear();
+        r.setDirty();
+    }
+
+    /** Whether the survey for these arguments is in memory (tests: eviction). */
+    public static boolean held(Survey s) {
+        return SURVEYS.get(s.key) == s;
+    }
+
+    /**
+     * A survey over made-up rings (tests, not registered: {@link #round} and {@link #advance} drive it): ring k holds the
+     * targets {@code rings.apply(k)} (null: a cell with nothing), each cell costing {@code nanosPerCell} of busy time.
+     */
+    public static Survey fake(ServerLevel level, BlockPos from, int maxRings, java.util.function.IntFunction<List<BlockPos>> rings, long nanosPerCell) {
+        Key key = new Key(level.dimension(), TagKey.create(Registries.STRUCTURE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "test_survey")),
+                ChunkPos.asLong(from.getX() >> 4, from.getZ() >> 4), false, maxRings);
+        Survey s = new Survey(key, level, from);
+        s.fakeRings = rings;
+        s.fakeNanos = nanosPerCell;
+        return s;
+    }
+
+    /** Puts a made-up survey into the registry (tests: eviction). */
+    public static void hold(Survey s) {
+        SURVEYS.put(s.key, s);
+    }
+
+    /** {@link #round} for tests: these surveys, this deadline. */
+    public static void roundForTest(List<Survey> surveys, long budgetNanos, int tick) {
+        round(surveys, System.nanoTime() + budgetNanos, tick);
+    }
+
+    /** {@link #advance} for tests: one cell of a survey's walk. */
+    public static boolean advanceForTest(Survey s) {
+        return advance(s);
+    }
+
+    /** {@link #evict} for tests. */
+    public static void evictForTest(int now) {
+        evict(now);
+    }
+
+    /**
+     * What the "skip known" surveys found, saved with the world (on the overworld): survey key to target. At most
+     * {@link #MAX_SAVED} are kept (the oldest go first); a map whose survey was forgotten finds its target here.
+     */
+    static final class Results extends SavedData {
+        static final int MAX_SAVED = 2048;
+        final LinkedHashMap<String, Long> found = new LinkedHashMap<>();
+
+        private static final Factory<Results> FACTORY = new Factory<>(Results::new, Results::load, null);
+
+        static Results get(MinecraftServer server) {
+            return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "celestialascent_surveys");
+        }
+
+        void put(String key, BlockPos target) {
+            found.remove(key);
+            found.put(key, target.asLong());
+            while (found.size() > MAX_SAVED) found.remove(found.keySet().iterator().next());
+            setDirty();
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider lookup) {
+            net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+            found.forEach((k, v) -> {
+                CompoundTag t = new CompoundTag();
+                t.putString("Key", k);
+                t.putLong("At", v);
+                list.add(t);
+            });
+            tag.put("Found", list);
+            return tag;
+        }
+
+        private static Results load(CompoundTag tag, HolderLookup.Provider lookup) {
+            Results r = new Results();
+            for (net.minecraft.nbt.Tag t : tag.getList("Found", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                CompoundTag c = (CompoundTag) t;
+                r.found.put(c.getString("Key"), c.getLong("At"));
+            }
+            return r;
+        }
     }
 }

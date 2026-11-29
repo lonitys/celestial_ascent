@@ -214,6 +214,7 @@ public final class RuinTests {
     public static void shrineMapsAreChartedOverTicks(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         com.celestialascent.retrogen.StructureSurvey.clear();
+        com.celestialascent.retrogen.StructureSurvey.clearSaved(level.getServer()); // the last run's found targets are saved with the world
         var villager = EntityType.VILLAGER.create(level);
         villager.moveTo(RUIN_X + 5000, -60, Z + 5000);
         long t0 = System.nanoTime();
@@ -238,6 +239,7 @@ public final class RuinTests {
                 h.assertTrue(map.get(net.minecraft.core.component.DataComponents.MAP_ID) != null, "it has a map id");
                 CoreTests.eq(h, target.getX() + " " + target.getZ(), com.celestialascent.ruins.RuinCommands.mapTarget(map), "its red cross");
                 com.celestialascent.retrogen.StructureSurvey.clear();
+                com.celestialascent.retrogen.StructureSurvey.clearSaved(level.getServer());
             });
         });
     }

@@ -47,7 +47,11 @@ public final class ShrineMaps {
 
     private static final org.slf4j.Logger LOG = LogUtils.getLogger();
 
-    /** The custom data key of an uncharted map: {Tag, Dim, X, Y, Z} of its survey. */
+    /**
+     * The custom data key of an uncharted map: {Tag, Dim, X, Y, Z} of its survey, and {TX, TY, TZ} of its target once the
+     * survey found it (a map that knows its target is charted there, never by a new survey: after a restart the shrine it
+     * found is referenced already, and a new walk would skip it).
+     */
     static final String MARK = "celestialascent_survey";
 
     /**
@@ -93,7 +97,7 @@ public final class ShrineMaps {
      */
     static java.util.concurrent.CompletableFuture<boolean[]> preview(ServerLevel level, BlockPos target) {
         int cx = centre(target.getX()), cz = centre(target.getZ());
-        return PREVIEWS.computeIfAbsent(level.dimension().location() + "|" + cx + "|" + cz, k -> {
+        return PREVIEWS.computeIfAbsent(previewKey(level, target), k -> {
             var source = level.getChunkSource().getGenerator().getBiomeSource();
             var sampler = level.getChunkSource().randomState().sampler();
             return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
@@ -107,8 +111,21 @@ public final class ShrineMaps {
                     }
                 }
                 return watery;
-            }, net.minecraft.Util.backgroundExecutor());
+            }, net.minecraft.Util.backgroundExecutor()).exceptionally(ex -> {
+                LOG.warn("[ruins] a shrine map's biome preview failed; the map is charted without it", ex);
+                return null;
+            });
         });
+    }
+
+    private static String previewKey(ServerLevel level, BlockPos target) {
+        return level.dimension().location() + "|" + centre(target.getX()) + "|" + centre(target.getZ());
+    }
+
+    /** Sets the biome preview future for a target's map (tests: a preview that failed). */
+    public static void previewForTest(ServerLevel level, BlockPos target, java.util.concurrent.CompletableFuture<boolean[]> preview) {
+        if (preview == null) PREVIEWS.remove(previewKey(level, target));
+        else PREVIEWS.put(previewKey(level, target), preview);
     }
 
     /** Draws a biome preview onto a map's data: vanilla's renderBiomePreviewMap, from samples taken beforehand. */
@@ -152,11 +169,12 @@ public final class ShrineMaps {
      * A charted shrine map: centred on the target, the biome preview drawn (from {@link #preview}, which must be done),
      * a red cross on the arena. Cheap on the server thread.
      */
-    static ItemStack charted(ServerLevel level, BlockPos target, Component name) {
+    public static ItemStack charted(ServerLevel level, BlockPos target, Component name) {
         long t0 = System.nanoTime();
         ItemStack map = MapItem.create(level, target.getX(), target.getZ(), SCALE, true, true);
         MapItemSavedData data = MapItem.getSavedData(map, level);
-        boolean[] watery = preview(level, target).getNow(null);
+        var preview = preview(level, target);
+        boolean[] watery = preview.isDone() && !preview.isCompletedExceptionally() ? preview.getNow(null) : null;
         if (data != null && watery != null) drawPreview(data, watery);
         MapItemSavedData.addTargetDecoration(map, target, "+", MapDecorationTypes.RED_X);
         map.set(DataComponents.ITEM_NAME, name);
@@ -179,9 +197,17 @@ public final class ShrineMaps {
             stack.remove(DataComponents.CUSTOM_DATA);
             return;
         }
+        // The target goes into the map's mark at once: whatever happens before it is charted, it keeps this target.
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
+            CompoundTag mark = root.getCompound(MARK);
+            mark.putInt("TX", found.get().getX());
+            mark.putInt("TY", found.get().getY());
+            mark.putInt("TZ", found.get().getZ());
+            root.put(MARK, mark);
+        });
         var preview = preview(level, found.get());
-        if (!preview.isDone()) { // the biome preview is still being sampled: chart it once it is, on the server thread
-            preview.thenRunAsync(() -> chart(stack, level, found), level.getServer());
+        if (!preview.isDone()) { // the biome preview is still being sampled: chart it once it is (or failed), on the server thread
+            preview.whenCompleteAsync((r, ex) -> chart(stack, level, found), level.getServer());
             return;
         }
         ItemStack made = charted(level, found.get(), stack.getOrDefault(DataComponents.ITEM_NAME, Component.empty()));
@@ -191,14 +217,23 @@ public final class ShrineMaps {
         stack.remove(DataComponents.CUSTOM_DATA);
     }
 
-    /** Charts {@code stack} now if its survey is done, else makes sure the survey runs and charts it when done. */
-    static void resolve(ItemStack stack, ServerLevel any) {
+    /**
+     * Charts {@code stack} now if it knows its target or its survey is done, else makes sure the survey runs and charts it
+     * when done. A mark that does not parse (a map made by hand, broken data) is ignored.
+     */
+    public static void resolve(ItemStack stack, ServerLevel any) {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null) return;
         CompoundTag mark = data.copyTag().getCompound(MARK);
-        ServerLevel level = any.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(mark.getString("Dim"))));
+        ResourceLocation dim = ResourceLocation.tryParse(mark.getString("Dim")), tagId = ResourceLocation.tryParse(mark.getString("Tag"));
+        if (dim == null || tagId == null) return;
+        ServerLevel level = any.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, dim));
         if (level == null) return;
-        TagKey<Structure> tag = TagKey.create(Registries.STRUCTURE, ResourceLocation.parse(mark.getString("Tag")));
+        if (mark.contains("TX")) {
+            chart(stack, level, Optional.of(new BlockPos(mark.getInt("TX"), mark.getInt("TY"), mark.getInt("TZ"))));
+            return;
+        }
+        TagKey<Structure> tag = TagKey.create(Registries.STRUCTURE, tagId);
         BlockPos origin = new BlockPos(mark.getInt("X"), mark.getInt("Y"), mark.getInt("Z"));
         StructureSurvey.Survey survey = StructureSurvey.request(level, tag, origin, true);
         if (survey.done()) chart(stack, level, survey.result());
