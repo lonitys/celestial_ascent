@@ -28,7 +28,8 @@ import java.util.Optional;
  * {@code fill}, and {@code bottom} for the last {@code bottom_depth} blocks above the ground (rubble). Where the drop is
  * more than {@code solid_depth} it builds stilts instead of a wall: {@code pillar} columns every {@code stilt_spacing}
  * blocks (and at the edges), with arches between them along the grid lines ({@code arches}) and only the top layers
- * elsewhere. Nothing is built more than {@code max_depth} blocks down.
+ * elsewhere. Nothing is built more than {@code max_depth} blocks down: a column that finds no ground within it (a ravine,
+ * deep water, a lava sea) gets only its top layers, never a wall or a stilt that ends in mid-air.
  *
  * <p>Open space is air, fluid, replaceable plants and snow, leaves and logs: the column fills through water to the sea
  * floor and replaces a tree trunk it meets. It stops at anything else, including other pieces and block entities.
@@ -166,7 +167,8 @@ public final class FoundationProcessor extends StructureProcessor {
                     kind = 3;
                 }
             }
-            for (int i = 1; i <= drop; i++) {
+            int depth = grounded ? drop : Math.min(drop, Math.max(1, topDepth)); // no ground: only the top layers
+            for (int i = 1; i <= depth; i++) {
                 BlockStateProvider provider = layer(i, drop, grounded, kind, arch);
                 if (provider == null) break;
                 BlockPos at = new BlockPos(x, y0 - i, z);
