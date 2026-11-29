@@ -585,6 +585,9 @@ leviathan hit was pushed back 0.4 on screen. It still sets `hasImpulse` (vanilla
 `blockedHitIsNotPushedOnScreen` (a shield-blocked hit counts as landed, takes no health, leaves the player unmarked;
 an open hit is marked and knocked back vanilla's 0.4; `raiseShield` copied from `Bosses2Tests`, private there).
 
+Later (during the herald's stage b) the base's `boss/BossKnockback` took over: `EdgeGuard` is gone, the tests above
+now pin the framework listener (see the herald's section, "Knockback").
+
 ### Animations (stage b)
 
 `fullAnimationSet()` is true; `AnimationTests` checks the set strictly, validate.py checks it against the timings (the
@@ -752,12 +755,13 @@ Stage b:
 
 ## Sun Herald
 
-Done: stage a (mechanics, minion, texts, tests) and its review fix round. Code: `stars/SunHerald.java`,
-`stars/SunFireBlock.java`, `stars/SunFireDamage.java` (the burn's damage type), `stars/EmberAcolyte.java`,
-`test/SunHeraldTests.java`, `datagen/SunFireDamageTagGen.java`; art `tools/art/bosses/ember_acolyte.py` (the minion, on
-the herald's shaders), `tools/art/wave2/gen_sun_fire.py` (the sun fire block's textures, models and blockstate); timings
-`tools/art/timings/sun_herald.json`. Its 1.x clips stay until stage b (borrowed clips below). 59 GameTests of its own
-(`SunHeraldTests`); the full suite, 449 tests, passes five times in a row.
+Done: stage a (mechanics, minion, texts, tests), its two review fix rounds, and stage b (the animation set, the scene
+effects, the full showcase tour). Code: `stars/SunHerald.java`, `stars/SunFireBlock.java`, `stars/SunFireDamage.java`
+(the burn's damage type), `stars/EmberAcolyte.java`, `test/SunHeraldTests.java`, `datagen/SunFireDamageTagGen.java`; art
+`tools/art/bosses/sun_herald_anims.py` (its 2.0 clips), `tools/art/bosses/ember_acolyte.py` (the minion, on the herald's
+shaders), `tools/art/wave2/gen_sun_fire.py` (the sun fire block's textures, models and blockstate); timings
+`tools/art/timings/sun_herald.json`. 67 GameTests of its own (`SunHeraldTests`); the full suite, 471 tests, passes
+(counts of the final runs below).
 
 ### Moveset, numbers and timings
 
@@ -944,7 +948,8 @@ every timings file, but only `sun_herald.json` changed in content (the others on
 
 ### Borrowed clips (stage a)
 
-`fullAnimationSet()` stays false; the herald's 1.x clips stay until stage b. Borrowed for the new attacks:
+All replaced in stage b by the clips of their own. In stage a `fullAnimationSet()` stayed false and the herald's 1.x
+clips stayed; borrowed for the new attacks:
 
 | Attack (ticks) | Plays (clip ticks) |
 |---|---|
@@ -1030,6 +1035,128 @@ One important item and the notes' nits, before stage b (TDD: each test failed on
 | Sun fire on a 2-high pillar | `fireCell`'s steps went two up and two down (`CELL_STEPS`), so a patch lit the top of a pillar or a wall exactly 2 high (and the bottom of a pit 2 deep); now level, a step up, a step down, as the notes said ("never on a pillar or a wall"); `PATCH_LEVEL` (its bound) was then dead and is gone | `patchSparesAPillarTop` (and a 1-high step in the patch still burns) |
 | Notes | the shared-convention paragraph (the herald scans from the feet, at the point; it no longer passes `feetY - 2`), the rain overlap bound (88 ticks: 4 waves of 22, not 66) | - |
 
+### Animations (stage b)
+
+`fullAnimationSet()` is true; `AnimationTests` checks the set strictly, validate.py checks it against the timings (the
+leads, the lengths, the stage poses: 0 errors, 0 warnings). Every clip is in `sun_herald_anims.py`, on `animkit`
+(`animkit.attacks` for the attack clips: `ATTACKS.clip`/`ATTACKS.beat`, no copy of the contract); `sun_herald.py` keeps
+the model and shaders byte-identical and takes `clips()` from it, plus the 1.x "phase" (the grounding pulse's fallback;
+the herald has its own anti-air). The 1.x clips stay in `sun_herald.py` as reference, unexported, and the anims module
+reuses its helpers (the staff solver `staff_world`/`staff_ground`, `flare_rot`, the robe table, `foot_lift_for`).
+
+| Clip | Ticks | What it is |
+|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 80, 60, 40 (loops) | the stand: serene, a slow breath, the staff still, the halo turning slowly; alert, the staff's head swaying, the free hand opening, a slow look round (the neck), the halo pulsing; fierce, trembling with heat, the free hand held out and clawing, the robe lifting, the halo racing |
+| `walk`, `walk_p2`, `walk_p3` | 32, 28, 24 (loops) | one cycle (two steps) a loop from the passing position (the base pose: the right foot under its hip, the left at the lowest point of its swing, the body at its highest), the body lowest in double support, the pelvis and torso counter-turning, the free arm swinging, the staff a walking staff; longer strides and a harder arm swing per stage, a shiver in stage 3 |
+| `intro` | 120 | kneels before its staff in an eclipse (its moon over its sun, head bowed, 0-11); dawn on `dawn` 12 (the moon slides up off the sun, the halo flares), it lifts its head and rises (16-28), lifts its staff and strikes it on the ground on `plant` 30, standing on the base pose by 40 (the veterans' cut); raises its staff to the sky, the free hand open, the halo blazing (`proclaim` 70), holds it, lowers it by 112 |
+| `phase2` | 70 | jolted (0-3), gathers itself, arms drawn in across its chest, the halo drawn small (3-14), bursts open on `burst` 16: the staff thrust up, the free arm flung up and out, chest and face to the sky, the halo flaring; holds it, trembling (16-44), settles by 60 |
+| `phase3` | 70 | struck forward (0-4), rears up, arms and staff spread wide, face to the sky (4-11), slams its staff down in both hands on `burst` 16, crouched over it, the halo flashing; holds it trembling, settles by 60 |
+| `stagger` | 50 | knocked back, the staff wobbling out, the halo knocked askew (0-4), sags onto its staff, knees giving, its free hand at its chest, head hanging, the halo tilted and flickering (4-12), sways there (12-38), straightens (38-50) |
+| `death` (held) | 140 | reels from the blow (`blow` 2), staggers, hand at its chest, the halo flickering (6-30), sinks onto its knees leaning on its staff (`kneel` 44), head bowed; its moon rises out of the halo and slides over its sun (`eclipse` 66), it lifts its face to the sky one last time (78) and bows again; burns out part by part (`burnout` 92, 98, 102, 106, 110: the halo, the arms with the staff, the head, the robe and mantle, the body), each gone within 6 ticks; gone by about 118 |
+| `attack.solar_flare` | 56 | the staff drawn back over its shoulder, coiled, leaning back (0-12), thrust forward on 14 so its sun points down the beam along the ground, the free hand braced under the shaft, crouched; held trembling to `beam_end` 39, drawn back by 56 |
+| `attack.sunburst` | 36 | gathers itself, crouched, arms across its chest, the halo small (0-14), trembles, bursts open on 18, arms and staff flung wide, the halo flaring |
+| `attack.corona_ring` | 71 | both hands raise the staff overhead, twirling it twice (2-12), drive it into the ground on 16, crouched over it as the ring runs out (to `ring_end` 56), rising slowly |
+| `attack.dawn_blade` | 59 | the staff swung up over its right shoulder (0-10); a forehand sweep across to its left (`sweeps` 14), wound up to its left, a backhand sweep to its right (27), raised overhead in both hands, a two-handed slash straight down before it (40), crouched into it; the staff's sun leads each sweep |
+| `attack.skyward_spears` | 33 | crouches, its free hand drawn back low (0-9), flings the sunspears up on 12, the arm thrown up and forward, held as they fly (`arrive` 18); the staff stays planted |
+| `attack.eclipse` | 78 | both arms rise wide as its moon rises out of the halo, comes forward and falls over its sun (0-15); on 16 it sweeps its arms down and drives its staff down (the darkness and the first pillar), drives it down again on each strike (`strikes` 31, 46, 61); the moon leaves the sun (62-75) |
+| `attack.sunspear_volley` | 49 | the staff swung up and back to its left (0-12), then one sweep from its left to its right along the fan of lines, a flick of the staff at each throw (`throws` 14 .. 26; the spears land on `hits` 18 .. 30, left to right) |
+| `attack.solar_wind` | 38 | the staff across its chest in both hands, crouched, leaning back, the robe drawn in (0-14), thrust forward like a bar on 16, lunging into it, the robe and mantle blown back, the halo flaring |
+| `attack.supernova` | 84 | rises off the ground 5 pixels (its feet hanging, toes down) and spreads its arms and staff wide as it charges, trembling harder and harder, the halo swelling and spinning ever faster (12-58); slams down on 60, crouched, arms swept forward, the halo flashing to 1.85 |
+| `attack.heliacal_rise` | 159 | crouches (0-6, `rise` 6), springs up, the staff raised high, its feet leaving the ground and hanging (Java lifts it 6-20); hovering, flings fire down at each wave (`waves` 20 .. 108: the staff swung down at the ground, the free arm flung out) and raises the staff again between them; holds it ready as it comes down, its feet reaching for the ground (`descend` 122), lands crouched on `land` 136, the staff struck down |
+
+Decisions:
+- **One base pose for every stage** (as the seraph): its "main" controller has no blend (`animTransition()` 0, the spinning
+  halo), so a stage-1 attack that plays in stage 3 hands over to `idle_p3` at its first frame at once; a stage posture
+  of its own would pop there. All three stages share the rest pose (`POSE`), every loop's terms are 0 at its first
+  frame, and the stages differ in how they move and in the parts the renderer grows in. The spec's "each phase also
+  changes the posture" is therefore met by motion, not a held posture (the seraph's decision too).
+- **The walks start on the base pose too**: the passing position of a walk is the only frame of a gait with both feet
+  under the hips. The swing foot's lift has two bumps (after the toe leaves, before the heel lands) and is 0 as it
+  passes the standing foot, which is where a real gait's toe clearance is lowest; the body is highest there (both legs
+  straight) and lowest in double support, so the walk's first frame is exactly the rest pose.
+- **`BodyLegs`**: animkit's `Legs` solves legs that hang from the root and takes the body over; the herald's hang from
+  "body". `BodyLegs` reads the body's own position and rotation from the clip, solves with `Legs.solve` and keys each
+  thigh relative to the body (the shins and feet do not depend on the parent). `finish` applies it to every clip, so a
+  clip only says where the feet go when they move (`kneel_feet`, `dangle_feet`, the walk's `walk_foot`). Feet in
+  `check.py`: planted clips slide at most 0.1 pixels; the walks slide by their stride, the kneels and hangs on purpose.
+- **`staff_dir`**: the staff aimed by its world direction (blended and normalised, so a sweep arcs from one direction to
+  the next) for the sweeps (dawn_blade, sunspear_volley, solar_wind); the other clips keep the 1.x solver's world tilt
+  (`staff_world`). The staff slides up through the hand wherever its foot would dip below the ground (`staff_ground`).
+- **The robe guard**: while the body is lower than at rest, `finish` shortens the robe panels and flares them, so the hem
+  never goes under the ground; the kneeling clips (intro, death) pool the robe on the ground instead.
+- **The intro: an eclipse, then dawn.** Its moon parked over its sun as it kneels (the 1.x eclipse bone), dawn on
+  `introDawn()` (the clip's `dawn` 12, shown its lag later: scene tick 13): a puff of flame from its halo and a chime;
+  its staff strikes the ground on `introPlant()` (31): a small ring of flame round the staff's foot, an anvil and a
+  fire charge; in the long intro a blaze from its halo as it proclaims (`introProclaim()`, 71). Effects at clip ticks
+  past a veteran's 40 are not scheduled (`onIntro(ticks)`). All small and round it; nothing crosses the title card.
+- **The stage change: it bursts open.** On `phaseBurst()` (the clip's `burst` 16 at the stage change's speed: scene tick
+  17 cinematic, 9 plain) a burst of flame and a few lava sparks from its halo (`burst`), with a blaze shot and a beacon
+  chime; the 1.x start-of-scene flame burst (120 particles, which covered the boss under the card) is gone. Both clips
+  share the beat (phase2 bursts open, phase3 slams its staff down on it). The new stage's sun fire still kindles on tick
+  16 of the scene (`PATCH_DELAY`, once the shockwave's throw is down), independent of the clip.
+- **The death: it burns out.** `deathFx` with `DeathBeats` (the Frost pattern), in both scene modes: flame from its chest
+  on the blow, a ring of ash round it as its knees strike the ground, smoke from its halo and a beacon going out as its
+  moon covers its sun, and as each part burns out embers (small flames, ash, smoke) drifting up from that part's middle,
+  its body the last and largest. The parts' middles at their beats are Java's points `ember_0`..`ember_4`
+  (`DEATH_EMBERS`), asserted by the anim script (`ember_check`, within 1 pixel). It never moves and pushes nothing.
+- **Rule 4.12 holds**: no scene effect touches anything.
+- **Head x/y keys** only in the scene and stagger clips (the intro's bowed head, the stagger's hanging head, the death's
+  last look up); the attack and loop clips key the neck.
+
+Clipping (`python tools/art/animkit/check.py sun_herald --stage N`): arm against trunk reaches 1 to 4 pixels where the
+arms cross the chest or the big pauldrons swing into the cuirass (sunburst's gather, the stage changes, the supernova's
+spread), the same depth the reviewed 1.x clips had (its `phase` 4.1); the shots show no visible clipping (the
+pauldrons are hollow-looking plates over the shoulders). No arm reaches the legs.
+
+Shared files touched in stage b (stage a's table above still holds, `SafePush` included): `client/Showcase.java` only
+(`heraldShots()` grows the tour: more named poses in its attack table, then `heraldTour()` with `heraldIntroShots`,
+`heraldSceneShots`, `heraldDeathShots`, `heraldBlendShots`, `heraldSequence`, `heraldLoopShots` and three helpers
+(`heraldFull`, `heraldCard`, `heraldSceneSetup`), all called from `heraldShots()`). No framework class, no shared art
+file (`bosslib.py`, `validate.py`, `animkit` unchanged). Deleting the `EdgeGuard`s (below) touched only the lane's own
+classes and tests.
+
+Every other animation file rebuilds byte-identical (every boss and minion of both families, rebuilt from its script
+and compared with git; only the titans' preview renders differed, put back). The `-PwriteTimings` runs again rewrote
+the other timings files in line endings only (put back).
+
+### Knockback: the framework's `BossKnockback` (stage b)
+
+The base brought `boss/BossKnockback` (a lowest-priority knockback listener that makes every boss's and boss minion's
+hit knockback safe, without marking a fully blocking player). The herald's own `EdgeGuard` (and the leviathan's) did
+only that, so both are gone (their own commit); `knockbackNeverThrowsOffTheIsland` (both bosses),
+`airborneVictimsAtTheEdgeComeDownOnTheIsland` and `blockedHitIsNotPushedOnScreen` stay and now pin the framework
+listener. The Ember Acolyte and the Starling are boss minions, so their bites are covered too.
+
+### Showcase (stage b)
+
+`-PshowcaseOnly="(hud_)?boss2_(sun_herald|minion_ember_acolyte).*|anim_check.*"` (`[AnimCheck] PASS`, 6769 frames, and no
+`[AnimCheck] FAIL` line anywhere in the run): stage a's steps (their attack table grown by named poses: the flare drawn
+back `_pose_m5`, the sunburst gathered `_pose_m4`, the corona's staff overhead `_pose_m6`, the blade's second and third
+sweeps `_pose_t13`/`_pose_t26`, the eclipse's raised arms and rising moon `_pose_m5`, the volley wound up `_pose_m8`
+and mid-sweep `_pose_t6`, the wind gathered `_pose_m4`, the supernova charging and levitating `_pose_m12`, the rise's
+second fling `_pose_t22`), then `heraldTour()`: `hud_boss2_sun_herald_intro` and `_de` (the card, the herald proclaiming
+above it), `_intro_t4` .. `_t104` (kneeling in its eclipse, the moon sliding off at dawn, rising, the staff strike at
+`_t30`, standing at `_t40`, proclaiming), `_phase2_t10/16/30/56`, `_phase3_t6/11/16/30`, `_stage3`, `_stage3_end`,
+`_stagger`, `_stagger_t4/26/42`, `_death_1/2/3` (44 knelt, 66 the eclipse, 98 burning out) with `_t92`/`_t106` and
+`_plain`, `_blend_start_t*` and `_blend_end_t*` (the supernova from idle_p3 and back), `_blend_stagger_t*`, `_idles`,
+`_idle_p1/2/3`, `_walk_p1/2/3` (two frames each), besides stage a's arena, fire, anti-air and Ember Acolyte shots. 129
+shots (224 with the setups), backed up in `run/screenshots/sun_herald_stage_b/`.
+
+What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
+- **The intro's card sits across the middle of the view**: the intro frames from a fighter's height had the herald
+  behind it; they use the card camera now (`heraldCard`: higher, farther, looking down at its feet), the herald standing
+  above the card, as the stage-change and death frames already did.
+- **`_stage3` at eye height**: the stage change's shockwave threw the (creative) camera player 16 blocks back, the
+  herald far off behind the card; it is a spectator at the card camera now, as for the phase frames.
+- **The blended stagger**: a herald with its AI on turned its back to the camera before the hit; it now has no AI until
+  the hit (which turns it on), so the blend frames show its front.
+- **The walks**: a herald set on an armour stand 32 blocks off never walked in the 26 ticks; it is sent walking along
+  the stage now (`getNavigation().moveTo`, the Frost Titan's way), two frames 6 ticks apart.
+- Seen and left: the stage change's white explosion (the framework's, see "Open for phase 3") hides the herald at
+  `_phase2_t10`, `_phase3_t6` and `_t11`; the supernova's lava sparks trail black smoke through the blend-end frames
+  (stage a's effect, for Fx 2.0); the flare's flames still start in front of its head while the staff's sun points lower
+  (for Fx 2.0, see below).
+
 ### Open for phase 3
 
 - **Shields and the herald's blows** (balance): its hits are `strike`, a melee `mobAttack` from the herald, so a raised
@@ -1051,13 +1178,19 @@ One important item and the notes' nits, before stage b (TDD: each test failed on
   `ArenaEdits` call to re-time a standing edit; not worth one for this.
 - **The burst's reach**: the supernova hits within a 40-block sphere round its core and inside its 40-block circle (the
   1.x box was 40 blocks each way): a player more than about 40 blocks above its core is out of it.
+- **The stage change's explosion hides the boss** (framework, `CelestialBoss` at the start of every TRANSITION: two
+  `EXPLOSION_EMITTER` particles at the boss's middle): its white clouds cover the herald for about the first 12 ticks of
+  the scene, under the title card (`boss2_sun_herald_phase2_t10`, `_phase3_t6`, `_phase3_t11`), which guide rule 4.6
+  asks no boss effect to do. The herald's own effects there are gone (its stage-a flame burst) or come on the burst
+  (tick 17); the framework's explosion is for phase 3 or the Fx 2.0 pass to shrink.
 - **`SafePush.burns()` names `stars.SunFireBlock`** (a shared framework class knowing a Stars block, added in the first fix
   round): phase 3 moves it to a block tag (unsafe landing ground: lava, fire, magma, sun fire), so no lane's block is
   named in `boss/`.
 
-### Effects for stage b (Fx 2.0)
+### Effects for the Fx 2.0 pass
 
-Stage a's visuals are placeholders (particles and block displays); stage b replaces them with Fx 2.0:
+Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the herald's effects stay at stage a's level
+(particles and block displays), and stage b's scene effects are particles too. What Fx 2.0 should replace:
 - the flare: a real beam from the staff along its line (now flame particles), and burning ground under it;
 - the corona ring: a ring-shaped fire wave (now a flame-particle ring);
 - the sunburst and the landing: a burst of light and a shockwave (now flame, lava and explosion particles);
@@ -1068,7 +1201,14 @@ Stage a's visuals are placeholders (particles and block displays); stage b repla
 - the solar wind: a sheet of wind and light rolling out (now cloud particles);
 - the rise: flames under its feet as it lifts (now flame particles); the stage change's flare;
 - sun fire itself: the block's animated texture stays (it is a block, not an effect); its rising sparks (`animateTick`,
-  small flames) could become Fx embers and a heat shimmer.
+  small flames) could become Fx embers and a heat shimmer;
+- the intro (stage b): the dawn's flame puff from its halo (a burst of sunrays), the staff strike's flame ring (a ring
+  of fire running out over the ground), the proclamation's blaze (a flare of the halo);
+- the stage change's burst (stage b): flame and lava sparks from its halo (a sunburst of rays and a shockwave of light);
+- the death (stage b): the blow's flame, the kneel's ash ring (a dust ring), the eclipse's smoke (the halo's light
+  going out), each part's embers (glowing flakes drifting up as it burns away);
+- the flare's beam starts at `front(0.9, 0.78)`, a point in front of its head; the clip points the staff's sun down the
+  beam lower and to its right: Fx 2.0's beam should start at the staff's sun (a model point, as the death's embers).
 
 ### Gotchas
 

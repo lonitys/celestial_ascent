@@ -2490,17 +2490,17 @@ public final class Showcase {
     private static void heraldShots() {
         // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
         Object[][] attacks = {
-                {"solar_flare", 0, "stand", new int[]{-2, 4, 20}, new int[]{0}},
-                {"sunburst", 0, "near", new int[]{-2, 1}, new int[]{0}},
-                {"corona_ring", 0, "stand", new int[]{-2, 8, 22}, new int[]{0}},
-                {"dawn_blade", 0, "near", new int[]{-2, 1, 11, 26}, new int[]{0, 13}},
+                {"solar_flare", 0, "stand", new int[]{-2, 4, 20}, new int[]{0, -5}},
+                {"sunburst", 0, "near", new int[]{-2, 1}, new int[]{0, -4}},
+                {"corona_ring", 0, "stand", new int[]{-2, 8, 22}, new int[]{0, -6}},
+                {"dawn_blade", 0, "near", new int[]{-2, 1, 11, 26}, new int[]{0, 13, 26}},
                 {"skyward_spears", 0, "flier", new int[]{-2, 3}, new int[]{0}},
-                {"eclipse", 1, "stand", new int[]{-2, 8, 15}, new int[]{0}},
-                {"sunspear_volley", 1, "stand", new int[]{-2, 4, 12}, new int[]{0}},
-                {"solar_wind", 1, "mob", new int[]{-2, 2, 6}, new int[]{0}},
-                {"supernova", 2, "stand", new int[]{-30, -2, 1}, new int[]{0}},
+                {"eclipse", 1, "stand", new int[]{-2, 8, 15}, new int[]{0, -5}},
+                {"sunspear_volley", 1, "stand", new int[]{-2, 4, 12}, new int[]{0, -8, 6}},
+                {"solar_wind", 1, "mob", new int[]{-2, 2, 6}, new int[]{0, -4}},
+                {"supernova", 2, "stand", new int[]{-30, -2, 1}, new int[]{0, -12}},
                 {"heliacal_rise", 2, "stand", new int[]{-6, 8, 30, com.celestialascent.stars.SunHerald.LAND_ZONE_AT + 2,
-                        com.celestialascent.stars.SunHerald.LAND_AT + 2}, new int[]{0}},
+                        com.celestialascent.stars.SunHerald.LAND_AT + 2}, new int[]{0, 22}},
         };
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
@@ -2521,12 +2521,258 @@ public final class Showcase {
         heraldFireShots();
         heraldArenaShots();
         heraldMinionShots();
+        // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
+        heraldTour();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             cmd(p, "kill @e[type=minecraft:pig]");
             cmd(p, "gamerule mobGriefing true");
             discardBosses(p);
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Sun Herald, stage b: the full tour
+
+    /** The camera of the herald's whole-body scene shots: in front of it, a little to its side, level with its chest. */
+    private static void heraldFull(ServerPlayer p) {
+        look(p, -4.5, 202.4, 2.5, 0, 201.7, HD_Z);
+    }
+
+    /**
+     * The camera of the herald's shots under a title card (the intro, the stage changes, the death): farther and higher,
+     * looking down at its feet, so it stands in the middle of the view, its halo clear of the card above.
+     */
+    private static void heraldCard(ServerPlayer p) {
+        look(p, 0, 204.5, -2, 0, 199.8, HD_Z);
+    }
+
+    /**
+     * A herald for the scene shots: stage {@code phase}, no intro, on its place facing the camera. Without {@code ai} it
+     * keeps that yaw until a step turns its AI on as it starts a scene (the scene then holds its yaw).
+     */
+    private static void heraldSceneSetup(ServerPlayer p, int phase, boolean ai) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "smooth_stone", 6000);
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+        cmd(p, "kill @e[type=minecraft:pig]");
+        cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f]"
+                + ",PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + (ai ? "" : ",NoAI:1b") + "}");
+        heraldFull(p);
+    }
+
+    /**
+     * Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops. Every step is named
+     * boss2_sun_herald_* (or hud_boss2_sun_herald_*), so -PshowcaseOnly="(hud_)?boss2_sun_herald.*" runs them with the
+     * stage-a steps.
+     */
+    private static void heraldTour() {
+        heraldIntroShots();
+        heraldSceneShots();
+        heraldBlendShots();
+        heraldLoopShots();
+    }
+
+    /**
+     * The intro: the player's Sun Herald kill is forgotten first (else the showcase player, who defeated every boss, gets
+     * the 40-tick veterans' intro without a card). The HUD shots come 72 ticks in (the card fully in, the herald
+     * proclaiming); then the intro frozen at clip ticks 4 to 110 ({@code sceneTickOf(INTRO, t)}): kneeling in its eclipse,
+     * the dawn, rising, the staff strike, standing where the veterans' intro ends (40), raising its staff, proclaiming,
+     * lowering it.
+     */
+    private static void heraldIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_sun_herald_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                forgetKill(p, "sun_herald");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                heraldCard(p);
+            });
+            step(72, "hud_boss2_sun_herald_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                heraldCard(p);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 13, 16, 22, 30, 40, 60, 72, 104}) {
+            step(20, "boss2_sun_herald_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", 6000);
+                forgetKill(p, "sun_herald");
+                heraldCard(p); // the intro's title card sits across the middle of the view: the herald stands above it
+            });
+            step(t + FROZEN_MARGIN, "boss2_sun_herald_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                var s = herald(p);
+                // The intro starts on the herald's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /**
+     * The scenes, frozen at their moments in clip ticks ({@link CelestialBoss#sceneTickOf}): stage 2 at 10 (gathered), 16
+     * (the burst), 30 and 56 (settling); stage 3 at 6 (struck), 11 (rearing, spread wide), 16 (the slam) and 30; the
+     * stagger at 4, 12, 26 and 42; the death at 44 (knelt), 66 (the eclipse), 98 (burning out: its halo gone, its arms
+     * going) and, cinematic only, 92 and 106; then the first three with cinematic scenes off (the plain 80-tick death plays
+     * the clip at 1.75). The health change or hit takes effect on the herald's next tick, hence one tick more of /tick
+     * step. The camera is a spectator for the stage changes: the shockwave pushes every other player back.
+     */
+    private static void heraldSceneShots() {
+        int[][] stages = {{1, 10}, {1, 16}, {1, 30}, {1, 56}, {2, 6}, {2, 11}, {2, 16}, {2, 30}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_sun_herald_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                heraldSceneSetup(p, to - 1, false);
+                heraldCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {NoAI:0b,Health:" + (to == 1 ? 600 : 300) + "f}");
+                cmd(p, "tick freeze");
+                var s = herald(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_sun_herald_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> heraldSceneSetup(p, 0, false));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.setNoAi(false); // the stagger starts on its next AI tick
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        heraldDeathShots("", new String[]{"death_1", "death_2", "death_3", "death_t92", "death_t106"}, new int[]{44, 66, 98, 92, 106});
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        heraldDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{44, 66, 98});
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // Stage 3 from in front at eye height (its wings and crown growing in, then settled; stage 2 is in the arena shots).
+        step(30, "boss2_sun_herald_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldSceneSetup(p, 1, true);
+            heraldCard(p);
+            cmd(p, "gamemode spectator"); // the shockwave pushes every other player back
+        });
+        step(30, "boss2_sun_herald_stage3", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:300f}");
+        step(70, "boss2_sun_herald_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(5, null, 0, 0, "gamemode creative");
+    }
+
+    /** The death at these clip ticks, each frozen on the DEATH tick that shows it ({@link CelestialBoss#sceneTickOf}). */
+    private static void heraldDeathShots(String suffix, String[] names, int[] at) {
+        for (int k = 0; k < names.length; k++) {
+            int t = at[k];
+            String shot = "boss2_sun_herald_" + names[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                heraldSceneSetup(p, 0, false);
+                heraldCard(p); // under the DEFEATED card
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = herald(p);
+                cmd(p, "kill @e[type=celestialascent:sun_herald]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, where a pop would show ("main" does not blend for the herald, "attack" blends 4): a
+     * stage-3 attack (supernova) starting from idle_p3, 1 to 6 ticks after it is forced; its end back into the loop (84
+     * ticks: from its last ticks to 4 after); and the stagger starting from the stage-1 stand, 1 to 7 ticks.
+     */
+    private static void heraldBlendShots() {
+        heraldSequence("boss2_sun_herald_blend_start", 2, true, true, p -> heraldForce(p, "supernova"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        heraldSequence("boss2_sun_herald_blend_end", 2, true, true, p -> heraldForce(p, "supernova"), 80, new int[]{82, 84, 85, 86, 88, 90});
+        // Without its AI until the hit, so it faces the camera (with it, it turned away before the hit).
+        heraldSequence("boss2_sun_herald_blend_stagger", 0, false, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.setNoAi(false); // the stagger starts on its next AI tick
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** {@link #frostSequence} for the herald: one herald (stage {@code phase}, with its AI if {@code ai}) frozen, started, stepped. */
+    private static void heraldSequence(String name, int phase, boolean stand, boolean ai, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldSceneSetup(p, phase, ai);
+            if (stand) cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The loops: the three stands side by side (stage 1, 2, 3 from left to right), each stage's stand alone (with no AI,
+     * facing the camera), and each stage's walk: a herald sent walking along the stage, seen from its side, two frames.
+     */
+    private static void heraldLoopShots() {
+        step(50, "boss2_sun_herald_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_stone", 6000);
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            for (int k = 0; k < 3; k++) {
+                // The camera looks south (+z), so its left is +x: stage 1 on the left.
+                cmd(p, "summon celestialascent:sun_herald " + ((1 - k) * 8) + " 200 14 {Rotation:[180f,0f],NoAI:1b,PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 0, 203.5, -4, 0, 202.0, 14);
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_sun_herald_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> heraldSceneSetup(p, phase, false));
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_sun_herald_walk_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", 6000);
+                cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+                cmd(p, "summon celestialascent:sun_herald -14 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -4, 202.2, -1, -8, 201.9, 8);
+            });
+            // Sent walking along the stage (as the Frost Titan's walk shots), seen from its side: two frames 6 ticks apart.
+            step(36, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(16, 200, 8, 1.0);
+                }
+            });
+            step(6, shot + "_2", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
     }
 
     /** The herald near the camera player, or null. */
