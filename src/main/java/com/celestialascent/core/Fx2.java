@@ -24,7 +24,8 @@ public final class Fx2 {
     private Fx2() {}
 
     /**
-     * The shapes. The first six are sheets (a deformable textured mesh), the last two lightning.
+     * The shapes. The first six are sheets (a deformable textured mesh), then two kinds of lightning, then (FX-2) a
+     * volume of flakes or streaks, a beam and debris.
      *
      * <p><b>Append only.</b> A kind's id on the wire is its ordinal ({@code BossFxPayload}): new kinds go at the end, none
      * is ever reordered or removed. A client that gets an id it does not know drops that effect ({@link #byId} null) and
@@ -47,7 +48,17 @@ public final class Fx2 {
         /** Branching lightning from {@code from} (the sky) to {@code to} (the strike), flickering for its few ticks. */
         BOLT,
         /** A crackling arc between two points (chain lightning, zaps, tethers): no branches, re-forms every 2 ticks. */
-        ARC;
+        ARC,
+        /**
+         * A volume of flakes or streaks filling a region (a cylinder on {@code from}, or a box): blizzard snow, rain,
+         * embers and ash, star dust, void motes, by its material ({@link #volume}). {@code to} is not a position: it lies
+         * the wind (blocks a second) away from {@code from}.
+         */
+        VOLUME,
+        /** A beam from {@code from} to {@code to}: a scrolling, glowing core in a coloured glow with soft ends ({@link #beam}). */
+        BEAM,
+        /** Chunks thrown from {@code from} on arcs, landing and bouncing around {@code to} (its height is the floor) ({@link #debris}). */
+        DEBRIS;
 
         private static final Kind[] VALUES = values();
 
@@ -59,6 +70,11 @@ public final class Fx2 {
             };
         }
 
+        /** Whether {@code to} is a position (everything but a volume, whose {@code to} carries its wind). */
+        public boolean toIsPosition() {
+            return this != VOLUME;
+        }
+
         /** The kind with this id (its ordinal), or null for an id this version does not know. */
         public static Kind byId(int id) {
             return id >= 0 && id < VALUES.length ? VALUES[id] : null;
@@ -66,7 +82,9 @@ public final class Fx2 {
     }
 
     /**
-     * What a sheet is made of (FX-2 adds the mod's own nebula and void). Bolts take only their colour.
+     * What an effect is made of. Bolts take only their colour; a volume's material picks what fills it (ice: blizzard
+     * snow, water: rain, lava: embers and ash, nebula: star dust, void: motes, light: drifting motes of light); a beam's
+     * picks its core and glow; debris takes its {@link Piece}.
      *
      * <p><b>Append only</b>, as {@link Kind}: the id on the wire is the ordinal; an unknown id is dropped by the client.
      */
@@ -78,7 +96,11 @@ public final class Fx2 {
         /** ice, translucent, a frost band and sparkles. */
         ICE,
         /** Radiant light: full bright, additive, gold to white. */
-        LIGHT;
+        LIGHT,
+        /** Nebula: swirling violet, rose and teal gas with stars in it (the mod's own sprite), full bright, translucent. */
+        NEBULA,
+        /** Void: near-black violet, a faint glow at its edges, swallowing light (the mod's own sprite). */
+        VOID;
 
         private static final Material[] VALUES = values();
 
@@ -103,10 +125,14 @@ public final class Fx2 {
      * foam arms turning on it, and a spout rising from the eye as high as its axis is long (none below half a block).
      */
     public static final int VORTEX = 1 << 4;
+    /** A beam pulses: its glow swells and its core brightens a few times a second. */
+    public static final int PULSE = 1 << 5;
+    /** A volume fills a box ({@code width} its half-size along x, {@code inner} along z) instead of a cylinder. */
+    public static final int BOX = 1 << 6;
     private static final int QUALITY_SHIFT = 8;
     private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -117,6 +143,40 @@ public final class Fx2 {
     public static final int MAX_TICKS = 12_000;
     /** Largest width, height or inner size, and longest distance between {@code from} and {@code to}. */
     public static final double MAX_SIZE = 64, MAX_SPAN = 128;
+    /** Most a volume's density may be scaled ({@link Spec#density}). */
+    public static final double MAX_DENSITY = 4;
+    /** Most pieces of debris a spec may ask for ({@link Spec#count}). */
+    public static final int MAX_PIECES = 256;
+
+    /**
+     * What a piece of {@link Kind#DEBRIS} is (its shape, texture and how it flies).
+     *
+     * <p><b>Append only</b>, as {@link Kind}: the id travels in the spec's {@code mask}; an id a client does not know draws
+     * nothing.
+     */
+    public enum Piece {
+        /** A shard of clear ice: a long, thin splinter, tumbling fast. */
+        ICE_SHARD,
+        /** A chunk of stone (cobble and deepslate), tumbling. */
+        ROCK,
+        /** A molten lava bomb: glowing, crusting over, trailing embers. */
+        LAVA_BOMB,
+        /** A white feather: light, swinging down slowly on the air. */
+        FEATHER,
+        /** A plate of armour (iron, tinted by the spec's colour), flat and spinning. */
+        ARMOR,
+        /** A fragment of a star: a glowing crystal with a sparkling trail. */
+        STAR,
+        /** A chunk of end stone, tumbling. */
+        END_STONE;
+
+        private static final Piece[] VALUES = values();
+
+        /** The piece with this id (its ordinal), or null for an id this version does not know. */
+        public static Piece byId(int id) {
+            return id >= 0 && id < VALUES.length ? VALUES[id] : null;
+        }
+    }
     /** Farthest a position may lie from the origin on any axis (the world's hard edge, Level.MAX_LEVEL_SIZE). */
     public static final double MAX_COORD = 3.0E7;
 
@@ -125,19 +185,24 @@ public final class Fx2 {
      * depends on the kind (see the builders):
      * <ul>
      *   <li>{@code width}: a wave's half-width, a wall's thickness, a funnel's top radius, a tube's start radius, a pool's
-     *       or dome's radius, a bolt's glow width;</li>
+     *       or dome's radius, a bolt's glow width, a volume's radius (a box's half-size along x), a beam's glow radius,
+     *       how far around {@code to} debris lands;</li>
      *   <li>{@code height}: a wave's or wall's height, a funnel's height (its axis is {@code from} to {@code to}), a
-     *       tube's arc (how far its middle bulges up), a pool's ripple height, a dome's vertical radius;</li>
+     *       tube's arc (how far its middle bulges up), a pool's ripple height, a dome's vertical radius, a volume's
+     *       height, how high debris arcs above the higher of its ends;</li>
      *   <li>{@code inner}: a funnel's bottom radius, a tube's end radius (0: as at the start), a pool's inner radius (a
-     *       ring), a bolt's core width.</li>
+     *       ring), a bolt's core width, a volume's inner radius (a box's half-size along z), a beam's core radius, a
+     *       piece of debris's size.</li>
      * </ul>
      *
      * @param ticks  how long it runs: for a wave its travel (it breaks and drains in {@link Fx2Hits#WAVE_BREAK} more
      *               ticks), for every other kind its whole life
      * @param color  0xRRGGBB tint, or 0 for the material's own (water: the biome's water colour; bolts: white-blue)
      * @param seed   the noise and the bolt's branches; 0 lets {@code CelestialBoss.fx} pick one
-     * @param mask   gaps of a wave or wall: bit i set means lane i (of {@link #LANES}) is filled
-     * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}
+     * @param mask   gaps of a wave or wall: bit i set means lane i (of {@link #LANES}) is filled; a volume's density in per
+     *               cent ({@link #NO_GAPS}: 100); debris's {@link Piece} id (low 8 bits) and count (the 16 bits above)
+     * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
+     *               {@link #PULSE}, {@link #BOX}
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {
@@ -180,6 +245,26 @@ public final class Fx2 {
         /** Gaps: bit i set means lane i (of {@link #LANES}, left to right along a wave's crest) has the material. */
         public Spec gaps(int laneMask) {
             return new Spec(kind, material, from, to, width, height, inner, ticks, color, seed, laneMask, flags);
+        }
+
+        /**
+         * A volume's wind in blocks a second (added to its flakes' own fall or rise): {@code to} goes that far from
+         * {@code from}. At most {@link #MAX_SPAN}.
+         */
+        public Spec wind(double x, double y, double z) {
+            return new Spec(kind, material, from, from.add(x, y, z), width, height, inner, ticks, color, seed, mask, flags);
+        }
+
+        /** A volume's density, 1 its material's own (0 to {@link #MAX_DENSITY}, in steps of a hundredth). */
+        public Spec density(double d) {
+            int pc = (int) Math.round(Math.max(0, Math.min(MAX_DENSITY, d)) * 100);
+            return new Spec(kind, material, from, to, width, height, inner, ticks, color, seed, pc, flags);
+        }
+
+        /** How many pieces of debris at high quality (1 to {@link #MAX_PIECES}; 0 its piece's own). */
+        public Spec count(int n) {
+            int c = Math.max(0, Math.min(MAX_PIECES, n));
+            return new Spec(kind, material, from, to, width, height, inner, ticks, color, seed, (mask & 0xFF) | (c << 8), flags);
         }
 
         public Spec with(int flag) {
@@ -232,8 +317,14 @@ public final class Fx2 {
                 case WAVE, WALL -> {
                     if (flat < 1e-3) return "no horizontal direction";
                 }
-                case FUNNEL, TUBE, BOLT, ARC -> {
+                case FUNNEL, TUBE, BOLT, ARC, BEAM -> {
                     if (from.distanceToSqr(to) < 1e-6 && !(kind == Kind.FUNNEL && has(VORTEX))) return "no direction";
+                }
+                case VOLUME -> {
+                    if (mask != NO_GAPS && (mask < 0 || mask > MAX_DENSITY * 100)) return "a density outside 0.." + MAX_DENSITY;
+                }
+                case DEBRIS -> {
+                    if (mask != NO_GAPS && (mask >>> 8 & 0xFFFF) > MAX_PIECES) return "more than " + MAX_PIECES + " pieces";
                 }
                 default -> { }
             }
@@ -259,13 +350,16 @@ public final class Fx2 {
                 case FUNNEL -> {
                     if (from.distanceToSqr(end) < 1e-6 && (flags & VORTEX) == 0) end = from.add(0, 1, 0);
                 }
-                case TUBE, BOLT, ARC -> {
+                case TUBE, BOLT, ARC, BEAM -> {
                     if (from.distanceToSqr(end) < 1e-6) end = from.add(0, -1, 0);
                 }
                 default -> { }
             }
+            int m = mask;
+            if (kind == Kind.VOLUME && m != NO_GAPS) m = (int) Math.max(0, Math.min(MAX_DENSITY * 100, m));
+            if (kind == Kind.DEBRIS && m != NO_GAPS) m = (m & 0xFF) | (Math.min(MAX_PIECES, m >>> 8 & 0xFFFF) << 8);
             return new Spec(kind, material, from, end, clampSize(width), clampSize(height), clampSize(inner),
-                    Math.max(1, Math.min(MAX_TICKS, ticks)), color & 0xFFFFFF, seed, mask, flags & KNOWN_FLAGS);
+                    Math.max(1, Math.min(MAX_TICKS, ticks)), color & 0xFFFFFF, seed, m, flags & KNOWN_FLAGS);
         }
 
         private static float clampSize(float v) {
@@ -376,5 +470,78 @@ public final class Fx2 {
     /** A crackling arc between two points; glow 0.35 wide around a 0.07 core. */
     public static Spec arc(Vec3 from, Vec3 to, int ticks) {
         return spec(Kind.ARC, from, to, 0.35, 0, 0.07, ticks);
+    }
+
+    // ---- FX-2: volumes, beams, debris -----------------------------------------------------------------------
+
+    /**
+     * A volume filling a cylinder {@code radius} wide and {@code height} high standing on {@code base}; its material picks
+     * what fills it (see {@link #blizzard}, {@link #rain}, {@link #embers}, {@link #stardust}, {@link #motes}). Its flakes
+     * are a pure function of the spec and the time, wrapping inside the region, so every client sees the same field; it
+     * fades in over its first ticks and out over its last, thins out around warning zones, and wraps the camera inside it
+     * in a local fog and tint (capped: the arena stays readable). {@link Spec#wind}, {@link Spec#density},
+     * {@link Spec#inner} (a hollow middle), {@link #BOX} via {@link #volumeBox}.
+     */
+    public static Spec volume(Vec3 base, double radius, double height, int ticks) {
+        return new Spec(Kind.VOLUME, Material.ICE, base, base, (float) radius, (float) height, 0, ticks, 0, 0L, NO_GAPS, 0);
+    }
+
+    /** A volume filling a box {@code 2 halfX} by {@code 2 halfZ} and {@code height} high standing on {@code base}. */
+    public static Spec volumeBox(Vec3 base, double halfX, double halfZ, double height, int ticks) {
+        return new Spec(Kind.VOLUME, Material.ICE, base, base, (float) halfX, (float) height, (float) halfZ, ticks, 0, 0L, NO_GAPS, BOX);
+    }
+
+    /** Blizzard snow driven by the wind (east at 11 blocks a second unless {@link Spec#wind} says otherwise), in gusts. */
+    public static Spec blizzard(Vec3 base, double radius, double height, int ticks) {
+        return volume(base, radius, height, ticks).material(Material.ICE).wind(11, 0, 0);
+    }
+
+    /** Rain: long thin streaks falling fast, slanted by the wind (a breeze unless {@link Spec#wind} says otherwise). */
+    public static Spec rain(Vec3 base, double radius, double height, int ticks) {
+        return volume(base, radius, height, ticks).material(Material.WATER).wind(2.5, 0, 1);
+    }
+
+    /** Embers and ash rising, flickering and drifting from the ground (lava). */
+    public static Spec embers(Vec3 base, double radius, double height, int ticks) {
+        return volume(base, radius, height, ticks).material(Material.LAVA).wind(0.4, 0, 0.2);
+    }
+
+    /** Star dust: slow, soft, sparkling motes in nebula colours. */
+    public static Spec stardust(Vec3 base, double radius, double height, int ticks) {
+        return volume(base, radius, height, ticks).material(Material.NEBULA);
+    }
+
+    /** Void motes: slow dark motes with a faint violet glow, drifting up. */
+    public static Spec motes(Vec3 base, double radius, double height, int ticks) {
+        return volume(base, radius, height, ticks).material(Material.VOID);
+    }
+
+    /**
+     * A beam from {@code from} to {@code to}, its glow {@code radius} wide around a core a third of that: it shoots out
+     * over its first ticks ({@code Fx2Hits.beamReach}), holds with its texture scrolling along it, and thins out over its
+     * last ({@code Fx2Hits.beamScale}); its ends are soft. Light by default (a light pillar; a laser or a repair beam with
+     * {@link Spec#color}); void for void rays; {@link #PULSE} pulses it. Hits: {@code Fx2Hits.beamHits}.
+     */
+    public static Spec beam(Vec3 from, Vec3 to, double radius, int ticks) {
+        return new Spec(Kind.BEAM, Material.LIGHT, from, to, (float) radius, 0, (float) (radius / 3), ticks, 0, 0L, NO_GAPS, 0);
+    }
+
+    /**
+     * Debris: pieces ({@link Spec#count}, else the piece's own number) thrown from {@code from} on arcs rising 3 blocks
+     * ({@link Spec#height}) above the higher end, landing within {@code spread} of {@code landing} (whose height is the
+     * floor), bouncing and fading out by the end of {@code ticks}; {@link Spec#inner} sizes the pieces. Client only and
+     * deterministic: every piece's arc and bounces are closed-form in the seed and the time ({@code Fx2Shapes.debris}).
+     */
+    public static Spec debris(Vec3 from, Vec3 landing, double spread, Piece piece, int ticks) {
+        Material m = switch (piece) {
+            case LAVA_BOMB -> Material.LAVA;
+            case ICE_SHARD -> Material.ICE;
+            case STAR -> Material.NEBULA;
+            case END_STONE -> Material.VOID;
+            case FEATHER -> Material.LIGHT;
+            default -> Material.WATER;
+        };
+        return new Spec(Kind.DEBRIS, m, from, landing, (float) spread, 3, (float) Fx2Shapes.pieceSize(piece), ticks, 0, 0L,
+                piece.ordinal(), 0);
     }
 }

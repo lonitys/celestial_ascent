@@ -363,6 +363,59 @@ public final class Fx2Hits {
         return Fx2Shapes.smooth(s.ticks() - Fx2Shapes.clamp(s.ticks() * 0.12, 2, 6), s.ticks(), t);
     }
 
+    // ================================================================== beam
+
+    /** Ticks a beam takes to shoot out to its end (a sixth of its life, 1 to 6). */
+    static double beamExtend(Spec s) {
+        return Fx2Shapes.clamp(s.ticks() / 6.0, 1, 6);
+    }
+
+    /** {@link #beamExtend} for the golden tests. */
+    public static double beamExtendForTests(Spec s) {
+        return beamExtend(s);
+    }
+
+    /** How far a beam reaches along from {@code from} to {@code to} now (0 to 1): at constant speed over its first ticks. */
+    public static double beamReach(Spec s, double t) {
+        return Fx2Shapes.clamp(t / beamExtend(s), 0, 1);
+    }
+
+    /** How thick a beam is now (share of its radii): it swells to full over 2 ticks and thins to nothing over its last. */
+    public static double beamScale(Spec s, double t) {
+        double fall = Fx2Shapes.clamp(s.ticks() * 0.25, 2, 10);
+        return Fx2Shapes.smooth(0, 2, t) * (1 - Fx2Shapes.smooth(s.ticks() - fall, s.ticks(), t));
+    }
+
+    /** The point the beam has reached now ({@link #beamReach} of the way from {@code from} to {@code to}). */
+    public static Vec3 beamHead(Spec s, double t) {
+        return s.from().lerp(s.to(), beamReach(s, t));
+    }
+
+    /**
+     * The beam's hit radius now: its core and half its glow ({@code inner} plus half of {@code width - inner}), times
+     * {@link #beamScale}. The glow's soft outer half is looks only.
+     */
+    public static double beamRadius(Spec s, double t) {
+        return (s.inner() + 0.5 * Math.max(0, s.width() - s.inner())) * beamScale(s, t);
+    }
+
+    /**
+     * Whether the beam touches a box now (an entity's bounding box): the box comes within {@link #beamRadius} of the line
+     * from {@code from} to the beam's head ({@link #beamHead}). The nearest point of the line to the box's centre is
+     * taken, then its distance to the box itself.
+     */
+    public static boolean beamHits(Spec s, double t, AABB box) {
+        double r = beamRadius(s, t);
+        if (r <= 0) return false;
+        Vec3 a = s.from(), b = beamHead(s, t), c = box.getCenter();
+        double dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len2 = dx * dx + dy * dy + dz * dz;
+        double f = len2 < 1e-12 ? 0 : Fx2Shapes.clamp(((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / len2, 0, 1);
+        double px = a.x + dx * f, py = a.y + dy * f, pz = a.z + dz * f;
+        double ox = Math.max(0, Math.max(box.minX - px, px - box.maxX)), oy = Math.max(0, Math.max(box.minY - py, py - box.maxY)),
+                oz = Math.max(0, Math.max(box.minZ - pz, pz - box.maxZ));
+        return ox * ox + oy * oy + oz * oz <= r * r;
+    }
+
     // ================================================================== bolt and arc
 
     /** How often a bolt flashes in its life (1 to 3, from its seed, at most one per 2 ticks). */

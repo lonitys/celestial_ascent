@@ -4,9 +4,10 @@ import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Spec;
 
 /**
- * The four painters behind one door: what {@link FxRenderer} draws an effect with, and what the painters' tests drive
- * with a recording {@link FxBackend}. Pure: no game state, only the spec, the time, the quality and form, and the backend.
- * One instance per thread (the painters keep working arrays).
+ * The painters behind one door: what {@link FxRenderer} draws an effect with, and what the painters' tests drive with a
+ * recording {@link FxBackend}. Pure: no game state, only the spec, the time, the quality and form, the backend, and for
+ * volumes the warning zones they thin out around ({@link FxThin}). One instance per thread (the painters keep working
+ * arrays).
  */
 public final class FxPainters {
     /** Water's colour when nothing else gives one (the plains' water). */
@@ -16,7 +17,17 @@ public final class FxPainters {
     private final SprayPainter sprays = new SprayPainter();
     private final CrystalPainter crystals = new CrystalPainter();
     private final BoltPainter bolts = new BoltPainter();
+    private final VolumePainter volumes = new VolumePainter();
+    private final BeamPainter beams = new BeamPainter();
+    private final DebrisPainter debris = new DebrisPainter();
     private final SheetPainter.Mat mat = new SheetPainter.Mat();
+    /** The zones volumes thin out around this frame (the renderer's; null: none, as in the tests). */
+    private FxThin thin;
+
+    /** The warning zones volumes thin out around from now on (null: none). */
+    public void thin(FxThin zones) {
+        thin = zones;
+    }
 
     /** What one effect keeps between frames: its bolt's lines for the stroke last drawn. */
     public static final class Memo {
@@ -29,6 +40,18 @@ public final class FxPainters {
      */
     public int estimate(Spec s, FxQuality quality, FxForm form) {
         if (bolt(s.kind())) return BoltPainter.estimate(s, quality, form);
+        switch (s.kind()) {
+            case VOLUME -> {
+                return VolumePainter.estimate(s, quality, form);
+            }
+            case BEAM -> {
+                return BeamPainter.estimate(s, quality, form);
+            }
+            case DEBRIS -> {
+                return DebrisPainter.estimate(s, quality, form);
+            }
+            default -> { }
+        }
         if (!s.kind().isSheet()) return 0;
         return sheets.estimate(s, quality, form) + sprays.estimate(s, quality, form) + crystals.estimate(s, quality, form);
     }
@@ -41,7 +64,22 @@ public final class FxPainters {
     public int paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, int waterColor, Memo memo,
                      double cx, double cy, double cz, int light) {
         if (bolt(s.kind())) return bolts.paint(be, s, t, fade, quality, form, memo.bolt, cx, cy, cz);
-        if (!s.kind().isSheet()) return -1; // a kind no painter here knows (FX-2 adds its own)
+        switch (s.kind()) {
+            case VOLUME -> {
+                volumes.paint(be, s, t, fade, quality, form, cx, cy, cz, light, thin);
+                return -1;
+            }
+            case BEAM -> {
+                beams.paint(be, s, t, fade, quality, form, cx, cy, cz);
+                return -1;
+            }
+            case DEBRIS -> {
+                debris.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
+                return -1;
+            }
+            default -> { }
+        }
+        if (!s.kind().isSheet()) return -1; // a kind no painter here knows
         sheets.paint(be, s, t, fade, quality, form, SheetPainter.mat(be, s, waterColor, mat), cx, cy, cz, light);
         sprays.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
         crystals.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
@@ -54,6 +92,10 @@ public final class FxPainters {
      */
     public void paintDetails(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy,
                              double cz, int light) {
+        if (s.kind() == Fx2.Kind.VOLUME || s.kind() == Fx2.Kind.DEBRIS) { // their flakes and pieces are their details
+            paint(be, s, t, fade, quality, form, DEFAULT_WATER, new Memo(), cx, cy, cz, light);
+            return;
+        }
         if (!s.kind().isSheet()) return;
         sprays.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
         crystals.paint(be, s, t, fade, quality, form, cx, cy, cz, light);

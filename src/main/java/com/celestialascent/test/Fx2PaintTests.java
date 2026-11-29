@@ -7,6 +7,7 @@ import com.celestialascent.client.fx.FxBudget;
 import com.celestialascent.client.fx.FxForm;
 import com.celestialascent.client.fx.FxPainters;
 import com.celestialascent.client.fx.FxQuality;
+import com.celestialascent.client.fx.FxThin;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Material;
 import com.celestialascent.core.Fx2.Spec;
@@ -85,6 +86,7 @@ public final class Fx2PaintTests {
         }
 
         @Override public int vertices() { return vertices; }
+        @Override public void endSolid() { }
         @Override public void endSheets() { }
         @Override public void zoneOnTop(WarningZone zone, double x, double y, double z, float partialTick) { }
         @Override public void endZones() { }
@@ -111,6 +113,31 @@ public final class Fx2PaintTests {
         l.add(Fx2.dome(O, 3.5, 60).material(m).seed(24));
         l.add(Fx2.dome(O, 2.5, 30).with(Fx2.SPHERE).material(m).seed(25));
         l.add(Fx2.dome(O, 7, 12).height(3).with(Fx2.NO_BAND).material(m).seed(26));
+        return l;
+    }
+
+    /** FX-2's volumes in every material (a cylinder, a box, a hollow ring, dense, a big one past the cap). */
+    static List<Spec> volumes() {
+        List<Spec> l = new ArrayList<>();
+        l.add(Fx2.blizzard(O, 9, 7, 160).seed(41));
+        l.add(Fx2.blizzard(O, 28, 16, 120).wind(-14, 0, 6).seed(42)); // big: the cap and the veils
+        l.add(Fx2.volumeBox(O, 8, 5, 10, 120).material(Material.WATER).wind(4, 0, 2).seed(43));
+        l.add(Fx2.embers(O, 7, 6, 140).inner(2.5).seed(44));
+        l.add(Fx2.stardust(O, 6, 6, 100).density(2.5).seed(45));
+        l.add(Fx2.motes(O, 6, 5, 100).seed(46));
+        l.add(Fx2.volume(O, 5, 5, 80).material(Material.LIGHT).seed(47));
+        return l;
+    }
+
+    /** FX-2's beams (light, a pulsing void ray, a long laser, a short sun beam) and debris (every piece, a big count). */
+    static List<Spec> beamsAndDebris() {
+        List<Spec> l = new ArrayList<>();
+        l.add(Fx2.beam(O.add(0, 20, 0), O, 1.2, 60).seed(51));
+        l.add(Fx2.beam(O, O.add(14, 3, -6), 0.8, 40).material(Material.VOID).with(Fx2.PULSE).seed(52));
+        l.add(Fx2.beam(O, O.add(100, 10, 40), 0.5, 80).color(0xFF3030).seed(53));
+        l.add(Fx2.beam(O.add(0, 3, 0), O.add(1, 0, 2), 2, 12).material(Material.LAVA).seed(54));
+        for (Fx2.Piece piece : Fx2.Piece.values()) l.add(Fx2.debris(O.add(0, 4, 0), O.add(2, 0, 3), 4, piece, 70).seed(60 + piece.ordinal()));
+        l.add(Fx2.debris(O.add(0, 8, 0), O, 9, Fx2.Piece.ROCK, 60).count(60).height(5).seed(69));
         return l;
     }
 
@@ -192,12 +219,70 @@ public final class Fx2PaintTests {
         check(h, bolts());
     }
 
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
+    public static void volumeEstimatesHoldAndStayInBounds(GameTestHelper h) {
+        check(h, volumes());
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
+    public static void beamAndDebrisEstimatesHoldAndStayInBounds(GameTestHelper h) {
+        check(h, beamsAndDebris());
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
+    public static void nebulaAndVoidEstimatesHoldAndStayInBounds(GameTestHelper h) {
+        List<Spec> l = new ArrayList<>(specs(Material.NEBULA));
+        l.addAll(specs(Material.VOID));
+        check(h, l);
+    }
+
+    /**
+     * A volume thins out inside a warning zone: a quarter of its flakes there, all of them away from it; flakes inside
+     * the zone's footprint and margin drop to about {@link FxThin#INSIDE}.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void volumesThinOutInsideZones(GameTestHelper h) {
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        Spec s = Fx2.stardust(O, 12, 8, 400).seed(81); // star dust: no gusts' curtains (and under its cap: no nearer radius)
+        r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+        Vec3 cam = O.add(5, 4, -8); // in it, beside the zone: the flakes over the zone all near
+        r.cx = cam.x;
+        r.cy = cam.y;
+        r.cz = cam.z;
+        int[] counts = new int[2];
+        for (int pass = 0; pass < 2; pass++) {
+            FxThin thin = new FxThin();
+            if (pass == 1) thin.add(com.celestialascent.boss.Telegraph.Shape.CIRCLE, O.x + 5, O.y, O.z, Float.NaN, 4, 0);
+            painters.thin(pass == 1 ? thin : null);
+            r.quads = new ArrayList<>();
+            r.only = null;
+            r.begin();
+            painters.paint(r, s, 200, 1, FxQuality.ULTRA, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y, cam.z,
+                    FxBackend.FULL_BRIGHT);
+            for (String q : r.quads) { // flakes within 3.5 of (5, 0) from the centre: inside the circle
+                String[] f = q.split(",");
+                double x = cam.x + (Float.parseFloat(f[1]) + Float.parseFloat(f[11])) / 2 - (O.x + 5);
+                double z = cam.z + (Float.parseFloat(f[3]) + Float.parseFloat(f[13])) / 2 - O.z;
+                if (x * x + z * z < 3.5 * 3.5) counts[pass]++;
+            }
+        }
+        painters.thin(null);
+        r.quads = null;
+        double share = counts[1] / (double) Math.max(1, counts[0]);
+        check(h, counts[0] > 40, "enough flakes to judge: " + counts[0]);
+        check(h, share > 0.12 && share < 0.4, "about a quarter left inside the zone: " + counts[1] + " of " + counts[0]);
+        h.succeed();
+    }
+
     /** A silhouette costs less than the low form, the low form less than high: lowering an effect always helps. */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void lowerFormsCostLess(GameTestHelper h) {
         FxPainters painters = new FxPainters();
         List<Spec> all = new ArrayList<>(bolts());
         for (Material m : Material.values()) all.addAll(specs(m));
+        all.addAll(volumes());
+        all.addAll(beamsAndDebris());
         for (Spec s : all) {
             int high = painters.estimate(s, FxQuality.HIGH, FxForm.FULL), low = painters.estimate(s, FxQuality.LOW, FxForm.PLAIN);
             int sil = painters.estimate(s, FxQuality.LOW, FxForm.SILHOUETTE);
@@ -221,6 +306,13 @@ public final class Fx2PaintTests {
         specs.add(Fx2.whirlpool(O, 6, 120).spout(4).seed(18));
         specs.add(Fx2.pool(O, 6.5, 80).material(Material.LAVA).seed(22));
         specs.addAll(specs(Material.ICE));
+        // FX-2: flakes, veils and pieces nest too (small volumes: no cap)
+        specs.add(Fx2.blizzard(O, 9, 7, 160).seed(41));
+        specs.add(Fx2.embers(O, 5, 5, 100).seed(44));
+        specs.add(Fx2.stardust(O, 5, 5, 100).seed(45));
+        specs.add(Fx2.rain(O, 8, 6, 100).seed(48));
+        specs.add(Fx2.debris(O.add(0, 4, 0), O.add(2, 0, 3), 4, Fx2.Piece.LAVA_BOMB, 70).seed(62));
+        specs.add(Fx2.debris(O.add(0, 4, 0), O.add(2, 0, 3), 4, Fx2.Piece.FEATHER, 70).seed(63));
         FxPainters painters = new FxPainters();
         Recorder r = new Recorder();
         int[] next = {0};

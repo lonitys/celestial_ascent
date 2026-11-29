@@ -18,6 +18,20 @@ fx_light       soft bright shimmer, the body of the light material (drawn additi
 fx_spark       a four-point glint, ice sparkles
 fx_ice         clear crystal ice: faint blue, cloudy veils and trapped bubbles, a few sharp internal fracture planes seen
                edge-on as bright lines (no blocks or tiles in it) (64x64, tiles)
+fx_nebula      nebula gas: violet, rose and teal clouds folded through each other, bright filaments where they meet, a
+               scatter of small stars (64x64, tiles)
+fx_void        the void: near-black violet, slow dark swirls, faint violet veins like cracks of light (64x64, tiles)
+fx_flake       a soft round flake: a broad bright core falling softly to nothing at its edge (it keeps its brightness in the
+               atlas's small mip levels, when a far flake is a few pixels); stretched along its motion it is a streak (32x32)
+fx_glow        a soft glow: a broad bright middle, a long falloff (beam ends and flares, embers, motes) (32x32)
+fx_beam        the beam's core: energy filaments running along v, brightest in the middle across u, tiling along v (64x64)
+fx_feather     a white feather: a quill and two vanes of barbs, the tip grey; alpha only on or off (cutout) (32x32)
+fx_snow_veil   a curtain of driving snow: soft streaks along u, denser in drifting bands, fading out toward its edges (it is
+               drawn as one quad, never tiled) (64x64)
+fx_rain_veil   a curtain of rain: thin streaks along v of different lengths and brightness, fading out toward its edges (64x64)
+fx_snow_clump  a few flakes in one sprite: soft blobs at different places and brightness, each a little longer along v (a
+               far flake's quad, stretched along its motion: several streaks for one quad) (32x32)
+fx_rain_clump  three thin drops along v at different places and lengths (rain's far quads) (32x32)
 Deterministic: the same files every run. Soft edges throughout (no hard pixel blocks): the sprites are mipmapped in the
 block atlas and drawn over several blocks, so they still sit with the 16x textures around them.
 """
@@ -437,13 +451,221 @@ def spark():
     return im
 
 
+def _torus(xs, ys, cx, cy, n):
+    """Per pixel offsets to (cx, cy) on an n-pixel torus (the nearest copy)."""
+    dx = (xs - cx + n / 2) % n - n / 2
+    dy = (ys - cy + n / 2) % n - n / 2
+    return dx, dy
+
+
+def nebula():
+    """Nebula gas: three colours of cloud folded through each other by two noise fields, bright filaments along the
+    ridges where they meet, the gas thin in places (alpha), small stars scattered through it (tileable)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    # domain warp: the clouds curl
+    wx = _np_fbm(xs * 4, ys * 4, 201, (4, 8, 16), (0.6, 0.3, 0.1))
+    wy = _np_fbm(xs * 4, ys * 4, 202, (4, 8, 16), (0.6, 0.3, 0.1))
+    u, v = (xs + 22 * (wx - 0.5)) % n, (ys + 22 * (wy - 0.5)) % n
+    dens = _np_fbm(u * 4, v * 4, 203, (4, 8, 16, 32), (0.45, 0.3, 0.15, 0.1))
+    mixa = _np_fbm(u * 4, v * 4, 204, (4, 8), (0.7, 0.3))
+    ridge = 1 - np.abs(2 * _np_fbm(u * 4, v * 4, 205, (8, 16, 32), (0.5, 0.3, 0.2)) - 1)
+    fil = _np_smooth(0.9, 0.99, ridge)
+    violet = np.array([0.3, 0.14, 0.62])
+    rose = np.array([0.82, 0.3, 0.56])
+    teal = np.array([0.2, 0.62, 0.74])
+    t1 = _np_smooth(0.5, 0.82, mixa)[..., None]
+    t2 = _np_smooth(0.62, 0.85, dens)[..., None] * (1 - t1)
+    col = violet * (1 - t1) + rose * t1
+    col = col * (1 - t2) + teal * t2
+    glow = 0.42 + 0.5 * _np_smooth(0.3, 0.78, dens)
+    col = col * glow[..., None] + fil[..., None] * np.array([1.0, 0.88, 0.96]) * 0.28
+    a = 0.38 + 0.45 * _np_smooth(0.25, 0.75, dens) + 0.12 * fil
+    rng = random.Random(206)
+    for _ in range(18):  # stars
+        cx, cy = rng.random() * n, rng.random() * n
+        r = 0.4 + rng.random() * 0.6
+        b = 0.5 + 0.5 * rng.random()
+        dx, dy = _torus(xs, ys, cx, cy, n)
+        s = b * np.exp(-(dx * dx + dy * dy) / (2 * r * r))
+        col = col + s[..., None] * np.array([1.0, 0.97, 1.0])
+        a = np.maximum(a, s)
+    return _np_image(col[..., 0], col[..., 1], col[..., 2], a)
+
+
+def void():
+    """The void: near-black violet, darker swirls (a warped noise) and faint violet veins along the ridges of another,
+    like cracks of light deep inside it; nearly opaque (tileable)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    wx = _np_fbm(xs * 4, ys * 4, 301, (4, 8), (0.7, 0.3))
+    wy = _np_fbm(xs * 4, ys * 4, 302, (4, 8), (0.7, 0.3))
+    u, v = (xs + 26 * (wx - 0.5)) % n, (ys + 26 * (wy - 0.5)) % n
+    swirl = _np_fbm(u * 4, v * 4, 303, (4, 8, 16), (0.5, 0.3, 0.2))
+    ridge = 1 - np.abs(2 * _np_fbm(u * 4, v * 4, 304, (8, 16), (0.65, 0.35)) - 1)
+    vein = _np_smooth(0.88, 0.985, ridge)
+    base = 0.035 + 0.06 * _np_smooth(0.3, 0.8, swirl)
+    r = base * 1.0 + vein * 0.42
+    g = base * 0.45 + vein * 0.12
+    b = base * 1.6 + vein * 0.75
+    a = 0.86 + 0.1 * _np_smooth(0.3, 0.8, swirl) + 0.04 * vein
+    return _np_image(r, g, b, a)
+
+
+def flake():
+    """A soft round flake: a gaussian blob falling to nothing at its edge (32x32)."""
+    n = 32
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    d = np.hypot(xs - n / 2, ys - n / 2) / (n / 2)
+    a = (1 - _np_smooth(0.3, 0.98, d)) ** 1.15
+    one = np.ones_like(a)
+    return _np_image(one, one, one, a)
+
+
+def glow():
+    """A soft glow: a bright middle and a long falloff, nothing at its edge (32x32)."""
+    n = 32
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    d = np.hypot(xs - n / 2, ys - n / 2) / (n / 2)
+    a = np.clip((np.clip(1 - d, 0, 1) ** 1.6) * 0.72 + np.exp(-d * d * 10) * 0.4, 0, 1)
+    one = np.ones_like(a)
+    return _np_image(one, one, one, a)
+
+
+def beam():
+    """The beam's core: filaments of energy running along v (the beam's length), bright in the middle across u and
+    fading to its sides, a few brighter strands wandering across; tiles along v (64x64)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    across = (xs - n / 2) / (n / 2)
+    core = np.exp(-across * across * 5)
+    lum = 0.55 * core
+    rng = random.Random(401)
+    for i in range(9):  # strands: a sine wander along v (whole periods, so it tiles), thin and bright
+        amp = 0.08 + 0.3 * rng.random()
+        per = rng.choice([1, 1, 2, 3])
+        ph = rng.random() * 2 * math.pi
+        width = 0.03 + 0.05 * rng.random()
+        bright = 0.35 + 0.5 * rng.random()
+        centre = amp * np.sin(2 * math.pi * per * ys / n + ph) * (0.4 + 0.6 * rng.random())
+        d = np.abs(across - centre)
+        flick = 0.6 + 0.4 * np.sin(2 * math.pi * rng.choice([2, 3, 4]) * ys / n + rng.random() * 6.28)
+        lum = lum + bright * flick * np.exp(-(d / width) ** 2)
+    # pulses running along it: brighter knots
+    knots = 0.75 + 0.25 * np.sin(2 * math.pi * 3 * ys / n) * np.sin(2 * math.pi * 1 * ys / n + 1.3)
+    lum = lum * knots
+    edge = 1 - _np_smooth(0.82, 1.0, np.abs(across))
+    lum = np.clip(lum, 0, 1.6) * edge
+    a = np.clip(lum, 0, 1)
+    one = np.ones_like(a)
+    return _np_image(one, one, one, a)
+
+
+def feather():
+    """A white feather on the diagonal: a quill, two vanes of barbs slanting toward the tip, a grey tip and a downy
+    base; alpha on or off only (it is drawn as a cutout) (32x32)."""
+    n = 32
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    # along: from the base (bottom left) to the tip (top right); across: signed distance from the quill
+    ax, ay = 1 / math.sqrt(2), -1 / math.sqrt(2)
+    ox, oy = 4.0, n - 4.0
+    along = ((xs - ox) * ax + (ys - oy) * ay) / (n * 1.13 - 8)
+    acr = (xs - ox) * (-ay) + (ys - oy) * ax
+    half = 5.2 * np.sin(np.clip(along, 0, 1) * math.pi) ** 0.7 * (1 - 0.25 * along)
+    inside = (along > 0.02) & (along < 1.0) & (np.abs(acr) < half)
+    barbs = 0.88 + 0.12 * np.sin((along * 46 + np.abs(acr) * 0.9) * math.pi)
+    lum = barbs * (1 - 0.35 * _np_smooth(0.7, 1.0, along)) * (0.92 + 0.08 * (1 - np.abs(acr) / np.maximum(half, 1e-3)))
+    quill = np.abs(acr) < 0.7
+    lum = np.where(quill, 0.78, lum)
+    # a notch in the vane, as real feathers have
+    notch = (np.abs(along - 0.58) < 0.025) & (acr > 0)
+    a = np.where(inside & ~notch, 1.0, 0.0)
+    a = np.where((along > -0.06) & (along <= 0.02) & quill, 1.0, a)
+    return _np_image(lum, lum, lum * 1.01, a)
+
+
+def snow_veil():
+    """A curtain of driving snow: soft streaks along u (the wind), gathered into drifting bands; tiles (64x64)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    band = _np_fbm(xs * 4, ys * 4, 501, (4, 8), (0.7, 0.3))
+    a = 0.12 * _np_smooth(0.3, 0.75, band)
+    rng = random.Random(502)
+    for _ in range(90):
+        cx, cy = rng.random() * n, rng.random() * n
+        length, w = 3 + rng.random() * 9, 0.5 + rng.random() * 0.9
+        b = 0.25 + 0.6 * rng.random()
+        dx, dy = _torus(xs, ys, cx, cy, n)
+        dy = dy + 0.18 * dx  # a little slant
+        s = b * np.exp(-(dx / length) ** 2 - (dy / w) ** 2)
+        a = a + s * (0.5 + 0.5 * _np_smooth(0.35, 0.7, band))
+    a = np.clip(a, 0, 1) * 0.9 * _veil_mask(xs, ys, n)
+    one = np.ones_like(a)
+    return _np_image(one, one * 0.99, one, a)
+
+
+def _veil_mask(xs, ys, n):
+    """A veil's soft border: full in its middle, nothing at its edges (an ellipse with a long falloff)."""
+    d = np.hypot((xs - n / 2) / (n / 2), (ys - n / 2) / (n / 2))
+    return 1 - _np_smooth(0.35, 0.98, d)
+
+
+def rain_veil():
+    """A curtain of rain: thin streaks along v of different lengths and brightness; tiles (64x64)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    a = np.zeros_like(xs)
+    rng = random.Random(601)
+    for _ in range(70):
+        cx, cy = rng.random() * n, rng.random() * n
+        length, w = 6 + rng.random() * 18, 0.35 + rng.random() * 0.35
+        b = 0.25 + 0.55 * rng.random()
+        dx, dy = _torus(xs, ys, cx, cy, n)
+        s = b * np.exp(-(dy / length) ** 2 - (dx / w) ** 2)
+        a = a + s
+    a = np.clip(a, 0, 1) * 0.85 * _veil_mask(xs, ys, n)
+    one = np.ones_like(a)
+    return _np_image(one * 0.92, one * 0.95, one, a)
+
+
+def _clump(seed, count, sx, sy, margin):
+    n = 32
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    a = np.zeros_like(xs)
+    rng = random.Random(seed)
+    for _ in range(count):
+        cx = margin + rng.random() * (n - 2 * margin)
+        cy = margin + rng.random() * (n - 2 * margin)
+        b = 0.7 + 0.3 * rng.random()
+        k = 0.75 + 0.5 * rng.random()
+        r2 = ((xs - cx) / (sx * k)) ** 2 + ((ys - cy) / (sy * k)) ** 2
+        a = np.maximum(a, b * (1 - _np_smooth(0.15, 1.0, np.sqrt(r2))))
+    d = np.maximum(np.abs(xs - n / 2), np.abs(ys - n / 2)) / (n / 2)
+    a = a * (1 - _np_smooth(0.85, 1.0, d))
+    one = np.ones_like(a)
+    return _np_image(one, one, one, a)
+
+
+def snow_clump():
+    """A few flakes in one sprite, each a soft blob a little longer along v (32x32)."""
+    return _clump(701, 8, 2.4, 3.9, 4)
+
+
+def rain_clump():
+    """Three thin drops along v at different places and lengths (32x32)."""
+    return _clump(702, 3, 1.2, 8.0, 7)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, make in [('fx_foam', foam), ('fx_foam_puff', foam_puff), ('fx_spray', spray), ('fx_mist', mist),
                        ('fx_whitewater', whitewater),
                        ('fx_lava_crust', lava_crust), ('fx_lava_crust_broken', lava_crust_broken),
                        ('fx_lava_cracks', lava_cracks), ('fx_ember', ember), ('fx_white', white), ('fx_light', light),
-                       ('fx_spark', spark), ('fx_ice', ice)]:
+                       ('fx_spark', spark), ('fx_ice', ice), ('fx_nebula', nebula), ('fx_void', void),
+                       ('fx_flake', flake), ('fx_glow', glow), ('fx_beam', beam), ('fx_feather', feather),
+                       ('fx_snow_veil', snow_veil), ('fx_rain_veil', rain_veil), ('fx_snow_clump', snow_clump),
+                       ('fx_rain_clump', rain_clump)]:
         path = os.path.join(OUT, name + '.png')
         make().save(path)
         print('wrote', os.path.normpath(path))

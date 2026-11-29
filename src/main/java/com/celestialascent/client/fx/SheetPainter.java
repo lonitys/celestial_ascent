@@ -205,6 +205,8 @@ final class SheetPainter {
             case LAVA -> 2;
             case ICE -> 2.5f;
             case LIGHT -> 2;
+            case NEBULA -> 4;
+            case VOID -> 3;
         };
     }
 
@@ -289,6 +291,30 @@ final class SheetPainter {
                 m.band = be.sprite(FxSprites.WHITE);
                 m.bandLayer = Layer.GLOW;
                 m.bandTint = 0xFFF2D0;
+                m.bandAlpha = 0.5f;
+                m.bandLit = false;
+            }
+            case NEBULA -> { // swirling gas with stars in it, glowing faintly on its own; a rose glow at its edge
+                m.flow = m.still = be.sprite(FxSprites.NEBULA);
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
+                m.alpha = 0.88f;
+                m.lit = false;
+                m.band = be.sprite(FxSprites.WHITE);
+                m.bandLayer = Layer.GLOW;
+                m.bandTint = 0xE58CFF;
+                m.bandAlpha = 0.42f;
+                m.bandLit = false;
+            }
+            case VOID -> { // near-black violet with faint veins; a violet glow at its edge, nothing lights it
+                m.flow = m.still = be.sprite(FxSprites.VOID);
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
+                m.alpha = 0.96f;
+                m.lit = false;
+                m.band = be.sprite(FxSprites.WHITE);
+                m.bandLayer = Layer.GLOW;
+                m.bandTint = 0x9B4DFF;
                 m.bandAlpha = 0.5f;
                 m.bandLit = false;
             }
@@ -582,7 +608,10 @@ final class SheetPainter {
                     if (m.facets) facet(s.seed(), part, i, j, a, b, c, d, fade, m);
                     else colors(bodyCol, a, b, c, d);
                     be.quad(m.bodyLayer, q, col, bodyLight);
-                    if (m.depth) be.quad(Layer.DEPTH, q, col, bodyLight);
+                    if (m.depth) {
+                        if (m.water) waterDepth(); // water: depth only where it is fairly opaque
+                        be.quad(Layer.DEPTH, q, col, bodyLight);
+                    }
                     if (deepOn && max4(deep, a, b, c, d) > 0.02f) {
                         flat(m.deep);
                         colors(deepCol, a, b, c, d);
@@ -624,6 +653,23 @@ final class SheetPainter {
         }
         if (m.sparkle && !sil) sparkles(be, s, part, t, fade, quality, m, cx, cy, cz, tallSlab);
     }
+
+    /**
+     * Water's depth quad writes depth only where the water is at least {@link #WATER_DEPTH_FROM} opaque (its texture
+     * times its colour): its alpha is scaled so the depth shader's cut at 0.1 falls there. A thick wave hides the glow
+     * and the beams behind it; a thin lip, a bubble's clear face or a drained film lets them show through. Lava and ice
+     * write depth wherever they show (lava is opaque; frosted ice hides the cracks of lava behind it by design).
+     */
+    private void waterDepth() {
+        float k = 0.1f / WATER_DEPTH_FROM;
+        for (int i = 0; i < 4; i++) {
+            int a = (int) (((col[i] >>> 24) & 255) * k);
+            col[i] = (col[i] & 0xFFFFFF) | (a << 24);
+        }
+    }
+
+    /** How opaque water must be to write depth (glow and beams behind thinner water show through it). */
+    static final float WATER_DEPTH_FROM = 0.42f;
 
     private static float max4(float[] f, int a, int b, int c, int d) {
         return Math.max(Math.max(f[a], f[b]), Math.max(f[c], f[d]));

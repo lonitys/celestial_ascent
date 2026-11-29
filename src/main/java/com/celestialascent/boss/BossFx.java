@@ -130,9 +130,13 @@ public final class BossFx {
         return spec;
     }
 
-    /** Whether the spec's positions ({@code from} and {@code to}) lie inside the world border. */
+    /**
+     * Whether the spec's positions lie inside the world border: {@code from}, and {@code to} for the kinds where it is a
+     * position ({@link Fx2.Kind#toIsPosition}; a volume's {@code to} is its wind).
+     */
     static boolean insideBorder(WorldBorder border, Fx2.Spec spec) {
-        return border.isWithinBounds(spec.from().x, spec.from().z) && border.isWithinBounds(spec.to().x, spec.to().z);
+        if (!border.isWithinBounds(spec.from().x, spec.from().z)) return false;
+        return !spec.kind().toIsPosition() || border.isWithinBounds(spec.to().x, spec.to().z);
     }
 
     /** A player starts tracking the boss: the long effects still running, each with the ticks it has run. */

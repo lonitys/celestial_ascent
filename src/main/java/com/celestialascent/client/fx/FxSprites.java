@@ -21,4 +21,13 @@ public final class FxSprites {
     public static final String LAVA_CRUST = CelestialAscent.MODID + ":block/fx_lava_crust", LAVA_CRACKS = CelestialAscent.MODID + ":block/fx_lava_cracks";
     public static final String LAVA_BROKEN = CelestialAscent.MODID + ":block/fx_lava_crust_broken";
     public static final String ICE_FX = CelestialAscent.MODID + ":block/fx_ice";
+    // FX-2: volumes, beams, debris, the nebula and void materials
+    public static final String NEBULA = CelestialAscent.MODID + ":block/fx_nebula", VOID = CelestialAscent.MODID + ":block/fx_void";
+    public static final String FLAKE = CelestialAscent.MODID + ":block/fx_flake", GLOW = CelestialAscent.MODID + ":block/fx_glow";
+    public static final String BEAM = CelestialAscent.MODID + ":block/fx_beam", FEATHER = CelestialAscent.MODID + ":block/fx_feather";
+    public static final String SNOW_VEIL = CelestialAscent.MODID + ":block/fx_snow_veil", RAIN_VEIL = CelestialAscent.MODID + ":block/fx_rain_veil";
+    public static final String SNOW_CLUMP = CelestialAscent.MODID + ":block/fx_snow_clump", RAIN_CLUMP = CelestialAscent.MODID + ":block/fx_rain_clump";
+    public static final String COBBLESTONE = "minecraft:block/cobblestone", DEEPSLATE = "minecraft:block/deepslate";
+    public static final String PACKED_ICE = "minecraft:block/packed_ice", END_STONE = "minecraft:block/end_stone";
+    public static final String IRON_BLOCK = "minecraft:block/iron_block";
 }

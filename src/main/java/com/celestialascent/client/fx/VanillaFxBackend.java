@@ -15,6 +15,8 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,12 +24,15 @@ import java.util.Map;
 import java.util.SequencedMap;
 
 /**
- * The 1.21.1 backend: four render types on the particle shader (position, texture, colour, light; fog; no lighting from
- * normals) with the mipmapped block atlas, so the vanilla sprites animate as they do on blocks. Only the two depth layers
- * write depth (and no colour); none culls faces (sheets are seen from both sides); all test depth, so blocks hide them
- * and glow hides behind the sheets' depth. They draw into the translucent target, which with Fabulous graphics is
- * composited with water by depth. The warning zones drawn on top go through their own renderer
- * ({@link WarningZoneRenderer#renderOnTop}) into the shared buffer. Render thread only.
+ * The 1.21.1 backend: five render types on the particle shader (position, texture, colour, light; fog; no lighting from
+ * normals) with the mipmapped block atlas, so the vanilla sprites animate as they do on blocks. The solid layer writes
+ * colour and depth, the two depth layers depth alone; none culls faces (sheets are seen from both sides); all test depth,
+ * so blocks hide them and glow hides behind the sheets' depth. They draw into the translucent target, which with Fabulous
+ * graphics is composited with water by depth. The warning zones drawn on top go through their own renderer
+ * ({@link WarningZoneRenderer#renderOnTop}) into the shared buffer. The local fog and the sky flash go through NeoForge's
+ * fog events ({@code ViewportEvent.RenderFog}, {@code ComputeFogColor}) and vanilla's own lightning sky flash
+ * ({@code ClientLevel#setSkyFlashTime}, capped by vanilla and switched off by its "Hide Lightning Flashes"). Render
+ * thread only.
  */
 final class VanillaFxBackend implements FxBackend {
     private static RenderType type(String name, RenderStateShard.TransparencyStateShard blend, boolean sorted,
@@ -56,8 +61,10 @@ final class VanillaFxBackend implements FxBackend {
     static final RenderType DEPTH = type("depth", RenderStateShard.NO_TRANSPARENCY, false, RenderStateShard.DEPTH_WRITE);
     /** The lightning cores' depth, after the glow (a layer of its own, so the glow never fights its own core's depth). */
     static final RenderType CORE_DEPTH = type("core_depth", RenderStateShard.NO_TRANSPARENCY, false, RenderStateShard.DEPTH_WRITE);
+    /** Opaque debris, colour and depth (the shader drops fragments under 0.1 alpha: a feather is a cutout). */
+    static final RenderType SOLID = type("solid", RenderStateShard.NO_TRANSPARENCY, false, RenderStateShard.COLOR_DEPTH_WRITE);
     /** By {@link FxBackend.Layer} ordinal. */
-    private static final RenderType[] TYPES = {SHEET, GLOW, DEPTH, CORE_DEPTH};
+    private static final RenderType[] TYPES = {SHEET, GLOW, DEPTH, CORE_DEPTH, SOLID};
 
     private final MultiBufferSource.BufferSource source;
     private final VertexConsumer[] consumers = new VertexConsumer[TYPES.length];
@@ -65,12 +72,6 @@ final class VanillaFxBackend implements FxBackend {
     private final Map<String, Sprite> sprites = new HashMap<>();
     private TextureAtlas atlas;
     private int vertices;
-
-    VanillaFxBackend() {
-        SequencedMap<RenderType, ByteBufferBuilder> fixed = new LinkedHashMap<>();
-        for (RenderType t : TYPES) fixed.put(t, new ByteBufferBuilder(1 << 18));
-        source = MultiBufferSource.immediateWithBuffers(fixed, new ByteBufferBuilder(1 << 16));
-    }
 
     @Override
     public void begin() {
@@ -113,6 +114,11 @@ final class VanillaFxBackend implements FxBackend {
     }
 
     @Override
+    public void endSolid() {
+        end(Layer.SOLID);
+    }
+
+    @Override
     public void endSheets() {
         end(Layer.SHEET);
     }
@@ -143,5 +149,84 @@ final class VanillaFxBackend implements FxBackend {
     public void endGlow() {
         end(Layer.GLOW);
         end(Layer.CORE_DEPTH);
+    }
+
+    // ------------------------------------------------------------------ fog and flash
+
+    /** This frame's local fog (colour, strength) and sky flash, as the renderer set them; read by the fog events. */
+    private static int fogRgb;
+    private static float fogStrength, flashStrength;
+    /** Whether the fog events are listened to (once per game, whatever backend instance comes first). */
+    private static boolean listening;
+
+    VanillaFxBackend() {
+        this(true);
+    }
+
+    @Override
+    public void fog(int rgb, float strength) {
+        fogRgb = rgb;
+        fogStrength = Math.max(0, Math.min(1, strength));
+    }
+
+    @Override
+    public void flash(float strength) {
+        float before = flashStrength;
+        flashStrength = Math.max(0, Math.min(1, strength));
+        // vanilla's own lightning sky flash brightens the sky dome (capped at 45 % toward pale blue by vanilla itself and
+        // off with its "Hide Lightning Flashes"): two ticks, asked for when a flash starts
+        if (flashStrength > 0.05f && before <= 0.05f) {
+            var level = Minecraft.getInstance().level;
+            if (level != null && level.getSkyFlashTime() <= 0) level.setSkyFlashTime(2);
+        }
+    }
+
+    /**
+     * The fog's distances: a volume's fog closes in toward {@link FxBackend#FOG_NEAREST} blocks (never nearer, and never
+     * farther than the game's own fog already is), starting near the camera; the sky fogs over with it.
+     */
+    private static void renderFog(ViewportEvent.RenderFog e) {
+        float k = fogStrength;
+        if (k <= 0.001f) return;
+        float far = e.getFarPlaneDistance(), near = e.getNearPlaneDistance();
+        float nearest = Math.min(far, FOG_NEAREST); // never nearer than 24, never farther than the game's own fog
+        float open = (1 - k) * (1 - k) * (1 - k); // as the eye sees it: strength 0.7 is already a near whiteout
+        float end = nearest + (far - nearest) * open;
+        float start = near + (Math.min(near, end * 0.04f) - near) * k;
+        e.setFarPlaneDistance(end);
+        e.setNearPlaneDistance(Math.min(start, end - 1));
+        e.setCanceled(true); // NeoForge applies the new distances only for a cancelled event
+    }
+
+    /** The fog colour: toward the volume's colour by its strength, then brightened by a flash (never to white). */
+    private static void fogColor(ViewportEvent.ComputeFogColor e) {
+        float r = e.getRed(), g = e.getGreen(), b = e.getBlue();
+        float k = fogStrength;
+        if (k > 0.001f) {
+            float m = 0.85f * k;
+            r += (((fogRgb >> 16) & 255) / 255f - r) * m;
+            g += (((fogRgb >> 8) & 255) / 255f - g) * m;
+            b += ((fogRgb & 255) / 255f - b) * m;
+        }
+        float f = flashStrength * FLASH_MOST;
+        if (f > 0.001f) {
+            r += (0.82f - r) * f;
+            g += (0.86f - g) * f;
+            b += (1.0f - b) * f;
+        }
+        e.setRed(r);
+        e.setGreen(g);
+        e.setBlue(b);
+    }
+
+    private VanillaFxBackend(boolean listen) {
+        SequencedMap<RenderType, ByteBufferBuilder> fixed = new LinkedHashMap<>();
+        for (RenderType t : TYPES) fixed.put(t, new ByteBufferBuilder(1 << 18));
+        source = MultiBufferSource.immediateWithBuffers(fixed, new ByteBufferBuilder(1 << 16));
+        if (listen && !listening) {
+            listening = true;
+            NeoForge.EVENT_BUS.addListener(VanillaFxBackend::renderFog);
+            NeoForge.EVENT_BUS.addListener(VanillaFxBackend::fogColor);
+        }
     }
 }

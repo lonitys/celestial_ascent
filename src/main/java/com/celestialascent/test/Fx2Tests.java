@@ -829,6 +829,170 @@ public final class Fx2Tests {
         h.succeed();
     }
 
+    // ------------------------------------------------------------------ FX-2: volume, beam, debris
+
+    /**
+     * A volume's field is a pure function of the spec and the time: the same flake in the same place on every call, inside
+     * its cell, moving smoothly between ticks (its velocity is its motion), the gusts' carry the integral of their
+     * strength; density, depth into the region and its life's fade read as documented.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void volumeFieldIsAPureFunction(GameTestHelper h) {
+        Spec s = Fx2.blizzard(new Vec3(10.5, 64, -3), 12, 10, 300).wind(9, 0, -4).seed(77);
+        Fx2Shapes.VolumeStyle st = Fx2Shapes.volumeStyle(s);
+        check(h, st == Fx2Shapes.SNOW, "ice fills a volume with snow");
+        double[] g = new double[2], a = new double[Fx2Shapes.FLAKE], b = new double[Fx2Shapes.FLAKE];
+        // the gusts: the carry's slope is the strength
+        for (double t : new double[]{0, 13.7, 120, 299}) {
+            Fx2Shapes.volumeGust(s, st, t + 0.01, a);
+            Fx2Shapes.volumeGust(s, st, t - 0.01, b);
+            Fx2Shapes.volumeGust(s, st, t, g);
+            close3(h, g[1], (a[0] - b[0]) / 0.02, 1e-4, "the gusts' strength is the slope of their carry at t=" + t);
+            check(h, g[1] >= 0.29 && g[1] <= 1.71, "the strength stays 0.3 to 1.7: " + g[1]);
+        }
+        long cell = Fx2Shapes.volumeCell(s, 1, 2, -1);
+        double ox = 10.5 + 4, oy = 64 + 8, oz = -3 - 4;
+        int smooth = 0;
+        for (int n = 0; n < 16; n++) {
+            Fx2Shapes.volumeGust(s, st, 50, g);
+            Fx2Shapes.volumeFlake(s, st, cell, ox, oy, oz, n, 50, g, a);
+            Fx2Shapes.volumeFlake(s, st, cell, ox, oy, oz, n, 50, g, b);
+            check(h, Arrays.equals(a, b), "the same flake twice");
+            check(h, a[0] >= ox && a[0] < ox + st.cell() && a[1] >= oy && a[1] < oy + st.cell() && a[2] >= oz && a[2] < oz + st.cell(),
+                    "flake " + n + " inside its cell");
+            Fx2Shapes.volumeGust(s, st, 50.05, g);
+            Fx2Shapes.volumeFlake(s, st, cell, ox, oy, oz, n, 50.05, g, b);
+            double mx = (b[0] - a[0]) / 0.05 * 20, my = (b[1] - a[1]) / 0.05 * 20, mz = (b[2] - a[2]) / 0.05 * 20;
+            if (Math.abs(b[0] - a[0]) < 1 && Math.abs(b[1] - a[1]) < 1 && Math.abs(b[2] - a[2]) < 1) { // not across a wrap
+                smooth++;
+                close3(h, a[Fx2Shapes.FVX], mx, 0.2, "flake " + n + ": its velocity is its motion (x)");
+                close3(h, a[Fx2Shapes.FVY], my, 0.2, "flake " + n + ": (y)");
+                close3(h, a[Fx2Shapes.FVZ], mz, 0.2, "flake " + n + ": (z)");
+            }
+        }
+        check(h, smooth >= 12, "most flakes move smoothly: " + smooth);
+        close(h, 1, Fx2Shapes.volumeDensity(s), "density 1 by default");
+        close(h, 2.5, Fx2Shapes.volumeDensity(s.density(2.5)), "density 2.5");
+        close(h, Fx2.MAX_DENSITY, Fx2Shapes.volumeDensity(s.density(9)), "density capped");
+        close(h, 6, Fx2Shapes.volumeDepth(s, 10.5, 68, -3), "its middle, 4 up: 6 under its top (the floor is ground)");
+        close(h, 10, Fx2Shapes.volumeDepth(s, 10.5, 64, -3), "standing on its floor: as deep as it is high");
+        check(h, Fx2Shapes.volumeDepth(s, 10.5, 63, -3) < 0, "under its floor: outside");
+        close(h, 2, Fx2Shapes.volumeDepth(s, 20.5, 69, -3), "2 from its side");
+        check(h, Fx2Shapes.volumeDepth(s, 30, 68, -3) < 0, "outside it");
+        Spec ring = s.inner(5), box = Fx2.volumeBox(new Vec3(0, 64, 0), 6, 3, 8, 100);
+        check(h, Fx2Shapes.volumeDepth(ring, 10.5, 68, -3) < 0, "a hollow middle is outside");
+        close(h, 1, Fx2Shapes.volumeDepth(box, 0, 66, 2), "a box: 1 from its z side");
+        close(h, 0, Fx2Shapes.volumeLife(s, 0), "it fills in from nothing");
+        close(h, 1, Fx2Shapes.volumeLife(s, 150), "full in its middle");
+        close(h, 0, Fx2Shapes.volumeLife(s, 300), "gone at its end");
+        h.succeed();
+    }
+
+    /** Beam hit math: reach, thickness and the hit test, golden values. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void beamHitsAreUnchanged(GameTestHelper h) {
+        Spec s = Fx2.beam(new Vec3(0, 80, 0), new Vec3(0, 80, 24), 0.9, 60);
+        close(h, 6, Fx2Hits.beamExtendForTests(s), "it shoots out over 6 ticks");
+        close(h, 0, Fx2Hits.beamReach(s, 0), "reach at 0");
+        close(h, 0.5, Fx2Hits.beamReach(s, 3), "reach at 3");
+        close(h, 1, Fx2Hits.beamReach(s, 6), "reach at 6");
+        close(h, 0.5, Fx2Hits.beamScale(s, 1), "half thick after a tick");
+        close(h, 1, Fx2Hits.beamScale(s, 30), "full thickness");
+        close(h, 0.5, Fx2Hits.beamScale(s, 55), "thinning: half way through its last 10 ticks");
+        close(h, 0, Fx2Hits.beamScale(s, 60), "gone at its end");
+        close(h, 0.6, Fx2Hits.beamRadius(s, 30), "hit radius: the core 0.3 and half the glow 0.3");
+        check(h, Fx2Hits.beamHead(s, 3).equals(new Vec3(0, 80, 12)), "the head at 3: " + Fx2Hits.beamHead(s, 3));
+        AABB player = new AABB(-0.3, 79, 9.7, 0.3, 80.8, 10.3);
+        check(h, Fx2Hits.beamHits(s, 30, player), "a player in its path");
+        check(h, !Fx2Hits.beamHits(s, 2, player), "not before the head reaches them (at 8 by tick 2)");
+        check(h, Fx2Hits.beamHits(s, 30, player.move(0.85, 0, 0)), "0.55 from the line: within its 0.6");
+        check(h, !Fx2Hits.beamHits(s, 30, player.move(0.95, 0, 0)), "0.65 from the line: missed");
+        check(h, !Fx2Hits.beamHits(s, 30, player.move(0, 0, 15)), "past its end");
+        check(h, !Fx2Hits.beamHits(s, 60, player), "not once it is gone");
+        h.succeed();
+    }
+
+    /**
+     * Debris: deterministic per seed and time; pieces leave over the first ticks, fly on arcs, land on the floor within
+     * the spread (plus their slide) of the landing, bounce lower each time, never sink under the floor before they fade,
+     * and stay inside the spec's bounds; feathers swing down; an unknown piece draws nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
+    public static void debrisArcsLandAndBounce(GameTestHelper h) {
+        double[] a = new double[Fx2Shapes.PIECE], b = new double[Fx2Shapes.PIECE];
+        for (Fx2.Piece piece : Fx2.Piece.values()) {
+            Spec s = Fx2.debris(new Vec3(3, 70, 3), new Vec3(5, 64, 6), 4, piece, 80).seed(31 + piece.ordinal());
+            AABB box = Fx2Shapes.bounds(s).inflate(1e-6);
+            int count = Fx2Shapes.debrisCount(s);
+            check(h, count > 0, piece + " has pieces");
+            int landed = 0;
+            for (int i = 0; i < count; i++) {
+                double peak = -1e9;
+                boolean seen = false;
+                for (double t = 0; t <= 80; t += 0.5) {
+                    if (!Fx2Shapes.debris(s, i, t, a)) continue;
+                    Fx2Shapes.debris(s, i, t, b);
+                    check(h, Arrays.equals(a, b), "deterministic");
+                    check(h, box.contains(a[0], a[1], a[2]), piece + " " + i + " at t=" + t + " in bounds: " + a[0] + " " + a[1] + " " + a[2]);
+                    if (t < 80 - 25) check(h, a[1] >= 64 - 1e-9, piece + " " + i + " never under the floor before it fades: " + a[1]);
+                    if (a[Fx2Shapes.P_LANDED] >= 1 && !seen) {
+                        seen = true;
+                        landed++;
+                        double dx = a[0] - 5, dz = a[2] - 6;
+                        check(h, Math.sqrt(dx * dx + dz * dz) <= 4 + 2.2, piece + " " + i + " lands near the landing: " + Math.sqrt(dx * dx + dz * dz));
+                    }
+                    peak = Math.max(peak, a[1]);
+                }
+                check(h, peak > 64.5, piece + " " + i + " flies: " + peak);
+            }
+            // feathers swing down slowly (well past this life from 6 blocks up); the rest land
+            if (piece != Fx2.Piece.FEATHER) check(h, landed >= count / 2, piece + ": most pieces land: " + landed + " of " + count);
+        }
+        // bounces: a rock's hops get lower
+        Spec rock = Fx2.debris(new Vec3(0, 72, 0), new Vec3(6, 64, 0), 0.01, Fx2.Piece.ROCK, 200).count(1).seed(5);
+        List<Double> peaks = new ArrayList<>(); // the tops of its hops (one follows the other)
+        double before = Double.NaN, last = Double.NaN;
+        for (double t = 0; t < 120; t += 0.05) {
+            if (!Fx2Shapes.debris(rock, 0, t, a)) continue;
+            double y = a[1] - 64;
+            if (a[Fx2Shapes.P_LANDED] > 0 && !Double.isNaN(last) && !Double.isNaN(before) && last > before && last >= y) peaks.add(last);
+            before = last;
+            last = y;
+        }
+        check(h, peaks.size() >= 2 && peaks.get(0) > peaks.get(1), "a rock bounces lower each time: " + peaks);
+        Spec unknown = new Spec(Kind.DEBRIS, Fx2.Material.WATER, Vec3.ZERO, Vec3.ZERO, 1, 1, 0.3f, 20, 0, 1, 99, 0);
+        check(h, Fx2Shapes.debrisPiece(unknown) == null && !Fx2Shapes.debris(unknown, 0, 5, a), "an unknown piece draws nothing");
+        h.succeed();
+    }
+
+    private static void close3(GameTestHelper h, double want, double got, double tol, String what) {
+        if (Math.abs(want - got) > tol) h.fail(what + ": want " + want + ", got " + got);
+    }
+
+    /** FX-2's specs: what cannot be drawn is found; a volume's wind is no position, so the border ignores it. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void fx2SpecsAreChecked(GameTestHelper h) {
+        Vec3 o = new Vec3(5, 64, 5);
+        check(h, Fx2.beam(o, o, 1, 20).problem() != null, "a beam without a direction");
+        check(h, Fx2.beam(o, o, 1, 20).sanitized().problem() == null, "fixed: it points down");
+        check(h, Fx2.blizzard(o, 10, 8, 100).problem() == null, "a blizzard");
+        check(h, Fx2.volume(o, 10, 8, 100).problem() == null, "calm air is fine (no wind)");
+        Spec dense = new Spec(Kind.VOLUME, Fx2.Material.ICE, o, o, 10, 8, 0, 100, 0, 1, 900, 0);
+        check(h, dense.problem() != null && dense.sanitized().problem() == null, "density 9 is refused, then capped");
+        Spec many = new Spec(Kind.DEBRIS, Fx2.Material.WATER, o, o, 3, 3, 0.3f, 50, 0, 1, 1 | (900 << 8), 0);
+        check(h, many.problem() != null && Fx2Shapes.debrisCount(many.sanitized()) == Fx2.MAX_PIECES, "900 pieces refused, then capped");
+        CoreTests.eq(h, 37, Fx2Shapes.debrisCount(Fx2.debris(o, o, 2, Fx2.Piece.ROCK, 40).count(37)), "a count");
+        CoreTests.eq(h, Fx2.Piece.STAR, Fx2Shapes.debrisPiece(Fx2.debris(o, o, 2, Fx2.Piece.STAR, 40).count(5)), "the piece survives a count");
+        var border = new net.minecraft.world.level.border.WorldBorder();
+        border.setCenter(0, 0);
+        border.setSize(40);
+        Spec windy = Fx2.blizzard(new Vec3(15, 64, 0), 4, 6, 100).wind(30, 0, 0); // its to lies past the border: a wind
+        check(h, BossFx.prepare(windy, border, true) != null, "a volume near the border with a strong wind is sent");
+        check(h, BossFx.prepare(Fx2.beam(new Vec3(15, 64, 0), new Vec3(45, 64, 0), 1, 20), border, true) == null,
+                "a beam ending past the border is not");
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ specs and payload
 
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
@@ -858,7 +1022,11 @@ public final class Fx2Tests {
     public static void payloadRoundTrips(GameTestHelper h) {
         Spec s = Fx2.funnel(new Vec3(1.5, 70.25, -3), 6, 9, 120).material(Fx2.Material.LAVA).color(0x123456).seed(-99L)
                 .with(Fx2.COUNTER_CLOCKWISE).gaps(0x7FFFFFF0).quality(2);
-        for (BossFxPayload msg : List.of(BossFxPayload.start(4711, 9, s, 37), BossFxPayload.stop(4711, 9), BossFxPayload.clear(12))) {
+        Spec snow = Fx2.blizzard(new Vec3(4, 64, 4), 20, 14, 400).wind(-9.5, 0.5, 3.25).density(1.7).seed(8).inner(5);
+        Spec beam = Fx2.beam(new Vec3(0, 80, 0), new Vec3(3, 64, 9), 0.9, 60).material(Fx2.Material.VOID).with(Fx2.PULSE).seed(9);
+        Spec rocks = Fx2.debris(new Vec3(1, 66, 1), new Vec3(2, 64, 3), 5, Fx2.Piece.LAVA_BOMB, 80).count(37).seed(10);
+        for (BossFxPayload msg : List.of(BossFxPayload.start(4711, 9, s, 37), BossFxPayload.stop(4711, 9), BossFxPayload.clear(12),
+                BossFxPayload.start(5, 1, snow, 0), BossFxPayload.start(5, 2, beam, 3), BossFxPayload.start(5, 3, rocks, 0))) {
             ByteBuf buf = Unpooled.buffer();
             BossFxPayload.STREAM_CODEC.encode(buf, msg);
             BossFxPayload back = BossFxPayload.STREAM_CODEC.decode(buf);
@@ -875,21 +1043,29 @@ public final class Fx2Tests {
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void kindAndMaterialIdsAreSafe(GameTestHelper h) {
-        Kind[] kinds = {Kind.WAVE, Kind.WALL, Kind.FUNNEL, Kind.TUBE, Kind.POOL, Kind.DOME, Kind.BOLT, Kind.ARC};
+        Kind[] kinds = {Kind.WAVE, Kind.WALL, Kind.FUNNEL, Kind.TUBE, Kind.POOL, Kind.DOME, Kind.BOLT, Kind.ARC, Kind.VOLUME,
+                Kind.BEAM, Kind.DEBRIS};
         for (int i = 0; i < kinds.length; i++) {
             CoreTests.eq(h, i, kinds[i].ordinal(), kinds[i] + "'s id never moves");
             CoreTests.eq(h, kinds[i], Kind.byId(i), "id " + i);
             CoreTests.eq(h, i < 6, kinds[i].isSheet(), kinds[i] + " is a sheet");
+            CoreTests.eq(h, kinds[i] != Kind.VOLUME, kinds[i].toIsPosition(), kinds[i] + ": to is a position");
         }
         CoreTests.eq(h, kinds.length, Kind.values().length, "every kind pinned here");
-        Fx2.Material[] mats = {Fx2.Material.WATER, Fx2.Material.LAVA, Fx2.Material.ICE, Fx2.Material.LIGHT};
+        Fx2.Material[] mats = {Fx2.Material.WATER, Fx2.Material.LAVA, Fx2.Material.ICE, Fx2.Material.LIGHT, Fx2.Material.NEBULA,
+                Fx2.Material.VOID};
         for (int i = 0; i < mats.length; i++) {
             CoreTests.eq(h, i, mats[i].ordinal(), mats[i] + "'s id never moves");
             CoreTests.eq(h, mats[i], Fx2.Material.byId(i), "material id " + i);
         }
         CoreTests.eq(h, mats.length, Fx2.Material.values().length, "every material pinned here");
-        for (int id : new int[]{-1, 8, 9, 127, 255}) check(h, Kind.byId(id) == null, "unknown kind id " + id);
-        for (int id : new int[]{-1, 4, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
+        Fx2.Piece[] pieces = {Fx2.Piece.ICE_SHARD, Fx2.Piece.ROCK, Fx2.Piece.LAVA_BOMB, Fx2.Piece.FEATHER, Fx2.Piece.ARMOR,
+                Fx2.Piece.STAR, Fx2.Piece.END_STONE};
+        for (int i = 0; i < pieces.length; i++) CoreTests.eq(h, pieces[i], Fx2.Piece.byId(i), "piece id " + i);
+        CoreTests.eq(h, pieces.length, Fx2.Piece.values().length, "every piece pinned here");
+        for (int id : new int[]{-1, 11, 12, 127, 255}) check(h, Kind.byId(id) == null, "unknown kind id " + id);
+        for (int id : new int[]{-1, 6, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
+        check(h, Fx2.Piece.byId(7) == null && Fx2.Piece.byId(255) == null, "unknown piece ids");
         h.succeed();
     }
 
@@ -897,7 +1073,7 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void unknownKindsAreDropped(GameTestHelper h) {
         Spec s = Fx2.pool(new Vec3(1, 64, 2), 3, 50).seed(5);
-        for (int[] patch : new int[][]{{4, 8}, {4, 200}, {5, 4}}) { // byte 4: the kind (a future BEAM is 8), 5: the material
+        for (int[] patch : new int[][]{{4, 11}, {4, 200}, {5, 6}}) { // byte 4: the kind (11: the next one), 5: the material
             ByteBuf buf = Unpooled.buffer();
             BossFxPayload.STREAM_CODEC.encode(buf, BossFxPayload.start(5, 1, s, 0)); // entity, op, id, elapsed: one byte each
             buf.setByte(patch[0], patch[1]);

@@ -757,6 +757,353 @@ public final class Fx2Shapes {
         return out;
     }
 
+    // ================================================================== volume
+
+    /**
+     * How a material fills a volume: its field's cell size (blocks) and flakes per cell at full density (ultra; the
+     * qualities draw a nested share), how they move (their own fall, negative, or rise in blocks a second; a sideways
+     * sway's size and rate in radians a tick; how much each flake's speed differs), their size (blocks), how long a
+     * flake's streak is per block a second of speed ({@code exposure}, seconds: motion blur), how gusty the wind blows
+     * (0 steady), and the local fog it wraps a camera inside it in (its colour and greatest strength, 0 to 1).
+     */
+    public record VolumeStyle(double cell, int perCell, double fall, double sway, double swayRate, double jitter,
+                              double sizeMin, double sizeMax, double exposure, double gust, int fogRgb, float fog) {}
+
+    /** Blizzard snow: dense, driven sideways by gusts, streaking. */
+    public static final VolumeStyle SNOW = new VolumeStyle(4, 84, -2.2, 0.3, 0.11, 0.4, 0.06, 0.14, 0.1, 1, 0xB9C3CD, 1f);
+    /** Rain: long thin streaks falling fast. */
+    public static final VolumeStyle RAIN = new VolumeStyle(4, 56, -24, 0, 0, 0.12, 0.028, 0.042, 0.055, 0.6, 0x6E7883, 0.42f);
+    /** Embers and ash: rising slowly, swaying. */
+    public static final VolumeStyle EMBERS = new VolumeStyle(4, 26, 1.5, 0.45, 0.07, 0.45, 0.08, 0.17, 0.035, 0.3, 0x55301C, 0.32f);
+    /** Star dust: slow, drifting, soft. */
+    public static final VolumeStyle DUST = new VolumeStyle(5, 30, 0.15, 0.6, 0.03, 0.5, 0.1, 0.22, 0, 0.2, 0x372A5E, 0.45f);
+    /** Void motes: slow, dark, rising. */
+    public static final VolumeStyle MOTES = new VolumeStyle(5, 28, 0.35, 0.5, 0.025, 0.5, 0.1, 0.2, 0, 0.15, 0x0B0611, 0.65f);
+    /** Motes of light: slow, sinking, glinting. */
+    public static final VolumeStyle GLINTS = new VolumeStyle(5, 22, -0.4, 0.4, 0.04, 0.4, 0.08, 0.17, 0, 0.2, 0xFFE4AE, 0.3f);
+    /** A flake's streak is never longer than this (blocks; a far one grown), its quad never wider than {@link #VOLUME_WIDEST}. */
+    public static final double STREAK_MAX = 3;
+    /** The widest a flake's quad gets (a far flake grows to keep its share of the view, a clump of them is wider still). */
+    public static final double VOLUME_WIDEST = 1.4; // 3.5 times the largest mote
+    /** How far a volume's quads reach past its region: a veil's half-diagonal (a streak's half-length is less). */
+    public static final double VOLUME_MARGIN = 5;
+
+    /** The style a volume's material gives it. */
+    public static VolumeStyle volumeStyle(Spec s) {
+        return switch (s.material()) {
+            case ICE -> SNOW;
+            case WATER -> RAIN;
+            case LAVA -> EMBERS;
+            case NEBULA -> DUST;
+            case VOID -> MOTES;
+            case LIGHT -> GLINTS;
+        };
+    }
+
+    /** A volume's density, 1 its style's own ({@link Fx2.Spec#density}; the mask holds per cent, {@link Fx2#NO_GAPS} 100). */
+    public static double volumeDensity(Spec s) {
+        return s.mask() == Fx2.NO_GAPS ? 1 : clamp(s.mask() / 100.0, 0, Fx2.MAX_DENSITY);
+    }
+
+    /** The volume's wind in blocks a tick ({@code to - from} is blocks a second). */
+    public static Vec3 volumeWind(Spec s) {
+        return s.to().subtract(s.from()).scale(1 / 20.0);
+    }
+
+    /** How much of the volume is there now (0 to 1): it fills in over its first ticks and thins out over its last. */
+    public static double volumeLife(Spec s, double t) {
+        double in = clamp(s.ticks() * 0.15, 2, 12), out = clamp(s.ticks() * 0.2, 3, 20);
+        return smooth(0, in, t) * (1 - smooth(s.ticks() - out, s.ticks(), t));
+    }
+
+    /**
+     * How far inside the volume's region a point lies: blocks to its nearest side or its top (its floor is the ground, so
+     * standing on it is inside); negative outside, a point under the floor by how far under. The camera's fog grows with
+     * it.
+     */
+    public static double volumeDepth(Spec s, double x, double y, double z) {
+        double dx = x - s.from().x, dz = z - s.from().z, dy = y - s.from().y;
+        double vertical = dy < 0 ? dy : s.height() - dy;
+        double side;
+        if (s.has(Fx2.BOX)) {
+            side = Math.min(s.width() - Math.abs(dx), s.inner() - Math.abs(dz));
+        } else {
+            double r = Math.sqrt(dx * dx + dz * dz);
+            side = s.width() - r;
+            if (s.inner() > 0) side = Math.min(side, r - s.inner());
+        }
+        return Math.min(side, vertical);
+    }
+
+    /**
+     * The gusts: how far the wind has carried the air since the start, in multiples of the wind ({@code out[0]}), and how
+     * hard it blows now ({@code out[1]}, 1 the wind's own; 0.3 to 1.7). A sum of two slow swells from the seed,
+     * integrated in closed form, so every client agrees and nothing jumps.
+     */
+    public static void volumeGust(Spec s, VolumeStyle st, double t, double[] out) {
+        double a1 = 0.45 * st.gust(), a2 = 0.25 * st.gust();
+        double w1 = 0.05 + 0.04 * hash(s.seed(), 501, 1), w2 = 0.13 + 0.08 * hash(s.seed(), 501, 2);
+        double p1 = 2 * Math.PI * hash(s.seed(), 501, 3), p2 = 2 * Math.PI * hash(s.seed(), 501, 4);
+        out[0] = t + a1 / w1 * (Math.sin(w1 * t + p1) - Math.sin(p1)) + a2 / w2 * (Math.sin(w2 * t + p2) - Math.sin(p2));
+        out[1] = 1 + a1 * Math.cos(w1 * t + p1) + a2 * Math.cos(w2 * t + p2);
+    }
+
+    /** Slots of {@link #volumeFlake}'s output: position, velocity (blocks a second), size, its own number (0 to 1), phase. */
+    public static final int FX = 0, FY = 1, FZ = 2, FVX = 3, FVY = 4, FVZ = 5, FSIZE = 6, FHASH = 7, FPHASE = 8, FLAKE = 9;
+
+    /** The seed of one cell of a volume's field (cell (i, j, k) has its corner at {@code from + C * (i, j, k)}). */
+    public static long volumeCell(Spec s, int i, int j, int k) {
+        return mix(s.seed() ^ 0x5DEECE66DL, ((long) i * 73856093L) ^ ((long) j * 19349663L), (long) k * 83492791L);
+    }
+
+    /**
+     * Flake {@code n} of the cell whose seed is {@code cell} ({@link #volumeCell}, corner {@code (ox, oy, oz)}) {@code t}
+     * ticks into the volume, the gusts as {@link #volumeGust} gave them for t: its place drifts with the wind (each flake
+     * at its own speed), falls or rises, sways, and wraps inside its cell, so the field stays even forever and never
+     * needs any state. A pure function: every client puts every flake in the same place.
+     */
+    public static void volumeFlake(Spec s, VolumeStyle st, long cell, double ox, double oy, double oz, int n, double t, double[] gust,
+                                   double[] out) {
+        long h = volumeFlakeHash(cell, n);
+        volumeFlake(s, st, h, volumeFlakeHash2(h), ox, oy, oz, t, gust, out);
+    }
+
+    /** The first of a flake's two hashes ({@link #volumeFlake}). */
+    public static long volumeFlakeHash(long cell, int n) {
+        return mix64(cell + (n + 1) * 0x9E3779B97F4A7C15L);
+    }
+
+    /** The second of a flake's two hashes, from its first. */
+    public static long volumeFlakeHash2(long h) {
+        return mix64(h ^ 0xD1B54A32D192ED03L);
+    }
+
+    /** A flake's own number ({@link #FHASH}) from its two hashes. */
+    public static double volumeFlakeKey(long h, long g) {
+        return (h >>> 60) / 16.0 + (g >>> 48 & 0xFFFF) * 0x1.0p-16 / 16.0;
+    }
+
+    /** {@link #volumeFlake} from the flake's two hashes, worked out once by a painter that tested its key first. */
+    public static void volumeFlake(Spec s, VolumeStyle st, long h, long g, double ox, double oy, double oz, double t, double[] gust,
+                                   double[] out) {
+        double h1 = (h & 0xFFFFF) * 0x1.0p-20, h2 = (h >>> 20 & 0xFFFFF) * 0x1.0p-20, h3 = (h >>> 40 & 0xFFFFF) * 0x1.0p-20;
+        double h4 = (g & 0xFFFF) * 0x1.0p-16, h5 = (g >>> 16 & 0xFFFF) * 0x1.0p-16, h6 = (g >>> 32 & 0xFFFF) * 0x1.0p-16,
+                h7 = (g >>> 48 & 0xFFFF) * 0x1.0p-16;
+        double c = st.cell(), sf = 1 - st.jitter() + 2 * st.jitter() * h4, ph = 2 * Math.PI * h5;
+        double wx = (s.to().x - s.from().x) / 20, wy = (s.to().y - s.from().y) / 20, wz = (s.to().z - s.from().z) / 20;
+        double fall = st.fall() / 20;
+        double rate = st.swayRate() * (0.7 + 0.6 * h7), amp = st.sway() * (0.5 + h6);
+        double a1 = rate * t + ph, a2 = 1.3 * rate * t + 1.7 * ph, s1 = Math.sin(a1), c2 = Math.cos(a2);
+        double x = c * h1 + (wx * gust[0]) * sf + amp * s1;
+        double y = c * h2 + (wy * gust[0] + fall * t) * sf;
+        double z = c * h3 + (wz * gust[0]) * sf + amp * c2;
+        out[FX] = ox + x - c * Math.floor(x / c);
+        out[FY] = oy + y - c * Math.floor(y / c);
+        out[FZ] = oz + z - c * Math.floor(z / c);
+        out[FVX] = 20 * (wx * gust[1] * sf + amp * rate * Math.cos(a1));
+        out[FVY] = 20 * ((wy * gust[1] + fall) * sf);
+        out[FVZ] = 20 * (wz * gust[1] * sf - 1.3 * amp * rate * Math.sin(a2));
+        out[FSIZE] = st.sizeMin() + (st.sizeMax() - st.sizeMin()) * h6 * h6;
+        out[FHASH] = (h >>> 60) / 16.0 + h7 / 16.0;
+        out[FPHASE] = ph;
+    }
+
+    // ================================================================== debris
+
+    /** How big a piece is (blocks) when its spec says nothing ({@link Fx2.Spec#inner} sets it). */
+    public static double pieceSize(Fx2.Piece p) {
+        return switch (p) {
+            case ICE_SHARD -> 0.32;
+            case ROCK -> 0.3;
+            case LAVA_BOMB -> 0.34;
+            case FEATHER -> 0.32;
+            case ARMOR -> 0.36;
+            case STAR -> 0.24;
+            case END_STONE -> 0.32;
+        };
+    }
+
+    /** How many pieces a debris spec throws at high quality: its count, else its piece's own. */
+    public static int debrisCount(Spec s) {
+        int c = s.mask() == Fx2.NO_GAPS ? 0 : s.mask() >>> 8 & 0xFFFF;
+        if (c > 0) return Math.min(Fx2.MAX_PIECES, c);
+        Fx2.Piece p = debrisPiece(s);
+        if (p == null) return 0;
+        return switch (p) {
+            case ICE_SHARD -> 22;
+            case ROCK -> 18;
+            case LAVA_BOMB -> 12;
+            case FEATHER -> 28;
+            case ARMOR -> 8;
+            case STAR -> 14;
+            case END_STONE -> 16;
+        };
+    }
+
+    /** A debris spec's piece, or null for an id this version does not know (it draws nothing). */
+    public static Fx2.Piece debrisPiece(Spec s) {
+        return s.mask() == Fx2.NO_GAPS ? null : Fx2.Piece.byId(s.mask() & 0xFF);
+    }
+
+    /** Gravity (blocks a tick squared), bounciness, horizontal drag (a tick), slide after landing (share of the throw). */
+    private static double[] piecePhysics(Fx2.Piece p) {
+        return switch (p) {
+            case ICE_SHARD -> new double[]{0.08, 0.28, 0.02, 0.3};
+            case ROCK -> new double[]{0.08, 0.32, 0.015, 0.18};
+            case LAVA_BOMB -> new double[]{0.06, 0.12, 0.01, 0.05};
+            case FEATHER -> new double[]{0.0, 0.0, 0.0, 0.0};
+            case ARMOR -> new double[]{0.07, 0.38, 0.02, 0.25};
+            case STAR -> new double[]{0.05, 0.3, 0.01, 0.15};
+            case END_STONE -> new double[]{0.08, 0.32, 0.015, 0.2};
+        };
+    }
+
+    /** Most a piece slides on after it landed (blocks). */
+    static final double DEBRIS_SLIDE = 2;
+    /** Most a piece's scale differs from its size (each piece 0.6 to 1.3 of it). */
+    static final double PIECE_SCALE_MAX = 1.3;
+
+    /**
+     * Slots of {@link #debris}'s output: centre, its orientation (three unit axes: the piece's x, y and z), its scale (its
+     * size times its own 0.6 to 1.3, shrinking as it fades), whether it has landed (0 in the air, 1 resting, between:
+     * hopping), its heat (a lava bomb's glow: 1 molten, 0 cooled), and its own number (0 to 1).
+     */
+    public static final int PX = 0, PY = 1, PZ = 2, P_AX = 3, P_AY = 6, P_AZ = 9, P_SCALE = 12, P_LANDED = 13, P_HEAT = 14,
+            P_HASH = 15, PIECE = 16;
+
+    /**
+     * Piece {@code i} of a debris spec {@code t} ticks into it, into {@code out} ({@link #PIECE} slots); false while it
+     * has not left yet (pieces leave over the first few ticks) or once it has faded out. Closed-form: thrown from
+     * {@code from} on a ballistic arc (drag slows it sideways) whose top lies its spec's height above the higher end, it
+     * lands on the floor ({@code to}'s height) within the spread of {@code to}, bounces up to three times lower each time
+     * and slides a little to a stop, tumbling while it flies; it shrinks and sinks away over its last ticks. Feathers
+     * burst up and swing down slowly instead.
+     */
+    public static boolean debris(Spec s, int i, double t, double[] out) {
+        Fx2.Piece piece = debrisPiece(s);
+        if (piece == null) return false;
+        long seed = mix(s.seed(), 7001, i);
+        double T = s.ticks();
+        double delay = hash(seed, 1, 0) * Math.min(4, 0.1 * T);
+        double tau = t - delay;
+        double fadeT = clamp(0.3 * T, 4, 20);
+        double alpha = 1 - smooth(T - fadeT, T, t);
+        if (tau < 0 || alpha <= 0) return false;
+        double size = (s.inner() > 0 ? s.inner() : pieceSize(piece)) * (0.6 + 0.7 * hash(seed, 2, 0));
+        double ang = 2 * Math.PI * hash(seed, 3, 0), rad = s.width() * Math.sqrt(hash(seed, 4, 0));
+        double lx = s.to().x + rad * Math.cos(ang), lz = s.to().z + rad * Math.sin(ang);
+        double jit = 0.3 * size;
+        double sx = s.from().x + jit * (2 * hash(seed, 5, 0) - 1), sy = s.from().y, sz = s.from().z + jit * (2 * hash(seed, 6, 0) - 1);
+        double floor = s.to().y + 0.3 * size;
+        double dx = lx - sx, dz = lz - sz, dist = Math.sqrt(dx * dx + dz * dz);
+        double ux = dist > 1e-6 ? dx / dist : 1, uz = dist > 1e-6 ? dz / dist : 0;
+        double[] ph = piecePhysics(piece);
+        double g = ph[0], e = ph[1], k = ph[2];
+        double apex = Math.max(sy, floor) + Math.max(0, s.height()) * (0.55 + 0.6 * hash(seed, 7, 0));
+        double x, y, z, landed, heat, spin;
+        if (piece == Fx2.Piece.FEATHER) {
+            // a burst up, then a slow swing down on the air toward its landing, resting once on the floor
+            double up = (apex - sy) * 0.8;
+            double fall = 0.022 + 0.012 * hash(seed, 8, 0);
+            double yy = sy + up * (1 - Math.exp(-tau / 4)) - fall * tau;
+            double reach = 1 - Math.exp(-tau / Math.max(6, 0.35 * T));
+            double swing = Math.sin(0.14 * tau + ang) * Math.min(1, tau / 6);
+            double sway = 0.6 * swing;
+            x = sx + dx * reach - uz * sway;
+            z = sz + dz * reach + ux * sway;
+            y = Math.max(floor - 0.25 * size, yy);
+            landed = yy <= floor - 0.25 * size ? 1 : 0;
+            heat = 0;
+            double yaw = ang + 0.035 * tau, roll = landed > 0 ? 0 : 0.75 * swing;
+            // the feather's own axes: x along its quill (turning with its yaw), y its face, z across; it rocks about x
+            double cy = Math.cos(yaw), sy2 = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
+            setAxes(out, cy, 0, sy2, -sy2 * sr, cr, cy * sr, -sy2 * cr, -sr, cy * cr);
+            out[PX] = x;
+            out[PY] = y;
+            out[PZ] = z;
+            out[P_SCALE] = size * Math.min(1, 0.3 + 0.7 * alpha);
+            out[P_LANDED] = landed;
+            out[P_HEAT] = 0;
+            out[P_HASH] = hash(seed, 9, 0);
+            return true;
+        }
+        double vUp = Math.sqrt(2 * g * (apex - sy)), tUp = vUp / g, tDown = Math.sqrt(2 * (apex - floor) / g), t1 = tUp + tDown;
+        double ek = 1 - Math.exp(-k * t1);
+        double slide = Math.min(DEBRIS_SLIDE, ph[3] * dist);
+        double hor;
+        if (tau < t1) {
+            hor = k > 1e-9 ? dist * (1 - Math.exp(-k * tau)) / ek : dist * tau / t1;
+            y = sy + vUp * tau - 0.5 * g * tau * tau;
+            landed = 0;
+            spin = tau;
+        } else {
+            double after = tau - t1;
+            hor = dist + slide * (1 - Math.exp(-after / 6));
+            double v = g * tDown, at = after, hopY = 0, hops = 0, spun = 0;
+            landed = 1;
+            for (int b = 0; b < 3; b++) { // each hop e times as fast up as it came down
+                v *= e;
+                double d = 2 * v / g;
+                if (v < 0.03) break;
+                if (at < d) {
+                    hopY = v * at - 0.5 * g * at * at;
+                    landed = 0.5;
+                    spun += at;
+                    break;
+                }
+                at -= d;
+                spun += d;
+                hops++;
+            }
+            y = floor + hopY;
+            spin = t1 + 0.4 * spun;
+        }
+        x = sx + ux * hor;
+        z = sz + uz * hor;
+        // it sinks away as it fades (an opaque piece cannot fade)
+        y -= (1 - alpha) * size * 0.8;
+        heat = piece == Fx2.Piece.LAVA_BOMB ? 1 - smooth(t1, t1 + 30, tau) * 0.85 : piece == Fx2.Piece.STAR ? 1 : 0;
+        // tumbling about its own axis at its own speed
+        double ax = 2 * hash(seed, 10, 0) - 1, ay = 2 * hash(seed, 11, 0) - 1, az = 2 * hash(seed, 12, 0) - 1;
+        double al = Math.sqrt(ax * ax + ay * ay + az * az);
+        if (al < 1e-3) {
+            ax = 1;
+            al = 1;
+        }
+        ax /= al;
+        ay /= al;
+        az /= al;
+        double omega = (piece == Fx2.Piece.ICE_SHARD ? 0.5 : piece == Fx2.Piece.LAVA_BOMB ? 0.12 : piece == Fx2.Piece.ARMOR ? 0.4 : 0.28)
+                * (0.6 + 0.8 * hash(seed, 13, 0)) * (hash(seed, 14, 0) < 0.5 ? -1 : 1);
+        double th = omega * spin + 2 * Math.PI * hash(seed, 15, 0);
+        double c = Math.cos(th), sn = Math.sin(th), oc = 1 - c;
+        setAxes(out,
+                c + ax * ax * oc, ay * ax * oc + az * sn, az * ax * oc - ay * sn,
+                ax * ay * oc - az * sn, c + ay * ay * oc, az * ay * oc + ax * sn,
+                ax * az * oc + ay * sn, ay * az * oc - ax * sn, c + az * az * oc);
+        out[PX] = x;
+        out[PY] = y;
+        out[PZ] = z;
+        out[P_SCALE] = size * Math.min(1, 0.25 + 0.75 * alpha);
+        out[P_LANDED] = landed;
+        out[P_HEAT] = heat;
+        out[P_HASH] = hash(seed, 9, 0);
+        return true;
+    }
+
+    private static void setAxes(double[] out, double xx, double xy, double xz, double yx, double yy, double yz, double zx,
+                                double zy, double zz) {
+        out[P_AX] = xx;
+        out[P_AX + 1] = xy;
+        out[P_AX + 2] = xz;
+        out[P_AY] = yx;
+        out[P_AY + 1] = yy;
+        out[P_AY + 2] = yz;
+        out[P_AZ] = zx;
+        out[P_AZ + 1] = zy;
+        out[P_AZ + 2] = zz;
+    }
+
     // ================================================================== bounds
 
     /** The box the effect never leaves over its whole life (with its noise and wobble), for culling and checks. */
@@ -825,6 +1172,24 @@ public final class Fx2Shapes {
                 double down = s.has(Fx2.SPHERE) ? 1.25 * h + 0.01 : s.material() == Fx2.Material.ICE ? 0.2 * w + 0.05 : 0.01; // sunk feet
                 double up = s.material() == Fx2.Material.ICE ? 0.6 * w : 0;
                 return new AABB(from.x - r, cy - down, from.z - r, from.x + r, cy + 1.25 * h + 0.01 + up, from.z + r);
+            }
+            case VOLUME -> { // its region, and how far a flake's streak or a veil reaches past it
+                double hx = w, hz = s.has(Fx2.BOX) ? s.inner() : w, m = VOLUME_MARGIN;
+                return new AABB(from.x - hx - m, from.y - m, from.z - hz - m, from.x + hx + m, from.y + h + m, from.z + hz + m);
+            }
+            case BEAM -> { // its glow, the flare at its end (2.3 times its radius, swelling with a pulse, corners at its diagonal,
+                // brought toward the camera by half its radius)
+                return new AABB(from, to).inflate(5.2 * w + 0.05);
+            }
+            case DEBRIS -> { // from its start to its landings, the slide after them, the arcs' tops; a piece's reach round its centre
+                Fx2.Piece piece = debrisPiece(s);
+                double size = (s.inner() > 0 ? s.inner() : piece == null ? 0.3 : pieceSize(piece)) * PIECE_SCALE_MAX;
+                double reach = 2 * size + 0.35; // a piece's corners (a shard is long), the glow round a bomb or star
+                double side = w + DEBRIS_SLIDE + reach;
+                double top = Math.max(from.y, to.y + 0.3 * size) + 1.15 * Math.max(0, h) + reach;
+                return new AABB(Math.min(from.x - 0.3 * size, to.x - side) - reach, to.y - 1.5 * size - reach,
+                        Math.min(from.z - 0.3 * size, to.z - side) - reach,
+                        Math.max(from.x + 0.3 * size, to.x + side) + reach, top, Math.max(from.z + 0.3 * size, to.z + side) + reach);
             }
             default -> { // bolt, arc: the channel's stray, its branches, the glow disc at its strike (an arc's ends)
                 double len = from.distanceTo(to);
