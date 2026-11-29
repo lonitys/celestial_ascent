@@ -505,6 +505,11 @@ gravity_well drags every enemy in its 16-block circle toward it for its first 34
 - **Tested** as the model: `gravityWellCanBeWalkedOut` reads the Colossus's real push on each test player every tick,
   replaces the velocity with the server's value and adds one tick of a walker's push (test players have no physics);
   it asserts the settled server velocity too. **To be confirmed by hand in a real client.**
+- **Off land** (the Void Sovereign's fix round, I1): the 0.03 tuned on land settled at 0.25 a tick on packed ice and 0.30
+  in the air (a sprint-jump), against the player's own 0.023 and 0.020 there. Each victim is now pulled by
+  `SafePush.walkablePull(victim, 0.03)`: the same on land, cut until it settles at 0.9 of the victim's own push on ice,
+  in water and in the air. The test checks a walker on ice and one in the air, 7.6 blocks off, never drawn into the crush
+  circle, and a pig swimming in a pool. **To be confirmed by hand too.**
 
 ### Unloads (trap 11)
 
@@ -832,9 +837,11 @@ tour's end, no `FAIL` line. The run before it (without the end summary) had no `
 
 ## Void Sovereign
 
-Stage a (mechanics, minion, texts, tests) is done; stage b (the animation set, the strict check, timed scene effects,
-the full tour, Fx 2.0 effects) is to come. Code: `abyss/VoidSovereign.java`, `abyss/VoidWraith.java` (its lifecycle
-guard), `test/VoidSovereignTests.java`; its 1.x clips stay until stage b (`fullAnimationSet()` false).
+Stage a (mechanics, minion, texts, tests), its fix round and stage b (the animation set, the strict check, timed scene
+effects, the full tour) are done. Code: `abyss/VoidSovereign.java`, `abyss/VoidWraith.java` (its lifecycle guard and
+knockback), `test/VoidSovereignTests.java`, `test/PullMedia.java`; art: `tools/art/bosses/void_sovereign_anims.py` (the
+model script `void_sovereign.py` builds its clips). `fullAnimationSet()` is true. The Fx 2.0 effects come in the later
+effects pass for every boss (see "Effects for Fx 2.0").
 
 ### Moveset and numbers
 
@@ -930,8 +937,10 @@ tick: 0.03 at its edge, 0.072 at its middle. The server's velocity for a player 
 0.011 a tick at 1 block off it, 0.024 at 3.5 blocks), and whoever stands still drifts into the core (from 3.5 blocks off
 in about 20 ticks). `blackHoleCanBeWalkedOut` models it as the trap says (the server's velocity replaced each tick plus
 one tick of a walker's push; test players have no physics): the walker from 3.5 blocks never reaches the core and is
-not hurt, the one standing 3.5 blocks off is drawn in and hurt, the settled velocity stays under 0.098. **To be confirmed
-by hand in a real client.**
+not hurt, the one standing 3.5 blocks off is drawn in and hurt, the settled velocity stays under 0.098. Since the fix
+round (I1) each victim is pulled by `SafePush.walkablePull(victim, p(d))`: the same on land, and on packed ice, in water
+and in the air (a sprint-jump) cut until it settles at 0.9 of the victim's own push there; the test checks a walker on
+ice, one in the air and a pig swimming too (see "Fix round 2"). **To be confirmed by hand in a real client.**
 
 ### The abyssal throne
 
@@ -1013,18 +1022,23 @@ The 1.x clips of `void_cleave` (28), `void_meteors` (50), `black_hole` (60), `ab
 (the base loop takes over after a clip). void_cleave's, abyssal_rend's and wraith_call's impacts are on the 1.x hit
 ticks (16, 20, 15); collapse lands at 25 (1.x: its circles at 10, the hit 25 later).
 
-### Effects for stage b (Fx 2.0)
+### Effects for Fx 2.0
 
-The user asked for real effects instead of particle clouds; stage a keeps particles as placeholders (and the chains'
-and the snare's block-display beams). Stage b should make these with Fx 2.0 (the renderer being built in `bosses2-fx`):
-- **void tendrils**: the black hole's vortex (tendrils spiralling in from its reach), the chains and the snare (a real
-  chain or tendril from its chest instead of the stretched block displays), the throne's crumbled rings (tendrils rising
-  from the trenches along the zone's edge);
-- **darkness**: the rend's wedge (a sheet of darkness tearing along the ground), the stage-3 aura, the collapse's
-  cracks;
-- **rifts**: the shadow step's two ends (where it sinks and where it comes out), the Unmaking's blinks, the wraiths'
-  arrival;
-- **beams**: the snare's chain as it strikes, the meteors' fall (a streak of crying obsidian and void) and their impact.
+The user asked for real effects instead of particle clouds. They are not part of stage b (the coordinator moved them to
+one effects pass for every boss): stage b keeps the effects at stage a's level (particles, and block-display beams for
+the chains and the snare), timed to the clips. What Fx 2.0 should make for the Void Sovereign:
+- **the rift**: the shadow step's two ends (a tear of void where it sinks and where it comes out), the Unmaking's
+  blinks, the wraiths' arrival, and the intro's forming (it kneels as it forms out of the void: a rift closing round it);
+- **the throne's pits as void**: each crumbled ring's trench drawn as a fall into the starry void (a void surface a block
+  down, tendrils rising along the zone's edge), not just an air gap over the stone below;
+- **the black hole**: the vortex (a turning disc of void with tendrils spiralling in from its reach) instead of reverse
+  portal particles;
+- **the meteors**: their fall (a streak of crying obsidian and void) and their impact (a crater flash, shards flung);
+- **the chains**: real chains or tendrils of void from its chest to each victim (and the snare's) instead of the
+  stretched block displays;
+- beyond those five: **darkness** (the rend's wedge as a sheet of darkness tearing along the ground, the stage-3 aura,
+  the collapse's cracks) and the scene beats now timed to the clips (the star kindling in the intro, the surge's ring,
+  the halo's shatter and the star's implosion in the death), which are particle bursts today.
 
 ### Showcase (stage a)
 
