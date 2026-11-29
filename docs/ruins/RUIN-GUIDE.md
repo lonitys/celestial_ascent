@@ -88,7 +88,8 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
   - Powder snow and ice are copied as snow blocks, ores as their stone. No powder snow is left right under a laid top.
   - A column whose top is anything else (a crop, a block entity, a build) is left alone.
   - Every column inside another structure's pieces is left alone (read from the chunk's structure references). The skirt cannot cut an igloo, a village or anything else.
-  - A cut stops one block above a buried block that is not natural ground (a chest, a cave), so that block stays covered.
+  - A cut stops one block above a buried block that is neither natural ground nor cave air (a chest, a build, water), so that block stays covered.
+  - **Caves:** a cut goes through cave air like ground, and where a cave lies right under the new top it lays two blocks of filler under it (`CAVE_LID`; never sand or gravel there: sandstone or stone), so the cave stays covered. It used to stop above the cave, which left the land up to three blocks high on a one-block lid: the bank beside frost_1's vault hall.
 - **Trees:**
   - World generation places trees after structures, so the skirt rarely meets a trunk there; it leaves such a column as it is.
   - In a live world (retrogen, `/place`, tests), the whole natural tree goes with the cut: its logs and the leaves no other log holds (`RuinSkirtPiece.removeTree`). A bush's leaves on a cut column take their bush along (its log stands next to them), so no one-column bump of leaves is left.

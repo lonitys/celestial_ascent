@@ -50,7 +50,7 @@ public final class SkirtTests {
 
     static final String BATCH = "ruins_skirt";
     static final int Z = 12000, WATER_X = 15000, GROUND_X = 15500, TREE_X = 16000, ARCH_X = 16500, RAVINE_X = 17000, LOGS_X = 17500, EDGE_X = 18000,
-            SHORE_X = 18500, SPIKES_X = 19000, LAYER_X = 19500, NETHER_X = 20000;
+            SHORE_X = 18500, SPIKES_X = 19000, LAYER_X = 19500, NETHER_X = 20000, CAVE_X = 20500;
     /** The disc's radius and the skirt's margin, cut and fill (the frost shrine's). */
     static final int R = 5, MARGIN = 16, MAX = 16;
 
@@ -712,6 +712,42 @@ public final class SkirtTests {
         var skirt = RuinStructure.skirt(ctx, pieces, frost.skirt().orElseThrow(), 2);
         CoreTests.eq(h, RuinStructure.core(start).getBoundingBox().minY() + 2, skirt.footprints().get(0).floorY(), "the core's pad at ground level 2");
         CoreTests.eq(h, RuinStructure.core(start).getBoundingBox().minY(), RuinStructure.skirtOf(start).footprints().get(0).floorY(), "and at its own (0)");
+        h.succeed();
+    }
+
+    /**
+     * Land the skirt cuts, over a shallow cave (2 blocks of ground over it): the cut goes down to the blend as beside it,
+     * no bank of a column or two left over the cave (it stopped above the cave before, leaving the land up to 3 blocks
+     * high on a one-block lid: frost_1's vault hall), and the cave stays covered: two blocks of filler under the new top.
+     * A chest under the land still stops the cut above it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void skirtCutsOverCavesAndKeepsThemCovered(GameTestHelper h) {
+        Scene s = new Scene(h.getLevel(), CAVE_X, Z);
+        s.land(5, Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState());
+        int surface = s.floor + 6, e = s.cx + R;
+        for (int x = e + 2; x <= e + 6; x++)
+            for (int z = s.cz - 2; z <= s.cz + 2; z++) for (int y = s.floor + 1; y <= s.floor + 3; y++) s.set(x, y, z, Blocks.CAVE_AIR.defaultBlockState());
+        s.set(e + 4, s.floor + 3, s.cz + 6, Blocks.CHEST.defaultBlockState());
+        s.place();
+        List<String> wrong = new ArrayList<>();
+        int checked = 0, caveLeft = 0;
+        for (int x = e + 2; x <= e + 6; x++) {
+            for (int z = s.cz - 2; z <= s.cz + 2; z++) {
+                int want = (int) Math.floor(s.skirt.target(x, z, surface) + 0.5), got = s.height(x, z);
+                checked++;
+                if (got != want && wrong.size() < 6) wrong.add(x + " " + z + ": " + got + " (blend " + want + ")");
+                for (int y = got - 3; y < got; y++) {
+                    if (s.get(x, y, z).isAir() && wrong.size() < 6) wrong.add(x + " " + z + ": air under the new top at " + y);
+                }
+                for (int y = s.floor + 1; y < got - 3; y++) if (s.get(x, y, z).isAir()) caveLeft++;
+            }
+        }
+        CoreTests.eq(h, List.of(), wrong, "cave columns off the blend, or not covered by three blocks (of " + checked + ")");
+        h.assertTrue(caveLeft > 0, "the cave is still there under its new lid");
+        CoreTests.eq(h, Blocks.CHEST, s.get(e + 4, s.floor + 3, s.cz + 6).getBlock(), "the chest stays");
+        h.assertTrue(!s.get(e + 4, s.floor + 4, s.cz + 6).isAir(), "and stays covered");
+        s.restore();
         h.succeed();
     }
 

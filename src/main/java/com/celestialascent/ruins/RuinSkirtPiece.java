@@ -64,7 +64,8 @@ import java.util.Set;
  *   <li>It cuts and copies only natural ground ({@code #celestialascent:skirt_ground}: dirt, stone, sand, gravel, snow,
  *       terracotta, netherrack, ...). Powder snow and ice are copied as snow blocks, ores as their stone. A column whose
  *       top is anything else (a crop, a block entity, a build) is left alone, and so is every column inside another
- *       structure's pieces. A cut stops above a buried block that is not natural ground (a chest, a cave), covering it.</li>
+ *       structure's pieces. A cut stops above a buried block that is neither natural ground nor cave air (a chest, a build,
+ *       water), covering it; it cuts on over a cave and lays a lid of filler under its new top ({@link #CAVE_LID}).</li>
  *   <li>Ice with water under it is water. Columns under water are only ever filled above the water; nothing is cut below
  *       sea level, so no dry pit opens beside water. Under a building and within {@link #SHORE_BAND} of it the water is
  *       filled up to its pad with the local shore, even where the pad is the water's own height (a building at a path's
@@ -706,16 +707,31 @@ public final class RuinSkirtPiece extends StructurePiece {
         return natural(s);
     }
 
+    /** How many blocks of filler a cut lays under its new top where a cave lies right under it (the cave stays covered). */
+    static final int CAVE_LID = 2;
+
+    /** What a lid over a cave is made of: the filler, but nothing that falls (sand: sandstone, gravel: stone) and no powder snow. */
+    static BlockState lid(BlockState filler) {
+        if (filler.is(Blocks.POWDER_SNOW)) return Blocks.SNOW_BLOCK.defaultBlockState();
+        if (!(filler.getBlock() instanceof net.minecraft.world.level.block.FallingBlock)) return filler;
+        if (filler.is(Blocks.RED_SAND)) return Blocks.RED_SANDSTONE.defaultBlockState();
+        return filler.is(BlockTags.SAND) ? Blocks.SANDSTONE.defaultBlockState() : Blocks.STONE.defaultBlockState();
+    }
+
     /**
      * Cuts a column down to {@code target} (the first free block after the cut), taking the plants on its old top along.
-     * The cut goes through natural ground only: a buried block that is not (a chest, another build, a cave) stops it one
-     * block above, keeping it covered. With {@code top} null (inside the core) nothing is laid at the bottom of the cut.
+     * The cut goes through natural ground and cave air: a buried block that is neither (a chest, another build, water)
+     * stops it one block above, keeping it covered. A cave the cut reaches, or that lies right under the new top, keeps a
+     * lid: {@link #CAVE_LID} blocks of filler under the top (the cut used to stop above the cave and leave the land up to
+     * three blocks high on a one-block lid: a bank). With {@code top} null (inside the core) nothing is laid at the bottom
+     * of the cut.
      */
     private void cut(WorldGenLevel level, BlockPos.MutableBlockPos p, int x, int z, Column c, int target, BlockState top, BlockState filler,
                      BlockState snow, int cap, boolean worldgen) {
         int stop = target;
         for (int y = c.ground() - 1; y >= target - (top == null ? 0 : 1); y--) {
-            if (!cuttable(level.getBlockState(p.set(x, y, z)))) {
+            BlockState s = level.getBlockState(p.set(x, y, z));
+            if (!cuttable(s) && !s.isAir()) {
                 stop = Math.max(stop, y + (top == null ? 1 : 2));
                 break;
             }
@@ -729,6 +745,8 @@ public final class RuinSkirtPiece extends StructurePiece {
         if (top != null) {
             level.setBlock(p.set(x, stop - 1, z), top, FLAGS);
             settle(level, p, x, stop - 1, z, filler);
+            BlockState lid = lid(filler);
+            for (int k = 1; k <= CAVE_LID; k++) if (level.getBlockState(p.set(x, stop - 1 - k, z)).isAir()) level.setBlock(p, lid, FLAGS);
             if (snow != null && stop <= cap) level.setBlock(p.set(x, stop, z), snow, FLAGS);
         }
         if (worldgen) updateWorldgenHeightmaps(level, x, z, from, stop, air, top, snow != null && top != null ? snow : null);
