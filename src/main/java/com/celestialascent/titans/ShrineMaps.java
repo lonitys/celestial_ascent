@@ -83,6 +83,10 @@ public final class ShrineMaps {
 
     /** Biome previews (watery or not, 128 x 128 samples) per dimension and map centre, computed off the server thread. */
     private static final java.util.Map<String, java.util.concurrent.CompletableFuture<boolean[]>> PREVIEWS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** When (server tick) a preview failed: maps charted meanwhile go without it, and it is tried again after {@link #RETRY_TICKS}. */
+    private static final java.util.Map<String, Integer> FAILED_AT = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A failed preview is sampled again this long after it failed (a minute), not kept failed until the server restarts. */
+    static final int RETRY_TICKS = 1200;
 
     /** The centre a map made at (x, z) gets (MapItemSavedData's grid). */
     static int centre(int c) {
@@ -97,7 +101,14 @@ public final class ShrineMaps {
      */
     static java.util.concurrent.CompletableFuture<boolean[]> preview(ServerLevel level, BlockPos target) {
         int cx = centre(target.getX()), cz = centre(target.getZ());
-        return PREVIEWS.computeIfAbsent(previewKey(level, target), k -> {
+        String key = previewKey(level, target);
+        var old = PREVIEWS.get(key);
+        int now = level.getServer().getTickCount();
+        if (old != null && failed(old) && now - FAILED_AT.getOrDefault(key, now) >= RETRY_TICKS) { // failed a while ago: try again
+            PREVIEWS.remove(key, old);
+            FAILED_AT.remove(key);
+        }
+        return PREVIEWS.computeIfAbsent(key, k -> {
             var source = level.getChunkSource().getGenerator().getBiomeSource();
             var sampler = level.getChunkSource().randomState().sampler();
             return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
@@ -112,20 +123,42 @@ public final class ShrineMaps {
                 }
                 return watery;
             }, net.minecraft.Util.backgroundExecutor()).exceptionally(ex -> {
-                LOG.warn("[ruins] a shrine map's biome preview failed; the map is charted without it", ex);
+                LOG.warn("[ruins] a shrine map's biome preview failed; the map is charted without it (tried again in a minute)", ex);
+                FAILED_AT.put(k, now);
                 return null;
             });
         });
+    }
+
+    /** Whether a finished preview failed (it threw, or came back empty). */
+    private static boolean failed(java.util.concurrent.CompletableFuture<boolean[]> f) {
+        return f.isDone() && (f.isCompletedExceptionally() || f.getNow(null) == null);
     }
 
     private static String previewKey(ServerLevel level, BlockPos target) {
         return level.dimension().location() + "|" + centre(target.getX()) + "|" + centre(target.getZ());
     }
 
-    /** Sets the biome preview future for a target's map (tests: a preview that failed). */
+    /** Sets the biome preview future for a target's map (tests: a preview that failed just now). */
     public static void previewForTest(ServerLevel level, BlockPos target, java.util.concurrent.CompletableFuture<boolean[]> preview) {
-        if (preview == null) PREVIEWS.remove(previewKey(level, target));
-        else PREVIEWS.put(previewKey(level, target), preview);
+        previewForTest(level, target, preview, 0);
+    }
+
+    /** Sets the biome preview future for a target's map, as if it had failed {@code failedTicksAgo} ago (tests: the retry). */
+    public static void previewForTest(ServerLevel level, BlockPos target, java.util.concurrent.CompletableFuture<boolean[]> preview, int failedTicksAgo) {
+        String key = previewKey(level, target);
+        FAILED_AT.remove(key);
+        if (preview == null) {
+            PREVIEWS.remove(key);
+            return;
+        }
+        PREVIEWS.put(key, preview);
+        if (failed(preview)) FAILED_AT.put(key, level.getServer().getTickCount() - failedTicksAgo);
+    }
+
+    /** The preview a map of this target would use now (tests). */
+    public static java.util.concurrent.CompletableFuture<boolean[]> previewNowForTest(ServerLevel level, BlockPos target) {
+        return preview(level, target);
     }
 
     /** Draws a biome preview onto a map's data: vanilla's renderBiomePreviewMap, from samples taken beforehand. */
@@ -263,6 +296,7 @@ public final class ShrineMaps {
     @SubscribeEvent
     public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {
         PREVIEWS.clear();
+        FAILED_AT.clear();
     }
 
     /** The level a shrine of {@code e} is searched in, and where from (the Nether's coordinates for magma). */

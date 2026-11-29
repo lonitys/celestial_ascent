@@ -51,7 +51,7 @@ public final class SurveyTests {
             case 0 -> Collections.nCopies(1, null);
             case 1 -> java.util.Arrays.asList(null, far, null, near, null);
             default -> List.of(next);
-        }, 0);
+        });
         for (int i = 0; i < 50 && !s.done(); i++) StructureSurvey.advanceForTest(s);
         h.assertTrue(s.done(), "done after its second ring");
         CoreTests.eq(h, near, s.result().orElse(null), "the nearest of its ring, not the first one found");
@@ -61,22 +61,76 @@ public final class SurveyTests {
     }
 
     /**
-     * Two surveys whose cells each cost 3 ms, over a 2 ms budget: one cell a tick for the pair, taking turns (each survey
-     * used to get a cell every tick, whatever the budget); with cheap cells they share a tick's budget cell by cell.
+     * The shared 2 ms budget, on a fake clock that only the cells move (exact counts, whatever the machine's speed): cells
+     * of 0.5 ms make 4 cells a round, shared cell by cell between two surveys; cells of 3 ms make one cell a round for the
+     * whole set, the surveys taking turns (each survey used to get a cell every tick, whatever the budget); and every
+     * round checks at least one cell, however dear.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void surveysShareTheBudgetFairly(GameTestHelper h) {
         BlockPos from = new BlockPos(X + 500, 70, Z);
-        var a = StructureSurvey.fake(h.getLevel(), from, 32, k -> Collections.nCopies(8, null), 3_000_000L);
-        var b = StructureSurvey.fake(h.getLevel(), from.offset(64, 0, 0), 32, k -> Collections.nCopies(8, null), 3_000_000L);
-        for (int tick = 1; tick <= 6; tick++) StructureSurvey.roundForTest(List.of(a, b), 2_000_000L, tick);
-        CoreTests.eq(h, 6, a.cellsChecked() + b.cellsChecked(), "cells over six ticks for both surveys together");
-        CoreTests.eq(h, 3, a.cellsChecked(), "the first survey's share");
-        var c = StructureSurvey.fake(h.getLevel(), from, 32, k -> Collections.nCopies(8, null), 20_000L);
-        var d = StructureSurvey.fake(h.getLevel(), from.offset(64, 0, 0), 32, k -> Collections.nCopies(8, null), 20_000L);
-        StructureSurvey.roundForTest(List.of(c, d), 2_000_000L, 1);
-        h.assertTrue(c.cellsChecked() >= 10 && Math.abs(c.cellsChecked() - d.cellsChecked()) <= 1,
-                "cheap cells within one tick's budget: " + c.cellsChecked() + " and " + d.cellsChecked());
+        long budget = 2_000_000L;
+        StructureSurvey.FakeClock clock = new StructureSurvey.FakeClock();
+        var cheap = StructureSurvey.fake(h.getLevel(), from, 32, k -> Collections.nCopies(8, null), 500_000L, clock);
+        for (int tick = 1; tick <= 3; tick++) {
+            StructureSurvey.roundForTest(List.of(cheap), budget, tick, clock);
+            CoreTests.eq(h, 4 * tick, cheap.cellsChecked(), "0.5 ms cells after round " + tick + " (4 a round)");
+        }
+        var c = StructureSurvey.fake(h.getLevel(), from, 32, k -> Collections.nCopies(8, null), 500_000L, clock);
+        var d = StructureSurvey.fake(h.getLevel(), from.offset(64, 0, 0), 32, k -> Collections.nCopies(8, null), 500_000L, clock);
+        StructureSurvey.roundForTest(List.of(c, d), budget, 1, clock);
+        CoreTests.eq(h, List.of(2, 2), List.of(c.cellsChecked(), d.cellsChecked()), "two surveys of 0.5 ms cells share a round's 4");
+        var a = StructureSurvey.fake(h.getLevel(), from, 32, k -> Collections.nCopies(8, null), 3_000_000L, clock);
+        var b = StructureSurvey.fake(h.getLevel(), from.offset(64, 0, 0), 32, k -> Collections.nCopies(8, null), 3_000_000L, clock);
+        StructureSurvey.Survey last = null;
+        for (int tick = 1; tick <= 6; tick++) {
+            int before = a.cellsChecked() + b.cellsChecked(), beforeA = a.cellsChecked();
+            StructureSurvey.roundForTest(List.of(a, b), budget, tick, clock);
+            CoreTests.eq(h, before + 1, a.cellsChecked() + b.cellsChecked(), "3 ms cells: one cell in round " + tick + " for the whole set");
+            StructureSurvey.Survey now = a.cellsChecked() > beforeA ? a : b;
+            h.assertTrue(now != last, "the surveys take turns (round " + tick + ")");
+            last = now;
+        }
+        CoreTests.eq(h, List.of(3, 3), List.of(a.cellsChecked(), b.cellsChecked()), "each survey's share of six rounds");
+        var dear = StructureSurvey.fake(h.getLevel(), from, 32, k -> Collections.nCopies(8, null), 50_000_000L, clock);
+        for (int tick = 1; tick <= 3; tick++) StructureSurvey.roundForTest(List.of(dear), budget, tick, clock);
+        CoreTests.eq(h, 3, dear.cellsChecked(), "a 50 ms cell still gets checked once a round");
+        h.succeed();
+    }
+
+    /**
+     * The saved map targets: an entry without its target (broken data) is skipped when loading, not read as 0 0; and a
+     * target that is read again (a map asks for it after a restart) moves to the newest end of the eviction order.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "surveys_restart")
+    public static void savedSurveyTargetsSkipBrokenEntriesAndStayWhileUsed(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        CompoundTag tag = new CompoundTag();
+        net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+        CompoundTag good = new CompoundTag(), noTarget = new CompoundTag(), noKey = new CompoundTag();
+        good.putString("Key", "a");
+        good.putLong("At", 42L);
+        noTarget.putString("Key", "b");
+        noKey.putLong("At", 7L);
+        list.add(good);
+        list.add(noTarget);
+        list.add(noKey);
+        tag.put("Found", list);
+        CoreTests.eq(h, java.util.Map.of("a", 42L), StructureSurvey.loadSavedForTest(tag, level.registryAccess()), "what loads");
+        StructureSurvey.clear();
+        StructureSurvey.clearSaved(level.getServer());
+        BlockPos one = new BlockPos(X + 3000, 0, Z), two = new BlockPos(X + 3500, 0, Z);
+        StructureSurvey.finishNow(StructureSurvey.request(level, villages(), one, true), one.offset(100, 70, 0));
+        StructureSurvey.finishNow(StructureSurvey.request(level, villages(), two, true), two.offset(100, 70, 0));
+        String idOne = StructureSurvey.idForTest(new StructureSurvey.Key(level.dimension(), villages(), ChunkPos.asLong(one.getX() >> 4, one.getZ() >> 4),
+                true, StructureSurvey.MAX_RINGS));
+        CoreTests.eq(h, idOne, StructureSurvey.savedKeysForTest(level.getServer()).get(0), "the first found is the oldest");
+        StructureSurvey.clear(); // a restart: the next request reads the saved target
+        h.assertTrue(StructureSurvey.request(level, villages(), one, true).done(), "done from the saved target");
+        List<String> keys = StructureSurvey.savedKeysForTest(level.getServer());
+        CoreTests.eq(h, idOne, keys.get(keys.size() - 1), "read again, it is the newest now");
+        StructureSurvey.clear();
+        StructureSurvey.clearSaved(level.getServer());
         h.succeed();
     }
 
@@ -84,7 +138,7 @@ public final class SurveyTests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void finishedSurveysAreForgotten(GameTestHelper h) {
         BlockPos from = new BlockPos(X + 1000, 70, Z);
-        var s = StructureSurvey.fake(h.getLevel(), from, 8, k -> List.of(from.offset(16 * (k + 1), 0, 0)), 0);
+        var s = StructureSurvey.fake(h.getLevel(), from, 8, k -> List.of(from.offset(16 * (k + 1), 0, 0)));
         StructureSurvey.hold(s);
         for (int i = 0; i < 10 && !s.done(); i++) StructureSurvey.advanceForTest(s);
         int finished = h.getLevel().getServer().getTickCount();
@@ -169,6 +223,15 @@ public final class SurveyTests {
             ItemStack map = uncharted("minecraft:village", level.dimension().location().toString(), BlockPos.ZERO);
             ShrineMaps.chart(map, level, java.util.Optional.of(target));
             h.assertFalse(ShrineMaps.uncharted(map), "an uncharted map is charted too");
+            // Kept failed for a while (no new sampling for every map), then sampled again: not failed until a restart.
+            var failed = CompletableFuture.<boolean[]>failedFuture(new IllegalStateException("test: preview failed"));
+            ShrineMaps.previewForTest(level, target, failed, 10);
+            h.assertTrue(ShrineMaps.previewNowForTest(level, target) == failed, "just failed: the maps go without it for now");
+            ShrineMaps.previewForTest(level, target, failed, 1300);
+            var again = ShrineMaps.previewNowForTest(level, target);
+            h.assertTrue(again != failed, "failed over a minute ago: sampled again");
+            again.join();
+            h.assertTrue(again.getNow(null) != null, "and this time it worked");
         } finally {
             ShrineMaps.previewForTest(level, target, null);
         }

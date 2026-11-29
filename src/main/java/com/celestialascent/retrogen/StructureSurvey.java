@@ -105,9 +105,10 @@ public final class StructureSurvey {
         long serverNanos;
         int ticks, cellsChecked, lastTick = -1;
         long finishedAt = -1;
-        /** Tests: made-up rings (the targets of ring k), each cell costing this much busy time. */
+        /** Tests: made-up rings (the targets of ring k), each cell moving the fake clock on by this much. */
         java.util.function.IntFunction<List<BlockPos>> fakeRings;
         long fakeNanos;
+        FakeClock fakeClock;
         final List<BlockPos> chosen = new ArrayList<>();
 
         Survey(Key key, ServerLevel level, BlockPos from) {
@@ -171,8 +172,9 @@ public final class StructureSurvey {
 
     private static Survey start(Key key, ServerLevel level, BlockPos from) {
         Survey s = new Survey(key, level, from);
-        // Found before (this session or another): the same target again, never the next one (its start is referenced).
-        Long saved = key.skipKnown() ? Results.get(level.getServer()).found.get(key.id()) : null;
+        // Found before (this session or another): the same target again, never the next one (its start is referenced). Read
+        // means used: it moves to the newest end of the eviction order, so the targets maps still ask for are kept longest.
+        Long saved = key.skipKnown() ? Results.get(level.getServer()).touch(key.id()) : null;
         if (saved != null) {
             s.result = BlockPos.of(saved);
             s.done = true;
@@ -236,8 +238,7 @@ public final class StructureSurvey {
     /** Checks one cell like vanilla's {@code getStructureGeneratingAt} (without referencing what it finds), or null. */
     private static Found check(Survey s, Cell c) {
         if (c.fake() != null) {
-            long until = System.nanoTime() + s.fakeNanos;
-            while (System.nanoTime() < until) Thread.onSpinWait();
+            if (s.fakeClock != null) s.fakeClock.advance(s.fakeNanos); // its cost, on the test's clock (no busy wait)
             return c.fake() == NOTHING ? null : new Found(c.fake(), null);
         }
         StructureManager sm = s.level.structureManager();
@@ -295,9 +296,10 @@ public final class StructureSurvey {
 
     /**
      * One tick's work for these surveys: a cell each in turn, starting one further than last tick, while the budget
-     * lasts; at least one cell for the whole set (not one per survey), so over budget they take turns tick by tick.
+     * lasts ({@code deadline} on {@code clock}: the server's {@code System::nanoTime}, a fake one in tests); at least one
+     * cell for the whole set (not one per survey), so over budget they take turns tick by tick.
      */
-    static void round(List<Survey> surveys, long deadline, int tick) {
+    static void round(List<Survey> surveys, long deadline, int tick, java.util.function.LongSupplier clock) {
         int n = surveys.size();
         if (n == 0) return;
         int first = Math.floorMod(roundStart++, n);
@@ -305,16 +307,16 @@ public final class StructureSurvey {
         while (progress) {
             progress = false;
             for (int i = 0; i < n; i++) {
-                if (any && System.nanoTime() >= deadline) return;
+                if (any && clock.getAsLong() >= deadline) return;
                 Survey s = surveys.get((first + i) % n);
                 if (s.done) continue;
-                long t0 = System.nanoTime();
+                long t0 = clock.getAsLong();
                 if (s.lastTick != tick) {
                     s.lastTick = tick;
                     s.ticks++;
                 }
                 boolean worked = advance(s);
-                s.serverNanos += System.nanoTime() - t0;
+                s.serverNanos += clock.getAsLong() - t0;
                 if (worked) {
                     any = true;
                     progress = true;
@@ -366,7 +368,7 @@ public final class StructureSurvey {
         evict(now);
         List<Survey> running = new ArrayList<>();
         for (Survey s : SURVEYS.values()) if (!s.done) running.add(s);
-        round(running, System.nanoTime() + BUDGET_NANOS, now);
+        round(running, System.nanoTime() + BUDGET_NANOS, now, System::nanoTime);
     }
 
     @SubscribeEvent
@@ -396,21 +398,57 @@ public final class StructureSurvey {
         r.setDirty();
     }
 
+    /** The saved targets' keys, oldest first (tests: the eviction order). */
+    public static List<String> savedKeysForTest(MinecraftServer server) {
+        return new ArrayList<>(Results.get(server).found.keySet());
+    }
+
+    /** The targets that saved data like {@code tag} loads to (tests: broken entries are skipped). */
+    public static Map<String, Long> loadSavedForTest(CompoundTag tag, HolderLookup.Provider lookup) {
+        return Results.load(tag, lookup).found;
+    }
+
+    /** A survey key's id, as the saved targets are keyed (tests). */
+    public static String idForTest(Key key) {
+        return key.id();
+    }
+
     /** Whether the survey for these arguments is in memory (tests: eviction). */
     public static boolean held(Survey s) {
         return SURVEYS.get(s.key) == s;
     }
 
+    /** A clock for tests: its time moves only when a made-up cell is checked ({@link #fake}). */
+    public static final class FakeClock implements java.util.function.LongSupplier {
+        private long now;
+
+        public void advance(long nanos) {
+            now += nanos;
+        }
+
+        @Override
+        public long getAsLong() {
+            return now;
+        }
+    }
+
+    /** A made-up survey whose cells cost nothing (tests). */
+    public static Survey fake(ServerLevel level, BlockPos from, int maxRings, java.util.function.IntFunction<List<BlockPos>> rings) {
+        return fake(level, from, maxRings, rings, 0, new FakeClock());
+    }
+
     /**
      * A survey over made-up rings (tests, not registered: {@link #round} and {@link #advance} drive it): ring k holds the
-     * targets {@code rings.apply(k)} (null: a cell with nothing), each cell costing {@code nanosPerCell} of busy time.
+     * targets {@code rings.apply(k)} (null: a cell with nothing), each cell moving {@code clock} on by {@code nanosPerCell}.
      */
-    public static Survey fake(ServerLevel level, BlockPos from, int maxRings, java.util.function.IntFunction<List<BlockPos>> rings, long nanosPerCell) {
+    public static Survey fake(ServerLevel level, BlockPos from, int maxRings, java.util.function.IntFunction<List<BlockPos>> rings, long nanosPerCell,
+                              FakeClock clock) {
         Key key = new Key(level.dimension(), TagKey.create(Registries.STRUCTURE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "test_survey")),
                 ChunkPos.asLong(from.getX() >> 4, from.getZ() >> 4), false, maxRings);
         Survey s = new Survey(key, level, from);
         s.fakeRings = rings;
         s.fakeNanos = nanosPerCell;
+        s.fakeClock = clock;
         return s;
     }
 
@@ -419,9 +457,9 @@ public final class StructureSurvey {
         SURVEYS.put(s.key, s);
     }
 
-    /** {@link #round} for tests: these surveys, this deadline. */
-    public static void roundForTest(List<Survey> surveys, long budgetNanos, int tick) {
-        round(surveys, System.nanoTime() + budgetNanos, tick);
+    /** {@link #round} for tests: these surveys, a budget of {@code budgetNanos} on {@code clock}. */
+    public static void roundForTest(List<Survey> surveys, long budgetNanos, int tick, java.util.function.LongSupplier clock) {
+        round(surveys, clock.getAsLong() + budgetNanos, tick, clock);
     }
 
     /** {@link #advance} for tests: one cell of a survey's walk. */
@@ -448,6 +486,16 @@ public final class StructureSurvey {
             return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "celestialascent_surveys");
         }
 
+        /** The saved target for a key (or null), moved to the newest end of the eviction order when found. */
+        Long touch(String key) {
+            Long at = found.remove(key);
+            if (at != null) {
+                found.put(key, at);
+                setDirty();
+            }
+            return at;
+        }
+
         void put(String key, BlockPos target) {
             found.remove(key);
             found.put(key, target.asLong());
@@ -472,6 +520,8 @@ public final class StructureSurvey {
             Results r = new Results();
             for (net.minecraft.nbt.Tag t : tag.getList("Found", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
                 CompoundTag c = (CompoundTag) t;
+                // An entry without its target (broken or hand-edited data) is skipped: read as 0 it would chart a map at 0 0.
+                if (c.getString("Key").isEmpty() || !c.contains("At", net.minecraft.nbt.Tag.TAG_LONG)) continue;
                 r.found.put(c.getString("Key"), c.getLong("At"));
             }
             return r;
