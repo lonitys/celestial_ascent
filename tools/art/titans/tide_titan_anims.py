@@ -16,6 +16,7 @@ out of it, risen by tick 40 for the veterans' 40-tick intro), phase2/phase3 (70:
 ground and the tide surges), death (140, held: it collapses and dissolves into water), stagger (50). They are not
 retimed: Java times what it does around them to the clip (CelestialBoss.sceneTickOf).
 """
+import itertools
 import math
 
 import numpy as np
@@ -264,6 +265,25 @@ def aim(c, t_tick, direction, guess=(0.0, 0.0, 0.0), arm=None):
         return np.r_[d / np.linalg.norm(d) - want, 0.002 * (x - g)]
     r = least_squares(res, g, diff_step=1e-3)
     return tuple(float(x) for x in r.x)
+
+
+def near(v, prev):
+    """The Euler triple turning the trident as ``v`` does that lies nearest ``prev`` (each angle +-360, or the other
+    branch (x+180, 180-y, z+180); nearest by the largest angle change, then the sum of squares), ``v`` itself unless
+    another is nearer. GeckoLib interpolates each angle on its own between two keys, so a solved turn (``aim``,
+    ``strike``) written as a far triple of the same rotation swings the long way round from the key before it (the
+    tidal wave's sweep went 260 degrees where 100 do). Kept local to this script: a shared animkit helper comes in
+    phase 3."""
+    x, y, z = (float(a) for a in v)
+    p = [float(a) for a in prev]
+    cost = lambda q: (max(abs(q[i] - p[i]) for i in range(3)), sum((q[i] - p[i]) ** 2 for i in range(3)))
+    best = (x, y, z)
+    for b in ((x, y, z), (x + 180, 180 - y, z + 180)):
+        for d in itertools.product((-360, 0, 360), repeat=3):
+            q = (b[0] + d[0], b[1] + d[1], b[2] + d[2])
+            if cost(q) < cost(best):
+                best = q
+    return best
 
 
 def strike(c, t_tick, target, guess=(25, 0, 4, -60), up=(0.05, 1.0, 0.1), strict=1.0):
@@ -527,7 +547,7 @@ def anim_trident_throw():
             [(0, (0, 0, 0)), (10, (-12, 0, 0)), (15, (-24, 0, 0)), (30, (0, 0, 0))])
     # The trident points forward and up over the shoulder while it is drawn back (a javelin), along the throw at the
     # release; it vanishes as it leaves the hand and forms again from water in the hand.
-    back = aim(c, 12, (0.15, 0.45, -1.0), (190, 0, 0))
+    back = near(aim(c, 12, (0.15, 0.45, -1.0), (190, 0, 0)), (0, 0, 0))   # from the rest the short way, not 247 degrees
     c.rot("trident", K((0, (0, 0, 0)), (8, tuple(0.8 * np.asarray(back))), (12, back), (14, back), (15, back),
                        (20, back), (21, (0, 0, 0), "hold"), (30, (0, 0, 0))))
     c.scl("trident", K((0, (1, 1, 1)), (14.6, (1, 1, 1)), (15, (0.01, 0.01, 0.01), "lin"), (21, (0.01, 0.01, 0.01)),
@@ -563,8 +583,8 @@ def anim_tidal_wave():
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t: (-8 * push(t), 0, 0))
     # the trident trails low behind, then sweeps round with the arm, prongs leading forward
-    trail = aim(c, 12, (0.4, -0.5, 0.75), (40, 0, 0))
-    lead = aim(c, 16, (0.3, 0.25, -1.0), (180, 0, 0))
+    trail = near(aim(c, 12, (0.4, -0.5, 0.75), (40, 0, 0)), (0, 0, 0))
+    lead = near(aim(c, 16, (0.3, 0.25, -1.0), (180, 0, 0)), trail)   # the sweep the short way, not 260 degrees
     c.rot("trident", K((0, (0, 0, 0)), (12, trail), (15, trail), (16, lead, "snap"), (end, lead), (41, (0, 0, 0))))
     return finish(c)
 
