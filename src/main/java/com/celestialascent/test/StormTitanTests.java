@@ -1398,6 +1398,10 @@ public final class StormTitanTests {
             h.assertTrue(lit[0] != null, "a rod with a free side");
             lamp[0] = freeSide(h, lit[0]);
             h.getLevel().setBlock(lamp[0], Blocks.REDSTONE_LAMP.defaultBlockState(), Block.UPDATE_ALL);
+            // strikeRodsIn is clamped: a strike sooner than its warning would come late (and the cycle would skip it).
+            boss.strikeRodsIn(5);
+            long soon = boss.rodNextStrike() - h.getLevel().getGameTime();
+            h.assertTrue(soon >= StormTitan.ROD_WARN, "strikeRodsIn(5) waits at least the warning: " + soon + " ticks");
             boss.strikeRodsIn(StormTitan.ROD_WARN + 2);
             strike[0] = boss.rodNextStrike();
             hurt[0] = 0;

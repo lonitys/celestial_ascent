@@ -953,7 +953,7 @@ borrow (below). MagmaTitanTests: 42 tests; the full suite 434 of 434.
 | `flame_breath` | 1-3 | 12/26/12 | 0-10 | 120 | 10 | 4 every 12 ticks (3 hits) | cone 28° x 10 aimed as it starts (1.x tracked its target every tick), a channel while it breathes |
 | `magma_fist` | 1-3 | 14/19/14 | 3-20 | 120 | 10 | punch 15, crack 13 | gap closer, `when(isEnemy)`; charges to 3 short of its target (at most 14, in 6 ticks), punches (circle 2.5 before it), a crack line (10 x half width 1) runs on a block a tick; magma for 200 ticks |
 | `fire_geyser` | 1-3 | 16/3/12 | 0-40 | 100 | 10 | 13 + grounded | anti-air, `when(airborne)` as the flying rule waits; only its target |
-| `lava_pool` | 2-3 | 16/3/11 | 0-20 | 140 | 10 | 3 every 12 ticks for 100 | a circle 2.5 under every player within 20 (and its target), 4 at most; `Hazard`s; persists |
+| `lava_pool` | 2-3 | 16/3/11 | 0-20 | 140 | 10 | 5 a burn, 5 burns (the burn clock) | a circle 2.5 under every player within 20 (and its target), 4 at most; zones of `Hazard`s without pulses of their own, gone after their fifth burn (81-100 ticks); persists |
 | `obsidian_shell` | 2-3 | 15/3/12 | 0-24 | 600 | 8 | none | a shell with 15 % of its max health for 400 ticks at most; while it holds the titan loses half; broken, it staggers; `when(!shellHolds())` |
 | `lava_geysers` | 2-3 | 16/3/12 | 0-24 | 140 | 10 | 14 + thrown up | 5 circles 1.6: under every player within 24, the rest 2-8 blocks round the target, none overlapping; persists |
 | `cataclysm` (ult) | 3 | 20/32/14 | 0-18 | 380 | 9 | 14 a set (ultimate) | 6 fissures (2 to 16 blocks, half width 1) erupt on the impact; 6 more between them show at +12 and erupt at +30; persists |
@@ -967,8 +967,19 @@ ring zone that moves with it), and it moves a quarter faster (the 1.x enrage, pu
 
 Single hits stay in the 1.x range, 13 (meteor) to 16 (eruption): new ones are 13 (fire geyser, crack), 14 (geysers),
 15 (punch). Damage over time stays near the 1.x per-tick values (lava pool 3 / 10 ticks, the breath 2.5 / 10 ticks in
-effect): pool 3 / 12, breath 4 / 12, streams 4 / 20, heat 1 / 20. The molten rain's globs (7) count as damage over time:
-each is dodged by moving, only a player standing still takes one a volley.
+effect): pool 5 / 20, breath 4 / 12, streams 4 / 20, heat 1 / 20, crack hazards 1 / 20. The molten rain's globs (7)
+count as damage over time: each is dodged by moving, only a player standing still takes one a volley.
+
+**The burn clock (fix round).** Every damage over time burns on ONE clock: game time `% BURN_EVERY` (20) `== 0`, from
+`passiveTick` (so never in a scene), as ONE hit per victim per pulse, the sum of what burns it: a stream 4, the heat 1,
+a pool 5, a crack hazard 1 (each kind once however many of its zones the victim stands in). Before, streams burned on
+game time % 20, the heat on the titan's `tickCount` % 20, the pools every 12 ticks and the crack hazards every 20 from
+their start: their hits fell inside each other's 10-tick damage cooldown and were swallowed or cut short (a player in a
+stream, the heat and a pool lost up to half of it). The pools moved from 3 every 12 ticks to 5 every 20 (the rate kept:
+0.25 a tick); a pool now counts its burns (5, 25 in all, was 8 x 3 = 24) and goes after the fifth, its zone standing
+until then (81-100 ticks). The hazards (pools, crack lines) keep their steady zones (`Hazard.start` with no pulses: the
+clock reads their areas). `burnsShareOneClock`: a player in a stream, the heat and a pool takes 10 a pulse, every 20
+ticks, none lost.
 
 **Effective totals** (damage multiplier 1, before armour; one target standing in the zone the whole time; every hit
 lands, none repeats within 10 ticks):
@@ -980,13 +991,14 @@ lands, none repeats within 10 ticks):
 | `flame_breath` | ticks 0, 12, 24 of ACTIVE | 12 |
 | `magma_fist` | the punch or the crack, once a run | 15 (punch) or 13 (crack) |
 | `fire_geyser` | once, only a flier still in the air | 13, grounded 5 s |
-| `lava_pool` | 8 pulses (12 .. 96) | 24 |
+| `lava_pool` | 5 burns on the burn clock | 25 |
 | `obsidian_shell` | none | 0 |
 | `lava_geysers` | once (circles never overlap) | 14, thrown up |
 | `cataclysm` | once a set, 2 sets 30 ticks apart | 28 (ultimate) |
 | `molten_rain` | the aimed glob, 7 volleys | 49 standing still; 0 moving |
-| the heat (stage 3) | every 20 ticks within 4.5 | 1 a second |
-| a lava stream (stage 3) | every 20 ticks standing in one | 4 each |
+| the heat (stage 3) | every 20 ticks within 4.5 (the burn clock) | 1 a second |
+| a lava stream (stage 3) | every 20 ticks standing in one (the burn clock) | 4 each |
+| all of them at once | one summed hit a pulse (stream + heat + pool + crack hazard) | up to 11 a second |
 | a crack (stage 2) | vanilla magma: 1 a hit while walking on it, not sneaking | (vanilla) |
 | Magma Brood | one bite per swing | 5, Weakness 3 s |
 
@@ -996,7 +1008,9 @@ one-block mob, the Brine Crawler's gotcha). A knee-high lava beetle out of the t
 cracked basalt plates with lava in the seam, a smoking vent, a horned obsidian head with burning eyes and obsidian
 mandibles (its `right_arm`/`left_arm`), six basalt legs on glowing feet; the titan's shaders. Its type is fire immune
 (magma, lava and fire hurt it not), and it paths over magma (`DAMAGE_FIRE`/`DANGER_FIRE` malus 0). Its bite sears:
-Weakness I for 3 s (`SEAR_TICKS`), which slows a player breaking the shell (slows, does not stop: trap 7). Its five
+Weakness I for 3 s (`SEAR_TICKS`). Weakness I is a flat -4 to melee damage: with a strong weapon it slows breaking the
+shell; with a weak one (4 or less: a fist, a wooden or golden sword) it stops it for those 3 s (trap 7: it lasts 3 s
+and the brood is killed in a few blows, so the shell is never made unbreakable for long; ranged hits are untouched). Its five
 clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheets looked at:
 `preview/magma_brood_*.png`.
 
@@ -1034,8 +1048,10 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
   edits, refused: a hazard on the line). A player is hit by the punch or the crack, not both. Stage b can show a leap in
   the clip while the entity slides.
 - **obsidian_shell.** A pool of 15 % of its max health (`SHELL_SHARE`); each hit while it holds takes its whole damage
-  (after armour) off the shell and half of it off the titan (`SHELL_CUT`, in `LivingDamageEvent.Pre`: trap 4, armour
-  piercing pierces the armour, not the shell). A plate falls off for each eighth lost; the hit that breaks it makes the
+  (after armour) off the shell and half of it off the titan (`SHELL_CUT`, in `LivingDamageEvent.Pre` at the lowest
+  priority, so it takes the final number after other mods: trap 4, armour piercing pierces the armour, not the shell);
+  the hit that breaks it has only the part the shell still had halved, the rest goes through in full (5 shell left, a
+  hit of 48: 2.5 + 43 = 45.5). A plate falls off for each eighth lost; the hit that breaks it makes the
   titan stagger on its next tick (not inside the hit), also within the poise lockout: `staggerNow()`. It crumbles
   without a stagger after 400 ticks, at a stage change and with the titan. Saved (`ShellHp`, `ShellMax`, `ShellUntil`):
   after a reload it holds again and its plates stand again. Its look in stage a: 8 plates of obsidian and crying
@@ -1057,8 +1073,9 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
 
 ### The traps from the phase-2 review (checked)
 
-- **1 (damage cooldown).** Hits that repeat on one target are 12 ticks apart or more: meteor volleys 12, breath 12, pool
-  12, rain 14, cataclysm sets 30, streams and heat 20; the punch and the crack share one "struck" set; the crack line
+- **1 (damage cooldown).** Hits that repeat on one target are 12 ticks apart or more: meteor volleys 12, breath 12, rain
+  14, cataclysm sets 30; every damage over time (streams, heat, pools, crack hazards) burns on one 20-tick clock as one
+  summed hit (fix round, `burnsShareOneClock`); the punch and the crack share one "struck" set; the crack line
   tries the stretch it has run so far, so a swallowed hit lands on a later step. `meteorEveryVolleyLands`,
   `flameBreathEveryHitLands`, `lavaPoolEveryPulseLandsAndOutlivesItsAttack`, `moltenRainEveryVolleyLands`,
   `cataclysmEruptsTwoSets` count every designed hit on a standing player (its velocity cleared each tick); no Magma test
@@ -1074,7 +1091,8 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
   `streamsSurviveAReload`); nothing else waits more than 5 s.
 - **6 (zone = hit test)** Every hit is gated on the zone it showed (circles, the cone, the punch circle, the crack's swept
   stretch inside its line, the fissures); the geyser is a single-target hit.
-- **7 (interplay)** The brood's Weakness slows breaking the shell (does not stop it); the stage change drops the shell,
+- **7 (interplay)** The brood's Weakness (-4 melee for 3 s) slows breaking the shell with a strong weapon and stops it
+  with a weak one (4 or less) while it lasts: only for its 3 s, ranged hits untouched; the stage change drops the shell,
   the pools and the crack hazards (none burns into the scene); the geysers throw straight up (they land where they
   stood, never into a stream).
 - **8 (air hits)** The fire geyser hits only its target (above).
@@ -1162,6 +1180,26 @@ frames).
 
 No other framework class changed; no animkit file. The Magma Titan's model, its 1.x clips and every other animation file
 are untouched (only `magma_brood.*` assets are new).
+
+### Fix round (from the stage-a review)
+
+One commit before stage b, at the coordinator's request:
+
+| Item | Change | Test |
+|---|---|---|
+| Four clocks of damage over time (streams game time % 20, heat `tickCount` % 20, pools every 12, crack hazards every 20 from their start) fell inside each other's damage cooldown | one burn clock (`BURN_EVERY` 20, game time) in `passiveTick`, one summed hit per victim per pulse (each kind once); pools 5 every 20 (were 3 every 12), counted to 5 burns, then gone; the hazards keep their zones with no pulses of their own (see "The burn clock" above) | `burnsShareOneClock` (new: stream + heat + pool = 10 a pulse, 20 apart, none lost); `lavaPoolEveryPulseLandsAndOutlivesItsAttack` (5 burns, 20 apart, gone after) |
+| `ShellGuard` ran at the default priority | `@SubscribeEvent(priority = EventPriority.LOWEST)`: the shell takes the final number after other mods | |
+| The hit that breaks the shell had all of it halved | `shellTakes` halves only `min(damage, shellHp)` and passes the rest in full | `shellBreakingHitPassesTheRestInFull` (new: 5 left, a 48 hit costs the bare 48 hit's loss less 2.5) |
+| The charge checked only its middle and front edge | `fistSlide` checks both side columns (± half its width) every step: ground (no drop past 2), no lava or water (`sideHolds`) | `fistChargeStopsBeforeLava` extended: a lava shore under its right side alongside the way stops it at 2.5 (not 4), neither side ends over lava |
+| Magma could crack under an airborne player | `crack()`'s creature check reaches 3 blocks up (`new AABB(up).inflate(0.1, 0, 0.1).expandTowards(0, 3, 0)`) | `cracksOnlyIntoOpenGround` extended: a player 2 blocks above a column, no magma under it |
+| `streamsSurviveAReload` could pass on the first titan's zones (41 ticks against a 23-tick wait) | it counts only zones made after the reload (the old zones' UUIDs set aside) | itself |
+| The Storm's `strikeRodsIn` clamp had no assertion | `strikeRodsIn(5)` gives `rodNextStrike() - now >= ROD_WARN` | `StormTitanTests.rodStrikesPowerNothingAndSkipABrokenRod` |
+| The notes said the brood's Weakness only slows shell breaking | corrected: Weakness I is a flat -4 to melee, so with a weapon of 4 or less it stops it for its 3 s (moveset and trap 7) | |
+
+`shellHalvesTheLossAndBreakingItStaggers` asserted "a plate fell off" after every hit; with more players in its batch
+(the health scaling: a bigger shell, hits divided by the damage scale) one 40 hit did not always take an eighth. It
+now asserts that some plate fell before the shell broke (when it took more than one hit). The new shell test runs in a
+batch of its own (`magma_shell_break`).
 
 ### Gotchas
 

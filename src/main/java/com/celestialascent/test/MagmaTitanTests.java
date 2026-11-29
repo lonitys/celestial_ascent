@@ -308,8 +308,9 @@ public final class MagmaTitanTests {
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "magma_attacks_pool")
     public static void lavaPoolRuns(GameTestHelper h) {
+        // The pool burns on the burn clock: its first burn comes within BURN_EVERY ticks of the impact.
         attackRuns(h, "lava_pool", 1, TITAN_ON, MID, false, true, null,
-                (b, p) -> h.assertTrue(!b.pools().isEmpty(), "the pool still burns after the attack"), 0);
+                (b, p) -> h.assertTrue(!b.pools().isEmpty(), "the pool still burns after the attack"), MagmaTitan.BURN_EVERY);
     }
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
@@ -457,7 +458,10 @@ public final class MagmaTitanTests {
         });
     }
 
-    /** Every pulse of a lava pool lands on a player standing in it, and the pool outlives its attack cut short. */
+    /**
+     * Every pulse of a lava pool lands on a player standing in it ({@link MagmaTitan#POOL_PULSES} burns on the burn
+     * clock, then the pool is gone), and the pool outlives its attack cut short.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_pool_pulses")
     public static void lavaPoolEveryPulseLandsAndOutlivesItsAttack(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
@@ -476,9 +480,62 @@ public final class MagmaTitanTests {
             boss.abortAttack(); // cut short after its impact: the pool stays
         });
         h.runAfterDelay(START + a.impactTick() + 4 + MagmaTitan.POOL_TICKS, () -> {
-            int pulses = (MagmaTitan.POOL_TICKS - 1) / MagmaTitan.POOL_EVERY;
-            CoreTests.eq(h, pulses, hits.size(), "pool pulses that hit: " + describe(hits));
+            CoreTests.eq(h, MagmaTitan.POOL_PULSES, hits.size(), "pool pulses that hit: " + describe(hits));
             for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.POOL_DAMAGE)) < 0.01, "a pulse's full damage");
+            for (int k = 1; k < hits.size(); k++) CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "pulses on the burn clock: " + describe(hits));
+            CoreTests.eq(h, List.of(), boss.pools(), "the pool is gone after its last burn");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * One clock for every burn: a player standing in a lava stream, in the heat round the titan and in a lava pool takes
+     * ONE hit a pulse, the sum of the three ({@link MagmaTitan#STREAM_DAMAGE} + {@link MagmaTitan#AURA_DAMAGE} +
+     * {@link MagmaTitan#POOL_DAMAGE}), every {@link MagmaTitan#BURN_EVERY} ticks, and loses none of it (separate clocks
+     * fell inside each other's damage cooldown); before and after the pool, the stream and the heat alone. The stream is
+     * loaded with the titan (no stage change). In a batch of its own (the pool goes under every player within 20).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "magma_burn_clock")
+    public static void burnsShareOneClock(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5)); // 3 from the titan: in its heat
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        MagmaTitan boss = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Phase", 2);
+        tag.putBoolean("IntroDone", true);
+        net.minecraft.nbt.ListTag streams = new net.minecraft.nbt.ListTag(), pts = new net.minecraft.nbt.ListTag();
+        for (Vec3 q : List.of(h.absoluteVec(new Vec3(3.5, 2, 5.5)), h.absoluteVec(new Vec3(13.5, 2, 5.5)))) {
+            pts.add(net.minecraft.nbt.DoubleTag.valueOf(q.x));
+            pts.add(net.minecraft.nbt.DoubleTag.valueOf(q.y));
+            pts.add(net.minecraft.nbt.DoubleTag.valueOf(q.z));
+        }
+        streams.add(pts);
+        tag.put("Streams", streams); // a stream through the player's spot
+        boss.load(tag);
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(CENTRE_AT));
+        boss.moveTo(at.x, at.y, at.z, 0, 0);
+        h.getLevel().addFreshEntity(boss);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        holdInPlace(h, () -> boss);
+        List<float[]> hits = hitLog(h, boss, p, START);
+        BossAttack a = boss.attack("lava_pool");
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        float all = scaled(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE + MagmaTitan.POOL_DAMAGE);
+        float bare = scaled(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE);
+        h.runAfterDelay(START + a.impactTick() + MagmaTitan.POOL_TICKS + 2 * MagmaTitan.BURN_EVERY + 4, () -> {
+            int summed = 0;
+            for (float[] hit : hits) {
+                if (Math.abs(hit[1] - all) < 0.01) summed++;
+                else h.assertTrue(Math.abs(hit[1] - bare) < 0.01, "every hit is a whole pulse (" + all + " in the pool, " + bare + " out of it): " + describe(hits));
+            }
+            CoreTests.eq(h, MagmaTitan.POOL_PULSES, summed, "pulses with the pool's burn summed in: " + describe(hits));
+            h.assertTrue(hits.size() >= MagmaTitan.POOL_PULSES + 2, "the stream and the heat burned before and after the pool: " + describe(hits));
+            for (int k = 1; k < hits.size(); k++) {
+                CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "one hit every pulse, none lost: " + describe(hits));
+            }
+            CoreTests.eq(h, List.of(), boss.pools(), "the pool is gone after its last burn");
             done(h, boss, p);
             h.succeed();
         });
@@ -544,12 +601,17 @@ public final class MagmaTitanTests {
         });
     }
 
-    /** The charge never runs onto lava: a lava channel across its way stops it before the lava (its front edge too). */
+    /**
+     * The charge never runs onto lava: a lava channel across its way stops it before the lava (its front edge too); a
+     * lava shore running alongside its way stops it before either side of it is over the lava.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fist_lava")
     public static void fistChargeStopsBeforeLava(GameTestHelper h) {
-        for (int x = 2; x <= 14; x++) {
-            h.setBlock(new BlockPos(x, 0, 8), Blocks.STONE); // below the floor is air: the lava would leak down
-            h.setBlock(new BlockPos(x, 1, 8), Blocks.LAVA);
+        List<BlockPos> lava = new ArrayList<>();
+        for (int x = 2; x <= 14; x++) lava.add(new BlockPos(x, 1, 8));
+        for (BlockPos q : lava) {
+            h.setBlock(q.below(), Blocks.STONE); // below the floor is air: the lava would leak down
+            h.setBlock(q, Blocks.LAVA);
         }
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
         MagmaTitan boss = titan(h, new BlockPos(8, 2, 14), 0);
@@ -563,13 +625,30 @@ public final class MagmaTitanTests {
             double front = boss.fistSlide() + boss.getBbWidth() / 2;
             h.assertTrue(front <= toLava + 1e-6, "the charge's front (" + front + ") stops before the lava (" + toLava + " away)");
             h.assertTrue(boss.fistSlide() > 3, "it still charges up to the lava, " + boss.fistSlide());
+            boss.abortAttack();
+            // A lava shore alongside the way, under its right side (x 8.5 + 1.2) from z 11 to 9: only the sides meet it.
+            List<BlockPos> shore = List.of(new BlockPos(9, 1, 11), new BlockPos(9, 1, 10), new BlockPos(9, 1, 9));
+            for (BlockPos q : shore) {
+                h.setBlock(q.below(), Blocks.STONE);
+                h.setBlock(q, Blocks.LAVA);
+                lava.add(q);
+            }
+            boss.forceAttack("magma_fist", p);
+            double slide = boss.fistSlide();
+            Vec3 end = boss.position().add(0, 0, -slide);
+            for (double s : new double[]{-boss.getBbWidth() / 2, boss.getBbWidth() / 2}) {
+                BlockPos under = BlockPos.containing(end.x + s, end.y - 0.5, end.z);
+                h.assertFalse(h.getLevel().getBlockState(under).is(Blocks.LAVA), "a side of the charge's end over lava at " + under + " (slide " + slide + ")");
+            }
+            h.assertTrue(slide >= 2, "it still charges up to the shore, " + slide);
+            h.assertTrue(slide < 4, "the shore stopped it before the channel did, " + slide);
         });
         h.runAfterDelay(START + 40, () -> {
             done(h, boss, p);
             int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-            for (int x = 2; x <= 14; x++) {
-                h.getLevel().setBlock(h.absolutePos(new BlockPos(x, 1, 8)), Blocks.STONE.defaultBlockState(), quiet);
-                h.getLevel().setBlock(h.absolutePos(new BlockPos(x, 0, 8)), Blocks.AIR.defaultBlockState(), quiet);
+            for (BlockPos q : lava) {
+                h.getLevel().setBlock(h.absolutePos(q), Blocks.STONE.defaultBlockState(), quiet);
+                h.getLevel().setBlock(h.absolutePos(q.below()), Blocks.AIR.defaultBlockState(), quiet);
             }
             h.succeed();
         });
@@ -673,18 +752,65 @@ public final class MagmaTitanTests {
             float lost = playerHit(shelled, p, 20);
             h.assertTrue(Math.abs(lost - bare[0] * (1 - MagmaTitan.SHELL_CUT)) < 0.05, "half the loss: " + lost + " of " + bare[0]);
             h.assertTrue(Math.abs(shellBefore - shelled.shellHealth() - bare[0]) < 0.05, "the shell took the whole hit");
-            int hits = 0;
+            // Plates fall off as it weakens (how many hits that takes depends on the health scaling: the players near).
+            int hits = 0, fewest = shelled.shellPlates();
             while (shelled.shellHolds() && hits < 40) {
                 playerHit(shelled, p, 40);
                 hits++;
-                if (shelled.shellHolds()) h.assertTrue(shelled.shellPlates() < MagmaTitan.SHELL_PLATES, "plates fall off as it weakens");
+                if (shelled.shellHolds()) fewest = Math.min(fewest, shelled.shellPlates());
             }
+            h.assertTrue(hits == 1 || fewest < MagmaTitan.SHELL_PLATES, "plates fell off as it weakened (" + hits + " hits)");
             h.assertFalse(shelled.shellHolds(), "the shell broke");
             h.assertFalse(shelled.isStaggered(), "not inside the hit");
         });
         h.runAfterDelay(START + 22, () -> {
             h.assertTrue(shelled.isStaggered(), "breaking the shell staggered the titan");
             CoreTests.eq(h, 0, shelled.shellPlates(), "no plate left");
+            done(h, shelled, p);
+            h.succeed();
+        });
+    }
+
+    /** A hit of {@code amount} that ignores armour (magic: what reaches the shell is the amount, capped as every hit). */
+    private static float bareHit(MagmaTitan boss, float amount) {
+        boss.invulnerableTime = 0;
+        float before = boss.getHealth();
+        boss.hurt(boss.damageSources().magic(), amount);
+        return before - boss.getHealth();
+    }
+
+    /**
+     * The hit that breaks the shell: only the part the shell still had is halved, the rest goes through in full. With 5
+     * shell health left, a hit of 48 (the 8 % cap of 600) costs the titan 2.5 + 43 = 45.5 (here measured against the same
+     * hit on the bare titan, in case the cap is scaled).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_shell_break")
+    public static void shellBreakingHitPassesTheRestInFull(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = titan(h, TITAN_AT, 1);
+        float[] bare = {0};
+        h.runAfterDelay(START - 4, () -> {
+            boss.setNoAi(true);
+            bare[0] = bareHit(boss, 48);
+            h.assertTrue(bare[0] > 5, "a bare hit of 48 takes " + bare[0]);
+        });
+        MagmaTitan shelled = shelledLater(h, boss, p);
+        h.runAfterDelay(START + 20, () -> {
+            // Wear the shell down to 5 with hits under the cap (what lands of a hit is learnt: the damage is divided by
+            // the health scaling's damage scale).
+            float share = 1;
+            for (int k = 0; k < 20 && shelled.shellHealth() > 5.001f; k++) {
+                float before = shelled.shellHealth(), ask = Math.min(30, (before - 5) / share);
+                bareHit(shelled, ask);
+                if (before - shelled.shellHealth() > 0) share = (before - shelled.shellHealth()) / ask;
+            }
+            h.assertTrue(Math.abs(shelled.shellHealth() - 5) < 0.01, "5 shell health left, " + shelled.shellHealth());
+            float lost = bareHit(shelled, 48);
+            float want = bare[0] - 5 * MagmaTitan.SHELL_CUT;
+            h.assertTrue(Math.abs(lost - want) < 0.05, "the breaking hit cost " + lost + ", want " + want + " (bare " + bare[0] + ")");
+            h.assertFalse(shelled.shellHolds(), "the shell broke");
+        });
+        h.runAfterDelay(START + 22, () -> {
             done(h, shelled, p);
             h.succeed();
         });
@@ -899,20 +1025,24 @@ public final class MagmaTitanTests {
         h.setBlock(new BlockPos(3, 2, 3), Blocks.TORCH);
         h.setBlock(new BlockPos(12, 1, 3), Blocks.SMOOTH_STONE);
         Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(3.5, 2, 12.5));
+        ServerPlayer hovering = flyer(h, new Vec3(8.5, 4, 3.5)); // 2 blocks above the ground (a jump, a hover)
         h.runAfterDelay(3, () -> {
             long forever = ArenaEditData.FOREVER;
             CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(h.absoluteVec(new Vec3(12.5, 2, 12.5)), MagmaTitan.CRACKS, forever), "open stone");
             CoreTests.eq(h, MagmaTitan.Crack.NOTHING, boss.crack(h.absoluteVec(new Vec3(3.5, 2, 3.5)), MagmaTitan.CRACKS, forever), "under a torch");
             CoreTests.eq(h, MagmaTitan.Crack.NOTHING, boss.crack(h.absoluteVec(new Vec3(12.5, 2, 3.5)), MagmaTitan.CRACKS, forever), "smooth stone");
             CoreTests.eq(h, MagmaTitan.Crack.NOTHING, boss.crack(h.absoluteVec(new Vec3(3.5, 2, 12.5)), MagmaTitan.CRACKS, forever), "under a pig");
+            CoreTests.eq(h, MagmaTitan.Crack.NOTHING, boss.crack(h.absoluteVec(new Vec3(8.5, 2, 3.5)), MagmaTitan.CRACKS, forever), "under a player 2 up");
             h.assertTrue(h.getBlockState(new BlockPos(12, 1, 12)).is(Blocks.MAGMA_BLOCK), "magma in the open");
             h.assertTrue(h.getBlockState(new BlockPos(3, 1, 3)).is(Blocks.STONE), "the torch's ground");
             h.assertTrue(h.getBlockState(new BlockPos(3, 2, 3)).is(Blocks.TORCH), "the torch stands");
             h.assertTrue(h.getBlockState(new BlockPos(3, 1, 12)).is(Blocks.STONE), "the pig's ground");
+            h.assertTrue(h.getBlockState(new BlockPos(8, 1, 3)).is(Blocks.STONE), "no magma under the hovering player");
         });
         h.runAfterDelay(6, () -> {
             boss.discard();
             pig.discard();
+            h.getLevel().getServer().getPlayerList().remove(hovering);
             int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
             h.getLevel().setBlock(h.absolutePos(new BlockPos(3, 2, 3)), Blocks.AIR.defaultBlockState(), quiet);
             h.getLevel().setBlock(h.absolutePos(new BlockPos(12, 1, 3)), Blocks.STONE.defaultBlockState(), quiet);
@@ -1012,9 +1142,15 @@ public final class MagmaTitanTests {
             p.setHealth(p.getMaxHealth());
         });
         List<List<Vec3>> streams = new ArrayList<>();
+        java.util.Set<java.util.UUID> oldZones = new java.util.HashSet<>();
         h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.3f));
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5, () -> {
             streams.addAll(boss[0].streams());
+            // The first titan's stream zones live on for up to 41 ticks: only zones made after the reload count below.
+            for (com.celestialascent.boss.WarningZone z : h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
+                    boss[0].getBoundingBox().inflate(24))) {
+                oldZones.add(z.getUUID());
+            }
             CompoundTag tag = new CompoundTag();
             boss[0].saveWithoutId(tag);
             boss[0].setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -1036,8 +1172,8 @@ public final class MagmaTitanTests {
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5 + MagmaTitan.STREAM_EVERY + 3, () -> {
             h.assertTrue(dealt[0] >= scaled(MagmaTitan.STREAM_DAMAGE) - 0.01, "the reloaded titan's stream burned the player, " + dealt[0]);
             List<com.celestialascent.boss.WarningZone> zones = h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
-                    boss[0].getBoundingBox().inflate(24), z -> !z.isRemoved() && z.shape() == Telegraph.Shape.LINE);
-            h.assertTrue(zones.size() >= MagmaTitan.STREAM_COUNT, "the streams' zones show again, " + zones.size());
+                    boss[0].getBoundingBox().inflate(24), z -> !z.isRemoved() && z.shape() == Telegraph.Shape.LINE && !oldZones.contains(z.getUUID()));
+            h.assertTrue(zones.size() >= MagmaTitan.STREAM_COUNT, "the reloaded titan shows the streams' zones again, " + zones.size());
             done(h, boss[0], p);
             h.succeed();
         });

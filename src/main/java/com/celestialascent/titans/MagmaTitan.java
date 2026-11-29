@@ -44,6 +44,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -52,7 +53,10 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -109,10 +113,17 @@ public class MagmaTitan extends TitanBoss {
     // ---- fire_geyser (anti-air) ----
     public static final double GEYSER_RANGE = 40;
     public static final float FIRE_GEYSER_DAMAGE = 13;
+    // ---- the burn clock (every damage over time) ----
+    /**
+     * The one clock of its damage over time: streams, the heat, the pools and the crack hazards all burn on game time
+     * {@code % BURN_EVERY == 0}, one summed hit per victim per pulse, so none lands inside another's damage cooldown.
+     */
+    public static final int BURN_EVERY = 20;
     // ---- lava_pool ----
     public static final double POOL_RADIUS = 2.5;
-    public static final int POOL_TICKS = 100, POOL_EVERY = 12;
-    public static final float POOL_DAMAGE = 3;
+    /** A pool burns {@link #POOL_PULSES} times on the burn clock (its zone stands at most {@link #POOL_TICKS} + 1 ticks), then goes. */
+    public static final int POOL_TICKS = 100, POOL_EVERY = BURN_EVERY, POOL_PULSES = 5;
+    public static final float POOL_DAMAGE = 5;
     // ---- obsidian_shell ----
     /** The shell's health, as a share of the titan's max health; the share of health a hit takes the titan loses less. */
     public static final float SHELL_SHARE = 0.15f, SHELL_CUT = 0.5f;
@@ -137,7 +148,7 @@ public class MagmaTitan extends TitanBoss {
     public static final float GLOB_DAMAGE = 7;
     // ---- the heat (stage 3 aura) ----
     public static final double AURA_RADIUS = 4.5;
-    public static final int AURA_EVERY = 20;
+    public static final int AURA_EVERY = BURN_EVERY;
     public static final float AURA_DAMAGE = 1;
     // ---- the arena ----
     /** Arena-edit tag of the stage-2 magma cracks, of the stage-3 streams' ground and of magma_fist's crack line. */
@@ -151,8 +162,8 @@ public class MagmaTitan extends TitanBoss {
     public static final float CRACK_FALLBACK_DAMAGE = 1;
     public static final int STREAM_COUNT = 3, STREAM_SEGMENTS = 4;
     public static final double STREAM_FROM = 3, STREAM_TO = 14, STREAM_HALF_WIDTH = 1.0;
-    /** Ticks between a stream's burns, and between two steps of its (moving, so steady at full strength) zones. */
-    public static final int STREAM_EVERY = 20, STREAM_ZONE_EVERY = 40;
+    /** Ticks between a stream's burns (the burn clock), and between two steps of its (moving, so steady at full strength) zones. */
+    public static final int STREAM_EVERY = BURN_EVERY, STREAM_ZONE_EVERY = 40;
     public static final float STREAM_DAMAGE = 4;
     /** How far from home the shrine's own floor (polished blackstone) may crack; natural ground cracks anywhere. */
     public static final double SHRINE_RADIUS = 16;
@@ -185,8 +196,18 @@ public class MagmaTitan extends TitanBoss {
     private double fistSlide;
     /** The cataclysm's first set of fissures' angle. */
     private double fissureAngle;
-    /** Its lava pools standing (a stage change takes them). */
-    private final List<Hazard> pools = new ArrayList<>();
+    /** Its lava pools standing (a stage change takes them), each with the burns it has left. */
+    private final List<Pool> pools = new ArrayList<>();
+
+    /** A lava pool: its zone (a hazard without pulses of its own: the burn clock burns it) and the burns it has left. */
+    private static final class Pool {
+        final Hazard hazard;
+        int left = POOL_PULSES;
+
+        Pool(Hazard hazard) {
+            this.hazard = hazard;
+        }
+    }
     /** Hazards standing in for magma that could not be placed (crack lines): a stage change takes them. */
     private final List<Hazard> crackHazards = new ArrayList<>();
 
@@ -534,27 +555,36 @@ public class MagmaTitan extends TitanBoss {
     /**
      * How far magma_fist charges along {@link #aimDir}: to {@link #FIST_STOP} short of the target's centre, at most
      * {@link #FIST_SLIDE_MAX}, and only as far as the titan fits (no wall, no step higher than it climbs, no drop of
-     * more than two blocks, ground under its middle and its front edge that holds no lava or water: never onto lava) and
-     * stays within {@link CelestialBoss#HOME_LEASH} (less a margin) of home.
+     * more than two blocks, ground under its middle, its front edge and both its sides that holds no lava or water:
+     * never onto lava, never a side over lava or air) and stays within {@link CelestialBoss#HOME_LEASH} (less a margin)
+     * of home.
      */
     private double fistSlide(LivingEntity t) {
         double want = Mth.clamp(horizontalDistance(t) - FIST_STOP, 0, FIST_SLIDE_MAX);
         Vec3 home = Vec3.atBottomCenterOf(home());
-        double max = CelestialBoss.HOME_LEASH - 4, len = 0;
+        double max = CelestialBoss.HOME_LEASH - 4, len = 0, half = getBbWidth() / 2;
+        Vec3 side = new Vec3(-aimDir.z, 0, aimDir.x).scale(half);
         for (double d = 0.5; d <= want + 1e-6; d += 0.5) {
             Vec3 p = aimFrom.add(aimDir.scale(d));
             if (Math.hypot(p.x - home.x, p.z - home.z) > max) break;
             double gy = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), getY(), 6);
             if (Double.isNaN(gy) || gy < getY() - 2.01 || gy > getY() + 1.61) break;
             if (wet(p.x, p.z, gy)) break;
-            Vec3 front = p.add(aimDir.scale(getBbWidth() / 2));
+            Vec3 front = p.add(aimDir.scale(half));
             double fy = ZoneGround.groundY(level(), Mth.floor(front.x), Mth.floor(front.z), getY(), 6);
             if (Double.isNaN(fy) || wet(front.x, front.z, fy)) break;
+            if (!sideHolds(p.add(side)) || !sideHolds(p.subtract(side))) break;
             AABB box = getBoundingBox().move(p.x - getX(), gy - getY() + 0.01, p.z - getZ());
             if (!level().noCollision(this, box)) break;
             len = d;
         }
         return len;
+    }
+
+    /** Whether the charge's side column at {@code p} has ground (no drop of more than two blocks) with no lava or water on it. */
+    private boolean sideHolds(Vec3 p) {
+        double sy = ZoneGround.groundY(level(), Mth.floor(p.x), Mth.floor(p.z), getY(), 6);
+        return !Double.isNaN(sy) && sy >= getY() - 2.01 && !wet(p.x, p.z, sy);
     }
 
     /** Whether a fluid stands on the ground at a column (its surface at {@code groundY}): lava, water. */
@@ -640,10 +670,9 @@ public class MagmaTitan extends TitanBoss {
                 sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 2, 0.3, 0.1, 0.3, 0);
                 sl().sendParticles(ParticleTypes.FLAME, cell.x, cell.y + 0.3, cell.z, 3, 0.3, 0.2, 0.3, 0.01);
                 if (seg == CRACK_LENGTH - 1 && refused[0] > 0) {
-                    // Magma could not be placed (no arena edits, a claim): the hot line stands as a hazard instead.
-                    crackHazards.add(Hazard.start(this, line, FIST_CRACK_TICKS, 20, e -> {
-                        if (!inScene()) hitTarget(e, CRACK_FALLBACK_DAMAGE);
-                    }));
+                    // Magma could not be placed (no arena edits, a claim): the hot line stands as a hazard instead
+                    // (the burn clock burns it; no pulses of its own).
+                    crackHazards.add(Hazard.start(this, line, FIST_CRACK_TICKS, FIST_CRACK_TICKS, e -> {}));
                 }
             });
         }
@@ -681,11 +710,15 @@ public class MagmaTitan extends TitanBoss {
 
     // ------------------------------------------------------------------ stage 2
 
-    /** One lava pool: a steady circle that burns everyone in it every {@link #POOL_EVERY} ticks (it outlives its attack). */
+    /**
+     * One lava pool: a steady circle that burns everyone in it on the burn clock ({@link #burnTick}), {@link #POOL_PULSES}
+     * times, then goes (it outlives its attack). Its zone stands until that last burn: at most {@link #POOL_TICKS} + 1
+     * ticks, as the clock's fifth pulse after it comes by then.
+     */
     private void lavaPool(Telegraph zone) {
-        Hazard h = Hazard.start(this, zone, POOL_TICKS, POOL_EVERY, e -> hitTarget(e, POOL_DAMAGE));
-        pools.removeIf(Hazard::gone);
-        pools.add(h);
+        Hazard h = Hazard.start(this, zone, POOL_TICKS + 1, POOL_TICKS + 1, e -> {}); // no pulses of its own
+        pools.removeIf(p -> p.hazard.gone());
+        pools.add(new Pool(h));
         Vec3 c = zone.origin();
         for (int k = 0; k < POOL_TICKS; k += 10) {
             laterUnlessDead(k, () -> {
@@ -704,8 +737,8 @@ public class MagmaTitan extends TitanBoss {
 
     /** Its lava pools standing (a GameTest hook). */
     public List<Hazard> pools() {
-        pools.removeIf(Hazard::gone);
-        return List.copyOf(pools);
+        pools.removeIf(p -> p.hazard.gone());
+        return pools.stream().map(p -> p.hazard).toList();
     }
 
     /** The geysers erupt: everyone in a circle is hit (once, however many it stands in) and thrown up. */
@@ -762,15 +795,17 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * A hit while the shell holds ({@link ShellGuard}, after armour and effects): the shell takes the whole hit, the
-     * titan only {@code 1 - }{@link #SHELL_CUT} of it. A plate falls off for each eighth of the shell lost; the hit that
-     * breaks it makes the titan stagger on its next tick.
+     * A hit while the shell holds ({@link ShellGuard}, after armour and effects): the shell takes the hit up to the health
+     * it has left, and of that part the titan loses only {@code 1 - }{@link #SHELL_CUT}; the rest of a hit that breaks it
+     * goes through in full (5 shell left, a hit of 48: the titan loses 2.5 + 43). A plate falls off for each eighth of
+     * the shell lost; the hit that breaks it makes the titan stagger on its next tick.
      *
      * @return the health the titan loses
      */
     float shellTakes(float damage) {
         if (!shellHolds() || damage <= 0) return damage;
-        shellHp -= damage;
+        float absorbed = Math.min(damage, shellHp);
+        shellHp -= absorbed;
         if (shellHp <= 0) {
             shellHp = 0;
             shellBroke = true;
@@ -780,7 +815,7 @@ public class MagmaTitan extends TitanBoss {
             while (plates.size() > keep) dropPlate(plates.remove(plates.size() - 1));
             playSound(SoundEvents.DEEPSLATE_BREAK, 1.5f, 0.6f);
         }
-        return damage * (1 - SHELL_CUT);
+        return absorbed * (1 - SHELL_CUT) + (damage - absorbed);
     }
 
     /** Scoreboard tag of the shell's plates (with {@link Fx#TAG}): plates left over from before a reload go first. */
@@ -871,13 +906,13 @@ public class MagmaTitan extends TitanBoss {
     /**
      * The shell cuts what the titan loses (spec: "takes 50% less damage") where every reduction is done: in
      * {@link LivingDamageEvent.Pre}, after armour, enchantments and effects (trap 4), so armour-piercing weapons pierce
-     * the armour but not the shell.
+     * the armour but not the shell. At the lowest priority: the shell takes the final number, after other mods.
      */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class ShellGuard {
         private ShellGuard() {}
 
-        @SubscribeEvent
+        @SubscribeEvent(priority = EventPriority.LOWEST)
         public static void onDamage(LivingDamageEvent.Pre e) {
             if (e.getEntity() instanceof MagmaTitan m && !m.level().isClientSide && m.shellHolds()) {
                 e.setNewDamage(m.shellTakes(e.getNewDamage()));
@@ -972,7 +1007,8 @@ public class MagmaTitan extends TitanBoss {
     /**
      * Turns the top of the ground at a column to magma ({@code tag}, until {@code until}): natural ground
      * ({@link ArenaEdits#NATURAL_GROUND}), or the magma shrine's floor near home ({@link #SHRINE_RADIUS}); only with
-     * air above it (a plant, a torch or a carpet on it would pop off outside the record) and no creature standing on it.
+     * air above it (a plant, a torch or a carpet on it would pop off outside the record) and no creature standing on it
+     * or in the air up to 3 blocks over it (a jump, a hover: it would land on magma).
      * Magma already there counts as changed. Anything else leaves the column as it is. (Public: a GameTest hook too.)
      */
     public Crack crack(Vec3 at, String tag, long until) {
@@ -983,8 +1019,10 @@ public class MagmaTitan extends TitanBoss {
             if (!crackable(s, p)) return Crack.NOTHING;
             BlockPos top = p.immutable(), up = top.above();
             if (!level().getBlockState(up).isAir() || !level().getFluidState(up).isEmpty()) return Crack.NOTHING;
-            if (!level().getEntitiesOfClass(LivingEntity.class, new AABB(up).inflate(0.1, 0, 0.1), LivingEntity::isAlive).isEmpty()) {
-                return Crack.NOTHING; // never under a creature
+            // Never under a creature, also one in the air over it (a jump, a hover): 3 blocks up.
+            AABB over = new AABB(up).inflate(0.1, 0, 0.1).expandTowards(0, 3, 0);
+            if (!level().getEntitiesOfClass(LivingEntity.class, over, LivingEntity::isAlive).isEmpty()) {
+                return Crack.NOTHING;
             }
             return arena().set(top, MAGMA, tag, until) ? Crack.CHANGED : Crack.REFUSED;
         }
@@ -1040,9 +1078,8 @@ public class MagmaTitan extends TitanBoss {
             laterUnlessDead(beat + cells.size() / 2 + 1, () -> {
                 if (!editsOff && refused[0] == 0) return;
                 Telegraph line = Telegraph.line(floor(from), floor(to), 1.0);
-                crackHazards.add(Hazard.start(this, line, CRACK_FALLBACK_TICKS, 20, e -> {
-                    if (!inScene()) hitTarget(e, CRACK_FALLBACK_DAMAGE);
-                }));
+                // The burn clock burns it (never in a scene: passiveTick); no pulses of its own.
+                crackHazards.add(Hazard.start(this, line, CRACK_FALLBACK_TICKS, CRACK_FALLBACK_TICKS, e -> {}));
             });
         }
         hint("magma_cracks");
@@ -1144,9 +1181,9 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * The streams' work each tick outside scenes: their zones made again every {@link #STREAM_ZONE_EVERY} ticks (moving
-     * steps, so the steady stream shows at full strength without a flicker; also after a reload), and every
-     * {@link #STREAM_EVERY} ticks (game time) everyone in one burns ({@link #STREAM_DAMAGE}, once however many it stands in).
+     * The streams' look each tick outside scenes: their zones made again every {@link #STREAM_ZONE_EVERY} ticks (moving
+     * steps, so the steady stream shows at full strength without a flicker; also after a reload). They burn on the burn
+     * clock ({@link #burnTick}).
      */
     private void tickStreams() {
         if (streams.isEmpty()) return;
@@ -1155,13 +1192,6 @@ public class MagmaTitan extends TitanBoss {
         if (now >= streamZonesNext) {
             for (Telegraph z : zones) telegraph(z.moving(), stageColor(), STREAM_ZONE_EVERY + 1);
             streamZonesNext = now + STREAM_ZONE_EVERY;
-        }
-        if (now % STREAM_EVERY != 0) return;
-        Set<UUID> hit = new HashSet<>();
-        for (Telegraph z : zones) {
-            for (LivingEntity e : enemiesIn(z)) {
-                if (hit.add(e.getUUID())) hitTarget(e, STREAM_DAMAGE);
-            }
         }
         if (now % (STREAM_EVERY * 2) == 0) {
             for (Telegraph z : zones) {
@@ -1180,16 +1210,48 @@ public class MagmaTitan extends TitanBoss {
     protected void passiveTick(LivingEntity target) {
         if (!(level() instanceof ServerLevel)) return;
         tickStreams();
-        // Stage 3: the heat round it scorches, shown as a ring that moves with it.
-        if (phase() >= 2 && tickCount % AURA_EVERY == 0) {
-            long now = level().getGameTime();
+        burnTick();
+    }
+
+    /**
+     * The burn clock: on game time {@code % }{@link #BURN_EVERY}{@code == 0} (outside scenes: passiveTick), every victim
+     * takes ONE hit, the sum of what burns it: a stream ({@link #STREAM_DAMAGE}), the heat round the titan from stage 3
+     * ({@link #AURA_DAMAGE}, shown as a ring that moves with it, burning from its second pulse), a lava pool
+     * ({@link #POOL_DAMAGE}) and a crack hazard ({@link #CRACK_FALLBACK_DAMAGE}); each kind once however many of its
+     * zones the victim stands in. Hits of separate clocks fell inside each other's damage cooldown and were swallowed
+     * or cut short; one summed hit loses none of them. A pool's burn counts down with every pulse, a victim in it or not.
+     */
+    private void burnTick() {
+        long now = level().getGameTime();
+        if (now % BURN_EVERY != 0) return;
+        Map<LivingEntity, Float> burn = new LinkedHashMap<>();
+        addBurn(burn, streamZones(), STREAM_DAMAGE);
+        if (phase() >= 2) {
             Telegraph z = Telegraph.circle(floor(position()), AURA_RADIUS).moving();
             boolean shown = auraShownAt > 0 && now - auraShownAt <= AURA_EVERY;
             telegraph(z, stageColor(), AURA_EVERY + 1);
             auraShownAt = now;
-            if (shown) for (LivingEntity e : enemiesIn(z)) hitTarget(e, AURA_DAMAGE);
+            if (shown) addBurn(burn, List.of(z), AURA_DAMAGE);
             Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, 0.2, 0), AURA_RADIUS, 30, 0);
         }
+        pools.removeIf(p -> p.hazard.gone());
+        addBurn(burn, pools.stream().map(p -> p.hazard.area()).toList(), POOL_DAMAGE);
+        for (Pool p : List.copyOf(pools)) {
+            if (--p.left <= 0) {
+                p.hazard.discard();
+                pools.remove(p);
+            }
+        }
+        crackHazards.removeIf(Hazard::gone);
+        addBurn(burn, crackHazards.stream().map(Hazard::area).toList(), CRACK_FALLBACK_DAMAGE);
+        burn.forEach(this::hitTarget);
+    }
+
+    /** Adds {@code damage} to the burn of every enemy in any of {@code zones} (once however many it stands in). */
+    private void addBurn(Map<LivingEntity, Float> burn, List<Telegraph> zones, float damage) {
+        Set<LivingEntity> in = new LinkedHashSet<>();
+        for (Telegraph z : zones) in.addAll(enemiesIn(z));
+        for (LivingEntity e : in) burn.merge(e, damage, Float::sum);
     }
 
     @Override
@@ -1220,7 +1282,7 @@ public class MagmaTitan extends TitanBoss {
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
-        for (Hazard h : pools) h.discard();
+        for (Pool p : pools) p.hazard.discard();
         pools.clear();
         for (Hazard h : crackHazards) h.discard();
         crackHazards.clear();
