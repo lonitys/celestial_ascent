@@ -1317,8 +1317,12 @@ public final class NebulaLeviathanTests {
     /**
      * With cinematic scenes off (the plain 30-tick stage change), the whole rim has broken away by the first tick the
      * leviathan is out of its stage change. In a batch of its own: the config is global, and the island.
+     * <p>Everything is timed by the leviathan's own ticks, and the timeout leaves room for a late start: the GameTest
+     * server ticks as fast as it can, while the entity sections of a far, freshly loaded spot of the grid load
+     * asynchronously in wall-clock time (most likely the cause), so the boss may start ticking a hundred and more test
+     * ticks late (seen after the phase-3 merge: 54 boss ticks in 200 test ticks, the health never set).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_rim_plain", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 500, batch = "leviathan_rim_plain", skyAccess = true)
     public static void rimBreaksWithinThePlainStageChange(GameTestHelper h) {
         rimScenesBefore = ModConfig.CINEMATIC_SCENES.get();
         ModConfig.CINEMATIC_SCENES.set(false);
