@@ -1756,9 +1756,10 @@ public final class EnderColossusTests {
 
     /**
      * Discarding the Colossus takes its living guards with it, quietly; a guard saved before that (unloaded with its
-     * chunk) and loaded again once its Colossus is gone for good leaves on its first check, quietly too.
+     * chunk) and loaded again once its Colossus is gone for good leaves on its own checks, quietly too. Waited for, not
+     * timed: its checks count its own ticks ({@code BOSS_CHECK_TICKS}), and the fresh guard can start ticking late.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = MECHANICS)
     public static void orphanedGuardLeavesAfterAReload(GameTestHelper h) {
         EnderColossus boss = colossus(h, AT, 1);
         boss.setNoAi(true);
@@ -1776,12 +1777,10 @@ public final class EnderColossusTests {
             h.getLevel().addFreshEntity(again[0]);
             CoreTests.eq(h, boss.getUUID(), again[0].guardOf(), "the reloaded guard knows its Colossus");
         });
-        h.runAfterDelay(25 + 25, () -> {
-            h.assertTrue(again[0].isRemoved(), "the reloaded guard left without its Colossus");
+        h.runAfterDelay(26, () -> h.succeedWhen(() -> {
+            h.assertTrue(again[0].isRemoved(), "the reloaded guard left without its Colossus (its ticks " + again[0].tickCount + ")");
             h.assertFalse(again[0].isDeadOrDying(), "quietly, with no death");
-            again[0].discard();
-            h.succeed();
-        });
+        }));
     }
 
     /**
