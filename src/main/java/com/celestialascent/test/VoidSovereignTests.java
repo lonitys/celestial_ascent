@@ -1915,10 +1915,11 @@ public final class VoidSovereignTests {
     }
 
     /**
-     * The Abyss's own cracking stone holds under a standing player inside a live Void Sovereign's arena: its floor is
-     * spared ({@code AbyssalStoneBlock.stepOn} schedules no crack), so the arena never changes outside its record. Outside
-     * the arena's reach, or once the Sovereign is gone, it cracks under a player as ever. Test players have no physics:
-     * the step is called as an entity's move calls it.
+     * The Abyss's own cracking stone holds under a standing player inside a live Void Sovereign's arena (one fighting a
+     * player): its floor is spared ({@code AbyssalStoneBlock.stepOn} schedules no crack), so the arena never changes
+     * outside its record. Outside the arena's reach it is not; an idle Sovereign (no target, or no AI) spares nothing
+     * (two tests' Sovereigns a grid step apart must not spare each other's floor); once the Sovereign is gone the stone
+     * cracks under a player as ever. Test players have no physics: the step is called as an entity's move calls it.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = MECHANICS)
     public static void abyssalStoneHoldsInALiveArena(GameTestHelper h) {
@@ -1931,10 +1932,18 @@ public final class VoidSovereignTests {
         net.minecraft.world.level.block.state.BlockState stone = h.getLevel().getBlockState(at);
         BlockPos far = at.offset(com.celestialascent.boss.ArenaEdits.RADIUS + 8, 0, 0);
         h.runAfterDelay(2, () -> {
+            AiRuleTests.idle(boss); // it fights, but starts nothing in these ticks
+            boss.setNoAi(false);
+            boss.setTarget(p);
             stone.getBlock().stepOn(h.getLevel(), at, stone, p);
             h.assertFalse(h.getLevel().getBlockTicks().hasScheduledTick(at, stone.getBlock()), "the arena's stone holds under the player");
             h.assertTrue(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "spared inside the live arena");
             h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), far), "not beyond its reach");
+            boss.setTarget(null);
+            h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "an idle Sovereign spares nothing");
+            boss.setTarget(p);
+            boss.setNoAi(true);
+            h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "nor one without AI");
             done(h, boss);
         });
         h.runAfterDelay(4, () -> {

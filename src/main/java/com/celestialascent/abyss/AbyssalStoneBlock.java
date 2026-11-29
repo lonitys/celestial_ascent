@@ -72,10 +72,10 @@ public class AbyssalStoneBlock extends Block {
     }
 
     /**
-     * Whether this block lies in a live Void Sovereign's arena ({@link VoidSovereign#arenaHolds}): its floor does not
-     * crack under the players fighting there, so the arena changes only through the boss's own record (the collapse,
-     * the throne), all of it restored as the fight ends. A crack outside any record came back only by its raw refill,
-     * a minute later, wherever the fight had gone. Once the Sovereign is gone the stone cracks as ever.
+     * Whether this block lies in a live Void Sovereign's arena ({@link VoidSovereign#arenaHolds}: one fighting a player):
+     * its floor does not crack under the players fighting there, so the arena changes only through the boss's own record
+     * (the collapse, the throne), all of it restored as the fight ends. A crack outside any record came back only by its
+     * raw refill, a minute later, wherever the fight had gone. Once the fight is over the stone cracks as ever.
      */
     public static boolean sparedByAnArena(ServerLevel level, BlockPos pos) {
         return VoidSovereign.arenaHolds(level, pos);

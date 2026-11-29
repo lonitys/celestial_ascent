@@ -690,9 +690,11 @@ public class VoidSovereign extends CelestialBoss {
     private static final Set<VoidSovereign> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
-     * Whether {@code pos} lies in the arena of a live Void Sovereign in that level: one loaded and alive (its death scene
-     * included), within {@link ArenaEdits#RADIUS} of its home (horizontally, and 16 blocks up or down). The Abyss's
-     * cracking stone holds there ({@link AbyssalStoneBlock#sparedByAnArena}).
+     * Whether {@code pos} lies in a live Void Sovereign's arena in that level: within {@link ArenaEdits#RADIUS} of the
+     * home (horizontally, and 16 blocks up or down) of a Sovereign that is loaded, alive and fighting a player (its AI on,
+     * its target a living enemy player). The Abyss's cracking stone holds there ({@link AbyssalStoneBlock#sparedByAnArena}).
+     * An idle Sovereign (no fight, or without AI) spares nothing: its throne room cracks as the Abyss does, and two
+     * GameTests' Sovereigns a grid step apart (well within each other's radius) do not spare each other's floor.
      */
     public static boolean arenaHolds(ServerLevel level, BlockPos pos) {
         if (LIVE.isEmpty()) return false;
@@ -701,11 +703,16 @@ public class VoidSovereign extends CelestialBoss {
                 LIVE.remove(s);
                 continue;
             }
-            if (s.level() != level) continue;
+            if (s.level() != level || !s.fightsAPlayer()) continue;
             BlockPos h = s.home();
             if (Math.abs(pos.getY() - h.getY()) <= 16 && ArenaEdits.withinReach(h, pos)) return true;
         }
         return false;
+    }
+
+    /** Whether it fights a player now: alive, its AI on, its target a living enemy player ({@link #arenaHolds}). */
+    private boolean fightsAPlayer() {
+        return isAlive() && !isNoAi() && getTarget() instanceof Player t && isEnemy(t);
     }
 
     /** A Sovereign joining a level counts as live there ({@link #arenaHolds}) until it is removed. */
