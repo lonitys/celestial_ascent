@@ -744,8 +744,8 @@ public final class SentinelConstructTests {
                 other.setData(Progress.TYPE, new Progress(kills));
             }
         }
-        SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), AT);
-        BossClock clock = BossClock.of(h, boss); // no IntroDone: its first AI tick starts the intro
+        SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), AT); // no IntroDone: its first AI tick starts the intro
+        BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
         Map<Integer, Integer> rings = new HashMap<>(); // INTRO tick -> REVERSE_PORTAL particles the player was sent
         h.onEachTick(() -> {

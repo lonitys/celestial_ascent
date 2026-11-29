@@ -1616,8 +1616,8 @@ public final class VoidSovereignTests {
                 other.setData(com.celestialascent.progress.Progress.TYPE, new com.celestialascent.progress.Progress(kills));
             }
         }
-        VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON);
-        BossClock clock = BossClock.of(h, boss); // no IntroDone: its first AI tick starts the intro
+        VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON); // no IntroDone: its first AI tick starts the intro
+        BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
         Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>(), ring = new HashMap<>();
         h.onEachTick(() -> {

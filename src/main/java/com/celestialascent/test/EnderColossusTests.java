@@ -1971,8 +1971,8 @@ public final class EnderColossusTests {
                 other.setData(Progress.TYPE, new Progress(kills));
             }
         }
-        EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON);
-        BossClock clock = BossClock.of(h, boss); // no IntroDone: its first AI tick starts the intro
+        EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON); // no IntroDone: its first AI tick starts the intro
+        BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
         int[] pieces = {-1};
         // INTRO tick -> end stone particles, points of a ring of void and growls the player was sent
