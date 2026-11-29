@@ -1753,6 +1753,25 @@ public final class Bosses2Tests {
     }
 
     /**
+     * A boss that blinks far (the Void Sovereign's shadow step and Unmaking, the hiding teleports, the home teleport)
+     * snaps there on the client instead of sliding: vanilla spreads a teleport over 3 client ticks, a streak across 10 to
+     * 30 blocks. {@code CelestialBoss.snapsTo} decides: more than {@code SNAP_DISTANCE} (4) blocks from where the client
+     * has it, in any direction; a walk's or a short step's correction still glides.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_snap")
+    public static void longBlinksSnapOnTheClient(GameTestHelper h) {
+        Vec3 at = new Vec3(100, 64, -40);
+        CoreTests.eq(h, 4.0, CelestialBoss.SNAP_DISTANCE, "the snap distance");
+        h.assertTrue(CelestialBoss.snapsTo(at, at.add(12, 0, 0)), "a 12-block blink snaps");
+        h.assertTrue(CelestialBoss.snapsTo(at, at.add(0, 4.5, 0)), "4.5 blocks straight up snaps");
+        h.assertTrue(CelestialBoss.snapsTo(at, at.add(3, 2, 2)), "4.1 blocks on a slant snaps");
+        h.assertFalse(CelestialBoss.snapsTo(at, at.add(4, 0, 0)), "exactly 4 blocks glides");
+        h.assertFalse(CelestialBoss.snapsTo(at, at.add(0.3, 0, 0.2)), "a walk's correction glides");
+        h.assertFalse(CelestialBoss.snapsTo(at, at), "no move");
+        h.succeed();
+    }
+
+    /**
      * A staggered boss's own auras and ambient attacks pause ({@code auraTick} is not called), while what it placed in
      * the arena works on ({@code passiveTick} runs every tick of the stagger); the auras come back as it ends. A
      * {@link TestBoss}, staggered once both hooks have run a few times: timed by its own ticks, not the test's (a boss

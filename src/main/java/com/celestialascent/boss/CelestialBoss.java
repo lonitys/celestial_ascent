@@ -1048,6 +1048,36 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
+    /** Farther than this (blocks) from where the client has it, a boss's new position is a blink: it snaps there. */
+    public static final double SNAP_DISTANCE = 4;
+
+    /**
+     * Whether the client should put a boss at {@code to} at once rather than glide there from {@code from}: a move of more
+     * than {@link #SNAP_DISTANCE} blocks (a blink, the hiding or home teleport, an Unmaking step). A walk's correction
+     * and a short step still glide.
+     */
+    public static boolean snapsTo(Vec3 from, Vec3 to) {
+        return from.distanceToSqr(to) > SNAP_DISTANCE * SNAP_DISTANCE;
+    }
+
+    /**
+     * The client's move toward a position the server sent. Vanilla glides a mob there over {@code steps} ticks (3 for a
+     * teleport), so a boss that blinks 10 to 30 blocks streaks across the arena. A long move ({@link #snapsTo}) puts it
+     * there now instead, its old positions too, so no frame draws it on the way (and its walk animation sees no step);
+     * only its turn still eases in over one tick.
+     */
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+        if (level().isClientSide && snapsTo(position(), new Vec3(x, y, z))) {
+            setPos(x, y, z);
+            xo = xOld = x;
+            yo = yOld = y;
+            zo = zOld = z;
+            steps = 1;
+        }
+        super.lerpTo(x, y, z, yRot, xRot, steps);
+    }
+
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
