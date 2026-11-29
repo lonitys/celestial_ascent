@@ -909,6 +909,57 @@ public final class Fx2Tests {
         check(h, !Fx2Hits.beamHits(s, 30, player.move(0.95, 0, 0)), "0.65 from the line: missed");
         check(h, !Fx2Hits.beamHits(s, 30, player.move(0, 0, 15)), "past its end");
         check(h, !Fx2Hits.beamHits(s, 60, player), "not once it is gone");
+        // a 45-degree beam (along x + y = 80) past a player's top corner: the box comes within the radius of the line only
+        // at that corner, far from the line's point nearest the box's middle (golden: the hit is the exact distance)
+        Spec diag = Fx2.beam(new Vec3(-10, 90, 0), new Vec3(10, 70, 0), 0.9, 60);
+        AABB box = new AABB(-0.3, 79, -0.3, 0.3, 80.8, 0.3);
+        check(h, Fx2Hits.beamHits(diag, 30, box.move(-1.9, 0, 0)), "its corner 0.566 from the diagonal line: within 0.6");
+        check(h, !Fx2Hits.beamHits(diag, 30, box.move(-2.0, 0, 0)), "its corner 0.636 from it: missed");
+        check(h, Fx2Hits.beamHits(diag, 30, box.move(2.1, 0, 0)), "the other side: its bottom corner 0.566 from it");
+        check(h, !Fx2Hits.beamHits(diag, 30, box.move(2.2, 0, 0)), "and 0.636: missed");
+        close(h, 0.8 * 0.8 / 2, Fx2Hits.segmentBoxDistanceSq(diag.from(), diag.to(), box.move(-1.9, 0, 0)), "the exact distance, squared");
+        close(h, 0, Fx2Hits.segmentBoxDistanceSq(diag.from(), diag.to(), box), "through the box: 0");
+        close(h, 9, Fx2Hits.segmentBoxDistanceSq(new Vec3(0, 0, 0), new Vec3(0, 0, 4), new AABB(-1, -1, 7, 1, 1, 9)), "past its end: 3, squared");
+        h.succeed();
+    }
+
+    /**
+     * {@link Fx2Hits#beamHits} is the exact distance from the beam's segment to the box: against a dense sampling of the
+     * segment on beams at every angle (diagonals in 2 and 3 axes) and boxes all round them, it never misses a box that
+     * truly comes within the radius, and never hits one that does not (but within the sampling's own error).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void beamHitsAreExact(GameTestHelper h) {
+        java.util.Random rnd = new java.util.Random(4711);
+        int touching = 0;
+        for (int b = 0; b < 40; b++) {
+            Vec3 from = new Vec3(rnd.nextDouble() * 20 - 10, 70 + rnd.nextDouble() * 10, rnd.nextDouble() * 20 - 10);
+            Vec3 dir = new Vec3(rnd.nextInt(3) - 1, rnd.nextInt(3) - 1, rnd.nextInt(3) - 1);
+            if (dir.lengthSqr() < 0.5) dir = new Vec3(1, 1, 1);
+            if (b % 2 == 1) dir = new Vec3(rnd.nextGaussian(), rnd.nextGaussian(), rnd.nextGaussian());
+            Vec3 to = from.add(dir.normalize().scale(4 + rnd.nextDouble() * 16));
+            Spec s = Fx2.beam(from, to, 0.3 + rnd.nextDouble() * 1.4, 60);
+            double r = Fx2Hits.beamRadius(s, 30);
+            for (int k = 0; k < 60; k++) {
+                Vec3 p = from.lerp(to, rnd.nextDouble() * 1.3 - 0.15).add(rnd.nextGaussian() * 1.2, rnd.nextGaussian() * 1.2, rnd.nextGaussian() * 1.2);
+                AABB box = new AABB(p.x - 0.3, p.y, p.z - 0.3, p.x + 0.3, p.y + 0.6 + rnd.nextDouble() * 1.4, p.z + 0.3);
+                double best = Double.MAX_VALUE;
+                for (int i = 0; i <= 4000; i++) {
+                    Vec3 q = from.lerp(to, i / 4000.0);
+                    double ox = Math.max(0, Math.max(box.minX - q.x, q.x - box.maxX)), oy = Math.max(0, Math.max(box.minY - q.y, q.y - box.maxY)),
+                            oz = Math.max(0, Math.max(box.minZ - q.z, q.z - box.maxZ));
+                    best = Math.min(best, Math.sqrt(ox * ox + oy * oy + oz * oz));
+                }
+                double exact = Math.sqrt(Fx2Hits.segmentBoxDistanceSq(from, to, box));
+                double step = from.distanceTo(to) / 4000;
+                check(h, exact <= best + 1e-9 && exact >= best - step, "beam " + b + " box " + k + ": exact " + exact + ", sampled " + best);
+                if (Math.abs(best - r) < step + 1e-6) continue; // too close to call by sampling
+                if (best <= r) touching++;
+                check(h, Fx2Hits.beamHits(s, 30, box) == best <= r, "beam " + b + " box " + k + ": " + best + " from it, radius " + r
+                        + ", hit " + Fx2Hits.beamHits(s, 30, box));
+            }
+        }
+        check(h, touching > 200, "enough touching boxes to judge: " + touching);
         h.succeed();
     }
 

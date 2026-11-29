@@ -419,8 +419,9 @@ gap mask with them, so no lane writes its own projection; they are a wave's or a
 drawn wave but the spray (`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCurl`, `waveBreakStart` (where along the crest it breaks when),
 `tubeHead` / `tubeTail` / `tubePoint`, `funnelRadius` / `funnelScale` / `funnelSpin` (a whirlpool's too), `poolRadius` /
 `poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`, `life`; a beam: `beamReach`, `beamScale`,
-`beamHead`, `beamRadius` (its core and half its glow) and `beamHits(spec, t, box)` (a line with a radius against an entity's
-box: `beamHitsAreUnchanged`). Volumes and debris never hit: they are looks only (a blizzard's damage, if any, is its zone's). `Fx2Shapes.waveSwell` is visual only
+`beamHead`, `beamRadius` (its core and half its glow) and `beamHits(spec, t, box)`: the exact distance from the segment
+`from` to the head to an entity's box (`segmentBoxDistanceSq`) against that radius, so a beam grazing a box's corner at
+any angle hits it (`beamHitsAreUnchanged`, `beamHitsAreExact`). Volumes and debris never hit: they are looks only (a blizzard's damage, if any, is its zone's). `Fx2Shapes.waveSwell` is visual only
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
 

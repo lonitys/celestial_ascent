@@ -6,6 +6,8 @@ import com.celestialascent.core.Fx2.Spec;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Arrays;
+
 /**
  * The hit side of Fx 2.0: every function a boss's hit logic may read about an effect (where a wave's front is, how high
  * a wall stands, how far a jet's head has come, how wide a pool or funnel is, when a bolt strikes), with every timing
@@ -400,20 +402,66 @@ public final class Fx2Hits {
     }
 
     /**
-     * Whether the beam touches a box now (an entity's bounding box): the box comes within {@link #beamRadius} of the line
-     * from {@code from} to the beam's head ({@link #beamHead}). The nearest point of the line to the box's centre is
-     * taken, then its distance to the box itself.
+     * Whether the beam touches a box now (an entity's bounding box): the box comes within {@link #beamRadius} of the
+     * segment from {@code from} to the beam's head ({@link #beamHead}), by the exact distance between the segment and the
+     * box ({@link #segmentBoxDistanceSq}), so a beam grazing a box's corner at any angle hits it.
      */
     public static boolean beamHits(Spec s, double t, AABB box) {
         double r = beamRadius(s, t);
         if (r <= 0) return false;
-        Vec3 a = s.from(), b = beamHead(s, t), c = box.getCenter();
-        double dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len2 = dx * dx + dy * dy + dz * dz;
-        double f = len2 < 1e-12 ? 0 : Fx2Shapes.clamp(((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / len2, 0, 1);
-        double px = a.x + dx * f, py = a.y + dy * f, pz = a.z + dz * f;
-        double ox = Math.max(0, Math.max(box.minX - px, px - box.maxX)), oy = Math.max(0, Math.max(box.minY - py, py - box.maxY)),
-                oz = Math.max(0, Math.max(box.minZ - pz, pz - box.maxZ));
-        return ox * ox + oy * oy + oz * oz <= r * r;
+        return segmentBoxDistanceSq(s.from(), beamHead(s, t), box) <= r * r;
+    }
+
+    /**
+     * The exact squared distance between the segment from {@code a} to {@code b} and a box (0 where they meet). Along the
+     * segment the distance to the box is convex and, between the points where a coordinate crosses one of the box's
+     * planes, a single quadratic: its least value is the least of each piece's, worked out in closed form.
+     */
+    public static double segmentBoxDistanceSq(Vec3 a, Vec3 b, AABB box) {
+        double[] f = new double[8];
+        int n = 0;
+        f[n++] = 0;
+        f[n++] = 1;
+        double ax = a.x, ay = a.y, az = a.z, dx = b.x - ax, dy = b.y - ay, dz = b.z - az;
+        n = crossings(f, n, ax, dx, box.minX, box.maxX);
+        n = crossings(f, n, ay, dy, box.minY, box.maxY);
+        n = crossings(f, n, az, dz, box.minZ, box.maxZ);
+        Arrays.sort(f, 0, n);
+        double best = Double.MAX_VALUE;
+        double[] axis = {ax, dx, box.minX, box.maxX, ay, dy, box.minY, box.maxY, az, dz, box.minZ, box.maxZ};
+        for (int i = 0; i + 1 < n; i++) {
+            double f0 = f[i], f1 = f[i + 1], fm = 0.5 * (f0 + f1);
+            // on this piece each axis is below its box, above it, or inside: one quadratic A f^2 + B f + C
+            double qa = 0, qb = 0;
+            for (int k = 0; k < 12; k += 4) {
+                double p = axis[k] + axis[k + 1] * fm, c;
+                if (p < axis[k + 2]) c = axis[k] - axis[k + 2];
+                else if (p > axis[k + 3]) c = axis[k] - axis[k + 3];
+                else continue;
+                qa += axis[k + 1] * axis[k + 1];
+                qb += 2 * c * axis[k + 1];
+            }
+            double fs = qa > 1e-300 ? Fx2Shapes.clamp(-qb / (2 * qa), f0, f1) : f0;
+            best = Math.min(best, Math.min(boxDistanceSq(box, ax + dx * fs, ay + dy * fs, az + dz * fs),
+                    Math.min(boxDistanceSq(box, ax + dx * f0, ay + dy * f0, az + dz * f0), boxDistanceSq(box, ax + dx * f1, ay + dy * f1, az + dz * f1))));
+            if (best == 0) break;
+        }
+        return best;
+    }
+
+    /** Adds the segment parameters (strictly between 0 and 1) where {@code p + d f} crosses {@code lo} and {@code hi}. */
+    private static int crossings(double[] f, int n, double p, double d, double lo, double hi) {
+        if (Math.abs(d) < 1e-12) return n;
+        double f0 = (lo - p) / d, f1 = (hi - p) / d;
+        if (f0 > 0 && f0 < 1) f[n++] = f0;
+        if (f1 > 0 && f1 < 1) f[n++] = f1;
+        return n;
+    }
+
+    private static double boxDistanceSq(AABB box, double x, double y, double z) {
+        double ox = Math.max(0, Math.max(box.minX - x, x - box.maxX)), oy = Math.max(0, Math.max(box.minY - y, y - box.maxY)),
+                oz = Math.max(0, Math.max(box.minZ - z, z - box.maxZ));
+        return ox * ox + oy * oy + oz * oz;
     }
 
     // ================================================================== bolt and arc
