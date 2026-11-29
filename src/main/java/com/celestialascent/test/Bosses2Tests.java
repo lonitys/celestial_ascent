@@ -1980,6 +1980,116 @@ public final class Bosses2Tests {
     }
 
     /**
+     * Telegraph.moving(): a steady zone drawn at full strength from its first tick to its last (sweeping walls and
+     * rings). It is steady too, survives the copies (grown, facing, sanitized), and steady() / moving() replace each
+     * other, the last one wins.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void telegraphMovingModifier(GameTestHelper h) {
+        Vec3 o = new Vec3(10, 64, 10);
+        Telegraph plain = Telegraph.ring(o, 2, 3), steady = plain.steady(), moving = plain.moving();
+        h.assertFalse(plain.isMoving() || plain.isSteady(), "a plain zone is neither steady nor moving");
+        h.assertTrue(steady.isSteady() && !steady.isMoving(), "steady() is not moving");
+        h.assertTrue(moving.isMoving() && moving.isSteady(), "moving() is steady and moving");
+        h.assertTrue(moving.grown(1).isMoving() && moving.facing(30).isMoving() && moving.sanitized().isMoving(), "the copies keep it");
+        h.assertTrue(Telegraph.ring(o, 3, 3).moving().sanitized().isMoving(), "a fixed zone keeps it");
+        h.assertTrue(moving.steady().isSteady() && !moving.steady().isMoving(), "steady() after moving(): a lingering hazard");
+        h.assertTrue(steady.moving().isMoving(), "moving() after steady()");
+        h.assertTrue(moving.toString().contains("moving"), "toString names it: " + moving);
+        CoreTests.eq(h, plain.size(), moving.size(), "same area");
+        h.succeed();
+    }
+
+    /**
+     * A moving zone keeps its flag from the Telegraph through the WarningZone to the client: the entity data a client
+     * gets with the zone (its non-default values, applied to a fresh zone as the client does) says moving and steady,
+     * and carries the server tick it was made on. Plain and steady zones stay as they were.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void movingZoneFlagIsSynced(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Vec3 at = h.absoluteVec(new Vec3(2.5, 2, 2.5));
+        int color = CelestialBoss.accentColor("storm_titan");
+        WarningZone moving = Fx.warn(level, Telegraph.ring(at, 1.5, 2.5).moving(), 4, color);
+        WarningZone steady = Fx.warn(level, Telegraph.ring(at, 1.5, 2.5).steady(), 4, color);
+        WarningZone plain = Fx.warn(level, Telegraph.ring(at, 1.5, 2.5), 4, color);
+        h.assertTrue(moving.isMoving() && moving.isSteady(), "the zone is moving and steady");
+        h.assertTrue(moving.telegraph().isMoving(), "its telegraph is moving");
+        CoreTests.eq(h, 1f, moving.fill(0), "a moving zone is full from its first tick");
+        CoreTests.eq(h, (int) level.getGameTime(), moving.born(), "made on this server tick");
+        h.assertFalse(steady.isMoving() || plain.isMoving(), "steady and plain zones are not moving");
+        WarningZone client = synced(level, moving);
+        h.assertTrue(client.isMoving() && client.isSteady(), "the client's copy is moving and steady");
+        CoreTests.eq(h, moving.born(), client.born(), "the client's copy knows the tick it was made on");
+        CoreTests.eq(h, 4, client.life(), "the client's copy has its life");
+        h.assertTrue(synced(level, steady).isSteady() && !synced(level, steady).isMoving(), "a steady zone's copy is not moving");
+        h.assertFalse(synced(level, plain).isSteady() || synced(level, plain).isMoving(), "a plain zone's copy is neither");
+        h.succeed();
+    }
+
+    /** A fresh zone with the entity data a client gets when it starts tracking {@code zone}. */
+    private static WarningZone synced(ServerLevel level, WarningZone zone) {
+        WarningZone copy = new WarningZone(com.celestialascent.core.CAReg.WARNING_ZONE.get(), level);
+        List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values = zone.getEntityData().getNonDefaultValues();
+        if (values != null) copy.getEntityData().assignValues(values);
+        return copy;
+    }
+
+    /**
+     * Consecutive moving zones hand over: a newer moving zone of the same shape and colour nearby, made in the older
+     * one's last tick or later, takes over (the renderer then draws only the newer one), so a zone re-made every 3
+     * ticks that lives 4 never shows twice. A zone made in the same tick (another part of the sweep), one made earlier
+     * in the older one's life, another shape or colour, a far one, or a zone that is not moving does not.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 30)
+    public static void movingZonesHandOver(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 2, 4.5));
+        int color = CelestialBoss.accentColor("storm_titan"), other = CelestialBoss.accentColor("frost_titan");
+        WarningZone[] z = new WarningZone[10];
+        h.runAtTickTime(1, () -> {
+            z[0] = Fx.warn(level, Telegraph.ring(at, 2, 3).moving(), 4, color);                  // A: the sweep, life 4
+            z[1] = Fx.warn(level, Telegraph.ring(at, 4, 4.5).moving(), 4, color);                // its sibling, same tick
+            z[2] = Fx.warn(level, Telegraph.ring(at, 2, 3).steady(), 4, color);                  // a steady zone
+        });
+        h.runAtTickTime(3, () -> {
+            z[3] = Fx.warn(level, Telegraph.ring(at, 1.8, 2.8).moving(), 4, color);              // 2 ticks later: early
+            h.assertFalse(z[0].handedOver(), "nothing took over yet");
+        });
+        h.runAtTickTime(4, () -> {
+            CoreTests.eq(h, 3, (int) level.getGameTime() - z[0].born(), "A was made 3 ticks ago");
+            h.assertTrue(z[0].isAlive(), "A lives its last tick");
+            z[4] = Fx.warn(level, Telegraph.ring(at, 1.6, 2.6).moving(), 4, color);              // B: the next one
+            z[5] = Fx.warn(level, Telegraph.circle(at, 2).moving(), 4, color);                   // another shape
+            z[6] = Fx.warn(level, Telegraph.ring(at, 1.6, 2.6).moving(), 4, other);              // another colour
+            z[7] = Fx.warn(level, Telegraph.ring(at.add(12, 0, 0), 1.6, 2.6).moving(), 4, color); // too far
+            z[8] = Fx.warn(level, Telegraph.ring(at, 1.6, 2.6).steady(), 4, color);              // not moving
+            WarningZone a = z[0], b = z[4];
+            h.assertTrue(b.takesOverFrom(a), "the next zone takes over");
+            h.assertFalse(a.takesOverFrom(b), "an older zone never takes over");
+            h.assertFalse(z[1].takesOverFrom(a) || a.takesOverFrom(z[1]), "zones of the same tick do not");
+            h.assertFalse(z[3].takesOverFrom(a), "a zone made 2 ticks into a 4-tick life does not");
+            h.assertFalse(z[5].takesOverFrom(a), "another shape does not");
+            h.assertFalse(z[6].takesOverFrom(a), "another colour does not");
+            h.assertFalse(z[7].takesOverFrom(a), "a far zone does not");
+            h.assertFalse(z[8].takesOverFrom(z[2]) || z[8].takesOverFrom(a), "steady zones do not");
+            h.assertFalse(b.takesOverFrom(z[2]), "a steady zone is never handed over");
+            h.assertTrue(a.handedOver(), "A is handed over");
+            h.assertTrue(z[1].handedOver(), "its sibling too (the whole sweep moved on)");
+            h.assertFalse(z[2].handedOver(), "the steady zone is not");
+            h.assertFalse(b.handedOver(), "the newest zone is not");
+            h.assertFalse(z[3].handedOver(), "the early zone is not yet: B came 2 ticks into its life");
+        });
+        h.runAtTickTime(6, () -> {
+            h.assertFalse(z[3].handedOver(), "the early zone is not handed over by B, made 2 ticks before its last tick");
+            z[9] = Fx.warn(level, Telegraph.ring(at, 1.4, 2.4).moving(), 4, color); // in the early zone's last tick
+            h.assertTrue(z[9].takesOverFrom(z[3]) && z[3].handedOver(), "the early zone is, once one comes in its last tick");
+            h.assertFalse(z[4].handedOver(), "B is not: the new one came 2 ticks into its life");
+            h.succeed();
+        });
+    }
+
+    /**
      * A zone that cannot be shown: the strict constructor and (in development, where GameTests run) Fx.warn throw;
      * a production server draws the sanitized zone instead, which always passes the strict check.
      */
