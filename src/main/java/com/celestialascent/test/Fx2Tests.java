@@ -1394,7 +1394,8 @@ public final class Fx2Tests {
 
     /**
      * At most 64 effects per boss and 512 in all; past that the one that ends soonest goes first (an arena-wide whirlpool
-     * started long ago stays, a burst about to end goes). Re-sends replace, never double.
+     * started long ago stays, a burst about to end goes; a stopped one ends with its fade-out). Re-sends replace, never
+     * double.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void clientStoreIsCapped(GameTestHelper h) {
@@ -1425,6 +1426,11 @@ public final class Fx2Tests {
         mixed.accept(BossFxPayload.start(3, 99, Fx2.pool(Vec3.ZERO, 3, 30), 0), 301); // a burst ending at 331, before all
         check(h, mixed.entries().stream().noneMatch(e -> e.id == 99) && mixed.entries().stream().anyMatch(e -> e.id == 1),
                 "a burst that would end before every other is the one dropped; the whirlpool still stays");
+        // a stopped effect ends when its fade-out does, not on its life: the long whirlpool stopped is the one to go
+        mixed.accept(BossFxPayload.stop(3, 1), 310); // fading out, gone at 316
+        mixed.accept(BossFxPayload.start(3, 100, Fx2.pool(Vec3.ZERO, 3, 400), 0), 311);
+        check(h, mixed.entries().stream().noneMatch(e -> e.id == 1), "the stopped whirlpool (ending at 316) went first");
+        check(h, mixed.entries().stream().filter(e -> e.id >= 3 && e.id <= 64).count() == 62, "every running pool stays");
         h.succeed();
     }
 

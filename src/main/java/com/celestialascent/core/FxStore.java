@@ -23,8 +23,8 @@ import java.util.function.IntPredicate;
  * tick it every client tick.
  *
  * <p>At most {@link #MAX_PER_ENTITY} effects per boss and {@link #MAX_TOTAL} in all: past that the one that ends soonest
- * goes first (it had the least left to show; an arena-wide whirlpool started long ago stays), so a flood of effects (a
- * bug, a hostile server) cannot grow without end.
+ * goes first (it had the least left to show; an arena-wide whirlpool started long ago stays, a stopped one ends with its
+ * fade-out), so a flood of effects (a bug, a hostile server) cannot grow without end.
  */
 public final class FxStore {
     /** Ticks a stopped effect takes to fade out. */
@@ -74,6 +74,11 @@ public final class FxStore {
 
         public boolean stopped() {
             return stoppedAt != Long.MIN_VALUE;
+        }
+
+        /** The clock tick it is gone on: its life's end, or its fade-out's once stopped (whichever comes first). */
+        long end() {
+            return stopped() ? Math.min(start + life, stoppedAt + FADE_TICKS) : start + life;
         }
     }
 
@@ -192,14 +197,14 @@ public final class FxStore {
     }
 
     /**
-     * The effect that ends soonest on its own life (of that entity, or of all for null): it has the least left to show.
-     * Among equals the first to arrive.
+     * The effect that ends soonest (of that entity, or of all for null): on its own life, or a stopped one when its
+     * fade-out does ({@link Entry#end}). It has the least left to show. Among equals the first to arrive.
      */
     private Entry endingSoonest(Integer entity) {
         Entry best = null;
         for (Entry e : entries.values()) {
             if (entity != null && e.entity != entity) continue;
-            if (best == null || e.start + e.life < best.start + best.life) best = e;
+            if (best == null || e.end() < best.end()) best = e;
         }
         return best;
     }
