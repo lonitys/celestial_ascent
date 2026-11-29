@@ -29,7 +29,11 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *   <li>{@code mapbench <element> <x> <z>}: times the Titansmith's shrine-map offer of a villager at (x, z);</li>
  *   <li>{@code sitebench <id> <x> <z> <cells> [biome_share]}: times the site search alone at the structure cells around (x, z),
  *       optionally with another biome share (the find rate a stricter rule would have);</li>
- *   <li>{@code placebench <id> <x> <z> <times>}: times placing the ruin's core, per chunk.</li>
+ *   <li>{@code profile <id> <x> <z> <piece>}: finds the ruin like {@code find}, then logs the land along the line from
+ *       the core's middle through the piece whose name contains {@code piece} (a building): per block the height, the top
+ *       block, the skirt's wanted height and the piece's floor (is it on its pad, or in a pit?);</li>
+ *   <li>{@code placebench <id> <x> <z> <times> [piece]}: times placing the ruin's core (or the piece at that index of
+ *       its start: 1 is the skirt), per chunk.</li>
  * </ul>
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -93,6 +97,11 @@ public final class RuinCommands {
                                     }
                                     return say(src, sb.toString());
                                 })))))
+                        .then(Commands.literal("profile").then(Commands.argument("id", StringArgumentType.word())
+                                .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
+                                        .then(Commands.argument("piece", StringArgumentType.word()).executes(ctx -> profile(ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"), IntegerArgumentType.getInteger(ctx, "z"),
+                                                StringArgumentType.getString(ctx, "piece"))))))))
                         .then(Commands.literal("mapbench").then(Commands.argument("element", StringArgumentType.word())
                                 .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer()).executes(ctx ->
                                         mapBench(ctx.getSource(), StringArgumentType.getString(ctx, "element"), IntegerArgumentType.getInteger(ctx, "x"),
@@ -110,7 +119,11 @@ public final class RuinCommands {
                                 .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
                                         .then(Commands.argument("times", IntegerArgumentType.integer(1, 50)).executes(ctx ->
                                                 placeBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
-                                                        IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "times"))))))))
+                                                        IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "times"), 0))
+                                                .then(Commands.argument("piece", IntegerArgumentType.integer(0, 64)).executes(ctx ->
+                                                        placeBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
+                                                                IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "times"),
+                                                                IntegerArgumentType.getInteger(ctx, "piece")))))))))
                         .then(Commands.literal("bench").then(Commands.argument("x", IntegerArgumentType.integer())
                                 .then(Commands.argument("z", IntegerArgumentType.integer()).then(Commands.argument("chunks", IntegerArgumentType.integer(1, 24)).executes(ctx -> {
                                     var src = ctx.getSource();
@@ -194,10 +207,11 @@ public final class RuinCommands {
     }
 
     /**
-     * Places the core of ruin {@code id} (centred on (x, z), at the generator's ground there) into each chunk it covers,
-     * {@code times} times after a first placement that loads the chunks: the time per chunk the core piece costs.
+     * Places the core of ruin {@code id} (centred on (x, z), at the generator's ground there), or the piece at index
+     * {@code index} of its start (1: the skirt), into each chunk it covers, {@code times} times after a first placement
+     * that loads the chunks (and does the skirt's cutting): the time per chunk the piece costs.
      */
-    private static int placeBench(CommandSourceStack src, String id, int x, int z, int times) {
+    private static int placeBench(CommandSourceStack src, String id, int x, int z, int times, int index) {
         ServerLevel level = src.getLevel();
         var holder = RuinPlacer.structure(level, id).orElse(null);
         if (holder == null || !(holder.value() instanceof RuinStructure ruin)) return say(src, "no such ruin");
@@ -205,7 +219,8 @@ public final class RuinCommands {
         int ground = gen.getFirstOccupiedHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
         StructureStart start = ruin.startAt(level, holder, x, z, ground);
         if (!start.isValid()) return say(src, "the ruin did not assemble");
-        var core = start.getPieces().get(0);
+        if (index >= start.getPieces().size()) return say(src, "the start has only " + start.getPieces().size() + " pieces");
+        var core = start.getPieces().get(index);
         var box = core.getBoundingBox();
         java.util.List<ChunkPos> chunks = new java.util.ArrayList<>();
         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
@@ -224,8 +239,46 @@ public final class RuinCommands {
             if (n > 0) total += System.nanoTime() - t0;
         }
         double perChunk = total / 1e6 / times / chunks.size();
-        return say(src, String.format(java.util.Locale.ROOT, "placebench %s core %s: %d chunks, %.2f ms per chunk (%d runs)",
-                id, RuinAudit.name(core), chunks.size(), perChunk, times));
+        return say(src, String.format(java.util.Locale.ROOT, "placebench %s %s %s: %d chunks, %.2f ms per chunk (%d runs)",
+                id, index == 0 ? "core" : "piece " + index, RuinAudit.name(core), chunks.size(), perChunk, times));
+    }
+
+    /** The land along the line from the core's middle through a piece and 16 blocks beyond it (see the class comment). */
+    private static int profile(CommandSourceStack src, String id, int x, int z, String name) {
+        ServerLevel level = src.getLevel();
+        var holder = RuinPlacer.structure(level, id).orElse(null);
+        if (holder == null) return say(src, "no such structure");
+        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(holder), new BlockPos(x, 100, z), 100, false);
+        if (found == null) return say(src, "none found");
+        BlockPos at = found.getFirst();
+        StructureStart start = level.getChunk(at.getX() >> 4, at.getZ() >> 4, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(holder.value());
+        if (start == null || start.getPieces().isEmpty()) return say(src, "no start");
+        var box = start.getBoundingBox();
+        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
+            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) level.getChunk(cx, cz);
+        var piece = start.getPieces().stream().filter(p -> RuinAudit.name(p).contains(name)).findFirst().orElse(null);
+        var skirt = RuinStructure.skirtOf(start);
+        if (piece == null || skirt == null) return say(src, "no piece " + name + " or no skirt");
+        var core = start.getPieces().get(0).getBoundingBox().getCenter();
+        var b = piece.getBoundingBox();
+        double px = b.getCenter().getX() + 0.5, pz = b.getCenter().getZ() + 0.5, dx = px - core.getX(), dz = pz - core.getZ(), len = Math.hypot(dx, dz);
+        StringBuilder sb = new StringBuilder("profile " + RuinAudit.name(piece) + " " + b + " (floor " + b.minY() + ", its pad's height "
+                + (b.minY() + 1) + "), core floor " + start.getPieces().get(0).getBoundingBox().minY() + ":");
+        // Four lines out of the piece's middle: toward the core, away from it, and to either side (heights, top blocks).
+        double[][] dirs = {{-dx / len, -dz / len}, {dx / len, dz / len}, {-dz / len, dx / len}, {dz / len, -dx / len}};
+        String[] names = {"to core", "away", "left", "right"};
+        for (int d = 0; d < 4; d++) {
+            sb.append(String.format(java.util.Locale.ROOT, "%n  %-8s", names[d]));
+            for (int k = 0; k <= 22; k += 2) {
+                int qx = (int) Math.floor(px + dirs[d][0] * k), qz = (int) Math.floor(pz + dirs[d][1] * k);
+                int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, qx, qz);
+                String top = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(new BlockPos(qx, h - 1, qz)).getBlock()).getPath();
+                sb.append(String.format(java.util.Locale.ROOT, " %d:%d%s", k, h, top.contains("snow") || top.contains("grass") || top.contains("dirt")
+                        || top.equals("stone") ? "" : "*"));
+            }
+        }
+        LOG.info("[ruins] {}", sb);
+        return say(src, "profile logged for " + RuinAudit.name(piece));
     }
 
     private static int say(CommandSourceStack src, String msg) {

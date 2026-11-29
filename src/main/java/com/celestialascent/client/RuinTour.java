@@ -33,8 +33,9 @@ import java.util.Map;
  * Showcase "ruin tour" (Ruins 2.0): finds frost shrines in real terrain of the dev world (fresh land far out, several
  * sites so the variants show; prepare it with tools/devworld/prepare.sh), audits each ({@link RuinAudit}: floating
  * parts, the fight ring) and photographs it from above, from a corner, along the approach, into the arena, from outside
- * at ground level on two sides (how the skirt meets the land), at an outer building and the vault hall and inside the
- * vault; reads a tablet (the codex opens at its inscription); at night once. Then the boss check: the Frost Titan at
+ * at ground level on two sides (how the skirt meets the land), at an outer building, at the vault hall (from above and
+ * from the ground on its uphill side) and inside the vault; reads a tablet (the codex opens at its inscription); at
+ * night once. Then the boss check: the Frost Titan at
  * the shrine's altar, its stage 2 freeze and glacier walls, and its death restoring the arena (compared block by block).
  *
  * <p>Every step is named ruin_frost_*, so {@code -PshowcaseOnly="ruin_.*"} runs the tour alone.
@@ -86,6 +87,7 @@ final class RuinTour {
             Showcase.step(200, s + "_edge2", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 200));
             Showcase.step(200, s + "_outer", 0, 0, CameraType.FIRST_PERSON, p -> piece(p, "watch_post|shrine_house", 5, 12, 4));
             Showcase.step(200, s + "_hall", 0, 0, CameraType.FIRST_PERSON, p -> piece(p, "vault_hall", 4, 13, -4));
+            Showcase.step(150, s + "_hall_ground", 0, 0, CameraType.FIRST_PERSON, p -> pieceFromGround(p, "vault_hall", 13, 4));
             Showcase.step(120, s + "_shaft", 0, 0, CameraType.FIRST_PERSON, RuinTour::shaft);
             Showcase.step(150, s + "_vault", 0, 0, CameraType.FIRST_PERSON, p -> inside(p, "vault_ante"));
             Showcase.step(150, s + "_vault_room", 0, 0, CameraType.FIRST_PERSON, p -> inside(p, "vault_treasury|vault_crypt|vault_choir"));
@@ -186,17 +188,48 @@ final class RuinTour {
 
     /**
      * From outside, on the ground beyond the ruin's edge (and its skirt), at {@code degrees} around it, looking at the
-     * wall's foot: how the ruin meets the land.
+     * wall's foot: how the ruin meets the land. If a tree's crown (or anything else) is in front of the camera there, the
+     * nearest clear spot (a little round the ruin, nearer or farther) is taken, and above the treetops if none is clear.
      */
     private static void edge(ServerPlayer p, double degrees) {
         if (altar == null) return;
         ServerLevel level = p.serverLevel();
-        Vec3 a = Vec3.atBottomCenterOf(altar);
+        Vec3 a = Vec3.atBottomCenterOf(altar), look = a.add(0, -1, 0);
+        int[] turns = {0, 10, -10, 20, -20, 30, -30, 45, -45};
+        int[] radii = {54, 48, 60, 42};
+        for (int r : radii) {
+            for (int turn : turns) {
+                double ang = Math.toRadians(degrees + turn);
+                int x = (int) Math.round(a.x + Math.cos(ang) * r), z = (int) Math.round(a.z + Math.sin(ang) * r);
+                level.getChunk(x >> 4, z >> 4);
+                Vec3 eye = new Vec3(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 3, z + 0.5);
+                if (clearView(level, eye, look, 24)) {
+                    lookFrom(p, eye, look);
+                    return;
+                }
+            }
+        }
+        // In a forest: up from the wanted spot until the view clears the crowns.
         double ang = Math.toRadians(degrees);
         int x = (int) Math.round(a.x + Math.cos(ang) * 54), z = (int) Math.round(a.z + Math.sin(ang) * 54);
-        level.getChunk(x >> 4, z >> 4);
-        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-        lookFrom(p, new Vec3(x + 0.5, y + 3, z + 0.5), a.add(0, -1, 0));
+        Vec3 eye = new Vec3(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 3, z + 0.5);
+        for (int up = 0; up < 40 && !clearView(level, eye, look, 24); up += 2) eye = eye.add(0, 2, 0);
+        lookFrom(p, eye, look);
+    }
+
+    /**
+     * Whether the view from {@code eye} toward {@code target} is usable: nothing solid right at the eye (its first 3
+     * blocks), and no leaves or logs (a tree's crown) in its first {@code reach} blocks. The land rising in front is fine.
+     */
+    private static boolean clearView(ServerLevel level, Vec3 eye, Vec3 target, double reach) {
+        Vec3 d = target.subtract(eye).normalize();
+        for (double t = 0; t <= reach; t += 0.5) {
+            BlockPos q = BlockPos.containing(eye.add(d.scale(t)));
+            BlockState s = level.getBlockState(q);
+            if (s.is(net.minecraft.tags.BlockTags.LEAVES) || s.is(net.minecraft.tags.BlockTags.LOGS)) return false;
+            if (t <= 3 && !s.isAir() && !s.canBeReplaced()) return false;
+        }
+        return true;
     }
 
     /** Beside a piece (by name): the camera offset (right, up, back) in the piece's frame, looking at its middle. */
@@ -209,6 +242,24 @@ final class RuinTour {
         Vec3 toCore = new Vec3(a.x - c.x, 0, a.z - c.z).normalize();
         Vec3 side = new Vec3(-toCore.z, 0, toCore.x);
         lookFrom(p, c.add(toCore.scale(9 + back)).add(side.scale(right)).add(0, up, 0), c);
+    }
+
+    /**
+     * A piece at eye height from the ground between it and the core ({@code back} blocks toward the core from its middle,
+     * {@code right} to the side): whether it stands on its pad or sits in a pit on the uphill side.
+     */
+    private static void pieceFromGround(ServerPlayer p, String name, double back, double right) {
+        StructurePiece piece = first(name);
+        if (piece == null || altar == null) return;
+        ServerLevel level = p.serverLevel();
+        BoundingBox b = piece.getBoundingBox();
+        Vec3 c = new Vec3(b.getCenter().getX() + 0.5, b.minY() + 2, b.getCenter().getZ() + 0.5);
+        Vec3 a = Vec3.atBottomCenterOf(altar);
+        Vec3 toCore = new Vec3(a.x - c.x, 0, a.z - c.z).normalize();
+        Vec3 at = c.add(toCore.scale(back)).add(new Vec3(-toCore.z, 0, toCore.x).scale(right));
+        int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
+        level.getChunk(x >> 4, z >> 4);
+        lookFrom(p, new Vec3(at.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1.62, at.z), c);
     }
 
     /** Down the vault's spiral shaft, from over one corner step to the bottom of the opposite corner. */
