@@ -466,7 +466,7 @@ public final class SkirtTests {
         s.place();
         List<Integer> profile = new ArrayList<>();
         for (int x = e + 1; x <= e + 24; x++) profile.add(s.height(x, s.cz));
-        h.assertTrue(profile.get(0) >= bed + 1 + MAX - 2, "filled right at the core: " + profile);
+        h.assertTrue(profile.get(0) >= bed + 1 + 10, "filled most of the way right at the core: " + profile);
         for (int i = 0; i + 1 < profile.size(); i++) {
             h.assertTrue(profile.get(i) - profile.get(i + 1) <= 1 && profile.get(i + 1) <= profile.get(i), "the fill slopes down along the ravine " + profile);
         }

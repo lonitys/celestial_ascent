@@ -66,8 +66,9 @@ import java.util.Set;
  *       structure's pieces. A cut stops above a buried block that is not natural ground (a chest, a cave), covering it.</li>
  *   <li>Ice with water under it is water. Columns under water are only ever filled above the water; nothing is cut below
  *       sea level, so no dry pit opens beside water.</li>
- *   <li>A fill reaches at most {@code max_fill} minus the distance to the nearest footprint above the old ground, so a
- *       ravine at the edge is plugged near the ruin and slopes down along itself, never a free-standing plug.</li>
+ *   <li>A fill reaches at most {@code max_fill} minus the distance to the nearest footprint above the old ground, and
+ *       never higher than the blend still reaches beyond the column, so a ravine at the edge is plugged near the ruin and
+ *       slopes down along itself, a block per block at most, never a free-standing plug.</li>
  *   <li>Trees: a column with a trunk (or a bush) standing on it is cut only in a live world (retrogen, /place), and then
  *       the whole tree goes (logs, and the leaves no other log holds), unless it touches a block entity or a build, or
  *       reaches over the scanned height. World generation places trees after structures, so it rarely meets one; it
@@ -305,11 +306,15 @@ public final class RuinSkirtPiece extends StructurePiece {
      * on top it stays under 1, so no column ends up two blocks above its neighbour.
      */
     static final float SLOPE = 0.6f;
-    /** The span's wander with the angle (a share of it), and the steepest a shortened span may make the blend. */
-    static final float STRETCH = 0.22f, STEEPEST = 0.9f;
+    /**
+     * The span's wander with the angle (a share of it), the share of the margin an unstretched span may take (so the wander
+     * can lengthen it too, also for big rises, where the terraces show), and the steepest a shortened span may make the
+     * blend.
+     */
+    static final float STRETCH = 0.2f, BASE_CAP = 0.88f, STEEPEST = 0.9f;
     /** The dither's height (blocks) before rounding, and its noise cell. */
-    static final float DITHER = 0.3f;
-    static final int DITHER_CELL = 6;
+    static final float DITHER = 0.4f;
+    static final int DITHER_CELL = 5;
 
     /**
      * How strongly a footprint pulls a column {@code d} blocks from it whose land stands {@code rise} blocks above (or
@@ -318,24 +323,30 @@ public final class RuinSkirtPiece extends StructurePiece {
      * straight ramp as the rise nears the margin (a rise over the margin's slope gets a ramp of rise over margin).
      */
     static float pull(float d, int rise, int margin) {
-        return pull(d, rise, margin, 1);
+        return pull(d, rise, margin, 1, false);
     }
 
     /**
-     * {@link #pull(float, int, int)} with the span stretched by {@code stretch} (the angle noise): never past the margin,
-     * and never shortened below what keeps the blend at {@link #STEEPEST}.
+     * {@link #pull(float, int, int)} with the span stretched by {@code stretch} (the angle noise; {@code noisy}: the
+     * unstretched span takes at most {@link #BASE_CAP} of the margin): never past the margin, and never shortened below
+     * what keeps the blend at {@link #STEEPEST}.
      */
-    static float pull(float d, int rise, int margin, float stretch) {
+    static float pull(float d, int rise, int margin, float stretch, boolean noisy) {
         if (d <= 0) return 1;
         int h = Math.abs(rise);
         if (h == 0) return d >= 1 ? 0 : 1;
-        float base = Math.max(2, Math.min(margin, 1.5f / SLOPE * h + 1));
-        float span = Math.max(Math.min(margin, base * stretch), Math.min(base, h / STEEPEST));
+        float span = span(h, margin, stretch, noisy);
         if (d >= span) return 0;
         float t = d / span;
         // The mix's steepest slope is h / span * (1 + a / 2): a = 1 is a smoothstep, a = 0 a straight ramp.
         float a = Math.max(0, Math.min(1, 2 * (SLOPE * span / h - 1)));
         return 1 - ((1 - a) * t + a * smoothstep(t));
+    }
+
+    /** The span (blocks) over which a footprint's pull falls to 0 for a rise of {@code h} (see {@link #pull}). */
+    static float span(int h, int margin, float stretch, boolean noisy) {
+        float base = Math.max(2, Math.min(noisy ? margin * BASE_CAP : margin, 1.5f / SLOPE * h + 1));
+        return Math.max(Math.min(margin, base * stretch), Math.min(base, h / STEEPEST));
     }
 
     private float distance(int k, int x, int z) {
@@ -354,8 +365,12 @@ public final class RuinSkirtPiece extends StructurePiece {
         return 1 + STRETCH * angleNoise(seed + 31L * k, Math.atan2(z + 0.5 - cz, x + 0.5 - cx), n);
     }
 
-    /** The blend at a column: the height it should get (NaN where no footprint reaches) and the nearest footprint's distance. */
-    record Blend(double height, float nearest) {}
+    /**
+     * The blend at a column: the height it should get (NaN where no footprint reaches), the nearest footprint's distance,
+     * and how far the blend still reaches beyond the column (blocks: the longest span left of a pulling footprint), which
+     * bounds a fill so that it never falls faster than a block per block toward the blend's end.
+     */
+    record Blend(double height, float nearest, float reach) {}
 
     /**
      * The height (first free block above the ground) a column should get from the footprints' pull, given its own height
@@ -372,28 +387,31 @@ public final class RuinSkirtPiece extends StructurePiece {
 
     Blend blend(int x, int z, int h0, boolean noise) {
         List<Footprint> fps = footprints;
-        for (Footprint f : fps) if (f.filled(x, z)) return new Blend(f.floorY() + 1, 0); // its own pad
+        for (Footprint f : fps) if (f.filled(x, z)) return new Blend(f.floorY() + 1, 0, Float.MAX_VALUE); // its own pad
         // The strongest pull decides how far the land moves (a sum would double the slope between two footprints); the
         // floor it moves toward is the floors' mix, each weighted by its pull over its distance squared.
         double total = 0, sum = 0, strongest = 0;
-        float nearest = Float.MAX_VALUE;
+        float nearest = Float.MAX_VALUE, reach = 0;
         for (int k = 0; k < fps.size(); k++) {
             Footprint f = fps.get(k);
             float d = distance(k, x, z);
             nearest = Math.min(nearest, d);
             if (d >= f.margin()) continue;
-            float w = pull(d, h0 - (f.floorY() + 1), f.margin(), noise ? stretch(k, x, z) : 1);
+            int rise = h0 - (f.floorY() + 1);
+            float stretch = noise ? stretch(k, x, z) : 1;
+            float w = pull(d, rise, f.margin(), stretch, noise);
             if (w <= 0) continue;
+            reach = Math.max(reach, span(Math.abs(rise), f.margin(), stretch, noise) - d);
             double share = w / (d * (double) d + 0.25);
             total += share;
             sum += share * (f.floorY() + 1);
             strongest = Math.max(strongest, w);
         }
-        if (total <= 0) return new Blend(Double.NaN, nearest);
+        if (total <= 0) return new Blend(Double.NaN, nearest, 0);
         double h = strongest * (sum / total) + (1 - strongest) * h0;
         // The dither: a smooth noise before rounding, so the steps' edges wander (none right at a footprint).
         if (noise) h += DITHER * strongest * Math.min(1, nearest / 3) * noise(seed ^ 0xD17E5L, x, z, DITHER_CELL);
-        return new Blend(h, nearest);
+        return new Blend(h, nearest, reach);
     }
 
     // ------------------------------------------------------------------ noise
@@ -563,8 +581,9 @@ public final class RuinSkirtPiece extends StructurePiece {
                 Blend b = blend(x, z, c.ground(), true);
                 if (Double.isNaN(b.height())) continue;
                 int target = (int) Math.floor(b.height() + 0.5);
-                // A fill reaches less far the farther it lies from the ruin: a ravine is plugged near it and slopes away.
-                int fillCap = Math.max(2, maxFill - (int) b.nearest());
+                // A fill reaches less far the farther it lies from the ruin, and never higher than the blend still reaches
+                // beyond it: a ravine is plugged near the ruin and slopes away at a block per block at most.
+                int fillCap = Math.max(0, Math.min(maxFill - (int) b.nearest(), (int) b.reach()));
                 target = Math.max(c.ground() - maxCut, Math.min(c.ground() + fillCap, target));
                 target = Math.min(target, cap + 1);
                 boolean snowFree = b.nearest() < SNOW_FREE;
