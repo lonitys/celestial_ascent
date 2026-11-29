@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.titans.Titans;
 import com.mojang.logging.LogUtils;
@@ -164,8 +165,9 @@ public final class SafeDescentTests {
     /**
      * Looking for safe ground over the void costs next to nothing: a flier high over a hole wider than
      * {@link BossAi#RESCUE_RADIUS} all round, so every column in reach is void; each is answered from its heightmap with
-     * one block read. The best of ten searches ({@link BossAi#safeDescent}) stays under 1 ms.
-     * In a batch of its own: the hole reaches past the floor.
+     * one block read. A search ({@link BossAi#safeDescent}) looks at no more blocks than there are columns in reach
+     * ({@link SafePush#blocksLookedAt}: counted, not timed, as a time limit fails when several suites share the machine;
+     * the best time of ten is only logged). In a batch of its own: the hole reaches past the floor.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "safe_descent_void_wide", skyAccess = true)
     public static void voidWideSearchIsCheap(GameTestHelper h) {
@@ -177,19 +179,27 @@ public final class SafeDescentTests {
             ServerPlayer p = rig.glider(new Vec3(7.5, TOP + HIGH, 7.5));
             BossAi.groundTarget(boss, p);
             h.assertTrue(p.hasEffect(MobEffects.SLOW_FALLING) && p.getDeltaMovement().equals(Vec3.ZERO), "no safe ground in reach: it only floats");
+            int columns = 0;
+            for (int dx = -BossAi.RESCUE_RADIUS; dx <= BossAi.RESCUE_RADIUS; dx++) {
+                for (int dz = -BossAi.RESCUE_RADIUS; dz <= BossAi.RESCUE_RADIUS; dz++) {
+                    if (dx * dx + dz * dz <= BossAi.RESCUE_RADIUS * BossAi.RESCUE_RADIUS) columns++;
+                }
+            }
             long search = Long.MAX_VALUE, whole = Long.MAX_VALUE;
             for (int k = 0; k < 10; k++) {
+                long read0 = SafePush.blocksLookedAt();
                 long t0 = System.nanoTime();
                 BossAi.Descent d = BossAi.safeDescent(boss, p);
                 long t1 = System.nanoTime();
+                long reads = SafePush.blocksLookedAt() - read0;
                 BossAi.groundTarget(boss, p);
                 long t2 = System.nanoTime();
                 h.assertTrue(d.ticks() < 0, "no column in reach will do");
+                h.assertTrue(reads > 0 && reads <= columns, "at most one block read a column: " + reads + " reads for " + columns + " columns");
                 search = Math.min(search, t1 - t0);
                 whole = Math.min(whole, t2 - t1);
             }
             LogUtils.getLogger().info("safe descent over the void: best search {} us, best groundTarget {} us", search / 1000, whole / 1000);
-            h.assertTrue(search < 1_000_000, "a void-wide search under 1 ms, took " + search / 1000 + " us");
         } finally {
             rig.cleanUp();
         }

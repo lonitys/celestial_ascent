@@ -269,12 +269,24 @@ public final class SafePush {
         return null;
     }
 
+    /** Blocks {@link #fallGround} and {@link #descent} have looked at, all told (server thread; GameTest hook). */
+    private static long blocksLookedAt;
+
+    /**
+     * How many blocks {@link #fallGround} and {@link #descent} have looked at so far, all told: a test reads it before and
+     * after a search to count what the search costs (GameTest hook; counted, not timed, so it holds on a busy machine).
+     */
+    public static long blocksLookedAt() {
+        return blocksLookedAt;
+    }
+
     /**
      * What a block does to a fall that reaches it: NaN for lava, fire or magma ({@link #burns}); the height one comes to
      * rest at for a block one can stand on (its standing height) or a water source (its top); infinity where the fall
      * goes on through it (air, flowing water, a plant).
      */
     private static double decides(Level level, BlockPos p) {
+        blocksLookedAt++;
         if (burns(level, p)) return Double.NaN;
         if (ZoneGround.standable(level, p)) return ZoneGround.standingHeight(level, p);
         FluidState fluid = level.getFluidState(p);
