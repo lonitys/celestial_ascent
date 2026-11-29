@@ -81,10 +81,15 @@ public final class Fx2 {
     public static final int SPHERE = 1 << 2;
     /** A bolt lights the sky near its strike (the hook is in FxRenderer; the flash itself comes with FX-2). */
     public static final int FLASH = 1 << 3;
+    /**
+     * A funnel is a whirlpool ({@link #whirlpool}): a wide, shallow bowl on the ground sloping into a dark eye, spiral
+     * foam arms turning on it, and a spout rising from the eye as high as its axis is long (none below half a block).
+     */
+    public static final int VORTEX = 1 << 4;
     private static final int QUALITY_SHIFT = 8;
     private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -141,6 +146,12 @@ public final class Fx2 {
 
         public Spec inner(double r) {
             return new Spec(kind, material, from, to, width, height, (float) r, ticks, color, seed, mask, flags);
+        }
+
+        /** A whirlpool's spout: its axis stands {@code h} blocks up from {@code from} (below half a block: no spout). */
+        public Spec spout(double h) {
+            double up = Math.max(0, h);
+            return new Spec(kind, material, from, from.add(0, up, 0), width, (float) up, inner, ticks, color, seed, mask, flags);
         }
 
         public Spec ticks(int t) {
@@ -201,7 +212,7 @@ public final class Fx2 {
                     if (flat < 1e-3) return "no horizontal direction";
                 }
                 case FUNNEL, TUBE, BOLT, ARC -> {
-                    if (from.distanceToSqr(to) < 1e-6) return "no direction";
+                    if (from.distanceToSqr(to) < 1e-6 && !(kind == Kind.FUNNEL && has(VORTEX))) return "no direction";
                 }
                 default -> { }
             }
@@ -224,7 +235,7 @@ public final class Fx2 {
                     if (flat < 1e-3) end = from.add(0, end.y - from.y, 1);
                 }
                 case FUNNEL -> {
-                    if (from.distanceToSqr(end) < 1e-6) end = from.add(0, 1, 0);
+                    if (from.distanceToSqr(end) < 1e-6 && (flags & VORTEX) == 0) end = from.add(0, 1, 0);
                 }
                 case TUBE, BOLT, ARC -> {
                     if (from.distanceToSqr(end) < 1e-6) end = from.add(0, -1, 0);
@@ -280,7 +291,9 @@ public final class Fx2 {
     /**
      * A wave crest travelling along the ground from {@code from} to {@code to} in {@code ticks} (its front at
      * {@link Fx2Shapes#waveFront}, at constant speed, as a line zone over the same path fills), then breaking and
-     * draining in {@link Fx2Shapes#WAVE_BREAK} more ticks. It rises while it travels and curls toward its end.
+     * draining in {@link Fx2Shapes#WAVE_BREAK} more ticks. Water rises with a gentle back and a steep front, curls into a
+     * thrown lip over a barrel toward its end, and breaks (peeling along the crest) into rolling white water and foam;
+     * lava swells into a heavy, bulging, crusted nose and slumps. Its ends taper to nothing.
      *
      * @param halfWidth how far it reaches to each side of its path
      * @param height    the crest's full height
@@ -300,6 +313,18 @@ public final class Fx2 {
      */
     public static Spec funnel(Vec3 base, double radius, double height, int ticks) {
         return spec(Kind.FUNNEL, base, base.add(0, Math.max(height, 0.01), 0), radius, height, radius * 0.2, ticks);
+    }
+
+    /**
+     * A whirlpool on the ground at {@code centre} ({@link #VORTEX}): a wide, shallow bowl {@code radius} across whose water
+     * slopes down, ever steeper, into a dark eye ({@link Spec#inner}, a sixth of the radius), with 3 or 4 spiral foam arms
+     * turning on it and spray spun up out of the eye; {@link Spec#spout} adds a narrow spinning spout rising from the eye.
+     * It opens, spins and closes as a funnel: {@code Fx2Shapes.funnelScale}, {@code funnelRadius} (1: the bowl's),
+     * {@code funnelSpin}.
+     */
+    public static Spec whirlpool(Vec3 centre, double radius, int ticks) {
+        return new Spec(Kind.FUNNEL, Material.WATER, centre, centre, (float) radius, 0, (float) (radius / 6), ticks, 0, 0L,
+                NO_GAPS, VORTEX);
     }
 
     /** A jet from {@code from} to {@code to}, {@code radius} thick; {@link Spec#height} arcs it, {@link Spec#inner} tapers it. */

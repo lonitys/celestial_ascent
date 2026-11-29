@@ -104,13 +104,104 @@ public final class Fx2Tests {
         double travelFoam = foam(s, 20), breakFoam = foam(s, 40 + 0.2 * Fx2Shapes.WAVE_BREAK), endFoam = foam(s, s.life());
         check(h, breakFoam > travelFoam, "more foam breaking (" + breakFoam + ") than travelling (" + travelFoam + ")");
         check(h, endFoam < EPS, "the foam drains: " + endFoam);
-        // The crest leans forward as it curls: its lip reaches past the crest top
-        Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, 38, 0.5, 0.55, out);
-        Vec3 top = new Vec3(out[0], out[1], out[2]);
-        Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, 38, 0.5, 0.8, out);
-        Vec3 lip = new Vec3(out[0], out[1], out[2]);
-        Vec3 dir = s.to().subtract(s.from()).normalize();
-        check(h, lip.subtract(top).dot(dir) > 0.3 && lip.y < top.y, "the lip curls forward and down: top " + top + " lip " + lip);
+        h.succeed();
+    }
+
+    /**
+     * The cross-section: a gentle back slope, a steep concave face, and when it has curled a thin lip thrown forward and
+     * down, overhanging the face by a block or two with a barrel under it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void waveCurlsIntoALipOverABarrel(GameTestHelper h) {
+        Spec s = wave();
+        double[] out = new double[Fx2Shapes.OUT], col = new double[Fx2Shapes.COL];
+        Vec3 dir = new Vec3(s.to().x - s.from().x, 0, s.to().z - s.from().z).normalize();
+        double tc = -1;
+        for (double t = 0; t <= s.life(); t += 0.25) {
+            Fx2Shapes.waveColumn(s, t, 0.5, col);
+            if (col[Fx2Shapes.COL_PHASE] >= 1.95) {
+                tc = t;
+                break;
+            }
+        }
+        check(h, tc > s.ticks() * 0.6 && tc < s.ticks() + 4, "it curls toward its end: " + tc);
+        Vec3 foot = Fx2Shapes.waveFrontPoint(s, tc);
+        double hu = col[Fx2Shapes.COL_H];
+        // along: forward from the foot; the highest body point, the lip's tip, the face's backmost point
+        double topY = -1e9, topAlong = 0, faceBack = 1e9, backFoot = 0;
+        for (int j = 0; j <= 64; j++) {
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, tc, 0.5, j / 64.0, out);
+            double along = new Vec3(out[0], foot.y, out[2]).subtract(foot).dot(dir);
+            if (j == 0) backFoot = along;
+            if (out[1] > topY) {
+                topY = out[1];
+                topAlong = along;
+            }
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_FACE, tc, 0.5, j / 64.0, out);
+            faceBack = Math.min(faceBack, new Vec3(out[0], foot.y, out[2]).subtract(foot).dot(dir));
+        }
+        Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, tc, 0.5, 1, out);
+        Vec3 tip = new Vec3(out[0], out[1], out[2]);
+        double tipAlong = new Vec3(tip.x, foot.y, tip.z).subtract(foot).dot(dir);
+        check(h, tipAlong > 0.7 && tipAlong < 2.5, "the lip reaches 1 to 2 blocks past the foot: " + tipAlong);
+        check(h, tipAlong - faceBack > 1.2, "it overhangs the face (a barrel under it): " + (tipAlong - faceBack));
+        check(h, tip.y < topY - 0.3 * hu && tip.y > foot.y + 0.2 * hu, "the lip hangs down in front, clear of the ground: " + tip);
+        // the back is gentle (25 to 40 degrees on average), the front steep
+        double back = Math.toDegrees(Math.atan2(topY - foot.y, topAlong - backFoot));
+        check(h, back > 18 && back < 40, "a gentle back slope: " + back + " degrees");
+        // the face and the lip meet at the tip (one open sheet)
+        Fx2Shapes.surface(s, Fx2Shapes.WAVE_FACE, tc, 0.5, 1, out);
+        check(h, tip.distanceTo(new Vec3(out[0], out[1], out[2])) < 1e-6, "the face ends at the lip's tip");
+        h.succeed();
+    }
+
+    /** The break starts at one end (or the middle, from the seed) and runs along the crest over several ticks. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void waveBreakPeelsAlongTheCrest(GameTestHelper h) {
+        for (long seed = 1; seed <= 30; seed++) {
+            Spec s = Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 24), 8, 4, 30).seed(seed);
+            double origin = Fx2Shapes.wavePeelOrigin(s);
+            double first = Double.MAX_VALUE, last = -Double.MAX_VALUE;
+            for (double u = 0; u <= 1; u += 0.05) {
+                double b = Fx2Shapes.waveBreakStart(s, u);
+                first = Math.min(first, b);
+                last = Math.max(last, b);
+            }
+            check(h, last - first >= 8 && last - first <= 12, "it peels over 8 to 12 ticks (seed " + seed + "): " + (last - first));
+            check(h, Fx2Shapes.waveBreakStart(s, origin) <= first + 1e-6, "earliest at its origin " + origin);
+            check(h, last <= s.ticks() + Fx2Shapes.WAVE_BREAK - 10, "the last part still has time to break and drain: " + last);
+            // mid-peel the origin is further along than the far end
+            double mid = (first + last) / 2, far = origin < 0.5 ? 1 : 0;
+            double[] col = new double[Fx2Shapes.COL];
+            Fx2Shapes.waveColumn(s, mid, origin, col);
+            double here = col[Fx2Shapes.COL_PHASE];
+            Fx2Shapes.waveColumn(s, mid, origin < 0.5 ? 0.85 : 0.15, col);
+            check(h, here > col[Fx2Shapes.COL_PHASE] + 0.3, "the origin breaks ahead of the far part (seed " + seed + "): " + here
+                    + " vs " + col[Fx2Shapes.COL_PHASE] + " toward " + far);
+        }
+        h.succeed();
+    }
+
+    /** The ends taper to nothing (no closed caps) and the crest's height varies along it. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void waveEndsTaperAndItsCrestVaries(GameTestHelper h) {
+        Spec s = Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 24), 10, 4, 30).seed(5);
+        double[] col = new double[Fx2Shapes.COL];
+        double lo = Double.MAX_VALUE, hi = 0;
+        for (double u = 0.25; u <= 0.75; u += 0.01) {
+            Fx2Shapes.waveColumn(s, 15, u, col);
+            lo = Math.min(lo, col[Fx2Shapes.COL_H]);
+            hi = Math.max(hi, col[Fx2Shapes.COL_H]);
+        }
+        check(h, hi / lo > 1.1, "the crest's height varies along its middle: " + lo + " to " + hi);
+        check(h, hi < 1.25 * s.height() && lo > 0.75 * s.height(), "by about a fifth at most: " + lo + " to " + hi);
+        Fx2Shapes.waveColumn(s, 15, 0, col);
+        CoreTests.eq(h, 0.0, col[Fx2Shapes.COL_H], "nothing at its very end");
+        Fx2Shapes.waveColumn(s, 15, 0.05, col); // one block in from its end of 20
+        double nearEnd = col[Fx2Shapes.COL_H];
+        Fx2Shapes.waveColumn(s, 15, 0.15, col); // three blocks in
+        check(h, nearEnd < 0.4 * s.height() && col[Fx2Shapes.COL_H] > nearEnd * 1.5, "it tapers over a few blocks: " + nearEnd
+                + ", then " + col[Fx2Shapes.COL_H]);
         h.succeed();
     }
 
@@ -133,11 +224,15 @@ public final class Fx2Tests {
             double u = (lane + 0.5) / Fx2.LANES;
             boolean gap = lane >= 13 && lane <= 18;
             CoreTests.eq(h, !gap, Fx2Shapes.covers(s, u), "lane " + lane + " covered");
-            Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, 20, u, 0.55, out);
-            double height = out[1] - Fx2Shapes.waveFrontPoint(s, 20).y;
+            double height = 0, body = 0;
+            for (int j = 0; j <= 16; j++) { // the crest: the highest point of the body in this lane
+                Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, 20, u, j / 16.0, out);
+                height = Math.max(height, out[1] - Fx2Shapes.waveFrontPoint(s, 20).y);
+                body = Math.max(body, out[Fx2Shapes.BODY]);
+            }
             if (gap) {
-                check(h, height < EPS && out[Fx2Shapes.BODY] < EPS, "no water in gap lane " + lane + ": " + height);
-            } else if (lane > 2 && lane < Fx2.LANES - 3 && lane != 12 && lane != 19) {
+                check(h, height < EPS && body < EPS, "no water in gap lane " + lane + ": " + height);
+            } else if (lane >= 7 && lane <= Fx2.LANES - 8 && lane != 12 && lane != 19) {
                 check(h, height > 0.5 * s.height(), "water stands in lane " + lane + ": " + height);
             }
         }
@@ -156,6 +251,85 @@ public final class Fx2Tests {
         check(h, Fx2Shapes.funnelScale(s, 80) < EPS, "closed at its end");
         check(h, Fx2Shapes.funnelSpin(s, 10) > 0, "clockwise seen from above by default");
         check(h, Fx2Shapes.funnelSpin(s.with(Fx2.COUNTER_CLOCKWISE), 10) < 0, "counter-clockwise on request");
+        h.succeed();
+    }
+
+    /**
+     * A whirlpool: a bowl on the ground sloping down into its eye, its outer edge tapering into the ground, 3 or 4 foam
+     * arms around it, a spout rising from the eye (none when asked for none).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void whirlpoolSlopesIntoItsEye(GameTestHelper h) {
+        Spec s = Fx2.whirlpool(new Vec3(0, 64, 0), 6, 120).spout(3).seed(3);
+        check(h, s.problem() == null && s.has(Fx2.VORTEX), "a fine whirlpool: " + s.problem());
+        CoreTests.eq(h, 2, Fx2Shapes.parts(s), "a bowl and a spout");
+        double[] out = new double[Fx2Shapes.OUT];
+        double t = 60;
+        Fx2Shapes.surface(s, 0, t, 0.3, 0, out);
+        double eyeY = out[1];
+        check(h, eyeY >= 64 && eyeY < 64.15, "the eye lies on the ground: " + eyeY);
+        double last = eyeY;
+        for (double v = 0.1; v <= 0.6; v += 0.1) { // round one spiral line: always rising outward to the rim
+            Fx2Shapes.surface(s, 0, t, 0.3, v, out);
+            check(h, out[1] >= last - 0.08, "rising outward at v=" + v + ": " + out[1] + " after " + last);
+            last = out[1];
+        }
+        check(h, last - eyeY > 0.6 * Fx2Shapes.vortexRim(s), "its outer water stands well above the eye: " + (last - eyeY));
+        Fx2Shapes.surface(s, 0, t, 0.3, 1, out);
+        check(h, out[1] < 64.1 && out[Fx2Shapes.BODY] < 0.05, "its edge tapers into the ground: " + out[1]);
+        check(h, Math.hypot(out[0], out[2]) > 5.5, "as wide as its radius: " + Math.hypot(out[0], out[2]));
+        // foam arms: going once round at mid radius the foam comes and goes 3 or 4 times
+        int arms = Fx2Shapes.vortexArms(s), peaks = 0;
+        boolean high = false;
+        for (int i = 0; i <= 400; i++) {
+            Fx2Shapes.surface(s, 0, t, i / 400.0, 0.55, out);
+            double a = Math.atan2(out[2], out[0]);
+            double phase = Math.cos(arms * (a - Fx2Shapes.funnelSpin(s, t) * 1.5) + 1.3 * Math.pow(0.55, 1.35));
+            if (!high && phase > 0.8) {
+                peaks++;
+                high = true;
+            } else if (high && phase < 0) {
+                high = false;
+            }
+        }
+        check(h, arms >= 3 && arms <= 4 && peaks >= arms - 1 && peaks <= arms + 1, arms + " arms, " + peaks + " seen");
+        // the spout rises from the eye
+        Fx2Shapes.surface(s, 1, t, 0.2, 0.5, out);
+        check(h, out[1] > 64 + 0.3 * 3 && Math.hypot(out[0], out[2]) < 1.5, "the spout stands in the eye: " + out[1]);
+        Spec flat = Fx2.whirlpool(new Vec3(0, 64, 0), 6, 120);
+        check(h, flat.problem() == null, "no spout is fine: " + flat.problem());
+        CoreTests.eq(h, 1, Fx2Shapes.parts(flat), "only the bowl by default");
+        check(h, Fx2Shapes.bounds(flat).getXsize() > 11.9, "its bounds hold its bowl");
+        h.succeed();
+    }
+
+    /** Lava: crust floats on it (cooler back, a hot nose breaking through at a wave's front), drifting on a pool. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void lavaCarriesCrust(GameTestHelper h) {
+        double[] out = new double[Fx2Shapes.OUT];
+        Spec lava = wave().material(Fx2.Material.LAVA);
+        double back = 0, nose = 0;
+        for (double u = 0.3; u <= 0.7; u += 0.02) {
+            Fx2Shapes.surface(lava, Fx2Shapes.WAVE_BODY, 30, u, 0.35, out);
+            back += out[Fx2Shapes.CRUST];
+            Fx2Shapes.surface(lava, Fx2Shapes.WAVE_FACE, 30, u, 0.5, out);
+            nose += out[Fx2Shapes.CRUST];
+        }
+        check(h, back > 2 * nose + 0.5, "crust on the back (" + back + "), the nose molten (" + nose + ")");
+        Fx2Shapes.surface(wave(), Fx2Shapes.WAVE_BODY, 30, 0.5, 0.35, out);
+        CoreTests.eq(h, 0.0, out[Fx2Shapes.CRUST], "no crust on water");
+        Spec pool = Fx2.pool(new Vec3(0, 64, 0), 6, 400).material(Fx2.Material.LAVA).seed(8);
+        int crusted = 0, molten = 0;
+        for (int i = 0; i <= 20; i++) {
+            for (int j = 0; j <= 20; j++) {
+                Fx2Shapes.surface(pool, 0, 200, 0.1 + i / 25.0, 0.1 + j / 25.0, out);
+                if (out[Fx2Shapes.BODY] < 0.5) continue;
+                if (out[Fx2Shapes.CRUST] > 0.7) crusted++;
+                if (out[Fx2Shapes.CRUST] < 0.2) molten++;
+            }
+        }
+        check(h, crusted > 20 && molten > 20, "islands of crust on molten lava: " + crusted + " crusted, " + molten + " molten");
+        check(h, Fx2Shapes.poolDriftX(pool) != 0 || Fx2Shapes.poolDriftZ(pool) != 0, "the crust drifts");
         h.succeed();
     }
 
@@ -203,6 +377,12 @@ public final class Fx2Tests {
         specs.add(Fx2.dome(o, 5, 60).seed(17));
         specs.add(Fx2.dome(o, 2.5, 30).with(Fx2.SPHERE).seed(18));
         specs.add(Fx2.dome(o, 7, 12).height(3).seed(19));
+        specs.add(Fx2.whirlpool(o, 6, 120).spout(4).seed(20));
+        specs.add(Fx2.whirlpool(o, 2, 40).with(Fx2.COUNTER_CLOCKWISE).seed(21));
+        specs.add(Fx2.whirlpool(o, 9, 300).spout(12).inner(2).material(Fx2.Material.LAVA).seed(22));
+        specs.add(Fx2.wave(o, o.add(-20, 0, 9), 7, 4.5, 30).material(Fx2.Material.LAVA).seed(23));
+        specs.add(Fx2.wave(o, o.add(0, 1, 14), 3, 9, 14).material(Fx2.Material.LAVA).seed(24));
+        specs.add(Fx2.pool(o, 7, 200).material(Fx2.Material.LAVA).seed(25));
         double[] out = new double[Fx2Shapes.OUT];
         for (Spec s : specs) {
             check(h, s.problem() == null, s + ": " + s.problem());
@@ -219,7 +399,8 @@ public final class Fx2Tests {
                                 return;
                             }
                             check(h, out[Fx2Shapes.BODY] >= 0 && out[Fx2Shapes.BODY] <= 1 && out[Fx2Shapes.BAND] >= 0
-                                    && out[Fx2Shapes.BAND] <= 1, s.kind() + " opacity in 0..1: " + out[3] + ", " + out[4]);
+                                    && out[Fx2Shapes.BAND] <= 1 && out[Fx2Shapes.CRUST] >= 0 && out[Fx2Shapes.CRUST] <= 1,
+                                    s.kind() + " opacity in 0..1: " + out[3] + ", " + out[4] + ", " + out[6]);
                         }
                     }
                 }
