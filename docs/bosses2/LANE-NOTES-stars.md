@@ -1220,6 +1220,10 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
   tipping over at 3.5 and 5.25-5.5, and the feet no longer poke through the floor at intro 19.3/20.5 and death
   41.7/42.7.
 
+- **Lane end**: with the base merged up to f1b85d3, all 499 GameTests passed 3 times in a row (the herald's review
+  round added 4 of them); `bosses/validate.py` 0 errors, `animkit.test_attacks` and `animkit.test_euler` pass, and the
+  Frost Titan's, the Astral Seraph's and the Nebula Leviathan's animation files rebuild byte-identical.
+
 ### Open for phase 3
 
 - **Shields and the herald's blows** (balance): its hits are `strike`, a melee `mobAttack` from the herald, so a raised
