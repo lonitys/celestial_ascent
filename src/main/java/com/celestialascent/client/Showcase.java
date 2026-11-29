@@ -197,6 +197,7 @@ public final class Showcase {
         frostShots();
         seraphShots();
         leviathanShots();
+        heraldShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -2458,6 +2459,332 @@ public final class Showcase {
             showStarling(p, s, 1.0, 200, 3.2, 176, false);
             cmd(p, "gamemode spectator");
             cmd(p, "tp @s 0.5 201.8 -4.6 0 4");
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Sun Herald (Bosses 2.0, stage a)
+
+    /** Where the herald stands for its shots: on the stage, facing north (-z) toward its target. */
+    private static final double HD_X = 0, HD_Y = 200, HD_Z = 10;
+    /** The latest impact tick of a herald attack (supernova), so a frozen shot waits long enough for its /tick step. */
+    private static final int HD_LATEST_IMPACT = 60;
+    /** The arena shots' island, like its sanctum: its middle (x, z), the y of its top, its radius. */
+    private static final int HD_ISLAND_X = 0, HD_ISLAND_Z = 6, HD_ISLAND_TOP = 199;
+    private static final double HD_ISLAND_R = 13;
+
+    /**
+     * The Sun Herald's mechanics (stage a): every attack frozen two ticks before its impact (the zones nearly full), on
+     * its impact tick from a fighter's eye, and at moments after it (the beam following, the ring racing out, the second
+     * and third sweeps, the eclipse's strikes, the spears landing one after another, the solar wind's throw, the
+     * supernova, the rise, its rain and its landing); its anti-air at a flier (a floating stand 8 blocks up); sun fire up
+     * close; the arena on a floating island like its sanctum, before, at stage 2 and stage 3 (sun fire kindled), during
+     * (its rain), after the death (it must match "before"), and its sun fire's stand-in without arena edits; and the Ember
+     * Acolyte up close, before the herald, spawning, searing and dying. Every step is named boss2_sun_herald_* or
+     * boss2_minion_ember_acolyte*, so -PshowcaseOnly="boss2_(sun_herald|minion_ember_acolyte).*" runs exactly these.
+     */
+    private static void heraldShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
+        Object[][] attacks = {
+                {"solar_flare", 0, "stand", new int[]{-2, 4, 20}, new int[]{0}},
+                {"sunburst", 0, "near", new int[]{-2, 1}, new int[]{0}},
+                {"corona_ring", 0, "stand", new int[]{-2, 8, 22}, new int[]{0}},
+                {"dawn_blade", 0, "near", new int[]{-2, 1, 11, 26}, new int[]{0, 13}},
+                {"skyward_spears", 0, "flier", new int[]{-2, 3}, new int[]{0}},
+                {"eclipse", 1, "stand", new int[]{-2, 8, 15}, new int[]{0}},
+                {"sunspear_volley", 1, "stand", new int[]{-2, 4, 12}, new int[]{0}},
+                {"solar_wind", 1, "mob", new int[]{-2, 2, 6}, new int[]{0}},
+                {"supernova", 2, "stand", new int[]{-30, -2, 1}, new int[]{0}},
+                {"heliacal_rise", 2, "stand", new int[]{-6, 8, 30, 82, 96}, new int[]{0}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        heraldFireShots();
+        heraldArenaShots();
+        heraldMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "gamerule mobGriefing true");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The herald near the camera player, or null. */
+    private static com.celestialascent.stars.SunHerald herald(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.SunHerald.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /** Forces one of the herald's attacks on the armour stand around it, its other attacks on a long cooldown; the herald, or null. */
+    private static CelestialBoss heraldForce(ServerPlayer p, String id) {
+        var s = herald(p);
+        var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(48),
+                e -> e instanceof net.minecraft.world.entity.decoration.ArmorStand || e instanceof net.minecraft.world.entity.animal.Pig)
+                .stream().findFirst().orElse(null);
+        if (s == null || target == null) return null;
+        for (var a : s.moveset()) s.setCooldown(a, 100_000);
+        s.setTarget(target);
+        s.forceAttack(id, target);
+        return s;
+    }
+
+    /**
+     * One herald attack frame: a fresh stage (smooth stone), the herald in {@code phase} on it and an armour stand to aim
+     * at ("stand" 7 blocks off, "near" 3 blocks off, "mob" a pig 3 blocks off, which a throw moves where a stand or a mob
+     * without AI would not, "flier": a floating stand with an elytra 8 blocks up), then the
+     * attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones nearly full).
+     */
+    private static void heraldAttackShot(String id, int phase, String target, int frame, boolean close) {
+        String shot = "boss2_sun_herald_" + id + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+                : frame < 0 ? (frame == -2 ? "" : "_m" + -frame) : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_stone", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "near" -> cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f]}");
+                case "mob" -> cmd(p, "summon pig 0 200 7 {Silent:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 3 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
+            boolean big = id.equals("corona_ring") || id.equals("eclipse") || id.equals("supernova");
+            if (target.equals("flier")) look(p, -9, 207, -2, 0, 205.5, 6);
+            else if (close) look(p, -5, 201.6, 3, 0, 202.5, HD_Z);                 // a fighter's eye, up at it
+            else if (id.equals("heliacal_rise")) look(p, -18, 216, -10, 0, 203, 6);
+            else if (big) look(p, -18, 220, -10, 0, 200, 7);
+            else look(p, -13, 211, -5, 0, 200.5, 7);
+        });
+        // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, HD_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = heraldForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Sun fire up close: two patches on the stage at a fighter's eye, by day and by night. */
+    private static void heraldFireShots() {
+        for (int[] when : new int[][]{{6000, 0}, {18000, 1}}) {
+            String shot = "boss2_sun_herald_sun_fire" + (when[1] == 1 ? "_night" : "");
+            step(50, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", when[0]);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                cmd(p, "summon celestialascent:sun_herald 0 200 14 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b}");
+                var s = herald(p);
+                if (s != null) {
+                    s.ignite(new Vec3(0.5, 200, 5.5), 1.5, 2000);
+                    s.ignite(new Vec3(-3.5, 200, 8.5), 1.0, 2000);
+                }
+                look(p, -3, 201.62, 0.5, 0, 200.2, 6.5);
+            });
+        }
+        STEPS.add(new Step(5, p -> discardBosses(p), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * A floating island like the herald's sanctum in the air over the stage (which is taken away): a disc of radius
+     * {@link #HD_ISLAND_R}, its top of starstone bricks with rings of orange glass, a rim of starlit starstone, a raw gold
+     * dais; six gold pillars round it (its cover from the supernova); under it an upturned cone of starstone.
+     */
+    private static void heraldIsland(ServerPlayer p) {
+        cmd(p, "tick unfreeze");
+        discardBosses(p);
+        cmd(p, "kill @e[type=minecraft:armor_stand]");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+        cmd(p, "fill -24 199 -12 24 212 24 minecraft:air");
+        cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");
+        var level = p.serverLevel();
+        int r = (int) Math.ceil(HD_ISLAND_R);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double d = Math.hypot(dx, dz);
+                if (d > HD_ISLAND_R + 0.5) continue;
+                int thick = 3 + (int) (Math.pow(Math.max(0, 1 - d / (HD_ISLAND_R + 1)), 0.7) * 8);
+                net.minecraft.world.level.block.state.BlockState top = d > HD_ISLAND_R - 1
+                        ? com.celestialascent.stars.Stars.STARLIT_STARSTONE.get().defaultBlockState()
+                        : ((int) d % 5 == 0 && d > 2.5) ? net.minecraft.world.level.block.Blocks.ORANGE_STAINED_GLASS.defaultBlockState()
+                        : com.celestialascent.stars.Stars.STARSTONE_BRICKS.get().defaultBlockState();
+                for (int k = 0; k < thick; k++) {
+                    net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(HD_ISLAND_X + dx, HD_ISLAND_TOP - k, HD_ISLAND_Z + dz);
+                    level.setBlock(at, k == 0 ? top : com.celestialascent.stars.Stars.STARSTONE.get().defaultBlockState(), 2);
+                }
+            }
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                level.setBlock(new net.minecraft.core.BlockPos(HD_ISLAND_X + dx, HD_ISLAND_TOP + 1, HD_ISLAND_Z + dz),
+                        net.minecraft.world.level.block.Blocks.RAW_GOLD_BLOCK.defaultBlockState(), 2);
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            double a = Math.PI * 2 * i / 6 + 0.3;
+            int x = (int) Math.round(HD_ISLAND_X + Math.cos(a) * 10), z = (int) Math.round(HD_ISLAND_Z + Math.sin(a) * 10);
+            for (int y = 1; y <= 3 + i % 3; y++) {
+                level.setBlock(new net.minecraft.core.BlockPos(x, HD_ISLAND_TOP + y, z), net.minecraft.world.level.block.Blocks.GOLD_BLOCK.defaultBlockState(), 2);
+            }
+        }
+        cmd(p, "time set 6000");
+    }
+
+    /**
+     * The arena on the island, from above: before the fight, at stage 2 and stage 3 (sun fire kindled round it, sparing
+     * where anyone stands), during (its rain of fire, forced on a stand), and after the death scene (it must match
+     * "before"); then the stage-2 kindling from in front at eye height; and the patches' stand-in when arena edits are
+     * refused (mob griefing off): steady zones. Its attribute health is capped at 1024, so 600 and 300 are its stages 2
+     * and 3.
+     */
+    private static void heraldArenaShots() {
+        String herald = "summon celestialascent:sun_herald " + HD_ISLAND_X + " 201 " + HD_ISLAND_Z
+                + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(50, "boss2_sun_herald_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldIsland(p);
+            cmd(p, herald);
+            look(p, -15, 215, -11, 0, 199, 6);
+        });
+        step(60, "boss2_sun_herald_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+        step(90, "boss2_sun_herald_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:300f}");
+        step(70, "boss2_sun_herald_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            cmd(p, "summon armor_stand 4 200 0 {Rotation:[0f,0f]}");
+            heraldForce(p, "heliacal_rise");
+        });
+        step(180, "boss2_sun_herald_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:sun_herald]");
+        });
+        step(40, "boss2_sun_herald_stage2_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldIsland(p);
+            cmd(p, herald);
+            look(p, -2, 201.62, -4, 0, 201, 6);
+        });
+        step(34, "boss2_sun_herald_stage2", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+        step(60, "boss2_sun_herald_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(40, "boss2_sun_herald_fallback_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldIsland(p);
+            cmd(p, "gamerule mobGriefing false");
+            cmd(p, herald);
+            look(p, -15, 215, -11, 0, 199, 6);
+        });
+        step(40, "boss2_sun_herald_arena_fallback", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+        step(20, "boss2_sun_herald_arena_fallback_close", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "gamerule mobGriefing true");
+            look(p, -12, 207, -10, 0, 200, 4);
+        });
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** A Sun Herald without AI (no intro), for Ember Acolytes to belong to. */
+    private static CelestialBoss showHerald(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss s = com.celestialascent.stars.Stars.HERALD.get().create(p.serverLevel());
+        s.moveTo(x, y, z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setNoAi(true);
+        s.skipIntro();
+        s.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(s);
+        return s;
+    }
+
+    /** An Ember Acolyte of that herald without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showAcolyte(ServerPlayer p, CelestialBoss herald, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.stars.Stars.EMBER_ACOLYTE.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(herald);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /** The acolyte shots' stage: unfrozen, smooth quartz, the time of day, a herald behind the camera. */
+    private static CelestialBoss acolyteStage(ServerPlayer p, int time) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "smooth_quartz", time);
+        cmd(p, "kill @e[type=minecraft:pig]");
+        return showHerald(p, 0.5, 200, -24, 0);
+    }
+
+    /**
+     * The Ember Acolyte: up close in a front three-quarter view at its own height, three of them before the herald for
+     * scale, its spawn caught mid-way, its searing touch at the tell and the thrust, its death, then at night (its glow).
+     */
+    private static void heraldMinionShots() {
+        String cam = "tp @s 0.5 201.2 1.0 0 10";
+        step(60, "boss2_minion_ember_acolyte", 0, 10, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = acolyteStage(p, 6000);
+            showAcolyte(p, s, 0.5, 200, 4.5, 150, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, cam);
+        });
+        step(60, "boss2_minion_ember_acolyte_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showHerald(p, 0.5, 200, 10.5, 180);
+            showAcolyte(p, s, -2.6, 200, 5.4, 210, false);
+            showAcolyte(p, s, 3.2, 200, 4.9, 150, false);
+            showAcolyte(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 202.4 -4.6 0 6");
+        });
+        for (int t : new int[]{6, 12}) {
+            step(t, "boss2_minion_ember_acolyte_spawn_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss s = acolyteStage(p, 6000);
+                showAcolyte(p, s, 0.5, 200, 4.5, 150, true);
+                cmd(p, "gamemode spectator");
+                cmd(p, cam);
+            });
+        }
+        step(30, "boss2_minion_ember_acolyte_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = acolyteStage(p, 6000);
+            showAcolyte(p, s, 0.5, 200, 4.5, 120, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, cam);
+        });
+        step(8, "boss2_minion_ember_acolyte_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_ember_acolyte_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(12, "boss2_minion_ember_acolyte_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        for (int t : new int[]{7, 12}) {
+            step(30, "boss2_minion_ember_acolyte_death_setup_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss s = acolyteStage(p, 6000);
+                showAcolyte(p, s, 0.5, 200, 4.5, 140, false);
+                cmd(p, "gamemode spectator");
+                cmd(p, cam);
+            });
+            step(t, "boss2_minion_ember_acolyte_death_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        }
+        step(60, "boss2_minion_ember_acolyte_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_quartz", 18000);
+            CelestialBoss s = showHerald(p, 0.5, 200, 10.5, 180);
+            showAcolyte(p, s, -2.6, 200, 5.4, 210, false);
+            showAcolyte(p, s, 3.2, 200, 4.9, 150, false);
+            showAcolyte(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 202.4 -4.6 0 6");
         });
         STEPS.add(new Step(5, p -> {
             cmd(p, "gamemode creative");

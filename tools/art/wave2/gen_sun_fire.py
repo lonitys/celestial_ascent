@@ -23,9 +23,9 @@ from PIL import Image, ImageDraw
 from w2common import ASSETS, PREVIEW, sheet, write_json
 
 FRAMES = 32
-# amber roots to a white-gold heart (sunlight, paler and yellower than vanilla's orange fire)
+# amber roots to a white-gold heart (sunlight: paler and yellower than vanilla's orange fire, so it reads as the boss's)
 PAL = np.array([[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in
-                ('#6e2400', '#a84400', '#d86d0c', '#f59a1c', '#ffc23a', '#ffdc66', '#fff09e', '#fffad8')], dtype=float)
+                ('#8a3a00', '#c06a00', '#e8960e', '#ffbe22', '#ffd84a', '#ffe97a', '#fff6b4', '#fffce6')], dtype=float)
 TAU = 2 * math.pi
 
 
