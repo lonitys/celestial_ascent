@@ -379,7 +379,7 @@ public class VoidSovereign extends CelestialBoss {
                     telegraph(aimZone);
                     hint("shadow_step");
                     shadowPuff(position());
-                    shadowPuff(stepSpot);
+                    shadowWisp(stepSpot);
                     playSound(SoundEvents.WARDEN_SONIC_CHARGE, 1.5f, 0.8f);
                 })
                 .onTick((b, t, i) -> {
@@ -594,9 +594,19 @@ public class VoidSovereign extends CelestialBoss {
         return HOLE_PULL_MIN + HOLE_PULL_GAIN * Math.max(0, HOLE_PULL_RADIUS - d);
     }
 
+    /** Where it sinks into the shadows: a column of smoke and void over its body as it goes. */
     private void shadowPuff(Vec3 at) {
         sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 1.5, at.z, 30, 0.8, 1.2, 0.8, 0.02);
         sl().sendParticles(VOID, at.x, at.y + 1.2, at.z, 24, 0.8, 1.0, 0.8, 0);
+    }
+
+    /**
+     * Where it comes out of the shadows (and, as a shadow_step starts, where it will): a low wisp of smoke and void round
+     * its feet, so its body shows through it at the impact that follows (the column it had hid the body then).
+     */
+    private void shadowWisp(Vec3 at) {
+        sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 0.2, at.z, 8, 0.9, 0.1, 0.9, 0.01);
+        sl().sendParticles(VOID, at.x, at.y + 0.3, at.z, 16, 0.9, 0.2, 0.9, 0);
     }
 
     private void crackDust(Vec3 at, double spread, int n) {
@@ -648,9 +658,9 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     /**
-     * Steps out of the shadows at a planned spot, facing {@code look}: smoke where it was and where it comes out, the
-     * sound. The spot is checked again first (it was planned up to 8 ticks before): ground within a block of the planned
-     * height and room for its body. False, and nothing happens, when that is gone.
+     * Steps out of the shadows at a planned spot, facing {@code look}: smoke where it was, a low wisp where it comes
+     * out, the sound. The spot is checked again first (it was planned up to 8 ticks before): ground within a block of the
+     * planned height and room for its body. False, and nothing happens, when that is gone.
      */
     private boolean stepTo(Vec3 spot, Vec3 look) {
         if (spot == null) return false;
@@ -668,7 +678,7 @@ public class VoidSovereign extends CelestialBoss {
             setYBodyRot(yaw);
             setYHeadRot(yaw);
         }
-        shadowPuff(to);
+        shadowWisp(to);
         playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.4f);
         return true;
     }
