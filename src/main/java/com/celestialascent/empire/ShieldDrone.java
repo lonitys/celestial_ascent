@@ -43,8 +43,16 @@ public class ShieldDrone extends BossMinion {
 
     /** Radius (blocks) of a linked drone's orbit around the Construct, and its height above the Construct's feet. */
     public static final double ORBIT_RADIUS = 3.4, ORBIT_HEIGHT = 2.1;
-    /** Degrees a linked drone moves along its orbit per tick. */
-    public static final float ORBIT_SPEED = 3f;
+    /**
+     * Degrees a linked drone's spot moves along its orbit per tick: 0.12 blocks a tick at {@link #ORBIT_RADIUS}. The
+     * drone is moved to its spot directly ({@link GuardGoal}), at most {@link #GUARD_STEP} a tick, so it keeps up (its
+     * flying move control tops out at about 0.11 blocks a tick: at 3 degrees a tick it trailed on an inner circle).
+     */
+    public static final int ORBIT_SPEED = 2;
+    /** Most a linked drone moves toward its orbit spot in a tick (blocks): it catches up after its spawn. */
+    public static final double GUARD_STEP = 0.4;
+    /** Least angle (degrees) between two linked drones' spots: each starts at its own spawn angle, pushed apart to this. */
+    public static final float MIN_GAP = 120f;
     /** Thickness of the tether (blocks), and its block. */
     private static final float TETHER_WIDTH = 0.1f;
     private static final BlockState TETHER = Blocks.MAGENTA_STAINED_GLASS.defaultBlockState();
@@ -93,6 +101,35 @@ public class ShieldDrone extends BossMinion {
 
     // ---- the shield ----------------------------------------------------------------------------
 
+    /**
+     * Where linked drones start on their orbit ({@link #linkShield}): each at the angle where it spawned, so none flies
+     * across the Construct to a spot on the far side, its spot there as its spawn ends ({@link BossMinion#SPAWN_TICKS});
+     * two closer than {@link #MIN_GAP} are pushed apart evenly (along the circle, never through the middle).
+     */
+    public static float[] startPhases(CelestialBoss boss, java.util.List<ShieldDrone> drones) {
+        float[] out = new float[drones.size()];
+        float now = orbitAngle(boss.level().getGameTime() + SPAWN_TICKS);
+        for (int i = 0; i < out.length; i++) {
+            ShieldDrone d = drones.get(i);
+            float at = (float) Math.toDegrees(Math.atan2(d.getZ() - boss.getZ(), d.getX() - boss.getX()));
+            out[i] = net.minecraft.util.Mth.wrapDegrees(at - now);
+        }
+        if (out.length == 2) {
+            float gap = net.minecraft.util.Mth.wrapDegrees(out[1] - out[0]);
+            if (Math.abs(gap) < MIN_GAP) {
+                float push = (MIN_GAP - Math.abs(gap)) / 2, sign = gap < 0 ? -1 : 1;
+                out[0] = net.minecraft.util.Mth.wrapDegrees(out[0] - sign * push);
+                out[1] = net.minecraft.util.Mth.wrapDegrees(out[1] + sign * push);
+            }
+        }
+        return out;
+    }
+
+    /** How far round its orbit (degrees) a linked drone's spot has turned at {@code gameTime}, from its phase. */
+    static float orbitAngle(long gameTime) {
+        return Math.floorMod(ORBIT_SPEED * gameTime, 360L);
+    }
+
     /** Links it to its Construct's shield (or unlinks it): it orbits from {@code phaseDeg} on its circle. */
     public void linkShield(boolean linked, float phaseDeg) {
         entityData.set(LINKED, linked);
@@ -107,7 +144,7 @@ public class ShieldDrone extends BossMinion {
 
     /** Where a linked drone wants to be now: on its orbit around the Construct, at the Construct's chest height. */
     public Vec3 orbitSpot(CelestialBoss boss) {
-        double a = Math.toRadians(orbitPhase + ORBIT_SPEED * (level().getGameTime() % 100_000L));
+        double a = Math.toRadians(orbitPhase + orbitAngle(level().getGameTime()));
         return boss.position().add(Math.cos(a) * ORBIT_RADIUS, ORBIT_HEIGHT * boss.stageSize(), Math.sin(a) * ORBIT_RADIUS);
     }
 
@@ -174,6 +211,8 @@ public class ShieldDrone extends BossMinion {
 
     /**
      * A linked drone circles its Construct ({@link #orbitSpot}) and looks at it; it neither chases nor swings meanwhile.
+     * Its circling is scripted: it is moved toward its spot directly, at most {@link #GUARD_STEP} a tick (blocks stop it
+     * as any move), not through its move control, which could not keep up.
      */
     static final class GuardGoal extends Goal {
         private final ShieldDrone d;
@@ -199,7 +238,9 @@ public class ShieldDrone extends BossMinion {
             if (b == null) return;
             Vec3 at = d.orbitSpot(b);
             d.getNavigation().stop();
-            d.getMoveControl().setWantedPosition(at.x, at.y, at.z, 1.0);
+            Vec3 step = at.subtract(d.position());
+            double len = step.length();
+            d.setDeltaMovement(len > GUARD_STEP ? step.scale(GUARD_STEP / len) : step);
             Vec3 c = chest(b);
             d.getLookControl().setLookAt(c.x, c.y, c.z, 30f, 30f);
         }

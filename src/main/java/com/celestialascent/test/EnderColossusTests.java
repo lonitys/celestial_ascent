@@ -1283,6 +1283,68 @@ public final class EnderColossusTests {
     }
 
     /**
+     * portal_ambush cut short during its hold (here aborted in the turn, as a stagger, a stage change or its death would)
+     * never drops its victim into the void: on a platform 28 blocks over the floor, with the ground under the victim in its
+     * fist broken away, the victim is let go at the Colossus's feet and comes to rest on the platform. A pig that cannot
+     * die of the grab; in a batch of its own (the ambush takes the farthest player around before its target).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "colossus_ambush_cut", skyAccess = true)
+    public static void ambushCutOverTheVoidDropsAtItsFeet(GameTestHelper h) {
+        List<BlockPos> platform = new ArrayList<>();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                BlockPos at = new BlockPos(x, 29, z);
+                h.setBlock(at, Blocks.STONE_BRICKS);
+                platform.add(at);
+            }
+        }
+        EnderColossus boss = colossus(h, new BlockPos(8, 30, 12), 0);
+        boss.setNoAi(true);
+        boss.setHome(h.absolutePos(new BlockPos(8, 30, 12)));
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(8.5, 30, 6.5));
+        pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+        pig.setHealth(200);
+        pig.setYRot(0); // it looks south, toward the Colossus: the rift opens north of it
+        pig.setYHeadRot(0);
+        BossAttack a = boss.attack("portal_ambush");
+        int[] grabbed = {-1};
+        BlockPos[] broken = {null};
+        Vec3[] dropped = {null};
+        h.runAfterDelay(5, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(pig);
+            boss.forceAttack(a, pig);
+        });
+        h.onEachTick(() -> {
+            long now = h.getTick();
+            if (grabbed[0] < 0 && boss.ambushHeld() == pig) grabbed[0] = (int) now;
+            if (grabbed[0] >= 0 && broken[0] == null && now == grabbed[0] + EnderColossus.AMBUSH_HOLD - EnderColossus.AMBUSH_TURN + 4) {
+                // the ground under the victim in its fist breaks away, then the hold is cut
+                BlockPos under = new BlockPos(pig.getBlockX(), h.absolutePos(new BlockPos(0, 29, 0)).getY(), pig.getBlockZ());
+                h.getLevel().setBlock(under, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                broken[0] = under;
+                boss.abortAttack();
+                dropped[0] = pig.position();
+            }
+        });
+        h.runAfterDelay(5 + 1 + a.windupTicks() + EnderColossus.AMBUSH_HOLD + 30, () -> {
+            h.assertTrue(grabbed[0] >= 0, "it grabbed the pig");
+            h.assertTrue(broken[0] != null, "the hold was cut over the gap");
+            h.assertTrue(boss.ambushHeld() == null, "and let go");
+            double fromFeet = Math.hypot(dropped[0].x - boss.getX(), dropped[0].z - boss.getZ());
+            h.assertTrue(fromFeet < 0.5, "let go at the Colossus's feet: " + fromFeet + " blocks from them");
+            double top = h.absoluteVec(new Vec3(0, 30, 0)).y;
+            h.assertTrue(pig.onGround() && pig.getY() > top - 0.01, "the pig rests on the platform: " + h.relativeVec(pig.position()));
+            pig.discard();
+            boss.discard();
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos b : platform) h.getLevel().setBlock(h.absolutePos(b), Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    /**
      * void_slam's knockback never throws anyone off an island's edge (SafePush): on a platform 28 blocks over the floor
      * (above every neighbouring test's barrier ceiling, which counts as ground), a player and an (invulnerable) pig in
      * its circle, the void 1.5 blocks behind them, get a push shorter than the full one that lands on the platform; the

@@ -784,17 +784,20 @@ public class SentinelConstruct extends CelestialBoss {
 
     /**
      * shield_drones' impact: up to {@link #SHIELD_DRONES} drones (the minion cap and config allowing), linked to the
-     * shield, opposite each other on their orbit. The shield holds while one lives, at most {@link #SHIELD_MAX} ticks.
+     * shield, each starting on its orbit where it spawned ({@link ShieldDrone#startPhases}). The shield holds while one
+     * lives, at most {@link #SHIELD_MAX} ticks.
      */
     private void raiseShield() {
         Set<UUID> before = new HashSet<>();
         for (BossMinion m : minions()) before.add(m.getUUID());
         summonMinions(SHIELD_DRONES);
-        int n = 0;
+        List<ShieldDrone> linked = new ArrayList<>();
         for (BossMinion m : minions()) {
-            if (before.contains(m.getUUID()) || !(m instanceof ShieldDrone d)) continue;
-            d.linkShield(true, 180f * n++);
+            if (!before.contains(m.getUUID()) && m instanceof ShieldDrone d) linked.add(d);
         }
+        int n = linked.size();
+        float[] phases = ShieldDrone.startPhases(this, linked);
+        for (int i = 0; i < n; i++) linked.get(i).linkShield(true, phases[i]);
         if (n == 0) return;
         shieldUntil = level().getGameTime() + SHIELD_MAX;
         hint("shield_drones");

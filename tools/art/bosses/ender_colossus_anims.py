@@ -303,6 +303,23 @@ def cape_clear(c, active=None):
     """Keeps the cape's hem off the ground: where the pose would put it lower than ``CAPE_FLOOR`` (a crouch, a bow, the
     cape hanging under gravity from a lowered back), the cape's top swings back just enough. ``active(t)``: where it
     applies (the intro and the death skip the ticks the Colossus is under the ground)."""
+    hem_clear(c, "cape_top", "cape_low", CAPE_HEM, CAPE_FLOOR, 1.0, active)
+
+
+# Bind-space points on the tabard's hem (its bottom edge: the middle and the two corners).
+TABARD_HEM = ((0.0, 9.0, -7.9), (-7.0, 9.0, -7.9), (7.0, 9.0, -7.9))
+TABARD_FLOOR = 0.5
+
+
+def tabard_clear(c, active=None):
+    """Keeps the tabard's hem off the ground (the death's kneel, its hip low): it swings forward just enough, over the
+    knees, as the cape swings back (``cape_clear``)."""
+    hem_clear(c, "tabard", "tabard", TABARD_HEM, TABARD_FLOOR, -1.0, active)
+
+
+def hem_clear(c, swing, hem_bone, hem, floor, sign, active=None):
+    """Swings ``swing`` about its x axis (``sign``: +1 back, -1 forward) just enough to keep the ``hem`` points of
+    ``hem_bone`` at ``floor`` or higher, wherever the pose would put them lower; ``active(t)``: where it applies."""
     R = rig()
     busy, cache = [False], {}
 
@@ -315,26 +332,26 @@ def cape_clear(c, active=None):
         busy[0] = True
         try:
             pose = rk.clip_pose(c, t)
-            base = np.asarray(pose.get("cape_top", {}).get("rotation", np.zeros(3)), float)
+            base = np.asarray(pose.get(swing, {}).get("rotation", np.zeros(3)), float)
 
             def low(extra):
                 p = dict(pose)
-                p["cape_top"] = dict(pose.get("cape_top", {}))
-                p["cape_top"]["rotation"] = base + np.array([extra, 0.0, 0.0])
+                p[swing] = dict(pose.get(swing, {}))
+                p[swing]["rotation"] = base + np.array([sign * extra, 0.0, 0.0])
                 m = R.matrices(p)
-                return min(R.point(m, "cape_low", q)[1] for q in CAPE_HEM)
+                return min(R.point(m, hem_bone, q)[1] for q in hem)
             need = 0.0
-            if low(0.0) < CAPE_FLOOR:
+            if low(0.0) < floor:
                 lo, hi = 0.0, 110.0
                 for _ in range(12):
                     mid = (lo + hi) / 2
-                    lo, hi = (mid, hi) if low(mid) < CAPE_FLOOR else (lo, mid)
-                need = hi
+                    lo, hi = (mid, hi) if low(mid) < floor else (lo, mid)
+                need = sign * hi
         finally:
             busy[0] = False
         cache[key] = (need, 0.0, 0.0)
         return cache[key]
-    c.f("cape_top", "rotation", lift)
+    c.f(swing, "rotation", lift)
 
 
 def shrug(c, sides=("right", "left")):
@@ -869,6 +886,61 @@ def point_check(c, bone, p, target, first, last, what):
     assert worst[0] <= POINT_TOL, f"{c.name}: {what} leaves its point by {worst[0]:.2f} at tick {worst[1]}"
 
 
+# The intro's End portal (EnderColossus.openPortal, model pixels at stage 1): two black squares 45 degrees apart, square to
+# the body, PORTAL_RADIUS (2.1 blocks) from the middle to each side, in a rim PORTAL_RIM (0.25) wider.
+PORTAL_POOL, PORTAL_RIM_EDGE = 2.1 * 16, 2.35 * 16
+# How high over the rim the intro's fists hover a tick before they come down on it (model pixels).
+INTRO_HOVER = 6.0
+
+
+def _in_portal(x, z, r):
+    return max(abs(x), abs(z)) <= r + 1e-6 or (abs(x) + abs(z)) / math.sqrt(2) <= r + 1e-6
+
+
+def pool_check(c, grip, last):
+    """The intro's arms come out of the ground only through the portal: until a tick before ``grip`` every point where
+    an arm, forearm or hand crosses the ground lies on the black pool, from then to ``last`` (the fists coming down on
+    the pool's edge and rim) on the pool or its rim; every half tick."""
+    R = rig()
+    arms = {f"{nm}_{b}" for nm in ("right", "left") for b in ("arm", "forearm", "hand")}
+    worst = (0.0, 0.0)
+    for h in range(0, 2 * last + 1):
+        k = h / 2
+        edge = PORTAL_POOL if k < grip - 1 else PORTAL_RIM_EDGE
+        for f in R.gp.collect_faces(R.geo, rk.clip_pose(c, tk(k))):
+            if f[0] not in arms:
+                continue
+            pts = f[2]
+            for i in range(4):
+                p0, p1 = pts[i], pts[(i + 1) % 4]
+                if (p0[1] < 0) == (p1[1] < 0):
+                    continue
+                q = p0 + p0[1] / (p0[1] - p1[1]) * (p1 - p0)
+                if not _in_portal(q[0], q[2], edge):
+                    out = min(max(abs(q[0]), abs(q[2])) - edge, (abs(q[0]) + abs(q[2])) / math.sqrt(2) - edge)
+                    worst = max(worst, (out, k))
+    print(f"  {c.name}: the arms leave the ground past the portal by {worst[0]:.2f} at most (tick {worst[1]:g})")
+    assert worst[0] <= 0.5, f"{c.name}: an arm comes out of the ground {worst[0]:.2f} past the portal at tick {worst[1]:g}"
+
+
+# How far anything but the feet may go below the ground where a clip keeps the Colossus above it (model pixels).
+GROUND_TOL = 1.2
+
+
+def ground_check(c, first, last):
+    """Nothing but the feet below the ground (beyond ``GROUND_TOL``) on any tick from ``first`` to ``last``: the knees of
+    a kneel rest on it, the tabard and the cape swing clear (``tabard_clear``, ``cape_clear``)."""
+    R = rig()
+    worst = (0.0, "", 0)
+    for k in range(first, last + 1):
+        for f in R.gp.collect_faces(R.geo, rk.clip_pose(c, tk(k))):
+            if f[0] in ("right_foot", "left_foot") or f[0].startswith("stage"):
+                continue
+            worst = max(worst, (-float(f[2][:, 1].min()), f[0], k))
+    print(f"  {c.name}: lowest below the ground {worst[0]:.2f} ({worst[1]} at tick {worst[2]})")
+    assert worst[0] <= GROUND_TOL, f"{c.name}: the {worst[1]} sinks {worst[0]:.2f} into the ground at tick {worst[2]}"
+
+
 def crack_check(c, cracks):
     """Each crack's flash point (EnderColossus.DEATH_CRACK_AT, exported) on its part as the clip shows it then."""
     worst = (0.0, "", 0)
@@ -1048,11 +1120,13 @@ def anim_phase3():
 
 def anim_intro():
     """intro (120): it climbs out of an End portal in the ground (EnderColossus.onIntro opens it as the scene begins):
-    under the ground at first (0-4), its crown and head rise out of the pool (4-12), its fists come up and slam onto the
-    rim on "grip" (12: EnderColossus.INTRO_GRIP_*, measured), it hauls itself up on them (12-20), lets go and steps up out
-    of it, the right foot then the left (20-30: on both feet on "out", risen by the veterans' 40-tick cut), the portal
-    closes on "close" under it (Java), it straightens and looks about the arena (34-60), gathers (60-66) and roars on
-    "roar" (66: arms flung wide, head back, the core blazing), holds it (to 88), settles into the idle (88-112)."""
+    under the ground at first (0-4), its hands reach straight up out of the pool, its crown and head after them (4-8), its
+    fists swing out over the rim (8-11) and slam onto the pool's edge and rim on "grip" (12: EnderColossus.INTRO_GRIP_*,
+    measured; nothing comes out of the ground past the portal: pool_check), it hauls itself up on them (12-20), lets go
+    and steps up out of it, the right foot then the left (20-30: on both feet on "out", risen by the veterans' 40-tick
+    cut), the portal closes on "close" under it (Java), it straightens and looks about the arena (34-60), gathers (60-66)
+    and roars on "roar" (66: arms flung wide, head back, the core blazing), holds it (to 88), settles into the idle
+    (88-112)."""
     assert (TIMINGS.scene("intro", "cinematic"), TIMINGS.scene("intro", "veteran")) == (120, 40), "intro: authored for 120 / 40"
     c = Clip("intro", tk(120))
     G = TIMINGS.beat("intro", "grip")[0]
@@ -1060,7 +1134,7 @@ def anim_intro():
     R = TIMINGS.beat("intro", "roar")[0]
     lag = TIMINGS.lead_scene
     assert G < 20 < O and O + lag <= 40 and TIMINGS.beat("intro", "close")[0] >= O, "intro: out of the portal by the veterans' 40"
-    rise = T((0, (0, -112.0, 0)), (4, (0, -112.0, 0)), (G, (0, -48.0, 0), "out"), (20, (0, -30.0, 0)), (26, (0, -8.0, 0.6), "out"),
+    rise = T((0, (0, -118.0, 0)), (4, (0, -118.0, 0)), (G, (0, -48.0, 0), "out"), (20, (0, -30.0, 0)), (26, (0, -8.0, 0.6), "out"),
              (O, (0, -1.0, 0.4)), (O + 3, (0, -2.5, 0.4)), (O + 8, (0, 0, 0)), (R - 6, (0, -3.0, 0.6)), (R, (0, 0.5, 0), "snap"),
              (88, (0, 0, 0)), (120, (0, 0, 0)))
     bodyT = T((0, (10, 0, 0)), (G, (10, 0, 0)), (20, (16, 0, 0)), (26, (10, 0, 0)), (O, (3, 0, 0)), (O + 8, (0, 0, 0)),
@@ -1093,11 +1167,15 @@ def anim_intro():
                     (54, (0, -36, 0)), (58, (0, 30, 0)), (60, (0, 18, 0)), (R - 6, (10, 0, 0)), (R, (-24, 0, 0), "snap"),
                     (88, (-20, 0, 0)), (104, (0, 0, 0)), (120, (0, 0, 0))))
     # the fists: up out of the pool, onto the rim on "grip" (solved every 2 ticks while it hauls itself up), let go
-    grips = {}
+    # Under the ground the arms reach straight up, so the hands rise through the pool (not the solid ground round it);
+    # once above it they swing out to hover over the rim (solved) and come down onto it.
+    grips, hover = {}, {}
     for s, nm in SIDES:
         grips[s] = [(k, solve(c, k, s, INTRO_GRIP[nm], (-40, 0, 50, -60), strict=POINT_TOL)) for k in range(G, 21, 2)]
     for s, nm in SIDES:
-        keys = [(0, (M((-14, 0, 150), s), -30)), (8, (M((-14, 0, 146), s), -20)), (G - 2, (M((-40, 0, 100), s), -40))]
+        hover[s] = solve(c, G - 1, s, INTRO_GRIP[nm] + np.array([0.0, INTRO_HOVER, 0.0]), (-40, 0, 70, -60), strict=POINT_TOL)
+    for s, nm in SIDES:
+        keys = [(0, (M((14, 0, 176), s), -8)), (8, (M((10, 0, 172), s), -10)), (G - 1, hover[s])]
         keys += [(k, r, "out" if k == G else "lin") for k, r in grips[s]]
         keys += [(24, (M((-30, 0, 40), s), -30)), (O, (M((-10, 0, 14), s), -12)), (O + 8, ((0, 0, 0), 0)), (60, ((0, 0, 0), 0)),
                  (R - 6, (M((-56, 0, -4), s), -100)), (R, (M((-20, 0, 118), s), -12), "snap"), (88, (M((-20, 0, 114), s), -14)),
@@ -1113,6 +1191,7 @@ def anim_intro():
     finish(c, active=lambda t: hy(t) > -12)
     for s, nm in SIDES:
         point_check(c, f"{nm}_hand", fist(s), INTRO_GRIP[nm], G, 20, f"the {nm} fist on the rim")
+    pool_check(c, G, 20)
     return c
 
 
@@ -1131,16 +1210,17 @@ def anim_death():
     spasm = lambda t: sum(pulse(t, s, 2, 6) for s in CR)
     build = lambda t: env(t, tk(84), tk(92), tk(C), tk(C + 1))
     plunge = lambda t: 0.0 if t < tk(C) else ease("in", min(1.0, (t - tk(C)) / tk(20)))
-    hipT = T((0, (0, 0, 0)), (5, (0, 0.6, 2.0), "out"), (14, (0, -2.0, 1.2)), (30, (0, -4.0, 1.0)), (50, (0, KNEEL_HIP - 0.5, 0.8)),
-             (V, (0, KNEEL_HIP - 1.0, 0.8)), (C, (0, KNEEL_HIP - 1.5, 0.8)), (140, (0, KNEEL_HIP - 1.5, 0.8)))
+    hipT = T((0, (0, 0, 0)), (5, (0, 0.6, 2.0), "out"), (14, (0, -2.0, 1.2)), (30, (0, -4.0, 1.0)), (50, (0, KNEEL_HIP + 1.4, 0.8)),
+             (V, (0, KNEEL_HIP + 1.2, 0.8)), (C, (0, KNEEL_HIP + 1.0, 0.8)), (140, (0, KNEEL_HIP + 1.0, 0.8)))
     bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (30, (2, 0, 2)), (50, (6, 0, 2)), (V, (8, 0, 2)), (C, (10, 0, 2)), (140, (10, 0, 2)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.6 * spasm(t) + tremor(t, 84, 92, 94, C, 0.6, 24) - 100 * plunge(t), 0)),
                  body_rot=v3(bodyT), feet=lambda t: kneel_feet(t, right=(32, 42), left=(40, 50)),
                  knee_out=lambda t: 6 * min(1.0, t / tk(40)))
-    # Bowed deep over its fists as it kneels (both on the ground, CONTACT_TOL); the key at 40 keeps the pose the crown's
-    # crack flashes on (EnderColossus.DEATH_CRACK_AT) where it was.
+    # Bowed deep over its fists as it kneels (both on the ground, CONTACT_TOL; the hip high enough that the knees rest on
+    # the ground, ground_check); the key at 40 keeps the pose the crown's crack flashes on (EnderColossus.DEATH_CRACK_AT)
+    # where it was.
     c.rot("torso", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (14, (6, 0, -4)), (30, (8, 0, 4)), (40, (11, 0, 4)),
-                     (50, (30, 0, -2)), (V, (30, 0, -2)), (84, (32, 0, -2), "in"), (C, (14, 0, 2)), (140, (14, 0, 2))))
+                     (50, (33, 0, -2)), (V, (33, 0, -2)), (84, (35, 0, -2), "in"), (C, (14, 0, 2)), (140, (14, 0, 2))))
     c.f("torso", "rotation", lambda t: (4 * spasm(t) + tremor(t, 5, 8, 26, 32, 1.2, 21) + tremor(t, 84, 90, 94, C, 2.2, 26),
                                         tremor(t, 5, 8, 26, 32, 0.8, 17, 3) + tremor(t, 84, 90, 94, C, 1.2, 23, 2), 0))
     c.rot("neck", K((0, (0, 0, 0)), (5, (-10, 0, 0), "out"), (30, (6, 0, 0)), (50, (14, 0, 0)), (C - 1, (18, 0, 0)), (C + 2, (-10, 0, 0), "snap"),
@@ -1186,7 +1266,9 @@ def anim_death():
         c.rot(nm, K((0, (0, 0, 0)), (5, (10 + 4 * k, 0, 0)), (30, (4, 0, 0)), (C, (6, 0, 0)), (C + 6, (14 + 4 * k, 0, 0), "out"),
                     (140, (14 + 4 * k, 0, 0))))
     finish(c, active=lambda t: t < tk(C + 2))
+    tabard_clear(c, active=lambda t: t < tk(C + 2))
     crack_check(c, CR)
+    ground_check(c, 0, C)
     return c
 
 

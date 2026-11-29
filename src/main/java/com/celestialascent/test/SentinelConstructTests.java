@@ -590,12 +590,27 @@ public final class SentinelConstructTests {
             hit(h, boss, 0.05);
             CoreTests.eq(h, before, boss.getHealth(), "health after a hit on the shield");
         });
-        // After their spawn they circle it, close by.
+        // After their spawn they fly to their spots on the orbit (each where it spawned) and keep up with them.
+        Map<ShieldDrone, Integer> onSpot = new HashMap<>();
+        h.onEachTick(() -> {
+            if (h.getTick() < up) return;
+            for (ShieldDrone d : boss.shieldDrones()) {
+                if (!d.isEmerging() && d.position().distanceTo(d.orbitSpot(boss)) < 0.5) onSpot.putIfAbsent(d, (int) h.getTick());
+            }
+        });
         h.runAfterDelay(up + BossMinion.SPAWN_TICKS + 30, () -> {
             for (ShieldDrone d : boss.shieldDrones()) {
+                h.assertTrue(onSpot.containsKey(d), "a linked drone reached its orbit spot after its spawn");
+                double off = d.position().distanceTo(d.orbitSpot(boss));
+                h.assertTrue(off < 0.5, "and keeps up with it: " + off + " blocks behind");
                 double r = Math.hypot(d.getX() - boss.getX(), d.getZ() - boss.getZ());
-                h.assertTrue(r > 1.0 && r < 6.0, "a linked drone circles the Construct, " + r + " blocks out");
+                h.assertTrue(Math.abs(r - ShieldDrone.ORBIT_RADIUS) < 0.5, "a linked drone circles the Construct, " + r + " blocks out");
             }
+            List<ShieldDrone> two = boss.shieldDrones();
+            double a0 = Math.atan2(two.get(0).getZ() - boss.getZ(), two.get(0).getX() - boss.getX());
+            double a1 = Math.atan2(two.get(1).getZ() - boss.getZ(), two.get(1).getX() - boss.getX());
+            double gap = Math.abs(net.minecraft.util.Mth.wrapDegrees(Math.toDegrees(a1 - a0)));
+            h.assertTrue(gap > ShieldDrone.MIN_GAP - 10, "the two drones keep apart on their orbit: " + gap + " degrees");
             boss.shieldDrones().get(0).kill();
             h.assertTrue(boss.shielded(), "one drone left: the shield holds");
             float before = boss.getHealth();

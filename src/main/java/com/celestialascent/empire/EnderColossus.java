@@ -447,8 +447,12 @@ public class EnderColossus extends CelestialBoss {
                     playSound(SoundEvents.ENDERMAN_SCREAM, 1.2f, 0.6f);
                     later(AMBUSH_HOLD, () -> throwVictim(victim));
                 })
-                // Cut short (a stagger, a stage change, its target lost): the victim is let go, not thrown.
-                .onEnd((b, t, i) -> held = null));
+                // Cut short (a stagger, a stage change, its death, its target lost): the victim is let go, not thrown;
+                // over no ground (the turn carried it out past an island's edge) it drops at the Colossus's feet.
+                .onEnd((b, t, i) -> {
+                    if (held != null) letGo(held);
+                    held = null;
+                }));
 
         // Anti-air: gravity turns on a flier (a tether shows it first), slamming it down and grounding it.
         attacks.add(BossAttack.of("sky_inversion").antiAir().range(0, SKY_RANGE).cooldown(120).weight(10)
@@ -860,9 +864,19 @@ public class EnderColossus extends CelestialBoss {
             return;
         }
         // Nowhere on the way to land (or home is right here): let go over ground, under its fist or at its feet.
+        letGo(victim);
+    }
+
+    /**
+     * Lets go of portal_ambush's victim without a throw: where it is held when there is ground under it (from 2 blocks
+     * above to 3 below the Colossus's feet), else at the Colossus's feet: never over the void.
+     */
+    private void letGo(LivingEntity victim) {
+        if (!victim.isAlive() || victim.isRemoved() || victim.level() != level()) return;
         double under = ZoneGround.groundY(level(), victim.getBlockX(), victim.getBlockZ(), getY(), 6);
         if (Double.isNaN(under)) victim.teleportTo(getX(), getY(), getZ());
         victim.setDeltaMovement(Vec3.ZERO);
+        victim.resetFallDistance();
         victim.hurtMarked = true;
     }
 
@@ -1492,6 +1506,13 @@ public class EnderColossus extends CelestialBoss {
     public void tick() {
         super.tick();
         if (level().isClientSide || isRemoved()) return;
+        // Through its intro it keeps the facing its portal was opened square to, so its fists come down on the rim.
+        if (scene() != com.celestialascent.boss.BossScene.INTRO) introYaw = Float.NaN;
+        else if (!Float.isNaN(introYaw)) {
+            setYRot(introYaw);
+            setYBodyRot(introYaw);
+            setYHeadRot(introYaw);
+        }
         // Healing waits through scenes (it is invulnerable then, and nothing else of the fight runs).
         crystalTick(!inScene());
     }
@@ -1696,6 +1717,7 @@ public class EnderColossus extends CelestialBoss {
         int close = Math.min(sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_CLOSE), ticks);
         List<PortalPiece> pieces = openPortal(s, PORTAL_RADIUS, true, close + PORTAL_SHUT + 2);
         portal = pieces;
+        introYaw = yBodyRot;
         playSound(SoundEvents.END_PORTAL_SPAWN, 1.5f, 0.8f);
         if (introGripTick() < ticks) laterUnlessDead(introGripTick(), () -> {
             BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.END_STONE.defaultBlockState());
@@ -1764,6 +1786,12 @@ public class EnderColossus extends CelestialBoss {
 
     /** The turn (radians, a display's rotation about y) of the last portal it opened: square to its body then. */
     private float portalTurn;
+    /**
+     * Its facing (degrees) as its intro portal opened, held through the intro (NaN outside it): the portal is square to its
+     * body, and its fists must come down on the portal's rim. An intro test failed about once in four runs with the
+     * portal turned some 27 degrees off its body by tick 3 (cause not pinned down: the yaw was steady in every logged run).
+     */
+    private float introYaw = Float.NaN;
 
     /**
      * The intro portal's pool edge and rim edge toward {@code p} (blocks from its middle, in p's direction), as the last

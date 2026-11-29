@@ -2746,7 +2746,9 @@ public final class Showcase {
     /**
      * The blends where a pop would show, frame by frame, every one at one angle (it faces the camera throughout): inversion
      * forced from the stage-2 idle (it starts and ends on idle_p2's base pose), 0 (still idle) to 6 ticks; its end back
-     * into the idle; and the head as a stagger starts (the look fades while the stagger clip takes the head over).
+     * into the idle; and the head as a stagger starts (the look fades while the stagger clip takes the head over): the
+     * hit, then the game stepped a tick at a time until the stagger has begun (the tick after the hit), the frames counted
+     * from there, a tick apart around where its clip comes on screen ({@link CelestialBoss#clipLag}: 6 ticks later).
      */
     private static void colossusBlendShots() {
         colossusSequence("boss2_ender_colossus_blend_start", 1, p -> colossusForce(p, "inversion"), 0, new int[]{1, 2, 3, 4, 5, 6});
@@ -2757,8 +2759,13 @@ public final class Showcase {
             for (com.celestialascent.boss.BossAttack a : b.moveset()) b.setCooldown(a, 10_000);
             b.setNoAi(false); // the stagger comes on its next AI tick
             b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
-        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+        }, 0, new int[]{1, 4, 5, 6, 7, 8, 10}, true); // its clip shows clipLag (6) ticks after the stagger began
     }
+
+    /** Set by a blend_stagger hit: the probe steps after it step the game a tick at a time until the stagger begins. */
+    private static boolean colossusAwaitStagger;
+    /** At most this many probe steps (a tick each) wait for the stagger after the hit. */
+    private static final int STAGGER_PROBES = 12;
 
     /**
      * One Colossus frozen idle ({@code <name>_t0}), then {@code start} and a shot at each of {@code frames} (as
@@ -2768,6 +2775,16 @@ public final class Showcase {
      * compare the pose blend at one angle.
      */
     private static void colossusSequence(String name, int phase, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        colossusSequence(name, phase, start, skip, frames, false);
+    }
+
+    /**
+     * As above; with {@code awaitStagger} the hit ({@code start}) gets a shot of its own ({@code <name>_hit}), the game is
+     * then stepped a tick at a time (unnamed probe steps, so no shots) until the Colossus is staggered, and the frames
+     * count from the tick its stagger began: the stagger comes on its next AI tick, not with the hit.
+     */
+    private static void colossusSequence(String name, int phase, Consumer<ServerPlayer> start, int skip, int[] frames,
+                                         boolean awaitStagger) {
         step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             colossusStage(p);
             Vec3 toCam = colossusFrontDir();
@@ -2780,12 +2797,37 @@ public final class Showcase {
             colossusFront(p);
         });
         step(10, skip > 0 ? name + "_hold" : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        if (awaitStagger) {
+            int[] stepped = {0};
+            step(10, name + "_hit", 0, 0, CameraType.FIRST_PERSON, p -> {
+                start.accept(p);
+                colossusAwaitStagger = true;
+                stepped[0] = 0;
+            });
+            for (int i = 0; i < STAGGER_PROBES; i++) {
+                STEPS.add(new Step(3, p -> {
+                    if (!colossusAwaitStagger) return;
+                    CelestialBoss b = colossus(p);
+                    if (b == null || b.isStaggered()) {
+                        colossusAwaitStagger = false;
+                        com.mojang.logging.LogUtils.getLogger().info("[showcase] {}: staggered {} ticks after the hit", name, stepped[0]);
+                    } else {
+                        cmd(p, "tick step 1");
+                        stepped[0]++;
+                    }
+                }, null, 0, 0, CameraType.FIRST_PERSON));
+            }
+        }
         int[] at = {0};
         for (int k : frames) {
             int from = at[0];
             at[0] = k;
             step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
-                if (from == 0) start.accept(p);
+                if (from == 0 && !awaitStagger) start.accept(p);
+                if (from == 0 && colossusAwaitStagger) {
+                    colossusAwaitStagger = false;
+                    com.mojang.logging.LogUtils.getLogger().error("[showcase] {}: no stagger after {} ticks", name, STAGGER_PROBES);
+                }
                 cmd(p, "tick step " + (k - from));
             });
         }
