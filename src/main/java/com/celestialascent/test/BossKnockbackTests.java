@@ -224,6 +224,49 @@ public final class BossKnockbackTests {
         });
     }
 
+    /**
+     * A boss's area hit ({@link CelestialBoss#hitArea}: the hit, then a push away from its centre with 0.35 of it up) on
+     * a player one block from a lava pool, the boss and the centre on the far side, with the strongest push a boss uses
+     * (1.6): added raw to the hit's knockback it would throw the player 10 to 15 blocks, into the lava. The combined
+     * velocity is made safe: it lands on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void hitAreaNeverThrowsIntoLava(GameTestHelper h) {
+        hitAreaByAnEdge(h, true);
+    }
+
+    /** The same by the void. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void hitAreaNeverThrowsOverTheVoid(GameTestHelper h) {
+        hitAreaByAnEdge(h, false);
+    }
+
+    private static void hitAreaByAnEdge(GameTestHelper h, boolean lava) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        if (lava) rig.lavaPool(6, 10, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                rig.ready(p, Vec3.ZERO);
+                Vec3 center = h.absoluteVec(new Vec3(2.5, TOP, 5.5));
+                double push = 1.6;
+                rig.assertOffGround(p, new Vec3(push, LIFT + 0.35 * push, 0)); // in the lava, or past it
+                boss.hitArea(center, 4, 1, push);
+                Vec3 v = p.getDeltaMovement();
+                String what = "an area hit by " + (lava ? "the lava" : "the void");
+                h.assertTrue(v.y > LIFT + 0.35 * push - 1e-6, what + ": the push's lift kept, " + v);
+                h.assertTrue(v.x >= 0 && v.x < push && Math.abs(v.z) < 1e-9, what + ": not thrown in full, " + v);
+                h.assertTrue(p.hurtMarked && p.hasImpulse, what + ": the player's client gets it");
+                rig.assertLandsOnGround(p, what);
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
     /** The ground, lava, players and attackers of one test, all taken away again by {@link #cleanUp}. */
     private static final class Rig {
         private final GameTestHelper h;
@@ -325,6 +368,14 @@ public final class BossKnockbackTests {
             }
         }
 
+        /** {@code v} would carry {@code p} off the ground, both with and without the first tick's ground friction. */
+        void assertOffGround(ServerPlayer p, Vec3 v) {
+            for (double first : new double[]{0.91, 0.546}) {
+                Vec3 lands = SafePushTests.flight(p.position(), v, top(), 0.08, false, first);
+                h.assertFalse(under(lands).is(GROUND), "the full push " + v + " comes down off the ground (first tick " + first + "), at " + h.relativeVec(lands));
+            }
+        }
+
         /**
          * {@code p}'s velocity is a knockback away from its attacker (+x), shorter than vanilla's {@code vanillaX}, with
          * vanilla's lift (0.4 from the ground), that its client gets and that lands on the ground both with and without
@@ -335,6 +386,12 @@ public final class BossKnockbackTests {
             h.assertTrue(v.x > 0.05 && v.x < vanillaX - 1e-6 && Math.abs(v.z) < 1e-9, what + ": a shorter knockback away, " + v);
             h.assertTrue(Math.abs(v.y - LIFT) < 1e-9, what + ": with vanilla's lift, " + v);
             h.assertTrue(p.hurtMarked && p.hasImpulse, what + ": the player's client gets it");
+            assertLandsOnGround(p, what);
+        }
+
+        /** {@code p}'s velocity comes down on the ground, both with and without the first tick's ground friction. */
+        void assertLandsOnGround(ServerPlayer p, String what) {
+            Vec3 v = p.getDeltaMovement();
             for (double first : new double[]{0.91, 0.546}) {
                 Vec3 lands = SafePushTests.flight(p.position(), v, top(), 0.08, false, first);
                 h.assertTrue(under(lands).is(GROUND), what + ": it comes down on the ground (first tick " + first + "), at " + h.relativeVec(lands));
