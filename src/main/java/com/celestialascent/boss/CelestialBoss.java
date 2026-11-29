@@ -33,6 +33,7 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -1382,7 +1383,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * A staggered boss, and one in a scene, neither walks nor turns: the goals that move it or turn its head are
-     * switched off (Mob.tick renews this every 5 ticks).
+     * switched off (Mob.tick renews this every 5 ticks), and those running stop at once. A switched-off flag alone stops
+     * a running goal only on the selector's next full tick (every other tick); one that ticks every tick in between
+     * (RandomLookAroundGoal) would still turn the head to its spot on the scene's second tick, and the scene's body turn
+     * would follow it (the intro facing flake).
      */
     @Override
     protected void updateControlFlags() {
@@ -1390,6 +1394,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (isStaggered() || inScene()) {
             goalSelector.setControlFlag(Goal.Flag.MOVE, false);
             goalSelector.setControlFlag(Goal.Flag.LOOK, false);
+            for (WrappedGoal g : goalSelector.getAvailableGoals()) {
+                if (g.isRunning() && (g.getFlags().contains(Goal.Flag.MOVE) || g.getFlags().contains(Goal.Flag.LOOK))) g.stop();
+            }
         }
     }
 
