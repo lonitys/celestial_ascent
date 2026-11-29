@@ -356,10 +356,14 @@ wave.stop();                                                            // ends 
 | `Fx2.dome(centre, radius, ticks)` | dome growing with a wobble, popping at its end | `.height(h)` its vertical radius; `SPHERE` a whole bubble |
 | `Fx2.bolt(from, to, ticks)` | branching lightning, 2 to 4 branches, flickers 2 to 8 ticks | glow `width`, core `inner`; `FLASH` calls the sky-flash hook |
 | `Fx2.arc(from, to, ticks)` | crackling arc, re-forms every 2 ticks (chain lightning, zaps, tethers) | glow `width`, core `inner` |
+| `Fx2.blizzard / rain / embers / stardust / motes(base, radius, height, ticks)` | a volume (`Kind.VOLUME`): flakes or streaks filling a cylinder on `base`, wrapping inside it, thinning out round warning zones; the camera inside gets a capped local fog (whiteout, haze, void dark) | `.wind(x, y, z)` blocks a second (blizzard: east 11 by default; `to` holds it, no position), `.density(d)` (0 to 4), `.inner(r)` a hollow middle, `Fx2.volumeBox(base, halfX, halfZ, height, ticks)` a box; fills in over its first ticks, thins over its last |
+| `Fx2.beam(from, to, radius, ticks)` | a beam: a scrolling hot core in a coloured glow, soft tapered ends, flares where it starts and ends | glow `width`, core `inner` (a third); shoots out over a sixth of its life (`beamReach`), thins over its last quarter (`beamScale`); `PULSE`; light (default; `.color` for lasers and repair beams) or void (a dark core) |
+| `Fx2.debris(from, landing, spread, piece, ticks)` | pieces thrown from `from` on arcs, landing within `spread` of `landing` (its height is the floor), bouncing and sliding to a stop, sinking away at the end | `Fx2.Piece`: `ICE_SHARD`, `ROCK`, `LAVA_BOMB` (glowing, crusting, ember trail), `FEATHER` (swings down), `ARMOR` (`.color` tints it), `STAR` (glowing, sparkling trail), `END_STONE`; `.count(n)`, `.height(h)` the arcs' top above the higher end, `.inner(s)` the size |
 
-Every spec: `.material(WATER | LAVA | ICE | LIGHT)` (water by default, its biome's water colour pulled toward a clear
-ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; FX-2 adds nebula and void), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
-Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band).
+Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID)` (water by default, its biome's water colour pulled toward a clear
+ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; nebula is violet, rose and teal gas with stars in it, glowing faintly, a rose edge; void is near-black violet with faint veins of light and a violet edge), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
+Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band). A volume's
+material picks what fills it: ice snow, water rain, lava embers and ash, nebula star dust, void motes, light glints.
 
 **Ids are append-only.** A kind and a material go over the wire as their ordinals (`BossFxPayload`): FX-2 appends new
 kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never reorders or removes one. A client that
@@ -414,7 +418,9 @@ gap mask with them, so no lane writes its own projection; they are a wave's or a
 `waveHeight` is the crest's nominal height (the drawn crest varies along it); `waveEnvelope` is a true bound of the whole
 drawn wave but the spray (`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCurl`, `waveBreakStart` (where along the crest it breaks when),
 `tubeHead` / `tubeTail` / `tubePoint`, `funnelRadius` / `funnelScale` / `funnelSpin` (a whirlpool's too), `poolRadius` /
-`poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`, `life`. `Fx2Shapes.waveSwell` is visual only
+`poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`, `life`; a beam: `beamReach`, `beamScale`,
+`beamHead`, `beamRadius` (its core and half its glow) and `beamHits(spec, t, box)` (a line with a radius against an entity's
+box: `beamHitsAreUnchanged`). Volumes and debris never hit: they are looks only (a blizzard's damage, if any, is its zone's). `Fx2Shapes.waveSwell` is visual only
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
 
@@ -433,9 +439,24 @@ class.
   logged once. The estimates are true upper bounds (`Fx2PaintTests`).
 - **Details**: spray and crystals only in the full form (medium and up, within 64 blocks); a lower quality's details are
   exactly some of a higher one's, so nothing jumps when the quality changes.
-- **Layers**, in order: the sheets with their foam, frost and crust, spray and crystals (sorted back to front); the
-  warning zones' lines on top of them; the sheets' depth; additive glow (lava glow and cracks, light, lightning, glints,
-  embers), depth tested, so glow behind a nearer sheet stays hidden; the lightning cores' depth.
+- **Layers**, in order: debris (opaque, writing depth); the sheets with their foam, frost and crust, spray and crystals,
+  and the volumes' flakes and veils (sorted back to front, no depth); the warning zones' lines on top of them; the
+  sheets' depth (water only where it is at least 42 % opaque, so a beam or glow behind a thin lip or a bubble's clear face
+  shows through, a thick wave still hides it: `fx_gallery_depth_beam_behind_*`); additive glow (lava glow and cracks,
+  light, lightning, beams, glints, embers, bomb trails), depth tested; the lightning cores' depth.
+- **Volumes** are a pure function of the spec and the time (`Fx2Shapes.volumeFlake`: wrapped in cells, no per-flake
+  state); each quality draws a nested share of every cell's flakes, all of them within 14 blocks of the camera and a
+  thinning share farther (each grown to keep its share of the view), the nearest first up to a cap per volume. They thin
+  to a quarter inside warning zones (and a block round them), and a zone in a volume draws its lines after the flakes.
+- **Fog and the sky flash**: inside a volume the fog closes in (a blizzard to 24 blocks, never nearer; rain, embers,
+  nebula and void less) and takes its colour, fading in and out over five ticks; a bolt with `FLASH` brightens the sky and
+  the fog for two ticks near its strike (once per stroke, never white). Accessibility in
+  `config/celestialascent-client.toml`: `fx.flashes = false` turns the flash off, `fx.fog = FULL | REDUCED | OFF` scales
+  the fog.
+- **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
+  blizzard, whirlpool, waves, lava pools, embers, beams, arcs, bolts and debris bursts) measured through `fx.quality`; it
+  fails (a crash report, after the shots) when the fx renderer's 99th percentile frame at high passes 2 ms, and logs low,
+  medium and ultra.
 - **Warning zones stay readable**: a zone under a sheet, or behind a sheet that hides what is behind it (not light)
   from where the camera stands (the line to its origin, its middle or its far end), keeps its fill under the effect (seen
   through it) and draws its rim and its moving front after the sheets, so a zone's outline and timing always show on top
