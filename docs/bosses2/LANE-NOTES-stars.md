@@ -903,12 +903,14 @@ The mod's own fire for rule 4.3 (a boss never places fire or lava): `SunFireBloc
 - **Zones under a player lie under its feet** (fix round): the eclipse's circles, the aimed globs, the strays (from home's
   level) and the landing look for the ground from the feet down (`groundUnder(x, z, feetY, depth)`; `ZoneGround.groundY`
   starts 2 blocks over the height it is given): the first block one can stand on, if it has room over it (no colliding
-  block right above), else none (a column inside a wall or a pillar: no glob, no strike, no fire there). Before, a player
-  in a 2-high hut got its circle on the roof, unseen from inside, and was still hit (a zone hits 3 blocks below itself);
+  block right above), else none (a column inside a wall or a pillar: no glob, no strike, no fire there). Since the second
+  fix round the ground and the room over it are judged at the point (x, z), not by whole blocks (below, "Second fix
+  round"). Before the first fix round, a player in a 2-high hut got its circle on the roof, unseen from inside, and was still hit (a zone hits 3 blocks below itself);
   rain fire burned on the roof. Without the room rule a stray glob in a hut's wall column lay at the wall's foot-level
   top, and its fire's step search reached the roof (a flake of `riseRainsUnderARoof`, 1 run in 5; `groundUnderTheFeetHasRoom`). Sun-fire cells likewise are looked for from the patch's own level outward (`fireCell`: level, a step up, a step
-  down, two up, two down; air over a full sturdy top), never from above, so fire burns on a hut's floor where its glob
-  landed and never on a pillar or a wall (`eclipseCircleLiesUnderARoof`, `riseRainsUnderARoof`).
+  down; air over a full sturdy top), never from above, so fire burns on a hut's floor where its glob landed and never on
+  a pillar or a wall (`eclipseCircleLiesUnderARoof`, `riseRainsUnderARoof`; since the second fix round the steps no
+  longer go two up or two down, which lit the top of a pillar or a wall exactly 2 high: `patchSparesAPillarTop`).
 - **Who a hit reaches** (fix round): a move that hits each victim once takes its victims as the hit lands and tries a
   swallowed hit again on the next few ticks for those only (`strikeOnce`); before, a player behind cover at the
   supernova's burst who stepped out 1 to 3 ticks later took the whole ultimate. The review named the supernova, the
@@ -1017,6 +1019,17 @@ the stage-a code first, except the reload test, which only adds cover):
 | A reload | `NextKindle` saved and fired from `passiveTick`; none saved once dead | `nextKindleSurvivesAReload` |
 | What players do to sun fire | a block, water, a blast, each followed by the expiry | `sunFireBreachedThenExpires` |
 
+### Second fix round (stage a re-review)
+
+One important item and the notes' nits, before stage b (TDD: each test failed on the code before it):
+
+| Fix | What changed | Test |
+|---|---|---|
+| A door, a ladder or an open trapdoor at the feet | `groundUnder` judged ground and headroom by whole blocks: a door (open or closed) or a ladder collides along one side of its block, the full block high, so for a player standing in one the scan took that block as ground, saw the upper half (or the next ladder block) as no headroom and gave none: no eclipse strike, no aimed glob for that player; in an open trapdoor's block the circle lay at head height. Now only the collision boxes that hold the point (x, z) count, for the ground block and for the block above, and the height is the standing height at that point (`standingHeightAt`, `ZoneGround.standingHeight`'s rule per point: a stair's lower half gives its own height). A side slab or a door's edge beside the point never blocks; a wall or a pillar at the point still does. Kept: a floor under a ceiling 2 up, slabs (bottom half up, top a block up), a carpet, snow (one layer lies on the floor, more show their drawn top), a fence or a wall at the feet (the ground under it), a hut's floor, none in a 2-high wall column | `groundUnderThePointInThinBlocks` (also a player climbing the ladder: the floor; a point inside a door's side: none), `eclipseStrikesInDoorsAndOnLadders`, `riseRainsIntoDoorsAndOntoLadders`; `groundUnderTheFeetHasRoom` unchanged and green |
+| An aimed glob into a wall | where a glob's lead and jitter (at most 0.6 a side) fall into a wall, a pillar or a door's side beside its player, the glob comes under the player's feet instead of being dropped (with the point rule a door's 3-pixel side is such a wall; before, a player against a wall lost the glob the same way) | `riseRainsIntoDoorsAndOntoLadders` (flaky without it: about 1 glob in 10 per stand) |
+| Sun fire on a 2-high pillar | `fireCell`'s steps went two up and two down (`CELL_STEPS`), so a patch lit the top of a pillar or a wall exactly 2 high (and the bottom of a pit 2 deep); now level, a step up, a step down, as the notes said ("never on a pillar or a wall"); `PATCH_LEVEL` (its bound) was then dead and is gone | `patchSparesAPillarTop` (and a 1-high step in the patch still burns) |
+| Notes | the shared-convention paragraph (the herald scans from the feet, at the point; it no longer passes `feetY - 2`), the rain overlap bound (88 ticks: 4 waves of 22, not 66) | - |
+
 ### Open for phase 3
 
 - **Shields and the herald's blows** (balance): its hits are `strike`, a melee `mobAttack` from the herald, so a raised
@@ -1028,14 +1041,19 @@ the stage-a code first, except the reload test, which only adds cover):
   `no_knockback` for the falling ones), or a framework option on `strike`. The sun fire already has its own type.
 - **The ground under a player, shared convention**: `ZoneGround.groundY(level, x, z, fromY, depth)` starts 2 blocks over
   `fromY`, so a boss that passes a player's feet height puts its zone on a low roof over the player (a 2-high hut), where
-  it is not seen from inside but still hits (zones hit 3 blocks below themselves). The herald passes `feetY - 2`
-  (`SunHerald.groundUnder`); other bosses that place zones under players with `groundY(..., e.getY(), ...)` have the same
-  issue. A shared helper (from the feet, or requiring headroom as `ZoneGround.surface` does) would settle it.
+  it is not seen from inside but still hits (zones hit 3 blocks below themselves). The herald does not use it under a
+  player: its own `SunHerald.groundUnder` scans from the feet down, judges ground and headroom at the point (only the
+  collision boxes that hold (x, z) count, so a door, a ladder or an open trapdoor at the feet is no wall), and gives none
+  inside a wall or a pillar. Other bosses that place zones under players with `groundY(..., e.getY(), ...)` have the roof
+  issue. A shared helper on `ZoneGround` (the herald's scan, moved there) would settle it for all.
 - **Overlapping rain patches**: a glob's patch over cells still burning from an earlier glob skips them, so those keep the
-  earlier (at most 66 ticks earlier) expiry and go out first. A layer that could take the later expiry would need an
+  earlier (at most 88 ticks earlier: 4 waves of 22) expiry and go out first. A layer that could take the later expiry would need an
   `ArenaEdits` call to re-time a standing edit; not worth one for this.
 - **The burst's reach**: the supernova hits within a 40-block sphere round its core and inside its 40-block circle (the
   1.x box was 40 blocks each way): a player more than about 40 blocks above its core is out of it.
+- **`SafePush.burns()` names `stars.SunFireBlock`** (a shared framework class knowing a Stars block, added in the first fix
+  round): phase 3 moves it to a block tag (unsafe landing ground: lava, fire, magma, sun fire), so no lane's block is
+  named in `boss/`.
 
 ### Effects for stage b (Fx 2.0)
 

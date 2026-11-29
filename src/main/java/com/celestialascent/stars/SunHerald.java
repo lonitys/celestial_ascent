@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -115,8 +116,6 @@ public class SunHerald extends CelestialBoss {
     /** Sun fire burns whoever stands in it this hard, every this many ticks (outside scenes). */
     public static final int SUN_FIRE_EVERY = 20;
     public static final float SUN_FIRE_DAMAGE = 2;
-    /** How far above or below home's floor a patch may lie (not on pillars, not down a pit). */
-    private static final double PATCH_LEVEL = 2;
 
     // ---- solar_flare ----
     /** The beam: its reach along the ground, half its width, how far it turns toward its target a tick (degrees). */
@@ -437,31 +436,66 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * The ground under {@code x, z} looked for from the feet height {@code feetY} down, at most {@code depth} blocks: the
-     * first block one can stand on, at its {@linkplain ZoneGround#standingHeight standing height}, if it has room over it
-     * (no block with collision right above it); else null, as over the void (no strike lands there). From the feet,
-     * never from above them: a player in a low hut gets its zone on the hut's floor, where it stands, not on the roof
-     * over it ({@link ZoneGround#groundY} starts 2 blocks over the height it is given). With room over it: a column
-     * inside a wall or a pillar at the feet's height is no ground (a stray glob there would lie in the wall, and its fire
-     * reach the roof), and the look goes no deeper. A shared convention for phase 3: see the lane notes.
+     * The ground under the point {@code x, z} looked for from the feet height {@code feetY} down, at most {@code depth}
+     * blocks: the first block one can stand on at that point, at its standing height there ({@link #standingHeightAt}),
+     * if it has room over it (no block colliding at that point right above it); else null, as over the void (no strike
+     * lands there). From the feet, never from above them: a player in a low hut gets its zone on the hut's floor, where it
+     * stands, not on the roof over it ({@link ZoneGround#groundY} starts 2 blocks over the height it is given). With room
+     * over it: a column inside a wall or a pillar at the feet's height is no ground (a stray glob there would lie in the
+     * wall, and its fire reach the roof), and the look goes no deeper.
+     *
+     * <p>Judged at the point, not by whole blocks: only collision boxes that hold the point (seen from above) count. A
+     * door (open or closed), a ladder or an open trapdoor collides only along one side of its block, the full block high,
+     * so a player standing in one has the floor under it and room over that, not a "wall" at its feet (or, in the open
+     * trapdoor, its zone at head height); a side slab or a door's edge beside the point never blocks, a wall or a pillar
+     * at the point still does. A shared convention for phase 3: see the lane notes.
      */
     private Vec3 groundUnder(double x, double z, double feetY, int depth) {
         int bx = Mth.floor(x), bz = Mth.floor(z), start = Mth.floor(feetY + 1e-3);
+        double fx = x - bx, fz = z - bz;
         for (int i = 0; i < depth; i++) {
             BlockPos ground = new BlockPos(bx, start - i, bz);
-            double top = collisionTop(ground);
-            if (top <= 0 || top > 1 + 1e-6) continue; // air, a plant, a thin cover, a fence: look further down
-            double over = collisionTop(ground.above());
+            double top = topAt(collision(ground), fx, fz);
+            if (top <= 0 || top > 1 + 1e-6) continue; // nothing at the point (air, a plant, a thin cover, a door's side beside it), a fence: look further down
+            double over = topAt(collision(ground.above()), fx, fz);
             if (over > 0 && over <= 1 + 1e-6) return null; // inside a wall or a pillar
-            return new Vec3(x, ZoneGround.standingHeight(level(), ground), z);
+            return new Vec3(x, standingHeightAt(ground, fx, fz), z);
         }
         return null;
     }
 
-    /** The top of a block's collision (0 without any: air, a plant, a thin cover), as ZoneGround reads ground. */
-    private double collisionTop(BlockPos pos) {
-        var shape = level().getBlockState(pos).getCollisionShape(level(), pos);
-        return shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
+    private VoxelShape collision(BlockPos pos) {
+        return level().getBlockState(pos).getCollisionShape(level(), pos);
+    }
+
+    /**
+     * The top of the boxes of {@code shape} that hold the point {@code fx, fz} of the block's column (0 to 1, seen from
+     * above; edges count), or 0 where none does.
+     */
+    private static double topAt(VoxelShape shape, double fx, double fz) {
+        double top = 0;
+        for (AABB box : shape.toAabbs()) {
+            if (fx >= box.minX - 1e-6 && fx <= box.maxX + 1e-6 && fz >= box.minZ - 1e-6 && fz <= box.maxZ + 1e-6) top = Math.max(top, box.maxY);
+        }
+        return top;
+    }
+
+    /**
+     * {@link ZoneGround#standingHeight} at a point of the column: the top one sees on the block at that point (its
+     * collision, or its drawn top where that is higher: snow layers), lifted to the top of a thin cover lying on it
+     * without collision (one snow layer, a carpet of petals).
+     */
+    private double standingHeightAt(BlockPos pos, double fx, double fz) {
+        BlockState state = level().getBlockState(pos);
+        double top = Math.max(topAt(state.getCollisionShape(level(), pos), fx, fz), Math.min(1, topAt(state.getShape(level(), pos), fx, fz)));
+        double h = pos.getY() + top;
+        BlockPos above = pos.above();
+        BlockState cover = level().getBlockState(above);
+        if (cover.getCollisionShape(level(), above).isEmpty()) {
+            double c = topAt(cover.getShape(level(), above), fx, fz);
+            if (c > 0 && c <= ZoneGround.MAX_COVER + 1e-6) h = Math.max(h, above.getY() + c);
+        }
+        return h;
     }
 
     /** Whether a point is within the home leash with room to spare: a gap closer must end where it may stay. */
@@ -825,8 +859,9 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * One wave of the rain: a glob aimed at each player it aims at (where it will be in {@link #RAIN_LEAD} ticks, at
-     * most {@link #RAIN_JITTER} off) and {@link #RAIN_STRAYS} more round where it rose from. Each glob's circle fills while
-     * it falls; it strikes everyone in the circle and leaves a small patch of sun fire there.
+     * most {@link #RAIN_JITTER} off; under its feet where that point has no ground, as in a wall beside it) and
+     * {@link #RAIN_STRAYS} more round where it rose from. Each glob's circle fills while it falls; it strikes everyone in
+     * the circle and leaves a small patch of sun fire there.
      */
     private void rainWave() {
         Set<LivingEntity> targets = aimTargets(riseTarget, ECLIPSE_REACH + 8);
@@ -835,6 +870,8 @@ public class SunHerald extends CelestialBoss {
             double x = lead.x + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
             double z = lead.z + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
             Vec3 at = groundUnder(x, z, e.getY(), 16);
+            // The lead and the jitter fell into a wall, a pillar or a door's side: the glob comes under its feet.
+            if (at == null) at = groundUnder(e.getX(), e.getZ(), e.getY(), 16);
             if (at != null) glob(at);
         }
         Vec3 base = Vec3.atBottomCenterOf(home());
@@ -974,21 +1011,24 @@ public class SunHerald extends CelestialBoss {
         return lit;
     }
 
-    /** Heights a sun-fire cell may lie at from a patch's own level, the closest first: level, a step up, a step down. */
-    private static final int[] CELL_STEPS = {0, 1, -1, 2, -2};
+    /**
+     * Heights a sun-fire cell may lie at from a patch's own level, the closest first: level, a step up, a step down. Not
+     * two: the top of a pillar or a wall 2 high (or the bottom of a pit 2 deep) is no step.
+     */
+    private static final int[] CELL_STEPS = {0, 1, -1};
 
     /**
      * The cell sun fire may burn in over the column {@code x, z}, near the height {@code y} (a patch's ground): of the
-     * cells at most {@link #PATCH_LEVEL} above or below it, the one closest to it that {@link #burnable may burn}.
+     * cells at most a step above or below it ({@link #CELL_STEPS}), the one closest to it that {@link #burnable may burn}.
      * Looked for from the patch's own level outward, never from above: the roof over a player's low hut is no ground
-     * for a patch on its floor (the cell on the floor is), and a pillar or a wall gives none. Null where there is none
-     * (the void, a slab, a pit, a pillar, a wall).
+     * for a patch on its floor (the cell on the floor is), and a pillar or a wall gives none (2 high or more: its top is
+     * out of reach). Null where there is none (the void, a slab, a pit, a pillar, a wall).
      */
     private BlockPos fireCell(int x, int z, double y) {
         int level = Mth.floor(y + 1e-3);
         for (int dy : CELL_STEPS) {
             BlockPos cell = new BlockPos(x, level + dy, z);
-            if (Math.abs(cell.getY() - y) <= PATCH_LEVEL + 1e-6 && burnable(cell)) return cell;
+            if (burnable(cell)) return cell;
         }
         return null;
     }

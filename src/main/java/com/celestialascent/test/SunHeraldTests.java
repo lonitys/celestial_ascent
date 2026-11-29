@@ -19,6 +19,7 @@ import com.celestialascent.stars.SunHerald;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -44,7 +45,14 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -1864,6 +1872,185 @@ public final class SunHeraldTests {
         });
     }
 
+    // ------------------------------------------------------------------ thin blocks at the feet
+
+    /** The thin stands (helper x, z of the block a player stands in, 4 apart): an open door, a closed door, a ladder, an open trapdoor. */
+    private static final int[][] THIN = {{2, 4}, {6, 4}, {10, 4}, {14, 4}};
+    private static final String[] THIN_NAMES = {"in an open door", "in a closed door", "on a ladder", "in an open trapdoor"};
+
+    /**
+     * Builds the {@link #THIN} stands on the floor: an open and a closed door (both halves), a ladder 3 high on a wall of
+     * stone bricks north of it, an open trapdoor. Each collides only along one side of its block, the full block high,
+     * never at the block's middle. The positions placed (absolute), to take them away again.
+     */
+    private static List<BlockPos> thinStands(GameTestHelper h) {
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        List<BlockPos> out = new ArrayList<>();
+        BiConsumer<BlockPos, BlockState> put = (rel, s) -> {
+            BlockPos at = h.absolutePos(rel);
+            h.getLevel().setBlock(at, s, quiet);
+            out.add(at);
+        };
+        for (int k = 0; k < 2; k++) {
+            BlockState door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH).setValue(DoorBlock.OPEN, k == 0);
+            put.accept(new BlockPos(THIN[k][0], 2, THIN[k][1]), door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
+            put.accept(new BlockPos(THIN[k][0], 3, THIN[k][1]), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+        }
+        for (int y = 2; y <= 4; y++) {
+            put.accept(new BlockPos(THIN[2][0], y, THIN[2][1] - 1), Blocks.STONE_BRICKS.defaultBlockState());
+            put.accept(new BlockPos(THIN[2][0], y, THIN[2][1]), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH));
+        }
+        put.accept(new BlockPos(THIN[3][0], 2, THIN[3][1]),
+                Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, Direction.NORTH).setValue(TrapDoorBlock.OPEN, true));
+        return out;
+    }
+
+    /**
+     * The ground the herald's zones under a creature use at helper {@code x, z}, from feet {@code feet} over the floor:
+     * {@code want} over the floor, or none for null.
+     */
+    private static void groundCase(GameTestHelper h, SunHerald boss, double floor, String what, double x, double z, double feet, Double want) {
+        Vec3 v = h.absoluteVec(new Vec3(x, 0, z));
+        Vec3 g = boss.groundAt(v.x, v.z, floor + feet);
+        if (want == null) CoreTests.eq(h, null, g, what);
+        else h.assertTrue(g != null && Math.abs(g.y - (floor + want)) < 1e-6, what + ": " + (g == null ? "none" : g.y - floor) + ", not " + want);
+    }
+
+    /** A survival player standing in the middle of each {@link #THIN} stand, on the floor, not moving. */
+    private static List<ServerPlayer> thinPlayers(GameTestHelper h) {
+        List<ServerPlayer> out = new ArrayList<>();
+        for (int[] s : THIN) out.add(Bosses2Tests.survivalPlayer(h, new Vec3(s[0] + 0.5, 2, s[1] + 0.5)));
+        return out;
+    }
+
+    /**
+     * The ground under a point is judged at that point: a door (open or closed), a ladder and an open trapdoor collide
+     * only along one side of their block, the full block high, so a player standing in one (at the block's middle) has
+     * the floor under it, and so has one climbing the ladder 2 up; a point inside a door's side is in a wall. What held
+     * before still holds: a bottom slab (half a block up), a top slab (a block up), a carpet, snow (one layer lies on the
+     * floor; three show their drawn top), a fence and a wall at the feet (the ground under them), a 1-thick floor with a
+     * ceiling 2 up (the floor).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = MECHANICS)
+    public static void groundUnderThePointInThinBlocks(GameTestHelper h) {
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        List<BlockPos> placed = thinStands(h);
+        BiConsumer<BlockPos, BlockState> put = (rel, s) -> {
+            BlockPos at = h.absolutePos(rel);
+            h.getLevel().setBlock(at, s, quiet);
+            placed.add(at);
+        };
+        put.accept(new BlockPos(2, 2, 8), Blocks.STONE_BRICK_SLAB.defaultBlockState());
+        put.accept(new BlockPos(5, 2, 8), Blocks.STONE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        put.accept(new BlockPos(8, 2, 8), Blocks.WHITE_CARPET.defaultBlockState());
+        put.accept(new BlockPos(11, 2, 8), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
+        put.accept(new BlockPos(14, 2, 8), Blocks.SNOW.defaultBlockState());
+        put.accept(new BlockPos(2, 2, 12), Blocks.OAK_FENCE.defaultBlockState());
+        put.accept(new BlockPos(5, 2, 12), Blocks.COBBLESTONE_WALL.defaultBlockState());
+        put.accept(new BlockPos(8, 4, 12), Blocks.STONE_BRICKS.defaultBlockState()); // a ceiling 2 up
+        SunHerald boss = herald(h, new BlockPos(12, 2, 13), 1);
+        boss.setNoAi(true);
+        double floor = h.absoluteVec(new Vec3(0, 2, 0)).y;
+        h.runAfterDelay(2, () -> {
+            for (int k = 0; k < THIN.length; k++) groundCase(h, boss, floor, THIN_NAMES[k], THIN[k][0] + 0.5, THIN[k][1] + 0.5, 0, 0.0);
+            groundCase(h, boss, floor, "climbing the ladder 2 up", THIN[2][0] + 0.5, THIN[2][1] + 0.5, 2, 0.0);
+            groundCase(h, boss, floor, "inside the closed door's side", THIN[1][0] + 0.5, THIN[1][1] + 0.95, 0, null);
+            groundCase(h, boss, floor, "on a bottom slab", 2.5, 8.5, 0.5, 0.5);
+            groundCase(h, boss, floor, "on a top slab", 5.5, 8.5, 1, 1.0);
+            groundCase(h, boss, floor, "on a carpet", 8.5, 8.5, 1 / 16.0, 1 / 16.0);
+            groundCase(h, boss, floor, "on three snow layers", 11.5, 8.5, 0.25, 0.375);
+            groundCase(h, boss, floor, "in one snow layer", 14.5, 8.5, 0, 0.125);
+            groundCase(h, boss, floor, "a fence at the feet", 2.5, 12.5, 0, 0.0);
+            groundCase(h, boss, floor, "a wall at the feet", 5.5, 12.5, 0, 0.0);
+            groundCase(h, boss, floor, "under a ceiling 2 up", 8.5, 12.5, 0, 0.0);
+            done(h, boss);
+            for (BlockPos p : placed) h.getLevel().setBlock(p, Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A player standing in an open door, a closed door, a ladder or an open trapdoor gets the eclipse's circle on the
+     * floor under it (not none, as when the door's or the ladder's full-height side read as a wall at the feet; not at
+     * head height, on the open trapdoor's side) and is struck. A batch of its own (four players).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "herald_thin_eclipse")
+    public static void eclipseStrikesInDoorsAndOnLadders(GameTestHelper h) {
+        List<BlockPos> stands = thinStands(h);
+        List<ServerPlayer> players = thinPlayers(h);
+        SunHerald boss = herald(h, ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, players.get(0));
+        AiRuleTests.idle(boss);
+        List<float[]> dealt = new ArrayList<>();
+        for (ServerPlayer p : players) dealt.add(tracker(h, boss, p));
+        double floor = h.absoluteVec(new Vec3(0, 2, 0)).y;
+        BossAttack eclipse = boss.attack("eclipse");
+        h.runAfterDelay(START, () -> {
+            for (float[] d : dealt) d[0] = 0;
+            for (ServerPlayer p : players) stand(p);
+            boss.setNoAi(false);
+            boss.forceAttack(eclipse, players.get(0));
+        });
+        h.runAfterDelay(START + 1 + eclipse.impactTick() - 4, () -> {
+            for (int k = 0; k < players.size(); k++) {
+                List<WarningZone> under = zonesNear(h, boss, Telegraph.Shape.CIRCLE, SunHerald.ECLIPSE_RADIUS, players.get(k), 1);
+                h.assertFalse(under.isEmpty(), THIN_NAMES[k] + ": the first strike's circle under the player shows");
+                for (WarningZone z : under) {
+                    h.assertTrue(Math.abs(z.getY() - floor) < 0.05, THIN_NAMES[k] + ": the circle lies on the floor: " + (z.getY() - floor));
+                }
+            }
+        });
+        h.runAfterDelay(START + eclipse.duration() + 3, () -> {
+            for (int k = 0; k < players.size(); k++) h.assertTrue(dealt.get(k)[0] > 0, THIN_NAMES[k] + ": the strikes hurt the player");
+            done(h, boss, players.toArray(ServerPlayer[]::new));
+            clearHut(h, stands);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The rain's first wave aims a glob at each player standing in an open door, a closed door, a ladder or an open
+     * trapdoor: its circle lies on the floor under the player and the glob strikes. Where the glob's lead and jitter
+     * fall into a wall or a door's side, it comes under the player's feet instead. A batch of its own (the rise).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_thin_rise", skyAccess = true)
+    public static void riseRainsIntoDoorsAndOntoLadders(GameTestHelper h) {
+        List<BlockPos> stands = thinStands(h);
+        List<ServerPlayer> players = thinPlayers(h);
+        SunHerald boss = herald(h, ON, 2);
+        boss.setNoAi(true);
+        target(h, boss, players.get(0));
+        AiRuleTests.idle(boss);
+        List<float[]> dealt = new ArrayList<>();
+        for (ServerPlayer p : players) dealt.add(tracker(h, boss, p));
+        double floor = h.absoluteVec(new Vec3(0, 2, 0)).y;
+        BossAttack rise = boss.attack("heliacal_rise");
+        int impact = START + 1 + rise.impactTick();
+        h.runAfterDelay(START, () -> {
+            for (float[] d : dealt) d[0] = 0;
+            for (ServerPlayer p : players) stand(p);
+            boss.setNoAi(false);
+            boss.forceAttack(rise, players.get(0));
+        });
+        h.runAfterDelay(impact + 4, () -> {
+            for (int k = 0; k < players.size(); k++) {
+                ServerPlayer p = players.get(k);
+                List<WarningZone> globs = zonesNear(h, boss, Telegraph.Shape.CIRCLE, SunHerald.RAIN_RADIUS, p, 1.5);
+                h.assertFalse(globs.isEmpty(), THIN_NAMES[k] + ": the glob aimed at the player shows");
+                for (WarningZone z : globs) {
+                    h.assertTrue(Math.abs(z.getY() - floor) < 0.05, THIN_NAMES[k] + ": the glob's circle lies on the floor: " + (z.getY() - floor));
+                }
+            }
+        });
+        h.runAfterDelay(impact + SunHerald.RAIN_FALL + 3, () -> {
+            for (int k = 0; k < players.size(); k++) h.assertTrue(dealt.get(k)[0] > 0, THIN_NAMES[k] + ": the glob struck the player");
+            done(h, boss, players.toArray(ServerPlayer[]::new));
+            clearHut(h, stands);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ its kindling
 
     /**
@@ -2015,6 +2202,31 @@ public final class SunHeraldTests {
                 }
             }
             boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * Sun fire never burns on a pillar or a wall: a patch over a pillar exactly 2 high lights the floor round it, never
+     * the pillar's top; a 1-high step in it burns on its top (one steps onto it).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "herald_fire_pillar")
+    public static void patchSparesAPillarTop(GameTestHelper h) {
+        h.setBlock(new BlockPos(8, 2, 6), Blocks.STONE_BRICKS);
+        h.setBlock(new BlockPos(8, 3, 6), Blocks.STONE_BRICKS); // a pillar 2 high
+        h.setBlock(new BlockPos(10, 2, 6), Blocks.STONE_BRICKS); // a step
+        SunHerald boss = herald(h, ON, 1);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        h.runAfterDelay(5, () -> {
+            boss.ignite(h.absoluteVec(new Vec3(9.0, 2, 6.5)), 2.5, 200);
+            List<BlockPos> cells = boss.sunFireCells();
+            BlockPos top = h.absolutePos(new BlockPos(8, 4, 6)), step = h.absolutePos(new BlockPos(10, 3, 6));
+            h.assertFalse(cells.contains(top), "no sun fire on the pillar's top: " + cells);
+            h.assertTrue(cells.contains(step), "sun fire on the step: " + cells);
+            h.assertTrue(cells.stream().anyMatch(c -> c.getY() == top.getY() - 2), "sun fire on the floor round the pillar: " + cells);
+            boss.discard();
+            for (BlockPos p : List.of(new BlockPos(8, 2, 6), new BlockPos(8, 3, 6), new BlockPos(10, 2, 6))) h.setBlock(p, Blocks.AIR);
             h.succeed();
         });
     }
