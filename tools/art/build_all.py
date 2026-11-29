@@ -15,15 +15,15 @@ ITEMS = ['copper_aster', 'silver_aster', 'gold_aster', 'titan_aster', 'ender_ast
          'frost_sigil', 'tide_sigil', 'storm_sigil', 'magma_sigil',
          'titan_helmet', 'titan_chestplate', 'titan_leggings', 'titan_boots', 'dragon_heart']
 MODELS = ['bank_counter', 'shop_stall', 'titan_anvil', 'relic_pedestal', 'titan_forge',
-          'frost_altar', 'tide_altar', 'storm_altar', 'magma_altar']
+          'frost_altar', 'tide_altar', 'storm_altar', 'magma_altar', 'lore_tablet']
 GUIS = ['bank', 'shop_owner', 'shop_buyer', 'titan_forge']
 VILLAGERS = ['banker', 'titansmith', 'relic_dealer']
 ANGLES = {-45, -22.5, 0, 22.5, 45}
 
 
 def generate():
-    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects
-    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects):
+    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects, gen_ruin_art
+    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects, gen_ruin_art):
         m.main()
 
 

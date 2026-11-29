@@ -27,6 +27,7 @@ public final class CelestialAscent {
         com.celestialascent.weapons.Enchants.init();
         com.celestialascent.effects.GroundedEffect.init();
         com.celestialascent.guide.Guide.init();
+        com.celestialascent.ruins.Ruins.init();
         com.celestialascent.core.DisplayBlockEntity.TYPE.getClass();
         com.celestialascent.retrogen.Retrogen.MOVED.getClass();
         com.celestialascent.armor.ArmorStages.STAGE.getClass();

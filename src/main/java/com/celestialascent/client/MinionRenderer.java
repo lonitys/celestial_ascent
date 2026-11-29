@@ -20,12 +20,29 @@ public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
     /** Ticks a dying minion stays tinted red, like a hit. */
     private static final int DEATH_FLASH = 3;
 
+    /** The guardian look (textures/entity/&lt;name&gt;_guardian.png + _glowmask), or null if this minion has none. */
+    private final ResourceLocation guardianTexture;
+
     public MinionRenderer(EntityRendererProvider.Context ctx, String name, float shadow) {
+        this(ctx, name, shadow, false);
+    }
+
+    /**
+     * {@code guardianLook}: a ruin vault's guardian ({@link BossMinion#isGuardian}) wears textures/entity/&lt;name&gt;_guardian.png
+     * (and its _glowmask) instead of the usual texture.
+     */
+    public MinionRenderer(EntityRendererProvider.Context ctx, String name, float shadow, boolean guardianLook) {
         // The head looks around, except while it appears and while it dies: those clips own the head.
         super(ctx, new HeadLookModel<T>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name),
                 m -> !m.isEmerging() && !m.isDeadOrDying()));
         this.shadowRadius = shadow;
+        this.guardianTexture = guardianLook ? ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_guardian.png") : null;
         addRenderLayer(new AutoGlowingGeoLayer<>(this)); // <texture>_glowmask.png
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(T animatable) {
+        return guardianTexture != null && animatable.isGuardian() ? guardianTexture : super.getTextureLocation(animatable);
     }
 
     @Override

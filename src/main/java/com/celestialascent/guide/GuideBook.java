@@ -29,6 +29,7 @@ public final class GuideBook {
         GuideChapters.ALL.size();
         NextStep.values();
         GuideUi.RUNGS.size();
+        LoreEntries.entries().size();
         return STRINGS;
     }
 

@@ -31,6 +31,13 @@ public class BlockLootGen extends BlockLootSubProvider {
             if (b instanceof AltarBlock || b instanceof SummonAltarBlock || unbreakable.contains(b)) add(b, noDrop());
             else if (b == Stars.STARDUST_ORE.get()) add(b, createOreDrop(b, Stars.STARDUST.get()));
             else if (b == Abyss.VOID_ESSENCE_ORE.get()) add(b, createOreDrop(b, Abyss.VOID_ESSENCE.get()));
+            else if (b == com.celestialascent.ruins.Ruins.LORE_TABLET.get()) add(b, net.minecraft.world.level.storage.loot.LootTable.lootTable()
+                    .withPool(applyExplosionCondition(b, net.minecraft.world.level.storage.loot.LootPool.lootPool()
+                            .setRolls(net.minecraft.world.level.storage.loot.providers.number.ConstantValue.exactly(1))
+                            .add(net.minecraft.world.level.storage.loot.entries.LootItem.lootTableItem(b)
+                                    .apply(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction
+                                            .copyComponents(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction.Source.BLOCK_ENTITY)
+                                            .include(com.celestialascent.ruins.Ruins.LORE.get()))))));
             else dropSelf(b);
         }
     }

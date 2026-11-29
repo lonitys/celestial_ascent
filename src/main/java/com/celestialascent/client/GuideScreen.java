@@ -113,6 +113,11 @@ public class GuideScreen extends Screen {
         if (chapterId != null) s.jump(chapterId, anchor);
     }
 
+    /** Opens the codex at an inscription in the inscriptions chapter (reading a lore tablet). */
+    public static void openLore(String id) {
+        open(GuideChapters.LORE, id);
+    }
+
     /** Opens the codex at one of the front's spreads (dev showcase): 0 the front, 1 on the contents continued. */
     public static void openFrontSpread(int spread) {
         open(null, null);
@@ -510,7 +515,8 @@ public class GuideScreen extends Screen {
     private Layout build(Chapter c) {
         Layout layout = new Layout();
         List<FormattedCharSequence> title = font.split(Component.translatable(c.titleKey()).withStyle(ChatFormatting.BOLD), PAGE_W);
-        List<Element> elements = c.elements();
+        // The inscriptions chapter shows the ruins' inscriptions this player has read (the rest as hints).
+        List<Element> elements = com.celestialascent.guide.LoreEntries.expand(c, com.celestialascent.ruins.Lore.Sync.clientRead);
         Map<Element, List<FormattedCharSequence>> lines = new java.util.IdentityHashMap<>();
         java.util.function.Function<Element, List<FormattedCharSequence>> split = e -> lines.computeIfAbsent(e, x -> switch (x) {
             case GuideBook.Heading h -> font.split(heading(h), PAGE_W);

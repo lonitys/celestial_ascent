@@ -106,7 +106,7 @@ public final class SiteCheck {
      * Blocks between the bottom of each structure and the ground it stands on (the negative start height of
      * its jigsaw definition). Structures not listed (in water or at a fixed height) get no terrain blending.
      */
-    private static final Map<String, Integer> GROUND_OFFSET = Map.of("frost_shrine", 3, "storm_shrine", 3, "ruined_capital", 5,
+    private static final Map<String, Integer> GROUND_OFFSET = Map.of("storm_shrine", 3, "ruined_capital", 5,
             "star_gate", 4, "trade_city", 0, "trade_city_desert", 0, "trade_city_savanna", 0, "trade_city_taiga", 0, "trade_city_snowy", 0);
 
     /**
@@ -115,13 +115,31 @@ public final class SiteCheck {
      */
     static boolean isCity(Holder<Structure> structure, StructureStart start) {
         String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
-        return id.startsWith("trade_city") && !start.getPieces().isEmpty();
+        // A ruin complex (Ruins 2.0) is built the same way: a rigid core first, paths that follow the ground, the rest.
+        return (id.startsWith("trade_city") || structure.value() instanceof com.celestialascent.ruins.RuinStructure) && !start.getPieces().isEmpty();
+    }
+
+    /** Blocks between the bottom of the core (or the structure) and its ground layer, or empty for none known. */
+    private static java.util.Optional<Integer> groundOffset(Holder<Structure> structure) {
+        if (structure.value() instanceof com.celestialascent.ruins.RuinStructure ruin) {
+            return ruin.site().fixedY().isPresent() || ruin.site().water() != com.celestialascent.ruins.SiteRules.Water.DRY
+                    ? java.util.Optional.empty() : java.util.Optional.of(ruin.groundLevel());
+        }
+        String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
+        return java.util.Optional.ofNullable(GROUND_OFFSET.get(id));
     }
 
     static java.util.Optional<Integer> groundLevel(Holder<Structure> structure, BoundingBox box) {
-        String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
-        Integer off = GROUND_OFFSET.get(id);
-        return off == null ? java.util.Optional.empty() : java.util.Optional.of(box.minY() + off);
+        return groundOffset(structure).map(off -> box.minY() + off);
+    }
+
+    private static boolean fixedHeight(Holder<Structure> structure, String id) {
+        return FIXED_HEIGHT.contains(id) || structure.value() instanceof com.celestialascent.ruins.RuinStructure r && r.site().fixedY().isPresent();
+    }
+
+    private static boolean inWater(Holder<Structure> structure, String id) {
+        return IN_WATER.contains(id) || structure.value() instanceof com.celestialascent.ruins.RuinStructure r
+                && r.site().water() != com.celestialascent.ruins.SiteRules.Water.DRY;
     }
 
     /** The structure's box plus the blended margin and a little more: no player build may be in here. */
@@ -168,7 +186,7 @@ public final class SiteCheck {
         // Only checked where the land exists: measuring a missing chunk would generate it.
         var center = core.getCenter();
         if (Retrogen.chunkState(level, new ChunkPos(center.getX() >> 4, center.getZ() >> 4)) == Retrogen.ChunkState.FULL) {
-            int groundCenter = FIXED_HEIGHT.contains(id) ? center.getY() : groundY(level, center.getX(), center.getZ(), null);
+            int groundCenter = fixedHeight(structure, id) ? center.getY() : groundY(level, center.getX(), center.getZ(), null);
             if (!structure.value().biomes().contains(level.getBiome(new BlockPos(center.getX(), groundCenter, center.getZ())))) {
                 return Site.of(Result.WRONG_BIOME, "wrong biome");
             }
@@ -195,7 +213,7 @@ public final class SiteCheck {
 
         int dy = 0;
         String terrain = "fixed height";
-        if (!FIXED_HEIGHT.contains(id)) {
+        if (!fixedHeight(structure, id)) {
             // Terrain: sample the footprint every 4 blocks.
             List<Integer> heights = new ArrayList<>();
             int water = 0;
@@ -210,7 +228,7 @@ public final class SiteCheck {
             if (heights.isEmpty()) return Site.of(Result.DEFER, "no loaded ground to measure");
             int[] h = heights.stream().mapToInt(Integer::intValue).sorted().toArray();
             int median = h[h.length / 2];
-            if (!IN_WATER.contains(id)) {
+            if (!inWater(structure, id)) {
                 if (water > heights.size() * 0.35) return Site.of(Result.BLOCKED, "too much water");
                 int spread = h[(int) (h.length * 0.9)] - h[(int) (h.length * 0.1)];
                 if (spread > 14) return Site.of(Result.BLOCKED, "ground too uneven (" + spread + " blocks)");
@@ -218,7 +236,7 @@ public final class SiteCheck {
             var gen = level.getChunkSource().getGenerator();
             int generated = gen.getFirstFreeHeight(center.getX(), center.getZ(), Heightmap.Types.WORLD_SURFACE_WG, level, level.getChunkSource().randomState());
             // A city's core has its ground layer at a known height above its bottom; others stand where the generator put them.
-            dy = city ? median - (core.minY() + GROUND_OFFSET.getOrDefault(id, 0) + 1) : median - generated;
+            dy = city ? median - (core.minY() + groundOffset(structure).orElse(0) + 1) : median - generated;
             terrain = "ground " + h[0] + ".." + h[h.length - 1] + ", median " + median;
         }
 

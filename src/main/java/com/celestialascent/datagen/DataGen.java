@@ -37,7 +37,8 @@ public final class DataGen {
 
         gen.addProvider(e.includeServer(), new LootTableProvider(out, Set.of(), List.of(
                 new LootTableProvider.SubProviderEntry(BlockLootGen::new, LootContextParamSets.BLOCK),
-                new LootTableProvider.SubProviderEntry(EntityLootGen::new, LootContextParamSets.ENTITY)), lookup));
+                new LootTableProvider.SubProviderEntry(EntityLootGen::new, LootContextParamSets.ENTITY),
+                new LootTableProvider.SubProviderEntry(RuinLootGen::new, LootContextParamSets.CHEST)), lookup));
         gen.addProvider(e.includeServer(), new RecipeGen(out, lookup));
         BlockTagGen blockTags = gen.addProvider(e.includeServer(), new BlockTagGen(out, lookup, files));
         gen.addProvider(e.includeServer(), new ItemTagGen(out, lookup, blockTags.contentsGetter(), files));

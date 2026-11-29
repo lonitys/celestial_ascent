@@ -67,6 +67,8 @@ import java.util.UUID;
  */
 public abstract class BossMinion extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Boolean> EMERGING = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.BOOLEAN);
+    /** A ruin vault's guardian ({@link #isGuardian}): synced, its renderer may show a guardian look. */
+    private static final EntityDataAccessor<Boolean> GUARDIAN = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.BOOLEAN);
 
     /** Ticks of the spawn: the minion appears out of the ground and stands still. */
     public static final int SPAWN_TICKS = 20;
@@ -96,6 +98,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     private BlockPos bossPos;
     /** Checks in a row that missed its boss while the boss's chunk was not loaded. */
     private int missedChecks;
+    /** Where a guardian keeps watch (its leash's centre), or null. Saved ("GuardPos"). */
+    @Nullable
+    private BlockPos guardPos;
     /** Ticks of the spawn left (server). */
     private int emergeTicks;
     /** Set as it dies with its boss: no XP then. */
@@ -197,6 +202,11 @@ public abstract class BossMinion extends Monster implements GeoEntity {
      * not loaded yet) only on the {@link #MAX_MISSED_CHECKS}th miss in a row.
      */
     private void checkBoss() {
+        if (isGuardian()) {
+            if (guardPos == null) guardPos = blockPosition();
+            restrictTo(guardPos, GUARD_LEASH);
+            return;
+        }
         CelestialBoss b = boss();
         if (b != null) {
             seenBossAt(b.blockPosition());
@@ -205,6 +215,22 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         if (bossPos == null || !(level() instanceof ServerLevel sl) || entitiesLoadedAround(sl, bossPos) || ++missedChecks >= MAX_MISSED_CHECKS) {
             discard();
         }
+    }
+
+    /** A guardian stays within this many blocks of where it keeps watch. */
+    public static final int GUARD_LEASH = 10;
+
+    /**
+     * Whether it is a ruin vault's guardian (ruins: {@code "Guardian": 1b} in the structure NBT): it belongs to no boss,
+     * never leaves for want of one and keeps watch where it was placed, within {@link #GUARD_LEASH} blocks. It fights
+     * like any minion and is never one of a boss's linked minions.
+     */
+    public boolean isGuardian() {
+        return entityData.get(GUARDIAN);
+    }
+
+    public void setGuardian(boolean guardian) {
+        entityData.set(GUARDIAN, guardian);
     }
 
     /** Whether the 3x3 chunks around {@code pos} all have their entities loaded. */
@@ -260,6 +286,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     protected void defineSynchedData(SynchedEntityData.Builder b) {
         super.defineSynchedData(b);
         b.define(EMERGING, false);
+        b.define(GUARDIAN, false);
     }
 
     /**
@@ -547,6 +574,8 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         CelestialBoss b = boss();
         if (b != null) seenBossAt(b.blockPosition()); // where it is now, not at the last check; the leash follows
         if (bossPos != null) tag.put("BossPos", NbtUtils.writeBlockPos(bossPos));
+        if (isGuardian()) tag.putBoolean("Guardian", true);
+        if (guardPos != null) tag.put("GuardPos", NbtUtils.writeBlockPos(guardPos));
     }
 
     /** Mob saves no leash: it is set again around where its boss was. */
@@ -556,6 +585,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         bossId = tag.hasUUID("Boss") ? tag.getUUID("Boss") : null;
         bossPos = null;
         NbtUtils.readBlockPos(tag, "BossPos").ifPresent(this::seenBossAt);
+        setGuardian(tag.getBoolean("Guardian"));
+        guardPos = NbtUtils.readBlockPos(tag, "GuardPos").orElse(null);
+        if (guardPos != null) restrictTo(guardPos, GUARD_LEASH);
     }
 
     // ---- GeckoLib ------------------------------------------------------------------------------

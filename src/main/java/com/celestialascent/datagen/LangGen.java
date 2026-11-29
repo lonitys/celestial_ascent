@@ -401,6 +401,12 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.codex_given", "You received the Celestial Codex. Right-click it to see what to do next.");
         for (var e : com.celestialascent.guide.GuideBook.strings().entrySet()) add(e.getKey(), e.getValue()[0]);
 
+        // ---- ruins ----
+        add(com.celestialascent.ruins.Ruins.LORE_TABLET.get(), "Ancient Tablet");
+        add("tooltip.celestialascent.lore_blank", "Worn smooth, no inscription");
+        add("message.celestialascent.lore_read", "Inscription copied into your Codex: %s");
+        add("message.celestialascent.lore_worn", "The inscription is worn beyond reading.");
+
         // ---- JEI (only shown when JEI is installed) ----
         add("jei.celestialascent.summon", "Boss Summoning");
         add("jei.celestialascent.trades.banker", "Banker Trades");

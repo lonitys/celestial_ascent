@@ -31,6 +31,11 @@ public class BlockTagGen extends BlockTagsProvider {
                 com.celestialascent.abyss.Abyss.VOID_INFUSER.get(), com.celestialascent.abyss.Abyss.ASCENSION_ALTAR.get(), com.celestialascent.empire.Empire.IMPERIAL_FORGE.get());
         tag(BlockTags.DRAGON_IMMUNE).add(com.celestialascent.empire.Empire.PYLON.get(), com.celestialascent.empire.Empire.IMPERIAL_BARRIER.get(), com.celestialascent.empire.Empire.THRONE.get(), com.celestialascent.stars.Stars.STAR_GATE_FRAME.get(),
                 com.celestialascent.stars.Stars.STAR_GATE_PEDESTAL.get(), com.celestialascent.stars.Stars.STAR_PORTAL.get());
+        // Ruins 2.0: the lore tablet, and what the ruins' decay (block_rot) may take away: trims, never walls or floors.
+        tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
+        tag(BlockTags.NEEDS_IRON_TOOL).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
+        tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.STAIRS, BlockTags.SLABS, BlockTags.WALLS)
+                .add(Blocks.IRON_BARS, Blocks.CHAIN, Blocks.GLASS_PANE);
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.DRAGON_IMMUNE).add(a.get()));
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.WITHER_IMMUNE).add(a.get()));
 

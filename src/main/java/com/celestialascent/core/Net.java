@@ -21,5 +21,6 @@ public final class Net {
                 com.celestialascent.boss.BossStagePayload::handle);
         r.playToClient(com.celestialascent.boss.BossScenePayload.TYPE, com.celestialascent.boss.BossScenePayload.STREAM_CODEC,
                 com.celestialascent.boss.BossScenePayload::handle);
+        r.playToClient(com.celestialascent.ruins.Lore.Sync.TYPE, com.celestialascent.ruins.Lore.Sync.STREAM_CODEC, com.celestialascent.ruins.Lore.Sync::handle);
     }
 }

@@ -1,0 +1,104 @@
+package com.celestialascent.ruins;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.util.StringRepresentable;
+
+import java.util.Optional;
+
+/**
+ * Where a ruin may stand ({@link RuinStructure}, the {@code "site"} object of its structure JSON). Every field is
+ * optional; the defaults suit a dry overworld ruin on fairly flat land.
+ *
+ * <ul>
+ *   <li>{@code search_radius}, {@code search_step}: the core may move this far (blocks) from the chunk's middle, in steps
+ *       of this size, to the flattest acceptable spot.</li>
+ *   <li>{@code core_radius}, {@code sample_step}: the ground under the core is sampled within this radius on a grid of
+ *       this step.</li>
+ *   <li>{@code max_spread}: the ground under the core may vary by at most this much (10th to 90th percentile, so a lone
+ *       tree or hole does not count).</li>
+ *   <li>{@code outer_radius}, {@code max_outer_rise}, {@code max_outer_drop}: around the core, out to this radius, the
+ *       land may rise at most so far above the core's ground (no mountain face behind it) and fall at most so far below
+ *       it (no cliff edge in front of it); 90th and 10th percentile.</li>
+ *   <li>{@code water}: {@code dry} (at most 10 % of the core's samples under water), {@code shore} (25 to 75 %),
+ *       {@code submerged} (at least 90 %) or {@code any}.</li>
+ *   <li>{@code level}: the core's floor goes at the median {@code ground} (the solid floor, also under water) or at the
+ *       median {@code surface} (the water's top where there is water).</li>
+ *   <li>{@code biome_share}: at least this share of the core's samples must be in the structure's biomes (the biome at
+ *       the core's middle alone is checked by vanilla too).</li>
+ *   <li>{@code min_y}, {@code max_y}: the core's floor must lie in this range (highland ruins: a high {@code min_y}).</li>
+ *   <li>{@code fixed_y}: the floor goes at exactly this height and the terrain is not sampled (the Nether's lava sea:
+ *       31); only the biome share is checked.</li>
+ * </ul>
+ */
+public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sampleStep, int maxSpread, int outerRadius,
+                        int maxOuterRise, int maxOuterDrop, Water water, Level level, float biomeShare, int minY, int maxY,
+                        Optional<Integer> fixedY) {
+
+    public enum Water implements StringRepresentable {
+        DRY("dry"), SHORE("shore"), SUBMERGED("submerged"), ANY("any");
+
+        public static final Codec<Water> CODEC = StringRepresentable.fromEnum(Water::values);
+        private final String name;
+
+        Water(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return name;
+        }
+
+        /** Whether a site with this share of its core samples under water is acceptable. */
+        public boolean accepts(float share) {
+            return switch (this) {
+                case DRY -> share <= 0.1f;
+                case SHORE -> share >= 0.25f && share <= 0.75f;
+                case SUBMERGED -> share >= 0.9f;
+                case ANY -> true;
+            };
+        }
+    }
+
+    public enum Level implements StringRepresentable {
+        GROUND("ground"), SURFACE("surface");
+
+        public static final Codec<Level> CODEC = StringRepresentable.fromEnum(Level::values);
+        private final String name;
+
+        Level(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return name;
+        }
+    }
+
+    public static final SiteRules DEFAULT = new SiteRules(24, 12, 24, 6, 5, 40, 14, 12, Water.DRY, Level.GROUND, 0.7f,
+            -64, 320, Optional.empty());
+
+    public static final Codec<SiteRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Codec.intRange(0, 48).optionalFieldOf("search_radius", DEFAULT.searchRadius).forGetter(SiteRules::searchRadius),
+            Codec.intRange(2, 32).optionalFieldOf("search_step", DEFAULT.searchStep).forGetter(SiteRules::searchStep),
+            Codec.intRange(4, 64).optionalFieldOf("core_radius", DEFAULT.coreRadius).forGetter(SiteRules::coreRadius),
+            Codec.intRange(2, 16).optionalFieldOf("sample_step", DEFAULT.sampleStep).forGetter(SiteRules::sampleStep),
+            Codec.intRange(0, 64).optionalFieldOf("max_spread", DEFAULT.maxSpread).forGetter(SiteRules::maxSpread),
+            Codec.intRange(0, 96).optionalFieldOf("outer_radius", DEFAULT.outerRadius).forGetter(SiteRules::outerRadius),
+            Codec.intRange(0, 256).optionalFieldOf("max_outer_rise", DEFAULT.maxOuterRise).forGetter(SiteRules::maxOuterRise),
+            Codec.intRange(0, 256).optionalFieldOf("max_outer_drop", DEFAULT.maxOuterDrop).forGetter(SiteRules::maxOuterDrop),
+            Water.CODEC.optionalFieldOf("water", DEFAULT.water).forGetter(SiteRules::water),
+            Level.CODEC.optionalFieldOf("level", DEFAULT.level).forGetter(SiteRules::level),
+            Codec.floatRange(0, 1).optionalFieldOf("biome_share", DEFAULT.biomeShare).forGetter(SiteRules::biomeShare),
+            Codec.INT.optionalFieldOf("min_y", DEFAULT.minY).forGetter(SiteRules::minY),
+            Codec.INT.optionalFieldOf("max_y", DEFAULT.maxY).forGetter(SiteRules::maxY),
+            Codec.INT.optionalFieldOf("fixed_y").forGetter(SiteRules::fixedY)
+    ).apply(i, SiteRules::new));
+
+    /** The search step, rounded to a whole number of sample steps (candidates then share their samples). */
+    public int alignedSearchStep() {
+        return Math.max(sampleStep, Math.round(searchStep / (float) sampleStep) * sampleStep);
+    }
+}

@@ -28,6 +28,9 @@ import java.util.function.Supplier;
 public final class GuideChapters {
     private GuideChapters() {}
 
+    /** The inscriptions chapter: its fixed text here, the ruins' inscriptions added per player ({@link LoreEntries#expand}). */
+    public static final String LORE = "lore";
+
     private static Builder chapter(String id, Supplier<? extends ItemLike> icon, String en, String de) {
         return new Builder(id, icon, en, de);
     }
@@ -632,6 +635,16 @@ public final class GuideChapters {
                             "Takes 40%% off the damage of boss ultimates, the big stage-3 attacks your action bar warns you about (other attacks are not affected). Brew a %s into an Awkward Potion for 3:00, then add redstone for 8:00.",
                             "Nimmt 40 %% des Schadens von Ultimate-Angriffen der Bosse weg, den großen Angriffen der dritten Stufe, vor denen dich die Aktionsleiste warnt (andere Angriffe sind nicht betroffen). Braue einen %s in einen Seltsamen Trank für 3:00, dann mit Redstone für 8:00.",
                             i(Titans.TITAN_SHARD))
+                    .build(),
+
+            // ------------------------------------------------------------------ lore (the ruins' inscriptions)
+            chapter(LORE, com.celestialascent.ruins.Ruins.LORE_TABLET, "Inscriptions", "Inschriften")
+                    .p("intro",
+                            "Ancient tablets stand in the ruins around the bosses' arenas. Use one to read it, and its inscription is copied into this chapter. One tablet in every ruin tells how to wake its boss.",
+                            "In den Ruinen rund um die Arenen der Bosse stehen uralte Tafeln. Benutze eine, um sie zu lesen, dann wird ihre Inschrift in dieses Kapitel übertragen. Eine Tafel in jeder Ruine verrät, wie man ihren Boss weckt.")
+                    .tip("vaults",
+                            "Every ruin hides a vault beneath one of its outlying buildings: chambers with chests, guardians and most of the tablets. Its loot helps on the way, but it is never as good as the boss's own.",
+                            "Jede Ruine verbirgt unter einem ihrer Außengebäude ein Gewölbe: Kammern mit Truhen, Wächtern und den meisten Tafeln. Seine Beute hilft auf dem Weg, ist aber nie so gut wie die des Bosses selbst.")
                     .build(),
 
             // ------------------------------------------------------------------ constellations

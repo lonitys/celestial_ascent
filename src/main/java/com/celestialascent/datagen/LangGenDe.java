@@ -121,6 +121,10 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.tide_core", "Gezeitentitanen-Kern");
         de("item.celestialascent.storm_core", "Sturmtitanen-Kern");
         de("item.celestialascent.magma_core", "Magmatitanen-Kern");
+        de("block.celestialascent.lore_tablet", "Uralte Tafel");
+        de("tooltip.celestialascent.lore_blank", "Glatt verwittert, ohne Inschrift");
+        de("message.celestialascent.lore_read", "Inschrift in deinen Kodex übertragen: %s");
+        de("message.celestialascent.lore_worn", "Die Inschrift ist bis zur Unleserlichkeit verwittert.");
         de("item.celestialascent.frost_sigil", "Frostsiegel");
         de("item.celestialascent.tide_sigil", "Gezeitensiegel");
         de("item.celestialascent.storm_sigil", "Sturmsiegel");
