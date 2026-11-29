@@ -693,7 +693,7 @@ differ only in motion and grown-in parts (`LANE-NOTES-stars.md`, "One base pose 
 cut between "main" clips would jump them. So the rings and the two shoulder shards now **spin in the renderer**: a new
 hook `CelestialBoss.spinningBones()` (bone, degrees a tick) and `spinSpeed(moving)`, applied by
 `client.HeadLookModel` after the animations, per entity on its own time (frozen with the game), the speed eased in.
-No clip keys them (`spinningPartsAreNeverKeyed` reads the animation file), so no blend can touch them, they turn on
+No clip keys them (`AnimationTests.spinningBonesAreNeverKeyed` reads the animation file of every boss with spinning bones), so no blend can touch them, they turn on
 unbroken through every clip, blend, scene and stagger, and **"main" blends 5 ticks** like the titans with legs:
 `clipLag()` 6, a posture per stage (below), stage-1 attacks played in stage 3 blend in from the stage-3 hover and back,
 as the Tide's do. The rings turn 7, -12, 17 and -24 degrees a tick (each the other way round, faster toward the tip),
@@ -788,9 +788,9 @@ mane; the 1.x "phase" clip shows 7.4 there too), and stage 3's thunder plates (1
 shoulders) touch the halo and the head in some poses; nothing else past the 1.0 threshold. The model has no feet
 (`feet` empty) and floats.
 
-**Tests added** (StormTitanTests): `spinningPartsAreNeverKeyed` (the file keys none of the six spinning bones, the scene
+**Tests added** (StormTitanTests): `spinningPartsSpinOnTheirOwn` (was `spinningPartsAreNeverKeyed`; the file check moved to `AnimationTests`, see "Storm polish" below; the six spinning bones, the scene
 lag is 6), `introStrikesWakesAndClapsOnTheClip` (the strike's one bolt, the puffs, the clap's four bolts, each on its
-tick, a tick of slack for the scheduler), `deathStrikesInStepInBothModes` (cinematic ticks; plain: the arcs' three bolts,
+tick, a tick of slack for the scheduler), `deathStrikesInStepPlain` (was `...InBothModes`; cinematic ticks; plain: the arcs' three bolts,
 the last bolt and the puffs on exactly their ticks), `rodsRiseOnTheCall` (no rod before the call, one every 3 ticks);
 the rods' tests wait for the rods at `START + 45` (the call moved them from scene tick 4 to 20).
 
@@ -921,3 +921,20 @@ and strike times, gaps between passive ticks) in that run.
 | `arenaChangesOffFallsBack` timed its checks itself | it follows the titan's own cycle (`rodNextStrike()` read after the stage change; `succeedWhen` with the cycle, the points left and the titan's position in the message). Its old flake, found with that message: sunk in the floor, the titan could not reach the player by a storm point, and after 8 s the anti-cheese rule blinked it next to the player, up to 2 blocks off the floor's edge, where its chunk may not tick: its passive tick, and the storm points' cycle with it, stopped (3 cycles seen, then none for 385 ticks). The test now holds the titan where it stands | itself |
 | `stageTwoGrowsRodsThatStrike` failed once in stage b (the player by a rod not hit at all) | same exposure as the line above: the player sent next to a rod 5 to 10 blocks from the sunk titan, which then may blink (anti-cheese) or ride the lightning (the hiding rule, a rod in its line of sight) off the floor; every rods test now holds the titan in place (`holdInPlace`), and the assertion tells the times and positions | the rods tests (3 runs in a row since) |
 | The base's stage-threshold fix (`phaseFor` with an epsilon, 75c887f) | merged before the showcase | |
+
+### Storm polish from the stage-b review
+
+One commit after the final review ("ready"), at the coordinator's request:
+
+| Item | Change | Test |
+|---|---|---|
+| Spin axis | `CelestialBoss.SpinningBone` gains an optional axis (`Direction.Axis`, default y; the two-argument constructor stays), `HeadLookModel.spin` adds the turn to that axis. GeckoLib turns a bone Z·Y·X, so a y spin stays in the bone's own plane only without an x tilt in its rest rotation, an x spin always, a z spin only untilted; the record's Javadoc recommends **keeping spinning bones untilted and tilting their parent bone** | `spinningPartsSpinOnTheirOwn` (the Storm's six spin about y) |
+| The never-keyed check, shared | `AnimationTests.spinningBonesAreNeverKeyed`: every boss of the mod with `spinningBones()` (found in the entity registry), its animation file read, no clip may key a spinning bone's rotation (the legacy `phase` too, no exemption); shown on a synthetic file first. Future adopters (Seraph halo, Herald, Void) are checked as they add the hook. StormTitanTests keeps only its own list, axis and lag | itself |
+| Twin scene-timing tests | `deathStrikesInStepCinematic` (the cinematic death observed: arcs, last bolt and puffs on `DEATH_* + clipLag()`), `rodsRiseOnTheCallPlain` (the plain stage change: the call earlier, rods 3 apart, all within the 30 ticks); the old plain death test is `deathStrikesInStepPlain`. Each in a batch of its own with an `@AfterBatch` restore; the config goes back once the scene has begun | themselves |
+| Plain-mode stage-3 bolts | `growEvery(count)`: `ROD_GROW_EVERY`, or less where the last of `count` would come later than 2 ticks before the scene's end. The plain scene's eight bolts now come 2 apart (ticks 11 to 25 of 30); the cinematic ones and the rods (11 to 26 plain) keep 3 | `stageThreeBoltsFitThePlainScene` (counts each bolt once by its UUID: at 2 ticks apart they overlap) |
+| Legacy `phase` | `anim_phase_legacy` drops the spinning bones' rotation tracks (the rings' whole turns); rebuilt, only `storm_titan.animation.json` changed, only its `phase` clip (the rings' rotation keys gone) | `spinningBonesAreNeverKeyed` |
+| `strikeRodsIn(ticks)` | clamped to at least `ROD_WARN` (a sooner strike's warning would come late and the cycle would skip it), said in its Javadoc | (the rods tests) |
+
+Shared files: `boss/CelestialBoss.java` (the record's axis, additive: the old constructor and accessors stay),
+`client/HeadLookModel.java` (the axis switch), `test/AnimationTests.java` (one generic test and its helper).
+

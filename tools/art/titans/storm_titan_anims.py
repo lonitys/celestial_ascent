@@ -821,10 +821,19 @@ def anim_death():
 
 # ------------------------------------------------------------------------------------------------ the set
 
+# The bones that spin on their own (StormTitan.spinningBones): no clip keys their rotation.
+SPINNING = RINGS + ("shard_right", "shard_left")
+
+
 def anim_phase_legacy():
-    """"phase": the 1.x stage-change clip, kept as the fallback the AI's grounding pulse names (unused by this boss)."""
+    """"phase": the 1.x stage-change clip, kept as the fallback the AI's grounding pulse names (unused by this boss).
+    Its rings' whole turns are stripped (the spinning bones' rotation tracks): they spin on their own, and the pulse,
+    should it ever play, must not unwind them (AnimationTests.spinningBonesAreNeverKeyed)."""
     from storm_titan import anim_phase
-    return anim_phase()
+    c = anim_phase()
+    for b in SPINNING:
+        c.parts.pop((b, "rotation"), None)
+    return c
 
 
 def clips():

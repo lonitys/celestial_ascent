@@ -1856,10 +1856,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * A bone that spins freely about its own y axis, {@code degreesPerTick} at {@link #spinSpeed} 1 (client.HeadLookModel
-     * turns it, on top of whatever the clips set).
+     * A bone that spins freely about one of its own axes ({@code axis}, y unless given), {@code degreesPerTick} at
+     * {@link #spinSpeed} 1 (client.HeadLookModel turns it, on top of whatever the clips set).
+     *
+     * <p>GeckoLib turns a bone Z·Y·X: its x rotation first, then y, then z. The spin is added to the named axis, so it
+     * turns in the bone's own plane only where no rotation applied before it tilts that plane: about y, a bone whose
+     * rest rotation has no x part (a z tilt is fine); about x, any bone; about z, an untilted bone. A bone tilted about x
+     * and spun about y wobbles round the parent's y axis instead. <b>Recommended: keep a spinning bone untilted and tilt
+     * its parent bone</b> (a bone of its own between them, if need be): then the default y spin turns in the tilted plane.
      */
-    public record SpinningBone(String bone, float degreesPerTick) {}
+    public record SpinningBone(String bone, float degreesPerTick, net.minecraft.core.Direction.Axis axis) {
+        /** A bone spinning about its own y axis (the default). */
+        public SpinningBone(String bone, float degreesPerTick) {
+            this(bone, degreesPerTick, net.minecraft.core.Direction.Axis.Y);
+        }
+    }
 
     /**
      * Bones that spin on their own (client.HeadLookModel): none by default. Their turn is added after the animations,

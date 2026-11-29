@@ -966,11 +966,14 @@ public class StormTitan extends TitanBoss {
         return List.copyOf(stormPoints);
     }
 
-    /** Showcase and GameTest hook: the rods (and storm points) strike {@code ticks} from now, their warning first. */
+    /**
+     * Showcase and GameTest hook: the rods (and storm points) strike {@code ticks} from now, their warning first. At
+     * least {@link #ROD_WARN} ticks: a sooner strike would have its warning come late, and the cycle would skip it.
+     */
     public void strikeRodsIn(int ticks) {
         if (rodTips.isEmpty() && stormPoints.isEmpty()) return;
         rodWarned.clear();
-        rodNextStrike = level().getGameTime() + ticks;
+        rodNextStrike = level().getGameTime() + Math.max(ticks, ROD_WARN);
     }
 
     /** Game time of the next strike of the rods (a GameTest hook; 0: none). */
@@ -1054,8 +1057,20 @@ public class StormTitan extends TitanBoss {
         rodWarned.add(new RodStrike(spot.immutable(), rod, z));
     }
 
-    /** Ticks between two rods growing (and between the stage-3 change's bolts). */
+    /** Ticks between two rods growing (and between the stage-3 change's bolts), where the scene leaves room for it. */
     public static final int ROD_GROW_EVERY = 3;
+    /** Harmless bolts of the stage-3 change, in a ring round it. */
+    public static final int STAGE3_BOLTS = 8;
+
+    /**
+     * Ticks between {@code count} things that start on the clip's call ({@link #callTick()}) in the stage change now
+     * beginning: {@link #ROD_GROW_EVERY}, or less where the scene would end before the last one (the plain 30-tick scene
+     * calls on tick 11: eight bolts 3 ticks apart would end on tick 32), so the last comes at least 2 ticks before its end.
+     */
+    public int growEvery(int count) {
+        int room = sceneTicksLeft() - 2 - callTick();
+        return Math.max(1, Math.min(ROD_GROW_EVERY, room / Math.max(1, count - 1)));
+    }
 
     /**
      * Stage 2's rods: {@link #ROD_COUNT} spots in a ring {@link #ROD_RING} blocks round the titan; the first grows as the
@@ -1066,6 +1081,7 @@ public class StormTitan extends TitanBoss {
     private void growRods() {
         Vec3 c = position();
         double a0 = random.nextDouble() * Math.PI * 2;
+        int every = growEvery(ROD_COUNT);
         List<BlockPos> planned = new ArrayList<>();
         for (int k = 0; k < ROD_COUNT; k++) {
             double a = a0 + Math.PI * 2 * k / ROD_COUNT;
@@ -1075,11 +1091,11 @@ public class StormTitan extends TitanBoss {
                 if (g == null) continue;
                 BlockPos at = BlockPos.containing(g.x, Math.ceil(g.y - 0.2), g.z);
                 planned.add(at);
-                laterUnlessDead(callTick() + ROD_GROW_EVERY * k, () -> addStormPoint(at));
+                laterUnlessDead(callTick() + every * k, () -> addStormPoint(at));
                 continue;
             }
             planned.add(spot);
-            laterUnlessDead(callTick() + ROD_GROW_EVERY * k, () -> raiseRod(spot));
+            laterUnlessDead(callTick() + every * k, () -> raiseRod(spot));
         }
         rodNextStrike = level().getGameTime() + sceneTicksLeft() + ROD_EVERY;
         hint("storm_rods");
@@ -1179,7 +1195,8 @@ public class StormTitan extends TitanBoss {
      * afresh: a warning shown before the scene is dropped (no passive tick runs in the scene, so its strike would come
      * as the scene ends, its circles long gone), and the rods strike next a whole cycle after the scene. On the clip's
      * call ({@link #callTick()}): stage 2's lightning rods grow in a ring, each with a bolt; stage 3 gets a ring of
-     * harmless bolts. Either starts a thunderstorm where the weather cycle runs ({@link #startStorm}).
+     * harmless bolts; one after another ({@link #growEvery}), the last before the scene ends in either mode. Either starts
+     * a thunderstorm where the weather cycle runs ({@link #startStorm}).
      */
     @Override
     protected void onPhaseChange(int phase) {
@@ -1191,10 +1208,11 @@ public class StormTitan extends TitanBoss {
             growRods();
         } else {
             Vec3 c = position();
-            for (int k = 0; k < 8; k++) {
-                double a = Math.PI * 2 * k / 8;
+            int every = growEvery(STAGE3_BOLTS);
+            for (int k = 0; k < STAGE3_BOLTS; k++) {
+                double a = Math.PI * 2 * k / STAGE3_BOLTS;
                 Vec3 g = groundAt(c.x + Math.cos(a) * 7, c.z + Math.sin(a) * 7, c.y);
-                if (g != null) laterUnlessDead(callTick() + ROD_GROW_EVERY * k, () -> lightningAt(g));
+                if (g != null) laterUnlessDead(callTick() + every * k, () -> lightningAt(g));
             }
         }
         if (rodNextStrike > 0) rodNextStrike = level().getGameTime() + sceneTicksLeft() + ROD_EVERY;

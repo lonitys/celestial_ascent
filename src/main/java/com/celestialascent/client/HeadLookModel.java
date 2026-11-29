@@ -86,7 +86,8 @@ public class HeadLookModel<T extends GeoAnimatable> extends DefaultedEntityGeoMo
     private static final double SPIN_EASE = 0.06;
 
     /**
-     * Turns a boss's {@link CelestialBoss#spinningBones()} about their y axis by its own spin, added to what the clips
+     * Turns a boss's {@link CelestialBoss#spinningBones()} about their own axis (y unless a bone names another; see
+     * {@link CelestialBoss.SpinningBone} for which axis keeps a tilted bone in its plane) by its own spin, added to what the clips
      * set (they key none of them: GeckoLib has just reset them to their rest pose this frame). The spin runs on the
      * entity's own time (tick count plus partial tick, never backwards: frozen while the game is), at
      * {@link CelestialBoss#spinSpeed} eased in. The bones' change markers are cleared once set, so GeckoLib resets them
@@ -107,7 +108,12 @@ public class HeadLookModel<T extends GeoAnimatable> extends DefaultedEntityGeoMo
         for (CelestialBoss.SpinningBone sb : bones) {
             GeoBone b = getAnimationProcessor().getBone(sb.bone());
             if (b == null) continue;
-            b.setRotY(b.getRotY() + (float) Math.toRadians((sb.degreesPerTick() * s[0]) % 360.0));
+            float turn = (float) Math.toRadians((sb.degreesPerTick() * s[0]) % 360.0);
+            switch (sb.axis()) {
+                case X -> b.setRotX(b.getRotX() + turn);
+                case Y -> b.setRotY(b.getRotY() + turn);
+                case Z -> b.setRotZ(b.getRotZ() + turn);
+            }
             b.resetStateChanges();
         }
     }
