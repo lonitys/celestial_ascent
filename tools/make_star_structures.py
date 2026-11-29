@@ -20,17 +20,27 @@ def write(b, size, path):
     nbt.write(path, nbt.structure((size, b.h, size), b.palette, bl))
 
 
+# Rebuilt as ruin complexes by tools/ruins (Ruins 2.0, R-2)? Put their names here ('star_gate', 'seraph_sanctum', ...): only
+# their old one-piece templates and pools are still written (old worlds finish their starts with them); tools/ruins writes
+# the structures, sets and tags.
+MIGRATED = set()
+
+
 def worldgen(name, pool_dir, biomes, start_height, project, spacing, separation, salt, adaptation='none'):
     s = {'type': 'minecraft:jigsaw', 'biomes': '#%s:has_structure/%s' % (NS, name), 'step': 'surface_structures',
          'spawn_overrides': {}, 'terrain_adaptation': adaptation, 'start_pool': '%s:%s/%s' % (NS, pool_dir, name), 'size': 1,
          'start_height': start_height, 'max_distance_from_center': 80, 'use_expansion_hack': False}
     if project:
         s['project_start_to_heightmap'] = project
-    dump(os.path.join(ROOT, NS, 'worldgen', 'structure', name + '.json'), s)
+    if name not in MIGRATED:
+        dump(os.path.join(ROOT, NS, 'worldgen', 'structure', name + '.json'), s)
     dump(os.path.join(ROOT, NS, 'worldgen', 'template_pool', pool_dir, name + '.json'), {
         'fallback': 'minecraft:empty', 'elements': [{'weight': 1, 'element': {
             'element_type': 'minecraft:single_pool_element', 'location': '%s:%s/%s' % (NS, pool_dir, name),
             'processors': 'minecraft:empty', 'projection': 'rigid'}}]})
+    if name in MIGRATED:
+        print(name, 'legacy template only (tools/ruins builds it now)')
+        return
     dump(os.path.join(ROOT, NS, 'worldgen', 'structure_set', name + '.json'), {
         'structures': [{'structure': '%s:%s' % (NS, name), 'weight': 1}],
         'placement': {'type': 'minecraft:random_spread', 'spacing': spacing, 'separation': separation, 'salt': salt}})

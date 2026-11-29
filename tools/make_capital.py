@@ -22,6 +22,11 @@ C = 28
 R = 27
 
 
+# Rebuilt as a ruin complex by tools/ruins (Ruins 2.0, R-2)? Put 'ruined_capital' here: only its old one-piece template and
+# pool are still written (old worlds finish their starts with them); tools/ruins writes the structure, set and tags.
+MIGRATED = set()
+
+
 def main():
     make_shrines.SIZE = S
     rnd = random.Random(1337)
@@ -134,6 +139,13 @@ def main():
     os.makedirs(os.path.dirname(path), exist_ok=True)
     nbt.write(path, nbt.structure((S, b.h, S), b.palette, bl))
 
+    if 'ruined_capital' in MIGRATED:
+        dump(os.path.join(ROOT, NS, 'worldgen', 'template_pool', 'empire', 'capital.json'), {
+            'fallback': 'minecraft:empty', 'elements': [{'weight': 1, 'element': {
+                'element_type': 'minecraft:single_pool_element', 'location': '%s:empire/ruined_capital' % NS,
+                'processors': 'minecraft:empty', 'projection': 'rigid'}}]})
+        print('capital: legacy template only (tools/ruins builds it now)')
+        return
     dump(os.path.join(ROOT, NS, 'worldgen', 'structure', 'ruined_capital.json'), {
         'type': 'minecraft:jigsaw', 'biomes': '#%s:has_structure/ruined_capital' % NS, 'step': 'surface_structures',
         'spawn_overrides': {}, 'terrain_adaptation': 'beard_thin', 'start_pool': '%s:empire/capital' % NS, 'size': 1,

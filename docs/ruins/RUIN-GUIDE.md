@@ -66,7 +66,7 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **`water`:** `dry`, `shore`, `submerged` or `any`. **`level`:** `ground` or `surface`.
 - **`biome_share`, `min_y`, `max_y`.**
 - **`fixed_y`:** for the Nether lava sea or sky islands. The terrain is not sampled; only the biome counts.
-- **Frost:** search 24 / 12, core 26 / 6, spread 5, outer 44, rise 8, drop 7, dry, biome share 0.75, min_y 58.
+- **Frost:** search 24 / 12, core 26 / 6, spread 5, outer 44, rise 8, drop 7, dry, biome share 0.9, min_y 58.
 - **Cost and caching:**
   - Each terrain sample costs about 1 ms. Each candidate first gets a coarse look from 9 samples; only the best ones get the full rating.
   - Results are cached per chunk, so world generation, structure checks and retrogen share one search.
@@ -78,10 +78,28 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 
 - **Footprints:** each surface piece's footprint is the set of columns its bottom layer fills. The core's is irregular.
 - **How it blends:**
-  - The land on a footprint is set to that piece's floor.
+  - The land on a footprint is set to that piece's floor (its pad), also for a building inside the core's margin.
   - Around it, the land is pulled toward the floor over a span that grows with the height to make up. The blend's own slope stays at 0.6 blocks per block or less, up to the margin.
-  - It cuts or fills with the column's own top and filler blocks (snow, grass, sand, stone).
-- **Water:** columns under water are only ever filled above the water. Nothing is cut below sea level.
+  - Where several footprints reach, the floor the land moves toward is their mix, each weighted by its pull over its distance squared: next to a building its own floor counts, not the core's.
+  - The span wanders by up to 20 % with the angle round each footprint (an unstretched span takes at most 88 % of the margin, so it can grow too), and the height is dithered by a smooth noise (0.4 of a block) before rounding. The slope reads as land, not as concentric terraces.
+- **What it cuts and copies:** only natural ground, the block tag `#celestialascent:skirt_ground` (soil, stone, sand, gravel, snow, ice, terracotta, ores, netherrack, end stone; datagen in `BlockTagGen`).
+  - Powder snow and ice are copied as snow blocks, ores as their stone. No powder snow is left right under a laid top.
+  - A column whose top is anything else (a crop, a block entity, a build) is left alone.
+  - Every column inside another structure's pieces is left alone (read from the chunk's structure references). The skirt cannot cut an igloo, a village or anything else.
+  - A cut stops one block above a buried block that is not natural ground (a chest, a cave), so that block stays covered.
+- **Trees:**
+  - World generation places trees after structures, so the skirt rarely meets a trunk there; it leaves such a column as it is.
+  - In a live world (retrogen, `/place`, tests), the whole tree goes with the cut: its logs and the leaves no other log holds. It stays, with its column, if it touches a block entity or a build, or reaches above the height cap.
+  - Leaves that only overhang a column stay; their tree still holds them.
+  - Why whole trees: a skipped trunk column would stand as a pillar in the slope, and a cut trunk would leave its crown floating.
+- **Water:**
+  - Ice with water under it counts as water, never as land.
+  - Columns under water are only ever filled above the water. Nothing is cut below sea level.
+  - Inside the core, water over its floor stays.
+- **Ravines:** a fill reaches at most `max_fill` minus the distance to the nearest footprint, and never higher than the blend still reaches beyond the column. A ravine is plugged near the ruin and slopes down along itself, a block per block at most, never a free-standing plug.
+- **No snow blocks near walls:** within 6 blocks of a footprint no snow block stays on top: snowy grass with a snow layer instead (dirt below). Vanilla's ice spikes start on snow blocks and grew against the frost walls.
+- **Height cap:** nothing more than 6 blocks above the skirt's box changes (the retrogen's player-build scan reaches 6 over the start's box).
+- **Core overhangs:** protected, see below. **Ceilings:** it does nothing there, see below.
 - **Margins:** the largest margin counts toward the 128-block range: `max_distance_from_center + search_radius + margin <= 128`.
 - **Why not vanilla's beard:** `beard_thin` falls off within about 4 blocks. It left 3-block banks at the core, dug-in buildings and the square outline. `beard_box` per piece is impossible, since terrain adaptation is set per structure.
 
@@ -91,6 +109,15 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **supported:** hanging blocks (lanterns, torches, chains, carpets, snow, buttons, ladders, vines, signs, amethyst) have their support.
 - **rot-safe:** applies to pieces with `block_rot`. No hanging block stands on a rot-able block, and nothing is held up only by rot-able blocks.
 - **path order:** every terrain_matching list starts with `terrain_steps`.
+- **gravity:** sand, gravel, concrete powder, anvils, scaffolding and dragon eggs have a block right under them. Air, water, a plant or structure void there lets them fall. The bottom layer stands on the world's ground. Pointed dripstone has its support (under a standing one, over a hanging one).
+- **fluids:** water, lava and waterlogged blocks cannot spill:
+  - nothing beside or under them is template air or a plant (always an error);
+  - none touches structure void or the template's edge, where the world's block decides. A piece placed in the sea may: set `t.open_water = True`.
+- **jigsaws:** every jigsaw with a pool names a pool this run wrote (or one on disk); that pool or its fallback holds a jigsaw named like the target; a vertical jigsaw meets one facing the other way (`down_*` onto `up_*`).
+- **core edge:** a core (an element of a start pool) keeps its bottom layer off the template's sides, except within 3 blocks of a jigsaw on that side.
+- **hanging signs** hang from the block above, wall hanging signs from a block at one end of their board. They are not standing signs.
+
+Every rule has fixtures in `tools/ruins/test_checks.py` (`python tools/ruins/test_checks.py`). Add one when you add a rule.
 
 The builders in `shapes.py` keep decay safe: `crumble(..., y_max=)` leaves roofs whole, and `prune()` removes what decay left hanging.
 
@@ -118,10 +145,78 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
 - **Tour:** `./gradlew runClient -Pshowcase -PshowcaseOnly="ruin_.*"`. Shots go to `run/screenshots/ca_ruin_*`. Back them up; the next run overwrites them.
 - **Lock** (`C:/modwork/ca_feature/.showcase.lock`):
   - Take it with mkdir, retrying every 60 s.
-  - Write `owner.txt` = `<lane> YYYY-MM-DD HH:MM:SS`.
-  - It is stale only if that line parses and is over 90 minutes old.
-  - Release only your own lock.
-- **Dev server commands** (`/celestialascent ruins ...`): `find`, `place`, `stats`, `bench` (chunk generation), `sitebench`, `placebench` and `mapbench`.
+  - Write `owner.txt` = exactly `<lane> YYYY-MM-DD HH:MM:SS`.
+  - It is stale only if that line parses strictly and is over 90 minutes old.
+  - Release it with `rm -rf`, also on failure, and only your own.
+- **Dev server commands** (`/celestialascent ruins ...`): `find`, `place`, `stats`, `bench` (chunk generation), `sitebench`, `placebench` (`[piece]`: 1 times the skirt) and `mapbench`.
+
+## Dimensions with a ceiling (magma in the Nether, the Abyss citadel)
+
+- The surface heightmap is the roof there. So no `"skirt"`, no `terrain_matching` paths and no `terrain_steps`.
+- They would do nothing anyway: the skirt and the steps skip such dimensions and log an error. At server start every ruin that can generate in such a dimension and has a skirt or terrain matching pieces is logged as an error (`RuinStructure.ceilingProblems`).
+- Use `site.fixed_y` (the lava sea: 31; the Abyss: the hall's floor) and connect rigid pieces with rigid causeways or stairs (rigid onto rigid joins jigsaw to jigsaw, no projection).
+- Set foundation depths on purpose (see the do-nots).
+
+## Water (tide)
+
+- **Cover:** `cover` with `medium: water` grows kelp, seagrass and sea pickles where the world has water.
+- **The sea stays where the template has structure void.** Template air makes a dry pocket.
+- **Dry rooms** (a vault under the sea bed, an air-filled shrine) need a complete shell: no structure void in their walls, floor or ceiling, or they flood once the water updates. Mark pieces placed in the sea `t.open_water = True`; `checks.py` then accepts water at their edges, but water next to template air still fails.
+- **Site:** `water: shore` (25 to 75 % of the core's samples under water) or `submerged` (at least 90 %). `level: ground` puts the floor on the sea bed, `level: surface` on the water's top.
+- **Retrogen (fixed in R-1c):** the height correction (`SiteCheck.evaluate`) measures a ruin in water as its site rule does (`level: ground` reads the sea bed through the water, `SiteCheck.groundY(..., throughWater)`), and keeps its floor offset (`SiteCheck.floorOffset`). It used to lift a water core to the water's top. A water ruin without a skirt still gets no terrain blending in retrogen.
+- **The skirt** only fills above water and never cuts below sea level: on a shore it blends the land side.
+- **Paths:** `terrain_steps` looks through air, plants, snow and tree parts, not water, so a terrain matching path over water lies on the water's surface, floating. Keep terrain matching paths on land. Over water use rigid causeways or piers: their foundation builds through the water to the sea bed (stilts deeper than `solid_depth`, only the top layer deeper than `max_depth`).
+
+## Converting a structure: keep the old templates
+
+- Never delete the old one-piece template and pool of a structure you convert. Worlds from before the update finish their starts with them in chunks generated later.
+- `tools/make_shrines.py`: add the key to `MIGRATED` (`{'frost'}` now; R-2a adds `tide`, `storm`, `magma`). It then writes only the old template and pool, and `tools/ruins` writes the structure, its set and tags.
+- `tools/make_capital.py` and `tools/make_star_structures.py` have the same switch (`MIGRATED = set()`): add `ruined_capital`, or `star_gate`, `seraph_sanctum`, `leviathan_sanctum`, `herald_sanctum`.
+- Keep the structure's id and its set's spacing, separation and salt (the same grid as before).
+- **Changelog item (2.0):** "Boss ruins generated before this update stay as they were. One that was only partly generated finishes in its old look, without its terrain beard in chunks generated after the update." (An old start loads with the new structure definition, whose terrain adaptation is `none`.)
+
+## Core overhangs
+
+- Columns the core's template occupies above its bottom layer only (arches, bridges, island rims, overhanging roofs) are protected: the skirt leaves them alone entirely (`Footprint.builtAbove` without `filled`). Before R-1c the cut deleted such blocks where the land under them stood over the floor.
+- The land under an overhang stays as it was. If it could reach into the overhang, give the column a bottom-layer block (then it is part of the footprint) or build the overhang higher.
+- Buildings are placed after the skirt, so it never cuts their overhangs (eaves); it only levels their pads.
+
+## Gravity blocks and fluids
+
+`checks.py` catches both now (see the checks above). Tide is sand-heavy: put sand on solid blocks or on the bottom layer, never over air or void.
+
+## Overlap and spacing
+
+- A structure set has one `exclusion_zone`. Frost uses it for villages (8 chunks).
+- Ruin sets that share biomes or meet at their edges need one: frost (frozen peaks, snowy slopes, grove) and storm (jagged and stony peaks) meet on the peaks. Give storm `exclusion=('celestialascent:frost_shrine', 6)` in `D.structure_set`.
+- Igloos (snowy plains, snowy slopes, snowy taiga): frost's one zone is taken. The skirt no longer cuts other structures, but the core still places over an igloo in its footprint. If a shot shows one, measure how often it happens before adding a datapack exclusion or a site check.
+- Measure the find rate with `sitebench <id> <x> <z> <cells> [biome_share]` before you change site rules.
+- Keep `max_distance_from_center + search_radius + skirt margin <= 128` (the codec refuses more).
+
+## Sky islands (the Fallen Stars sanctums)
+
+- Over the void, `ground()` (the generator's top solid block) returns the world's bottom. Use `fixed_y`.
+- Keep the vault inside the main island or on its own debris island: one hanging under an island over the void floats.
+- The skirt and the foundation do nothing over the void: the skirt finds no ground and leaves the column alone, and the foundation stops at `max_depth` (only the top layer). Shape the island in the template; no skirt.
+
+## Per-boss arena geometry (spec section 5)
+
+| Boss | Keep in the core |
+|---|---|
+| Nebula Leviathan | the island's rim within 2 blocks of the void; island columns 3 to 16 blocks thick |
+| Storm Titan | the rods at radius 7 |
+| Tide Titan | the pool space with a closed shell |
+| Sun Herald | the pillars as cover, and its island |
+| Astral Seraph | the sanctum pillars |
+| Ender Colossus | the crystal pillars |
+| Sentinel Construct | the pylons |
+| Frost Titan | the wall lanes |
+
+The arena round-trip test (`arenaRoundTrip`) only checks that the edits happen and are restored, not the geometry. Keep the geometry by design (copy the old arena block for block, `old_arena`) and check it in the shots.
+
+## Every shot
+
+Look for ice spikes or vegetation against walls, buildings half buried on slopes, floating parts, cut faces and square outlines. Fix them; don't explain them away.
 
 ## Do-nots (from the reviews)
 
@@ -133,7 +228,9 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
 - Over the void or on sky islands:
   - use `fixed_y` or island-aware rules;
   - keep the foundation off for bridges;
-  - expect `beard_thin` blobs under overhangs, or use the skirt with care: it needs ground.
+  - no skirt: it needs ground (see Sky islands).
+- No skirt, terrain matching paths or `terrain_steps` under a ceiling (Nether, Abyss).
+- No terrain matching path over water: it floats (see Water).
 - In the Nether, set foundation depths on purpose: stilts would reach into lava. `max_depth` stops them, and then only the top layer is built.
 - Check big complexes against the 128-block range and overlap with neighbouring structures.
 - Check once in a cutaway view whether `beard_thin` carves pockets around underground vaults. The skirt does not touch them.
