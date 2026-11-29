@@ -1137,8 +1137,9 @@ and mid-sweep `_pose_t6`, the wind gathered `_pose_m4`, the supernova charging a
 second fling `_pose_t22`), then `heraldTour()`: `hud_boss2_sun_herald_intro` and `_de` (the card, the herald proclaiming
 above it), `_intro_t4` .. `_t104` (kneeling in its eclipse, the moon sliding off at dawn, rising, the staff strike at
 `_t30`, standing at `_t40`, proclaiming), `_phase2_t10/16/30/56`, `_phase3_t6/11/16/30`, `_stage3`, `_stage3_end`,
-`_stagger`, `_stagger_t4/26/42`, `_death_1/2/3` (44 knelt, 66 the eclipse, 98 burning out) with `_t92`/`_t106` and
-`_plain`, `_blend_start_t*` and `_blend_end_t*` (the supernova from idle_p3 and back), `_blend_stagger_t*`, `_idles`,
+`_stagger`, `_stagger_t4/26/42`, `_death_1/2/3` (44 knelt, 66 the eclipse, 98 burning out: the halo gone, the arms
+still whole) with `_t92`/`_t106` and `_plain` (its `_death_3_plain` at 101 since the review round: the arms going),
+`_blend_start_t*` and `_blend_end_t*` (the supernova from idle_p3 and back), `_blend_stagger_t*`, `_idles`,
 `_idle_p1/2/3`, `_walk_p1/2/3` (two frames each), besides stage a's arena, fire, anti-air and Ember Acolyte shots. 129
 shots (224 with the setups), backed up in `run/screenshots/sun_herald_stage_b/`.
 
@@ -1156,6 +1157,58 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
   `_phase2_t10`, `_phase3_t6` and `_t11`; the supernova's lava sparks trail black smoke through the blend-end frames
   (stage a's effect, for Fx 2.0); the flare's flames still start in front of its head while the staff's sun points lower
   (for Fx 2.0, see below).
+
+### Review round (stage b)
+
+- **Euler keys that took the long way** (the reviewer's find): GeckoLib lerps each Euler axis on its own, and the staff
+  and leg solvers wrote angles in (-180, 180] with no continuity between samples. The eclipse's staff flipped upside
+  down for about 3 frames (clip ticks 10 -> 11: two keys 13.6 deg apart in the world, 173 deg apart per axis), the
+  corona ring's staff did the same in its twirl, and the feet spun 313-323 deg in a tick in the intro's and the death's
+  kneel. The fix is a new, additive animkit module, `animkit/euler.py` (unit tests in `animkit/test_euler.py`):
+  - `nearest`: of a rotation's triples (each axis +-360, and the other branch (x+180, 180-y, z+180), taken over the
+    bone's rest rotation, which GeckoLib adds per axis) the one nearest the last sample;
+  - `track`/`Continuous`: a solver's output made continuous on a fixed grid (an eighth of a tick), so a value depends
+    on t only, not on the order the bake asks;
+  - `settle`: a track that passes the lock (y = +-90; the eclipse's staff does, the corona's twice) can come back to its
+    start rotation on another triple, and an attack must end on the base pose's own numbers (the "attack" controller
+    blends 4 ticks from them, the contract check allows 4 deg). Seams (two samples 0.4 ms apart) switch it back where
+    the path passes the lock, where the switch shows next to nothing: eclipse 1, corona ring 2, phase3 1. The intro
+    anchors its end instead (its start is free), the held death its start;
+  - `sample_finer`: more samples where GeckoLib's per-axis lerp of a chain (body .. staff) strays more than 5 deg from
+    the real path between two samples (the corona's twirl turns 216 deg a clip tick);
+  - `check` (run by both herald builds): no key pair that turns more than 90 deg on an axis where an equivalent triple
+    would be under 0.6 of that, and whose lerp turns the bone more than 30 deg farther than the direct turn. The last
+    condition is mine: near the lock x and z swing fast together while the bone barely turns, and the other branch is
+    close there too (two such pairs remain in the herald, 27 vs 15 deg and 20 vs 9 deg). Pairs under 1 ms are steps.
+  The staff left bosslib's `SPIN_WRAP` (its 0.1 ms whole-turn wraps are not needed now). Before: 17 pairs by the
+  coordinator's rule (12 of them those 0.1 ms wraps; the 5 real ones the four feet and the eclipse flip), and the
+  reviewer's staff_path.py listed 19 intervals (the 12 wraps, and 7 real: phase2 59 deg extra, phase3 120, sunburst 42,
+  corona 44, blade 73, supernova 49, the eclipse flip 343). After: the check passes and staff_path.py lists nothing.
+- **`staff_dir`** asserts its blended direction stays longer than 0.2 and more than 10 deg from straight down
+  (`bosslib.align_y` flips the twist there). The blade's overhead slash blended its two nearly opposite ends through
+  length 0.07 (the staff snapped over the top in under a quarter tick): it has a key over the top now (half a tick in).
+- **Cloth at attack ends**: `robe()`/`mantle()` hold their waves from the clip's length on (an attack's last 4 clip
+  ticks play server ticks past it). Attack ends were up to 2.7 deg off the base pose, now 0.2.
+- **Intro effects over a death**: `onIntro` schedules with `laterUnlessDead` (a herald killed mid-intro played the dawn,
+  the strike and the beacon's proclamation over its death). Tests: `introKilledMidwayShowsNoMoreOfIt`,
+  `veteransIntroStrikesButDoesNotProclaim` (the veterans' intro: the strike before tick 40, no proclamation).
+- **`DEATH_BURN`/`DEATH_PARTS`**: `DEATH_PARTS` (only named in a comment) is gone; `DEATH_BURN` goes out as the death's
+  "gone" beats (burnout + 6), and the anim script burns its parts away by them (asserted: one burn time for all).
+- **The rain's lead** used `getDeltaMovement()`, which on the server never holds a player's walking (the server sets it
+  only from pushes; a test player keeps its last knockback there for good). `position - (xo, yo, zo)` does not work
+  either: `ServerLevel.tickNonPassenger` resets a player's old position at its own entity tick, and its move packets are
+  handled between ticks, so for a player that ticks before the herald it reads 0. It uses `getKnownMovement()` now
+  (vanilla 1.21.1: a player's last move as its client sent it; any other entity's delta movement). A mock player sends
+  no moves, so its lead is where it stands; `rainLeadsAPlayerByItsOwnMove` sets one with `setKnownMovement`.
+- **The rain's fallback** is a hook now (`rainSpot(e, aim)`), pinned by `rainAimedIntoAWallComesUnderTheFeet` (into the
+  ladder's wall, into a closed door's side, onto an open trapdoor's side: under the feet; open floor: at the aim).
+  The first suite run showed what the random jitter hid: aimed onto the top of an open trapdoor's side, a glob came
+  down a block up on that edge. A glob now comes down at the aim point only on ground the target could step up to
+  (`maxUpStep`), else under its feet. That failed run also failed the Leviathan's `knockbackNeverThrowsOffTheIsland`
+  in the next batch: the failed rise test left its herald alive, raining sun fire onto the next batch's island.
+- **`_death_3_plain`** is at clip tick 101 (the arms about two thirds gone); at 98 both modes show the arms whole, as the
+  beats say.
+- **Re-shot**: the eclipse, the corona ring, the intro and the death kneel frames, `_death_3_plain` (see the report).
 
 ### Open for phase 3
 
@@ -1186,6 +1239,21 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
 - **`SafePush.burns()` names `stars.SunFireBlock`** (a shared framework class knowing a Stars block, added in the first fix
   round): phase 3 moves it to a block tag (unsafe landing ground: lava, fire, magma, sun fire), so no lane's block is
   named in `boss/`.
+- **`bosses/validate.py`'s minion contracts differ between the Stars and the Empire lanes**: each lane grew the minion
+  entries its own way in the shared family validator. Phase 3 must unify them into one contract when the lanes merge.
+- **The eclipse and a player high on a ladder**: its circle goes on the ground under the player (`groundUnder` scans from
+  the feet down, and a ladder is no floor), and a zone hits at most `Telegraph.REACH_UP` (`ZoneGround.MAX_STEP + 0.5`)
+  above itself. A player climbing more than that gets the circle on the floor below and the strike misses. A column hit
+  for the pillar (as the anti-air moves have) would fix it.
+- **The animkit Euler check for every boss** (`animkit/euler.py`, review round of stage b): GeckoLib lerps each Euler
+  axis on its own, so a solver's keys that cross a wrap or change branch turn a bone the long way round. The herald's
+  build runs `euler.check` on its file; every boss should. The coordinator's scan found long-way trident keys in the Tide
+  Titan too. A boss adopts it by keying its solved rotations with `euler.track`, calling `euler.settle(c, ends)` (and
+  `euler.sample_finer` for a held prop's chain) last in each clip, and `euler.check(data, rests)` after the export.
+- **Leads from a player's delta movement**: the Astral Seraph's lance (`AstralSeraph.java:484`) and the Nebula
+  Leviathan's stars (`NebulaLeviathan.java:692`) lead their targets by `getDeltaMovement()`, which on the server never
+  holds a player's walking (and holds a test player's last knockback forever). The herald's rain uses
+  `getKnownMovement()` now (see "Review round (stage b)"); the other two should too.
 
 ### Effects for the Fx 2.0 pass
 
@@ -1236,3 +1304,8 @@ Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the her
   struck the player standing in it after the stage change") and passed in every run after: a flake to watch.
 - **The shared scratchpad**: the showcase script's log needs a name of its own (another agent had written to the same
   file name before).
+- **GeckoLib lerps each Euler axis on its own**, also between two keys of the same rotation: a solver's raw angles flip
+  a bone the long way round wherever they wrap or change branch. Key solved rotations through `animkit.euler.track`.
+- **A failed GameTest leaves its boss alive**: its cleanup at the end never runs, and the boss goes on at the same place
+  while the next batch's structure is built there (a herald raining sun fire onto the Leviathan's island). The second
+  failure of such a run is often only the first one's echo.

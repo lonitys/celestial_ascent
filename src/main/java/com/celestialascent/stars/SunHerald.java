@@ -851,19 +851,18 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * One wave of the rain: a glob aimed at each player it aims at (where it will be in {@link #RAIN_LEAD} ticks, at
-     * most {@link #RAIN_JITTER} off; under its feet where that point has no ground, as in a wall beside it) and
+     * most {@link #RAIN_JITTER} off; under its feet where that point has no ground it could reach, as in a wall beside
+     * it: {@link #rainSpot}) and
      * {@link #RAIN_STRAYS} more round where it rose from. Each glob's circle fills while it falls; it strikes everyone in
      * the circle and leaves a small patch of sun fire there.
      */
     private void rainWave() {
         Set<LivingEntity> targets = aimTargets(riseTarget, ECLIPSE_REACH + 8);
         for (LivingEntity e : targets) {
-            Vec3 lead = e.position().add(e.getDeltaMovement().multiply(RAIN_LEAD, 0, RAIN_LEAD));
+            Vec3 lead = rainLead(e);
             double x = lead.x + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
             double z = lead.z + Mth.clamp(random.nextGaussian() * 0.5, -RAIN_JITTER, RAIN_JITTER);
-            Vec3 at = groundUnder(x, z, e.getY(), 16);
-            // The lead and the jitter fell into a wall, a pillar or a door's side: the glob comes under its feet.
-            if (at == null) at = groundUnder(e.getX(), e.getZ(), e.getY(), 16);
+            Vec3 at = rainSpot(e, new Vec3(x, e.getY(), z));
             if (at != null) glob(at);
         }
         Vec3 base = Vec3.atBottomCenterOf(home());
@@ -873,6 +872,29 @@ public class SunHerald extends CelestialBoss {
             if (at != null) glob(at);
         }
         playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.7f);
+    }
+
+    /**
+     * Where {@code e} will be in {@link #RAIN_LEAD} ticks, going by how it moves now. A player's walking never shows in
+     * its delta movement on the server (the server only sets that from pushes, and a test player keeps its last
+     * knockback in it forever), so a player's is its last move as its client sent it (getKnownMovement:
+     * zero for a mock player, which sends none); anything else's is its delta movement. Level: the lead is horizontal.
+     * A GameTest hook.
+     */
+    public Vec3 rainLead(LivingEntity e) {
+        return e.position().add(e.getKnownMovement().multiply(RAIN_LEAD, 0, RAIN_LEAD));
+    }
+
+    /**
+     * Where a glob aimed at {@code aim} for {@code e} comes down: the ground under the aim point; under {@code e}'s feet
+     * instead where that point is inside a wall, a pillar or a door's side, or on ground higher than {@code e} could step
+     * up to (the top of an open trapdoor's side, a block beside it: the jitter put it there, not {@code e}'s path); null
+     * where neither has ground within 16 blocks. A GameTest hook (the rain aims its lead plus a random jitter).
+     */
+    public Vec3 rainSpot(LivingEntity e, Vec3 aim) {
+        Vec3 at = groundUnder(aim.x, aim.z, e.getY(), 16);
+        if (at != null && at.y <= e.getY() + e.maxUpStep() + 1e-6) return at;
+        return groundUnder(e.getX(), e.getZ(), e.getY(), 16);
     }
 
     /** One glob of fire falling onto {@code at}: its circle, then the strike and a small patch of sun fire. */
@@ -1294,19 +1316,20 @@ public class SunHerald extends CelestialBoss {
      * The intro, in step with its clip ({@link #sceneTickOf}): sunlight from its halo as the moon slides off it
      * ({@link #introDawn}), a ring of fire round the foot of its staff as it strikes the ground ({@link #introPlant}),
      * both well before the veterans' 40-tick intro ends; in the long intro, a blaze from its halo as it proclaims. All
-     * small and round it: nothing crosses the title card under it. laterUnlessRemoved: a herald killed mid-intro still
-     * finishes what began; an effect past the intro's end (the veterans') is not scheduled.
+     * small and round it: nothing crosses the title card under it. laterUnlessDead: a herald killed mid-intro shows none
+     * of them over its death (the proclamation's beacon would boom over its burning out); an effect past the intro's end
+     * (the veterans') is not scheduled.
      */
     @Override
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel)) return;
-        laterUnlessRemoved(introDawn(), () -> {
+        laterUnlessDead(introDawn(), () -> {
             dawns++;
             Vec3 h = modelPoint(HALO_AT);
             sl().sendParticles(ParticleTypes.FLAME, h.x, h.y, h.z, 16, 0.6, 0.6, 0.6, 0.04);
             playSound(SoundEvents.BEACON_POWER_SELECT, 2.5f, 1.4f);
         });
-        laterUnlessRemoved(introPlant(), () -> {
+        laterUnlessDead(introPlant(), () -> {
             plants++;
             Vec3 f = modelPoint(STAFF_FOOT);
             Fx.ring(sl(), ParticleTypes.FLAME, f.add(0, 0.1, 0), 1.2, 16, 0.02);
@@ -1315,7 +1338,7 @@ public class SunHerald extends CelestialBoss {
             playSound(SoundEvents.FIRECHARGE_USE, 1.6f, 0.8f);
         });
         if (introProclaim() < ticks) {
-            laterUnlessRemoved(introProclaim(), () -> {
+            laterUnlessDead(introProclaim(), () -> {
                 proclaims++;
                 Vec3 h = modelPoint(HALO_AT);
                 sl().sendParticles(ParticleTypes.FLAME, h.x, h.y, h.z, 24, 0.9, 0.9, 0.9, 0.05);
@@ -1345,12 +1368,12 @@ public class SunHerald extends CelestialBoss {
     /**
      * Ticks of the "death" clip (sun_herald_anims.py reads them from the timings export): the blow, its knees striking the
      * ground (it sinks onto them, leaning on its staff), its moon sliding over its sun (the eclipse), and each part of it
-     * burning out into embers ({@link #DEATH_PARTS}: its halo, its arms with the staff, its head, its robe, its body), each
-     * gone within {@link #DEATH_BURN} ticks of its beat.
+     * burning out into embers (its halo, its arms with the staff, its head, its robe, its body: the anim script's
+     * EMBER_PARTS), each gone {@link #DEATH_BURN} ticks after its beat (the export's "gone" beats, which the anim script
+     * burns its parts away by).
      */
     public static final int DEATH_BLOW = 2, DEATH_KNEEL = 44, DEATH_ECLIPSE = 66, DEATH_BURN = 6;
     public static final List<Integer> DEATH_BURNOUT = List.of(92, 98, 102, 106, 110);
-    public static final List<String> DEATH_PARTS = List.of("halo", "arms", "head", "robe", "body");
     /**
      * Where each part's middle is as it burns out (model pixels; the clip puts them there, points ember_0 to ember_4 of the
      * timings export, asserted by the anim script): kneeling, leaning on its staff.
@@ -1476,6 +1499,7 @@ public class SunHerald extends CelestialBoss {
         x.beat("death", "kneel", DEATH_KNEEL);
         x.beat("death", "eclipse", DEATH_ECLIPSE);
         x.beat("death", "burnout", DEATH_BURNOUT.stream().mapToInt(Integer::intValue).toArray());
+        x.beat("death", "gone", DEATH_BURNOUT.stream().mapToInt(b -> b + DEATH_BURN).toArray());
     }
 
     private static int[] series(int from, int step, int n) {

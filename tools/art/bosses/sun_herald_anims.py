@@ -1016,12 +1016,24 @@ def anim_intro():
     return finish(c, feet=kneel_feet(kneel), guard=False, ends="end")     # it starts knelt: only its end is fixed
 
 
-# Ticks each part takes to burn away in the death (SunHerald.DEATH_BURN): from its beat, gone within this many.
-BURN = 6
-# The death's parts as Java names them (SunHerald.DEATH_PARTS) and the point of each that its embers come from (bind
-# space on its bone): the halo's middle, the right hand round the staff, the head's middle, the robe's middle, the chest.
+# The death's parts in the order they burn out (SunHerald.DEATH_BURNOUT: halo, arms with the staff, head, robe, body)
+# and the point of each that its embers come from (bind space on its bone): the halo's middle, the right hand round the
+# staff, the head's middle, the robe's middle, the chest.
 EMBER_PARTS = [("halo_mount", sh.HALO_C), ("right_forearm", (-11.5, 21.5, 0.3)), ("head", (0.0, 51.0, 0.8)), ("body", (0.0, 16.0, 0.3)),
                ("torso", (0.0, 36.0, 0.3))]
+
+
+def burn_ticks():
+    """Ticks each part takes to burn away in the death, from its beat (SunHerald.DEATH_BURN, through the timings' "gone"
+    beats): one for every part, asserted."""
+    burnout, gone = TIMINGS.beat("death", "burnout"), TIMINGS.beat("death", "gone")
+    assert len(burnout) == len(gone) == len(EMBER_PARTS), (burnout, gone)
+    burns = {g - b for b, g in zip(burnout, gone)}
+    assert len(burns) == 1 and min(burns) > 0, f"death: every part burns away as fast (SunHerald.DEATH_BURN): {burnout} -> {gone}"
+    return burns.pop()
+
+
+BURN = burn_ticks()
 
 
 def anim_death():

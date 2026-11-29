@@ -2039,9 +2039,10 @@ public final class SunHeraldTests {
                 ServerPlayer p = players.get(k);
                 List<WarningZone> globs = zonesNear(h, boss, Telegraph.Shape.CIRCLE, SunHerald.RAIN_RADIUS, p, 1.5);
                 h.assertFalse(globs.isEmpty(), THIN_NAMES[k] + ": the glob aimed at the player shows");
-                for (WarningZone z : globs) {
-                    h.assertTrue(Math.abs(z.getY() - floor) < 0.05, THIN_NAMES[k] + ": the glob's circle lies on the floor: " + (z.getY() - floor));
-                }
+                // The aimed glob lies on the floor (rainSpot, pinned by rainAimedIntoAWallComesUnderTheFeet); a stray
+                // round its home may land on top of a stand nearby, which is fine.
+                h.assertTrue(globs.stream().anyMatch(z -> Math.abs(z.getY() - floor) < 0.05),
+                        THIN_NAMES[k] + ": the glob's circle lies on the floor: " + globs.stream().map(z -> z.getY() - floor).toList());
             }
         });
         h.runAfterDelay(impact + SunHerald.RAIN_FALL + 3, () -> {
@@ -2050,6 +2051,74 @@ public final class SunHeraldTests {
             clearHut(h, stands);
             h.succeed();
         });
+    }
+
+    /**
+     * Where a glob comes down, for a given aim point ({@link SunHerald#rainSpot}; the rain aims its lead plus a random
+     * jitter): aimed into the stone bricks behind a player on a ladder, into the side of the closed door a player stands
+     * in, or onto the top of the side of the open trapdoor a player stands in (a block up: no step for the player), under
+     * the player's feet; aimed at open floor beside a player, at that point on the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = MECHANICS)
+    public static void rainAimedIntoAWallComesUnderTheFeet(GameTestHelper h) {
+        List<BlockPos> stands = thinStands(h);
+        List<ServerPlayer> players = thinPlayers(h);
+        SunHerald boss = herald(h, ON, 2);
+        boss.setNoAi(true);
+        double floor = h.absoluteVec(new Vec3(0, 2, 0)).y;
+        ServerPlayer ladder = players.get(2), closed = players.get(1), open = players.get(0), trap = players.get(3);
+        // the middle of the stone bricks behind the ladder, at the player's feet
+        Vec3 wall = h.absoluteVec(new Vec3(THIN[2][0] + 0.5, 2, THIN[2][1] - 0.5));
+        // the closed door's side (a north-facing door collides along the south of its block)
+        Vec3 side = new Vec3(closed.getX(), closed.getY(), h.absoluteVec(new Vec3(0, 2, THIN[1][1] + 0.95)).z);
+        // the open trapdoor's side (open, facing north: along the south of its block), a block high with air over it
+        Vec3 edge = new Vec3(trap.getX(), trap.getY(), h.absoluteVec(new Vec3(0, 2, THIN[3][1] + 0.95)).z);
+        CoreTests.eq(h, null, boss.groundAt(wall.x, wall.z, ladder.getY()), "the aim point is in the wall");
+        Vec3 ledge = boss.groundAt(edge.x, edge.z, trap.getY());
+        h.assertTrue(ledge != null && Math.abs(ledge.y - floor - 1) < 0.05, "the trapdoor's side is ground a block up: " + ledge);
+        for (Object[] c : new Object[][]{{ladder, wall, "into the ladder's wall"}, {closed, side, "into the closed door's side"},
+                {trap, edge, "onto the open trapdoor's side"}}) {
+            ServerPlayer p = (ServerPlayer) c[0];
+            Vec3 aim = (Vec3) c[1];
+            Vec3 at = boss.rainSpot(p, aim);
+            h.assertTrue(at != null, c[2] + ": a spot");
+            h.assertTrue(Math.abs(at.x - p.getX()) < 1e-6 && Math.abs(at.z - p.getZ()) < 1e-6, c[2] + ": under the feet, not " + at);
+            h.assertTrue(Math.abs(at.y - floor) < 0.05, c[2] + ": on the floor: " + (at.y - floor));
+        }
+        Vec3 aside = open.position().add(0.3, 0, 1.6);
+        Vec3 at = boss.rainSpot(open, aside);
+        h.assertTrue(at != null && Math.abs(at.x - aside.x) < 1e-6 && Math.abs(at.z - aside.z) < 1e-6, "open floor: at the aim point, not " + at);
+        h.assertTrue(Math.abs(at.y - floor) < 0.05, "open floor: on the floor");
+        done(h, boss, players.toArray(ServerPlayer[]::new));
+        clearHut(h, stands);
+        h.succeed();
+    }
+
+    /**
+     * The rain leads a player by its own move, not its delta movement: the server never sees a player's walking there,
+     * and a test player keeps its last knockback in it forever. A mock player sends no moves, so its lead is where it
+     * stands whatever its delta movement; given a move (as a client's would set it), the lead is {@code RAIN_LEAD} (10)
+     * of them ahead, level. Anything else is led by its delta movement.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = MECHANICS)
+    public static void rainLeadsAPlayerByItsOwnMove(GameTestHelper h) {
+        SunHerald boss = herald(h, ON, 2);
+        boss.setNoAi(true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 6.5));
+        p.setDeltaMovement(0.8, 0.1, 0); // a knockback the test player keeps
+        Vec3 lead = boss.rainLead(p);
+        h.assertTrue(lead.distanceTo(p.position()) < 1e-9, "no move sent: led to where it stands, not by its delta movement: " + lead.subtract(p.position()));
+        p.setKnownMovement(new Vec3(0.12, 0.3, -0.05));
+        lead = boss.rainLead(p);
+        h.assertTrue(lead.distanceTo(p.position().add(1.2, 0, -0.5)) < 1e-9, "led 10 of its moves ahead, level: " + lead.subtract(p.position()));
+        Pig pig = h.spawn(EntityType.PIG, new BlockPos(12, 2, 6));
+        pig.setNoAi(true);
+        pig.setDeltaMovement(0.05, 0, 0.02);
+        lead = boss.rainLead(pig);
+        h.assertTrue(lead.distanceTo(pig.position().add(0.5, 0, 0.2)) < 1e-9, "a mob: by its delta movement: " + lead.subtract(pig.position()));
+        pig.discard();
+        done(h, boss, p);
+        h.succeed();
     }
 
     // ------------------------------------------------------------------ its kindling
@@ -2315,6 +2384,82 @@ public final class SunHeraldTests {
             CoreTests.eq(h, (long) boss.introProclaim(), proclaimAt[0], "the proclamation on its scene tick");
             CoreTests.eq(h, List.of(1, 1, 1), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "each once");
             boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The veterans' 40-tick intro (every player around has defeated it before): the dawn and the staff strike on their
+     * scene ticks, both before the intro ends; no proclamation, neither during it nor after it. Every player within 80
+     * blocks counts, also mock players earlier tests left here: they are veterans until the herald has decided, then put
+     * back. A batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "herald_intro_veteran", skyAccess = true)
+    public static void veteransIntroStrikesButDoesNotProclaim(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.moveTo(h.absoluteVec(new Vec3(8, 2, 3)));
+        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald");
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 2, 8.5));
+        Map<ServerPlayer, com.celestialascent.progress.Progress> before = new HashMap<>();
+        for (ServerPlayer other : h.getLevel().getEntitiesOfClass(ServerPlayer.class, new AABB(at, at).inflate(80))) {
+            com.celestialascent.progress.Progress old = com.celestialascent.progress.Progress.get(other);
+            before.put(other, old);
+            List<net.minecraft.resources.ResourceLocation> kills = new ArrayList<>(old.kills());
+            if (!kills.contains(id)) kills.add(id);
+            other.setData(com.celestialascent.progress.Progress.TYPE, new com.celestialascent.progress.Progress(kills));
+        }
+        SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8));
+        long[] dawnAt = {-1}, plantAt = {-1};
+        h.onEachTick(() -> {
+            long now = h.getLevel().getGameTime() - boss.sceneStart() - 1;
+            if (boss.dawns() > 0 && dawnAt[0] < 0) dawnAt[0] = now;
+            if (boss.plants() > 0 && plantAt[0] < 0) plantAt[0] = now;
+        });
+        h.runAfterDelay(3, () -> {
+            before.forEach((pl, old) -> {
+                if (pl != p) pl.setData(com.celestialascent.progress.Progress.TYPE, old);
+            });
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "veterans still see an intro");
+            CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, boss.sceneLength(), "the veterans' intro");
+        });
+        h.runAfterDelay(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the veterans' intro is over");
+            h.assertTrue(plantAt[0] >= 0 && plantAt[0] < CelestialBoss.INTRO_TICKS_SEEN, "the staff struck within the veterans' intro: " + plantAt[0]);
+            CoreTests.eq(h, (long) boss.introDawn(), dawnAt[0], "the dawn on its scene tick");
+            CoreTests.eq(h, (long) boss.introPlant(), plantAt[0], "the staff strike on its scene tick");
+            CoreTests.eq(h, 0, boss.proclaims(), "no proclamation in the veterans' intro");
+        });
+        h.runAfterDelay(boss.introProclaim() + 10, () -> {
+            CoreTests.eq(h, List.of(1, 1, 0), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "dawn and strike once, no proclamation later either");
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A herald killed early in its long intro shows none of the intro's effects over its death: no dawn, no staff strike,
+     * no proclamation (its beacon would boom over its burning out). A batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_intro_killed", skyAccess = true)
+    public static void introKilledMidwayShowsNoMoreOfIt(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8));
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
+            CoreTests.eq(h, CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the long intro");
+            h.assertTrue(boss.introDawn() > 6, "killed before its dawn");
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the death");
+        });
+        h.runAfterDelay(4 + boss.introProclaim() + 6, () -> {
+            CoreTests.eq(h, List.of(0, 0, 0), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "no dawn, strike or proclamation over its death");
+        });
+        h.runAfterDelay(4 + CelestialBoss.DEATH_TICKS + 4, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the death");
+            CoreTests.eq(h, SunHerald.DEATH_BURNOUT.size(), boss.embers(), "its own death played: every part's embers");
+            CoreTests.eq(h, List.of(0, 0, 0), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "still none of the intro");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
             h.succeed();
         });
     }

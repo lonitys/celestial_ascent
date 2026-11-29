@@ -2624,8 +2624,8 @@ public final class Showcase {
      * The scenes, frozen at their moments in clip ticks ({@link CelestialBoss#sceneTickOf}): stage 2 at 10 (gathered), 16
      * (the burst), 30 and 56 (settling); stage 3 at 6 (struck), 11 (rearing, spread wide), 16 (the slam) and 30; the
      * stagger at 4, 12, 26 and 42; the death at 44 (knelt), 66 (the eclipse), 98 (burning out: its halo gone, its arms
-     * going) and, cinematic only, 92 and 106; then the first three with cinematic scenes off (the plain 80-tick death plays
-     * the clip at 1.75). The health change or hit takes effect on the herald's next tick, hence one tick more of /tick
+     * still whole, about to go) and, cinematic only, 92 and 106; then the first three with cinematic scenes off (the plain
+     * 80-tick death plays the clip at 1.75), the third at 101 there (its arms going, about two thirds left). The health change or hit takes effect on the herald's next tick, hence one tick more of /tick
      * step. The camera is a spectator for the stage changes: the shockwave pushes every other player back.
      */
     private static void heraldSceneShots() {
@@ -2665,7 +2665,7 @@ public final class Showcase {
             if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
             com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
         }, null, 0, 0, CameraType.FIRST_PERSON));
-        heraldDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{44, 66, 98});
+        heraldDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{44, 66, 101});
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
