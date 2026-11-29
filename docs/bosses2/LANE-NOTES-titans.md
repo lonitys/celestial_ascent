@@ -446,6 +446,10 @@ at `5940715` (SafePush) and at `b097148` (SafePush entity-aware and stricter, th
 `fullAnimationSet()` stays false: the 1.x clips play, the new attacks borrow (below). StormTitanTests: 35 tests; the
 full suite 364 of 364.
 
+Review fix round (stage a): `43ac2f7` (code and tests) and the notes commit, after merging `feature/bosses-2` at
+`ffa7984` (`BossAttack.persists()`, `Telegraph.moving()`). StormTitanTests: 44 tests; the full suite 382 of 382, three
+runs in a row. What changed is folded into the sections below and summed up in "Review fix round" at the end.
+
 ### Moveset
 
 | Attack | Stages | Windows (w/a/r) | Range | Cooldown | Weight | Damage | Notes |
@@ -456,10 +460,10 @@ full suite 364 of 364.
 | `thunder_spear` | 1-3 | 14/10/12 | 4-24 | 100 | 10 | 12 | circle 3 at the target's ground; the spear flies 8 ticks (`SPEAR_FLIGHT`) and bursts |
 | `sky_bolt` | 1-3 | 25/3/12 | 0-40 | 100 | 10 | 12 + grounded | anti-air, `when(airborne)` as the flying rule waits; only the target |
 | `storm_dash` | 2-3 | 11/7/14 | 6-24 | 90 | 10 | 13 | gap closer, `when(isEnemy)`; to the target and 2 past it, at most 18, in 6 ticks |
-| `chain_lightning` | 2-3 | 16/32/12 | 0-16 | 160 | 9 | 10 a link | up to 4 links, each within 8 blocks of the last, a leap every 10 ticks |
-| `static_field` | 2-3 | 25/3/14 | 0-20 | 240 | 9 | 3 every 20 ticks | 4 circles of 2.5 for 200 ticks (`Hazard`) |
-| `tempest` (ult) | 3 | 12/70/14 | 0-20 | 360 | 9 | 11 (ultimate) + Slowness II 2 s | the 1.x ring (3 + 0.25 a tick, two gaps of ±0.45 rad drifting 0.035 a tick) inside a ring zone |
-| `eye_of_storm` | 3 | 15/50/14 | 0-16 | 260 | 9 | 11 | wall 16 → 4 at 0.25 a tick, the calm eye 4; pull 0.07 a tick toward the eye; `when(!staticFieldStands())` |
+| `chain_lightning` | 2-3 | 16/47/12 | 0-16 | 160 | 9 | 10 a link | up to 4 links, each within 8 blocks of the last, a leap every 15 ticks (`CHAIN_HOP`) |
+| `static_field` | 2-3 | 25/3/14 | 0-20 | 240 | 9 | 3 every 20 ticks | 4 circles of 2.5 for 200 ticks (`Hazard`); persists |
+| `tempest` (ult) | 3 | 12/70/14 | 0-20 | 360 | 9 | 11 (ultimate) + Slowness II 2 s | the 1.x ring (3 + 0.25 a tick, two gaps of ±0.45 rad drifting 0.035 a tick) inside a ring zone; persists; `when(!staticFieldStands())` |
+| `eye_of_storm` | 3 | 15/50/14 | 0-16 | 260 | 9 | 11 | wall 16 → 4 at 0.25 a tick, the calm eye 4; pull 0.07 a tick toward the eye; persists; `when(!staticFieldStands())` |
 
 Combo `storm_surge`: storm_dash → thunder_clap → chain_lightning, phase 1 (stage 2), weight 10, cooldown 360, range
 6-20 (the spec's combo). No link skips its windup, so no `_chain` clips.
@@ -506,7 +510,8 @@ is a flier's), takes no fall damage, and lightning does not hurt it. Its zap num
   within 8 blocks (3D) of the last link: an enemy (players and mobs, no armour stands) standing on the ground, or one
   of the titan's own Storm Wisps. A wisp carries the chain on (the bolt arcs to it) and is not hurt; killing the wisps
   shortens the chains, spreading out (more than 8 blocks apart) stops them. Each player link shows its circle (1.5)
-  as the bolt leaves the last link, 10 ticks before the leap: step out of it. The chain leaps on from the circle even
+  as the bolt leaves the last link, 15 ticks before the leap (`CHAIN_HOP`; 10 in the first draft left too little
+  time to react and walk 1.5 blocks): step out of it. The chain leaps on from the circle even
   if its player stepped out. A link in the air (its ground circle does not hold it) is skipped. **The leaps outlive
   the attack** once the first link has struck: the framework ends an attack whose target is lost (dead), which drops
   its `later()` parts, so a first link that killed its target ended the chain for everyone beyond it (found in the
@@ -518,19 +523,25 @@ is a flier's), takes no fall damage, and lightning does not hurt it. Its zap num
   (4 blocks round where the titan stood): no wall inside it. The wall closes from 16 to the eye's rim in 48 ticks and
   hits once whoever it passes; the storm draws everyone in it toward the eye, until a block inside its rim
   (`EYE_PULL_INSIDE`: stopping at the rim left a carried player where the wall's last stretch still reached). The
-  windup's zone shows the whole storm (a ring from the eye to 16.8); in ACTIVE a steady ring zone over the stretch the
-  wall sweeps in the next 3 ticks moves inward (one disc for the whole storm hid the wall in the shots), and the wall's
-  hits lie inside it. Counterplay: get into the eye (the pull helps; walking in from up to about 12.5 blocks beats the
-  wall during ACTIVE, more with the 15-tick windup), or out of the storm during the windup. Standing still in the outer
-  ring is hit (from 10 blocks the pull draws a stander only 0.084 a tick against the wall's 0.25); inside about 8 blocks
-  the pull alone carries a stander into the eye in time. The eye puts everyone next to the titan, in reach of its clap.
+  windup's zone shows the whole storm (a ring from the eye to 16.8); in ACTIVE a moving ring zone (`Telegraph.moving()`,
+  full strength, no fade) over the stretch the wall sweeps in the next 3 ticks moves inward, re-made every 3 ticks
+  with a life of 4 (`WALL_ZONE_TICKS + 1`), so one step is drawn on every tick (one disc for the whole storm hid the
+  wall in the shots; steady 3-tick zones never got past ~15 % opacity, review fix), and the wall's hits lie inside the
+  step shown (`eyeWallShowsAsAMovingSweep`). Counterplay: get into the eye (the pull helps; walking in from up to
+  about 12.5 blocks beats the wall during ACTIVE, more with the 15-tick windup), or out of the storm during the windup.
+  Standing still in the outer ring is hit (from 10 blocks the pull draws a stander only 0.084 a tick against the wall's
+  0.25); inside about 8 blocks the pull alone carries a stander into the eye in time. The eye puts everyone next to the titan, in reach of its clap.
   Pull numbers (trap 10): 0.07 a tick settles at 0.084 on land, below a walk's 0.098 and a sprint's 0.127, so walking
   out against it holds; in water a tenth (as the Tide's). The pull checks the ground a block ahead (trap 12). Hint: "get
   into the calm eye, or out of the storm".
 - **thunder_spear.** A fixed 8-tick flight (a faster spear for a farther target), so ACTIVE (10) covers the burst; the
   circle is shown from the start to the burst.
 - **sky_bolt** strikes the flier itself (a visual bolt at its position) and only it (trap 8), if it is still within 40
-  and in sight at the impact; the warning goes to the target alone (action bar), as the Tide's volley.
+  and in sight at the impact; the warning goes to the target alone (action bar), as the Tide's volley. A flier that
+  obeyed (coordinator decision): one no longer in the air at the impact (not gliding, not flying, not more than 6
+  blocks above the ground: `stillAirborne`) is not hit, but grounded all the same; the bolt still shows. The check is
+  not `airborne`'s third test (the flying rule's time aloft): the rule sets that to 0 as it starts the bolt, so a
+  high target would always count as landed (`skyBoltSparesAFlierThatLanded`).
 - **Hiding:** the default teleport, with a bolt where it left and where it lands ("it rides the lightning"); no
   arena edit (it is no titan that smashes walls).
 - **The lightning rods (arena).** Two stacked vanilla lightning rods each (`Blocks.LIGHTNING_ROD`, facing up; no
@@ -540,24 +551,49 @@ is a flier's), takes no fall damage, and lightning does not hurt it. Its zap num
   small flowers, a snow layer: "the original blocks under them are restored"), with no fluid, never into a creature, not
   next to the titan's body. They grow 4 + 3k ticks into the TRANSITION, each with a visual bolt on it (no damage: rule
   6), with the hint "Lightning rods rise! Break them before they strike." Only stage 2 grows rods. They strike every
-  120 ticks from the end of the scene: a steady warning circle (3) for 20 ticks, then a bolt on the tip and 9 to
-  everyone in the circle. "Broken rods are not restored": a rod stands while both its blocks do; a rod with a block
-  broken falls (its other block is restored at once) and strikes no more. The cycle runs from `passiveTick` on saved
-  game time (`RodNextStrike`, trap 5); a cycle whose warning falls in the tempest, the eye, a scene, or right after a
-  reload (no warning shown) strikes nothing.
+  120 ticks from the end of the scene: a steady warning circle (3) for 20 ticks, then a bolt just above the tip and 9
+  to everyone in the circle. "Broken rods are not restored": a rod stands while both its blocks do; a rod with a block
+  broken falls (its other block is restored at once) and strikes no more, also when it was broken in the 9 ticks since
+  the rods were last read from the record (both blocks are checked at the strike). The cycle runs from `passiveTick`
+  on saved game time (`RodNextStrike`, trap 5); a cycle strikes nothing whose warning falls in the tempest, the eye, a
+  scene, or right after a reload (no warning shown), nor when a storm move began after its warning or its warning is
+  older than 22 ticks (`ROD_WARN + 2`). Every stage change drops a pending warning and starts the cycle a whole 120
+  ticks after its scene: a warning shown just before the stage-3 change used to strike as the scene ended, its circles
+  50 ticks gone (`rodWarningBeforeAStageChangeStrikesNothing`).
 - **Without arena edits** (or where a rod is refused): a storm point at its spot strikes as the rod would (same circle,
   warning, damage) for 5 strikes (30 s), then fades; storm points cannot be broken, so they do not last the fight.
   Saved (`StormPoints`, `StormPointStrikes`). A spot without ground gets nothing.
 - **Lightning that changes nothing.** The 1.x bolts were already `setVisualOnly(true)`: no fire, no damage of their
   own, no charged creeper, no pig turned piglin, no villager turned witch, no mooshroom turned. But a visual bolt still
-  powers a lightning rod and cleans weathering copper where it strikes (see the gotchas): `lightningAt` never strikes
-  weathering copper or a rod that is not the titan's (it strikes a block higher, up to 3, else shows no bolt). The
-  thunderstorm the stage change starts (1.x, kept) sends real bolts, and lightning rods draw them from 128 blocks
-  round: `StormTitan.RodGuard` makes a bolt that joins the level on one of a living Storm Titan's rods visual.
+  powers a lightning rod and cleans weathering copper where it strikes (see the gotchas). A powered rod gives redstone
+  power to every neighbour: the titan's own rods, struck every 6 s, would fire a player's door, piston, dispenser or
+  TNT beside them, outside the arena record. So `lightningAt` never strikes weathering copper or any lightning rod, its
+  own included: such a bolt is put 0.01 above the block (`BOLT_LIFT`), strikes the air over it and looks the same (up
+  to 4 blocks up, else no bolt). The rods' own strikes and growth bolts are put there directly. Thunderstorms send real
+  bolts, and lightning rods draw them from 128 blocks round: `StormTitan.RodGuard` makes a bolt that joins the level
+  on one of the titan's rods visual and lifts it 0.01 above the rod. It decides by the arena record (a `storm_rods`
+  edit standing at the strike position, `ArenaEditData.standingTag`), so it also holds while the titan's chunk is
+  unloaded and a rod's is not; no static set of live titans any more (`rodStrikesPowerNothingAndSkipABrokenRod`: a
+  redstone lamp beside a tip stays dark through a titan strike and a real bolt).
+- **The weather (coordinator decision).** The stage change's thunderstorm (1.x: 6000 ticks, `STORM_TICKS`) only where
+  `doWeatherCycle` is on: with it off the storm's time never runs down, so it lasted for ever (monsters by day, real
+  lightning starting fires and charging creepers). The first storm saves the weather before it (clear, rain and thunder
+  times; raining, thundering) in the titan's NBT (`WeatherBefore`); it comes back when the fight ends: the titan's
+  death (in `die`, once the death is real) or a removal that is no unload (a discard); a chunk unload keeps the storm
+  and the save, and the fight resumes. A later stage change does not save the storm as the weather before. Two Storm
+  Titans fighting at once in one level would each save what they found: the second one's "before" is the first one's
+  storm (not handled). The GameTest server and the showcase run with the cycle off: no storm there now
+  (`noStormWithoutAWeatherCycle`, `weatherComesBackAfterTheFight`).
 - **Throws** (gust, clap, spear burst, dash) set their velocity through `SafePush.of` (trap 12); since the base's
   d0a9ad9 that follows the victim and is stricter, so some come out shorter near edges.
 - **The sky's strikes and the rods wait** while the tempest or the eye runs (trap 7: they would take the gaps' and the
-  eye's safety). eye_of_storm waits for the static fields to go.
+  eye's safety), checked when they warn and again when they strike (a storm move that began during a warning: no
+  strike, `skyStrikeHoldsDuringTheEye`). eye_of_storm and the tempest wait for the static fields to go (a field in the
+  calm eye or a gap; `stormMovesWaitForTheStaticFields`).
+- **Persisting moves (trap 13, rule 20):** tempest, static_field and eye_of_storm are `.persists()`: none of them reads
+  the target after `onStart` (the centre and spots are kept in fields), so a first death in a group no longer ends
+  them for everyone (`tempestOutlivesItsTarget`). The others are targeted and keep the default; chain_lightning too
+  (its leaps already outlive the attack through `laterUnlessDead`).
 - **Element effects and its own minions (rule 12):** they never hit the wisps (every hit loop is `enemiesIn`); the
   chain only relays through them.
 - **No-ground fallback (rule 8):** spots without ground are left out (lightning_call's extra bolts, the static fields,
@@ -578,20 +614,23 @@ is a flier's), takes no fall damage, and lightning does not hurt it. Its zap num
   impact keeps pulsing.
 - **3 (hoverers)** `flierMeetsTheSkyBolt` (8 up), `lowHovererMeetsTheSkyBolt` (3 up, creative-style flight).
 - **4** No damage scaling mechanic.
-- **5 (saved state)** The rods' cycle and the storm points are saved; `rodStrikesSurviveAReload`.
+- **5 (saved state)** The rods' cycle, the storm points and the weather before the storm are saved;
+  `rodStrikesSurviveAReload`, `weatherComesBackAfterTheFight` (a reload mid-fight).
 - **6 (zone = hit test)** Every hit is gated on the zone it showed (the cone, the circles, the dash's swept line inside
   its zone, the tempest's and the eye's band inside their ring zones); the sky bolt is a single-target hit.
-- **7 (interplay)** Above: the eye waits for the static fields; the sky and the rods wait for the tempest and the eye;
-  the wisps' numbing slows rod-breaking without stopping it.
+- **7 (interplay)** Above: the eye and the tempest wait for the static fields; the sky and the rods wait for the tempest
+  and the eye, at the warning and at the strike; the wisps' numbing slows rod-breaking without stopping it.
 - **8 (air hits)** The sky bolt hits only its target: `flierMeetsTheSkyBolt` has a ground player under the flier.
 - **9** No water.
 - **10 (push and pull)** The eye's pull, with the corrected player pushes (walk 0.098, sprint 0.127): settled 0.084;
   `eyeIsCalmAndOnlyItsWallHits` moves the players by the server-velocity model (`pulledTick`): from 10 blocks the walker
   in is spared and the stander hit, from 7 the stander is carried into the eye unhurt. To be confirmed by hand.
 - **11 (unload)** Nothing it spawns outlives it: bolts and Fx displays are short-lived (the displays are dropped on
-  load), the rods are arena edits, the storm points live in its NBT.
+  load), the rods are arena edits, the storm points and the weather before the storm live in its NBT; `RodGuard` reads
+  the arena record, so the rods stay safe while the titan is unloaded.
 - **12 (void)** The throws through `SafePush.of`, the pull checks ground a block ahead
   (`windGustNeverThrowsIntoTheVoid`, `eyePullNeverDragsIntoTheVoid`), the dash measures its own ground.
+- **13 (persists)** tempest, static_field, eye_of_storm (above); `tempestOutlivesItsTarget`.
 
 ### Showcase (stage a)
 
@@ -608,6 +647,13 @@ moving ring zone); the arena's `_during` came before the rods' warning; the wisp
 it (the stage's fills keep the server busy: a setup step first) and its death shot came before the burst. Seen and
 left: the tempest's gaps show only in its spark ring and its bolts (no zone can draw a ring with gaps; the zone shows
 the whole sweep, as the Tide's tsunami band does); the 1.x clips' snaps lag the impact by the legacy blend (stage b).
+
+Fix round: `-PshowcaseOnly="boss2_storm_titan_(eye_of_storm|chain_lightning|sky_bolt|arena|stage).*|anim_check.*"`,
+backed up in `run/screenshots/storm_stage_a_fix/` (33 shots, every one looked at). The eye's wall now reads at full
+strength: `_eye_of_storm_t10` (the ring near 13.5 blocks out; in stage a no ring showed) and `_t30` (near 8.5). The
+chain's wide frames are `_t1`, `_t16`, `_t31`, a tick after each leap, each with the next pig's circle. The sky bolt,
+the arena (`_after` matches `_before`) and the stage change look as before (the bolts lifted 0.01 look the same; the
+showcase runs without a weather cycle, so no storm). `[AnimCheck] PASS: 6768 frames watched`.
 
 ### Borrowed clips (stage a)
 
@@ -636,18 +682,31 @@ The 1.x impact ticks were kept as the windups: lightning_call 25 (its bolts came
 | `titans/validate.py` | the wisp's entry; `"fly"` added to `LOOPING` | a flying minion's move loop must loop |
 | `titans/build_all.py` | the wisp in `MINIONS` | build |
 | `tools/art/timings/storm_titan.json` | rewritten (`-PwriteTimings`) | the new windows; the other files were checked out again (line endings only) |
+| `boss/ArenaEditData.java` (fix round) | added `standingTag(level, pos)`, read only | `RodGuard` decides by the arena record, also while the titan is unloaded |
+| `client/Showcase.java` (fix round) | the chain's wide frames `_t11`/`_t21` became `_t16`/`_t31` | a tick after each leap with `CHAIN_HOP` 15 |
 
-No change to `boss/*`, `core/*` or any other framework class.
+Stage a changed no framework class; the fix round added the one read-only helper above.
 
 ### Gotchas
 
 - **A visual lightning bolt is not harmless to blocks.** `LightningBolt.tick` gates `spawnFire` and `thunderHit` on
   `visualOnly`, but not `powerLightningRod` (a player's rod fires its redstone) nor `clearCopperOnLightningStrike` (a
   player's weathered copper roof is cleaned, outside the arena record). Check the struck block (the block just under
-  the bolt, and for a rod the block it stands on) before spawning a bolt.
+  the bolt, and for a rod the block it stands on) before spawning a bolt, or put the bolt 0.01 above such a block: it
+  then strikes the air over it, and looks the same.
 - **Lightning rods draw the thunderstorm's real lightning** from 128 blocks round (the rod POI): a real bolt strikes
   whatever stands within 3 blocks of the rod (5 damage and fire, a charged creeper, a pig turned piglin). A boss that
-  places rods and starts a storm must make those visual (`RodGuard`).
+  places rods and starts a storm must make those visual and lift them off the rod (`RodGuard`). A rod also draws them
+  in any thunderstorm, not only the boss's own.
+- **Weather set with `doWeatherCycle` off never ends**: `setWeatherParameters` sets times that only the cycle counts
+  down. Check the rule, and put the weather back when the fight ends (not on an unload).
+- **A visual bolt fires on its second tick** (`life == 2`): a test that watches redstone beside a struck rod sees the
+  power 4 to 6 ticks after the bolt joins.
+- **The target selector runs before `customServerAiStep`**: in the AI tick a targeted move's target dies in, the boss
+  can already have a new target (the nearest survival player), and the attack then goes on against it instead of
+  ending. A test that needs the attack to end with its target pins the boss to it (`AiRuleTests.pin`: a dead pinned
+  target stays the target, so the attack sees it lost); `chainGoesOnWhenItsTargetDies` failed about 1 run in 3
+  without.
 - **A boss with NoAI never ticks its attack** (`customServerAiStep` is skipped): a test that forces an attack turns the
   AI on first.
 - **A titan standing on the GameTest floor (y 2) with AI** was moved by another rule before the hiding rule could
@@ -661,8 +720,35 @@ No change to `boss/*`, `core/*` or any other framework class.
   is swapped for `WaterAvoidingRandomFlyingGoal` after `super.registerGoals()`.
 - **An attack whose target dies ends at once** (`customServerAiStep`: no target, `endAttack(null)`), and its `later()`
   parts and owned zones go with it. Fine for most moves, but a move whose later parts reach other players must not hang
-  on its target's life: the chain's leaps run through `laterUnlessDead`. **Open for the coordinator:** the same holds
-  for channelled moves of every boss: a tempest (or a Tide tsunami, a whirlpool) whose target dies mid-sweep stops for
-  everyone else.
+  on its target's life: the chain's leaps run through `laterUnlessDead`. Channelled moves of every boss had the same
+  problem: the base's `BossAttack.persists()` (05101a7) answers it, and the Storm Titan's tempest, static field and eye
+  use it (fix round).
 - **No whole-turn spins in a minion's loops**: its main controller blends 4 ticks between them and would spin a turning
   part backwards (the wisp's ring and slivers sway instead).
+
+### Review fix round (stage a)
+
+| Finding | Fix | Test |
+|---|---|---|
+| The eye's 3-tick steady wall zones never passed ~15 % opacity | moving zones, life 4, re-made every 3 ticks | `eyeWallShowsAsAMovingSweep` |
+| The rods' strikes powered the rod tip (weak power 15 to every neighbour) every 6 s, also from natural bolts | bolts 0.01 above the tip (`BOLT_LIFT`), in `lightningAt` for every rod and copper, in `RodGuard` for natural bolts | `rodStrikesPowerNothingAndSkipABrokenRod` |
+| A rod warning shown just before the stage-3 change struck, unwarned, as the scene ended | the stage change drops it and restarts the cycle; a warning older than 22 ticks strikes nothing | `rodWarningBeforeAStageChangeStrikesNothing` |
+| The thunderstorm covered the world for 5 min, for ever with `doWeatherCycle` off | none without the cycle; the weather before comes back at the end of the fight | `noStormWithoutAWeatherCycle`, `weatherComesBackAfterTheFight` |
+| `RodGuard` checked the side before the empty set; it knew only live titans | it reads the arena record (`standingTag`), the static set is gone | (the rods tests) |
+| A rod broken in the 9 ticks before a strike still struck | both blocks checked at the strike | `rodStrikesPowerNothingAndSkipABrokenRod` |
+| The chain's 10 ticks were too short to step out of 1.5 blocks | `CHAIN_HOP` 15 (active 32 → 47) | the chain tests |
+| A flier that landed as told was still hit by the sky bolt | not hit, grounded (`stillAirborne`) | `skyBoltSparesAFlierThatLanded` |
+| Ambient strikes checked the storm moves only when warning; a field could sit in a tempest gap | re-checked at the strike; the tempest waits for the fields | `skyStrikeHoldsDuringTheEye`, `stormMovesWaitForTheStaticFields` |
+| Channelled moves ended with their target (trap 13) | tempest, static_field, eye_of_storm persist | `tempestOutlivesItsTarget` |
+| `chainGoesOnWhenItsTargetDies` failed 2 of 7 runs | the boss is pinned to its pig (the target selector's race, above) | itself |
+
+Decided differently from the brief: the sky bolt's "still airborne" check is not `airborne()` (its third test, the
+flying rule's time aloft, is reset as the rule starts the bolt) but flying, gliding or more than 6 blocks up;
+`lightningAt` lifts its bolt 0.01 over weathering copper too (it used to strike a whole block higher), which looks
+better and keeps one rule for every block a bolt must not touch.
+
+Seen once each in 20 suite runs of the fix round, not reproduced: `arenaChangesOffFallsBack` (the storm points had
+not finished their 5 strikes 10 ticks after the last was due) and `stormDashRuns` (the dash did not hit). Ten runs
+with the rods' cycle logged showed every strike on time and no gap in the passive tick but the scenes' 71 ticks, so
+the new warning-age check never dropped a strike; the cause is open. If either comes back, log the rods' cycle (warn
+and strike times, gaps between passive ticks) in that run.
