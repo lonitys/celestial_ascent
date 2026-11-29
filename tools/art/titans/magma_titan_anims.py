@@ -45,6 +45,10 @@ _RIG = {}
 # burst there), and where it punches in magma_fist (MagmaTitan.PUNCH_FIST). Model pixels; the left fist mirrored.
 SLAM_FIST = TIMINGS.point("slam_fist")
 PUNCH_FIST = TIMINGS.point("punch_fist")
+# The death: where its right knee comes down (MagmaTitan.DEATH_KNEE: checked, the leg IK puts it there) and where its
+# right fist lands as it slumps (MagmaTitan.DEATH_FIST: solved there); its lava splashes at both, the left mirrored.
+DEATH_KNEE = TIMINGS.point("death_knee")
+DEATH_FIST = TIMINGS.point("death_fist")
 
 # anim_check's bone groups for this model (python tools/art/animkit/check.py magma_titan --stage N).
 CHECK = {
@@ -182,37 +186,95 @@ def fist(s, where="bottom"):
 FIST_CORNERS = {s: [(20.0 * s + dx, y, dz) for dx in (-7.5, 7.5) for y in (5.0, 19.0) for dz in (-7.5, 7.5)] for s, _ in SIDES}
 
 
+def arm_shift(c, t_tick, nm):
+    """How far the clip's own position channel of that side's arm moves the arm at that tick (model space; the
+    position keys a clip writes, the stage pose's, the shrug). ``rk.reach`` poses the arm without it, so ``solve``
+    aims that much short and the fist lands on its target in the final pose."""
+    pos = c.eval(f"{nm}_arm", "position", tk(t_tick))
+    if pos is None or not np.any(np.abs(pos) > 1e-9):
+        return np.zeros(3)
+    pose = rk.clip_pose(c, tk(t_tick), skip=rig().descendants(f"{nm}_arm"))
+    piv = rig().pivot(f"{nm}_arm")
+    before = rig().point(rig().matrices(pose), f"{nm}_arm", piv)
+    pose[f"{nm}_arm"] = {"position": np.asarray(pos, float)}
+    return rig().point(rig().matrices(pose), f"{nm}_arm", piv) - before
+
+
 def fist_low(c, t_tick, s, r):
-    """The lowest corner of that side's fist (model y) at that tick, its arm and forearm as ``r`` (a Reach) has them."""
+    """The lowest corner of that side's fist (model y) at that tick, its arm and forearm as ``r`` (a Reach) has them
+    and the arm moved by the clip's own position channel."""
     nm = "right" if s < 0 else "left"
     pose = rk.clip_pose(c, tk(t_tick), skip=rig().descendants(f"{nm}_arm"))
     pose[f"{nm}_arm"] = {"rotation": np.asarray(r.arm, float)}
+    pos = c.eval(f"{nm}_arm", "position", tk(t_tick))
+    if pos is not None:
+        pose[f"{nm}_arm"]["position"] = np.asarray(pos, float)
     pose[f"{nm}_forearm"] = {"rotation": np.asarray(r.fore, float)}
     m = rig().matrices(pose)
     return min(rig().point(m, f"{nm}_forearm", p)[1] for p in FIST_CORNERS[s])
 
 
-def solve(c, t_tick, s, target, guess, where="bottom", strict=None, ground=None, **kw):
+# How far a fist set on the ground may end from its depth (units), after solve's iterations and in the final pose; the
+# iterations stop within GROUND_STOP of it (8 at most: a turned fist's corner moves as the arm turns, so each settles
+# a share of what is left).
+GROUND_TOL, GROUND_STOP, GROUND_ITERS = 0.05, 0.02, 8
+
+
+def solve(c, t_tick, s, target, guess, where="bottom", strict=None, ground=None, verify=True, **kw):
     """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed). A
     contact the gameplay depends on passes ``strict`` (units): missing it by more fails the build; a looser contact (a
     fist on the ground) only warns past a unit. With ``ground`` (units) the fist is set on the ground instead: its
     lowest corner ``ground`` units into it (a turned fist's corner reaches lower than its underside's middle), the
-    target's height moved to make it so."""
+    target's height moved to make it so; the corner must end within GROUND_TOL of that. The arm's own position channel
+    at that tick (``arm_shift``) is allowed for, so write those keys before the solve. Every solved contact is measured
+    again in the finished clip (``check_contacts``, from ``finish``): keys written after the solve must not move it.
+    ``verify`` False for a pose solved at one tick and keyed at others (the chest-beats)."""
     nm = "right" if s < 0 else "left"
     if getattr(c, "stage", 0):
         assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
     g = M(guess[:3], s) + (guess[3],)
-    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, g, **kw)
-    for _ in range(3 if ground is not None else 0):
+    shift = arm_shift(c, t_tick, nm)
+    goal = np.asarray(target, float)
+    aim = lambda: tuple(goal - shift)
+    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), aim(), g, **kw)
+    for _ in range(GROUND_ITERS if ground is not None else 0):
         low = fist_low(c, t_tick, s, r)
-        target = (target[0], target[1] + (-ground - low), target[2])
-        r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target,
+        if abs(low + ground) <= GROUND_STOP:
+            break
+        goal = goal + np.array([0.0, -ground - low, 0.0])
+        r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), aim(),
                      tuple(r.arm) + (r.fore[0],), **kw)
+    if ground is not None:
+        low = fist_low(c, t_tick, s, r)
+        assert abs(low + ground) <= GROUND_TOL, \
+            f"{c.name} t{t_tick}: the {nm} fist's lowest corner ends at {low:.2f}, not {-ground:.2f}, after the solve"
     if strict is not None:
         assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} fist cannot reach its target, misses by {r.err:.2f}"
     elif r.err > 1.0:
         print(f"  ! {c.name} t{t_tick} {nm} fist misses its target by {r.err:.1f}")
+    if verify:
+        if not hasattr(c, "contacts"):
+            c.contacts = []
+        c.contacts.append((t_tick, s, where, goal, strict, ground, r.err))
     return r
+
+
+def check_contacts(c):
+    """Each contact ``solve`` made, measured in the finished clip (every key and function in, the shrug too): a strict
+    one must still be within its tolerance, a fist set on the ground within GROUND_TOL of its depth; a loose one that
+    moved off its target by more than a unit since the solve warns."""
+    for t_tick, s, where, goal, strict, ground, err0 in getattr(c, "contacts", []):
+        nm = "right" if s < 0 else "left"
+        m = rig().matrices(rk.clip_pose(c, tk(t_tick)))
+        err = float(np.linalg.norm(rig().point(m, f"{nm}_forearm", fist(s, where)) - goal))
+        if ground is not None:
+            low = min(rig().point(m, f"{nm}_forearm", p)[1] for p in FIST_CORNERS[s])
+            assert abs(low + ground) <= GROUND_TOL, \
+                f"{c.name} t{t_tick}: the finished clip moves the {nm} fist's lowest corner to {low:.2f}, not {-ground:.2f}"
+        if strict is not None:
+            assert err <= strict, f"{c.name} t{t_tick}: the finished clip moves the {nm} fist {err:.2f} off its target"
+        elif err > max(1.0, err0 + 0.25):
+            print(f"  ! {c.name} t{t_tick} {nm} fist: {err:.1f} off its target in the finished clip (solved {err0:.1f})")
 
 
 def solve_both(c, t_tick, target_r, guess, **kw):
@@ -231,8 +293,8 @@ def pounds_at(c, t_tick):
     for s, _ in SIDES:
         rs = []
         for target, guess in ((POUND_HIT, (-70, 40, -40, -110)), (POUND_BACK, (-60, 20, -10, -60))):
-            r = solve(c, t_tick, s, MP(target, s), guess, where="front")
-            r = solve(c, t_tick, s, MP(target, s), tuple(M(r.arm, s)) + (r.fore[0],), where="front")
+            r = solve(c, t_tick, s, MP(target, s), guess, where="front", verify=False)
+            r = solve(c, t_tick, s, MP(target, s), tuple(M(r.arm, s)) + (r.fore[0],), where="front", verify=False)
             rs.append(r)
         out[s] = tuple(rs)
     return out
@@ -257,6 +319,17 @@ def v3(f):
     return lambda t: np.asarray(f(t), float)
 
 
+# The sole's front edge from the ankle (bind space): the foot pitches about it when it rises onto its toes.
+TOE_EDGE = (0.0, -3.5, -10.0)
+
+
+def tiptoe(deg):
+    """The heel lifted by ``deg`` (the foot pitched about the sole's front edge, which stays on the ground): the ankle's
+    offset from rest and the foot's rotation, as a Legs foot entry takes them (x left for the stance to add)."""
+    v = rig().rot((deg, 0.0, 0.0)) @ np.asarray(TOE_EDGE, float)
+    return (0.0, -v[1] + TOE_EDGE[1], TOE_EDGE[2] - v[2]), (deg, 0.0, 0.0)
+
+
 def shrug(c):
     """Raised arms lift their shoulders out of the trunk: the smouldering boulder sits on the shoulder pivot, so an arm
     raised past about 60 degrees would swing it into the hump and the head. The arm bone moves out and up with it."""
@@ -276,6 +349,7 @@ def shrug(c):
 
 def finish(c, loop=False):
     shrug(c)
+    check_contacts(c)
     return c
 
 
@@ -355,8 +429,9 @@ def anim_idle_p(p):
         fa = [3.0, 6.0, 5.0][p]
         hh = [1, 2, 2][p]
         c.f(f"{nm}_forearm", "rotation", lambda t, ph=ph: (b["fore"][0] - fa * (w(t, hh, ph) - math.sin(ph)), 0, 0))
-    if p == 2:   # trembling with heat
-        c.f("chest", "rotation", lambda t: (0.5 * shake(t, 23, 1.0, 3), 0.4 * shake(t, 19, 1.0, 5), 0))
+    if p == 2:   # trembling with heat: 40 and 30 cycles a loop (shake's 1.7x term too), so the loop closes
+        hz = lambda n: n * TAU / (6.283 * Tl)      # shake turns t * freq * 6.283
+        c.f("chest", "rotation", lambda t: (0.5 * shake(t, hz(40), 1.0, 3), 0.4 * shake(t, hz(30), 1.0, 5), 0))
     return finish(c, loop=True)
 
 
@@ -442,14 +517,15 @@ def anim_meteor():
     lands = beat("attack.meteor", "landings", (20, 32, 44))
     jolt = lambda t: sum(pulse(t, k, 2, 6) for k in lands)
     pump = lambda t: sum(pulse(t, k, 2, 5) for k in calls[1:])
-    hipT = T((0, (0, 0, 0)), (3, (0, -1.6, 0.6)), (8, (0, 1.0, 1.0), "out"), (44, (0, 0.8, 1.0)), (50, (0, -0.6, 0.4)),
+    # it rears up with the trunk, not the hips: the legs are straight at rest, so a raised pelvis lifts the feet
+    hipT = T((0, (0, 0, 0)), (3, (0, -1.6, 0.6)), (8, (0, -0.4, 1.0), "out"), (44, (0, -0.5, 1.0)), (50, (0, -0.8, 0.4)),
              (58, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -1.2 * jolt(t), 0)),
-                 body_rot=v3(lambda t: T((0, (0, 0, 0)), (3, (4, 0, 0)), (8, (-7, 0, 0), "out"), (44, (-6, 0, 0)), (58, (0, 0, 0)))(t)
+                 body_rot=v3(lambda t: T((0, (0, 0, 0)), (3, (4, 0, 0)), (8, (-9, 0, 0), "out"), (44, (-8, 0, 0)), (58, (0, 0, 0)))(t)
                              + np.array([3 * jolt(t), 0, 0])),
                  feet=feet_track((0, (0, 0, 0)), (2, (0, 0, 0)), (7, (1.6, 0, 0)), (48, (1.6, 0, 0)), (56, (0, 0, 0))),
                  knee_out=lambda t: 5 * env(t, tk(1), tk(5), tk(46), tk(56)))
-    c.rot("chest", K((0, (0, 0, 0)), (3, (8, 0, 0)), (8, (-24, 0, 0), "out"), (44, (-22, 0, 0)), (50, (-4, 0, 0)), (58, (0, 0, 0))))
+    c.rot("chest", K((0, (0, 0, 0)), (3, (8, 0, 0)), (8, (-26, 0, 0), "out"), (44, (-24, 0, 0)), (50, (-4, 0, 0)), (58, (0, 0, 0))))
     c.f("chest", "rotation", lambda t: (4 * jolt(t) + tremor(t, 8, 12, 42, 46, 0.8, 21), tremor(t, 8, 12, 42, 46, 0.6, 17, 3), 0))
     c.rot("neck", K((0, (0, 0, 0)), (3, (6, 0, 0)), (8, (-34, 0, 0), "out"), (44, (-32, 0, 0)), (52, (-6, 0, 0)), (58, (0, 0, 0))))
     c.rot("jaw", K((0, (0, 0, 0)), (3, (6, 0, 0)), (8, (36, 0, 0), "out"), (44, (34, 0, 0)), (52, (8, 0, 0)), (58, (0, 0, 0))))
@@ -468,9 +544,9 @@ def anim_eruption():
     (17-19), slams them into the ground before it at 20 (the circle erupts round it), keeps them buried while the rings
     of rock burst up (20-31), wrenches them out and recovers (31-43)."""
     c = attack_clip("eruption", 20, 11, 12)
-    hipT = T((0, (0, 0, 0)), (4, (0, -1.8, 0.4)), (15, (0, 0.2, 1.4)), (19, (0, 0.0, 1.5)), (20, (0, -5.6, -1.2), "in3"),
+    hipT = T((0, (0, 0, 0)), (4, (0, -1.8, 0.4)), (15, (0, -0.5, 1.4)), (19, (0, -0.6, 1.5)), (20, (0, -5.6, -1.2), "in3"),
              (22, (0, -5.8, -1.3), "out"), (31, (0, -5.6, -1.2)), (43, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (15, (-6, 0, 0)), (19, (-7, 0, 0)), (20, (8, 0, 0), "in3"), (22, (9, 0, 0)), (31, (7, 0, 0)),
+    bodyT = T((0, (0, 0, 0)), (15, (-8, 0, 0)), (19, (-9, 0, 0)), (20, (8, 0, 0), "in3"), (22, (9, 0, 0)), (31, (7, 0, 0)),
               (43, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 20, 21, 23, 30, 0.5, 23), 0)), body_rot=v3(bodyT),
                  feet=feet_track((0, (0, 0, 0)), (3, (0, 0, 0)), (9, (1.8, 0, 0)), (34, (1.8, 0, 0)), (42, (0, 0, 0))),
@@ -504,10 +580,10 @@ def anim_flame_breath():
     hits = beat("attack.flame_breath", "hits", (12, 24, 36))
     end = hits[0] + 25
     kick = lambda t: sum(pulse(t, k, 1, 5) for k in hits)
-    hipT = T((0, (0, 0, 0)), (9, (0, 0.6, 1.6)), (11, (0, 0.6, 1.7)), (12, (0, -3.8, -1.2), "snap"), (end, (0, -4.0, -1.2)),
+    hipT = T((0, (0, 0, 0)), (9, (0, -0.8, 1.4)), (11, (0, -0.8, 1.5)), (12, (0, -3.8, -1.2), "snap"), (end, (0, -4.0, -1.2)),
              (50, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0, 0.5 * kick(t))),
-                 body_rot=v3(T((0, (0, 0, 0)), (9, (-7, 0, 0)), (11, (-8, 0, 0)), (12, (8, 0, 0), "snap"), (end, (8, 0, 0)), (50, (0, 0, 0)))),
+                 body_rot=v3(T((0, (0, 0, 0)), (9, (-9, 0, 0)), (11, (-10, 0, 0)), (12, (8, 0, 0), "snap"), (end, (8, 0, 0)), (50, (0, 0, 0)))),
                  feet=feet_track((0, (0, 0, 0)), (2, (0, 0, 0)), (8, (1.4, 3.0, -3.0)), (40, (1.4, 3.0, -3.0)), (48, (0, 0, 0))),
                  knee_out=lambda t: 6 * env(t, tk(4), tk(10), tk(40), tk(48)))
     c.rot("chest", K((0, (0, 0, 0)), (9, (-18, 0, 0)), (11, (-19, 0, 0)), (12, (12, 0, 0), "snap"), (end, (12, 0, 0)), (50, (0, 0, 0))))
@@ -576,11 +652,17 @@ def anim_fire_geyser():
     and back low (0-12), coiled (13-15), throws a huge uppercut at the sky at 16 (the geyser bursts up under the
     flier), stretched up on its toes, roaring; holds (16-21), recovers."""
     c = attack_clip("fire_geyser", 16, 3, 12)
-    hipT = T((0, (0, 0, 0)), (12, (0, -5.2, 1.2)), (15, (0, -5.4, 1.3)), (16, (0, 1.2, -0.6), "snap"), (21, (0, 0.8, -0.6)),
-             (31, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (12, (6, 14, 0)), (15, (6, 16, 0)), (16, (-8, -10, 0), "snap"), (21, (-7, -8, 0)), (31, (0, 0, 0)))
-    legs().apply(c, hip=v3(hipT), body_rot=v3(bodyT),
-                 feet=feet_track((0, (0, 0, 0)), (3, (0, 0, 0)), (9, (2.0, 2.0, -2.0)), (24, (2.0, 2.0, -2.0)), (30, (0, 0, 0))),
+    # stretched up on its toes: the heels rise as it coils (12-15) and sink back as it recovers (20-25), the soles' front
+    # edges planted; the pelvis rises no more than the raised ankles let the legs reach
+    hipT = T((0, (0, 0, 0)), (12, (0, -5.2, 1.2)), (15, (0, -5.4, 1.3)), (16, (0, 0.9, -0.6), "snap"), (20, (0, 0.6, -0.6)),
+             (25, (0, -0.5, -0.3)), (31, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (12, (6, 14, 0)), (15, (6, 16, 0)), (16, (-9, -10, 0), "snap"), (21, (-8, -8, 0)), (31, (0, 0, 0)))
+    stand = feet_track((0, (0, 0, 0)), (3, (0, 0, 0)), (9, (2.0, 2.0, -2.0)), (25, (2.0, 2.0, -2.0)), (31, (0, 0, 0)))
+
+    def feet(t):
+        off, rot = tiptoe(12.0 * env(t, tk(12), tk(15), tk(20), tk(25)))
+        return {nm: ((p[0], p[1] + off[1], p[2] + off[2]), rot) for nm, (p, _) in stand(t).items()}
+    legs().apply(c, hip=v3(hipT), body_rot=v3(bodyT), feet=feet,
                  knee_out=lambda t: 9 * env(t, tk(3), tk(12), tk(16), tk(22)))
     c.rot("chest", K((0, (0, 0, 0)), (12, (12, 16, 0)), (15, (13, 18, 0)), (16, (-24, -14, 0), "snap"), (21, (-22, -12, 0)), (31, (0, 0, 0))))
     c.rot("neck", K((0, (0, 0, 0)), (12, (-34, -10, 0)), (16, (-30, 8, 0)), (21, (-28, 8, 0)), (31, (0, 0, 0))))
@@ -661,9 +743,9 @@ def anim_lava_geysers():
     at the ground, straining (11-15), heaves both arms up at 16 as if ripping the lava out of it (the geysers burst up),
     rearing back, roaring; holds (16-21), recovers into the stage-2 stance."""
     c = attack_clip("lava_geysers", 16, 3, 12, ends=(6, 22))
-    hipT = T((0, (0, 0, 0)), (10, (0, -6.0, -0.8)), (15, (0, -6.2, -0.8)), (16, (0, 0.4, 0.8), "snap"), (21, (0, 0.2, 0.8)),
+    hipT = T((0, (0, 0, 0)), (10, (0, -6.0, -0.8)), (15, (0, -6.2, -0.8)), (16, (0, -0.5, 0.8), "snap"), (21, (0, -0.6, 0.8)),
              (31, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (10, (10, 0, 0)), (15, (11, 0, 0)), (16, (-8, 0, 0), "snap"), (21, (-7, 0, 0)), (31, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (10, (10, 0, 0)), (15, (11, 0, 0)), (16, (-10, 0, 0), "snap"), (21, (-9, 0, 0)), (31, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 11, 13, 15, 16, 0.5, 21), 0)), body_rot=v3(bodyT),
                  feet=feet_track((0, (0, 0, 0)), (2, (0, 0, 0)), (8, (2.4, 0, 0)), (24, (2.4, 0, 0)), (30, (0, 0, 0))),
                  knee_out=lambda t: 10 * env(t, tk(2), tk(10), tk(16), tk(22)))
@@ -690,11 +772,11 @@ def anim_cataclysm():
     c = attack_clip("cataclysm", 20, 32, 14, ends=(10, 58))
     shown = beat("attack.cataclysm", "second_shown", (32,))[0]
     second = beat("attack.cataclysm", "second", (50,))[0]
-    hipT = T((0, (0, 0, 0)), (14, (0, 1.4, 1.2)), (19, (0, 1.2, 1.4)), (20, (0, -7.0, -1.4), "in3"), (22, (0, -7.2, -1.5), "out"),
-             (shown - 2, (0, -7.0, -1.4)), (shown + 8, (0, 0.6, 1.2)), (second - 1, (0, 0.4, 1.4)), (second, (0, -7.2, -1.6), "in3"),
+    hipT = T((0, (0, 0, 0)), (14, (0, -0.7, 1.2)), (19, (0, -0.8, 1.4)), (20, (0, -7.0, -1.4), "in3"), (22, (0, -7.2, -1.5), "out"),
+             (shown - 2, (0, -7.0, -1.4)), (shown + 8, (0, -0.6, 1.2)), (second - 1, (0, -0.7, 1.4)), (second, (0, -7.2, -1.6), "in3"),
              (second + 2, (0, -7.4, -1.7), "out"), (58, (0, -7.0, -1.4)), (66, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (14, (-8, 0, 0)), (19, (-9, 0, 0)), (20, (10, 0, 0), "in3"), (shown - 2, (9, 0, 0)), (shown + 8, (-8, 0, 0)),
-              (second - 1, (-9, 0, 0)), (second, (11, 0, 0), "in3"), (58, (10, 0, 0)), (66, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (14, (-10, 0, 0)), (19, (-11, 0, 0)), (20, (10, 0, 0), "in3"), (shown - 2, (9, 0, 0)), (shown + 8, (-10, 0, 0)),
+              (second - 1, (-11, 0, 0)), (second, (11, 0, 0), "in3"), (58, (10, 0, 0)), (66, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 20, 21, 24, 30, 0.6, 23) + tremor(t, second, second + 1, second + 4, 58, 0.6, 23)
                                                 + 0.3 * tremor(t, 6, 12, 18, 20, 1, 19), 0)),
                  body_rot=v3(bodyT),
@@ -807,33 +889,32 @@ def _transition(name, frm, to, roar):
     a, b = POSE[frm], POSE[to]
     S = TIMINGS.beat(name, "strike")[0]
     trem = lambda t: tremor(t, S, S + 1, S + 4, S + 10, 1.0, 20) + 0.6 * tremor(t, 24, 28, 42, 48, 1.0, 18)
-    hipT = T((0, a["hip"]), (3, (0, a["hip"][1] - 1.0, 1.4), "out"), (S - 4, (0, 0.6, 1.2)), (S - 1, (0, 0.6, 1.2)),
+    # It rears up with the trunk, not the hips (the legs are straight at rest: a raised pelvis lifts the feet), and
+    # steps into the new stance one foot after the other (the right 3-7, the left 7-11), the other planted.
+    hipT = T((0, a["hip"]), (3, (0, a["hip"][1] - 1.0, 1.4), "out"), (S - 4, (0, -0.9, 1.2)), (S - 1, (0, -0.9, 1.2)),
              (S, (0, -6.4, -1.2), "in3"), (S + 2, (0, -7.0, -1.4), "out"), (S + 8, (0, -6.2, -1.2)), *roar["hip"],
              (60, b["hip"]), (70, b["hip"]))
-    bodyT = T((0, a["body"]), (3, (-6, 0, 0), "out"), (S - 4, (-7, 0, 0)), (S - 1, (-8, 0, 0)), (S, (10, 0, 0), "in3"),
+    bodyT = T((0, a["body"]), (3, (-6, 0, 0), "out"), (S - 4, (-10, 0, 0)), (S - 1, (-11, 0, 0)), (S, (10, 0, 0), "in3"),
               (S + 8, (9, 0, 0)), *roar["body"], (60, b["body"]), (70, b["body"]))
-    feet = feet_track((0, (a["fx"],) + tuple(a["fz"])), (4, (a["fx"],) + tuple(a["fz"])),
-                      (10, (b["fx"],) + tuple(b["fz"])), (70, (b["fx"],) + tuple(b["fz"])))
+    sa, sb = stance(a["fx"], a["fz"]), stance(b["fx"], b["fz"])
+    step = 2.4 if (a["fx"], tuple(a["fz"])) != (b["fx"], tuple(b["fz"])) else 0.0
 
     def feet_fn(t):
-        f = feet(t)
         k = t / 0.05
-        for nm, o in (("right", 4), ("left", 6)):
-            y = 2.4 * math.sin(math.pi * min(1, max(0, (k - o) / 5))) if a["fx"] != b["fx"] else 0.0
-            p0 = f[nm][0]
-            f[nm] = ((p0[0], y, p0[2]), (0, 0, 0))
-        return f
+        return {nm: (tuple(rk.step_arc(k, t0, t0 + 4, sa[nm][0], sb[nm][0], step)), (0, 0, 0))
+                for nm, t0 in (("right", 3), ("left", 7))}
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT), feet=feet_fn,
                  knee_out=lambda t: float(T((0, (a["knee"], 0, 0)), (S - 4, (4, 0, 0)), (S, (10, 0, 0)), (S + 8, (10, 0, 0)),
                                             (44, (b["knee"] + 2, 0, 0)), (60, (b["knee"], 0, 0)), (70, (b["knee"], 0, 0)))(t)[0]))
-    for bone, up, down in (("chest", (-22, 0, 0), (22, 0, 0)), ("neck", (-24, 0, 0), (-28, 0, 0)), ("jaw", (26, 0, 0), (38, 0, 0))):
+    for bone, up, down in (("chest", (-25, 0, 0), (22, 0, 0)), ("neck", (-24, 0, 0), (-28, 0, 0)), ("jaw", (26, 0, 0), (38, 0, 0))):
         c.rot(bone, K((0, a[bone]), (3, up, "out"), (S - 4, up), (S - 1, up), (S, down, "in3"), (S + 8, down),
                       *roar[bone], (60, b[bone]), (70, b[bone])))
     c.f("chest", "rotation", lambda t: (trem(t) * 1.4, shake(t, 16, 0.8, 3) * env(t, tk(S), tk(S + 1), tk(42), tk(48)), 0))
     c.f("neck", "rotation", lambda t: (shake(t, 21, 1.2, 5) * env(t, tk(24), tk(28), tk(42), tk(48)), 0,
                                        shake(t, 17, 0.9, 1) * env(t, tk(24), tk(28), tk(42), tk(48))))
     # both fists up over its head, struck onto SLAM_FIST and its mirror on the beat (solved strictly: the lava bursts
-    # there), then into the roar
+    # there; the arms' position keys first, so the solve allows for them), then into the roar
+    sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (44, (0, 0.8, 0)), (60, b["armpos"]), (70, b["armpos"]), pos=True)
     hits = solve_both(c, S, SLAM_FIST, (-17, -7, -7, -48), strict=1.0, ground=0.0)
     over = (-170, 0, 6, -32)
     if "pounds" in roar:      # the roar's arm keys are chest-beats, solved on this clip's trunk
@@ -853,7 +934,6 @@ def _transition(name, frm, to, roar):
                                  (S, tuple(h.fore), "in3"), (S + 8, tuple(h.fore)), *roar.get(("fore", s), roar.get("fore", [])),
                                  (60, b["fore"]), (70, b["fore"])))
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((shake(t, 23, 1.4, s) * env(t, tk(24), tk(28), tk(42), tk(48)), 0, 0), s))
-    sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (44, (0, 0.8, 0)), (60, b["armpos"]), (70, b["armpos"]), pos=True)
     return finish(c)
 
 
@@ -900,10 +980,10 @@ def anim_intro():
     pounds = (46, 51, 56, 61, 66)
     beat_ = lambda t: sum(pulse(t, k, 1, 3) for k in pounds)
     hipT = T((0, (0, -11.0, 0.6)), (B - 1, (0, -11.4, 0.6)), (B + 1, (0, -7.6, 0.2), "snap"), (34, (0, -0.4, 0)),
-             (40, (0, -0.4, 0)), (68, (0, -0.6, 0.4)), (78, (0, 0.2, 0.8)), (S - 2, (0, 0.4, 1.0)), (S, (0, -6.4, -1.2), "in3"),
+             (40, (0, -0.4, 0)), (68, (0, -0.6, 0.4)), (78, (0, -0.4, 0.8)), (S - 2, (0, -0.5, 1.0)), (S, (0, -6.4, -1.2), "in3"),
              (S + 2, (0, -7.0, -1.4), "out"), (100, (0, -6.0, -1.0)), (110, (0, -1.6, -0.2)), (120, (0, 0, 0)))
-    bodyT = T((0, (14, 0, 0)), (B - 1, (14, 0, 0)), (B + 1, (-4, 0, 0), "snap"), (40, (-3, 0, 0)), (68, (-4, 0, 0)), (78, (-6, 0, 0)),
-              (S - 2, (-7, 0, 0)), (S, (10, 0, 0), "in3"), (100, (9, 0, 0)), (120, (0, 0, 0)))
+    bodyT = T((0, (14, 0, 0)), (B - 1, (14, 0, 0)), (B + 1, (-4, 0, 0), "snap"), (40, (-3, 0, 0)), (68, (-4, 0, 0)), (78, (-8, 0, 0)),
+              (S - 2, (-9, 0, 0)), (S, (10, 0, 0), "in3"), (100, (9, 0, 0)), (120, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.8 * heave(t) + tremor(t, 0, B - 2, B - 1, B + 1, 0.4, 22)
                                                 + tremor(t, S, S + 1, S + 3, S + 8, 0.4, 23), 0)),
                  body_rot=v3(bodyT), feet=feet_track((0, (1.8, 0, 0)), (40, (1.8, 0, 0)), (106, (1.6, 0, 0)), (120, (0, 0, 0))),
@@ -980,9 +1060,15 @@ def anim_death():
                     (140, (-10, 0, 0))))
     c.rot("head", K((0, (0, 0, 0)), (6, (-8, 0, 0), "out"), (KN, (4, 0, 0)), (52, (10, 0, 0)), (F, (6, 0, 0)), (140, (6, 0, 0))))
     c.rot("jaw", K((0, (0, 0, 0)), (6, (42, 0, 0), "out"), (KN, (18, 0, 0)), (44, (26, 0, 0)), (F, (30, 0, 0)), (140, (30, 0, 0))))
-    # the arms: flung up by the blow, hanging as it kneels, the fists on the ground before it as it slumps (solved on
-    # MagmaTitan.DEATH_FISTS_AT, where its lava splashes)
-    hands = solve_both(c, F, (-17.0, 0.5, -40.0), (-3, -4, 10, -85), ground=0.0)
+    # its knees come down where MagmaTitan.DEATH_KNEE says (its lava and smoke burst there): the leg IK puts them
+    for s, nm in SIDES:
+        knee = rk.world_point(rig(), c, tk(KN), f"{nm}_shin", rig().pivot(f"{nm}_shin"))
+        want = MP(DEATH_KNEE, s)
+        off = math.hypot(knee[0] - want[0], knee[2] - want[2])
+        assert off <= 0.5 and abs(knee[1] - want[1]) <= 1.0, f"death t{KN}: the {nm} knee comes down at {np.round(knee, 2)}, not {want}"
+    # the arms: flung up by the blow, hanging as it kneels, the fists on the ground before it as it slumps (solved
+    # strictly on MagmaTitan.DEATH_FIST, where its lava splashes)
+    hands = solve_both(c, F, DEATH_FIST, (-3, -4, 10, -85), strict=1.0, ground=0.0)
     for s, nm in SIDES:
         h = hands[s]
         c.rot(f"{nm}_arm", K((0, (0, 0, 0)), (6, M((34, 0, 46), s), "out"), (KN, M((-34, 0, 14), s)), (52, M((-30, 0, 10), s)),
