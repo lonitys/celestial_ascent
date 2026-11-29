@@ -533,5 +533,13 @@ public class LangGenDe extends LanguageProvider {
 
     private static void voidSovereign() {
         de("boss.celestialascent.void_sovereign.epithet", "Herrscher über das Ungeschaffene");
+        de("message.celestialascent.hint.void_meteors", "Meteore fallen: raus aus den Kreisen!");
+        de("message.celestialascent.hint.black_hole", "Schwarzes Loch: geh aus seinem Sog heraus!");
+        de("message.celestialascent.hint.shadow_step", "Er tritt hinter dir aus den Schatten: weg da!");
+        de("message.celestialascent.hint.void_snare", "Eine Leerenkette greift nach dir: runter!");
+        de("message.celestialascent.hint.collapse", "Der Boden bricht ein: weg von den Rissen!");
+        de("message.celestialascent.hint.void_chains", "Leerenketten: bleib innerhalb von 8 Blöcken bei ihm!");
+        de("message.celestialascent.hint.unmaking", "Die Auslöschung: raus aus jedem Kreis, bevor er zuschlägt!");
+        de("message.celestialascent.hint.abyssal_throne", "Der Boden zerbröckelt vom Rand her: rück nah an ihn heran!");
     }
 }

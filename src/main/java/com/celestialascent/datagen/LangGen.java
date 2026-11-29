@@ -496,5 +496,14 @@ public class LangGen extends LanguageProvider {
 
     private void voidSovereign() {
         add("boss.celestialascent.void_sovereign.epithet", "Sovereign of the Unmade");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.void_meteors", "Meteors fall: leave the circles!");
+        add("message.celestialascent.hint.black_hole", "Black hole: walk out of its pull!");
+        add("message.celestialascent.hint.shadow_step", "It steps out of the shadows behind you: move!");
+        add("message.celestialascent.hint.void_snare", "A chain of void reaches for you: get down!");
+        add("message.celestialascent.hint.collapse", "The ground caves in: step off the cracks!");
+        add("message.celestialascent.hint.void_chains", "Void chains: stay within 8 blocks of it!");
+        add("message.celestialascent.hint.unmaking", "The Unmaking: leave each circle before it strikes!");
+        add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
     }
 }

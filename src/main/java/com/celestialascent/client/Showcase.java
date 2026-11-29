@@ -197,6 +197,7 @@ public final class Showcase {
         frostShots();
         sentinelShots();
         colossusShots();
+        sovereignShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -2983,6 +2984,246 @@ public final class Showcase {
         step(12, "boss2_minion_riftling_death", 0, 12, CameraType.FIRST_PERSON,
                 p -> forShardlings(p, m -> m.kill()));
         STEPS.add(new Step(5, p -> cmd(p, "gamemode creative"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Void Sovereign (Empire and Abyss lane)
+
+    /** Where the Sovereign's attack shots summon it; the arena shots' middle; ticks a frozen attack shot waits past its frame. */
+    private static final double VS_X = 0, VS_Y = 200, VS_Z = 12, VS_ARENA_Z = 6;
+    private static final int VS_WAIT = 40;
+
+    /**
+     * The Void Sovereign's stage-a tour (its mechanics; its 1.x clips, borrowed ones for the new attacks):
+     * <ul>
+     *   <li>every attack frozen two ticks before its impact (its zone) and at moments after it (the meteors falling and
+     *       landing, the pull on two husks, the shadow step's smoke and cleave, the snare on a flier, the wraiths, the
+     *       collapse's pit, a chain yanking a stand back, the Unmaking's blinks);</li>
+     *   <li>the arena from above: before, the abyssal throne with two rings gone, with all six gone, from the ground on
+     *       what remains, and after the death scene (it must match before);</li>
+     *   <li>its Void Wraith close up, two beside it, arriving and dying.</li>
+     * </ul>
+     * Its stage is a floor of abyssal stone on deepslate (two blocks thick, so the floor can crumble a block deep); the
+     * second layer is cleared again at the end (the sky was there). Every step is named boss2_void_sovereign_* or
+     * boss2_minion_void_wraith*, so -PshowcaseOnly="boss2_(void_sovereign|minion_void_wraith).*" runs exactly these.
+     */
+    private static void sovereignShots() {
+        // {attack, phase, target, frames: ticks after the impact (negative: before)}
+        Object[][] attacks = {
+                {"void_cleave", 0, "stand_near", new int[]{-2, 1}},
+                {"void_meteors", 0, "stand", new int[]{1, 9, 21}},
+                {"black_hole", 0, "husks", new int[]{-2, 12, 40}},
+                {"abyssal_rend", 0, "stand", new int[]{-2, 1}},
+                {"shadow_step", 0, "stand_far", new int[]{-8, -2, 1}},
+                {"void_snare", 0, "flier", new int[]{-2, 1}},
+                {"wraith_call", 1, "stand", new int[]{2, 24}},
+                {"collapse", 1, "stand", new int[]{-2, 2}},
+                {"void_chains", 1, "stand_far", new int[]{-2, 3, 20}},
+                {"unmaking", 2, "stand", new int[]{-2, 8, 14, 32}},
+                {"abyssal_throne", 2, "stand", new int[]{-2}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) sovereignAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame);
+        }
+        sovereignArenaShots();
+        sovereignMinionShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+            cmd(p, "kill @e[type=minecraft:husk]");
+            cmd(p, "kill @e[type=celestialascent:void_wraith]");
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "fill -24 198 -12 24 198 24 minecraft:air"); // the stage's second layer (the sky was there)
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** A clean stage for the Sovereign: abyssal stone on deepslate, without its leftovers (wraiths, husks, zones). */
+    private static void sovereignStage(ServerPlayer p) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "deepslate", 6000);
+        cmd(p, "fill -24 199 -12 24 199 24 celestialascent:abyssal_stone");
+        cmd(p, "fill -24 198 -12 24 198 24 minecraft:deepslate");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:void_wraith]");
+        cmd(p, "kill @e[type=minecraft:husk]");
+        cmd(p, "kill @e[type=minecraft:item]");
+        cmd(p, "kill @e[type=minecraft:experience_orb]");
+    }
+
+    private static String sovereignSummon(int phase, double z, boolean ai) {
+        return "summon celestialascent:void_sovereign " + VS_X + " " + VS_Y + " " + z + " {Rotation:[180f,0f],PersistenceRequired:1b,"
+                + "IntroDone:1b,Phase:" + phase + (ai ? "" : ",NoAI:1b") + "}";
+    }
+
+    /** One frozen frame of an attack: {@code frame} ticks after its impact (negative: before; its zone fills). */
+    private static void sovereignAttackShot(String id, int phase, String target, int frame) {
+        String shot = "boss2_void_sovereign_" + id + (frame == -2 ? "" : frame < 0 ? "_m" + (-frame) : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, sovereignSummon(phase, VS_Z, true));
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 1 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+                case "husks" -> {
+                    cmd(p, husk(-4.5, 4.5, 20, true));
+                    cmd(p, husk(4.5, 3.5, -20, true));
+                }
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            switch (id) {
+                case "void_snare" -> look(p, -16, 206, -2, -1, 204, 8);
+                case "void_meteors", "black_hole", "unmaking", "void_chains", "collapse" -> look(p, -18, 218, -8, 0, 200, 7);
+                case "wraith_call" -> look(p, -7, 204.5, 3, 0, 203, 11); // close: the wraiths are small
+                case "shadow_step" -> look(p, -12, 207, -9, 0, 200, 3);
+                case "abyssal_throne" -> look(p, -14, 206, 0, 0, 202, 11);
+                default -> look(p, -13, 208, -2, 0, 200, 7);
+            }
+        });
+        step(Math.max(25, VS_WAIT + frame), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereignForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Forces one of the Sovereign's attacks on the target around it (a husk first, else a stand); the Sovereign, or null. */
+    private static CelestialBoss sovereignForce(ServerPlayer p, String id) {
+        var level = p.serverLevel();
+        CelestialBoss boss = sovereign(p);
+        net.minecraft.world.entity.LivingEntity target = level.getEntitiesOfClass(net.minecraft.world.entity.monster.Husk.class,
+                p.getBoundingBox().inflate(48)).stream().min(java.util.Comparator.comparingDouble(h -> h.getZ())).orElse(null);
+        if (target == null) {
+            target = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                    .stream().findFirst().orElse(null);
+        }
+        if (boss == null || target == null) return null;
+        // Nothing of its own after the forced attack: a frame past its end shows what that attack left.
+        for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+        boss.setNoAi(false);
+        boss.setTarget(target);
+        boss.forceAttack(id, target);
+        return boss;
+    }
+
+    /** The Void Sovereign near the camera player (the shots summon one at a time), or null. */
+    private static com.celestialascent.abyss.VoidSovereign sovereign(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.abyss.VoidSovereign.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /**
+     * The arena from above (the whole of the throne's reach): before; the abyssal throne with its two outer rings gone
+     * (the third one's warning on its way); with all six gone, round the floor within 6 blocks of where it stood; the
+     * same from the ground, on what remains; and after the death scene (it must match before).
+     */
+    private static void sovereignArenaShots() {
+        step(40, "boss2_void_sovereign_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, sovereignSummon(2, VS_ARENA_Z, true));
+            cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+            look(p, -26, 232, -18, 0, 199, VS_ARENA_Z);
+        });
+        // The throne's impact is 31 ticks after it is forced; ring k goes 40 + 72 k ticks after the impact.
+        step(31 + 40 + 72 + 6, "boss2_void_sovereign_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereign(p);
+            if (boss == null) return;
+            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class,
+                    p.getBoundingBox().inflate(48)).stream().findFirst().orElse(null);
+            if (stand == null) return;
+            for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            boss.setTarget(stand);
+            boss.forceAttack("abyssal_throne", stand);
+        });
+        step(72 * 4 + 4, "boss2_void_sovereign_arena_throne", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(10, "boss2_void_sovereign_arena_ground", 0, 0, CameraType.FIRST_PERSON, p ->
+                look(p, 2.5, 200.4, VS_ARENA_Z - 4.5, -4, 200, VS_ARENA_Z - 14));
+        step(165, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            look(p, -26, 232, -18, 0, 199, VS_ARENA_Z);
+            cmd(p, "kill @e[type=celestialascent:void_sovereign]");
+        });
+        step(10, "boss2_void_sovereign_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:item]");
+            cmd(p, "kill @e[type=minecraft:experience_orb]");
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+        });
+    }
+
+    /** A Void Wraith without AI, facing {@code yaw}, of that Sovereign. */
+    private static void showWraith(ServerPlayer p, CelestialBoss boss, double x, double y, double z, float yaw) {
+        var w = com.celestialascent.abyss.Abyss.VOID_WRAITH.get().create(p.serverLevel());
+        w.moveTo(x, y, z, yaw, 0);
+        w.setYHeadRot(yaw);
+        w.setYBodyRot(yaw);
+        w.setNoAi(true);
+        w.setPersistenceRequired();
+        if (boss instanceof com.celestialascent.abyss.VoidSovereign s) w.setSovereign(s);
+        p.serverLevel().addFreshEntity(w);
+    }
+
+    /** A Void Sovereign without AI (no intro, it stands) for wraiths to belong to. */
+    private static CelestialBoss showSovereign(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss t = com.celestialascent.abyss.Abyss.VOID_SOVEREIGN.get().create(p.serverLevel());
+        t.moveTo(x, y, z, yaw, 0);
+        t.setYHeadRot(yaw);
+        t.setYBodyRot(yaw);
+        t.setNoAi(true);
+        t.skipIntro();
+        t.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(t);
+        return t;
+    }
+
+    /**
+     * The Void Wraith: close up; two beside the Sovereign; arriving with wraith_call (2 ticks after its impact, in their
+     * soul fire); and dying (half a second after the killing blow).
+     */
+    private static void sovereignMinionShots() {
+        step(50, "boss2_minion_void_wraith", 0, 10, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            CelestialBoss boss = showSovereign(p, 0.5, 200, -24, 0);
+            showWraith(p, boss, 0.5, 201.2, 4.5, 180);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.4 2.4 0 10");
+        });
+        step(50, "boss2_void_sovereign_minion", 0, 6, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            CelestialBoss boss = showSovereign(p, 0.5, 200, 10.5, 180);
+            showWraith(p, boss, -3.0, 203, 7.0, 200);
+            showWraith(p, boss, 4.0, 202.5, 7.5, 160);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -2.5 0 2");
+        });
+        step(40, "boss2_minion_void_wraith_spawn_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, sovereignSummon(1, 10.5, true));
+            cmd(p, "summon armor_stand 0 200 2 {Rotation:[0f,0f]}");
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -2.5 0 2");
+        });
+        step(VS_WAIT, "boss2_minion_void_wraith_spawn", 0, 6, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereignForce(p, "wraith_call");
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack("wraith_call").impactTick() + 1 + 2));
+        });
+        step(30, "boss2_minion_void_wraith_death_setup", 0, 10, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            CelestialBoss boss = showSovereign(p, 0.5, 200, -24, 0);
+            showWraith(p, boss, 0.5, 201.2, 4.5, 170);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.4 2.4 0 10");
+        });
+        step(10, "boss2_minion_void_wraith_death", 0, 10, "kill @e[type=celestialascent:void_wraith]");
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamemode creative");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     // ------------------------------------------------------------------ trade cities

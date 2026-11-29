@@ -829,3 +829,200 @@ tour's end, no `FAIL` line. The run before it (without the end summary) had no `
 - Only `ender_colossus.animation.json` changed among the animation files; every other boss's and minion's file
   rebuilds byte-identical.
 
+
+## Void Sovereign
+
+Stage a (mechanics, minion, texts, tests) is done; stage b (the animation set, the strict check, timed scene effects,
+the full tour, Fx 2.0 effects) is to come. Code: `abyss/VoidSovereign.java`, `abyss/VoidWraith.java` (its lifecycle
+guard), `test/VoidSovereignTests.java`; its 1.x clips stay until stage b (`fullAnimationSet()` false).
+
+### Moveset and numbers
+
+Damage stays within its 1.x range: single hits 8 to 26 (the black hole's 8 the weakest, void_cleave's 26 the
+strongest; the Unmaking's 22 is the ultimate's, as in 1.x). Windows are windup / active / recovery in ticks, numbers
+before the boss damage multiplier and armour.
+
+| Attack | Stages | Windows | Range | Cooldown | Weight | Damage | What it does |
+|---|---|---|---|---|---|---|---|
+| `void_cleave` | 1-3 | 16 / 4 / 10 | 0-6.5 | 60 | 14 | 26 + Wither II 5 s | cone (half angle 70, reach 6.5) before it toward its target; a push of 1.2 |
+| `void_meteors` | 1-3 | 12 / 40 / 20 | 0-40 | 110 | 12 | 18 + Wither II 4 s | 7 meteors, one every 6 ticks, each on its own circle (3) round a creature in reach in turn (its target first, then players, then mobs after it or tamed animals), landing 20 ticks after its launch; a creature takes at most one of a run's meteors every 12 ticks |
+| `black_hole` | 1-3 | 14 / 60 / 12 | 0-24 | 160 | 10 | 8 every 12 ticks in its core | a vortex on the ground under its target (its core, 2.2, fills in the windup; the pull's reach, 14, shows as a ring line round it); through ACTIVE it pulls everyone within 14 toward it, 0.03 a tick at its edge to 0.072 at its middle (see "The pull") |
+| `abyssal_rend` | 1-3 | 20 / 4 / 16 | 0-15 | 100 | 11 | 20 + Darkness 8 s | cone (half angle 30, reach 15) before it |
+| `shadow_step` (new, gap closer) | 1-3 | 14 / 4 / 12 | 6-30 | 90 | 11 | 20 + Wither I 3 s | the cleave's cone (half angle 60, reach 5) shows from the start 2.5 blocks behind its target (its back to where it looks), pointing at it; it steps out of the shadows there on tick 8 (the spot checked again first) and cleaves on the impact; a push of 0.6 |
+| `void_snare` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 12 + grounded | a chain of void from its chest to the flier widens through the windup; it strikes on the first ACTIVE tick with sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
+| `wraith_call` | 2-3 | 15 / 4 / 11 | 0-40 | 240 | 8 | none | 2 + stage Void Wraiths (3, 4) round it, at most 4 of its own alive |
+| `collapse` | 2-3 | 25 / 4 / 11 | 0-30 | 180 | 9 | 12 | a circle (2.5) on the ground under each of up to 6 creatures in reach (chosen as the meteors choose them); on the impact the ground in each caves in a block deep (timed edits, tag `collapse`, back after 200 ticks) |
+| `void_chains` (new) | 2-3 | 16 / 80 / 12 | 0-16 | 300 | 9 | 10 per yank | up to 3 creatures in reach and sight (chosen as the meteors choose them) chained to it, the chains widening through the windup, the leash (8) a channel ring round it; through ACTIVE whoever is more than 8 blocks off (horizontally) is yanked back toward it and hurt, at most once every 20 ticks; a chained flier is dragged down (grounded) as the chains lock |
+| `unmaking` (ult) | 3 | 20 / 70 / 20 | 0-40 | 200 | 10 | 22 per blast | `mobile()`: four blinks 18 ticks apart, each at the next creature in reach in turn: a circle (5) on ground beside it shows, it steps out there 6 ticks later and blasts 14 ticks after the circle showed (ultimate damage, a push of 1.6) |
+| `abyssal_throne` (new) | 3 | 30 / 6 / 14 | 0-24 | 900 | 8 | 8 every 20 ticks where the floor is gone | arena edit; see "The abyssal throne" |
+
+**Effective totals** (what lands on one player standing in it, damage immunity included):
+
+| Move | Lands | Total |
+|---|---|---|
+| `void_cleave` | 1 | 26 |
+| `void_meteors` | at most 4 (meteors 6 ticks apart: the salvo's own gap of 12 lets every second one land, as 1.x's immunity did) | up to 72 |
+| `black_hole` | one core hit every 12 ticks of its 60 ACTIVE ticks (1.x: 8 every 5 ticks, of which immunity let every second land) | up to 40 |
+| `abyssal_rend` | 1 | 20 |
+| `shadow_step` | 1 | 20 |
+| `void_snare` | 1 | 12 |
+| `collapse` | 1 (one per creature, even where two circles overlap) | 12 |
+| `void_chains` | one yank every 20 ticks while more than 8 blocks off | up to 40 |
+| `unmaking` | 4 blasts 18 ticks apart, if it is in every circle (each blink goes to the next creature in turn) | up to 88 |
+| `abyssal_throne` | one every 20 ticks while standing where the floor is gone | 8 a second |
+| `shadow_rend` | step, cleave, rend: each lands (their hits are 30 and 30 ticks apart) | 66 |
+| Void Wraith | vanilla vex | 8 per hit |
+
+Combo `shadow_rend` (stage 2 on): shadow_step, void_cleave, abyssal_rend; weight 10, cooldown 400, range 6-30. No
+link skips its windup.
+
+Minion: its own Void Wraith, unchanged in kind (40 health, 8 damage, Darkness 5 s on a hit), not a `BossMinion`
+(spec: "the existing Void Wraith, unchanged"; guide 2.4: no `minionType`, `minionsOnStageChange()` false, `shownMinion()`
+the wraith). None arrive with the stage changes; wraith_call brings them.
+
+### What I decided where the spec was open
+
+- **Anti-air** ("void chains pull fliers, plus grounded"): a separate attack, `void_snare`, from stage 1: an `antiAir()`
+  attack must be gated on `airborne` exactly (rule 4.9), and the spec puts void_chains in stage 2. void_chains itself
+  drags a chained flier down too. Eleven attacks: the spec's ten plus the anti-air move (as the Sentinel and the
+  Colossus).
+- **void_chains' leash** is measured from the Sovereign (it stands through the attack, so the leash is the ring it
+  shows), horizontally. The yank throws the victim back toward it, to about 5 blocks from it (speed (d - 5) / 6.9,
+  0.4 to 1.4, up 0.4), through `SafePush`.
+- **abyssal_throne's "into the void"**: the floor crumbles a block deep, never more (see below), and the zone over
+  what is gone hurts: a pit you can step out of, not a drop. A deeper pit (two blocks) cannot be jumped out of, and a
+  player who fell in would sit in the hurting zone until the ring came back (up to 20 s).
+- **The collapse** (1.x: it set the Abyss's crumbling stone under each player crumbling through its own block ticks,
+  outside any record, and the block came back through a raw scheduler a minute later, lost on a restart) now caves the
+  ground in through timed arena edits, the same block-deep rule, and deals its hit through the circles it showed. It
+  caves in nothing while a throne runs (a pit in a trench would be two deep).
+- **Wraith cap**: 4 of its own alive at once (the framework's boss-minion cap, spec 1.9); wraith_call needs room and
+  `fights.bossMinions` on. 1.x had no cap (3 more every 12 s).
+- **Hiding**: shadow_step when it can start, else a plain step out of the shadows behind the hidden target (or round
+  it). Never the framework's teleport. It is a blinker, so no arena edit.
+- **The combo** starts at stage 2 (the spec names no stage; as the lane's other two).
+- **The black hole's pull** (1.x: 0.09 to 0.17 a tick, nobody could leave it) is now walkable (trap 10): see below.
+- **Its effects never touch its own wraiths** (rule 4.12): `isAlly` counts its own Void Wraiths, so `enemiesIn` leaves
+  them out (and their damage never reaches it).
+- **No-ground fallbacks** (rule 4.8): shadow steps and blinks only to a spot with ground from 2 above to 3 below the
+  creature's feet and room for its body, within the home leash (none: the move does not start, or that blink is
+  skipped); the vortex stands on the ground under its target, else on its own ground; a collapse circle needs ground
+  under its creature (else none there); a meteor over no ground lands at the height of the creature it was aimed at.
+- **Stage changes** keep the 1.x burst and message (visual only, rule 4.6); its arena changes only with the throne and
+  the collapse, so no stage-change edit.
+- **The Codex** still says "four phases" (guide chapter, shared): one for phase 3.
+
+### The pull (trap 10)
+
+black_hole pulls every enemy within 14 blocks of the vortex (horizontally toward it) by p(d) = 0.03 + 0.003 (14 - d) a
+tick: 0.03 at its edge, 0.072 at its middle. The server's velocity for a player settles at p * 0.546 / (1 - 0.546) =
+1.2 p: at most 0.087, under a walker's 0.098 (sprinting 0.127). So anyone can walk out, slowly near the core (net
+0.011 a tick at 1 block off it, 0.024 at 3.5 blocks), and whoever stands still drifts into the core (from 3.5 blocks off
+in about 20 ticks). `blackHoleCanBeWalkedOut` models it as the trap says (the server's velocity replaced each tick plus
+one tick of a walker's push; test players have no physics): the walker from 3.5 blocks never reaches the core and is
+not hurt, the one standing 3.5 blocks off is drawn in and hurt, the settled velocity stays under 0.098. **To be confirmed
+by hand in a real client.**
+
+### The abyssal throne
+
+- As it lands (the attack's impact) the throne starts round the ground the Sovereign stands on: six rings of 2 blocks
+  from 18 down to 6 blocks out. Ring k (0 the outermost) shows a warning ring zone for 40 ticks, then crumbles at
+  40 + 72 k ticks (the last at 400: "for 20 s"). 40 ticks after the last, the rings come back one every 20 ticks, the
+  innermost first (the last at 540). The floor within 6 blocks never crumbles: stand there, by the Sovereign.
+- **A ring crumbles** column by column (`crumble`): the floor block (found by `ZoneGround.groundY`, within 1.5 blocks
+  of the throne's ground) becomes air as a timed edit tagged `throne` that ends at that ring's restore time (so the
+  level restores it, also with the Sovereign unloaded), only if it is a whole block, nothing stands on it (the block
+  above is air: no snow layer, candle, pot, head, dripstone or plant; a slab or a candle as the floor is left), no item
+  frame or painting hangs on it, and a whole block is under it: the drop is one block, never into a cave or the void
+  (trap 12). Players fall a block; the restore unsticks them (ArenaEdits).
+- **The zone over what is gone** (a ring zone from the innermost ring gone out to 18, `Telegraph.moving()` re-made every
+  5 ticks with a life of 6, `arenaZone`: it belongs to no attack) hurts every enemy in it every 20 ticks (8). Columns
+  that did not crumble (refused, a candle, no floor) are in the zone all the same: one rule for the whole ring.
+- **Saved** (trap 5): its start, middle and the rings crumbled are in the Sovereign's NBT; `passiveTick` runs it from
+  there, so a reload picks it up (rings past their tick crumble as it loads, if not back yet; their edits end on their
+  own). It runs outside scenes and while staggered; a Sovereign that dies stops it (its death restores every edit).
+- **Arena changes off** (`arenaChanges=false`, mob griefing, claims): nothing crumbles; the warnings and the zone come
+  and hurt the same (rule 4.4's stand-in is the zone itself).
+- Once at a time (`when`: no throne running), stage 3 only, cooldown 900.
+
+### Its Void Wraiths (trap 11)
+
+`VoidWraith` (a vanilla `Vex` underneath, lane-owned) now knows the Sovereign that called it (UUID and where it was,
+saved). Every 20 ticks it looks for its Sovereign alive and loaded; without it, it leaves (discarded) at once when the
+3x3 chunks round where the Sovereign was have their entities loaded, else on the 5th miss in a row (`BossMinion`'s
+rule). The Sovereign's `die()`, once it has really died, kills its wraiths with no loot and no XP; its `remove()` for
+good discards them. Wraiths of the Abyss's own spawning have no Sovereign and are as before.
+
+### Interplay (trap 7)
+
+void_chains keeps players within 8 blocks, inside the throne's safe disk; collapse caves in nothing during a throne;
+the Unmaking's blinks may step into a trench (it stands a block lower there); the black hole may pull players off the
+safe disk toward the trenches, but the pull is walkable. No move takes another's answer away.
+
+### Framework additions (shared files touched)
+
+| File | Change | Why |
+|---|---|---|
+| `client/Showcase.java` | `sovereignShots()` and its helpers (`sovereignStage`, `sovereignSummon`, `sovereignAttackShot`, `sovereignForce`, `sovereign`, `sovereignArenaShots`, `showWraith`, `showSovereign`, `sovereignMinionShots`), one call in `build()` | the lane's shots |
+| `datagen/LangGen.java`, `LangGenDe.java` | `voidSovereign()`: eight hints | texts |
+| `tools/art/timings/void_sovereign.json` | rewritten | the new moveset (the other files rewrite to the same content) |
+
+No framework class, no shared validator and no animation file changed. `abyss/VoidWraith.java` is the lane's own.
+
+### Borrowed clips (stage a)
+
+| Attack | Plays |
+|---|---|
+| `shadow_step` | `attack.void_cleave` (28 ticks; the attack lasts 30) |
+| `void_snare` | `attack.abyssal_rend` (40; 30) |
+| `void_chains` | `attack.black_hole` (60; 108) |
+| `abyssal_throne` | `attack.collapse` (40; 50) |
+
+The 1.x clips of `void_cleave` (28), `void_meteors` (50), `black_hole` (60), `abyssal_rend` (40), `wraith_call` (30),
+`collapse` (40) and `unmaking` (60) stay until stage b; the attacks are now 30, 72, 86, 40, 30, 40 and 110 ticks long
+(the base loop takes over after a clip). void_cleave's, abyssal_rend's and wraith_call's impacts are on the 1.x hit
+ticks (16, 20, 15); collapse lands at 25 (1.x: its circles at 10, the hit 25 later).
+
+### Effects for stage b (Fx 2.0)
+
+The user asked for real effects instead of particle clouds; stage a keeps particles as placeholders (and the chains'
+and the snare's block-display beams). Stage b should make these with Fx 2.0 (the renderer being built in `bosses2-fx`):
+- **void tendrils**: the black hole's vortex (tendrils spiralling in from its reach), the chains and the snare (a real
+  chain or tendril from its chest instead of the stretched block displays), the throne's crumbled rings (tendrils rising
+  from the trenches along the zone's edge);
+- **darkness**: the rend's wedge (a sheet of darkness tearing along the ground), the stage-3 aura, the collapse's
+  cracks;
+- **rifts**: the shadow step's two ends (where it sinks and where it comes out), the Unmaking's blinks, the wraiths'
+  arrival;
+- **beams**: the snare's chain as it strikes, the meteors' fall (a streak of crying obsidian and void) and their impact.
+
+### Showcase (stage a)
+
+`Showcase.sovereignShots()`, run with `-PshowcaseOnly='boss2_(void_sovereign|minion_void_wraith).*'`, shots in
+`run/screenshots/ca_<step>.png` (backed up in `run/screenshots_backup/sovereign_a/`), on a stage of abyssal stone over
+deepslate (two blocks thick, so the floor can crumble; the second layer is cleared at the end):
+- every attack frozen 2 ticks before its impact (its zone, no suffix), earlier (`_m<k>`) and after it (`_t<k>`):
+  void_cleave's cone; the meteors (`_t1`, `_t9`, `_t21`: the first circle and its crying obsidian falling, more, the
+  first landing); the black hole's core and the ring line of its reach, two husks pulled; abyssal_rend's wedge;
+  shadow_step (`_m8`: the cone behind the stand and the smoke where it will come out; then out behind it, the cleave);
+  the snare on an elytra stand; wraith_call (close: its wraiths); the collapse's circle and its pit; void_chains (the
+  leash ring, the chain to a stand 11 blocks off, then the stand yanked inside the ring); the Unmaking's circles, its
+  blink and blast; abyssal_throne's windup;
+- `_arena_before`, `_arena_during` (two rings gone, the third's warning), `_arena_throne` (all six gone round the
+  floor within 6 blocks), `_arena_ground` (from the floor that remains, the zone over the trench), `_arena_after`
+  (matches before: the floor whole, nothing left);
+- `boss2_minion_void_wraith` (close up), `_spawn` (wraith_call's arrival in soul fire), `_death`, and
+  `boss2_void_sovereign_minion` (two wraiths beside it).
+
+### Gotchas
+
+- **The GameTest floor is one block thick over air**: a floor that crumbles only where the drop is one block crumbles
+  nothing there. The crumbling tests lay a second layer under it (`VoidSovereignTests.thickFloor`) and put the old
+  blocks back; the showcase's stage is two layers thick for the same reason (and clears the second at the end).
+- **Off the 16x16 test floor the ground is two blocks lower** (the superflat world's surface), so the throne's outer
+  rings find no floor within 1.5 blocks there and crumble nothing: its tests watch rings 4 and 5, which lie on the floor.
+- **A throne loaded from NBT** (`throneTag`) is the quick way to test late rings: a throne begun some 390 ticks ago
+  crumbles its innermost ring within ticks. Mind the test players' first 60 ticks of invulnerability when picking the
+  start.
+- **Rings come back inside out**: a test that waits for its pulses past a ring's restore time sees that ring's player
+  out of the zone again (the first version of the arena-off test asserted after ring 5 was back).

@@ -1,5 +1,9 @@
 package com.celestialascent.abyss;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -10,9 +14,31 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
-/** Void Wraith: a phasing spirit of the Abyss that drains light from those it touches. */
+import java.util.UUID;
+
+/**
+ * Void Wraith: a phasing spirit of the Abyss that drains light from those it touches.
+ *
+ * <p>The Void Sovereign calls its own ({@link VoidSovereign#wraiths}): such a wraith knows its Sovereign (saved), fights
+ * at its side (its attacks spare it), dies with it (no loot, no XP) and leaves once it is gone: every
+ * {@link #CHECK_TICKS} ticks it looks for its Sovereign, alive and loaded; without it, it leaves at once when the chunks
+ * around where the Sovereign was have their entities loaded, else on the {@link #MAX_MISSED}th miss in a row (a chunk
+ * unload does not remove the Sovereign through {@code remove()}: trap 11). Wraiths of the Abyss's own spawning have no
+ * Sovereign and are as before.
+ */
 public class VoidWraith extends Vex {
+    /** How often a Sovereign's wraith looks for its Sovereign, and how many misses in a row it waits while the Sovereign's chunks load. */
+    public static final int CHECK_TICKS = 20, MAX_MISSED = 5;
+
+    @Nullable
+    private UUID sovereign;
+    @Nullable
+    private BlockPos sovereignPos;
+    private int missed;
+    private boolean diesWithSovereign;
+
     public VoidWraith(EntityType<? extends Vex> type, Level level) {
         super(type, level);
         this.xpReward = 12;
@@ -33,5 +59,76 @@ public class VoidWraith extends Vex {
     @Override
     public boolean removeWhenFarAway(double dist) {
         return true;
+    }
+
+    // ---- its Sovereign -------------------------------------------------------------------------
+
+    /** Makes it this Sovereign's wraith. */
+    public void setSovereign(VoidSovereign s) {
+        sovereign = s.getUUID();
+        sovereignPos = s.blockPosition();
+        missed = 0;
+    }
+
+    /** The UUID of the Sovereign that called it, or null for a wraith of the Abyss's own. */
+    @Nullable
+    public UUID sovereignId() {
+        return sovereign;
+    }
+
+    /** Dies with its Sovereign: no loot, no XP. */
+    public void dieWithSovereign() {
+        diesWithSovereign = true;
+        kill();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide && sovereign != null && !isDeadOrDying() && !isRemoved() && tickCount % CHECK_TICKS == 0) checkSovereign();
+    }
+
+    private void checkSovereign() {
+        ServerLevel sl = (ServerLevel) level();
+        if (sl.getEntity(sovereign) instanceof VoidSovereign s && s.isAlive()) {
+            sovereignPos = s.blockPosition();
+            missed = 0;
+            return;
+        }
+        if (sovereignPos == null || entitiesLoadedAround(sl, sovereignPos) || ++missed >= MAX_MISSED) discard();
+    }
+
+    private static boolean entitiesLoadedAround(ServerLevel sl, BlockPos pos) {
+        int cx = pos.getX() >> 4, cz = pos.getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!sl.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(cx + dx, cz + dz))) return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    protected boolean shouldDropLoot() {
+        return !diesWithSovereign && super.shouldDropLoot();
+    }
+
+    @Override
+    public boolean shouldDropExperience() {
+        return !diesWithSovereign && super.shouldDropExperience();
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (sovereign != null) tag.putUUID("Sovereign", sovereign);
+        if (sovereignPos != null) tag.put("SovereignPos", NbtUtils.writeBlockPos(sovereignPos));
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        sovereign = tag.hasUUID("Sovereign") ? tag.getUUID("Sovereign") : null;
+        sovereignPos = NbtUtils.readBlockPos(tag, "SovereignPos").orElse(null);
     }
 }
