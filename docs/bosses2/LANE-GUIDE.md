@@ -331,6 +331,11 @@ gravity) gets no descent and, where the pull is unsafe, no pull. Call it once pe
 player's own steering.
 `breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
 
+**Never apply a long Grounded yourself.** Each `groundTarget` call cuts any Grounded longer than `GROUNDED_TICKS` back to
+that, whatever gave it, so the next anti-air hit would end yours early. Worse, a raw Grounded takes Slow Falling away
+and keeps a flier from gliding outside the safe-descent rules, which breaks "never kill through the void". Ground
+through `groundTarget`, which also sets the longer Grounded a safe descent needs.
+
 ### 3.9 The timings file
 
 `./gradlew runGameTestServer -PwriteTimings` writes `tools/art/timings/<boss>.json` for every boss from the registered
@@ -548,6 +553,18 @@ Rules for writing them:
   loaded into the level's data storage.
 - **Clean up**: `CoreTests.cleanUp(h, boss, player)` (discards the boss, removes the mock player, clears the Storm
   Titan's thunderstorm).
+- **A failed test cleans up after itself** (`test/FailedTestCleanup`, for every test, nothing to opt into). A test that
+  fails or times out never reaches its own `cleanUp`/`done`, and the framework's `fail()` discards nothing. So a
+  listener on every test then does it: everything but players in the test's bounds (what `succeed()` discards), this
+  mod's entities (bosses, minions, their projectiles) and the test players up to 32 blocks around, the players out of
+  the player list, and a clear sky. The ground of tests still running is left alone. Passing tests are not touched:
+  keep calling `cleanUp` at the end of yours. Known limit: a test player never moved from the world spawn stays (it is
+  far from every test).
+- **Several failures in neighbouring batches: look at the FIRST failure** (the first in the log). Before the cleanup
+  above, one real failure left its boss fighting and its players loaded, and the tests of the next batches broke on that
+  every run (`colossus_ambush`, then `colossus_ambush_throw`, `colossus_guards`, `sovereign_unmaking_persist`). The
+  cleanup should stop that cascade, but if failures still come in a run, fix the first one and rerun before you read
+  the others as flakes.
 
 ---
 
