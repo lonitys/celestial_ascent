@@ -9,6 +9,7 @@ import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.LineWall;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
@@ -409,7 +410,9 @@ public class SentinelConstruct extends CelestialBoss {
                         struck.add(e.getUUID());
                         Vec3 side = e.position().subtract(position());
                         Vec3 push = new Vec3(side.x, 0, side.z).normalize().add(aimDir).normalize();
-                        e.push(push.x * 1.4, 0.5, push.z * 1.4);
+                        // On the velocity the hit's knockback left, made safe as a whole (never off the edge into the void).
+                        e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push.x * 1.4, 0.5, push.z * 1.4)));
+                        e.hasImpulse = true;
                         e.hurtMarked = true;
                         playSound(SoundEvents.IRON_GOLEM_DAMAGE, 1.5f, 0.6f);
                     }
@@ -649,7 +652,8 @@ public class SentinelConstruct extends CelestialBoss {
             if (!strike(e, damage)) continue;
             struck.add(e.getUUID());
             Vec3 along = flat(yawTo + (yawTo >= yawFrom ? 90 : -90)).scale(push);
-            e.push(along.x, 0.4, along.z);
+            e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(along.x, 0.4, along.z)));
+            e.hasImpulse = true;
             e.hurtMarked = true;
         }
     }
@@ -683,11 +687,15 @@ public class SentinelConstruct extends CelestialBoss {
 
     private int swallowed;
 
-    /** Pushes a creature straight away from {@code c} (or where the Construct faces, for one right on it). */
+    /**
+     * Pushes a creature straight away from {@code c} (or where the Construct faces, for one right on it), on the velocity
+     * it has (a hit's knockback), made safe as a whole ({@link SafePush#of}: never off solid ground into the void).
+     */
     private void pushAway(LivingEntity e, Vec3 c, double strength, double lift) {
         Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
         away = away.lengthSqr() < 1e-6 ? flat(getYRot()) : away.normalize();
-        e.push(away.x * strength, lift, away.z * strength);
+        e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * strength, lift, away.z * strength)));
+        e.hasImpulse = true;
         e.hurtMarked = true;
     }
 

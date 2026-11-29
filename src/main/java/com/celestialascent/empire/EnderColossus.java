@@ -565,7 +565,7 @@ public class EnderColossus extends CelestialBoss {
                     for (LivingEntity e : enemiesIn(aimZone)) {
                         hitTarget(e, WELL_DAMAGE);
                         e.removeEffect(MobEffects.LEVITATION);
-                        e.setDeltaMovement(e.getDeltaMovement().x, -0.8, e.getDeltaMovement().z);
+                        e.setDeltaMovement(SafePush.of(e, new Vec3(e.getDeltaMovement().x, -0.8, e.getDeltaMovement().z)));
                         e.hurtMarked = true;
                     }
                     sl().sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
@@ -860,7 +860,7 @@ public class EnderColossus extends CelestialBoss {
             double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), getY(), 6);
             if (Double.isNaN(gy)) continue; // a gap: a shorter throw
             double speed = Math.min(THROW_MAX_SPEED, throwSpeed(reach, victim.getY() - gy));
-            victim.setDeltaMovement(dir.x * speed, THROW_LIFT, dir.z * speed);
+            victim.setDeltaMovement(SafePush.of(victim, new Vec3(dir.x * speed, THROW_LIFT, dir.z * speed))); // aimed at ground: unchanged there
             victim.hasImpulse = true;
             victim.hurtMarked = true;
             playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);

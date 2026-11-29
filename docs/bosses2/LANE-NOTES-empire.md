@@ -1007,8 +1007,21 @@ Fix round (after the stage-a review):
 | File | Change | Why |
 |---|---|---|
 | `abyss/AbyssalStoneBlock.java` | `stepOn` does not start cracking where `pitFloor`: an arena edit over the block, or beside the space over it (read through `ArenaEditData.isBossPlaced`) | the Abyss's stone cracked the floor of the Sovereign's pits (and of a natural hole beside one), making them two deep |
+| `boss/BossKnockback.java` | `interface Ally { boolean fightsForBoss(); }` and one clause in `bossSide` | the Void Wraiths are no `BossMinion`s: their knockback must count as the boss's (fix round 2) |
+| `empire/EnderColossus.java` (the lane's) | gravity_well through `SafePush.walkablePull`; the `introYaw` hold removed; the crush and the throw through `SafePush.of` | I1; the base holds the intro's facing; no raw push on an enemy |
+| `empire/SentinelConstruct.java` (the lane's) | the charge's shove, the laser's sweep and `pushAway` through `SafePush.of` on the combined velocity | no raw push on an enemy (guide, base 51a4094) |
 
-### Borrowed clips (stage a)
+Stage b:
+
+| File | Change | Why |
+|---|---|---|
+| `client/Showcase.java` | the stage-b tour in the Sovereign's own steps: `sovereignTarget`, `sovereignCard`, `sovereignIntroCam`, `sovereignFront`, `sovereignFrontDir`, `sovereignEye`, `sovereignPoseShot`, `sovereignIntroSummon`, `sovereignIntroShots`, `sovereignSceneShots`, `sovereignDeathShots`, `sovereignBlendShots`, `sovereignSequence`, `sovereignLoopShots`, and the calls and the AnimCheck result step in `sovereignShots()` | the tour |
+| `tools/art/timings/void_sovereign.json` | rewritten (`-PwriteTimings`) | `fullAnimationSet`, the attack blend 4, the beats and points; the other files rewrite to the same content |
+
+No animkit, bosslib, validator or other boss's file changed in stage b (`bosslib.SPIN_WRAP` already folds the Sovereign's
+halo and star).
+
+### Borrowed clips (stage a; every attack has its own clip since stage b)
 
 | Attack | Plays |
 |---|---|
@@ -1070,3 +1083,171 @@ deepslate (two blocks thick, so the floor can crumble; the second layer is clear
   start.
 - **Rings come back inside out**: a test that waits for its pulses past a ring's restore time sees that ring's player
   out of the zone again (the first version of the arena-off test asserted after ring 5 was back).
+
+### Fix round 2 (the framework's follow-ups, after the stage-a review)
+
+- **Wraith knockback** (the coordinator's item): a Void Wraith is a vex, not a `BossMinion`, so the framework's knockback
+  listener (`BossKnockback`, base 96e33eb) ignored its hits, and one could knock a player off an edge of the Abyss.
+  `BossKnockback.Ally` (shared, additive: an interface and one clause in `bossSide`) lets an entity fight on a boss's side
+  while it says so; `VoidWraith` implements it while it has a Sovereign, so the hit's own knockback (vanilla's 0.4 from
+  `LivingEntity.hurt`) is made safe by the listener, and its melee (`doHurtTarget`, vanilla's written out) sends any
+  explicit knockback (a Knockback weapon) through `BossKnockback.knockback`. A wild wraith of the Abyss knocks back as
+  vanilla. `wraithHitByTheVoidIsMadeSafe`: a player a block from a ledge's edge, the wraith on the far side; vanilla's
+  0.4 would land over the void, the Sovereign's wraith's lands on the ledge, a wild wraith's is vanilla's (failed on the
+  code before: the full 0.4).
+- **I1, walkable pulls** (`SafePush.walkablePull`, base 81d9571): black_hole and the Colossus's gravity_well pull each
+  victim by `walkablePull(victim, landPush)` every tick. On land nothing changes (0.03 to 0.072, all under the 0.0733 cap);
+  on packed ice, in water and in the air (a sprint-jump) the pull settles at 0.9 of the victim's own push there.
+  `blackHoleCanBeWalkedOut` and `gravityWellCanBeWalkedOut` gained a walker on packed ice, one in the air (a jump up,
+  held) and a pig swimming in a pool (`PullMedia`, the lane's test helper: trap 10's model with each medium's drag and
+  own push; the pig swims for real). On ice and in the air the walkers are never drawn closer than they began (the black
+  hole: from 3.5 blocks; the well: from 7.6, just outside its crush circle, never lifted or crushed), their settled pull
+  below their own push (0.0203 of 0.0225 on ice, 0.0176 of 0.0196 in the air); the pig settles below a swimmer's push
+  (0.0196). The old pulls settled at 0.25 (the well) to 0.62 (the black hole 3.5 blocks out, in the air) a tick there (each test failed on the code before). **To be confirmed
+  by hand in a real client** (test players have no physics).
+- **The Colossus's intro hold** (`introYaw`) is gone: the base holds the intro's facing now (898aa0c, `holdFacing` in
+  `beginIntro`). The full suite ran 10 times in a row with it gone: `introFollowsTheClipInTheFullIntro` and
+  `...VeteransIntro` passed every time (all 429 tests in each run).
+- **No raw push on an enemy** (the guide's new checklist item, base 51a4094): the lane's code was grepped for `push(` and
+  `setDeltaMovement(` on enemies. The Void Sovereign's pushes all went through `SafePush` already (and its pull through
+  `walkablePull`); three of the Sentinel Construct's (the charge's shove, the laser's sweep, `pushAway`) were raw
+  `e.push` after a hit, and two of the Ender Colossus's (gravity_well's crush, the ambush's throw) set a velocity
+  without it: all now `SafePush.of` on the combined velocity (unchanged wherever they land on ground).
+
+### Animations (stage b)
+
+`void_sovereign_anims.py` on animkit, after `ender_colossus_anims.py`: `TIMINGS`, `CHECK`, `POSE`, `SHEETS`, `legs()`
+(`animkit.rig.BodyLegs`: its legs hang from "body"), `ATTACKS = attacks.Attacks(TIMINGS, stage_base=...)`, `finish(c)`
+last. `fullAnimationSet()` is true; the strict `AnimationTests`, the export's lead check and validate's contract check
+pass. No attack skips its windup in a chain, so there are no `_chain` clips. The model script (`void_sovereign.py`)
+builds the same set (`clips()` delegates), its geometry and textures byte-identical.
+
+| Clip | Ticks | Stage | What it is |
+|---|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 80, 64, 48 (loops) | 1, 2, 3 | a sovereign at rest, breathing slowly, the claws curling, the crown swaying → restless: the shoulders heave with each breath, the arms lift out and the claws flex, the crown's shards pulse outward, the star throbs → ravenous: each breath bows it forward and sinks it on its knees, the arms spread with the claws twitching, the shards flare wide, the star blazes, a fine shudder |
+| `walk`, `walk_p2`, `walk_p3` | 48, 40, 36 (loops) | 1, 2, 3 | a slow regal stride, the cloak trailing → heavier, the shoulders rolling, the arms out → a hunched stalk, longer strides, the arms wide; they start on the passing pose |
+| `intro` | 120 | 1 | kneeling as it forms out of the void, head bowed, claws on the ground (solved), its halo gone and its star dark, the crown's shards lying on the floor round it; they rise and gather into the crown ("rise" 6, the last back by 30), the halo grows back; the star kindles on "ignite" (22); it rises onto its feet, standing on "stand" (36, before the veterans' cut at 40); looks about (44-60); gathers (60-68) and roars on "roar" (70: arms flung up and out in a V, head back, the crown flared, the star blazing); settles into the idle's pose (86-108) |
+| `phase2` | 70 | 2 | jolted (0-3), hunches with its arms drawn in before its star (3-14), the surge on "surge" (16): arms flung up and out in a V, chest out, head back, the crown flared, the halo grown, the star blazing, the cloak flung up; holds shaking (to 44); back to the base pose by 62 |
+| `phase3` | 70 | 3 | doubled over (0-4), rises with its arms climbing over its head (5-14), the surge (16): arms thrown up and out, head back, a roar, the crown flared further; holds shaking; back to the base pose by 62 |
+| `death` (held) | 140 | 1 | rocked by the blow (0-5); clutches its guttering star with its right claw, reeling back a step (5-28); the halo breaks on "halo" (30: it flares and shrinks to nothing) and the crown's shards fall to the floor round it (32-58, solved in the crown's moving frame, so a landed shard lies still); sinks onto both knees ("kneel" 62), claws on the ground (solved), head hanging, the star dimming; shudders as the star flares one last time (84-95) and implodes on "collapse" (96): it arches back, arms flung out; slumps and fades into the void from its claws, crown and cloak inward (102-128: "fade"); removed at 140 |
+| `stagger` | 50 | any | rocked back (0-4), drops onto its right knee, the left foot stepped forward, its right claw on the ground (solved) and the left on its knee, head hanging, the star dim, the crown's shards sagging, twitching (17, 26, 33); pushes back up (38-50) |
+| `phase` | 40 | any | the 1.x clip, kept: the AI's grounding pulse falls back to it |
+| `attack.void_cleave` | 30 | 1 | winds its right claw back behind its shoulder, the torso turned away (0-11), sweeps it across before it at 16, the left arm flung back; follows through; recovers |
+| `attack.void_meteors` | 72 | 1 | raises both arms to the dark, the crown lifting and its shards flaring (0-10), then a thrust of one claw on each launch ("launches" 12, 18 ... 48, the right first); lowers its arms (50-66) |
+| `attack.black_hole` | 86 | 1 | cups the dark before its star, which swells (0-11), thrusts it out at 14, holds the pull with both claws out, straining and shaking (14-72) |
+| `attack.abyssal_rend` | 40 | 1 | raises both claws high over its head, arching back (0-16), rakes them down in a violent X at 20, bowed over them |
+| `attack.shadow_step` | 30 | 1 | sinks into a crouch, the cloak wrapping forward and the arms drawn in (0-6), drawn thin into the shadows (the body's x/z squeezed, 6-8), steps out of them at 8 ("step", the server's teleport) wide and low, its left claw already wound back, and cleaves backhand across at 14 |
+| `attack.void_snare` | 30 | 1 | leans back and raises its right claw to the flier, open (0-8), clenches it (8-11), and hauls it down to its hip at 12 with a heave of its whole body; holds the haul, straining (12-18) |
+| `attack.wraith_call` | 30 | 2 | its left claw raised to beckon, the right flung low and wide, the cloak billowing up as its wraiths tear free at 15 |
+| `attack.collapse` | 40 | 2 | rears up with its claws raised high (0-20), drives both into the ground before it at 25 in a deep crouch (both claw tips on the ground, solved and asserted: `CONTACT_TOL` 1 pixel), holds them there, shaking |
+| `attack.void_chains` | 108 | 2 | sweeps its arms back and out, coiling (0-12), flings them forward, claws open, as the chains lash out (12-16), clenches its fists as they lock at 16 and holds them taut at its waist, leaning back, heaving every 20 ticks and shaking (16-94); lets go (96-108) |
+| `attack.unmaking` | 110 | 3 | rises off the ground on the void (its feet hanging, toes down), arms spread, the crown flung wide (0-18); four times drawn thin into the void and out beside one of them ("appear" 26, 44, 62, 80), gathers (3 ticks) and blasts on "blast" (34, 52, 70, 88) with its arms thrust out; sinks back (88-110) |
+| `attack.abyssal_throne` | 50 | 3 | spreads its arms wide and low over the floor, sinking as the ground shudders (0-14), rises tall with its arms sweeping up overhead, the crown lifting, the star swelling (14-26), brings its claws down and out to its sides at 30 (the rings begin), palms down, chin raised; holds (30-36) |
+
+- **One base pose for every stage** (a deviation from the spec's "each phase also changes the posture"). Its halo and
+  chest star spin (the halo 60 degrees a loop, the star 180: their symmetry steps; `bosslib.SPIN_WRAP` folds them back
+  at the export), so "main" blends 0 ticks (guide rule 13). An attack that runs in every stage must start and end on
+  stage 1's base pose (the contract), and "main" then cuts straight to the stage's idle: with stage postures every such
+  attack's end would pop into the stage-2/3 crouch, and so would the single stagger clip. So all three idles, both
+  stage changes' ends, the stagger and every attack start and end on the rest pose; a stage shows in how it moves (the
+  breathing heave and crouch mid-loop, the arms spreading, the claws flexing, the shards flaring, the star throbbing)
+  and in the parts BossRenderer grows (the void crown and shoulder blades at stage 2, the spectral arms and the shard
+  wheel at stage 3). The one cut that is not seamless is idle to walk (the walk starts on its passing pose: a foot
+  lifted 4 pixels; stage 2/3 add 3 and 5 degrees of hunch and a few of arm spread). Phase 3 could move the halo and the
+  star onto the Titans lane's `spinningBones` (the Storm Titan's renderer spin, lane-local there): with them spun after
+  the clips, "main" could blend 5 ticks and the stages could have postures of their own.
+- **Halo and star at the attack's start:** the "attack" controller blends 4 ticks from the idle's frame into the
+  attack's first; the spin steps fold to within half a step, so the halo turns back up to 30 degrees and the star up to
+  90 over those 4 ticks (as with the 1.x clips).
+- **The head looks** in every clip but the scenes and the stagger: the neck, the torso and the star carry the expression
+  there; the scenes and the stagger key the head.
+- **Secondary motion** (`finish`): raised arms shrug, the pauldrons float after their arms (a third of the swing), the
+  cloak and the tabard counter the lean, the tabard swings forward with a thigh, and `cloak_clear` folds each cloak
+  panel's lower half back just enough to keep its hem 0.8 pixels up, so in a crouch, a bow or a kneel the cloak trails
+  behind on the floor like a train (stage b's first try swung the whole panel back from the shoulders: a stiff board
+  sticking out behind it, seen on the collapse's and the stagger's sheets). `tabard_clear` keeps the tabard's hem off
+  the ground in the kneels.
+- **The kneel** (intro, stagger, death): its knee cops, knee spikes and shin guards point down once the shin lies back,
+  so a deep kneel (the hip 18 down, as the Colossus's) sank them 9.6 pixels into the ground. It kneels on its knee
+  spikes instead: the hip 11 down, the ankle 7 up and 10 back, the foot tipped 40 degrees (shins 0.5, feet 0.8 under the
+  ground at most); the torso bows 38 degrees and the pelvis 12 so the claws still reach the ground (solved, asserted).
+- **Gameplay points measured on the clips** (exported, asserted by the anim script within a pixel): `intro_star` (where
+  the star kindles, tick 22: 0, 45.7, -10.7) and `death_star` (where it implodes, tick 95: 0.6, 43.7, -13.5).
+- **Beats from Java:** the shadow step's `step`, the meteors' `launches`, the Unmaking's `appear` and `blast`; the
+  intro's `rise`, `ignite`, `stand`, `roar`; the stage changes' `surge`; the death's `halo`, `kneel`, `collapse`, `fade`.
+- **Checks** (`python tools/art/animkit/check.py void_sovereign --stage 1`): feet planted (sink at most 0.6) in every clip
+  but the walks, steps, kneels and the Unmaking's float; arm-into-trunk overlaps at most 4.4 units (the rend's claws
+  raised over its head, the shoulder orbs in the yoke at tick 16) and 4.1 (the shadow step's backhand across at its impact),
+  2.8 elsewhere; the 1.x
+  `phase` keeps its 5.5. Stage b's first clips had 6.2 (the cleave's sweep across), 7.0 (phase3's arms climbing inward
+  through the torso: they now rise outward), 5.5 (phase2's and the intro's crossed arms: now drawn in before the star,
+  2.8) and 5.5 (the death's clutch: 3.2). Nothing below the ground beyond about a pixel but the claws at their contacts
+  (`ground_check` asserts the intro and the death; 0.65 at most).
+
+### Intro, stage-change and death effects (stage b)
+
+- **Intro** (`onIntro`, at `sceneTickOf(INTRO, beat)`): a mist of void round where it kneels as the scene begins (it
+  forms out of the void), a burst of void and a beacon's hum at its star as it kindles ("ignite", at `INTRO_STAR`), a
+  ring of void round its feet and a roar on "roar". Each beat only if the scene shows it: the veterans' 40-tick intro
+  shows the kindling (scene tick 23) but not the roar (71). The kindling and the roar are its own (`laterUnlessDead`).
+  Particles and sounds only, so nothing is left behind by a reload or a death mid-intro.
+- **Stage changes** (`onPhaseChange`): the message at once, and on the clip's surge (`surgeTick`, `laterUnlessDead`) a
+  ring of void round its feet and a burst of reverse portal at them, outside the body and clear of the card (stage a
+  sent 300 void particles over its whole body at the scene's start, hiding it under the card).
+- **Death** (`deathFx` with `DeathBeats`, after `FrostTitan`/`EnderColossus`; the default explosions hid the body): a
+  burst of void at its chest as the blow lands, a shatter of crying obsidian and void where the halo breaks, a ring of
+  dust as its knees reach the ground, void drawn into the star 6 clip ticks before it implodes, then the implosion (a
+  ring of void flung out at its feet, an explosion's thud, the wither's death), and a last mist as it fades. In the plain
+  80-tick death the clip plays at 1.75 and the effects follow it. Nothing pushes anyone.
+- **Tests:** `introFollowsTheClipInTheFullIntro` / `...VeteransIntro` (the kindling on exactly its INTRO tick in both,
+  the roar and its ring of 28 points on theirs in the full intro only), `surgeFollowsTheClip` (a real stage change: the
+  surge's ring, 30 points 3 blocks out, on exactly the surge's TRANSITION tick), `deathFollowsTheClip` /
+  `plainDeathFollowsTheClip` (the halo's shatter on the DEATH tick of `DEATH_HALO`, the implosion's ring and sound on
+  `deathCollapseTick()`, once each, in both modes). Sounds count only within 4 blocks of the test's own Sovereign: the
+  first version also heard another batch's Sovereign kindling 30 ticks later (batches run side by side).
+
+### Showcase (stage b)
+
+`-PshowcaseOnly='(hud_)?boss2_(void_sovereign|minion_void_wraith).*|anim_check.*'`, shots in
+`run/screenshots/ca_<step>.png`, backed up in `run/screenshots_backup/sovereign_b/` (the whole tour) and
+`run/screenshots_backup/sovereign_b_fix/` (the steps re-shot after the first look). The framework's stage-change
+shockwave (white explosion puffs round the boss) hides it at the scene's first ticks (`_phase2_t4`, `_phase3_t4`), as
+it does the Colossus: framework-owned, for the effects pass.
+- `hud_..._intro`, `_intro_de` (letterbox and card, 56 ticks in: standing), `_intro_t<k>` (2: kneeling in its mist with
+  its shards on the floor, 12/20: the shards rising, 23: the star kindled, 28: rising, 36: standing, 52: the look about,
+  66: the gather, 72: the roar, its ring of void, 86: the hold, 104: settling), from the intro's own camera
+  (`sovereignIntroCam`: 10 blocks out, its eye 4.4 up, 21 degrees down; the first run's 14 blocks left the kneeling
+  Sovereign too small to read);
+- every attack's stage-a wide frames (zones, effects, now with its own clip), and from where a fighter stands `_impact`
+  and `_pose_t<k>` / `_pose_m<k>` (the camera set on the Sovereign once the frozen frame is reached, so the shadow step
+  and the Unmaking are framed where they step out);
+- `_phase2_t<k>`, `_phase3_t<k>` (4, 12, 17, 32: jolted or doubled over, the gather, the surge, the hold), `_stage2`,
+  `_stage3` (the card camera a second in: the surge's ring). The first run set the stage change by an absolute health
+  (1,800 and 850, the Colossus's way): with the Sovereign's health scaled up in the showcase world nothing happened, so
+  the shots showed the idle; they now set its share (`sovereignToStage`: 0.6 and 0.28 of its maximum);
+- `_stagger[_t<k>]` (4, 12, 26, 42), `_death_1/2/3[_plain]` (clip ticks 56: on its knees as its shards land, 92: the
+  star's last flare, 110: fading after the implosion), `_death_halo` and `_death_collapse` (from in front of it: the
+  halo's shatter, the implosion with its ring of void, arched back, arms flung out). The card camera looks down to a
+  point under its ground since the fix (the first run's kneel stood behind the card's small "Void Sovereign" line);
+- `_blend_start_t<k>`, `_blend_end_t<k>` (abyssal_rend from and back into idle_p2; the first run used void_chains,
+  whose chain yanked the target stand into the view and whose beam crossed it), `_blend_stagger_t<k>` (the stagger began
+  1 tick after the hit; its clip shows 1 tick later: `clipLag` 1);
+- `_idles`, `_idle_p1/2/3` (each at its loop's middle, its breath deepest), `_walk_p1/2/3[_2]`, `_antiair` (the snare's
+  chain hauling the flier down), the arena (before, during, the throne, from the ground, after: matching before) and
+  the Void Wraith as in stage a;
+- `boss2_void_sovereign_anim_check_result`: `[AnimCheck] PASS: 65537 frames watched` over the whole tour (and `PASS:
+  6772` at the framework's own step), no `FAIL` line. The re-shot steps' run: `PASS: 33694 frames watched`, no `FAIL`.
+
+### Gotchas (stage b)
+
+- **Tracks on one channel add up.** A key list split over two `c.rot` calls for one bone (both arms "drawn in" with
+  `sym`, then a second list per arm from the step on) adds the second list's first value to every frame before it: the
+  shadow step started with its forearms at -100 degrees, which validate's contract check caught (the base pose at its
+  first frame). Write each bone's keys in one list.
+- **A clip's own `.animation(...)` stand-in names the clip in the timings file**: with shadow_step still borrowing
+  `attack.void_cleave` the export's lead check matched void_cleave's clip against shadow_step's windows. The stand-ins
+  go as the clips come; then `-PwriteTimings`.
+- **Packets reach a test player a tick late**: the effects `deathFx` sends in the boss's tick show in the test's look
+  one tick on (`deathTime - 1`), as the scheduled ones do.
+- **Test players stand off the ground** unless told: `SafePush.walkablePull` reads `onGround()`, so a pull test's land
+  walker must be set on the ground (`PullMedia` does, every tick), or it is pulled as in the air.

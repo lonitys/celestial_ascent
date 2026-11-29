@@ -519,7 +519,7 @@ public final class VoidSovereignTests {
      * away; one standing still 3.5 blocks off is drawn into the core and hurt; the settled velocity is below a walker's
      * push. Away from land the pull is {@code SafePush.walkablePull} of it, per victim: a player walking out on packed
      * ice, and one in the air (a sprint-jump's flight, held), also 3.5 blocks off, are never drawn closer (the land pull
-     * as it was settles at 0.33 a tick on ice and 0.43 in the air, against their own 0.023 and 0.020); a pig in a pool of
+     * as it was, 0.06 a tick 3.5 blocks out, settles at 0.51 on ice and 0.62 in the air, against their own 0.023 and 0.020); a pig in a pool of
      * water settles below a swimmer's push. In a batch of its own (the pull reaches 14 blocks). To be confirmed by hand.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "sovereign_hole_escape")
