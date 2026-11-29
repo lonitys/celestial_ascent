@@ -1138,7 +1138,7 @@ second fling `_pose_t22`), then `heraldTour()`: `hud_boss2_sun_herald_intro` and
 above it), `_intro_t4` .. `_t104` (kneeling in its eclipse, the moon sliding off at dawn, rising, the staff strike at
 `_t30`, standing at `_t40`, proclaiming), `_phase2_t10/16/30/56`, `_phase3_t6/11/16/30`, `_stage3`, `_stage3_end`,
 `_stagger`, `_stagger_t4/26/42`, `_death_1/2/3` (44 knelt, 66 the eclipse, 98 burning out: the halo gone, the arms
-still whole) with `_t92`/`_t106` and `_plain` (its `_death_3_plain` at 101 since the review round: the arms going),
+still whole) with `_t92`/`_t106` and `_plain` (its `_death_3_plain` at 99 since the review round: the arms going),
 `_blend_start_t*` and `_blend_end_t*` (the supernova from idle_p3 and back), `_blend_stagger_t*`, `_idles`,
 `_idle_p1/2/3`, `_walk_p1/2/3` (two frames each), besides stage a's arena, fire, anti-air and Ember Acolyte shots. 129
 shots (224 with the setups), backed up in `run/screenshots/sun_herald_stage_b/`.
@@ -1206,9 +1206,18 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
   down a block up on that edge. A glob now comes down at the aim point only on ground the target could step up to
   (`maxUpStep`), else under its feet. That failed run also failed the Leviathan's `knockbackNeverThrowsOffTheIsland`
   in the next batch: the failed rise test left its herald alive, raining sun fire onto the next batch's island.
-- **`_death_3_plain`** is at clip tick 101 (the arms about two thirds gone); at 98 both modes show the arms whole, as the
-  beats say.
-- **Re-shot**: the eclipse, the corona ring, the intro and the death kneel frames, `_death_3_plain` (see the report).
+- **`_death_3_plain`** shows the arms going now; at 98 both modes showed them whole, as the beats say. A frozen frame
+  draws a whole tick on (`DeltaTracker` gives partial tick 1 while frozen), which the plain death's 1.75 makes 1.75 clip
+  ticks: asked for 101, the shot showed 103 (arms gone, the head going), so it asks for 99 and shows about 101.5, the
+  arms half burnt away. Every frozen scene frame of a sped-up scene is that much later than its label.
+- **Re-shot** (`[AnimCheck] PASS`, 6768 frames): `_eclipse` (`_t8`, `_t15`, `_impact`, `_pose_m5`, `_hut`), `_corona_ring`
+  (`_t8`, `_t22`, `_impact`, `_pose_m6`), `_intro_t4/13/16/22/30/40`, `_death_1/2` and their `_plain`, `_death_3_plain`,
+  `_blend_end_t82..t90` (the cloth at the supernova's end). A frozen frame shows a whole tick, where old and new keys are
+  the same rotation, so those frames match the old ones; the flips lived between ticks. The family renderer's
+  in-between frames (`animkit/sheet.py` at fractional ticks, the exported keys lerped per axis as GeckoLib does) show
+  them gone: the eclipse's staff stays upright through clip ticks 10-11, the corona's staff twirls upright instead of
+  tipping over at 3.5 and 5.25-5.5, and the feet no longer poke through the floor at intro 19.3/20.5 and death
+  41.7/42.7.
 
 ### Open for phase 3
 
