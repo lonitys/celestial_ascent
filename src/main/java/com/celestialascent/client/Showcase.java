@@ -1436,7 +1436,8 @@ public final class Showcase {
     /**
      * Warning zones: one of each shape, frozen at about 60 % fill, on grass (plus a close-up, and one frozen 3 ticks
      * before the hit: nearly full, rim pulsing), snow, dark abyssal stone at night, sand / end stone, uneven ground
-     * (crater, terrace, roof, slabs) with a steady hazard, and the renderer's cost on bumpy ground. Each ground gets the
+     * (crater, terrace, roof, slabs) with a steady hazard, sweeps (moving zones next to steady ones, frozen on three
+     * consecutive ticks), and the renderer's cost on bumpy ground. Each ground gets the
      * accent colours that are hardest to read on it.
      * Everything happens in the named steps (skipped by other -PshowcaseOnly runs); the last, unnamed step unfreezes
      * and restores the stage.
@@ -1463,6 +1464,7 @@ public final class Showcase {
         zoneShot("boss2_warning_sand_end", 6000, "sand", "end_stone", ZONE_FREEZE,
                 p -> warningShapes(p, new String[]{"astral_seraph", "sun_herald", "ender_colossus", "storm_titan", "sentinel_construct"}));
         zoneShot("boss2_warning_drape", 6000, "grass_block", null, ZONE_FREEZE, Showcase::drapedZones);
+        movingZoneShots();
         perfShots();
         step(5, null, 0, 0, "tick unfreeze", "kill @e[type=celestialascent:warning_zone]", "fill -24 200 -12 24 212 24 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 197 -12 24 198 24 minecraft:air", "time set 6000");
@@ -1531,6 +1533,119 @@ public final class Showcase {
         Fx.warn(level, Telegraph.line(new Vec3(-16, 200, -4), new Vec3(12, 200, 24), 1.1), ZONE_LIFE, CelestialBoss.accentColor("storm_titan"));
         Fx.warn(level, Telegraph.square(new Vec3(-10, 200, 17), new Vec3(0.3, 0, 1), 3), ZONE_LIFE, CelestialBoss.accentColor("void_sovereign"));
         Fx.warn(level, Telegraph.circle(new Vec3(-11, 200, 8), 3.2).steady(), ZONE_LIFE, CelestialBoss.accentColor("sun_herald"));
+    }
+
+    /** The tick the moving-zone shots first freeze on: a new ring is made on it (see {@link #movingZones}). */
+    private static final int MOVING_FREEZE = 10;
+
+    /**
+     * Sweeps ({@link Telegraph#moving()}): a ring closing in like the Storm Titan's eye wall, re-made every 3 ticks with
+     * a 4-tick life, on the left (+x), and the same ring made of plain steady zones on the right; in front, a wall
+     * sweeping outward, re-made every tick with a 2-tick life, moving on the left and steady on the right. Frozen on the
+     * tick a new ring is made, while the one before lives its last tick ({@code _new}: only the new one may show), and
+     * on the two ticks after it. The moving zones must show at full strength, once each, in all three; the steady ones
+     * barely show (they fade in over 3 ticks and out over their last 5).
+     */
+    private static void movingZoneShots() {
+        String[] phase = {"new", "mid", "late"};
+        for (int i = 0; i < phase.length; i++) {
+            int freezeAt = MOVING_FREEZE + i;
+            zoneShot("boss2_warning_moving_" + phase[i], 6000, "grass_block", null, freezeAt, p -> movingZones(p, freezeAt));
+        }
+        // Live, not frozen: the same sweeps for MOVING_LIVE ticks, shot halfway, while MovingCheck watches every frame.
+        STEPS.add(new Step(MOVING_LIVE / 2, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "fill -24 199 -12 24 199 24 minecraft:grass_block");
+            cmd(p, "tp @s 0 212 -9 0 50");
+            client(MovingCheck::begin);
+            movingZones(p, MOVING_LIVE);
+        }, "boss2_warning_moving_live", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(MOVING_LIVE / 2 + 10, p -> { }, "boss2_warning_moving_live_end", 0, 50, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> client(MovingCheck::end), "boss2_warning_moving_live_result", 0, 50, CameraType.FIRST_PERSON));
+    }
+
+    /** How long the live moving-zone step runs its sweeps, in ticks. */
+    private static final int MOVING_LIVE = 24;
+
+    @SubscribeEvent
+    public static void movingCheckFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+        if (ENABLED) MovingCheck.frame();
+    }
+
+    /**
+     * The live moving-zone check (client thread), every frame of the live step: per sweep (accent colour), the moving
+     * zones the renderer draws (not handed over, not past their life): never two at once, and no frame without one
+     * between the sweep's first drawn step and its last (a flicker). Logs "[MovingCheck] PASS ..." or each failure.
+     */
+    private static final class MovingCheck {
+        private static boolean on;
+        private static int frames, failures;
+        /** Per sweep: frames in a row without a drawn step since one was drawn, and the steps (zone ids) drawn. */
+        private static final java.util.Map<Integer, Integer> gap = new java.util.HashMap<>();
+        private static final java.util.Map<Integer, java.util.Set<Integer>> steps = new java.util.HashMap<>();
+
+        static void begin() {
+            on = true;
+            frames = failures = 0;
+            gap.clear();
+            steps.clear();
+        }
+
+        static void frame() {
+            Minecraft mc = Minecraft.getInstance();
+            if (!on || mc.level == null) return;
+            frames++;
+            java.util.Map<Integer, Integer> drawn = new java.util.HashMap<>();
+            for (var e : mc.level.entitiesForRendering()) {
+                if (e instanceof com.celestialascent.boss.WarningZone z && z.isMoving() && z.age() <= z.life() + 3 && !z.handedOver()) {
+                    drawn.merge(z.color(), 1, Integer::sum);
+                    steps.computeIfAbsent(z.color(), c -> new java.util.HashSet<>()).add(z.getId());
+                }
+            }
+            for (int color : steps.keySet()) {
+                int n = drawn.getOrDefault(color, 0), missing = gap.getOrDefault(color, 0);
+                if (n > 1) fail(String.format("sweep %06X: %d steps drawn at once", color, n));
+                if (n > 0 && missing > 0) fail(String.format("sweep %06X: no step drawn for %d frames (flicker)", color, missing));
+                gap.put(color, n > 0 ? 0 : missing + 1);
+            }
+        }
+
+        private static void fail(String what) {
+            failures++;
+            com.mojang.logging.LogUtils.getLogger().error("[MovingCheck] FAIL {}", what);
+        }
+
+        static void end() {
+            on = false;
+            StringBuilder seen = new StringBuilder();
+            steps.forEach((c, ids) -> seen.append(String.format(" %06X: %d steps", c, ids.size())));
+            if (failures == 0) com.mojang.logging.LogUtils.getLogger().info("[MovingCheck] PASS: {} frames,{}", frames, seen);
+            else com.mojang.logging.LogUtils.getLogger().error("[MovingCheck] {} failures in {} frames,{}", failures, frames, seen);
+        }
+    }
+
+    /**
+     * The sweeps of {@link #movingZoneShots}, one step per server tick from the next tick on, up to tick {@code until}
+     * (the freeze: nothing is left scheduled for the shots after it). The ring covers the stretch it sweeps until the
+     * next one, as the eye wall's does; a ring is made on ticks 1, 4, 7, 10.
+     */
+    private static void movingZones(ServerPlayer p, int until) {
+        var level = p.serverLevel();
+        int ring = CelestialBoss.accentColor("storm_titan"), wall = CelestialBoss.accentColor("magma_titan");
+        for (int t = 0; t < until; t++) {
+            int k = t;
+            com.celestialascent.core.Scheduler.later(level, 1 + t, () -> {
+                if (k % 3 == 0) {
+                    double outer = 7.5 - 0.25 * k + 0.6, inner = 7.5 - 0.25 * (k + 2) - 0.6;
+                    Fx.warn(level, Telegraph.ring(new Vec3(7, 200, 6), inner, outer).moving(), 4, ring);
+                    Fx.warn(level, Telegraph.ring(new Vec3(-7, 200, 6), inner, outer).steady(), 4, ring);
+                }
+                double x = 1.5 + 0.6 * k;
+                Fx.warn(level, Telegraph.line(new Vec3(x, 200, -5), new Vec3(x, 200, -1.5), 0.5).moving(), 2, wall);
+                Fx.warn(level, Telegraph.line(new Vec3(-x, 200, -5), new Vec3(-x, 200, -1.5), 0.5).steady(), 2, wall);
+            });
+        }
     }
 
     // ---- dev: renderer cost (perf shots) ----
