@@ -1790,19 +1790,20 @@ public final class MagmaTitanTests {
      * {@link MagmaTitan#INTRO_BURST}, shown the clip's lag later) and no piece is left {@link MagmaTitan#CRUST_FLIGHT}
      * ticks after that.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "magma_intro_crust")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "magma_intro_crust")
     public static void introCrustBurstsAndClears(GameTestHelper h) {
         MagmaTitan boss = h.spawn(Titans.MAGMA_TITAN.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         AABB around = boss.getBoundingBox().inflate(5);
         CoreTests.eq(h, MagmaTitan.INTRO_BURST + boss.clipLag(), boss.crustBurst(), "the burst: the clip's, shown its lag later");
         int[] before = {-1};
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
             CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, fx(h, around), "pieces of the crust round the titan");
             CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, boss.crustPieces(), "the titan keeps them");
         });
-        h.runAfterDelay(boss.crustBurst() - 1, () -> before[0] = fx(h, around));
-        h.runAfterDelay(boss.crustBurst() + MagmaTitan.CRUST_FLIGHT + 4, () -> {
+        clock.at(boss.crustBurst() - 1, () -> before[0] = fx(h, around));
+        clock.at(boss.crustBurst() + MagmaTitan.CRUST_FLIGHT + 4, () -> {
             CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, before[0], "the crust stood until the burst");
             CoreTests.eq(h, 0, fx(h, around), "pieces of the crust left after the burst");
             CoreTests.eq(h, 0, boss.crustPieces(), "the titan keeps none");
@@ -1812,17 +1813,18 @@ public final class MagmaTitanTests {
     }
 
     /** A titan removed mid-intro takes its crust with it at once ({@link MagmaTitan#remove}): nothing stands on. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "magma_intro_crust")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "magma_intro_crust")
     public static void introCrustGoesWithTheTitan(GameTestHelper h) {
         MagmaTitan boss = h.spawn(Titans.MAGMA_TITAN.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         AABB around = boss.getBoundingBox().inflate(5);
         int burst = boss.crustBurst();
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, fx(h, around), "pieces of the crust round the titan");
             boss.discard();
             CoreTests.eq(h, 0, fx(h, around), "pieces of the crust left once the titan is gone");
         });
-        h.runAfterDelay(burst + 2, () -> {
+        clock.at(burst + 2, () -> {
             CoreTests.eq(h, 0, fx(h, around), "pieces after the burst's time (nothing bursts, nothing comes back)");
             h.succeed();
         });

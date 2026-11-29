@@ -718,12 +718,12 @@ public final class SentinelConstructTests {
      * INTRO tick and on no other, in the full intro and in the veterans' short one. Each in a batch of its own: no other
      * test's effects near the player, and for the veterans every player around must have defeated the Construct.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sentinel_intro")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sentinel_intro")
     public static void introComesOnlineInTheFullIntro(GameTestHelper h) {
         introComesOnline(h, false);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sentinel_intro_veteran")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sentinel_intro_veteran")
     public static void introComesOnlineInTheVeteransIntro(GameTestHelper h) {
         introComesOnline(h, true);
     }
@@ -744,7 +744,8 @@ public final class SentinelConstructTests {
                 other.setData(Progress.TYPE, new Progress(kills));
             }
         }
-        SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), AT); // no IntroDone: its first AI tick starts the intro
+        SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), AT);
+        BossClock clock = BossClock.of(h, boss); // no IntroDone: its first AI tick starts the intro
         long[] start = {-1};
         Map<Integer, Integer> rings = new HashMap<>(); // INTRO tick -> REVERSE_PORTAL particles the player was sent
         h.onEachTick(() -> {
@@ -753,14 +754,14 @@ public final class SentinelConstructTests {
             // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
             if (n > 0 && start[0] >= 0) rings.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             before.forEach((pl, old) -> {
                 if (pl != p) pl.setData(Progress.TYPE, old);
             });
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
             CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
         });
-        h.runAfterDelay(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
+        clock.at(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + SentinelConstruct.INTRO_ONLINE, boss.introOnlineTick(), "the online tick");
             h.assertTrue(boss.introOnlineTick() < CelestialBoss.INTRO_TICKS_SEEN - 10, "online well before the veterans' intro ends");
             CoreTests.eq(h, List.of(boss.introOnlineTick()), new ArrayList<>(rings.keySet()), "INTRO ticks with the ring of light");

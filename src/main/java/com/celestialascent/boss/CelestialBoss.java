@@ -1028,8 +1028,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * {@link ArenaEdits#HEARTBEAT} ticks, its first included, it tells its arena data it is loaded. Out here rather than
      * in the AI step, so all of it runs during scenes (and the DEATH scene) too.
      */
+    /**
+     * GameTest audit: {@code -Dcelestialascent.test.lateBoss=N} makes every boss start ticking N server ticks after it was
+     * added, as a boss in a freshly loaded chunk can (the late-ticking boss of docs/bosses2/PHASE3.md), so a suite run
+     * shows the tests that time a boss by the test's ticks. 0 (the default): off.
+     */
+    private static final int LATE_START = Integer.getInteger("celestialascent.test.lateBoss", 0);
+    /** Ticks this boss still waits ({@link #LATE_START}). */
+    private int lateLeft = LATE_START;
+
     @Override
     public void tick() {
+        if (lateLeft > 0 && !level().isClientSide) {
+            lateLeft--;
+            tickCount--; // the level counted this tick: as if it had not ticked at all
+            return;
+        }
         if (!level().isClientSide) {
             if (home == null) home = blockPosition();
             if (sceneResumed) {

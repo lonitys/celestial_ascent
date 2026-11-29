@@ -26,10 +26,11 @@ public final class IntroFacingTests {
      * after it, 40 degrees a tick in a scene) toward it. The body faces the player within a degree through the intro's
      * first 10 ticks. The goals are cleared so nothing but the test sets that look target.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_intro_facing")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_intro_facing")
     public static void introHoldsItsFacing(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
         CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new Vec3(8.5, 2, 11.5));
+        BossClock clock = BossClock.of(h, boss);
         float toPlayer = (float) (Mth.atan2(p.getZ() - boss.getZ(), p.getX() - boss.getX()) * Mth.RAD_TO_DEG) - 90f;
         boss.getLookControl().setLookAt(boss.getEyePosition().add(Vec3.directionFromRotation(0, toPlayer + 60).scale(8)));
         int[] seen = {0};
@@ -39,7 +40,7 @@ public final class IntroFacingTests {
             seen[0]++;
             worst[0] = Math.max(worst[0], Math.abs(Mth.wrapDegrees(boss.yBodyRot - toPlayer)));
         });
-        h.runAfterDelay(14, () -> {
+        clock.at(14, () -> {
             CoreTests.eq(h, 10, seen[0], "intro ticks watched");
             h.assertTrue(worst[0] < 1, "the body faces the player through the intro's first 10 ticks, at worst " + worst[0] + " degrees off");
             CoreTests.cleanUp(h, boss, p);
@@ -56,7 +57,7 @@ public final class IntroFacingTests {
      * tick on the intro's second. The scene must stop the goal at once. The watching player is a creative mock player,
      * so the bosses take no target.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_intro_facing")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_intro_facing")
     public static void introStopsItsRunningLookGoals(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.moveTo(h.absoluteVec(new Vec3(8.5, 2, 1.5)));
@@ -65,6 +66,8 @@ public final class IntroFacingTests {
         float[] toPlayer = new float[2], worst = new float[2];
         int[] seen = new int[2];
         WrappedGoal[] look = new WrappedGoal[2];
+        // On the clock of the boss that starts ticking last: both must have watched their intro by the check.
+        BossClock clock = new BossClock(h, () -> bosses[0].tickCount <= bosses[1].tickCount ? bosses[0] : bosses[1]);
         for (int k = 0; k < 2; k++) {
             CelestialBoss boss = bosses[k];
             toPlayer[k] = (float) (Mth.atan2(p.getZ() - boss.getZ(), p.getX() - boss.getX()) * Mth.RAD_TO_DEG) - 90f;
@@ -81,7 +84,7 @@ public final class IntroFacingTests {
                 worst[k] = Math.max(worst[k], Math.abs(Mth.wrapDegrees(boss.yBodyRot - toPlayer[k])));
             }
         });
-        h.runAfterDelay(14, () -> {
+        clock.at(14, () -> {
             try {
                 for (int k = 0; k < 2; k++) {
                     CoreTests.eq(h, 10, seen[k], "boss " + k + ": intro ticks watched");

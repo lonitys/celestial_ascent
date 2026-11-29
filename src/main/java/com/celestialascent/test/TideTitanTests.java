@@ -1493,16 +1493,17 @@ public final class TideTitanTests {
      * the tide rises two blocks. Once the titan has died and its death scene is over, every block is as before and its
      * crawlers are dead. In a batch of its own: the reef reaches past the floor.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "tide_stages")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "tide_stages")
     public static void stageChangesRaiseTheTide(GameTestHelper h) {
         Map<BlockPos, BlockState> before = snapshot(h);
         TideTitan boss = titan(h, new BlockPos(8, 1, 8), 0); // in the floor: it cannot walk; no target: it does not attack
+        BossClock clock = BossClock.of(h, boss);
         BlockPos low = h.absolutePos(new BlockPos(5, 2, 8)), high = low.above();
         int stage2 = 2, stage3 = 2 + CelestialBoss.TRANSITION_TICKS + 8;
         int rise = boss.tideSurgeTick(); // the clip's trident strikes the ground: the tide surges
         boolean[] dryCrawlers = {false};
-        h.runAfterDelay(stage2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(stage2 + 3, () -> {
+        clock.at(stage2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(stage2 + 3, () -> {
             CoreTests.eq(h, 2, boss.minionCount(), "crawlers at stage 2");
             h.assertTrue(boss.minions().stream().allMatch(m -> m instanceof BrineCrawler && !m.isInWater()), "on dry ground");
             h.assertFalse(boss.hasTide(), "no tide yet");
@@ -1510,25 +1511,25 @@ public final class TideTitanTests {
             dryCrawlers[0] = true;
         });
         // The tide waits for the clip's trident to strike the ground (tideSurgeTick: in step with "phase2").
-        h.runAfterDelay(stage2 + rise - 2, () -> h.assertFalse(boss.hasTide(), "no tide before the trident strikes"));
-        h.runAfterDelay(stage2 + rise + 4, () -> {
+        clock.at(stage2 + rise - 2, () -> h.assertFalse(boss.hasTide(), "no tide before the trident strikes"));
+        clock.at(stage2 + rise + 4, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "still in the stage change");
             h.assertTrue(boss.hasTide(), "the tide rose in the stage change");
             h.assertTrue(h.getLevel().getFluidState(low).isSource() && h.getLevel().getFluidState(high).isEmpty(), "one block high");
         });
-        h.runAfterDelay(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
-        h.runAfterDelay(stage3 + 1, () -> {
+        clock.at(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        clock.at(stage3 + 1, () -> {
             h.assertFalse(boss.hasTide(), "the old tide drained as the change began");
             h.assertTrue(h.getLevel().getFluidState(low).isEmpty(), "no water left");
             CoreTests.eq(h, CelestialBoss.MAX_MINIONS, boss.minionCount(), "crawlers at stage 3 (the cap)");
             for (BossMinion m : boss.minions()) m.setNoAi(true);
         });
-        h.runAfterDelay(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 4, () -> {
+        clock.at(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 4, () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             h.assertTrue(h.getLevel().getFluidState(low).isSource() && h.getLevel().getFluidState(high).isSource(), "two blocks high");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
-        h.runAfterDelay(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 8 + CelestialBoss.DEATH_TICKS, () -> {
+        clock.at(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 8 + CelestialBoss.DEATH_TICKS, () -> {
             h.assertTrue(dryCrawlers[0], "the crawlers were checked");
             h.assertTrue(boss.isRemoved(), "the death scene is over");
             CoreTests.eq(h, 0, h.getLevel().getEntitiesOfClass(BrineCrawler.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24),
@@ -1774,16 +1775,17 @@ public final class TideTitanTests {
      * {@link TideTitan#INTRO_SURGE}, shown the clip's lag later) and no piece is left {@link TideTitan#WHIRL_FLIGHT}
      * ticks after that.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "tide_intro_whirl")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "tide_intro_whirl")
     public static void introWhirlSurgesAndClears(GameTestHelper h) {
         TideTitan boss = h.spawn(Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         AABB around = boss.getBoundingBox().inflate(5);
         CoreTests.eq(h, TideTitan.INTRO_SURGE + boss.clipLag(), boss.whirlSurge(), "the surge: the clip's, shown its lag later");
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
             CoreTests.eq(h, TideTitan.WHIRL_PIECES, fx(h, around), "pieces of the whirl round the titan");
         });
-        h.runAfterDelay(boss.whirlSurge() + TideTitan.WHIRL_FLIGHT + 4, () -> {
+        clock.at(boss.whirlSurge() + TideTitan.WHIRL_FLIGHT + 4, () -> {
             CoreTests.eq(h, 0, fx(h, around), "pieces of the whirl left after the surge");
             boss.discard();
             h.succeed();
@@ -1791,17 +1793,18 @@ public final class TideTitanTests {
     }
 
     /** A titan removed mid-intro takes its whirl with it at once ({@link TideTitan#remove}): nothing stands on. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "tide_intro_whirl")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "tide_intro_whirl")
     public static void introWhirlGoesWithTheTitan(GameTestHelper h) {
         TideTitan boss = h.spawn(Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         AABB around = boss.getBoundingBox().inflate(5);
         int surge = boss.whirlSurge();
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, TideTitan.WHIRL_PIECES, fx(h, around), "pieces of the whirl round the titan");
             boss.discard();
             CoreTests.eq(h, 0, fx(h, around), "pieces of the whirl left once the titan is gone");
         });
-        h.runAfterDelay(surge + 2, () -> {
+        clock.at(surge + 2, () -> {
             CoreTests.eq(h, 0, fx(h, around), "pieces after the surge's time (nothing surges, nothing comes back)");
             h.succeed();
         });

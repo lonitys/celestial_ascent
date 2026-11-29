@@ -563,6 +563,14 @@ Rules for writing them:
   the player list, and a clear sky. The ground of tests still running is left alone. Passing tests are not touched:
   keep calling `cleanUp` at the end of yours. Known limit: a test player never moved from the world spawn stays (it is
   far from every test).
+- **Time a boss test by the boss's clock, not the test's** (phase 3): a boss can start ticking many test ticks late (a
+  freshly loaded spot of the grid loads its entities in wall-clock time; see PHASE3.md, "The late-ticking boss"). Make
+  a `BossClock clock = BossClock.of(h, boss)` right after the boss and schedule with `clock.at(n, r)` instead of
+  `h.runAfterDelay(n, r)` (`clock.tick()` for `h.getTick()`): with no lag it is the same tick, with a lag every check
+  moves with the boss. Give the timeout room (the converted tests got 60 ticks more). To find tests that need it, run
+  the suite with every boss starting late: `JAVA_TOOL_OPTIONS=-Dcelestialascent.test.lateBoss=N ./gradlew
+  runGameTestServer` (`CelestialBoss.LATE_START`; N = 5 shows the tests with no slack at all). A reloaded boss counts
+  as late again there, which a loaded chunk never does: ignore failures right after a simulated reload.
 - **Several failures in neighbouring batches: look at the FIRST failure** (the first in the log). Before the cleanup
   above, one real failure left its boss fighting and its players loaded, and the tests of the next batches broke on that
   every run (`colossus_ambush`, then `colossus_ambush_throw`, `colossus_guards`, `sovereign_unmaking_persist`). The

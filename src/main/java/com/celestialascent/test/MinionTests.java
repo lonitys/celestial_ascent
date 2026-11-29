@@ -165,28 +165,29 @@ public final class MinionTests {
      * The stage hooks: at the start of the stage change to stage 2 the boss calls two minions, at the start of the one
      * to stage 3 three more, still at most four alive. A minor boss calls none.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = BATCH)
     public static void minionsArriveOnStageChange(GameTestHelper h) {
         CelestialBoss boss = titan(h, 8, 8);
+        BossClock clock = BossClock.of(h, boss);
         CelestialBoss minor = titan(h, 2, 2);
         minor.setMinorBoss(true);
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.setHealth(boss.getMaxHealth() * 0.6f);
             minor.setHealth(minor.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             h.assertTrue(boss.inTransition(), "the boss changes stage");
             CoreTests.eq(h, 2, boss.minionCount(), "minions at the start of stage 2");
             for (BossMinion m : boss.minions()) m.setNoAi(true);
             h.assertTrue(minor.inTransition(), "the minor boss changes stage");
             CoreTests.eq(h, 0, minor.minionCount(), "minions of a minor boss");
         });
-        h.runAfterDelay(4 + CelestialBoss.TRANSITION_TICKS + 4, () -> {
+        clock.at(4 + CelestialBoss.TRANSITION_TICKS + 4, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the first stage change is over");
             CoreTests.eq(h, 2, boss.minionCount(), "minions before stage 3");
             boss.setHealth(boss.getMaxHealth() * 0.3f);
         });
-        h.runAfterDelay(4 + CelestialBoss.TRANSITION_TICKS + 7, () -> {
+        clock.at(4 + CelestialBoss.TRANSITION_TICKS + 7, () -> {
             h.assertTrue(boss.inTransition() && boss.phase() == 2, "the boss changes to stage 3");
             CoreTests.eq(h, CelestialBoss.MAX_MINIONS, boss.minionCount(), "minions at the start of stage 3 (2 + 3, capped)");
             boss.discard();
@@ -323,19 +324,20 @@ public final class MinionTests {
      * The stage change's shockwave pushes everyone around the boss back, but not its own minions: a pig is pushed, the
      * minions stay put.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
     public static void shockwaveSparesMinions(GameTestHelper h) {
         CelestialBoss boss = titan(h, 8, 8);
+        BossClock clock = BossClock.of(h, boss);
         List<BossMinion> mine = new ArrayList<>();
         net.minecraft.world.entity.animal.Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 3.5));
         pig.setNoAi(true);
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             for (var a : boss.moveset()) boss.setCooldown(a, 10_000);
             mine.addAll(still(boss, 2));
             CoreTests.eq(h, 2, mine.size(), "minions before the stage change");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             h.assertTrue(boss.inTransition(), "the boss changes stage");
             h.assertTrue(pig.getDeltaMovement().horizontalDistanceSqr() > 0.5, "the shockwave pushes the pig, " + pig.getDeltaMovement());
             for (BossMinion m : mine) h.assertTrue(m.getDeltaMovement().lengthSqr() < 1e-9, "the shockwave spares a minion, " + m.getDeltaMovement());
@@ -546,19 +548,20 @@ public final class MinionTests {
     }
 
     /** {@code fights.bossMinions=false}: no minions, neither asked for nor at a stage change. In a batch of its own. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_minions_off")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_minions_off")
     public static void minionsOffInConfig(GameTestHelper h) {
         boolean before = ModConfig.BOSS_MINIONS.get();
         minionsBefore = before;
         Runnable restore = () -> ModConfig.BOSS_MINIONS.set(before);
         ModConfig.BOSS_MINIONS.set(false);
         CelestialBoss boss = titan(h, 8, 8);
-        h.runAfterDelay(2, () -> restoring(restore, () -> {
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(2, () -> restoring(restore, () -> {
             h.assertFalse(CelestialBoss.minionsEnabled(), "minions are off");
             CoreTests.eq(h, 0, boss.summonMinions(3), "minions made with minions off");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         }));
-        h.runAfterDelay(5, () -> {
+        clock.at(5, () -> {
             restore.run();
             h.assertTrue(boss.inTransition(), "the boss changes stage");
             CoreTests.eq(h, 0, boss.minionCount(), "minions at a stage change with minions off");

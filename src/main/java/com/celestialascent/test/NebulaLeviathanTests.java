@@ -1738,7 +1738,7 @@ public final class NebulaLeviathanTests {
      * cut short (it belongs to no attack); and a reload keeps the rifts (their spots are saved and shown again). In a
      * batch of its own: the config is global.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = "leviathan_arena_off", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "leviathan_arena_off", skyAccess = true)
     public static void arenaChangesOffFallsBack(GameTestHelper h) {
         arenaBefore = ModConfig.ARENA_CHANGES.get();
         ModConfig.ARENA_CHANGES.set(false);
@@ -1747,13 +1747,14 @@ public final class NebulaLeviathanTests {
         Map<BlockPos, BlockState> before = snapshot(h, island);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 6.5));
         NebulaLeviathan[] boss = {leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0)};
+        BossClock clock = new BossClock(h, () -> boss[0]);
         target(h, boss[0], p);
         AiRuleTests.idle(boss[0]);
         float[] dealt = tracker(h, () -> boss[0], p);
         Vec3[] rift = {null};
         int[] rifts = {0};
-        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.3f));
-        h.runAfterDelay(START + 4, () -> {
+        clock.at(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.3f));
+        clock.at(START + 4, () -> {
             List<WarningZone> zones = zones(h, boss[0], Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true);
             h.assertFalse(boss[0].riftSpots().isEmpty(), "the rim became rifts");
             CoreTests.eq(h, boss[0].riftSpots().size(), zones.size(), "a steady zone on each rift");
@@ -1762,17 +1763,17 @@ public final class NebulaLeviathanTests {
             p.teleportTo(rift[0].x, rift[0].y, rift[0].z);
             dealt[0] = 0;
         });
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS, () -> {
+        clock.at(START + CelestialBoss.TRANSITION_TICKS, () -> {
             CoreTests.eq(h, 0f, dealt[0], "no strike during the stage change");
             p.teleportTo(rift[0].x, rift[0].y, rift[0].z);
         });
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 4, () -> {
+        clock.at(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 4, () -> {
             h.assertTrue(dealt[0] > 0, "the rift struck the player standing in it after the stage change");
             Vec3 away = h.absoluteVec(onIsland(8.5, 8.5));
             p.teleportTo(away.x, away.y, away.z);
             boss[0].forceAttack("void_bite", p);
         });
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 7, () -> {
+        clock.at(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 7, () -> {
             boss[0].abortAttack();
             CoreTests.eq(h, rifts[0], zones(h, boss[0], Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true).size(),
                     "the rifts' zones outlived the attack cut short");
@@ -1780,7 +1781,7 @@ public final class NebulaLeviathanTests {
             boss[0] = reload(h, boss[0], p);
             CoreTests.eq(h, spots, boss[0].riftSpots(), "the rifts' spots after a reload");
         });
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 35, () -> {
+        clock.at(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 35, () -> {
             // The old leviathan's zones stay on (a chunk unload calls no remove()): the reloaded one replaces them, once each.
             List<WarningZone> shown = zones(h, boss[0], Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true);
             CoreTests.eq(h, rifts[0], shown.size(), "the reloaded leviathan's rifts, one zone each (never doubled)");
@@ -2134,16 +2135,17 @@ public final class NebulaLeviathanTests {
      * from {@link NebulaLeviathan#introClose} and is gone (its displays removed) before the veterans' 40-tick intro would
      * end, so it fits both intros.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "leviathan_intro", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "leviathan_intro", skyAccess = true)
     public static void introRiftOpensAndClosesOnTheClip(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         NebulaLeviathan boss = h.spawn(Stars.LEVIATHAN.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         CoreTests.eq(h, NebulaLeviathan.INTRO_UNCOIL + boss.clipLag(), boss.introUncoil(), "the uncoil: the clip's, shown its lag later");
         CoreTests.eq(h, NebulaLeviathan.INTRO_CLOSE + boss.clipLag(), boss.introClose(), "the rift closing: the clip's, shown its lag later");
         h.assertTrue(boss.introClose() + NebulaLeviathan.RIFT_SHUT < CelestialBoss.INTRO_TICKS_SEEN,
                 "the rift is gone before the veterans' intro ends: " + (boss.introClose() + NebulaLeviathan.RIFT_SHUT));
         List<net.minecraft.world.entity.Display.BlockDisplay> plates = new ArrayList<>();
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs");
             plates.addAll(boss.rift());
             CoreTests.eq(h, 6, plates.size(), "the rift's plates");
@@ -2154,10 +2156,10 @@ public final class NebulaLeviathanTests {
                 h.assertTrue(d.getTags().contains(com.celestialascent.core.Fx.TAG), "a plate is an Fx display (dropped on load)");
             }
         });
-        h.runAfterDelay(boss.introClose() - 1, () -> {
+        clock.at(boss.introClose() - 1, () -> {
             h.assertTrue(plates.stream().noneMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift stands until it closes");
         });
-        h.runAfterDelay(boss.introClose() + NebulaLeviathan.RIFT_SHUT + 3, () -> {
+        clock.at(boss.introClose() + NebulaLeviathan.RIFT_SHUT + 3, () -> {
             h.assertTrue(plates.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift's displays are gone once it closed");
             CoreTests.eq(h, List.of(), boss.rift(), "no rift left");
             boss.discard();
@@ -2166,11 +2168,12 @@ public final class NebulaLeviathanTests {
     }
 
     /** A leviathan discarded mid-intro takes its rift with it (its displays also have lifetimes of their own). */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "leviathan_intro_cut", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "leviathan_intro_cut", skyAccess = true)
     public static void riftGoesWithTheLeviathan(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         NebulaLeviathan boss = h.spawn(Stars.LEVIATHAN.get(), new BlockPos(8, 2, 8));
-        h.runAfterDelay(4, () -> {
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(4, () -> {
             List<net.minecraft.world.entity.Display.BlockDisplay> plates = new ArrayList<>(boss.rift());
             CoreTests.eq(h, 6, plates.size(), "the rift's plates");
             boss.discard();

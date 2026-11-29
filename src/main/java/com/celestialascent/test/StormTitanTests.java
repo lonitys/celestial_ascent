@@ -1280,11 +1280,12 @@ public final class StormTitanTests {
      * new titan only the rest of it to warn: that cycle strikes nothing, the player by a rod is not hit, and the next
      * cycle ({@link StormTitan#ROD_EVERY} later) warns in full and strikes.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "storm_rods_late", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 480, batch = "storm_rods_late", skyAccess = true)
     public static void lateRodWarningAfterAReloadSkipsTheCycle(GameTestHelper h) {
         Map<BlockPos, BlockState> before = snapshot(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
         StormTitan[] boss = {titan(h, CENTRE_AT, 0)};
+        BossClock clock = new BossClock(h, () -> boss[0]);
         boss[0].setSkyCalm(true);
         AiRuleTests.pin(boss[0], p);
         h.onEachTick(() -> {
@@ -1301,13 +1302,13 @@ public final class StormTitanTests {
         });
         long[] strike = {0};
         int t0 = START + CelestialBoss.TRANSITION_TICKS + 5, reload = t0 + StormTitan.ROD_WARN / 2 + 5;
-        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
-        h.runAfterDelay(t0, () -> {
+        clock.at(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
+        clock.at(t0, () -> {
             h.assertTrue(!boss[0].rodTips().isEmpty(), "rods grew");
             boss[0].strikeRodsIn(StormTitan.ROD_WARN + 10); // warned 10 ticks from now
             strike[0] = boss[0].rodNextStrike();
         });
-        h.runAfterDelay(reload, () -> {
+        clock.at(reload, () -> {
             long now = h.getLevel().getGameTime();
             h.assertTrue(now > strike[0] - StormTitan.ROD_WARN + StormTitan.ROD_WARN_LATE && now < strike[0], "the reload falls in the warning");
             CompoundTag tag = new CompoundTag();
@@ -1323,7 +1324,7 @@ public final class StormTitanTests {
             boss[0] = again;
             CoreTests.eq(h, strike[0], again.rodNextStrike(), "the strike time is saved");
         });
-        h.runAfterDelay(reload + 12, () -> {
+        clock.at(reload + 12, () -> {
             h.assertTrue(!boss[0].rodTips().isEmpty(), "the reloaded titan found its rods");
             CoreTests.eq(h, strike[0] + StormTitan.ROD_EVERY, boss[0].rodNextStrike(), "the late cycle skipped: the next strike");
             BlockPos tip = boss[0].rodTips().iterator().next();
@@ -1514,13 +1515,14 @@ public final class StormTitanTests {
      * {@code fights.arenaChanges=false}: no block changes all fight long. Stage 2's rods become storm points that strike
      * as rods would (a player on one is hit), for {@link StormTitan#ROD_FALLBACK_STRIKES} strikes, then fade.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1000, batch = "storm_arena_off", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1060, batch = "storm_arena_off", skyAccess = true)
     public static void arenaChangesOffFallsBack(GameTestHelper h) {
         arenaBefore = ModConfig.ARENA_CHANGES.get();
         ModConfig.ARENA_CHANGES.set(false);
         Map<BlockPos, BlockState> before = snapshot(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
         StormTitan boss = titan(h, CENTRE_AT, 0);
+        BossClock clock = BossClock.of(h, boss);
         boss.setSkyCalm(true);
         target(h, boss, p);
         AiRuleTests.idle(boss);
@@ -1531,8 +1533,8 @@ public final class StormTitanTests {
         holdInPlace(h, () -> boss);
         long[] firstStrike = {0};
         int[] strikesSeen = {0};
-        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(START + 45, () -> { // the rods (or storm points) have grown: from the clip's call, 3 ticks apart
+        clock.at(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(START + 45, () -> { // the rods (or storm points) have grown: from the clip's call, 3 ticks apart
             h.assertTrue(boss.stormPoints().size() >= 4, "storm points stand in for the rods, " + boss.stormPoints().size());
             h.assertTrue(boss.rodTips().isEmpty(), "no rods");
             BlockPos point = boss.stormPoints().get(0);
@@ -2013,9 +2015,10 @@ public final class StormTitanTests {
      * {@link StormTitan#INTRO_WAKE}, and in the full intro four bolts strike round it on the clap
      * ({@link StormTitan#INTRO_CLAP}). A scheduled effect shows to the test a tick late; a tick of slack either way.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "storm_intro")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_intro")
     public static void introStrikesWakesAndClapsOnTheClip(GameTestHelper h) {
         StormTitan boss = h.spawn(Titans.STORM_TITAN.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         Vec3 at = boss.position();
         AABB around = boss.getBoundingBox().inflate(8);
         CoreTests.eq(h, StormTitan.INTRO_STRIKE + boss.clipLag(), boss.introStrikeTick(), "the strike: the clip's, shown its lag later");
@@ -2031,8 +2034,8 @@ public final class StormTitanTests {
             lastBolts[0] = n;
             if (puffAt[0] < 0 && puffs(h, around) >= StormTitan.PUFFS) puffAt[0] = tick;
         });
-        h.runAfterDelay(3, () -> CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs"));
-        h.runAfterDelay(CelestialBoss.INTRO_TICKS + 4, () -> {
+        clock.at(3, () -> CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs"));
+        clock.at(CelestialBoss.INTRO_TICKS + 4, () -> {
             h.assertTrue(seen.size() >= 2, "bolts seen: " + describe(seen));
             int strike = seen.get(0)[0], clap = seen.get(seen.size() - 1)[0];
             h.assertTrue(Math.abs(strike - boss.introStrikeTick() - 1) <= 1, "the strike's bolt on its tick: " + describe(seen));

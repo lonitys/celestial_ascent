@@ -263,12 +263,13 @@ public final class AnimationTests {
      * idle). Each comes from synced state, so a scene's or the stagger's animation ends the tick its state does: right
      * after a stagger, an attack and a stage change the boss is back to its base loop.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_animation")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "boss_animation")
     public static void animationStatePriorities(GameTestHelper h) {
         ServerPlayer[] p = {null};
         CelestialBoss boss = quietBoss(h, p, true);
+        BossClock clock = BossClock.of(h, boss);
         CelestialBoss fresh = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(2, 1, 2)); // plays its intro
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             CoreTests.eq(h, AnimState.INTRO, fresh.animState(true), "a fresh boss in its intro");
             fresh.discard();
             CoreTests.eq(h, AnimState.IDLE, boss.animState(false), "standing");
@@ -277,24 +278,24 @@ public final class AnimationTests {
             CoreTests.eq(h, AnimState.ATTACK, boss.animState(true), "attacking");
         });
         int slamEnd = 2 + boss.attack("slam").duration() + 2;
-        h.runAfterDelay(slamEnd, () -> {
+        clock.at(slamEnd, () -> {
             CoreTests.eq(h, AnimState.IDLE, boss.animState(false), "after the attack");
             boss.invulnerableTime = 0;
             boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth()));
         });
-        h.runAfterDelay(slamEnd + 2, () -> {
+        clock.at(slamEnd + 2, () -> {
             h.assertTrue(boss.isStaggered(), "a 7% hit staggers");
             CoreTests.eq(h, AnimState.STAGGER, boss.animState(true), "staggered (walking does not matter)");
         });
         int staggerEnd = slamEnd + 2 + CelestialBoss.STAGGER_TICKS + 2;
-        h.runAfterDelay(staggerEnd, () -> {
+        clock.at(staggerEnd, () -> {
             h.assertFalse(boss.isStaggered(), "the stagger is over");
             CoreTests.eq(h, AnimState.IDLE, boss.animState(false), "after the stagger");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(staggerEnd + 2, () -> CoreTests.eq(h, AnimState.TRANSITION, boss.animState(true), "changing stage"));
+        clock.at(staggerEnd + 2, () -> CoreTests.eq(h, AnimState.TRANSITION, boss.animState(true), "changing stage"));
         int sceneEnd = staggerEnd + 2 + CelestialBoss.TRANSITION_TICKS + 2;
-        h.runAfterDelay(sceneEnd, () -> {
+        clock.at(sceneEnd, () -> {
             CoreTests.eq(h, 1, boss.phase(), "stage 2");
             CoreTests.eq(h, AnimState.IDLE, boss.animState(false), "after the stage change");
             boss.hurt(boss.damageSources().genericKill(), Float.MAX_VALUE);
@@ -327,12 +328,13 @@ public final class AnimationTests {
     }
 
     /** See {@link #stageChangeMidAttack}: a kill mid-stagger. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_animation")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_animation")
     public static void deathMidStagger(GameTestHelper h) {
         ServerPlayer[] p = {null};
         CelestialBoss boss = quietBoss(h, p, true);
-        h.runAfterDelay(2, () -> boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth())));
-        h.runAfterDelay(4, () -> {
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(2, () -> boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth())));
+        clock.at(4, () -> {
             CoreTests.eq(h, AnimState.STAGGER, boss.animState(false), "staggered");
             boss.hurt(boss.damageSources().genericKill(), Float.MAX_VALUE);
             CoreTests.eq(h, AnimState.DEATH, boss.animState(false), "killed mid-stagger");
@@ -343,16 +345,17 @@ public final class AnimationTests {
     }
 
     /** See {@link #stageChangeMidAttack}: a completed ultimate. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "boss_animation")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "boss_animation")
     public static void staggerAfterCompletedUltimate(GameTestHelper h) {
         ServerPlayer[] p = {null};
         CelestialBoss boss = quietBoss(h, p, true);
+        BossClock clock = BossClock.of(h, boss);
         BossAttack ultimate = BossAttack.of("test_ultimate").ultimate().duration(5).noAnimation();
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.forceAttack(ultimate, p[0]);
             CoreTests.eq(h, AnimState.ATTACK, boss.animState(false), "the ultimate runs");
         });
-        h.runAfterDelay(2 + ultimate.duration() + 2, () -> {
+        clock.at(2 + ultimate.duration() + 2, () -> {
             CoreTests.eq(h, AnimState.STAGGER, boss.animState(false), "after a completed ultimate");
             h.assertFalse(boss.isAttacking(), "no longer attacking");
             CoreTests.cleanUp(h, boss, p[0]);
@@ -384,9 +387,10 @@ public final class AnimationTests {
      * nothing within {@link CelestialBoss#FLINCH_TICKS}; another event within {@link CelestialBoss#FLINCH_COOLDOWN} ticks
      * of its start does not restart it, one after does; a dying boss does not flinch.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "boss_animation")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_animation")
     public static void hurtFlinchCooldown(GameTestHelper h) {
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 8));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         boss.setNoAi(true);
         var src = boss.damageSources().generic();
@@ -394,17 +398,17 @@ public final class AnimationTests {
         CoreTests.eq(h, 0f, CelestialBoss.flinchCurve(CelestialBoss.FLINCH_TICKS), "the curve at its end");
         h.assertTrue(CelestialBoss.flinchCurve(CelestialBoss.FLINCH_RISE) > 0.99f, "the curve peaks at its rise");
         h.assertTrue(CelestialBoss.FLINCH_TICKS <= CelestialBoss.FLINCH_COOLDOWN, "a flinch ends before the next may start");
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             CoreTests.eq(h, 0f, boss.flinch(0.5f), "no flinch before a hit");
             boss.handleDamageEvent(src);
         });
-        h.runAfterDelay(3, () -> h.assertTrue(boss.flinch(0.5f) > 0.5f, "flinching just after the hit, " + boss.flinch(0.5f)));
-        h.runAfterDelay(6, () -> boss.handleDamageEvent(src)); // within the cooldown: ignored
-        h.runAfterDelay(2 + CelestialBoss.FLINCH_TICKS + 1, () -> {
+        clock.at(3, () -> h.assertTrue(boss.flinch(0.5f) > 0.5f, "flinching just after the hit, " + boss.flinch(0.5f)));
+        clock.at(6, () -> boss.handleDamageEvent(src)); // within the cooldown: ignored
+        clock.at(2 + CelestialBoss.FLINCH_TICKS + 1, () -> {
             CoreTests.eq(h, 0f, boss.flinch(0.5f), "the flinch is over (the second hit did not restart it)");
         });
-        h.runAfterDelay(2 + CelestialBoss.FLINCH_COOLDOWN + 1, () -> boss.handleDamageEvent(src));
-        h.runAfterDelay(2 + CelestialBoss.FLINCH_COOLDOWN + 2, () -> {
+        clock.at(2 + CelestialBoss.FLINCH_COOLDOWN + 1, () -> boss.handleDamageEvent(src));
+        clock.at(2 + CelestialBoss.FLINCH_COOLDOWN + 2, () -> {
             h.assertTrue(boss.flinch(0.5f) > 0.5f, "a hit after the cooldown flinches again, " + boss.flinch(0.5f));
             boss.hurt(boss.damageSources().genericKill(), Float.MAX_VALUE);
             CoreTests.eq(h, 0f, boss.flinch(0.5f), "no flinch while dying");

@@ -147,9 +147,10 @@ public final class BossLifecycleTests {
      * A channel also ends with its attack's normal end; with the target lost (it died) onEnd still runs, with no target,
      * and the cooldown starts.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = BATCH)
     public static void onEndRunsOnEveryPath(GameTestHelper h) {
         CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         Pig target = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
         target.setNoAi(true);
         pinned(h, boss, target);
@@ -159,14 +160,14 @@ public final class BossLifecycleTests {
                 .onEnd((b, t, i) -> log.add("end " + i + (t == null ? " without target" : " with target")));
         BossAttack lost = BossAttack.of("test_lost").windup(3).active(40).noAnimation()
                 .onEnd((b, t, i) -> log.add("lost end " + (t == null ? "without target" : "with target")));
-        h.runAfterDelay(2, () -> boss.forceAttack(shortOne, target));
+        clock.at(2, () -> boss.forceAttack(shortOne, target));
         // It runs 11 ticks; its channel was given 200, but goes with the attack's end.
-        h.runAfterDelay(2 + shortOne.duration() + 1, () -> {
+        clock.at(2 + shortOne.duration() + 1, () -> {
             CoreTests.eq(h, List.of(), channels(h, boss), "the channel went with the normal end");
             boss.forceAttack(lost, target);
         });
-        h.runAfterDelay(2 + shortOne.duration() + 6, () -> target.kill());
-        h.runAfterDelay(2 + shortOne.duration() + 8, () -> {
+        clock.at(2 + shortOne.duration() + 6, () -> target.kill());
+        clock.at(2 + shortOne.duration() + 8, () -> {
             CoreTests.eq(h, List.of("end " + shortOne.duration() + " with target", "lost end without target"), log, "onEnd calls");
             h.assertTrue(boss.cooldownLeft(lost) > 0, "the cut attack's cooldown started");
             AiRuleTests.unpin(boss);
@@ -368,9 +369,10 @@ public final class BossLifecycleTests {
      * with the attack's end; from a later() of an attack that has ended (another one runs), or between attacks, it is
      * refused: it would belong to a run that is over and never go.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = BATCH)
     public static void channelOnlyForTheRunningAttack(GameTestHelper h) {
         CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         Pig target = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
         target.setNoAi(true);
         pinned(h, boss, target);
@@ -381,16 +383,16 @@ public final class BossLifecycleTests {
                     b.later(16, () -> log.add(tryChannel(b, "ended")));
                 });
         BossAttack second = BossAttack.of("test_second_channel").windup(30).active(2).noAnimation();
-        h.runAfterDelay(1, () -> log.add(tryChannel(boss, "idle")));
+        clock.at(1, () -> log.add(tryChannel(boss, "idle")));
         // first: started on tick 2, its impact on tick 5, the own channel on tick 8, its end on tick 16; second from
         // tick 17; first's late callback on tick 21, while second runs.
-        h.runAfterDelay(2, () -> boss.forceAttack(first, target));
-        h.runAfterDelay(9, () -> CoreTests.eq(h, 1, channels(h, boss).size(), "the own attack's channel from its later()"));
-        h.runAfterDelay(17, () -> {
+        clock.at(2, () -> boss.forceAttack(first, target));
+        clock.at(9, () -> CoreTests.eq(h, 1, channels(h, boss).size(), "the own attack's channel from its later()"));
+        clock.at(17, () -> {
             CoreTests.eq(h, List.of(), channels(h, boss), "that channel went with its attack");
             boss.forceAttack(second, target);
         });
-        h.runAfterDelay(23, () -> {
+        clock.at(23, () -> {
             CoreTests.eq(h, List.of("idle refused", "own made", "ended refused"), log, "the channels asked for");
             CoreTests.eq(h, List.of(), channels(h, boss), "no channel left");
             AiRuleTests.unpin(boss);
@@ -413,9 +415,10 @@ public final class BossLifecycleTests {
      * A later() made inside a later() belongs to the attack of the outer one, also when the outer one runs after its
      * attack ended normally: another attack cut short meanwhile does not take it along.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = BATCH)
     public static void nestedLaterKeepsItsAttack(GameTestHelper h) {
         CelestialBoss boss = titan(h, new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         Pig target = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
         target.setNoAi(true);
         pinned(h, boss, target);
@@ -426,12 +429,12 @@ public final class BossLifecycleTests {
                     b.later(8, () -> log.add("inner"));
                 }));
         BossAttack second = BossAttack.of("test_second").windup(30).active(2).noAnimation();
-        h.runAfterDelay(2, () -> boss.forceAttack(first, target));
+        clock.at(2, () -> boss.forceAttack(first, target));
         // first ends on tick 6; second starts on tick 7, the outer later runs on tick 11, second is cut on tick 12, and
         // the inner later (made on tick 11) comes on tick 19.
-        h.runAfterDelay(7, () -> boss.forceAttack(second, target));
-        h.runAfterDelay(12, boss::abortAttack);
-        h.runAfterDelay(26, () -> {
+        clock.at(7, () -> boss.forceAttack(second, target));
+        clock.at(12, boss::abortAttack);
+        clock.at(26, () -> {
             CoreTests.eq(h, List.of("outer", "inner"), log, "the delayed parts of the first attack");
             AiRuleTests.unpin(boss);
             target.discard();
@@ -447,7 +450,7 @@ public final class BossLifecycleTests {
      * In the base state vanilla's body turn stays: the body follows only to within 75 degrees of the head. Both titans
      * stand without AI, so nothing turns them back (and the forced attack never ticks on: it stays mid-attack).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
     public static void bodyTurnsWithTheHeadWhileActing(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.moveTo(h.absoluteVec(new Vec3(8, 1, 2)));
@@ -457,7 +460,8 @@ public final class BossLifecycleTests {
             b.skipIntro();
             b.setNoAi(true);
         }
-        h.runAfterDelay(2, () -> {
+        BossClock clock = new BossClock(h, () -> acting.tickCount <= resting.tickCount ? acting : resting);
+        clock.at(2, () -> {
             acting.forceAttack("slam", p);
             for (CelestialBoss b : List.of(acting, resting)) {
                 b.yBodyRot = 0;
@@ -467,18 +471,18 @@ public final class BossLifecycleTests {
         float step = CelestialBoss.BODY_TURN;
         for (int k = 1; k <= 3; k++) {
             int ticks = k;
-            h.runAfterDelay(2 + k, () -> {
+            clock.at(2 + k, () -> {
                 h.assertTrue(acting.isAttacking(), "still mid-attack");
                 float lag = net.minecraft.util.Mth.wrapDegrees(acting.getYHeadRot() - acting.yBodyRot);
                 float want = Math.max(0, 120 - step * ticks);
                 h.assertTrue(Math.abs(lag - want) < 0.01f, "attacking, " + ticks + " ticks on: the body " + want + " degrees behind the head, was " + lag);
             });
         }
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             float rest = net.minecraft.util.Mth.wrapDegrees(resting.getYHeadRot() - resting.yBodyRot);
             h.assertTrue(Math.abs(rest - 75) < 1, "at rest: vanilla's body turn, within 75 degrees of the head, was " + rest);
         });
-        h.runAfterDelay(6, () -> {
+        clock.at(6, () -> {
             resting.discard();
             CoreTests.cleanUp(h, acting, p);
             h.succeed();

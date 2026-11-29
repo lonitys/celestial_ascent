@@ -149,16 +149,25 @@ public final class FailedTestCleanupTests {
     /**
      * The real failure path: a nested test fails (an assertion thrown from its body, as any test fails) after making a
      * boss, its minion, a second boss thrown 12 blocks off its floor, a survival player and a mock player. By the time
-     * the outer test looks, all five are gone and both players are out of the player list. A second nested test, still
-     * running one grid step away (inside the cleanup's margin), keeps its boss and its player.
+     * the outer test looks, all five are gone and both players are out of the player list. A second nested test, running
+     * one grid step away (inside the cleanup's margin) since before the failure, keeps its boss and its player.
+     * <p>
+     * Timed by the nested tests themselves, not by this test's ticks: a test starts only once its chunks tick entities,
+     * which for fresh chunks can take many ticks (the late-ticking boss of PHASE3.md). The failing test fails only once
+     * the second one has started, and the outer test looks once the failure is in.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void aFailedTestCleansUpAfterItself(GameTestHelper h) {
         AABB bounds = h.getBounds();
         BlockPos above = BlockPos.containing(bounds.minX, bounds.minY + LIFT, bounds.minZ);
         List<Entity> made = new ArrayList<>();
         List<Entity> bystanders = new ArrayList<>();
-        GameTestInfo failing = nested(h, "cleanup_failing", above, 20, n -> {
+        GameTestInfo bystander = nested(h, "cleanup_bystander", above.east(NEXT_IN_ROW), 400, n -> {
+            bystanders.add(boss(n, new Vec3(8.5, 1, 11.5)));
+            bystanders.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
+        });
+        boolean[] failNow = {false};
+        GameTestInfo failing = nested(h, "cleanup_failing", above, 300, n -> {
             CelestialBoss boss = boss(n, new Vec3(8.5, 1, 11.5));
             made.add(boss);
             made.add(minion(n, boss, new Vec3(4.5, 2, 11.5)));
@@ -167,13 +176,17 @@ public final class FailedTestCleanupTests {
             made.add(thrown);
             made.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
             made.add(mockPlayer(n, new Vec3(4.5, 2, 4.5)));
-            n.fail("deliberate failure of a nested test (FailedTestCleanupTests): the outer test checks its cleanup");
+            n.onEachTick(() -> {
+                if (bystander.hasStarted() && !failNow[0]) {
+                    failNow[0] = true;
+                    n.fail("deliberate failure of a nested test (FailedTestCleanupTests): the outer test checks its cleanup");
+                }
+            });
         });
-        GameTestInfo bystander = nested(h, "cleanup_bystander", above.east(NEXT_IN_ROW), 100, n -> {
-            bystanders.add(boss(n, new Vec3(8.5, 1, 11.5)));
-            bystanders.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
-        });
-        h.runAfterDelay(6, () -> {
+        boolean[] checked = {false};
+        h.onEachTick(() -> {
+            if (checked[0] || !failing.isDone()) return;
+            checked[0] = true;
             try {
                 h.assertTrue(failing.hasFailed(), "the nested test failed");
                 CoreTests.eq(h, 5, made.size(), "things the failing test made");

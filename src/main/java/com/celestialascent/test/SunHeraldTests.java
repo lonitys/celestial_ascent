@@ -2127,16 +2127,17 @@ public final class SunHeraldTests {
      * A herald saved with its next kindling due and loaded again kindles it from {@code passiveTick} (the time is saved:
      * a kindling far ahead survives an unload or a restart); its death drops the time, so its save has none.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_kindle_reload")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "herald_kindle_reload")
     public static void nextKindleSurvivesAReload(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5)); // an enemy in its arena
         h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
         SunHerald boss = herald(h, ON, 1);
+        BossClock clock = BossClock.of(h, boss);
         boss.setNoAi(true);
         AiRuleTests.idle(boss);
         SunHerald[] back = {null};
         long[] due = {0};
-        h.runAfterDelay(5, () -> {
+        clock.at(5, () -> {
             due[0] = h.getLevel().getGameTime() - 10; // overdue
             boss.kindleAt(due[0]);
             CompoundTag saved = boss.saveWithoutId(new CompoundTag());
@@ -2151,11 +2152,11 @@ public final class SunHeraldTests {
             b.setNoAi(false); // passiveTick runs only with its AI
             back[0] = b;
         });
-        h.runAfterDelay(5 + 4, () -> {
+        clock.at(5 + 4, () -> {
             h.assertTrue(back[0].nextKindle() > due[0], "the overdue kindling came: next " + back[0].nextKindle());
             h.assertFalse(zones(h, back[0], Telegraph.Shape.CIRCLE, SunHerald.PATCH_RADIUS, true).isEmpty(), "its warnings show");
         });
-        h.runAfterDelay(5 + 4 + SunHerald.KINDLE_WARN + 4, () -> {
+        clock.at(5 + 4 + SunHerald.KINDLE_WARN + 4, () -> {
             SunHerald b = back[0];
             h.assertFalse(b.sunFireCells().isEmpty(), "its fire came");
             b.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
@@ -2359,10 +2360,11 @@ public final class SunHeraldTests {
      * both before the veterans' 40-tick intro would end; in the long intro its proclamation on
      * {@link SunHerald#INTRO_PROCLAIM}, once each.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "herald_intro", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "herald_intro", skyAccess = true)
     public static void introDawnsAndStrikesOnTheClip(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         CoreTests.eq(h, SunHerald.INTRO_DAWN + boss.clipLag(), boss.introDawn(), "the dawn: the clip's, shown its lag later");
         CoreTests.eq(h, SunHerald.INTRO_PLANT + boss.clipLag(), boss.introPlant(), "the staff strike: the clip's, shown its lag later");
         h.assertTrue(boss.introPlant() < CelestialBoss.INTRO_TICKS_SEEN, "the staff strikes before the veterans' intro ends: " + boss.introPlant());
@@ -2374,11 +2376,11 @@ public final class SunHeraldTests {
             if (boss.plants() > 0 && plantAt[0] < 0) plantAt[0] = now;
             if (boss.proclaims() > 0 && proclaimAt[0] < 0) proclaimAt[0] = now;
         });
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the long intro (no player has defeated it)");
         });
-        h.runAfterDelay(CelestialBoss.INTRO_TICKS + 4, () -> {
+        clock.at(CelestialBoss.INTRO_TICKS + 4, () -> {
             CoreTests.eq(h, (long) boss.introDawn(), dawnAt[0], "the dawn on its scene tick");
             CoreTests.eq(h, (long) boss.introPlant(), plantAt[0], "the staff strike on its scene tick");
             CoreTests.eq(h, (long) boss.introProclaim(), proclaimAt[0], "the proclamation on its scene tick");
@@ -2394,7 +2396,7 @@ public final class SunHeraldTests {
      * blocks counts, also mock players earlier tests left here: they are veterans until the herald has decided, then put
      * back. A batch of its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "herald_intro_veteran", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "herald_intro_veteran", skyAccess = true)
     public static void veteransIntroStrikesButDoesNotProclaim(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         ServerPlayer p = h.makeMockServerPlayerInLevel();
@@ -2410,27 +2412,28 @@ public final class SunHeraldTests {
             other.setData(com.celestialascent.progress.Progress.TYPE, new com.celestialascent.progress.Progress(kills));
         }
         SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8));
+        BossClock clock = BossClock.of(h, boss);
         long[] dawnAt = {-1}, plantAt = {-1};
         h.onEachTick(() -> {
             long now = h.getLevel().getGameTime() - boss.sceneStart() - 1;
             if (boss.dawns() > 0 && dawnAt[0] < 0) dawnAt[0] = now;
             if (boss.plants() > 0 && plantAt[0] < 0) plantAt[0] = now;
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             before.forEach((pl, old) -> {
                 if (pl != p) pl.setData(com.celestialascent.progress.Progress.TYPE, old);
             });
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "veterans still see an intro");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, boss.sceneLength(), "the veterans' intro");
         });
-        h.runAfterDelay(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
+        clock.at(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the veterans' intro is over");
             h.assertTrue(plantAt[0] >= 0 && plantAt[0] < CelestialBoss.INTRO_TICKS_SEEN, "the staff struck within the veterans' intro: " + plantAt[0]);
             CoreTests.eq(h, (long) boss.introDawn(), dawnAt[0], "the dawn on its scene tick");
             CoreTests.eq(h, (long) boss.introPlant(), plantAt[0], "the staff strike on its scene tick");
             CoreTests.eq(h, 0, boss.proclaims(), "no proclamation in the veterans' intro");
         });
-        h.runAfterDelay(boss.introProclaim() + 10, () -> {
+        clock.at(boss.introProclaim() + 10, () -> {
             CoreTests.eq(h, List.of(1, 1, 0), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "dawn and strike once, no proclamation later either");
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
@@ -2441,21 +2444,22 @@ public final class SunHeraldTests {
      * A herald killed early in its long intro shows none of the intro's effects over its death: no dawn, no staff strike,
      * no proclamation (its beacon would boom over its burning out). A batch of its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_intro_killed", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "herald_intro_killed", skyAccess = true)
     public static void introKilledMidwayShowsNoMoreOfIt(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8));
-        h.runAfterDelay(4, () -> {
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(4, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the long intro");
             h.assertTrue(boss.introDawn() > 6, "killed before its dawn");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
             CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the death");
         });
-        h.runAfterDelay(4 + boss.introProclaim() + 6, () -> {
+        clock.at(4 + boss.introProclaim() + 6, () -> {
             CoreTests.eq(h, List.of(0, 0, 0), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "no dawn, strike or proclamation over its death");
         });
-        h.runAfterDelay(4 + CelestialBoss.DEATH_TICKS + 4, () -> {
+        clock.at(4 + CelestialBoss.DEATH_TICKS + 4, () -> {
             h.assertTrue(boss.isRemoved(), "removed after the death");
             CoreTests.eq(h, SunHerald.DEATH_BURNOUT.size(), boss.embers(), "its own death played: every part's embers");
             CoreTests.eq(h, List.of(0, 0, 0), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "still none of the intro");

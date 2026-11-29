@@ -995,35 +995,36 @@ public final class VoidSovereignTests {
      * ({@link VoidSovereign#THRONE_WARN}) later. Ring 5 would come {@link VoidSovereign#THRONE_STEP} after it, past its
      * own restore: it does not crumble at all (it used to crumble 27 ticks after ring 4, both inside one warning).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_throne_reload")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_throne_reload")
     public static void throneSurvivesAReload(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
         long ago = VoidSovereign.THRONE_WARN + 4L * VoidSovereign.THRONE_STEP + 5;
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, 0b1111));
+        BossClock clock = BossClock.of(h, boss);
         target(h, boss, p);
         AiRuleTests.idle(boss);
         Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             h.assertTrue(boss.throneRunning(), "the throne runs after the load");
             h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4, due while it was away, waits for a fresh warning");
             h.assertTrue(ringWarned(h, mid, 4), "ring 4's warning shows after the load");
             CoreTests.eq(h, -1L, boss.ringDueAt(5), "ring 5's time (skipped)");
         });
         int crumbles = 1 + VoidSovereign.THRONE_WARN;
-        h.runAfterDelay(crumbles - 3, () -> h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4 stands through its warning"));
-        h.runAfterDelay(crumbles + 3, () -> {
+        clock.at(crumbles - 3, () -> h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4 stands through its warning"));
+        clock.at(crumbles + 3, () -> {
             h.assertTrue(floorAt(h, 14, 14).isAir(), "ring 4 crumbled after its warning");
             h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 not with it");
         });
         // Ring 5's old time was 67 ticks after the load, until 107; THRONE_STEP after ring 4 would be 113.
         for (int at : new int[]{60, 75, 90, 105}) {
-            h.runAfterDelay(at, () -> {
-                h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 never crumbles (" + h.getTick() + ")");
-                h.assertFalse(ringWarned(h, mid, 5), "ring 5 is never warned (" + h.getTick() + ")");
+            clock.at(at, () -> {
+                h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 never crumbles (" + clock.tick() + ")");
+                h.assertFalse(ringWarned(h, mid, 5), "ring 5 is never warned (" + clock.tick() + ")");
             });
         }
-        h.runAfterDelay(110, () -> {
+        clock.at(110, () -> {
             done(h, boss, p);
             h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE) && floorAt(h, 14, 14).is(Blocks.STONE), "all back once it is gone");
             undo.run();
@@ -1039,17 +1040,18 @@ public final class VoidSovereignTests {
      * 3 would come at 256 and be back at 291, so it, and the inner two after it, are skipped. Only ring 0's warning shows
      * at first (they all used to warn and crumble on one tick: a band 6 blocks wide). In a batch of its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "sovereign_throne_reload_rings")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "sovereign_throne_reload_rings")
     public static void ringsDueAfterALoadComeOneAtATime(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
         long ago = VoidSovereign.THRONE_WARN + 2L * VoidSovereign.THRONE_STEP + 5;
         long loaded = h.getLevel().getGameTime();
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, 0));
+        BossClock clock = BossClock.of(h, boss);
         target(h, boss, p);
         AiRuleTests.idle(boss);
         Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             h.assertTrue(boss.throneRunning(), "the throne runs after the load");
             long d0 = boss.ringDueAt(0);
             h.assertTrue(d0 - loaded >= VoidSovereign.THRONE_WARN && d0 - loaded <= VoidSovereign.THRONE_WARN + 2,
@@ -1064,11 +1066,11 @@ public final class VoidSovereignTests {
             h.assertTrue(ringWarned(h, mid, 0), "ring 0's warning shows");
             h.assertFalse(ringWarned(h, mid, 1) || ringWarned(h, mid, 2), "rings 1 and 2 not warned yet");
         });
-        h.runAfterDelay(3 + VoidSovereign.THRONE_STEP, () -> {
+        clock.at(3 + VoidSovereign.THRONE_STEP, () -> {
             h.assertTrue(ringWarned(h, mid, 1), "ring 1's warning shows a step later");
             h.assertFalse(ringWarned(h, mid, 2), "ring 2 not warned yet");
         });
-        h.runAfterDelay(3 + VoidSovereign.THRONE_STEP + 2, () -> {
+        clock.at(3 + VoidSovereign.THRONE_STEP + 2, () -> {
             done(h, boss, p);
             undo.run();
             h.succeed();
@@ -1545,12 +1547,12 @@ public final class VoidSovereignTests {
         return n;
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_intro")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_intro")
     public static void introFollowsTheClipInTheFullIntro(GameTestHelper h) {
         introFollowsTheClip(h, false);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_intro_veteran")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_intro_veteran")
     public static void introFollowsTheClipInTheVeteransIntro(GameTestHelper h) {
         introFollowsTheClip(h, true);
     }
@@ -1578,7 +1580,8 @@ public final class VoidSovereignTests {
                 other.setData(com.celestialascent.progress.Progress.TYPE, new com.celestialascent.progress.Progress(kills));
             }
         }
-        VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON); // no IntroDone: its first AI tick starts the intro
+        VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON);
+        BossClock clock = BossClock.of(h, boss); // no IntroDone: its first AI tick starts the intro
         long[] start = {-1};
         Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>(), ring = new HashMap<>();
         h.onEachTick(() -> {
@@ -1593,7 +1596,7 @@ public final class VoidSovereignTests {
             if (r > 0) roar.merge(tick, r, Integer::sum);
             if (g > 0) ring.merge(tick, g, Integer::sum);
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             before.forEach((pl, old) -> {
                 if (pl != p) pl.setData(com.celestialascent.progress.Progress.TYPE, old);
             });
@@ -1601,7 +1604,7 @@ public final class VoidSovereignTests {
             CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
             AiRuleTests.idle(boss); // nothing of its own after the veterans' short intro
         });
-        h.runAfterDelay(1 + VoidSovereign.INTRO_ROAR + 12, () -> {
+        clock.at(1 + VoidSovereign.INTRO_ROAR + 12, () -> {
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_IGNITE, boss.introIgniteTick(), "the ignite's tick");
             CoreTests.eq(h, Map.of(boss.introIgniteTick(), 1), ignite, "the star's kindling (INTRO tick -> sounds)");
             if (veteran) {

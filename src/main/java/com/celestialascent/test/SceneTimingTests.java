@@ -52,14 +52,15 @@ public final class SceneTimingTests {
      * so each plays at speed 1, and what it does in step with a beat comes {@link CelestialBoss#clipLag()} ticks after
      * the clip's tick.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = BATCH)
     public static void sceneLengthsAreSynced(GameTestHelper h) {
         ServerPlayer p = player(h);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         h.onEachTick(() -> {
             if (boss.isAlive()) boss.setTarget(p);
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS, boss.sceneLength(), "synced intro length");
             CoreTests.eq(h, 1.0, boss.sceneSpeed(BossScene.INTRO), "the intro is never sped up");
@@ -68,18 +69,18 @@ public final class SceneTimingTests {
             CoreTests.eq(h, 0, boss.sceneLength(), "no scene, no length");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(6, () -> {
+        clock.at(6, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change runs");
             CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS, boss.sceneLength(), "synced transition length");
             CoreTests.eq(h, (double) CelestialBoss.TRANSITION_TICKS, boss.sceneClipTicks(BossScene.TRANSITION), "phase2 clip ticks");
             CoreTests.eq(h, 1.0, boss.sceneSpeed(BossScene.TRANSITION), "a cinematic stage change at speed 1");
         });
-        h.runAfterDelay(80, () -> {
+        clock.at(80, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             CoreTests.eq(h, 0, boss.sceneLength(), "length cleared with the scene");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
-        h.runAfterDelay(82, () -> {
+        clock.at(82, () -> {
             CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the death runs");
             CoreTests.eq(h, CelestialBoss.DEATH_TICKS, boss.sceneLength(), "synced death length");
             CoreTests.eq(h, (double) CelestialBoss.DEATH_TICKS, boss.sceneClipTicks(BossScene.DEATH), "death clip ticks (its file)");
@@ -91,22 +92,23 @@ public final class SceneTimingTests {
     }
 
     /** A minor boss plays the plain lengths whatever the config says, and its clips speed up to fit them. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = BATCH)
     public static void minorBossScenesArePlain(GameTestHelper h) {
         ServerPlayer p = player(h);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         boss.setMinorBoss(true);
         h.onEachTick(() -> {
             if (boss.isAlive()) boss.setTarget(p);
         });
-        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(5, () -> {
+        clock.at(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(5, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "a minor boss's stage change");
             CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS_PLAIN, boss.sceneLength(), "its plain length");
             CoreTests.eq(h, CelestialBoss.MAX_SCENE_SPEED, boss.sceneSpeed(BossScene.TRANSITION), "70 ticks into 30: as fast as allowed");
         });
-        h.runAfterDelay(40, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
-        h.runAfterDelay(42, () -> {
+        clock.at(40, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        clock.at(42, () -> {
             CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "a minor boss's plain death");
             CoreTests.eq(h, 1.75, boss.sceneSpeed(BossScene.DEATH), "the 140-tick clip into 80 ticks");
             CoreTests.cleanUp(h, boss, p);
@@ -161,12 +163,13 @@ public final class SceneTimingTests {
      * own, since the config is global; it is put back as soon as the death has begun (the death keeps the length it
      * began with; left off, it broke a later batch's trident test), and after the batch whatever happened.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH_OFF)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = BATCH_OFF)
     public static void plainScenesFitTheirClips(GameTestHelper h) {
         scenesBefore = ModConfig.CINEMATIC_SCENES.get();
         ModConfig.CINEMATIC_SCENES.set(false);
         ServerPlayer p = player(h);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         AABB around = new AABB(boss.blockPosition()).inflate(10);
         int[] shardsAt = {-1};
@@ -180,18 +183,18 @@ public final class SceneTimingTests {
                 shardsAt[0] = boss.deathTime;
             }
         });
-        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(5, () -> {
+        clock.at(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(5, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the plain stage change");
             CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS_PLAIN, boss.sceneLength(), "synced plain transition length");
             CoreTests.eq(h, CelestialBoss.MAX_SCENE_SPEED, boss.sceneSpeed(BossScene.TRANSITION), "the stage change sped up");
         });
-        h.runAfterDelay(40, () -> {
+        clock.at(40, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the plain stage change is over");
             for (Display d : h.getLevel().getEntitiesOfClass(Display.class, around)) before.add(d.getUUID());
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
-        h.runAfterDelay(42, () -> {
+        clock.at(42, () -> {
             CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the plain death");
             CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "synced plain death length");
             CoreTests.eq(h, 1.75, boss.sceneSpeed(BossScene.DEATH), "the 140-tick clip into the 80-tick death");
@@ -200,7 +203,7 @@ public final class SceneTimingTests {
             CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + FrostTitan.DEATH_SHATTER + 1) / 1.75), shatter, "the shatter tick");
             restoreScenes(h.getLevel()); // the death keeps the length it began with
         });
-        h.runAfterDelay(130, () -> {
+        clock.at(130, () -> {
             h.assertTrue(boss.isRemoved(), "removed after the plain death");
             CoreTests.eq(h, boss.deathShatterTick(), shardsAt[0], "the ice shards flew on the shatter's tick");
             h.getLevel().getServer().getPlayerList().remove(p);
@@ -214,7 +217,7 @@ public final class SceneTimingTests {
      * {@link CelestialBoss#LATE_JOIN_GRACE} ticks plays at exactly the full-length speed (what the server times its effects
      * to), a later one fits the time left (at most {@link CelestialBoss#MAX_SCENE_SPEED}).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = BATCH)
     public static void lateJoinersFitTheTimeLeft(GameTestHelper h) {
         for (long early = 0; early <= CelestialBoss.LATE_JOIN_GRACE; early++) {
             CoreTests.eq(h, CelestialBoss.sceneSpeed(BossScene.DEATH, 140, 80), CelestialBoss.joinSpeed(BossScene.DEATH, 140, 80, early),
@@ -230,17 +233,18 @@ public final class SceneTimingTests {
 
         ServerPlayer p = player(h);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         FrostTitan[] copy = {null};
         long[] startedAt = {0};
         h.onEachTick(() -> {
             if (boss.isAlive()) boss.setTarget(p);
         });
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             startedAt[0] = h.getLevel().getGameTime();
             boss.setHealth(boss.getMaxHealth() * 0.6f); // the stage change starts on its next AI tick
         });
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change runs");
             CoreTests.eq(h, startedAt[0] + 1, boss.sceneStart(), "the synced start: the tick the scene began");
             // A reload mid-scene keeps when it started (the time it has run, from what is left).
@@ -251,7 +255,7 @@ public final class SceneTimingTests {
             CoreTests.eq(h, boss.sceneStart(), copy[0].sceneStart(), "the start after a reload");
             copy[0].discard();
         });
-        h.runAfterDelay(80, () -> {
+        clock.at(80, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             CoreTests.eq(h, 0L, boss.sceneStart(), "no scene, no start");
             CoreTests.cleanUp(h, boss, p);
