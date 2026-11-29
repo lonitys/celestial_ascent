@@ -47,8 +47,11 @@ import org.jetbrains.annotations.Nullable;
  * never touched: its damage names them.
  *
  * <p>A knockback a boss gives outside {@code hurt}, on top of a hit (the minion's), goes through {@link #knockback},
- * which marks its victim for the listener. Pushes that set a velocity themselves ({@link SafePush#of}, the stage
- * change's shockwave, a throw) are no knockback events and never come here, so nothing is made safe twice.
+ * which marks its victim for the listener. Pushes boss code sets or adds itself are no knockback events and never come
+ * here: they are made safe where they are set, with {@link SafePush#of} on the velocity they leave (the stage change's
+ * shockwave, {@link CelestialBoss#hitArea}'s push and the Frost Titan's slam, spikes and throw on top of the hit's
+ * knockback), so nothing is made safe twice. An explosion's knockback adds a raw vector too: {@link #onExplosionKnockback}
+ * makes it safe when a boss is behind the explosion.
  *
  * <p>Like vanilla's knockback, the safe one reaches a player's own screen only when {@code hurt} marked the player
  * ({@code hurtMarked}, set before the knockback for every hit but one a shield blocks whole); the listener leaves that

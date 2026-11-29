@@ -17,6 +17,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForgeMod;
@@ -217,12 +218,15 @@ public final class SafePush {
      * Where a fall down the column at {@code bx, bz} from the height {@code fromY} comes down, if that is safe ground:
      * the first block that decides it, going down at most to the bottom of the world, as {@link #safeGround} judges
      * blocks. A block one can stand on gives its standing height, a water source its top; lava, fire or a magma block,
-     * nothing at all down to the bottom (the void) or an unloaded chunk give NaN. Flowing water does not decide.
+     * nothing at all down to the bottom (the void) or an unloaded chunk give NaN. Flowing water does not decide. It
+     * starts at the column's motion-blocking heightmap (just above its top block or fluid, where fire sits) when that
+     * is lower than {@code fromY}: a void column costs one read.
      */
     public static double fallGround(Level level, int bx, int bz, double fromY) {
         if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return Double.NaN;
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, Mth.floor(fromY), bz);
-        for (int y = Mth.floor(fromY); y >= level.getMinBuildHeight(); y--) {
+        int start = Math.min(Mth.floor(fromY), level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz));
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, start, bz);
+        for (int y = start; y >= level.getMinBuildHeight(); y--) {
             double top = decides(level, p.setY(y));
             if (!Double.isInfinite(top)) return top;
         }
