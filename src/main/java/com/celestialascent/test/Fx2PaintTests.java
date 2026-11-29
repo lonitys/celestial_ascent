@@ -121,48 +121,50 @@ public final class Fx2PaintTests {
 
     /**
      * For each spec, quality and form: the estimate holds what is drawn and every vertex stays in the bounds, at moments
-     * all through the life, from two cameras (one close, one off to the side and above).
+     * all through the life, from two cameras (one close, one off to the side and above). One spec at one quality per
+     * server tick (a few hundred paints), so no tick runs long enough to worry the watchdog on a slow machine.
      */
     private static void check(GameTestHelper h, List<Spec> specs) {
         FxPainters painters = new FxPainters();
         Recorder r = new Recorder();
-        for (Spec s : specs) {
-            FxPainters.Memo memo = new FxPainters.Memo(); // per effect, as the renderer keeps it
-            r.box = Fx2Shapes.bounds(s).inflate(1e-3);
-            Vec3 mid = r.box.getCenter();
-            Vec3[] cams = {mid.add(2.5, 1.2, -6), mid.add(-9, 7, 4)};
-            int life = Fx2Hits.life(s);
-            double step = Math.max(0.37, life / 26.0);
-            for (FxQuality q : FxQuality.values()) {
-                for (FxForm f : FxForm.values()) {
-                    int estimate = painters.estimate(s, q, f), most = 0;
-                    for (Vec3 cam : cams) {
-                        r.cx = cam.x;
-                        r.cy = cam.y;
-                        r.cz = cam.z;
-                        for (double t = 0; t <= life + 0.5; t += step) {
-                            r.begin();
-                            painters.paint(r, s, t, 1, q, f, FxPainters.DEFAULT_WATER, memo, cam.x, cam.y, cam.z, FxBackend.FULL_BRIGHT);
-                            String what = s.kind() + " " + s.material() + " (seed " + s.seed() + ") at " + q + " " + f + ", t=" + t;
-                            if (r.outside != null) {
-                                h.fail(what + ": " + r.outside);
-                                return;
-                            }
-                            if (r.vertices > estimate) {
-                                h.fail(what + ": " + r.vertices + " vertices drawn, estimate " + estimate);
-                                return;
-                            }
-                            most = Math.max(most, r.vertices);
-                        }
-                    }
-                    if (most == 0 && f != FxForm.SILHOUETTE) {
-                        h.fail(s.kind() + " " + s.material() + " at " + q + " " + f + ": nothing drawn all its life");
-                        return;
-                    }
+        FxQuality[] qualities = FxQuality.values();
+        int[] next = {0};
+        h.onEachTick(() -> {
+            int k = next[0];
+            if (k >= specs.size() * qualities.length) return;
+            next[0]++;
+            String problem = checkOne(painters, r, specs.get(k / qualities.length), qualities[k % qualities.length]);
+            if (problem != null) h.fail(problem);
+            else if (next[0] == specs.size() * qualities.length) h.succeed();
+        });
+    }
+
+    /** {@link #check} for one spec at one quality, every form: the problem found, or null. */
+    private static String checkOne(FxPainters painters, Recorder r, Spec s, FxQuality q) {
+        FxPainters.Memo memo = new FxPainters.Memo(); // per effect, as the renderer keeps it
+        r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+        Vec3 mid = r.box.getCenter();
+        Vec3[] cams = {mid.add(2.5, 1.2, -6), mid.add(-9, 7, 4)};
+        int life = Fx2Hits.life(s);
+        double step = Math.max(0.37, life / 26.0);
+        for (FxForm f : FxForm.values()) {
+            int estimate = painters.estimate(s, q, f), most = 0;
+            for (Vec3 cam : cams) {
+                r.cx = cam.x;
+                r.cy = cam.y;
+                r.cz = cam.z;
+                for (double t = 0; t <= life + 0.5; t += step) {
+                    r.begin();
+                    painters.paint(r, s, t, 1, q, f, FxPainters.DEFAULT_WATER, memo, cam.x, cam.y, cam.z, FxBackend.FULL_BRIGHT);
+                    String what = s.kind() + " " + s.material() + " (seed " + s.seed() + ") at " + q + " " + f + ", t=" + t;
+                    if (r.outside != null) return what + ": " + r.outside;
+                    if (r.vertices > estimate) return what + ": " + r.vertices + " vertices drawn, estimate " + estimate;
+                    most = Math.max(most, r.vertices);
                 }
             }
+            if (most == 0 && f != FxForm.SILHOUETTE) return s.kind() + " " + s.material() + " at " + q + " " + f + ": nothing drawn all its life";
         }
-        h.succeed();
+        return null;
     }
 
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
@@ -213,16 +215,30 @@ public final class Fx2PaintTests {
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
     public static void detailsNestAcrossQualities(GameTestHelper h) {
-        FxPainters painters = new FxPainters();
-        Recorder r = new Recorder();
         List<Spec> specs = new ArrayList<>();
         specs.add(Fx2.wave(O, O.add(0, 0, 24), 10, 4.5, 30).seed(12));
         specs.add(Fx2.wave(O, O.add(-12, -2, 9), 4, 3.5, 30).seed(11));
         specs.add(Fx2.whirlpool(O, 6, 120).spout(4).seed(18));
         specs.add(Fx2.pool(O, 6.5, 80).material(Material.LAVA).seed(22));
         specs.addAll(specs(Material.ICE));
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        int[] next = {0};
+        h.onEachTick(() -> { // one spec a tick (the watchdog)
+            if (next[0] >= specs.size()) return;
+            String problem = nested(painters, r, specs.get(next[0]++));
+            if (problem != null) h.fail(problem);
+            else if (next[0] == specs.size()) {
+                r.quads = null;
+                h.succeed();
+            }
+        });
+    }
+
+    /** {@link #detailsNestAcrossQualities} for one spec: the problem found, or null. */
+    private static String nested(FxPainters painters, Recorder r, Spec s) {
         FxQuality[] order = {FxQuality.MEDIUM, FxQuality.HIGH, FxQuality.ULTRA};
-        for (Spec s : specs) {
+        {
             r.box = Fx2Shapes.bounds(s).inflate(1e-3);
             Vec3 cam = r.box.getCenter().add(2.5, 1.2, -6);
             r.cx = cam.x;
@@ -246,15 +262,13 @@ public final class Fx2PaintTests {
                     List<String> missing = new ArrayList<>(drawn.get(k));
                     missing.removeAll(drawn.get(k + 1));
                     if (!missing.isEmpty()) {
-                        h.fail(s.kind() + " " + s.material() + " at t=" + t + ": " + missing.size() + " of " + order[k]
-                                + "'s details are not among " + order[k + 1] + "'s");
-                        return;
+                        return s.kind() + " " + s.material() + " at t=" + t + ": " + missing.size() + " of " + order[k]
+                                + "'s details are not among " + order[k + 1] + "'s";
                     }
                 }
             }
         }
-        r.quads = null;
-        h.succeed();
+        return null;
     }
 
     /** An ice wall standing (its hold) looks the same from tick to tick: no scrolling, facets keyed where they are. */
