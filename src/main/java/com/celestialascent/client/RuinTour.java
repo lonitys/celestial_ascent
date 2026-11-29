@@ -7,7 +7,6 @@ import com.celestialascent.ruins.RuinAudit;
 import com.celestialascent.ruins.RuinPlacer;
 import com.celestialascent.ruins.Ruins;
 import com.celestialascent.ruins.SiteSearch;
-import com.celestialascent.titans.Element;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import com.mojang.logging.LogUtils;
@@ -27,6 +26,7 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,16 +49,33 @@ final class RuinTour {
     private static Map<BlockPos, BlockState> arenaBefore;
 
     /**
-     * Frost shrines of the dev world's seed (1448277976), found with /celestialascent ruins find from far-out origins
-     * (land nobody generated yet): variants b, c, a, a. Each step searches from there and takes the nearest.
+     * One ruin's tour: its structure id, the shot prefix (ruin_KEY_SITE_...), its dimension, and far-out origins in the
+     * dev world (seed 1448277976, land nobody generated yet) to search from; each search takes the nearest.
+     * R-2: add a line per ruin (origins found with /celestialascent ruins find in a dev server).
      */
-    static final int[][] ORIGINS = {{-19024, 34368}, {36160, 24976}, {-41376, -18704}, {-56304, 4064}};
+    record Tour(String structure, String key, String dimension, int[][] origins) {}
+
+    static final List<Tour> TOURS = List.of(
+            // frost shrines found from these: variants b, a, a, a with the frost site rules
+            new Tour("frost_shrine", "frost", "minecraft:overworld", new int[][]{{-19024, 34368}, {36160, 24976}, {-41376, -18704}, {-56304, 4064}}));
+
+    /** The ruin being shown (server thread). */
+    private static Tour tour = TOURS.get(0);
 
     static void add() {
-        for (int k = 0; k < ORIGINS.length; k++) {
-            String s = "ruin_frost_" + k;
-            int[] o = ORIGINS[k];
-            Showcase.step(1500, s + "_find", 0, 90, CameraType.FIRST_PERSON, p -> find(p, o[0], o[1]));
+        for (Tour t : TOURS) addTour(t);
+        bossCheck();
+        Showcase.step(20, "ruin_frost_stats", 0, 0, CameraType.FIRST_PERSON, p -> LOG.info("[ruins] site checks this session: {}", SiteSearch.STATS));
+    }
+
+    private static void addTour(Tour t) {
+        for (int k = 0; k < t.origins().length; k++) {
+            String s = "ruin_" + t.key() + "_" + k;
+            int[] o = t.origins()[k];
+            Showcase.step(1500, s + "_find", 0, 90, CameraType.FIRST_PERSON, p -> {
+                tour = t;
+                find(p, o[0], o[1]);
+            });
             Showcase.step(450, s + "_top", 0, 90, CameraType.FIRST_PERSON, p -> view(p, new Vec3(0, 105, 0.1), Vec3.ZERO));
             Showcase.step(250, s + "_aerial", 0, 0, CameraType.FIRST_PERSON, p -> view(p, new Vec3(52, 44, 52), new Vec3(0, -4, 0)));
             Showcase.step(250, s + "_approach", 0, 0, CameraType.FIRST_PERSON, RuinTour::approach);
@@ -78,8 +95,6 @@ final class RuinTour {
                 Showcase.step(20, s + "_day", 0, 0, CameraType.FIRST_PERSON, p -> Showcase.cmd(p, "time set 6000"));
             }
         }
-        bossCheck();
-        Showcase.step(20, "ruin_frost_stats", 0, 0, CameraType.FIRST_PERSON, p -> LOG.info("[ruins] site checks this session: {}", SiteSearch.STATS));
     }
 
     // ------------------------------------------------------------------ finding and framing
@@ -90,14 +105,16 @@ final class RuinTour {
         Showcase.cmd(p, "gamemode spectator");
         start = null;
         altar = null;
-        ServerLevel level = p.server.overworld();
-        var holder = RuinPlacer.structure(level, "frost_shrine").orElse(null);
+        ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
+        if (level == null) return;
+        var holder = RuinPlacer.structure(level, tour.structure()).orElse(null);
         if (holder == null) return;
         long t0 = System.nanoTime();
         var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(holder), new BlockPos(ox, 100, oz), 100, false);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         if (found == null) {
-            LOG.warn("[showcase] no frost shrine near {} {} ({} ms)", ox, oz, ms);
+            LOG.warn("[showcase] no {} near {} {} ({} ms)", tour.structure(), ox, oz, ms);
             return;
         }
         BlockPos at = found.getFirst();
@@ -106,24 +123,16 @@ final class RuinTour {
         BoundingBox core = start.getPieces().get(0).getBoundingBox();
         // Load the core's chunks now, so the altar can be found and the arena audited (the ruin generates with them).
         for (int cx = core.minX() >> 4; cx <= core.maxX() >> 4; cx++) for (int cz = core.minZ() >> 4; cz <= core.maxZ() >> 4; cz++) level.getChunk(cx, cz);
-        altar = findAltar(level, core);
-        LOG.info("[showcase] frost shrine near {} {} found in {} ms at {}: core {} {} rotation {}, {} pieces: {}", ox, oz, ms, at.toShortString(),
+        altar = RuinAudit.findAltar(level, core);
+        LOG.info("[showcase] {} near {} {} found in {} ms at {}: core {} {} rotation {}, {} pieces: {}", tour.structure(), ox, oz, ms, at.toShortString(),
                 RuinAudit.name(start.getPieces().get(0)), core, ((net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece) start.getPieces().get(0)).getRotation(),
-                start.getPieces().size(), start.getPieces().stream().map(RuinAudit::name).map(n -> n.replace("celestialascent:ruins/frost/", "")).toList());
+                start.getPieces().size(), start.getPieces().stream().map(RuinAudit::name).map(n -> n.replace("celestialascent:ruins/" + tour.key() + "/", "")).toList());
         var site = SiteSearch.find(SiteSearch.terrain(new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(),
                         level.getChunkSource().getGenerator(), level.getChunkSource().getGenerator().getBiomeSource(), level.getChunkSource().randomState(),
                         level.getStructureManager(), level.getSeed(), start.getChunkPos(), level, b -> true)),
                 ((com.celestialascent.ruins.RuinStructure) holder.value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
         LOG.info("[showcase] its site: {}", site.map(Object::toString).orElse("?"));
         view(p, new Vec3(0, 95, 0.1), Vec3.ZERO);
-    }
-
-    static BlockPos findAltar(ServerLevel level, BoundingBox box) {
-        var block = Titans.ALTARS.get(Element.FROST).get();
-        for (BlockPos q : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.minY() + 6, box.maxZ())) {
-            if (level.getBlockState(q).is(block)) return q.immutable();
-        }
-        return null;
     }
 
     /** Teleports to the altar plus {@code eye}, looking at the altar plus {@code look}. */
@@ -137,8 +146,8 @@ final class RuinTour {
         double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
-        Showcase.cmd(p, String.format(java.util.Locale.ROOT, "execute in minecraft:overworld run tp @s %.2f %.2f %.2f %.1f %.1f",
-                from.x, from.y - 1.62, from.z, yaw, pitch));
+        Showcase.cmd(p, String.format(java.util.Locale.ROOT, "execute in %s run tp @s %.2f %.2f %.2f %.1f %.1f",
+                tour.dimension(), from.x, from.y - 1.62, from.z, yaw, pitch));
     }
 
     private static StructurePiece first(String pattern) {

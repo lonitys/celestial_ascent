@@ -71,16 +71,8 @@ public final class RuinCommands {
                                         var box = start.getBoundingBox();
                                         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
                                             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) level.getChunk(cx, cz);
-                                        BlockPos altar = null;
-                                        var core = start.getPieces().get(0).getBoundingBox();
-                                        var altarBlock = com.celestialascent.titans.Titans.ALTARS.get(com.celestialascent.titans.Element.FROST).get();
-                                        for (BlockPos q : BlockPos.betweenClosed(core.minX(), core.minY(), core.minZ(), core.maxX(), core.minY() + 6, core.maxZ())) {
-                                            if (level.getBlockState(q).is(altarBlock)) {
-                                                altar = q.immutable();
-                                                break;
-                                            }
-                                        }
-                                        what += "; audit: " + RuinAudit.audit(level, start, altar);
+                                        BlockPos altar = RuinAudit.findAltar(level, start.getPieces().get(0).getBoundingBox());
+                                        what += "; altar " + (altar == null ? "none" : altar.toShortString()) + "; audit: " + RuinAudit.audit(level, start, altar);
                                         for (var piece : start.getPieces()) LOG.info("[ruins]   {} {}", RuinAudit.name(piece), piece.getBoundingBox());
                                     }
                                     return say(src, "found " + holder.unwrapKey().get().location() + " at " + p.toShortString() + " in " + ms + " ms: " + what);

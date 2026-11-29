@@ -207,8 +207,19 @@ class Tpl:
             bl.append((x, y, z, index[key], tag))
         path = os.path.join(DATA, NS, 'structure', rel + '.nbt')
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        nbt.write(path, nbt.structure((self.w, self.h, self.d), palette, bl, entities=list(self.entities)))
+        write_nbt(path, nbt.structure((self.w, self.h, self.d), palette, bl, entities=list(self.entities)))
         return len(bl)
+
+
+def write_nbt(path, root):
+    """nbt.write, but reproducible: no timestamp in the gzip header, so unchanged templates stay byte-identical."""
+    import gzip
+    import struct
+    out = bytearray()
+    out += struct.pack('>bH', nbt.TAG_COMPOUND, 0)
+    nbt._payload(root, out)
+    with open(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0, filename='') as g:
+        g.write(bytes(out))
 
 
 # ---------------------------------------------------------------------- connections

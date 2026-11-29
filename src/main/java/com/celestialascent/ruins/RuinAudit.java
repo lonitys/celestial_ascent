@@ -51,7 +51,21 @@ public final class RuinAudit {
         return s.isAir() || !s.getFluidState().isEmpty() || (s.canBeReplaced() && !s.blocksMotion());
     }
 
-    /** Audits a placed ruin; {@code altar} (or null) is its core's centre on the floor's altar layer. */
+    /**
+     * The boss altar in a ruin's core (a titan altar or a summoning altar standing in the core's lowest 8 layers), or
+     * null. The fight ring is measured from it.
+     */
+    public static BlockPos findAltar(ServerLevel level, BoundingBox core) {
+        for (BlockPos q : BlockPos.betweenClosed(core.minX(), core.minY(), core.minZ(), core.maxX(), core.minY() + 8, core.maxZ())) {
+            BlockState s = level.getBlockState(q);
+            if (s.getBlock() instanceof com.celestialascent.titans.AltarBlock || s.getBlock() instanceof com.celestialascent.boss.SummonAltarBlock) {
+                return q.immutable();
+            }
+        }
+        return null;
+    }
+
+    /** Audits a placed ruin; {@code altar} (or null) is its boss altar (the fight ring is measured from it). */
     public static Report audit(ServerLevel level, StructureStart start, BlockPos altar) {
         int floating = 0, checked = 0, worstCount = 0;
         String worst = "";
