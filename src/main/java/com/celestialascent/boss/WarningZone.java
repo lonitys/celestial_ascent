@@ -2,6 +2,7 @@ package com.celestialascent.boss;
 
 import com.celestialascent.boss.Telegraph.Shape;
 import com.celestialascent.core.CAReg;
+import com.celestialascent.core.FxClock;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -27,7 +28,8 @@ import net.minecraft.world.phys.AABB;
  * {@link #life()} ticks. Drawn by client/WarningZoneRenderer in the boss's accent colour; it spawns no particles.
  *
  * <p>Both sides count the age themselves (smooth, no packet per tick); a client that starts tracking the zone late
- * gets the server's age in the spawn packet.
+ * gets the server's age in the spawn packet. The client counts it on {@link FxClock#CLIENT}, the clock the real effects
+ * (Fx 2.0) run on, so a wave's foot and its zone's fill front stay in step.
  */
 public class WarningZone extends Entity {
     /** Farthest a zone is drawn, in blocks (scaled by the entity distance setting). */
@@ -43,8 +45,10 @@ public class WarningZone extends Entity {
     private static final EntityDataAccessor<Integer> DATA_COLOR = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_STEADY = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BOOLEAN);
 
-    /** Ticks lived. */
+    /** Server: ticks lived. */
     private int age;
+    /** Client: the {@link FxClock#CLIENT} tick it was born on (its age counts on that clock, as the effects' do). */
+    private transient long born;
     /** Client only: the ground the renderer lays a big zone on ({@link #ground()}); never used on the server. */
     private transient ZoneGround ground;
     /** Client only: a small zone's lift onto snow or carpet at its origin ({@link #originLift()}), and when it was looked up. */
@@ -55,6 +59,7 @@ public class WarningZone extends Entity {
     public WarningZone(EntityType<? extends WarningZone> type, Level level) {
         super(type, level);
         noPhysics = true;
+        born = FxClock.CLIENT.ticks();
     }
 
     /**
@@ -103,7 +108,10 @@ public class WarningZone extends Entity {
     public int color() { return entityData.get(DATA_COLOR); }
     /** A lingering hazard: the whole area shows at once, without fill or flash. */
     public boolean isSteady() { return entityData.get(DATA_STEADY); }
-    public int age() { return age; }
+    /** Ticks lived: the server counts them, the client reads them off {@link FxClock#CLIENT}. */
+    public int age() {
+        return level().isClientSide ? (int) (FxClock.CLIENT.ticks() - born) : age;
+    }
 
     /** The area this zone shows, at its position. */
     public Telegraph telegraph() {
@@ -112,13 +120,14 @@ public class WarningZone extends Entity {
 
     /** How full the zone is, from 0 when spawned to 1 on its last tick, smooth between ticks (steady zones: 1). */
     public float fill(float partialTick) {
-        return isSteady() ? 1f : Mth.clamp((age + partialTick) / life(), 0f, 1f);
+        return isSteady() ? 1f : Mth.clamp((age() + partialTick) / life(), 0f, 1f);
     }
 
     @Override
     public void tick() {
+        if (level().isClientSide) return; // the client's age is the shared clock's
         age++;
-        if (!level().isClientSide && age >= life()) discard();
+        if (age >= life()) discard();
     }
 
     // ------------------------------------------------------------------ spawn packet: carries the age
@@ -132,6 +141,7 @@ public class WarningZone extends Entity {
     public void recreateFromPacket(ClientboundAddEntityPacket packet) {
         super.recreateFromPacket(packet);
         age = packet.getData();
+        born = FxClock.CLIENT.ticks() - age;
     }
 
     // ------------------------------------------------------------------ rendering bounds
@@ -148,9 +158,9 @@ public class WarningZone extends Entity {
     public ZoneGround ground() {
         if (ground == null) {
             ground = new ZoneGround(telegraph());
-            ground.sample(level(), age);
-        } else if (age != ground.sampledAge() && Math.floorMod(age + getId(), GROUND_REFRESH_TICKS) == 0) {
-            ground.sample(level(), age);
+            ground.sample(level(), age());
+        } else if (age() != ground.sampledAge() && Math.floorMod(age() + getId(), GROUND_REFRESH_TICKS) == 0) {
+            ground.sample(level(), age());
         }
         return ground;
     }
@@ -161,6 +171,7 @@ public class WarningZone extends Entity {
      * lookup, refreshed like {@link #ground()}.
      */
     public float originLift() {
+        int age = age();
         if (!liftSampled || (age != liftSampledAge && Math.floorMod(age + getId(), GROUND_REFRESH_TICKS) == 0)) {
             originLift = ZoneGround.originLift(level(), Mth.floor(getX()), Mth.floor(getZ()), getY());
             liftSampledAge = age;

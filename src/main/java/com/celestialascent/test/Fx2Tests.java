@@ -10,6 +10,7 @@ import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
 import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
+import com.celestialascent.core.FxClock;
 import com.celestialascent.core.FxStore;
 import com.celestialascent.titans.Titans;
 import io.netty.buffer.ByteBuf;
@@ -957,6 +958,91 @@ public final class Fx2Tests {
         store.tick(120 + FxStore.FADE_TICKS, id -> true);
         CoreTests.eq(h, 1, store.entries().size(), "a clear ends only that boss's effects");
         CoreTests.eq(h, 5, store.entries().getFirst().entity, "the other boss's stays");
+        h.succeed();
+    }
+
+    /**
+     * The client's effects run on their own clock ({@link FxClock}), never the level's game time: a server below 20
+     * ticks a second sends a time packet every 20 of its ticks that sets the client's game time back. Simulated here: a
+     * 15 TPS server (the client runs 20 ticks while the server runs 15) and a frozen stretch; the effects' ages count up
+     * one a tick, never back, stand still while frozen, and match the age of a warning zone born on the same tick.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void clientStoreRunsOnAMonotonicClock(GameTestHelper h) {
+        FxClock clock = new FxClock();
+        FxStore store = new FxStore(clock);
+        for (int i = 0; i < 37; i++) clock.advance();
+        long gameTime = 1000; // what the old code timed effects with
+        Spec wave = Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 30), 3, 3, 200).seed(4);
+        store.accept(BossFxPayload.start(7, 1, wave, 0));
+        long zoneBorn = clock.ticks(); // a WarningZone created on the same tick (WarningZone.age() on the client)
+        store.accept(BossFxPayload.start(7, 2, Fx2.pool(Vec3.ZERO, 3, 400), 12)); // a late joiner: 12 ticks in
+        FxStore.Entry first = store.entries().getFirst(), late = store.entries().getLast();
+        CoreTests.eq(h, clock.ticks(), first.start, "starts now");
+        CoreTests.eq(h, clock.ticks() - 12, late.start, "start = clock - elapsed");
+        double last = -1, lastGameAge = -1;
+        boolean gameTimeWentBack = false;
+        for (int tick = 1; tick <= 120; tick++) {
+            boolean frozen = tick > 60 && tick <= 75; // /tick freeze: the clock stands, the grace still counts
+            if (!frozen) {
+                clock.advance();
+                gameTime++;
+            }
+            if (tick % 20 == 0) gameTime -= 5; // the time packet: the server only got 15 ticks further
+            store.tick(id -> true);
+            for (float pt : frozen ? new float[]{1} : new float[]{0, 0.5f, 0.99f}) { // the frame's partial tick (1 while frozen)
+                double age = first.age(clock.now(pt));
+                check(h, age >= last, "the age never goes back: " + age + " after " + last + " (tick " + tick + ")");
+                last = age;
+            }
+            double gameAge = gameTime - 1000;
+            gameTimeWentBack |= gameAge < lastGameAge;
+            lastGameAge = gameAge;
+            CoreTests.eq(h, (double) (clock.ticks() - zoneBorn), first.age(clock.ticks()), "in step with a zone born with it");
+            CoreTests.eq(h, first.age(clock.ticks()) + 12, late.age(clock.ticks()), "the late joiner 12 ticks ahead");
+        }
+        check(h, gameTimeWentBack, "the game time did jump back (the old clock)");
+        CoreTests.eq(h, 105.0, first.age(clock.ticks()), "105 ticks run (15 frozen ticks do not count)");
+        CoreTests.eq(h, 2, store.entries().size(), "both still run");
+        // lives count the clock: the pool (400 ticks, 12 in) ends after 388 more clock ticks, frozen ticks aside
+        for (int i = 0; i < 400 - 12 - 105; i++) clock.advance();
+        store.tick(id -> true);
+        CoreTests.eq(h, 1, store.entries().size(), "the pool still runs on its last tick");
+        clock.advance();
+        store.tick(id -> true);
+        check(h, store.entries().stream().noneMatch(e -> e.id == 2), "and is gone after it");
+        // a bolt's strokes only count up on this clock, so its flash hook fires once per stroke
+        Spec bolt = Fx2.bolt(new Vec3(0, 90, 0), Vec3.ZERO, 8).seed(77).with(Fx2.FLASH);
+        int flashes = 0, shown = -1;
+        for (double t = 0; t < 8; t += 0.25) {
+            int stroke = Fx2Hits.boltStrike(bolt, t);
+            if (stroke > shown) {
+                flashes++;
+                shown = stroke;
+            }
+        }
+        CoreTests.eq(h, 3, flashes, "one flash per stroke");
+        h.succeed();
+    }
+
+    /** At most 64 effects per boss and 512 in all; past that the oldest goes first. Re-sends replace, never double. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void clientStoreIsCapped(GameTestHelper h) {
+        FxStore store = new FxStore();
+        Spec s = Fx2.pool(Vec3.ZERO, 3, 5000);
+        for (int i = 1; i <= 70; i++) store.accept(BossFxPayload.start(7, i, s, 0), 100 + i);
+        CoreTests.eq(h, FxStore.MAX_PER_ENTITY, store.entries().size(), "64 for one boss");
+        CoreTests.eq(h, 7, store.entries().getFirst().id, "the six oldest went first");
+        store.accept(BossFxPayload.start(7, 70, s, 0), 300); // the same effect again: replaces
+        CoreTests.eq(h, FxStore.MAX_PER_ENTITY, store.entries().size(), "a re-send replaces");
+        for (int b = 0; b < 10; b++) {
+            for (int i = 1; i <= 60; i++) store.accept(BossFxPayload.start(100 + b, i, s, 0), 1000 + b * 100 + i);
+        }
+        CoreTests.eq(h, FxStore.MAX_TOTAL, store.entries().size(), "512 in all");
+        check(h, store.entries().stream().noneMatch(e -> e.entity == 7), "the oldest (boss 7's) went first");
+        store.accept(BossFxPayload.clear(109), 5000);
+        store.tick(5000 + FxStore.FADE_TICKS, id -> true);
+        CoreTests.eq(h, FxStore.MAX_TOTAL - 60, store.entries().size(), "a clear still ends one boss's");
         h.succeed();
     }
 

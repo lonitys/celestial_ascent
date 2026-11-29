@@ -9,6 +9,7 @@ import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
 import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
+import com.celestialascent.core.FxClock;
 import com.celestialascent.core.FxStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -71,7 +72,8 @@ public final class FxRenderer {
 
     public static FlashHook flashHook = (at, strength) -> { };
 
-    private static final FxStore STORE = new FxStore();
+    /** The effects, timed on the clock the warning zones count on (never the level's game time: it jumps back). */
+    private static final FxStore STORE = new FxStore(FxClock.CLIENT);
     private static VanillaFxBackend backend;
     private static final SheetPainter SHEETS = new SheetPainter();
     private static final BoltPainter BOLTS = new BoltPainter();
@@ -83,6 +85,7 @@ public final class FxRenderer {
     private static final List<AABB> FOOTPRINTS = new ArrayList<>();
     private static final List<WarningZone> ON_TOP = new ArrayList<>();
     private static ClientLevel lastLevel;
+    private static final double[] ACCENT_OUT = new double[Fx2Shapes.OUT];
 
     /** Dev (showcase): time spent drawing, frames, vertices and effects drawn, effects lowered or skipped by the budget. */
     public static long profileNanos, profileFrames, profileVertices, profileEffects, profileLowered, profileSkipped;
@@ -102,24 +105,29 @@ public final class FxRenderer {
             STORE.clear();
             lastLevel = level;
         }
-        STORE.accept(msg, level.getGameTime());
+        STORE.accept(msg);
     }
 
     /** The effects this client runs now (read only). */
-    public static List<FxStore.Entry> running() {
+    public static java.util.SequencedCollection<FxStore.Entry> running() {
         return STORE.entries();
     }
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post e) {
-        ClientLevel level = Minecraft.getInstance().level;
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
         if (level != lastLevel) {
             STORE.clear();
             lastLevel = level;
         }
-        if (level == null || STORE.isEmpty()) return;
-        STORE.tick(level.getGameTime(), id -> level.getEntity(id) != null);
-        if (!level.tickRateManager().runsNormally()) return; // frozen: no new spray
+        if (level == null) return;
+        // the clock counts the ticks the level's entities tick (not paused, not frozen): the warning zones' age too
+        boolean runs = !mc.isPaused() && level.tickRateManager().runsNormally();
+        if (runs) FxClock.CLIENT.advance();
+        if (STORE.isEmpty()) return;
+        STORE.tick(id -> level.getEntity(id) != null);
+        if (!runs) return; // frozen: no new spray
         accents(level);
     }
 
@@ -146,7 +154,7 @@ public final class FxRenderer {
         ON_TOP.clear();
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || STORE.isEmpty()) return;
-        double now = level.getGameTime() + partialTick(e);
+        double now = FxClock.CLIENT.now(partialTick(e));
         for (FxStore.Entry entry : STORE.entries()) {
             double age = entry.age(now);
             if (entry.spec.kind().isSheet() && age >= 0 && age <= entry.life && entry.fade(now) > 0) FOOTPRINTS.add(entry.bounds);
@@ -183,7 +191,7 @@ public final class FxRenderer {
         be.begin();
         Vec3 cam = e.getCamera().getPosition();
         float pt = partialTick(e);
-        double now = level.getGameTime() + pt;
+        double now = FxClock.CLIENT.now(pt);
         FxQuality base = FxClientConfig.effective();
         ORDER.clear();
         for (FxStore.Entry entry : STORE.entries()) {
@@ -222,7 +230,7 @@ public final class FxRenderer {
                 CRYSTALS.paint(be, s, t, fade, q, cam.x, cam.y, cam.z, light);
             } else {
                 int strike = BOLTS.paint(be, s, t, fade, q, c.bolt, cam.x, cam.y, cam.z);
-                if (strike >= 0 && s.has(Fx2.FLASH) && c.bolt.flashed != strike) {
+                if (strike > c.bolt.flashed && s.has(Fx2.FLASH)) { // strokes only count up: each flashes once
                     c.bolt.flashed = strike;
                     flashHook.strike(s.to(), (float) Fx2Hits.boltBrightness(s, t));
                 }
@@ -384,8 +392,8 @@ public final class FxRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         Vec3 eye = mc.player.getEyePosition();
-        double now = level.getGameTime();
-        double[] out = new double[Fx2Shapes.OUT];
+        double now = FxClock.CLIENT.ticks();
+        double[] out = ACCENT_OUT;
         var rnd = level.random;
         for (FxStore.Entry entry : STORE.entries()) {
             if (entry.stopped() || distance(entry.bounds, eye) > ACCENT_DISTANCE) continue;
