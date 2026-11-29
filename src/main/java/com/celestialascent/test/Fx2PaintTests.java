@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.client.fx.FxBackend;
+import com.celestialascent.client.fx.FxBudget;
 import com.celestialascent.client.fx.FxForm;
 import com.celestialascent.client.fx.FxPainters;
 import com.celestialascent.client.fx.FxQuality;
@@ -338,6 +339,99 @@ public final class Fx2PaintTests {
             }
         }
         check(h, worst < 4, "profiles stay well under the 4.5 heights the bound allows: " + worst);
+        h.succeed();
+    }
+
+    /** A pretend cost per quality and form (high 10 000, medium 6 000, low 3 000, a silhouette 1 000; ultra 15 000). */
+    private static final FxBudget.Estimator COST = (spec, q, f) -> f == FxForm.SILHOUETTE ? 1000
+            : switch (q) {
+                case LOW -> 3000;
+                case MEDIUM -> 6000;
+                case HIGH -> 10000;
+                case ULTRA -> 15000;
+            };
+
+    private static List<FxBudget.Item> items(int n, double first, double gap) {
+        List<FxBudget.Item> l = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            FxBudget.Item it = new FxBudget.Item(Fx2.pool(O, 3, 400).seed(i + 1));
+            it.distance = first + gap * i;
+            l.add(it);
+        }
+        return l;
+    }
+
+    /**
+     * The quality decision ({@link FxBudget}, once per client tick): over the budget the farthest go low, then to a
+     * silhouette, until it fits; it then keeps through small changes (no effect near the cut flips from tick to tick);
+     * far under it the nearest come back first; a forced quality is never lowered; nothing is ever left out.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void budgetLowersTheFarthestAndKeeps(GameTestHelper h) {
+        FxBudget budget = new FxBudget();
+        List<FxBudget.Item> l = items(8, 5, 4); // 8 at high: 80 000 against high's 60 000
+        budget.decide(l, FxQuality.HIGH, COST);
+        for (int i = 0; i < 8; i++) {
+            CoreTests.eq(h, i < 5 ? FxQuality.HIGH : FxQuality.LOW, l.get(i).quality(), "effect " + i + " (the 3 farthest go low)");
+        }
+        check(h, budget.total() <= FxQuality.HIGH.budget, "it fits: " + budget.total());
+        // small changes keep it: the effects jiggle, one more low effect far away comes; nothing flips back and forth
+        List<String> seen = new ArrayList<>();
+        for (int tick = 0; tick < 40; tick++) {
+            for (int i = 0; i < 8; i++) l.get(i).distance = 5 + 4 * i + Math.sin(tick * 1.7 + i) * 1.9;
+            budget.decide(l, FxQuality.HIGH, COST);
+            StringBuilder b = new StringBuilder();
+            for (FxBudget.Item it : l) b.append(it.quality().ordinal()).append(it.silhouette() ? 's' : ' ');
+            seen.add(b.toString());
+        }
+        check(h, seen.stream().distinct().count() == 1, "no flips while it stays within 10 % over and 20 % under: " + seen.stream().distinct().toList());
+        // two near ones end: 6 effects, 3 low = 39 000 < 48 000 -> the nearest low ones come back while it fits
+        l.remove(0);
+        l.remove(0);
+        budget.decide(l, FxQuality.HIGH, COST);
+        CoreTests.eq(h, FxQuality.HIGH, l.get(3).quality(), "the nearest low one is back to high");
+        check(h, budget.total() <= FxQuality.HIGH.budget, "and it still fits: " + budget.total());
+        // too many for low as well: the farthest become silhouettes, none is left out
+        List<FxBudget.Item> crowd = items(30, 2, 1);
+        budget.decide(crowd, FxQuality.HIGH, COST);
+        long sil = crowd.stream().filter(FxBudget.Item::silhouette).count();
+        check(h, sil > 0 && crowd.getLast().silhouette() && !crowd.getFirst().silhouette(), "the farthest are silhouettes: " + sil);
+        check(h, crowd.stream().allMatch(it -> it.quality() != null), "every one still drawn");
+        // a forced quality (the showcase's) is never lowered
+        FxBudget.Item forced = new FxBudget.Item(Fx2.pool(O, 3, 400).seed(99).quality(4));
+        forced.distance = 90;
+        crowd.add(forced);
+        budget.decide(crowd, FxQuality.HIGH, COST);
+        CoreTests.eq(h, FxQuality.ULTRA, forced.quality(), "forced ultra stays ultra, far and over budget");
+        check(h, !forced.silhouette(), "and no silhouette");
+        // unseen and fading effects do not count
+        List<FxBudget.Item> hidden = items(8, 5, 4);
+        for (int i = 0; i < 4; i++) hidden.get(i).visible = false;
+        budget.decide(hidden, FxQuality.HIGH, COST);
+        check(h, hidden.stream().allMatch(it -> it.quality() == FxQuality.HIGH), "four seen fit: none lowered");
+        h.succeed();
+    }
+
+    /** Past 68 blocks an effect goes low, and comes back only under 60: one standing near 64 does not flip. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void budgetDistanceHasABand(GameTestHelper h) {
+        FxBudget budget = new FxBudget();
+        FxBudget.Item it = new FxBudget.Item(Fx2.pool(O, 3, 400).seed(1));
+        List<FxBudget.Item> l = List.of(it);
+        double[] path = {50, 63, 66, 67.9, 68.5, 66, 62, 60.5, 59.5, 64, 67};
+        FxQuality[] want = {FxQuality.HIGH, FxQuality.HIGH, FxQuality.HIGH, FxQuality.HIGH, FxQuality.LOW, FxQuality.LOW,
+                FxQuality.LOW, FxQuality.LOW, FxQuality.HIGH, FxQuality.HIGH, FxQuality.HIGH};
+        for (int i = 0; i < path.length; i++) {
+            it.distance = path[i];
+            budget.decide(l, FxQuality.HIGH, COST);
+            CoreTests.eq(h, want[i], it.quality(), "at " + path[i] + " blocks (step " + i + ")");
+            CoreTests.eq(h, want[i] == FxQuality.LOW ? FxForm.PLAIN : FxForm.FULL, it.form(), "its form at " + path[i]);
+        }
+        // a lower setting lowers at once; a higher one waits for room (here at once: one effect is far under budget)
+        budget.decide(l, FxQuality.LOW, COST);
+        CoreTests.eq(h, FxQuality.LOW, it.quality(), "the setting lowered");
+        budget.decide(l, FxQuality.ULTRA, COST);
+        CoreTests.eq(h, FxQuality.ULTRA, it.quality(), "the setting raised, with room");
         h.succeed();
     }
 

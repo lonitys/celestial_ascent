@@ -27,7 +27,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.SequencedCollection;
 
@@ -37,12 +36,12 @@ import java.util.SequencedCollection;
  * clock) and draws them after the translucent blocks, skipping what is outside the view. The painters and this class
  * talk only to an {@link FxBackend} (the port boundary): a port reimplements the backend.
  *
- * <p><b>Quality.</b> Once per client tick each effect gets its quality and form: {@code fx.quality} ({@link FxQuality}),
- * low past {@link #LOD_DISTANCE} blocks (with a band, 60 to 68, so one standing at the edge does not flip), and the
- * frame's vertex budget: the nearest keep their quality, the farthest go low, then to a silhouette ({@link FxForm});
- * nothing is ever left out. The decision keeps until the effects together are more than 10 % over the budget or more
- * than 20 % under it ({@link FxPainters#estimate}: true upper bounds), so effects near the cut do not flip from frame
- * to frame.
+ * <p><b>Quality.</b> Once per client tick each effect gets its quality and form ({@link FxBudget}): {@code fx.quality}
+ * ({@link FxQuality}), low past {@link #LOD_DISTANCE} blocks (with a band, 60 to 68, so one standing at the edge does not
+ * flip), and the frame's vertex budget: the nearest keep their quality, the farthest go low, then to a silhouette
+ * ({@link FxForm}); nothing is ever left out. The decision keeps until the effects together are more than 10 % over the
+ * budget or more than 20 % under it ({@link FxPainters#estimate}: true upper bounds), so effects near the cut do not flip
+ * from frame to frame.
  *
  * <p><b>Warning zones stay readable.</b> A zone under a sheet, or behind one from where the camera stands, draws its
  * base and fill in the entity pass as always (seen through the water) and its lines (rim, the fill's front) here, after
@@ -54,9 +53,6 @@ public final class FxRenderer {
 
     /** Beyond this many blocks effects are drawn in their low form (no spray or crystals): past 68 they go low, under 60 back. */
     public static final double LOD_DISTANCE = 64;
-    private static final double LOD_FAR = LOD_DISTANCE + 4, LOD_NEAR = LOD_DISTANCE - 4;
-    /** The budget decision keeps while the effects together are within these shares of it. */
-    private static final double OVER = 1.1, UNDER = 0.8;
     /** Accent particles (spray, lava pops) only this close. */
     private static final double ACCENT_DISTANCE = 48;
 
@@ -88,8 +84,8 @@ public final class FxRenderer {
     /** The renderer's door to the game (the port boundary): made on the first frame. */
     private static FxBackend backend;
     private static final FxPainters PAINTERS = new FxPainters();
-    private static final List<FxStore.Entry> DECIDE = new ArrayList<>();
-    private static final Comparator<FxStore.Entry> NEAREST = Comparator.comparingDouble(en -> ((Cache) en.cache).distance);
+    private static final FxBudget BUDGET = new FxBudget();
+    private static final List<FxBudget.Item> ITEMS = new ArrayList<>();
     /** This frame's sheets (where a warning zone under or behind them is drawn on top), and the zones taken over. */
     private static final List<AABB> FOOTPRINTS = new ArrayList<>();
     private static final List<Boolean> OPAQUE = new ArrayList<>();
@@ -108,20 +104,11 @@ public final class FxRenderer {
     /** Per effect: what is sampled once (water colour), the bolt's lines, and its quality and form as decided. */
     private static final class Cache {
         int waterColor = -1;
-        double distance;
-        boolean far, visible = true, silhouette;
-        /** Drawn at (null until the first decision), and what it would be with room in the budget. */
-        FxQuality quality, wanted;
-        /** Estimates by quality and form, worked out once each (-1: not yet). */
-        final int[] estimates = new int[FxQuality.values().length * FxForm.values().length];
+        final FxBudget.Item item;
         final FxPainters.Memo memo = new FxPainters.Memo();
 
-        Cache() {
-            java.util.Arrays.fill(estimates, -1);
-        }
-
-        FxForm form() {
-            return silhouette ? FxForm.SILHOUETTE : quality == FxQuality.LOW || far ? FxForm.PLAIN : FxForm.FULL;
+        Cache(Spec spec) {
+            item = new FxBudget.Item(spec);
         }
     }
 
@@ -179,80 +166,18 @@ public final class FxRenderer {
 
     // ------------------------------------------------------------------ quality, once per client tick
 
-    /**
-     * Each effect's quality and form for the frames until the next tick: low past 68 blocks (back under 60); then the
-     * budget over the effects seen last frame, nearest first. Over it by more than 10 %: the farthest go low, then to a
-     * silhouette, until it fits; under it by more than 20 %: the nearest get back what they lost while it still fits.
-     */
+    /** Each effect's quality and form for the frames until the next tick ({@link FxBudget}), from where the camera is. */
     private static void decide(Minecraft mc) {
         Camera camera = mc.gameRenderer.getMainCamera();
         Vec3 cam = camera.isInitialized() ? camera.getPosition() : mc.player != null ? mc.player.getEyePosition() : Vec3.ZERO;
-        FxQuality base = FxClientConfig.effective();
-        DECIDE.clear();
+        ITEMS.clear();
         for (FxStore.Entry entry : STORE.entries()) {
-            Cache c = cache(entry);
-            c.distance = distance(entry.bounds, cam);
-            c.far = c.far ? c.distance > LOD_NEAR : c.distance > LOD_FAR;
-            FxQuality forced = FxQuality.forced(entry.spec.quality());
-            c.wanted = forced != null ? forced : c.far ? FxQuality.LOW : base;
-            // lower right away (farther, a lower setting, a new effect); higher only when the budget has room, below
-            if (c.quality == null || forced != null || c.wanted.ordinal() < c.quality.ordinal()) c.quality = c.wanted;
-            if (forced != null) c.silhouette = false;
-            if (c.visible && !entry.stopped()) DECIDE.add(entry);
+            FxBudget.Item it = cache(entry).item;
+            it.distance = distance(entry.bounds, cam);
+            it.live = !entry.stopped();
+            ITEMS.add(it);
         }
-        DECIDE.sort(NEAREST);
-        long total = 0;
-        for (FxStore.Entry entry : DECIDE) total += cost(entry);
-        int budget = base.budget;
-        if (total > budget * OVER) {
-            for (int i = DECIDE.size() - 1; i >= 0 && total > budget; i--) {
-                Cache c = (Cache) DECIDE.get(i).cache;
-                if (forced(DECIDE.get(i)) || c.quality == FxQuality.LOW) continue;
-                total -= cost(DECIDE.get(i));
-                c.quality = FxQuality.LOW;
-                total += cost(DECIDE.get(i));
-            }
-            for (int i = DECIDE.size() - 1; i >= 0 && total > budget; i--) {
-                Cache c = (Cache) DECIDE.get(i).cache;
-                if (forced(DECIDE.get(i)) || c.silhouette) continue;
-                total -= cost(DECIDE.get(i));
-                c.silhouette = true;
-                total += cost(DECIDE.get(i));
-            }
-        } else if (total < budget * UNDER) {
-            raise:
-            for (int pass = 0; pass < 2; pass++) { // silhouettes back first, then qualities
-                for (FxStore.Entry entry : DECIDE) {
-                    Cache c = (Cache) entry.cache;
-                    boolean lost = pass == 0 ? c.silhouette : c.quality != c.wanted;
-                    if (!lost) continue;
-                    long before = cost(entry);
-                    FxQuality q = c.quality;
-                    if (pass == 0) c.silhouette = false;
-                    else c.quality = c.wanted;
-                    long delta = cost(entry) - before;
-                    if (total + delta > budget) { // the nearest that does not fit stops the rest: nearest first
-                        if (pass == 0) c.silhouette = true;
-                        else c.quality = q;
-                        break raise;
-                    }
-                    total += delta;
-                }
-            }
-        }
-    }
-
-    private static boolean forced(FxStore.Entry entry) {
-        return entry.spec.quality() != 0;
-    }
-
-    /** The effect's estimate at its decided quality and form. */
-    private static int cost(FxStore.Entry entry) {
-        Cache c = (Cache) entry.cache;
-        FxForm form = c.form();
-        int k = c.quality.ordinal() * FxForm.values().length + form.ordinal();
-        if (c.estimates[k] < 0) c.estimates[k] = PAINTERS.estimate(entry.spec, c.quality, form);
-        return c.estimates[k];
+        BUDGET.decide(ITEMS, FxClientConfig.effective(), PAINTERS::estimate);
     }
 
     // ------------------------------------------------------------------ the frame
@@ -347,14 +272,18 @@ public final class FxRenderer {
                 double t = entry.age(now);
                 if (t < 0 || t > entry.life || entry.fade(now) <= 0) continue;
                 Cache c = cache(entry);
-                c.visible = e.getFrustum().isVisible(entry.bounds);
-                if (!c.visible) continue;
-                if (c.quality == null) first(c, entry, cam);
+                FxBudget.Item it = c.item;
+                it.visible = e.getFrustum().isVisible(entry.bounds);
+                if (!it.visible) continue;
+                if (it.quality() == null) { // it came since the last tick: its quality now, the budget's say waits for the tick
+                    it.distance = distance(entry.bounds, cam);
+                    it.first(FxClientConfig.effective());
+                }
                 Spec s = entry.spec;
-                FxQuality q = c.quality;
-                FxForm form = c.form();
-                if (q.ordinal() < c.wanted.ordinal()) profileLowered++;
-                if (c.silhouette) profileSilhouettes++;
+                FxQuality q = it.quality();
+                FxForm form = it.form();
+                if (q.ordinal() < it.wanted().ordinal()) profileLowered++;
+                if (it.silhouette()) profileSilhouettes++;
                 int light = s.kind().isSheet() ? light(level, entry) : FxBackend.FULL_BRIGHT;
                 int strike = PAINTERS.paint(be, s, t, (float) entry.fade(now), q, form, waterColor(s, c, level), c.memo,
                         cam.x, cam.y, cam.z, light);
@@ -385,16 +314,8 @@ public final class FxRenderer {
         profileEffects += effects;
     }
 
-    /** An effect that came since the last tick: its quality now, the budget's say waits for the next tick. */
-    private static void first(Cache c, FxStore.Entry entry, Vec3 cam) {
-        c.distance = distance(entry.bounds, cam);
-        c.far = c.distance > LOD_FAR;
-        FxQuality forced = FxQuality.forced(entry.spec.quality());
-        c.wanted = c.quality = forced != null ? forced : c.far ? FxQuality.LOW : FxClientConfig.effective();
-    }
-
     private static Cache cache(FxStore.Entry entry) {
-        if (!(entry.cache instanceof Cache)) entry.cache = new Cache();
+        if (!(entry.cache instanceof Cache)) entry.cache = new Cache(entry.spec);
         return (Cache) entry.cache;
     }
 
