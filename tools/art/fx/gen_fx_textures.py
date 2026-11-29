@@ -1,12 +1,18 @@
-"""Sprites of Fx 2.0 that vanilla has no texture for (block atlas, 16x16, tileable).
+"""Sprites of Fx 2.0 that vanilla has no texture for (block atlas, tileable where they tile).
 
     python tools/art/fx/gen_fx_textures.py
 
-fx_foam   white water foam with bubble holes (alpha), the band on water sheets (32x32)
-fx_white  plain white, for glow ribbons and bands (lightning, hot lava crust)
-fx_light  soft bright shimmer, the body of the light material (drawn additive, tinted gold)
-fx_spark  a four-point glint, ice sparkles
-Deterministic: the same files every run.
+fx_foam        sea-foam lace: soft white bubbles and their network, round holes, alpha falling off (64x64, tiles)
+fx_foam_puff   a lump of white water: soft bubbly blob fading out at its edge (64x64, white water and spray billows)
+fx_spray       a few soft droplets (32x32)
+fx_lava_crust  cooled crust plates (basalt dark, a dull red near their edges), cracks between them clear (64x64, tiles)
+fx_lava_cracks the glow in those cracks: bright in the crack, falling off onto the plates (64x64, tiles, drawn additive)
+fx_ember       a soft round spark (16x16)
+fx_white       plain white, for glow ribbons and bands (lightning, hot lava crust)
+fx_light       soft bright shimmer, the body of the light material (drawn additive, tinted gold)
+fx_spark       a four-point glint, ice sparkles
+Deterministic: the same files every run. Soft edges throughout (no hard pixel blocks): the sprites are mipmapped in the
+block atlas and drawn over several blocks, so they still sit with the 16x textures around them.
 """
 import math
 import os
@@ -38,38 +44,181 @@ def value_noise(x, y, grid, cells, period):
     return a + (b - a) * wy
 
 
+def fbm(x, y, n, seed, octaves=(4, 8, 16), weights=(0.5, 0.3, 0.2)):
+    """Tileable fractal noise over an n-pixel square, cells per octave as given."""
+    v = 0.0
+    for i, (cells, wgt) in enumerate(zip(octaves, weights)):
+        v += wgt * value_noise(x, y, lattice(seed * 31 + i, cells), cells, n / cells)
+    return v
+
+
+def smooth(e0, e1, x):
+    if e1 == e0:
+        return 0.0 if x < e0 else 1.0
+    t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+def wrap_d(a, b, n):
+    d = abs(a - b) % n
+    return min(d, n - d)
+
+
+def voronoi(n, points, x, y):
+    """Distances to the nearest and second nearest point on an n-pixel torus, and the nearest's index."""
+    f1 = f2 = 1e9
+    idx = -1
+    for i, (px, py) in enumerate(points):
+        d = math.hypot(wrap_d(x, px, n), wrap_d(y, py, n))
+        if d < f1:
+            f2, f1, idx = f1, d, i
+        elif d < f2:
+            f2 = d
+    return f1, f2, idx
+
+
+def save_cache(fn):
+    cache = {}
+
+    def inner(*a):
+        if a not in cache:
+            cache[a] = fn(*a)
+        return cache[a]
+    return inner
+
+
 def foam():
-    """32x32 (two blocks per repeat on the sheets): soft-edged foam patches, small round bubbles with bright rims."""
-    n = 32
-    big, mid, small = lattice(11, 4), lattice(12, 8), lattice(14, 16)
+    """Sea foam: soft white patches with lacy fringes reaching out from them and small round holes, no hard edges."""
+    n = 64
     rng = random.Random(13)
+    cells = [(rng.random() * n, rng.random() * n) for _ in range(40)]
+    holes = [(rng.random() * n, rng.random() * n, 0.7 + rng.random() ** 2 * 2.6) for _ in range(60)]
     im = Image.new('RGBA', (n, n))
-    alpha = [[0.0] * n for _ in range(n)]
     for y in range(n):
         for x in range(n):
-            v = (0.5 * value_noise(x, y, big, 4, 8) + 0.32 * value_noise(x, y, mid, 8, 4)
-                 + 0.18 * value_noise(x, y, small, 16, 2) + (rng.random() - 0.5) * 0.1)
-            alpha[y][x] = max(0.0, min(1.0, (v - 0.36) / 0.22))
-    bubbles = []
-    for _ in range(26):
-        bubbles.append((rng.random() * n, rng.random() * n, 0.7 + rng.random() * 1.6))
+            px, py = x + 0.5, y + 0.5
+            dens = fbm(px, py, n, 15, (4, 8, 16, 32), (0.5, 0.27, 0.15, 0.08))
+            patch = smooth(0.44, 0.64, dens)
+            wx = (fbm(px, py, n, 16, (8, 16), (0.6, 0.4)) - 0.5) * 7
+            wy = (fbm(px + 17, py + 5, n, 17, (8, 16), (0.6, 0.4)) - 0.5) * 7
+            f1, f2, _ = voronoi(n, cells, px + wx, py + wy)
+            lace = (1 - smooth(0.2, 1.4, f2 - f1)) * smooth(0.25, 0.45, dens) * 0.55
+            a = max(patch, lace)
+            for cx, cy, r in holes:
+                d = math.hypot(wrap_d(px, cx, n), wrap_d(py, cy, n))
+                if d < r + 0.8:
+                    a *= 1 - 0.7 * (1 - smooth(r - 0.8, r + 0.6, d))
+            a = max(0.0, min(1.0, a))
+            lum = 0.93 + 0.07 * a
+            im.putpixel((x, y), (int(255 * lum * 0.98), int(255 * lum * 0.995), int(255 * lum), int(255 * a)))
+    return im
+
+
+def foam_puff():
+    """A clump of white water: overlapping round lumps (cauliflower), dense, its edge soft but short, lit from above."""
+    n = 64
+    rng = random.Random(41)
+    lumps = [(32, 34, 17)]
+    for _ in range(9):
+        ang = rng.random() * 2 * math.pi
+        dist = 7 + rng.random() * 9
+        lumps.append((32 + math.cos(ang) * dist, 34 + math.sin(ang) * dist * 0.8, 7 + rng.random() * 6))
+    im = Image.new('RGBA', (n, n))
     for y in range(n):
         for x in range(n):
-            a = alpha[y][x]
-            rim = 0.0
-            for cx, cy, r in bubbles:
-                dx = min(abs(x + 0.5 - cx), n - abs(x + 0.5 - cx))
-                dy = min(abs(y + 0.5 - cy), n - abs(y + 0.5 - cy))
-                d = math.hypot(dx, dy)
-                if d < r:
-                    a *= 0.15
-                elif d < r + 1.0:
-                    rim = max(rim, 1 - (d - r))
-            a = max(a, rim * 0.95)
-            if rng.random() < 0.04:
-                a = max(a, 0.7)
-            lum = int(228 + 27 * min(1.0, a + rim * 0.3))
-            im.putpixel((x, y), (lum - 8, lum - 3, min(255, lum + 6), int(255 * a)))
+            a = 0.0
+            lit = 0.0
+            for cx, cy, r in lumps:
+                d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+                cov = 1 - smooth(r - 3.5, r, d)
+                if cov > a:
+                    a = cov
+                    # each lump lit from its top: brighter up, greyer down
+                    lit = 0.5 + 0.5 * max(-1.0, min(1.0, (cy - (y + 0.5)) / max(r, 1)))
+            inner = fbm(x, y, n, 43)
+            lum = 0.8 + 0.2 * lit + 0.08 * (inner - 0.5)
+            lum = max(0.0, min(1.0, lum))
+            im.putpixel((x, y), (int(255 * lum * 0.97), int(255 * lum * 0.99), int(255 * lum), int(255 * max(0.0, min(1.0, a)))))
+    return im
+
+
+def spray():
+    """A few soft droplets of different sizes."""
+    n = 32
+    drops = [(16, 15, 4.2), (8, 9, 2.4), (24, 8, 2.0), (9, 24, 2.6), (24, 23, 1.8), (17, 4, 1.4), (3, 16, 1.3), (28, 15, 1.2)]
+    im = Image.new('RGBA', (n, n))
+    for y in range(n):
+        for x in range(n):
+            a = 0.0
+            for cx, cy, r in drops:
+                d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+                a = max(a, 1 - smooth(r * 0.45, r, d))
+            im.putpixel((x, y), (250, 253, 255, int(255 * a)))
+    return im
+
+
+@save_cache
+def crust_cells():
+    rng = random.Random(61)
+    pts = []
+    while len(pts) < 13:  # plates of a similar size, not too close
+        p = (rng.random() * 64, rng.random() * 64)
+        if all(math.hypot(wrap_d(p[0], q[0], 64), wrap_d(p[1], q[1], 64)) > 10 for q in pts):
+            pts.append(p)
+    return pts
+
+
+def crack_field(x, y):
+    """Distance from the crack between plates (pixels), wobbly, and the plate's index."""
+    n = 64
+    wob = lattice(62, 8)
+    jx = (value_noise(x, y, wob, 8, 8) - 0.5) * 3.0
+    jy = (value_noise(x + 21, y + 13, wob, 8, 8) - 0.5) * 3.0
+    f1, f2, idx = voronoi(n, crust_cells(), x + jx, y + jy)
+    return (f2 - f1) * 0.5, f1, idx
+
+
+def lava_crust():
+    """Cooled plates: dark basalt with a rough top, lighter where raised, dull red near the cracks; cracks clear."""
+    n = 64
+    rng = random.Random(63)
+    tone = [0.85 + 0.3 * rng.random() for _ in range(32)]
+    im = Image.new('RGBA', (n, n))
+    for y in range(n):
+        for x in range(n):
+            d, f1, idx = crack_field(x + 0.5, y + 0.5)
+            a = smooth(0.35, 1.25, d)
+            rough = fbm(x, y, n, 64, (8, 16, 32), (0.45, 0.35, 0.2))
+            raised = smooth(1, 9, d)
+            base = (0.16 + 0.07 * raised + 0.09 * (rough - 0.5)) * tone[idx % len(tone)]
+            hot = (1 - smooth(0.8, 3.2, d)) * 0.7
+            r = base + 0.42 * hot
+            g = base * 0.9 + 0.07 * hot
+            b = base * 0.92 + 0.02 * hot
+            im.putpixel((x, y), (int(255 * min(1, r)), int(255 * min(1, g)), int(255 * min(1, b)), int(255 * a)))
+    return im
+
+
+def lava_cracks():
+    """The cracks' glow: full in the crack, falling off over the plates' edges (white, tinted where it is drawn)."""
+    n = 64
+    im = Image.new('RGBA', (n, n))
+    for y in range(n):
+        for x in range(n):
+            d, _, _ = crack_field(x + 0.5, y + 0.5)
+            a = (1 - smooth(0.0, 2.4, d)) ** 1.3
+            im.putpixel((x, y), (255, 255, 255, int(255 * a)))
+    return im
+
+
+def ember():
+    im = Image.new('RGBA', (N, N))
+    c = (N - 1) / 2
+    for y in range(N):
+        for x in range(N):
+            d = math.hypot(x - c, y - c) / c
+            a = (1 - smooth(0.0, 1.0, d)) ** 1.5
+            im.putpixel((x, y), (255, 255, 255, int(255 * a)))
     return im
 
 
@@ -106,7 +255,9 @@ def spark():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, make in [('fx_foam', foam), ('fx_white', white), ('fx_light', light), ('fx_spark', spark)]:
+    for name, make in [('fx_foam', foam), ('fx_foam_puff', foam_puff), ('fx_spray', spray), ('fx_lava_crust', lava_crust),
+                       ('fx_lava_cracks', lava_cracks), ('fx_ember', ember), ('fx_white', white), ('fx_light', light),
+                       ('fx_spark', spark)]:
         path = os.path.join(OUT, name + '.png')
         make().save(path)
         print('wrote', os.path.normpath(path))

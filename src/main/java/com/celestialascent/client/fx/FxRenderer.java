@@ -52,6 +52,9 @@ public final class FxRenderer {
     static final String ICE = "minecraft:block/ice", SNOW = "minecraft:block/snow";
     static final String FOAM = CelestialAscent.MODID + ":block/fx_foam", WHITE = CelestialAscent.MODID + ":block/fx_white";
     static final String LIGHT = CelestialAscent.MODID + ":block/fx_light", SPARK = CelestialAscent.MODID + ":block/fx_spark";
+    static final String FOAM_PUFF = CelestialAscent.MODID + ":block/fx_foam_puff", SPRAY = CelestialAscent.MODID + ":block/fx_spray";
+    static final String EMBER = CelestialAscent.MODID + ":block/fx_ember";
+    static final String LAVA_CRUST = CelestialAscent.MODID + ":block/fx_lava_crust", LAVA_CRACKS = CelestialAscent.MODID + ":block/fx_lava_cracks";
 
     /**
      * Called when a bolt with {@link Fx2#FLASH} shows a new stroke: where it strikes and how bright (0 to 1). FX-2 hangs
@@ -68,6 +71,7 @@ public final class FxRenderer {
     private static VanillaFxBackend backend;
     private static final SheetPainter SHEETS = new SheetPainter();
     private static final BoltPainter BOLTS = new BoltPainter();
+    private static final SprayPainter SPRAYS = new SprayPainter();
     private static final SheetPainter.Mat MAT = new SheetPainter.Mat();
     private static final List<FxStore.Entry> ORDER = new ArrayList<>();
     /** This frame's sheets (where a warning zone under them is drawn on top), and the zones taken over. */
@@ -205,7 +209,9 @@ public final class FxRenderer {
             double t = entry.age(now);
             float fade = (float) entry.fade(now);
             if (s.kind().isSheet()) {
-                SHEETS.paint(be, s, t, fade, q, mat(s, c, level), cam.x, cam.y, cam.z, light(level, entry));
+                int light = light(level, entry);
+                SHEETS.paint(be, s, t, fade, q, mat(s, c, level), cam.x, cam.y, cam.z, light);
+                SPRAYS.paint(be, s, t, fade, q, cam.x, cam.y, cam.z, light);
             } else {
                 int strike = BOLTS.paint(be, s, t, fade, q, c.bolt, cam.x, cam.y, cam.z);
                 if (strike >= 0 && s.has(Fx2.FLASH) && c.bolt.flashed != strike) {
@@ -232,7 +238,7 @@ public final class FxRenderer {
     }
 
     private static int estimate(Spec s, FxQuality q) {
-        return s.kind().isSheet() ? SHEETS.estimate(s, q) : BoltPainter.estimate(s, q);
+        return s.kind().isSheet() ? SHEETS.estimate(s, q) + SPRAYS.estimate(s, q) : BoltPainter.estimate(s, q);
     }
 
     private static Cache cache(FxStore.Entry entry) {
@@ -259,9 +265,12 @@ public final class FxRenderer {
     private static SheetPainter.Mat mat(Spec s, Cache c, ClientLevel level) {
         VanillaFxBackend be = backend;
         SheetPainter.Mat m = MAT;
-        m.spark = m.deep = null;
-        m.pulse = m.sparkle = m.fresnel = m.rimGlow = false;
+        m.spark = m.deep = m.crust = m.cracks = null;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = false;
         m.depth = true;
+        m.bandTiles = m.crustTiles = 1;
+        boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
+        m.rim = s.kind() == Kind.DOME ? 0.8f : 0;
         switch (s.material()) {
             case WATER -> {
                 if (c.waterColor < 0) c.waterColor = BiomeColors.getAverageWaterColor(level, BlockPos.containing(s.from())) & 0xFFFFFF;
@@ -271,13 +280,17 @@ public final class FxRenderer {
                 m.stillTile = 1;
                 m.bodyLayer = FxBackend.Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : c.waterColor;
+                oceanColors(m, m.tint, s.color() != 0 ? 0.8f : 0.35f);
+                m.baseDark = s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? 0.65f : 0.22f;
+                m.water = true;
                 m.alpha = 1f; // times the texture's own 0.7
                 m.lit = true;
                 m.fresnel = true;
                 m.band = be.sprite(FOAM);
-                m.bandLayer = FxBackend.Layer.SHEET_TOP;
-                m.bandTint = 0xF2F8FF;
-                m.bandAlpha = 0.95f;
+                m.bandLayer = FxBackend.Layer.SHEET; // sorted with its water: foam behind a wave stays behind it
+                m.bandTiles = still ? 2 : 1; // the foam's 64 pixels over 2 blocks: fine bubbles
+                m.bandTint = 0xF4F9FF;
+                m.bandAlpha = 0.97f;
                 m.bandLit = true;
                 m.deep = be.sprite(WHITE);
             }
@@ -294,8 +307,11 @@ public final class FxRenderer {
                 m.band = be.sprite(WHITE);
                 m.bandLayer = FxBackend.Layer.GLOW;
                 m.bandTint = 0xFFB040;
-                m.bandAlpha = 0.75f;
+                m.bandAlpha = 0.55f;
                 m.bandLit = false;
+                m.crust = be.sprite(LAVA_CRUST);
+                m.cracks = be.sprite(LAVA_CRACKS);
+                m.crustTiles = still ? 4 : 2; // plates a block or two across
             }
             case ICE -> {
                 m.flow = m.still = be.sprite(ICE);
@@ -312,6 +328,7 @@ public final class FxRenderer {
                 m.bandLit = true;
                 m.sparkle = true;
                 m.spark = be.sprite(SPARK);
+                m.facets = true;
             }
             case LIGHT -> {
                 m.flow = m.still = be.sprite(LIGHT);
@@ -330,6 +347,22 @@ public final class FxRenderer {
             }
         }
         return m;
+    }
+
+    /**
+     * Water's three colours from its tint (the biome's water colour, or the spec's): pulled toward a clear ocean teal by
+     * keeping {@code keep} of the tint (never navy grey), a dark teal for its thick body and a turquoise for its thin lip.
+     */
+    private static void oceanColors(SheetPainter.Mat m, int tint, float keep) {
+        float tr = ((tint >> 16) & 255) / 255f, tg = ((tint >> 8) & 255) / 255f, tb = (tint & 255) / 255f;
+        float r = keep * tr + (1 - keep) * 0.1f, g = keep * tg + (1 - keep) * 0.68f, b = keep * tb + (1 - keep) * 0.8f;
+        m.body = rgb(r, g, b);
+        m.thin = rgb(r + (0.5f - r) * 0.65f, g + (1f - g) * 0.65f, b + (0.93f - b) * 0.65f);
+        m.dark = rgb(r * 0.3f, g * 0.55f, b * 0.62f);
+    }
+
+    private static int rgb(float r, float g, float b) {
+        return (Math.round(Math.min(1, r) * 255) << 16) | (Math.round(Math.min(1, g) * 255) << 8) | Math.round(Math.min(1, b) * 255);
     }
 
     // ------------------------------------------------------------------ accents
