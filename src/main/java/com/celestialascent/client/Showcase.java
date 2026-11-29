@@ -3172,23 +3172,28 @@ public final class Showcase {
      * -PshowcaseOnly="boss2_(magma_titan|minion_magma_brood).*" runs exactly these.
      */
     private static void magmaShots() {
-        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones nearly full), close frames}
+        magmaIntroShots();
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones nearly full), close frames (0: the
+        // impact; -k: k ticks before it, the windup's pose; +k: after it)}
         Object[][] attacks = {
-                {"meteor", 0, "stand", new int[]{-2, 1, 13}, new int[]{0}},
-                {"eruption", 0, "stand_near", new int[]{-2, 4}, new int[]{0}},
-                {"flame_breath", 0, "stand", new int[]{-2, 6}, new int[]{0}},
-                {"magma_fist", 0, "stand_far", new int[]{-2, 3, 7, 12}, new int[]{0}},
-                {"fire_geyser", 0, "flier", new int[]{-2, 1}, new int[]{0}},
-                {"lava_pool", 1, "stand", new int[]{-2, 12}, new int[]{0}},
-                {"obsidian_shell", 1, "stand", new int[]{-2}, new int[]{0, 10}},
-                {"lava_geysers", 1, "stand", new int[]{-2, 1}, new int[]{0}},
-                {"cataclysm", 2, "stand_far", new int[]{-2, 1, 14, 31}, new int[]{0}},
-                {"molten_rain", 2, "stand_far", new int[]{-2, 10, 30}, new int[]{0}},
+                {"meteor", 0, "stand", new int[]{-2, 1, 13}, new int[]{-12, 0, 12}},
+                {"eruption", 0, "stand_near", new int[]{-2, 4}, new int[]{-4, 0}},
+                {"flame_breath", 0, "stand", new int[]{-2, 6}, new int[]{-3, 0, 12}},
+                {"magma_fist", 0, "stand_far", new int[]{-2, 3, 7, 12}, new int[]{-4, 0, 6}},
+                {"fire_geyser", 0, "flier", new int[]{-2, 1}, new int[]{-5, 0}},
+                {"lava_pool", 1, "stand", new int[]{-2, 12}, new int[]{-4, 0}},
+                {"obsidian_shell", 1, "stand", new int[]{-2}, new int[]{-5, 0, 10}},
+                {"lava_geysers", 1, "stand", new int[]{-2, 1}, new int[]{-6, 0}},
+                {"cataclysm", 2, "stand_far", new int[]{-2, 1, 14, 31}, new int[]{-4, 0, 12, 30}},
+                {"molten_rain", 2, "stand_far", new int[]{-2, 10, 30}, new int[]{-3, 0, 28}},
         };
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) magmaAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
             for (int frame : (int[]) a[4]) magmaAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
         }
+        magmaSceneShots();
+        magmaBlendShots();
+        magmaLoopShots();
         magmaArenaShots();
         magmaMinionShots();
         STEPS.add(new Step(5, p -> {
@@ -3231,7 +3236,10 @@ public final class Showcase {
             boolean high = id.equals("meteor") || id.equals("lava_geysers") || id.equals("lava_pool") || id.equals("magma_fist");
             if (close && id.equals("fire_geyser")) look(p, -9, 203, z - 12, -2, 205, z - 6);
             else if (close && id.equals("obsidian_shell")) look(p, -5.5, 202, z - 6, 0, 202, z);           // the shell up close
-            else if (close) look(p, -4.6, 200, z - 5.8, 0, 201.3, z);                                       // a player's eye height
+            else if (close && id.equals("magma_fist") && frame > 0) look(p, -7.5, 201.5, z - 10, 0, 201.5, z - 5); // where it ends
+            else if (close && id.equals("cataclysm") && frame > 0) look(p, -8, 206.5, z - 11, 0, 201, z);    // over the fissures' spikes
+            else if (close && (id.equals("meteor") || id.equals("molten_rain") || id.equals("cataclysm"))) magmaEye(p, true); // arms high
+            else if (close) magmaEye(p, false);                                                               // a player's eye height
             else if (id.equals("fire_geyser")) look(p, -12, 205, z - 10, -1, 203, z - 4);
             else if (huge) look(p, -20, 226, z - 24, 0, 199, z - 3);
             else if (high) look(p, -15, 216, z - 17, 0, 200, z - 4);
@@ -3307,6 +3315,287 @@ public final class Showcase {
         });
         step(30, "boss2_magma_titan_stage2", 0, 0, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:380f}");
         step(50, "boss2_magma_titan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "kill @e[type=celestialascent:magma_brood]"));
+        step(30, "boss2_magma_titan_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            magmaStage(p, 6000);
+            cmd(p, magmaSummon(1, true));
+            look(p, 0, 206, MG_Z - 15, 0, 200.5, MG_Z);
+        });
+        step(30, "boss2_magma_titan_stage3", 0, 0, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:170f}");
+        step(50, "boss2_magma_titan_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "kill @e[type=celestialascent:magma_brood]"));
+    }
+
+    // ------------------------------------------------------------------ the Magma Titan's stage-b tour
+
+    /**
+     * The camera of the Magma Titan's scene shots: in front of it to its right and above it, aimed at its feet, so the
+     * titan stands in the upper half of the view, above the title card.
+     */
+    private static void magmaClose(ServerPlayer p) {
+        look(p, -5.5, 205, MG_Z - 9.5, 0, 199.4, MG_Z);
+    }
+
+    /** The camera of its pose shots: where a player fighting it stands, at eye height ({@code high}: farther, for raised arms). */
+    private static void magmaEye(ServerPlayer p, boolean high) {
+        if (high) look(p, -6.5, 200.5, MG_Z - 9, 0, 203.2, MG_Z);
+        else look(p, -4.6, 200, MG_Z - 6.2, 0, 201.3, MG_Z);
+    }
+
+    /** A Magma Titan for the scene shots: stage {@code phase}, no intro, facing the camera; seen from the eye with {@code eye}. */
+    private static void magmaSceneSetup(ServerPlayer p, int phase, boolean ai, boolean eye) {
+        cmd(p, "tick unfreeze");
+        magmaStage(p, 6000);
+        cmd(p, magmaSummon(phase, ai));
+        if (eye) magmaEye(p, false);
+        else magmaClose(p);
+    }
+
+    /**
+     * The intro: the player's Magma Titan kill is forgotten first (the showcase player has defeated every boss: the
+     * 40-tick veterans' intro, no card), given back after. The HUD shot comes 56 ticks in (it has burst out of its crust
+     * and risen, the card is in). Then the intro frozen at its clip ticks ({@link CelestialBoss#sceneTickOf}): curled
+     * under its crust (4), heaving (11), bursting out (16, 20: the crust flying apart), rising (30), risen (40), beating
+     * its chest (56), roaring (72), the slam (88: lava at its fists), the glare (100).
+     */
+    private static void magmaIntroShots() {
+        String summon = "summon celestialascent:magma_titan " + MG_X + " " + MG_Y + " " + MG_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}";
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_magma_titan_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                magmaStage(p, 6000);
+                forgetKill(p, "magma_titan");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                look(p, 0, 204.5, MG_Z - 14, 0, 201, MG_Z);
+            });
+            step(56, "hud_boss2_magma_titan_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, summon);
+                look(p, 0, 204.5, MG_Z - 14, 0, 201, MG_Z);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 11, 16, 20, 30, 40, 56, 72, 88, 100}) {
+            step(20, "boss2_magma_titan_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                magmaStage(p, 6000);
+                forgetKill(p, "magma_titan");
+                magmaClose(p);
+            });
+            step(t + FROZEN_MARGIN, "boss2_magma_titan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, summon);
+                cmd(p, "tick freeze");
+                var titan = magmaTitan(p);
+                // The intro starts on the titan's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (titan != null) cmd(p, "tick step " + (1 + titan.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /** The cinematic-scenes setting before the Magma Titan's plain death shots turned it off, until they put it back. */
+    private static Boolean magmaScenesBefore;
+
+    /**
+     * The scenes, frozen at their clip ticks ({@link CelestialBoss#sceneTickOf}): each stage change (6 the jolt, 14 its
+     * fists striking the ground as the cracks run or the streams flow, 22, 40 the chest-beat or the roar), the stagger
+     * (rocked, slumped onto its knuckles, heaving, rising) and the death with cinematic scenes and without (the faster
+     * plain clip).
+     */
+    private static void magmaSceneShots() {
+        // The camera is a spectator here: the stage change's shockwave pushes every other player back.
+        int[][] stages = {{1, 6}, {1, 14}, {1, 22}, {1, 40}, {2, 6}, {2, 14}, {2, 24}, {2, 40}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_magma_titan_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                magmaSceneSetup(p, to - 1, false, false);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {NoAI:0b,Health:" + (to == 1 ? 380 : 170) + "f}");
+                cmd(p, "tick freeze");
+                var titan = magmaTitan(p);
+                if (titan != null) cmd(p, "tick step " + (1 + titan.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_magma_titan_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> magmaSceneSetup(p, 0, false, true));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {NoAI:0b}");
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        magmaDeathShots("");
+        // The plain death (fights.cinematicScenes off: 80 ticks): the same clip ticks, the faster clip; put back right after.
+        STEPS.add(new Step(5, p -> {
+            if (magmaScenesBefore == null) magmaScenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        magmaDeathShots("_plain");
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (magmaScenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(magmaScenesBefore);
+            magmaScenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The death at clip ticks 26 (dropped onto its knees, dust and lava at them), 62 (slumped onto its fists, lava where
+     * they land) and 100 (crumbling into the ground, rock flung out, magma spikes round it), frozen on the DEATH tick that
+     * shows each: {@code suffix} "" with cinematic scenes, "_plain" without.
+     */
+    private static void magmaDeathShots(String suffix) {
+        String[] deaths = {"death_1", "death_2", "death_3"};
+        int[] at = {26, 62, 100};
+        for (int k = 0; k < 3; k++) {
+            int t = at[k];
+            String shot = "boss2_magma_titan_" + deaths[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                magmaSceneSetup(p, 0, false, false);
+                look(p, -4.5, 204, MG_Z - 7.5, 0, 198.4, MG_Z); // closer, aimed under its feet: it kneels low, over the card
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var titan = magmaTitan(p);
+                cmd(p, "kill @e[type=celestialascent:magma_titan]");
+                cmd(p, "tick freeze");
+                if (titan != null) cmd(p, "tick step " + titan.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, from where a fighter stands: the molten rain (a stage-3 attack, from idle_p3's crouch)
+     * starting (0 = still idle, then 1 to 6 ticks), its end back into the idle (its last tick to 6 after), and the head
+     * as a stagger starts (the look fades out while the stagger clip takes the head over).
+     */
+    private static void magmaBlendShots() {
+        int rain = 131;
+        magmaSequence("boss2_magma_titan_blend_start", 2, true, p -> magmaForce(p, "molten_rain"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        magmaSequence("boss2_magma_titan_blend_end", 2, true, p -> magmaForce(p, "molten_rain"), rain - 2,
+                new int[]{rain, rain + 1, rain + 2, rain + 4, rain + 6});
+        magmaSequence("boss2_magma_titan_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** As {@link #stormSequence}, for the Magma Titan: its AI on, turned back to its stand as the frames freeze. */
+    private static void magmaSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            magmaSceneSetup(p, phase, false, true); // no AI while it waits: it would wander off its spot
+            if (stand) cmd(p, "summon armor_stand 0 200 " + (MG_Z - 10) + " {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick freeze");
+            magmaFaceStand(p);
+        });
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) {
+                    cmd(p, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {NoAI:0b}");
+                    start.accept(p);
+                }
+                if (skip > 0 && from > 0) magmaFaceStand(p); // after a long skip with its AI on it had turned to the camera
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** As {@link #stormFaceStand}, for the Magma Titan: turned back to where it was summoned facing, server and client. */
+    private static void magmaFaceStand(ServerPlayer p) {
+        for (var t : p.serverLevel().getEntitiesOfClass(com.celestialascent.titans.MagmaTitan.class, p.getBoundingBox().inflate(48))) {
+            t.setYRot(180);
+            t.setYHeadRot(180);
+            t.setYBodyRot(180);
+        }
+        client(() -> {
+            for (var e : Minecraft.getInstance().level.entitiesForRendering()) {
+                if (!(e instanceof com.celestialascent.titans.MagmaTitan t)) continue;
+                t.setYRot(180);
+                t.yRotO = 180;
+                t.setYHeadRot(180);
+                t.yHeadRotO = 180;
+                t.setYBodyRot(180);
+                t.yBodyRotO = 180;
+            }
+        });
+    }
+
+    /**
+     * The base loops: the three stand loops side by side (stage 1, 2, 3 from left to right), each stage's alone, each
+     * stage's walk across the view; the fire geyser from the side (anti-air: the uppercut and the fire on the flier, a
+     * tick after the impact) and the minion beside its titan.
+     */
+    private static void magmaLoopShots() {
+        step(50, "boss2_magma_titan_idles", 0, 4, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            magmaStage(p, 6000);
+            for (int k = 0; k < 3; k++) {
+                // looking south (+z), +x is on the left: stage 1 at +x
+                cmd(p, "summon celestialascent:magma_titan " + ((1 - k) * 7) + " 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            cmd(p, "tp @s 0 203 -6 0 4");
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_magma_titan_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> magmaSceneSetup(p, phase, false, true));
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_magma_titan_walk_p" + (k + 1);
+            step(10, shot + "_setup", 0, 6, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                magmaStage(p, 6000);
+                cmd(p, "summon celestialascent:magma_titan -12 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -4.5, 201.8, 1.0, -7.5, 201.6, 8);
+            });
+            step(36, shot, 0, 6, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(16, 200, 8, 1.0);
+                }
+            });
+            step(6, shot + "_2", 0, 6, CameraType.FIRST_PERSON, p -> {});
+        }
+        step(40, "boss2_magma_titan_antiair_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            magmaStage(p, 6000);
+            cmd(p, magmaSummon(0, true));
+            cmd(p, "summon armor_stand 0 207 " + (MG_Z - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            look(p, -11.5, 203.5, MG_Z - 4.5, 0, 205, MG_Z - 3.5);
+        });
+        step(36, "boss2_magma_titan_antiair", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = magmaForce(p, "fire_geyser");
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack("fire_geyser").impactTick() + 1 + 1));
+        });
+        step(60, "boss2_magma_titan_minion", 0, 6, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            magmaStage(p, 6000);
+            CelestialBoss titan = showMagma(p, 0.5, 200, 10.5, 180);
+            showBrood(p, titan, -3.0, 200, 6.0, 200, false);
+            showBrood(p, titan, 3.6, 200, 5.6, 158, false);
+            cmd(p, "tp @s 0.5 202.5 0 0 8");
+        });
     }
 
     /** A Magma Titan without AI (no intro, it stands) for broods to belong to. */

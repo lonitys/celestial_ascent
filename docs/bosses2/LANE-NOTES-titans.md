@@ -944,6 +944,10 @@ Stage a (mechanics, minion, texts, tests): commits `94ebf21` (mechanics, Magma B
 notes commit, after the Storm polish (`a2d1b46`). `fullAnimationSet()` stays false: the 1.x clips play, the new attacks
 borrow (below). MagmaTitanTests: 42 tests; the full suite 434 of 434.
 
+Fix round from the stage-a review: `e104322` (below, "Fix round"). Stage b (the full animation set, the strict check
+on, the scene effects on the clips, the full tour): `76ea906` and the showcase and notes commit. MagmaTitanTests: 48
+tests; the full suite 454 (see the report for the final counts).
+
 ### Moveset
 
 | Attack | Stages | Windows (w/a/r) | Range | Cooldown | Weight | Damage | Notes |
@@ -1098,12 +1102,19 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
 - **8 (air hits)** The fire geyser hits only its target (above).
 - **9** No water. The charge stops before lava and water (`fistChargeStopsBeforeLava`).
 - **10** No pulls; every throw goes through `SafePush.of` (which counts lava and magma under a landing as unsafe).
+  Rechecked after the base's knockback and descent fixes (898aa0c): the only velocity the titan sets is
+  `throwSafely` (`SafePush.of`); the 1.x raw push the base listed (`MagmaTitan:51`, the old meteor's knockback) went with
+  the conversion; neither the titan nor the brood pulls anyone (no `walkablePull` needed); their melee knockback goes
+  through the base's `BossKnockback` listener, and the fire geyser grounds through `BossAi.groundTarget` (the base's
+  safe descent: Slow Falling and a steer to the shore over lava).
 - **11 (unload)** The shell's plates: a bounded lifetime (the shell's 400 ticks + 40), tagged, discarded before a new set;
   Fx displays drop on load. Nothing else it spawns lives on.
 - **12 (void)** Throws through `SafePush.of`; the charge measures its own ground; no edge breaks away.
 - **13 (persists)** meteor, lava_pool, lava_geysers, cataclysm, molten_rain (`...OutlivesItsTarget`, one test each).
 
 ### Borrowed clips (stage a)
+
+Stage b gave every attack its own clip (no `.animation(...)` is left); the table is stage a's history.
 
 | Attack | Plays | Why |
 |---|---|---|
@@ -1117,9 +1128,11 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
 The 1.x impact ticks became the windups: eruption 20, flame_breath 12 (the jaw snaps open), lava_pool 16 (the stomp).
 The meteor's windup is 20 (its first volley's fall), 5 ticks after the clip's arms go up (stage b's own clip times it).
 
-### Effects for stage b to do (Fx 2.0)
+### Effects for the effects pass (Fx 2.0)
 
-Stage a draws the shapes with zones, block displays and particles only (placeholders); Fx 2.0 (lava sheets, pools,
+At the coordinator's word Fx 2.0 is not part of stage b: a later effects pass brings it to every boss, and stage b kept
+the effects at stage a's level (it only timed the scene effects to the clips). Stage a draws the shapes with zones,
+block displays and particles only (placeholders); Fx 2.0 (lava sheets, pools,
 fountains, lava-bomb debris, embers, heat haze) should draw them as real lava, on the shapes the code already keeps:
 
 - **meteor**: the falling magma-block display → a lava bomb with an ember trail; the landing's lava and smoke
@@ -1140,7 +1153,10 @@ fountains, lava-bomb debris, embers, heat haze) should draw them as real lava, o
 - **stage 3 streams**: the zones over the magma ground → lava sheets flowing along each stream (`streams()`: each a
   polyline of ground points from its inner end out, 1 block each side), flowing out from the beat;
 - **the heat** (stage 3): the flame-particle ring → heat haze and embers round it (`AURA_RADIUS`);
-- the stage change's lava particles and the hiding answer's lava along the opened line → lava bursts.
+- the stage change's lava at its fists (on the beat) and the hiding answer's lava along the opened line → lava bursts;
+- stage b's scene effects: the intro's crust plates (Fx displays) → molten rock debris flung off, lava welling up
+  between them on the heaves, a lava burst ring at the slam; the death's flung rock and magma spikes → molten rock
+  debris and a lava sheet it sinks into as it crumbles.
 
 ### Showcase (stage a)
 
@@ -1164,6 +1180,106 @@ the falling magma block right before the camera (the stand it aims at stands the
 (stage b); the impact effects are particles and block displays, small (Fx 2.0, stage b). `[AnimCheck] PASS` (6766
 frames).
 
+### Stage b: the animation set
+
+`tools/art/titans/magma_titan_anims.py` (on animkit, the structure of `frost_titan_anims.py`, the closest model: a titan
+with fists and no prop); `magma_titan.py` keeps the model and shaders byte-identical (geo, texture and glowmask rebuild
+unchanged), keeps the 1.x `phase` (the grounding pulse's fallback, byte-identical in the file) and the other 1.x clips
+as unexported reference, and imports `clips()`. Its legs hang from the root: `animkit.rig.Legs`; `animTransition()` 5.
+
+**Fists on the ground.** The gorilla's fists hang to 5 units over the ground at rest, so every crouch would bury them:
+the stage postures, the walks and the slams were set with a measure of the lowest corner of each fist's box through
+every clip. `solve(..., ground=d)` puts a fist on the ground by its lowest corner (a turned fist's corner reaches lower
+than the middle of its underside, which buried the first slams 6-10 units), `d` units into it (slams 0.5, the stage
+changes and the intro's slam 0, the stagger's knuckles 0.8 over it). Left in: the slams' fists 2-3 units in the ground
+while they are held there (driven in), the death's crumble (it sinks on purpose). The deep crouches of the first draft
+put the shoulders so low that the fists could only reach the ground with the elbows bent 100°+; the slams now crouch
+less and strike farther out (2.4-2.6 blocks before it), arms nearly straight.
+
+| Clip | Ticks | Stage | What it is |
+|---|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 60, 48, 32 | 1, 2, 3 | hunched and heavy, a slow deep breath, a slow look round, the jaw smouldering → lower and wider, the fists forward and working (two clenches a loop), the weight shifting → a deep crouch over its fists on the edge of a knuckle stance, panting, trembling with heat, the head jerking, the jaw hanging open |
+| `walk`, `walk_p2`, `walk_p3` | 25, 27, 23 | 1, 2, 3 | IK strides as the Frost Titan's (26, 26 and, enraged, 32 units a second: its speeds 0.23, x1.25 in stage 3); the gorilla's fists swinging heavily against the legs, the forearms bent so they clear the ground; stage 2 lower with a shudder at each step, stage 3 crouched, longer strides, the fists low and wide |
+| `intro` | 120 | 1 | a heap of cooled rock curled under its crust, fists drawn in, heaving at 6 and 11; bursts up at 16, arms flung wide, risen by 40 (the veterans' end); beats its chest with alternating fists (46-66, solved onto its chest plates); roars at the sky, arms spread (72); raises both fists and strikes them onto `slam_fist` at 88; glares; settles |
+| `phase2` | 70 | 2 | jolted, both fists raised over its head through a wide arc, struck onto `slam_fist` at 14 (the cracks run from them), then rears up and beats its chest (24-44), settles into the stage-2 stance |
+| `phase3` | 70 | 3 | the same strike at 14 (the streams flow), then spreads its arms wide to the sides and roars down at the challenger, settles into the crouch |
+| `death` (held) | 140 | 1 | rocked, roaring; drops onto both knees (24); kneels swaying, its fire guttering; slumps forward onto its fists at 60 (solved where its lava splashes); trembles; crumbles at 96: sinks into the ground, flattening, parts falling apart, gone by 112 |
+| `stagger` | 50 | any | rocked back a step, slumps forward onto its knuckles (solved at 12 and 38), head hanging, heaving, shoves itself back up |
+| `attack.<id>` | = duration | | one per attack (below); the lead marker `[4, anchor]` in each |
+
+| Attack | The clip |
+|---|---|
+| `meteor` | rears up and throws both fists to the sky by 8, fists apart; calls the meteors down, the fists pumping up at each call (12, 24), the trunk jolting as each volley lands (20, 32, 44); lowers them |
+| `eruption` | dips, raises both fists together over its head (15-19), slams them into the ground before it at 20 (2.5 blocks out), keeps them buried while the rings of rock burst up (a jolt at 23, 26, 29), wrenches them out |
+| `flame_breath` | rears back drawing in a breath (the chest swells), fists braced out; thrusts its head forward and down at 12, the jaw thrown wide, and holds the head steady along the cone (it does not follow), a kick at each burst (12, 24, 36) |
+| `magma_fist` | crouches back on its right leg, the right fist drawn up above its right shoulder, the left reaching forward; launches at 14 leaning far forward while the entity charges (the back leg trailing); drives the fist down onto `punch_fist` at 20 (the punch); holds it there while the crack line runs (to 30) |
+| `fire_geyser` | looks up at the flier, the left fist pointing up at it, the right drawn down and back low; a huge uppercut at the sky at 16, stretched up, roaring |
+| `lava_pool` | lifts its right foot high, arms out for balance, the weight on its left; stomps it down at 16 |
+| `obsidian_shell` | hunches behind its raised forearms (a guard), straining; throws its arms down and out at 15, chest out, roaring at the sky (the shell rises) |
+| `lava_geysers` | crouches and digs both fists into the ground before it (solved at 10), tears at it; heaves both arms up and out at 16 as if ripping the lava out |
+| `cataclysm` | rears up, both fists high, trembling with the gathering heat; drives them into the ground at 20 (six fissures erupt); wrenches them up roaring as the second set shows (32); slams again at 50 |
+| `molten_rain` | sweeps both arms down and back, crouching; flings them up in a wide V at 15, chest out, roaring; holds them up while the globs fall, the trunk sweeping slowly round, the arms heaving at every volley (every 14), to the rain's end (115) |
+
+**What the clips and the gameplay share** (`MagmaTitan.exportTimings`, read by the script): the points `slam_fist`
+(`SLAM_FIST`, model pixels (-15, 0, -38): where its right fist strikes the ground in the intro's slam and the stage
+changes, the left mirrored; solved there strictly, 1 unit, and `fistsStrike` bursts its lava there) and `punch_fist`
+(`PUNCH_FIST`, (-8, 0, -42): the punch, inside the punch circle; solved strictly); the beats of the attacks (the
+meteors' calls 0, 12, 24 and landings 20, 32, 44, the breath's hits, the punch 20 and the crack's end 30, the
+cataclysm's second set shown 32 and erupting 50, the rain's volleys and its end 115) and of the scenes (intro heaves 6,
+11, burst 16, slam 88; phase2/phase3 strike 14 = `PHASE_BEAT`; death knees 24, fists 60, crumble 96).
+
+**Scene effects, timed to the clips** (all through `sceneTickOf`, so in every mode):
+- **Intro (bursting its crust)**: `onIntro` stands a crust of cooled rock round the crouched titan: nine slabs of basalt,
+  blackstone and magma (Fx displays) standing round it, their tops leaning in, and three plates over its back. On each
+  heave (scene ticks 12 and 17) the crust jolts and lava spits out between the plates; on `crustBurst()` (the clip's
+  16: scene tick 22) the plates fly out, the ones on the side it faces sideways and a little back (clear of the players
+  and the card), tumble, fall and crumble within 14 ticks (the Frost Titan's ice shell, in rock). In the full intro its
+  fists strike the ground on the slam (88: scene tick 94): lava and smoke at both fists and a ring of lava round them;
+  the veterans' 40-tick intro gets the crust and the burst, not the slam. The crust is the titan's (`crust`),
+  discarded in `remove()`; through `laterUnlessRemoved`. Without cinematic scenes there is no intro.
+- **Stage changes (its fists strike the ground)**: the cracks (stage 2) and the streams (stage 3) already came on the
+  clip's beat (`beatTick()`); now its fists strike the ground there (`fistsStrike`: lava and smoke at both fists, scene
+  tick 20 cinematic, 11 plain) instead of a cloud of 80 lava particles round it at the scene's start. No damage, no
+  push (rule 6).
+- **Death (it crumbles into the ground)**: `deathFx` on `DeathBeats` (worked out once as the death begins): lava and
+  smoke off its chest on the blow (clip 2), smoke and lava at each knee (24), lava splashing where its fists land (60),
+  and as it crumbles (96) ten chunks of basalt and magma flung out round it, a ring of ten small magma spikes rising
+  round it and sinking back, lava and smoke. Cinematic: scene ticks 8, 30, 66, 102 of 140; plain (the 140-tick clip at
+  1.75): 5, 18, 38, 59 of 80. The points come from the clip (the kneeling knees and the solved fists), small and off
+  the body until it crumbles.
+
+**Showcase (stage b)**: `-PshowcaseOnly="(hud_)?boss2_(magma_titan|minion_magma_brood).*|anim_check.*"` (the full tour,
+guide §7; backed up in `run/screenshots/magma_stage_b/`, the retakes in `run/screenshots/magma_stage_b_retake/`),
+after merging `feature/bosses-2` at 898aa0c. `[AnimCheck] PASS: 6768 frames watched` (6762 in the retake run). Shots:
+`hud_boss2_magma_titan_intro` and `_de` (card "Heart of the Molten Core" / "Herz des glühenden Kerns"),
+`_intro_t4..t100` (curled under the crust, the heave, the burst with the plates flying, risen, the chest-beat, the
+roar, the slam with lava at its fists, the glare); every attack's zone shot, `_impact`, a windup pose `_windup_t<k>`,
+for the long ones a pose after the impact `_pose_t<k>`, and the wide frames `_t<k>`; `_phase2_t6/14/22/40`,
+`_phase3_t6/14/24/40`, `_stage2`, `_stage3` (and `_end`); `_stagger[_t4/26/42]`; `_death_1/2/3` (clip 26 on its knees,
+62 slumped on its fists, 100 crumbling) and `_plain`; `_blend_start_t0..6` and `_blend_end_t131..137` (the molten rain
+from idle_p3 and back), `_blend_stagger_t0..7`; `_idles`, `_idle_p1/2/3`, `_walk_p1/2/3` (+ `_2`); `_antiair`; the
+arena; the minion. Looked at every shot (setups too). Found and fixed with them (retaken):
+- the scene and death shots' titan waited with its AI on and walked off toward the camera before the scene began
+  (`_phase*`, `_death_*` showed it at another spot, small): it now waits without AI and gets it back with the health
+  change or the kill (`NoAI:0b`);
+- the deaths were seen from too far (the kneeling titan small behind the card): a closer camera aimed under its feet;
+- the cataclysm's after-impact poses had the camera inside the fissures' magma spikes: a camera above them;
+- the blend-end frames showed the titan side-on (its AI turned it to the camera during the 129-tick skip): the frames
+  after a long skip turn it back to its stand (`magmaFaceStand`), and the sequences start without AI;
+- the walks were far and small: a closer camera.
+Seen and left: the stagger and blend frames are tinted red by the hit (the stagger comes from a hit); the first
+stage-change frame (`_t6`) is the framework's white shockwave burst; the intro's slam lava bursts in front of the card
+for a moment (small particles); the meteor's close-up has a falling magma block before the camera (the stand it aims
+at). Its attack visuals are stage a's (block displays, particles): the effects pass brings Fx 2.0.
+
+**Tests added** (MagmaTitanTests): `introCrustBurstsAndClears` (every piece round it as the intro starts, standing
+until the burst on the clip's tick shown its lag later, none left after the flight), `introCrustGoesWithTheTitan`,
+`deathCrumblesInStepInBothModes` (cinematic tick; plain: the flung rock and the spikes on exactly the crumble's tick;
+the config put back once the death began; a batch of its own with an `@AfterBatch` restore),
+`cracksRunFromTheFistsOnTheBeat` (the cracks' first magma on the beat). The fix round's: `burnsShareOneClock`,
+`shellBreakingHitPassesTheRestInFull`, and the extended `fistChargeStopsBeforeLava`, `cracksOnlyIntoOpenGround`,
+`lavaPoolEveryPulseLandsAndOutlivesItsAttack`, `streamsSurviveAReload`. MagmaTitanTests: 48 tests.
+
 ### Shared files touched
 
 | File | Change | Why |
@@ -1177,9 +1293,15 @@ frames).
 | `client/Showcase.java` | `magmaShots()` and its helpers (`magmaStage`, `magmaSummon`, `magmaAttackShot`, `magmaTitan`, `magmaForce`, `magmaArenaShots`, `showMagma`, `showBrood`, `magmaMinionShots`), one call after `stormShots()` | stage-a showcase |
 | `titans/validate.py`, `titans/build_all.py` | the brood's entries | minion contract and build |
 | `tools/art/timings/magma_titan.json` | rewritten (`-PwriteTimings`) | the new windows; the other files were checked out again (line endings only) |
+| `test/StormTitanTests.java` (fix round) | one assertion in `rodStrikesPowerNothingAndSkipABrokenRod` | the `strikeRodsIn` clamp |
+| `client/Showcase.java` (stage b) | `magmaShots()` grows the tour: `magmaIntroShots`, `magmaSceneShots`, `magmaDeathShots`, `magmaBlendShots`, `magmaSequence`, `magmaFaceStand`, `magmaLoopShots`, cameras `magmaClose`/`magmaEye`, `magmaSceneSetup`, a field `magmaScenesBefore`; the attack table gains windup and after poses; `magmaArenaShots` a stage-3 change shot; called from `magmaShots` (no new call in `build()`) | the full tour (guide §7) |
+| `titans/validate.py` (stage b) | the Magma Titan's entry in the 2.0 form (its six loops' lengths and `phase` in `common`, no `anims`) | a converted titan's spec gives only its loops |
+| `tools/art/timings/magma_titan.json` (stage b) | rewritten (`-PwriteTimings`): the full set, blends 5/4, leads 4/6, the own clips, the two points and the beats | the other timings files were checked out again (line endings only) |
 
-No other framework class changed; no animkit file. The Magma Titan's model, its 1.x clips and every other animation file
-are untouched (only `magma_brood.*` assets are new).
+Stage a changed one framework class (the `staggerNow` hook); the fix round and stage b changed none, and no animkit
+file. Every other animation file rebuilds byte-identical: the three other titans and the four minions
+(`titans/build_all.py`, its regenerated previews of the other titans put back), the six bosses of the bosses family (each
+script run, `git status` clean); the Magma Titan's geo, texture and glowmask too (only its animation file changed).
 
 ### Fix round (from the stage-a review)
 
@@ -1224,3 +1346,24 @@ batch of its own (`magma_shell_break`).
   feet under the floor (the first take of the brood's close-ups looked over it at the horizon).
 - **The scratchpad is the coordinator's**: name your files with the lane (an earlier `sc1.log` there was another
   session's).
+
+**Stage b (animations) gotchas:**
+
+- **A fist on the ground is its lowest corner, not the middle of its underside.** A 15-unit fist turned 30° reaches
+  ~4 units lower at a corner than at its underside's middle: the first slams solved on the middle buried the fists 6-10
+  units. `solve(..., ground=d)` measures the lowest corner of the solved fist's box and moves the target until it sits
+  `d` into the ground; a script that measures the lowest corner of each fist through every clip found the loops'
+  buried fists too (the walks' backswing, stage 3's crouch).
+- **Long arms and deep crouches: the elbows fold.** With fists that hang to the knee, a crouch of 7-9 units plus a
+  pitched trunk puts the shoulders so low that a fist on the ground 2 blocks out needs the elbow bent 100°+ (a
+  hammer-down, not a slam). Crouch less and strike farther out; `rk.reach` also needs a guess near the answer (a guess
+  80° off missed by 1.5-2 units; a second solve from the first answer settles it).
+- **Raised arms flip `rz`, and a sideways spread is about `rz` alone.** As the Frost and Storm notes say: past about
+  110° raised, a positive z on the right arm swings the fist inward (the first molten-rain "V" crossed the forearms
+  over its head, 18 units deep); the spread needs a negative z. And with GeckoLib's order a sideways spread is z ≈ 80
+  with x ≈ 0: (-40, 0, 70) points the fist forward and inward, not out (the first phase3 roar and intro burst).
+- **A burn clock moves the first burn.** With every burn on game time % 20, a pool's first burn comes 1-20 ticks after
+  its impact: `lavaPoolOutlivesItsTarget` (checked 3 ticks after the attack's end) failed once; checks on pools wait a
+  full `BURN_EVERY` after the impact.
+- **Bash heredocs with Python again:** an apostrophe inside a heredoc'd script ("the clip's") broke the parse twice;
+  the scripts went to files in the scratchpad.
