@@ -53,6 +53,8 @@ MINIONS = {
                        "anims": {"attack": 0.9, "spawn": 1.0, "death": 1.0}},
     "starling": {"hitbox": (0.9, 0.7), "move": "fly", "cubes": (20, 70),
                  "anims": {"attack": 0.9, "spawn": 1.0, "death": 1.0}},
+    "ember_acolyte": {"hitbox": (0.7, 1.5), "move": "walk", "cubes": (20, 70),
+                      "anims": {"attack": 0.9, "spawn": 1.0, "death": 1.0}},
 }
 REQUIRED_BONES = ("root", "body", "head")
 CUBES = (40, 140)

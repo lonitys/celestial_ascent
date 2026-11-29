@@ -71,6 +71,11 @@ public final class Stars {
     public static final DeferredBlock<StarPortalBlock> STAR_PORTAL = Content.blockOnly("star_portal",
             () -> new StarPortalBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).noCollission().lightLevel(s -> 15)
                     .strength(-1f, 3600000f).noLootTable().pushReaction(PushReaction.BLOCK)));
+    /** The Sun Herald's burning ground (Bosses 2.0): only ever its arena edit, no item, no drops (SunFireBlock). */
+    public static final DeferredBlock<SunFireBlock> SUN_FIRE = Content.blockOnly("sun_fire",
+            () -> new SunFireBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).replaceable().noCollission().instabreak()
+                    .lightLevel(s -> SunFireBlock.LIGHT).emissiveRendering((s, l, p) -> true).sound(SoundType.WOOL).noLootTable()
+                    .pushReaction(PushReaction.DESTROY).noOcclusion()));
 
     // ---- items ----
     public static final DeferredItem<Item> STARDUST = Content.item("stardust", () -> new Item(new Item.Properties().rarity(Rarity.RARE)));
@@ -99,6 +104,9 @@ public final class Stars {
     /** The Nebula Leviathan's minion (Bosses 2.0). */
     public static final DeferredHolder<EntityType<?>, EntityType<Starling>> STARLING = CAReg.ENTITIES.register("starling",
             () -> EntityType.Builder.of(Starling::new, MobCategory.MONSTER).sized(0.9f, 0.7f).clientTrackingRange(8).build("starling"));
+    /** The Sun Herald's minion (Bosses 2.0). */
+    public static final DeferredHolder<EntityType<?>, EntityType<EmberAcolyte>> EMBER_ACOLYTE = CAReg.ENTITIES.register("ember_acolyte",
+            () -> EntityType.Builder.of(EmberAcolyte::new, MobCategory.MONSTER).sized(0.7f, 1.5f).fireImmune().clientTrackingRange(8).build("ember_acolyte"));
 
     // ---- altars & stations ----
     private static DeferredBlock<SummonAltarBlock> altar(String name, java.util.function.Supplier<? extends EntityType<? extends com.celestialascent.boss.CelestialBoss>> boss,
@@ -137,6 +145,7 @@ public final class Stars {
         e.put(HERALD.get(), SunHerald.attributes().build());
         e.put(CRYSTAL_WARDEN.get(), CrystalWarden.attributes().build());
         e.put(STARLING.get(), Starling.attributes().build());
+        e.put(EMBER_ACOLYTE.get(), EmberAcolyte.attributes().build());
     }
 
     @SubscribeEvent
