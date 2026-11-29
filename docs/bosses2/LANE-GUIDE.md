@@ -682,8 +682,9 @@ before you judge a shot. Back up the shots you report.
   of the level's data.
 - A test that turns a config off puts it back as soon as it no longer needs it, not only in `@AfterBatch`.
 - `AiRuleTests` changes when a boss gets its own gap closer or anti-air: `AiRuleTests.idle` leaves anti-air free; the
-  ward tests put gap closers on cooldown; `groundingPulseWithoutOwnAntiAir` picks an unconverted ground boss at run
-  time (`AiRuleTests.java:298`), so once every ground boss has its own anti-air it needs a test boss of its own.
+  ward tests put gap closers on cooldown; `groundingPulseWithoutOwnAntiAir` runs on `test/TestBoss` (phase 3): a minimal
+  ground boss without anti-air, registered nowhere (it borrows the Frost Titan's entity type), so the AI rule's choice
+  of the pulse is tested again.
 - The Storm Titan's stage change starts a thunderstorm that never ends in the GameTest world: `CoreTests.cleanUp`
   clears it.
 

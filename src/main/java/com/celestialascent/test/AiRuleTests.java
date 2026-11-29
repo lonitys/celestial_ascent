@@ -290,36 +290,37 @@ public final class AiRuleTests {
     }
 
     /**
-     * A ground boss without an anti-air move of its own in its phase answers a flier with the framework's grounding pulse.
-     * The boss is found at run time among the mod's bosses (the lanes give each one its own move, one after another); once
-     * none is left, the pulse is forced on a Frost Titan instead, so it is still checked that it grounds.
+     * A ground boss without an anti-air move of its own answers a flier with the framework's grounding pulse: the AI's
+     * flying rule chooses it, nothing forces it. Every boss of the mod has its own anti-air move now, so the boss is a
+     * {@link TestBoss} (a ground boss with one short melee attack and no anti-air, registered nowhere).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = BATCH, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH, skyAccess = true)
     public static void groundingPulseWithoutOwnAntiAir(GameTestHelper h) {
         ServerPlayer p = flyer(h, new Vec3(8.5, 10, 3.5));
-        EntityType<? extends CelestialBoss> type = null;
-        for (EntityType<?> t : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
-            if (!net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(t).getNamespace().equals(CelestialAscent.MODID)) continue;
-            if (!(t.create(h.getLevel()) instanceof CelestialBoss b) || b instanceof com.celestialascent.boss.FlyingBoss) continue;
-            if (b.moveset().stream().anyMatch(a -> a.isAntiAir() && a.allowedIn(0))) continue;
-            @SuppressWarnings("unchecked")
-            EntityType<? extends CelestialBoss> found = (EntityType<? extends CelestialBoss>) t;
-            type = found;
-            break;
-        }
-        boolean forced = type == null;
-        CelestialBoss boss = boss(h, forced ? Titans.FROST_TITAN.get() : type, new BlockPos(8, 1, 13), p);
-        if (forced) idle(boss);
-        boolean[] pulsed = {false};
+        TestBoss boss = new TestBoss(h.getLevel());
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(new BlockPos(8, 1, 13)));
+        boss.moveTo(at.x, at.y, at.z, 180, 0);
+        boss.skipIntro();
+        h.getLevel().addFreshEntity(boss);
+        h.assertTrue(boss.moveset().stream().noneMatch(BossAttack::isAntiAir), "the test boss has no anti-air move");
+        pin(boss, p);
+        boss.setTarget(p);
         h.onEachTick(() -> {
+            p.setHealth(p.getMaxHealth());
+            if (boss.isAlive()) boss.setTarget(p);
+        });
+        boolean[] pulsed = {false};
+        int[] firstTick = {-1};
+        h.onEachTick(() -> {
+            if (firstTick[0] < 0 && boss.tickCount > 0) firstTick[0] = (int) h.getTick();
             if (boss.currentAttack() == BossAi.GROUNDING_PULSE) pulsed[0] = true;
         });
-        if (forced) h.runAfterDelay(2, () -> boss.forceAttack(BossAi.GROUNDING_PULSE, p));
         h.succeedWhen(() -> {
             h.assertTrue(grounded(p), "grounded");
             h.assertTrue(pulsed[0], "by the grounding pulse");
             h.assertFalse(p.getAbilities().flying, "no longer flying");
-            h.assertTrue(h.getTick() <= 120, "within 120 ticks, at " + h.getTick());
+            // Within 120 of the boss's own ticks: it may start ticking late (a fresh chunk's entities load in wall time).
+            h.assertTrue(h.getTick() - firstTick[0] <= 120, "within 120 boss ticks, at " + (h.getTick() - firstTick[0]));
             done(h, boss, p);
         });
     }
