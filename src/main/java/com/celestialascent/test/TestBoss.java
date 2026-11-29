@@ -13,7 +13,8 @@ import net.minecraft.world.level.Level;
  * A minimal ground boss for framework tests, registered nowhere: it borrows the Frost Titan's entity type (its
  * attributes, its size), so no registry, renderer, lang, guide, timings or animation check ever sees it, and the tests
  * that walk the registered bosses never meet it. Made with {@code new TestBoss(level)} and added to the level by the
- * test, which discards it at its end (saved and loaded again it would come back as a Frost Titan: never reload it).
+ * test, which discards it at its end. It is never saved ({@link #shouldBeSaved}): loaded again it would come back as a
+ * Frost Titan, so a chunk unload or a test that fails before its discard simply drops it. Never reload it.
  * <ul>
  * <li>No anti-air move, no gap closer: the AI rules fall back to the framework's own answers (the grounding pulse for a
  *     flier).</li>
@@ -60,6 +61,12 @@ public final class TestBoss extends CelestialBoss {
     @Override
     protected void auraTick(LivingEntity target) {
         auraTicks++;
+    }
+
+    /** Never saved: it would load again as the Frost Titan whose entity type it borrows. */
+    @Override
+    public boolean shouldBeSaved() {
+        return false;
     }
 
     /** Staggers it now (as a completed ultimate would). */

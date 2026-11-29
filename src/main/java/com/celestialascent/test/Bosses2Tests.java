@@ -1840,6 +1840,17 @@ public final class Bosses2Tests {
     }
 
     /**
+     * {@link TestBoss} borrows the Frost Titan's entity type, so saved with a chunk it would load again as a real Frost
+     * Titan: it is never saved (a chunk that unloads with it, a test that fails before its discard, leave nothing).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
+    public static void testBossIsNeverSaved(GameTestHelper h) {
+        TestBoss boss = new TestBoss(h.getLevel());
+        h.assertFalse(boss.shouldBeSaved(), "a test boss is saved");
+        h.succeed();
+    }
+
+    /**
      * A stage change deals no damage (spec 1.6): nothing the boss itself does during its TRANSITION hurts a survival
      * player beside it. Its attacks are kept on cooldown, so only its stage change (the shockwave, onPhaseChange) could;
      * minions it calls fight on their own. The Ender Colossus's guards are minor bosses (no scenes of their own).

@@ -1031,9 +1031,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * GameTest audit: {@code -Dcelestialascent.test.lateBoss=N} makes every boss start ticking N server ticks after it was
      * added, as a boss in a freshly loaded chunk can (the late-ticking boss of docs/bosses2/PHASE3.md), so a suite run
-     * shows the tests that time a boss by the test's ticks. 0 (the default): off.
+     * shows the tests that time a boss by the test's ticks. 0 (the default): off. Never in production: a stray
+     * system property must not hold real bosses back.
      */
-    private static final int LATE_START = Integer.getInteger("celestialascent.test.lateBoss", 0);
+    private static final int LATE_START = net.neoforged.fml.loading.FMLLoader.isProduction() ? 0
+            : Integer.getInteger("celestialascent.test.lateBoss", 0);
     /** Ticks this boss still waits ({@link #LATE_START}). */
     private int lateLeft = LATE_START;
 
