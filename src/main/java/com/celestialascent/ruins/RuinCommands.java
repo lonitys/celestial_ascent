@@ -35,7 +35,9 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *       the core's middle through the piece whose name contains {@code piece} (a building): per block the height, the top
  *       block, the skirt's wanted height and the piece's floor (is it on its pad, or in a pit?);</li>
  *   <li>{@code placebench <id> <x> <z> <times> [piece]}: times placing the ruin's core (or the piece at that index of
- *       its start: 1 is the skirt), per chunk.</li>
+ *       its start: 1 is the skirt), per chunk;</li>
+ *   <li>{@code heights <x0> <z0> <x1> <z1>}: logs the land's height (motion blocking, no leaves) over that rectangle, one
+ *       row per z (at most 64 x 64; loads the chunks): where a bank or a pit is.</li>
  * </ul>
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -134,6 +136,10 @@ public final class RuinCommands {
                                                         placeBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
                                                                 IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "times"),
                                                                 IntegerArgumentType.getInteger(ctx, "piece")))))))))
+                        .then(Commands.literal("heights").then(Commands.argument("x0", IntegerArgumentType.integer()).then(Commands.argument("z0", IntegerArgumentType.integer())
+                                .then(Commands.argument("x1", IntegerArgumentType.integer()).then(Commands.argument("z1", IntegerArgumentType.integer()).executes(ctx ->
+                                        heights(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "x0"), IntegerArgumentType.getInteger(ctx, "z0"),
+                                                IntegerArgumentType.getInteger(ctx, "x1"), IntegerArgumentType.getInteger(ctx, "z1"))))))))
                         .then(Commands.literal("bench").then(Commands.argument("x", IntegerArgumentType.integer())
                                 .then(Commands.argument("z", IntegerArgumentType.integer()).then(Commands.argument("chunks", IntegerArgumentType.integer(1, 24)).executes(ctx -> {
                                     var src = ctx.getSource();
@@ -214,7 +220,7 @@ public final class RuinCommands {
         long seed = state.getLevelSeed();
         int sx = Math.floorDiv(x >> 4, p.spacing()), sz = Math.floorDiv(z >> 4, p.spacing());
         SiteSearch.Stats stats = new SiteSearch.Stats();
-        int excluded = 0;
+        int excluded = 0, foundFree = 0;
         if (biomeShare >= 0) { // what-if: the same rules with another biome share (find rate)
             r = new SiteRules(r.searchRadius(), r.searchStep(), r.coreRadius(), r.sampleStep(), r.maxSpread(), r.outerRadius(), r.maxOuterRise(),
                     r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY(), r.voids());
@@ -223,17 +229,18 @@ public final class RuinCommands {
         for (int i = -cells; i <= cells; i++) {
             for (int j = -cells; j <= cells; j++) {
                 ChunkPos c = p.getPotentialStructureChunk(seed, (sx + i) * p.spacing(), (sz + j) * p.spacing());
-                if (!p.isStructureChunk(state, c.x, c.z)) excluded++; // another set's exclusion zone takes this cell
+                boolean free = p.isStructureChunk(state, c.x, c.z);
+                if (!free) excluded++; // another set's exclusion zone takes this cell
                 var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
                         level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, structure.biomes()::contains);
-                SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats);
+                if (SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats).isPresent() && free) foundFree++;
             }
         }
         double ms = (System.nanoTime() - t0) / 1e6;
         int all = (2 * cells + 1) * (2 * cells + 1);
-        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set",
+        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set, %d sites in the others",
                 id, level.dimension().location(), r.biomeShare(), r.voids().ignore() ? "ignore" : "drop", rulesJson != null ? " with given rules" : "", ms, stats,
-                excluded, all));
+                excluded, all, foundFree));
     }
 
     /**
@@ -271,6 +278,22 @@ public final class RuinCommands {
         double perChunk = total / 1e6 / times / chunks.size();
         return say(src, String.format(java.util.Locale.ROOT, "placebench %s %s %s: %d chunks, %.2f ms per chunk (%d runs)",
                 id, index == 0 ? "core" : "piece " + index, RuinAudit.name(core), chunks.size(), perChunk, times));
+    }
+
+    /** The land's heights over a rectangle, a row per z, logged (see the class comment). */
+    private static int heights(CommandSourceStack src, int x0, int z0, int x1, int z1) {
+        ServerLevel level = src.getLevel();
+        int ax = Math.min(x0, x1), bx = Math.min(Math.max(x0, x1), ax + 63), az = Math.min(z0, z1), bz = Math.min(Math.max(z0, z1), az + 63);
+        StringBuilder sb = new StringBuilder(String.format(java.util.Locale.ROOT, "heights x %d..%d (columns), z %d..%d (rows):", ax, bx, az, bz));
+        for (int z = az; z <= bz; z++) {
+            sb.append(String.format(java.util.Locale.ROOT, "%n  %6d:", z));
+            for (int x = ax; x <= bx; x++) {
+                level.getChunk(x >> 4, z >> 4);
+                sb.append(String.format(java.util.Locale.ROOT, " %3d", level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)));
+            }
+        }
+        LOG.info("[ruins] {}", sb);
+        return say(src, "heights logged");
     }
 
     /** The land along the line from the core's middle through a piece and 16 blocks beyond it (see the class comment). */

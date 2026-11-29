@@ -53,7 +53,7 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **`foundation`:**
   - Builds down to the ground: `top`, then `fill`, then `bottom` rubble.
   - Where the drop is over `solid_depth`, it builds stilts every `stilt_spacing` blocks, with arches between them.
-  - A column that finds no ground within `max_depth` gets only its top layer, never a hanging wall.
+  - A column that finds no ground within `max_depth` gets only its top layer (`top_depth` blocks, at least one: `FoundationProcessor`, `Math.max(1, topDepth)`), never a hanging wall. It never gets nothing: over the void every bottom-layer column hangs one `top` block under itself. So **no foundation on any piece over the void** (see "The End and the void").
 - **`cover`:**
   - `top` goes on the open tops of full blocks, `side` (vines, lichen) on their open sides, across chunk borders too.
   - `medium: water` grows kelp, seagrass and sea pickles where the world has water, waterlogged. Underwater pieces must use structure void where the sea should stay: template air makes a dry pocket.
@@ -210,7 +210,7 @@ Three lanes build the remaining ruins at once: **A** tide, storm, magma; **B** t
   - Write `owner.txt` = exactly `<lane> YYYY-MM-DD HH:MM:SS`.
   - It is stale only if that line parses strictly and is over 90 minutes old.
   - Release it with `rm -rf`, also on failure, and only your own.
-- **Dev server commands** (`/celestialascent ruins ...`): `find`, `place`, `stats`, `bench` (chunk generation), `sitebench`, `placebench` (`[piece]`: 1 times the skirt) and `mapbench`. `sitebench <id> <x> <z> <cells> rules <json>` rates the cells of any structure's set with the site rules you give (a ruin not converted yet), and every `sitebench` counts the cells another set's exclusion zone takes. In another dimension: `execute in minecraft:the_end run celestialascent ruins sitebench ...`.
+- **Dev server commands** (`/celestialascent ruins ...`): `find`, `place`, `stats`, `bench` (chunk generation), `sitebench`, `placebench` (`[piece]`: 1 times the skirt), `mapbench`, `profile` (the land along four lines from a piece) and `heights <x0> <z0> <x1> <z1>` (a grid of the land's heights: where a bank or a pit is). `sitebench <id> <x> <z> <cells> rules <json>` rates the cells of any structure's set with the site rules you give (a ruin not converted yet), and every `sitebench` counts the cells another set's exclusion zone takes. In another dimension: `execute in minecraft:the_end run celestialascent ruins sitebench ...`.
 
 ## Dimensions with a ceiling (magma in the Nether, the Abyss citadel)
 
@@ -251,6 +251,12 @@ Three lanes build the remaining ruins at once: **A** tide, storm, magma; **B** t
 
 `checks.py` catches both now (see the checks above). Tide is sand-heavy: put sand on solid blocks or on the bottom layer, never over air or void.
 
+## Lava (magma)
+
+- **Lava follows the water rules:** structure void keeps the lava sea, template air makes a pocket (a dry room in the lava, which needs a closed shell like a dry room under the sea), and `t.open_water = True` works for lava too (`checks.py` treats every fluid alike).
+- **The cover processor has no lava medium:** nothing grows in lava. Give magma's lists no `medium`; decorate with blocks in the template (magma blocks, basalt, crying obsidian).
+- **No flammable block near lava** (`checks.py`: wood, leaves, wool, hay within a block of lava, up to 3 above it): its random ticks light fire. Nether wood (crimson, warped) does not burn.
+
 ## Overlap and spacing
 
 - A structure set has one `exclusion_zone` (frost uses it for villages, 8 chunks), and **only one of two sets may name the other**: vanilla checks a zone by asking whether the other set places a start nearby (`hasStructureChunkInRange`), which checks the other set's own zone, which asks the first set again, without end (a stack overflow at world generation).
@@ -258,17 +264,40 @@ Three lanes build the remaining ruins at once: **A** tide, storm, magma; **B** t
   - The zone is measured between start chunks (Chebyshev), so two starts lie at least 9 chunks (144 blocks) apart along one axis.
   - Each core may move `search_radius` (at most 24 planned) from its start chunk's middle, so their middles stay at least 144 - 2 x 24 = 96 blocks apart.
   - The capital's pieces should reach at most about 56 blocks from its core's middle and the star gate's at most about 40 (96 together). Plan the R-2 layouts within that, or raise the zone (it may go up to 16).
-  - The cost: every capital start chunk (all of the grid, whether a capital stands there or not: the zone does not know the biome or the site) takes the star gates within 8 chunks of it, about (2 x 8 + 1)^2 / 28^2 = 37 % of the star gate cells (`sitebench star_gate` counts them; see the R-1d numbers below). 10 chunks would take 56 %.
-- Ruin sets that share biomes or meet at their edges need one: frost (frozen peaks, snowy slopes, grove) and storm (jagged and stony peaks) meet on the peaks. Give storm `exclusion=('celestialascent:frost_shrine', 6)` in `D.structure_set`.
+  - The cost: every capital start chunk (all of the grid, whether a capital stands there or not: the zone does not know the biome or the site) takes the star gates within 8 chunks of it, about (2 x 8 + 1)^2 / 28^2 = 37 % of the star gate cells. Measured: 85 of 243 (35 %; `sitebench star_gate` counts them, see "The End and the void"). 10 chunks would take 56 %.
+- Ruin sets that share biomes or meet at their edges need one: frost (frozen peaks, snowy slopes, grove) and storm (jagged and stony peaks) meet on the peaks. **Storm needs `exclusion=('celestialascent:frost_shrine', 6)`** in `D.structure_set` (frost's own zone is taken by villages, and only one side may name the other).
 - Igloos (snowy plains, snowy slopes, snowy taiga): frost's one zone is taken. The skirt no longer cuts other structures, but the core still places over an igloo in its footprint. If a shot shows one, measure how often it happens before adding a datapack exclusion or a site check.
 - Measure the find rate with `sitebench <id> <x> <z> <cells> [biome_share]` before you change site rules.
 - Keep `max_distance_from_center + search_radius + skirt margin <= 128` (the codec refuses more).
 
-## Sky islands (the Fallen Stars sanctums)
+## The End and the void (the ruined capital, the star gate, the sanctums)
 
-- Over the void, `ground()` (the generator's top solid block) returns the world's bottom. Use `fixed_y`.
-- Keep the vault inside the main island or on its own debris island: one hanging under an island over the void floats.
-- The skirt and the foundation do nothing over the void: the skirt finds no ground and leaves the column alone, and the foundation stops at `max_depth` (only the top layer). Shape the island in the template; no skirt.
+Over the void the generator's ground is the world's bottom: a column with no block reads its ground as the minimum build height (0 in the End and the Fallen Stars). Everything that follows the ground follows it there.
+
+- **No terrain matching paths over the void.** Vanilla's projection puts a terrain matching piece on the surface heightmap, which over the void is the world's bottom, and `terrain_steps` looks down through open blocks to the bottom too (`StepsProcessor.groundHeight`). A path is fine on an island only where every column of it has the island's ground under it; between islands, and at an island's edge, use rigid bridges (rigid onto rigid joins jigsaw to jigsaw, no projection).
+- **No foundation on any piece over the void.** The foundation never builds nothing: a bottom-layer column without ground within `max_depth` still gets its top layer (one block at least) hanging under it. Bridges, island rims and debris islands get no `foundation` in their processor list; shape their undersides in the template. Mark them `t.over_void = True` so `checks.py` checks their bottom layer (no sand, fluid or torch standing on nothing).
+- **The skirt** does nothing over the void (no ground: the column is left alone). On an End island it can blend the island's end stone (end stone is skirt ground) where the land is there; in the Fallen Stars it never can (starstone is not skirt ground; reported at server start). Shape a sky island in the template, with its underside under the `ground_level` layer (see "`ground_level` and `fixed_y`").
+- **Site search on End islands:** the void's samples read as the world's bottom, so the default site rules refuse every site near an island's edge (`max_spread` for the core, `max_outer_drop` for the ring). Use `"void": {"mode": "ignore", "depth": 24, "min_solid": 0.85}` (see Site rules): void samples are left out, and at least `min_solid` of the core must stand on the island. The R-1d numbers are below.
+- **R-1d numbers** (`sitebench ... rules`, the dev world's End, seed 1448277976, 3 areas of 81 cells round (3000, 3000), (-6000, 2000), (2000, -7000); rules sketched for R-2, `"water": "any"`, `"biome_share": 0.7`, `"min_y": 30`):
+
+| Ruin (rules) | `void: drop` | `void: ignore` (depth 24, min_solid 0.85) |
+|---|---|---|
+| ruined capital (core 30, step 6, spread 6, outer 48, drop 8) | 50 of 243 cells (21 %); refused: 79 steep, 33 height, 80 biome | 79 (33 %); refused: 14 steep, 64 void, 86 biome |
+| star gate (core 14, step 4, spread 4, outer 28, drop 6) | 92 (38 %); refused: 32 steep, 31 height, 88 biome | 111 (46 %); refused: 6 steep, 37 void, 89 biome |
+| star gate, cells the capital's zone leaves (85 of 243 taken, 35 %) | 58 (24 %) | 69 (28 %) |
+
+  With `drop` the void samples make the core look steep and its median sink to the world's bottom ("height"); with `ignore` those sites are judged on their island, and only cores hanging too far over an island's edge are refused ("void"). Re-measure with your final rules.
+- **The Fallen Stars** have no terrain to search: the sanctums bring their islands. Use `fixed_y` (their old heights: 100 to 140) with the island cone under `ground_level`.
+- **Keep the vault inside the main island** or on its own debris island: one hanging under an island over the void floats.
+- **The star gate** stays in the outer End (its biomes `end_highlands` and `end_midlands`, its id unchanged), 8 chunks from any ruined capital (see "Overlap and spacing").
+
+## The Abyss (the citadel)
+
+- **The dimension** (`dimension_type/abyss.json`): y -64 to 127, a ceiling, no sky light. Its terrain (`worldgen/noise_settings/abyss.json`) is the Nether's 3D noise between a floor that thickens from y -72 to -40 and a roof that thickens from 104 to 128: caverns between about -40 and 104, solid abyssal stone under and over them. **Bedrock is the bottom 5 blocks (-64 to -60) and the top 5 (123 to 127).** No fluid, no surface; abyssal stone is no skirt ground.
+- **The citadel carves its own hall** at `fixed_y`: the template's air carves the cavern out (air replaces whatever the noise put there), and a **closed shell** (walls, floor and ceiling of blocks, no structure void in them) keeps the random caverns from breaking in. Structure void only where the noise's rock may stay (outside the shell).
+- **A sane `fixed_y` band: the hall's floor at 0 to 40.** A hall up to about 50 high then keeps its ceiling under the roof band (104 up), and a vault 17 or more blocks under the floor stays well above the bedrock (-59). From -40 down to -72 the caverns close up, and the rock is solid down to the bedrock; with its floor over 60, a 50-high hall reaches into the roof band.
+- **`ground_level`** is the hall's floor layer; layers under it (the shell's floor, a stair down) are below `fixed_y`.
+- No skirt, no terrain matching pieces (the ceiling; see below). The Void Sovereign keeps its "summon anywhere in the Abyss" rule: the hall is a recommended arena, not a requirement.
 
 ## Per-boss arena geometry (spec section 5)
 
@@ -285,6 +314,11 @@ Three lanes build the remaining ruins at once: **A** tide, storm, magma; **B** t
 
 The arena round-trip test (`arenaRoundTrip`) only checks that the edits happen and are restored, not the geometry. Keep the geometry by design (copy the old arena block for block, `old_arena`) and check it in the shots.
 
+## Merging the Bosses 2.0 base later
+
+- The base's `FailedTestCleanup.dropLeftovers` drops mod mobs loaded from disk outside a running test's ground in the GameTest server. Ruin tests that place guardian minions far from the test grid and wait across chunk reloads (the vault checks: "guardians keep watch", "a guardian stays") could lose their guardians.
+- The base will exempt guardians (being fixed there). After the next base merge, run the ruin tests and check the vault tests by name, not only the total.
+
 ## Every shot
 
 Look for ice spikes or vegetation against walls, buildings half buried on slopes, floating parts, cut faces and square outlines. Fix them; don't explain them away.
@@ -297,9 +331,10 @@ Look for ice spikes or vegetation against walls, buildings half buried on slopes
 - No vault or entry in the fight ring.
 - Guardians use `Guardian:1b` and `PersistenceRequired`.
 - Over the void or on sky islands:
-  - use `fixed_y` or island-aware rules;
-  - keep the foundation off for bridges;
-  - no skirt: it needs ground (see Sky islands).
+  - use `fixed_y` or `"void": {"mode": "ignore"}`;
+  - no foundation on any piece over the void (it always hangs a top block under each column without ground);
+  - no terrain matching path over the void (it drops to the world's bottom);
+  - no skirt in the Fallen Stars (starstone is no skirt ground; see "The End and the void").
 - No skirt, terrain matching paths or `terrain_steps` under a ceiling (Nether, Abyss).
 - No terrain matching path over water: it floats (see Water).
 - In the Nether, set foundation depths on purpose: stilts would reach into lava. `max_depth` stops them, and then only the top layer is built.
