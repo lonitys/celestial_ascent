@@ -610,6 +610,9 @@ before you judge a shot. Back up the shots you report.
   knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`, never `victim.knockback(...)`.
   To make something immune, answer `EntityInvulnerabilityCheckEvent` (an armour set: `ArmorAbility.invulnerableTo`),
   never cancel `LivingIncomingDamageEvent`: NeoForge 21.1 then leaves the damage on the victim's damage stack.
+- **A boss explosion names the boss or its projectile as the explosion's source entity** (`level().explode(this, ...)`),
+  never null: `BossKnockback`'s explosion listener can only attribute it through that source, so a null one's knockback
+  stays vanilla's raw push, into the void or lava.
 - **A push after a hit** (an area's shove, a lift, a throw) is made safe together with the hit's knockback:
   `e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push))); e.hasImpulse = true; e.hurtMarked = true;`
   (`CelestialBoss.hitArea`, the Frost Titan's slam, spikes and throw). `SafePush.of(e, push)` followed by `e.push(...)`
