@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FogType;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -126,6 +127,16 @@ final class VanillaFxBackend implements FxBackend {
     @Override
     public void endSheets() {
         end(Layer.SHEET);
+    }
+
+    /** For the block models' render types (a stained-glass roof over a zone). */
+    private static final net.minecraft.util.RandomSource MODEL_RANDOM = net.minecraft.util.RandomSource.create(42);
+
+    /** 1.21.1: the block model's render types include the translucent one (NeoForge's model data API). */
+    @Override
+    public boolean translucentBlock(BlockState state) {
+        return Minecraft.getInstance().getBlockRenderer().getBlockModel(state)
+                .getRenderTypes(state, MODEL_RANDOM, net.neoforged.neoforge.client.model.data.ModelData.EMPTY).contains(RenderType.translucent());
     }
 
     @Override

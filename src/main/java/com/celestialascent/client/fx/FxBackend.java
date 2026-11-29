@@ -1,6 +1,7 @@
 package com.celestialascent.client.fx;
 
 import com.celestialascent.boss.WarningZone;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Everything the effect painters ({@link SheetPainter}, {@link SprayPainter}, {@link CrystalPainter},
@@ -241,6 +242,15 @@ public interface FxBackend {
      * leaves it out where its fog is skipped (in a fluid, blind or in darkness).
      */
     default void skyFlash() {}
+
+    /**
+     * Whether a block is drawn in the world's translucent pass (stained glass, ice, slime): a warning zone under it keeps
+     * its lines in the entity pass ({@code FxRenderer.takesOver}). The block models' render-type API is version specific
+     * (1.21.5 moves it), so it lives here.
+     */
+    default boolean translucentBlock(BlockState state) {
+        return false;
+    }
 
     /** The nearest a volume's fog ever closes in (blocks): the arena stays readable. */
     float FOG_NEAREST = 24;

@@ -134,8 +134,6 @@ public final class FxRenderer {
     /** Effects left out past the hard ceiling are logged once per run. */
     private static boolean warnedCeiling;
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
-    /** For the block models' render types (a stained-glass roof over a zone). */
-    private static final net.minecraft.util.RandomSource MODEL_RANDOM = net.minecraft.util.RandomSource.create(42);
 
     /**
      * Dev (showcase): time spent drawing (and its longest frame), frames, vertices drawn and estimated (what the budget
@@ -403,22 +401,20 @@ public final class FxRenderer {
     /**
      * Whether a zone lies in real water (any fluid) or under translucent blocks (stained glass, ice, slime) at its origin,
      * its middle or its far end: from its own block up to 8 above. Lines drawn after the translucent blocks would be
-     * hidden by them there.
+     * hidden by them there. Which blocks are translucent the backend says ({@link FxBackend#translucentBlock}).
      */
     private static boolean underTranslucent(WarningZone zone, double midX, double midZ, double farX, double farZ) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return false;
         double[] xs = {zone.getX(), midX, farX}, zs = {zone.getZ(), midZ, farZ};
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        var blocks = Minecraft.getInstance().getBlockRenderer();
+        FxBackend be = backend();
         for (int k = 0; k < 3; k++) {
             for (int dy = 0; dy <= 8; dy++) {
                 pos.set(xs[k], zone.getY() + 0.05 + dy, zs[k]);
                 if (!level.getFluidState(pos).isEmpty()) return true;
                 var state = level.getBlockState(pos);
-                if (state.isAir()) continue;
-                if (blocks.getBlockModel(state).getRenderTypes(state, MODEL_RANDOM, net.neoforged.neoforge.client.model.data.ModelData.EMPTY)
-                        .contains(net.minecraft.client.renderer.RenderType.translucent())) return true;
+                if (!state.isAir() && be.translucentBlock(state)) return true;
             }
         }
         return false;
