@@ -602,7 +602,7 @@ No attack skips its windup in a chain, so there are no `_chain` clips.
 
 | Clip | Ticks | Stage | What it is |
 |---|---|---|---|
-| `idle`, `idle_p2`, `idle_p3` | 80, 64, 48 (loops) | 1, 2, 3 | a king at rest, breathing slowly, the cape rippling → braced, arms out, fists flexing, a slow turn of the torso, the cape billowing → crouched and wide, a fine shudder of void, the core pulsing fast, the cape whipping |
+| `idle`, `idle_p2`, `idle_p3` | 80, 64, 48 (loops) | 1, 2, 3 | within 10 degrees of the base pose throughout (see below): a sovereign at rest, one slow breath, the claws curling, the crown swaying → restless, two breaths: the shoulders heave, the arms lift out and the claws flex, the shards pulse outward, the star throbs, the shoulder blades flex → ravenous, two quick breaths: each bows it a little forward, the arms spread with the claws twitching, the shards flare, the star blazes, a fine shudder, the spectral arms drift, the shard wheel rocks |
 | `walk`, `walk_p2`, `walk_p3` | 40, 36, 32 (loops) | 1, 2, 3 | a heavy royal march, the cape trailing → lower, arms out, a jolt at each step → crouched, longer strides |
 | `intro` | 120 | 1 | under the ground in its portal (0-4); its hands reach straight up out of the pool, crown and head after them (4-8); its fists swing out to hover over the rim (8-11) and slam onto the pool's edge and rim on "grip" (12, on `INTRO_GRIP_*`) and it hauls itself up (12-20: the fists solved every 2 ticks, measured on every tick); lets go and steps out, right foot then left (20-30, on both feet on "out"); stands (the portal closes on "close", 34, Java); looks about the arena (44-60); gathers and roars on "roar" (66: arms up and out, head back, core blazing); settles (88-104) |
 | `phase2` | 70 | 2 | jolted (0-3), hunches with its arms drawn in before its core as the crystals grow (3-12), the surge on "surge" (14): arms flung wide, chest out, head back, core flaring, cape flung up; holds shaking (to 44); settles into the stage-2 stance |
@@ -818,10 +818,11 @@ tour's end, no `FAIL` line. The run before it (without the end summary) had no `
   asserts it every half tick: until tick 11 every point where an arm crosses the ground lies on the black pool, from
   then to 20 on the pool or its rim (0.00 past it now). The forearms overlap the torso 2.5 units at tick 10 (under the
   ground; 2.4 before).
-- **The intro's facing is held**: the Colossus keeps the facing its portal opened with through the INTRO scene
-  (`introYaw`). `introFollowsTheClip...` failed 2 runs in 8 here ("a fist on the rim: 2.49 out, the pool's edge 2.85"):
-  the portal some 25 degrees off the body by tick 3. Five logged runs showed the yaw steady from the intro's first tick,
-  so the cause is not pinned down; holding the facing makes the portal and the fists agree whatever turned it.
+- **The intro's facing** (superseded): `introFollowsTheClip...` failed 2 runs in 8 here ("a fist on the rim: 2.49 out,
+  the pool's edge 2.85"), the portal some 25 degrees off the body by tick 3. The warm-up held the Colossus's facing
+  through the INTRO scene with a lane-local `introYaw`; that hold is gone since the Sovereign's fix round 2: the base
+  holds every boss's intro facing now (898aa0c, `holdFacing` in `beginIntro`; see "Fix round 2" under the Void
+  Sovereign).
 - **The death's tabard and shins**: see "Checks" above (`tabard_clear`, the hip, `ground_check`).
 - **`blend_stagger` shots**: the frames (1-5 and 7 after the hit) mostly showed the idle. `colossusSequence(...,
   awaitStagger)` now shoots the hit (`_hit`), steps the game a tick at a time with unnamed probe steps until
@@ -858,7 +859,7 @@ before the boss damage multiplier and armour.
 | `shadow_step` (new, gap closer) | 1-3 | 14 / 4 / 12 | 6-30 | 90 | 11 | 20 + Wither I 3 s | the cleave's cone (half angle 60, reach 5) shows from the start 2.5 blocks behind its target (its back to where it looks), pointing at it; it steps out of the shadows there on tick 8 (the spot checked again first) and cleaves on the impact; a push of 0.6 |
 | `void_snare` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 12 + grounded | a chain of void from its chest to the flier widens through the windup; it strikes on the first ACTIVE tick with sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
 | `wraith_call` | 2-3 | 15 / 4 / 11 | 0-40 | 240 | 8 | none | 2 + stage Void Wraiths (3, 4) round it, at most 4 of its own alive |
-| `collapse` | 2-3 | 25 / 4 / 11 | 0-30 | 180 | 9 | 12 | a circle (2.5) on the ground under each of up to 6 creatures in reach (chosen as the meteors choose them); on the impact the ground in each caves in a block deep (timed edits, tag `collapse`, back after 200 ticks) |
+| `collapse` | 2-3 | 25 / 4 / 11 | 0-30 | 180 | 9 | 12 | a circle (2.5) on the surface round each of up to 6 creatures in reach (chosen as the meteors choose them; the surface: the highest ground in the circle within 1.5 of the ground under it, never a hole's floor); on the impact the ground in each caves in a block deep (timed edits, tag `collapse`, back after 200 ticks) |
 | `void_chains` (new) | 2-3 | 16 / 80 / 12 | 0-16 | 300 | 9 | 10 per yank | up to 3 creatures in reach and sight (chosen as the meteors choose them) chained to it, the chains widening through the windup, the leash (8) a channel ring round it; through ACTIVE whoever is more than 8 blocks off (horizontally) is yanked back toward it and hurt, at most once every 20 ticks; a chained flier is dragged down (grounded) as the chains lock |
 | `unmaking` (ult) | 3 | 20 / 70 / 20 | 0-40 | 200 | 10 | 22 per blast | `mobile()`: four blinks 18 ticks apart, each at the next creature in reach in turn: a circle (5) on ground beside it shows, it steps out there 6 ticks later and blasts 14 ticks after the circle showed (ultimate damage, a push of 1.6) |
 | `abyssal_throne` (new) | 3 | 30 / 6 / 14 | 0-24 | 900 | 8 | 8 every 20 ticks where the floor is gone | arena edit; see "The abyssal throne" |
@@ -900,7 +901,9 @@ the wraith). None arrive with the stage changes; wraith_call brings them.
   you can step out of, not a drop. A deeper pit (two blocks) cannot be jumped out of, and a player who fell in would
   sit in the hurting zone until the ring came back (up to 20 s). What holds now (fix round): the Sovereign's own
   crumbling never deepens a pit that is open already (its collapse pits, a throne ring, a natural hole: `crumble` skips
-  a column whose floor is more than 0.5 below the ground it is measured from, or has a boss edit over it), and the
+  a column whose floor is more than 0.5 below the ground it is measured from, or has a boss edit over it; that ground
+  is the surface, never a hole's floor: the throne's measured once as it starts, the collapse's round its victim, see
+  "Fix round (stage-b review)"), and the
   Abyss's own cracking stone does not crack under one of its pits, nor under a natural hole beside one, while the pit
   is open (`AbyssalStoneBlock.pitFloor`). What it does not stop: the Abyss cracking its stone elsewhere as in 1.x (a
   player standing still on natural abyssal stone away from the pits sinks a block, then another), so a two-deep hole
@@ -945,7 +948,9 @@ ice, one in the air and a pig swimming too (see "Fix round 2"). **To be confirme
 ### The abyssal throne
 
 - As it lands (the attack's impact) the throne starts round the ground the Sovereign stands on: six rings of 2 blocks
-  from 18 down to 6 blocks out. Ring k (0 the outermost) shows a warning ring zone for 40 ticks, then crumbles at
+  from 18 down to 6 blocks out. That ground's height is measured once, there (the surface under its body: the highest
+  ground under it within 1.5 of its middle column's, so a hole under its middle does not count), and saved
+  (`ThroneY`): never again from the middle column, which may sink while the throne runs. Ring k (0 the outermost) shows a warning ring zone for 40 ticks, then crumbles at
   40 + 72 k ticks (the last at 400: "for 20 s"). 40 ticks after the last, the rings come back one every 20 ticks, the
   innermost first (the last at 540). The floor within 6 blocks never crumbles: stand there, by the Sovereign.
 - **A ring crumbles** column by column (`crumble`): the floor block (found by `ZoneGround.groundY`, from 0.5 below to
@@ -961,11 +966,14 @@ ice, one in the air and a pig swimming too (see "Fix round 2"). **To be confirme
   tick a ring crumbles or comes back the shown zone goes and a new one comes at once (it used to wait up to 4 ticks for
   its next step). Columns that did not crumble (refused, a candle, no floor) are in the zone all the same: one rule for
   the whole ring.
-- **Saved** (trap 5): its start, middle and the rings crumbled are in the Sovereign's NBT; `passiveTick` runs it from
-  there, so a reload picks it up. A ring that came due while the Sovereign was away (or is due so soon that its warning
-  would be cut short) never crumbles unwarned: it gets a fresh warning of 40 ticks first, if that ends before the ring
-  is to come back, else it does not crumble at all (`rescheduleAfterLoad`). Rings crumbled before the unload stay as
-  they are; their edits end on their own. It runs outside scenes and while staggered; a Sovereign that dies stops it (its
+- **Saved** (trap 5): its start, middle, ground height and the rings crumbled are in the Sovereign's NBT;
+  `passiveTick` runs it from there, so a reload picks it up. After a load the rings not crumbled yet go in ring order
+  (`rescheduleAfterLoad`): each at its time in the schedule, or, if that came while the Sovereign was away (or is so
+  soon that its warning would be cut short), after a fresh warning of 40 ticks, and at least 72 ticks (`THRONE_STEP`)
+  after the ring before it, so never two at once. A ring that would then be open for less than `THRONE_MIN_OPEN` (60
+  ticks, or its own time in the schedule if that is shorter: the innermost ring's is 40) before it comes back does not
+  crumble at all, nor do the rings inside it (they come back sooner). Rings crumbled before the unload stay as they are;
+  their edits end on their own. A throne saved without `ThroneY` measures it once at its first use. It runs outside scenes and while staggered; a Sovereign that dies stops it (its
   death restores every edit).
 - **Arena changes off** (`arenaChanges=false`, mob griefing, claims): nothing crumbles; the warnings and the zone come
   and hurt the same (rule 4.4's stand-in is the zone itself).
@@ -1125,7 +1133,7 @@ builds the same set (`clips()` delegates), its geometry and textures byte-identi
 | Clip | Ticks | Stage | What it is |
 |---|---|---|---|
 | `idle`, `idle_p2`, `idle_p3` | 80, 64, 48 (loops) | 1, 2, 3 | a sovereign at rest, breathing slowly, the claws curling, the crown swaying → restless: the shoulders heave with each breath, the arms lift out and the claws flex, the crown's shards pulse outward, the star throbs → ravenous: each breath bows it forward and sinks it on its knees, the arms spread with the claws twitching, the shards flare wide, the star blazes, a fine shudder |
-| `walk`, `walk_p2`, `walk_p3` | 48, 40, 36 (loops) | 1, 2, 3 | a slow regal stride, the cloak trailing → heavier, the shoulders rolling, the arms out → a hunched stalk, longer strides, the arms wide; they start on the passing pose |
+| `walk`, `walk_p2`, `walk_p3` | 48, 40, 36 (loops) | 1, 2, 3 | a processional step-and-close, the feet together on the first frame and halfway (see below): a slow, stately procession, the cloak trailing → heavier, the shoulders rolling into each step, the arms out → a stalk, quicker and longer steps, leaning into each, the arms flung wide |
 | `intro` | 120 | 1 | kneeling as it forms out of the void, head bowed, claws on the ground (solved), its halo gone and its star dark, the crown's shards lying on the floor round it; they rise and gather into the crown ("rise" 6, the last back by 30), the halo grows back; the star kindles on "ignite" (22); it rises onto its feet, standing on "stand" (36, before the veterans' cut at 40); looks about (44-60); gathers (60-68) and roars on "roar" (70: arms flung up and out in a V, head back, the crown flared, the star blazing); settles into the idle's pose (86-108) |
 | `phase2` | 70 | 2 | jolted (0-3), hunches with its arms drawn in before its star (3-14), the surge on "surge" (16): arms flung up and out in a V, chest out, head back, the crown flared, the halo grown, the star blazing, the cloak flung up; holds shaking (to 44); back to the base pose by 62 |
 | `phase3` | 70 | 3 | doubled over (0-4), rises with its arms climbing over its head (5-14), the surge (16): arms thrown up and out, head back, a roar, the crown flared further; holds shaking; back to the base pose by 62 |
@@ -1149,13 +1157,29 @@ builds the same set (`clips()` delegates), its geometry and textures byte-identi
   at the export), so "main" blends 0 ticks (guide rule 13). An attack that runs in every stage must start and end on
   stage 1's base pose (the contract), and "main" then cuts straight to the stage's idle: with stage postures every such
   attack's end would pop into the stage-2/3 crouch, and so would the single stagger clip. So all three idles, both
-  stage changes' ends, the stagger and every attack start and end on the rest pose; a stage shows in how it moves (the
-  breathing heave and crouch mid-loop, the arms spreading, the claws flexing, the shards flaring, the star throbbing)
-  and in the parts BossRenderer grows (the void crown and shoulder blades at stage 2, the spectral arms and the shard
-  wheel at stage 3). The one cut that is not seamless is idle to walk (the walk starts on its passing pose: a foot
-  lifted 4 pixels; stage 2/3 add 3 and 5 degrees of hunch and a few of arm spread). Phase 3 could move the halo and the
-  star onto the Titans lane's `spinningBones` (the Storm Titan's renderer spin, lane-local there): with them spun after
-  the clips, "main" could blend 5 ticks and the stages could have postures of their own.
+  stage changes' ends, the stagger and every attack start and end on the rest pose.
+- **The idles stay near that pose** (since the fix round). "main" also cuts from whatever frame an idle is on into the
+  stagger, the death (always from stage 3) and the walk. Stage b's idles sank and crouched mid-loop: idle_p3 at tick
+  24 had the shins at 51.8 degrees and the thighs at 32 (idle_p2: 31.6 and 20, the stage-1 idle 18.2 at the shins),
+  so those cuts popped by up to 52 degrees (stage b's notes said "3 and 5 degrees of hunch": that was the walks' torso
+  only). The legs are straight in the rest pose (thigh 15 and shin 17 pixels in line), so a tenth of a pixel of sink
+  bends the knees 10 degrees: no idle sinks or rolls the pelvis now. `base_check` asserts every rotation within 10
+  degrees and every position within 2 pixels of the base pose at every frame of each stage idle (now at most 7.4, 8.1
+  and 9.1 degrees, 1.1, 1.5 and 1.7 pixels: the stage-1 claws, the cloak in stages 2 and 3, a crown shard). A stage
+  shows in its timing (one slow breath a loop; two restless ones; two quick ones with a shudder), in how much the upper
+  body moves (the shoulders heave, the arms lift out, the claws flex and twitch, the shards flare, the star throbs) and
+  in the parts BossRenderer grows, which the stage idles now move (the shoulder blades flex and the void crown sways
+  from stage 2; the spectral arms drift and the shard wheel rocks at stage 3).
+- **The walks start on that pose** (since the fix round): a processional step-and-close. In each half of the loop one
+  foot steps out ahead and the other closes beside it (the right leads, then the left), so both feet stand together
+  under it on the first frame and halfway: 0.0 degrees off the base pose there (stage b's walks began on the passing
+  pose, a shin 58, 61 and 65 degrees off). Planted feet slide back at the old stride's ground speeds (12.5, 16.7 and
+  20.4 pixels a second), the hips dip as the feet spread (1.6 to 2.3 pixels). `base_check` asserts the feet-together
+  frames (and every loop's seam). Mid-step a walk is a walk (the shins bend up to 53 to 61 degrees), so a cut out of
+  it there (walk to idle as it stops, walk to stagger or death) still jumps; that waits for phase 3's blends.
+- Phase 3 could move the halo and the star onto the Titans lane's `spinningBones` (the Storm Titan's renderer spin,
+  lane-local there): with them spun after the clips, "main" could blend 5 ticks (every cut above, the walks' mid-step
+  ones too) and the stages could have postures of their own.
 - **Halo and star at the attack's start:** the "attack" controller blends 4 ticks from the idle's frame into the
   attack's first; the spin steps fold to within half a step, so the halo turns back up to 30 degrees and the star up to
   90 over those 4 ticks (as with the 1.x clips).
@@ -1204,7 +1228,8 @@ builds the same set (`clips()` delegates), its geometry and textures byte-identi
   surge's ring, 30 points 3 blocks out, on exactly the surge's TRANSITION tick), `deathFollowsTheClip` /
   `plainDeathFollowsTheClip` (the halo's shatter on the DEATH tick of `DEATH_HALO`, the implosion's ring and sound on
   `deathCollapseTick()`, once each, in both modes). Sounds count only within 4 blocks of the test's own Sovereign: the
-  first version also heard another batch's Sovereign kindling 30 ticks later (batches run side by side).
+  first version also heard another Sovereign kindling 30 ticks later. Batches run one after another; that one was a
+  failed test's Sovereign left ticking (a failed test did not clean up then; the base's `FailedTestCleanup` does now).
 
 ### Showcase (stage b)
 
@@ -1232,7 +1257,8 @@ it does the Colossus: framework-owned, for the effects pass.
 - `_blend_start_t<k>`, `_blend_end_t<k>` (abyssal_rend from and back into idle_p2; the first run used void_chains,
   whose chain yanked the target stand into the view and whose beam crossed it), `_blend_stagger_t<k>` (the stagger began
   1 tick after the hit; its clip shows 1 tick later: `clipLag` 1);
-- `_idles`, `_idle_p1/2/3` (each at its loop's middle, its breath deepest), `_walk_p1/2/3[_2]`, `_antiair` (the snare's
+- `_idles`, `_idle_p1/2/3` (since the fix round frozen on its breath's deepest frame: 40, 16 and 12, the game stepped a
+  tick at a time until "main" shows it), `_walk_p1/2/3[_2]`, `_antiair` (the snare's
   chain hauling the flier down), the arena (before, during, the throne, from the ground, after: matching before) and
   the Void Wraith as in stage a;
 - `boss2_void_sovereign_anim_check_result`: `[AnimCheck] PASS: 65537 frames watched` over the whole tour (and `PASS:
@@ -1251,3 +1277,121 @@ it does the Colossus: framework-owned, for the effects pass.
   one tick on (`deathTime - 1`), as the scheduled ones do.
 - **Test players stand off the ground** unless told: `SafePush.walkablePull` reads `onGround()`, so a pull test's land
   walker must be set on the ground (`PullMedia` does, every tick), or it is pulled as in the air.
+
+### Fix round (stage-b review)
+
+- **I1, crumbling from a hole** (9829b1d). The 0.5 rule (`crumble` leaves a floor more than half a block below the
+  ground it is measured from) was measured from heights that could themselves lie in a hole, so two-deep holes still
+  came:
+  - the collapse measured each circle from the ground under its victim: a player standing in a natural hole a block
+    deep (the Abyss's stone cracks away under anyone who stands still for about 2.4 s) had the hole's floor crumble
+    too. Each circle now lies on the surface round its victim: the highest ground over the circle's columns that lies
+    within 1.5 of the ground under it (a step counts, a wall does not), never below it (`collapseGround`, `surface`).
+    The circle is drawn there (a zone reaches 3 blocks under itself, so the player in the hole is hit as before).
+    `collapseLeavesAHoleOneDeep`: the player in a hole, the floor round it caves in, the hole's floor stands, no column
+    two deep (failed on the old code: "the hole's floor stands").
+  - the throne measured its middle column every tick. A middle that sank a block (a player standing there) had the
+    rings crumble their natural holes a second block; one that sank two crumbled no floor but the holes': 1x1 shafts two
+    deep in the hurting zone, which nobody can jump out of. Its ground is now measured once as it starts (the surface
+    under its body, `throneGround`), saved as `ThroneY`. `throneSunkMiddleMakesNoDeepCell`: a real throne with natural
+    holes in rings 4 and 5, the middle column sunk a block before ring 4 and a second before ring 5; each ring crumbles
+    its floor, both rings' holes stay one deep, no column ends two deep (failed on the old code: "ring 4's hole at 14,
+    1, 14 is still one deep").
+- **I2, the stage idles' cuts** (be7db96): see "The idles stay near that pose" and "The walks start on that pose" under
+  the stage-b animations. Numbers (degrees off the base pose, the worst channel at any frame, from the exported file):
+
+  | Clip | Stage b | Now |
+  |---|---|---|
+  | `idle` | 18.2 (the shins, tick 40) | 7.4 (a claw) |
+  | `idle_p2` | 31.6 (the shins, tick 33; the thighs 20) | 8.1 (the cloak) |
+  | `idle_p3` | 51.8 (the shins, tick 24; the thighs 32) | 9.1 (the cloak) |
+  | `walk` / `walk_p2` / `walk_p3`, first frame | 58.0 / 60.9 / 65.1 (a shin) | 0.0 (0.4 for the feet's IK, as every clip) |
+
+  Positions now at most 1.1, 1.5 and 1.7 pixels in the idles (the stage-b idle_p3: a shard 5.6, the hips 3.2 down).
+  `base_check` in the anim script asserts it (10 degrees, 2 pixels, every loop's seam); `animkit/check.py` finds no
+  clipping in the six loops at any stage, the idles' feet planted (0.1 at most).
+- **Rings due at once after a load** (9829b1d): several came due together and crumbled on one tick (a band up to 12
+  blocks wide), and a ring put back to a tick before its restore dropped for that tick. Now in ring order, a step
+  apart, at least 60 ticks open or skipped (see "The abyssal throne"). `ringsDueAfterALoadComeOneAtATime` (rings 0 to 2
+  due while away: at 40, 112, 184 ticks after the load, only ring 0 warned at first; rings 3 to 5 skipped) and
+  `throneSurvivesAReload` (ring 4 crumbles after its warning; ring 5, due 27 ticks after it before, is never warned and
+  never crumbles); both failed on the old code. The load tests that watch ring 5 alone mark the outer five crumbled
+  before the load (`OUTER_FIVE`).
+- **The surge test in both scene modes**: `surgeFollowsTheClip` sets cinematic scenes, its new twin
+  `plainSurgeFollowsTheClip` plain ones (the 30-tick stage change, the clip at 2), each put back as the stage change
+  begins and after its batch.
+- **The shadow step's step-out** (0cccbb5): it sent 30 large smoke over the body's height where it came out, which hid
+  the body at the impact after it. Now a low wisp of smoke and void round its feet (`shadowWisp`, also at the planned
+  spot as it starts); the column stays where it sinks in.
+- **Stale notes and comments**: "batches run side by side" (here and in `VoidSovereignTests.sounds`) was wrong: batches
+  run one after another, and the stray sound came from a failed test's boss left ticking (the base's
+  `FailedTestCleanup`, merged in this round, ends that); the warm-up's `introYaw` bullet now says that hold is gone.
+- **Shots** (`run/screenshots/ca_boss2_void_sovereign_*.png`, backed up in `run/screenshots_backup/sovereign_b_review/`;
+  `client/Showcase.java` changed in the Sovereign's own steps only: `sovereignSeek`, `sovereignMain`, `sovereignLogShot`,
+  `sovereignFrontLow`, `sovereignDeathEye`, `sovereignSequence`'s seek, walker and camera, the blend and loop steps):
+  - `_blend_stagger_t0` to `_t6`, now from idle_p3: the frozen game is stepped a tick at a time until "main" on the
+    client shows the idle's middle (`sovereignSeek`: GeckoLib's animation time less the controller's start; each shot
+    logs the clip and frame "main" showed). `_t0` idle_p3 at 22.4, the stagger began a tick after the hit, `_t1` the
+    stagger clip at 1.5: upright to upright, the legs straight in both, no jump (stage b's frame there crouched 52
+    degrees at the shins).
+  - `_blend_death_t0` to `_t6` (new; the death always starts from stage 3): idle_p3 at 23.5, then the death clip at
+    0.7 in the same stance (`sovereignFrontLow`: the camera looks a little down, so the DEFEATED card lies under it).
+  - `_blend_walk_t0` to `_t8` (new): idle_p3 at 21.4 and 22.4, walk_p3 at 0.7 from `_t2` on, its feet together, then
+    the first step; it turns toward where it walks.
+  - `_blend_end_t38` to `_t43` from collapse (its circles and cracks lie under the target behind the camera):
+    the clip's last frame and idle_p2 at 0.8 match. abyssal_rend's end (stage b) and void_cleave's (this round's first
+    try) still had their cones of void across the view.
+  - `_blend_start_t0` to `_t6` (abyssal_rend from idle_p2, as in stage b).
+  - `_death_halo`, `_death_collapse` from `sovereignDeathEye` (9.5 blocks out, 6.7 degrees down): the whole body
+    between the top bar and the card (the first try at 3.6 degrees left the feet on the card's name line).
+  - `_idles`, `_idle_p1/2/3` (frozen at 40.4, 16.5 and 11.5: each breath's deepest), `_walk_p1/2/3[_2]`.
+  - `_shadow_step`, `_shadow_step_m8` (the low wisp where it will come out, the column where it stands), `_t1`,
+    `_shadow_step_impact`, `_pose_m7`, `_pose_m5`, `_void_cleave_impact`, `_abyssal_rend_impact`: the body shows at the
+    impacts; what is left round them is each attack's own cone of void (Fx 2.0's to replace).
+  - `boss2_void_sovereign_anim_check_result`: `[AnimCheck] PASS: 30019 frames watched` (the re-shoot's: `PASS: 21466`),
+    no `FAIL` line.
+
+## Open for phase 3
+
+Everything the Empire and Abyss lane leaves for the integration pass, from its spec and quality reviews, in one place
+(the Colossus's balance items also stand in its own section).
+
+- **Fx 2.0 for all three Empire bosses.** Their effects are still stage b's particles and block displays. The Sentinel
+  Construct's and the Ender Colossus's have no list of their own here (their lasers, cannon fire, rifts, bullets,
+  portals and the crystals' beams as the moveset tables describe them); the Void Sovereign's: the rift (shadow step, the
+  Unmaking's blinks, the wraiths' arrival, the intro's forming), the throne's pits as void, the black hole's vortex,
+  the meteors' fall and impact, the chains and the snare as real chains, darkness (the rend's wedge, the stage-3 aura,
+  the collapse's cracks) and the scene beats now timed to the clips (see "Effects for Fx 2.0").
+- **The framework's stage-change shockwave hides the boss** in the scene's first ticks (white explosion puffs round it:
+  the Colossus's and the Sovereign's `_phase2_t4`, `_phase3_t4`). Framework-owned.
+- **Spinning bones, then blends and stage postures.** The Sovereign's halo and star spin, so "main" blends 0 ticks.
+  With the Titans lane's `spinningBones` (the spin applied after the clips) "main" could blend 5 ticks: the walks'
+  mid-step cuts (walk to idle, walk to stagger or death) would stop jumping, and the stages could take postures of their
+  own (the spec's "each phase also changes the posture").
+- **Clean-up on a GameTest failure.** A failed test used to leave its boss and its mock players ticking, and the
+  batches after it broke (seen: `colossus_ambush_throw`, `colossus_guards`, `sovereign_unmaking_persist`; in this
+  round's red run `ambushFlingsToItsRightTowardHome` and `unmakingOutlivesItsTarget` failed beside the four red tests).
+  That was the flake cause, not those tests. The base fixed it while this round ran (`FailedTestCleanup`, f1b85d3,
+  merged here): phase 3 only has to watch that those neighbours no longer fail after a real failure.
+- **Confirm by hand in a real client** (test players have no physics): the black hole and the gravity well can be walked
+  out of on land, on packed ice, in water and in the air (a sprint-jump).
+- **Balance:**
+  - the Colossus's healing crystals: 3 % a second, up to 90 % of its health over their life, and back to back (the
+    move's cooldown is shorter than the crystals' life);
+  - the Colossus's rift_storm: overlapping bullets can keep a player levitating through the whole storm;
+  - five guards plus up to four Riftlings at the Colossus's stage 3;
+  - the throne's band damage (8 every 20 ticks where the floor is gone);
+  - the Unmaking: up to 88 on one player in every circle;
+  - a possible fifth Void Wraith for up to 20 ticks after an unload (one that comes back reports in on its own check).
+- **The Abyss's own cracking stone inside a live Sovereign arena**: a player standing still sinks a block, then
+  another, outside any record, and the block comes back by its raw 1200-tick refill. The pits and the holes beside them
+  are spared (`AbyssalStoneBlock.pitFloor`), the rest of the arena is not.
+- **LANE-GUIDE: document `BossKnockback.Ally`** in §3.6 (allies), §8 ("Knockback is the framework's": it still says the
+  Void Sovereign's wraiths are not covered) and `BossKnockback`'s class javadoc (its list of what it covers).
+- **The Codex** still says "four phases" for the Sovereign (the guide chapter, shared).
+- **Merge with the Stars lane:** unify `tools/art/bosses/validate.py`'s minion contract (the two lanes wrote different
+  schemas); keep both sides' lines in `client/Showcase.java`, the lang files (then regenerate with `runData`) and the
+  loot lines.
+- **The port pass:** `VoidWraith.doHurtTarget` copies vanilla's (to send a Knockback weapon's push through
+  `BossKnockback.knockback`), and its signature changes in 1.21.2 and later.
+- **The Colossus's own items** in its "Open for phase 3 (balance)" section.

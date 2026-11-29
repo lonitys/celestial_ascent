@@ -47,8 +47,8 @@ import java.util.function.Consumer;
  * player, holding still through its recovery; the combo; the moves that outlive their target; its meteors' gap; the
  * black hole one can walk out of (trap 10's model); the shadow step behind its target (checked again, never over a
  * drop); the snare that grounds a hovering flier; the chains that yank a stray back; the collapse's pits and the
- * abyssal throne's rings (outside in, back inside out, never a drop into a cave, across a reload, and without arena
- * edits); its Void Wraiths (capped, spared, gone with it); the hiding answer, the ranged rule and a real fight whose
+ * abyssal throne's rings (outside in, back inside out, never a drop into a cave nor two deep from a hole, across a
+ * reload one ring at a time, and without arena edits); its Void Wraiths (capped, spared, gone with it); the hiding answer, the ranged rule and a real fight whose
  * arena is restored.
  *
  * <p>The Sovereign stands in the test floor (stone at y 1) where it must not move, and on it (y 2) where it must. The
@@ -1521,8 +1521,9 @@ public final class VoidSovereignTests {
     }
 
     /**
-     * The sounds of that event in those packets played within 4 blocks of {@code boss} (the tests of other batches run
-     * beside this one, and their bosses' sounds carry).
+     * The sounds of that event in those packets played within 4 blocks of {@code boss}. Batches run one after another;
+     * another boss's sounds came from a failed test's boss left ticking (before {@link FailedTestCleanup}), and the
+     * filter stays against any other boss about.
      */
     private static int sounds(List<Object> sent, net.minecraft.sounds.SoundEvent sound, net.minecraft.world.entity.Entity boss) {
         int n = 0;
