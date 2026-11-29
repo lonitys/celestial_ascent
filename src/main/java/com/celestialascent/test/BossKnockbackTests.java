@@ -1,11 +1,13 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,13 +17,19 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.projectile.windcharge.WindCharge;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -224,6 +232,123 @@ public final class BossKnockbackTests {
         });
     }
 
+    /**
+     * A boss's area hit ({@link CelestialBoss#hitArea}: the hit, then a push away from its centre with 0.35 of it up) on
+     * a player one block from a lava pool, the boss and the centre on the far side, with the strongest push a boss uses
+     * (1.6): added raw to the hit's knockback it would throw the player 10 to 15 blocks, into the lava. The combined
+     * velocity is made safe: it lands on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void hitAreaNeverThrowsIntoLava(GameTestHelper h) {
+        hitAreaByAnEdge(h, true);
+    }
+
+    /** The same by the void. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void hitAreaNeverThrowsOverTheVoid(GameTestHelper h) {
+        hitAreaByAnEdge(h, false);
+    }
+
+    private static void hitAreaByAnEdge(GameTestHelper h, boolean lava) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        if (lava) rig.lavaPool(6, 10, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                rig.ready(p, Vec3.ZERO);
+                Vec3 center = h.absoluteVec(new Vec3(2.5, TOP, 5.5));
+                double push = 1.6;
+                rig.assertOffGround(p, new Vec3(push, LIFT + 0.35 * push, 0)); // in the lava, or past it
+                boss.hitArea(center, 4, 1, push);
+                Vec3 v = p.getDeltaMovement();
+                String what = "an area hit by " + (lava ? "the lava" : "the void");
+                h.assertTrue(v.y > LIFT + 0.35 * push - 1e-6, what + ": the push's lift kept, " + v);
+                h.assertTrue(v.x >= 0 && v.x < push && Math.abs(v.z) < 1e-9, what + ": not thrown in full, " + v);
+                h.assertTrue(p.hurtMarked && p.hasImpulse, what + ": the player's client gets it");
+                rig.assertLandsOnGround(p, what);
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * An arrow the ward reflects belongs to the boss and keeps no bow: its shooter's Punch (a raw push in vanilla's arrow
+     * hit, no knockback event) is gone. A player's Punch II arrow hits the warded boss ({@code BossAi.onImpact}, as
+     * NeoForge calls it), flies back and hits a player one block from the void: only the hit's own knockback, made safe,
+     * and it lands on the ground. With the bow kept, the Punch would add 1.2 a tick toward the edge.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void reflectedArrowLosesItsPunch(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        ServerPlayer archer = rig.player(new Vec3(5.0, TOP, 12.5));
+        Arrow[] arrow = {null};
+        h.runAfterDelay(HIT_AT, () -> {
+            CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 12.5));
+            h.assertTrue(boss.ai().raiseWard(), "the ward rises");
+            ItemStack bow = new ItemStack(Items.BOW);
+            bow.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.PUNCH), 2);
+            Arrow a = new Arrow(h.getLevel(), archer, new ItemStack(Items.ARROW), bow);
+            a.setDeltaMovement(-2, 0, 0);
+            BossAi.onImpact(new ProjectileImpactEvent(a, new EntityHitResult(boss)));
+            h.assertTrue(a.getOwner() == boss, "the reflected arrow is the boss's");
+            h.assertTrue(a.getWeaponItem() == null, "and keeps no bow");
+            h.assertTrue(a.getDeltaMovement().x > 1.9, "flying back, " + a.getDeltaMovement());
+            a.moveTo(h.absoluteVec(new Vec3(3.4, TOP + 1, 5.5)));
+            rig.ready(p, Vec3.ZERO);
+            h.getLevel().addFreshEntity(a);
+            arrow[0] = a;
+        });
+        h.runAfterDelay(HIT_AT + 4, () -> {
+            try {
+                h.assertTrue(arrow[0] != null && arrow[0].isRemoved(), "the arrow hit the player");
+                h.assertTrue(p.getDeltaMovement().x > 0 && p.getDeltaMovement().x < HIT, "only the hit's knockback, made safe, " + p.getDeltaMovement());
+                rig.assertLandsOnGround(p, "a reflected Punch arrow by the void");
+            } finally {
+                if (arrow[0] != null) arrow[0].discard();
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * An explosion whose source a boss owns (a wind charge or a fireball the ward reflected) knocks back safely: two players
+     * one block from the void, each next to an explosion on the far side, one from a boss's wind charge, the other from a
+     * wind charge of nobody's. Its knockback would carry either over the edge: the boss's comes shorter and lands on the
+     * ground, the other is left as it is.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH, skyAccess = true)
+    public static void bossExplosionKnockbackIsMadeSafe(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 1, 14);
+        ServerPlayer byBoss = rig.player(new Vec3(5.0, TOP, 3.5));
+        ServerPlayer byNobody = rig.player(new Vec3(5.0, TOP, 12.5));
+        h.runAfterDelay(1, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 8.0));
+                WindCharge owned = new WindCharge(EntityType.WIND_CHARGE, h.getLevel()), stray = new WindCharge(EntityType.WIND_CHARGE, h.getLevel());
+                owned.setOwner(boss);
+                rig.ready(byBoss, Vec3.ZERO);
+                rig.ready(byNobody, Vec3.ZERO);
+                Vec3 a = h.absoluteVec(new Vec3(3.5, TOP, 3.5)), b = h.absoluteVec(new Vec3(3.5, TOP, 12.5));
+                h.getLevel().explode(owned, a.x, a.y, a.z, 2.0F, Level.ExplosionInteraction.NONE);
+                h.getLevel().explode(stray, b.x, b.y, b.z, 2.0F, Level.ExplosionInteraction.NONE);
+                rig.assertOffGround(byNobody, byNobody.getDeltaMovement());
+                h.assertTrue(byBoss.getDeltaMovement().x >= 0, "the boss's still pushes away (or only lifts), " + byBoss.getDeltaMovement());
+                rig.assertLandsOnGround(byBoss, "a boss's explosion by the void");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
     /** The ground, lava, players and attackers of one test, all taken away again by {@link #cleanUp}. */
     private static final class Rig {
         private final GameTestHelper h;
@@ -325,6 +450,14 @@ public final class BossKnockbackTests {
             }
         }
 
+        /** {@code v} would carry {@code p} off the ground, both with and without the first tick's ground friction. */
+        void assertOffGround(ServerPlayer p, Vec3 v) {
+            for (double first : new double[]{0.91, 0.546}) {
+                Vec3 lands = SafePushTests.flight(p.position(), v, top(), 0.08, false, first);
+                h.assertFalse(under(lands).is(GROUND), "the full push " + v + " comes down off the ground (first tick " + first + "), at " + h.relativeVec(lands));
+            }
+        }
+
         /**
          * {@code p}'s velocity is a knockback away from its attacker (+x), shorter than vanilla's {@code vanillaX}, with
          * vanilla's lift (0.4 from the ground), that its client gets and that lands on the ground both with and without
@@ -335,6 +468,12 @@ public final class BossKnockbackTests {
             h.assertTrue(v.x > 0.05 && v.x < vanillaX - 1e-6 && Math.abs(v.z) < 1e-9, what + ": a shorter knockback away, " + v);
             h.assertTrue(Math.abs(v.y - LIFT) < 1e-9, what + ": with vanilla's lift, " + v);
             h.assertTrue(p.hurtMarked && p.hasImpulse, what + ": the player's client gets it");
+            assertLandsOnGround(p, what);
+        }
+
+        /** {@code p}'s velocity comes down on the ground, both with and without the first tick's ground friction. */
+        void assertLandsOnGround(ServerPlayer p, String what) {
+            Vec3 v = p.getDeltaMovement();
             for (double first : new double[]{0.91, 0.546}) {
                 Vec3 lands = SafePushTests.flight(p.position(), v, top(), 0.08, false, first);
                 h.assertTrue(under(lands).is(GROUND), what + ": it comes down on the ground (first tick " + first + "), at " + h.relativeVec(lands));

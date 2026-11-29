@@ -9,6 +9,7 @@ import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.LineWall;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx;
@@ -409,7 +410,7 @@ public class FrostTitan extends TitanBoss {
 
     // ------------------------------------------------------------------ attack parts
 
-    /** A slam's hit: every enemy in its zone, pushed away from the titan, and chilled. */
+    /** A slam's hit: every enemy in its zone, pushed away from the titan (with the hit's knockback, made safe), and chilled. */
     private void slamHit(Telegraph zone, float damage, double knockback) {
         if (zone == null) return;
         Vec3 c = position();
@@ -418,7 +419,8 @@ public class FrostTitan extends TitanBoss {
             chill(e, 80, 1);
             Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
             away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
-            e.push(away.x * knockback, 0.35 * knockback, away.z * knockback);
+            e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * knockback, 0.35 * knockback, away.z * knockback)));
+            e.hasImpulse = true;
             e.hurtMarked = true;
         }
         sl().sendParticles(ICE_BITS, c.x, c.y + 0.2, c.z, 24, 2.5, 0.2, 2.5, 0.3);
@@ -476,7 +478,9 @@ public class FrostTitan extends TitanBoss {
                     if (!hit.add(e.getUUID())) continue;
                     hitTarget(e, 11);
                     chill(e, 120, 2);
-                    e.push(0, 0.6, 0);
+                    // The lift stretches the hit's knockback's flight: the two together are made safe.
+                    e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(0, 0.6, 0)));
+                    e.hasImpulse = true;
                     e.hurtMarked = true;
                 }
                 playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 1.2f, 0.6f);
@@ -604,12 +608,15 @@ public class FrostTitan extends TitanBoss {
         victim.hurtMarked = true;
     }
 
-    /** The end of the hold: the victim flies about {@link #GRASP_THROW} blocks along {@code dir} (flat, unit). */
+    /**
+     * The end of the hold: the victim flies about {@link #GRASP_THROW} blocks along {@code dir} (flat, unit), shorter
+     * where that would land it in the void, lava or fire ({@link SafePush#of}).
+     */
     private void throwVictim(LivingEntity victim, Vec3 dir) {
         held = null;
         if (!victim.isAlive() || victim.isRemoved() || victim.level() != level() || !isEnemy(victim)) return;
         victim.resetFallDistance();
-        victim.setDeltaMovement(dir.x * THROW_SPEED, THROW_LIFT, dir.z * THROW_SPEED);
+        victim.setDeltaMovement(SafePush.of(victim, new Vec3(dir.x * THROW_SPEED, THROW_LIFT, dir.z * THROW_SPEED)));
         victim.hasImpulse = true;
         victim.hurtMarked = true; // a player's client gets the throw
         playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);

@@ -2118,14 +2118,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Applies scaled boss damage and its knockback to everything {@link #enemiesIn(Vec3, double)} finds within radius of
-     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way.
+     * center: never bosses, its allies (its minions), spectators or creative players, and measured the same way. The
+     * push away from the center (0.35 of it up) comes on top of the hit's own knockback, and the two together are made
+     * safe ({@link SafePush#of}): never into the void, lava, fire or onto magma.
      */
     public void hitArea(Vec3 center, double radius, float damage, double knockback) {
         for (LivingEntity e : enemiesIn(center, radius)) {
             hitTarget(e, damage);
             if (knockback > 0) {
                 Vec3 push = e.position().subtract(center).normalize().scale(knockback);
-                e.push(push.x, 0.35 * knockback, push.z);
+                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push.x, 0.35 * knockback, push.z)));
+                e.hasImpulse = true;
                 e.hurtMarked = true;
             }
         }
