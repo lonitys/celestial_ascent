@@ -953,6 +953,12 @@ public final class MagmaTitanTests {
      */
     private static void outlivesItsTarget(GameTestHelper h, String id, int phase, BlockPos titanOn, Vec3 playerAt,
                                           BiConsumer<MagmaTitan, ServerPlayer> place) {
+        outlivesItsTarget(h, id, phase, titanOn, playerAt, place, 0);
+    }
+
+    /** As above; the check comes {@code settle} ticks later (a pool's first burn waits for the burn clock). */
+    private static void outlivesItsTarget(GameTestHelper h, String id, int phase, BlockPos titanOn, Vec3 playerAt,
+                                          BiConsumer<MagmaTitan, ServerPlayer> place, int settle) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, playerAt);
         Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(10.5, 2, 5.5));
         MagmaTitan boss = titan(h, titanOn, phase);
@@ -975,7 +981,7 @@ public final class MagmaTitanTests {
                 if (boss.currentAttack() != a) ran[0] = false;
             });
         }
-        h.runAfterDelay(START + a.duration() + 3, () -> {
+        h.runAfterDelay(START + a.duration() + 3 + settle, () -> {
             h.assertTrue(ran[0], id + " ran on after its target died");
             h.assertTrue(dealt[0] > 0, id + " still hurt the player in its zone");
             done(h, boss, p);
@@ -992,7 +998,7 @@ public final class MagmaTitanTests {
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "magma_persist_pool")
     public static void lavaPoolOutlivesItsTarget(GameTestHelper h) {
-        outlivesItsTarget(h, "lava_pool", 1, TITAN_ON, MID, null);
+        outlivesItsTarget(h, "lava_pool", 1, TITAN_ON, MID, null, MagmaTitan.BURN_EVERY);
     }
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "magma_persist_geysers")
@@ -1448,6 +1454,131 @@ public final class MagmaTitanTests {
             for (MagmaBrood m : h.getLevel().getEntitiesOfClass(MagmaBrood.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24))) m.discard();
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the scene effects, in step with the clips
+
+    /** Fx displays (tagged, still there) in {@code around}. */
+    private static int fx(GameTestHelper h, AABB around) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.BlockDisplay.class, around,
+                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG) && !d.isRemoved()).size();
+    }
+
+    /**
+     * The intro's crust of cooled rock ({@link MagmaTitan#onIntro}): as the intro starts the titan crouches under it, Fx
+     * displays round it (every piece, tagged); it bursts on {@link MagmaTitan#crustBurst()} (the clip's
+     * {@link MagmaTitan#INTRO_BURST}, shown the clip's lag later) and no piece is left {@link MagmaTitan#CRUST_FLIGHT}
+     * ticks after that.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "magma_intro_crust")
+    public static void introCrustBurstsAndClears(GameTestHelper h) {
+        MagmaTitan boss = h.spawn(Titans.MAGMA_TITAN.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(5);
+        CoreTests.eq(h, MagmaTitan.INTRO_BURST + boss.clipLag(), boss.crustBurst(), "the burst: the clip's, shown its lag later");
+        int[] before = {-1};
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
+            CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, fx(h, around), "pieces of the crust round the titan");
+            CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, boss.crustPieces(), "the titan keeps them");
+        });
+        h.runAfterDelay(boss.crustBurst() - 1, () -> before[0] = fx(h, around));
+        h.runAfterDelay(boss.crustBurst() + MagmaTitan.CRUST_FLIGHT + 4, () -> {
+            CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, before[0], "the crust stood until the burst");
+            CoreTests.eq(h, 0, fx(h, around), "pieces of the crust left after the burst");
+            CoreTests.eq(h, 0, boss.crustPieces(), "the titan keeps none");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /** A titan removed mid-intro takes its crust with it at once ({@link MagmaTitan#remove}): nothing stands on. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "magma_intro_crust")
+    public static void introCrustGoesWithTheTitan(GameTestHelper h) {
+        MagmaTitan boss = h.spawn(Titans.MAGMA_TITAN.get(), new BlockPos(8, 2, 8));
+        AABB around = boss.getBoundingBox().inflate(5);
+        int burst = boss.crustBurst();
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, fx(h, around), "pieces of the crust round the titan");
+            boss.discard();
+            CoreTests.eq(h, 0, fx(h, around), "pieces of the crust left once the titan is gone");
+        });
+        h.runAfterDelay(burst + 2, () -> {
+            CoreTests.eq(h, 0, fx(h, around), "pieces after the burst's time (nothing bursts, nothing comes back)");
+            h.succeed();
+        });
+    }
+
+    /** The cinematic-scenes setting before {@link #deathCrumblesInStepInBothModes} turned it off, or null. */
+    private static Boolean scenesBefore;
+
+    @AfterBatch(batch = "magma_plain_death")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    /**
+     * The death's effects in step with its clip in both scene modes ({@link MagmaTitan#deathFx}): with cinematic scenes
+     * the titan crumbles on the clip's {@link MagmaTitan#DEATH_CRUMBLE}, shown its lag later; without them the 80-tick
+     * death plays the 140-tick clip at 1.75 and it crumbles on the tick the faster clip shows that, well before the
+     * titan is removed: the magma spikes and the flung rock (Fx displays) come on exactly that tick. In a batch of its own
+     * (the config is global); the config goes back once the death has begun (it keeps the length it began with).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "magma_plain_death")
+    public static void deathCrumblesInStepInBothModes(GameTestHelper h) {
+        MagmaTitan boss = titan(h, TITAN_AT, 0);
+        CoreTests.eq(h, MagmaTitan.DEATH_CRUMBLE + boss.clipLag(), boss.deathCrumbleTick(), "cinematic: the clip's tick, shown its lag later");
+        h.assertTrue(boss.deathCrumbleTick() < CelestialBoss.DEATH_TICKS - 20, "cinematic: it crumbles before the end");
+        scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        AABB around = new AABB(boss.blockPosition()).inflate(8);
+        int[] rocksAt = {-1}, crumble = {-1};
+        h.onEachTick(() -> {
+            if (rocksAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && fx(h, around) >= 10) rocksAt[0] = boss.deathTime;
+        });
+        h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the plain death");
+            CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "synced plain death length");
+            crumble[0] = boss.deathCrumbleTick();
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + MagmaTitan.DEATH_CRUMBLE) / 1.75), crumble[0], "the crumble tick");
+            h.assertTrue(crumble[0] < CelestialBoss.DEATH_TICKS_PLAIN - 10, "it crumbles well before the end: " + crumble[0]);
+            restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the plain death");
+            CoreTests.eq(h, crumble[0], rocksAt[0], "the rock flew and the spikes rose on the crumble's tick");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The stage change times its arena to the clip ({@link MagmaTitan#beatTick()}: the clip's {@link MagmaTitan#PHASE_BEAT},
+     * where its fists strike the ground): with cinematic scenes the clip's tick shown its lag later, and the cracks'
+     * first magma comes on that beat, not before.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_cracks_beat", skyAccess = true)
+    public static void cracksRunFromTheFistsOnTheBeat(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        MagmaTitan boss = titan(h, CENTRE_AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
+        long[] firstAt = {-1};
+        h.onEachTick(() -> {
+            if (firstAt[0] < 0 && boss.scene() == BossScene.TRANSITION && !boss.arena().positions(MagmaTitan.CRACKS).isEmpty()) {
+                firstAt[0] = h.getLevel().getGameTime() - boss.sceneStart();
+            }
+        });
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 4, () -> {
+            CoreTests.eq(h, MagmaTitan.PHASE_BEAT + boss.clipLag(), boss.beatTick(), "the beat: the clip's, shown its lag later");
+            h.assertTrue(Math.abs(firstAt[0] - boss.beatTick() - 1) <= 1, "the first crack on the beat: " + firstAt[0] + ", beat " + boss.beatTick());
+            done(h, boss, p);
             h.succeed();
         });
     }

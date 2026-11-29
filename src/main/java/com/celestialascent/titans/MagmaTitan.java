@@ -86,6 +86,10 @@ import java.util.UUID;
  * {@link #STREAMS}), never under a creature. Without arena edits the cracks are hazards for a while and the streams are
  * their zones alone. The shapes (pools, streams, fissures, geysers, falling globs) are where Fx 2.0 will draw real lava.
  * A hidden target: it melts through the cover ({@link #breakCover}).
+ *
+ * <p>Its scenes (tools/art/titans/magma_titan_anims.py, timed through {@link #exportTimings}): the intro bursts a crust of
+ * cooled rock ({@link #onIntro}), the stage changes strike its fists onto the ground on the clip's beat (the cracks run,
+ * the streams flow), the death kneels, slumps onto its fists and crumbles ({@link #deathFx}).
  */
 public class MagmaTitan extends TitanBoss {
     // ---- meteor ----
@@ -153,7 +157,7 @@ public class MagmaTitan extends TitanBoss {
     // ---- the arena ----
     /** Arena-edit tag of the stage-2 magma cracks, of the stage-3 streams' ground and of magma_fist's crack line. */
     public static final String CRACKS = "magma_cracks", STREAMS = "magma_streams", FIST_CRACKS = "magma_fist_cracks";
-    /** Clip tick of the stage change on which the ground cracks (stage 2) or the streams flow (stage 3). */
+    /** Clip tick of the stage change on which its fists strike the ground and it cracks (stage 2) or the streams flow (stage 3). */
     public static final int PHASE_BEAT = 14;
     public static final int CRACK_LINES = 7;
     public static final double CRACK_FROM = 3, CRACK_TO = 14;
@@ -270,7 +274,6 @@ public class MagmaTitan extends TitanBoss {
         // Gap closer: it charges at its target, punches the ground before it, and a line of magma cracks runs on.
         attacks.add(BossAttack.of("magma_fist").gapCloser().range(3, 20).cooldown(120).weight(10)
                 .windup(FIST_WINDUP).active(FIST_SLIDE_TICKS + 1 + CRACK_LENGTH + 2).recovery(14)
-                .animation("attack.eruption")
                 .when((b, t) -> isEnemy(t)) // never charges at a target it could not hurt (creative)
                 .onStart((b, t, i) -> {
                     hint("magma_fist");
@@ -291,7 +294,6 @@ public class MagmaTitan extends TitanBoss {
         // Anti-air: a geyser of fire bursts up under a flying or perched target and grounds it.
         attacks.add(BossAttack.of("fire_geyser").antiAir().range(0, GEYSER_RANGE).cooldown(100).weight(10)
                 .windup(16).active(3).recovery(12)
-                .animation("attack.lava_pool")
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     playSound(SoundEvents.LAVA_POP, 2.5f, 0.5f);
@@ -329,7 +331,6 @@ public class MagmaTitan extends TitanBoss {
         // A shell of obsidian: while it holds, the titan loses half the health a hit takes; broken, it staggers.
         attacks.add(BossAttack.of("obsidian_shell").phase(1).range(0, 24).cooldown(600).weight(8)
                 .windup(15).active(3).recovery(12)
-                .animation("attack.meteor")
                 .when((b, t) -> !shellHolds())
                 .onStart((b, t, i) -> playSound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f))
                 .onImpact((b, t, i) -> raiseShell()));
@@ -338,7 +339,6 @@ public class MagmaTitan extends TitanBoss {
         // (trap 13): the geysers erupt where onStart showed them.
         attacks.add(BossAttack.of("lava_geysers").phase(1).range(0, 24).cooldown(140).weight(10)
                 .windup(16).active(3).recovery(12).persists()
-                .animation("attack.lava_pool")
                 .onStart((b, t, i) -> {
                     hint("lava_geysers");
                     List<Telegraph> zones = new ArrayList<>();
@@ -358,7 +358,6 @@ public class MagmaTitan extends TitanBoss {
         // fissures are drawn from where it stood as it began.
         attacks.add(BossAttack.of("cataclysm").ultimate().phase(2).range(0, 18).cooldown(380).weight(9)
                 .windup(20).active(FISSURE_SECOND + 2).recovery(14).persists()
-                .animation("attack.eruption")
                 .onStart((b, t, i) -> {
                     hint("cataclysm");
                     aimFrom = position();
@@ -383,7 +382,6 @@ public class MagmaTitan extends TitanBoss {
         // persists (trap 13): the rain falls round where it stood as it began.
         attacks.add(BossAttack.of("molten_rain").phase(2).range(0, 16).cooldown(260).weight(9)
                 .windup(15).active((RAIN_VOLLEYS - 1) * RAIN_EVERY + RAIN_FALL + 2).recovery(14).persists()
-                .animation("attack.meteor")
                 .onStart((b, t, i) -> {
                     hint("molten_rain");
                     aimFrom = position();
@@ -1276,8 +1274,9 @@ public class MagmaTitan extends TitanBoss {
 
     /**
      * A stage change, in its TRANSITION scene: no damage and no push. The lava pools and the hazards of refused cracks
-     * go, and so does the shell (it crumbles, no stagger). On the clip's beat ({@link #beatTick()}): stage 2's magma
-     * cracks run out, stage 3's lava streams flow. Stage 3 also enrages it (faster).
+     * go, and so does the shell (it crumbles, no stagger). On the clip's beat ({@link #beatTick()}: its fists strike the
+     * ground, lava bursts up at them): stage 2's magma cracks run out, stage 3's lava streams flow. Stage 3 also enrages
+     * it (faster).
      */
     @Override
     protected void onPhaseChange(int phase) {
@@ -1287,9 +1286,8 @@ public class MagmaTitan extends TitanBoss {
         for (Hazard h : crackHazards) h.discard();
         crackHazards.clear();
         dropShell();
-        Vec3 c = position();
-        // The eruption of its stage change is only seen (spec 1.6: it deals no damage).
-        s.sendParticles(ParticleTypes.LAVA, c.x, c.y + 2, c.z, 80, 3, 2, 3, 0.5);
+        // Its fists strike the ground on the clip's beat (lava bursts up at them): only seen (spec 1.6: no damage).
+        laterUnlessDead(beatTick(), () -> fistsStrike(s, false));
         if (phase == 1) spreadCracks();
         if (phase == 2) {
             flowStreams();
@@ -1319,6 +1317,321 @@ public class MagmaTitan extends TitanBoss {
         return true;
     }
 
+    // ------------------------------------------------------------------ animations, the intro and the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * Ticks of the "intro" clip (tools/art/titans/magma_titan_anims.py reads them from the timings export): the titan
+     * crouches as a heap of cooled rock under a crust of plates, which cracks open as it heaves ({@link #INTRO_HEAVES}:
+     * lava glows out between them), bursts off as it rears up ({@link #INTRO_BURST}: the plates fly apart) and, in the
+     * full intro only (the veterans' 40 ticks end before it), it pounds the ground with both fists ({@link #INTRO_SLAM}:
+     * lava bursts up at them and in a ring).
+     */
+    public static final List<Integer> INTRO_HEAVES = List.of(6, 11);
+    public static final int INTRO_BURST = 16, INTRO_SLAM = 88;
+    /**
+     * Where its right fist strikes the ground in the intro's slam and in the stage changes (model pixels, Bedrock axes:
+     * before it, at its right; the left fist mirrored). Exported as the point "slam_fist"; the clips solve the fists there.
+     */
+    public static final Vec3 SLAM_FIST = new Vec3(-15, 0, -38);
+    /**
+     * Where its right fist strikes the ground in magma_fist's punch (model pixels): before it, a little right of its
+     * middle, inside the punch circle ({@link #FIST_REACH} before it). Exported as the point "punch_fist".
+     */
+    public static final Vec3 PUNCH_FIST = new Vec3(-8, 0, -42);
+
+    /** Pieces of the intro's crust: plates standing round it, plates over its back. */
+    public static final int CRUST_SLABS = 9, CRUST_CAPS = 3;
+    /** Ticks the crust's plates take to fly apart and crumble after the burst. */
+    public static final int CRUST_FLIGHT = 14;
+    /** Radius of the crust (blocks), and how far its centre sits in front of the titan's (it crouches forward in it). */
+    private static final double CRUST_RADIUS = 1.6, CRUST_FORWARD = 0.35;
+
+    /** The intro crust's pieces while they stand or fly (server): discarded with the titan. */
+    private List<CrustPiece> crust = List.of();
+
+    /** One piece of the crust: its display, the way it flies, its shape. */
+    private record CrustPiece(Display.BlockDisplay display, Vec3 out, Vector3f offset, Quaternionf rot, Vector3f size, boolean cap) {}
+
+    /** Intro tick on which the crust bursts: the clip's {@link #INTRO_BURST}, as the scene counts ({@link #sceneTickOf}). */
+    public int crustBurst() {
+        return sceneTickOf(BossScene.INTRO, INTRO_BURST);
+    }
+
+    /** The intro crust's pieces still standing or flying (a GameTest hook). */
+    public int crustPieces() {
+        return (int) crust.stream().filter(p -> !p.display().isRemoved()).count();
+    }
+
+    /**
+     * The intro: the titan wakes as a heap of cooled rock, crouched under a crust of basalt and blackstone plates with
+     * magma in the cracks (Fx displays round it, their tops leaning in, and plates over its back). On each heave of the
+     * clip ({@link #INTRO_HEAVES}) the crust jolts and lava spits out between the plates; on {@link #crustBurst()} it
+     * bursts: the plates fly out, turned away from the side it faces (the players, and the title card under it), tumble,
+     * fall and crumble within {@link #CRUST_FLIGHT} ticks. In the full intro its fists strike the ground on
+     * {@link #INTRO_SLAM} (lava at both fists and a ring of it round them). All on the ticks the clip shows them
+     * ({@link #sceneTickOf}). A titan removed mid-intro takes its crust with it ({@link #remove}); every piece also has
+     * its own lifetime, and Fx displays never survive a reload. Without cinematic scenes there is no intro.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel s)) return;
+        List<CrustPiece> pieces = buildCrust(s);
+        crust = pieces;
+        playSound(SoundEvents.BASALT_PLACE, 2f, 0.5f);
+        // laterUnlessRemoved, not laterUnlessDead: a titan killed mid-intro still bursts out of its crust. Gone
+        // (discarded), it took the pieces with it (remove).
+        int burst = crustBurst();
+        int sign = 1;
+        for (int heave : INTRO_HEAVES) {
+            int k = sign;
+            laterUnlessRemoved(sceneTickOf(BossScene.INTRO, heave), () -> crackCrust(pieces, k));
+            sign = -sign;
+        }
+        laterUnlessRemoved(burst, () -> burstCrust(s, pieces));
+        laterUnlessRemoved(burst + CRUST_FLIGHT + 2, () -> {
+            if (crust == pieces) crust = List.of();
+        });
+        int slam = sceneTickOf(BossScene.INTRO, INTRO_SLAM);
+        if (slam < ticks) laterUnlessRemoved(slam, () -> fistsStrike(s, true));
+    }
+
+    private List<CrustPiece> buildCrust(ServerLevel s) {
+        List<CrustPiece> out = new ArrayList<>();
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 c = position().add(front.scale(CRUST_FORWARD));
+        int life = crustBurst() + CRUST_FLIGHT + 2;
+        for (int k = 0; k < CRUST_SLABS + CRUST_CAPS; k++) {
+            boolean cap = k >= CRUST_SLABS;
+            double a = cap ? Math.PI * 2 * (k - CRUST_SLABS) / CRUST_CAPS + 0.5 : Math.PI * 2 * k / CRUST_SLABS + random.nextDouble() * 0.3;
+            Vec3 dir = new Vec3(Math.cos(a), 0, Math.sin(a));
+            float yaw = (float) Math.atan2(dir.x, dir.z);
+            Quaternionf rot;
+            Vector3f size, offset;
+            if (cap) { // plates over its back, leaning out: a dome of rock
+                size = new Vector3f(1.6f + random.nextFloat() * 0.3f, 0.5f, 1.5f);
+                rot = new Quaternionf().rotateY(yaw).rotateX(0.35f + random.nextFloat() * 0.15f);
+                offset = new Vector3f((float) dir.x * 0.55f, 2.6f + random.nextFloat() * 0.25f, (float) dir.z * 0.55f);
+            } else { // slabs standing round it, their tops leaning in
+                float r = (float) (CRUST_RADIUS + random.nextDouble() * 0.15);
+                size = new Vector3f(1.3f + random.nextFloat() * 0.35f, 2.5f + random.nextFloat() * 0.6f, 0.45f);
+                rot = new Quaternionf().rotateY(yaw).rotateX(-(0.22f + random.nextFloat() * 0.12f));
+                offset = new Vector3f((float) dir.x * r, 0, (float) dir.z * r);
+            }
+            BlockState state = k % 4 == 3 ? MAGMA : k % 4 == 1 ? Blocks.BLACKSTONE.defaultBlockState() : Blocks.BASALT.defaultBlockState();
+            Display.BlockDisplay d = Fx.block(s, c, state, crustShape(offset, rot, size), life);
+            out.add(new CrustPiece(d, dir, offset, rot, size, cap));
+        }
+        return out;
+    }
+
+    /** A crust piece's shape: the block scaled to {@code size}, centred on its base, turned, moved to {@code offset}. */
+    private static Transformation crustShape(Vector3f offset, Quaternionf rot, Vector3f size) {
+        Vector3f t = new Vector3f(-size.x / 2f, 0, -size.z / 2f).rotate(rot).add(offset);
+        return new Transformation(t, rot, size, new Quaternionf());
+    }
+
+    /** A heave inside the crust: every piece jolts a little ({@code sign}: which way) and lava spits out between them. */
+    private void crackCrust(List<CrustPiece> pieces, int sign) {
+        for (CrustPiece p : pieces) {
+            Quaternionf r = new Quaternionf(p.rot()).rotateZ(sign * 0.05f * (random.nextFloat() + 0.5f));
+            Vector3f o = new Vector3f(p.offset()).add((float) p.out().x * 0.07f, 0, (float) p.out().z * 0.07f);
+            Fx.reshape(p.display(), crustShape(o, r, p.size()), 2);
+        }
+        playSound(SoundEvents.BASALT_BREAK, 2f, 0.5f);
+        playSound(SoundEvents.LAVA_POP, 1.5f, 0.6f);
+        Vec3 c = position();
+        sl().sendParticles(ParticleTypes.LAVA, c.x, c.y + 1.6, c.z, 6, 1.0, 0.8, 1.0, 0.1);
+        sl().sendParticles(ParticleTypes.SMOKE, c.x, c.y + 2.2, c.z, 6, 1.0, 0.6, 1.0, 0.02);
+    }
+
+    /**
+     * The burst: each piece flies out and up, tumbling, then falls and crumbles away. Pieces on the side the titan faces
+     * fly out sideways and a little back instead, so nothing flies at the players watching or across the title card
+     * under the titan.
+     */
+    private void burstCrust(ServerLevel s, List<CrustPiece> pieces) {
+        Vec3 front = Vec3.directionFromRotation(0, getYRot());
+        Vec3 side = new Vec3(-front.z, 0, front.x);
+        for (CrustPiece p : pieces) {
+            Vec3 dir = p.out();
+            if (dir.dot(front) > 0) { // out to the nearer side and a little back instead: clear of the card below it
+                double toSide = dir.dot(side) >= 0 ? 1 : -1;
+                dir = side.scale(toSide).add(front.scale(-0.35)).normalize();
+            }
+            float fly = p.cap() ? 1.6f + random.nextFloat() * 0.8f : 2.2f + random.nextFloat() * 1.0f;
+            float up = p.cap() ? 1.8f + random.nextFloat() * 0.6f : 1.1f + random.nextFloat() * 0.6f;
+            Vector3f mid = new Vector3f(p.offset()).add((float) dir.x * fly, up, (float) dir.z * fly);
+            Quaternionf spin = new Quaternionf(p.rot()).rotateX(0.9f + random.nextFloat() * 0.6f).rotateZ((random.nextFloat() - 0.5f) * 0.8f);
+            Fx.reshape(p.display(), crustShape(mid, spin, new Vector3f(p.size()).mul(0.85f)), 6);
+            Display.BlockDisplay d = p.display();
+            Vector3f end = new Vector3f(mid).add((float) dir.x * 0.9f, 0, (float) dir.z * 0.9f);
+            end.y = 0;
+            Quaternionf land = new Quaternionf(spin).rotateX(0.7f);
+            Vector3f gone = new Vector3f(p.size()).mul(0.05f);
+            laterUnlessDead(6, () -> Fx.reshape(d, crustShape(end, land, gone), CRUST_FLIGHT - 7));
+        }
+        Vec3 c = position();
+        s.sendParticles(ParticleTypes.LAVA, c.x, c.y + 1.5, c.z, 24, 1.4, 1.0, 1.4, 0.3);
+        s.sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 2.0, c.z, 14, 1.4, 0.8, 1.4, 0.04);
+        playSound(SoundEvents.BASALT_BREAK, 3f, 0.4f);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.8f);
+    }
+
+    /**
+     * Its fists strike the ground ({@link #SLAM_FIST} and its mirror): lava and smoke burst up at both; with
+     * {@code ring} a ring of lava runs out round them (the intro's slam). Seen only: no damage, no push.
+     */
+    private void fistsStrike(ServerLevel s, boolean ring) {
+        for (int side : new int[]{1, -1}) {
+            Vec3 p = modelPoint(new Vec3(SLAM_FIST.x * side, SLAM_FIST.y, SLAM_FIST.z));
+            s.sendParticles(ParticleTypes.LAVA, p.x, p.y + 0.2, p.z, 10, 0.4, 0.15, 0.4, 0.3);
+            s.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y + 0.4, p.z, 5, 0.4, 0.2, 0.4, 0.03);
+        }
+        if (ring) Fx.ring(s, ParticleTypes.LAVA, modelPoint(new Vec3(0, 0, SLAM_FIST.z)), 2.6, 18, 0.1);
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.6f);
+    }
+
+    /**
+     * Ticks of the "death" clip (magma_titan_anims.py reads them from the timings export): it drops onto its knees
+     * ({@link #DEATH_KNEES}), slumps forward onto its fists ({@link #DEATH_FISTS}) and crumbles into the ground as its
+     * fire goes out ({@link #DEATH_CRUMBLE}; gone 16 ticks later).
+     */
+    public static final int DEATH_KNEES = 24, DEATH_FISTS = 60, DEATH_CRUMBLE = 96;
+    /** Where those happen on the model (model pixels): its knees as they meet the ground, its fists as they land. */
+    private static final List<Vec3> DEATH_KNEES_AT = List.of(new Vec3(-9.5, 1, 6.5), new Vec3(9.5, 1, 6.5));
+    private static final List<Vec3> DEATH_FISTS_AT = List.of(new Vec3(-17, 1, -40), new Vec3(17, 1, -40));
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body): smoke and sparks off its chest
+     * as the blow rocks it, dust and lava at each knee as it drops onto them, lava splashing where its fists land as it
+     * slumps onto them, and as it crumbles a ring of rock chunks flung out round it, magma spikes sinking back and smoke.
+     * Each fires on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Small and off
+     * the body until it crumbles.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // Worked out once as the death begins (also for a titan loaded mid-death): the scene's speed is fixed.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 p = modelPoint(new Vec3(0, 44, -16)); // just before its chest
+            sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 6, 0.4, 0.3, 0.4, 0.2);
+            sl.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 8, 0.4, 0.3, 0.4, 0.02);
+        }
+        if (deathTime == beats.knees()) {
+            for (Vec3 at : DEATH_KNEES_AT) {
+                Vec3 p = modelPoint(at);
+                sl.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 4, 0.3, 0.1, 0.3, 0.02);
+                sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 3, 0.3, 0.1, 0.3, 0.1);
+            }
+            playSound(SoundEvents.ANVIL_LAND, 1.2f, 0.4f);
+        }
+        if (deathTime == beats.fists()) {
+            for (Vec3 at : DEATH_FISTS_AT) {
+                Vec3 p = modelPoint(at);
+                sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 8, 0.35, 0.1, 0.35, 0.25);
+                sl.sendParticles(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 4, 0.35, 0.1, 0.35, 0.02);
+            }
+            playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.5f);
+        }
+        if (deathTime == beats.crumble()) {
+            Vec3 c = floor(position());
+            Vec3 mid = c.add(0, 1.0, 0);
+            for (int k = 0; k < 10; k++) {
+                double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.4;
+                Vec3 out = new Vec3(Math.cos(a), 0.3 + random.nextDouble() * 0.4, Math.sin(a)).normalize();
+                Fx.fly(sl, mid, mid.add(out.scale(3.0 + random.nextDouble() * 1.5)).subtract(0, 1.2, 0),
+                        k % 3 == 0 ? MAGMA : Blocks.BASALT.defaultBlockState(), 0.35f, 0.8f, 8);
+            }
+            for (int k = 0; k < 10; k++) {
+                double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.3;
+                double r = 1.8 + random.nextDouble() * 0.6;
+                Fx.spike(sl, c.add(Math.cos(a) * r, 0, Math.sin(a) * r), MAGMA, 0.6f, 0.8f + random.nextFloat() * 0.6f, 16, 3, 12, false);
+            }
+            sl.sendParticles(ParticleTypes.LAVA, mid.x, mid.y, mid.z, 30, 1.2, 0.5, 1.2, 0.3);
+            sl.sendParticles(ParticleTypes.LARGE_SMOKE, mid.x, mid.y + 0.5, mid.z, 20, 1.4, 0.8, 1.4, 0.05);
+            playSound(SoundEvents.BASALT_BREAK, 3f, 0.4f);
+            playSound(SoundEvents.LAVA_EXTINGUISH, 2.5f, 0.5f);
+        }
+    }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow (clip tick 2), the knees, the fists
+     * and the crumble ({@link #deathCrumbleTick()}).
+     */
+    private record DeathBeats(int blow, int knees, int fists, int crumble) {
+        static DeathBeats of(MagmaTitan t) {
+            return new DeathBeats(t.sceneTickOf(BossScene.DEATH, 2), t.sceneTickOf(BossScene.DEATH, DEATH_KNEES),
+                    t.sceneTickOf(BossScene.DEATH, DEATH_FISTS), t.deathCrumbleTick());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene tick on which it crumbles (the clip's {@link #DEATH_CRUMBLE}), in either mode. */
+    public int deathCrumbleTick() {
+        return sceneTickOf(BossScene.DEATH, DEATH_CRUMBLE);
+    }
+
+    /** A point of the model (model pixels, Bedrock axes) in the world: turned with the body, grown with the stage. */
+    private Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // the titan's right
+        double forward = -px.z * s, right = -px.x * s;     // Bedrock: -z is the front, -x the model's right
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /**
+     * The timings the clips are made to beyond each attack's windows (magma_titan_anims.py reads them): where its fists
+     * strike (the slam, the punch), the moments inside an attack (the meteors' calls and landings, the breath's hits,
+     * the punch, the cataclysm's second set, the rain's volleys and end), and the moments of the intro, stage-change and
+     * death clips the server times its effects to ({@link #onIntro}, {@link #onPhaseChange}, {@link #deathFx}).
+     */
+    @Override
+    protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        x.point("slam_fist", SLAM_FIST);
+        x.point("punch_fist", PUNCH_FIST);
+        int meteorAt = attack("meteor").impactTick();
+        int[] landings = new int[METEOR_VOLLEYS], calls = new int[METEOR_VOLLEYS];
+        for (int k = 0; k < METEOR_VOLLEYS; k++) {
+            landings[k] = meteorAt + k * METEOR_EVERY;
+            calls[k] = landings[k] - METEOR_FALL;
+        }
+        x.beat("attack.meteor", "calls", calls);
+        x.beat("attack.meteor", "landings", landings);
+        int breathAt = attack("flame_breath").impactTick();
+        int[] breaths = new int[BREATH_HITS];
+        for (int k = 0; k < BREATH_HITS; k++) breaths[k] = breathAt + k * BREATH_EVERY;
+        x.beat("attack.flame_breath", "hits", breaths);
+        int fistAt = attack("magma_fist").impactTick();
+        x.beat("attack.magma_fist", "punch", fistAt + FIST_SLIDE_TICKS);
+        x.beat("attack.magma_fist", "crack_end", fistAt + FIST_SLIDE_TICKS + CRACK_LENGTH);
+        int cataAt = attack("cataclysm").impactTick();
+        x.beat("attack.cataclysm", "second_shown", cataAt + FISSURE_SECOND_SHOWN);
+        x.beat("attack.cataclysm", "second", cataAt + FISSURE_SECOND);
+        int rainAt = attack("molten_rain").impactTick();
+        int[] volleys = new int[RAIN_VOLLEYS];
+        for (int k = 0; k < RAIN_VOLLEYS; k++) volleys[k] = rainAt + k * RAIN_EVERY;
+        x.beat("attack.molten_rain", "volleys", volleys);
+        x.beat("attack.molten_rain", "rain_end", volleys[RAIN_VOLLEYS - 1] + RAIN_FALL);
+        x.beat("intro", "heaves", INTRO_HEAVES.stream().mapToInt(Integer::intValue).toArray());
+        x.beat("intro", "burst", INTRO_BURST);
+        x.beat("intro", "slam", INTRO_SLAM);
+        x.beat("phase2", "strike", PHASE_BEAT);
+        x.beat("phase3", "strike", PHASE_BEAT);
+        x.beat("death", "knees", DEATH_KNEES);
+        x.beat("death", "fists", DEATH_FISTS);
+        x.beat("death", "crumble", DEATH_CRUMBLE);
+    }
+
     // ------------------------------------------------------------------ end, saving
 
     @Override
@@ -1328,9 +1641,14 @@ public class MagmaTitan extends TitanBoss {
         if (!level().isClientSide && !wasDead && dead) dropShell(); // an event may cancel the death
     }
 
+    /** The shell's plates and the intro crust go with the titan (on any removal: Fx displays never survive a reload anyway). */
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide) clearPlates();
+        if (!level().isClientSide) {
+            clearPlates();
+            for (CrustPiece p : crust) p.display().discard();
+            crust = List.of();
+        }
         super.remove(reason);
     }
 

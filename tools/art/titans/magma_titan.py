@@ -601,19 +601,21 @@ def anim_death():
 
 
 def clips():
-    return [anim_idle(), anim_walk(), anim_meteor(), anim_eruption(), anim_flame_breath(), anim_lava_pool(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (magma_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase". The
+    other 1.x clips above stay as reference, unexported."""
+    import magma_titan_anims
+    return magma_titan_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 1.5]),
-    ("walk", [0.0, 0.4, 0.8, 1.2]),
-    ("attack.meteor", [0.4, 0.75, 1.2]),
-    ("attack.eruption", [0.7, 1.0, 1.4]),
-    ("attack.flame_breath", [0.5, 0.8, 1.6]),
-    ("attack.lava_pool", [0.55, 0.8, 1.1]),
-    ("phase", [0.4, 0.75, 1.0, 1.6]),
-    ("death", [0.3, 1.1, 1.8, 2.4]),
+    ("idle_p3", [0.0, 0.4, 0.8]),
+    ("walk_p2", [0.0, 0.34, 0.68, 1.0]),
+    ("attack.meteor", [0.4, 0.8, 1.2]),
+    ("attack.eruption", [0.7, 0.85, 1.2]),
+    ("attack.magma_fist", [0.5, 0.75, 1.0]),
+    ("attack.cataclysm", [0.7, 0.85, 2.3]),
+    ("intro", [0.0, 0.8, 2.6, 4.4]),
+    ("death", [1.2, 3.0, 4.0, 5.2]),
 ]
 
 

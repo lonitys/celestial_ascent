@@ -47,8 +47,11 @@ TITANS = {
         "anims": {},
     },
     "magma_titan": {
+        # the 2.0 set (magma_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.4, 4.6), "legs": True,
-        "anims": {"attack.meteor": 2.5, "attack.eruption": 1.8, "attack.flame_breath": 2.5, "attack.lava_pool": 1.5},
+        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.25, "walk_p2": 1.35, "walk_p3": 1.15,
+                   "phase": 2.0},
+        "anims": {},
     },
 }
 # Boss minions (boss/BossMinion): their own animation contract (client.MinionRenderer), fewer cubes.
