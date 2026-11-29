@@ -648,8 +648,13 @@ before you judge a shot. Back up the shots you report.
 - GeckoLib animates only what is drawn: an attack triggered while the boss was off screen waited and replayed when it
   was next drawn (1.x sets get no stop at a normal end). The client drops such a trigger as ATTACKING turns false
   (`CelestialBoss.dropUnplayedAttackClip`); a clip playing on screen plays out as before.
-- `-PshowcaseOnly="anim_check.*"` checks all three every frame (freeze/step sequences, a 1.x attack off screen) and logs
-  `[AnimCheck] PASS` or `[AnimCheck] FAIL ...` lines (`Showcase.AnimCheck`).
+- `Showcase.AnimCheck` watches every boss in every frame of a showcase run (your own tour too: add `|anim_check.*` to
+  the filter for the summary): GeckoLib's time never goes back, "main" never stays stopped without an animation, no
+  attack clip plays without its attack, and some animation turns the boss's bones (else it is in the rest pose,
+  whatever the cause). Each problem is an `[AnimCheck] FAIL ...` line; `anim_check_result` logs PASS or the count.
+- A boss with AI turns to the camera player (its look goals) and, as an attack starts, its body to its head within a
+  tick: a stage idle seen head-on can read as the rest pose (the Tide Titan's crouch did). Judge it by the
+  `[AnimCheck]` lines, and freeze shots that compare frames at one angle (the Tide's `tideFaceStand`).
 
 ---
 
