@@ -50,6 +50,9 @@ class Tpl:
         self.blocks = {}      # (x, y, z) -> (name, props, nbt or None)
         self.entities = []    # (x, y, z, nbt)
         self.floating_ok = set()  # positions checks.run accepts as not grounded (explicit exceptions)
+        # True for a piece placed in water (a submerged tide room): its fluids may touch structure void and the template's
+        # edge, where the sea around it keeps them. Fluids next to template air spill all the same (checks.run).
+        self.open_water = False
 
     def allow_floating(self, x, y, z):
         """Marks a block that may stand unconnected to the bottom layer (checks.run reports every other one)."""

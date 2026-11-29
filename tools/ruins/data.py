@@ -19,9 +19,12 @@ def rl(s):
     return s if ':' in s else NS + ':' + s
 
 
-# What this run wrote, for checks.run(): pool elements (template location, processor list, projection) and processor lists.
+# What this run wrote, for checks.run(): pool elements (template location, processor list, projection), processor lists,
+# pools (name -> element locations and fallback) and the ruins' start pools (their elements are cores).
 ELEMENTS = []
 LISTS = {}
+POOLS = {}
+STARTS = []
 
 
 def element(location, weight=1, processors='minecraft:empty', projection='rigid'):
@@ -34,6 +37,8 @@ def element(location, weight=1, processors='minecraft:empty', projection='rigid'
 
 def pool(name, elements, fallback='minecraft:empty'):
     """worldgen/template_pool/<name>.json."""
+    POOLS[rl(name)] = {'elements': [e['element']['location'] for e in elements],
+                       'fallback': rl(fallback) if fallback != 'minecraft:empty' else fallback}
     return dump('worldgen/template_pool/' + name, {'fallback': rl(fallback) if fallback != 'minecraft:empty' else fallback,
                                                    'elements': elements})
 
@@ -130,6 +135,7 @@ def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, t
                    ground_level=0, skirt=None):
     """worldgen/structure/<sid>.json of type celestialascent:ruin (see ruins.RuinStructure, ruins.SiteRules). skirt: a dict
     {margin, building_margin, max_cut, max_fill} (ruins.RuinSkirtPiece), used with terrain 'none'."""
+    STARTS.append(rl(start_pool))
     obj = {'type': NS + ':ruin', 'biomes': biomes_tag or '#%s:has_structure/%s' % (NS, sid), 'step': step, 'spawn_overrides': {},
            'terrain_adaptation': terrain, 'start_pool': rl(start_pool), 'size': size, 'max_distance_from_center': max_distance,
            'ground_level': ground_level, 'site': site}

@@ -11,6 +11,17 @@ Checks
                 lantern on a wall rail, no roof held up by a rail).
   path order    terrain_matching pieces have celestialascent:terrain_steps first in their processor list (it pairs blocks
                 with their template positions and puts the path on the real ground).
+  gravity       sand, gravel, concrete powder, anvils, scaffolding and dragon eggs have a block right under them (water,
+                air, structure void or a plant there lets them fall); pointed dripstone has its support (under a standing
+                one, over a hanging one: the supported check). A block on the bottom layer stands on the world's ground.
+  fluids        water, lava and waterlogged blocks cannot spill: nothing beside or under them is template air or a plant,
+                and none touches structure void or the template's edge (the world's block, likely air there), unless the
+                template is marked open_water (a piece placed in the sea, which keeps it).
+  jigsaws       every jigsaw with a pool names a pool this run wrote (or one on disk), that pool (or its fallback) holds a
+                jigsaw named like its target, and vertical jigsaws meet one facing the other way (down onto up).
+  core edge     a core (an element of a ruin's start pool) keeps its bottom layer off the template's sides, except at its
+                sockets (3 blocks either side of a jigsaw on that side): no square outline.
+  Hanging signs hang from the block above (wall hanging signs from a block beside them), they are not standing signs.
 """
 import json
 import os
@@ -60,6 +71,16 @@ def supports_of(name, props):
         if axis == 'y':
             return ('any', [H['up'], H['down']])
         return ('any', [H['east'], H['west']] if axis == 'x' else [H['north'], H['south']])
+    if n.endswith('_wall_hanging_sign'):
+        # hangs from a block on either end of its board (WallHangingSignBlock: clockwise or counterclockwise of facing)
+        if not facing:
+            return None
+        cw = {'north': 'east', 'east': 'south', 'south': 'west', 'west': 'north'}
+        return ('any', [H[cw[facing]], H[OPPOSITE[cw[facing]]]])
+    if n.endswith('_hanging_sign'):
+        return [H['up']]  # hangs from the block above: not a standing sign
+    if n == 'pointed_dripstone':
+        return [H['up']] if props.get('vertical_direction', 'up') == 'down' else [H['down']]
     if n in ('torch', 'soul_torch', 'redstone_torch') or n.endswith('_carpet') or n == 'snow' or n.endswith('candle') \
             or n.endswith('_pressure_plate') or n == 'flower_pot' or n.startswith('potted_') or n.endswith('_sign') and 'wall' not in n \
             or n.endswith('_banner') and 'wall' not in n or n in ('rail', 'powered_rail', 'detector_rail', 'activator_rail'):
@@ -136,6 +157,169 @@ def unsupported(t, fragile=None):
     return sorted(bad)
 
 
+# ---------------------------------------------------------------------- gravity
+GRAVITY = ('sand', 'red_sand', 'gravel', 'suspicious_sand', 'suspicious_gravel', 'anvil', 'chipped_anvil', 'damaged_anvil',
+           'scaffolding', 'dragon_egg')
+# What a falling block falls through (FallingBlock.isFree: air, fire, fluids, replaceable plants and thin snow).
+FREE = ('minecraft:water', 'minecraft:lava', 'minecraft:fire', 'minecraft:soul_fire', 'minecraft:short_grass', 'minecraft:tall_grass',
+        'minecraft:fern', 'minecraft:large_fern', 'minecraft:dead_bush', 'minecraft:seagrass', 'minecraft:tall_seagrass',
+        'minecraft:vine', 'minecraft:glow_lichen', 'minecraft:bubble_column', 'minecraft:light')
+
+
+def falls(name):
+    n = name.split(':', 1)[1] if ':' in name else name
+    return n in GRAVITY or n.endswith('_concrete_powder')
+
+
+def _free(block):
+    """Whether a falling block would fall through this template entry (None: structure void, the world's block)."""
+    if block is None or _air(block[0]):
+        return True
+    name, props, _ = block
+    return name in FREE or (name == 'minecraft:snow' and props.get('layers', '1') == '1')
+
+
+def unsupported_gravity(t):
+    """Gravity blocks with nothing to rest on right under them (structure void counts as nothing: the world's block there
+    is likely air). Scaffolding may lean on scaffolding beside it instead."""
+    bad = []
+    for (x, y, z), (name, props, _) in t.blocks.items():
+        if _air(name) or not falls(name) or y == 0:
+            continue
+        if not _free(t.getp(x, y - 1, z)):
+            continue
+        if name == 'minecraft:scaffolding' and any(t.get(x + dx, y, z + dz) == 'minecraft:scaffolding'
+                                                    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            continue
+        bad.append((x, y, z, name))
+    return sorted(bad)
+
+
+# ---------------------------------------------------------------------- fluids
+ALWAYS_WET = ('minecraft:water', 'minecraft:lava', 'minecraft:bubble_column', 'minecraft:seagrass', 'minecraft:tall_seagrass',
+              'minecraft:kelp', 'minecraft:kelp_plant')
+
+
+def wet(name, props):
+    return name in ALWAYS_WET or props.get('waterlogged') == 'true'
+
+
+def spills(t):
+    """Fluids that can run out: into template air or a plant beside or under them (always), or into structure void or past
+    the template's edge, where the world's block decides (unless the template is open_water). The bottom layer rests on
+    the world's ground, so nothing is checked under it."""
+    bad = []
+    for (x, y, z), (name, props, _) in t.blocks.items():
+        if not wet(name, props):
+            continue
+        for d in ('north', 'south', 'east', 'west', 'down'):
+            if d == 'down' and y == 0:
+                continue
+            dx, dy, dz = H[d]
+            q = (x + dx, y + dy, z + dz)
+            other = t.blocks.get(q)
+            if not t.inside(*q) or other is None or other[0] == 'minecraft:structure_void':
+                if t.open_water:
+                    continue
+                bad.append((x, y, z, name, d, 'open'))
+                break
+            if other[0] in ('minecraft:air', 'minecraft:cave_air') or (other[0] in FREE and not wet(other[0], other[1])):
+                bad.append((x, y, z, name, d, 'into ' + other[0].split(':')[1]))
+                break
+    return sorted(bad)
+
+
+# ---------------------------------------------------------------------- jigsaws
+def _front(orientation):
+    return orientation.split('_', 1)[0]
+
+
+def _pool_on_disk(pool):
+    import tpl
+    ns, path = pool.split(':', 1)
+    return os.path.exists(os.path.join(tpl.DATA, ns, 'worldgen', 'template_pool', path + '.json'))
+
+
+def jigsaw_errors(written, pools):
+    """Jigsaws whose pool is missing, whose target name no jigsaw of that pool (or its fallback) carries, or whose vertical
+    connection can never meet (a down jigsaw needs an up one, and the other way round)."""
+    errors = []
+
+    def sockets(pool, seen):
+        """(name, front) of every jigsaw in the templates of a pool and its fallback; None if a template is unknown."""
+        if pool in seen or pool == 'minecraft:empty':
+            return []
+        seen.add(pool)
+        p = pools.get(pool)
+        if p is None:
+            return None
+        out = []
+        for loc in p['elements']:
+            t = written.get(loc)
+            if t is None:
+                return None  # a template this run did not write: its jigsaws cannot be read here
+            out += [(tag['name'], _front(orient)) for _, orient, tag in t.jigsaws()]
+        more = sockets(p['fallback'], seen)
+        return None if more is None else out + more
+
+    for location, t in sorted(written.items()):
+        short = location.split(':', 1)[1]
+        for (x, y, z), orient, tag in sorted(t.jigsaws(), key=lambda j: j[0]):
+            pool, target, front = tag['pool'], tag['target'], _front(orient)
+            if pool == 'minecraft:empty':
+                continue
+            where = '%s jigsaw at %d %d %d' % (short, x, y, z)
+            if pool not in pools and not _pool_on_disk(pool):
+                errors.append('%s: pool %s does not exist' % (where, pool))
+                continue
+            if target == 'minecraft:empty':
+                errors.append('%s: pool %s but no target name (nothing can attach)' % (where, pool))
+                continue
+            found = sockets(pool, set()) if pool in pools else None
+            if found is None:
+                continue  # a pool from another run: its templates are not known here
+            named = [f for n, f in found if n == target]
+            if not named:
+                errors.append('%s: no jigsaw named %s in pool %s (or its fallback)' % (where, target, pool))
+            elif front in ('up', 'down'):
+                if OPPOSITE[front] not in named:
+                    errors.append('%s: faces %s, but every %s in %s faces %s (a vertical joint needs one facing %s)'
+                                  % (where, front, target, pool, '/'.join(sorted(set(named))), OPPOSITE[front]))
+            elif all(f in ('up', 'down') for f in named):
+                errors.append('%s: faces %s, but every %s in %s is vertical' % (where, front, target, pool))
+    return errors
+
+
+# ---------------------------------------------------------------------- core edge
+SOCKET_HALF = 3
+
+
+def core_edge(t):
+    """Bottom-layer blocks of a core on the template's sides, other than at its sockets (within SOCKET_HALF of a jigsaw on
+    the same side, along that side)."""
+    sockets = [(x, z) for (x, y, z), _, _ in t.jigsaws()]
+    bad = []
+    for (x, y, z), (name, _, _) in t.blocks.items():
+        if y != 0 or _air(name):
+            continue
+        sides = [s for s, on in (('w', x == 0), ('e', x == t.w - 1), ('n', z == 0), ('s', z == t.d - 1)) if on]
+        if not sides:
+            continue
+        ok = any((s in 'we' and jx == x and abs(jz - z) <= SOCKET_HALF) or (s in 'ns' and jz == z and abs(jx - x) <= SOCKET_HALF)
+                 for jx, jz in sockets for s in sides)
+        if not ok:
+            bad.append((x, z))
+    return sorted(bad)
+
+
+def cores(starts, pools):
+    """Template locations of every core: the elements of the ruins' start pools."""
+    out = set()
+    for s in starts:
+        out.update(pools.get(s, {}).get('elements', []))
+    return out
+
+
 def run():
     """Runs every check over what this script wrote; exits with a report on failure."""
     errors = []
@@ -152,6 +336,12 @@ def run():
         hanging = unsupported(t)
         if hanging:
             errors.append('%s: %d blocks hang on nothing, e.g. %s' % (short, len(hanging), hanging[:6]))
+        loose = unsupported_gravity(t)
+        if loose:
+            errors.append('%s: %d gravity blocks with nothing under them, e.g. %s' % (short, len(loose), loose[:6]))
+        leaks = spills(t)
+        if leaks:
+            errors.append('%s: %d fluids can spill, e.g. %s' % (short, len(leaks), leaks[:4]))
         lists = used_with.get(location, set())
         if any(pl in rot_lists for pl, _ in lists):
             on_fragile = unsupported(t, fragile)
@@ -168,11 +358,20 @@ def run():
             errors.append('%s: terrain_matching with processor list %s, which this run did not write' % (location, plist))
         elif not procs or procs[0].get('processor_type') != NS + ':terrain_steps':
             errors.append('%s: terrain_matching, but %s does not start with %s:terrain_steps' % (location, plist, NS))
+    errors += jigsaw_errors(WRITTEN, D.POOLS)
+    core_set = cores(D.STARTS, D.POOLS)
+    for location in sorted(core_set):
+        t = WRITTEN.get(location)
+        touching = core_edge(t) if t is not None else []
+        if touching:
+            errors.append('%s (core): %d bottom-layer blocks on the template sides outside the sockets, e.g. %s'
+                          % (location.split(':', 1)[1], len(touching), touching[:6]))
     if errors:
         print('ruin checks FAILED:')
         for e in errors:
             print('  ' + e)
         sys.exit(1)
-    print('ruin checks passed: %d templates (grounded, supported), %d with block_rot (rot-safe), %d path elements (terrain_steps first)'
+    print('ruin checks passed: %d templates (grounded, supported, gravity, fluids), %d with block_rot (rot-safe), %d path elements '
+          '(terrain_steps first), %d jigsaws (paired), %d cores (edge)'
           % (len(WRITTEN), sum(1 for l in WRITTEN if any(pl in rot_lists for pl, _ in used_with.get(l, set()))),
-             sum(1 for e in D.ELEMENTS if e[2] == 'terrain_matching')))
+             sum(1 for e in D.ELEMENTS if e[2] == 'terrain_matching'), sum(len(t.jigsaws()) for t in WRITTEN.values()), len(core_set)))
