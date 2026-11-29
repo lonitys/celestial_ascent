@@ -549,7 +549,7 @@ is a flier's), takes no fall damage, and lightning does not hurt it. Its zap num
   a ring 7 blocks round where the titan stands as stage 2 begins (60° apart from a random start, nudged up to 2 blocks
   and 0.24 rad to find room, at least 3 apart). Only into air or `celestialascent:tide_washable` (short grass, ferns,
   small flowers, a snow layer: "the original blocks under them are restored"), with no fluid, never into a creature, not
-  next to the titan's body. They grow 4 + 3k ticks into the TRANSITION, each with a visual bolt on it (no damage: rule
+  next to the titan's body. They grow from the stage-change clip's call on, one every 3 ticks (stage b: `callTick()`; stage a: 4 + 3k ticks into the TRANSITION), each with a visual bolt on it (no damage: rule
   6), with the hint "Lightning rods rise! Break them before they strike." Only stage 2 grows rods. They strike every
   120 ticks from the end of the scene: a steady warning circle (3) for 20 ticks, then a bolt just above the tip and 9
   to everyone in the circle. "Broken rods are not restored": a rod stands while both its blocks do; a rod with a block
@@ -583,7 +583,9 @@ is a flier's), takes no fall damage, and lightning does not hurt it. Its zap num
   and the save, and the fight resumes. A later stage change does not save the storm as the weather before. Two Storm
   Titans fighting at once in one level would each save what they found: the second one's "before" is the first one's
   storm (not handled). The GameTest server and the showcase run with the cycle off: no storm there now
-  (`noStormWithoutAWeatherCycle`, `weatherComesBackAfterTheFight`).
+  (`noStormWithoutAWeatherCycle`, `weatherComesBackAfterTheFight`). Since stage b only while its storm still runs: the
+  game time it began is saved (`StormStart`), and a storm over (`STORM_TICKS` passed) or changed (no more thunder) is
+  left alone, the saved weather dropped (`staleWeatherIsNotRestored`, `changedWeatherIsKept`).
 - **Throws** (gust, clap, spear burst, dash) set their velocity through `SafePush.of` (trap 12); since the base's
   d0a9ad9 that follows the victim and is stricter, so some come out shorter near edges.
 - **The sky's strikes and the rods wait** while the tempest or the eye runs (trap 7: they would take the gaps' and the
@@ -669,6 +671,122 @@ showcase runs without a weather cycle, so no storm). `[AnimCheck] PASS: 6768 fra
 The 1.x impact ticks were kept as the windups: lightning_call 25 (its bolts came 25 ticks after the start), wind_gust
 14, thunder_clap 16, storm_dash 11 (the clip's lunge; 1.x launched on 6), tempest 12 (its ring started on 12).
 
+### Stage b: the animation set
+
+`tools/art/titans/storm_titan_anims.py` (on animkit, the structure of `tide_titan_anims.py`); `storm_titan.py` keeps the
+model and shaders byte-identical (geo, texture and glowmask rebuild unchanged), keeps the 1.x `phase` (the grounding
+pulse's fallback, byte-identical in the file) and the 1.x clips as unexported reference, and imports `clips()`. No legs:
+no IK for feet; the body hovers (its `position`), the vortex hangs from it.
+
+**The postures: blend 5, the spinning parts in the renderer (the coordinator asked for a decision).** The 1.x set keyed
+the vortex rings' spin in whole turns per clip, which is why the titan had `animTransition()` 0: a blend would have spun
+them back the long way. With 0, as for the Astral Seraph, every clip must start and end on one pose, so the stages could
+differ only in motion and grown-in parts (`LANE-NOTES-stars.md`, "One base pose for every stage"); and even then the
+"attack" controller's 4-tick blend-in would still unwind the rings' angle (up to several turns) in 4 ticks, and every
+cut between "main" clips would jump them. So the rings and the two shoulder shards now **spin in the renderer**: a new
+hook `CelestialBoss.spinningBones()` (bone, degrees a tick) and `spinSpeed(moving)`, applied by
+`client.HeadLookModel` after the animations, per entity on its own time (frozen with the game), the speed eased in.
+No clip keys them (`spinningPartsAreNeverKeyed` reads the animation file), so no blend can touch them, they turn on
+unbroken through every clip, blend, scene and stagger, and **"main" blends 5 ticks** like the titans with legs:
+`clipLag()` 6, a posture per stage (below), stage-1 attacks played in stage 3 blend in from the stage-3 hover and back,
+as the Tide's do. The rings turn 7, -12, 17 and -24 degrees a tick (each the other way round, faster toward the tip),
+the shards +-2.5; ×1.35 in stage 2, ×1.7 in stage 3, ×1.3 while moving, ×0.45 staggered, 1.8 while dying. The other
+blend-0 bosses (Seraph, Herald, Void) could do the same with their halos; not changed here (not this lane's).
+
+| Clip | Ticks | Stage | What it is |
+|---|---|---|---|
+| `idle`, `idle_p2`, `idle_p3` | 60, 48, 32 | 1, 2, 3 | the hover: calm and upright, a slow bob and breath, a slow look round, arms loose → risen 2, leaning in, fists raised before it, clenching → risen 4, hunched over the storm, arms spread wide and forward, trembling with charge, panting, the vortex wide |
+| `walk`, `walk_p2`, `walk_p3` | 32, 28, 24 | 1, 2, 3 | the glide: leaning into its way, the vortex swept back under it, the arms swinging against each other, a bob each half stride; each on its stage's posture |
+| `intro` | 120 | 1 | asleep in a knot of its storm (hunched low, arms wrapped round itself, head bowed, the vortex drawn in); struck at 12 (a jolt), bursts up at 16, arms flung wide, risen by 38 (the veterans' cut at 40); gathers the storm with both arms raised (44-80), claps its hands over its head at 84; glares; settles |
+| `phase2` | 70 | 2 | jolted, curls in gathering the charge, thrusts both arms to the sky at 14 (the call: the rods rise), roars, settles into the stage-2 posture by 60 |
+| `phase3` | 70 | 3 | the same curl, arms up by its sides at 14 (the call: bolts round it), spread wide roaring down at the challenger, settles hunched over the storm |
+| `death` (held) | 140 | 1 | rocked, reels, convulses as lightning arcs out of it (24), sinks and slumps as its vortex gutters (to 72), rears up arms to the sky as the last bolt strikes it (80), blows apart at 96: the rings flung out and down, arms and head thrown off, gone by 112 |
+| `stagger` | 50 | any | knocked back, slumps low, folded forward, head hanging, arms dangling, the vortex small and lopsided, sputtering; heaves; rises back into its hover |
+| `attack.<id>` | = duration | | one per attack (below); the lead marker `[4, anchor]` in each |
+
+| Attack | The clip |
+|---|---|
+| `lightning_call` | rises, both arms lifted to the sky and spread, the vortex swelling, trembling as the storm gathers; drags them down and out before it at 25 (the bolts fall) |
+| `wind_gust` | arms drawn back and wide, chest swelled, leaning back; thrusts both palms forward at 14, roaring the wind out, leaning into it |
+| `thunder_clap` | rises, arms spread wide (T), crackling; claps its hands before its chest at 16 (solved: the hands meet), drops with the blow, shaking |
+| `thunder_spear` | the right arm drawn back over the shoulder, the left pointing at the target; hurls at 14, the right fist on `SPEAR_HAND` (where the spear leaves), follows through, watches it to the burst (22) |
+| `sky_bolt` | looks up, the left arm pointing at the flier, the right drawn down and back crackling; thrusts the right fist up at 25, both arms raised, arched back |
+| `storm_dash` | coils back leaning away, the vortex swung forward; lunges at 11 pitched far forward, the right fist leading, the left swept back, the vortex stretched and streaming behind through the slide (to 16); rears up to brake |
+| `chain_lightning` | the right hand drawn back by its shoulder, crackling; thrusts it out at 16 (on `CHAIN_HAND`, where the bolt leaves), holds it out, the hand jolting at each leap (16, 31, 46, 61) as the trunk follows the chain round |
+| `static_field` | rises, arms spread low, palms down, crackling, the vortex swelling; slams both palms down at 25 (the fields spark into being), dropping with them |
+| `tempest` | curls into itself; bursts open at 12, arms flung up and wide; rides the storm with arms outstretched, the trunk sweeping round, a jolt at each volley of bolts (every 6), to the ring's end (81) |
+| `eye_of_storm` | arms raised high and wide gathering the storm; sweeps them out wide at 15 (the wall at the storm's edge), then draws them slowly in, clawing, leaning over the eye, until its hands meet before it as the wall reaches the eye (62) |
+
+**What the clips and the gameplay share** (`StormTitan.exportTimings`, read by the script): the points `spear_hand`
+(`SPEAR_HAND`, model pixels (-13.5, 64.5, -28): the right fist at the throw's release, where `throwSpear` lets the spear
+fly from, through `modelPoint`) and `chain_hand` (`CHAIN_HAND`, (-12, 46.5, -31.5): where the first link's bolt leaves);
+the clips put the fist there within 1 unit in their finished pose (`aimed`: the shrug moves the shoulder after the IK
+solve, so the clip is built, measured and built again with the miss taken off; a miss over 1 fails the build). The
+beats: the spear's burst (22), the dash's end (16), the chain's leaps (16, 31, 46, 61), the tempest's ring end (81), the
+eye's wall end (62); intro strike/wake/clap (12, 16, 84), phase2/phase3 call (14), death arcs/last/burst (24, 80, 96).
+
+**Scene effects, timed to the clips** (all through `sceneTickOf`, so in every mode):
+- **Intro (out of a knot of storm)**: `onIntro`: a bolt strikes the hunched titan on the clip's strike (scene tick 18),
+  its cloud flies apart on the wake (22: ten puffs of white and light grey concrete powder, Fx displays, flung out to
+  its sides and behind it, never toward the players and the card), and in the full intro four bolts strike round it at
+  its sides and behind it on the clap (90). The veterans' 40-tick intro gets the strike and the wake, not the clap.
+  Through `laterUnlessRemoved`. Without cinematic scenes there is no intro.
+- **Stage changes (it calls the lightning down)**: the rods (stage 2) and the ring of harmless bolts (stage 3) no longer
+  start at a fixed 4 ticks but on the clip's call, `callTick()` = `sceneTickOf(TRANSITION, 14)`: scene tick 20
+  cinematic, 11 plain, then one every 3 ticks (`ROD_GROW_EVERY`). No damage, no push (rule 6).
+- **Death (struck once more, it blows apart)**: `deathFx` on `DeathBeats` (worked out once as the death begins): sparks
+  off its chest on the blow (clip 2), three bolts into the ground beside and behind it as lightning arcs out of it (24),
+  a last bolt striking it (80), and as it blows apart (96) ten puffs of its cloud flung out, a burst of sparks.
+  Cinematic: scene ticks 8, 30, 86, 102 of 140; plain (the 140-tick clip at 1.75): 6, 18, 50, 59 of 80. Small and off the
+  body until it scatters; the bolts are its own lightning (the one white flash it is allowed).
+
+**Effects for stage c to replace (Fx 2.0)** — stage b kept the attacks' visuals as they were (the brief):
+- every vanilla visual bolt (`lightningAt`): lightning_call, the spear's burst, sky_bolt, the tempest's and the eye's
+  bolts every 6 ticks, the sky strikes, the rods' strikes and growth bolts, the stage-3 bolt ring, the hiding
+  teleport's bolts, and stage b's intro strike and clap and the death's arcs and last bolt → branching bolts
+  (white-blue);
+- chain_lightning's display rods (`Fx.bolt`) → arcs link to link;
+- wind_gust's cloud and gust particle cones → wind streaks;
+- thunder_clap's spark and cloud particle rings → a shock ring of dust and flash;
+- the tempest's spark ring and the eye's spark and cloud ring → bolts along the ring, the eye's rotating cloud-wall
+  funnel closing with its moving zone;
+- the static fields' spark pulses, the dash's spark trail, the ambient sparks → crackle and arcs;
+- the stage 2-3 thunderstorm (only with the weather cycle on: none in the showcase or the GameTests) → the storm-cloud
+  ceiling and the rain volume, always;
+- the intro's and the death's concrete-powder puffs → storm-cloud volume and cloud debris.
+
+**Showcase (stage b)**: `-PshowcaseOnly="(hud_)?boss2_(storm_titan|minion_storm_wisp).*|anim_check.*"` (the full tour,
+guide §7; backed up in `run/screenshots/storm_stage_b/`, the retakes in `run/screenshots/storm_stage_b_retake/`), after
+merging `feature/bosses-2` at 75c887f. `[AnimCheck] PASS: 6773 frames watched`. Shots: `hud_boss2_storm_titan_intro`
+and `_de` (card "Voice of the Thunderhead" / "Stimme der Gewitterfront"), `_intro_t4..t100`; every attack's zone shot,
+`_impact`, a windup pose `_windup_t<k>` and for the long ones a pose after the impact `_pose_t<k>`, the wide frames
+`_t<k>`; `_phase2_t6/14/22/40`, `_phase3_t6/14/24/40`, `_stage2`, `_stage3` (and `_end`); `_stagger[_t4/26/42]`;
+`_death_1/2/3` (clip 25 the arcs, 81 the last bolt, 100 blown apart) and `_plain`; `_blend_start_t0..6` and
+`_blend_end_t96..102` (the tempest from idle_p3 and back), `_blend_stagger_t0..7`; `_idles`, `_idle_p1/2/3`,
+`_walk_p1/2/3` (+ `_2`); `_antiair`; the arena; the minion. Looked at every shot (setups too). Found and fixed with
+them:
+- the scene camera (`stormClose`) at chest height put the titan behind the title card (intro, stage changes, deaths):
+  it now looks down from 5 blocks up at the titan's feet, so the titan stands above the card (retaken);
+- `_storm_dash_pose_t9` showed empty floor (the dash had carried the titan out of the eye camera): that pose has a
+  camera at the dash's end (retaken);
+- `_idles` had stage 3 on the left (looking south, +x is on the left): reordered, closer (retaken); `_minion` closer.
+Seen and left: the blend frames show no pop: the tempest starts from idle_p3's hunch and its end hands back to it, the
+stagger blend from idle; the stagger frames are tinted red by the hit (the stagger comes from a hit). The tempest's and
+the eye's arm poses read wide and open in game; the sheets' "clipping" of the shoulder rods into the chest at full
+spread is the pauldron passing over the chest box (as the Frost Titan's and the Seraph's shoulders).
+
+Clipping (`python tools/art/animkit/check.py storm_titan --stage N`): the upper arms sink 2-7 units into the chest box
+at the shoulders in the raised and crossed poses (the pauldron and the shoulder's thunderhead pass over the chest and the
+mane; the 1.x "phase" clip shows 7.4 there too), and stage 3's thunder plates (15 units long, jutting off the
+shoulders) touch the halo and the head in some poses; nothing else past the 1.0 threshold. The model has no feet
+(`feet` empty) and floats.
+
+**Tests added** (StormTitanTests): `spinningPartsAreNeverKeyed` (the file keys none of the six spinning bones, the scene
+lag is 6), `introStrikesWakesAndClapsOnTheClip` (the strike's one bolt, the puffs, the clap's four bolts, each on its
+tick, a tick of slack for the scheduler), `deathStrikesInStepInBothModes` (cinematic ticks; plain: the arcs' three bolts,
+the last bolt and the puffs on exactly their ticks), `rodsRiseOnTheCall` (no rod before the call, one every 3 ticks);
+the rods' tests wait for the rods at `START + 45` (the call moved them from scene tick 4 to 20).
+
 ### Shared files touched
 
 | File | Change | Why |
@@ -684,8 +802,17 @@ The 1.x impact ticks were kept as the windups: lightning_call 25 (its bolts came
 | `tools/art/timings/storm_titan.json` | rewritten (`-PwriteTimings`) | the new windows; the other files were checked out again (line endings only) |
 | `boss/ArenaEditData.java` (fix round) | added `standingTag(level, pos)`, read only | `RodGuard` decides by the arena record, also while the titan is unloaded |
 | `client/Showcase.java` (fix round) | the chain's wide frames `_t11`/`_t21` became `_t16`/`_t31` | a tick after each leap with `CHAIN_HOP` 15 |
+| `boss/ArenaEditData.java` (re-review) | `standingTag` returns null in an unloaded chunk | it must not load or read a chunk that is not there |
+| `boss/CelestialBoss.java` (stage b) | added the record `SpinningBone` and the hooks `spinningBones()` (default: none) and `spinSpeed(moving)` (default 1) | the parts that spin on their own, turned by the renderer |
+| `client/HeadLookModel.java` (stage b) | added `spin()`, called first in `setCustomAnimations`: turns a boss's spinning bones about y after the clips, per entity on its own time, the speed eased in, change markers cleared | the rings and shards keyed by no clip (blend 5); a boss without spinning bones is untouched (the Frost Titan's frames are as before) |
+| `client/Showcase.java` (stage b) | `stormShots()` grows the tour: `stormIntroShots`, `stormSceneShots`, `stormDeathShots`, `stormBlendShots`, `stormSequence`, `stormFaceStand`, `stormLoopShots`, cameras `stormClose`/`stormEye`, `stormTitan`, a field `stormScenesBefore`; the attack table gains windup and after poses; `stormArenaShots` a stage-3 change shot; called from `stormShots` (no new call in `build()`) | the full tour (guide §7) |
+| `titans/validate.py` (stage b) | the Storm Titan's entry in the 2.0 form (its six loops' lengths and `phase` in `common`, no `anims`) | a converted titan's spec gives only its loops |
+| `tools/art/timings/storm_titan.json` (stage b) | rewritten (`-PwriteTimings`): the full set, blends 5/4, leads 4/6, the own clips, the two points and the beats | the other timings files were checked out again (line endings only) |
 
-Stage a changed no framework class; the fix round added the one read-only helper above.
+Stage a changed no framework class; the fix round added the one read-only helper above. Stage b added the spinning-bones hook
+(`CelestialBoss`, `HeadLookModel`), additive, a no-op for every other boss. Stage b touched no animkit file and no other boss's code. Every other animation file rebuilds byte-identical: the
+three other titans and the three minions (`titans/build_all.py`), the six bosses of the bosses family (each script
+run, `git status` clean); the Storm Titan's geo, texture and glowmask too.
 
 ### Gotchas
 
@@ -726,6 +853,28 @@ Stage a changed no framework class; the fix round added the one read-only helper
 - **No whole-turn spins in a minion's loops**: its main controller blends 4 ticks between them and would spin a turning
   part backwards (the wisp's ring and slivers sway instead).
 
+**Stage b (animations) gotchas:**
+
+- **A part keyed to spin in whole turns is unwound by every blend, the "attack" controller's too.** `animTransition()` 0
+  spares "main", but an attack clip still blends in over 4 ticks from the last frame's pose: a ring keyed at -1000
+  degrees in the idle turned back to 0 in those 4 ticks. Spin such parts outside the clips (`spinningBones`); then no
+  clip keys them, and "main" may blend.
+- **A GeckoLib bone set after the animations must have its change markers cleared** (`resetStateChanges`), or the next
+  frame skips its reset and the turn adds up (and shows on another entity of the same model).
+- **The shrug moves the shoulder after the IK solve**, so a hand solved onto a gameplay point misses it in the finished
+  clip by the shrug (1-2 units overhead): build the clip, measure the hand, build it again with the miss taken off the
+  target (`aimed`).
+- **Arms spread overhead flip `rz`** (the Frost Titan's rule, met again): a right arm raised past about 120 degrees
+  spreads outward with a negative z; a positive one crossed the arms over the head (lightning_call, the stage changes,
+  the death's last bolt in their first draft).
+- **A boss spawned with NoAI never begins its intro** (`beginIntro` runs in `customServerAiStep`): the intro test spawns
+  it with its AI.
+- **A titan sunk in the GameTest floor that cannot reach its target blinks to it after 8 s** (the anti-cheese rule), up
+  to 2 blocks off the floor's edge, into a chunk that may not tick, where its passive tick stops. That was
+  `arenaChangesOffFallsBack`'s old flake (its storm points stopped after 3 cycles); the test holds the titan in place.
+- **A hovering titan behind the title card**: a scene camera at chest height looks straight through the card at it;
+  from 5 blocks up, aimed at its feet, it stands above the card.
+
 ### Review fix round (stage a)
 
 | Finding | Fix | Test |
@@ -752,3 +901,15 @@ not finished their 5 strikes 10 ticks after the last was due) and `stormDashRuns
 with the rods' cycle logged showed every strike on time and no gap in the passive tick but the scenes' 71 ticks, so
 the new warning-age check never dropped a strike; the cause is open. If either comes back, log the rods' cycle (warn
 and strike times, gaps between passive ticks) in that run.
+
+### Stage-a re-review items (done in stage b)
+
+| Finding | Fix | Test |
+|---|---|---|
+| The weather restore could bring back stale timers (a storm long over, or changed by `/weather`, reverted to the times saved before it) | the game time of the last `startStorm` is saved (`StormStart`); the weather before comes back only while `now - stormStart < STORM_TICKS` and it still thunders, else the saved weather is dropped | `staleWeatherIsNotRestored`, `changedWeatherIsKept` |
+| `ArenaEditData.standingTag` read a block in an unloaded chunk | `if (!level.isLoaded(pos)) return null;` | (the rods tests) |
+| A rod warning after a reload could be very short (the circles shown by the old titan are not saved: the new one warned for what was left) | a warning that would come more than `ROD_WARN_LATE` (2) ticks late skips the cycle (`rodNextStrike += ROD_EVERY`): the next cycle warns in full | `lateRodWarningAfterAReloadSkipsTheCycle` |
+| Wide attacks reached the players of other tests in the ATTACKS batch | lightning_call, chain_lightning, static_field, tempest and eye_of_storm run in batches of their own | |
+| `stormDashRuns` gave no clue when it failed | its message tells the dash's length, how far it went, the titan's and the player's position | |
+| `arenaChangesOffFallsBack` timed its checks itself | it follows the titan's own cycle (`rodNextStrike()` read after the stage change; `succeedWhen` with the cycle, the points left and the titan's position in the message). Its old flake, found with that message: sunk in the floor, the titan could not reach the player by a storm point, and after 8 s the anti-cheese rule blinked it next to the player, up to 2 blocks off the floor's edge, where its chunk may not tick: its passive tick, and the storm points' cycle with it, stopped (3 cycles seen, then none for 385 ticks). The test now holds the titan where it stands | itself |
+| The base's stage-threshold fix (`phaseFor` with an epsilon, 75c887f) | merged before the showcase | |

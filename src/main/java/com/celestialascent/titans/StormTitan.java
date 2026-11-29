@@ -88,6 +88,12 @@ import java.util.UUID;
  * rods draws is made visual and lifted the same way ({@link RodGuard}). Its stage changes start a thunderstorm when the
  * world has a weather cycle, and the weather before it comes back when the fight ends. A hidden target: the titan rides
  * the lightning to it (it teleports, a bolt where it left and where it lands).
+ *
+ * <p>Its animations (tools/art/titans/storm_titan_anims.py) are the full 2.0 set, a posture per stage. Its vortex rings
+ * and shoulder shards spin in the renderer ({@link #spinningBones()}), keyed by no clip, so "main" blends 5 ticks. The
+ * intro (a bolt strikes the knot of storm it sleeps in, it bursts out of it, claps the thunder), the stage changes (the
+ * rods rise on the clip's call) and the death (lightning arcs out of it, a last bolt, its vortex blows apart) are timed
+ * to their clips ({@link #sceneTickOf}).
  */
 public class StormTitan extends TitanBoss {
     // ---- lightning_call ----

@@ -2696,6 +2696,7 @@ public final class Showcase {
             boolean huge = id.equals("tempest") || id.equals("eye_of_storm");
             boolean high = id.equals("lightning_call") || id.equals("static_field") || id.equals("chain_lightning") || id.equals("storm_dash");
             if (close && id.equals("sky_bolt")) look(p, -9, 203, z - 12, -2, 205, z - 6);
+            else if (close && id.equals("storm_dash") && frame > 0) look(p, -7.5, 201.5, z - 6, 0, 202.5, z - 12); // where it ends
             else if (close) stormEye(p);                                                              // a player's eye height
             else if (id.equals("sky_bolt")) look(p, -12, 205, z - 10, -1, 203, z - 4);
             else if (huge) look(p, -20, 226, z - 24, 0, 199, z);
@@ -2784,9 +2785,12 @@ public final class Showcase {
                 .stream().findFirst().orElse(null);
     }
 
-    /** The camera of the Storm Titan's scene shots: in front of it to its right, a little below its chest, the titan above the title card. */
+    /**
+     * The camera of the Storm Titan's scene shots: in front of it to its right and above it, aimed at its feet, so the
+     * titan stands in the upper half of the view, above the title card (aimed at its chest, the card covered it).
+     */
     private static void stormClose(ServerPlayer p) {
-        look(p, -6.0, 201.2, ST_Z - 9.5, 0, 203.2, ST_Z);
+        look(p, -5.5, 205, ST_Z - 9.5, 0, 199.4, ST_Z);
     }
 
     /** The camera of its pose shots: where a player fighting it stands, at a player's eye height, in front to its right. */
@@ -2994,9 +2998,10 @@ public final class Showcase {
             cmd(p, "tick unfreeze");
             stormStage(p, 6000);
             for (int k = 0; k < 3; k++) {
-                cmd(p, "summon celestialascent:storm_titan " + ((k - 1) * 7) + " 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+                // looking south (+z), +x is on the left: stage 1 at +x
+                cmd(p, "summon celestialascent:storm_titan " + ((1 - k) * 7) + " 200 8 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
             }
-            cmd(p, "tp @s 0 203 -10 0 4");
+            cmd(p, "tp @s 0 203 -6 0 4");
         });
         for (int k = 0; k < 3; k++) {
             int phase = k;
@@ -3039,7 +3044,7 @@ public final class Showcase {
             CelestialBoss titan = showStorm(p, 0.5, 200, 10.5, 180);
             showWisp(p, titan, -3.0, 201.0, 6.0, 200, false);
             showWisp(p, titan, 3.6, 201.4, 5.6, 158, false);
-            cmd(p, "tp @s 0.5 202 -5 0 6");
+            cmd(p, "tp @s 0.5 202.5 0 0 8");
         });
     }
 
