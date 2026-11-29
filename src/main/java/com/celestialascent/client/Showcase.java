@@ -349,6 +349,7 @@ public final class Showcase {
         step(300, "ruined_capital", 0, 35, "execute in minecraft:the_end run tp @s -1316 85 60 0 35");
         step(300, "star_gate", 0, 35, "execute in minecraft:the_end run tp @s -1052 75 -725 0 35");
         cityTour();
+        RuinTour.add();
         // -PshowcaseAt='x y z yaw pitch': one shot from there (for example a structure the retrogen built)
         String at = System.getProperty("celestialascent.showcase.at", "");
         if (!at.isBlank()) {
@@ -1115,7 +1116,7 @@ public final class Showcase {
     }
 
     /** Forces one of the Frost Titan's attacks on its target (the stand, pig or flier around it); the titan, or null. */
-    private static CelestialBoss frostForce(ServerPlayer p, String id) {
+    static CelestialBoss frostForce(ServerPlayer p, String id) {
         var level = p.serverLevel();
         CelestialBoss titan = level.getEntitiesOfClass(com.celestialascent.titans.FrostTitan.class, p.getBoundingBox().inflate(48))
                 .stream().findFirst().orElse(null);

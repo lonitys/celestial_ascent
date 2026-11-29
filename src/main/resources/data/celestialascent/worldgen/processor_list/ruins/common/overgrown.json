@@ -1,0 +1,36 @@
+{
+  "processors": [
+    {
+      "processor_type": "minecraft:block_age",
+      "mossiness": 0.5
+    },
+    {
+      "processor_type": "celestialascent:cover",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:moss_carpet"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:moss_carpet"
+            }
+          }
+        ]
+      },
+      "top_chance": 0.2,
+      "side": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:vine"
+        }
+      },
+      "side_chance": 0.08
+    }
+  ]
+}

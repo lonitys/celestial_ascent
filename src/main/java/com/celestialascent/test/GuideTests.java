@@ -348,12 +348,16 @@ public final class GuideTests {
         // Every real chapter, at several made-up sizes (lines from the key's length): no heading ends a page.
         for (int scale = 1; scale <= 5; scale++) {
             for (GuideBook.Chapter c : GuideChapters.ALL) {
-                Map<GuideBook.Element, Integer> sizes = new java.util.IdentityHashMap<>();
-                for (GuideBook.Element e : c.elements()) {
-                    if (e instanceof GuideBook.Heading hd) sizes.put(e, 1 + hd.key().length() % 2);
-                    if (e instanceof GuideBook.Text t) sizes.put(e, 1 + (t.key().length() * scale) % (t.tip() ? 18 : 12));
+                // The inscriptions chapter as a player sees it: with every inscription read, and with none.
+                for (java.util.Set<String> read : List.of(com.celestialascent.guide.LoreEntries.entries().keySet(), java.util.Set.<String>of())) {
+                    List<GuideBook.Element> elements = com.celestialascent.guide.LoreEntries.expand(c, read);
+                    Map<GuideBook.Element, Integer> sizes = new java.util.IdentityHashMap<>();
+                    for (GuideBook.Element e : elements) {
+                        if (e instanceof GuideBook.Heading hd) sizes.put(e, 1 + hd.key().length() % 2);
+                        if (e instanceof GuideBook.Text t) sizes.put(e, 1 + (t.key().length() * scale) % (t.tip() ? 18 : 12));
+                    }
+                    checkHeadings(h, c.id() + " at size " + scale + (read.isEmpty() ? "" : " (all read)"), elements, sizes, pageH);
                 }
-                checkHeadings(h, c.id() + " at size " + scale, c.elements(), sizes, pageH);
             }
         }
         h.succeed();

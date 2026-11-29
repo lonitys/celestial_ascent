@@ -1,0 +1,40 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:cover",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 6,
+            "data": {
+              "Name": "minecraft:snow",
+              "Properties": {
+                "layers": "1"
+              }
+            }
+          },
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:snow",
+              "Properties": {
+                "layers": "2"
+              }
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:snow",
+              "Properties": {
+                "layers": "3"
+              }
+            }
+          }
+        ]
+      },
+      "top_chance": 0.35
+    }
+  ]
+}

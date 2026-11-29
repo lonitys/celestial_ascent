@@ -232,10 +232,23 @@ def dump(path, obj):
         json.dump(obj, f, indent=2)
 
 
+# Shrines rebuilt as ruin complexes by tools/ruins (Ruins 2.0): only their old one-piece template and pool are still
+# written here, so shrines generated before the update can finish building in chunks that were not generated yet.
+MIGRATED = {'frost'}
+
+
 def main():
     for key, (fn, biomes, mode, salt) in SHRINES.items():
         b, fy = fn()
         b.write(os.path.join(ROOT, NS, 'structure', 'shrines', key + '_shrine.nbt'))
+        if key in MIGRATED:
+            dump(os.path.join(ROOT, NS, 'worldgen', 'template_pool', 'shrines', key + '.json'), {
+                'fallback': 'minecraft:empty',
+                'elements': [{'weight': 1, 'element': {'element_type': 'minecraft:single_pool_element',
+                                                       'location': '%s:shrines/%s_shrine' % (NS, key),
+                                                       'processors': 'minecraft:empty', 'projection': 'rigid'}}]})
+            print('shrine', key, 'legacy template only (tools/ruins builds it now)')
+            continue
         structure = {
             'type': 'minecraft:jigsaw',
             'biomes': '#%s:has_structure/%s_shrine' % (NS, key),

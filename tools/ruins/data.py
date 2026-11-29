@@ -1,0 +1,136 @@
+"""Worldgen JSON for ruins: template pools, processor lists, the ruin structure, its structure set and tags."""
+import json
+import os
+
+from tpl import DATA, NS
+
+
+def dump(rel, obj, ns=NS):
+    """Writes data/<ns>/<rel>.json."""
+    path = os.path.join(DATA, ns, rel + '.json')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(obj, f, indent=2)
+        f.write('\n')
+    return path
+
+
+def rl(s):
+    return s if ':' in s else NS + ':' + s
+
+
+def element(location, weight=1, processors='minecraft:empty', projection='rigid'):
+    """One single-pool element: a template, its processor list, rigid or terrain_matching."""
+    return {'weight': weight, 'element': {'element_type': 'minecraft:single_pool_element', 'location': rl(location),
+                                          'processors': rl(processors) if processors != 'minecraft:empty' else processors,
+                                          'projection': projection}}
+
+
+def pool(name, elements, fallback='minecraft:empty'):
+    """worldgen/template_pool/<name>.json."""
+    return dump('worldgen/template_pool/' + name, {'fallback': rl(fallback) if fallback != 'minecraft:empty' else fallback,
+                                                   'elements': elements})
+
+
+def processor_list(name, processors):
+    """worldgen/processor_list/<name>.json."""
+    return dump('worldgen/processor_list/' + name, {'processors': processors})
+
+
+# ---------------------------------------------------------------------- processors
+def state(name, **props):
+    s = {'Name': name if ':' in name else 'minecraft:' + name}
+    if props:
+        s['Properties'] = {k: str(v).lower() for k, v in props.items()}
+    return s
+
+
+def simple(name, **props):
+    return {'type': 'minecraft:simple_state_provider', 'state': state(name, **props)}
+
+
+def weighted(*entries):
+    """weighted(('cobblestone', 5), (state('snow', layers=2), 1))"""
+    return {'type': 'minecraft:weighted_state_provider',
+            'entries': [{'weight': w, 'data': n if isinstance(n, dict) else state(n)} for n, w in entries]}
+
+
+def rule(input_block, output, probability=1.0, location=None):
+    """One rule of a minecraft:rule processor: a share of ``input_block`` becomes ``output`` (a state dict or name)."""
+    r = {'input_predicate': {'predicate_type': 'minecraft:random_block_match', 'block': input_block if ':' in input_block else 'minecraft:' + input_block,
+                             'probability': probability} if probability < 1 else
+         {'predicate_type': 'minecraft:block_match', 'block': input_block if ':' in input_block else 'minecraft:' + input_block},
+         'location_predicate': location or {'predicate_type': 'minecraft:always_true'},
+         'output_state': output if isinstance(output, dict) else state(output)}
+    return r
+
+
+def rules(*rs):
+    return {'processor_type': 'minecraft:rule', 'rules': list(rs)}
+
+
+def block_rot(integrity, rottable=None):
+    p = {'processor_type': 'minecraft:block_rot', 'integrity': integrity}
+    if rottable:
+        p['rottable_blocks'] = rottable
+    return p
+
+
+def block_age(mossiness):
+    return {'processor_type': 'minecraft:block_age', 'mossiness': mossiness}
+
+
+def foundation(top, fill, bottom=None, pillar=None, top_depth=1, bottom_depth=2, max_depth=40, solid_depth=6, stilt_spacing=4,
+               layers=1, arches=True):
+    """celestialascent:foundation (see ruins.FoundationProcessor)."""
+    p = {'processor_type': NS + ':foundation', 'top': top, 'top_depth': top_depth, 'fill': fill, 'bottom_depth': bottom_depth,
+         'max_depth': max_depth, 'solid_depth': solid_depth, 'stilt_spacing': stilt_spacing, 'layers': layers, 'arches': arches}
+    if bottom:
+        p['bottom'] = bottom
+    if pillar:
+        p['pillar'] = pillar
+    return p
+
+
+def cover(top=None, top_chance=0.0, side=None, side_chance=0.0, only_on=None, not_on=None, max_y=None):
+    """celestialascent:cover (see ruins.CoverProcessor)."""
+    p = {'processor_type': NS + ':cover'}
+    if top:
+        p['top'], p['top_chance'] = top, top_chance
+    if side:
+        p['side'], p['side_chance'] = side, side_chance
+    if only_on:
+        p['only_on'] = only_on
+    if not_on:
+        p['not_on'] = not_on
+    if max_y is not None:
+        p['max_y'] = max_y
+    return p
+
+
+def steps(stairs, layer=0):
+    """celestialascent:terrain_steps (see ruins.StepsProcessor); put it before any cover in the list."""
+    return {'processor_type': NS + ':terrain_steps', 'layer': layer,
+            'stairs': {(k if ':' in k else 'minecraft:' + k): (v if ':' in v else 'minecraft:' + v) for k, v in stairs.items()}}
+
+
+# ---------------------------------------------------------------------- the structure
+def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, terrain='beard_thin', step='surface_structures',
+                   ground_level=0):
+    """worldgen/structure/<sid>.json of type celestialascent:ruin (see ruins.RuinStructure, ruins.SiteRules)."""
+    return dump('worldgen/structure/' + sid, {
+        'type': NS + ':ruin', 'biomes': biomes_tag or '#%s:has_structure/%s' % (NS, sid), 'step': step, 'spawn_overrides': {},
+        'terrain_adaptation': terrain, 'start_pool': rl(start_pool), 'size': size, 'max_distance_from_center': max_distance,
+        'ground_level': ground_level, 'site': site})
+
+
+def structure_set(sid, spacing, separation, salt, exclusion=None):
+    placement = {'type': 'minecraft:random_spread', 'spacing': spacing, 'separation': separation, 'salt': salt}
+    if exclusion:
+        placement['exclusion_zone'] = {'other_set': exclusion[0], 'chunk_count': exclusion[1]}
+    return dump('worldgen/structure_set/' + sid, {'structures': [{'structure': NS + ':' + sid, 'weight': 1}], 'placement': placement})
+
+
+def tags(sid, biomes):
+    dump('tags/worldgen/biome/has_structure/' + sid, {'values': biomes})
+    dump('tags/worldgen/structure/' + sid, {'values': [NS + ':' + sid]})

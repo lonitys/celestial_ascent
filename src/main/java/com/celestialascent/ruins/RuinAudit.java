@@ -55,6 +55,7 @@ public final class RuinAudit {
     public static Report audit(ServerLevel level, StructureStart start, BlockPos altar) {
         int floating = 0, checked = 0, worstCount = 0;
         String worst = "";
+        java.util.List<String> where = new java.util.ArrayList<>();
         for (StructurePiece p : start.getPieces()) {
             if (!surfacePiece(p)) continue;
             BoundingBox b = p.getBoundingBox();
@@ -63,8 +64,14 @@ public final class RuinAudit {
                 for (int z = b.minZ(); z <= b.maxZ(); z++) {
                     BlockState s = level.getBlockState(new BlockPos(x, b.minY(), z));
                     if (!s.blocksMotion()) continue;
+                    BlockPos below = new BlockPos(x, b.minY() - 1, z);
+                    // Over another piece of the ruin (the vault's stair shaft under its hall) is by design.
+                    if (start.getPieces().stream().anyMatch(o -> o != p && o.getBoundingBox().isInside(below))) continue;
                     checked++;
-                    if (open(level.getBlockState(new BlockPos(x, b.minY() - 1, z)))) here++;
+                    if (open(level.getBlockState(below))) {
+                        here++;
+                        if (where.size() < 4) where.add(below.toShortString() + " " + level.getBlockState(below).getBlock().getName().getString());
+                    }
                 }
             }
             floating += here;
@@ -87,6 +94,6 @@ public final class RuinAudit {
                 }
             }
         }
-        return new Report(start.getPieces().size(), floating, checked, blocked, worst);
+        return new Report(start.getPieces().size(), floating, checked, blocked, worst + (where.isEmpty() ? "" : " " + where));
     }
 }
