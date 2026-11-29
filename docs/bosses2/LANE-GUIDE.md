@@ -589,8 +589,11 @@ before you judge a shot. Back up the shots you report.
 - `SafePush.of(e, push)` follows a living victim itself (`SafePush.landing(LivingEntity, Vec3)`): its gravity attribute
   and Slow Falling, one in the air (a jump) down to the ground under it, and it needs safe ground under both the far
   landing (air drag from the first tick) and the near one (`nearLanding`: 0.546 on the first tick from the ground);
-  flowing water is no ground, only a source is. Knockback: `SafePush.knockback(e, strength, rx, rz)` is vanilla's,
-  made safe; a knockback listener cancels the event and sets the returned velocity (plus `hasImpulse`/`hurtMarked`).
+  flowing water is no ground, only a source is. Knockback: vanilla's knockback from every boss and minion hit
+  (`strike` and the zones through it, projectiles they own, a minion's bite) is made safe by the framework's listener,
+  `boss/BossKnockback.java` (`SafePush.knockback`, vanilla's wherever it lands on ground). Lanes write no knockback
+  listener of their own; an explicit knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`,
+  never `victim.knockback(...)`.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.

@@ -1,0 +1,351 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SafePush;
+import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Vanilla's knockback from a boss's or a boss minion's hit is made safe ({@code BossKnockback}, {@link SafePush#knockback}):
+ * it never carries anyone into lava or over the void, it stays vanilla's where it lands on ground, and nobody else's
+ * knockback is touched. Mock survival players (no physics: the knockback is read from the velocity right after the hit
+ * and followed with vanilla's flight, {@link SafePushTests#flight}, both with and without the first tick's ground
+ * friction), attackers without AI.
+ */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class BossKnockbackTests {
+    private BossKnockbackTests() {}
+
+    /** These tests build their own ground (and lava) above the floor: a batch of their own. */
+    private static final String BATCH = "boss_knockback";
+    /** Height of the ground blocks the tests build; the players stand one higher. */
+    private static final int Y = 20;
+    private static final double TOP = Y + 1;
+    private static final Block GROUND = Blocks.SMOOTH_STONE;
+    /** Survival players cannot be hurt for their first 60 ticks: the hits come after. */
+    private static final int HIT_AT = 61;
+    /** Vanilla's knockback from a hit ({@code LivingEntity.hurt}): its strength (a float, as vanilla hands it on). */
+    private static final double HIT = 0.4F;
+    /** Vanilla's lift from the ground: at most 0.4 (a double), however strong the knockback. */
+    private static final double LIFT = 0.4;
+    /** A Frost Shardling's own knockback on top of its bite (its attack knockback 0.5, halved as vanilla's melee does). */
+    private static final double BITE = 0.25;
+
+    /**
+     * A boss's hit ({@link CelestialBoss#strike}) on a player standing one block from a lava pool, the boss on the far
+     * side: vanilla's knockback (0.4 away, 0.4 up) would carry it 1.9 to 2.9 blocks, into the lava. It comes shorter,
+     * with its lift, and lands on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void bossHitNeverLandsInLava(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        rig.lavaPool(6, 10, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                rig.ready(p, Vec3.ZERO);
+                rig.assertUnsafe(p, new Vec3(HIT, LIFT, 0), "lava");
+                h.assertTrue(boss.strike(p, 1), "the hit lands");
+                rig.assertShortened(p, HIT, "a boss's hit by the lava");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /** The same by the void: one block from the edge of ground with nothing under it beyond, the boss on the far side. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void bossHitNeverLandsOverTheVoid(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                rig.ready(p, Vec3.ZERO);
+                rig.assertUnsafe(p, new Vec3(HIT, LIFT, 0), "the void");
+                h.assertTrue(boss.strike(p, 1), "the hit lands");
+                rig.assertShortened(p, HIT, "a boss's hit by the void");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * Over ground a boss's knockback is exactly vanilla's. Two players on wide ground, already moving a little, one hit
+     * by the boss, the other by a zombie standing at the same offset (diagonally behind it): the same velocity, and it is
+     * vanilla's formula (half their velocity, plus 0.4 away from the attacker, 0.4 up). A third player one block from the
+     * ground's edge, hit by the same boss toward it, gets a shorter one: the boss's knockback is the framework's, which
+     * leaves it vanilla's where it lands on ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void bossKnockbackOverGroundIsVanillas(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 15, 0, 15);
+        ServerPlayer byBoss = rig.player(new Vec3(8.0, TOP, 4.5));
+        ServerPlayer byZombie = rig.player(new Vec3(8.0, TOP, 11.5));
+        ServerPlayer atEdge = rig.player(new Vec3(15.0, TOP, 1.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(5.0, TOP, 1.5)); // 3 back, 3 to the side of the first
+                Zombie zombie = rig.zombie(new Vec3(5.0, TOP, 8.5)); // the same offset from the second
+                Vec3 moving = new Vec3(0.06, 0, -0.03);
+                rig.ready(byBoss, moving);
+                rig.ready(byZombie, moving);
+                h.assertTrue(boss.strike(byBoss, 1), "the boss's hit lands");
+                h.assertTrue(zombie.doHurtTarget(byZombie), "the zombie's hit lands");
+                Vec3 away = new Vec3(3, 0, 3).normalize().scale(HIT);
+                Vec3 vanilla = new Vec3(moving.x / 2 + away.x, Math.min(LIFT, moving.y / 2 + HIT), moving.z / 2 + away.z);
+                Vec3 boss1 = byBoss.getDeltaMovement(), zombie1 = byZombie.getDeltaMovement();
+                h.assertTrue(boss1.distanceTo(vanilla) < 1e-9, "the boss's knockback is vanilla's formula, " + boss1 + " vs " + vanilla);
+                h.assertTrue(boss1.distanceTo(zombie1) < 1e-9, "and the zombie's, " + boss1 + " vs " + zombie1);
+
+                rig.ready(atEdge, Vec3.ZERO);
+                h.assertTrue(boss.strike(atEdge, 1), "the hit at the edge lands");
+                rig.assertShortened(atEdge, HIT, "the boss's hit at the edge");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A vanilla zombie's hit by the lava is left alone: two players one block from a lava pool, one hit by a zombie, the
+     * other by a boss, each from the far side. The zombie's knockback is vanilla's in full and would carry its player
+     * into the lava; the boss's comes shorter and lands on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void vanillaZombieHitIsLeftAlone(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 1, 11);
+        rig.lavaPool(6, 10, 1, 11);
+        ServerPlayer byZombie = rig.player(new Vec3(5.0, TOP, 2.5));
+        ServerPlayer byBoss = rig.player(new Vec3(5.0, TOP, 8.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                Zombie zombie = rig.zombie(new Vec3(2.5, TOP, 2.5));
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 8.5));
+                rig.ready(byZombie, Vec3.ZERO);
+                rig.ready(byBoss, Vec3.ZERO);
+                h.assertTrue(zombie.doHurtTarget(byZombie), "the zombie's hit lands");
+                Vec3 v = byZombie.getDeltaMovement();
+                h.assertTrue(v.distanceTo(new Vec3(HIT, LIFT, 0)) < 1e-9, "the zombie's knockback is vanilla's in full, " + v);
+                rig.assertUnsafe(byZombie, v, "lava");
+                h.assertTrue(boss.strike(byBoss, 1), "the boss's hit lands");
+                rig.assertShortened(byBoss, HIT, "the boss's hit by the lava");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A boss minion's bite by the void: a Frost Shardling bites a player one block from the edge, from the far side and
+     * facing it. Vanilla knocks the player back twice, the hit's own 0.4 and the shardling's own 0.25 on top
+     * ({@code BossMinion.doHurtTarget}): 0.45 away, 0.4 up, over the edge. Both are made safe: it lands on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void minionBiteNeverLandsOverTheVoid(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(-6.5, TOP, 5.5)); // the shardling's boss, out of the way
+                BossMinion shardling = rig.minion(boss, new Vec3(3.5, TOP, 5.5), -90); // faces +x, toward the player
+                rig.ready(p, Vec3.ZERO);
+                double vanilla = HIT / 2 + BITE;
+                rig.assertUnsafe(p, new Vec3(vanilla, LIFT, 0), "the void");
+                h.assertTrue(shardling.doHurtTarget(p), "the bite lands");
+                rig.assertShortened(p, vanilla, "a minion's bite by the void");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A projectile of a boss's (a Tide Titan's trident, a reflected arrow) by the void: a hit whose attacker is the boss
+     * and whose direct cause is its trident, flying toward the edge, on a player one block from it. Vanilla knocks the
+     * player 0.4 along the trident's flight, over the edge; it comes shorter and lands on the ground.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void bossProjectileNeverLandsOverTheVoid(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.ground(0, 5, 2, 8);
+        ServerPlayer p = rig.player(new Vec3(5.0, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                CelestialBoss boss = rig.boss(new Vec3(1.5, TOP, 5.5));
+                ThrownTrident trident = new ThrownTrident(h.getLevel(), boss, new ItemStack(Items.TRIDENT));
+                trident.setDeltaMovement(1.5, -0.1, 0);
+                rig.ready(p, Vec3.ZERO);
+                rig.assertUnsafe(p, new Vec3(HIT, LIFT, 0), "the void");
+                h.assertTrue(p.hurt(p.damageSources().trident(trident, boss), 1), "the trident's hit lands");
+                rig.assertShortened(p, HIT, "a boss's trident by the void");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /** The ground, lava, players and attackers of one test, all taken away again by {@link #cleanUp}. */
+    private static final class Rig {
+        private final GameTestHelper h;
+        private final Map<BlockPos, BlockState> before = new LinkedHashMap<>();
+        private final List<Entity> entities = new ArrayList<>();
+        private final List<ServerPlayer> players = new ArrayList<>();
+
+        Rig(GameTestHelper h) {
+            this.h = h;
+            h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful cancels mob damage to players
+        }
+
+        private void set(BlockPos rel, BlockState state) {
+            before.putIfAbsent(rel, h.getBlockState(rel));
+            h.setBlock(rel, state);
+        }
+
+        /** Ground blocks at {@link #Y} from x0 to x1 and z0 to z1. */
+        void ground(int x0, int x1, int z0, int z1) {
+            for (int x = x0; x <= x1; x++) {
+                for (int z = z0; z <= z1; z++) set(new BlockPos(x, Y, z), GROUND.defaultBlockState());
+            }
+        }
+
+        /** Lava sources at {@link #Y} from x0 to x1 and z0 to z1, in a basin of ground blocks (under it, a rim round the far sides). */
+        void lavaPool(int x0, int x1, int z0, int z1) {
+            for (int x = x0; x <= x1 + 1; x++) {
+                for (int z = z0 - 1; z <= z1 + 1; z++) {
+                    set(new BlockPos(x, Y - 1, z), GROUND.defaultBlockState());
+                    if (x > x1 || z < z0 || z > z1) set(new BlockPos(x, Y, z), GROUND.defaultBlockState());
+                }
+            }
+            for (int x = x0; x <= x1; x++) {
+                for (int z = z0; z <= z1; z++) set(new BlockPos(x, Y, z), Blocks.LAVA.defaultBlockState());
+            }
+        }
+
+        ServerPlayer player(Vec3 rel) {
+            ServerPlayer p = Bosses2Tests.survivalPlayer(h, rel);
+            players.add(p);
+            return p;
+        }
+
+        /** A Frost Titan without AI (it neither moves nor attacks; the test's hits are its only ones). */
+        CelestialBoss boss(Vec3 rel) {
+            CelestialBoss b = h.spawn(Titans.FROST_TITAN.get(), rel);
+            b.setNoAi(true);
+            b.skipIntro();
+            entities.add(b);
+            return b;
+        }
+
+        Zombie zombie(Vec3 rel) {
+            Zombie z = h.spawn(EntityType.ZOMBIE, rel);
+            z.setNoAi(true);
+            entities.add(z);
+            return z;
+        }
+
+        /** A Frost Shardling of {@code boss}'s, without AI, facing {@code yaw}. */
+        BossMinion minion(CelestialBoss boss, Vec3 rel, float yaw) {
+            BossMinion m = h.spawn(Titans.FROST_SHARDLING.get(), rel);
+            m.setNoAi(true);
+            m.setBoss(boss);
+            m.setYRot(yaw);
+            m.setYHeadRot(yaw);
+            m.setYBodyRot(yaw);
+            entities.add(m);
+            return m;
+        }
+
+        /** Readies a player for its hit: on the ground, moving at {@code v} (mock players have no physics of their own). */
+        void ready(ServerPlayer p, Vec3 v) {
+            p.setOnGround(true);
+            p.setDeltaMovement(v);
+            p.hurtMarked = false;
+            p.hasImpulse = false;
+        }
+
+        /** The absolute height of the ground's top. */
+        double top() {
+            return h.absoluteVec(new Vec3(0, TOP, 0)).y;
+        }
+
+        /** The block under an absolute position, at the ground's height. */
+        BlockState under(Vec3 abs) {
+            Vec3 rel = h.relativeVec(abs);
+            return h.getBlockState(new BlockPos(Mth.floor(rel.x), Y, Mth.floor(rel.z)));
+        }
+
+        /** {@code v} (vanilla's knockback, say) would carry {@code p} off the ground: into {@code what}. */
+        void assertUnsafe(ServerPlayer p, Vec3 v, String what) {
+            for (double first : new double[]{0.91, 0.546}) {
+                Vec3 lands = SafePushTests.flight(p.position(), v, top(), 0.08, false, first);
+                BlockState there = under(lands);
+                boolean lava = there.getFluidState().is(FluidTags.LAVA);
+                h.assertTrue(what.equals("lava") ? lava : there.isAir(),
+                        "the full knockback " + v + " comes down in " + what + " (first tick " + first + "), at " + h.relativeVec(lands));
+            }
+        }
+
+        /**
+         * {@code p}'s velocity is a knockback away from its attacker (+x), shorter than vanilla's {@code vanillaX}, with
+         * vanilla's lift (0.4 from the ground), that its client gets and that lands on the ground both with and without
+         * the first tick's ground friction.
+         */
+        void assertShortened(ServerPlayer p, double vanillaX, String what) {
+            Vec3 v = p.getDeltaMovement();
+            h.assertTrue(v.x > 0.05 && v.x < vanillaX - 1e-6 && Math.abs(v.z) < 1e-9, what + ": a shorter knockback away, " + v);
+            h.assertTrue(Math.abs(v.y - LIFT) < 1e-9, what + ": with vanilla's lift, " + v);
+            h.assertTrue(p.hurtMarked && p.hasImpulse, what + ": the player's client gets it");
+            for (double first : new double[]{0.91, 0.546}) {
+                Vec3 lands = SafePushTests.flight(p.position(), v, top(), 0.08, false, first);
+                h.assertTrue(under(lands).is(GROUND), what + ": it comes down on the ground (first tick " + first + "), at " + h.relativeVec(lands));
+            }
+        }
+
+        void cleanUp() {
+            entities.forEach(Entity::discard);
+            players.forEach(p -> h.getLevel().getServer().getPlayerList().remove(p));
+            List<Map.Entry<BlockPos, BlockState>> blocks = new ArrayList<>(before.entrySet());
+            for (int i = blocks.size() - 1; i >= 0; i--) h.setBlock(blocks.get(i).getKey(), blocks.get(i).getValue()); // the lava first
+        }
+    }
+}
