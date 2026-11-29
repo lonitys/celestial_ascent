@@ -526,6 +526,18 @@ public class LangGenDe extends LanguageProvider {
 
     private static void sunHerald() {
         de("boss.celestialascent.sun_herald.epithet", "Bote der sterbenden Sonne");
+        de("entity.celestialascent.ember_acolyte", "Glutakolyth");
+        de("block.celestialascent.sun_fire", "Sonnenfeuer");
+        // Hinweise zu Angriffen, auf die man reagieren muss.
+        de("message.celestialascent.hint.dawn_blade", "Drei Hiebe seines Stabs: weich zurück!");
+        de("message.celestialascent.hint.corona_ring", "Ein Feuerring rast heran: spring darüber!");
+        de("message.celestialascent.hint.skyward_spears", "Sonnenspeere steigen zu dir auf: runter mit dir!");
+        de("message.celestialascent.hint.eclipse", "Bleib in Bewegung: das Licht schlägt ein, wo du standest!");
+        de("message.celestialascent.hint.sunspear_volley", "Tritt aus den Warnlinien!");
+        de("message.celestialascent.hint.solar_wind", "Der Sonnenwind schleudert dich zurück!");
+        de("message.celestialascent.hint.supernova", "Such Deckung vor der Supernova!");
+        de("message.celestialascent.hint.heliacal_rise", "Feuer regnet herab, dann landet er auf dir: bleib in Bewegung!");
+        de("message.celestialascent.hint.sun_fire", "Sonnenfeuer brennt: halte dich fern!");
     }
 
     private static void voidSovereign() {

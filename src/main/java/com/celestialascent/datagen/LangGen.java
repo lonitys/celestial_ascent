@@ -487,6 +487,18 @@ public class LangGen extends LanguageProvider {
 
     private void sunHerald() {
         add("boss.celestialascent.sun_herald.epithet", "Herald of the Dying Sun");
+        add("entity.celestialascent.ember_acolyte", "Ember Acolyte");
+        add(com.celestialascent.stars.Stars.SUN_FIRE.get(), "Sun Fire");
+        // Hints for the moves the player must answer.
+        add("message.celestialascent.hint.dawn_blade", "Three sweeps of its staff: back away!");
+        add("message.celestialascent.hint.corona_ring", "A ring of fire races out: jump over it!");
+        add("message.celestialascent.hint.skyward_spears", "Sunspears rise at you: get down!");
+        add("message.celestialascent.hint.eclipse", "Keep moving: the light strikes where you stood!");
+        add("message.celestialascent.hint.sunspear_volley", "Step out of the warning lines!");
+        add("message.celestialascent.hint.solar_wind", "The solar wind throws you back!");
+        add("message.celestialascent.hint.supernova", "Find cover from the supernova!");
+        add("message.celestialascent.hint.heliacal_rise", "Fire rains down, then it lands on you: keep moving!");
+        add("message.celestialascent.hint.sun_fire", "Sun fire burns: stay out of it!");
     }
 
     private void voidSovereign() {
