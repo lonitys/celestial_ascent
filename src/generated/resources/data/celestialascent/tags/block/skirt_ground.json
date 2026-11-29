@@ -1,0 +1,33 @@
+{
+  "values": [
+    "#minecraft:dirt",
+    "#minecraft:sand",
+    "#minecraft:base_stone_overworld",
+    "#minecraft:base_stone_nether",
+    "#minecraft:nylium",
+    "#minecraft:terracotta",
+    "#minecraft:ice",
+    "#minecraft:coal_ores",
+    "#minecraft:iron_ores",
+    "#minecraft:copper_ores",
+    "#minecraft:gold_ores",
+    "#minecraft:redstone_ores",
+    "#minecraft:emerald_ores",
+    "#minecraft:lapis_ores",
+    "#minecraft:diamond_ores",
+    "minecraft:gravel",
+    "minecraft:clay",
+    "minecraft:calcite",
+    "minecraft:snow_block",
+    "minecraft:powder_snow",
+    "minecraft:sandstone",
+    "minecraft:red_sandstone",
+    "minecraft:smooth_basalt",
+    "minecraft:dripstone_block",
+    "minecraft:soul_sand",
+    "minecraft:soul_soil",
+    "minecraft:end_stone",
+    "minecraft:magma_block",
+    "minecraft:nether_quartz_ore"
+  ]
+}

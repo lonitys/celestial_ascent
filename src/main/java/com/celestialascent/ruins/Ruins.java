@@ -48,6 +48,13 @@ public final class Ruins {
     public static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> FRAGILE = net.minecraft.tags.TagKey.create(
             net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "ruin_fragile"));
 
+    /**
+     * Natural ground a ruin's skirt ({@link RuinSkirtPiece}) may cut and copy: soil, stone, sand, gravel, snow, ice,
+     * terracotta, ores, netherrack, end stone. Anything else on a column (crops, builds, other structures) is left alone.
+     */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> SKIRT_GROUND = net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "skirt_ground"));
+
     /** A lore tablet item's inscription id (kept when mined, set again when placed). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> LORE =
             CAReg.COMPONENTS.registerComponentType("lore", b -> b.persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8));
@@ -61,6 +68,28 @@ public final class Ruins {
 
     static {
         Lore.TYPE.getClass();
+    }
+
+    /**
+     * At server start: a ruin that can generate in a dimension with a ceiling (the Nether, the Abyss) must not have a skirt
+     * or terrain matching pieces (they would follow the roof); logged loudly, as the structure codec cannot know where a
+     * ruin's biomes lie.
+     */
+    @SubscribeEvent
+    public static void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent e) {
+        var structures = e.getServer().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        for (var level : e.getServer().getAllLevels()) {
+            if (!level.dimensionType().hasCeiling()) continue;
+            var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
+            for (var entry : structures.entrySet()) {
+                if (!(entry.getValue() instanceof RuinStructure ruin) || ruin.biomes().stream().noneMatch(biomes::contains)) continue;
+                var problems = ruin.ceilingProblems(e.getServer().registryAccess(), e.getServer().getStructureManager());
+                if (!problems.isEmpty()) {
+                    org.slf4j.LoggerFactory.getLogger(Ruins.class).error("Ruin {} can generate in {}, which has a ceiling, but has {}: use fixed_y and rigid "
+                            + "causeways there (docs/ruins/RUIN-GUIDE.md)", entry.getKey().location(), level.dimension().location(), problems);
+                }
+            }
+        }
     }
 
     @SubscribeEvent

@@ -129,6 +129,38 @@ public final class RuinStructure extends Structure {
         return size;
     }
 
+    // ------------------------------------------------------------------ dimensions with a ceiling
+
+    /**
+     * What this ruin has that only works under an open sky (the Nether and the Abyss have a ceiling, and the surface
+     * heightmap is their roof): a skirt, and terrain matching pieces (found by following the jigsaws from the start pool).
+     * Empty if none. Logged as an error at server start for every ruin that can generate in such a dimension.
+     */
+    public List<String> ceilingProblems(net.minecraft.core.RegistryAccess access, net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager templates) {
+        List<String> out = new ArrayList<>();
+        if (skirt.isPresent()) out.add("a skirt");
+        var pools = access.registryOrThrow(net.minecraft.core.registries.Registries.TEMPLATE_POOL);
+        java.util.Set<Object> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<Holder<StructureTemplatePool>> queue = new java.util.ArrayDeque<>(List.of(startPool));
+        while (!queue.isEmpty() && seen.size() < 256) {
+            Holder<StructureTemplatePool> pool = queue.poll();
+            if (!seen.add(pool.unwrapKey().map(Object.class::cast).orElse(pool))) continue;
+            queue.add(pool.value().getFallback());
+            for (StructurePoolElement e : new java.util.LinkedHashSet<>(pool.value().getShuffledTemplates(net.minecraft.util.RandomSource.create(0)))) {
+                if (e.getProjection() == StructureTemplatePool.Projection.TERRAIN_MATCHING) {
+                    out.add("terrain matching " + e + " in " + pool.unwrapKey().map(k -> k.location().toString()).orElse("?"));
+                }
+                for (var jigsaw : e.getShuffledJigsawBlocks(templates, BlockPos.ZERO, Rotation.NONE, net.minecraft.util.RandomSource.create(0))) {
+                    if (jigsaw.nbt() == null) continue;
+                    var id = net.minecraft.resources.ResourceLocation.tryParse(jigsaw.nbt().getString("pool"));
+                    if (id != null) pools.getHolder(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.TEMPLATE_POOL, id))
+                            .ifPresent(queue::add);
+                }
+            }
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ sites
 
     private Cache<Long, Optional<SiteSearch.Site>> sitesFor(ChunkGenerator gen) {

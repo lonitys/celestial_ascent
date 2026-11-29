@@ -56,7 +56,7 @@ public final class StepsProcessor extends StructureProcessor {
     ).apply(i, StepsProcessor::new));
 
     private static final org.slf4j.Logger LOG = LogUtils.getLogger();
-    private static boolean warned;
+    private static boolean warned, warnedCeiling;
 
     private final Map<Block, Block> stairs;
     private final int layer;
@@ -82,6 +82,15 @@ public final class StepsProcessor extends StructureProcessor {
     public List<StructureBlockInfo> finalizeProcessing(ServerLevelAccessor level, BlockPos offset, BlockPos pos, List<StructureBlockInfo> originals,
                                                        List<StructureBlockInfo> processed, StructurePlaceSettings settings) {
         int n = originals.size();
+        if (level.dimensionType().hasCeiling()) {
+            // The surface heightmap is the roof there: no real ground to put the path on. Ruins under a ceiling use rigid
+            // causeways and stairs (RUIN-GUIDE); RuinStructure logs a ruin with terrain matching pieces there at server start.
+            if (!warnedCeiling) {
+                warnedCeiling = true;
+                LOG.error("celestialascent:terrain_steps in a dimension with a ceiling does nothing: use rigid paths there");
+            }
+            return processed;
+        }
         if (processed.size() < n) {
             if (!warned) {
                 warned = true;

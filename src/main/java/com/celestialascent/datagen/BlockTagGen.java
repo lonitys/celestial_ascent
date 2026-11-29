@@ -38,6 +38,16 @@ public class BlockTagGen extends BlockTagsProvider {
         // them, and one rotted stair would leave the rest of its row hanging). tools/ruins/checks.py reads this tag.
         tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.WALLS)
                 .add(Blocks.IRON_BARS, Blocks.CHAIN, Blocks.GLASS_PANE);
+        // What a ruin's skirt may cut and copy (RuinSkirtPiece): the ground the world generates, never what is built or grown
+        // on it. Powder snow and ice are copied as snow blocks, ores as their stone; suspicious sand has a block entity and is
+        // left alone anyway.
+        tag(com.celestialascent.ruins.Ruins.SKIRT_GROUND)
+                .addTags(BlockTags.DIRT, BlockTags.SAND, BlockTags.BASE_STONE_OVERWORLD, BlockTags.BASE_STONE_NETHER, BlockTags.NYLIUM,
+                        BlockTags.TERRACOTTA, BlockTags.ICE, BlockTags.COAL_ORES, BlockTags.IRON_ORES, BlockTags.COPPER_ORES, BlockTags.GOLD_ORES,
+                        BlockTags.REDSTONE_ORES, BlockTags.EMERALD_ORES, BlockTags.LAPIS_ORES, BlockTags.DIAMOND_ORES)
+                .add(Blocks.GRAVEL, Blocks.CLAY, Blocks.CALCITE, Blocks.SNOW_BLOCK, Blocks.POWDER_SNOW, Blocks.SANDSTONE, Blocks.RED_SANDSTONE,
+                        Blocks.SMOOTH_BASALT, Blocks.DRIPSTONE_BLOCK, Blocks.SOUL_SAND, Blocks.SOUL_SOIL, Blocks.END_STONE, Blocks.MAGMA_BLOCK,
+                        Blocks.NETHER_QUARTZ_ORE);
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.DRAGON_IMMUNE).add(a.get()));
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.WITHER_IMMUNE).add(a.get()));
 
