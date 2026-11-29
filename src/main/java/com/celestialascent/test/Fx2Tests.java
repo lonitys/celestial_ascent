@@ -698,6 +698,137 @@ public final class Fx2Tests {
         h.succeed();
     }
 
+    /** Whether the wave hits the position in any tick of its life (the recipe: each tick checks the tick just gone). */
+    private static boolean struck(Spec s, Vec3 pos) {
+        for (int k = 1; k <= Fx2Hits.life(s); k++) if (Fx2Hits.waveHits(s, k - 1, k, pos)) return true;
+        return false;
+    }
+
+    /**
+     * {@link Fx2Hits#waveHits}: the vertical reach is the drawn crest at the lane. A player on a 3-block pillar in the
+     * path is hit by a 5-block wave (the zone's own check stops 2.5 blocks up and missed them) and not by a 2-block one;
+     * one standing a block above the crest is not hit; nobody beside the wave or in a gap lane is. Golden values pin the
+     * crest top.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void waveHitsFollowTheDrawnCrest(GameTestHelper h) {
+        Vec3 from = new Vec3(0, 64, 0), to = new Vec3(0, 64, 24);
+        Spec tall = Fx2.wave(from, to, 5, 5, 30).seed(321), low = Fx2.wave(from, to, 5, 2, 30).seed(321);
+        Vec3 ground = new Vec3(0.3, 64, 12), pillar = new Vec3(0.3, 67, 12);
+        check(h, struck(tall, ground) && struck(low, ground), "both hit a player on the ground");
+        check(h, struck(tall, pillar), "the 5-block wave hits the player on the 3-block pillar");
+        check(h, !struck(low, pillar), "the 2-block wave rolls past under them");
+        boolean zone = false;
+        for (int k = 1; k <= 30; k++) zone |= Fx2Hits.waveSweep(tall, k - 1, k, Fx2Hits.WAVE_SWEEP_DEPTH).contains(pillar);
+        check(h, !zone, "a zone's own check (2.5 blocks up) never reached the pillar: the reason for waveHits");
+        // a block above the crest where the front passes the pillar: not hit
+        double top = 0;
+        for (int k = 13; k <= 17; k++) top = Math.max(top, Fx2Shapes.waveCrestTop(tall, k, Fx2Hits.across(tall, pillar)));
+        Vec3 above = new Vec3(0.3, 64 + top + 1, 12), just = new Vec3(0.3, 64 + top - 0.2, 12);
+        check(h, !struck(tall, above), "a block above the crest (" + top + ") is not hit");
+        check(h, struck(tall, just), "just under the crest is hit");
+        check(h, !struck(tall, new Vec3(6.5, 64, 12)), "beside the wave is not hit");
+        Spec gappy = tall.gaps(0xFFFF00FF); // lanes 8 to 15 dry: across 0.25 to 0.5, x from 2.5 to 0 (the left seen along +z is +x)
+        check(h, !struck(gappy, new Vec3(1.2, 64, 12)) && struck(gappy, new Vec3(-1.2, 64, 12)), "a gap lane is dry");
+        check(h, !struck(tall, new Vec3(0.3, 60.5, 12)), "3.5 below the ground is not hit");
+        // golden: the crest top at the middle lane while it travels and breaks
+        double[] ts = {5, 15, 25, 30, 38}; // swelling, standing, curled, arriving, breaking
+        double[] want = {0.6046605086142396, 4.58602521929012, 4.873734659899077, 4.921281061696298, 2.665423915891055};
+        for (int i = 0; i < ts.length; i++) close(h, want[i], Fx2Shapes.waveCrestTop(tall, ts[i], 0.5), "the crest top at t=" + ts[i]);
+        h.succeed();
+    }
+
+    /** The crest top bounds the drawn wave at its lane (body and face, all through its life, lava too): waveHits never misses what shows. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
+    public static void waveCrestTopBoundsTheDrawnColumn(GameTestHelper h) {
+        double[] out = new double[Fx2Shapes.OUT];
+        for (Spec s : List.of(Fx2.wave(new Vec3(0, 64, 0), new Vec3(0, 64, 24), 5, 5, 30).seed(321),
+                Fx2.wave(new Vec3(3, 70, -2), new Vec3(-9, 68, 7), 3, 3.5, 24).material(Fx2.Material.LAVA).seed(5))) {
+            for (double t = 0; t <= Fx2Hits.life(s); t += 1.3) {
+                double baseY = Fx2Hits.waveFrontPoint(s, t).y;
+                for (double u = 0.05; u < 1; u += 0.15) {
+                    double top = Fx2Shapes.waveCrestTop(s, t, u);
+                    for (int part = 0; part < 2; part++) {
+                        for (int j = 0; j <= 40; j++) {
+                            Fx2Shapes.surface(s, part, t, u, j / 40.0, out);
+                            if (out[1] - baseY > top + 1e-9) {
+                                h.fail(s.material() + " part " + part + " at t=" + t + " u=" + u + ": drawn " + (out[1] - baseY) + " over its crest top " + top);
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        h.succeed();
+    }
+
+    /** across, along and covers are a wave's or a wall's: anything else throws; a wave without a direction reads as facing south, never NaN. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void laneHelpersAreGuarded(GameTestHelper h) {
+        Vec3 o = new Vec3(5, 64, 5), p = new Vec3(6, 64, 8);
+        for (Spec s : List.of(Fx2.pool(o, 3, 20), Fx2.dome(o, 3, 20), Fx2.whirlpool(o, 5, 40), Fx2.bolt(o.add(0, 20, 0), o, 6))) {
+            boolean threw = false;
+            try {
+                Fx2Hits.covers(s, p);
+            } catch (IllegalArgumentException expected) {
+                threw = true;
+            }
+            check(h, threw, s.kind() + ": covers throws");
+            threw = false;
+            try {
+                Fx2Hits.along(s, p);
+            } catch (IllegalArgumentException expected) {
+                threw = true;
+            }
+            check(h, threw, s.kind() + ": along throws");
+        }
+        Spec flat = new Spec(Kind.WAVE, Fx2.Material.WATER, o, o, 3, 3, 0, 20, 0, 1, Fx2.NO_GAPS, 0); // never passed problem()
+        double a = Fx2Hits.across(flat, p), l = Fx2Hits.along(flat, p);
+        check(h, Double.isFinite(a) && Double.isFinite(l), "a wave without a direction: finite " + a + ", " + l);
+        close(h, 3, l, "it faces south (+z)");
+        Spec wall = new Spec(Kind.WALL, Fx2.Material.WATER, o, o.add(0, 2, 0), 0, 3, 0, 20, 0, 1, Fx2.NO_GAPS, 0);
+        check(h, Double.isFinite(Fx2Hits.across(wall, p)), "a wall straight up: finite");
+        h.succeed();
+    }
+
+    /**
+     * What the boss sends ({@code BossFx.prepare}): a spec that cannot be drawn throws in development; in production it
+     * is fixed, and the world border is checked on the fixed spec too (that gap is closed); a production server strips
+     * the forced quality.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void bossSendsOnlyDrawableSpecsInsideTheBorder(GameTestHelper h) {
+        var border = new net.minecraft.world.level.border.WorldBorder();
+        border.setCenter(0, 0);
+        border.setSize(200); // -100 to 100
+        Vec3 in = new Vec3(10, 64, 10), out = new Vec3(150, 64, 10);
+        Spec broken = Fx2.wave(out, out, 3, 3, 20); // no direction: needs fixing
+        check(h, broken.problem() != null, "it needs fixing");
+        check(h, BossFx.prepare(broken, border, true) == null, "production: fixed, then refused outside the border");
+        Spec fixable = Fx2.wave(in, in, 3, 3, 20);
+        Spec sent = BossFx.prepare(fixable, border, true);
+        check(h, sent != null && sent.problem() == null, "production: fixed inside the border");
+        boolean threw = false;
+        try {
+            BossFx.prepare(Fx2.pool(out, 3, 20), border, false);
+        } catch (IllegalArgumentException expected) {
+            threw = true;
+        }
+        check(h, threw, "development: outside the border throws");
+        threw = false;
+        try {
+            BossFx.prepare(fixable, border, false);
+        } catch (IllegalArgumentException expected) {
+            threw = true;
+        }
+        check(h, threw, "development: a spec that needs fixing throws");
+        Spec forced = Fx2.pool(in, 3, 20).quality(4);
+        CoreTests.eq(h, 0, BossFx.prepare(forced, border, true).quality(), "production strips a forced quality");
+        CoreTests.eq(h, 4, BossFx.prepare(forced, border, false).quality(), "development keeps it (the showcase)");
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ specs and payload
 
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)

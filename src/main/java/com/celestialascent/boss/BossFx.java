@@ -6,6 +6,7 @@ import com.celestialascent.core.Fx2Shapes;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.border.WorldBorder;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
@@ -92,21 +93,8 @@ public final class BossFx {
      */
     Fx2.Handle start(Fx2.Spec spec, int elapsed) {
         if (!(boss.level() instanceof ServerLevel) || boss.isRemoved() || spec == null) return Fx2.Handle.NONE;
-        String problem = spec.problem();
-        var border = boss.level().getWorldBorder();
-        if (problem == null && (!border.isWithinBounds(spec.from().x, spec.from().z) || !border.isWithinBounds(spec.to().x, spec.to().z))) {
-            String what = "effect " + spec + ": outside the world border";
-            LOGGER.warn(what);
-            if (!FMLEnvironment.production) throw new IllegalArgumentException(what);
-            return Fx2.Handle.NONE;
-        }
-        if (problem != null) {
-            String what = "effect " + spec + ": " + problem;
-            LOGGER.warn(what);
-            if (!FMLEnvironment.production) throw new IllegalArgumentException(what);
-            spec = spec.sanitized();
-            if (spec == null) return Fx2.Handle.NONE;
-        }
+        spec = prepare(spec, boss.level().getWorldBorder(), FMLEnvironment.production);
+        if (spec == null) return Fx2.Handle.NONE;
         if (spec.seed() == 0) spec = spec.seed(boss.getRandom().nextLong() | 1L);
         prune();
         watchers.removeIf(ServerPlayer::isRemoved);
@@ -115,6 +103,36 @@ public final class BossFx {
         running.add(r);
         for (ServerPlayer p : watchers) send(p, BossFxPayload.start(boss.getId(), r.id, spec, age));
         return r;
+    }
+
+    /**
+     * The spec as it is sent, or null when it is not sent: one that cannot be drawn ({@link Fx2.Spec#problem}) throws in
+     * development and is fixed ({@link Fx2.Spec#sanitized}) in production; then the world border is checked on the spec
+     * as it will be sent (a fixed-up one too), throwing in development and dropping it in production; a production server
+     * strips the forced quality (the showcase's side-by-side hook) so no client is made to draw past its setting.
+     */
+    public static Fx2.Spec prepare(Fx2.Spec spec, WorldBorder border, boolean production) {
+        String problem = spec.problem();
+        if (problem != null) {
+            String what = "effect " + spec + ": " + problem;
+            LOGGER.warn(what);
+            if (!production) throw new IllegalArgumentException(what);
+            spec = spec.sanitized();
+            if (spec == null) return null;
+        }
+        if (!insideBorder(border, spec)) {
+            String what = "effect " + spec + ": outside the world border";
+            LOGGER.warn(what);
+            if (!production) throw new IllegalArgumentException(what);
+            return null;
+        }
+        if (production && spec.quality() != 0) spec = spec.quality(0);
+        return spec;
+    }
+
+    /** Whether the spec's positions ({@code from} and {@code to}) lie inside the world border. */
+    static boolean insideBorder(WorldBorder border, Fx2.Spec spec) {
+        return border.isWithinBounds(spec.from().x, spec.from().z) && border.isWithinBounds(spec.to().x, spec.to().z);
     }
 
     /** A player starts tracking the boss: the long effects still running, each with the ticks it has run. */

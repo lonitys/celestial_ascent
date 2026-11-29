@@ -3,6 +3,7 @@ package com.celestialascent.core;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -80,6 +81,45 @@ public final class Fx2Hits {
         return Telegraph.line(a.subtract(d.scale(depth)), b.add(d.scale(depth)), s.width());
     }
 
+    /** How far behind and ahead of the front {@link #waveHits} reaches (blocks): consecutive ticks overlap by twice this. */
+    public static final double WAVE_SWEEP_DEPTH = 0.9;
+    /** How far above the drawn crest ({@link Fx2Shapes#waveCrestTop}) a position still counts as hit (blocks). */
+    public static final double WAVE_HIT_MARGIN = 0.25;
+
+    /**
+     * Whether the wave hits a position (an entity's feet) between {@code t0} and {@code t1}: its front swept past it
+     * ({@link #WAVE_SWEEP_DEPTH} behind the front at t0 to as far ahead of it at t1, as {@link #waveSweep}), its lane has
+     * water ({@link #covers}), and it stands no higher than the drawn crest at that lane at either moment
+     * ({@link Fx2Shapes#waveCrestTop}) plus {@link #WAVE_HIT_MARGIN}, and no lower than {@code Telegraph.HEIGHT_RANGE}
+     * under the front's ground. A tall wave reaches a player on a pillar (a zone's own check stops 2.5 blocks up); a low
+     * one rolls past under them. Check it every tick for the tick just gone ({@code waveHits(spec, k - 1, k, pos)}) on
+     * the entities in {@link #waveSweepBox}, and strike each once.
+     *
+     * @throws IllegalArgumentException for a kind other than a wave
+     */
+    public static boolean waveHits(Spec s, double t0, double t1, Vec3 pos) {
+        if (s.kind() != Kind.WAVE) throw new IllegalArgumentException("Fx2Hits.waveHits: not a wave but " + s.kind());
+        double a = Math.min(t0, t1), b = Math.max(t0, t1);
+        double along = along(s, pos);
+        if (along < waveFront(s, a) - WAVE_SWEEP_DEPTH || along > waveFront(s, b) + WAVE_SWEEP_DEPTH) return false;
+        if (!covers(s, pos)) return false;
+        double dy = pos.y - waveFrontPoint(s, b).y;
+        if (dy < -Telegraph.HEIGHT_RANGE) return false;
+        double u = across(s, pos);
+        double top = Math.max(Fx2Shapes.waveCrestTop(s, a, u), Fx2Shapes.waveCrestTop(s, b, u));
+        return dy <= top + WAVE_HIT_MARGIN;
+    }
+
+    /**
+     * The box to look for entities {@link #waveHits} may hit between {@code t0} and {@code t1}: the sweep's outline,
+     * from {@code Telegraph.HEIGHT_RANGE} below the path to above anything the wave draws.
+     */
+    public static AABB waveSweepBox(Spec s, double t0, double t1) {
+        double[] b = waveSweep(s, t0, t1, WAVE_SWEEP_DEPTH).bounds();
+        double lo = Math.min(s.from().y, s.to().y), hi = Math.max(s.from().y, s.to().y);
+        return new AABB(b[0], lo - Telegraph.HEIGHT_RANGE, b[1], b[2], hi + s.height() * WAVE_ENVELOPE + WAVE_HIT_MARGIN + 1, b[3]);
+    }
+
     /**
      * 0 while the wave travels, rising to 1 over the {@link #WAVE_BREAK} ticks after it arrived (the wave as a whole: its
      * crest breaks a few ticks earlier where the break starts and later where it ends, {@code Fx2Shapes.waveColumn}).
@@ -99,8 +139,9 @@ public final class Fx2Hits {
 
     /**
      * How high above its front's ground ({@link #waveFrontPoint}) any part of the drawn wave can stand now (its body, its
-     * face and its foam; not the spray thrown off it): a true bound for a vertical hit check. It rises with the crest and
-     * stays up while the wave breaks (its white water is drawn until its end).
+     * face and its foam; not the spray thrown off it): a true bound of the whole wave. It rises with the crest and stays
+     * up while the wave breaks (its white water is drawn until its end). For hits use {@link #waveHits}, which checks
+     * the crest at the lane itself.
      */
     public static double waveEnvelope(Spec s, double t) {
         return s.height() * WAVE_ENVELOPE * Fx2Shapes.smooth(0, waveRiseTicks(s), t) + 0.1;
@@ -149,20 +190,37 @@ public final class Fx2Hits {
 
     /**
      * Where a world position lies across a wave (0 its left edge, 1 its right, seen along its travel; outside 0..1 beyond
-     * its sides) or along a wall (0 at {@code from}, 1 at {@code to}): the lane coordinate {@link #covers} takes. Every
-     * other kind: along its path from {@code from} to {@code to}, as a wall.
+     * its sides) or along a wall (0 at {@code from}, 1 at {@code to}): the lane coordinate {@link #covers} takes. Waves and
+     * walls only (the kinds with lanes); any other kind throws. A wave or wall without a horizontal direction (a spec that
+     * never passed {@link Spec#problem}) is read as facing south, as {@link Spec#sanitized} fixes it: always finite.
+     *
+     * @throws IllegalArgumentException for a kind other than a wave or a wall
      */
     public static double across(Spec s, Vec3 pos) {
+        lanes(s, "across");
         Vec3 d = flatDir(s);
         double dx = pos.x - s.from().x, dz = pos.z - s.from().z;
         if (s.kind() == Kind.WAVE) return 0.5 + (-d.z * dx + d.x * dz) / (2 * Math.max(1e-9, s.width()));
-        return (d.x * dx + d.z * dz) / Math.max(1e-9, waveLength(s));
+        return (d.x * dx + d.z * dz) / Math.max(1e-3, waveLength(s));
     }
 
-    /** How far along the path from {@code from} a world position lies, in blocks (a wave's travel, a wall's line). */
+    /**
+     * How far along the path from {@code from} a world position lies, in blocks (a wave's travel, a wall's line). Waves
+     * and walls only, as {@link #across}.
+     *
+     * @throws IllegalArgumentException for a kind other than a wave or a wall
+     */
     public static double along(Spec s, Vec3 pos) {
+        lanes(s, "along");
         Vec3 d = flatDir(s);
         return d.x * (pos.x - s.from().x) + d.z * (pos.z - s.from().z);
+    }
+
+    /** Lanes (across, along, covers) are a wave's or a wall's: anything else is a mistake in the calling attack. */
+    private static void lanes(Spec s, String what) {
+        if (s.kind() != Kind.WAVE && s.kind() != Kind.WALL) {
+            throw new IllegalArgumentException("Fx2Hits." + what + ": only waves and walls have lanes, not " + s.kind());
+        }
     }
 
     /** Whether the lane at {@code across} (0 the left edge, 1 the right, seen along the wave's travel) has water. */
@@ -170,7 +228,12 @@ public final class Fx2Hits {
         return filled(s, laneOf(across));
     }
 
-    /** Whether the lane a world position lies in ({@link #across}) is filled; false beside the wave or past the wall's ends. */
+    /**
+     * Whether the lane a world position lies in ({@link #across}) is filled; false beside the wave or past the wall's ends.
+     * Waves and walls only, as {@link #across}.
+     *
+     * @throws IllegalArgumentException for a kind other than a wave or a wall
+     */
     public static boolean covers(Spec s, Vec3 pos) {
         double a = across(s, pos);
         return a >= 0 && a <= 1 && covers(s, a);
@@ -184,9 +247,13 @@ public final class Fx2Hits {
         return (s.mask() >>> lane & 1) != 0;
     }
 
-    /** The path's horizontal direction, unit length ({@code from} to {@code to}). */
+    /**
+     * The path's horizontal direction, unit length ({@code from} to {@code to}); south (+z) when it has none, as
+     * {@link Spec#sanitized} turns such a wave or wall (never NaN).
+     */
     static Vec3 flatDir(Spec s) {
         double len = waveLength(s);
+        if (!(len >= 1e-3)) return new Vec3(0, 0, 1);
         return new Vec3((s.to().x - s.from().x) / len, 0, (s.to().z - s.from().z) / len);
     }
 

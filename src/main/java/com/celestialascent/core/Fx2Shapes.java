@@ -105,6 +105,28 @@ public final class Fx2Shapes {
         return WAVE_BREAK - (s.material() == Fx2.Material.LAVA ? 0.5 : 0.65) * wavePeel(s);
     }
 
+    /**
+     * How high the drawn wave stands at lane {@code u} now, in blocks above its front's ground: the top of its
+     * cross-section (its body and face, back foot to lip, sampled finely along the curve) plus the most its ripples can
+     * add there, and a hundredth of a block. 0 in a gap or past its ends. {@code Fx2Hits.waveHits} checks against it, so
+     * the vertical reach of a wave's hit is the crest players see at that lane; a look change that raises or lowers the
+     * crest moves it too, by design (pinned by {@code Fx2Tests.waveHitsFollowTheDrawnCrest}).
+     */
+    public static double waveCrestTop(Spec s, double t, double u) {
+        Column c = column(s, Math.max(0, t), u);
+        if (!(c.hu > 1e-9)) return 0;
+        double[] o = CHAIN_OUT.get();
+        double top = 0;
+        for (int i = 0; i <= 90; i++) {
+            chain(c, i / 6.0, o);
+            top = Math.max(top, o[1]);
+        }
+        boolean lava = s.material() == Fx2.Material.LAVA;
+        double churn = lava ? 0 : smooth(2.5, 3.1, c.phi) * (1 - smooth(4.2, 5, c.phi));
+        double ripple = (lava ? 0.11 : 0.05 + 0.15 * churn) * c.hu * 1.2; // the ripples' amplitude at its most (hf up to 1.2)
+        return top + ripple + 0.01;
+    }
+
     /** {@link #waveColumn} slots: coverage (0 at the ends and in gaps), crest height, keyframe phase, break (0 to 1). */
     public static final int COL_K = 0, COL_H = 1, COL_PHASE = 2, COL_BREAK = 3, COL = 4;
 

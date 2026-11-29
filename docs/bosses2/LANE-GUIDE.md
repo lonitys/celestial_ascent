@@ -372,10 +372,12 @@ registrar version (`core/Net.java`, now `"2"`) whenever a payload's layout or de
 late joiner sees it at the right point. Death (`die`) and removal end every effect of the boss; the DEATH scene may start
 its own (from `deathFx`). Nothing is saved: after a chunk unload (which never calls `remove()`, trap 11) the clients drop
 the effects with the entity, and the boss that loads again has none. Clients also end an effect on its own life, so a
-missed stop never leaves one behind, and keeps at most 64 effects per boss and 512 in all (the oldest go first). A spec
-that cannot be drawn (`Spec.problem()`: not finite, a position past 30 million blocks, sizes past 64, life past 12 000
-ticks, a wave without a direction; `fx` also refuses positions outside the level's world border) throws in development
-like `Fx.warn`.
+missed stop never leaves one behind, and keeps at most 64 effects per boss and 512 in all (past that the one that ends
+soonest goes: an arena-wide whirlpool started long ago stays). A spec that cannot be drawn (`Spec.problem()`: not finite,
+a position past 30 million blocks, sizes past 64, life past 12 000 ticks, a wave without a direction) throws in
+development like `Fx.warn` and is fixed in production; `fx` then refuses positions outside the level's world border, on
+the spec as it is sent (a fixed one too). `.quality(n)` (one quality whatever the client's setting) is the showcase's
+side-by-side hook: a production server strips it.
 
 **Pattern: the hit front is the `Fx2Hits` function the effect is drawn with.** Where an effect moves, the hit logic
 reads the same pure function as the renderer, never a speed of its own, so what players see and what hits them cannot
@@ -391,10 +393,9 @@ Set<LivingEntity> struck = new HashSet<>();                  // consecutive swee
 for (int k = 1; k <= STEPS; k++) {
     int step = k;
     later(step, () -> {
-        Telegraph swept = Fx2Hits.waveSweep(spec, step - 1, step, 0.9);   // front(step - 1) - 0.9 to front(step) + 0.9
-        for (LivingEntity e : enemiesIn(swept)) {
-            if (!Fx2Hits.covers(spec, e.position()) || struck.contains(e)) continue;  // a gap lane, or already hit
-            if (e.getY() - Fx2Hits.waveFrontPoint(spec, step).y > Fx2Hits.waveEnvelope(spec, step)) continue; // above it
+        for (LivingEntity e : enemiesIn(Fx2Hits.waveSweepBox(spec, step - 1, step))) {
+            // swept since the last tick, in a lane with water, no higher than the crest drawn at that lane
+            if (struck.contains(e) || !Fx2Hits.waveHits(spec, step - 1, step, e.position())) continue;
             if (strike(e, DAMAGE)) struck.add(e);
         }
     });
@@ -403,34 +404,44 @@ for (int k = 1; k <= STEPS; k++) {
 
 `Fx2Hits.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
 fill front is the wave's foot: `fx_gallery_wave_zone_t*`). `waveSweep` reaches every point of the path once at any speed
-(`waveSweepHitsEveryPointOnce`); `waveBand(spec, t, depth)` is the band at one moment (kept, pinned). `across(spec, pos)`
-and `along(spec, pos)` map a world position to the lane coordinate (0 left .. 1 right across a wave, seen along its
-travel; 0 to 1 along a wall) and to blocks along the path, and `covers(spec, pos)` asks the gap mask with them, so no lane
-writes its own projection. `waveHeight` is the crest's nominal height: the drawn crest stands up to about 1.3 times it and
-its white water outlasts it, so a vertical check uses `waveEnvelope` (a true bound of everything drawn but the spray,
-`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCurl`, `waveBreakStart` (where along the crest it breaks when),
+(`waveSweepHitsEveryPointOnce`); `waveBand(spec, t, depth)` is the band at one moment (kept, pinned). `waveHits(spec, t0,
+t1, pos)` is the whole hit test: the sweep, `covers`, and a vertical check against the crest drawn at that lane
+(`Fx2Shapes.waveCrestTop`, plus a quarter block), so a tall wave reaches a player on a pillar (a zone's own `contains`
+stops 2.5 blocks up) and a low one rolls past under them (`waveHitsFollowTheDrawnCrest`); `waveSweepBox` is the box to look
+for entities in. `across(spec, pos)` and `along(spec, pos)` map a world position to the lane coordinate (0 left .. 1 right
+across a wave, seen along its travel; 0 to 1 along a wall) and to blocks along the path, and `covers(spec, pos)` asks the
+gap mask with them, so no lane writes its own projection; they are a wave's or a wall's only (any other kind throws).
+`waveHeight` is the crest's nominal height (the drawn crest varies along it); `waveEnvelope` is a true bound of the whole
+drawn wave but the spray (`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCurl`, `waveBreakStart` (where along the crest it breaks when),
 `tubeHead` / `tubeTail` / `tubePoint`, `funnelRadius` / `funnelScale` / `funnelSpin` (a whirlpool's too), `poolRadius` /
 `poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`, `life`. `Fx2Shapes.waveSwell` is visual only
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
 
 **Client.** `client/fx/FxRenderer` draws after the translucent blocks, with frustum culling. Its clock is
-`core/FxClock.CLIENT`, a tick count that only goes up (the level's game time jumps back with the server's time packet);
-a warning zone's client-side age reads the same clock, so a wave's foot and its zone's fill front stay in step.
+`core/FxClock.CLIENT`, a tick count that only goes up (the level's game time jumps back with the server's time packet),
+advanced first thing each client tick by `client/fx/FxClockTicker`; a warning zone's client-side age reads the same clock,
+so a wave's foot and its zone's fill front stay in step. The painters and the budget read their sprite ids and distances
+from plain constant classes (`FxSprites`, `FxBudget`), never from the renderer, so their server-side tests load no client
+class.
 
 - **Quality**, decided once per client tick per effect (never per frame): `fx.quality` (low, medium, high, ultra;
   `config/celestialascent-client.toml`; "Particles: Minimal" lowers it one step), low past 68 blocks and back under 60,
   and the frame's vertex budget over the effects in view: the nearest keep their quality, the farthest go low, then to a
-  silhouette (body and depth only); nothing is ever left out. The decision keeps until the effects together are more
-  than 10 % over or 20 % under the budget. The estimates are true upper bounds (`Fx2PaintTests`).
+  silhouette (body and depth only). The decision keeps until the effects together are more than 10 % over or 20 % under
+  the budget. Only past a hard ceiling (three budgets: a flood of effects, never a real fight) are the farthest left out,
+  logged once. The estimates are true upper bounds (`Fx2PaintTests`).
 - **Details**: spray and crystals only in the full form (medium and up, within 64 blocks); a lower quality's details are
   exactly some of a higher one's, so nothing jumps when the quality changes.
 - **Layers**, in order: the sheets with their foam, frost and crust, spray and crystals (sorted back to front); the
   warning zones' lines on top of them; the sheets' depth; additive glow (lava glow and cracks, light, lightning, glints,
   embers), depth tested, so glow behind a nearer sheet stays hidden; the lightning cores' depth.
 - **Warning zones stay readable**: a zone under a sheet, or behind a sheet that hides what is behind it (not light)
-  from where the camera stands, keeps its fill under the effect (seen through it) and draws its rim and its moving front
-  after the sheets, so a zone's outline and timing always show on top of the effects.
+  from where the camera stands (the line to its origin, its middle or its far end), keeps its fill under the effect (seen
+  through it) and draws its rim and its moving front after the sheets, so a zone's outline and timing always show on top
+  of the effects. The sheets count as they stand now, not their whole life's box. A zone in real water or under stained
+  glass keeps all of itself in the entity pass (lines drawn after the translucent blocks would be hidden by them there):
+  `fx_gallery_zone_flooded`.
 - **Real water and glass hide effects**: the sheets are depth tested against the world, so an effect behind (or under)
   real water or stained glass is cut off by it. Place an effect on the water's surface, not below it: `floor(p)` finds
   the bed under water (water is not ground), so lift such an origin to the top of its water column (the first block up
