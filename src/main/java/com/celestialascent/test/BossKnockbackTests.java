@@ -25,9 +25,12 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.entity.projectile.windcharge.WindCharge;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -491,6 +494,34 @@ public final class BossKnockbackTests {
         }
     }
 
+    /**
+     * The dash refuses damage as vanilla's invulnerability does, not more: {@code /kill} (generic_kill, which bypasses
+     * invulnerability) kills a player in the full Void set during a dash, and the dash does not refuse a creative player's
+     * hit (asked of the invulnerability check: the GameTest server has PvP off); a zombie's hit still does nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void voidDashYieldsToKill(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer p = rig.player(new Vec3(5.5, TOP, 5.5));
+        ServerPlayer admin = rig.player(new Vec3(9.5, TOP, 9.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                rig.wear(p, Abyss.VOID_HELMET.get(), Abyss.VOID_CHESTPLATE.get(), Abyss.VOID_LEGGINGS.get(), Abyss.VOID_BOOTS.get());
+                ArmorSets.onKey(p, 0); // the dash
+                Zombie zombie = rig.zombie(new Vec3(3.5, TOP, 5.5));
+                h.assertFalse(p.hurt(p.damageSources().mobAttack(zombie), 4), "the dash shrugs a zombie's hit off");
+                admin.setGameMode(GameType.CREATIVE);
+                h.assertFalse(p.isInvulnerableTo(p.damageSources().playerAttack(admin)), "the dash does not refuse a creative player's hit");
+                var server = h.getLevel().getServer();
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "kill " + p.getStringUUID());
+                h.assertTrue(p.isDeadOrDying(), "/kill kills during the dash");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
     /** The ground, lava, players and attackers of one test, all taken away again by {@link #cleanUp}. */
     private static final class Rig {
         private final GameTestHelper h;
@@ -532,6 +563,14 @@ public final class BossKnockbackTests {
             ServerPlayer p = Bosses2Tests.survivalPlayer(h, rel);
             players.add(p);
             return p;
+        }
+
+        /** Puts a full set on {@code p}: helmet, chestplate, leggings, boots. */
+        void wear(ServerPlayer p, Item helmet, Item chest, Item legs, Item boots) {
+            p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(helmet));
+            p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(chest));
+            p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(legs));
+            p.setItemSlot(EquipmentSlot.FEET, new ItemStack(boots));
         }
 
         /** A Frost Titan without AI (it neither moves nor attacks; the test's hits are its only ones). */
@@ -624,6 +663,9 @@ public final class BossKnockbackTests {
 
         void cleanUp() {
             entities.forEach(Entity::discard);
+            for (ServerPlayer p : players) { // what a player who died dropped goes too
+                if (p.isDeadOrDying()) h.getLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(6)).forEach(Entity::discard);
+            }
             players.forEach(p -> h.getLevel().getServer().getPlayerList().remove(p));
             List<Map.Entry<BlockPos, BlockState>> blocks = new ArrayList<>(before.entrySet());
             for (int i = blocks.size() - 1; i >= 0; i--) h.setBlock(blocks.get(i).getKey(), blocks.get(i).getValue()); // the lava first

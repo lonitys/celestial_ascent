@@ -7,8 +7,8 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.phys.Vec3;
 
@@ -72,9 +72,13 @@ public class VoidAbilities implements ArmorAbility {
         }
     }
 
-    /** Invulnerable for a moment after the dash, to everything but falling out of the world. */
+    /**
+     * Invulnerable for a moment after the dash, as vanilla's invulnerability is: to everything but what bypasses it
+     * (falling out of the world, {@code /kill}) and a creative player's hits.
+     */
     @Override
     public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
-        return p.level().getGameTime() < invulnerableUntil.getOrDefault(p.getUUID(), 0L) && !source.is(DamageTypes.FELL_OUT_OF_WORLD);
+        return p.level().getGameTime() < invulnerableUntil.getOrDefault(p.getUUID(), 0L)
+                && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !source.isCreativePlayer();
     }
 }
