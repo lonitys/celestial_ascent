@@ -132,6 +132,69 @@ public final class RuinTests {
         h.succeed();
     }
 
+    /** An End island: a disc of end stone round (cx, cz) at height 60 (a little rough), the void (the world's bottom: 0) elsewhere. */
+    private static SiteSearch.Terrain island(int cx, int cz, int radius) {
+        return new SiteSearch.Terrain() {
+            @Override
+            public int ground(int x, int z) {
+                return Math.hypot(x - cx, z - cz) <= radius ? 60 + Math.floorMod(x * 7 + z * 13, 3) : -1;
+            }
+
+            @Override
+            public int surface(int x, int z) {
+                return ground(x, z);
+            }
+
+            @Override
+            public boolean biome(int x, int y, int z) {
+                return true;
+            }
+
+            @Override
+            public int bottom() {
+                return 0;
+            }
+        };
+    }
+
+    /**
+     * Sites on End islands ({@code void: ignore}): over the void the generator reads the world's bottom, so with the
+     * default rule (every sample counts) the island's edge is a cliff and even a site in an island's middle is refused;
+     * with {@code void: ignore} the void samples are left out (the island is found, at its height) as long as enough of
+     * the core stands on land ({@code min_solid}), and the search takes the spot on the island. The codec reads the rule.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void siteSearchOnIslandsIgnoresTheVoid(GameTestHelper h) {
+        java.util.function.Function<SiteRules.VoidRule, SiteRules> rules = v -> new SiteRules(0, 12, 24, 6, 5, 40, 14, 12, SiteRules.Water.ANY,
+                SiteRules.Level.GROUND, 0f, 40, 200, Optional.empty(), v);
+        SiteRules.VoidRule ignore = new SiteRules.VoidRule(true, 24, 0.8f);
+        SiteSearch.Stats drop = new SiteSearch.Stats();
+        h.assertTrue(SiteSearch.find(island(0, 0, 32), rules.apply(SiteRules.VoidRule.DROP), 0, 0, drop).isEmpty(),
+                "counting the void as a drop, an island just wider than the core is a cliff");
+        CoreTests.eq(h, 1, drop.rejects.get(SiteSearch.Reject.CLIFF).get(), "refused as a cliff");
+        var onIsland = SiteSearch.find(island(0, 0, 32), rules.apply(ignore), 0, 0, null);
+        h.assertTrue(onIsland.isPresent(), "void: ignore takes the island");
+        h.assertTrue(onIsland.get().y() >= 60 && onIsland.get().y() <= 62 && onIsland.get().drop() <= 2, "at its height, no drop at the edge: " + onIsland);
+        SiteSearch.Stats small = new SiteSearch.Stats();
+        h.assertTrue(SiteSearch.find(island(0, 0, 18), rules.apply(ignore), 0, 0, small).isEmpty(),
+                "an island smaller than the core leaves too few solid samples");
+        CoreTests.eq(h, 1, small.rejects.get(SiteSearch.Reject.VOID).get(), "refused for the void");
+        h.assertTrue(SiteSearch.find(island(0, 0, 18), rules.apply(new SiteRules.VoidRule(true, 24, 0.5f)), 0, 0, null).isPresent(),
+                "with a lower min_solid it does");
+        // The island lies east of the chunk's middle: the search moves onto it.
+        SiteRules searching = new SiteRules(24, 12, 24, 6, 5, 40, 14, 12, SiteRules.Water.ANY, SiteRules.Level.GROUND, 0f, 40, 200, Optional.empty(), ignore);
+        var moved = SiteSearch.find(island(24, 0, 30), searching, 0, 0, null);
+        h.assertTrue(moved.isPresent() && moved.get().x() >= 12, "the spot on the island is taken: " + moved);
+        var json = com.google.gson.JsonParser.parseString("{\"void\": {\"mode\": \"ignore\", \"depth\": 16, \"min_solid\": 0.7}}");
+        var parsed = SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, json).getOrThrow();
+        CoreTests.eq(h, new SiteRules.VoidRule(true, 16, 0.7f), parsed.voids(), "the codec reads the void rule");
+        CoreTests.eq(h, SiteRules.VoidRule.DROP, SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("{}"))
+                .getOrThrow().voids(), "and drop by default");
+        h.assertTrue(SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("{\"void\": {\"mode\": \"skip\"}}"))
+                .error().isPresent(), "an unknown mode is refused");
+        h.succeed();
+    }
+
     /**
      * Rules whose outer ring holds no sample of its grid are refused by the codec; built directly, the search leaves the
      * outer check out instead of reading index -1 (it crashed world generation before).

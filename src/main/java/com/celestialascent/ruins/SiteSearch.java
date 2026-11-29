@@ -26,8 +26,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>A candidate is refused when the ground under its core is too uneven ({@link Reject#STEEP}), the land around rises
  * too high behind it ({@link Reject#MOUNTAIN_FACE}) or falls away too far ({@link Reject#CLIFF}), the water share does not
  * fit the rule ({@link Reject#WATER}), its height is out of range ({@link Reject#HEIGHT}) or too few of its samples lie in
- * the structure's biomes ({@link Reject#BIOME}). Of the rest the one with the lowest score wins: the spread counts most,
- * then a rise or drop around it, then its distance from the chunk's middle.
+ * the structure's biomes ({@link Reject#BIOME}); with {@code void: ignore} (End islands) also when too few of its core's
+ * samples are solid ground ({@link Reject#VOID}), while void samples are left out of the spread, rise and drop. Of the
+ * rest the one with the lowest score wins: the spread counts most, then a rise or drop around it, then its distance from
+ * the chunk's middle.
  */
 public final class SiteSearch {
     private SiteSearch() {}
@@ -42,9 +44,14 @@ public final class SiteSearch {
 
         /** Whether the biome there is one the structure may stand in. */
         boolean biome(int x, int y, int z);
+
+        /** The world's bottom: a column over the void reads its ground at or under it. */
+        default int bottom() {
+            return Integer.MIN_VALUE / 2;
+        }
     }
 
-    public enum Reject { STEEP, MOUNTAIN_FACE, CLIFF, WATER, HEIGHT, BIOME }
+    public enum Reject { STEEP, MOUNTAIN_FACE, CLIFF, WATER, HEIGHT, BIOME, VOID }
 
     /** A chosen spot: the core's middle, the floor height and how it rated. */
     public record Site(int x, int z, int y, int spread, int rise, int drop, float water, float score) {}
@@ -102,7 +109,33 @@ public final class SiteSearch {
                 return ctx.validBiome().test(ctx.biomeSource().getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z),
                         ctx.randomState().sampler()));
             }
+
+            @Override
+            public int bottom() {
+                return ctx.heightAccessor().getMinBuildHeight();
+            }
         };
+    }
+
+    /**
+     * The solid samples of a set of heights, sorted ({@code void: ignore}): those over the world's bottom and at most
+     * {@code depth} under the median of those. Every sample, sorted, when the rule counts the void as a drop.
+     */
+    static int[] solid(Terrain t, SiteRules r, int[] heights) {
+        int[] sorted = heights.clone();
+        Arrays.sort(sorted);
+        if (!r.voids().ignore()) return sorted;
+        int bottom = t.bottom(), from = 0;
+        while (from < sorted.length && sorted[from] <= bottom) from++;
+        if (from == sorted.length) return new int[0];
+        int median = sorted[from + (sorted.length - from) / 2];
+        while (from < sorted.length && sorted[from] < median - r.voids().depth()) from++;
+        return Arrays.copyOfRange(sorted, from, sorted.length);
+    }
+
+    /** Whether a sample is over the void ({@code void: ignore}) next to land whose median height is {@code median}. */
+    static boolean overVoid(Terrain t, SiteRules r, int height, int median) {
+        return r.voids().ignore() && (height <= t.bottom() || height < median - r.voids().depth());
     }
 
     /** Candidate offsets from the chunk's middle, nearest first. */
@@ -156,17 +189,23 @@ public final class SiteSearch {
             int x = cx + core.get(k)[0], z = cz + core.get(k)[1];
             h[k] = surfaceLevel ? t.surface(x, z) : t.ground(x, z);
         }
-        int[] sorted = h.clone();
-        Arrays.sort(sorted);
+        // Over the void (void: ignore) only the solid samples count, and there must be enough of them.
+        int[] sorted = solid(t, r, h);
+        if (sorted.length == 0 || r.voids().ignore() && sorted.length < r.voids().minSolid() * h.length) return new Rated(null, Reject.VOID);
         int median = pct(sorted, 0.5), spread = pct(sorted, 0.9) - pct(sorted, 0.1);
         if (spread > r.maxSpread()) return new Rated(null, Reject.STEEP);
         // The water share on a coarser grid (a second terrain query per sample: only every other one).
         float water = 0;
         if (r.water() != SiteRules.Water.ANY) {
             List<int[]> coarse = ring(step * 2, -1, r.coreRadius());
-            int wet = 0;
-            for (int[] o : coarse) if (t.surface(cx + o[0], cz + o[1]) > t.ground(cx + o[0], cz + o[1])) wet++;
-            water = wet / (float) coarse.size();
+            int wet = 0, counted = 0;
+            for (int[] o : coarse) {
+                int g = t.ground(cx + o[0], cz + o[1]);
+                if (overVoid(t, r, g, median)) continue;
+                counted++;
+                if (t.surface(cx + o[0], cz + o[1]) > g) wet++;
+            }
+            water = wet / (float) Math.max(1, counted);
         }
         if (!r.water().accepts(water)) return new Rated(null, Reject.WATER);
         if (median < r.minY() || median > r.maxY()) return new Rated(null, Reject.HEIGHT);
@@ -175,15 +214,20 @@ public final class SiteSearch {
         List<int[]> outer = r.outerRadius() > r.coreRadius() ? ring(step * 2, r.coreRadius(), r.outerRadius()) : List.of();
         if (!outer.isEmpty()) {
             int[] o = new int[outer.size()];
-            for (int k = 0; k < o.length; k++) {
-                int x = cx + outer.get(k)[0], z = cz + outer.get(k)[1];
-                o[k] = r.level() == SiteRules.Level.SURFACE ? t.surface(x, z) : t.ground(x, z);
+            int n = 0;
+            for (int[] off : outer) {
+                int x = cx + off[0], z = cz + off[1];
+                int v = r.level() == SiteRules.Level.SURFACE ? t.surface(x, z) : t.ground(x, z);
+                if (!overVoid(t, r, v, median)) o[n++] = v; // void: ignore leaves the island's edge out, it is no cliff
             }
-            Arrays.sort(o);
-            rise = Math.max(0, pct(o, 0.9) - median);
-            drop = Math.max(0, median - pct(o, 0.1));
-            if (rise > r.maxOuterRise()) return new Rated(null, Reject.MOUNTAIN_FACE);
-            if (drop > r.maxOuterDrop()) return new Rated(null, Reject.CLIFF);
+            if (n > 0) {
+                o = Arrays.copyOf(o, n);
+                Arrays.sort(o);
+                rise = Math.max(0, pct(o, 0.9) - median);
+                drop = Math.max(0, median - pct(o, 0.1));
+                if (rise > r.maxOuterRise()) return new Rated(null, Reject.MOUNTAIN_FACE);
+                if (drop > r.maxOuterDrop()) return new Rated(null, Reject.CLIFF);
+            }
         }
         if (biomeShare(t, r, cx, cz, median) < r.biomeShare()) return new Rated(null, Reject.BIOME);
         double dist = Math.hypot(cx - ox, cz - oz);
@@ -244,9 +288,13 @@ public final class SiteSearch {
                 }
             }
         }
-        int[] sorted = h.clone();
-        Arrays.sort(sorted);
-        int trimmed = sorted[COARSE - 2] - sorted[1], median = sorted[COARSE / 2];
+        int[] sorted = solid(t, r, h);
+        // void: ignore: enough solid samples (leniently: the full rating decides), the spread over those.
+        if (sorted.length == 0 || r.voids().ignore() && sorted.length < Math.max(1, Math.floor((r.voids().minSolid() - 0.25f) * COARSE))) {
+            return new Rated(null, Reject.VOID);
+        }
+        int n = sorted.length;
+        int trimmed = n >= 5 ? sorted[n - 2] - sorted[1] : sorted[n - 1] - sorted[0], median = sorted[n / 2];
         if (trimmed > r.maxSpread() + 2) return new Rated(null, Reject.STEEP);
         boolean waterOff = switch (r.water()) {
             case DRY -> wet >= 3;

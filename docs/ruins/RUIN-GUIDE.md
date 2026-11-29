@@ -66,6 +66,7 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **`water`:** `dry`, `shore`, `submerged` or `any`. **`level`:** `ground` or `surface`.
 - **`biome_share`, `min_y`, `max_y`.**
 - **`fixed_y`:** for the Nether lava sea or sky islands. The terrain is not sampled; only the biome counts.
+- **`void`** (End islands): `{"mode": "ignore", "depth": 24, "min_solid": 0.8}`. A sample whose ground lies at the world's bottom (the void) or more than `depth` under the median of the solid ones counts as missing, not as a drop: the spread, rise and drop are taken over the solid samples, and at least `min_solid` of the core's samples must be solid (else `void` in the refusals). The default (`"mode": "drop"`) counts every sample, so a site near an island's edge reads as a cliff. See "The End and the void".
 - **Frost:** search 24 / 12, core 26 / 6, spread 5, outer 44, rise 8, drop 7, dry, biome share 0.9, min_y 58.
 - **Cost and caching:**
   - Each terrain sample costs about 1 ms. Each candidate first gets a coarse look from 9 samples; only the best ones get the full rating.
@@ -162,7 +163,7 @@ Add a `RuinChecks.Case`: structure id, vault pool, sigil inscription, loot table
   - Write `owner.txt` = exactly `<lane> YYYY-MM-DD HH:MM:SS`.
   - It is stale only if that line parses strictly and is over 90 minutes old.
   - Release it with `rm -rf`, also on failure, and only your own.
-- **Dev server commands** (`/celestialascent ruins ...`): `find`, `place`, `stats`, `bench` (chunk generation), `sitebench`, `placebench` (`[piece]`: 1 times the skirt) and `mapbench`.
+- **Dev server commands** (`/celestialascent ruins ...`): `find`, `place`, `stats`, `bench` (chunk generation), `sitebench`, `placebench` (`[piece]`: 1 times the skirt) and `mapbench`. `sitebench <id> <x> <z> <cells> rules <json>` rates the cells of any structure's set with the site rules you give (a ruin not converted yet), and every `sitebench` counts the cells another set's exclusion zone takes. In another dimension: `execute in minecraft:the_end run celestialascent ruins sitebench ...`.
 
 ## Dimensions with a ceiling (magma in the Nether, the Abyss citadel)
 

@@ -31,11 +31,40 @@ import java.util.Optional;
  *   <li>{@code min_y}, {@code max_y}: the core's floor must lie in this range (highland ruins: a high {@code min_y}).</li>
  *   <li>{@code fixed_y}: the floor goes at exactly this height and the terrain is not sampled (the Nether's lava sea:
  *       31); only the biome share is checked.</li>
+ *   <li>{@code void} ({@link VoidRule}, End islands): {@code {"mode": "ignore", "depth": 24, "min_solid": 0.8}} counts a
+ *       sample with no ground within {@code depth} blocks under the solid samples' median (the void reads as the world's
+ *       bottom) as missing, not as a drop: the spread, rise and drop are taken over the solid samples only, and at least
+ *       {@code min_solid} of the core's samples must be solid. The default ({@code "drop"}) counts every sample, so a site
+ *       near an island's edge is refused as a cliff.</li>
  * </ul>
  */
 public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sampleStep, int maxSpread, int outerRadius,
                         int maxOuterRise, int maxOuterDrop, Water water, Level level, float biomeShare, int minY, int maxY,
-                        Optional<Integer> fixedY) {
+                        Optional<Integer> fixedY, VoidRule voids) {
+
+    /** The rules without a void rule (every sample counts, as before islands were known). */
+    public SiteRules(int searchRadius, int searchStep, int coreRadius, int sampleStep, int maxSpread, int outerRadius, int maxOuterRise,
+                     int maxOuterDrop, Water water, Level level, float biomeShare, int minY, int maxY, Optional<Integer> fixedY) {
+        this(searchRadius, searchStep, coreRadius, sampleStep, maxSpread, outerRadius, maxOuterRise, maxOuterDrop, water, level, biomeShare, minY,
+                maxY, fixedY, VoidRule.DROP);
+    }
+
+    /**
+     * How samples over the void count ({@code "void"}): {@code drop} (default) takes every sample's height, the void's
+     * as the world's bottom; {@code ignore} leaves out samples whose ground lies at the world's bottom or more than
+     * {@code depth} under the median of the others, and wants at least {@code min_solid} of the core's samples solid.
+     */
+    public record VoidRule(boolean ignore, int depth, float minSolid) {
+        public static final VoidRule DROP = new VoidRule(false, 24, 0.8f);
+
+        public static final Codec<VoidRule> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.STRING.validate(m -> m.equals("drop") || m.equals("ignore") ? com.mojang.serialization.DataResult.success(m)
+                        : com.mojang.serialization.DataResult.error(() -> "void mode must be drop or ignore: " + m))
+                        .optionalFieldOf("mode", "drop").forGetter(v -> v.ignore ? "ignore" : "drop"),
+                Codec.intRange(1, 256).optionalFieldOf("depth", DROP.depth).forGetter(VoidRule::depth),
+                Codec.floatRange(0, 1).optionalFieldOf("min_solid", DROP.minSolid).forGetter(VoidRule::minSolid)
+        ).apply(i, (mode, depth, minSolid) -> new VoidRule(mode.equals("ignore"), depth, minSolid)));
+    }
 
     public enum Water implements StringRepresentable {
         DRY("dry"), SHORE("shore"), SUBMERGED("submerged"), ANY("any");
@@ -80,7 +109,7 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
     }
 
     public static final SiteRules DEFAULT = new SiteRules(24, 12, 24, 6, 5, 40, 14, 12, Water.DRY, Level.GROUND, 0.7f,
-            -64, 320, Optional.empty());
+            -64, 320, Optional.empty(), VoidRule.DROP);
 
     public static final Codec<SiteRules> CODEC = RecordCodecBuilder.<SiteRules>create(i -> i.group(
             Codec.intRange(0, 48).optionalFieldOf("search_radius", DEFAULT.searchRadius).forGetter(SiteRules::searchRadius),
@@ -96,7 +125,8 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
             Codec.floatRange(0, 1).optionalFieldOf("biome_share", DEFAULT.biomeShare).forGetter(SiteRules::biomeShare),
             Codec.INT.optionalFieldOf("min_y", DEFAULT.minY).forGetter(SiteRules::minY),
             Codec.INT.optionalFieldOf("max_y", DEFAULT.maxY).forGetter(SiteRules::maxY),
-            Codec.INT.optionalFieldOf("fixed_y").forGetter(SiteRules::fixedY)
+            Codec.INT.optionalFieldOf("fixed_y").forGetter(SiteRules::fixedY),
+            VoidRule.CODEC.optionalFieldOf("void", VoidRule.DROP).forGetter(SiteRules::voids)
     ).apply(i, SiteRules::new)).validate(SiteRules::check);
 
     /**

@@ -28,7 +28,9 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *       many chunks around (x, z) and logs it (world generation cost);</li>
  *   <li>{@code mapbench <element> <x> <z>}: times the Titansmith's shrine-map offer of a villager at (x, z);</li>
  *   <li>{@code sitebench <id> <x> <z> <cells> [biome_share]}: times the site search alone at the structure cells around (x, z),
- *       optionally with another biome share (the find rate a stricter rule would have);</li>
+ *       optionally with another biome share (the find rate a stricter rule would have); {@code ... <cells> rules <json>}
+ *       uses these site rules instead (the {@code "site"} object), for any structure with a random spread set, also one
+ *       not converted yet (what rules a new ruin should get). It also counts the cells another set's exclusion zone takes;</li>
  *   <li>{@code profile <id> <x> <z> <piece>}: finds the ruin like {@code find}, then logs the land along the line from
  *       the core's middle through the piece whose name contains {@code piece} (a building): per block the height, the top
  *       block, the skirt's wanted height and the piece's floor (is it on its pad, or in a pit?);</li>
@@ -114,7 +116,11 @@ public final class RuinCommands {
                                                 .then(Commands.argument("biome_share", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0, 1)).executes(ctx ->
                                                         siteBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
                                                                 IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "cells"),
-                                                                com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "biome_share")))))))))
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "biome_share"))))
+                                                .then(Commands.literal("rules").then(Commands.argument("json", StringArgumentType.greedyString()).executes(ctx ->
+                                                        siteBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
+                                                                IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "cells"), -1,
+                                                                StringArgumentType.getString(ctx, "json"))))))))))
                         .then(Commands.literal("placebench").then(Commands.argument("id", StringArgumentType.word())
                                 .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
                                         .then(Commands.argument("times", IntegerArgumentType.integer(1, 50)).executes(ctx ->
@@ -176,34 +182,54 @@ public final class RuinCommands {
      * of (x, z) (the same chunks for every run: the seed decides them): time per check, accepted sites. Uncached.
      */
     private static int siteBench(CommandSourceStack src, String id, int x, int z, int cells, float biomeShare) {
+        return siteBench(src, id, x, z, cells, biomeShare, null);
+    }
+
+    private static int siteBench(CommandSourceStack src, String id, int x, int z, int cells, float biomeShare, String rulesJson) {
         ServerLevel level = src.getLevel();
         var holder = RuinPlacer.structure(level, id).orElse(null);
-        if (holder == null || !(holder.value() instanceof RuinStructure ruin)) return say(src, "no such ruin");
+        if (holder == null) return say(src, "no such structure");
+        var structure = holder.value();
+        SiteRules r;
+        if (rulesJson != null) {
+            var parsed = SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(rulesJson));
+            if (parsed.error().isPresent()) return say(src, "bad rules: " + parsed.error().get().message());
+            r = parsed.getOrThrow();
+        } else if (structure instanceof RuinStructure ruin) {
+            r = ruin.site();
+        } else {
+            return say(src, "no such ruin (give its rules: ... <cells> rules <json>)");
+        }
         var set = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET).stream()
-                .filter(s -> s.structures().stream().anyMatch(en -> en.structure().value() == ruin)).findFirst().orElse(null);
+                .filter(s -> s.structures().stream().anyMatch(en -> en.structure().value() == structure)).findFirst().orElse(null);
         if (set == null || !(set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement p)) {
             return say(src, "no random spread set");
         }
         var gen = level.getChunkSource().getGenerator();
-        long seed = level.getChunkSource().getGeneratorState().getLevelSeed();
+        var state = level.getChunkSource().getGeneratorState();
+        long seed = state.getLevelSeed();
         int sx = Math.floorDiv(x >> 4, p.spacing()), sz = Math.floorDiv(z >> 4, p.spacing());
         SiteSearch.Stats stats = new SiteSearch.Stats();
-        SiteRules r = ruin.site();
+        int excluded = 0;
         if (biomeShare >= 0) { // what-if: the same rules with another biome share (find rate)
             r = new SiteRules(r.searchRadius(), r.searchStep(), r.coreRadius(), r.sampleStep(), r.maxSpread(), r.outerRadius(), r.maxOuterRise(),
-                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY());
+                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY(), r.voids());
         }
         long t0 = System.nanoTime();
         for (int i = -cells; i <= cells; i++) {
             for (int j = -cells; j <= cells; j++) {
                 ChunkPos c = p.getPotentialStructureChunk(seed, (sx + i) * p.spacing(), (sz + j) * p.spacing());
+                if (!p.isStructureChunk(state, c.x, c.z)) excluded++; // another set's exclusion zone takes this cell
                 var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
-                        level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, ruin.biomes()::contains);
+                        level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, structure.biomes()::contains);
                 SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats);
             }
         }
         double ms = (System.nanoTime() - t0) / 1e6;
-        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s (biome share %.2f): %.0f ms in all; %s", id, r.biomeShare(), ms, stats));
+        int all = (2 * cells + 1) * (2 * cells + 1);
+        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set",
+                id, level.dimension().location(), r.biomeShare(), r.voids().ignore() ? "ignore" : "drop", rulesJson != null ? " with given rules" : "", ms, stats,
+                excluded, all));
     }
 
     /**
