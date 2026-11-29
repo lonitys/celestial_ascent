@@ -63,11 +63,12 @@ public class VoidWraith extends Vex {
 
     // ---- its Sovereign -------------------------------------------------------------------------
 
-    /** Makes it this Sovereign's wraith. */
+    /** Makes it this Sovereign's wraith (it counts toward the Sovereign's cap from now on). */
     public void setSovereign(VoidSovereign s) {
         sovereign = s.getUUID();
         sovereignPos = s.blockPosition();
         missed = 0;
+        s.trackWraith(this);
     }
 
     /** The UUID of the Sovereign that called it, or null for a wraith of the Abyss's own. */
@@ -93,6 +94,7 @@ public class VoidWraith extends Vex {
         if (sl.getEntity(sovereign) instanceof VoidSovereign s && s.isAlive()) {
             sovereignPos = s.blockPosition();
             missed = 0;
+            s.trackWraith(this); // counts toward its cap again after a time in an unloaded chunk
             return;
         }
         if (sovereignPos == null || entitiesLoadedAround(sl, sovereignPos) || ++missed >= MAX_MISSED) discard();
@@ -106,6 +108,12 @@ public class VoidWraith extends Vex {
             }
         }
         return true;
+    }
+
+    /** Dying with its Sovereign credits no one with its kill (no kill stat, score or trigger), as a boss's guards. */
+    @Override
+    public LivingEntity getKillCredit() {
+        return diesWithSovereign ? null : super.getKillCredit();
     }
 
     @Override

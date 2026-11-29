@@ -1,6 +1,7 @@
 package com.celestialascent.abyss;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
@@ -8,6 +9,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
 import net.minecraft.core.BlockPos;
@@ -46,9 +48,11 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Void Sovereign (3,000 HP), the final boss, deep in the Abyss, on the 2.0 framework.
@@ -136,6 +140,11 @@ public class VoidSovereign extends CelestialBoss {
     public static final int COLLAPSE_MAX = 6, COLLAPSE_HOLD = 200;
     private static final int COLLAPSE_WINDUP = 25;
     public static final String COLLAPSE_TAG = "collapse";
+    /**
+     * How far below the ground it is measured from a floor may lie and still crumble: less than a block, so a column
+     * one lower (an open pit, a natural hole) is left and no drop is ever two deep.
+     */
+    public static final double CRUMBLE_BELOW = 0.5;
 
     // ---- void_chains ----
     /** void_chains: how many it chains, from how far, how long; farther than CHAIN_LENGTH yanks a victim back and hurts. */
@@ -191,6 +200,22 @@ public class VoidSovereign extends CelestialBoss {
     /** The zone over the floor that is gone now (it hurts), or null. */
     @Nullable
     private Telegraph throneZone;
+    /**
+     * Game time each ring crumbles: its place in the schedule, or later after a load (a ring due while the Sovereign was
+     * away gets a fresh warning first: {@link #rescheduleAfterLoad}); {@link #RING_SKIPPED}: not at all.
+     */
+    private final long[] ringDue = new long[THRONE_RINGS];
+    private static final long RING_SKIPPED = Long.MAX_VALUE;
+    /** Set by a load: the next throne tick reschedules the rings that were due while it was away. */
+    private boolean throneLoaded;
+    /** The crumbled floor's warning zone shown now, when it was made, and the innermost ring gone when it was. */
+    @Nullable
+    private WarningZone throneZoneShown;
+    private long throneZoneAt;
+    private int throneDeepest = -1;
+
+    // ---- its Void Wraiths (saved: the cap counts them wherever they roam) ----
+    private final Set<UUID> wraithIds = new LinkedHashSet<>();
 
     public VoidSovereign(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -345,7 +370,7 @@ public class VoidSovereign extends CelestialBoss {
         attacks.add(BossAttack.of("void_snare").antiAir().range(0, SNARE_RANGE).cooldown(120).weight(10)
                 .windup(SNARE_WINDUP).active(SNARE_ACTIVE).recovery(12)
                 .animation("attack.abyssal_rend")
-                .when((b, t) -> airborne(t))
+                .when((b, t) -> airborne(t) && hasLineOfSight(t)) // never wasted through a wall
                 .onStart((b, t, i) -> {
                     snareStruck = false;
                     beams.add(Beam.of(sl(), chest(), middle(t), 0.05f, b.currentAttack().duration() + 2));
@@ -420,7 +445,7 @@ public class VoidSovereign extends CelestialBoss {
         attacks.add(BossAttack.of("void_chains").phase(1).range(0, CHAIN_REACH).cooldown(300).weight(9)
                 .windup(CHAIN_WINDUP).active(CHAIN_TICKS).recovery(12).persists()
                 .animation("attack.black_hole")
-                .when((b, t) -> isEnemy(t) && !chainVictims(t).isEmpty())
+                .when((b, t) -> isEnemy(t) && chainsLeaveAnAnswer() && !chainVictims(t).isEmpty())
                 .onStart((b, t, i) -> {
                     dropBeams();
                     chains.clear();
@@ -705,18 +730,27 @@ public class VoidSovereign extends CelestialBoss {
 
     /**
      * The floor block of the column (x, z) crumbles away (air) until {@code until}, as an arena edit tagged {@code tag}:
-     * only a whole block within 1.5 blocks of {@code fromY} with nothing on it (no snow layer, candle, pot, head, plant or
-     * dripstone on top, no item frame or painting hung on it; a slab or a candle as the floor is left) and a whole block
-     * under it, so the drop is one block, never into a cave (trap 12).
+     * only a whole block from {@link #CRUMBLE_BELOW} below to 1.5 blocks above {@code fromY} (the ground it is measured
+     * from: the throne's middle, a collapse victim's feet) with nothing on it (no snow layer, candle, pot, head, plant or
+     * dripstone on top, no item frame or painting hung on it; a slab or a candle as the floor is left), no boss edit over
+     * it (the floor of a pit already), and a whole block under it, so the drop is one block, never two and never into a
+     * cave (trap 12). Abyssal stone that has begun to crack is left: it crumbles on its own, and the record would bring
+     * it back cracked for good.
      * NOTHING where there is no such floor, REFUSED where the arena refuses the edit.
      */
     public SpreadingRings.Result crumble(int x, int z, double fromY, String tag, long until) {
         double gy = ZoneGround.groundY(level(), x, z, fromY, 7);
-        // No floor, or none near this height (the top of a wall, a ledge far below): nothing to crumble here.
-        if (Double.isNaN(gy) || Math.abs(gy - fromY) > 1.5) return SpreadingRings.Result.NOTHING;
+        // No floor, none near this height (the top of a wall, a ledge far below), or one lower than the ground it is
+        // measured from (an open pit, a natural hole): crumbling that would make the drop two deep.
+        if (Double.isNaN(gy) || gy < fromY - CRUMBLE_BELOW || gy > fromY + 1.5) return SpreadingRings.Result.NOTHING;
         BlockPos f = new BlockPos(x, Mth.floor(gy - 1e-3), z);
-        if (!level().getBlockState(f).isCollisionShapeFullBlock(level(), f)) return SpreadingRings.Result.NOTHING;
-        if (!level().getBlockState(f.above()).isAir()) return SpreadingRings.Result.NOTHING;
+        BlockState floor = level().getBlockState(f);
+        if (!floor.isCollisionShapeFullBlock(level(), f)) return SpreadingRings.Result.NOTHING;
+        if (floor.getBlock() instanceof AbyssalStoneBlock && floor.getValue(AbyssalStoneBlock.CRACK) > 0) return SpreadingRings.Result.NOTHING;
+        BlockState over = level().getBlockState(f.above());
+        if (!over.isAir()) return SpreadingRings.Result.NOTHING;
+        // The floor of a pit a boss opened (its edit over it: a collapse pit, a throne ring) never crumbles deeper.
+        if (ArenaEditData.get(sl()).isBossPlaced(f.above(), over)) return SpreadingRings.Result.NOTHING;
         BlockPos below = f.below();
         if (!level().getBlockState(below).isCollisionShapeFullBlock(level(), below)) return SpreadingRings.Result.NOTHING;
         // An item frame or painting on it would pop off and drop outside the record (trap 12: hanging entities).
@@ -865,7 +899,42 @@ public class VoidSovereign extends CelestialBoss {
         throneCentre = blockPosition();
         throneCrumbled = 0;
         throneWarned = 0;
+        throneLoaded = false;
+        for (int k = 0; k < THRONE_RINGS; k++) ringDue[k] = ringCrumbleAt(k);
+        dropThroneZone();
         throneTick();
+    }
+
+    /**
+     * After a load (a restart, its chunk loaded again): a ring due while it was away, or so soon that its warning would
+     * be cut short, gets a fresh warning of {@link #THRONE_WARN} ticks before it crumbles, if that is still before the ring
+     * comes back; else it does not crumble at all. Rings crumbled before stay as they are (their edits end on time).
+     */
+    private void rescheduleAfterLoad(long now) {
+        throneLoaded = false;
+        for (int k = 0; k < THRONE_RINGS; k++) {
+            if ((throneCrumbled & (1 << k)) != 0) continue;
+            long at = ringCrumbleAt(k), fresh = now + THRONE_WARN;
+            ringDue[k] = at >= fresh ? at : fresh < ringRestoreAt(k) ? fresh : RING_SKIPPED;
+        }
+    }
+
+    /** The crumbled floor's zone shown now goes (a ring changed, the throne ended). */
+    private void dropThroneZone() {
+        if (throneZoneShown != null && !throneZoneShown.isRemoved()) throneZoneShown.discard();
+        throneZoneShown = null;
+        throneDeepest = -1;
+    }
+
+    /**
+     * void_chains leaves a safe answer: no throne runs, or the Sovereign stands on the throne's safe disk (within
+     * {@link #THRONE_INNER} of its middle), so its leash takes in floor that never crumbles. Off the disk, the leash
+     * (8 round it) could lie wholly over the trenches, and no spot would be both inside it and unhurt.
+     */
+    private boolean chainsLeaveAnAnswer() {
+        if (!throneRunning()) return true;
+        Vec3 mid = throneMiddle();
+        return Math.hypot(getX() - mid.x, getZ() - mid.z) <= THRONE_INNER;
     }
 
     /**
@@ -880,12 +949,15 @@ public class VoidSovereign extends CelestialBoss {
         if (now >= throneEnd()) {
             throneStart = -1;
             throneZone = null;
+            dropThroneZone();
             return;
         }
+        if (throneLoaded) rescheduleAfterLoad(now);
         Vec3 mid = throneMiddle();
         int deepest = -1; // the innermost ring crumbled and not back yet
         for (int k = 0; k < THRONE_RINGS; k++) {
-            long at = ringCrumbleAt(k), back = ringRestoreAt(k);
+            long at = ringDue[k], back = ringRestoreAt(k);
+            if (at == RING_SKIPPED) continue;
             if ((throneWarned & (1 << k)) == 0 && now >= at - THRONE_WARN && now < at - 1) {
                 throneWarned |= 1 << k;
                 double[] r = ringRadii(k);
@@ -899,12 +971,20 @@ public class VoidSovereign extends CelestialBoss {
         }
         if (deepest < 0) {
             throneZone = null;
+            dropThroneZone();
             return;
         }
         Telegraph gone = Telegraph.ring(mid, ringRadii(deepest)[0], THRONE_OUTER);
         throneZone = gone;
+        // Shown again every THRONE_ZONE_EVERY ticks, and on the tick a ring crumbles or comes back (the old one goes
+        // then, so the zone never lags the floor).
+        if (deepest != throneDeepest) dropThroneZone();
+        if (throneZoneShown == null || throneZoneShown.isRemoved() || now - throneZoneAt >= THRONE_ZONE_EVERY) {
+            throneZoneShown = arenaZone(gone.moving(), stageColor(), THRONE_ZONE_EVERY + 1);
+            throneZoneAt = now;
+        }
+        throneDeepest = deepest;
         long since = now - ringCrumbleAt(0);
-        if (since % THRONE_ZONE_EVERY == 0) arenaZone(gone.moving(), stageColor(), THRONE_ZONE_EVERY + 1);
         if (since > 0 && since % THRONE_PULSE == 0) {
             for (LivingEntity e : enemiesIn(gone)) strike(e, THRONE_DAMAGE);
         }
@@ -931,9 +1011,24 @@ public class VoidSovereign extends CelestialBoss {
 
     // ------------------------------------------------------------------ its Void Wraiths
 
-    /** Its own Void Wraiths alive within 64 blocks (server). */
+    /**
+     * Its own Void Wraiths alive now, wherever they roam (server): it keeps their UUIDs ({@link #trackWraith}, saved), so
+     * the cap counts one that flew off after a player too. A wraith in a chunk that is not loaded is out of the fight and
+     * not counted; it counts again within {@link VoidWraith#CHECK_TICKS} ticks of coming back (its own check reports it).
+     */
     public List<VoidWraith> wraiths() {
-        return level().getEntitiesOfClass(VoidWraith.class, getBoundingBox().inflate(64), w -> w.isAlive() && getUUID().equals(w.sovereignId()));
+        List<VoidWraith> out = new ArrayList<>();
+        if (!(level() instanceof ServerLevel s)) return out;
+        for (java.util.Iterator<UUID> it = wraithIds.iterator(); it.hasNext(); ) {
+            if (s.getEntity(it.next()) instanceof VoidWraith w && w.isAlive() && getUUID().equals(w.sovereignId())) out.add(w);
+            else it.remove();
+        }
+        return out;
+    }
+
+    /** One of its Void Wraiths reports in (called, or found again by its own check): it counts toward the cap. */
+    void trackWraith(VoidWraith w) {
+        if (w.isAlive() && getUUID().equals(w.sovereignId())) wraithIds.add(w.getUUID());
     }
 
     /** {@code n} Void Wraiths come out of the dark round it, at its target (or the nearest player). */
@@ -1036,6 +1131,11 @@ public class VoidSovereign extends CelestialBoss {
             tag.put("ThroneCentre", NbtUtils.writeBlockPos(throneCentre));
             tag.putInt("ThroneRings", throneCrumbled);
         }
+        if (!wraithIds.isEmpty()) {
+            net.minecraft.nbt.ListTag ids = new net.minecraft.nbt.ListTag();
+            for (UUID id : wraithIds) ids.add(NbtUtils.createUUID(id));
+            tag.put("Wraiths", ids);
+        }
     }
 
     @Override
@@ -1048,8 +1148,12 @@ public class VoidSovereign extends CelestialBoss {
                 throneStart = tag.getLong("ThroneStart");
                 throneCrumbled = tag.getInt("ThroneRings");
                 throneWarned = throneCrumbled;
+                for (int k = 0; k < THRONE_RINGS; k++) ringDue[k] = ringCrumbleAt(k);
+                throneLoaded = true; // the first throne tick gives the rings due meanwhile a fresh warning
             });
         }
+        wraithIds.clear();
+        for (net.minecraft.nbt.Tag t : tag.getList("Wraiths", net.minecraft.nbt.Tag.TAG_INT_ARRAY)) wraithIds.add(NbtUtils.loadUUID(t));
     }
 
     // ------------------------------------------------------------------ beams

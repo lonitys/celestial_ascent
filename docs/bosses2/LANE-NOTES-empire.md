@@ -889,15 +889,25 @@ the wraith). None arrive with the stage changes; wraith_call brings them.
 - **void_chains' leash** is measured from the Sovereign (it stands through the attack, so the leash is the ring it
   shows), horizontally. The yank throws the victim back toward it, to about 5 blocks from it (speed (d - 5) / 6.9,
   0.4 to 1.4, up 0.4), through `SafePush`.
-- **abyssal_throne's "into the void"**: the floor crumbles a block deep, never more (see below), and the zone over
-  what is gone hurts: a pit you can step out of, not a drop. A deeper pit (two blocks) cannot be jumped out of, and a
-  player who fell in would sit in the hurting zone until the ring came back (up to 20 s).
+- **abyssal_throne's "into the void"**: the floor crumbles a block deep, and the zone over what is gone hurts: a pit
+  you can step out of, not a drop. A deeper pit (two blocks) cannot be jumped out of, and a player who fell in would
+  sit in the hurting zone until the ring came back (up to 20 s). What holds now (fix round): the Sovereign's own
+  crumbling never deepens a pit that is open already (its collapse pits, a throne ring, a natural hole: `crumble` skips
+  a column whose floor is more than 0.5 below the ground it is measured from, or has a boss edit over it), and the
+  Abyss's own cracking stone does not crack under one of its pits, nor under a natural hole beside one, while the pit
+  is open (`AbyssalStoneBlock.pitFloor`). What it does not stop: the Abyss cracking its stone elsewhere as in 1.x (a
+  player standing still on natural abyssal stone away from the pits sinks a block, then another), so a two-deep hole
+  the Abyss made itself can lie in a ring; the ring leaves it as it is, and its zone hurts there as anywhere in the
+  ring.
 - **The collapse** (1.x: it set the Abyss's crumbling stone under each player crumbling through its own block ticks,
   outside any record, and the block came back through a raw scheduler a minute later, lost on a restart) now caves the
   ground in through timed arena edits, the same block-deep rule, and deals its hit through the circles it showed. It
   caves in nothing while a throne runs (a pit in a trench would be two deep).
 - **Wraith cap**: 4 of its own alive at once (the framework's boss-minion cap, spec 1.9); wraith_call needs room and
-  `fights.bossMinions` on. 1.x had no cap (3 more every 12 s).
+  `fights.bossMinions` on. 1.x had no cap (3 more every 12 s). It keeps its wraiths' UUIDs (saved), so the cap counts
+  one wherever it roams (a vex flies after its target; the stage-a 64-block box missed one that had flown off). A
+  wraith in a chunk that is not loaded is out of the fight and not counted; when it comes back, its own 20-tick check
+  reports it again, so for up to 20 ticks a fifth could be about.
 - **Hiding**: shadow_step when it can start, else a plain step out of the shadows behind the hidden target (or round
   it). Never the framework's teleport. It is a blinker, so no arena edit.
 - **The combo** starts at stage 2 (the spec names no stage; as the lane's other two).
@@ -929,18 +939,25 @@ by hand in a real client.**
   from 18 down to 6 blocks out. Ring k (0 the outermost) shows a warning ring zone for 40 ticks, then crumbles at
   40 + 72 k ticks (the last at 400: "for 20 s"). 40 ticks after the last, the rings come back one every 20 ticks, the
   innermost first (the last at 540). The floor within 6 blocks never crumbles: stand there, by the Sovereign.
-- **A ring crumbles** column by column (`crumble`): the floor block (found by `ZoneGround.groundY`, within 1.5 blocks
-  of the throne's ground) becomes air as a timed edit tagged `throne` that ends at that ring's restore time (so the
-  level restores it, also with the Sovereign unloaded), only if it is a whole block, nothing stands on it (the block
-  above is air: no snow layer, candle, pot, head, dripstone or plant; a slab or a candle as the floor is left), no item
-  frame or painting hangs on it, and a whole block is under it: the drop is one block, never into a cave or the void
-  (trap 12). Players fall a block; the restore unsticks them (ArenaEdits).
+- **A ring crumbles** column by column (`crumble`): the floor block (found by `ZoneGround.groundY`, from 0.5 below to
+  1.5 above the throne's ground) becomes air as a timed edit tagged `throne` that ends at that ring's restore time (so
+  the level restores it, also with the Sovereign unloaded), only if it is a whole block, nothing stands on it (the block
+  above is air, and no boss edit: no snow layer, candle, pot, head, dripstone or plant; a slab or a candle as the floor
+  is left), no item frame or painting hangs on it, and a whole block is under it: the drop is one block, never two,
+  never into a cave or the void (trap 12). Abyssal stone that has begun to crack (`CRACK` 1-3) is left: it crumbles on
+  its own, and the record would have brought it back cracked for good (its crack ticks are gone with the block, and
+  `stepOn` cracks only a whole one). Players fall a block; the restore unsticks them (ArenaEdits).
 - **The zone over what is gone** (a ring zone from the innermost ring gone out to 18, `Telegraph.moving()` re-made every
-  5 ticks with a life of 6, `arenaZone`: it belongs to no attack) hurts every enemy in it every 20 ticks (8). Columns
-  that did not crumble (refused, a candle, no floor) are in the zone all the same: one rule for the whole ring.
+  5 ticks with a life of 6, `arenaZone`: it belongs to no attack) hurts every enemy in it every 20 ticks (8). On the
+  tick a ring crumbles or comes back the shown zone goes and a new one comes at once (it used to wait up to 4 ticks for
+  its next step). Columns that did not crumble (refused, a candle, no floor) are in the zone all the same: one rule for
+  the whole ring.
 - **Saved** (trap 5): its start, middle and the rings crumbled are in the Sovereign's NBT; `passiveTick` runs it from
-  there, so a reload picks it up (rings past their tick crumble as it loads, if not back yet; their edits end on their
-  own). It runs outside scenes and while staggered; a Sovereign that dies stops it (its death restores every edit).
+  there, so a reload picks it up. A ring that came due while the Sovereign was away (or is due so soon that its warning
+  would be cut short) never crumbles unwarned: it gets a fresh warning of 40 ticks first, if that ends before the ring
+  is to come back, else it does not crumble at all (`rescheduleAfterLoad`). Rings crumbled before the unload stay as
+  they are; their edits end on their own. It runs outside scenes and while staggered; a Sovereign that dies stops it (its
+  death restores every edit).
 - **Arena changes off** (`arenaChanges=false`, mob griefing, claims): nothing crumbles; the warnings and the zone come
   and hurt the same (rule 4.4's stand-in is the zone itself).
 - Once at a time (`when`: no throne running), stage 3 only, cooldown 900.
@@ -948,16 +965,22 @@ by hand in a real client.**
 ### Its Void Wraiths (trap 11)
 
 `VoidWraith` (a vanilla `Vex` underneath, lane-owned) now knows the Sovereign that called it (UUID and where it was,
-saved). Every 20 ticks it looks for its Sovereign alive and loaded; without it, it leaves (discarded) at once when the
-3x3 chunks round where the Sovereign was have their entities loaded, else on the 5th miss in a row (`BossMinion`'s
-rule). The Sovereign's `die()`, once it has really died, kills its wraiths with no loot and no XP; its `remove()` for
-good discards them. Wraiths of the Abyss's own spawning have no Sovereign and are as before.
+saved). Every 20 ticks it looks for its Sovereign alive and loaded (and reports in: the cap counts it); without it, it
+leaves (discarded) at once when the 3x3 chunks round where the Sovereign was have their entities loaded, else on the 5th
+miss in a row (`BossMinion`'s rule). The Sovereign's `die()`, once it has really died, kills its wraiths with no loot,
+no XP and no kill credit (`getKillCredit` null, as the Colossus's guards: no kill stat, score or trigger for the player
+who hit it last); its `remove()` for good discards them. Wraiths of the Abyss's own spawning have no Sovereign and are
+as before.
 
 ### Interplay (trap 7)
 
-void_chains keeps players within 8 blocks, inside the throne's safe disk; collapse caves in nothing during a throne;
-the Unmaking's blinks may step into a trench (it stands a block lower there); the black hole may pull players off the
-safe disk toward the trenches, but the pull is walkable. No move takes another's answer away.
+void_chains during a throne only while the Sovereign stands on the throne's safe disk (`when`): its leash is 8 round
+the Sovereign, the safe disk 6 round the throne's middle, so off the disk the leash could lie over the trenches and
+leave no spot both inside it and unhurt for 80 ticks; from the disk the two overlap round the Sovereign itself (fix
+round; stage a said the leash kept players on the disk, which held only with the Sovereign at the middle). collapse
+caves in nothing during a throne; the Unmaking's blinks may step into a trench (it stands a block lower there); the
+black hole may pull players off the safe disk toward the trenches, but the pull is walkable. void_snare starts only at a
+flier in sight (`hasLineOfSight` in its `when`: it was wasted through walls). No move takes another's answer away.
 
 ### Framework additions (shared files touched)
 
@@ -967,7 +990,14 @@ safe disk toward the trenches, but the pull is walkable. No move takes another's
 | `datagen/LangGen.java`, `LangGenDe.java` | `voidSovereign()`: eight hints | texts |
 | `tools/art/timings/void_sovereign.json` | rewritten | the new moveset (the other files rewrite to the same content) |
 
-No framework class, no shared validator and no animation file changed. `abyss/VoidWraith.java` is the lane's own.
+No framework class, no shared validator and no animation file changed in stage a. `abyss/VoidWraith.java` is the
+lane's own.
+
+Fix round (after the stage-a review):
+
+| File | Change | Why |
+|---|---|---|
+| `abyss/AbyssalStoneBlock.java` | `stepOn` does not start cracking where `pitFloor`: an arena edit over the block, or beside the space over it (read through `ArenaEditData.isBossPlaced`) | the Abyss's stone cracked the floor of the Sovereign's pits (and of a natural hole beside one), making them two deep |
 
 ### Borrowed clips (stage a)
 

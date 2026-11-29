@@ -2,11 +2,13 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.abyss.AbyssalStoneBlock;
 import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SpreadingRings;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import net.minecraft.core.BlockPos;
@@ -880,6 +882,17 @@ public final class VoidSovereignTests {
         int crumble5 = crumble4 + VoidSovereign.THRONE_STEP;
         int back5 = crumble5 + VoidSovereign.THRONE_HOLD, back4 = back5 + VoidSovereign.THRONE_RESTORE_EVERY;
         h.runAfterDelay(crumble4 - 2, () -> h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4 stands before its tick"));
+        h.runAfterDelay(crumble4 + 1, () -> {
+            // The zone over the floor that is gone takes in ring 4 on the tick it crumbles: every one shown is from 8 out
+            // (it used to wait for its next 5-tick step, 2 ticks here).
+            Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
+            List<WarningZone> shown = h.getLevel().getEntitiesOfClass(WarningZone.class, new AABB(mid, mid).inflate(4, 3, 4),
+                    z -> z.isMoving() && !z.handedOver());
+            h.assertTrue(!shown.isEmpty(), "the zone over the crumbled floor shows");
+            for (WarningZone z : shown) {
+                CoreTests.eq(h, (float) VoidSovereign.ringRadii(4)[0], z.length(), "the shown zone's inner edge as ring 4 goes");
+            }
+        });
         h.runAfterDelay(crumble4 + 2, () -> {
             h.assertTrue(floorAt(h, 14, 14).isAir(), "ring 4 crumbled on its tick");
             h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 not yet");
@@ -909,8 +922,9 @@ public final class VoidSovereignTests {
     }
 
     /**
-     * The throne outlives a reload (trap 5): a Sovereign loaded with a throne begun 390 ticks before (as a restart finds
-     * it) crumbles its innermost ring on its tick, 10 ticks on, and the rest at once.
+     * The throne outlives a reload (trap 5), and no ring crumbles unwarned after one: a Sovereign loaded with a throne
+     * begun 390 ticks before (as a restart finds it: ring 4 was due 62 ticks ago, ring 5 is due in 10, both unwarned)
+     * shows both rings' warnings at once and crumbles them a whole warning ({@link VoidSovereign#THRONE_WARN}) later.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "sovereign_throne_reload")
     public static void throneSurvivesAReload(GameTestHelper h) {
@@ -920,16 +934,115 @@ public final class VoidSovereignTests {
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago));
         target(h, boss, p);
         AiRuleTests.idle(boss);
+        Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
         h.runAfterDelay(3, () -> {
             h.assertTrue(boss.throneRunning(), "the throne runs after the load");
-            h.assertTrue(floorAt(h, 14, 14).isAir(), "ring 4, past its tick, crumbled as it loaded");
-            h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 waits for its tick");
+            h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4, due while it was away, waits for a fresh warning");
+            h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 too");
+            for (int k : new int[]{4, 5}) {
+                double inner = VoidSovereign.ringRadii(k)[0];
+                List<WarningZone> warned = h.getLevel().getEntitiesOfClass(WarningZone.class, new AABB(mid, mid).inflate(4, 3, 4),
+                        z -> !z.isMoving() && Math.abs(z.length() - inner) < 1e-3);
+                h.assertTrue(!warned.isEmpty(), "ring " + k + "'s warning shows after the load");
+            }
         });
-        h.runAfterDelay(16, () -> h.assertTrue(floorAt(h, 8, 1).isAir(), "ring 5 crumbled on its tick"));
-        h.runAfterDelay(20, () -> {
+        int crumbles = 1 + VoidSovereign.THRONE_WARN;
+        h.runAfterDelay(crumbles - 3, () -> h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE) && floorAt(h, 14, 14).is(Blocks.STONE),
+                "the rings stand through their warning"));
+        h.runAfterDelay(crumbles + 3, () -> {
+            h.assertTrue(floorAt(h, 14, 14).isAir(), "ring 4 crumbled after its warning");
+            h.assertTrue(floorAt(h, 8, 1).isAir(), "ring 5 too");
+        });
+        h.runAfterDelay(crumbles + 6, () -> {
             done(h, boss, p);
             h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE) && floorAt(h, 14, 14).is(Blocks.STONE), "all back once it is gone");
             undo.run();
+            h.succeed();
+        });
+    }
+
+    /**
+     * A throne ring over a pit that is open already (a collapse pit, a natural hole) never deepens it: the floor one
+     * block down stays, though a whole block under it (the superflat ground) would have let it crumble. In a batch of
+     * its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_throne_pit")
+    public static void throneLeavesAnOpenPitOneDeep(GameTestHelper h) {
+        Runnable undo = thickFloor(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
+        // Ring 5 (6 to 8 blocks off the middle) is due 50 ticks after the load, with its whole warning.
+        long ago = VoidSovereign.THRONE_WARN + (long) (VoidSovereign.THRONE_RINGS - 1) * VoidSovereign.THRONE_STEP - 50;
+        VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago));
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        BlockPos pitFloor = h.absolutePos(new BlockPos(8, 0, 1)), holeFloor = h.absolutePos(new BlockPos(1, 0, 8));
+        h.runAfterDelay(2, () -> {
+            for (BlockPos f : new BlockPos[]{pitFloor, holeFloor}) {
+                h.assertTrue(h.getLevel().getBlockState(f.below()).isCollisionShapeFullBlock(h.getLevel(), f.below()),
+                        "a whole block under " + h.relativePos(f) + " (the old rule would have crumbled it)");
+            }
+            // A collapse pit 7 blocks south of the middle (ring 5), and a natural hole 7 blocks west of it.
+            BlockPos pit = pitFloor.above();
+            CoreTests.eq(h, SpreadingRings.Result.CHANGED, boss.crumble(pit.getX(), pit.getZ(), pit.getY() + 1, VoidSovereign.COLLAPSE_TAG,
+                    h.getLevel().getGameTime() + 400), "the collapse pit");
+            h.getLevel().setBlock(holeFloor.above(), Blocks.AIR.defaultBlockState(), quiet);
+        });
+        h.runAfterDelay(2 + 50 + 4, () -> {
+            h.assertTrue(floorAt(h, 7, 1).isAir() && floorAt(h, 9, 1).isAir(), "ring 5 crumbled round the pit");
+            h.assertTrue(h.getLevel().getBlockState(pitFloor).is(Blocks.STONE), "the collapse pit is still one deep");
+            h.assertTrue(h.getLevel().getBlockState(holeFloor).is(Blocks.STONE), "the natural hole is still one deep");
+            done(h, boss, p);
+            h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE) && floorAt(h, 7, 1).is(Blocks.STONE), "the pit and the ring are back once it is gone");
+            h.getLevel().setBlock(holeFloor.above(), Blocks.STONE.defaultBlockState(), quiet);
+            undo.run();
+            h.succeed();
+        });
+    }
+
+    /**
+     * Abyssal stone and the crumbling floor: a block that has begun to crack is left (it crumbles on its own; the record
+     * would bring it back cracked for good), a whole one crumbles and comes back whole; the abyssal stone under a pit,
+     * and under a natural hole beside one, does not crack while the pit is open, and cracks as ever once it is back.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "sovereign_crumble")
+    public static void abyssalStoneAndThePits(GameTestHelper h) {
+        Runnable undo = thickFloor(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 12.5));
+        VoidSovereign boss = sovereign(h, AT, 0);
+        boss.setNoAi(true);
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        AbyssalStoneBlock stone = Abyss.ABYSSAL_STONE.get();
+        BlockState whole = stone.defaultBlockState(), cracked = whole.setValue(AbyssalStoneBlock.CRACK, 2);
+        BlockPos crackedFloor = h.absolutePos(new BlockPos(2, 1, 4)), wholeFloor = h.absolutePos(new BlockPos(4, 1, 4));
+        BlockPos pitFloor = h.absolutePos(new BlockPos(6, 0, 4)), holeFloor = h.absolutePos(new BlockPos(7, 0, 4));
+        h.getLevel().setBlock(crackedFloor, cracked, quiet);
+        h.getLevel().setBlock(wholeFloor, whole, quiet);
+        h.getLevel().setBlock(pitFloor, whole, quiet);
+        h.getLevel().setBlock(holeFloor, whole, quiet);
+        h.runAfterDelay(2, () -> {
+            double y = h.absoluteVec(new Vec3(0, 2, 0)).y;
+            long until = h.getLevel().getGameTime() + 400;
+            CoreTests.eq(h, SpreadingRings.Result.NOTHING, boss.crumble(crackedFloor.getX(), crackedFloor.getZ(), y, "test", until),
+                    "abyssal stone cracking already");
+            h.assertTrue(h.getLevel().getBlockState(crackedFloor) == cracked, "it is left as it was");
+            CoreTests.eq(h, SpreadingRings.Result.CHANGED, boss.crumble(wholeFloor.getX(), wholeFloor.getZ(), y, "test", until), "whole abyssal stone");
+            CoreTests.eq(h, SpreadingRings.Result.CHANGED, boss.crumble(pitFloor.getX(), pitFloor.getZ(), y, "test", until), "the floor over abyssal stone");
+            h.getLevel().setBlock(holeFloor.above(), Blocks.AIR.defaultBlockState(), quiet); // a natural hole beside the pit
+            for (BlockPos f : new BlockPos[]{pitFloor, holeFloor}) {
+                stone.stepOn(h.getLevel(), f, h.getLevel().getBlockState(f), p);
+                h.assertFalse(h.getLevel().getBlockTicks().hasScheduledTick(f, stone), "abyssal stone at " + h.relativePos(f) + " cracks while the pit is open");
+            }
+            boss.discard(); // its edits are restored
+            h.assertTrue(h.getLevel().getBlockState(wholeFloor) == whole, "the crumbled abyssal stone came back whole: " + h.getLevel().getBlockState(wholeFloor));
+            h.getLevel().setBlock(pitFloor.above(), Blocks.AIR.defaultBlockState(), quiet); // a natural hole now
+            stone.stepOn(h.getLevel(), pitFloor, whole, p);
+            h.assertTrue(h.getLevel().getBlockTicks().hasScheduledTick(pitFloor, stone), "once the pit is gone it cracks as ever");
+            for (BlockPos f : new BlockPos[]{crackedFloor, wholeFloor, pitFloor.above(), holeFloor.above()}) {
+                h.getLevel().setBlock(f, Blocks.STONE.defaultBlockState(), quiet);
+            }
+            h.getLevel().getServer().getPlayerList().remove(p);
+            undo.run(); // the stone under the floor goes back too: the scheduled crack finds no abyssal stone
             h.succeed();
         });
     }
@@ -1039,6 +1152,126 @@ public final class VoidSovereignTests {
         });
     }
 
+    /**
+     * void_chains during a throne only from the safe disk: its leash (8 round it) then takes in floor that never
+     * crumbles. A Sovereign 12 blocks off its throne's middle does not chain; one standing on the disk does.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = MECHANICS)
+    public static void chainsDuringAThroneOnlyFromTheSafeDisk(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
+        VoidSovereign on = sovereign(h, new BlockPos(8, 1, 10), 2, throneTag(h, new BlockPos(8, 1, 12), 0));
+        VoidSovereign off = sovereign(h, new BlockPos(8, 1, 10), 2, throneTag(h, new BlockPos(8, 1, -2), 0));
+        VoidSovereign none = sovereign(h, new BlockPos(8, 1, 10), 2);
+        for (VoidSovereign b : List.of(on, off, none)) {
+            b.setNoAi(true);
+            AiRuleTests.idle(b);
+            b.setCooldown(b.attack("void_chains"), 0);
+        }
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(on.throneRunning() && off.throneRunning(), "both thrones run");
+            h.assertTrue(on.canStart(on.attack("void_chains"), p), "chains from the safe disk");
+            h.assertFalse(off.canStart(off.attack("void_chains"), p), "no chains 12 blocks off the throne's middle");
+            h.assertTrue(none.canStart(none.attack("void_chains"), p), "chains with no throne");
+            for (VoidSovereign b : List.of(on, off, none)) b.discard();
+            h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
+    /** void_snare is not wasted through a wall: a flier behind one is no target for it, one in sight is. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = MECHANICS, skyAccess = true)
+    public static void voidSnareNeedsSight(GameTestHelper h) {
+        List<BlockPos> wall = new ArrayList<>();
+        for (int x = 0; x <= 5; x++) {
+            for (int y = 2; y <= 10; y++) {
+                BlockPos at = new BlockPos(x, y, 8);
+                h.setBlock(at, Blocks.STONE_BRICKS);
+                wall.add(h.absolutePos(at));
+            }
+        }
+        ServerPlayer hidden = flyer(h, new Vec3(3.5, 6, 4.5)), seen = flyer(h, new Vec3(13.5, 6, 4.5));
+        VoidSovereign boss = sovereign(h, new BlockPos(3, 1, 12), 0);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        boss.setCooldown(boss.attack("void_snare"), 0);
+        h.runAfterDelay(3, () -> {
+            h.assertFalse(boss.hasLineOfSight(hidden), "the wall hides the first flier");
+            h.assertFalse(boss.canStart(boss.attack("void_snare"), hidden), "no snare through the wall");
+            h.assertTrue(boss.canStart(boss.attack("void_snare"), seen), "a snare at the flier in sight");
+            done(h, boss, hidden, seen);
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos w : wall) h.getLevel().setBlock(w, Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The wraith cap counts its own wraiths wherever they roam: one 70 blocks above it (out of any 64-block box round
+     * it) still counts, so with four alive it calls no more.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = MECHANICS)
+    public static void wraithCapCountsFarWraiths(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        VoidSovereign boss = sovereign(h, AT, 2);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        boss.setCooldown(boss.attack("wraith_call"), 0);
+        List<VoidWraith> ws = new ArrayList<>();
+        for (Vec3 at : List.of(new Vec3(4.5, 4, 4.5), new Vec3(12.5, 4, 4.5), new Vec3(4.5, 4, 12.5), new Vec3(8.5, 72, 12.5))) {
+            VoidWraith w = h.spawn(Abyss.VOID_WRAITH.get(), at);
+            w.setNoAi(true);
+            w.setNoGravity(true);
+            w.setSovereign(boss);
+            ws.add(w);
+        }
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(ws.get(3).distanceTo(boss) > 64, "the far wraith is more than 64 blocks off");
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraiths().size(), "its wraiths, the far one too");
+            h.assertFalse(boss.canStart(boss.attack("wraith_call"), p), "no call with four alive");
+            ws.get(3).discard();
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 1, boss.wraiths().size(), "one gone");
+            h.assertTrue(boss.canStart(boss.attack("wraith_call"), p), "room for a call again");
+            for (VoidWraith w : ws) w.discard();
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A wraith that dies with its Sovereign credits no one with its kill, even one a player hit just before: the
+     * player's mob kills stay as they were. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sovereign_wraith_credit")
+    public static void wraithDyingWithItsSovereignCreditsNoKill(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        VoidSovereign boss = sovereign(h, AT, 1);
+        boss.setNoAi(true);
+        VoidWraith w = h.spawn(Abyss.VOID_WRAITH.get(), new Vec3(8.5, 4, 4.5));
+        w.setNoAi(true);
+        w.setSovereign(boss);
+        net.minecraft.stats.Stat<?> mobKills = net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.MOB_KILLS);
+        int[] before = {0};
+        h.runAfterDelay(5, () -> {
+            w.invulnerableTime = 0;
+            w.hurt(h.getLevel().damageSources().playerAttack(p), 1f); // hit by a player just now: its kill credit
+            h.assertTrue(w.getKillCredit() == p, "the player would get the wraith's kill");
+            before[0] = p.getStats().getValue(mobKills);
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
+        h.runAfterDelay(7, () -> {
+            h.assertTrue(w.isDeadOrDying(), "the wraith died with its Sovereign");
+            h.assertTrue(w.getKillCredit() == null, "no one is credited with it");
+            CoreTests.eq(h, before[0], p.getStats().getValue(mobKills), "the player's mob kills");
+        });
+        h.runAfterDelay(10, () -> {
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            h.getLevel().getServer().getPlayerList().remove(p);
+            clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ AI rules, hiding and a real fight
 
     /**
@@ -1113,14 +1346,20 @@ public final class VoidSovereignTests {
         Runnable undo = thickFloor(h);
         Map<BlockPos, BlockState> before = snapshot(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        // A cleave or a blast takes more than a mock player's 20 health in one hit: with it dead the fight would stall.
+        p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000);
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 9), 0);
         target(h, boss, p);
         List<String> seen = new ArrayList<>();
+        // Whether the floor changed at some point (a pit's edits may have ended by the fight's end: the forced collapse
+        // can find the floor under the player open already, from one of the Sovereign's own, and leaves a pit one deep).
+        boolean[] changed = {false};
         int fightEnd = 520;
         for (int t = 1; t <= fightEnd; t++) {
             int tick = t;
             h.runAfterDelay(t, () -> {
                 if (!boss.isAlive()) return;
+                if (boss.arena().count() > 0) changed[0] = true;
                 p.setHealth(p.getMaxHealth());
                 p.removeAllEffects();
                 if (p.distanceTo(boss) > 12) p.teleportTo(boss.getX(), boss.getY(), boss.getZ() - 6);
@@ -1136,7 +1375,7 @@ public final class VoidSovereignTests {
             CoreTests.eq(h, 2, boss.phase(), "it reached stage 3");
             h.assertTrue(seen.size() >= 3, "it used at least three attacks, " + seen);
             h.assertTrue(boss.throneRunning(), "its throne runs");
-            h.assertTrue(boss.arena().count() > 0, "the floor changed during the fight");
+            h.assertTrue(changed[0], "the floor changed during the fight");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
         h.runAfterDelay(fightEnd + 6 + CelestialBoss.DEATH_TICKS, () -> {
