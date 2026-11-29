@@ -471,8 +471,8 @@ public final class GuideChapters {
                     .anchor("sovereign")
                     .h("sovereign", "The Void Sovereign", "Der Leerenherrscher")
                     .p("sovereign.text",
-                            "Craft an %s and use it below height 40 to call the %s. It has 3,000 health and four phases, calls wraiths and makes the ground collapse under you.",
-                            "Stell ein %s her und benutze es unterhalb von Höhe 40, um den %s zu rufen. Er hat 3.000 Lebenspunkte und vier Phasen, ruft Geister herbei und lässt den Boden unter dir einstürzen.",
+                            "Craft an %s and use it below height 40 to call the %s. It has 3,000 health and three stages, calls wraiths and makes the ground collapse under you.",
+                            "Stell ein %s her und benutze es unterhalb von Höhe 40, um den %s zu rufen. Er hat 3.000 Lebenspunkte und drei Stufen, ruft Geister herbei und lässt den Boden unter dir einstürzen.",
                             i(Abyss.ABYSSAL_BEACON), e(Abyss.VOID_SOVEREIGN))
                     .craft("abyssal_beacon")
                     .p("sovereign.loot",
