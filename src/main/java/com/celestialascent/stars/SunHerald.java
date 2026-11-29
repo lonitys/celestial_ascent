@@ -6,6 +6,7 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
@@ -295,7 +296,6 @@ public class SunHerald extends CelestialBoss {
         // Three sweeps of its staff in front of it, each aimed where its target is as the last one lands: back away.
         attacks.add(BossAttack.of("dawn_blade").range(0, DAWN_REACH - 0.5).cooldown(80).weight(12)
                 .windup(14).active((DAWN_SWEEPS - 1) * DAWN_GAP + DAWN_RETRY + 1).recovery(16)
-                .animation("attack.sunburst")
                 .onStart((b, t, i) -> {
                     hint("dawn_blade");
                     dawnAim = t.position();
@@ -309,7 +309,6 @@ public class SunHerald extends CelestialBoss {
         // Anti-air: sunspears flung at a flying or perched target, which pull it down (grounded).
         attacks.add(BossAttack.of("skyward_spears").antiAir().range(0, SKY_RANGE).cooldown(120).weight(10)
                 .windup(12).active(SKY_FLIGHT + 1).recovery(14)
-                .animation("attack.solar_flare")
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     playSound(SoundEvents.TRIDENT_RIPTIDE_1.value(), 2f, 1.4f);
@@ -348,7 +347,6 @@ public class SunHerald extends CelestialBoss {
         // Five spears thrown down five warning lines fanned toward its target, one after another.
         attacks.add(BossAttack.of("sunspear_volley").phase(1).range(0, SPEAR_LENGTH).cooldown(110).weight(10).persists()
                 .windup(18).active((SPEARS - 1) * SPEAR_GAP + SPEAR_RETRY + 1).recovery(16)
-                .animation("attack.solar_flare")
                 .onStart((b, t, i) -> {
                     hint("sunspear_volley");
                     planSpears(flatDirTo(t), b.currentAttack().impactTick());
@@ -362,7 +360,6 @@ public class SunHerald extends CelestialBoss {
         // Gap breaker: a blast of solar wind throws everyone near it about 8 blocks away (never off the island).
         attacks.add(BossAttack.of("solar_wind").phase(1).range(0, WIND_TRIGGER).cooldown(160).weight(12).persists()
                 .windup(16).active(4).recovery(18)
-                .animation("attack.corona_ring")
                 .onStart((b, t, i) -> {
                     hint("solar_wind");
                     aimZone = Telegraph.circle(base(position()), WIND_RADIUS);
@@ -391,7 +388,6 @@ public class SunHerald extends CelestialBoss {
         // Gap closer: it rises 8 blocks, rains fire round its target for 5 s, and comes down on it.
         attacks.add(BossAttack.of("heliacal_rise").gapCloser().phase(2).range(0, 30).cooldown(300).weight(8).persists()
                 .windup(RISE_WINDUP).active(LAND_AT + LAND_RETRY + 1).recovery(20)
-                .animation("attack.eclipse")
                 .when((b, t) -> isEnemy(t) && withinLeash(t.position()))
                 .onStart((b, t, i) -> {
                     hint("heliacal_rise");
@@ -1211,14 +1207,16 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * A stage change, in its TRANSITION scene: no damage and no push (the scene's shockwave is the only one). A flare of
-     * sunlight; then, once the shockwave's throw is over ({@link #PATCH_DELAY}), the new stage's sun-fire patches kindle
-     * round home, sparing where anyone stands, and the next kindling is due {@link #PATCH_EVERY} ticks later. They burn
-     * nobody until the scene is over ({@link #passiveTick} does not run in it).
+     * sunlight from its halo as the clip bursts open ({@link #phaseBurst}); once the shockwave's throw is over
+     * ({@link #PATCH_DELAY}), the new stage's sun-fire patches kindle round home, sparing where anyone stands, and the next
+     * kindling is due {@link #PATCH_EVERY} ticks later. They burn nobody until the scene is over ({@link #passiveTick} does
+     * not run in it).
      */
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
-        s.sendParticles(ParticleTypes.FLAME, getX(), getY() + 2, getZ(), 120, 3, 2, 3, 0.3);
+        // laterUnlessDead: a stage change's own effect (the scene ends no attack it could belong to).
+        laterUnlessDead(phaseBurst(), this::burst);
         int count = STAGE_PATCHES[Math.min(phase, STAGE_PATCHES.length - 1)];
         if (count <= 0) return;
         laterUnlessDead(Math.min(PATCH_DELAY, Math.max(1, sceneTicksLeft() - 2)), () -> {
@@ -1226,6 +1224,207 @@ public class SunHerald extends CelestialBoss {
             playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.5f);
         });
         nextKindle = level().getGameTime() + PATCH_EVERY;
+    }
+
+    // ------------------------------------------------------------------ animations: the intro, the stage change, the death
+
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /** A point on the model (model pixels, Bedrock axes: -z is its front, -x its right) in the world, as drawn now. */
+    public Vec3 modelPoint(Vec3 px) {
+        double s = stageSize() / 16.0;
+        float yaw = yBodyRot * Mth.DEG_TO_RAD;
+        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);      // forward
+        double rx = -Mth.cos(yaw), rz = -Mth.sin(yaw);     // its right
+        double forward = -px.z * s, right = -px.x * s;
+        return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
+    }
+
+    /** Its halo's middle (model pixels, rest pose: behind its head). */
+    public static final Vec3 HALO_AT = new Vec3(0, 55, 8);
+    /** The foot of its staff (model pixels, rest pose: on the ground at its right side). */
+    public static final Vec3 STAFF_FOOT = new Vec3(-11.5, 0, -0.2);
+
+    /**
+     * Ticks of the "intro" clip (sun_herald_anims.py reads them from the timings export): it kneels in an eclipse (its
+     * moon over its sun), the moon slides off on {@link #INTRO_DAWN} (its halo flares: dawn), it rises and strikes its
+     * staff on the ground on {@link #INTRO_PLANT}, standing by the veterans' 40 ticks; in the long intro it raises its
+     * staff and proclaims, its halo blazing, from {@link #INTRO_PROCLAIM}.
+     */
+    public static final int INTRO_DAWN = 12, INTRO_PLANT = 30, INTRO_PROCLAIM = 70;
+
+    /** Intro tick of the dawn: the clip's {@link #INTRO_DAWN}, shown {@link #clipLag()} ticks behind the scene. */
+    public int introDawn() {
+        return sceneTickOf(BossScene.INTRO, INTRO_DAWN);
+    }
+
+    /** Intro tick on which its staff strikes the ground. */
+    public int introPlant() {
+        return sceneTickOf(BossScene.INTRO, INTRO_PLANT);
+    }
+
+    /** Intro tick on which it proclaims (the long intro only). */
+    public int introProclaim() {
+        return sceneTickOf(BossScene.INTRO, INTRO_PROCLAIM);
+    }
+
+    /** How many dawns, staff strikes, proclamations and stage-change bursts it has shown (effects a test cannot see): GameTest hooks. */
+    private int dawns, plants, proclaims, bursts, embers;
+
+    public int dawns() {
+        return dawns;
+    }
+
+    public int plants() {
+        return plants;
+    }
+
+    public int proclaims() {
+        return proclaims;
+    }
+
+    public int bursts() {
+        return bursts;
+    }
+
+    public int embers() {
+        return embers;
+    }
+
+    /**
+     * The intro, in step with its clip ({@link #sceneTickOf}): sunlight from its halo as the moon slides off it
+     * ({@link #introDawn}), a ring of fire round the foot of its staff as it strikes the ground ({@link #introPlant}),
+     * both well before the veterans' 40-tick intro ends; in the long intro, a blaze from its halo as it proclaims. All
+     * small and round it: nothing crosses the title card under it. laterUnlessRemoved: a herald killed mid-intro still
+     * finishes what began; an effect past the intro's end (the veterans') is not scheduled.
+     */
+    @Override
+    protected void onIntro(int ticks) {
+        if (!(level() instanceof ServerLevel)) return;
+        laterUnlessRemoved(introDawn(), () -> {
+            dawns++;
+            Vec3 h = modelPoint(HALO_AT);
+            sl().sendParticles(ParticleTypes.FLAME, h.x, h.y, h.z, 16, 0.6, 0.6, 0.6, 0.04);
+            playSound(SoundEvents.BEACON_POWER_SELECT, 2.5f, 1.4f);
+        });
+        laterUnlessRemoved(introPlant(), () -> {
+            plants++;
+            Vec3 f = modelPoint(STAFF_FOOT);
+            Fx.ring(sl(), ParticleTypes.FLAME, f.add(0, 0.1, 0), 1.2, 16, 0.02);
+            sl().sendParticles(ParticleTypes.SMALL_FLAME, f.x, f.y + 0.2, f.z, 8, 0.3, 0.1, 0.3, 0.02);
+            playSound(SoundEvents.ANVIL_LAND, 0.8f, 0.6f);
+            playSound(SoundEvents.FIRECHARGE_USE, 1.6f, 0.8f);
+        });
+        if (introProclaim() < ticks) {
+            laterUnlessRemoved(introProclaim(), () -> {
+                proclaims++;
+                Vec3 h = modelPoint(HALO_AT);
+                sl().sendParticles(ParticleTypes.FLAME, h.x, h.y, h.z, 24, 0.9, 0.9, 0.9, 0.05);
+                playSound(SoundEvents.BEACON_ACTIVATE, 3f, 1.2f);
+            });
+        }
+    }
+
+    /** Tick of the "phase2"/"phase3" clips on which it bursts open, its halo flaring. */
+    public static final int PHASE_BURST = 16;
+
+    /** TRANSITION tick of the burst: the clip's {@link #PHASE_BURST} at the stage change's speed, behind by its lag. */
+    public int phaseBurst() {
+        return sceneTickOf(BossScene.TRANSITION, PHASE_BURST);
+    }
+
+    /** The stage change's flare: sunlight from its halo as it bursts open (small: the new stage's parts grow in there). */
+    private void burst() {
+        bursts++;
+        Vec3 h = modelPoint(HALO_AT);
+        sl().sendParticles(ParticleTypes.FLAME, h.x, h.y, h.z, 30, 1.0, 1.0, 1.0, 0.08);
+        sl().sendParticles(ParticleTypes.LAVA, h.x, h.y, h.z, 4, 0.6, 0.6, 0.6, 0);
+        playSound(SoundEvents.BLAZE_SHOOT, 2.5f, 0.6f);
+        playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.8f);
+    }
+
+    /**
+     * Ticks of the "death" clip (sun_herald_anims.py reads them from the timings export): the blow, its knees striking the
+     * ground (it sinks onto them, leaning on its staff), its moon sliding over its sun (the eclipse), and each part of it
+     * burning out into embers ({@link #DEATH_PARTS}: its halo, its arms with the staff, its head, its robe, its body), each
+     * gone within {@link #DEATH_BURN} ticks of its beat.
+     */
+    public static final int DEATH_BLOW = 2, DEATH_KNEEL = 44, DEATH_ECLIPSE = 66, DEATH_BURN = 6;
+    public static final List<Integer> DEATH_BURNOUT = List.of(92, 98, 102, 106, 110);
+    public static final List<String> DEATH_PARTS = List.of("halo", "arms", "head", "robe", "body");
+    /**
+     * Where each part's middle is as it burns out (model pixels; the clip puts them there, points ember_0 to ember_4 of the
+     * timings export, asserted by the anim script): kneeling, leaning on its staff.
+     */
+    public static final List<Vec3> DEATH_EMBERS = List.of(new Vec3(2.1, 42.4, 0.6), new Vec3(-10.4, 27.0, -20.9),
+            new Vec3(0.8, 36.7, -9.7), new Vec3(0, 4.9, 0.3), new Vec3(0.5, 24.6, -1.8));
+
+    /**
+     * The death, in step with its clip (instead of the default smoke, which hid the body), each effect on the tick the
+     * clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too: sparks from its chest as the blow lands;
+     * a ring of ash round it as its knees strike the ground; its halo's light going out as the moon covers it; and as each
+     * part burns out, embers drifting up from it, its body the last and largest. Nothing of it pushes.
+     */
+    @Override
+    protected void deathFx(ServerLevel sl, int deathTime) {
+        // The beats' scene ticks, worked out once as the death begins (also for a herald loaded mid-death): the scene's
+        // speed is fixed for the whole scene, so they never change.
+        if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
+        DeathBeats beats = deathBeats;
+        if (deathTime == beats.blow()) {
+            Vec3 c = modelPoint(new Vec3(0, 38, -6));
+            sl.sendParticles(ParticleTypes.FLAME, c.x, c.y, c.z, 10, 0.3, 0.3, 0.3, 0.06);
+            playSound(SoundEvents.BLAZE_HURT, 2f, 0.5f);
+        }
+        if (deathTime == beats.kneel()) {
+            Fx.ring(sl, ParticleTypes.ASH, position().add(0, 0.1, 0), 1.4, 20, 0.02);
+            sl.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.1, getZ(), 8, 0.8, 0.05, 0.8, 0.01);
+            playSound(SoundEvents.ANVIL_LAND, 0.6f, 0.5f);
+        }
+        if (deathTime == beats.eclipse()) {
+            Vec3 h = modelPoint(HALO_AT);
+            sl.sendParticles(ParticleTypes.SMOKE, h.x, h.y, h.z, 10, 0.6, 0.6, 0.3, 0.01);
+            playSound(SoundEvents.BEACON_DEACTIVATE, 3f, 0.6f);
+        }
+        for (int k = 0; k < beats.burnout().length; k++) {
+            if (deathTime != beats.burnout()[k]) continue;
+            boolean last = k == beats.burnout().length - 1;
+            embers++;
+            emberBurst(sl, modelPoint(DEATH_EMBERS.get(k)), last ? 2 : 1);
+            playSound(SoundEvents.FIRE_EXTINGUISH, 1.5f, 0.7f + 0.1f * k);
+            if (last) playSound(SoundEvents.BEACON_DEACTIVATE, 2.5f, 0.9f);
+        }
+    }
+
+    /** Embers drifting up from {@code p}: small flames and ash. */
+    private static void emberBurst(ServerLevel sl, Vec3 p, int size) {
+        sl.sendParticles(ParticleTypes.SMALL_FLAME, p.x, p.y, p.z, 8 * size, 0.35 * size, 0.35 * size, 0.35 * size, 0.02);
+        sl.sendParticles(ParticleTypes.ASH, p.x, p.y, p.z, 10 * size, 0.4 * size, 0.4 * size, 0.4 * size, 0);
+        sl.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 3 * size, 0.3 * size, 0.3 * size, 0.3 * size, 0.01);
+    }
+
+    /**
+     * The DEATH scene ticks of the death clip's beats ({@link #sceneTickOf}): the blow, the kneel, the eclipse and each
+     * part's burning out (a tick into it: the clip's beat + 1, {@link #deathBurnoutTicks()}).
+     */
+    private record DeathBeats(int blow, int kneel, int eclipse, int[] burnout) {
+        static DeathBeats of(SunHerald h) {
+            return new DeathBeats(h.sceneTickOf(BossScene.DEATH, DEATH_BLOW), h.sceneTickOf(BossScene.DEATH, DEATH_KNEEL),
+                    h.sceneTickOf(BossScene.DEATH, DEATH_ECLIPSE), h.deathBurnoutTicks());
+        }
+    }
+
+    /** This death's beats ({@link DeathBeats}), from its first tick. */
+    private DeathBeats deathBeats;
+
+    /** The DEATH scene ticks of each part's embers (the clip's burnout beats + 1), halo first, in either mode. */
+    public int[] deathBurnoutTicks() {
+        int[] out = new int[DEATH_BURNOUT.size()];
+        for (int k = 0; k < out.length; k++) out[k] = sceneTickOf(BossScene.DEATH, DEATH_BURNOUT.get(k) + 1);
+        return out;
     }
 
     // ------------------------------------------------------------------ AI rules
@@ -1249,9 +1448,10 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * The timings the clips are made to beyond each attack's windows (read by the art scripts): the beam's end, the
-     * ring's end, the sweeps, the eclipse's marks and strikes, the spears' throws and landings, the sky spears' arrival,
-     * the rise, the rain's waves and the landing.
+     * The timings the clips are made to beyond each attack's windows (sun_herald_anims.py reads them): the beam's end,
+     * the ring's end, the sweeps, the eclipse's strikes, the spears' throws and landings, the sky spears' arrival, the
+     * rise, the rain's waves and the landing; the moments of the intro, the stage change and the death that the server
+     * times its effects to ({@link #onIntro}, {@link #burst}, {@link #deathFx}), and where each part of it burns out.
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
@@ -1271,6 +1471,15 @@ public class SunHerald extends CelestialBoss {
         x.beat("attack.heliacal_rise", "waves", series(rise, RAIN_GAP, RAIN_WAVES));
         x.beat("attack.heliacal_rise", "descend", rise + LAND_ZONE_AT);
         x.beat("attack.heliacal_rise", "land", rise + LAND_AT);
+        for (int k = 0; k < DEATH_EMBERS.size(); k++) x.point("ember_" + k, DEATH_EMBERS.get(k));
+        x.beat("intro", "dawn", INTRO_DAWN);
+        x.beat("intro", "plant", INTRO_PLANT);
+        x.beat("intro", "proclaim", INTRO_PROCLAIM);
+        x.beat("phase", "burst", PHASE_BURST);
+        x.beat("death", "blow", DEATH_BLOW);
+        x.beat("death", "kneel", DEATH_KNEEL);
+        x.beat("death", "eclipse", DEATH_ECLIPSE);
+        x.beat("death", "burnout", DEATH_BURNOUT.stream().mapToInt(Integer::intValue).toArray());
     }
 
     private static int[] series(int from, int step, int n) {

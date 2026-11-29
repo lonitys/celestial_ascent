@@ -401,6 +401,9 @@ def flutter(t, amp, freq=5.0, ph=0.0):
 
 
 # =============================================================================== animations
+# The 2.0 clips live in sun_herald_anims.py (which uses the model and the helpers above). These 1.x clips stay as they
+# were: "phase" is the fallback the AI's grounding pulse names (the herald has its own anti-air move); the others are
+# kept for reference only (not exported).
 
 
 def anim_idle():
@@ -774,20 +777,23 @@ def anim_death():
 
 
 def clips():
-    return [anim_idle(), anim_walk(), anim_solar_flare(), anim_sunburst(), anim_corona_ring(), anim_eclipse(),
-            anim_supernova(), anim_phase(), anim_death()]
+    """The 2.0 set (sun_herald_anims.py): stand and walk loops per stage, scenes, one clip per attack, plus the 1.x
+    "phase" (anim_phase above)."""
+    import sun_herald_anims
+    return sun_herald_anims.clips()
 
 
 POSES = [
     ("idle", [0.0, 1.0, 2.0, 3.0]),
     ("walk", [0.0, 0.4, 0.8, 1.2]),
-    ("attack.solar_flare", [0.3, 0.55, 0.8, 1.6]),
-    ("attack.sunburst", [0.5, 0.8, 0.95, 1.3]),
-    ("attack.corona_ring", [0.7, 1.2, 1.8, 2.5]),
-    ("attack.eclipse", [0.6, 0.9, 1.3, 1.8, 2.6]),
-    ("attack.supernova", [0.6, 1.8, 2.9, 3.15, 3.6]),
+    ("attack.solar_flare", [0.25, 0.5, 1.0, 2.2]),
+    ("attack.sunburst", [0.5, 0.7, 0.9, 1.3]),
+    ("attack.corona_ring", [0.4, 0.6, 0.8, 2.5]),
+    ("attack.dawn_blade", [0.5, 0.7, 1.35, 2.0]),
+    ("attack.eclipse", [0.45, 0.8, 1.5, 3.4]),
+    ("attack.supernova", [0.6, 2.4, 2.9, 3.0, 3.6]),
     ("phase", [0.5, 0.8, 1.3]),
-    ("death", [0.25, 1.2, 1.8, 2.8]),
+    ("death", [0.25, 2.2, 3.3, 5.0]),
 ]
 HERO = ("attack.supernova", 2.9)
 

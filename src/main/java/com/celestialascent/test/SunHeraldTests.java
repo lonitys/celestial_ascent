@@ -5,6 +5,7 @@ import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
@@ -2278,6 +2279,160 @@ public final class SunHeraldTests {
             h.setBlock(block, Blocks.AIR);
             boss.discard();
             h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ stage b: the intro, the stage change, the death
+
+    /**
+     * The intro: the dawn (its moon sliding off its sun) on the clip's {@link SunHerald#INTRO_DAWN} and its staff striking
+     * the ground on {@link SunHerald#INTRO_PLANT}, each shown {@link CelestialBoss#clipLag} ticks behind the scene and
+     * both before the veterans' 40-tick intro would end; in the long intro its proclamation on
+     * {@link SunHerald#INTRO_PROCLAIM}, once each.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "herald_intro", skyAccess = true)
+    public static void introDawnsAndStrikesOnTheClip(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8));
+        CoreTests.eq(h, SunHerald.INTRO_DAWN + boss.clipLag(), boss.introDawn(), "the dawn: the clip's, shown its lag later");
+        CoreTests.eq(h, SunHerald.INTRO_PLANT + boss.clipLag(), boss.introPlant(), "the staff strike: the clip's, shown its lag later");
+        h.assertTrue(boss.introPlant() < CelestialBoss.INTRO_TICKS_SEEN, "the staff strikes before the veterans' intro ends: " + boss.introPlant());
+        long[] dawnAt = {-1}, plantAt = {-1}, proclaimAt = {-1};
+        h.onEachTick(() -> {
+            // The effects come from scheduled tasks (ServerTickEvent.Post), after this test's tick callbacks.
+            long now = h.getLevel().getGameTime() - boss.sceneStart() - 1;
+            if (boss.dawns() > 0 && dawnAt[0] < 0) dawnAt[0] = now;
+            if (boss.plants() > 0 && plantAt[0] < 0) plantAt[0] = now;
+            if (boss.proclaims() > 0 && proclaimAt[0] < 0) proclaimAt[0] = now;
+        });
+        h.runAfterDelay(4, () -> {
+            CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
+            CoreTests.eq(h, CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the long intro (no player has defeated it)");
+        });
+        h.runAfterDelay(CelestialBoss.INTRO_TICKS + 4, () -> {
+            CoreTests.eq(h, (long) boss.introDawn(), dawnAt[0], "the dawn on its scene tick");
+            CoreTests.eq(h, (long) boss.introPlant(), plantAt[0], "the staff strike on its scene tick");
+            CoreTests.eq(h, (long) boss.introProclaim(), proclaimAt[0], "the proclamation on its scene tick");
+            CoreTests.eq(h, List.of(1, 1, 1), List.of(boss.dawns(), boss.plants(), boss.proclaims()), "each once");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * The stage change: it bursts open once, on {@link SunHerald#phaseBurst} (the clip's {@link SunHerald#PHASE_BURST} at
+     * the stage change's speed, shown its lag later), during the scene. A batch of its own (the stage's sun fire).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "herald_burst")
+    public static void stageChangeBurstsOnTheClip(GameTestHelper h) {
+        SunHerald boss = herald(h, ON, 0); // with its AI: a stage change starts in its AI step
+        boolean[] hurt = {false};
+        long[] burstAt = {-1};
+        h.onEachTick(() -> {
+            if (!hurt[0] && boss.tickCount >= 4) {
+                hurt[0] = true;
+                boss.setHealth(boss.getMaxHealth() * 0.6f);
+            }
+            if (boss.bursts() > 0 && burstAt[0] < 0) burstAt[0] = h.getLevel().getGameTime() - boss.sceneStart() - 1;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(hurt[0] && boss.phase() == 1 && !boss.inScene(), "the stage change is over");
+            CoreTests.eq(h, 1 + boss.mainBlendTicks() + SunHerald.PHASE_BURST, boss.phaseBurst(), "the burst tick");
+            CoreTests.eq(h, 1, boss.bursts(), "one burst");
+            CoreTests.eq(h, (long) boss.phaseBurst(), burstAt[0], "the burst on its scene tick");
+            boss.discard();
+        });
+    }
+
+    /**
+     * The death: each part's embers come on their own scene tick ({@link SunHerald#deathBurnoutTicks}: the clip's burnout
+     * beats + 1, shown its lag later), halo first, body last, and it is removed at the end of the scene.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_death")
+    public static void deathBurnsOutOnTheClip(GameTestHelper h) {
+        SunHerald boss = herald(h, new BlockPos(8, 2, 8), 0);
+        boss.setNoAi(true);
+        List<Integer> embers = new ArrayList<>();
+        watchEmbers(h, boss, embers);
+        h.runAfterDelay(2, () -> {
+            boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            CoreTests.eq(h, BossScene.DEATH, boss.scene(), "the death");
+            CoreTests.eq(h, SunHerald.DEATH_BURNOUT.get(0) + 1 + boss.clipLag(), boss.deathBurnoutTicks()[0], "the first embers: the clip's, shown its lag later");
+        });
+        h.runAfterDelay(2 + CelestialBoss.DEATH_TICKS - 10, () -> {
+            CoreTests.eq(h, java.util.Arrays.stream(boss.deathBurnoutTicks()).boxed().toList(), embers, "each part's embers on its tick");
+        });
+        h.runAfterDelay(2 + CelestialBoss.DEATH_TICKS + 4, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after the death");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /** Records the death tick of each burst of embers. */
+    private static void watchEmbers(GameTestHelper h, SunHerald boss, List<Integer> embers) {
+        int[] seen = {0};
+        h.onEachTick(() -> {
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            while (boss.embers() > seen[0]) {
+                seen[0]++;
+                embers.add(boss.deathTime);
+            }
+        });
+    }
+
+    /** The cinematic-scenes setting before the plain-scenes test turned it off, or null. */
+    private static Boolean plainScenesBefore;
+
+    @AfterBatch(batch = "herald_plain_scenes")
+    public static void afterPlainScenes(ServerLevel level) {
+        if (plainScenesBefore != null) ModConfig.CINEMATIC_SCENES.set(plainScenesBefore);
+        plainScenesBefore = null;
+    }
+
+    /**
+     * {@code fights.cinematicScenes=false}: no intro (so no dawn); the plain 30-tick stage change plays the 70-tick clip
+     * at 2 and its burst keeps up with it; the 80-tick death plays the 140-tick clip at 1.75 and each part's embers come
+     * on their scene tick, the last well before it is removed. In a batch of its own, since the config is global; it is
+     * put back once the death has begun (a scene keeps the length it began with), and after the batch whatever happened.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_plain_scenes")
+    public static void plainScenesFitTheirClips(GameTestHelper h) {
+        plainScenesBefore = ModConfig.CINEMATIC_SCENES.get();
+        ModConfig.CINEMATIC_SCENES.set(false);
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        SunHerald boss = h.spawn(Stars.HERALD.get(), new BlockPos(8, 2, 8)); // a fresh one: no intro without scenes
+        boolean[] hurt = {false}, killed = {false};
+        long[] burstAt = {-1};
+        List<Integer> want = new ArrayList<>(), embers = new ArrayList<>();
+        watchEmbers(h, boss, embers);
+        h.onEachTick(() -> {
+            if (!hurt[0] && boss.tickCount >= 4) {
+                CoreTests.eq(h, BossScene.NONE, boss.scene(), "no intro without cinematic scenes");
+                CoreTests.eq(h, 0, boss.dawns(), "no dawn either");
+                hurt[0] = true;
+                boss.setHealth(boss.getMaxHealth() * 0.6f);
+            }
+            if (boss.bursts() > 0 && burstAt[0] < 0) burstAt[0] = h.getLevel().getGameTime() - boss.sceneStart() - 1;
+            if (hurt[0] && !killed[0] && boss.phase() == 1 && !boss.inScene()) {
+                killed[0] = true;
+                CoreTests.eq(h, 2.0, boss.sceneSpeed(BossScene.TRANSITION), "the 70-tick clip into the 30-tick stage change");
+                CoreTests.eq(h, (long) boss.phaseBurst(), burstAt[0], "the burst on its scene tick");
+                h.assertTrue(boss.phaseBurst() < CelestialBoss.TRANSITION_TICKS_PLAIN, "the burst within the plain stage change");
+                boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+                CoreTests.eq(h, CelestialBoss.DEATH_TICKS_PLAIN, boss.sceneLength(), "the plain death's length");
+                CoreTests.eq(h, 1.75, boss.sceneSpeed(BossScene.DEATH), "the 140-tick clip into the 80-tick death");
+                int[] ticks = boss.deathBurnoutTicks();
+                for (int t : ticks) want.add(t);
+                CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + SunHerald.DEATH_BURNOUT.get(0) + 1) / 1.75), ticks[0], "the first embers' tick");
+                h.assertTrue(ticks[ticks.length - 1] < CelestialBoss.DEATH_TICKS_PLAIN - 10, "the last embers well before the end");
+                afterPlainScenes(h.getLevel()); // the death keeps the length it began with
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(killed[0] && boss.isRemoved(), "the plain death is over");
+            CoreTests.eq(h, want, embers, "each part's embers on its tick (the plain death's)");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
         });
     }
 }

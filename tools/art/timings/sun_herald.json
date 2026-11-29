@@ -1,12 +1,12 @@
 {
   "boss": "sun_herald",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 0,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 1
   },
   "scenes": {
@@ -64,7 +64,7 @@
     },
     {
       "id": "dawn_blade",
-      "clip": "attack.sunburst",
+      "clip": "attack.dawn_blade",
       "windup": 14,
       "active": 29,
       "recovery": 16,
@@ -76,7 +76,7 @@
     },
     {
       "id": "skyward_spears",
-      "clip": "attack.solar_flare",
+      "clip": "attack.skyward_spears",
       "windup": 12,
       "active": 7,
       "recovery": 14,
@@ -100,7 +100,7 @@
     },
     {
       "id": "sunspear_volley",
-      "clip": "attack.solar_flare",
+      "clip": "attack.sunspear_volley",
       "windup": 18,
       "active": 15,
       "recovery": 16,
@@ -112,7 +112,7 @@
     },
     {
       "id": "solar_wind",
-      "clip": "attack.corona_ring",
+      "clip": "attack.solar_wind",
       "windup": 16,
       "active": 4,
       "recovery": 18,
@@ -136,7 +136,7 @@
     },
     {
       "id": "heliacal_rise",
-      "clip": "attack.eclipse",
+      "clip": "attack.heliacal_rise",
       "windup": 20,
       "active": 119,
       "recovery": 20,
@@ -154,7 +154,13 @@
       "fromStage": 2
     }
   ],
-  "points": {},
+  "points": {
+    "ember_0": [2.1, 42.4, 0.6],
+    "ember_1": [-10.4, 27.0, -20.9],
+    "ember_2": [0.8, 36.7, -9.7],
+    "ember_3": [0.0, 4.9, 0.3],
+    "ember_4": [0.5, 24.6, -1.8]
+  },
   "beats": {
     "attack.solar_flare": {
       "beam_end": [39]
@@ -180,6 +186,20 @@
       "waves": [20, 42, 64, 86, 108],
       "descend": [122],
       "land": [136]
+    },
+    "intro": {
+      "dawn": [12],
+      "plant": [30],
+      "proclaim": [70]
+    },
+    "phase": {
+      "burst": [16]
+    },
+    "death": {
+      "blow": [2],
+      "kneel": [44],
+      "eclipse": [66],
+      "burnout": [92, 98, 102, 106, 110]
     }
   }
 }
