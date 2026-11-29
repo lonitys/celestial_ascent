@@ -752,50 +752,56 @@ Stage b:
 
 ## Sun Herald
 
-Done: stage a (mechanics, minion, texts, tests). Code: `stars/SunHerald.java`, `stars/SunFireBlock.java`,
-`stars/EmberAcolyte.java`, `test/SunHeraldTests.java`; art `tools/art/bosses/ember_acolyte.py` (the minion, on the
-herald's shaders), `tools/art/wave2/gen_sun_fire.py` (the sun fire block's textures, models and blockstate); timings
-`tools/art/timings/sun_herald.json`. Its 1.x clips stay until stage b (borrowed clips below). 47 GameTests of its own
-(`SunHeraldTests`); the full suite, 437 tests, passes.
+Done: stage a (mechanics, minion, texts, tests) and its review fix round. Code: `stars/SunHerald.java`,
+`stars/SunFireBlock.java`, `stars/SunFireDamage.java` (the burn's damage type), `stars/EmberAcolyte.java`,
+`test/SunHeraldTests.java`, `datagen/SunFireDamageTagGen.java`; art `tools/art/bosses/ember_acolyte.py` (the minion, on
+the herald's shaders), `tools/art/wave2/gen_sun_fire.py` (the sun fire block's textures, models and blockstate); timings
+`tools/art/timings/sun_herald.json`. Its 1.x clips stay until stage b (borrowed clips below). 59 GameTests of its own
+(`SunHeraldTests`); the full suite, 449 tests, passes five times in a row.
 
 ### Moveset, numbers and timings
 
-Damage stays in the herald's 1.x range: single hits 5 (the flare's 1.x pulse) to 34 (supernova). It sets nothing
-alight any more: in 1.x most hits also lit their victim (vanilla fire, 1 a second), whose own ticks then ate into the
-next designed hit (a hit within the 10 ticks after a fire tick lands only for the difference) and which a potion of Fire
-Resistance erased; the burn is folded into the designed hits and its sun fire. Every designed hit lands: hits of one run
-on one victim come at least `HIT_GAP` (12) ticks apart; the moves that hit each victim once (sunburst, the ring, each
-sweep, the volley, the supernova, the landing) mark it struck only when `strike` says the hit landed and try again while
-the victim is still in reach.
+Damage restores the herald's effective 1.x totals (coordinator, fix round). It sets nothing alight any more: in 1.x
+most hits also lit their victim for 4 to 8 s (vanilla fire, 1 a second), whose own ticks then ate into the next designed
+hit (a hit within the 10 ticks after a fire tick lands only for the difference) and which a potion of Fire Resistance
+erased. Each formerly igniting hit now carries half of its old burn (sunburst 20 + 3, corona 12 + 2.5, supernova
+34 + 4, the flare's pulse 5 + 2); the eclipse is a flat 15 a strike; the new moves keep their stage-a numbers. Single
+hits 7 to 38. The phase-3 balance pass tunes all of it. Every designed hit lands: hits of one run on one victim come
+at least `HIT_GAP` (12) ticks apart; the moves that hit each victim once (sunburst, each sweep, the volley, the
+supernova, the landing) take their victims as the hit lands and try a swallowed hit again on the next few ticks for
+those only (`strikeOnce`: nobody who steps in after the hit is hit); the ring tries again while its band still crosses
+its victim.
 
 | Attack | Stages | Windup / active / recovery | Damage | Range, cooldown, weight | What happens |
 |---|---|---|---|---|---|
-| `solar_flare` | 1-3 | 14 / 26 / 16 | 8 per pulse | 3-24, 70, 13 | a beam of sunlight along the ground toward its target (a line, half width 0.9, as far as no block stands in its way, at most 24); it follows its target at most 1.5 degrees a tick (a sweep: a moving zone each tick); burns whoever stands in it, each victim at most once every 12 ticks (3 pulses) |
-| `sunburst` | 1-3 | 18 / 4 / 14 | 20, once, thrown 0.9 | 0-7, 70, 13 | a circle (r 7) round it; the blast throws its victims back (made safe) |
-| `corona_ring` | 1-3 | 16 / 41 / 14 | 12, once | 0-24, 120, 10 | its reach (r 24) fills; at the impact a ring races out 0.6 a tick (a moving ring zone, band 0.9, each tick); it hits on the ground only (no higher than 1 block over it: jump it) |
+| `solar_flare` | 1-3 | 14 / 26 / 16 | 7 per pulse | 3-24, 70, 13 | a beam of sunlight along the ground toward its target (a line, half width 0.9, as far as no block stands in its way, at most 24); it follows its target at most 1.5 degrees a tick (a sweep: a moving zone each tick); burns whoever stands in it, each victim at most once every 12 ticks (3 pulses) |
+| `sunburst` | 1-3 | 18 / 4 / 14 | 23, once, thrown 0.9 | 0-7, 70, 13 | a circle (r 7) round it; the blast throws its victims back (made safe) |
+| `corona_ring` | 1-3 | 16 / 41 / 14 | 14.5, once | 0-24, 120, 10 | its reach (r 24) fills; at the impact a ring races out 0.6 a tick (a moving ring zone, band 0.9, each tick); it hits on the ground only (no higher than 1 block over it: jump it) |
 | `dawn_blade` | 1-3 | 14 / 29 / 16 | 11, 11, 15 | 0-5, 80, 12 | three sweeps of its staff 13 ticks apart, each a wedge (70 degrees each side, 5.5 long) aimed where its target is as the sweep before lands, its zone filling meanwhile |
 | `skyward_spears` | 1-3, anti-air | 12 / 7 / 14 | 10 + grounded | 0-40, 120, 10 | three sunspears fly up at a gliding, flying or perched target (6 ticks); in reach and sight they hit it and `BossAi.groundTarget` pulls it down; `when` = the flying rule's wait |
-| `eclipse` | 2-3 | 16 / 46 / 16 | 12 per strike | 0-32, 200, 9 | Darkness (8 s) for every player within 40; four rounds 15 ticks apart: a circle (r 1.5) under each player it aims at fills 15 ticks, then a pillar of sunlight strikes it (the 1.x raw `Scheduler.later`, now `later`) |
+| `eclipse` | 2-3 | 16 / 46 / 16 | 15 per strike | 0-32, 200, 9 | Darkness (4 s, from the impact: the first strike) for every player within 40; four rounds 15 ticks apart: a circle (r 1.5) under each player it aims at (on the ground under its feet) fills 15 ticks, then a pillar of sunlight strikes it (the 1.x raw `Scheduler.later`, now `later`) |
 | `sunspear_volley` | 2-3 | 18 / 15 / 16 | 14, once per volley | 0-18, 110, 10 | five lines (half width 0.6, 18 long, as far as nothing stands in their way) fanned 12 degrees apart round its target; a spear lands down each, one every 3 ticks from the impact (left to right) |
 | `solar_wind` | 2-3, gap breaker | 16 / 4 / 18 | none | 0-5, 160, 12 | a circle (r 9) round it; everyone in it is thrown straight away, about 8 blocks over ground (1.6 flat, 0.5 up from the ground), shortened where it would land off the island |
-| `supernova` | 3, ultimate | 60 / 4 / 20 | 34 (ultimate) | 0-40, 320, 8 | its reach (r 40) fills while it charges; at the impact everyone in it whose eyes its core sees (no block between) burns |
-| `heliacal_rise` | 3, gap closer | 20 / 97 / 20 | 9 per glob; landing 16, thrown 0.6 | 0-30, 300, 8 | crouches (6), rises 8 blocks (or as far as the room over it allows) by the impact, hovers; four waves of globs 22 ticks apart (one aimed at each player, two strays), each glob's circle (r 1.6) filling 14 ticks; each leaves a small patch of sun fire (r 1, 8 s); as the last lands, a circle (r 3.5) 2 blocks short of its target fills 14 ticks while it comes down there; `when(isEnemy && within HOME_LEASH - 4 of home)` |
+| `supernova` | 3, ultimate | 60 / 4 / 20 | 38 (ultimate) | 0-40, 320, 8 | its reach (r 40) fills while it charges; at the impact everyone within 40 of its core and inside the circle seen from above, at any height, whose eyes its core sees (no block between) burns |
+| `heliacal_rise` | 3, gap closer | 20 / 119 / 20 | 9 per glob; landing 16, thrown 0.6 | 0-30, 300, 8 | crouches (6), rises 8 blocks (or as far as the room over it allows) by the impact, hovers; five waves of globs 22 ticks apart (5 s of rain; one aimed at each player, two strays), each glob's circle (r 1.6) filling 14 ticks; each leaves a small patch of sun fire (r 1, 8 s); as the last lands, a circle (r 3.5) 2 blocks short of its target fills 14 ticks while it comes down there, or straight down where it hovers if a block stands in the way of its glide; `when(isEnemy && within HOME_LEASH - 4 of home)` |
 
-Effective totals per move, on one player (1.x with vanilla's immunity frames):
+Effective totals per move, on one player (1.x with vanilla's immunity frames; "+ n s fire" is vanilla fire at 1 a
+second, which Fire Resistance erased):
 
 | Move | 1.x (nominal / what landed) | Now (designed = what lands) |
 |---|---|---|
-| `solar_flare`, staying in the beam | 35 (7 x 5, 4 ticks apart) + fire / 15 + fire | 24 (3 x 8) |
-| `sunburst` | 20 + 6 s fire | 20 |
-| `corona_ring` | 12 + 5 s fire | 12 (0 jumping it) |
+| `solar_flare`, staying in the beam | 35 (7 x 5, 4 ticks apart) + 4 s fire / 5 every 12 ticks (15 over its 26 ticks) + fire | 21 (3 x 7, 12 ticks apart) |
+| `sunburst` | 20 + 6 s fire | 23 |
+| `corona_ring` | 12 + 5 s fire | 14.5 (0 jumping it) |
 | `dawn_blade` | - | 37 (11 + 11 + 15) |
 | `skyward_spears` | - | 10 |
-| `eclipse`, standing still | 60 (4 x 15) + fire | 48 (4 x 12); 0 moving |
+| `eclipse`, standing still | 60 (4 x 15) + fire | 60 (4 x 15); 0 moving |
 | `sunspear_volley` | - | 14 |
 | `solar_wind` | - | 0 (a throw) |
-| `supernova`, in the open | 34 + 8 s fire | 34 (ultimate); 0 behind cover |
-| `heliacal_rise`, standing still | - | 52 (4 x 9 rain, 16 landing), plus its sun fire while standing in it |
-| sun fire, standing in it | - | 2 a second |
+| `supernova`, in the open | 34 + 8 s fire | 38 (ultimate), on the ground or up a pillar; 0 behind cover |
+| `heliacal_rise`, standing still | - | 61 (5 x 9 rain, 16 landing), plus its sun fire while standing in it |
+| sun fire, standing in it | - | 2 a second (its own damage type: no knockback, past shields, Fire Resistance does not help) |
+| Ember Acolyte's touch | - (new minion) | 7 (5, and half of the 2 s burn it no longer leaves) |
 
 A sun-fire pulse (2) just before a designed hit makes that hit land for 2 less (the difference); a pulse within the 10
 ticks after a hit is swallowed. Both are the damage over time's own price; the designed hits still land.
@@ -807,9 +813,14 @@ Arena: sun fire (`SunFireBlock`), timed arena edits tagged `sun_fire`. As stage 
 cells) kindle 5 to 11 blocks round home, 4 apart, 3 from every enemy and clear of the herald, on tick 16 of the stage
 change (`PATCH_DELAY`: once the shockwave's throw is down), sparing any cell a creature stands in; stage 3 kindles 6.
 From then on, every 600 ticks (`PATCH_EVERY`, the game time saved as `NextKindle`, fired from `passiveTick`) a new set
-kindles, its steady zones showing 20 ticks first; each patch burns 500 ticks. The rain's patches burn 160. Whoever
-stands in a sun-fire cell of the herald's (the cell its feet are in) takes 2 every 20 ticks, from the herald's
-`passiveTick` (no burn in a scene; with its owner gone, sun fire is only light until the record takes it back).
+kindles while it fights (it has a target, or a player stands in its arena: an idle herald's kindling waits), its steady
+zones showing 20 ticks first; each patch burns 500 ticks. The rain's patches burn 160. The `sun_fire` hint comes once a
+stage. Stage patches keep off cells burning already, and any patch skips such cells (they keep their own time). Whoever
+stands in a sun-fire cell of the herald's (the cell its feet are in), or in a fallback patch's zone wherever it lies,
+takes 2 every 20 ticks, from the herald's `passiveTick` (no burn in a scene; with its owner gone, sun fire is only light
+until the record takes it back). The burn is its own damage type, `celestialascent:sun_fire` (`SunFireDamage`, the
+herald's: tagged `minecraft:no_knockback` and `minecraft:bypasses_shield`, not `minecraft:is_fire`): it pushes nobody,
+no shield blocks it and Fire Resistance does not erase it.
 
 ### The sun fire block
 
@@ -817,15 +828,20 @@ The mod's own fire for rule 4.3 (a boss never places fire or lava): `SunFireBloc
 (no item), `noLootTable`. Its design follows trap 9's spirit, "it never escapes the record":
 - **It never spreads or burns**: no fire tick, not a `BaseFireBlock` (which `ArenaEdits.set` refuses outright) and not in
   `#minecraft:fire` (so no vanilla code treats it as fire: no burning entities, no burnt items, nothing flammable round it
-  catches); it sets nothing alight (the herald's strike is its only harm).
+  catches); it sets nothing alight (the herald's burn is its only harm).
 - **It never outlives the record**: a scheduled tick every 100 ticks from `onPlace` (and random ticks as a backstop) asks
   `ArenaEditData.isBossPlaced(pos, state)` and turns it to air where it is no recorded edit (a `/setblock`, a clone or a
   structure copy, a lost record). Tested (`sunFireOutsideTheRecordGoesOut`).
 - **Light 11**: ice and snow layers melt in block light above 11 (less a block lost entering them), so the cells beside it
   get 10 and never melt into water outside the record. Tested with ice beside it and 400 random ticks.
-- **No collision, no outline, replaceable, `PushReaction.DESTROY`**: nothing stands on it or targets it; a player may
-  smother it with a block (which then wins over the edit, as every player's block does); a piston destroys it (it drops
-  nothing); flowing water washes it out (also nothing). It needs sturdy ground and goes out without it (`updateShape`).
+- **No collision, no outline, replaceable**: nothing stands on it or targets it; a player may smother it with a block
+  (which then wins over the edit, as every player's block does: it stays at the expiry); a blast puts it out (it drops
+  nothing; the expiry then finds air and changes nothing); flowing water washes it out (also nothing). Water or lava a
+  player pours into a cell is taken away at the expiry (framework behaviour: the record restores the original wherever
+  the boss's block or anything replaceable stands, and fluids are replaceable), and the flow dries up after it. Tested
+  (`sunFireBreachedThenExpires`). Pistons never touch it: `ArenaEditData.onPiston` cancels any piston that would push or
+  destroy a recorded cell (its `PushReaction.DESTROY` never comes into play). It needs sturdy ground and goes out
+  without it (`updateShape`).
 - **Mobs keep out of it** (`PathType.DAMAGE_FIRE`, `DANGER_FIRE` beside it).
 - **Its art**: two 32-frame strips (white-gold hearts, pale gold tongues over amber roots, tiling left to right, looping
   in time), on vanilla's fire templates in soul fire's multipart (a floor and four sides), cutout; `gen_sun_fire.py`
@@ -844,54 +860,85 @@ The mod's own fire for rule 4.3 (a boss never places fire or lava): `SunFireBloc
 - **Gap breaker `solar_wind`**: it starts only with its target within 5 blocks; it throws, it does not hurt ("pushes
   every player away 8 blocks"). 8 blocks from the ground take 1.6 flat (the first tick keeps only the ground's 0.546 of
   it, the air 0.91 after), checked on `SafePush`'s flight model (`solarWindRuns`: 6.5 to 9.5 blocks).
-- **"Rains fire for 5 s"**: four waves 22 ticks apart (the rise and the rain from tick 6 to the landing at tick 114: about
-  5.4 s in the air); the landing comes 14 ticks after the last glob lands, so it never meets a glob's immunity frames.
-  It lands beside its target (2 blocks short, toward where it hovered), else straight under it, else on home's ground;
-  only within the home leash (a target out of it gets no rise at all: its `when`).
+- **"Rains fire for 5 s"**: five waves 22 ticks apart (`RAIN_WAVES` 5, fix round: the globs land from 14 to 102 ticks
+  after the impact; the rise and the rain from tick 6 to the landing at tick 136: about 6.5 s in the air); the landing
+  comes 14 ticks after the last glob lands, so it never meets a glob's immunity frames. It lands beside its target (2
+  blocks short, toward where it hovered), else straight under it, else on home's ground; only within the home leash (a
+  target out of it gets no rise at all: its `when`). If a block stands in the way of its glide there (a pillar, a wall,
+  a roof, or no room for its body at the spot: `glideClear`, its bounding box every half block along the straight
+  line), it comes straight down where it hovers instead, its circle there: it never ends on top of or against what was
+  in the way, away from its circle.
 - **The rise's gravity**: off from its start to its landing, back on every end path (`onEnd`: a stagger, its death, cut
   short in the air, it falls; bosses take no fall damage). Vanilla saves `NoGravity`, so a herald unloaded mid-rise would
   have hovered for ever: `readAdditionalSaveData` clears it (tested).
-- **The supernova's cover**: the 1.x rule kept (a block between its core and the player's eyes), now inside its zone (r 40).
+- **The supernova's cover**: the 1.x rule kept (a block between its core and the player's eyes). Its circle (r 40) is
+  the warning on the ground; its hit is everyone within 40 of its core (`enemiesIn(core, NOVA_REACH)`), inside the
+  circle seen from above, at any height, whose eyes the core sees (fix round: through the zone's hit test it missed
+  anyone more than 2.5 above or 3 below its floor, so a player on one of the sanctum's pillars, on a tower of blocks or
+  flying took nothing in the open). Height never saves; cover does (`supernovaReachesAPillarTop`).
 - **Hiding**: it steps out of the light next to the hidden target (the default teleport) and swings `dawn_blade` if it
   can. **It never breaks cover** (trap 7): its supernova asks players to find cover, so breaking it with the hiding answer
   would take that counterplay away. Its only arena edits are sun fire into air.
 - **Sun fire per stage, again and again**: "sun-fire patches" as a rotating set (kindled at each stage change, then every
-  30 s, burning 25 s), not a permanent field: a fight on a 13-block island would otherwise shrink for good.
+  30 s while it fights, burning 25 s), not a permanent field: a fight on a 13-block island would otherwise shrink for good.
 - **Without arena edits** a patch none of whose cells could burn is a steady zone of its size that burns the same, from
   the same `passiveTick` pulse (so never in a scene); not saved, as a hazard (the next kindling comes on time after a
   reload). A rain patch the same.
 - **Rule 4.12**: its effects and its sun fire never hit its own minions (the default, `enemiesIn`); the Ember Acolyte is
   fire immune anyway.
-- **The Ember Acolyte** walks (glides: no steps, no fall damage), 26 health, a 5 searing touch that sets its target alight
-  for 2 s, as a fire spirit's would (the herald itself sets nothing alight; the acolyte's burn is its own, small).
+- **The Ember Acolyte** walks (glides: no steps, no fall damage), 26 health, a searing touch of 7 (fix round: 5 and half
+  of the 2 s burn it used to leave). It sets nothing alight: nothing on the herald's side lights an entity.
 - **The 1.x stage-change chat lines** (`message.celestialascent.herald_eclipse` / `_supernova`) are no longer sent: the
-  stage card names the stage, and `hint.supernova` warns as the supernova begins. The keys stay in the common part of
-  `LangGen` (not the herald's method), for phase 3 to drop or keep.
+  stage card names the stage, and `hint.supernova` warns as the supernova begins. Their keys are gone from `LangGen` and
+  `LangGenDe` (fix round, coordinator's decision).
 - **Never off the island** (trap 12): its throws (sunburst, solar wind, landing) go through `SafePush.of`; its hits' own
   knockback through `EdgeGuard` (a copy of the leviathan's, for the herald and its acolytes: `SafePush.knockback` at the
   edge, vanilla's inland). Tested on a floating island.
-- **Zones on the ground only**: it is a ground boss; fliers are its anti-air's business (trap 3), and its ground zones never
-  reach up (trap 8 holds by construction).
+- **Zones on the ground**: it is a ground boss; fliers are its anti-air's business (trap 3), and its ground zones never
+  reach up (trap 8 holds by construction). The one hit that reaches up is the supernova's (above): it is no zone's hit
+  but the 1.x "everyone in the open" rule.
 - **Rule 4.8, no ground**: zones round it or along its lines lie on the ground looked for from its own height (`base`),
   and at its own height where there is none (a line reaching past the island's edge stays at the level it fights on); an
   eclipse strike or an aimed glob over the void is left out (`groundUnder`: nothing there to strike).
+- **Zones under a player lie under its feet** (fix round): the eclipse's circles, the aimed globs, the strays (from home's
+  level) and the landing look for the ground from the feet down (`groundUnder(x, z, feetY, depth)`; `ZoneGround.groundY`
+  starts 2 blocks over the height it is given): the first block one can stand on, if it has room over it (no colliding
+  block right above), else none (a column inside a wall or a pillar: no glob, no strike, no fire there). Before, a player
+  in a 2-high hut got its circle on the roof, unseen from inside, and was still hit (a zone hits 3 blocks below itself);
+  rain fire burned on the roof. Without the room rule a stray glob in a hut's wall column lay at the wall's foot-level
+  top, and its fire's step search reached the roof (a flake of `riseRainsUnderARoof`, 1 run in 5; `groundUnderTheFeetHasRoom`). Sun-fire cells likewise are looked for from the patch's own level outward (`fireCell`: level, a step up, a step
+  down, two up, two down; air over a full sturdy top), never from above, so fire burns on a hut's floor where its glob
+  landed and never on a pillar or a wall (`eclipseCircleLiesUnderARoof`, `riseRainsUnderARoof`).
+- **Who a hit reaches** (fix round): a move that hits each victim once takes its victims as the hit lands and tries a
+  swallowed hit again on the next few ticks for those only (`strikeOnce`); before, a player behind cover at the
+  supernova's burst who stepped out 1 to 3 ticks later took the whole ultimate. The review named the supernova, the
+  sunburst and the landing; the same was true of each dawn_blade sweep and each spear's line, so they use it too.
+- **The eclipse's Darkness** comes at the impact (the first strike) for 80 ticks (it came in `onStart` for 160, twice the
+  eclipse, and its fog reached into the next attack, maybe the supernova's "find cover" charge: trap 7). Vanilla fades
+  Darkness out over its last 22 ticks, so it ends about 18 ticks after the eclipse, faded.
 
 ### Framework additions and shared files touched
 
-No framework class changed (`boss/*`, `core/Fx`). Shared files, all additive:
+No framework class changed in behaviour (`boss/*`, `core/Fx`); one shared base file got a one-line addition (fix
+round). Shared files, all additive:
 
 | File | Change | Why |
 |---|---|---|
 | `stars/Stars.java` | `SUN_FIRE` (`Content.blockOnly`), `EMBER_ACOLYTE` entity type and its attributes appended | the block and the minion's registration |
 | `client/ContentClient.java` | the acolyte's `MinionRenderer` line | its renderer |
 | `datagen/EntityLootGen.java` | one empty loot table line | every monster type needs one |
-| `datagen/LangGen.java`, `LangGenDe.java` | only `sunHerald()`: the acolyte's and the block's names, nine hints | texts (then `runData`) |
+| `datagen/LangGen.java`, `LangGenDe.java` | `sunHerald()`: the acolyte's and the block's names, nine hints, the sun fire's death message (`death.attack.celestialascent.sun_fire`); fix round, by the coordinator's decision: the two dead 1.x keys `message.celestialascent.herald_eclipse` / `herald_supernova` removed from the common part | texts (then `runData`) |
+| `datagen/DataGen.java` | fix round: `.add(Registries.DAMAGE_TYPE, SunFireDamage::bootstrap)` on the existing `RegistrySetBuilder` (beside the enchantments), and one `SunFireDamageTagGen` provider line | the sun fire's damage type and its tags, the way the mod's enchantments and their tags are generated |
+| `boss/SafePush.java` | fix round: `burns()` also counts `SunFireBlock` (one line, and its javadoc) | the wind, the sunburst and the landing must not throw players into sun fire |
 | `tools/art/bosses/validate.py` | `ember_acolyte` in `MINIONS` | its minion contract |
-| `client/Showcase.java` | `heraldShots()` and its helpers (`heraldForce`, `heraldAttackShot`, `heraldFireShots`, `heraldIsland`, `heraldArenaShots`, `showHerald`, `showAcolyte`, `acolyteStage`, `heraldMinionShots`), one call after `leviathanShots()` | the showcase |
+| `client/Showcase.java` | `heraldShots()` and its helpers (`heraldForce`, `heraldAttackShot` and, fix round, its overload with a shot variant and an extra setup, `heraldFireShots`, `heraldIsland`, `heraldArenaShots`, `showHerald`, `showAcolyte`, `acolyteStage`, `heraldMinionShots`), one call after `leviathanShots()` | the showcase |
 | `test/SunHeraldTests.java` | new | the herald's tests (owned) |
 
-`tools/art/wave2/gen_sun_fire.py` is new (the `sun_fire` block's art, owned). The `-PwriteTimings` run rewrote every
-timings file, but only `sun_herald.json` changed in content (the others only in line endings, put back).
+New and owned: `tools/art/wave2/gen_sun_fire.py` (the `sun_fire` block's art), `stars/SunFireDamage.java` (the damage
+type's key, its bootstrap and the source), `datagen/SunFireDamageTagGen.java` (its two tags); generated:
+`data/celestialascent/damage_type/sun_fire.json`, `data/minecraft/tags/damage_type/no_knockback.json` and
+`bypasses_shield.json` (no `replace`, so they add to vanilla's tags). The `-PwriteTimings` runs rewrote
+every timings file, but only `sun_herald.json` changed in content (the others only in line endings, put back).
 
 ### Borrowed clips (stage a)
 
@@ -903,14 +950,14 @@ timings file, but only `sun_herald.json` changed in content (the others only in 
 | `skyward_spears` (33) | `attack.solar_flare` (40) |
 | `sunspear_volley` (49) | `attack.solar_flare` (40) |
 | `solar_wind` (38) | `attack.corona_ring` (60) |
-| `heliacal_rise` (137) | `attack.eclipse` (60) |
+| `heliacal_rise` (159) | `attack.eclipse` (60) |
 
 The old attacks keep their own 1.x clips, now of other lengths than the retimed attacks: `solar_flare` 40 of 56,
 `sunburst` 32 of 36, `corona_ring` 60 of 71, `eclipse` 60 of 78, `supernova` 80 of 84. For stage b: the legs hang
 under `body` (guide 10), so the leg IK is a `BodyLegs` of its own and `flinchBones()` stays on the torso; `animTransition()`
 is 0 (the spinning halo), so, as for the seraph, every loop and attack starts and ends on one base pose. The rise's clip
 must crouch (to 6), rise with the body (the server moves it 8 blocks up by tick 20), hover through the rain (the staff
-raised, flinging fire on each wave: beat `waves`) and come down on `descend`/`land`; the sweeps on `sweeps`; the spears'
+raised, flinging fire on each of the five waves: beat `waves`) and come down on `descend`/`land` (122 and 136); the sweeps on `sweeps`; the spears'
 throws on `throws`.
 
 ### Showcase (stage a)
@@ -922,7 +969,7 @@ out (`_t8`, `_t22`), the second and third sweeps' wedges (`_t1`, `_t11`, `_pose_
 and its next circle (`_t8`, `_t15`), the spears landing left to right (`_t4`: two lines gone; `_t12`), the solar wind
 throwing a pig (`_t2`, `_t6`), the supernova charging (`_m30`) and bursting (`_t1`), the rise (`_m6` rising, `_impact`
 hovering, `_t8` the first globs' circles, `_t30` sun fire left by the rain, `_t82` the landing's circle, `_t96` landed
-among its fire); the anti-air at a floating stand 8 blocks up (`skyward_spears`, `_t3` the spears in flight); sun fire up
+among its fire; since the fix round's fifth wave `_t104` and `_t118`); the anti-air at a floating stand 8 blocks up (`skyward_spears`, `_t3` the spears in flight); sun fire up
 close by day and by night (`_sun_fire`, `_sun_fire_night`: its light on the floor); the arena on a floating island like
 its sanctum (six gold pillars, its cover): `_arena_before`, `_arena_phase2` (4 patches), `_arena_phase3` (6 more),
 `_arena_during` (its rain, the herald 8 blocks up), `_arena_after` (as before, its loot on the dais), `_stage2` and
@@ -931,6 +978,16 @@ arriving), `_arena_fallback` and `_close` (mob griefing off: four steady zones);
 (`boss2_minion_ember_acolyte`, `_group` before the herald, `_spawn_t6`/`_t12`, `_swing` (the tell), `_swing_impact` (the
 thrust), `_death_t7`/`_t12`, `_night`). 110 shots, backed up in `run/screenshots/sun_herald_stage_a/`.
 
+The fix round retook the affected shots (`-PshowcaseOnly="boss2_sun_herald_(eclipse|heliacal_rise|supernova|arena|stage2|fallback).*|anim_check.*"`,
+`[AnimCheck] PASS`, 6781 frames; 45 shots with the setups, backed up in `run/screenshots/sun_herald_fix_round/`): the
+rise's landing circle beside the stand among the five waves' fire (`_t104`) and the landing (`_t118`); two new shots,
+`boss2_sun_herald_eclipse_hut` (the eclipse's circle under a stand in a 2-high glass hut lies on its floor, round the
+stand, not on the roof) and `boss2_sun_herald_heliacal_rise_wall_t104`/`_t118` (a 3-high wall, seen end-on, between the
+herald and the stand: its landing circle and then the herald itself straight under where it rose, on its own side of the
+wall); the eclipse, the supernova and the arena (stage 2 and 3 kindling, the rain, after as before, the fallback's
+steady zones) as in stage a. The room rule for the ground under a point (`groundUnder`) came after this run: it only
+drops globs and strikes whose column is inside a wall or a pillar, which no shot shows.
+
 What the shots changed:
 - **Sun fire read as plain orange fire**: its palette moved toward gold and white (amber roots, white-gold hearts), so it
   reads as the herald's sunlight, not a wood fire.
@@ -938,6 +995,47 @@ What the shots changed:
   at a pig.
 - **Closer cameras** for the island and the anti-air (the first pass showed the island as a small disc); the acolyte's
   thrust is caught two ticks later (`_swing_impact`).
+
+### Fix round (stage a)
+
+The quality review's fixes and the coordinator's decisions, each with its test (TDD: every new or changed test failed on
+the stage-a code first, except the reload test, which only adds cover):
+
+| Fix | What changed | Test |
+|---|---|---|
+| Effective 1.x totals | flare 7 a pulse, sunburst 23, corona 14.5, eclipse 15 a strike, supernova 38; the rain 5 s (`RAIN_WAVES` 5); the acolyte 7 and no burn | the attack tests, `emberAcolyteSears` |
+| The supernova reaches up | its hit is `enemiesIn(core, 40)` inside the circle seen from above, then `exposed`; the circle stays the warning | `supernovaReachesAPillarTop` |
+| The burn is no blow | `celestialascent:sun_fire` (no knockback, past shields, not fire), the herald's, scaled by `bosses.damageMultiplier`, never on an ally | `sunFireBurnsWhoStandsInIt` (no velocity, a raised shield, Fire Resistance) |
+| Retries only for who was hit | `strikeOnce` (supernova, sunburst, landing, and the sweeps and spears) | `supernovaSparesALateArrival`, `sunburstSparesALateArrival` |
+| Darkness | 80 ticks from the impact | `eclipseRuns` |
+| Overlapping patches | burning cells skipped; stage patches keep off them | `patchSkipsCellsAlreadyBurning` |
+| Zones on hut roofs | ground from the feet, with room over it; fire cells from the patch's level | `eclipseCircleLiesUnderARoof`, `riseRainsUnderARoof`, `groundUnderTheFeetHasRoom` |
+| Idle kindling | only with a target or a player in its arena; the hint once a stage | `idleHeraldKindlesNothing` |
+| Fallback patches beyond the arena | they burn wherever they lie | `fallbackPatchBurnsBeyondTheArena` |
+| The landing's glide | straight down when a block is in its way | `riseLandsStraightDownWhenAWallIsInTheWay`, `riseRainsUnderARoof` |
+| `SafePush` and sun fire | sun fire is no safe ground | `sunFireBreachedThenExpires` |
+| A reload | `NextKindle` saved and fired from `passiveTick`; none saved once dead | `nextKindleSurvivesAReload` |
+| What players do to sun fire | a block, water, a blast, each followed by the expiry | `sunFireBreachedThenExpires` |
+
+### Open for phase 3
+
+- **Shields and the herald's blows** (balance): its hits are `strike`, a melee `mobAttack` from the herald, so a raised
+  shield facing it blocks them whole (`strike` counts the block as landed: no retry, no health lost). A shield therefore
+  blocks the supernova from anywhere in the open (the ultimate's only counterplay was meant to be cover), and the
+  eclipse's pillars and the rain's globs, which fall from above, are blocked by a shield raised toward a distant herald.
+  Their knockback is vanilla's from the herald's position too: a pillar of light pushes its victim 0.4 away from the
+  herald, wherever it stands. Candidates: a damage type of their own (as the sun fire's, with `bypasses_shield`, and
+  `no_knockback` for the falling ones), or a framework option on `strike`. The sun fire already has its own type.
+- **The ground under a player, shared convention**: `ZoneGround.groundY(level, x, z, fromY, depth)` starts 2 blocks over
+  `fromY`, so a boss that passes a player's feet height puts its zone on a low roof over the player (a 2-high hut), where
+  it is not seen from inside but still hits (zones hit 3 blocks below themselves). The herald passes `feetY - 2`
+  (`SunHerald.groundUnder`); other bosses that place zones under players with `groundY(..., e.getY(), ...)` have the same
+  issue. A shared helper (from the feet, or requiring headroom as `ZoneGround.surface` does) would settle it.
+- **Overlapping rain patches**: a glob's patch over cells still burning from an earlier glob skips them, so those keep the
+  earlier (at most 66 ticks earlier) expiry and go out first. A layer that could take the later expiry would need an
+  `ArenaEdits` call to re-time a standing edit; not worth one for this.
+- **The burst's reach**: the supernova hits within a 40-block sphere round its core and inside its 40-block circle (the
+  1.x box was 40 blocks each way): a player more than about 40 blocks above its core is out of it.
 
 ### Effects for stage b (Fx 2.0)
 
@@ -963,8 +1061,16 @@ Stage a's visuals are placeholders (particles and block displays); stage b repla
 - **Vanilla saves `NoGravity`**: a move that turns gravity off must turn it on in `onEnd` and clear it on load.
 - **`passiveTick` does not run while the boss has no AI** (`setNoAi`): the sun fire's burn and the kindling need it on in
   tests.
-- **Test players have 20 health**: the supernova's 34 kills one and a tracker reads 20 lost; the herald's tests give their
+- **Test players have 20 health**: the supernova's 38 kills one and a tracker reads 20 lost; the herald's tests give their
   players 100 (`sturdy`).
+- **A test player's velocity tells a knockback**: test players keep any velocity for good, so a burn that knocked them
+  back shows in the next tick's check (read it before clearing it).
+- **Tick order in a test**: `onEachTick` and `runAfterDelay` callbacks of one tick run in no fixed order, after the level
+  tick; a check "the impact came this tick" reads the player's health or the tracker, whichever ran first.
+- **The GameTest floor is one layer with air under it**: a scan for ground that goes on past a wall finds "ground" under
+  the floor; `groundUnder` stops at the first solid block (ground with room, or a wall: none).
+- **A data-driven damage type** needs its JSON in the data pack (`runData`); `SunFireDamage.of` looks it up in the level's
+  registry, so it fails without it.
 - **The light engine is not the server thread's**: calling `runLightUpdates()` from a GameTest fails the test ("ran
   automatically on a different thread"); read the light a few ticks later instead.
 - **GameTest names are the method names**, without the class: `arenaChangesOffFallsBack` exists in four classes, and the

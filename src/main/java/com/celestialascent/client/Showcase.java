@@ -2499,11 +2499,24 @@ public final class Showcase {
                 {"sunspear_volley", 1, "stand", new int[]{-2, 4, 12}, new int[]{0}},
                 {"solar_wind", 1, "mob", new int[]{-2, 2, 6}, new int[]{0}},
                 {"supernova", 2, "stand", new int[]{-30, -2, 1}, new int[]{0}},
-                {"heliacal_rise", 2, "stand", new int[]{-6, 8, 30, 82, 96}, new int[]{0}},
+                {"heliacal_rise", 2, "stand", new int[]{-6, 8, 30, com.celestialascent.stars.SunHerald.LAND_ZONE_AT + 2,
+                        com.celestialascent.stars.SunHerald.LAND_AT + 2}, new int[]{0}},
         };
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
             for (int frame : (int[]) a[4]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        // The eclipse's circle under a stand in a low glass hut: on its floor, not on its roof.
+        heraldAttackShot("eclipse", "_hut", 1, "stand", -2, false, p -> {
+            cmd(p, "fill -2 199 1 2 202 5 minecraft:glass hollow");
+            look(p, -6, 205, -3, 0, 200, 3);
+        });
+        // A wall in the way of the landing's glide: it comes straight down where it rose (its circle there), not onto the wall.
+        for (int frame : new int[]{com.celestialascent.stars.SunHerald.LAND_ZONE_AT + 2, com.celestialascent.stars.SunHerald.LAND_AT + 2}) {
+            heraldAttackShot("heliacal_rise", "_wall", 2, "stand", frame, false, p -> {
+                cmd(p, "fill -4 200 6 4 202 7 minecraft:stone_bricks");
+                look(p, -17, 207, 7, 0, 202, 7);
+            });
         }
         heraldFireShots();
         heraldArenaShots();
@@ -2542,7 +2555,13 @@ public final class Showcase {
      * attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones nearly full).
      */
     private static void heraldAttackShot(String id, int phase, String target, int frame, boolean close) {
-        String shot = "boss2_sun_herald_" + id + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+        heraldAttackShot(id, "", phase, target, frame, close, null);
+    }
+
+    /** As above, its shot named {@code id + variant}, with {@code extra} setting the stage up further (blocks, camera). */
+    private static void heraldAttackShot(String id, String variant, int phase, String target, int frame, boolean close,
+                                         java.util.function.Consumer<ServerPlayer> extra) {
+        String shot = "boss2_sun_herald_" + id + variant + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
                 : frame < 0 ? (frame == -2 ? "" : "_m" + -frame) : "_t" + frame);
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
@@ -2566,6 +2585,7 @@ public final class Showcase {
             else if (id.equals("heliacal_rise")) look(p, -18, 216, -10, 0, 203, 6);
             else if (big) look(p, -18, 220, -10, 0, 200, 7);
             else look(p, -13, 211, -5, 0, 200.5, 7);
+            if (extra != null) extra.accept(p);
         });
         // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
         step(Math.max(25, HD_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
