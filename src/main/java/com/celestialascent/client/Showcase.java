@@ -3269,21 +3269,22 @@ public final class Showcase {
 
     /**
      * The camera of the scenes with a title card (the stage changes, the death): 12 blocks out in front of it at eye
-     * height, looking down past its feet, so the whole Sovereign stands above the card.
+     * height, looking down past its feet (to a point 0.8 under its ground), so the whole Sovereign, kneeling too, stands
+     * above the card and its stage name.
      */
     private static void sovereignCard(ServerPlayer p) {
-        look(p, -2.6, 200, 0.3, VS_X, 200.4, VS_Z);
+        look(p, -2.6, 200, 0.3, VS_X, 199.2, VS_Z);
     }
 
     /**
-     * The camera of the intro (its card on): 14 blocks out in front of it, a little to its left, its eye 5 blocks up,
-     * looking down, so the kneeling Sovereign and the crown's shards on the floor round it lie above the card's band and
-     * the roaring Sovereign stays below the top letterbox bar.
+     * The camera of the intro (its card on): 10 blocks out in front of it, a little to its left, its eye 4.4 blocks up,
+     * looking 21 degrees down, so the kneeling Sovereign and the crown's shards on the floor round it lie above the
+     * card's band and the roaring Sovereign stays below the top letterbox bar.
      */
     private static void sovereignIntroCam(ServerPlayer p) {
-        double dx = 3.0, dz = 13.7; // from the camera to the Sovereign
+        double dx = 2.2, dz = 9.8; // from the camera to the Sovereign
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        cmd(p, "tp @s " + (VS_X - dx) + " " + (VS_Y + 5.0 - 1.62) + " " + (VS_Z - dz) + " " + yaw + " 18");
+        cmd(p, "tp @s " + (VS_X - dx) + " " + (VS_Y + 4.4 - 1.62) + " " + (VS_Z - dz) + " " + yaw + " 21");
     }
 
     /** Where the camera of the stand-still shots stands (x, z): in front of the Sovereign to its left. */
@@ -3401,10 +3402,11 @@ public final class Showcase {
                 cmd(p, "gamemode spectator"); // the stage change's shockwave pushes every other player back
             });
             step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
-                cmd(p, "data merge entity @e[type=celestialascent:void_sovereign,limit=1] {Health:" + (to == 1 ? 1800 : 850) + "f}");
-                cmd(p, "tick freeze");
                 var boss = sovereign(p);
-                if (boss != null) cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+                if (boss == null) return;
+                sovereignToStage(boss, to);
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
             });
         }
         for (int to : new int[]{1, 2}) {
@@ -3415,7 +3417,10 @@ public final class Showcase {
                 sovereignCard(p);
                 cmd(p, "gamemode spectator");
             });
-            step(24, shot, 0, 0, "data merge entity @e[type=celestialascent:void_sovereign,limit=1] {Health:" + (to == 1 ? 1800 : 850) + "f}");
+            step(24, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = sovereign(p);
+                if (boss != null) sovereignToStage(boss, to);
+            });
         }
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
@@ -3484,14 +3489,24 @@ public final class Showcase {
     }
 
     /**
-     * The blends where a pop would show, frame by frame, at one angle (it faces the camera throughout): void_chains forced
+     * Brings the Sovereign into stage {@code to} (1: the second, 2: the third) by its share of health, whatever its
+     * maximum is scaled to here (an absolute health would miss a scaled one).
+     */
+    private static void sovereignToStage(CelestialBoss boss, int to) {
+        boss.setHealth(boss.getMaxHealth() * (to == 1 ? 0.6f : 0.28f));
+    }
+
+    /**
+     * The blends where a pop would show, frame by frame, at one angle (it faces the camera throughout): an attack forced
      * from the stage-2 idle (it starts and ends on the base pose), 0 to 4 ticks (the attack's 4-tick blend); its end back
      * into the idle ("main" blends 0: the clip must end on the idle's first frame); and the stagger starting (its clip
-     * comes on screen {@link CelestialBoss#clipLag} ticks after the stagger began: 1 for the Sovereign).
+     * comes on screen {@link CelestialBoss#clipLag} ticks after the stagger began: 1 for the Sovereign). abyssal_rend,
+     * from the stage-2 idle: a move that neither draws its target in (void_chains yanked the stand in front of the
+     * camera) nor casts a beam across the view.
      */
     private static void sovereignBlendShots() {
-        sovereignSequence("boss2_void_sovereign_blend_start", 1, p -> sovereignForce(p, "void_chains"), 0, new int[]{1, 2, 3, 4, 6});
-        sovereignSequence("boss2_void_sovereign_blend_end", 1, p -> sovereignForce(p, "void_chains"), 104, new int[]{106, 107, 108, 109, 111});
+        sovereignSequence("boss2_void_sovereign_blend_start", 1, p -> sovereignForce(p, "abyssal_rend"), 0, new int[]{1, 2, 3, 4, 6});
+        sovereignSequence("boss2_void_sovereign_blend_end", 1, p -> sovereignForce(p, "abyssal_rend"), 36, new int[]{38, 39, 40, 41, 43});
         sovereignSequence("boss2_void_sovereign_blend_stagger", 0, p -> {
             CelestialBoss b = sovereign(p);
             if (b == null) return;
