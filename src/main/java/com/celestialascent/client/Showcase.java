@@ -204,6 +204,7 @@ public final class Showcase {
         sentinelShots();
         colossusShots();
         sovereignShots();
+        motionShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -6252,6 +6253,7 @@ public final class Showcase {
     @SubscribeEvent
     public static void showcaseTick(ClientTickEvent.Post e) {
         if (!ENABLED) return;
+        MotionCheck.tick();
         Minecraft mc = Minecraft.getInstance();
         // The dev world was made by the dedicated server, so NeoForge asks once about experimental settings.
         if (mc.screen instanceof net.minecraft.client.gui.screens.BackupConfirmScreen screen) {
@@ -6293,6 +6295,7 @@ public final class Showcase {
             s = STEPS.get(index);
         }
         Step step = s;
+        MotionCheck.begin(step.shot());
         mc.getToasts().clear(); // advancement and recipe toasts would cover the shots
         mc.options.hideGui = step.shot() == null || !step.shot().startsWith("hud_"); // HUD shots keep the HUD
         mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN); // no chat in screenshots
@@ -6305,6 +6308,76 @@ public final class Showcase {
             ServerPlayer p = server.getPlayerList().getPlayer(uuid);
             if (p != null) step.server().accept(p);
         });
+    }
+
+    // ------------------------------------------------------------------ the client's moves (phase 3)
+
+    /**
+     * Steps named {@code boss2_motion_*}: how a boss moves on the client, tick by tick, while the game runs (no freeze).
+     * Each client tick it logs every nearby boss's move since the last tick ({@code [MotionCheck]}), and at the step's end
+     * its largest one-tick move and how many ticks it moved: a slide spreads a fast move over consecutive ticks (the
+     * Storm dash, about 3 blocks a tick), a blink puts it there in one tick ({@code CelestialBoss.BLINK_EVENT}).
+     */
+    private static final class MotionCheck {
+        private static String shot;
+        private static final java.util.Map<Integer, Vec3> last = new java.util.HashMap<>();
+        private static final java.util.Map<Integer, double[]> stats = new java.util.HashMap<>(); // largest, moving ticks
+
+        static void begin(String next) {
+            if (shot != null) {
+                stats.forEach((id, st) -> com.mojang.logging.LogUtils.getLogger().info("[MotionCheck] {} boss #{}: largest one-tick move {}, moving ticks {}",
+                        shot, id, String.format(java.util.Locale.ROOT, "%.2f", st[0]), (int) st[1]));
+            }
+            shot = next != null && next.startsWith("boss2_motion_") && !next.endsWith("_setup") ? next : null;
+            last.clear();
+            stats.clear();
+        }
+
+        static void tick() {
+            Minecraft mc = Minecraft.getInstance();
+            if (shot == null || mc.level == null || mc.player == null) return;
+            for (var e : mc.level.entitiesForRendering()) {
+                if (!(e instanceof CelestialBoss b) || b.distanceTo(mc.player) > 64) continue;
+                Vec3 before = last.put(b.getId(), b.position());
+                if (before == null) continue;
+                double d = b.position().subtract(before).horizontalDistance();
+                if (d < 0.01) continue;
+                double[] st = stats.computeIfAbsent(b.getId(), k -> new double[2]);
+                st[0] = Math.max(st[0], d);
+                st[1]++;
+                com.mojang.logging.LogUtils.getLogger().info("[MotionCheck] {} boss #{} tick {}: moved {}", shot, b.getId(), b.tickCount,
+                        String.format(java.util.Locale.ROOT, "%.2f", d));
+            }
+        }
+    }
+
+    /**
+     * The blink check in a running game: the Storm Titan's dash slides (about 3 blocks a tick, spread over consecutive
+     * ticks, though the server sends its position only every 3 ticks), the Void Sovereign's shadow step snaps (one tick).
+     * Each shot is taken while it moves, unfrozen; {@link MotionCheck} logs the moves.
+     */
+    private static void motionShots() {
+        step(40, "boss2_motion_storm_dash_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            stormStage(p, 6000);
+            cmd(p, stormSummon(1, true));
+            cmd(p, "summon armor_stand 0 200 " + (ST_Z - 10) + " {Rotation:[0f,0f]}");
+            look(p, -14, 206, ST_Z - 5, 0, 201, ST_Z - 5);
+        });
+        step(11 + 3, "boss2_motion_storm_dash", 0, 0, CameraType.FIRST_PERSON, p -> stormForce(p, "storm_dash"));
+        step(20, "boss2_motion_storm_dash_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(40, "boss2_motion_shadow_step_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+            sovereignStage(p);
+            cmd(p, sovereignSummon(0, VS_Z, true));
+            cmd(p, "summon armor_stand 0 200 1 {Rotation:[0f,0f]}");
+            look(p, -12, 207, -9, 0, 200, 3);
+        });
+        step(com.celestialascent.abyss.VoidSovereign.STEP_AT + 8, "boss2_motion_shadow_step", 0, 0, CameraType.FIRST_PERSON,
+                p -> sovereignForce(p, "shadow_step"));
+        step(20, "boss2_motion_shadow_step_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        STEPS.add(new Step(5, Showcase::discardBosses, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)

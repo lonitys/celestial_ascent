@@ -140,6 +140,11 @@ T Titans, S Stars, E Empire, G the lane guide.
 - [x] **Blink teleports slide on the client** (coordinator): vanilla lerps a teleported mob over 3 client ticks. Done in
   36a390c: `CelestialBoss.lerpTo` snaps a move of more than `SNAP_DISTANCE` (4) blocks, old positions too. The Void
   tour's `shadow_step_m5` (a tick after the step) shows it at its spot behind the target, its puff left behind.
+  Step B (166b145): the distance rule snapped fast real moves too (a boss sends its position every 3 ticks, so the
+  Storm dash came in 9-block steps and drew as hops). Now only an announced blink snaps: every boss teleport calls
+  `announceBlink()` (`CelestialBoss.teleportTo` does), which broadcasts `BLINK_EVENT`; the client snaps the next move
+  that event flags (`snapsOnLerp`) and glides everything else as vanilla does. The showcase's `boss2_motion_*` steps
+  log the client's moves tick by tick (`[MotionCheck]`).
 - [x] **The Magma Titan's `strike` override** (coordinator) left a refused hit's victim with no damage cooldown. Done in
   d0f002f: the cooldown and the burn's mark are put back (kept as the titan's own override).
 - [x] **The void-mode Collapse** (coordinator; Void Sovereign N1): one raised block called the cave-in off over the whole
@@ -154,6 +159,20 @@ T Titans, S Stars, E Empire, G the lane guide.
 - [x] **Frozen showcase frames show one tick on** (coordinator): documented in LANE-GUIDE §7 (b780508), not changed (the
   `/tick step` counts are spread over every tour).
 - Dropped: `findReady(predicate, target)` (G). No lane wrote that loop.
+
+**Step B: the review fixes of step A** (all done):
+- [x] **The blink signal** (above, 166b145).
+- [x] **`FailedTestCleanup` and tests that hold ground** (79e5677): `holdGround(GameTestHelper, AABB)` holds an area far
+  from a test's floor as its ground while it runs (released as it is done): the island tests (`forceAround` of the
+  Leviathan and the Herald), the Colossus's forced chunks (`tickArea`), the home teleport's home chunk; the Ruins 2.0
+  tests far away use it next. A mob of this mod loaded from disk whose UUID did not join fresh this server session (an
+  earlier run's) is dropped wherever it loads, inside a new test's bounds too. The cheap checks come first.
+- [x] **Hazards and blows** (de56fc0): the Storm's `sky_bolt` is a hazard, the Tide's undertow crash a blow (the table
+  below), its throw through `SafePush.of`.
+- [x] **The Leviathan's burrow burst** (3a2dbc9) throws its victims out of its circle (`BURROW_THROW`, away from the
+  middle), no longer straight up onto the Leviathan.
+- [x] **The Herald's kindling** (5baf8ce) waits through a stagger as long as it lasted (no catch-up on the first tick).
+- [x] **`TestBoss` is never saved; `LATE_START` only in development** (6e4c779).
 
 ### Hazards and blows
 
@@ -189,20 +208,33 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
 
 ### Per boss
 
-- [ ] **Tide** (T): `WHIRL_PULL` 0.09 to `SafePush.walkablePull` (the land cap is 0.0733); the drain's edge cases with
-  chunks unloaded; a waterlogged slab keeps its water.
-- [ ] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
-  the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed.
+- [x] **Tide** (T): `WHIRL_PULL` 0.09 to `SafePush.walkablePull` (the land cap is 0.0733); the drain's edge cases with
+  chunks unloaded; a waterlogged slab keeps its water. Done in c7f65ae: the whirl's pull and spin each go through
+  walkablePull; the land draw is 0.073, just under the cap (it settles at 0.088 against a walker's 0.098: still strong,
+  a walker only just gets out), off land 0.9 of the victim's own push. The undertow keeps its own pull (its design draws
+  a walker in). And 9ef9110: a titan unloaded with its tide standing hands it to `TideWatch` (`ORPHANS`), which drains
+  it through the record when it opens; an early end makes the layers in unloaded chunks due at once
+  (`ArenaEditData.expire`); a player's block that took the boss's water in gives it back as the record ends
+  (`takeBackWater`), with or without the titan.
+- [x] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
+  the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed. Done in 81f9f29 (the eye's pull
+  through walkablePull, unchanged on land), 939c193 (`StormWeather`: the weather before the storm is the level's,
+  reference-counted by the titans that hold the storm; the last to let go restores it) and 831011f (a sky strike due
+  within `STRIKE_GAP` 11 ticks of the rods' strike warns longer and falls after it).
 - [ ] **Magma** (T): the obsidian shell as model parts instead of block displays moved at 20 Hz (with Fx 2.0).
-- [ ] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
+- [x] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
   (`NebulaLeviathan.java:692`) lead by `getDeltaMovement()`, which never holds a player's walking on the server: use
-  `getKnownMovement()`, as the Herald's rain does.
-- [ ] **Herald** (S): the eclipse misses a player climbing a ladder higher than `Telegraph.REACH_UP` (its circle goes on
+  `getKnownMovement()`, as the Herald's rain does. Done in 438962d (`lanceLead`, `starLead`).
+- [x] **Herald** (S): the eclipse misses a player climbing a ladder higher than `Telegraph.REACH_UP` (its circle goes on
   the floor below): a column hit for the pillar, as the anti-air moves have. The supernova does not reach a player more
-  than ~40 blocks above its core (accepted unless it plays badly).
-- [ ] **Void Sovereign** (E): the Abyss's own cracking stone sinks under a standing player inside a live arena, outside
+  than ~40 blocks above its core (accepted unless it plays badly). Done in 501b315: the pillar strikes the column over
+  its circle up to `ECLIPSE_HEIGHT` (24); `enemiesInColumn` is one framework method now (it was the Seraph's and the
+  Leviathan's own). The supernova stays as accepted.
+- [x] **Void Sovereign** (E): the Abyss's own cracking stone sinks under a standing player inside a live arena, outside
   any record (refill by its raw 1200 ticks); only the pits and the holes beside them are spared
-  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone.
+  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone. Done in bd73f58: spared
+  (`AbyssalStoneBlock.sparedByAnArena`, `VoidSovereign.arenaHolds`: a live Sovereign's arena, `ArenaEdits.RADIUS` round
+  its home); a record would race the raw refill.
 - [ ] **Confirm in a real client** (E; test players have no physics): the black hole and the gravity well can be walked
   out of on land, packed ice, water and in the air (a sprint-jump).
 

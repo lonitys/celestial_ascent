@@ -545,7 +545,15 @@ Rules for writing them:
 - **Never register tick callbacks from inside a callback** (it changes the schedule while it is read and crashes the
   server); keep entities that change mid-test in a holder.
 - **Survival players** (`Bosses2Tests.survivalPlayer`): no physics (read a throw from the velocity), unhurtable for
-  their first 60 ticks, difficulty not peaceful.
+  their first 60 ticks, difficulty not peaceful. Those 60 ticks are the player's own (`ServerPlayer.tick`, run only
+  once its chunk ticks entities): on a freshly loaded spot of the grid they can end well after test tick 60, so a test
+  that deals a single hit times it by `p.tickCount`, not by the test's ticks (phase 3 step B: `HazardTests.passesAShield`).
+  They never tick otherwise either: `isInWater` and `onGround` stay as they were made. A pull through
+  `SafePush.walkablePull` reads both, so a test player on the floor gets `setOnGround(true)`, and one standing in water
+  one `doTick()` (it then sees the water).
+- **`AiRuleTests.idle` leaves the anti-air free**: a boss with a flier test player in reach answers it by itself (the
+  Storm Titan bolted and grounded the flier of a forced sky bolt's test before the test forced it). Put every attack on
+  cooldown (`setCooldown` over `moveset()`) when only the forced one may run.
 - **Spawn heights:** a boss at helper y 1 is sunk into the floor and cannot move; one that must move stands at y 2 with
   `setNoAi(true)` until the forced attack.
 - **An attack object belongs to the boss instance that made it**: after a reload, force the new boss's attack by id.
@@ -564,6 +572,12 @@ Rules for writing them:
   the player list, and a clear sky. The ground of tests still running is left alone. Passing tests are not touched:
   keep calling `cleanUp` at the end of yours. Known limit: a test player never moved from the world spawn stays (it is
   far from every test).
+- **A test that puts mobs far from its floor and waits holds that ground** (phase 3 step B):
+  `FailedTestCleanup.holdGround(h, area)` (an island high over the floor, forced chunks round it, a home 50 blocks off,
+  a ruin thousands of blocks away). While the test runs, a mob of this mod that a chunk unload saved there comes back
+  from disk (anywhere else it is dropped as a leftover), a failed neighbour's cleanup leaves the area alone, and the
+  test's own failure sweeps it. A mob of this mod loaded from disk that did not join fresh this server session (an
+  earlier run's leftover) is dropped wherever it loads, in a test's bounds too.
 - **Time a boss test by the boss's clock, not the test's** (phase 3): a boss can start ticking many test ticks late (a
   freshly loaded spot of the grid loads its entities in wall-clock time; see PHASE3.md, "The late-ticking boss"). Make
   a `BossClock clock = BossClock.of(h, boss)` right after the boss and schedule with `clock.at(n, r)` instead of
@@ -667,6 +681,12 @@ before you judge a shot. Back up the shots you report.
   (pull its vehicle). Walkable is not safe: one who stands still still drifts to the centre, so a pull's centre must not
   lie over lava or the void. `WalkablePullTests` runs the model.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
+- **A teleport is a blink only when announced** (phase 3 step B). The client snaps a boss to its next position only
+  after a `BLINK_EVENT` (`CelestialBoss.snapsOnLerp`); every other move glides as vanilla's, however far (a boss sends
+  its position every 3 ticks, so a dash of 3 blocks a tick arrives in 9-block steps that must still slide).
+  `CelestialBoss.teleportTo` announces it (`announceBlink()`), so a boss teleport through it needs nothing more; one by
+  `setPos` or `moveTo` calls `announceBlink()` first (the Leviathan's set-down at home). A dash, a lunge or a fall moves
+  by `move()` and never does. The showcase's `boss2_motion_*` steps log the client's moves (`[MotionCheck]`).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
 - The unreachable teleport counts only time without an attack.
