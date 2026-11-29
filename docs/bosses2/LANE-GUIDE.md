@@ -592,6 +592,14 @@ before you judge a shot. Back up the shots you report.
 - [ ] **Frozen frames take their timing from the boss** (`/tick freeze`, `/tick step`): an attack frozen on its impact
       tick shows the impact pose (the clips lead by the blend); a scene's clip tick at `sceneTickOf(scene, t)`; the
       stagger `clipLag()` after it starts. Never offsets of your own.
+- [ ] **A frozen frame shows its boss one tick on** (phase 3, documented rather than changed): vanilla draws a frozen
+      entity at partial tick 1 (`DeltaTracker.getGameTimeDeltaPartialTick` answers 1 for an entity the tick manager
+      freezes), and GeckoLib's animation time is the entity's `tickCount` plus the partial tick, so a boss frozen on
+      server tick N shows its clip at N + 1 (where it would be as the next tick begins); its position is its tick-N one.
+      Shot names follow the stepping: `_t20` means frozen on tick 20, showing the pose of 20 + 1, and every tour's frames
+      were judged that way ("an attack frozen on its impact tick shows the impact pose" includes it). Not changed: the
+      `/tick step` counts are spread over every lane's tour, so it is no one-place fix, and shifting them would move
+      every frame already checked. Mind it when you compare a frozen frame with a sheet tick: add one.
 - [ ] **Every step is named** (setups too), so the filter runs exactly your steps.
 - [ ] **The shots per boss, as for the Frost Titan** (`Showcase.frostShots`):
   - `hud_boss2_<boss>_intro` and `_de` (letterbox and card), `boss2_<boss>_intro_t<k>` (several clip ticks);
