@@ -450,6 +450,13 @@ Review fix round (stage a): `43ac2f7` (code and tests) and the notes commit, aft
 `ffa7984` (`BossAttack.persists()`, `Telegraph.moving()`). StormTitanTests: 44 tests; the full suite 382 of 382, three
 runs in a row. What changed is folded into the sections below and summed up in "Review fix round" at the end.
 
+Stage b (the full animation set, the scene effects, the full showcase tour): `4a18b40` (the stage-a re-review items),
+`191e60f` (the clips, the spinning parts, the strict check, the scene effects, their tests), `375a650` (the tour, fixes
+from the shots, these notes) and the rods tests' hold-in-place commit, after merging `feature/bosses-2` at `5dee194`
+(75c887f, the stage thresholds). `fullAnimationSet()` is true, every attack plays its own clip; the stage-a borrowings
+(below) are history. StormTitanTests: 52 tests; the full suite 389 of 389, three runs in a row. See "Stage b" and
+"Stage-a re-review items" below.
+
 ### Moveset
 
 | Attack | Stages | Windows (w/a/r) | Range | Cooldown | Weight | Damage | Notes |
@@ -912,4 +919,5 @@ and strike times, gaps between passive ticks) in that run.
 | Wide attacks reached the players of other tests in the ATTACKS batch | lightning_call, chain_lightning, static_field, tempest and eye_of_storm run in batches of their own | |
 | `stormDashRuns` gave no clue when it failed | its message tells the dash's length, how far it went, the titan's and the player's position | |
 | `arenaChangesOffFallsBack` timed its checks itself | it follows the titan's own cycle (`rodNextStrike()` read after the stage change; `succeedWhen` with the cycle, the points left and the titan's position in the message). Its old flake, found with that message: sunk in the floor, the titan could not reach the player by a storm point, and after 8 s the anti-cheese rule blinked it next to the player, up to 2 blocks off the floor's edge, where its chunk may not tick: its passive tick, and the storm points' cycle with it, stopped (3 cycles seen, then none for 385 ticks). The test now holds the titan where it stands | itself |
+| `stageTwoGrowsRodsThatStrike` failed once in stage b (the player by a rod not hit at all) | same exposure as the line above: the player sent next to a rod 5 to 10 blocks from the sunk titan, which then may blink (anti-cheese) or ride the lightning (the hiding rule, a rod in its line of sight) off the floor; every rods test now holds the titan in place (`holdInPlace`), and the assertion tells the times and positions | the rods tests (3 runs in a row since) |
 | The base's stage-threshold fix (`phaseFor` with an epsilon, 75c887f) | merged before the showcase | |

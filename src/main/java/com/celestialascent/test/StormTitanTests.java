@@ -1134,6 +1134,22 @@ public final class StormTitanTests {
     }
 
     /**
+     * Keeps the titan where it stands. A test that sends its player next to a rod, 5 to 10 blocks from the titan sunk in
+     * the floor, leaves the titan unable to reach it (the anti-cheese rule blinks it next to the player after 8 s) and
+     * sometimes without a line of sight past a rod (the hiding rule teleports it there): either can put it up to 2
+     * blocks off the floor's edge, in a chunk that may not tick, where its passive tick (and the rods' cycle) stops.
+     */
+    private static void holdInPlace(GameTestHelper h, java.util.function.Supplier<? extends CelestialBoss> boss) {
+        Vec3[] stand = {null};
+        h.onEachTick(() -> {
+            CelestialBoss b = boss.get();
+            if (b == null || !b.isAlive()) return;
+            if (stand[0] == null) stand[0] = b.position();
+            else if (b.position().distanceToSqr(stand[0]) > 1e-4) b.teleportTo(stand[0].x, stand[0].y, stand[0].z);
+        });
+    }
+
+    /**
      * Stage 2: rods grow in a ring (two lightning rods each, arena edits), strike every 6 s after a warning circle, and
      * hit a player within 3 blocks of a rod (9 before the scaling), not one in the middle. A rod with a block broken falls
      * (its other block goes) and strikes no more. A natural bolt drawn to a rod is visual only: the pig beside it stays
@@ -1149,6 +1165,7 @@ public final class StormTitanTests {
         target(h, boss, near);
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
         float[] nearHurt = tracker(h, boss, near), middleHurt = tracker(h, boss, middle);
         BlockPos[] rod = {null}, broken = {null};
         Pig[] pig = {null};
@@ -1174,7 +1191,9 @@ public final class StormTitanTests {
         long[] stageAt = {0};
         h.onEachTick(() -> {
             if (stage[0] != 0 || strike[0] <= 0 || h.getLevel().getGameTime() < strike[0] + 2) return;
-            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), nearHurt[0], "the player by a rod, hit once");
+            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), nearHurt[0], "the player by a rod, hit once (game time "
+                    + h.getLevel().getGameTime() + ", strike " + strike[0] + ", next strike " + boss.rodNextStrike() + ", titan at "
+                    + h.relativeVec(boss.position()) + ", player at " + h.relativeVec(near.position()) + ", rod " + h.relativePos(rod[0]) + ")");
             CoreTests.eq(h, 0f, middleHurt[0], "the player in the middle");
             // A player breaks a rod's upper block; a real bolt of the thunderstorm strikes another rod, a pig beside it.
             h.getLevel().setBlock(broken[0], Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
@@ -1216,6 +1235,7 @@ public final class StormTitanTests {
             for (BossMinion m : boss[0].minions()) m.discard();
         });
         AiRuleTests.idle(boss[0]);
+        holdInPlace(h, () -> boss[0]);
         float[] dealt = {0};
         h.onEachTick(() -> {
             float lost = p.getMaxHealth() - p.getHealth();
@@ -1272,6 +1292,7 @@ public final class StormTitanTests {
             for (BossMinion m : boss[0].minions()) m.discard();
         });
         AiRuleTests.idle(boss[0]);
+        holdInPlace(h, () -> boss[0]);
         float[] dealt = {0};
         h.onEachTick(() -> {
             float lost = p.getMaxHealth() - p.getHealth();
@@ -1345,6 +1366,7 @@ public final class StormTitanTests {
         target(h, boss, byBroken);
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
         float[] hurt = tracker(h, boss, byBroken);
         BlockPos[] lit = {null}, broken = {null}, lamp = {null};
         long[] strike = {0};
@@ -1426,6 +1448,7 @@ public final class StormTitanTests {
         target(h, boss, p);
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
         float[] hurt = tracker(h, boss, p);
         boolean[] armed = {false};
         long[] changedAt = {0}, lastWarn = {0}, firstWarn = {0}, sceneEnd = {0};
@@ -1500,12 +1523,8 @@ public final class StormTitanTests {
         discardMinionsAsTheyCome(h, boss);
         float[] dealt = tracker(h, boss, p);
         // Held where it stands: sunk in the floor it cannot reach the player by a storm point, and after 8 s of that the
-        // anti-cheese rule blinks it next to the player, up to 2 blocks off the floor's edge, into a chunk that may not
-        // tick: its passive tick, and with it the storm points' cycle, stopped there (the flake this test had).
-        Vec3 stand = boss.position();
-        h.onEachTick(() -> {
-            if (boss.isAlive() && boss.position().distanceToSqr(stand) > 1e-4) boss.teleportTo(stand.x, stand.y, stand.z);
-        });
+        // anti-cheese rule blinked it next to the player, off the floor into a chunk that did not tick (this test's flake).
+        holdInPlace(h, () -> boss);
         long[] firstStrike = {0};
         int[] strikesSeen = {0};
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
@@ -2113,6 +2132,7 @@ public final class StormTitanTests {
         boss.setSkyCalm(true);
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
         CoreTests.eq(h, StormTitan.PHASE_CALL + boss.clipLag(), boss.callTick(), "the call: the clip's, shown its lag later");
         int[] first = {-1}, count = {0};
         List<Integer> grew = new ArrayList<>();
