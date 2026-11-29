@@ -67,8 +67,12 @@ public final class RuinTests {
     private RuinTests() {}
 
     static final String BATCH = "ruins";
-    /** Far from the test grid: each test that builds a ruin uses its own spot. */
-    static final int RUIN_X = 12000, VAULT_X = 12400, PROC_X = 12800, Z = 12000;
+    /** Far from the test grid: each test that builds a ruin uses its own spot (a ruin and its skirt fit in 300 blocks). */
+    static final int RUIN_X = 12000, VAULT_X = 12400, PROC_X = 12800, DET_X = 13300, ARENA_X = 13800, SKIRT_X = 14300, Z = 12000;
+
+    /** The frost shrine for the shared checks ({@link RuinChecks}). R-2: one Case per ruin, then its lines below. */
+    static final RuinChecks.Case FROST = new RuinChecks.Case("frost_shrine", "ruins/frost/vault_hall", "frost_shrine/sigil",
+            RuinLoot.key("frost"), 15.5, 24.5, 3);
 
     // ------------------------------------------------------------------ site check
 
@@ -128,7 +132,115 @@ public final class RuinTests {
         h.succeed();
     }
 
-    // ------------------------------------------------------------------ the whole ruin
+    /**
+     * Rules whose outer ring holds no sample of its grid are refused by the codec; built directly, the search leaves the
+     * outer check out instead of reading index -1 (it crashed world generation before).
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void siteRulesRefuseAnEmptyOuterRing(GameTestHelper h) {
+        var json = com.google.gson.JsonParser.parseString("{\"core_radius\": 24, \"outer_radius\": 26, \"sample_step\": 6}");
+        h.assertTrue(SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, json).error().isPresent(), "an empty outer ring is refused");
+        var ok = com.google.gson.JsonParser.parseString("{\"core_radius\": 24, \"outer_radius\": 40, \"sample_step\": 6}");
+        h.assertTrue(SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, ok).result().isPresent(), "a ring with samples is fine");
+        SiteRules direct = new SiteRules(0, 12, 24, 6, 5, 26, 14, 12, SiteRules.Water.DRY, SiteRules.Level.GROUND, 0.7f, -64, 320, Optional.empty());
+        h.assertTrue(SiteSearch.find(terrain((x, z) -> 70, -64, true), direct, 0, 0, null).isPresent(), "built directly, no crash");
+        h.succeed();
+    }
+
+    /**
+     * A candidate gets a coarse look from 9 samples first: on a steep hillside no candidate reaches the full rating, so the
+     * search costs at most 18 samples per candidate (ground and water) instead of over a hundred.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void siteSearchRefusesSteepLandFromNineSamples(GameTestHelper h) {
+        int[] calls = {0};
+        SiteSearch.Terrain counting = new SiteSearch.Terrain() {
+            @Override
+            public int ground(int x, int z) {
+                calls[0]++;
+                return 70 + x / 2;
+            }
+
+            @Override
+            public int surface(int x, int z) {
+                calls[0]++;
+                return 70 + x / 2;
+            }
+
+            @Override
+            public boolean biome(int x, int y, int z) {
+                return true;
+            }
+        };
+        SiteSearch.Stats stats = new SiteSearch.Stats();
+        h.assertTrue(SiteSearch.find(counting, SiteRules.DEFAULT, 0, 0, stats).isEmpty(), "a hillside is refused");
+        CoreTests.eq(h, 0, stats.candidates.get(), "candidates that got the full rating");
+        CoreTests.eq(h, 1, stats.rejects.get(SiteSearch.Reject.STEEP).get(), "refused as steep");
+        int candidates = 13; // search radius 24 on a grid of 12
+        h.assertTrue(calls[0] <= candidates * 18, "terrain samples: " + calls[0]);
+        h.succeed();
+    }
+
+    /** A chunk's site is searched once: world generation, structure checks and retrogen share the cached result. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void ruinSitesAreCachedPerChunk(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RuinStructure ruin = frost(h);
+        var gen = level.getChunkSource().getGenerator();
+        net.minecraft.world.level.ChunkPos chunk = new net.minecraft.world.level.ChunkPos((RUIN_X + 3000) >> 4, (Z + 3000) >> 4);
+        var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
+                level.getChunkSource().randomState(), level.getStructureManager(), level.getSeed(), chunk, level, ruin.biomes()::contains);
+        h.assertFalse(ruin.siteKnown(gen, chunk), "not searched yet");
+        int before = SiteSearch.STATS.checks.get();
+        var first = ruin.site(ctx);
+        var second = ruin.site(ctx);
+        CoreTests.eq(h, 1, SiteSearch.STATS.checks.get() - before, "searches for two asks");
+        CoreTests.eq(h, first, second, "the same result");
+        h.assertTrue(ruin.siteKnown(gen, chunk), "known now");
+        // Off the server thread: prefetch starts the search, and the site is known a moment later.
+        net.minecraft.world.level.ChunkPos other = new net.minecraft.world.level.ChunkPos(chunk.x + 40, chunk.z);
+        h.assertFalse(ruin.prefetch(level, other), "the background search has only started");
+        h.succeedWhen(() -> h.assertTrue(ruin.siteKnown(gen, other), "the background search finished"));
+    }
+
+    /**
+     * The shrine-map trade never searches on the server thread: the offer comes at once (here, in a superflat world
+     * without frost shrines, as no offer at all). The map flow on a tag this world has placements for (villages, though
+     * the test world generates no structures): the map is handed out uncharted, the survey walks the grid a cell or so
+     * per tick within its budget, and when it finds its target the very map handed out is charted in place, its red cross
+     * on the target.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200)
+    public static void shrineMapsAreChartedOverTicks(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        com.celestialascent.retrogen.StructureSurvey.clear();
+        var villager = EntityType.VILLAGER.create(level);
+        villager.moveTo(RUIN_X + 5000, -60, Z + 5000);
+        long t0 = System.nanoTime();
+        var offer = Titans.shrineMap(Element.FROST).getOffer(villager, level.getRandom());
+        double ms = (System.nanoTime() - t0) / 1e6;
+        h.assertTrue(ms < 50, "the frost map offer took " + ms + " ms on the server thread");
+        h.assertTrue(offer == null || com.celestialascent.titans.ShrineMaps.uncharted(offer.getResult()), "no frost shrine here: no offer, or an uncharted map");
+        var villages = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.STRUCTURE, ResourceLocation.withDefaultNamespace("village"));
+        BlockPos from = new BlockPos(RUIN_X - 20000, 0, Z - 20000);
+        ItemStack map = com.celestialascent.titans.ShrineMaps.offer(level, villages, from, net.minecraft.network.chat.Component.literal("Village Map"));
+        h.assertTrue(map != null && com.celestialascent.titans.ShrineMaps.uncharted(map), "handed out uncharted");
+        var survey = com.celestialascent.retrogen.StructureSurvey.request(level, villages, from, true);
+        h.runAfterDelay(40, () -> {
+            h.assertFalse(survey.done(), "the walk goes on over many ticks");
+            h.assertTrue(survey.ticks() >= 30, "it walked every tick: " + survey.ticks());
+            h.assertTrue(survey.serverNanos() / survey.ticks() < 15_000_000L, "server thread per tick: " + survey.serverNanos() / survey.ticks() / 1000 + " us");
+            BlockPos target = new BlockPos(RUIN_X - 19800, 70, Z - 19750);
+            com.celestialascent.retrogen.StructureSurvey.finishNow(survey, target);
+            h.assertFalse(com.celestialascent.titans.ShrineMaps.uncharted(map), "the handed-out map is charted in place");
+            h.assertTrue(map.get(net.minecraft.core.component.DataComponents.MAP_ID) != null, "it has a map id");
+            CoreTests.eq(h, target.getX() + " " + target.getZ(), com.celestialascent.ruins.RuinCommands.mapTarget(map), "its red cross");
+            com.celestialascent.retrogen.StructureSurvey.clear();
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ the whole ruin (shared checks, frost lines)
 
     private static RuinStructure frost(GameTestHelper h) {
         var holder = RuinPlacer.structure(h.getLevel(), "frost_shrine").orElse(null);
@@ -136,187 +248,73 @@ public final class RuinTests {
         return (RuinStructure) holder.value();
     }
 
-    private static String template(StructurePiece p) {
-        if (p instanceof PoolElementStructurePiece pe && pe.getElement() instanceof SinglePoolElement se) {
-            return se.toString();
-        }
-        return p.getClass().getSimpleName();
-    }
-
-    /** The altar of the frost shrine in a box, or null. */
-    private static BlockPos findAltar(ServerLevel level, BoundingBox box) {
-        BlockState altar = Titans.ALTARS.get(Element.FROST).get().defaultBlockState();
-        for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
-            if (level.getBlockState(p).is(altar.getBlock())) return p.immutable();
-        }
-        return null;
-    }
-
-    /**
-     * The frost shrine generates in full on flat land (no exception), with its core, paths, buildings and vault hall;
-     * then on the core: the fight ring (15.5 to 24.5 blocks from the altar) holds nothing over 1 block high, and the
-     * altar can be walked to from the ring's edge.
-     */
+    /** The frost shrine generates in full: core, skirt, four paths, two outlying buildings, the vault hall and the arrival gate. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void frostRuinGeneratesWithClearRingAndReachableAltar(GameTestHelper h) {
-        ServerLevel level = h.getLevel();
-        RuinStructure ruin = frost(h);
-        var holder = RuinPlacer.structure(level, "frost_shrine").get();
-        int ground = level.getChunkSource().getGenerator().getFirstOccupiedHeight(RUIN_X, Z,
-                net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
-        StructureStart start = ruin.startAt(level, holder, RUIN_X, Z, ground);
-        h.assertTrue(start.isValid(), "the ruin assembles");
-        List<StructurePiece> pieces = start.getPieces();
-        List<String> names = pieces.stream().map(RuinTests::template).toList();
-        h.assertTrue(names.get(0).contains("ruins/frost/core_"), "the core comes first: " + names.get(0));
-        h.assertTrue(names.stream().filter(n -> n.contains("_path_") || n.contains("approach_a") || n.contains("approach_b")).count() >= 4,
-                "four paths leave the gates: " + names);
-        h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_hall_")), "the vault hall stands at the end of a wing: " + names);
-        h.assertTrue(names.stream().filter(n -> n.contains("watch_post") || n.contains("shrine_house")).count() == 2, "two outlying buildings: " + names);
-        h.assertTrue(names.stream().anyMatch(n -> n.contains("approach_gate")), "the approach ends in an arrival gate: " + names);
-        BoundingBox box = RuinPlacer.place(level, start);
-        BoundingBox core = pieces.get(0).getBoundingBox();
-        BlockPos altar = findAltar(level, core);
-        h.assertTrue(altar != null, "the altar stands in the core");
-        int floor = altar.getY() - 3;
-        CoreTests.eq(h, ground, floor, "the fight floor lies at the site's ground height");
-        CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
-        // Fight ring: nothing taller than 1 block (snow layers on rubble are fine: they are replaceable).
-        List<String> blocked = new ArrayList<>();
-        for (int dx = -25; dx <= 25; dx++) {
-            for (int dz = -25; dz <= 25; dz++) {
-                double d = Math.hypot(dx, dz);
-                if (d <= 15.5 || d > 24.5) continue;
-                for (int y = floor + 2; y <= floor + 14; y++) {
-                    BlockPos p = altar.offset(dx, y - altar.getY(), dz);
-                    BlockState s = level.getBlockState(p);
-                    if (!s.isAir() && !s.canBeReplaced()) blocked.add(p.toShortString() + " " + s.getBlock());
-                }
-            }
-        }
-        h.assertTrue(blocked.isEmpty(), "the fight ring is clear above 1 block: " + blocked.stream().limit(5).toList());
-        // The fight floor itself: flat (one height) and open overhead to the old headroom, but for the pillars and dais.
-        int open = 0;
-        for (int dx = -14; dx <= 14; dx++) {
-            for (int dz = -14; dz <= 14; dz++) {
-                if (Math.hypot(dx, dz) > 11 || Math.abs(dx) <= 3 && Math.abs(dz) <= 3) continue;
-                BlockPos p = altar.offset(dx, -3, dz);
-                if (level.getBlockState(p).isAir()) h.fail("a hole in the fight floor at " + p.toShortString());
-                if (level.getBlockState(p.above(6)).isAir() && level.getBlockState(p.above(14)).isAir()) open++;
-            }
-        }
-        h.assertTrue(open > 300, "the fight floor has its headroom: " + open);
-        CoreTests.eq(h, null, walkTo(level, altar.offset(23, -2, 0), altar, core), "walking from the ring's edge to the altar");
-        // Every gate's path starts at the core's edge.
-        h.assertTrue(level.getBlockState(new BlockPos(altar.getX(), floor, core.minZ())).is(Blocks.STONE_BRICKS)
-                || level.getBlockState(new BlockPos(altar.getX(), floor, core.minZ())).is(Blocks.CRACKED_STONE_BRICKS), "the north gate is paved");
-        // Its mobs (guardians in the vault, if it fits here) go again so they do not wander the test world.
-        for (Entity e : level.getEntitiesOfClass(Entity.class, AABB.of(box).inflate(4), e -> !(e instanceof ServerPlayer))) e.discard();
+        RuinChecks.generates(h, FROST, RUIN_X, Z, names -> {
+            h.assertTrue(names.stream().filter(n -> n.contains("_path_") || n.contains("approach_a") || n.contains("approach_b")).count() >= 4,
+                    "four paths leave the gates: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_hall_")), "the vault hall stands at the end of a wing: " + names);
+            h.assertTrue(names.stream().filter(n -> n.contains("watch_post") || n.contains("shrine_house")).count() == 2, "two outlying buildings: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("approach_gate")), "the approach ends in an arrival gate: " + names);
+        });
+        h.succeed();
+    }
+
+    /** The frost vault: chambers, chests rolling the frost vault table, the sigil tablet, guardians that stay. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void frostVaultHasChambersChestsTabletsAndGuardians(GameTestHelper h) {
+        RuinChecks.vault(h, FROST, VAULT_X, Z);
+    }
+
+    /** The frost shrine comes out the same in any chunk order, on hilly land; another seed, another layout. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void frostRuinIsTheSameInAnyChunkOrder(GameTestHelper h) {
+        RuinChecks.deterministic(h, FROST, DET_X, Z);
+        h.succeed();
+    }
+
+    /** The frost core turns as predicted, and its altar lands on the site's middle. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void frostAltarLandsWherePredicted(GameTestHelper h) {
+        RuinChecks.altarWherePredicted(h, FROST, RUIN_X + 160, Z + 160);
+        h.succeed();
+    }
+
+    /** Over many seeds every frost shrine has its vault, the sigil tablet and its chests. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void frostStartsAlwaysHaveTheirVault(GameTestHelper h) {
+        RuinChecks.manyStarts(h, FROST, RUIN_X + 200, Z + 200, 64);
         h.succeed();
     }
 
     /**
-     * Breadth-first walk (a player's moves: step up 1, drop up to 3, 1.8 high) from {@code from} (feet) to a spot next
-     * to the altar on the dais. Returns null when it gets there, else why not.
+     * The Frost Titan on the real frost core: its stage change freezes the ground and its glacier walls rise (arena edits
+     * on the ruin's blocks, none refused), and once it is gone the arena is as before, block for block.
      */
-    static String walkTo(ServerLevel level, BlockPos from, BlockPos altar, BoundingBox area) {
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        Set<BlockPos> seen = new HashSet<>();
-        if (!stand(level, from)) return "cannot stand at the start " + from.toShortString();
-        queue.add(from);
-        seen.add(from);
-        while (!queue.isEmpty()) {
-            BlockPos p = queue.poll();
-            if (Math.abs(p.getX() - altar.getX()) <= 1 && Math.abs(p.getZ() - altar.getZ()) <= 1 && p.getY() == altar.getY() && !p.equals(altar)) {
-                return null;
-            }
-            for (Direction d : Direction.Plane.HORIZONTAL) {
-                for (int dy = 1; dy >= -3; dy--) {
-                    BlockPos n = p.relative(d).above(dy);
-                    if (!area.isInside(n) || seen.contains(n)) continue;
-                    if (dy == 1 && !passable(level, p.above(2))) continue;
-                    if (stand(level, n)) {
-                        seen.add(n);
-                        queue.add(n);
-                        break;
-                    }
-                    if (!passable(level, n) || !passable(level, n.above())) break; // a wall: no dropping through it
-                }
-            }
-        }
-        return "no way found (" + seen.size() + " spots reached)";
-    }
-
-    private static boolean passable(ServerLevel level, BlockPos p) {
-        var shape = level.getBlockState(p).getCollisionShape(level, p);
-        return shape.isEmpty() || shape.max(Direction.Axis.Y) <= 0.5;
-    }
-
-    private static boolean stand(ServerLevel level, BlockPos feet) {
-        if (!passable(level, feet) || !level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) return false;
-        var here = level.getBlockState(feet).getCollisionShape(level, feet);
-        if (!here.isEmpty()) return true; // on a slab, a stair or snow
-        var below = level.getBlockState(feet.below()).getCollisionShape(level, feet.below());
-        return !below.isEmpty() && below.max(Direction.Axis.Y) >= 0.99;
-    }
-
-    /**
-     * The vault, built from the vault hall pool in the air (its pieces are rigid, so terrain does not matter): the stair
-     * down, the antechamber and at least one chamber more; chests rolling the frost vault table, lore tablets (the
-     * summoning one among them), guardians that belong to no boss.
-     */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void frostVaultHasChambersChestsTabletsAndGuardians(GameTestHelper h) {
-        ServerLevel level = h.getLevel();
-        var owner = RuinPlacer.structure(level, "frost_shrine").get();
-        var pool = RuinPlacer.pool(level, "ruins/frost/vault_hall").orElse(null);
-        h.assertTrue(pool != null, "the vault hall pool exists");
-        StructureStart start = RuinPlacer.assemble(level, owner, pool, new BlockPos(VAULT_X, 40, Z), 8, 80);
-        h.assertTrue(start.isValid(), "the vault assembles");
-        List<String> names = start.getPieces().stream().map(RuinTests::template).toList();
-        h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_stairs")), "a stair goes down: " + names);
-        h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_ante_")), "the antechamber: " + names);
-        long chambers = names.stream().filter(n -> n.contains("vault_ante_") || n.contains("vault_treasury") || n.contains("vault_crypt")
-                || n.contains("vault_choir")).count();
-        h.assertTrue(chambers >= 2 && chambers <= 4, "2 to 4 chambers: " + names);
-        BlockPos hallFloor = new BlockPos(0, start.getPieces().get(0).getBoundingBox().minY(), 0);
-        BoundingBox whole = start.getBoundingBox();
-        forceChunks(level, whole, true); // far from the test grid: kept loaded so the guardians tick
-        BoundingBox box = RuinPlacer.place(level, start);
-        int vaultTop = start.getPieces().stream().filter(p -> template(p).contains("vault_ante_")).findFirst().get().getBoundingBox().maxY();
-        h.assertTrue(vaultTop <= hallFloor.getY() - 6, "the vault lies well below the hall's floor (" + vaultTop + " vs " + hallFloor.getY() + ")");
-        int chests = 0;
-        Set<String> tablets = new HashSet<>();
-        for (BlockPos p : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
-            BlockState s = level.getBlockState(p);
-            if (s.getBlock() instanceof ChestBlock && level.getBlockEntity(p) instanceof ChestBlockEntity chest) {
-                CoreTests.eq(h, RuinLoot.key("frost"), chest.getLootTable(), "a vault chest's loot table");
-                chests++;
-            }
-            if (s.is(Ruins.LORE_TABLET.get()) && level.getBlockEntity(p) instanceof LoreTabletBlockEntity t) tablets.add(t.lore());
-        }
-        h.assertTrue(chests >= 2, "chests in the vault: " + chests);
-        h.assertTrue(tablets.contains("frost_shrine/sigil"), "the tablet naming the summoning item: " + tablets);
-        h.assertTrue(tablets.size() >= 2 && tablets.stream().allMatch(id -> LoreEntries.get(id) != null), "known inscriptions: " + tablets);
-        // The vault's mobs show once their (forced) chunks have their entities loaded: look a moment later.
-        h.runAfterDelay(20, () -> {
-            List<Mob> guardians = level.getEntitiesOfClass(Mob.class, AABB.of(box), m -> m.isPersistenceRequired() && m.isAlive());
-            h.assertTrue(guardians.size() >= 2, "guardians keep watch: " + guardians.size());
-            for (Mob m : guardians) {
-                if (m instanceof BossMinion bm) h.assertTrue(bm.isGuardian() && bm.bossId() == null, "a guardian minion belongs to no boss");
-            }
-            h.runAfterDelay(45, () -> {
-                for (Mob m : guardians) h.assertTrue(!m.isRemoved(), "a guardian stays (no boss to leave with): " + m);
-                for (Entity e : level.getEntitiesOfClass(Entity.class, AABB.of(box).inflate(4), e -> !(e instanceof ServerPlayer))) e.discard();
-                forceChunks(level, whole, false);
-                h.succeed();
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "ruins_arena")
+    public static void frostArenaRestoresOnTheRuin(GameTestHelper h) {
+        int wallAt = 2 + com.celestialascent.boss.CelestialBoss.TRANSITION_TICKS + 20;
+        RuinChecks.arenaRoundTrip(h, FROST, ARENA_X, Z, (level, altar) -> {
+            level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+            com.celestialascent.titans.FrostTitan titan = Titans.FROST_TITAN.get().create(level);
+            CompoundTag tag = new CompoundTag();
+            tag.putBoolean("IntroDone", true);
+            tag.putBoolean("PersistenceRequired", true);
+            titan.load(tag);
+            titan.moveTo(altar.getX() + 0.5, altar.getY() - 2, altar.getZ() + 7.5, 180, 0);
+            titan.setHome(altar);
+            level.addFreshEntity(titan);
+            return titan;
+        }, (helper, boss, target) -> {
+            AiRuleTests.idle(boss); // only what the test forces
+            AiRuleTests.pin(boss, target);
+            helper.onEachTick(() -> {
+                if (boss.isAlive()) boss.setTarget(target);
             });
-        });
-    }
-
-    static void forceChunks(ServerLevel level, BoundingBox box, boolean on) {
-        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
-            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) level.setChunkForced(cx, cz, on);
+            helper.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f)); // stage 2: the ground freezes
+            helper.runAfterDelay(wallAt, () -> boss.forceAttack("glacier_wall", target));
+        }, wallAt + 90, 20);
     }
 
     // ------------------------------------------------------------------ processors
@@ -332,7 +330,7 @@ public final class RuinTests {
                 net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
         BlockPos at = new BlockPos(PROC_X, ground + 4, Z); // raised: the foundation builds down 3 blocks
         BoundingBox area = new BoundingBox(at.getX() - 2, ground + 1, at.getZ() - 2, at.getX() + 16, at.getY() + 12, at.getZ() + 16);
-        for (int cx = area.minX() >> 4; cx <= area.maxX() >> 4; cx++) for (int cz = area.minZ() >> 4; cz <= area.maxZ() >> 4; cz++) level.getChunk(cx, cz);
+        RuinChecks.restore(level, area.inflatedBy(2));
         Map<BlockPos, BlockState> first = placeAndRead(level, element, at, area);
         Map<BlockPos, BlockState> second = placeAndRead(level, element, at, area);
         int diff = 0;
@@ -342,9 +340,7 @@ public final class RuinTests {
         h.assertTrue(foundation > 60, "the foundation filled under the raised hall: " + foundation);
         long snow = first.values().stream().filter(s -> s.is(Blocks.SNOW)).count();
         h.assertTrue(snow > 5, "the cover laid snow: " + snow);
-        for (BlockPos p : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
-        }
+        RuinChecks.restore(level, area.inflatedBy(2));
         h.succeed();
     }
 
@@ -364,7 +360,7 @@ public final class RuinTests {
                 net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
         BlockPos at = new BlockPos(x0, ground + 10, Z);
         BoundingBox area = new BoundingBox(at.getX() - 2, ground + 1, at.getZ() - 2, at.getX() + 16, at.getY() + 12, at.getZ() + 16);
-        for (int cx = area.minX() >> 4; cx <= area.maxX() >> 4; cx++) for (int cz = area.minZ() >> 4; cz <= area.maxZ() >> 4; cz++) level.getChunk(cx, cz);
+        RuinChecks.restore(level, area.inflatedBy(2));
         placeAndRead(level, element, at, area);
         java.util.function.BiFunction<Integer, Integer, Integer> filled = (dx, dz) -> {
             int n = 0;
@@ -378,9 +374,184 @@ public final class RuinTests {
         CoreTests.eq(h, 1, filled.apply(2, 0), "mid-span of an edge arch: only the top layer");
         h.assertTrue(filled.apply(1, 0) >= 2 && filled.apply(1, 0) < drop, "next to a stilt the arch is deeper: " + filled.apply(1, 0));
         CoreTests.eq(h, 1, filled.apply(2, 2), "between the grid lines: only the top layer");
-        for (BlockPos p : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        RuinChecks.restore(level, area.inflatedBy(2));
+        h.succeed();
+    }
+
+    /**
+     * Over a pit deeper than the foundation reaches (a ravine, deep water, a lava sea) no column finds ground: each gets
+     * only its top layer, never a wall or a stilt hanging in the air.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void foundationWithoutGroundBuildsOnlyItsTop(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var pool = RuinPlacer.pool(level, "ruins/frost/vault_hall").get().value();
+        var element = (SinglePoolElement) pool.getShuffledTemplates(net.minecraft.util.RandomSource.create(1)).stream()
+                .filter(e -> e.toString().contains("vault_hall_a")).findFirst().orElseThrow();
+        int x0 = PROC_X + 128;
+        int ground = RuinChecks.ground(level, x0, Z);
+        BlockPos at = new BlockPos(x0, ground + 40, Z); // 39 blocks of air under it: more than the ruin list's max depth (32)
+        BoundingBox area = new BoundingBox(at.getX() - 2, ground + 1, at.getZ() - 2, at.getX() + 16, at.getY() + 12, at.getZ() + 16);
+        RuinChecks.restore(level, area.inflatedBy(2));
+        placeAndRead(level, element, at, area);
+        int deepest = 0;
+        for (int dx = 0; dx <= 12; dx++) {
+            for (int dz = 0; dz <= 12; dz++) {
+                int n = 0;
+                for (int y = at.getY() - 1; y > ground; y--) if (!level.getBlockState(at.offset(dx, y - at.getY(), dz)).isAir()) n++;
+                deepest = Math.max(deepest, n);
+            }
         }
+        CoreTests.eq(h, 1, deepest, "blocks under the floor where no ground is in reach (only the top layer)");
+        RuinChecks.restore(level, area.inflatedBy(2));
+        h.succeed();
+    }
+
+    /**
+     * The skirt blends hilly land into the core: right at the core's edge the land lies at the floor's height, and around
+     * the core no column stands more than a block above or below its neighbour (no bank, no cut face); the land is still
+     * grass on top (the local surface, cut or filled).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void skirtBlendsTheLandIntoTheCore(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, FROST, SKIRT_X, Z);
+        BoundingBox area = RuinChecks.area(start);
+        int ground = RuinChecks.ground(level, SKIRT_X, Z);
+        RuinChecks.restore(level, area);
+        RuinChecks.sculpt(level, start.getBoundingBox(), ground);
+        RuinPlacer.place(level, start);
+        var skirt = RuinStructure.skirtOf(start);
+        h.assertTrue(skirt != null, "the frost shrine has a skirt");
+        var core = skirt.footprints().get(0);
+        BoundingBox coreBox = RuinStructure.core(start).getBoundingBox();
+        int steep = 0, edgeOff = 0, notGrass = 0, checked = 0;
+        List<String> where = new ArrayList<>();
+        for (int x = coreBox.minX() - 10; x <= coreBox.maxX() + 10; x++) {
+            for (int z = coreBox.minZ() - 10; z <= coreBox.maxZ() + 10; z++) {
+                if (core.filled(x, z) || core.filled(x + 1, z) || core.filled(x, z + 1) || insidePiece(start, x, z) || insidePiece(start, x + 1, z) || insidePiece(start, x, z + 1)) continue;
+                int hh = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                int east = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x + 1, z);
+                int south = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z + 1);
+                checked++;
+                if (Math.abs(hh - east) > 1 || Math.abs(hh - south) > 1) {
+                    steep++;
+                    if (where.size() < 4) where.add(x + " " + z + ": " + hh + "/" + east + "/" + south);
+                }
+                if (!level.getBlockState(new BlockPos(x, hh - 1, z)).is(Blocks.GRASS_BLOCK)) {
+                    notGrass++;
+                    if (where.size() < 3) {
+                        int sculpted = RuinChecks.sculpted(ground, x, z) + 1;
+                        where.add("not grass " + x + " " + (hh - 1) + " " + z + " " + level.getBlockState(new BlockPos(x, hh - 1, z)).getBlock()
+                                + " target " + skirt.target(x, z, sculpted) + " from " + sculpted + " footprints " + skirt.footprints().stream()
+                                .map(f -> f.minX() + "," + f.minZ() + " " + f.sizeX() + "x" + f.sizeZ() + " floor " + f.floorY()).toList());
+                    }
+                }
+                boolean nextToCore = core.filled(x - 1, z) || core.filled(x + 2, z) || core.filled(x, z - 1) || core.filled(x, z + 2);
+                if (nextToCore && Math.abs(hh - (core.floorY() + 1)) > 1) edgeOff++;
+            }
+        }
+        h.assertTrue(checked > 2000, "columns around the core: " + checked);
+        CoreTests.eq(h, 0, steep, "columns more than a block above or below a neighbour around the core " + where);
+        CoreTests.eq(h, 0, edgeOff, "columns right at the core's edge more than a block off its floor");
+        h.assertTrue(notGrass < checked / 50, "the blended land keeps its grass: " + notGrass + " of " + checked + " not grass " + where);
+        RuinChecks.restore(level, area);
+        h.succeed();
+    }
+
+    private static boolean insidePiece(StructureStart start, int x, int z) {
+        for (StructurePiece p : start.getPieces()) {
+            if (p instanceof com.celestialascent.ruins.RuinSkirtPiece) continue;
+            BoundingBox b = p.getBoundingBox();
+            if (x >= b.minX() - 1 && x <= b.maxX() + 1 && z >= b.minZ() - 1 && z <= b.maxZ() + 1) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Side cover reaches across chunk borders: a wall block in the chunk to the west hangs its vine into the chunk being
+     * placed (before, a vine was only placed when the wall's own chunk was, and then it was outside the box).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void coverHangsVinesAcrossChunkBorders(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var cover = new com.celestialascent.ruins.CoverProcessor(Optional.empty(), 0, Optional.of(net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.simple(Blocks.VINE)),
+                1f, Optional.empty(), Optional.empty(), 1024, com.celestialascent.ruins.CoverProcessor.Medium.AIR);
+        int cx = (PROC_X + 200) >> 4;
+        net.minecraft.world.level.ChunkPos east = new net.minecraft.world.level.ChunkPos(cx + 1, Z >> 4);
+        level.getChunk(cx, Z >> 4);
+        level.getChunk(east.x, east.z);
+        BlockPos wall = new BlockPos(east.getMinBlockX() - 1, RuinChecks.ground(level, east.getMinBlockX(), Z) + 5, east.getMinBlockZ() + 4);
+        var info = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(wall, Blocks.STONE_BRICKS.defaultBlockState(), null);
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings()
+                .setBoundingBox(new BoundingBox(east.getMinBlockX(), level.getMinBuildHeight(), east.getMinBlockZ(), east.getMaxBlockX(), level.getMaxBuildHeight() - 1, east.getMaxBlockZ()))
+                .setRotation(Rotation.NONE);
+        var out = cover.finalizeProcessing(level, wall, wall, List.of(info), List.of(info), settings);
+        var vine = out.stream().filter(b -> b.pos().equals(wall.east())).findFirst();
+        h.assertTrue(vine.isPresent() && vine.get().state().is(Blocks.VINE), "a vine east of the wall, in the next chunk: " + out);
+        h.assertTrue(vine.get().state().getValue(net.minecraft.world.level.block.VineBlock.WEST), "facing the wall");
+        h.succeed();
+    }
+
+    /** Cover with medium water grows where the world has water (sea pickles, waterlogged), and never in air. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void coverGrowsUnderWater(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var cover = new com.celestialascent.ruins.CoverProcessor(Optional.of(net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.simple(Blocks.SEA_PICKLE)), 1f,
+                Optional.empty(), 0, Optional.empty(), Optional.empty(), 1024, com.celestialascent.ruins.CoverProcessor.Medium.WATER);
+        int x = PROC_X + 240, y = RuinChecks.ground(level, x, Z) + 5;
+        level.getChunk(x >> 4, Z >> 4);
+        BlockPos wet = new BlockPos(x, y, Z), dry = new BlockPos(x + 3, y, Z);
+        level.setBlock(wet.above(), Blocks.WATER.defaultBlockState(), 2);
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().setRotation(Rotation.NONE);
+        var a = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(wet, Blocks.STONE.defaultBlockState(), null);
+        var b = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(dry, Blocks.STONE.defaultBlockState(), null);
+        var out = cover.finalizeProcessing(level, wet, wet, List.of(a, b), List.of(a, b), settings);
+        var pickle = out.stream().filter(i -> i.pos().equals(wet.above())).findFirst();
+        h.assertTrue(pickle.isPresent() && pickle.get().state().is(Blocks.SEA_PICKLE), "a sea pickle in the water: " + out);
+        h.assertTrue(pickle.get().state().getValue(net.minecraft.world.level.block.SeaPickleBlock.WATERLOGGED), "waterlogged");
+        h.assertTrue(out.stream().noneMatch(i -> i.pos().equals(dry.above())), "none in the air");
+        level.setBlock(wet.above(), Blocks.AIR.defaultBlockState(), 2);
+        h.succeed();
+    }
+
+    /**
+     * terrain_steps puts a path on the real ground in a live world: vanilla's terrain matching reads the surface
+     * heightmap, which counts a snow layer, so the path sat a block up on the snow; now its blocks replace the ground's
+     * top block. And a list whose blocks no longer pair with the template's is left alone instead of being misread.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void pathsLieOnTheGroundUnderSnow(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var pool = RuinPlacer.pool(level, "ruins/frost/wings").get().value();
+        var element = (SinglePoolElement) pool.getShuffledTemplates(net.minecraft.util.RandomSource.create(1)).stream()
+                .filter(e -> e.toString().contains("wing_path_a")).findFirst().orElseThrow();
+        int x0 = PROC_X + 300, ground = RuinChecks.ground(level, x0, Z);
+        BoundingBox area = new BoundingBox(x0 - 4, ground - 2, Z - 4, x0 + 16, ground + 8, Z + 16);
+        RuinChecks.restore(level, area);
+        for (int x = area.minX(); x <= area.maxX(); x++)
+            for (int z = area.minZ(); z <= area.maxZ(); z++) level.setBlock(new BlockPos(x, ground + 1, z), Blocks.SNOW.defaultBlockState(), 2);
+        BoundingBox chunkBox = new BoundingBox(area.minX() - 16, level.getMinBuildHeight(), area.minZ() - 16, area.maxX() + 16, level.getMaxBuildHeight() - 1, area.maxZ() + 16);
+        BlockPos at = new BlockPos(x0, ground, Z);
+        element.place(level.getStructureManager(), level, level.structureManager(), level.getChunkSource().getGenerator(), at, at,
+                Rotation.NONE, chunkBox, net.minecraft.util.RandomSource.create(7), LiquidSettings.APPLY_WATERLOGGING, false);
+        int onGround = 0, onSnow = 0;
+        for (int x = x0; x < x0 + 11; x++) {
+            for (int z = Z; z < Z + 9; z++) {
+                BlockState top = level.getBlockState(new BlockPos(x, ground, z)), up = level.getBlockState(new BlockPos(x, ground + 1, z));
+                boolean groundLeft = top.is(Blocks.GRASS_BLOCK) || top.is(Blocks.DIRT);
+                if (!groundLeft) onGround++;
+                if (groundLeft && !up.isAir() && !up.is(Blocks.SNOW)) onSnow++; // a path block over the old ground: on the snow
+            }
+        }
+        h.assertTrue(onGround > 20, "path blocks in place of the ground's top: " + onGround);
+        CoreTests.eq(h, 0, onSnow, "path blocks on top of the snow layer");
+        var steps = new com.celestialascent.ruins.StepsProcessor(Map.of(Blocks.STONE_BRICKS, Blocks.STONE_BRICK_STAIRS), 0);
+        var one = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(BlockPos.ZERO, Blocks.STONE_BRICKS.defaultBlockState(), null);
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+        var kept = steps.finalizeProcessing(level, BlockPos.ZERO, BlockPos.ZERO, List.of(one, one), List.of(one), settings);
+        CoreTests.eq(h, 1, kept.size(), "a shorter list than the template's is left as it is");
+        RuinChecks.restore(level, area);
         h.succeed();
     }
 
@@ -427,7 +598,9 @@ public final class RuinTests {
         h.assertTrue(page.contains(new GuideBook.Heading(sigil.titleKey())), "the read inscription's title");
         h.assertTrue(page.stream().anyMatch(e -> e instanceof GuideBook.Text t && t.key().equals(sigil.textKey())), "its text");
         long hints = page.stream().filter(e -> e instanceof GuideBook.Text t && t.tip() && t.key().endsWith(".hint")).count();
-        CoreTests.eq(h, (long) LoreEntries.entries().size() - 1, hints, "hints for the unread ones");
+        long ruinsWithUnread = LoreEntries.ruins().keySet().stream().filter(r -> LoreEntries.entries().values().stream()
+                .anyMatch(e -> e.ruin().equals(r) && !e.id().equals("frost_shrine/sigil"))).count();
+        CoreTests.eq(h, ruinsWithUnread, hints, "one hint card per ruin with unread inscriptions, not one per inscription");
         for (String id : LoreEntries.entries().keySet()) h.assertTrue(page.contains(new GuideBook.Anchor(id)), "an anchor for " + id);
         h.assertTrue(LoreEntries.entries().values().stream().anyMatch(e -> e.args().stream().anyMatch(a ->
                 a instanceof GuideBook.ItemArg ia && ia.item().get().asItem() == Titans.SIGILS.get(Element.FROST).get())), "one names the Frost Sigil");
@@ -442,27 +615,53 @@ public final class RuinTests {
 
     // ------------------------------------------------------------------ loot and guardians
 
-    /** Every vault table (frost, and the R-2 scaffolding), rolled many times: never a boss drop, diamonds often, the sigil rarely. */
+    /** Items a vault may share with its boss's drops or another boss's summoning (none so far: add with a reason). */
+    static final Set<net.minecraft.world.item.Item> VAULT_ALLOWED = Set.of(
+            // the titans' everyday coin: a vault gives one to three, the titan four to nine (and its titan coins, never in a vault)
+            com.celestialascent.economy.Economy.COINS.get(com.celestialascent.economy.CoinTier.GOLD).get());
+
+    /**
+     * Every vault table (frost, and the R-2 scaffolding), rolled many times: never a summoning item but its own boss's,
+     * never anything its boss drops (both lists come from the data the recipe viewers use: BossSummons, BossDrops), no
+     * enchanted book with the mod's treasure enchantments; diamonds often, its own summoning item rarely.
+     */
     @GameTest(template = CoreTests.FLOOR)
     public static void vaultLootNeverBeatsTheBoss(GameTestHelper h) {
         ServerLevel level = h.getLevel();
+        var summons = com.celestialascent.boss.BossSummons.all();
+        var enchantments = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
         for (RuinLoot.Vault vault : RuinLoot.ALL) {
             var table = level.getServer().reloadableRegistries().getLootTable(vault.table());
             h.assertTrue(table != net.minecraft.world.level.storage.loot.LootTable.EMPTY, "the " + vault.id() + " vault table exists");
+            net.minecraft.world.item.Item own = vault.summon().get().asItem();
+            var boss = summons.stream().filter(sm -> sm.inputs().stream().anyMatch(in -> in.get().is(own))).findFirst().orElse(null);
+            h.assertTrue(boss != null, vault.id() + ": its summoning item calls a boss");
             Set<net.minecraft.world.item.Item> forbidden = new HashSet<>();
-            vault.forbidden().forEach(s -> forbidden.add(s.get().asItem()));
-            int sigils = 0, diamonds = 0, rolls = 400;
+            for (var sm : summons) for (var in : sm.inputs()) forbidden.add(in.get().getItem());
+            forbidden.remove(own);
+            for (var d : com.celestialascent.boss.BossSummons.drops(boss)) forbidden.add(d.item().get().asItem());
+            forbidden.removeAll(VAULT_ALLOWED);
+            int sigils = 0, diamonds = 0, books = 0, rolls = 400;
             for (int i = 0; i < rolls; i++) {
                 LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(h.absolutePos(BlockPos.ZERO)))
                         .create(LootContextParamSets.CHEST);
                 for (ItemStack s : table.getRandomItems(params)) {
-                    if (forbidden.contains(s.getItem())) h.fail("a " + vault.id() + " vault chest gave a boss drop: " + s);
-                    if (s.is(vault.summon().get().asItem())) sigils++;
+                    if (forbidden.contains(s.getItem())) h.fail("a " + vault.id() + " vault chest gave a boss's drop or another boss's summoning: " + s);
+                    if (s.is(own)) sigils++;
                     if (s.is(net.minecraft.world.item.Items.DIAMOND)) diamonds++;
+                    var stored = s.get(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS);
+                    if (stored != null) {
+                        books++;
+                        for (var key : com.celestialascent.weapons.Enchants.ALL) {
+                            var holder = enchantments.getHolder(key);
+                            if (holder.isPresent() && stored.getLevel(holder.get()) > 0) h.fail("a " + vault.id() + " vault book with a treasure enchantment: " + s);
+                        }
+                    }
                 }
             }
-            h.assertTrue(sigils > 0 && sigils < rolls / 8, vault.id() + ": the summoning item now and then: " + sigils);
+            h.assertTrue(sigils > 0 && sigils < rolls / 8, vault.id() + ": its summoning item now and then: " + sigils);
             h.assertTrue(diamonds > rolls / 25, vault.id() + ": diamonds, a tier below the titan: " + diamonds);
+            h.assertTrue(books > 0, vault.id() + ": enchanted books come up: " + books);
         }
         h.succeed();
     }
@@ -477,9 +676,13 @@ public final class RuinTests {
         guard.load(tag);
         FrostShardling stray = h.spawn(Titans.FROST_SHARDLING.get(), new BlockPos(5, 2, 5));
         h.assertTrue(guard.isGuardian(), "the Guardian flag loads");
+        BlockPos post = guard.blockPosition();
+        h.assertTrue(guard.hasRestriction() && guard.getRestrictCenter().equals(post), "its post is set as it loads, where it was placed");
+        guard.teleportTo(guard.getX() + 3, guard.getY(), guard.getZ()); // pushed before its first boss check (tick 20)
         h.runAfterDelay(50, () -> {
             h.assertTrue(guard.isAlive() && !guard.isRemoved(), "the guardian is still there");
             h.assertTrue(guard.hasRestriction() && guard.getRestrictRadius() == BossMinion.GUARD_LEASH, "it keeps watch where it stands");
+            CoreTests.eq(h, post, guard.getRestrictCenter(), "its post stayed where it was placed, not where it was pushed");
             h.assertTrue(stray.isRemoved(), "a minion without a boss leaves");
             CompoundTag saved = new CompoundTag();
             guard.saveWithoutId(saved);

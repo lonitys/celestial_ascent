@@ -25,6 +25,7 @@ public class LoreTabletBlockEntity extends BlockEntity {
     public void setLore(String lore) {
         this.lore = lore == null ? "" : lore;
         setChanged();
+        if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
 
     @Override
@@ -37,6 +38,19 @@ public class LoreTabletBlockEntity extends BlockEntity {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
         super.loadAdditional(tag, lookup);
         lore = tag.getString("Lore");
+    }
+
+    /** The client copy gets the inscription too (chunk data and updates), so creative pick-block copies it. */
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider lookup) {
+        CompoundTag tag = super.getUpdateTag(lookup);
+        if (!lore.isEmpty()) tag.putString("Lore", lore);
+        return tag;
+    }
+
+    @Override
+    public net.minecraft.network.protocol.Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override

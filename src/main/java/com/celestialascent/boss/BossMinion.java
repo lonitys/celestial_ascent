@@ -587,6 +587,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         NbtUtils.readBlockPos(tag, "BossPos").ifPresent(this::seenBossAt);
         setGuardian(tag.getBoolean("Guardian"));
         guardPos = NbtUtils.readBlockPos(tag, "GuardPos").orElse(null);
+        // A guardian from a structure template has no post yet: it keeps watch where it was placed (its position is read
+        // before this), not where it may have been pushed by the time of its first boss check.
+        if (guardPos == null && isGuardian()) guardPos = blockPosition();
         if (guardPos != null) restrictTo(guardPos, GUARD_LEASH);
     }
 

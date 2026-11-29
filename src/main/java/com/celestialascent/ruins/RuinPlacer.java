@@ -53,17 +53,26 @@ public final class RuinPlacer {
 
     /** Places a start into every chunk it covers, loading (generating) them; returns its box. */
     public static BoundingBox place(ServerLevel level, StructureStart start) {
-        BoundingBox box = start.getBoundingBox();
+        return place(level, start, chunks(start.getBoundingBox()));
+    }
+
+    /** The chunks a box covers, west to east, north to south. */
+    public static java.util.List<ChunkPos> chunks(BoundingBox box) {
+        java.util.List<ChunkPos> out = new java.util.ArrayList<>();
+        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
+            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) out.add(new ChunkPos(cx, cz));
+        return out;
+    }
+
+    /** Places a start into the given chunks in that order (as world generation does, one chunk at a time). */
+    public static BoundingBox place(ServerLevel level, StructureStart start, java.util.List<ChunkPos> order) {
         var gen = level.getChunkSource().getGenerator();
-        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++) {
-            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
-                level.getChunk(cx, cz);
-                ChunkPos cp = new ChunkPos(cx, cz);
-                BoundingBox chunkBox = new BoundingBox(cp.getMinBlockX(), level.getMinBuildHeight(), cp.getMinBlockZ(),
-                        cp.getMaxBlockX(), level.getMaxBuildHeight() - 1, cp.getMaxBlockZ());
-                start.placeInChunk(level, level.structureManager(), gen, level.getRandom(), chunkBox, cp);
-            }
+        for (ChunkPos cp : order) {
+            level.getChunk(cp.x, cp.z);
+            BoundingBox chunkBox = new BoundingBox(cp.getMinBlockX(), level.getMinBuildHeight(), cp.getMinBlockZ(),
+                    cp.getMaxBlockX(), level.getMaxBuildHeight() - 1, cp.getMaxBlockZ());
+            start.placeInChunk(level, level.structureManager(), gen, level.getRandom(), chunkBox, cp);
         }
-        return box;
+        return start.getBoundingBox();
     }
 }

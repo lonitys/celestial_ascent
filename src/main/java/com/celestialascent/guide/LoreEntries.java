@@ -76,23 +76,29 @@ public final class LoreEntries {
     }
 
     /**
-     * Chapter "lore" as a player sees it: its fixed elements, then per ruin a heading and each inscription (an anchor
-     * named by its id; read: its title as a heading and its text; not read: the ruin's hint as a tip card).
+     * Chapter "lore" as a player sees it: its fixed elements, then per ruin a heading, the inscriptions read (an anchor
+     * named by the id, the title as a heading, the text), and one tip card with the ruin's hint for all its unread ones
+     * (their anchors before it, so a tablet still opens the codex at the right ruin).
      */
     public static List<GuideBook.Element> expand(GuideBook.Chapter chapter, Set<String> read) {
         if (!chapter.id().equals(GuideChapters.LORE)) return chapter.elements();
         List<GuideBook.Element> out = new ArrayList<>(chapter.elements());
         for (Ruin r : RUINS.values()) {
             out.add(new GuideBook.Heading(r.headingKey()));
+            List<Entry> unread = new ArrayList<>();
             for (Entry e : ENTRIES.values()) {
                 if (!e.ruin().equals(r.id())) continue;
-                out.add(new GuideBook.Anchor(e.id()));
-                if (read.contains(e.id())) {
-                    out.add(new GuideBook.Heading(e.titleKey()));
-                    out.add(new GuideBook.Text(e.textKey(), e.args(), false));
-                } else {
-                    out.add(new GuideBook.Text(r.hintKey(), List.of(), true));
+                if (!read.contains(e.id())) {
+                    unread.add(e);
+                    continue;
                 }
+                out.add(new GuideBook.Anchor(e.id()));
+                out.add(new GuideBook.Heading(e.titleKey()));
+                out.add(new GuideBook.Text(e.textKey(), e.args(), false));
+            }
+            if (!unread.isEmpty()) {
+                for (Entry e : unread) out.add(new GuideBook.Anchor(e.id()));
+                out.add(new GuideBook.Text(r.hintKey(), List.of(), true));
             }
         }
         return out;
