@@ -45,6 +45,8 @@ public final class CAReg {
     public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.StructureType<?>> STRUCTURE_TYPES =
             DeferredRegister.create(Registries.STRUCTURE_TYPE, M);
     /** Structure processors (the ruins' foundation, cover and steps, {@link com.celestialascent.ruins.Ruins}). */
+    public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> STRUCTURE_PIECES =
+            DeferredRegister.create(Registries.STRUCTURE_PIECE, M);
     public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType<?>> STRUCTURE_PROCESSORS =
             DeferredRegister.create(Registries.STRUCTURE_PROCESSOR, M);
     /** Loot conditions (the arena edit condition, {@link com.celestialascent.boss.ArenaLoot}). */
@@ -99,6 +101,7 @@ public final class CAReg {
         POTIONS.register(bus);
         STRUCTURE_TYPES.register(bus);
         STRUCTURE_PROCESSORS.register(bus);
+        STRUCTURE_PIECES.register(bus);
         LOOT_CONDITIONS.register(bus);
         LOOT_MODIFIERS.register(bus);
     }

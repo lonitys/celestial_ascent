@@ -1,5 +1,7 @@
 package com.celestialascent.ruins;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
@@ -9,13 +11,17 @@ import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.pools.DimensionPadding;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
@@ -23,7 +29,10 @@ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.pools.alias.PoolAliasLookup;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 
 /**
  * A ruin complex ({@code "type": "celestialascent:ruin"}): a jigsaw structure around a rigid core (the start pool: the
@@ -34,47 +43,82 @@ import java.util.Optional;
  * <ul>
  *   <li>{@code start_pool}: the core's pool (variants of the same footprint, or footprints centred the same way);</li>
  *   <li>{@code size}: jigsaw depth (core 0, its paths 1, buildings 2, ...);</li>
- *   <li>{@code max_distance_from_center}: as in vanilla jigsaws; with the site search radius and the terrain adaptation
- *       margin (12) it must stay within 128 (the structure reference range);</li>
+ *   <li>{@code max_distance_from_center}: as in vanilla jigsaws; with the site search radius and the terrain margin
+ *       (12: the beard or the skirt) it must stay within 128 (the structure reference range);</li>
  *   <li>{@code ground_level} (default 0): the template layer of the core that lies at the site's ground height (the floor
- *       layer). Keep the floor as the template's bottom layer (0): beard terrain adaptation levels the land to the
- *       bottom layer plus one, so a floor higher up leaves a moat around the core;</li>
- *   <li>{@code site}: the site rules ({@link SiteRules}).</li>
+ *       layer). Keep the floor as the template's bottom layer (0);</li>
+ *   <li>{@code site}: the site rules ({@link SiteRules});</li>
+ *   <li>{@code skirt} (optional, {@link SkirtRules}): blends the land into the core and the outer buildings
+ *       ({@link RuinSkirtPiece}). Use it with {@code "terrain_adaptation": "none"}: vanilla's beard falls off within
+ *       about 4 blocks and leaves banks; the skirt slopes over its margin and keeps the local surface blocks.</li>
  * </ul>
+ *
+ * <p>The start's pieces: the core first ({@link #core}), then the skirt (if any), then the paths, buildings and vault in
+ * jigsaw order. Site search results are cached per chunk ({@link #site}): world generation, structure checks (maps,
+ * /locate) and retrogen all ask for the same chunks, and a search costs up to a few hundred milliseconds.
  */
 public final class RuinStructure extends Structure {
+    /**
+     * The terrain skirt's settings: margins (blocks) around the core and around the outer buildings (the wider, the gentler
+     * a high rise blends; the largest counts toward the 128-block range), and how far it may cut or fill.
+     */
+    public record SkirtRules(int margin, int buildingMargin, int maxCut, int maxFill) {
+        public static final Codec<SkirtRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.intRange(2, 24).optionalFieldOf("margin", 12).forGetter(SkirtRules::margin),
+                Codec.intRange(2, 24).optionalFieldOf("building_margin", 8).forGetter(SkirtRules::buildingMargin),
+                Codec.intRange(0, 32).optionalFieldOf("max_cut", 16).forGetter(SkirtRules::maxCut),
+                Codec.intRange(0, 32).optionalFieldOf("max_fill", 16).forGetter(SkirtRules::maxFill)
+        ).apply(i, SkirtRules::new));
+    }
+
     public static final MapCodec<RuinStructure> CODEC = RecordCodecBuilder.<RuinStructure>mapCodec(i -> i.group(
             settingsCodec(i),
             StructureTemplatePool.CODEC.fieldOf("start_pool").forGetter(s -> s.startPool),
             Codec.intRange(0, 20).fieldOf("size").forGetter(s -> s.size),
             Codec.intRange(1, 128).fieldOf("max_distance_from_center").forGetter(s -> s.maxDistance),
             Codec.intRange(0, 32).optionalFieldOf("ground_level", 0).forGetter(s -> s.groundLevel),
-            SiteRules.CODEC.optionalFieldOf("site", SiteRules.DEFAULT).forGetter(s -> s.site)
+            SiteRules.CODEC.optionalFieldOf("site", SiteRules.DEFAULT).forGetter(s -> s.site),
+            SkirtRules.CODEC.optionalFieldOf("skirt").forGetter(s -> s.skirt)
     ).apply(i, RuinStructure::new)).validate(RuinStructure::verifyRange);
 
     private final Holder<StructureTemplatePool> startPool;
     private final int size, maxDistance, groundLevel;
     private final SiteRules site;
+    private final Optional<SkirtRules> skirt;
+    /** Site search results per generator (weak, by identity) and chunk: bounded, safe for world generation threads. */
+    private final Cache<ChunkGenerator, Cache<Long, Optional<SiteSearch.Site>>> sites = CacheBuilder.newBuilder().weakKeys().build();
+    /** Chunks per generator whose site search runs off the server thread now ({@link #prefetch}). */
+    private final Cache<ChunkGenerator, java.util.Set<Long>> pending = CacheBuilder.newBuilder().weakKeys().build();
+
+    /** At most this many site results are kept per generator (a few kilobytes; a world asks for far fewer per session). */
+    static final int SITE_CACHE = 4096;
 
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
-                         SiteRules site) {
+                         SiteRules site, Optional<SkirtRules> skirt) {
         super(settings);
         this.startPool = startPool;
         this.size = size;
         this.maxDistance = maxDistance;
         this.groundLevel = groundLevel;
         this.site = site;
+        this.skirt = skirt;
     }
 
     private static DataResult<RuinStructure> verifyRange(RuinStructure s) {
         int margin = s.terrainAdaptation() == TerrainAdjustment.NONE ? 0 : 12;
-        return s.maxDistance + s.site.searchRadius() + margin > 128
-                ? DataResult.error(() -> "Ruin size (max_distance_from_center + site.search_radius + 12 for terrain adaptation) must not exceed 128")
+        if (s.skirt.isPresent()) margin = Math.max(margin, Math.max(s.skirt.get().margin(), s.skirt.get().buildingMargin()));
+        int m = margin;
+        return s.maxDistance + s.site.searchRadius() + m > 128
+                ? DataResult.error(() -> "Ruin size (max_distance_from_center + site.search_radius + " + m + " for the terrain margin) must not exceed 128")
                 : DataResult.success(s);
     }
 
     public SiteRules site() {
         return site;
+    }
+
+    public Optional<SkirtRules> skirt() {
+        return skirt;
     }
 
     public int groundLevel() {
@@ -85,17 +129,122 @@ public final class RuinStructure extends Structure {
         return size;
     }
 
+    // ------------------------------------------------------------------ sites
+
+    private Cache<Long, Optional<SiteSearch.Site>> sitesFor(ChunkGenerator gen) {
+        try {
+            return sites.get(gen, () -> CacheBuilder.newBuilder().maximumSize(SITE_CACHE).build());
+        } catch (ExecutionException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The site for the context's chunk, searched once per chunk and generator (any thread). */
+    public Optional<SiteSearch.Site> site(GenerationContext ctx) {
+        ChunkPos c = ctx.chunkPos();
+        try {
+            return sitesFor(ctx.chunkGenerator()).get(c.toLong(),
+                    () -> SiteSearch.find(SiteSearch.terrain(ctx), site, c.getMiddleBlockX(), c.getMiddleBlockZ(), SiteSearch.STATS));
+        } catch (ExecutionException e) {
+            throw new IllegalStateException(e.getCause());
+        }
+    }
+
+    /** Whether the site of a chunk is known already (its search is done), so asking for it costs nothing. */
+    public boolean siteKnown(ChunkGenerator gen, ChunkPos chunk) {
+        return sitesFor(gen).getIfPresent(chunk.toLong()) != null;
+    }
+
+    /**
+     * Starts the site search for a chunk off the server thread (the background executor), unless it is known or already
+     * running. Returns whether the site is known now. Callers on the server thread ask again later (a few ticks).
+     */
+    public boolean prefetch(ServerLevel level, ChunkPos chunk) {
+        ChunkGenerator gen = level.getChunkSource().getGenerator();
+        if (siteKnown(gen, chunk)) return true;
+        java.util.Set<Long> running;
+        try {
+            running = pending.get(gen, java.util.concurrent.ConcurrentHashMap::newKeySet);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException(e);
+        }
+        if (!running.add(chunk.toLong())) return false;
+        GenerationContext ctx = new GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(), level.getChunkSource().randomState(),
+                level.getStructureManager(), level.getChunkSource().getGeneratorState().getLevelSeed(), chunk, level, biomes()::contains);
+        net.minecraft.Util.backgroundExecutor().execute(() -> {
+            try {
+                site(ctx);
+            } catch (RuntimeException e) {
+                com.mojang.logging.LogUtils.getLogger().error("Ruin site search failed at {}", chunk, e);
+                sitesFor(gen).put(chunk.toLong(), Optional.empty());
+            } finally {
+                running.remove(chunk.toLong());
+            }
+        });
+        return false;
+    }
+
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext ctx) {
-        ChunkPos c = ctx.chunkPos();
-        Optional<SiteSearch.Site> found = SiteSearch.find(SiteSearch.terrain(ctx), site, c.getMiddleBlockX(), c.getMiddleBlockZ(), SiteSearch.STATS);
-        return found.flatMap(s -> {
-            long t0 = System.nanoTime();
-            Optional<GenerationStub> stub = assemble(ctx, s.x(), s.z(), s.y());
-            SiteSearch.STATS.assembleNanos.addAndGet(System.nanoTime() - t0);
-            SiteSearch.STATS.assembled.incrementAndGet();
-            return stub;
-        });
+        return site(ctx).flatMap(s -> assemble(ctx, s.x(), s.z(), s.y()).map(stub -> new GenerationStub(stub.position(), b -> {
+            for (StructurePiece piece : pieces(ctx, stub)) b.addPiece(piece);
+        })));
+    }
+
+    /**
+     * The jigsaw's pieces (built now: the jigsaw expands lazily, so this is where its cost is), timed into the stats, with
+     * the skirt inserted right after the core.
+     */
+    private List<StructurePiece> pieces(GenerationContext ctx, GenerationStub stub) {
+        long t0 = System.nanoTime();
+        List<StructurePiece> pieces = new ArrayList<>(stub.getPiecesBuilder().build().pieces());
+        SiteSearch.STATS.assembleNanos.addAndGet(System.nanoTime() - t0);
+        SiteSearch.STATS.assembled.incrementAndGet();
+        if (skirt.isPresent() && !pieces.isEmpty()) {
+            RuinSkirtPiece s = skirt(ctx, pieces, skirt.get());
+            if (s != null) pieces.add(1, s);
+        }
+        return pieces;
+    }
+
+    /** The skirt over the core and every outer building ({@link #surfacePiece}), or null if no footprint could be read. */
+    static RuinSkirtPiece skirt(GenerationContext ctx, List<StructurePiece> pieces, SkirtRules rules) {
+        List<RuinSkirtPiece.Footprint> fps = new ArrayList<>();
+        for (int k = 0; k < pieces.size(); k++) {
+            if (!(pieces.get(k) instanceof PoolElementStructurePiece pe) || !surfacePiece(pe, k == 0)) continue;
+            var f = RuinSkirtPiece.footprint(ctx.structureTemplateManager(), pe, k == 0 ? rules.margin() : rules.buildingMargin(), k == 0);
+            if (f != null) fps.add(f);
+            else if (k == 0) return null;
+        }
+        return fps.isEmpty() ? null : new RuinSkirtPiece(fps, rules.maxCut(), rules.maxFill());
+    }
+
+    /**
+     * Whether a piece stands on the surface: rigid, and the core or attached to a terrain matching piece (a path). Rigid
+     * pieces hanging off other rigid pieces (a vault under its hall) are not. Works for any ruin: no names involved.
+     */
+    public static boolean surfacePiece(StructurePiece p, boolean core) {
+        if (!(p instanceof PoolElementStructurePiece pe) || pe.getElement().getProjection() != StructureTemplatePool.Projection.RIGID) return false;
+        return core || pe.getJunctions().stream().anyMatch(j -> j.getDestProjection() == StructureTemplatePool.Projection.TERRAIN_MATCHING);
+    }
+
+    /** The core of a ruin's start (its first piece), or null for an empty start. */
+    public static PoolElementStructurePiece core(StructureStart start) {
+        return start.getPieces().isEmpty() || !(start.getPieces().get(0) instanceof PoolElementStructurePiece pe) ? null : pe;
+    }
+
+    /** The skirt of a ruin's start, or null. */
+    public static RuinSkirtPiece skirtOf(StructureStart start) {
+        for (StructurePiece p : start.getPieces()) if (p instanceof RuinSkirtPiece s) return s;
+        return null;
+    }
+
+    /** Where a map or compass should point for this start: the middle of its core (the arena), at the core's floor. */
+    public static BlockPos target(StructureStart start) {
+        PoolElementStructurePiece core = core(start);
+        if (core == null) return start.getChunkPos().getMiddleBlockPosition(64);
+        BoundingBox b = core.getBoundingBox();
+        return new BlockPos(b.getCenter().getX(), b.minY(), b.getCenter().getZ());
     }
 
     /**
@@ -117,18 +266,40 @@ public final class RuinStructure extends Structure {
                 PoolAliasLookup.EMPTY, DimensionPadding.ZERO, LiquidSettings.APPLY_WATERLOGGING);
     }
 
+    /** The rotation the core gets in the context's chunk (the jigsaw's first draw), as {@link #assemble} predicts it. */
+    public static Rotation predictedRotation(long seed, ChunkPos chunk) {
+        WorldgenRandom predict = new WorldgenRandom(new LegacyRandomSource(0L));
+        predict.setLargeFeatureSeed(seed, chunk.x, chunk.z);
+        return Rotation.getRandom(predict);
+    }
+
     /**
      * The structure as it would generate with its core centred on (x, z) and its ground layer at {@code groundY}, with
      * no site check and no biome check (tests, the showcase, the place command). The start belongs to the chunk at
      * (x, z); its layout comes from the level's seed and that chunk, like natural generation.
      */
     public StructureStart startAt(ServerLevel level, Holder<Structure> self, int x, int z, int groundY) {
+        return startAt(level, self, x, z, groundY, level.getChunkSource().getGeneratorState().getLevelSeed());
+    }
+
+    /** As {@link #startAt(ServerLevel, Holder, int, int, int)}, its layout drawn as in a world of seed {@code seed} (tests). */
+    public StructureStart startAt(ServerLevel level, Holder<Structure> self, int x, int z, int groundY, long seed) {
         var gen = level.getChunkSource().getGenerator();
         ChunkPos chunk = new ChunkPos(x >> 4, z >> 4);
         GenerationContext ctx = new GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(), level.getChunkSource().randomState(),
-                level.getStructureManager(), level.getChunkSource().getGeneratorState().getLevelSeed(), chunk, level, b -> true);
+                level.getStructureManager(), seed, chunk, level, b -> true);
         return assemble(ctx, x, z, groundY)
-                .map(stub -> new StructureStart(self.value(), chunk, 0, stub.getPiecesBuilder().build()))
+                .map(stub -> new StructureStart(self.value(), chunk, 0, new PiecesContainer(pieces(ctx, stub))))
+                .orElse(StructureStart.INVALID_START);
+    }
+
+    /**
+     * The start as {@link #startAt} builds it, but for a given generation context (tests: a context whose generator has
+     * the ground at a real ruin's height, so the vault has room under it).
+     */
+    public StructureStart startWith(GenerationContext ctx, Holder<Structure> self, int x, int z, int groundY) {
+        return assemble(ctx, x, z, groundY)
+                .map(stub -> new StructureStart(self.value(), ctx.chunkPos(), 0, new PiecesContainer(pieces(ctx, stub))))
                 .orElse(StructureStart.INVALID_START);
     }
 

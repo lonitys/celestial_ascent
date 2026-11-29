@@ -233,6 +233,9 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.gate_open", "Das Sternentor öffnet sich zu den Gefallenen Sternen!");
         de("message.celestialascent.compass_spins", "Die Nadel dreht sich wild. Er funktioniert nur im End.");
         de("message.celestialascent.compass_nothing", "Kein Sternentor antwortet dem Kompass");
+        de("message.celestialascent.compass_searching", "Die Kompassnadel zittert, sie sucht noch ...");
+        de("filled_map.celestialascent.uncharted", "Wird noch kartiert ...");
+        de("filled_map.celestialascent.nothing", "Kein Schrein in Reichweite");
         de("message.celestialascent.compass_points", "Ein Sternentor liegt im %s, %s Blöcke entfernt");
         de("direction.celestialascent.north", "Norden");
         de("direction.celestialascent.north_east", "Nordosten");

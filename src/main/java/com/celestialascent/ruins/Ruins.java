@@ -37,10 +37,14 @@ public final class Ruins {
             CAReg.STRUCTURE_PROCESSORS.register("foundation", () -> () -> FoundationProcessor.CODEC);
     public static final DeferredHolder<StructureProcessorType<?>, StructureProcessorType<CoverProcessor>> COVER =
             CAReg.STRUCTURE_PROCESSORS.register("cover", () -> () -> CoverProcessor.CODEC);
+    /** The terrain skirt of a ruin's start ({@link RuinSkirtPiece}), saved with the chunk like any structure piece. */
+    public static final DeferredHolder<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType, net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> SKIRT_PIECE =
+            CAReg.STRUCTURE_PIECES.register("ruin_skirt", () -> (net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType.ContextlessType) RuinSkirtPiece::new);
+
     public static final DeferredHolder<StructureProcessorType<?>, StructureProcessorType<StepsProcessor>> STEPS =
             CAReg.STRUCTURE_PROCESSORS.register("terrain_steps", () -> () -> StepsProcessor.CODEC);
 
-    /** What a ruin's decay (vanilla block_rot in the processor lists) may take away: stairs, slabs, walls, bars, chains. */
+    /** What a ruin's decay (vanilla block_rot in the processor lists) may take away: walls (rails), bars, chains, panes. Never stairs or slabs. */
     public static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> FRAGILE = net.minecraft.tags.TagKey.create(
             net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "ruin_fragile"));
 

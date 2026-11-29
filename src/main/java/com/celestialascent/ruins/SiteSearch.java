@@ -18,7 +18,10 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The ruin site check ({@link SiteRules}): around a chunk's middle it samples the generator's terrain (never the world,
- * so it also works before a chunk exists), rates every candidate spot and returns the flattest acceptable one, or none.
+ * so it also works before a chunk exists, and off the server thread), rates the candidate spots and returns the flattest
+ * acceptable one, or none. A terrain sample costs about a millisecond, so every candidate first gets a coarse look from 9
+ * samples ({@link #coarse}) and only the promising ones the full rating; {@link RuinStructure} caches the result per
+ * chunk, so world generation, structure checks (maps, /locate) and retrogen share one search.
  *
  * <p>A candidate is refused when the ground under its core is too uneven ({@link Reject#STEEP}), the land around rises
  * too high behind it ({@link Reject#MOUNTAIN_FACE}) or falls away too far ({@link Reject#CLIFF}), the water share does not
@@ -64,7 +67,8 @@ public final class SiteSearch {
             StringBuilder sb = new StringBuilder();
             sb.append(checks.get()).append(" checks, ").append(accepted.get()).append(" accepted, ")
                     .append(String.format(java.util.Locale.ROOT, "%.2f ms avg, ", nanos.get() / 1e6 / n))
-                    .append(samples.get() / n).append(" samples avg, ").append(candidates.get() / n).append(" candidates avg; refused:");
+                    .append(samples.get() / n).append(" samples avg, ")
+                    .append(String.format(java.util.Locale.ROOT, "%.1f", candidates.get() / (double) n)).append(" fully rated avg; refused:");
             rejects.forEach((r, c) -> sb.append(' ').append(r.name().toLowerCase(java.util.Locale.ROOT)).append('=').append(c.get()));
             sb.append(String.format(java.util.Locale.ROOT, "; %d jigsaw assemblies, %.2f ms avg", assembled.get(),
                     assembleNanos.get() / 1e6 / Math.max(1, assembled.get())));
@@ -128,8 +132,9 @@ public final class SiteSearch {
         return out;
     }
 
-    /** The value at a percentile of a sorted array. */
+    /** The value at a percentile of a sorted array (which must not be empty: the rules' codec makes sure every ring has samples). */
     static int pct(int[] sorted, double p) {
+        if (sorted.length == 0) throw new IllegalArgumentException("no samples to take a percentile of");
         return sorted[Math.min(sorted.length - 1, (int) (sorted.length * p))];
     }
 
@@ -166,8 +171,9 @@ public final class SiteSearch {
         if (!r.water().accepts(water)) return new Rated(null, Reject.WATER);
         if (median < r.minY() || median > r.maxY()) return new Rated(null, Reject.HEIGHT);
         int rise = 0, drop = 0;
-        if (r.outerRadius() > r.coreRadius()) {
-            List<int[]> outer = ring(step * 2, r.coreRadius(), r.outerRadius()); // coarser: only rises and drops matter here
+        // Coarser: only rises and drops matter here. Empty (no check) when the ring holds no sample (the codec refuses that).
+        List<int[]> outer = r.outerRadius() > r.coreRadius() ? ring(step * 2, r.coreRadius(), r.outerRadius()) : List.of();
+        if (!outer.isEmpty()) {
             int[] o = new int[outer.size()];
             for (int k = 0; k < o.length; k++) {
                 int x = cx + outer.get(k)[0], z = cz + outer.get(k)[1];
@@ -214,8 +220,60 @@ public final class SiteSearch {
     }
 
     /**
-     * The best site around (ox, oz) (a chunk's middle), or empty. Counts into {@code stats} when given (rejects are
-     * counted only for checks that find no site at all: the reason of the nearest candidate).
+     * A first look at a candidate from {@link #COARSE} samples (a 3 x 3 grid inside its core, on the full rating's sample
+     * grid, so the full rating reuses them): refused (with the reason) when it is clearly too steep, too wet or dry, out of
+     * height or out of the biomes; else its rough score (lower is better). Lenient on purpose: the full rating decides.
+     */
+    static Rated coarse(Terrain t, SiteRules r, int cx, int cz, int ox, int oz) {
+        if (r.fixedY().isPresent()) return rate(t, r, cx, cz, ox, oz); // no terrain sampled anyway
+        int step = r.sampleStep() * 2; // on the water grid too (every other sample)
+        int a = step * Math.max(1, Math.round(r.coreRadius() * 0.55f / step));
+        boolean surfaceLevel = r.level() == SiteRules.Level.SURFACE;
+        int[] h = new int[COARSE];
+        int wet = 0, k = 0;
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+                int x = cx + i * a, z = cz + j * a;
+                int g = t.ground(x, z);
+                if (r.water() != SiteRules.Water.ANY || surfaceLevel) {
+                    int sf = t.surface(x, z);
+                    if (sf > g) wet++;
+                    h[k++] = surfaceLevel ? sf : g;
+                } else {
+                    h[k++] = g;
+                }
+            }
+        }
+        int[] sorted = h.clone();
+        Arrays.sort(sorted);
+        int trimmed = sorted[COARSE - 2] - sorted[1], median = sorted[COARSE / 2];
+        if (trimmed > r.maxSpread() + 2) return new Rated(null, Reject.STEEP);
+        boolean waterOff = switch (r.water()) {
+            case DRY -> wet >= 3;
+            case SUBMERGED -> COARSE - wet >= 3;
+            default -> false;
+        };
+        if (waterOff) return new Rated(null, Reject.WATER);
+        if (median < r.minY() - r.maxSpread() || median > r.maxY() + r.maxSpread()) return new Rated(null, Reject.HEIGHT);
+        if (r.biomeShare() > 0) {
+            int ok = 0;
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (t.biome(cx + i * a, median, cz + j * a)) ok++;
+            if (ok < Math.floor((r.biomeShare() - 0.34f) * COARSE)) return new Rated(null, Reject.BIOME);
+        }
+        float score = (float) (trimmed * 4 + Math.hypot(cx - ox, cz - oz) / 8);
+        return new Rated(new Site(cx, cz, median, trimmed, 0, 0, wet / (float) COARSE, score), null);
+    }
+
+    /** Samples of the coarse first look ({@link #coarse}). */
+    static final int COARSE = 9;
+    /** Once a site is accepted, at most this many candidates get the full rating (best coarse scores first). */
+    static final int MAX_FULL = 3;
+
+    /**
+     * The best site around (ox, oz) (a chunk's middle), or empty. Every candidate first gets the coarse look
+     * ({@link #coarse}); those that pass get the full rating in order of their coarse score, until one is as good as it
+     * gets, or {@link #MAX_FULL} have been rated with a site among them. Counts into {@code stats} when given (rejects
+     * are counted only for checks that find no site at all: the reason of the nearest candidate).
      */
     public static Optional<Site> find(Terrain t, SiteRules r, int ox, int oz, Stats stats) {
         long t0 = System.nanoTime();
@@ -227,9 +285,20 @@ public final class SiteSearch {
             candidates = List.of(); // quick refusal: not one candidate's middle lies in a fitting biome
             first = Reject.BIOME;
         }
+        List<Site> passed = new ArrayList<>();
         for (int[] c : candidates) {
+            Rated rough = coarse(t, r, ox + c[0], oz + c[1], ox, oz);
+            if (rough.site() == null) {
+                if (first == null) first = rough.reject();
+                continue;
+            }
+            passed.add(rough.site());
+        }
+        passed.sort(Comparator.comparingDouble(Site::score));
+        for (Site c : passed) {
+            if (best != null && tried >= MAX_FULL) break;
             tried++;
-            Rated rated = rate(t, r, ox + c[0], oz + c[1], ox, oz);
+            Rated rated = rate(t, r, c.x(), c.z(), ox, oz);
             if (rated.site() == null) {
                 if (first == null) first = rated.reject();
                 continue;

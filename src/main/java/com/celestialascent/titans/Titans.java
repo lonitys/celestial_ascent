@@ -147,7 +147,11 @@ public final class Titans {
         return TagKey.create(Registries.STRUCTURE, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, e.key + "_shrine"));
     }
 
-    /** Trade: a map to the nearest shrine of an element (Magma maps point into the Nether). Public for the ruins' map bench. */
+    /**
+     * Trade: a map to the nearest shrine of an element (Magma maps point into the Nether). The search runs over the next
+     * ticks ({@link ShrineMaps}): the offer is made at once, its map charted when the shrine is found. Public for the
+     * ruins' map bench.
+     */
     public static VillagerTrades.ItemListing shrineMap(Element e) {
         return (trader, random) -> {
             if (!(trader.level() instanceof ServerLevel here)) return null;
@@ -155,12 +159,8 @@ public final class Titans {
             if (level == null) return null;
             net.minecraft.core.BlockPos origin = trader.blockPosition();
             if (e == Element.MAGMA) origin = new net.minecraft.core.BlockPos(origin.getX() / 8, 64, origin.getZ() / 8);
-            var pos = com.celestialascent.retrogen.Retrogen.findNearest(level, shrineTag(e), origin, true);
-            if (pos == null) return null;
-            ItemStack map = MapItem.create(level, pos.getX(), pos.getZ(), (byte) 2, true, true);
-            MapItem.renderBiomePreviewMap(level, map);
-            MapItemSavedData.addTargetDecoration(map, pos, "+", MapDecorationTypes.RED_X);
-            map.set(DataComponents.ITEM_NAME, Component.translatable("filled_map.celestialascent." + e.key + "_shrine"));
+            ItemStack map = ShrineMaps.offer(level, shrineTag(e), origin, Component.translatable("filled_map.celestialascent." + e.key + "_shrine"));
+            if (map == null) return null;
             return new MerchantOffer(new ItemCost(Professions.coin(CoinTier.GOLD), SHRINE_MAP_GOLD), Optional.of(new ItemCost(Items.COMPASS)), map, 1, 15, 0.2f);
         };
     }

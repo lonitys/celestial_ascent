@@ -19,7 +19,9 @@ import java.util.Optional;
  *       tree or hole does not count).</li>
  *   <li>{@code outer_radius}, {@code max_outer_rise}, {@code max_outer_drop}: around the core, out to this radius, the
  *       land may rise at most so far above the core's ground (no mountain face behind it) and fall at most so far below
- *       it (no cliff edge in front of it); 90th and 10th percentile.</li>
+ *       it (no cliff edge in front of it); 90th and 10th percentile. The ring between core_radius and outer_radius must
+ *       hold at least one sample of its grid (twice sample_step), or the codec refuses the rules; outer_radius equal to
+ *       core_radius (or less) turns the check off.</li>
  *   <li>{@code water}: {@code dry} (at most 10 % of the core's samples under water), {@code shore} (25 to 75 %),
  *       {@code submerged} (at least 90 %) or {@code any}.</li>
  *   <li>{@code level}: the core's floor goes at the median {@code ground} (the solid floor, also under water) or at the
@@ -80,7 +82,7 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
     public static final SiteRules DEFAULT = new SiteRules(24, 12, 24, 6, 5, 40, 14, 12, Water.DRY, Level.GROUND, 0.7f,
             -64, 320, Optional.empty());
 
-    public static final Codec<SiteRules> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<SiteRules> CODEC = RecordCodecBuilder.<SiteRules>create(i -> i.group(
             Codec.intRange(0, 48).optionalFieldOf("search_radius", DEFAULT.searchRadius).forGetter(SiteRules::searchRadius),
             Codec.intRange(2, 32).optionalFieldOf("search_step", DEFAULT.searchStep).forGetter(SiteRules::searchStep),
             Codec.intRange(4, 64).optionalFieldOf("core_radius", DEFAULT.coreRadius).forGetter(SiteRules::coreRadius),
@@ -95,7 +97,19 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
             Codec.INT.optionalFieldOf("min_y", DEFAULT.minY).forGetter(SiteRules::minY),
             Codec.INT.optionalFieldOf("max_y", DEFAULT.maxY).forGetter(SiteRules::maxY),
             Codec.INT.optionalFieldOf("fixed_y").forGetter(SiteRules::fixedY)
-    ).apply(i, SiteRules::new));
+    ).apply(i, SiteRules::new)).validate(SiteRules::check);
+
+    /**
+     * Refuses rules the search cannot rate: an outer ring (outer_radius over core_radius) too narrow to hold one sample
+     * of its grid (every other sample step) would have no heights to take percentiles of.
+     */
+    static com.mojang.serialization.DataResult<SiteRules> check(SiteRules r) {
+        if (r.outerRadius() > r.coreRadius() && SiteSearch.ring(r.sampleStep() * 2, r.coreRadius(), r.outerRadius()).isEmpty()) {
+            return com.mojang.serialization.DataResult.error(() -> "site: outer_radius " + r.outerRadius() + " leaves no sample between core_radius "
+                    + r.coreRadius() + " and it on a grid of " + r.sampleStep() * 2 + " (twice sample_step); widen it or set it to core_radius");
+        }
+        return com.mojang.serialization.DataResult.success(r);
+    }
 
     /** The search step, rounded to a whole number of sample steps (candidates then share their samples). */
     public int alignedSearchStep() {

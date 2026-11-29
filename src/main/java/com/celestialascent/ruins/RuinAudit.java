@@ -7,7 +7,6 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
-import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 
 /**
  * Checks a generated ruin for integration faults (spec 3, the showcase and the audit command): rigid pieces standing
@@ -39,13 +38,6 @@ public final class RuinAudit {
         return p.getClass().getSimpleName();
     }
 
-    /** Whether a piece is a rigid surface piece (not a path, not underground). */
-    static boolean surfacePiece(StructurePiece p) {
-        if (!(p instanceof PoolElementStructurePiece pe) || pe.getElement().getProjection() != StructureTemplatePool.Projection.RIGID) return false;
-        String n = name(p);
-        return !n.contains("vault_stairs") && !n.contains("vault_ante") && !n.contains("vault_corridor") && !n.contains("vault_cap")
-                && !n.contains("vault_treasury") && !n.contains("vault_crypt") && !n.contains("vault_choir");
-    }
 
     private static boolean open(BlockState s) {
         return s.isAir() || !s.getFluidState().isEmpty() || (s.canBeReplaced() && !s.blocksMotion());
@@ -71,7 +63,8 @@ public final class RuinAudit {
         String worst = "";
         java.util.List<String> where = new java.util.ArrayList<>();
         for (StructurePiece p : start.getPieces()) {
-            if (!surfacePiece(p) || !(p instanceof PoolElementStructurePiece pe)) continue;
+            // Rigid pieces on the surface (the core and the buildings on its paths; any ruin, see RuinStructure.surfacePiece).
+            if (!RuinStructure.surfacePiece(p, p == start.getPieces().get(0)) || !(p instanceof PoolElementStructurePiece pe)) continue;
             // The piece's own bottom layer (its template's y = 0 blocks that need support), not the land in its box.
             var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(name(p))).orElse(null);
             if (template == null || template.palettes.isEmpty()) continue;

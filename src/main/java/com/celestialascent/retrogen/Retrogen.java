@@ -220,7 +220,7 @@ public final class Retrogen {
             ResourceLocation oid = option.unwrapKey().orElseThrow().location();
             StructureStart existing = chunk.getStartForStructure(option.value());
             if (existing != null && existing.isValid()) {
-                data.finish(key, Status.NATURAL, oid, centerOf(existing.getBoundingBox()));
+                data.finish(key, Status.NATURAL, oid, targetOf(existing));
                 return "already generated normally";
             }
             Long moved = chunk.getData(MOVED).get(oid.toString());
@@ -228,6 +228,11 @@ public final class Retrogen {
                 data.finish(key, Status.RELOCATED, oid, BlockPos.of(moved));
                 return "already built nearby at " + BlockPos.of(moved).toShortString();
             }
+        }
+        // A ruin's site search is costly: it runs off the server thread first, and the cell is decided once it is known.
+        if (!sitesKnown(level, options, List.of(origin))) {
+            data.defer(key, level.getGameTime() + 20);
+            return "later: searching the site";
         }
         StructureStart start = null;
         for (Holder<Structure> option : options) {
@@ -246,10 +251,10 @@ public final class Retrogen {
         SiteCheck.Site site = SiteCheck.evaluate(level, structure, start, ignorePlayers);
         switch (site.result()) {
             case OK -> {
-                BoundingBox box = place(level, structure, start, site.dy());
-                data.finish(key, Status.PLACED, id, centerOf(box));
-                LOG.info("Built {} into existing land at {} ({})", id, centerOf(box).toShortString(), site.reason());
-                return "built at " + centerOf(box).toShortString();
+                BlockPos at = targetOf(place(level, structure, start, site.dy()));
+                data.finish(key, Status.PLACED, id, at);
+                LOG.info("Built {} into existing land at {} ({})", id, at.toShortString(), site.reason());
+                return "built at " + at.toShortString();
             }
             case DEFER -> {
                 data.defer(key, level.getGameTime() + 1200);
@@ -265,7 +270,26 @@ public final class Retrogen {
         }
     }
 
-    /** Looks for a free spot around the blocked one, nearest first. */
+    /** At most this many candidate spots are generated (jigsaw and all) per retrogen step: the rest wait for the next steps. */
+    static final int RELOCATE_PER_STEP = 2;
+    /** Where each cell's relocation goes on (its next candidate), between steps; lost on a restart, which only repeats work. */
+    private static final java.util.Map<String, Integer> RELOCATE_NEXT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Whether every ruin among {@code options} knows its site at every chunk; starts the unknown searches off the thread. */
+    static boolean sitesKnown(ServerLevel level, List<Holder<Structure>> options, List<ChunkPos> chunks) {
+        boolean known = true;
+        for (Holder<Structure> option : options) {
+            if (!(option.value() instanceof com.celestialascent.ruins.RuinStructure ruin)) continue;
+            for (ChunkPos c : chunks) known &= ruin.prefetch(level, c);
+        }
+        return known;
+    }
+
+    /**
+     * Looks for a free spot around the blocked one, nearest first. Ruin site searches run off the server thread first;
+     * then at most {@link #RELOCATE_PER_STEP} candidates are generated per call, and the cell waits (a second) for the next
+     * call to go on from there.
+     */
     private static String relocate(ServerLevel level, String key, Holder<Structure> blocked, List<Holder<Structure>> options, ChunkPos origin,
                                    int spacing, boolean ignorePlayers, String why) {
         RetrogenData data = RetrogenData.get(level);
@@ -283,14 +307,25 @@ public final class Retrogen {
             }
         }
         candidates.sort(Comparator.comparingInt(c -> (c.x - origin.x) * (c.x - origin.x) + (c.z - origin.z) * (c.z - origin.z)));
-        boolean waiting = false;
-        for (ChunkPos c : candidates) {
-            if (chunkState(level, c) != ChunkState.FULL) continue; // only land that already exists
+        List<ChunkPos> existing = candidates.stream().filter(c -> chunkState(level, c) == ChunkState.FULL).toList(); // only land that exists
+        if (!sitesKnown(level, options, existing)) {
+            data.defer(key, level.getGameTime() + 20);
+            return "later: searching sites nearby (" + why + ")";
+        }
+        int from = RELOCATE_NEXT.getOrDefault(key, 0), generated = 0;
+        for (int n = from; n < existing.size(); n++) {
+            if (generated >= RELOCATE_PER_STEP) {
+                RELOCATE_NEXT.put(key, n);
+                data.defer(key, level.getGameTime() + 20);
+                return "later: " + (existing.size() - n) + " spots nearby left to try (" + why + ")";
+            }
+            ChunkPos c = existing.get(n);
             // The blocked structure first, then the other styles of its set (the biome may change nearby).
             Holder<Structure> structure = null;
             StructureStart start = null;
             for (Holder<Structure> option : java.util.stream.Stream.concat(java.util.stream.Stream.of(blocked),
                     options.stream().filter(o -> o != blocked)).toList()) {
+                generated++;
                 StructureStart s = generate(level, option, c);
                 if (s.isValid()) {
                     structure = option;
@@ -302,21 +337,23 @@ public final class Retrogen {
             ResourceLocation id = structure.unwrapKey().orElseThrow().location();
             SiteCheck.Site site = SiteCheck.evaluate(level, structure, start, ignorePlayers);
             if (site.result() == SiteCheck.Result.OK) {
-                BoundingBox box = place(level, structure, start, site.dy());
-                data.finish(key, Status.RELOCATED, id, centerOf(box));
+                BlockPos at = targetOf(place(level, structure, start, site.dy()));
+                RELOCATE_NEXT.remove(key);
+                data.finish(key, Status.RELOCATED, id, at);
                 LevelChunk usual = level.getChunk(origin.x, origin.z);
                 java.util.Map<String, Long> movedMap = new java.util.HashMap<>(usual.getData(MOVED));
-                movedMap.put(id.toString(), centerOf(box).asLong());
+                movedMap.put(id.toString(), at.asLong());
                 usual.setData(MOVED, movedMap);
-                LOG.info("Built {} into existing land at {}: the usual spot was unusable ({})", id, centerOf(box).toShortString(), why);
-                return "moved (" + why + ") and built at " + centerOf(box).toShortString();
+                LOG.info("Built {} into existing land at {}: the usual spot was unusable ({})", id, at.toShortString(), why);
+                return "moved (" + why + ") and built at " + at.toShortString();
             }
-            if (site.result() == SiteCheck.Result.DEFER) waiting = true;
+            if (site.result() == SiteCheck.Result.DEFER) {
+                RELOCATE_NEXT.remove(key);
+                data.defer(key, level.getGameTime() + 1200);
+                return "later: the free spots nearby have players close (" + why + ")";
+            }
         }
-        if (waiting) {
-            data.defer(key, level.getGameTime() + 1200);
-            return "later: the free spots nearby have players close (" + why + ")";
-        }
+        RELOCATE_NEXT.remove(key);
         data.finish(key, Status.BLOCKED, blockedId, null);
         LOG.info("No free spot for {} near chunk {} ({})", blockedId, origin, why);
         return "no free spot nearby (" + why + ")";
@@ -326,15 +363,25 @@ public final class Retrogen {
         return new BlockPos(box.getCenter().getX(), box.minY(), box.getCenter().getZ());
     }
 
+    /** Where maps and compasses point for a start: a ruin's core middle (its arena), else the middle of the structure's box. */
+    static BlockPos targetOf(StructureStart start) {
+        return start.getStructure() instanceof com.celestialascent.ruins.RuinStructure ? com.celestialascent.ruins.RuinStructure.target(start)
+                : centerOf(start.getBoundingBox());
+    }
+
     /**
      * Builds the structure into the existing chunks it covers and registers it like a generated one.
      * Chunks that do not exist yet build their part themselves when they generate.
      */
-    static BoundingBox place(ServerLevel level, Holder<Structure> structure, StructureStart start, int dy) {
+    static StructureStart place(ServerLevel level, Holder<Structure> structure, StructureStart start, int dy) {
         boolean city = SiteCheck.isCity(structure, start);
+        boolean ruin = structure.value() instanceof com.celestialascent.ruins.RuinStructure;
         if (dy != 0) {
-            // A city only lifts or lowers its core: its roads follow the ground and its outskirts sit on them.
+            // A city only lifts or lowers its core: its roads follow the ground and its outskirts sit on them. A ruin's
+            // skirt blends the land to the core where the core now stands.
             (city ? start.getPieces().subList(0, 1) : start.getPieces()).forEach(piece -> piece.move(0, dy, 0));
+            var skirt = com.celestialascent.ruins.RuinStructure.skirtOf(start);
+            if (skirt != null && city) skirt.shiftCore(dy);
             start = new StructureStart(structure.value(), start.getChunkPos(), start.getReferences(), new PiecesContainer(start.getPieces()));
         }
         BoundingBox box = start.getBoundingBox();
@@ -351,7 +398,14 @@ public final class Retrogen {
         LevelChunk originChunk = level.getChunk(origin.x, origin.z);
         originChunk.setStartForStructure(structure.value(), start);
         level.structureCheck.onStructureLoad(origin, originChunk.getAllStarts()); // so maps and /locate see it now
-        if (city) {
+        if (ruin) {
+            // A ruin builds its own foundations (the foundation processor, per piece: stilts stay stilts, vault floors are
+            // not filled under) and, with a skirt, blends the land itself as one of its pieces.
+            if (com.celestialascent.ruins.RuinStructure.skirtOf(start) == null) {
+                BoundingBox core = start.getPieces().get(0).getBoundingBox();
+                SiteCheck.groundLevel(structure, core).ifPresent(ground -> blendTerrain(level, core, ground));
+            }
+        } else if (city) {
             for (var piece : start.getPieces()) {
                 if (piece instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe
                         && pe.getElement().getProjection() == net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.RIGID) {
@@ -364,7 +418,7 @@ public final class Retrogen {
             foundations(level, box);
             SiteCheck.groundLevel(structure, box).ifPresent(ground -> blendTerrain(level, box, ground));
         }
-        return box;
+        return start;
     }
 
     /**
@@ -434,13 +488,12 @@ public final class Retrogen {
     // ------------------------------------------------------------------ finding
 
     /**
-     * Nearest structure in {@code tag}: normal ones (including those built late at their usual spot)
-     * plus those built at another spot. Decides the closest undecided cells first, so a map or compass
-     * used in explored land points at a structure there rather than at unexplored land far away.
+     * Nearest structure in {@code tag}: normal ones (including those built late at their usual spot) plus those built at
+     * another spot, from {@code best} (a structure search's result, or null) and the cells retrogen moved. Retrogen
+     * decides cells on its own schedule (nearby ones first, as players log in and chunks load), never in here: deciding
+     * a cell can mean building a whole ruin.
      */
-    public static BlockPos findNearest(ServerLevel level, TagKey<Structure> tag, BlockPos from, boolean skipKnown) {
-        if (enabled()) decideNear(level, tag, new ChunkPos(from), 6);
-        BlockPos best = level.findNearestMapStructure(tag, from, 100, skipKnown);
+    public static BlockPos nearestWithMoved(ServerLevel level, TagKey<Structure> tag, BlockPos from, BlockPos best) {
         double bestD = best == null ? Double.MAX_VALUE : horizontal(best, from);
         var reg = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
         for (RetrogenData.Entry e : RetrogenData.get(level).cells().values()) {
@@ -461,33 +514,4 @@ public final class Retrogen {
         return dx * dx + dz * dz;
     }
 
-    /** Decides up to {@code max} of the nearest undecided cells for structures in {@code tag}. */
-    private static void decideNear(ServerLevel level, TagKey<Structure> tag, ChunkPos from, int max) {
-        RetrogenData data = RetrogenData.get(level);
-        List<String> keys = new ArrayList<>();
-        List<Integer> dist = new ArrayList<>();
-        for (var set : sets(level)) {
-            if (set.value().structures().stream().noneMatch(e -> e.structure().is(tag))) continue;
-            var p = placement(set);
-            int s = p.spacing(), cx0 = Math.floorDiv(from.x, s), cz0 = Math.floorDiv(from.z, s);
-            for (int cx = cx0 - 3; cx <= cx0 + 3; cx++) {
-                for (int cz = cz0 - 3; cz <= cz0 + 3; cz++) {
-                    String k = key(set, cx, cz);
-                    RetrogenData.Entry e = data.entry(k);
-                    if (e != null && e.done()) continue;
-                    ChunkPos o = origin(level, p, cx, cz);
-                    keys.add(k);
-                    dist.add((o.x - from.x) * (o.x - from.x) + (o.z - from.z) * (o.z - from.z));
-                }
-            }
-        }
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < keys.size(); i++) order.add(i);
-        order.sort(Comparator.comparingInt(dist::get));
-        for (int i = 0; i < Math.min(max, order.size()); i++) {
-            String k = keys.get(order.get(i));
-            data.enqueue(k);
-            process(level, k, false);
-        }
-    }
 }

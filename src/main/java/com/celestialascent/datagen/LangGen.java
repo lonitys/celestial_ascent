@@ -229,6 +229,9 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.gate_open", "The Star Gate opens onto the Fallen Stars!");
         add("message.celestialascent.compass_spins", "The needle spins wildly. It only works in the End.");
         add("message.celestialascent.compass_nothing", "No Star Gate answers the compass");
+        add("message.celestialascent.compass_searching", "The compass needle wavers, still searching...");
+        add("filled_map.celestialascent.uncharted", "Still being charted...");
+        add("filled_map.celestialascent.nothing", "No shrine within reach");
         add("message.celestialascent.compass_points", "A Star Gate lies %s, %s blocks away");
         add("direction.celestialascent.north", "north");
         add("direction.celestialascent.north_east", "north-east");
