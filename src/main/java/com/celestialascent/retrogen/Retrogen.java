@@ -203,6 +203,14 @@ public final class Retrogen {
         List<Holder<Structure>> options = set.get().value().structures().stream().map(e -> e.structure()).toList();
         Holder<Structure> structure = options.get(0);
         ResourceLocation id = structure.unwrapKey().orElseThrow().location();
+        // A relocation under way goes on where it stopped: the cell's own spot was decided already (generated, checked and
+        // refused), and its candidates' chunk states read once.
+        Relocation going = relocations(level).get(key);
+        if (going != null) {
+            Holder<Structure> blocked = options.stream().filter(o -> o.unwrapKey().map(k -> k.location().equals(going.blocked())).orElse(false))
+                    .findFirst().orElse(structure);
+            return relocate(level, key, blocked, options, going.origin(), going, ignorePlayers);
+        }
 
         switch (chunkState(level, origin)) {
             case MISSING -> {
@@ -265,35 +273,48 @@ public final class Retrogen {
                 return "no structure here (biome)";
             }
             default -> {
-                return relocate(level, key, structure, options, origin, p.spacing(), ignorePlayers, site.reason());
+                Relocation r = new Relocation(id, origin, site.reason(), candidates(level, origin, p.spacing()), 0);
+                relocations(level).put(key, r);
+                return relocate(level, key, structure, options, origin, r, ignorePlayers);
             }
         }
     }
 
     /** At most this many candidate spots are generated (jigsaw and all) per retrogen step: the rest wait for the next steps. */
     static final int RELOCATE_PER_STEP = 2;
-    /** Where each cell's relocation goes on (its next candidate), between steps; lost on a restart, which only repeats work. */
-    private static final java.util.Map<String, Integer> RELOCATE_NEXT = new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** Whether every ruin among {@code options} knows its site at every chunk; starts the unknown searches off the thread. */
-    static boolean sitesKnown(ServerLevel level, List<Holder<Structure>> options, List<ChunkPos> chunks) {
-        boolean known = true;
-        for (Holder<Structure> option : options) {
-            if (!(option.value() instanceof com.celestialascent.ruins.RuinStructure ruin)) continue;
-            for (ChunkPos c : chunks) known &= ruin.prefetch(level, c);
-        }
-        return known;
-    }
 
     /**
-     * Looks for a free spot around the blocked one, nearest first. Ruin site searches run off the server thread first;
-     * then at most {@link #RELOCATE_PER_STEP} candidates are generated per call, and the cell waits (a second) for the next
-     * call to go on from there.
+     * A cell's relocation under way, between steps: the structure its own spot refused and why (that verdict is not
+     * worked out again), the candidate chunks that exist (their states read once), and the next one to try. Lost on a
+     * restart, which only repeats work.
      */
-    private static String relocate(ServerLevel level, String key, Holder<Structure> blocked, List<Holder<Structure>> options, ChunkPos origin,
-                                   int spacing, boolean ignorePlayers, String why) {
-        RetrogenData data = RetrogenData.get(level);
-        ResourceLocation blockedId = blocked.unwrapKey().orElseThrow().location();
+    public record Relocation(ResourceLocation blocked, ChunkPos origin, String why, List<ChunkPos> candidates, int next) {
+        Relocation at(int n) {
+            return new Relocation(blocked, origin, why, candidates, n);
+        }
+    }
+
+    /** Relocations under way per dimension (a world's levels): cleared when the server stops (a singleplayer world switch). */
+    private static final java.util.Map<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>, java.util.Map<String, Relocation>> RELOCATING =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The relocations under way in a level, by cell key. */
+    public static java.util.Map<String, Relocation> relocations(ServerLevel level) {
+        return RELOCATING.computeIfAbsent(level.dimension(), k -> new java.util.concurrent.ConcurrentHashMap<>());
+    }
+
+    @SubscribeEvent
+    public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {
+        clearRelocations();
+    }
+
+    /** Forgets every relocation under way (the server stops; tests). */
+    public static void clearRelocations() {
+        RELOCATING.clear();
+    }
+
+    /** The candidate chunks around a refused spot that exist (nearest first): read once per relocation. */
+    static List<ChunkPos> candidates(ServerLevel level, ChunkPos origin, int spacing) {
         int reach = Math.max(4, Math.min(12, spacing / 2));
         List<ChunkPos> candidates = new ArrayList<>();
         for (int r = 3; r <= reach; r += 3) {
@@ -307,15 +328,38 @@ public final class Retrogen {
             }
         }
         candidates.sort(Comparator.comparingInt(c -> (c.x - origin.x) * (c.x - origin.x) + (c.z - origin.z) * (c.z - origin.z)));
-        List<ChunkPos> existing = candidates.stream().filter(c -> chunkState(level, c) == ChunkState.FULL).toList(); // only land that exists
-        if (!sitesKnown(level, options, existing)) {
+        return candidates.stream().filter(c -> chunkState(level, c) == ChunkState.FULL).toList(); // only land that exists
+    }
+
+    /** Whether every ruin among {@code options} knows its site at every chunk; starts the unknown searches off the thread. */
+    static boolean sitesKnown(ServerLevel level, List<Holder<Structure>> options, List<ChunkPos> chunks) {
+        boolean known = true;
+        for (Holder<Structure> option : options) {
+            if (!(option.value() instanceof com.celestialascent.ruins.RuinStructure ruin)) continue;
+            for (ChunkPos c : chunks) known &= ruin.prefetch(level, c);
+        }
+        return known;
+    }
+
+    /**
+     * Looks for a free spot around the blocked one, nearest first, going on from where the relocation stopped. Ruin site
+     * searches run off the server thread first; then at most {@link #RELOCATE_PER_STEP} candidates are generated per call,
+     * and the cell waits (a second) for the next call to go on from there.
+     */
+    private static String relocate(ServerLevel level, String key, Holder<Structure> blocked, List<Holder<Structure>> options, ChunkPos origin,
+                                   Relocation state, boolean ignorePlayers) {
+        RetrogenData data = RetrogenData.get(level);
+        ResourceLocation blockedId = blocked.unwrapKey().orElseThrow().location();
+        String why = state.why();
+        List<ChunkPos> existing = state.candidates();
+        if (!sitesKnown(level, options, existing.subList(Math.min(state.next(), existing.size()), existing.size()))) {
             data.defer(key, level.getGameTime() + 20);
             return "later: searching sites nearby (" + why + ")";
         }
-        int from = RELOCATE_NEXT.getOrDefault(key, 0), generated = 0;
+        int from = state.next(), generated = 0;
         for (int n = from; n < existing.size(); n++) {
             if (generated >= RELOCATE_PER_STEP) {
-                RELOCATE_NEXT.put(key, n);
+                relocations(level).put(key, state.at(n));
                 data.defer(key, level.getGameTime() + 20);
                 return "later: " + (existing.size() - n) + " spots nearby left to try (" + why + ")";
             }
@@ -338,7 +382,7 @@ public final class Retrogen {
             SiteCheck.Site site = SiteCheck.evaluate(level, structure, start, ignorePlayers);
             if (site.result() == SiteCheck.Result.OK) {
                 BlockPos at = targetOf(place(level, structure, start, site.dy()));
-                RELOCATE_NEXT.remove(key);
+                relocations(level).remove(key);
                 data.finish(key, Status.RELOCATED, id, at);
                 LevelChunk usual = level.getChunk(origin.x, origin.z);
                 java.util.Map<String, Long> movedMap = new java.util.HashMap<>(usual.getData(MOVED));
@@ -348,12 +392,12 @@ public final class Retrogen {
                 return "moved (" + why + ") and built at " + at.toShortString();
             }
             if (site.result() == SiteCheck.Result.DEFER) {
-                RELOCATE_NEXT.remove(key);
+                relocations(level).put(key, state.at(n)); // this spot again, once the players are gone
                 data.defer(key, level.getGameTime() + 1200);
                 return "later: the free spots nearby have players close (" + why + ")";
             }
         }
-        RELOCATE_NEXT.remove(key);
+        relocations(level).remove(key);
         data.finish(key, Status.BLOCKED, blockedId, null);
         LOG.info("No free spot for {} near chunk {} ({})", blockedId, origin, why);
         return "no free spot nearby (" + why + ")";
