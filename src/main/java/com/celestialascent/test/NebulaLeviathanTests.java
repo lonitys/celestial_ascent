@@ -917,6 +917,45 @@ public final class NebulaLeviathanTests {
         });
     }
 
+    /**
+     * The burrow's burst throws its victims up and out of its circle, never straight up onto the leviathan rising there
+     * (a hazard has no knockback of its own): the player it aimed at (on the circle's middle) and one beside the middle
+     * both come down outside {@link NebulaLeviathan#BURROW_RADIUS}, the one beside it away from the middle. Test players
+     * have no physics: where each lands is followed from the velocity the burst left ({@code SafePush.landing}).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_burrow_throw")
+    public static void burrowThrowsVictimsOutOfItsCircle(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        ServerPlayer beside = Bosses2Tests.survivalPlayer(h, FAR.add(1.2, 0, 0));
+        NebulaLeviathan boss = leviathan(h, LEV_ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        tracker(h, boss, p);
+        tracker(h, boss, beside);
+        BossAttack burrow = boss.attack("burrow_dive");
+        Vec3[] centre = {null};
+        h.runAfterDelay(START, () -> {
+            for (ServerPlayer q : List.of(p, beside)) q.setDeltaMovement(Vec3.ZERO);
+            boss.setNoAi(false);
+            boss.forceAttack(burrow, p);
+        });
+        h.runAfterDelay(START + 1 + burrow.impactTick() + NebulaLeviathan.BURROW_ACTIVE + 1, () -> {
+            centre[0] = p.position(); // the circle is under the player it aimed at (test players do not move)
+            for (ServerPlayer q : List.of(p, beside)) {
+                Vec3 v = q.getDeltaMovement();
+                h.assertTrue(v.y > 0.5, "thrown up: " + v);
+                Vec3 land = com.celestialascent.boss.SafePush.landing(q, v);
+                double out = Math.hypot(land.x - centre[0].x, land.z - centre[0].z);
+                h.assertTrue(out > NebulaLeviathan.BURROW_RADIUS + 0.5, (q == p ? "the target" : "the one beside it")
+                        + " lands outside the burrow's circle: " + out + " from its middle, velocity " + v);
+            }
+            h.assertTrue(beside.getDeltaMovement().x > 0.1, "the one beside the middle is thrown away from it: " + beside.getDeltaMovement());
+            done(h, boss, p, beside);
+            h.succeed();
+        });
+    }
+
     /** A burrow cut short under the floor: the leviathan rises back up through it to the level it went under, solid and free. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_burrow_cut")
     public static void burrowCutShortSurfaces(GameTestHelper h) {

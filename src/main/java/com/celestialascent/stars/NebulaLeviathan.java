@@ -179,6 +179,12 @@ public class NebulaLeviathan extends FlyingBoss {
     public static final double BURROW_RADIUS = 2.5, BURROW_DEPTH = 6, BURROW_REACH_UP = 5, BURROW_HOVER = 3;
     public static final float BURROW_DAMAGE = 18;
     private static final double BURROW_LIFT = 0.8;
+    /**
+     * How hard the burrow's burst throws its victims out of its circle (blocks a tick, away from its middle, on top of
+     * {@link #BURROW_LIFT}): about 4 blocks out over the throw's flight, past {@link #BURROW_RADIUS} and the leviathan
+     * rising there.
+     */
+    private static final double BURROW_THROW = 0.45;
     /** Blocks a tick it rises out of blocks it was left in (a burrow cut short, a reload mid-burrow). */
     public static final double SURFACE_SPEED = 0.5;
     /** Ticks it rises before it is set down on the ground at its home instead (40 blocks of rising). */
@@ -743,12 +749,13 @@ public class NebulaLeviathan extends FlyingBoss {
     }
 
     /**
-     * It bursts out of the ground: everyone in the column over the circle is hurt and thrown up, once each, on the impact
-     * or, if the hit was swallowed, as it rises through the next active ticks.
+     * It bursts out of the ground: everyone in the column over the circle is hurt and thrown up and out of the circle,
+     * once each, on the impact or, if the hit was swallowed, as it rises through the next active ticks.
      */
     private void burst(int ticks) {
         Telegraph zone = aimZone;
         Vec3 c = burrowCentre;
+        Vec3 dove = burrowRear == null ? Vec3.ZERO : new Vec3(c.x - burrowRear.x, 0, c.z - burrowRear.z);
         Set<UUID> struck = new HashSet<>();
         BlockState ground = level().getBlockState(BlockPos.containing(c.x, c.y - 0.5, c.z));
         if (!ground.isAir()) sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground), c.x, c.y + 0.2, c.z, 40, 1.2, 0.3, 1.2, 0.2);
@@ -761,12 +768,24 @@ public class NebulaLeviathan extends FlyingBoss {
                 for (LivingEntity e : enemiesInColumn(zone, BURROW_REACH_UP)) {
                     if (struck.contains(e.getUUID()) || !strikeHazard(e, BURROW_DAMAGE)) continue; // swallowed: tried again
                     struck.add(e.getUUID());
-                    thrust(e, new Vec3(0, BURROW_LIFT, 0)); // the lift lengthens the flight of the hit's knockback
+                    thrust(e, burstThrow(e, c, dove)); // a hazard knocks nobody back: the throw is all the push
                 }
             };
             if (k == 0) rise.run();
             else later(k, rise);
         }
+    }
+
+    /**
+     * The burst's throw on {@code e}: {@link #BURROW_LIFT} up and {@link #BURROW_THROW} away from the circle's middle
+     * {@code c}, so it comes down outside the circle rather than on the leviathan rising there. One right on the middle
+     * (the target it aimed at) is thrown on along the way the leviathan dove ({@code dove}), or the way it faces.
+     */
+    private Vec3 burstThrow(LivingEntity e, Vec3 c, Vec3 dove) {
+        Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
+        if (away.lengthSqr() < 0.04) away = dove.lengthSqr() > 1e-6 ? dove : Vec3.directionFromRotation(0, getYRot());
+        away = away.normalize().scale(BURROW_THROW);
+        return new Vec3(away.x, BURROW_LIFT, away.z);
     }
 
     /**
