@@ -1652,7 +1652,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         int ticks = introTicks(scenesOn(), Progress.allDefeated(watching, bossId()));
         if (ticks <= 0) return;
         Player nearest = level().getNearestPlayer(this, SCENE_RADIUS);
-        if (nearest != null) faceTowards(nearest.position());
+        // holdFacing, not faceTowards: the look goals ticked just before this step and may have left a look target
+        // (cooldown 2), which the look control, ticking after it, would turn the head to, and the scene the body after it.
+        if (nearest != null) holdFacing(nearest.position());
         startScene(BossScene.INTRO, ticks);
         onIntro(ticks);
     }

@@ -320,8 +320,10 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 
 `BossAi` runs every 10 ticks after the scene and stagger guards: the ranged rule (starts the `gapCloser()` attack, else
 raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
-(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down. `breakCover(t)` opens the line of
-sight through arena edits, teleporting if refused.
+(`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down, never into lava or the void: where
+the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets Slow Falling that
+Grounded leaves on and a flat steer to the nearest safe ground within `RESCUE_RADIUS` (none in reach: it only floats).
+`breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
 
 ### 3.9 The timings file
 
@@ -589,8 +591,17 @@ before you judge a shot. Back up the shots you report.
 - `SafePush.of(e, push)` follows a living victim itself (`SafePush.landing(LivingEntity, Vec3)`): its gravity attribute
   and Slow Falling, one in the air (a jump) down to the ground under it, and it needs safe ground under both the far
   landing (air drag from the first tick) and the near one (`nearLanding`: 0.546 on the first tick from the ground);
-  flowing water is no ground, only a source is. Knockback: `SafePush.knockback(e, strength, rx, rz)` is vanilla's,
-  made safe; a knockback listener cancels the event and sets the returned velocity (plus `hasImpulse`/`hurtMarked`).
+  flowing water is no ground, only a source is. Knockback: vanilla's knockback from every boss and minion hit
+  (`strike` and the zones through it, projectiles they own, a minion's bite) is made safe by the framework's listener,
+  `boss/BossKnockback.java` (`SafePush.knockback`, vanilla's wherever it lands on ground). Lanes write no knockback
+  listener of their own; an explicit knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`,
+  never `victim.knockback(...)`.
+- **Pulls (trap 10): `SafePush.walkablePull(victim, landPush)` is THE way to write a pull.** The server sets a pulled
+  player's velocity every tick (`hurtMarked`) from the pull and the drag alone, `u' = (u + p) f`, so a per-tick pull
+  settles at `p f / (1 - f)` and the player's own push counts for one tick only. Tune `p` on land, then each tick, for
+  each victim, push by `walkablePull(victim, p)`: on most ground it is `p` (up to 0.0733, a stronger one is cut to it);
+  on ice, in water, in lava and in the air it is cut so the pull settles at 0.9 of the victim's own push there
+  (`ownPush`, `pullFriction`: vanilla's travel); a glider is not pulled. `WalkablePullTests` runs the model.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.

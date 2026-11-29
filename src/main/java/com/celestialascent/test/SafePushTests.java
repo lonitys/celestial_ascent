@@ -299,7 +299,7 @@ public final class SafePushTests {
      * the gravity {@code g} (with Slow Falling at most 0.01 when the tick began falling) and keeps 0.98, its horizontal
      * speed keeps 0.91 ({@code first} on the first tick). At most 100 ticks.
      */
-    private static Vec3 flight(Vec3 from, Vec3 v, double ground, double g, boolean slowFalling, double first) {
+    static Vec3 flight(Vec3 from, Vec3 v, double ground, double g, boolean slowFalling, double first) {
         double x = from.x, y = from.y, z = from.z, vx = v.x, vy = v.y, vz = v.z;
         for (int t = 0; t < 100; t++) {
             double pull = slowFalling && vy <= 0 ? Math.min(g, 0.01) : g;
