@@ -1148,16 +1148,22 @@ public class SunHerald extends CelestialBoss {
         return flareYaw;
     }
 
-    /** Outside scenes, also while staggered: its sun fire burns whoever stands in it every {@link #SUN_FIRE_EVERY} ticks. */
+    /**
+     * Outside scenes, also while staggered: its sun fire burns whoever stands in it every {@link #SUN_FIRE_EVERY} ticks.
+     * Each staggered tick moves its next kindling on by a tick: the kindling is paused while it reels ({@link #auraTick})
+     * and must not catch up on the first tick after, so one due in the stagger comes as long after its time as the
+     * stagger lasted.
+     */
     @Override
     protected void passiveTick(LivingEntity target) {
+        if (isStaggered() && nextKindle >= 0) nextKindle++;
         if (level().getGameTime() % SUN_FIRE_EVERY == 0) burnStanding();
     }
 
     /**
      * In stages 2 and 3 new patches kindle every {@link #PATCH_EVERY} ticks (the time saved, so a reload or an unload
-     * keeps it) while it fights ({@link #fighting}); an idle herald's kindling waits for someone to come, and so does a
-     * staggered one's (its own ambient attack: auraTick), until the stagger is over.
+     * keeps it) while it fights ({@link #fighting}); an idle herald's kindling waits for someone to come. A staggered
+     * one's waits too (its own ambient attack: auraTick), its time moved on by the stagger's length ({@link #passiveTick}).
      */
     @Override
     protected void auraTick(LivingEntity target) {

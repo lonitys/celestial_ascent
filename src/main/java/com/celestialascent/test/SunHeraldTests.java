@@ -2186,6 +2186,42 @@ public final class SunHeraldTests {
     }
 
     /**
+     * A kindling due while the herald is staggered waits as long as the stagger lasted: it comes {@code STAGGER_TICKS}
+     * after its time, not on the first tick after the stagger (its kindling is its own ambient attack, paused while it
+     * reels, and must not catch up). Staggered by a player's hits (poise), timed by the herald's own clock.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "herald_kindle_stagger")
+    public static void staggerDelaysTheKindling(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5)); // an enemy in its arena
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        SunHerald boss = herald(h, ON, 1);
+        BossClock clock = BossClock.of(h, boss);
+        AiRuleTests.idle(boss);
+        long[] due = {0};
+        clock.at(5, () -> {
+            due[0] = h.getLevel().getGameTime() + 15; // falls in the stagger to come
+            boss.kindleAt(due[0]);
+            for (int i = 0; i < 2; i++) {
+                boss.invulnerableTime = 0;
+                boss.hurt(boss.damageSources().indirectMagic(p, p), (float) (0.05 * boss.effectiveMaxHealth()));
+            }
+        });
+        clock.at(7, () -> h.assertTrue(boss.isStaggered(), "the hits staggered it"));
+        clock.at(5 + 1 + CelestialBoss.STAGGER_TICKS + 4, () -> {
+            h.assertFalse(boss.isStaggered(), "the stagger is over");
+            CoreTests.eq(h, due[0] + CelestialBoss.STAGGER_TICKS, boss.nextKindle(), "the kindling waits as long as the stagger lasted");
+        });
+        clock.at(5 + 15 + CelestialBoss.STAGGER_TICKS + 4, () -> {
+            h.assertTrue(boss.nextKindle() > due[0] + CelestialBoss.STAGGER_TICKS, "it kindled at its moved time: next " + boss.nextKindle());
+        });
+        clock.at(5 + 15 + CelestialBoss.STAGGER_TICKS + 8 + SunHerald.KINDLE_WARN, () -> {
+            done(h, boss, p);
+            clearMinions(h);
+            h.succeed();
+        });
+    }
+
+    /**
      * An idle herald kindles nothing: in stage 2 with its kindling due, no target and no player in its arena, no patch
      * kindles; once a player comes it kindles. Its sun-fire hint comes once a stage: a second kindling sends none.
      */
