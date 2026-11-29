@@ -2627,7 +2627,7 @@ public final class Showcase {
                 {"thunder_spear", 0, "stand_far", new int[]{-2, 4, 8}, new int[]{0}},
                 {"sky_bolt", 0, "flier", new int[]{-2, 1}, new int[]{0}},
                 {"storm_dash", 1, "stand_far", new int[]{-2, 3, 6}, new int[]{0}},
-                {"chain_lightning", 1, "pigs", new int[]{-2, 1, 11, 21}, new int[]{0}},
+                {"chain_lightning", 1, "pigs", new int[]{-2, 1, 16, 31}, new int[]{0}}, // a tick after each leap (CHAIN_HOP 15)
                 {"static_field", 1, "stand", new int[]{-2, 20}, new int[]{0}},
                 {"tempest", 2, "stand_far", new int[]{-2, 12, 30}, new int[]{0}},
                 {"eye_of_storm", 2, "stand_far", new int[]{-2, 10, 30}, new int[]{0}},

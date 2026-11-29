@@ -16,10 +16,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
@@ -30,11 +32,14 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightningRodBlock;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -42,14 +47,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 /**
  * Storm Titan (500 HP), on the 2.0 framework (docs/bosses2/LANE-NOTES-titans.md has its decisions and numbers).
@@ -79,10 +82,11 @@ import java.util.WeakHashMap;
  *
  * <p>Its lightning is the vanilla bolt, visual only: no fire, no damage of its own, no charged creepers, no pig
  * turned piglin, no witch; the damage comes from the zones. A visual bolt still powers a lightning rod and cleans copper
- * of its weathering where it strikes, so it never strikes weathering copper or a lightning rod that is not the titan's
- * ({@link #lightningAt}); a natural bolt of its thunderstorm that a rod of the titan draws is made visual too
- * ({@link RodGuard}). A hidden target: the titan rides the lightning to it (it teleports, a bolt where it left and where
- * it lands).
+ * of its weathering where it strikes, so it never strikes weathering copper or a lightning rod, its own rods included:
+ * such a bolt strikes just above the block ({@link #BOLT_LIFT}, {@link #lightningAt}). A natural bolt that one of its
+ * rods draws is made visual and lifted the same way ({@link RodGuard}). Its stage changes start a thunderstorm when the
+ * world has a weather cycle, and the weather before it comes back when the fight ends. A hidden target: the titan rides
+ * the lightning to it (it teleports, a bolt where it left and where it lands).
  */
 public class StormTitan extends TitanBoss {
     // ---- lightning_call ----
@@ -114,8 +118,11 @@ public class StormTitan extends TitanBoss {
     /** Links of the chain at most (the first included), and how far the bolt leaps from one to the next. */
     public static final int CHAIN_LINKS = 4;
     public static final double CHAIN_RANGE = 8, CHAIN_ZONE = 1.5;
-    /** Ticks between two links: the next link's circle fills meanwhile (step out of it). */
-    public static final int CHAIN_HOP = 10;
+    /**
+     * Ticks between two links: the next link's circle shows meanwhile, long enough to step out of it (1.5 blocks: a
+     * moment to react, then a few ticks of walking).
+     */
+    public static final int CHAIN_HOP = 15;
     public static final float CHAIN_DAMAGE = 10;
     // ---- static_field ----
     public static final int STATIC_FIELDS = 4, STATIC_TICKS = 200, STATIC_EVERY = 20;
@@ -163,6 +170,14 @@ public class StormTitan extends TitanBoss {
     /** Strikes of a storm point (a rod's stand-in without arena edits) before it fades. */
     public static final int ROD_FALLBACK_STRIKES = 5;
     private static final BlockState ROD = Blocks.LIGHTNING_ROD.defaultBlockState();
+    // ---- the thunderstorm of its stage changes ----
+    /** Ticks the thunderstorm of a stage change lasts (the 1.x value), with the weather cycle on. */
+    public static final int STORM_TICKS = 6000;
+    /**
+     * How far above a block (blocks) a bolt is put that would strike it: it then strikes the air over it, which nothing
+     * reacts to (a struck lightning rod powers its neighbours, struck copper is cleaned), and it looks the same.
+     */
+    public static final double BOLT_LIFT = 0.01;
 
     public StormTitan(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -315,9 +330,10 @@ public class StormTitan extends TitanBoss {
                 })
                 .onImpact((b, t, i) -> chainLightning(t)));
 
-        // Charged circles under the players (and round the target) that pulse for 10 s.
+        // Charged circles under the players (and round the target) that pulse for 10 s. It persists (trap 13): its
+        // impact makes the fields from the spots onStart chose and never reads the target.
         attacks.add(BossAttack.of("static_field").phase(1).range(0, 20).cooldown(240).weight(9)
-                .windup(CALL_WINDUP).active(3).recovery(14).animation("attack.lightning_call")
+                .windup(CALL_WINDUP).active(3).recovery(14).animation("attack.lightning_call").persists()
                 .onStart((b, t, i) -> {
                     hint("static_field");
                     List<Telegraph> zones = new ArrayList<>();
@@ -336,9 +352,12 @@ public class StormTitan extends TitanBoss {
     }
 
     private void registerStageThree() {
-        // Ultimate: a ring of lightning spreads outward. Two gaps drift around it; stand in one.
+        // Ultimate: a ring of lightning spreads outward. Two gaps drift around it; stand in one. It persists (trap 13:
+        // its ring hits through its zone, from the centre onStart kept, and never reads the target), and waits for the
+        // static fields to go (trap 7: a field in a gap would take its safety away).
         attacks.add(BossAttack.of("tempest").ultimate().phase(2).range(0, 20).cooldown(360).weight(9)
-                .windup(12).active(TEMPEST_TICKS).recovery(14).animation("attack.lightning_call")
+                .windup(12).active(TEMPEST_TICKS).recovery(14).animation("attack.lightning_call").persists()
+                .when((b, t) -> !staticFieldStands())
                 .onStart((b, t, i) -> {
                     hint("tempest");
                     aimFrom = position();
@@ -360,9 +379,10 @@ public class StormTitan extends TitanBoss {
                     if (b.currentWindow() == BossAttack.Window.ACTIVE) tempestTick(i - b.currentAttack().impactTick());
                 }));
 
-        // A wall of lightning closes in on the calm eye round the titan; the storm draws everyone toward the eye.
+        // A wall of lightning closes in on the calm eye round the titan; the storm draws everyone toward the eye. It
+        // persists (trap 13: its wall and pull work through its zones round the centre onStart kept).
         attacks.add(BossAttack.of("eye_of_storm").phase(2).range(0, STORM_RADIUS).cooldown(260).weight(9)
-                .windup(15).active(EYE_TICKS + 2).recovery(14).animation("phase")
+                .windup(15).active(EYE_TICKS + 2).recovery(14).animation("phase").persists()
                 .when((b, t) -> !staticFieldStands()) // a static field in the eye would take away its calm
                 .onStart((b, t, i) -> {
                     hint("eye_of_storm");
@@ -383,15 +403,17 @@ public class StormTitan extends TitanBoss {
 
     /**
      * A bolt of lightning seen striking {@code at}: the vanilla bolt, visual only (no fire, no damage, no creature
-     * charged or turned). A visual bolt still powers a lightning rod and cleans weathering copper where it strikes (the
-     * block under it, or the block a rod there stands on), so where that is weathering copper or a rod that is not the
-     * titan's, it strikes a block higher (up to 3; else no bolt at all). Its hits come from the zones.
+     * charged or turned). A visual bolt still powers a lightning rod where it strikes (the rod then gives redstone power
+     * to every neighbour: a player's door, piston or TNT beside it would fire) and cleans weathering copper (the block it
+     * strikes, or the block a rod there stands on). So where it would strike weathering copper or a lightning rod (the
+     * titan's own too), it is put {@link #BOLT_LIFT} above that block instead: it strikes the air over it and looks the
+     * same (up to 4 blocks up; else no bolt at all). Its hits come from the zones.
      */
     public void lightningAt(Vec3 at) {
         if (!(level() instanceof ServerLevel s)) return;
         Vec3 p = at;
-        for (int k = 0; k < 3 && !boltSafe(strikeBlock(p)); k++) p = p.add(0, 1, 0);
-        if (!boltSafe(strikeBlock(p))) return;
+        for (int k = 0; k < 4 && !boltSafe(level(), strikeBlock(p)); k++) p = new Vec3(p.x, strikeBlock(p).getY() + 1 + BOLT_LIFT, p.z);
+        if (!boltSafe(level(), strikeBlock(p))) return;
         LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(s);
         if (bolt == null) return;
         bolt.moveTo(p.x, p.y, p.z);
@@ -404,16 +426,10 @@ public class StormTitan extends TitanBoss {
         return BlockPos.containing(p.x, p.y - 1.0E-6, p.z);
     }
 
-    /** Whether a bolt striking this block changes nothing: no weathering copper, no rod but the titan's own. */
-    boolean boltSafe(BlockPos strike) {
-        BlockState s = level().getBlockState(strike);
-        if (s.getBlock() instanceof WeatheringCopper) return false;
-        if (s.getBlock() instanceof LightningRodBlock) {
-            if (!isOwnRod(strike)) return false; // a player's rod: its redstone would fire
-            BlockPos under = strike.relative(s.getValue(LightningRodBlock.FACING).getOpposite());
-            return !(level().getBlockState(under).getBlock() instanceof WeatheringCopper);
-        }
-        return true;
+    /** Whether a bolt striking this block changes nothing: it is neither weathering copper nor a lightning rod. */
+    static boolean boltSafe(Level level, BlockPos strike) {
+        Block b = level.getBlockState(strike).getBlock();
+        return !(b instanceof WeatheringCopper) && !(b instanceof LightningRodBlock);
     }
 
     /** The ground (top of the block one can stand on) under a point, looked for from {@code fromY}; null where there is none. */
@@ -509,13 +525,24 @@ public class StormTitan extends TitanBoss {
     }
 
     /**
+     * Whether the sky bolt's target is still in the air at the impact: gliding, flying, or more than
+     * {@link BossAi#FLY_HEIGHT} above the ground (not while it levitates), as the flying rule sees it. Not the rule's
+     * time aloft ({@link #airborne}'s third test): the rule starts it afresh as the bolt begins.
+     */
+    private static boolean stillAirborne(LivingEntity t) {
+        return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying)
+                || (!t.hasEffect(MobEffects.LEVITATION) && BossAi.heightAboveGround(t) > BossAi.FLY_HEIGHT);
+    }
+
+    /**
      * The sky bolt: lightning strikes the target itself, if it is still in reach and sight, and pulls it down (grounded).
-     * Only the target: nothing on the ground under it is hit.
+     * Only the target: nothing on the ground under it is hit. A target that obeyed the warning and came down (it is no
+     * longer in the air) is not hit, but grounded all the same, so it cannot take off again at once.
      */
     private void skyBolt(LivingEntity t) {
         if (!t.isAlive() || t.level() != level() || !isEnemy(t) || distanceTo(t) > SKY_BOLT_RANGE || !hasLineOfSight(t)) return;
         lightningAt(t.position());
-        hitTarget(t, SKY_BOLT_DAMAGE);
+        if (stillAirborne(t)) hitTarget(t, SKY_BOLT_DAMAGE);
         BossAi.groundTarget(this, t);
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, t.getX(), t.getY() + t.getBbHeight() * 0.5, t.getZ(), 24, 0.4, 0.6, 0.4, 0.3);
     }
@@ -754,7 +781,10 @@ public class StormTitan extends TitanBoss {
         }
     }
 
-    /** Ticks each zone of the closing wall shows: the stretch the wall sweeps meanwhile, then the next one. */
+    /**
+     * Ticks between two steps of the closing wall's zone: each step shows the stretch the wall sweeps meanwhile and lives
+     * one tick longer, a moving zone handed over to the next step ({@link Telegraph#moving()}).
+     */
     public static final int WALL_ZONE_TICKS = 3;
     /** The zone of the wall's stretch now (eye_of_storm): its hits lie inside it. */
     private Telegraph wallZone;
@@ -766,19 +796,21 @@ public class StormTitan extends TitanBoss {
 
     /**
      * One tick of eye_of_storm, {@code k} ticks after its impact: the wall of lightning at {@link #wallRadius}, closing
-     * in, shown as a steady ring zone over the stretch it sweeps in the next {@link #WALL_ZONE_TICKS} ticks (so the
-     * ring is seen closing in; the windup's zone showed the whole storm); it hits (once each) every enemy in the storm
-     * within {@link #WALL_BAND} of it and inside that zone, outside the eye (a hit swallowed by the damage cooldown is
-     * tried again while it is still on the wall). Everyone in the storm outside the eye is drawn toward the eye
-     * ({@link #EYE_PULL}; less in water), never toward a drop with no ground a block ahead.
+     * in, shown as one step of a moving ring zone over the stretch it sweeps in the next {@link #WALL_ZONE_TICKS} ticks
+     * (at full strength, re-made where the wall is every {@link #WALL_ZONE_TICKS} ticks with a life one longer, so each
+     * step hands over to the next without a gap: the ring is seen closing in; the windup's zone showed the whole storm);
+     * it hits (once each) every enemy in the storm within {@link #WALL_BAND} of it and inside the step shown now, outside
+     * the eye (a hit swallowed by the damage cooldown is tried again while it is still on the wall). Everyone in the
+     * storm outside the eye is drawn toward the eye ({@link #EYE_PULL}; less in water), never toward a drop with no
+     * ground a block ahead.
      */
     private void eyeTick(int k) {
         Vec3 c = aimFrom;
         double r = wallRadius(k);
         if (k % WALL_ZONE_TICKS == 0) {
             double inner = Math.max(EYE_RADIUS, wallRadius(k + WALL_ZONE_TICKS - 1) - WALL_BAND);
-            wallZone = Telegraph.ring(aimZone.origin(), inner, r + WALL_BAND).steady();
-            telegraph(wallZone, stageColor(), WALL_ZONE_TICKS);
+            wallZone = Telegraph.ring(aimZone.origin(), inner, r + WALL_BAND).moving();
+            telegraph(wallZone, stageColor(), WALL_ZONE_TICKS + 1);
         }
         int n = Math.max(16, (int) (r * 4));
         for (int s = 0; s < n; s++) {
@@ -854,12 +886,14 @@ public class StormTitan extends TitanBoss {
     /**
      * A strike from the sky at {@code spot}: a steady warning circle (it belongs to no attack: an attack cut short does
      * not take it away), then {@link #SKY_STRIKE_WARN} ticks later the bolt, hitting everyone in it (not in a scene: a
-     * stage change deals no damage).
+     * stage change deals no damage). None at all once a storm move has begun meanwhile (trap 7: the tempest's gaps and
+     * the calm eye stay safe).
      */
     private void skyStrike(Vec3 spot) {
         Telegraph z = Telegraph.circle(spot, SKY_STRIKE_RADIUS).steady();
         telegraph(z, stageColor(), SKY_STRIKE_WARN);
         laterUnlessDead(SKY_STRIKE_WARN, () -> {
+            if (stormBusy()) return;
             lightningAt(spot);
             if (inScene()) return;
             for (LivingEntity e : enemiesIn(z)) hitTarget(e, SKY_STRIKE_DAMAGE);
@@ -876,6 +910,8 @@ public class StormTitan extends TitanBoss {
     private long rodNextStrike;
     /** The strikes warned for the coming strike time: the rod's tip (or the storm point) and its circle. Not saved. */
     private final List<RodStrike> rodWarned = new ArrayList<>();
+    /** Game time the strikes in {@link #rodWarned} were warned. */
+    private long rodWarnedAt;
 
     private record RodStrike(BlockPos spot, boolean rod, Telegraph zone) {}
 
@@ -901,11 +937,6 @@ public class StormTitan extends TitanBoss {
         return rodNextStrike;
     }
 
-    /** Whether the block is one of its standing rods (either block of one). */
-    boolean isOwnRod(BlockPos p) {
-        return rodTips.contains(p) || rodTips.contains(p.above());
-    }
-
     /**
      * Its rods as the arena record has them: a rod stands while both its blocks do. A rod with one block broken falls:
      * its other block is restored at once (it is not restored itself: the player broke it).
@@ -920,15 +951,24 @@ public class StormTitan extends TitanBoss {
             else fallen.addAll(col);
         }
         if (!fallen.isEmpty()) arena().restore(fallen);
-        if (rodTips.isEmpty()) WATCHED.remove(this);
-        else WATCHED.add(this);
+    }
+
+    /**
+     * Whether the rod with this tip stands now: a rod it knows ({@link #rodTips}, looked at every 10 ticks) whose two
+     * blocks are both still lightning rods (one a player broke since is no rod: it strikes nothing).
+     */
+    private boolean rodStands(BlockPos tip) {
+        return rodTips.contains(tip) && level().getBlockState(tip).is(Blocks.LIGHTNING_ROD)
+                && level().getBlockState(tip.below()).is(Blocks.LIGHTNING_ROD);
     }
 
     /**
      * The rods' strike cycle (also the storm points'), in game time so it survives a reload: {@link #ROD_WARN} ticks
      * before each strike a steady warning circle round every standing rod; on the strike lightning strikes each one still
-     * standing and hits everyone in its circle. A cycle whose warning time falls in the tempest or the eye, or in a
-     * scene, or right after a reload (no warning shown), strikes nothing.
+     * standing and hits everyone in its circle. A cycle strikes nothing whose warning time falls in the tempest or the
+     * eye, or in a scene, or right after a reload (no warning shown); nor when a storm move has begun since its warning
+     * (trap 7), or its warning is older than {@link #ROD_WARN} + 2 ticks (shown before a time in which the cycle did not
+     * run: its circles are long gone). A stage change starts the cycle afresh, a whole one after its scene.
      */
     private void tickRods() {
         if (rodNextStrike <= 0) return;
@@ -944,15 +984,19 @@ public class StormTitan extends TitanBoss {
             }
             for (BlockPos tip : rodTips) warnRod(tip.below(), tip, true);
             for (BlockPos p : stormPoints) warnRod(p, p, false);
+            rodWarnedAt = now;
             return;
         }
         if (now < rodNextStrike) return;
         boolean points = false;
-        for (RodStrike s : rodWarned) {
-            if (s.rod() && !rodTips.contains(s.spot())) continue; // broken during the warning
-            points |= !s.rod();
-            lightningAt(s.rod() ? Vec3.atBottomCenterOf(s.spot().above()) : s.zone().origin());
-            for (LivingEntity e : enemiesIn(s.zone())) hitTarget(e, ROD_DAMAGE);
+        if (now - rodWarnedAt <= ROD_WARN + 2 && !stormBusy()) {
+            for (RodStrike s : rodWarned) {
+                if (s.rod() && !rodStands(s.spot())) continue; // broken during the warning
+                points |= !s.rod();
+                // On the tip, just above it: the bolt strikes the air over the rod, so the rod powers nothing.
+                lightningAt(s.rod() ? Vec3.atBottomCenterOf(s.spot().above()).add(0, BOLT_LIFT, 0) : s.zone().origin());
+                for (LivingEntity e : enemiesIn(s.zone())) hitTarget(e, ROD_DAMAGE);
+            }
         }
         if (points && --stormPointStrikes <= 0) stormPoints.clear();
         rodWarned.clear();
@@ -1037,8 +1081,7 @@ public class StormTitan extends TitanBoss {
             return;
         }
         rodTips.add(base.above());
-        WATCHED.add(this);
-        lightningAt(Vec3.atBottomCenterOf(base.above(2)));
+        lightningAt(Vec3.atBottomCenterOf(base.above(2)).add(0, BOLT_LIFT, 0)); // just above the tip: powers nothing
         playSound(SoundEvents.COPPER_PLACE, 2f, 0.6f);
     }
 
@@ -1050,43 +1093,51 @@ public class StormTitan extends TitanBoss {
     }
 
     /**
-     * Storm Titans with standing rods (server thread). A natural bolt of the thunderstorm drawn to one of their rods is
-     * made visual as it joins the level ({@link RodGuard}): it would set fire to no block (a rod's top holds no fire), but
-     * it would strike, burn and charge whatever stands within 3 blocks of the rod. Removed titans drop out (weakly held).
+     * Whether the block is one of a Storm Titan's lightning rods, as the arena record has it (a {@link #RODS} edit
+     * standing there): also while the titan that grew it is unloaded and the rod's chunk is not.
      */
-    private static final Set<StormTitan> WATCHED = Collections.newSetFromMap(new WeakHashMap<>());
+    static boolean isTitanRod(ServerLevel level, BlockPos p) {
+        return RODS.equals(ArenaEditData.get(level).standingTag(level, p));
+    }
 
-    /** Natural lightning on a Storm Titan's rod is visual only. */
+    /**
+     * Natural lightning on a Storm Titan's rod changes nothing. A bolt of a thunderstorm (lightning rods draw them from
+     * 128 blocks round) or any other one that joins the level striking one of its rods (the arena record decides, so it
+     * holds while the titan is unloaded) is made visual: it would strike, burn and charge whatever stands within 3
+     * blocks of the rod. And it is put {@link #BOLT_LIFT} above the rod, so it strikes the air over it: the rod powers
+     * none of its neighbours (a player's door, piston or TNT beside it would fire). It looks the same.
+     */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class RodGuard {
         private RodGuard() {}
 
         @SubscribeEvent
         public static void onJoin(EntityJoinLevelEvent e) {
-            if (WATCHED.isEmpty() || e.getLevel().isClientSide() || !(e.getEntity() instanceof LightningBolt bolt)) return;
+            if (e.getLevel().isClientSide() || !(e.getEntity() instanceof LightningBolt bolt) || !(e.getLevel() instanceof ServerLevel sl)) return;
             BlockPos strike = strikeBlock(bolt.position());
-            for (StormTitan t : List.copyOf(WATCHED)) {
-                if (t.isRemoved()) {
-                    WATCHED.remove(t);
-                } else if (t.level() == e.getLevel() && t.isOwnRod(strike)) {
-                    bolt.setVisualOnly(true);
-                    return;
-                }
-            }
+            if (!isTitanRod(sl, strike)) return;
+            BlockPos top = strike;
+            while (isTitanRod(sl, top.above())) top = top.above();
+            bolt.setVisualOnly(true);
+            bolt.setPos(bolt.getX(), top.getY() + 1 + BOLT_LIFT, bolt.getZ()); // it has not joined yet: nothing tracks it
         }
     }
 
     // ------------------------------------------------------------------ stage changes, hiding, saving
 
     /**
-     * A stage change, in its TRANSITION scene: no damage and no push. The static fields go. Stage 2: the lightning rods
-     * grow in a ring, each with a bolt. Stage 3: a ring of harmless bolts. Either starts a thunderstorm.
+     * A stage change, in its TRANSITION scene: no damage and no push. The static fields go. The rods' cycle starts
+     * afresh: a warning shown before the scene is dropped (no passive tick runs in the scene, so its strike would come
+     * as the scene ends, its circles long gone), and the rods strike next a whole cycle after the scene. Stage 2: the
+     * lightning rods grow in a ring, each with a bolt. Stage 3: a ring of harmless bolts. Either starts a thunderstorm
+     * where the weather cycle runs ({@link #startStorm}).
      */
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
         for (Hazard h : staticFields) h.discard();
         staticFields.clear();
+        rodWarned.clear();
         if (phase == 1) {
             growRods();
         } else {
@@ -1097,7 +1148,8 @@ public class StormTitan extends TitanBoss {
                 if (g != null) laterUnlessDead(4 + k * 3, () -> lightningAt(g));
             }
         }
-        s.setWeatherParameters(0, 6000, true, true);
+        if (rodNextStrike > 0) rodNextStrike = level().getGameTime() + sceneTicksLeft() + ROD_EVERY;
+        startStorm(s);
     }
 
     /** A hidden target: the titan rides the lightning to it (a teleport, with a bolt where it left and where it lands). */
@@ -1110,9 +1162,60 @@ public class StormTitan extends TitanBoss {
         return true;
     }
 
+    // ------------------------------------------------------------------ the weather
+
+    /**
+     * The weather before its first thunderstorm (clear, rain and thunder times; raining, thundering), put back when the
+     * fight ends ({@link #restoreWeather}); null while it has changed nothing. Saved: a chunk unload keeps the storm and
+     * the fight resumes.
+     */
+    private CompoundTag weatherBefore;
+
+    /**
+     * Its stage change's thunderstorm ({@link #STORM_TICKS}, the 1.x storm), only where the weather cycle runs: with
+     * doWeatherCycle false the storm's time would never run down (a lasting storm: monsters by day, real lightning
+     * starting fires and charging creepers), so the weather stays as it is. The first one keeps the weather before it.
+     */
+    private void startStorm(ServerLevel s) {
+        if (!s.getGameRules().getBoolean(GameRules.RULE_WEATHER_CYCLE)) return;
+        if (weatherBefore == null) {
+            ServerLevelData d = (ServerLevelData) s.getLevelData();
+            CompoundTag w = new CompoundTag();
+            w.putInt("ClearTime", d.getClearWeatherTime());
+            w.putInt("RainTime", d.getRainTime());
+            w.putInt("ThunderTime", d.getThunderTime());
+            w.putBoolean("Raining", d.isRaining());
+            w.putBoolean("Thundering", d.isThundering());
+            weatherBefore = w;
+        }
+        s.setWeatherParameters(0, STORM_TICKS, true, true);
+    }
+
+    /** The fight is over (its death, or a removal that is no unload): the weather before its storm comes back, once. */
+    private void restoreWeather() {
+        if (weatherBefore == null || !(level() instanceof ServerLevel s)) return;
+        ServerLevelData d = (ServerLevelData) s.getLevelData();
+        d.setClearWeatherTime(weatherBefore.getInt("ClearTime"));
+        d.setRainTime(weatherBefore.getInt("RainTime"));
+        d.setThunderTime(weatherBefore.getInt("ThunderTime"));
+        d.setRaining(weatherBefore.getBoolean("Raining"));
+        d.setThundering(weatherBefore.getBoolean("Thundering"));
+        weatherBefore = null;
+    }
+
+    @Override
+    public void die(DamageSource src) {
+        boolean wasDead = dead;
+        super.die(src);
+        if (!level().isClientSide && !wasDead && dead) restoreWeather(); // an event may cancel the death
+    }
+
+    /** A removal for good (the end of the death scene, a discard) ends the fight: the weather comes back. An unload keeps it. */
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide) WATCHED.remove(this);
+        if (!level().isClientSide && reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
+            restoreWeather();
+        }
         super.remove(reason);
     }
 
@@ -1124,6 +1227,7 @@ public class StormTitan extends TitanBoss {
             tag.putLongArray("StormPoints", stormPoints.stream().mapToLong(BlockPos::asLong).toArray());
             tag.putInt("StormPointStrikes", stormPointStrikes);
         }
+        if (weatherBefore != null) tag.put("WeatherBefore", weatherBefore.copy());
     }
 
     @Override
@@ -1133,5 +1237,6 @@ public class StormTitan extends TitanBoss {
         stormPoints.clear();
         for (long p : tag.getLongArray("StormPoints")) stormPoints.add(BlockPos.of(p));
         stormPointStrikes = tag.getInt("StormPointStrikes");
+        weatherBefore = tag.contains("WeatherBefore", Tag.TAG_COMPOUND) ? tag.getCompound("WeatherBefore").copy() : null;
     }
 }
