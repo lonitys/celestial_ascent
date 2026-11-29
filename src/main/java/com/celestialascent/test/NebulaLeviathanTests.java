@@ -2374,4 +2374,31 @@ public final class NebulaLeviathanTests {
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
         });
     }
+
+    /**
+     * The leviathan's aimed stars lead a player by its own walking, as the Sun Herald's rain does: a player's walking never shows in its
+     * delta movement on the server (a test player keeps its last knockback there for ever), so a player is led by
+     * {@code getKnownMovement} (zero for a player that sent no move), 10 of its moves ahead, level; a mob by its delta
+     * movement.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = MECHANICS)
+    public static void starsLeadAPlayerByItsOwnMove(GameTestHelper h) {
+        NebulaLeviathan boss = leviathan(h, LEV_ON, 1);
+        boss.setNoAi(true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 6.5));
+        p.setDeltaMovement(0.8, 0.1, 0); // a knockback the test player keeps
+        Vec3 lead = boss.starLead(p);
+        h.assertTrue(lead.distanceTo(p.position()) < 1e-9, "no move sent: led to where it stands, not by its delta movement: " + lead.subtract(p.position()));
+        p.setKnownMovement(new Vec3(0.12, 0.3, -0.05));
+        lead = boss.starLead(p);
+        h.assertTrue(lead.distanceTo(p.position().add(1.2, 0, -0.5)) < 1e-9, "led 10 of its moves ahead, level: " + lead.subtract(p.position()));
+        net.minecraft.world.entity.animal.Pig pig = h.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(12, 2, 6));
+        pig.setNoAi(true);
+        pig.setDeltaMovement(0.05, 0, 0.02);
+        lead = boss.starLead(pig);
+        h.assertTrue(lead.distanceTo(pig.position().add(0.5, 0, 0.2)) < 1e-9, "a mob: by its delta movement: " + lead.subtract(pig.position()));
+        pig.discard();
+        done(h, boss, p);
+        h.succeed();
+    }
 }

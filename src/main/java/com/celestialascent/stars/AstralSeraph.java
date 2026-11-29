@@ -471,6 +471,17 @@ public class AstralSeraph extends FlyingBoss {
         return position().add(0, getBbHeight() * 0.55, 0);
     }
 
+    /**
+     * Where a lance aimed at {@code e} leads it to: {@link #LANCE_LEAD} ticks ahead, going by how it moves now, level. A
+     * player's walking never shows in its delta movement on the server (the server only sets that from pushes, and a test
+     * player keeps its last knockback in it for ever), so a player's is its last move as its client sent it
+     * ({@code getKnownMovement}: zero for a mock player, which sends none); anything else's is its delta movement (the
+     * Sun Herald's rain leads the same way). A GameTest hook.
+     */
+    public Vec3 lanceLead(LivingEntity e) {
+        return e.position().add(e.getKnownMovement().multiply(LANCE_LEAD, 0, LANCE_LEAD));
+    }
+
     /** The lances' targets: the attack's target and every other enemy player within 40 blocks. */
     private Set<LivingEntity> lanceTargets(LivingEntity t) {
         Set<LivingEntity> out = new LinkedHashSet<>();
@@ -484,7 +495,7 @@ public class AstralSeraph extends FlyingBoss {
      * falls, then it shatters there, hitting everyone in the column it fell through.
      */
     private void lanceAt(LivingEntity e) {
-        Vec3 lead = e.position().add(e.getDeltaMovement().multiply(LANCE_LEAD, 0, LANCE_LEAD));
+        Vec3 lead = lanceLead(e);
         double jx = Mth.clamp(random.nextGaussian() * 0.5, -LANCE_JITTER, LANCE_JITTER), jz = Mth.clamp(random.nextGaussian() * 0.5, -LANCE_JITTER, LANCE_JITTER);
         Vec3 at = aimGround(new Vec3(lead.x + jx, 0, lead.z + jz), e);
         Telegraph zone = Telegraph.circle(at, LANCE_RADIUS);
