@@ -96,6 +96,47 @@ public final class FailedTestCleanup {
         }
     };
 
+    /**
+     * Leftovers from disk. A boss a test carried out of its loaded ground (a teleport home 50 blocks off, a blink, a
+     * throw) into a chunk that is not loaded is unloaded and saved with that chunk at once: the test's own discard then
+     * hits an instance already gone, and {@code succeed()}'s sweep never sees it. The same goes for one left standing just
+     * outside the sweep when the run ends. It comes back whenever a later test (often a later run: the GameTest world is
+     * kept) loads that chunk, and fights there (a Sentinel Construct was found 2 blocks off an old floor). So in the
+     * GameTest server a mob of this mod that loads from disk is dropped as it loads (its join cancelled, so it is not
+     * saved again), unless it loads in the ground of a test still running ({@link #dropsOnLoad}).
+     */
+    @SubscribeEvent
+    public static void dropLeftovers(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
+        if (e.getLevel().isClientSide() || !GameTestHooks.isGametestServer() || !(e.getLevel() instanceof ServerLevel level)) return;
+        if (!dropsOnLoad(e.getEntity(), e.loadedFromDisk(), runningGround(level))) return;
+        e.setCanceled(true);
+        LOGGER.info("Dropped a leftover {} loaded from disk at {} (no test runs there)", EntityType.getKey(e.getEntity().getType()), e.getEntity().position());
+    }
+
+    /**
+     * Whether an entity joining the level is a leftover to drop: a mob of this mod ({@link #isOurs}: a boss, a minion, a
+     * guard) loaded from disk, outside every {@code running} test's ground.
+     */
+    static boolean dropsOnLoad(Entity e, boolean loadedFromDisk, List<AABB> running) {
+        if (!loadedFromDisk || !(e instanceof net.minecraft.world.entity.Mob) || !isOurs(e)) return false;
+        Vec3 at = e.position();
+        return running.stream().noneMatch(g -> g.contains(at));
+    }
+
+    /** The ground of every test still running in that level (its bounds, {@link #GUARD} wider, {@link #MARGIN} higher and lower). */
+    private static List<AABB> runningGround(ServerLevel level) {
+        List<AABB> out = new ArrayList<>();
+        for (GameTestInfo t : GameTestTicker.SINGLETON.testInfos) {
+            if (t.isDone() || t.getLevel() != level || t.getStructureBlockPos() == null) continue;
+            try {
+                out.add(t.getStructureBounds().inflate(GUARD, MARGIN, GUARD));
+            } catch (RuntimeException ex) {
+                // Its structure block is not there: it has no ground yet.
+            }
+        }
+        return out;
+    }
+
     /** Puts {@link #LISTENER} on every test the GameTest ticker runs, before the ticker runs them this tick. */
     @SubscribeEvent
     public static void attach(ServerTickEvent.Pre e) {

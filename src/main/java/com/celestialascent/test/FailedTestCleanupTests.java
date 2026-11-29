@@ -147,6 +147,28 @@ public final class FailedTestCleanupTests {
     }
 
     /**
+     * A mob of this mod that loads from disk in the GameTest server is a leftover of an earlier test or run (a boss carried
+     * into a chunk outside its test's loaded ground by a teleport, a blink or a throw is unloaded and saved with that
+     * chunk, past its test's own discard and succeed()'s sweep, and came back later beside another test): it is dropped
+     * as it loads ({@link FailedTestCleanup#dropsOnLoad}). Not a freshly spawned one, not one loading inside the ground
+     * of a test still running (a test's own reload), not a vanilla mob.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH)
+    public static void leftoverMobsDropAsTheyLoad(GameTestHelper h) {
+        CelestialBoss boss = boss(h, new Vec3(8.5, 1, 11.5));
+        Entity pig = h.spawn(EntityType.PIG, new Vec3(4.5, 2, 4.5));
+        net.minecraft.world.phys.AABB running = h.getBounds();
+        net.minecraft.world.phys.AABB elsewhere = running.move(200, 0, 0);
+        h.assertTrue(FailedTestCleanup.dropsOnLoad(boss, true, List.of(elsewhere)), "a boss from disk, no running test there: dropped");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(boss, true, List.of(running)), "a boss from disk inside a running test: kept");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(boss, false, List.of(elsewhere)), "a fresh boss: kept");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(pig, true, List.of(elsewhere)), "a vanilla mob from disk: kept");
+        boss.discard();
+        pig.discard();
+        h.succeed();
+    }
+
+    /**
      * The real failure path: a nested test fails (an assertion thrown from its body, as any test fails) after making a
      * boss, its minion, a second boss thrown 12 blocks off its floor, a survival player and a mock player. By the time
      * the outer test looks, all five are gone and both players are out of the player list. A second nested test, running

@@ -521,6 +521,12 @@ public final class BossLifecycleTests {
         target.setNoAi(true);
         pinned(h, boss, target);
         BlockPos home = h.absolutePos(new BlockPos(8, 1, 8)).offset(CelestialBoss.HOME_LEASH + 2, 0, 0);
+        // Home is 50 blocks off the floor: its chunk is held loaded for the test, or the teleport would carry the boss into
+        // a chunk that is not loaded, where it is unloaded and saved at once (past the discard below: a leftover for a
+        // later run; FailedTestCleanup.dropLeftovers).
+        net.minecraft.world.level.ChunkPos homeChunk = new net.minecraft.world.level.ChunkPos(home);
+        boolean forced = h.getLevel().getForcedChunks().contains(homeChunk.toLong());
+        h.getLevel().setChunkForced(homeChunk.x, homeChunk.z, true);
         BossAttack slow = BossAttack.of("test_slow").windup(150).active(2).noAnimation();
         Vec3[] at = {null};
         h.runAfterDelay(2, () -> {
@@ -540,6 +546,7 @@ public final class BossLifecycleTests {
             AiRuleTests.unpin(boss);
             target.discard();
             boss.discard();
+            if (!forced) h.getLevel().setChunkForced(homeChunk.x, homeChunk.z, false);
             h.succeed();
         });
     }
