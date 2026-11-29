@@ -430,9 +430,10 @@ def hem_clear(c, swing, hem_bone, hem, floor, sign, active=None):
 
 def cloak_clear(c, active=None):
     """Keeps the cloak's hem off the ground: where the pose would put a panel's hem lower than ``CLOAK_FLOOR`` (a crouch,
-    a bow, a kneel), that panel's top swings back just enough."""
+    a bow, a kneel), that panel's lower half folds back just enough, so it trails behind on the floor like a train
+    while its upper half still hangs from the shoulders."""
     for up, low in CLOAK:
-        hem_clear(c, up, low, CLOAK_HEM[low], CLOAK_FLOOR, 1.0, active)
+        hem_clear(c, low, low, CLOAK_HEM[low], CLOAK_FLOOR, 1.0, active)
 
 
 def tabard_clear(c, active=None):
@@ -565,7 +566,7 @@ def anim_walk_p(p):
             out[nm] = ((0.0, y, z), (pt, 0, 0))
         return out
     bob = lambda t: 0.5 - 0.5 * math.cos(4 * math.pi * (ph(t) - off0))        # 0 at the passing poses
-    hunch = [0.0, 3.0, 7.0][p]
+    hunch = [0.0, 3.0, 5.0][p]
 
     def hip(t):
         return (-0.6 * math.sin(TAU * (ph(t) - off0)), -[1.2, 1.6, 2.6][p] * bob(t), 0.0)
@@ -576,10 +577,10 @@ def anim_walk_p(p):
     c.f("torso", "rotation", lambda t: (1.5 * bob(t) + hunch, [6, 7, 8][p] * math.sin(TAU * (ph(t) - off0)), -1.4 * math.sin(TAU * (ph(t) - off0))))
     c.f("neck", "rotation", lambda t: (-1.0 * bob(t) - hunch * 0.8, -[3, 3.5, 4][p] * math.sin(TAU * (ph(t) - off0)), 0))
     swing = [12, 13, 15][p]
-    spread = [0, 6, 14][p]
+    spread = [0, 4, 9][p]
     for s, nm in SIDES:
         o = 0.0 if s < 0 else 0.5
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s, o=o: M((swing * math.sin(TAU * (ph(t) - off0 + o)) - [0, 4, 8][p], 0,
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s, o=o: M((swing * math.sin(TAU * (ph(t) - off0 + o)) - [0, 3, 6][p], 0,
                                                             spread + 1.5 * (1 - math.cos(TAU * (ph(t) - off0 + o)))), s))
         c.f(f"{nm}_forearm", "rotation", lambda t, o=o: (-[6, 12, 22][p] * (0.6 + 0.4 * math.sin(TAU * (ph(t) - off0 + o) - 1.0)) + [6, 12, 22][p] * (0.6 + 0.4 * math.sin(-1.0)), 0, 0))
         c.f(f"{nm}_hand", "rotation", lambda t, s=s, o=o: M((7 * math.sin(TAU * (ph(t) - off0 + o) - 0.7) - 7 * math.sin(-0.7), 0, [0, 6, 12][p] * (1 - math.cos(TAU * (ph(t) - off0 + o)))), s))
@@ -676,7 +677,7 @@ def anim_void_cleave():
     c.f("torso", "rotation", lambda t: (tremor(t, 16, 16.8, 19, 22, 1.2, 24), 0, 0))
     c.rot("neck", K((0, (0, 0, 0)), (11, (4, -20, 0)), (16, (-4, 22, 0), "snap"), (19, (-2, 24, 0)), (30, (0, 0, 0))))
     c.rot("right_arm", K((0, (0, 0, 0)), (5, (-40, 40, 20)), (11, (-80, 112, 0), "io"), (14, (-88, 60, 0), "in"),
-                         (16, (-88, -25, 0), "lin"), (19, (-74, -55, 0), "out"), (30, (0, 0, 0), "io")))
+                         (16, (-100, 14, 14), "lin"), (19, (-88, -10, 12), "out"), (30, (0, 0, 0), "io")))
     c.rot("right_forearm", K((0, (0, 0, 0)), (11, (-38, 0, 0)), (14, (-14, 0, 0)), (16, (-4, 0, 0)), (19, (-10, 0, 0)), (30, (0, 0, 0))))
     c.rot("right_hand", K((0, (0, 0, 0)), (11, (-20, 0, 25)), (16, (10, 0, -10), "snap"), (30, (0, 0, 0))))
     c.rot("left_arm", K((0, (0, 0, 0)), (11, (-34, 0, -12)), (16, (30, 0, -28), "snap"), (19, (32, 0, -30)), (30, (0, 0, 0))))
@@ -805,15 +806,17 @@ def anim_shadow_step():
                      (14, (10, 30, -2), "snap"), (18, (12, 36, -3)), (30, (0, 0, 0), "io")))
     c.f("torso", "rotation", lambda t: (tremor(t, 14, 14.8, 17, 20, 1.2, 24), 0, 0))
     c.rot("neck", K((0, (0, 0, 0)), (6, (-12, 0, 0)), (st, (-6, 22, 0), "snap"), (14, (-6, -22, 0), "snap"), (30, (0, 0, 0))))
-    sym(c, "{}_arm", (0, (0, 0, 0)), (6, (-58, 28, -2)), (st - 1, (-60, 30, -4)))
-    c.rot("right_arm", K((st, M((-58, 30, -4), -1)), (st + 1, (-40, 10, 20), "snap"), (14, (-30, 0, 40), "snap"), (18, (-26, 0, 42)),
-                         (30, (0, 0, 0), "io")))
-    c.rot("left_arm", K((st, M((-58, 30, -4), 1)), (st + 1, (-70, -90, 0), "snap"), (12, (-84, -112, 0)), (14, (-88, 20, 0), "lin"),
-                        (17, (-76, 50, 0), "out"), (30, (0, 0, 0), "io")))
-    sym(c, "{}_forearm", (0, (0, 0, 0)), (6, (-96, 0, 0)), (st - 1, (-100, 0, 0)))
-    c.rot("right_forearm", K((st, (-100, 0, 0)), (st + 1, (-30, 0, 0), "snap"), (14, (-14, 0, 0)), (30, (0, 0, 0))))
-    c.rot("left_forearm", K((st, (-100, 0, 0)), (st + 1, (-36, 0, 0), "snap"), (12, (-38, 0, 0)), (14, (-6, 0, 0), "lin"), (17, (-10, 0, 0)),
-                            (30, (0, 0, 0))))
+    # drawn in before its chest as it sinks (both arms), then out of the shadows: the left wound back high and swept
+    # across at the impact, the right thrown out for balance
+    inR, inL = M((-60, 30, -4), -1), M((-60, 30, -4), 1)
+    c.rot("right_arm", K((0, (0, 0, 0)), (6, M((-58, 28, -2), -1)), (st - 1, inR), (st + 1, (-40, 10, 20), "snap"), (14, (-30, 0, 40), "snap"),
+                         (18, (-26, 0, 42)), (30, (0, 0, 0), "io")))
+    c.rot("left_arm", K((0, (0, 0, 0)), (6, M((-58, 28, -2), 1)), (st - 1, inL), (st + 1, (-70, -90, 0), "snap"), (12, (-84, -112, 0)),
+                        (14, (-88, 20, 0), "lin"), (17, (-76, 50, 0), "out"), (30, (0, 0, 0), "io")))
+    c.rot("right_forearm", K((0, (0, 0, 0)), (6, (-96, 0, 0)), (st - 1, (-100, 0, 0)), (st + 1, (-30, 0, 0), "snap"), (14, (-14, 0, 0)),
+                             (30, (0, 0, 0))))
+    c.rot("left_forearm", K((0, (0, 0, 0)), (6, (-96, 0, 0)), (st - 1, (-100, 0, 0)), (st + 1, (-36, 0, 0), "snap"), (12, (-38, 0, 0)),
+                            (14, (-6, 0, 0), "lin"), (17, (-10, 0, 0)), (30, (0, 0, 0))))
     c.rot("left_hand", K((0, (0, 0, 0)), (12, (-20, 0, -25)), (14, (10, 0, 10), "snap"), (30, (0, 0, 0))))
     warp(c, st - 1, st)
     star(c, ((0, 1.0), (6, 0.6), (st - 1, 0.4), (st, 1.5, "snap"), (14, 1.6, "snap"), (20, 1.2), (30, 1.0)))
@@ -926,7 +929,7 @@ def anim_void_chains():
     c.rot("torso", K((0, (0, 0, 0)), (12, (14, 0, 0), "io"), (14, (-4, 0, 0)), (16, (-10, 0, 0), "snap"), (94, (-8, 0, 0)), (108, (0, 0, 0), "io")))
     c.f("torso", "rotation", lambda t: (-4 * heave(t) + tremor(t, 18, 22, 90, 96, 0.8, 21), tremor(t, 18, 22, 90, 96, 0.6, 17, 2), 0))
     c.rot("neck", K((0, (0, 0, 0)), (12, (-8, 0, 0)), (16, (6, 0, 0), "snap"), (94, (5, 0, 0)), (108, (0, 0, 0))))
-    sym(c, "{}_arm", (0, (0, 0, 0)), (12, (30, 30, 40), "io"), (14, (-80, -20, 10), "in"), (16, (12, -8, 24), "snap"), (94, (14, -8, 22)),
+    sym(c, "{}_arm", (0, (0, 0, 0)), (12, (30, 8, 52), "io"), (14, (-80, -10, 18), "in"), (16, (12, -4, 28), "snap"), (94, (14, -4, 26)),
         (108, (0, 0, 0), "io"))
     sym(c, "{}_forearm", (0, (0, 0, 0)), (12, (-30, 0, 0)), (14, (-4, 0, 0)), (16, (-70, 0, 0), "snap"), (94, (-72, 0, 0)), (108, (0, 0, 0)))
     sym(c, "{}_hand", (0, (0, 0, 0)), (12, (20, 0, 0)), (14, (-30, 0, 0)), (16, (40, 0, 20), "snap"), (94, (40, 0, 20)), (108, (0, 0, 0)))
@@ -1020,9 +1023,9 @@ def anim_abyssal_throne():
 # ------------------------------------------------------------------------------------------------ scenes
 
 # A kneeling foot: on its toes, the heel up (its pitch, degrees), the knee just on the ground.
-KNEEL_PITCH = 78
-KNEEL_ANKLE = (3.5, 16.0)    # how far the ankle steps up and back as the foot tips onto its toes
-KNEEL_HIP = -18.0
+KNEEL_PITCH = 40
+KNEEL_ANKLE = (7.0, 10.0)   # how far the ankle steps up and back as the foot tips onto its toes
+KNEEL_HIP = -11.0
 
 
 def kneel_feet(t, right=None, left=None):
@@ -1054,19 +1057,19 @@ def anim_stagger():
     c = Clip("stagger", tk(TIMINGS.scene("stagger")))
     hipT = T((0, (0, 0, 0)), (4, (0, -0.8, 2.0), "out"), (12, (0.8, KNEEL_HIP + 1.0, 1.0)), (38, (0.8, KNEEL_HIP + 1.4, 1.0)),
              (48, (0, -0.6, 0)), (50, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (4, (-6, 0, 0), "out"), (12, (8, -6, 2)), (38, (8, -6, 2)), (48, (1, 0, 0)), (50, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (4, (-6, 0, 0), "out"), (12, (12, -6, 2)), (38, (12, -6, 2)), (48, (1, 0, 0)), (50, (0, 0, 0)))
     twitch = lambda t: sum(pulse(t, a, 1, 4) for a in (17, 26, 33))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.5 * twitch(t), 0)), body_rot=v3(bodyT),
                  feet=lambda t: {**kneel_feet(t, right=(3, 10, 39, 47)),
                                  "left": (tuple(rk.step_arc(t / 0.05, 3, 9, (0, 0, 0), (1.0, 0, -9.0), 3.0) if t / 0.05 < 39 else
                                                 rk.step_arc(t / 0.05, 40, 47, (1.0, 0, -9.0), (0, 0, 0), 3.0)), (0, 0, 0))},
                  knee_out=lambda t: 6 * env(t, tk(4), tk(12), tk(38), tk(48)))
-    c.rot("torso", K((0, (0, 0, 0)), (4, (-14, 0, 0), "out"), (12, (28, -6, -1)), (38, (26, -6, -1)), (48, (2, 0, 0)), (50, (0, 0, 0))))
+    c.rot("torso", K((0, (0, 0, 0)), (4, (-14, 0, 0), "out"), (12, (38, -6, -1)), (38, (36, -6, -1)), (48, (2, 0, 0)), (50, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (3 * twitch(t), 2 * shake(t, 9, 1.0, 2) * env(t, tk(12), tk(16), tk(34), tk(38)), 0))
     c.rot("neck", K((0, (0, 0, 0)), (4, (-10, 0, 0), "out"), (12, (10, 0, 0)), (38, (10, 0, 0)), (46, (0, 0, 0))))
     c.rot("head", K((0, (0, 0, 0)), (4, (-14, 0, 0), "out"), (12, (20, 0, 6)), (38, (18, 0, 6)), (42, (-4, 0, 0)), (50, (0, 0, 0))))
     c.f("head", "rotation", lambda t: (0, 6 * math.sin(TAU * (t - tk(18)) / 1.1) * env(t, tk(18), tk(24), tk(32), tk(38)), 0))
-    claw_r = solve(c, 12, -1, (-18.0, 0.4, -16.0), (-30, 0, 10, -20), strict=CONTACT_TOL)
+    claw_r = solve(c, 12, -1, (-16.0, 0.4, -18.0), (-30, 0, 10, -20), strict=CONTACT_TOL)
     c.rot("right_arm", K((0, (0, 0, 0)), (4, (24, 0, 34), "out"), (12, tuple(claw_r.arm)), (38, tuple(claw_r.arm)), (48, (-4, 0, 2)),
                          (50, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (4, (-20, 0, 0)), (12, tuple(claw_r.fore)), (38, tuple(claw_r.fore)), (50, (0, 0, 0))))
@@ -1129,9 +1132,9 @@ def anim_phase2():
     c = Clip("phase2", tk(70))
     S = TIMINGS.beat("phase2", "surge")[0]
     return _surge(c, S, {"torso": ((0, (0, 0, 0)), (3, (-8, 0, 0), "out"), (S - 2, (18, 0, 0))),
-                         "arm": ((0, (0, 0, 0)), (3, (10, 0, 24), "out"), (S - 2, (-62, -48, 0))),
-                         "fore": ((0, (0, 0, 0)), (3, (-10, 0, 0), "out"), (S - 2, (-90, 0, 0)))},
-                  (-22, 0, 108), 18.0)
+                         "arm": ((0, (0, 0, 0)), (3, (10, 0, 24), "out"), (S - 2, (-72, -16, 24))),
+                         "fore": ((0, (0, 0, 0)), (3, (-10, 0, 0), "out"), (S - 2, (-62, 0, 0)))},
+                  (15, 0, 112), 18.0)
 
 
 def anim_phase3():
@@ -1142,9 +1145,9 @@ def anim_phase3():
     c = Clip("phase3", tk(70))
     S = TIMINGS.beat("phase3", "surge")[0]
     return _surge(c, S, {"torso": ((0, (0, 0, 0)), (4, (28, 0, 0), "snap"), (S - 2, (-10, 0, 0), "out")),
-                         "arm": ((0, (0, 0, 0)), (4, (-30, 0, -20), "snap"), (S - 2, (-14, 0, -150), "out")),
+                         "arm": ((0, (0, 0, 0)), (4, (-44, 0, 8), "snap"), (S - 2, (-14, 0, 150), "out")),
                          "fore": ((0, (0, 0, 0)), (4, (-40, 0, 0), "snap"), (S - 2, (-24, 0, 0), "out"))},
-                  (-30, 0, 100), -6.0, crown_peak=8.0, star_peak=2.4)
+                  (18, 0, 118), -6.0, crown_peak=8.0, star_peak=2.4)
 
 
 def anim_intro():
@@ -1165,12 +1168,12 @@ def anim_intro():
     hipT = T((0, (0, KNEEL_HIP + 1.0, 1.0)), (IGN, (0, KNEEL_HIP + 1.0, 1.0)), (IGN + 6, (0, KNEEL_HIP + 6.0, 0.6), "io"),
              (ST, (0, 0, 0), "io"), (60, (0, 0, 0)), (ROAR - 2, (0, -3.5, 0.4)), (ROAR, (0, -0.5, 0.2), "snap"), (86, (0, -0.8, 0.2)),
              (108, (0, 0, 0), "io"), (120, (0, 0, 0)))
-    bodyT = T((0, (6, 0, 0)), (IGN, (6, 0, 0)), (ST, (0, 0, 0), "io"), (ROAR - 2, (6, 0, 0)), (ROAR, (-5, 0, 0), "snap"), (86, (-4, 0, 0)),
+    bodyT = T((0, (12, 0, 0)), (IGN - 4, (12, 0, 0)), (ST, (0, 0, 0), "io"), (ROAR - 2, (6, 0, 0)), (ROAR, (-5, 0, 0), "snap"), (86, (-4, 0, 0)),
               (108, (0, 0, 0)), (120, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT),
                  feet=lambda t: kneel_feet(t + tk(0), right=(-20, -10, IGN + 2, ST - 4), left=(-20, -10, IGN + 5, ST)),
                  knee_out=lambda t: float(T((0, (5, 0, 0)), (IGN, (5, 0, 0)), (ST, (0, 0, 0)), (ROAR - 2, (6, 0, 0)), (86, (3, 0, 0)), (108, (0, 0, 0)))(t)[0]))
-    c.rot("torso", K((0, (22, 0, 0)), (IGN - 4, (24, 0, 0)), (IGN, (10, 0, 0), "out"), (ST, (-4, 0, 0), "io"), (44, (0, 0, 0)),
+    c.rot("torso", K((0, (38, 0, 0)), (IGN - 4, (38, 0, 0)), (IGN, (16, 0, 0), "out"), (ST, (-4, 0, 0), "io"), (44, (0, 0, 0)),
                      (52, (0, -14, 0), "io"), (60, (0, 10, 0), "io"), (ROAR - 2, (16, 0, 0), "io"), (ROAR, (-18, 0, 0), "snap"),
                      (86, (-16, 0, 0)), (108, (0, 0, 0), "io"), (120, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (1.4 * trem(t), shake(t, 16, 1.0, 3) * env(t, tk(ROAR + 1), tk(ROAR + 4), tk(84), tk(90)), 0))
@@ -1180,12 +1183,12 @@ def anim_intro():
                     (52, (0, -26, 0), "io"), (60, (0, 22, 0), "io"), (66, (4, 0, 0), "io"), (ROAR, (-24, 0, 0), "snap"), (86, (-22, 0, 0)),
                     (108, (0, 0, 0), "io"), (120, (0, 0, 0))))
     # claws on the ground before it while it kneels (solved, asserted), up at its sides as it stands
-    down = {s: solve(c, 0, s, MP((-17.0, 0.4, -14.0), s), (-34, 0, 10, -24), strict=CONTACT_TOL) for s, _ in SIDES}
+    down = {s: solve(c, 0, s, MP((-16.0, 0.4, -18.0), s), (-34, 0, 10, -24), strict=CONTACT_TOL) for s, _ in SIDES}
     for s, nm in SIDES:
         g = down[s]
         solved_arm(c, nm, ((0, g), (IGN - 4, g), (IGN + 2, (M((-30, 0, 30), s), -40), "out"), (ST, (M((-6, 0, 8), s), -10), "io"),
-                           (60, ((0, 0, 0), 0)), (ROAR - 2, (M((-56, -40, 0), s), -80), "io"), (ROAR, (M((-28, 0, 100), s), -16), "snap"),
-                           (86, (M((-26, 0, 96), s), -18)), (108, ((0, 0, 0), 0), "io"), (120, ((0, 0, 0), 0))))
+                           (60, ((0, 0, 0), 0)), (ROAR - 2, (M((-72, -16, 24), s), -62), "io"), (ROAR, (M((15, 0, 112), s), -16), "snap"),
+                           (86, (M((14, 0, 108), s), -18)), (108, ((0, 0, 0), 0), "io"), (120, ((0, 0, 0), 0))))
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((shake(t, 23, 1.4, s) * env(t, tk(ROAR + 1), tk(ROAR + 4), tk(84), tk(90)), 0, 0), s))
     sym(c, "{}_hand", (0, (20, 0, 0)), (IGN - 4, (20, 0, 0)), (ST, (0, 0, 0)), (ROAR - 2, (20, 0, 0)), (ROAR, (-20, 0, 30), "snap"),
         (86, (-18, 0, 28)), (108, (0, 0, 0)), (120, (0, 0, 0)))
@@ -1238,15 +1241,15 @@ def anim_death():
     build = lambda t: env(t, tk(84), tk(92), tk(C - 1), tk(C))
     hipT = T((0, (0, 0, 0)), (5, (0, 0.6, 2.0), "out"), (20, (0, -1.5, 2.6)), (36, (0, -3.0, 1.6)), (KN, (0, KNEEL_HIP + 1.4, 0.8)),
              (C, (0, KNEEL_HIP + 1.2, 0.8)), (C + 3, (0, KNEEL_HIP + 2.0, 1.2), "snap"), (F, (0, KNEEL_HIP + 0.6, 0.8)), (140, (0, KNEEL_HIP + 0.6, 0.8)))
-    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (6, 0, 2)), (C, (10, 0, 2)), (C + 3, (-6, 0, 0), "snap"),
-              (F, (12, 0, 2)), (140, (12, 0, 2)))
+    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (C, (12, 0, 2)), (C + 3, (-6, 0, 0), "snap"),
+              (F - 16, (12, 0, 2)), (140, (12, 0, 2)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 84, 90, 92, C, 0.6, 24), 0)), body_rot=v3(bodyT),
                  feet=lambda t: {**kneel_feet(t, right=(40, 52), left=(48, 60)),
                                  **({} if t / 0.05 >= 46 else {"left": (tuple(rk.step_arc(t / 0.05, 8, 14, (0, 0, 0), (0.5, 0, 4.0), 2.5)
                                                                               if t / 0.05 < 40 else rk.step_arc(t / 0.05, 40, 46, (0.5, 0, 4.0), (0, 0, 0), 2.0)), (0, 0, 0))})},
                  knee_out=lambda t: 6 * min(1.0, t / tk(50)))
-    c.rot("torso", K((0, (0, 0, 0)), (5, (-18, 0, -4), "out"), (14, (-6, 10, 4)), (28, (8, -4, 6)), (KN, (30, 0, 2), "io"),
-                     (84, (32, 0, 2)), (C - 1, (24, 0, 0), "in"), (C + 3, (-12, 0, 0), "snap"), (F - 16, (36, 0, 4), "io"), (140, (36, 0, 4))))
+    c.rot("torso", K((0, (0, 0, 0)), (5, (-18, 0, -4), "out"), (14, (-6, 10, 4)), (28, (8, -4, 6)), (KN, (38, 0, 2), "io"),
+                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (C + 3, (-12, 0, 0), "snap"), (F - 16, (36, 0, 4), "io"), (140, (36, 0, 4))))
     c.f("torso", "rotation", lambda t: (tremor(t, 5, 8, 26, 32, 1.6, 21) + tremor(t, 84, 90, 92, C, 2.2, 26),
                                         tremor(t, 5, 8, 26, 32, 1.0, 17, 3) + tremor(t, 84, 90, 92, C, 1.2, 23, 2), 0))
     c.rot("neck", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (28, (6, 0, 0)), (KN, (14, 0, 0)), (C - 1, (16, 0, 0)), (C + 2, (-14, 0, 0), "snap"),
@@ -1257,9 +1260,9 @@ def anim_death():
     kneel = {s: solve(c, KN, s, MP((-16.0, 0.4, -18.0), s), (-30, 0, 16, -20), strict=CONTACT_TOL) for s, _ in SIDES}
     for s, nm in SIDES:
         g = kneel[s]
-        clutch = (M((-34, -48, 0), s), -84) if s < 0 else (M((-24, 0, 26), s), -30)
+        clutch = (M((-56, -26, 12), s), -72) if s < 0 else (M((-24, 0, 26), s), -30)
         solved_arm(c, nm, ((0, ((0, 0, 0), 0)), (5, (M((-30, 0, 36), s), -30), "out"), (14, clutch), (28, clutch), (KN, g, "io"), (84, g),
-                           (C - 1, g), (C + 3, (M((-40, 0, 70), s), -20), "snap"), (F - 16, g, "io"), (140, g)))
+                           (C - 1, g), (C + 3, (M((10, 0, 84), s), -20), "snap"), (F - 16, g, "io"), (140, g)))
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 84, 90, 92, C, 2.0, 23, s), 0, 0), s))
     sym(c, "{}_hand", (0, (0, 0, 0)), (5, (-30, 0, 30), "out"), (14, (50, 0, 0)), (28, (46, 0, 0)), (KN, (20, 0, 0)), (C + 3, (-20, 0, 20), "snap"),
@@ -1317,6 +1320,22 @@ SHEETS = {
     "walk": (1, "0:passing,6:,12:L strike,18:,24:passing,36:"),
     "walk_p2": (2, "0:passing,5:,10:L strike,15:,20:passing,30:"),
     "walk_p3": (3, "0:passing,4:,9:L strike,13:,18:passing,27:"),
+    "intro": (1, "0:kneels,6:RISE,14:,22:IGNITE,28:,36:STAND,52:look,60:look,68:gather,70:ROAR,86:hold,100:,120:end"),
+    "phase2": (2, "0:start,3:jolt,10:,14:hunched,16:SURGE,24:,40:hold,52:settling,70:end=idle_p2"),
+    "phase3": (3, "0:start,4:doubled,10:,14:arms up,16:SURGE,24:,40:hold,52:settling,70:end=idle_p3"),
+    "death": (1, "0:blow,5:rocked,16:clutch,30:HALO,40:,50:shards,62:KNEEL,84:,92:flare,96:COLLAPSE,100:,110:fading,120:,128:gone"),
+    "stagger": (1, "0:hit,4:rocked,12:kneels,24:twitch,40:rising,50:end"),
+    "attack.void_cleave": (1, "0:start,5:,11:wound,14:,16:IMPACT,19:,24:,30:end"),
+    "attack.void_meteors": (1, "0:start,5:,10:raised,12:IMPACT R,15:,18:L,24:R,48:last,58:,66:,72:end"),
+    "attack.black_hole": (1, "0:start,6:,11:gathered,14:IMPACT,20:,44:hold,72:,79:,86:end"),
+    "attack.abyssal_rend": (1, "0:start,8:,16:raised,18:,20:IMPACT,24:,28:,40:end"),
+    "attack.shadow_step": (1, "0:start,4:,6:sunk,7:warp,8:STEP out,11:,14:IMPACT,17:,22:,30:end"),
+    "attack.void_snare": (1, "0:start,4:,8:raised,11:clench,12:IMPACT haul,15:,18:,24:,30:end"),
+    "attack.wraith_call": (2, "0:start,6:,12:,15:IMPACT,18:,21:,26:,30:end"),
+    "attack.collapse": (2, "0:start,8:,16:,20:raised,25:IMPACT,28:,34:,40:end"),
+    "attack.void_chains": (2, "0:start,8:,12:coiled,14:,16:IMPACT lock,26:heave,50:,94:,100:,108:end"),
+    "attack.unmaking": (3, "0:start,10:,18:risen,25:warp,26:STEP,31:gather,34:BLAST,44:,52:BLAST,88:BLAST,98:,110:end"),
+    "attack.abyssal_throne": (3, "0:start,8:,14:low,20:,26:raised,30:IMPACT,33:,40:,50:end"),
 }
 
 

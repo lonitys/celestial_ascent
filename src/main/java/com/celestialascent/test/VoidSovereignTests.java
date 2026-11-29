@@ -1348,6 +1348,219 @@ public final class VoidSovereignTests {
         });
     }
 
+    // ------------------------------------------------------------------ the scene clips' effects (stage b)
+
+    /** Every packet sent to a test player since the last call (its connection keeps every packet; taken out). */
+    private static List<Object> packetsSent(ServerPlayer p) {
+        List<Object> out = new ArrayList<>();
+        if (!(p.connection.getConnection().channel() instanceof io.netty.channel.embedded.EmbeddedChannel channel)) return out;
+        for (Object o = channel.readOutbound(); o != null; o = channel.readOutbound()) out.add(o);
+        return out;
+    }
+
+    /**
+     * The sounds of that event in those packets played within 4 blocks of {@code boss} (the tests of other batches run
+     * beside this one, and their bosses' sounds carry).
+     */
+    private static int sounds(List<Object> sent, net.minecraft.sounds.SoundEvent sound, net.minecraft.world.entity.Entity boss) {
+        int n = 0;
+        for (Object o : sent) {
+            if (o instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket pk && pk.getSound().value() == sound
+                    && Math.hypot(pk.getX() - boss.getX(), pk.getZ() - boss.getZ()) < 4) n++;
+        }
+        return n;
+    }
+
+    /** The single dust particles in those packets {@code r} blocks (horizontally) from {@code c}, at its height: a ring's points. */
+    private static int ringPoints(List<Object> sent, Vec3 c, double r) {
+        int n = 0;
+        for (Object o : sent) {
+            if (o instanceof net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket pk
+                    && pk.getParticle().getType() == net.minecraft.core.particles.ParticleTypes.DUST && pk.getCount() == 1
+                    && Math.abs(Math.hypot(pk.getX() - c.x, pk.getZ() - c.z) - r) < 0.15 && Math.abs(pk.getY() - (c.y + 0.2)) < 0.1) n++;
+        }
+        return n;
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_intro")
+    public static void introFollowsTheClipInTheFullIntro(GameTestHelper h) {
+        introFollowsTheClip(h, false);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_intro_veteran")
+    public static void introFollowsTheClipInTheVeteransIntro(GameTestHelper h) {
+        introFollowsTheClip(h, true);
+    }
+
+    /**
+     * The intro follows its clip ({@link VoidSovereign#INTRO_IGNITE}, {@link VoidSovereign#INTRO_ROAR}, shown
+     * {@code clipLag} ticks behind the scene, INTRO always at speed 1), in the full intro and in the veterans' short one:
+     * the star's kindling (its beacon sound) reaches a watching player on exactly the ignite's INTRO tick and no other;
+     * the roar (its ring of void round its feet and its roar) on its tick in the full intro, and never in or after the
+     * veterans' 40-tick intro, whose cut clip ends before it. Each in a batch of its own: for the veterans every player
+     * around must have defeated it.
+     */
+    private static void introFollowsTheClip(GameTestHelper h, boolean veteran) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(ON));
+        Map<ServerPlayer, com.celestialascent.progress.Progress> before = new HashMap<>();
+        if (veteran) {
+            net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+            for (ServerPlayer other : h.getLevel().getEntitiesOfClass(ServerPlayer.class, new AABB(at, at).inflate(80))) {
+                var old = com.celestialascent.progress.Progress.get(other);
+                before.put(other, old);
+                List<net.minecraft.resources.ResourceLocation> kills = new ArrayList<>(old.kills());
+                if (!kills.contains(id)) kills.add(id);
+                other.setData(com.celestialascent.progress.Progress.TYPE, new com.celestialascent.progress.Progress(kills));
+            }
+        }
+        VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON); // no IntroDone: its first AI tick starts the intro
+        long[] start = {-1};
+        Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>(), ring = new HashMap<>();
+        h.onEachTick(() -> {
+            if (start[0] < 0 && boss.scene() == com.celestialascent.boss.BossScene.INTRO) start[0] = boss.sceneStart();
+            List<Object> sent = packetsSent(p);
+            if (start[0] < 0) return;
+            // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
+            int tick = (int) (h.getLevel().getGameTime() - 1 - start[0]);
+            int i = sounds(sent, net.minecraft.sounds.SoundEvents.BEACON_ACTIVATE, boss), r = sounds(sent, net.minecraft.sounds.SoundEvents.WARDEN_ROAR, boss);
+            int g = ringPoints(sent, boss.position(), 2.8);
+            if (i > 0) ignite.merge(tick, i, Integer::sum);
+            if (r > 0) roar.merge(tick, r, Integer::sum);
+            if (g > 0) ring.merge(tick, g, Integer::sum);
+        });
+        h.runAfterDelay(3, () -> {
+            before.forEach((pl, old) -> {
+                if (pl != p) pl.setData(com.celestialascent.progress.Progress.TYPE, old);
+            });
+            CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "its intro");
+            CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
+            AiRuleTests.idle(boss); // nothing of its own after the veterans' short intro
+        });
+        h.runAfterDelay(1 + VoidSovereign.INTRO_ROAR + 12, () -> {
+            CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_IGNITE, boss.introIgniteTick(), "the ignite's tick");
+            CoreTests.eq(h, Map.of(boss.introIgniteTick(), 1), ignite, "the star's kindling (INTRO tick -> sounds)");
+            if (veteran) {
+                h.assertTrue(boss.introRoarTick() >= CelestialBoss.INTRO_TICKS_SEEN, "the roar comes after the veterans' intro");
+                CoreTests.eq(h, Map.of(), roar, "roars during or after the veterans' intro (INTRO tick -> roars)");
+                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> points)");
+            } else {
+                CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_ROAR, boss.introRoarTick(), "the roar's tick");
+                CoreTests.eq(h, Map.of(boss.introRoarTick(), 1), roar, "the roar (INTRO tick -> roars)");
+                CoreTests.eq(h, Map.of(boss.introRoarTick(), 28), ring, "the roar's ring of void (INTRO tick -> points)");
+            }
+            CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The stage change's surge follows its clip: a real stage change to stage 2, and the ring of void round its feet (30
+     * points 3 blocks out) reaches a watching player on exactly the TRANSITION tick on which phase2 shows its surge (the
+     * plain 30-tick stage change plays the 70-tick clip at 2), and on no other. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "sovereign_surge")
+    public static void surgeFollowsTheClip(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        VoidSovereign boss = sovereign(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        double speed = ModConfig.CINEMATIC_SCENES.get() ? 1.0 : 2.0;
+        CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + VoidSovereign.PHASE2_SURGE) / speed), boss.surgeTick(1), "phase2's surge");
+        long[] start = {-1};
+        Map<Integer, Integer> ring = new HashMap<>(); // TRANSITION tick -> ring points round its feet the player was sent
+        h.onEachTick(() -> {
+            if (start[0] < 0 && boss.scene() == com.celestialascent.boss.BossScene.TRANSITION) start[0] = boss.sceneStart();
+            List<Object> sent = packetsSent(p);
+            if (start[0] < 0) return;
+            int n = ringPoints(sent, boss.position(), 3.0);
+            if (n > 0) ring.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+        });
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(5 + CelestialBoss.TRANSITION_TICKS + 5, () -> {
+            h.assertTrue(start[0] >= 0, "its stage change ran");
+            CoreTests.eq(h, 1, boss.phase(), "in stage 2");
+            CoreTests.eq(h, Map.of(boss.surgeTick(1), 30), ring, "the surge's ring (TRANSITION tick -> points)");
+            done(h, boss, p);
+            clearAround(h, 32);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "sovereign_death")
+    public static void deathFollowsTheClip(GameTestHelper h) {
+        deathFollows(h, false);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "sovereign_death_plain")
+    public static void plainDeathFollowsTheClip(GameTestHelper h) {
+        deathFollows(h, true);
+    }
+
+    /** The config before plainDeathFollowsTheClip changed it, or null. */
+    private static Boolean scenesBefore;
+
+    @AfterBatch(batch = "sovereign_death_plain")
+    public static void restoreScenes(ServerLevel level) {
+        if (scenesBefore != null) ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+        scenesBefore = null;
+    }
+
+    /**
+     * The death follows its clip in both scene modes: the halo's shatter (a glass break) on the DEATH tick the clip shows
+     * {@link VoidSovereign#DEATH_HALO}, the star's implosion (its ring of void round its feet and the wither's death
+     * sound) on {@link VoidSovereign#deathCollapseTick()}, each once; in the cinematic 140-tick death on the clip's tick
+     * plus the lag, in the plain 80-tick one (the clip at 1.75) well before it is removed. The plain one in a batch of
+     * its own (the config is global; it is put back as soon as the death has begun, and after the batch).
+     */
+    private static void deathFollows(GameTestHelper h, boolean plain) {
+        if (plain) {
+            scenesBefore = ModConfig.CINEMATIC_SCENES.get();
+            ModConfig.CINEMATIC_SCENES.set(false);
+        }
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        VoidSovereign boss = sovereign(h, AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        Map<Integer, Integer> halo = new HashMap<>(), collapse = new HashMap<>(), ring = new HashMap<>();
+        h.onEachTick(() -> {
+            List<Object> sent = packetsSent(p);
+            if (!boss.isDeadOrDying()) return;
+            // A deathFx effect runs in the boss's own tick; its packets reach the test player's connection a tick later.
+            int t = boss.deathTime - 1;
+            int g = sounds(sent, net.minecraft.sounds.SoundEvents.GLASS_BREAK, boss), w = sounds(sent, net.minecraft.sounds.SoundEvents.WITHER_DEATH, boss);
+            int r = ringPoints(sent, boss.position(), 3.2);
+            if (g > 0) halo.merge(t, g, Integer::sum);
+            if (w > 0) collapse.merge(t, w, Integer::sum);
+            if (r > 0) ring.merge(t, r, Integer::sum);
+        });
+        h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(7, () -> {
+            CoreTests.eq(h, com.celestialascent.boss.BossScene.DEATH, boss.scene(), "dying");
+            int length = plain ? CelestialBoss.DEATH_TICKS_PLAIN : CelestialBoss.DEATH_TICKS;
+            CoreTests.eq(h, length, boss.sceneLength(), "the death's length");
+            double speed = plain ? 1.75 : 1.0;
+            CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + VoidSovereign.DEATH_COLLAPSE) / speed), boss.deathCollapseTick(),
+                    "the implosion's tick");
+            h.assertTrue(boss.deathCollapseTick() < length - 10, "the implosion well before the end: " + boss.deathCollapseTick());
+            if (plain) restoreScenes(h.getLevel()); // the death keeps the length it began with
+        });
+        h.runAfterDelay(5 + (plain ? CelestialBoss.DEATH_TICKS_PLAIN : CelestialBoss.DEATH_TICKS) + 10, () -> {
+            h.assertTrue(boss.isRemoved(), "removed after its death");
+            double speed = plain ? 1.75 : 1.0;
+            int haloAt = (int) Math.round(1 + (boss.mainBlendTicks() + VoidSovereign.DEATH_HALO) / speed);
+            CoreTests.eq(h, Map.of(haloAt, 1), halo, "the halo's shatter (DEATH tick -> sounds)");
+            CoreTests.eq(h, Map.of(boss.deathCollapseTick(), 1), collapse, "the implosion (DEATH tick -> sounds)");
+            CoreTests.eq(h, Map.of(boss.deathCollapseTick(), 32), ring, "the implosion's ring of void (DEATH tick -> points)");
+            clearAround(h, 16);
+            AiRuleTests.unpin(boss);
+            h.getLevel().getServer().getPlayerList().remove(p);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ AI rules, hiding and a real fight
 
     /**

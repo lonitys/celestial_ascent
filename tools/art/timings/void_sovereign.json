@@ -76,7 +76,7 @@
     },
     {
       "id": "shadow_step",
-      "clip": "attack.void_cleave",
+      "clip": "attack.shadow_step",
       "windup": 14,
       "active": 4,
       "recovery": 12,
@@ -88,7 +88,7 @@
     },
     {
       "id": "void_snare",
-      "clip": "attack.abyssal_rend",
+      "clip": "attack.void_snare",
       "windup": 12,
       "active": 6,
       "recovery": 12,
@@ -124,7 +124,7 @@
     },
     {
       "id": "void_chains",
-      "clip": "attack.black_hole",
+      "clip": "attack.void_chains",
       "windup": 16,
       "active": 80,
       "recovery": 12,
@@ -148,7 +148,7 @@
     },
     {
       "id": "abyssal_throne",
-      "clip": "attack.collapse",
+      "clip": "attack.abyssal_throne",
       "windup": 30,
       "active": 6,
       "recovery": 14,
@@ -167,8 +167,8 @@
     }
   ],
   "points": {
-    "intro_star": [0.0, 41.5, -6.5],
-    "death_star": [0.0, 31.0, -12.0]
+    "intro_star": [0.0, 45.7, -10.7],
+    "death_star": [0.6, 43.7, -13.5]
   },
   "beats": {
     "attack.shadow_step": {

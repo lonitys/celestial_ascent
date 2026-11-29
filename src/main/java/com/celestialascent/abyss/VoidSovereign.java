@@ -187,7 +187,7 @@ public class VoidSovereign extends CelestialBoss {
      */
     public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 36, INTRO_ROAR = 70;
     /** Where its chest star is as it kindles in the intro (model pixels, on the clip's {@link #INTRO_IGNITE}; measured). */
-    public static final Vec3 INTRO_STAR = new Vec3(0, 41.5, -6.5);
+    public static final Vec3 INTRO_STAR = new Vec3(0.0, 45.7, -10.7);
     /** "phase2" / "phase3" (clip ticks): the void surges through it, its arms flung wide. */
     public static final int PHASE2_SURGE = 16, PHASE3_SURGE = 16;
     /**
@@ -197,7 +197,7 @@ public class VoidSovereign extends CelestialBoss {
      */
     public static final int DEATH_HALO = 30, DEATH_KNEEL = 62, DEATH_COLLAPSE = 96, DEATH_FADE = 128;
     /** Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured). */
-    public static final Vec3 DEATH_STAR = new Vec3(0, 31.0, -12.0);
+    public static final Vec3 DEATH_STAR = new Vec3(0.6, 43.7, -13.5);
 
     // ---- per-run state (fields set in onStart, rule 4.16) ----
     private Vec3 aimDir = Vec3.ZERO;
@@ -357,7 +357,6 @@ public class VoidSovereign extends CelestialBoss {
         // The gap closer: it sinks into the shadows and steps out behind its target, cleaving.
         attacks.add(BossAttack.of("shadow_step").gapCloser().range(6, 30).cooldown(90).weight(11)
                 .windup(STEP_WINDUP).active(4).recovery(12)
-                .animation("attack.void_cleave")
                 .when((b, t) -> isEnemy(t) && spotBehind(t, STEP_BEHIND) != null)
                 .onStart((b, t, i) -> {
                     stepSpot = spotBehind(t, STEP_BEHIND);
@@ -389,7 +388,6 @@ public class VoidSovereign extends CelestialBoss {
         // Anti-air: a chain of void lashes out at a flier and drags it down (grounded).
         attacks.add(BossAttack.of("void_snare").antiAir().range(0, SNARE_RANGE).cooldown(120).weight(10)
                 .windup(SNARE_WINDUP).active(SNARE_ACTIVE).recovery(12)
-                .animation("attack.abyssal_rend")
                 .when((b, t) -> airborne(t) && hasLineOfSight(t)) // never wasted through a wall
                 .onStart((b, t, i) -> {
                     snareStruck = false;
@@ -464,7 +462,6 @@ public class VoidSovereign extends CelestialBoss {
         // It chains up to three of them to it: whoever strays farther than CHAIN_LENGTH is yanked back and hurt.
         attacks.add(BossAttack.of("void_chains").phase(1).range(0, CHAIN_REACH).cooldown(300).weight(9)
                 .windup(CHAIN_WINDUP).active(CHAIN_TICKS).recovery(12).persists()
-                .animation("attack.black_hole")
                 .when((b, t) -> isEnemy(t) && chainsLeaveAnAnswer() && !chainVictims(t).isEmpty())
                 .onStart((b, t, i) -> {
                     dropBeams();
@@ -523,7 +520,6 @@ public class VoidSovereign extends CelestialBoss {
         // The Abyssal Throne: the floor crumbles into the void in rings from the outside in, and comes back.
         attacks.add(BossAttack.of("abyssal_throne").phase(2).range(0, 24).cooldown(900).weight(8)
                 .windup(THRONE_WINDUP).active(6).recovery(14).persists()
-                .animation("attack.collapse")
                 .when((b, t) -> !throneRunning() && !Double.isNaN(ZoneGround.groundY(level(), getBlockX(), getBlockZ(), getY(), 6)))
                 .onStart((b, t, i) -> {
                     hint("abyssal_throne");

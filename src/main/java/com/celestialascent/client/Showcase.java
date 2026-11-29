@@ -3024,6 +3024,27 @@ public final class Showcase {
         for (Object[] a : attacks) {
             for (int frame : (int[]) a[3]) sovereignAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame);
         }
+        // Stage b, the clips: {attack, phase, target, close frames: ticks after the impact (negative: before)}
+        Object[][] poses = {
+                {"void_cleave", 0, "stand_near", new int[]{-5, 0}},
+                {"void_meteors", 0, "stand", new int[]{0, 18}},
+                {"black_hole", 0, "husks", new int[]{-3, 0, 30}},
+                {"abyssal_rend", 0, "stand", new int[]{-4, 0}},
+                {"shadow_step", 0, "stand_far", new int[]{-7, -5, 0}},
+                {"void_snare", 0, "flier", new int[]{-4, 0}},
+                {"wraith_call", 1, "stand", new int[]{0}},
+                {"collapse", 1, "stand", new int[]{-5, 0}},
+                {"void_chains", 1, "stand_far", new int[]{-4, 0, 20}},
+                {"unmaking", 2, "stand", new int[]{0, 6, 14}},
+                {"abyssal_throne", 2, "stand", new int[]{-4, 0}},
+        };
+        sovereignIntroShots();
+        for (Object[] a : poses) {
+            for (int frame : (int[]) a[3]) sovereignPoseShot((String) a[0], (Integer) a[1], (String) a[2], frame);
+        }
+        sovereignSceneShots();
+        sovereignBlendShots();
+        sovereignLoopShots();
         sovereignArenaShots();
         sovereignMinionShots();
         STEPS.add(new Step(5, p -> {
@@ -3037,6 +3058,8 @@ public final class Showcase {
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
         }, null, 0, 0, CameraType.FIRST_PERSON));
+        // The animation check's summary once the tour is over: "[AnimCheck] PASS ..." covers every frame of the run.
+        STEPS.add(new Step(5, p -> client(AnimCheck::end), "boss2_void_sovereign_anim_check_result", 0, 0, CameraType.FIRST_PERSON));
     }
 
     /** A clean stage for the Sovereign: abyssal stone on deepslate, without its leftovers (wraiths, husks, zones). */
@@ -3224,6 +3247,377 @@ public final class Showcase {
             cmd(p, "tick unfreeze");
             cmd(p, "gamemode creative");
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ Void Sovereign, stage b: the clips
+
+    /** The target of a Sovereign shot: an armour stand (near, far), a flier (an elytra stand high up), two husks with AI. */
+    private static void sovereignTarget(ServerPlayer p, String target) {
+        switch (target) {
+            case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            case "stand_far" -> cmd(p, "summon armor_stand 0 200 1 {Rotation:[0f,0f]}");
+            case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+            case "husks" -> {
+                cmd(p, husk(-4.5, 4.5, 20, true));
+                cmd(p, husk(4.5, 3.5, -20, true));
+            }
+            default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+        }
+    }
+
+    /**
+     * The camera of the scenes with a title card (the stage changes, the death): 12 blocks out in front of it at eye
+     * height, looking down past its feet, so the whole Sovereign stands above the card.
+     */
+    private static void sovereignCard(ServerPlayer p) {
+        look(p, -2.6, 200, 0.3, VS_X, 200.4, VS_Z);
+    }
+
+    /**
+     * The camera of the intro (its card on): 14 blocks out in front of it, a little to its left, its eye 5 blocks up,
+     * looking down, so the kneeling Sovereign and the crown's shards on the floor round it lie above the card's band and
+     * the roaring Sovereign stays below the top letterbox bar.
+     */
+    private static void sovereignIntroCam(ServerPlayer p) {
+        double dx = 3.0, dz = 13.7; // from the camera to the Sovereign
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        cmd(p, "tp @s " + (VS_X - dx) + " " + (VS_Y + 5.0 - 1.62) + " " + (VS_Z - dz) + " " + yaw + " 18");
+    }
+
+    /** Where the camera of the stand-still shots stands (x, z): in front of the Sovereign to its left. */
+    private static final double VS_FRONT_X = -4.5, VS_FRONT_Z = 3.0;
+
+    /** The camera of the stand-still shots (loops, stagger, blends): in front of it to its left, at a player's eye height. */
+    private static void sovereignFront(ServerPlayer p) {
+        look(p, VS_FRONT_X, 200, VS_FRONT_Z, VS_X, 202.6, VS_Z);
+    }
+
+    /** From the Sovereign toward the camera of {@link #sovereignFront} (flat, unit). */
+    private static Vec3 sovereignFrontDir() {
+        return new Vec3(VS_FRONT_X - VS_X, 0, VS_FRONT_Z - VS_Z).normalize();
+    }
+
+    /**
+     * The camera of the pose shots, set on the Sovereign where it stands now (shadow_step and the Unmaking move it): where
+     * a player fighting it stands, at a player's eye height, in front of it to its left, looking at its chest.
+     */
+    private static void sovereignEye(ServerPlayer p) {
+        CelestialBoss boss = sovereign(p);
+        if (boss == null) return;
+        Vec3 f = Vec3.directionFromRotation(0, boss.yBodyRot);
+        Vec3 left = new Vec3(f.z, 0, -f.x);
+        Vec3 at = boss.position().add(f.scale(8.5)).add(left.scale(3.5));
+        look(p, at.x, boss.getY(), at.z, boss.getX(), boss.getY() + 2.8, boss.getZ());
+    }
+
+    /**
+     * One pose of an attack's clip from where a fighter stands (stage b): a fresh stage, the Sovereign in {@code phase} and
+     * its target, the attack frozen {@code frame} ticks after its impact ({@code _impact} on the impact tick, the clip's
+     * impact pose; {@code _pose_t<k>} after it, {@code _pose_m<k>} before it), the camera then set on the Sovereign where
+     * it stands.
+     */
+    private static void sovereignPoseShot(String id, int phase, String target, int frame) {
+        String shot = "boss2_void_sovereign_" + id + (frame == 0 ? "_impact" : frame > 0 ? "_pose_t" + frame : "_pose_m" + (-frame));
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, sovereignSummon(phase, VS_Z, true));
+            sovereignTarget(p, target);
+            sovereignCard(p);
+        });
+        step(Math.max(25, VS_WAIT + frame), shot + "_step", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereignForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
+        step(6, shot, 0, 0, CameraType.FIRST_PERSON, Showcase::sovereignEye);
+    }
+
+    private static String sovereignIntroSummon() {
+        return "summon celestialascent:void_sovereign " + VS_X + " " + VS_Y + " " + VS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}";
+    }
+
+    /**
+     * The intro, from its own camera ({@link #sovereignIntroCam}): the showcase player's Sovereign kill is forgotten first
+     * (else the 40-tick veterans' intro, without a card). The HUD shot comes 56 ticks in: it stands, the card fully in.
+     * Then the clip, frozen at its clip ticks ({@link CelestialBoss#sceneTickOf}): kneeling with its shards on the floor,
+     * the shards rising, the star kindling ("ignite"), rising off its knees, standing ("stand"), the look about, the
+     * gather, the roar, the hold.
+     */
+    private static void sovereignIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_void_sovereign_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                forgetKill(p, "void_sovereign");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                sovereignIntroCam(p);
+            });
+            step(56, "hud_boss2_void_sovereign_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, sovereignIntroSummon());
+                sovereignIntroCam(p);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{2, 12, 20, 23, 28, 36, 52, 66, 72, 86, 104}) {
+            step(20, "boss2_void_sovereign_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                forgetKill(p, "void_sovereign");
+                sovereignIntroCam(p);
+            });
+            step(t + FROZEN_MARGIN, "boss2_void_sovereign_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, sovereignIntroSummon());
+                cmd(p, "tick freeze");
+                var boss = sovereign(p);
+                if (boss != null) cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The scenes frozen at their clip ticks ({@link CelestialBoss#sceneTickOf}): each stage change (jolted or doubled
+     * over, the gather, the surge, the hold) and each from the card camera a second in ({@code _stage2}, {@code _stage3}:
+     * the ring of void at its feet), the stagger (rocked, kneeling, twitching, rising) and the death (death_1 on its knees
+     * as its shards land, death_2 as its star flares a last time, death_3 as it fades after the implosion), also with
+     * cinematic scenes off.
+     */
+    private static void sovereignSceneShots() {
+        int[][] stages = {{1, 4}, {1, 12}, {1, 17}, {1, 32}, {2, 4}, {2, 12}, {2, 17}, {2, 32}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_void_sovereign_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, sovereignSummon(to - 1, VS_Z, true));
+                sovereignCard(p);
+                cmd(p, "gamemode spectator"); // the stage change's shockwave pushes every other player back
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:void_sovereign,limit=1] {Health:" + (to == 1 ? 1800 : 850) + "f}");
+                cmd(p, "tick freeze");
+                var boss = sovereign(p);
+                if (boss != null) cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        for (int to : new int[]{1, 2}) {
+            String shot = "boss2_void_sovereign_stage" + (to + 1);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, sovereignSummon(to - 1, VS_Z, true));
+                sovereignCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(24, shot, 0, 0, "data merge entity @e[type=celestialascent:void_sovereign,limit=1] {Health:" + (to == 1 ? 1800 : 850) + "f}");
+        }
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamemode creative");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_void_sovereign_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                sovereignFront(p);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignEye(p); // from in front of it, however its idle turned it
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        sovereignDeathShots("");
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        sovereignDeathShots("_plain");
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The death at clip ticks 56, 92 and 110 on the DEATH tick that shows each ({@code suffix} "_plain": scenes off), from
+     * the card camera, and two of its beats from in front of it ({@code _halo}: the halo shattering, {@code _collapse}: the
+     * star's implosion), the cinematic ones only.
+     */
+    private static void sovereignDeathShots(String suffix) {
+        String[] deaths = {"death_1", "death_2", "death_3", "death_halo", "death_collapse"};
+        int[] at = {56, 92, 110, com.celestialascent.abyss.VoidSovereign.DEATH_HALO + 2, com.celestialascent.abyss.VoidSovereign.DEATH_COLLAPSE};
+        for (int k = 0; k < (suffix.isEmpty() ? 5 : 3); k++) {
+            int t = at[k];
+            boolean close = k >= 3;
+            String shot = "boss2_void_sovereign_" + deaths[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                if (close) sovereignFront(p);
+                else sovereignCard(p); // the death has its card too
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = sovereign(p);
+                if (boss != null) {
+                    if (close) sovereignEye(p);
+                    else boss.faceTowards(p.position()); // its idle may have turned it: it dies facing the card camera
+                }
+                cmd(p, "kill @e[type=celestialascent:void_sovereign]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends where a pop would show, frame by frame, at one angle (it faces the camera throughout): void_chains forced
+     * from the stage-2 idle (it starts and ends on the base pose), 0 to 4 ticks (the attack's 4-tick blend); its end back
+     * into the idle ("main" blends 0: the clip must end on the idle's first frame); and the stagger starting (its clip
+     * comes on screen {@link CelestialBoss#clipLag} ticks after the stagger began: 1 for the Sovereign).
+     */
+    private static void sovereignBlendShots() {
+        sovereignSequence("boss2_void_sovereign_blend_start", 1, p -> sovereignForce(p, "void_chains"), 0, new int[]{1, 2, 3, 4, 6});
+        sovereignSequence("boss2_void_sovereign_blend_end", 1, p -> sovereignForce(p, "void_chains"), 104, new int[]{106, 107, 108, 109, 111});
+        sovereignSequence("boss2_void_sovereign_blend_stagger", 0, p -> {
+            CelestialBoss b = sovereign(p);
+            if (b == null) return;
+            for (com.celestialascent.boss.BossAttack a : b.moveset()) b.setCooldown(a, 10_000);
+            b.setNoAi(false); // the stagger comes on its next AI tick
+            b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+        }, 0, new int[]{1, 2, 3, 4, 6}, true);
+    }
+
+    /** Set by a blend_stagger hit: the probe steps after it step the game a tick at a time until the stagger begins. */
+    private static boolean sovereignAwaitStagger;
+
+    /**
+     * One Sovereign frozen idle ({@code <name>_t0}), then {@code start} and a shot at each of {@code frames} (as
+     * colossusSequence, from {@link #sovereignFront}): it waits without AI, facing the camera, its target right behind
+     * the camera, until {@code start} forces the attack or hits it; it cannot walk (no speed). With {@code awaitStagger}
+     * the frames count from the tick its stagger began.
+     */
+    private static void sovereignSequence(String name, int phase, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        sovereignSequence(name, phase, start, skip, frames, false);
+    }
+
+    private static void sovereignSequence(String name, int phase, Consumer<ServerPlayer> start, int skip, int[] frames,
+                                          boolean awaitStagger) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            Vec3 toCam = sovereignFrontDir();
+            float yaw = (float) Math.toDegrees(Math.atan2(-toCam.x, toCam.z));
+            cmd(p, "summon celestialascent:void_sovereign " + VS_X + " " + VS_Y + " " + VS_Z + " {Rotation:[" + yaw
+                    + "f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b,Phase:" + phase
+                    + ",attributes:[{id:\"minecraft:generic.movement_speed\",base:0.0d}]}");
+            Vec3 stand = new Vec3(VS_X, VS_Y, VS_Z).add(toCam.scale(14)); // behind the camera, out of the view
+            cmd(p, "summon armor_stand " + stand.x + " 200 " + stand.z + " {Rotation:[0f,0f]}");
+            sovereignFront(p);
+        });
+        step(10, skip > 0 ? name + "_hold" : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        if (awaitStagger) {
+            int[] stepped = {0};
+            step(10, name + "_hit", 0, 0, CameraType.FIRST_PERSON, p -> {
+                start.accept(p);
+                sovereignAwaitStagger = true;
+                stepped[0] = 0;
+            });
+            for (int i = 0; i < STAGGER_PROBES; i++) {
+                STEPS.add(new Step(3, p -> {
+                    if (!sovereignAwaitStagger) return;
+                    CelestialBoss b = sovereign(p);
+                    if (b == null || b.isStaggered()) {
+                        sovereignAwaitStagger = false;
+                        com.mojang.logging.LogUtils.getLogger().info("[showcase] {}: staggered {} ticks after the hit", name, stepped[0]);
+                    } else {
+                        cmd(p, "tick step 1");
+                        stepped[0]++;
+                    }
+                }, null, 0, 0, CameraType.FIRST_PERSON));
+            }
+        }
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0 && !awaitStagger) start.accept(p);
+                if (from == 0 && sovereignAwaitStagger) {
+                    sovereignAwaitStagger = false;
+                    com.mojang.logging.LogUtils.getLogger().error("[showcase] {}: no stagger after {} ticks", name, STAGGER_PROBES);
+                }
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The base loops: the three stand loops side by side (stage 1, 2, 3 from left to right), each stage's alone at its
+     * loop's middle (its breath at its deepest), each stage's walk across the view; void_snare from the side (anti-air:
+     * the chain hauling the flier down).
+     */
+    private static void sovereignLoopShots() {
+        step(50, "boss2_void_sovereign_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            for (int k = 0; k < 3; k++) {
+                cmd(p, "summon celestialascent:void_sovereign " + ((1 - k) * 6) + " 200 12 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 0, 200, -2.5, 0, 203.2, 12);
+        });
+        int[] half = {40, 32, 24};
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_void_sovereign_idle_p" + (k + 1) + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, sovereignSummon(phase, VS_Z, false));
+                sovereignFront(p);
+            });
+            step(half[k], "boss2_void_sovereign_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_void_sovereign_walk_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "summon celestialascent:void_sovereign -12 200 12 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -1.0, 200, 3.0, -7.0, 202.6, 12); // it walks east, toward the camera
+            });
+            step(36, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(18, 200, 12, 1.0);
+                }
+            });
+            step(8, shot + "_2", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
+        step(40, "boss2_void_sovereign_antiair_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, sovereignSummon(0, VS_Z, true));
+            cmd(p, "summon armor_stand 0 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            look(p, -14, 203, 8, 0, 205, 8);
+        });
+        step(30, "boss2_void_sovereign_antiair", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereignForce(p, "void_snare");
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack("void_snare").impactTick() + 1 + 2));
+        });
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     // ------------------------------------------------------------------ trade cities
