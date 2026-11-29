@@ -41,6 +41,7 @@ import stage_preview as sp
 import bosslib as tl
 import sun_herald as sh
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake, tk
@@ -149,6 +150,10 @@ def staff(c, *keys, spin_keys=None):
     sh.staff_world(c, K(*keys), K(*spin_keys) if spin_keys else None)
 
 
+STAFF_DIR_MIN = 0.2     # the shortest a blend of staff direction keys may get (keys are about 1 long)
+STAFF_DOWN_MIN = 10.0   # degrees the staff's direction keeps from straight down
+
+
 def staff_dir(c, *keys, spin_keys=None):
     """The staff's WORLD direction over tick keys (tick, (x, y, z)[, ease]): the way its head points from the hand (model
     space: -z its front, -x its right, +y up), the directions blended and normalised (a sweep arcs from one to the next),
@@ -156,30 +161,35 @@ def staff_dir(c, *keys, spin_keys=None):
     trk = T(*keys)
     spn = T(*(spin_keys or [(0, 0.0)]))
     rest_s = sh.rest_rot("staff")
-    state = {"t": None, "prev": None}
 
     def fn(t):
         R = np.eye(3)
         for b in sh.STAFF_CHAIN:
             a = c.eval(b, "rotation", t)
             R = R @ gp.rot_b(sh.rest_rot(b) + (a if a is not None else 0.0))
-        Rd = tl.orient(np.asarray(trk(t), float), float(spn(t)))
-        e = np.array(gp.euler_from_matrix(R.T @ Rd)) - rest_s
-        if state["prev"] is not None and t >= state["t"]:
-            e = state["prev"] + (e - state["prev"] + 180.0) % 360.0 - 180.0
-        state["t"], state["prev"] = t, e
-        return e
-    c.f("staff", "rotation", fn)
+        d = np.asarray(trk(t), float)
+        n = float(np.linalg.norm(d))
+        # two nearly opposite keys blend through nothing (no direction at all), and bosslib.align_y flips the twist about
+        # the shaft where the staff points straight down: keep clear of both
+        assert n > STAFF_DIR_MIN, f"{c.name}: the staff's direction keys blend to length {n:.2f} at tick {t / tk(1):.2f}"
+        down = math.degrees(math.acos(max(-1.0, min(1.0, -d[1] / n))))
+        assert down > STAFF_DOWN_MIN, f"{c.name}: the staff points {down:.1f} deg from straight down at tick {t / tk(1):.2f}"
+        Rd = tl.orient(d, float(spn(t)))
+        return np.array(gp.euler_from_matrix(R.T @ Rd)) - rest_s
+    # continuous across the solver's wraps and branch changes (animkit.euler), so no key pair turns the long way round
+    euler.track(c, "staff", fn, rest_s)
 
 
 def robe(c, amp=1.4, cycles=1, flare=None, drag=None, extra=None):
     """The robe's ripple running round the hem (whole cycles per clip, 0 at both ends), plus an outward flare F(t), a
-    backward drag D(t) (degrees; +x swings the hem back) and a per-panel extra(theta, t)."""
+    backward drag D(t) (degrees; +x swings the hem back) and a per-panel extra(theta, t). Held from the clip's length
+    on: an attack clip's last ``lead`` ticks play server ticks past it (animkit.clip.Retime)."""
     L = c.length
     for nm, th, *_ in sh.ROBE:
         ph = math.radians(th)
 
         def fn(t, th=th, ph=ph):
+            t = min(t, L)
             a = amp * (math.sin(TAU * cycles * t / L + ph) - math.sin(ph))
             if flare:
                 a += flare(t)
@@ -195,10 +205,13 @@ def robe(c, amp=1.4, cycles=1, flare=None, drag=None, extra=None):
 
 
 def mantle(c, amp=1.4, cycles=1, lift=None):
-    """The mantle's two-segment ripple (0 at both ends); lift(t) -> (upper, lower) degrees swings it back."""
-    o = zero_wave(c.length, cycles)
-    c.f("mantle", "rotation", lambda t: (amp * o(t, 0.4) + (lift(t)[0] if lift else 0), 0, 0.5 * amp * o(t, 1.9)))
-    c.f("mantle_low", "rotation", lambda t: (1.6 * amp * o(t, -0.6) + (lift(t)[1] if lift else 0), 0, 0.8 * amp * o(t, 0.9)))
+    """The mantle's two-segment ripple (0 at both ends); lift(t) -> (upper, lower) degrees swings it back. Held from the
+    clip's length on, as the robe's."""
+    L = c.length
+    o = zero_wave(L, cycles)
+    c.f("mantle", "rotation", lambda t: (amp * o(min(t, L), 0.4) + (lift(min(t, L))[0] if lift else 0), 0, 0.5 * amp * o(min(t, L), 1.9)))
+    c.f("mantle_low", "rotation",
+        lambda t: (1.6 * amp * o(min(t, L), -0.6) + (lift(min(t, L))[1] if lift else 0), 0, 0.8 * amp * o(min(t, L), 0.9)))
 
 
 class BodyLegs:
@@ -230,9 +243,11 @@ class BodyLegs:
                 cache[key] = out
             return cache[key]
 
+        # the solver's angles wrap (a foot tipping back as it kneels passes 180): keep each channel continuous, so
+        # GeckoLib's per-axis interpolation never spins a bone the long way round between two keys (animkit.euler)
         for sd in legs.sides:
             for b in (sd["leg"], sd["shin"], sd["foot"]):
-                c.f(b, "rotation", lambda t, b=b: at(t)[b]["rotation"])
+                euler.track(c, b, lambda t, b=b: at(t)[b]["rotation"], sh.rest_rot(b))
         return at
 
 
@@ -269,10 +284,13 @@ def drag(c, bone, srcs, lag=0.12, clamp=20.0, loop=False, axes=(1.0, 1.0, 1.0)):
     c.f(bone, "rotation", f)
 
 
-def finish(c, loop=False, feet=None, knee_out=None, guard=True):
+def finish(c, loop=False, feet=None, knee_out=None, guard=True, ends="both"):
     """Every clip's last step: the legs (``BodyLegs``: planted and flat unless ``feet`` moves them), the staff slid up
     through the hand wherever its foot would dip below the ground, the robe shortened and flared while the body is lower
-    (its hem never under the ground: ``guard``), and the robe and mantle trailing the body's and the torso's turns."""
+    (its hem never under the ground: ``guard``), and the robe and mantle trailing the body's and the torso's turns.
+    Then the solved rotations (the staff's, the legs') settle on the triples the clip's neighbours start from (``ends``:
+    "both", "end" for the intro, whose start is free, "start" for the held death; animkit.euler.settle), and the bake
+    samples finer wherever the staff would stray between two ticks."""
     body_legs().apply(c, feet, knee_out)
     sh.staff_ground(c)
     if guard:
@@ -284,7 +302,13 @@ def finish(c, loop=False, feet=None, knee_out=None, guard=True):
         drag(c, nm, [("body", g)], lag=0.15, clamp=12, loop=loop, axes=(1, 0, 0.6))
     drag(c, "mantle", [("torso", 0.5)], lag=0.12, clamp=10, loop=loop, axes=(1, 0, 0.5))
     drag(c, "mantle_low", [("torso", 0.4), ("mantle", 0.4)], lag=0.12, clamp=12, loop=loop, axes=(1, 0, 0.5))
+    euler.settle(c, ends)
+    euler.sample_finer(c, STAFF_CHAIN, {b: sh.rest_rot(b) for b in STAFF_CHAIN})
     return c
+
+
+# The staff's chain, root first: what GeckoLib lerps per axis between two samples to place it (animkit.euler.sample_finer).
+STAFF_CHAIN = sh.STAFF_CHAIN + ["staff"]
 
 
 def kneel_feet(k_fn, lag_right=0.85):
@@ -553,7 +577,10 @@ def anim_dawn_blade():
     S1, S2, S3 = beat("attack.dawn_blade", "sweeps", (14, 27, 40))
     staff_dir(c, (0, (0, 1, 0)), (10, (-0.5, 0.55, 0.65), "io"), (12, (-0.55, 0.55, 0.62)), (S1, (0.75, -0.15, -0.65), "snap"),
               (S1 + 4, (0.92, 0.1, -0.25)), (S2 - 4, (0.6, 0.6, -0.15), "io"), (S2, (-0.8, -0.15, -0.55), "snap"),
-              (S2 + 4, (-0.92, 0.05, -0.2)), (S3 - 4, (0.0, 0.55, 0.85), "io"), (S3, (0.0, -0.42, -0.9), "snap"),
+              (S2 + 4, (-0.92, 0.05, -0.2)), (S3 - 4, (0.0, 0.55, 0.85), "io"),
+              # the overhead slash goes over the top (straight up half a tick in): the two ends alone are nearly opposite
+              # and would blend through nothing
+              (S3 - 3.5, (0.0, 0.89, -0.45), "lin"), (S3, (0.0, -0.42, -0.9), "snap"),
               (S3 + 4, (0.0, -0.4, -0.9)), (52, (0.0, 0.7, -0.7), "io"), (59, (0, 1, 0), "io"))
     c.rot("right_arm", K((0, (0, 0, 0)), (10, (-112, 0, 30), "io"), (12, (-114, 0, 31)), (S1, (-74, -36, -14), "snap"),
                          (S1 + 4, (-70, -44, -20)), (S2 - 4, (-104, -40, -20), "io"), (S2, (-70, 24, 46), "snap"), (S2 + 4, (-66, 28, 50)),
@@ -986,7 +1013,7 @@ def anim_intro():
         c.f(nm, "scale", lambda t: (1.0, 1.0 - 0.4 * kneel(t), 1.0))
     mantle(c, 1.2, 2, lift=lambda t: (-17 * kneel(t) + 10 * ek(t, DAWN + 1, DAWN + 3, DAWN + 6, DAWN + 16, "snap") + 8 * ek(t, PRO - 10, PRO, 96, 112),
                                       54 * kneel(t) + 8 * ek(t, PRO - 10, PRO, 96, 112)))
-    return finish(c, feet=kneel_feet(kneel), guard=False)
+    return finish(c, feet=kneel_feet(kneel), guard=False, ends="end")     # it starts knelt: only its end is fixed
 
 
 # Ticks each part takes to burn away in the death (SunHerald.DEATH_BURN): from its beat, gone within this many.
@@ -1063,7 +1090,7 @@ def anim_death():
         c.f(nm, "scale", lambda t: (gone(t, robe_b),) * 3)
     c.f("torso", "scale", lambda t: (gone(t, body_b),) * 3)
     c.f("body", "scale", lambda t: (gone(t, body_b + 2),) * 3)
-    return finish(c, feet=kneel_feet(kneel), guard=False)
+    return finish(c, feet=kneel_feet(kneel), guard=False, ends="start")   # held on its last frame
 
 
 def ember_points(c):
@@ -1123,9 +1150,18 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler.check), over the model's rest
+    rotations. Both builds run it: this script's ``write`` and sun_herald.py's ``main``."""
+    rests = {nm: tuple(sh.rest_rot(nm)) for nm in sh.MODEL.bones if np.any(sh.rest_rot(nm))}
+    return euler.check(data, rests, NAME)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
-    return tl.export_anims(clips(), tl.asset_paths(NAME)["anim"], NAME)
+    data = tl.export_anims(clips(), tl.asset_paths(NAME)["anim"], NAME)
+    euler_check(data)
+    return data
 
 
 def sheets(names=None, views=("front", "3/4", "side")):

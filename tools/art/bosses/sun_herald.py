@@ -13,6 +13,7 @@ import numpy as np
 import bosslib as tl
 import bossfx as fx
 import geo_preview as gp
+from animkit import euler
 from bosslib import Clip, env
 from rig import TAU, knee_bend, sides, tremor
 from sun_herald_mats import SHADERS
@@ -254,7 +255,6 @@ def staff_world(c, tilt_keys, spin_keys=None):
     tilt = K(tilt_keys)
     spin = K(spin_keys or [(0, 0.0)])
     rest_s = rest_rot("staff")
-    state = {"t": None, "prev": None}
 
     def fn(t):
         R = np.eye(3)
@@ -262,12 +262,10 @@ def staff_world(c, tilt_keys, spin_keys=None):
             a = c.eval(b, "rotation", t)
             R = R @ gp.rot_b(rest_rot(b) + (a if a is not None else 0.0))
         Rd = gp.rot_b(np.asarray(tilt(t), dtype=float)) @ gp.rot_b((0.0, float(spin(t)), 0.0))
-        e = np.array(gp.euler_from_matrix(R.T @ Rd)) - rest_s
-        if state["prev"] is not None and t >= state["t"]:
-            e = state["prev"] + (e - state["prev"] + 180.0) % 360.0 - 180.0
-        state["t"], state["prev"] = t, e
-        return e
-    c.f("staff", "rotation", fn)
+        return np.array(gp.euler_from_matrix(R.T @ Rd)) - rest_s
+    # the solver's angles wrap and change branch from one sample to the next: keep them continuous, so GeckoLib's
+    # per-axis interpolation never turns the staff the long way round between two keys (animkit.euler)
+    euler.track(c, "staff", fn, rest_s)
 
 
 def clip_matrix(c, bone, t, skip=()):
@@ -801,6 +799,8 @@ HERO = ("attack.supernova", 2.9)
 def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, SHADERS, clips(), visible=(6, 7, 3.0))
+    import sun_herald_anims
+    sun_herald_anims.euler_check(anims)      # no key pair turns the long way round (animkit.euler)
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))
         if "--hero" in sys.argv or "--all" in sys.argv:
