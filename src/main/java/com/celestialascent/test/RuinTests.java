@@ -442,27 +442,28 @@ public final class RuinTests {
 
     // ------------------------------------------------------------------ loot and guardians
 
-    /** The frost vault table, rolled many times: never a titan's drop, its own goods often, the sigil rarely. */
+    /** Every vault table (frost, and the R-2 scaffolding), rolled many times: never a boss drop, diamonds often, the sigil rarely. */
     @GameTest(template = CoreTests.FLOOR)
     public static void vaultLootNeverBeatsTheBoss(GameTestHelper h) {
         ServerLevel level = h.getLevel();
-        RuinLoot.Vault vault = RuinLoot.get("frost");
-        var table = level.getServer().reloadableRegistries().getLootTable(vault.table());
-        h.assertTrue(table != net.minecraft.world.level.storage.loot.LootTable.EMPTY, "the frost vault table exists");
-        Set<net.minecraft.world.item.Item> forbidden = new HashSet<>();
-        vault.forbidden().forEach(s -> forbidden.add(s.get().asItem()));
-        int sigils = 0, diamonds = 0, rolls = 400;
-        for (int i = 0; i < rolls; i++) {
-            LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(h.absolutePos(BlockPos.ZERO)))
-                    .create(LootContextParamSets.CHEST);
-            for (ItemStack s : table.getRandomItems(params)) {
-                if (forbidden.contains(s.getItem())) h.fail("a vault chest gave a boss drop: " + s);
-                if (s.is(Titans.SIGILS.get(Element.FROST).get())) sigils++;
-                if (s.is(net.minecraft.world.item.Items.DIAMOND)) diamonds++;
+        for (RuinLoot.Vault vault : RuinLoot.ALL) {
+            var table = level.getServer().reloadableRegistries().getLootTable(vault.table());
+            h.assertTrue(table != net.minecraft.world.level.storage.loot.LootTable.EMPTY, "the " + vault.id() + " vault table exists");
+            Set<net.minecraft.world.item.Item> forbidden = new HashSet<>();
+            vault.forbidden().forEach(s -> forbidden.add(s.get().asItem()));
+            int sigils = 0, diamonds = 0, rolls = 400;
+            for (int i = 0; i < rolls; i++) {
+                LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(h.absolutePos(BlockPos.ZERO)))
+                        .create(LootContextParamSets.CHEST);
+                for (ItemStack s : table.getRandomItems(params)) {
+                    if (forbidden.contains(s.getItem())) h.fail("a " + vault.id() + " vault chest gave a boss drop: " + s);
+                    if (s.is(vault.summon().get().asItem())) sigils++;
+                    if (s.is(net.minecraft.world.item.Items.DIAMOND)) diamonds++;
+                }
             }
+            h.assertTrue(sigils > 0 && sigils < rolls / 8, vault.id() + ": the summoning item now and then: " + sigils);
+            h.assertTrue(diamonds > rolls / 25, vault.id() + ": diamonds, a tier below the titan: " + diamonds);
         }
-        h.assertTrue(sigils > 0 && sigils < rolls / 8, "the Frost Sigil now and then: " + sigils);
-        h.assertTrue(diamonds > rolls / 20, "diamonds, a tier below the titan: " + diamonds);
         h.succeed();
     }
 

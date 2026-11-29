@@ -71,7 +71,32 @@ public final class RuinLoot {
                             v(Items.EXPERIENCE_BOTTLE, 6, 1, 4), v(Items.GOLDEN_APPLE, 3, 1, 1), v(Items.SNOWBALL, 5, 4, 16)), 1, 3,
                     List.of(v(Items.DIAMOND, 10, 1, 3), v(Items.GOLD_INGOT, 12, 2, 6), v(Items.EMERALD, 8, 2, 5), v(Items.NETHERITE_SCRAP, 3, 1, 1),
                             p(Economy.COINS.get(CoinTier.GOLD), 10, 1, 3), p(Economy.COINS.get(CoinTier.SILVER), 10, 3, 9)), 1, 2,
-                    Titans.SIGILS.get(Element.FROST), 0.05f, 0.25f, titanDrops())
+                    Titans.SIGILS.get(Element.FROST), 0.05f, 0.25f, titanDrops()),
+            // Scaffolding for the R-2 ruins (tide, storm and magma shrines): same shape, their themes.
+            new Vault("tide",
+                    List.of(v(Items.PRISMARINE_BRICKS, 12, 4, 12), v(Items.DARK_PRISMARINE, 8, 2, 8), v(Items.SEA_LANTERN, 6, 1, 3),
+                            v(Items.PRISMARINE_SHARD, 10, 3, 9), v(Items.PRISMARINE_CRYSTALS, 6, 2, 6), v(Items.KELP, 6, 4, 12)), 2, 3,
+                    List.of(v(Items.COOKED_COD, 10, 2, 6), v(Items.COOKED_SALMON, 10, 2, 5), v(Items.DRIED_KELP, 8, 4, 10),
+                            v(Items.EXPERIENCE_BOTTLE, 6, 1, 4), v(Items.GOLDEN_APPLE, 3, 1, 1), v(Items.TURTLE_SCUTE, 3, 1, 2)), 1, 3,
+                    List.of(v(Items.DIAMOND, 10, 1, 3), v(Items.GOLD_INGOT, 12, 2, 6), v(Items.EMERALD, 8, 2, 5), v(Items.NETHERITE_SCRAP, 3, 1, 1),
+                            v(Items.NAUTILUS_SHELL, 4, 1, 1), p(Economy.COINS.get(CoinTier.GOLD), 10, 1, 3), p(Economy.COINS.get(CoinTier.SILVER), 10, 3, 9)), 1, 2,
+                    Titans.SIGILS.get(Element.TIDE), 0.05f, 0.25f, titanDrops()),
+            new Vault("storm",
+                    List.of(v(Items.CALCITE, 12, 4, 12), v(Items.WAXED_OXIDIZED_COPPER, 8, 2, 6), v(Items.LIGHTNING_ROD, 6, 1, 3),
+                            v(Items.AMETHYST_SHARD, 10, 2, 8), v(Items.POLISHED_DEEPSLATE, 8, 4, 12), v(Items.COPPER_INGOT, 10, 3, 9)), 2, 3,
+                    List.of(v(Items.COOKED_MUTTON, 10, 2, 6), v(Items.BREAD, 10, 2, 5), v(Items.ARROW, 8, 6, 16), v(Items.EXPERIENCE_BOTTLE, 6, 1, 4),
+                            v(Items.GOLDEN_APPLE, 3, 1, 1), v(Items.FIREWORK_ROCKET, 5, 2, 6)), 1, 3,
+                    List.of(v(Items.DIAMOND, 10, 1, 3), v(Items.GOLD_INGOT, 12, 2, 6), v(Items.EMERALD, 8, 2, 5), v(Items.NETHERITE_SCRAP, 3, 1, 1),
+                            p(Economy.COINS.get(CoinTier.GOLD), 10, 1, 3), p(Economy.COINS.get(CoinTier.SILVER), 10, 3, 9)), 1, 2,
+                    Titans.SIGILS.get(Element.STORM), 0.05f, 0.25f, titanDrops()),
+            new Vault("magma",
+                    List.of(v(Items.POLISHED_BLACKSTONE_BRICKS, 12, 4, 12), v(Items.BASALT, 10, 4, 12), v(Items.MAGMA_BLOCK, 6, 2, 6),
+                            v(Items.GILDED_BLACKSTONE, 3, 1, 2), v(Items.SHROOMLIGHT, 5, 1, 3), v(Items.CRYING_OBSIDIAN, 4, 1, 3)), 2, 3,
+                    List.of(v(Items.COOKED_PORKCHOP, 10, 2, 6), v(Items.MAGMA_CREAM, 8, 1, 4), v(Items.BLAZE_POWDER, 6, 1, 4),
+                            v(Items.EXPERIENCE_BOTTLE, 6, 1, 4), v(Items.GOLDEN_APPLE, 3, 1, 1), v(Items.GOLDEN_CARROT, 8, 2, 6)), 1, 3,
+                    List.of(v(Items.DIAMOND, 8, 1, 3), v(Items.GOLD_INGOT, 14, 3, 8), v(Items.QUARTZ, 10, 4, 12), v(Items.NETHERITE_SCRAP, 4, 1, 1),
+                            p(Economy.COINS.get(CoinTier.GOLD), 10, 1, 3), p(Economy.COINS.get(CoinTier.SILVER), 10, 3, 9)), 1, 2,
+                    Titans.SIGILS.get(Element.MAGMA), 0.05f, 0.25f, titanDrops())
     );
 
     public static Vault get(String id) {
