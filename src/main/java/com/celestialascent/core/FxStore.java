@@ -22,15 +22,16 @@ import java.util.function.IntPredicate;
  * level's game time, which the server's time packet sets back now and then. The client keeps one (client.fx.FxRenderer);
  * tick it every client tick.
  *
- * <p>At most {@link #MAX_PER_ENTITY} effects per boss and {@link #MAX_TOTAL} in all: past that the oldest goes first, so
- * a flood of effects (a bug, a hostile server) cannot grow without end.
+ * <p>At most {@link #MAX_PER_ENTITY} effects per boss and {@link #MAX_TOTAL} in all: past that the one that ends soonest
+ * goes first (it had the least left to show; an arena-wide whirlpool started long ago stays), so a flood of effects (a
+ * bug, a hostile server) cannot grow without end.
  */
 public final class FxStore {
     /** Ticks a stopped effect takes to fade out. */
     public static final int FADE_TICKS = 6;
     /** Client ticks an effect waits for its boss's entity before it is dropped (payload and entity in either order). */
     public static final int GONE_GRACE = 10;
-    /** Most effects kept per boss, and in all; the oldest drops first. */
+    /** Most effects kept per boss, and in all; the one that ends soonest drops first. */
     public static final int MAX_PER_ENTITY = 64, MAX_TOTAL = 512;
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -123,8 +124,8 @@ public final class FxStore {
                 Entry e = new Entry(msg.entity(), msg.id(), spec, now - Math.max(0, msg.elapsed()));
                 entries.put(key, e);
                 int n = perEntity.merge(e.entity, 1, Integer::sum);
-                if (n > MAX_PER_ENTITY) remove(oldest(e.entity));
-                if (entries.size() > MAX_TOTAL) remove(oldest(null));
+                if (n > MAX_PER_ENTITY) remove(endingSoonest(e.entity));
+                if (entries.size() > MAX_TOTAL) remove(endingSoonest(null));
             }
             case BossFxPayload.STOP -> {
                 Entry e = entries.get(key(msg.entity(), msg.id()));
@@ -190,12 +191,15 @@ public final class FxStore {
         perEntity.computeIfPresent(entity, (k, n) -> n > 1 ? n - 1 : null);
     }
 
-    /** The effect that started earliest (of that entity, or of all for null); among equals the first to arrive. */
-    private Entry oldest(Integer entity) {
+    /**
+     * The effect that ends soonest on its own life (of that entity, or of all for null): it has the least left to show.
+     * Among equals the first to arrive.
+     */
+    private Entry endingSoonest(Integer entity) {
         Entry best = null;
         for (Entry e : entries.values()) {
             if (entity != null && e.entity != entity) continue;
-            if (best == null || e.start < best.start) best = e;
+            if (best == null || e.start + e.life < best.start + best.life) best = e;
         }
         return best;
     }

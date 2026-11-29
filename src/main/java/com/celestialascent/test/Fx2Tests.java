@@ -1034,7 +1034,10 @@ public final class Fx2Tests {
         h.succeed();
     }
 
-    /** At most 64 effects per boss and 512 in all; past that the oldest goes first. Re-sends replace, never double. */
+    /**
+     * At most 64 effects per boss and 512 in all; past that the one that ends soonest goes first (an arena-wide whirlpool
+     * started long ago stays, a burst about to end goes). Re-sends replace, never double.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void clientStoreIsCapped(GameTestHelper h) {
         FxStore store = new FxStore();
@@ -1052,6 +1055,18 @@ public final class Fx2Tests {
         store.accept(BossFxPayload.clear(109), 5000);
         store.tick(5000 + FxStore.FADE_TICKS, id -> true);
         CoreTests.eq(h, FxStore.MAX_TOTAL - 60, store.entries().size(), "a clear still ends one boss's");
+        // the longest-running effect is not the first to go: the one that ends soonest is
+        FxStore mixed = new FxStore();
+        mixed.accept(BossFxPayload.start(3, 1, Fx2.whirlpool(Vec3.ZERO, 30, 6000), 0), 100); // first, and running longest
+        for (int i = 2; i <= FxStore.MAX_PER_ENTITY; i++) mixed.accept(BossFxPayload.start(3, i, Fx2.pool(Vec3.ZERO, 3, 400), 0), 100 + i);
+        mixed.accept(BossFxPayload.start(3, 98, Fx2.pool(Vec3.ZERO, 3, 400), 0), 300); // the 65th, ending at 700
+        CoreTests.eq(h, FxStore.MAX_PER_ENTITY, mixed.entries().size(), "still 64");
+        check(h, mixed.entries().stream().anyMatch(e -> e.id == 1), "the whirlpool started first stays");
+        check(h, mixed.entries().stream().noneMatch(e -> e.id == 2), "the pool that ends soonest (started at 102, 400 ticks) went");
+        check(h, mixed.entries().stream().anyMatch(e -> e.id == 98), "the newcomer stays");
+        mixed.accept(BossFxPayload.start(3, 99, Fx2.pool(Vec3.ZERO, 3, 30), 0), 301); // a burst ending at 331, before all
+        check(h, mixed.entries().stream().noneMatch(e -> e.id == 99) && mixed.entries().stream().anyMatch(e -> e.id == 1),
+                "a burst that would end before every other is the one dropped; the whirlpool still stays");
         h.succeed();
     }
 
