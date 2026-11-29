@@ -1205,7 +1205,8 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
   The first suite run showed what the random jitter hid: aimed onto the top of an open trapdoor's side, a glob came
   down a block up on that edge. A glob now comes down at the aim point only on ground the target could step up to
   (`maxUpStep`), else under its feet. That failed run also failed the Leviathan's `knockbackNeverThrowsOffTheIsland`
-  in the next batch: the failed rise test left its herald alive, raining sun fire onto the next batch's island.
+  in the next batch: the failed rise test left its herald alive, raining sun fire onto the next batch's island (the
+  base's `FailedTestCleanup`, merged since, prevents that echo).
 - **`_death_3_plain`** shows the arms going now; at 98 both modes showed them whole, as the beats say. A frozen frame
   draws a whole tick on (`DeltaTracker` gives partial tick 1 while frozen), which the plain death's 1.75 makes 1.75 clip
   ticks: asked for 101, the shot showed 103 (arms gone, the head going), so it asks for 99 and shows about 101.5, the
@@ -1315,6 +1316,7 @@ Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the her
   file name before).
 - **GeckoLib lerps each Euler axis on its own**, also between two keys of the same rotation: a solver's raw angles flip
   a bone the long way round wherever they wrap or change branch. Key solved rotations through `animkit.euler.track`.
-- **A failed GameTest leaves its boss alive**: its cleanup at the end never runs, and the boss goes on at the same place
-  while the next batch's structure is built there (a herald raining sun fire onto the Leviathan's island). The second
-  failure of such a run is often only the first one's echo.
+- **A failed GameTest left its boss alive**: its cleanup at the end never ran, and the boss went on next to the next
+  batch's ground (a herald raining sun fire onto the Leviathan's island). The base's `FailedTestCleanup` (f1b85d3,
+  merged after the review round) cleans up after a failed test now; before it, a second failure was often only the
+  first one's echo.
