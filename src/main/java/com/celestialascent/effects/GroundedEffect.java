@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.CAReg;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -51,25 +52,31 @@ public final class GroundedEffect extends MobEffect {
         return e instanceof Player p && (p.isCreative() || p.isSpectator());
     }
 
-    /** The game time until which a grounded living thing may keep Slow Falling ({@link #allowSlowFalling}); saved with it. */
-    private static final String SAFE_DESCENT = CelestialAscent.MODID + ":safe_descent_until";
+    /** A safe descent still in the air renews its Slow Falling and Grounded once its Slow Falling is down to this many ticks. */
+    public static final int DESCENT_RENEW_AT = 20;
+    /** ... to this many ticks. */
+    public static final int DESCENT_RENEW = 100;
+    /** Marks a grounded living thing in a safe descent ({@link #allowSlowFalling}); saved with it. */
+    private static final String SAFE_DESCENT = CelestialAscent.MODID + ":safe_descent";
 
     /**
-     * Lets {@code e} keep Slow Falling for the next {@code ticks} ticks although it is grounded: a flier whose pull would
-     * bring it down in lava or the void floats down instead ({@code BossAi.groundTarget}).
+     * Starts a safe descent: {@code e} keeps Slow Falling although it is grounded, a flier whose pull would bring it
+     * down in lava or the void floating down instead ({@code BossAi.groundTarget}). It lasts until it is down (Slow
+     * Falling and the descent end then), its Slow Falling goes another way, or the next anti-air hit decides afresh;
+     * not by time, so it holds also while the entity is not ticked.
      */
-    public static void allowSlowFalling(LivingEntity e, int ticks) {
-        e.getPersistentData().putLong(SAFE_DESCENT, e.level().getGameTime() + ticks);
+    public static void allowSlowFalling(LivingEntity e) {
+        e.getPersistentData().putBoolean(SAFE_DESCENT, true);
     }
 
-    /** Ends what {@link #allowSlowFalling} allowed: Slow Falling goes again while it is grounded. */
+    /** Ends a safe descent: Slow Falling goes again while it is grounded. */
     public static void endSafeDescent(LivingEntity e) {
         e.getPersistentData().remove(SAFE_DESCENT);
     }
 
-    /** Whether {@code e} may keep Slow Falling while grounded now ({@link #allowSlowFalling}). */
+    /** Whether {@code e} is in a safe descent and keeps Slow Falling while grounded ({@link #allowSlowFalling}). */
     public static boolean slowFallingAllowed(LivingEntity e) {
-        return e.getPersistentData().getLong(SAFE_DESCENT) > e.level().getGameTime();
+        return e.getPersistentData().getBoolean(SAFE_DESCENT);
     }
 
     /** Runs whenever the effect is applied, also when it is refreshed: Slow Falling goes (unless it is allowed). */
@@ -80,14 +87,33 @@ public final class GroundedEffect extends MobEffect {
 
     /**
      * Every tick of a grounded living thing: its fall is clamped (server), Slow Falling that comes back goes again unless
-     * it is allowed (server), and a player stops gliding and flying.
+     * it is allowed (server), and a player stops gliding and flying. A safe descent (Slow Falling allowed): once down (on
+     * the ground, in water or lava) its Slow Falling goes and the descent ends; still in the air with its Slow Falling
+     * nearly out, both it and Grounded are renewed ({@link #DESCENT_RENEW} ticks), so it never ends mid-air; its Slow
+     * Falling gone another way (milk), the descent ends.
      */
     @SubscribeEvent
     public static void tick(EntityTickEvent.Post e) {
         if (!(e.getEntity() instanceof LivingEntity living) || !living.hasEffect(GROUNDED) || exempt(living)) return;
         if (!living.level().isClientSide) {
             if (living.fallDistance > MAX_FALL) living.fallDistance = MAX_FALL;
-            if (living.hasEffect(MobEffects.SLOW_FALLING) && !slowFallingAllowed(living)) living.removeEffect(MobEffects.SLOW_FALLING);
+            MobEffectInstance slow = living.getEffect(MobEffects.SLOW_FALLING);
+            if (slow == null) {
+                if (slowFallingAllowed(living)) endSafeDescent(living);
+            } else {
+                if (!slowFallingAllowed(living)) {
+                    living.removeEffect(MobEffects.SLOW_FALLING);
+                } else if (living.onGround() || living.isInWater() || living.isInLava()) {
+                    living.removeEffect(MobEffects.SLOW_FALLING);
+                    endSafeDescent(living);
+                } else if (slow.getDuration() <= DESCENT_RENEW_AT) {
+                    living.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, DESCENT_RENEW, 0, false, false, true));
+                    MobEffectInstance grounded = living.getEffect(GROUNDED);
+                    if (grounded == null || grounded.getDuration() < DESCENT_RENEW) {
+                        living.addEffect(new MobEffectInstance(GROUNDED, DESCENT_RENEW, 0, false, false, true));
+                    }
+                }
+            }
         }
         if (!(living instanceof Player p)) return;
         if (p.isFallFlying()) p.stopFallFlying();
