@@ -31,7 +31,7 @@ final class CrystalPainter {
     }
 
     /** Deep and pale ice (0..1 rgb), times the spec's tint. */
-    private static final float DEEP_R = 0.09f, DEEP_G = 0.3f, DEEP_B = 0.58f, PALE_R = 0.78f, PALE_G = 0.93f, PALE_B = 1f;
+    private static final float DEEP_R = 0.05f, DEEP_G = 0.24f, DEEP_B = 0.52f, PALE_R = 0.8f, PALE_G = 0.94f, PALE_B = 1f;
     private static final int MAX_SIDES = 6;
 
     private final double[] out = new double[Fx2Shapes.OUT], top = new double[Fx2Shapes.OUT];
@@ -106,12 +106,13 @@ final class CrystalPainter {
             double u = (i + 0.5 + 0.6 * (h(seed, 1, i) - 0.5)) / n;
             Fx2Shapes.surface(s, 0, t, u, 0, out);
             Fx2Shapes.surface(s, 0, t, u, 1, top);
-            double H = (top[1] - out[1]) / Fx2Shapes.ICE_SLAB, body = out[Fx2Shapes.BODY]; // the wall's height there
+            double H = Math.min((top[1] - out[1]) / Fx2Shapes.ICE_SLAB, Fx2Shapes.wallHeight(s, t) * 1.1); // the wall's height there
+            double body = out[Fx2Shapes.BODY];
             if (H < 0.12 || body < 0.03) continue;
             double lean = (h(seed, 2, i) - 0.5) * 0.5, tilt = (h(seed, 3, i) - 0.5) * 0.35;
             double dx = nx * lean + ax * tilt, dy = 1, dz = nz * lean + az * tilt;
             double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            double len = H * (0.82 + 0.3 * h(seed, 4, i)) * (h(seed, 5, i) < 0.2 ? 1.22 : 1) * l;
+            double len = H * (0.82 + 0.3 * h(seed, 4, i)) * (h(seed, 5, i) < 0.2 ? 1.15 : 1) * l;
             double rad = (0.26 + 0.24 * h(seed, 6, i)) * Math.min(1, 0.35 + H / 3);
             int sides = 4 + (int) (h(seed, 7, i) * 2.4);
             shard(be, ice, out[0], out[1] - 0.08, out[2], dx / l, dy / l, dz / l, len, rad, sides,
@@ -170,7 +171,7 @@ final class CrystalPainter {
             double reach = r - dist;
             if (reach < 0.05 || dist < ri + 0.2) continue;
             double grow = Fx2Shapes.smooth(0, 1.6, reach) * Fx2Shapes.smooth(0, Math.max(1, s.width() * 0.25), t);
-            double size = (0.5 + 0.9 * h(seed, 33, i)) * grow;
+            double size = (0.7 + 1.1 * h(seed, 33, i)) * grow;
             double px = c.x + Math.cos(ang) * dist, pz = c.z + Math.sin(ang) * dist;
             int shards = rime ? 3 + (int) (h(seed, 34, i) * 2.5) : 2;
             for (int k = 0; k < shards; k++) {

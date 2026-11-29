@@ -514,7 +514,7 @@ public final class Fx2Shapes {
         // ice stands still: its ends break off steeply, its face is creased into flat facets (drawn only; its crystals
         // stand above it, client side)
         double hu = wallHeight(s, t) * Math.pow(k, ice ? 0.25 : 0.5) * (1 + 0.1 * noise(u * lh * 0.3, ice ? 0.5 : t * 0.05, 1.5, seed))
-                * (ice ? ICE_SLAB : 1);
+                * (ice ? ICE_SLAB * (1 + 0.28 * (1 - 2 * Math.abs(noise(u * lh * 0.9, 0.5, 2.5, seed)))) : 1); // a broken top edge
         double bulge = (0.15 + 0.5 * s.width()) * smooth(0, 0.25, v) * (ice
                 ? 1 - 2 * Math.abs(noise(u * lh * 0.55, v * hu * 0.45, 4.5, seed))
                 : noise(u * lh * 0.35, v * hu * 0.35 - t * 0.3, 4.5, seed));

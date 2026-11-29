@@ -277,7 +277,7 @@ public final class FxRenderer {
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
-        m.rim = s.kind() == Kind.DOME ? s.material() == Fx2.Material.ICE ? 0.3f : 0.8f : 0; // ice: a shell, not a bubble
+        m.rim = s.kind() == Kind.DOME ? s.material() == Fx2.Material.ICE ? 0.12f : 0.8f : 0; // ice: a shell, not a bubble
         switch (s.material()) {
             case WATER -> {
                 if (c.waterColor < 0) c.waterColor = BiomeColors.getAverageWaterColor(level, BlockPos.containing(s.from())) & 0xFFFFFF;

@@ -406,8 +406,8 @@ final class SprayPainter {
             Fx2Shapes.surface(s, 0, at, u, lipV, out);
             if (out[Fx2Shapes.BODY] < 0.3) continue;
             double f = age / mp;
-            double size = rad * (0.13 + 0.08 * Fx2Shapes.hash(seed, 822, j)) * (0.7 + 0.8 * f);
-            float a = (float) (0.42 * Math.sin(Math.PI * Math.min(1, f * 1.5 + 0.05)) * (1 - f) * fade * scale);
+            double size = rad * (0.07 + 0.05 * Fx2Shapes.hash(seed, 822, j)) * (0.7 + 0.8 * f);
+            float a = (float) (0.32 * Math.sin(Math.PI * Math.min(1, f * 1.5 + 0.05)) * (1 - f) * fade * scale);
             billboard(be, Layer.SHEET, mist, (float) (out[0] - cx), (float) (out[1] + size * 0.4 + 0.03 * age - cy), (float) (out[2] - cz),
                     (float) (size * 1.5), (float) size, 0, SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a * 0.7f, 0.9f, 0.95f, 1f),
                     light);

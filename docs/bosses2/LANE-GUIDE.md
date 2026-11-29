@@ -349,7 +349,7 @@ wave.stop();                                                            // ends 
 |---|---|---|
 | `Fx2.wave(from, to, halfWidth, height, ticks)` | water: a crest with a gentle back and a steep concave face rising as it travels `from` to `to`, curling into a thin lip over a barrel, breaking (peeling along the crest) into rolling white water and spray, draining with foam left on it; lava: a heavy, crusted, bulging nose that slumps | travels `ticks` at constant speed, breaks in `Fx2Shapes.WAVE_BREAK` (20) more (each part of the crest a few ticks earlier or later: `waveBreakStart(spec, u)`); its ends taper over 22 % of its width; `.gaps(mask)`: 32 lanes across, bit set = water |
 | `Fx2.wall(from, to, height, ticks)` | wall along the line: rises, holds, falls | `.width(t)` thickens its ripple; `.gaps(mask)` along it |
-| `Fx2.whirlpool(centre, radius, ticks)` | a wide, shallow bowl on the ground sloping into a dark eye, 3 or 4 spiral foam arms turning on it, spray spun up out of the eye (the Tide Titan's whirlpool) | a funnel with `VORTEX`: `inner` the eye (a sixth), `.spout(h)` adds a spinning spout `h` high; `COUNTER_CLOCKWISE` |
+| `Fx2.whirlpool(centre, radius, ticks)` | a wide, shallow bowl on the ground sloping into a dark throat, a raised churning lip with a foam ring and spray, many thin spiral foam streaks over 3 or 4 main arms turning on it, spray spun up out of the eye (the Tide Titan's whirlpool) | a funnel with `VORTEX`: `inner` the eye (a sixth), `.spout(h)` adds a spinning spout `h` high; `COUNTER_CLOCKWISE` |
 | `Fx2.funnel(base, radius, height, ticks)` | spinning cone with spiral streaks (waterspout, gravity well, eye wall) | top radius, bottom `inner` (default a fifth); `COUNTER_CLOCKWISE` |
 | `Fx2.tube(from, to, radius, ticks)` | jet: head shoots out, holds, tail follows | `.height(arc)` bulges it, `.inner(r)` tapers it |
 | `Fx2.pool(centre, radius, ticks)` | disc with ripples: spreads, holds, shrinks | `.inner(r)` makes a ring, `.height(h)` the ripples |
@@ -358,7 +358,7 @@ wave.stop();                                                            // ends 
 | `Fx2.arc(from, to, ticks)` | crackling arc, re-forms every 2 ticks (chain lightning, zaps, tethers) | glow `width`, core `inner` |
 
 Every spec: `.material(WATER | LAVA | ICE | LIGHT)` (water by default, its biome's water colour pulled toward a clear
-ocean teal; lava carries dark crust plates with glowing cracks and sheds embers; ice is faceted; FX-2 adds nebula and void), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
+ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; FX-2 adds nebula and void), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
 Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band).
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
@@ -387,7 +387,7 @@ for (int k = 1; k <= STEPS; k++) {
 
 `Fx2Shapes.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
 fill front is the wave's foot: `fx_gallery_wave_zone_t*`). The others: `waveFrontPoint`, `waveHeight`, `waveCurl`,
-`covers` (gaps), `waveBreakStart` (where along the crest it breaks when), `tubeHead` / `tubeTail` / `tubePoint`,
+`covers` (gaps), `waveBreakStart` (where along the crest it breaks when), `waveSwell` (visual only: the drawn swell under `waveHeight`), `tubeHead` / `tubeTail` / `tubePoint`,
 `funnelRadius` / `funnelScale` / `funnelSpin` (a whirlpool's too), `poolRadius` /
 `poolInner`, `wallHeight`, `domeScale`, `boltStrike` / `boltBrightness`; `bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
