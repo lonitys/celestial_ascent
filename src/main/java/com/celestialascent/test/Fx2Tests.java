@@ -82,6 +82,69 @@ public final class Fx2Tests {
         h.succeed();
     }
 
+    /**
+     * The danger lines stay where they were when the effects only changed their looks (golden values from the shapes as
+     * of FX-1b): a wave's front, its point and the band a hit checks, the drawn foot all along its crest; a wall's height;
+     * a pool's and a ring pool's radii; a whirlpool's and a funnel's radius.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void hitFrontsAreUnchanged(GameTestHelper h) {
+        double[] out = new double[Fx2Shapes.OUT];
+        // the wave: a 15-block path (-9 x, +12 z, 4 down) in 17 ticks, two blocks to each side
+        Spec w = Fx2.wave(new Vec3(0.5, 70, -3), new Vec3(-8.5, 66, 9), 2, 6, 17).seed(9);
+        double[][] fronts = {{0, 0}, {4.25, 3.75}, {8.5, 7.5}, {12.75, 11.25}, {17, 15}, {30, 15}};
+        for (double[] f : fronts) {
+            close(h, f[1], Fx2Shapes.waveFront(w, f[0]), "wave front at t=" + f[0]);
+            double k = f[1] / 15;
+            Vec3 want = new Vec3(0.5 - 9 * k, 70 - 4 * k, -3 + 12 * k);
+            check(h, Fx2Shapes.waveFrontPoint(w, f[0]).distanceTo(want) < 1e-9, "wave front point at t=" + f[0]);
+            for (double u = 0; u <= 1.0001; u += 0.125) { // the drawn foot lies on the front line, all along the crest
+                Fx2Shapes.surface(w, Fx2Shapes.WAVE_FACE, f[0], u, 0, out);
+                Vec3 foot = want.add(-0.8 * (2 * u - 1) * 2, 0, -0.6 * (2 * u - 1) * 2);
+                check(h, new Vec3(out[0], out[1], out[2]).distanceTo(foot) < 1e-6, "the foot at t=" + f[0] + ", u=" + u + ": "
+                        + new Vec3(out[0], out[1], out[2]) + " instead of " + foot);
+            }
+        }
+        Vec3 p = new Vec3(-4, 68, 3), d = new Vec3(-0.6, 0, 0.8), r = new Vec3(-0.8, 0, -0.6);
+        var band = Fx2Shapes.waveBand(w, 8.5, 0.9);
+        check(h, band.contains(p.add(d.scale(0.85))) && band.contains(p.add(d.scale(-0.85))), "the band reaches 0.9 each way");
+        check(h, !band.contains(p.add(d.scale(0.97))) && !band.contains(p.add(d.scale(-0.97))), "and no further");
+        check(h, band.contains(p.add(r.scale(1.97))) && band.contains(p.add(r.scale(-1.97))), "the band is the wave's width");
+        check(h, !band.contains(p.add(r.scale(2.05))) && !band.contains(p.add(r.scale(-2.05))), "and no wider");
+        // the wall: 60 ticks (rise 8, fall 10) and 20 ticks (rise 4, fall 5)
+        Spec wall = Fx2.wall(new Vec3(0, 64, 0), new Vec3(10, 64, 0), 4.5, 60);
+        double[][] walls = {{0, 0}, {2, 0.703125}, {4, 2.25}, {8, 4.5}, {30, 4.5}, {52, 4.032}, {55, 2.25}, {60, 0}};
+        for (double[] f : walls) close(h, f[1], Fx2Shapes.wallHeight(wall, f[0]), "wall height at t=" + f[0]);
+        Spec wall2 = Fx2.wall(new Vec3(0, 64, 0), new Vec3(0, 64, 6), 9, 20);
+        double[][] walls2 = {{1, 1.40625}, {10, 9}, {17, 5.832}};
+        for (double[] f : walls2) close(h, f[1], Fx2Shapes.wallHeight(wall2, f[0]), "short wall height at t=" + f[0]);
+        // the pool: 100 ticks (spreads over 20, shrinks over 20), a ring of 2; and 40 ticks (12, 10)
+        Spec pool = Fx2.pool(new Vec3(0, 64, 0), 5, 100).inner(2);
+        double[][] pools = {{0, 0, 0}, {5, 2.1875, 0.875}, {10, 3.75, 1.5}, {50, 5, 2}, {90, 3.375, 1.35}, {95, 2.2578125, 0.903125}};
+        for (double[] f : pools) {
+            close(h, f[1], Fx2Shapes.poolRadius(pool, f[0]), "pool radius at t=" + f[0]);
+            close(h, f[2], Fx2Shapes.poolInner(pool, f[0]), "ring pool's hole at t=" + f[0]);
+        }
+        Spec pool2 = Fx2.pool(new Vec3(0, 64, 0), 8, 40).material(Fx2.Material.LAVA);
+        close(h, 6, Fx2Shapes.poolRadius(pool2, 6), "lava pool radius while it spreads");
+        close(h, 5.4, Fx2Shapes.poolRadius(pool2, 35), "lava pool radius while it shrinks");
+        // the whirlpool (opens over 12 ticks) and a funnel
+        Spec whirl = Fx2.whirlpool(new Vec3(0, 64, 0), 6, 120);
+        double[][] whirls = {{0, 0, 0}, {6, 3, 0.5}, {60, 6, 1}, {114, 3, 0.5}, {120, 0, 0}};
+        for (double[] f : whirls) {
+            close(h, f[1], Fx2Shapes.funnelRadius(whirl, f[0], 1), "whirlpool radius at t=" + f[0]);
+            close(h, f[2], Fx2Shapes.funnelRadius(whirl, f[0], 0), "whirlpool eye at t=" + f[0]);
+        }
+        Spec funnel = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 80);
+        close(h, 6, Fx2Shapes.funnelRadius(funnel, 40, 1), "funnel top radius");
+        close(h, 1.2 + 4.8 * Math.pow(0.5, 1.6), Fx2Shapes.funnelRadius(funnel, 40, 0.5), "funnel radius half way up");
+        h.succeed();
+    }
+
+    private static void close(GameTestHelper h, double want, double got, String what) {
+        check(h, Math.abs(want - got) < 1e-6, what + ": " + got + " instead of " + want);
+    }
+
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void waveRisesCurlsBreaksAndDrains(GameTestHelper h) {
         Spec s = wave();

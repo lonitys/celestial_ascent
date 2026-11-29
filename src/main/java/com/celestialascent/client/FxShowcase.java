@@ -295,7 +295,10 @@ final class FxShowcase {
     private static int fpsBefore = -1;
     private static boolean vsyncBefore;
 
-    /** Frame time with a busy stage-3 screen of effects (high quality), then the same view without them. */
+    /**
+     * Frame time with a busy stage-3 screen of effects (high quality), the same effects forced to low quality, then the
+     * same view without them.
+     */
     private static void perf() {
         Showcase.STEPS.add(new Showcase.Step(40, p -> {
             Showcase.cmd(p, "tick unfreeze");
@@ -303,21 +306,23 @@ final class FxShowcase {
             CelestialBoss a = anchor(p);
             if (a == null) return;
             a.clearFx();
-            for (int i = 0; i < 4; i++) a.fx(Fx2.wave(at(ROW[i], 26), at(ROW[i], 2), 4, 3.6, 320));
-            for (int i = 0; i < 3; i++) a.fx(Fx2.funnel(at(-9 + 9 * i, 16), 3, 6, 400).material(i == 1 ? Material.LAVA : Material.WATER));
-            for (int i = 0; i < 4; i++) a.fx(Fx2.pool(at(ROW[i], 6), 3.5, 400).material(i % 2 == 0 ? Material.LAVA : Material.ICE));
-            for (int i = 0; i < 3; i++) a.fx(Fx2.dome(at(-9 + 9 * i, 22), 2.5, 400).material(i == 2 ? Material.LIGHT : Material.ICE));
-            a.fx(Fx2.wall(at(-16, 24), at(-8, 24), 4, 400));
-            a.fx(Fx2.wall(at(8, 24), at(16, 24), 4, 400).material(Material.LAVA));
-            a.fx(Fx2.tube(new Vec3(-4, 206, 4), at(0, 14), 0.6, 400).height(1));
-            a.fx(Fx2.tube(new Vec3(4, 206, 4), at(0, 14), 0.6, 400).height(1).material(Material.LAVA));
-            for (int i = 0; i < 6; i++) a.fx(Fx2.arc(new Vec3(-12 + 4 * i, 202, 10), new Vec3(-8 + 4 * i, 203, 12), 400).color(0xB06BFF));
+            perfEffects(a, 0);
         }, "fx_gallery_perf", 0, 0, CameraType.FIRST_PERSON));
         Showcase.STEPS.add(new Showcase.Step(100, p -> Showcase.client(FxShowcase::startMeasuring), "fx_gallery_perf_effects", 0, 0,
                 CameraType.FIRST_PERSON));
         Showcase.STEPS.add(new Showcase.Step(100, p -> {
             Showcase.client(() -> {
                 report("27 effects (4 waves, 3 funnels, 4 pools, 3 domes, 2 walls, 2 jets, 6 arcs), high quality");
+                startMeasuring();
+            });
+            CelestialBoss a = anchor(p);
+            if (a == null) return;
+            a.clearFx();
+            perfEffects(a, 1);
+        }, "fx_gallery_perf_low", 0, 0, CameraType.FIRST_PERSON));
+        Showcase.STEPS.add(new Showcase.Step(100, p -> {
+            Showcase.client(() -> {
+                report("the same 27 effects at low quality");
                 startMeasuring();
             });
             CelestialBoss a = anchor(p);
@@ -331,6 +336,19 @@ final class FxShowcase {
             mc.options.framerateLimit().set(fpsBefore);
             mc.options.enableVsync().set(vsyncBefore);
         }), "fx_gallery_perf_end", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The perf screen's 27 effects, at a forced quality (0: the client's setting, 1: low). */
+    private static void perfEffects(CelestialBoss a, int q) {
+        for (int i = 0; i < 4; i++) a.fx(Fx2.wave(at(ROW[i], 26), at(ROW[i], 2), 4, 3.6, 320).quality(q));
+        for (int i = 0; i < 3; i++) a.fx(Fx2.funnel(at(-9 + 9 * i, 16), 3, 6, 400).material(i == 1 ? Material.LAVA : Material.WATER).quality(q));
+        for (int i = 0; i < 4; i++) a.fx(Fx2.pool(at(ROW[i], 6), 3.5, 400).material(i % 2 == 0 ? Material.LAVA : Material.ICE).quality(q));
+        for (int i = 0; i < 3; i++) a.fx(Fx2.dome(at(-9 + 9 * i, 22), 2.5, 400).material(i == 2 ? Material.LIGHT : Material.ICE).quality(q));
+        a.fx(Fx2.wall(at(-16, 24), at(-8, 24), 4, 400).quality(q));
+        a.fx(Fx2.wall(at(8, 24), at(16, 24), 4, 400).material(Material.LAVA).quality(q));
+        a.fx(Fx2.tube(new Vec3(-4, 206, 4), at(0, 14), 0.6, 400).height(1).quality(q));
+        a.fx(Fx2.tube(new Vec3(4, 206, 4), at(0, 14), 0.6, 400).height(1).material(Material.LAVA).quality(q));
+        for (int i = 0; i < 6; i++) a.fx(Fx2.arc(new Vec3(-12 + 4 * i, 202, 10), new Vec3(-8 + 4 * i, 203, 12), 400).color(0xB06BFF).quality(q));
     }
 
     private static void startMeasuring() {
