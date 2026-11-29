@@ -178,6 +178,11 @@ public class VoidSovereign extends CelestialBoss {
     public static final String THRONE_TAG = "throne";
     /** How often the crumbled floor's warning zone is shown again (ticks; each lives one tick longer: Telegraph.moving). */
     private static final int THRONE_ZONE_EVERY = 5;
+    /**
+     * After a load, the least ticks a ring put back in the schedule must stay open before it comes back (at most its own
+     * time in the schedule, so a ring on time always crumbles); one that would be open for less is skipped.
+     */
+    public static final int THRONE_MIN_OPEN = 60;
 
     // ---- scene clips (tools/art/bosses/void_sovereign_anims.py reads these through the timings file) ----
     /**
@@ -215,6 +220,11 @@ public class VoidSovereign extends CelestialBoss {
     // ---- abyssal_throne (saved: it outlives the attack, and a reload) ----
     private long throneStart = -1;
     private BlockPos throneCentre;
+    /**
+     * The ground the rings crumble from, measured once as it starts ({@link #throneGround}): never again from its middle
+     * column, which may sink after the start. NaN until measured (a throne saved before this was).
+     */
+    private double throneY = Double.NaN;
     /** Rings crumbled (bit k: ring k, 0 the outermost), and rings whose warning was shown (not saved). */
     private int throneCrumbled, throneWarned;
     /** The zone over the floor that is gone now (it hurts), or null. */
@@ -432,7 +442,7 @@ public class VoidSovereign extends CelestialBoss {
                 .onStart((b, t, i) -> {
                     collapseZones.clear();
                     for (LivingEntity e : collapseVictims(t)) {
-                        double gy = ZoneGround.groundY(level(), e.getBlockX(), e.getBlockZ(), e.getY(), 6);
+                        double gy = collapseGround(e);
                         if (Double.isNaN(gy)) continue; // no ground under it: no zone there (rule 4.8)
                         Telegraph z = Telegraph.circle(new Vec3(e.getX(), gy, e.getZ()), COLLAPSE_RADIUS);
                         collapseZones.add(z);
@@ -735,23 +745,56 @@ public class VoidSovereign extends CelestialBoss {
         return out;
     }
 
-    /** The ground in a collapse circle caves in, a block deep, for {@link #COLLAPSE_HOLD} ticks (timed, tagged edits). */
-    private void caveIn(Vec3 c) {
-        long until = level().getGameTime() + COLLAPSE_HOLD;
+    /**
+     * The ground a collapse circle under {@code e} lies on and caves in from: the surface round it ({@link #surface} over
+     * the circle's columns, from the ground under its feet), not the ground of its own column, so one standing in a hole a
+     * block deep caves in the floor round the hole and leaves the hole one deep (measured from the hole's floor, the hole
+     * caved in too: a drop of two). NaN where there is no ground under it.
+     */
+    private double collapseGround(LivingEntity e) {
+        double own = ZoneGround.groundY(level(), e.getBlockX(), e.getBlockZ(), e.getY(), 6);
+        return Double.isNaN(own) ? own : surface(own, collapseColumns(e.getX(), e.getZ()));
+    }
+
+    /** The columns of a collapse circle round (x, z), as {x, z}: those whose middle lies within its radius less half a block. */
+    private static List<int[]> collapseColumns(double cx, double cz) {
+        List<int[]> out = new ArrayList<>();
         int r = (int) Math.ceil(COLLAPSE_RADIUS);
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
-                int x = Mth.floor(c.x) + dx, z = Mth.floor(c.z) + dz;
-                if (Math.hypot(x + 0.5 - c.x, z + 0.5 - c.z) > COLLAPSE_RADIUS - 0.5) continue;
-                crumble(x, z, c.y, COLLAPSE_TAG, until);
+                int x = Mth.floor(cx) + dx, z = Mth.floor(cz) + dz;
+                if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) <= COLLAPSE_RADIUS - 0.5) out.add(new int[]{x, z});
             }
         }
+        return out;
+    }
+
+    /**
+     * The surface a crumbling is measured from: the highest ground over {@code columns} ({@link ZoneGround#groundY}) that
+     * lies at most 1.5 above {@code ground}, the ground under the one it is measured round (a step up counts; a wall two
+     * or more blocks up does not), and never below that ground. Measured from the floor round a hole, {@link #crumble}
+     * leaves the hole's floor (more than {@link #CRUMBLE_BELOW} below), so no drop it makes is two deep.
+     */
+    private double surface(double ground, List<int[]> columns) {
+        double best = ground;
+        for (int[] c : columns) {
+            double gy = ZoneGround.groundY(level(), c[0], c[1], ground, 6);
+            if (!Double.isNaN(gy) && gy <= ground + 1.5 + 1e-6 && gy > best) best = gy;
+        }
+        return best;
+    }
+
+    /** The ground in a collapse circle caves in, a block deep, for {@link #COLLAPSE_HOLD} ticks (timed, tagged edits). */
+    private void caveIn(Vec3 c) {
+        long until = level().getGameTime() + COLLAPSE_HOLD;
+        for (int[] col : collapseColumns(c.x, c.z)) crumble(col[0], col[1], c.y, COLLAPSE_TAG, until);
     }
 
     /**
      * The floor block of the column (x, z) crumbles away (air) until {@code until}, as an arena edit tagged {@code tag}:
      * only a whole block from {@link #CRUMBLE_BELOW} below to 1.5 blocks above {@code fromY} (the ground it is measured
-     * from: the throne's middle, a collapse victim's feet) with nothing on it (no snow layer, candle, pot, head, plant or
+     * from: the throne's ground, measured once as it starts, or the surface round a collapse victim; never a hole's floor)
+     * with nothing on it (no snow layer, candle, pot, head, plant or
      * dripstone on top, no item frame or painting hung on it; a slab or a candle as the floor is left), no boss edit over
      * it (the floor of a pit already), and a whole block under it, so the drop is one block, never two and never into a
      * cave (trap 12). Abyssal stone that has begun to crack is left: it crumbles on its own, and the record would bring
@@ -908,15 +951,36 @@ public class VoidSovereign extends CelestialBoss {
         return throneRunning() ? throneCentre : null;
     }
 
+    /** The throne's middle: its centre column at the ground it was measured at as it started ({@link #throneY}). */
     private Vec3 throneMiddle() {
-        double gy = ZoneGround.groundY(level(), throneCentre.getX(), throneCentre.getZ(), throneCentre.getY(), 6);
-        return new Vec3(throneCentre.getX() + 0.5, Double.isNaN(gy) ? throneCentre.getY() : gy, throneCentre.getZ() + 0.5);
+        if (Double.isNaN(throneY)) { // a throne saved before its ground was: measured once now, round its centre
+            throneY = throneGround(throneCentre.getX() + 0.5, throneCentre.getZ() + 0.5);
+        }
+        return new Vec3(throneCentre.getX() + 0.5, throneY, throneCentre.getZ() + 0.5);
+    }
+
+    /**
+     * The ground the throne crumbles from, measured as it starts: the surface under the Sovereign standing at (x, z)
+     * ({@link #surface} over the columns under its body, from the ground of its middle column), so a hole under its middle
+     * (a player stood there) does not count, as it does not hold it up either. Its centre's own height where there is no
+     * ground.
+     */
+    private double throneGround(double x, double z) {
+        double own = ZoneGround.groundY(level(), throneCentre.getX(), throneCentre.getZ(), throneCentre.getY(), 6);
+        if (Double.isNaN(own)) return throneCentre.getY();
+        double half = getBbWidth() / 2;
+        List<int[]> under = new ArrayList<>();
+        for (int bx = Mth.floor(x - half); bx <= Mth.floor(x + half - 1e-6); bx++) {
+            for (int bz = Mth.floor(z - half); bz <= Mth.floor(z + half - 1e-6); bz++) under.add(new int[]{bx, bz});
+        }
+        return surface(own, under);
     }
 
     /** abyssal_throne's impact: the rings start round the ground it stands on (saved: they go on after a reload). */
     private void startThrone() {
         throneStart = level().getGameTime();
         throneCentre = blockPosition();
+        throneY = throneGround(getX(), getZ());
         throneCrumbled = 0;
         throneWarned = 0;
         throneLoaded = false;
@@ -926,16 +990,27 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     /**
-     * After a load (a restart, its chunk loaded again): a ring due while it was away, or so soon that its warning would
-     * be cut short, gets a fresh warning of {@link #THRONE_WARN} ticks before it crumbles, if that is still before the ring
-     * comes back; else it does not crumble at all. Rings crumbled before stay as they are (their edits end on time).
+     * After a load (a restart, its chunk loaded again): the rings not crumbled yet go in ring order, the outermost first,
+     * each at its time in the schedule or, if that came while it was away or so soon that its warning would be cut
+     * short, after a fresh warning of {@link #THRONE_WARN} ticks, and at least {@link #THRONE_STEP} after the ring before
+     * it: never two at once (several due together used to drop a band up to 12 blocks wide on one tick). A ring that
+     * would then be open for less than {@link #THRONE_MIN_OPEN} ticks (or its own time in the schedule, if shorter)
+     * before it comes back does not crumble at all (one put back to a tick before its restore used to drop for that
+     * tick); nor do the rings inside it, which come back sooner. Rings crumbled before stay as they are (their edits end
+     * on time).
      */
     private void rescheduleAfterLoad(long now) {
         throneLoaded = false;
+        long next = now + THRONE_WARN; // the soonest the next ring may crumble
         for (int k = 0; k < THRONE_RINGS; k++) {
             if ((throneCrumbled & (1 << k)) != 0) continue;
-            long at = ringCrumbleAt(k), fresh = now + THRONE_WARN;
-            ringDue[k] = at >= fresh ? at : fresh < ringRestoreAt(k) ? fresh : RING_SKIPPED;
+            long at = ringCrumbleAt(k), back = ringRestoreAt(k), due = Math.max(at, next);
+            if (back - due < Math.min(THRONE_MIN_OPEN, back - at)) {
+                ringDue[k] = RING_SKIPPED;
+                continue;
+            }
+            ringDue[k] = due;
+            next = due + THRONE_STEP;
         }
     }
 
@@ -1316,6 +1391,7 @@ public class VoidSovereign extends CelestialBoss {
         if (throneRunning() && throneCentre != null) {
             tag.putLong("ThroneStart", throneStart);
             tag.put("ThroneCentre", NbtUtils.writeBlockPos(throneCentre));
+            if (!Double.isNaN(throneY)) tag.putDouble("ThroneY", throneY);
             tag.putInt("ThroneRings", throneCrumbled);
         }
         if (!wraithIds.isEmpty()) {
@@ -1332,6 +1408,7 @@ public class VoidSovereign extends CelestialBoss {
         if (tag.contains("ThroneStart")) {
             NbtUtils.readBlockPos(tag, "ThroneCentre").ifPresent(p -> {
                 throneCentre = p;
+                throneY = tag.contains("ThroneY") ? tag.getDouble("ThroneY") : Double.NaN; // NaN: measured at its first use
                 throneStart = tag.getLong("ThroneStart");
                 throneCrumbled = tag.getInt("ThroneRings");
                 throneWarned = throneCrumbled;
@@ -1379,6 +1456,14 @@ public class VoidSovereign extends CelestialBoss {
     @Nullable
     public Telegraph throneZone() {
         return throneZone;
+    }
+
+    /**
+     * The game time ring {@code k} of the running throne is to crumble: its place in the schedule, or later after a load;
+     * -1 when it is skipped.
+     */
+    public long ringDueAt(int k) {
+        return ringDue[k] == RING_SKIPPED ? -1 : ringDue[k];
     }
 
     /** Where the running black_hole's vortex stands on the ground, or null. */
