@@ -913,6 +913,8 @@ SHADERS = {
 }
 
 # =============================================================================== animations
+# The 2.0 clips live in astral_seraph_anims.py. These 1.x clips stay as they were: "phase" is the fallback the AI's
+# grounding pulse names (a flier never gets it); the others are kept for reference only (not exported).
 # Wing rotations are written in right-wing semantics (twist, back, up):
 #   twist > 0 pitches the trailing edge back, back > 0 sweeps the wing back, up > 0 raises it.
 
@@ -1185,21 +1187,23 @@ def anim_death():
 
 
 def clips():
-    return [anim_idle(), anim_fly(), anim_light_lances(), anim_wing_gust(), anim_dive(), anim_radiant_nova(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (astral_seraph_anims.py): hover and glide loops per stage, scenes, one clip per attack, plus the 1.x
+    "phase" (anim_phase above)."""
+    import astral_seraph_anims
+    return astral_seraph_anims.clips()
 
 
 POSES = [
     ("idle", [0.0, 1.0, 2.0, 3.0]),
     ("fly", [0.0, 0.35, 0.7, 1.05]),
-    ("attack.light_lances", [0.35, 0.65, 0.85, 1.6]),
-    ("attack.wing_gust", [0.3, 0.55, 0.72, 1.1]),
-    ("attack.dive", [0.3, 0.45, 0.7, 1.2]),
-    ("attack.radiant_nova", [0.5, 0.9, 1.3, 2.2]),
+    ("attack.light_lances", [0.35, 0.6, 1.0, 2.0]),
+    ("attack.wing_gust", [0.3, 0.5, 0.7, 1.1]),
+    ("attack.dive", [0.2, 0.5, 0.8, 1.2]),
+    ("attack.radiant_nova", [0.5, 0.8, 1.2, 2.2]),
     ("phase", [0.5, 0.65, 1.0, 1.8]),
-    ("death", [0.3, 1.2, 2.0, 2.8]),
+    ("death", [0.3, 2.0, 4.0, 4.8]),
 ]
-HERO = ("attack.radiant_nova", 1.4)
+HERO = ("attack.radiant_nova", 1.2)
 
 
 # =============================================================================== validation
@@ -1218,20 +1222,20 @@ def validate(geo, anims, rgba):
             assert b.get("parent") in names, b["name"]
     head = [b for b in g["bones"] if b["name"] == "head"][0]
     assert not any(head.get("rotation", [0, 0, 0])), "head must have zero rest rotation"
+    from animkit.clip import Clip as SharedClip  # HEAD_FREE: the scene and stagger clips own the head
     for an, a in anims["animations"].items():
         for bn, ch in a["bones"].items():
             assert bn in names, (an, bn)
-            if bn == "head" and "rotation" in ch:
+            if bn == "head" and "rotation" in ch and an not in SharedClip.HEAD_FREE:
                 for k, v in ch["rotation"].items():
                     assert abs(v[0]) < 1e-6 and abs(v[1]) < 1e-6, (an, k, v)
-    req = {"idle": True, "fly": True, "death": "hold_on_last_frame", "phase": False}
+    # The 2.0 set's lengths and stage poses come from the timings file (validate.py, animkit.contract); here the loop modes.
+    req = {"idle": True, "fly": True, "death": "hold_on_last_frame", "phase": False, "intro": False, "stagger": False}
+    for p in (2, 3):
+        req[f"idle_p{p}"] = req[f"fly_p{p}"] = True
     for an, lp in req.items():
         assert an in anims["animations"], an
         assert anims["animations"][an]["loop"] == lp, (an, anims["animations"][an]["loop"])
-    lens = {"death": 2.8, "phase": 2.0, "attack.light_lances": 2.0, "attack.wing_gust": 1.5, "attack.dive": 1.5,
-            "attack.radiant_nova": 2.5}
-    for an, ln in lens.items():
-        assert abs(anims["animations"][an]["animation_length"] - ln) < 1e-6, an
     tw, th = g["description"]["texture_width"], g["description"]["texture_height"]
     p = tl.asset_paths(NAME)
     for key in ("tex", "glow"):

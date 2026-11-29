@@ -24,9 +24,10 @@ public final class DataGen {
         DataGenerator gen = e.getGenerator();
         PackOutput out = gen.getPackOutput();
         ExistingFileHelper files = e.getExistingFileHelper();
-        // Our data-driven entries (the four enchantments) on top of vanilla's, so tags and loot can refer to them.
+        // Our data-driven entries (the four enchantments, the sun fire damage type) on top of vanilla's, so tags and loot can refer to them.
         var datapack = gen.addProvider(e.includeServer(), new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(out, e.getLookupProvider(),
-                new net.minecraft.core.RegistrySetBuilder().add(net.minecraft.core.registries.Registries.ENCHANTMENT, com.celestialascent.weapons.Enchants::bootstrap),
+                new net.minecraft.core.RegistrySetBuilder().add(net.minecraft.core.registries.Registries.ENCHANTMENT, com.celestialascent.weapons.Enchants::bootstrap)
+                        .add(net.minecraft.core.registries.Registries.DAMAGE_TYPE, com.celestialascent.stars.SunFireDamage::bootstrap),
                 Set.of(CelestialAscent.MODID)));
         CompletableFuture<HolderLookup.Provider> lookup = datapack.getRegistryProvider();
 
@@ -45,5 +46,6 @@ public final class DataGen {
         gen.addProvider(e.includeServer(), new ArenaLootGen(out, lookup));
         gen.addProvider(e.includeServer(), new WeaponTagGen.Entities(out, lookup, files));
         gen.addProvider(e.includeServer(), new WeaponTagGen.Enchantments(out, lookup, files));
+        gen.addProvider(e.includeServer(), new SunFireDamageTagGen(out, lookup, files));
     }
 }

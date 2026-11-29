@@ -240,8 +240,6 @@ public class LangGenDe extends LanguageProvider {
         de("direction.celestialascent.north_west", "Nordwesten");
         de("message.celestialascent.altar_offer", "Opfere dem Altar %s × %s");
         de("message.celestialascent.altar_requires", "Du musst zuerst den %s besiegen");
-        de("message.celestialascent.herald_eclipse", "Der Sonnenherold verdunkelt den Himmel: FINSTERNIS!");
-        de("message.celestialascent.herald_supernova", "Der Sonnenherold glüht weiß. Such Deckung vor der SUPERNOVA!");
         de("tooltip.celestialascent.set.stellar", "Stellares Set (alle 4 Teile):");
         de("tooltip.celestialascent.set.stellar.1", "Sternengleiten: sanft fallen (schleichen zum Fallenlassen)");
         de("tooltip.celestialascent.set.stellar.2", "Regeneration unter dem Nachthimmel");
@@ -531,14 +529,40 @@ public class LangGenDe extends LanguageProvider {
 
     private static void astralSeraph() {
         de("boss.celestialascent.astral_seraph.epithet", "Chor des gefallenen Lichts");
+        de("entity.celestialascent.crystal_warden", "Kristallwächter");
+        // Hinweise zu Angriffen, auf die man reagieren muss (crystal_choir steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.halo_disc", "Sein Heiligenschein kehrt zurück: runter von der Linie!");
+        de("message.celestialascent.hint.radiant_nova", "Spring über den Lichtring!");
+        de("message.celestialascent.hint.judgement_beam", "Bleib in Bewegung: der Strahl folgt dir!");
+        de("message.celestialascent.hint.crystal_pillars", "Zerschlag die Kristalle auf den Säulen: sie schützen ihn!");
     }
 
     private static void nebulaLeviathan() {
         de("boss.celestialascent.nebula_leviathan.epithet", "Verschlinger zwischen den Sternen");
+        de("entity.celestialascent.starling", "Sternling");
+        // Hinweise zu Angriffen, auf die man reagieren muss (devour steht bei den 1.x-Hinweisen oben).
+        de("message.celestialascent.hint.coil", "Raus aus dem Ring, bevor er sich um dich windet!");
+        de("message.celestialascent.hint.tail_whip", "Er dreht dir den Schwanz zu: lauf an seinem Kopf vorbei!");
+        de("message.celestialascent.hint.burrow_dive", "Er taucht unter dir auf: raus aus dem Kreis!");
+        de("message.celestialascent.hint.gravity_tide", "Die Flut zieht und stößt: geh dagegen an!");
+        de("message.celestialascent.hint.island_edge", "Der Inselrand bricht weg: bleib vom Rand fern!");
     }
 
     private static void sunHerald() {
         de("boss.celestialascent.sun_herald.epithet", "Bote der sterbenden Sonne");
+        de("entity.celestialascent.ember_acolyte", "Glutakolyth");
+        de("block.celestialascent.sun_fire", "Sonnenfeuer");
+        de("death.attack.celestialascent.sun_fire", "%1$s verbrannte im Sonnenfeuer von %2$s");
+        // Hinweise zu Angriffen, auf die man reagieren muss.
+        de("message.celestialascent.hint.dawn_blade", "Drei Hiebe seines Stabs: weich zurück!");
+        de("message.celestialascent.hint.corona_ring", "Ein Feuerring rast heran: spring darüber!");
+        de("message.celestialascent.hint.skyward_spears", "Sonnenspeere steigen zu dir auf: runter mit dir!");
+        de("message.celestialascent.hint.eclipse", "Bleib in Bewegung: das Licht schlägt ein, wo du standest!");
+        de("message.celestialascent.hint.sunspear_volley", "Tritt aus den Warnlinien!");
+        de("message.celestialascent.hint.solar_wind", "Der Sonnenwind schleudert dich zurück!");
+        de("message.celestialascent.hint.supernova", "Such Deckung vor der Supernova!");
+        de("message.celestialascent.hint.heliacal_rise", "Feuer regnet herab, dann landet er auf dir: bleib in Bewegung!");
+        de("message.celestialascent.hint.sun_fire", "Sonnenfeuer brennt: halte dich fern!");
     }
 
     private static void voidSovereign() {

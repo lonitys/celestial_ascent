@@ -170,10 +170,11 @@ public final class SafePush {
         return false;
     }
 
-    /** Lava, fire (soul fire too) or a magma block: ground that burns whoever lands on it. */
+    /** Lava, fire (soul fire too), a magma block or the Sun Herald's sun fire: ground that burns whoever lands on it. */
     private static boolean burns(BlockGetter level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.getFluidState().is(FluidTags.LAVA) || state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK);
+        return state.getFluidState().is(FluidTags.LAVA) || state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK)
+                || state.getBlock() instanceof com.celestialascent.stars.SunFireBlock;
     }
 
     /**

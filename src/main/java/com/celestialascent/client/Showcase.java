@@ -198,6 +198,9 @@ public final class Showcase {
         tideShots();
         stormShots();
         magmaShots();
+        seraphShots();
+        leviathanShots();
+        heraldShots();
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
                 {"sentinel_construct", 4, 10, 200}, {"ender_colossus", 7, 17, 200}, {"astral_seraph", 5, 12, 202},
@@ -1940,6 +1943,1691 @@ public final class Showcase {
             showCrawler(p, titan, 3.6, 200, 5.6, 158, false);
             cmd(p, "tp @s 0.5 202 -4 0 6");
         });
+    }
+
+    // ------------------------------------------------------------------ the Astral Seraph (Bosses 2.0, stage a)
+
+    /** Where the seraph hovers for its shots: over the stage's middle, five blocks up (about where it flies in a fight). */
+    private static final double AS_X = 0, AS_Y = 205, AS_Z = 10;
+    /** The latest impact tick of a seraph attack, so a frozen shot waits long enough for its /tick step. */
+    private static final int AS_LATEST_IMPACT = 20;
+
+    /**
+     * The Astral Seraph's mechanics (stage a; its 1.x clips stay until stage b): every attack frozen two ticks before its
+     * impact (the zones nearly full), on its impact tick and at moments after it (lance waves, the disc at the end of its
+     * lane, the nova's ring, feather volleys, beam strikes, the dive's skim, the choir's crystals); the arena before, at
+     * stage 2 (the crystal pillars), at stage 3, during (pillars and choir crystals) and after the death (it must match
+     * "before"); the stage change at eye height; and the Crystal Warden up close, beside the seraph, spawning, ramming and
+     * shattering. Every step is named boss2_astral_seraph_* or boss2_minion_crystal_warden*, so
+     * -PshowcaseOnly="boss2_(astral_seraph|minion_crystal_warden).*" runs exactly these.
+     */
+    private static void seraphShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
+        Object[][] attacks = {
+                {"light_lances", 0, "stand", new int[]{-2, 12}, new int[]{0, 8}},
+                {"wing_gust", 0, "stand", new int[]{-2, 1}, new int[]{0, -4}},
+                {"dive", 0, "stand_far", new int[]{-2, 4}, new int[]{0, 4}},
+                {"halo_disc", 0, "stand_far", new int[]{-2, 4, 9}, new int[]{0, 10, 20}},
+                {"radiant_nova", 1, "stand", new int[]{-2, 8, 16}, new int[]{0, -6}},
+                {"feather_storm", 1, "stand", new int[]{-2, 4, 16}, new int[]{0, 12}},
+                {"crystal_wardens", 1, "stand", new int[]{-2, 8}, new int[]{0, -4}},
+                {"judgement_beam", 2, "stand", new int[]{-2, 1, 13}, new int[]{0, 8}},
+                {"crystal_choir", 2, "stand", new int[]{-2, 4}, new int[]{0, -6}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) seraphAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        // A flier (a floating stand 8 blocks up): the lances' circle at its height and their crystal shattering on it, the
+        // gust as a cone in the air at it, the dive skimming at its height.
+        seraphAttackShot("light_lances", 0, "flier", -2, false, "_flier");
+        seraphAttackShot("light_lances", 0, "flier", 0, false, "_flier");
+        seraphAttackShot("wing_gust", 0, "flier", 1, false, "_flier");
+        seraphAttackShot("dive", 0, "flier", 4, false, "_flier");
+        // The halo at the far end of its lane (a stand 15.5 blocks along it): there on its way out, then turning back.
+        seraphAttackShot("halo_disc", 0, "stand_end", 8, false, "_far");
+        seraphAttackShot("halo_disc", 0, "stand_end", 12, false, "_far");
+        // The choir's burst warning, two ticks before the burst (steady circles round the crystals).
+        seraphAttackShot("crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS - 30, false, "_warn");
+        seraphAttackShot("crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS - 2, false, "_warn");
+        seraphArenaShots();
+        seraphMinionShots();
+        // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
+        seraphIntroShots();
+        seraphSceneShots();
+        seraphBlendShots();
+        seraphLoopShots();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The seraph near the camera player, or null. */
+    private static com.celestialascent.stars.AstralSeraph seraph(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.AstralSeraph.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /**
+     * Forces one of the seraph's attacks on the armour stand around it, its other attacks on a long cooldown (so a frame
+     * long after the impact shows that attack alone); the seraph, or null.
+     */
+    private static CelestialBoss seraphForce(ServerPlayer p, String id) {
+        var s = seraph(p);
+        var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        if (s == null || target == null) return null;
+        for (var a : s.moveset()) s.setCooldown(a, 100_000);
+        s.setTarget(target);
+        s.forceAttack(id, target);
+        return s;
+    }
+
+    /**
+     * One seraph attack frame: a fresh stage (grass), the seraph in {@code phase} hovering over it and an armour stand to
+     * aim at, then the attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones
+     * nearly full).
+     */
+    private static void seraphAttackShot(String id, int phase, String target, int frame, boolean close) {
+        seraphAttackShot(id, phase, target, frame, close, "");
+    }
+
+    /**
+     * {@link #seraphAttackShot(String, int, String, int, boolean)} with a tag in the shot's name; targets "flier" (a
+     * floating stand with an elytra 8 blocks up) and "stand_end" (at the far end of the halo's lane) too.
+     */
+    private static void seraphAttackShot(String id, int phase, String target, int frame, boolean close, String tag) {
+        String shot = "boss2_astral_seraph_" + id + tag + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+                : frame < 0 ? "" : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+            cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 -1 {Rotation:[0f,0f]}");
+                case "stand_end" -> cmd(p, "summon armor_stand 0 200 -7.5 {Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 2 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
+            boolean big = id.equals("radiant_nova") || id.equals("crystal_choir") || id.equals("crystal_wardens");
+            if (target.equals("flier") && id.equals("dive")) look(p, -10, 210, 0, 0, 208.5, 0); // the skim up at its height
+            else if (target.equals("flier")) look(p, -15, 212, -8, 0, 206, 5);
+            else if (target.equals("stand_end")) look(p, -15, 214, -10, 0, 200, -3);
+            else if (close && id.equals("dive")) look(p, -9, 202, 0, 0, 201.5, 1);        // the swoop and skim in profile
+            else if (close) look(p, -6, 201.6, 1, 0, 204.5, AS_Z);               // a fighter's eye, up at it
+            else if (big) look(p, -20, 222, -12, 0, 200, 8);
+            else if (id.equals("dive") || id.equals("halo_disc")) look(p, -16, 214, -4, 0, 200, 3);
+            else look(p, -14, 213, -6, 0, 201, 6);
+        });
+        // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, AS_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = seraphForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /**
+     * The arena: grass, seen from above, before the fight, at stage 2 (three crystal pillars round the seraph), at stage 3,
+     * during (the pillars and the choir's crystals) and after the death scene (it must match "before"); then a stage
+     * change from in front at eye height about a second in (the pillars rising, clear of the seraph). The seraph's
+     * attribute health is capped at 1024 (the rest is damage resistance), so 600 and 300 are its stages 2 and 3.
+     */
+    private static void seraphArenaShots() {
+        String seraph = "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(40, "boss2_astral_seraph_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+            cmd(p, seraph);
+            look(p, -20, 224, -12, 0, 199, 10);
+        });
+        step(60, "boss2_astral_seraph_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:600f}");
+        step(90, "boss2_astral_seraph_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:300f}");
+        step(50, "boss2_astral_seraph_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "summon armor_stand 0 200 2 {Rotation:[0f,0f]}");
+            seraphForce(p, "crystal_choir");
+        });
+        step(175, "boss2_astral_seraph_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:astral_seraph]");
+        });
+        step(30, "boss2_astral_seraph_stage_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+            cmd(p, seraph);
+            look(p, 0, 202, -5, 0, 204, 10);
+        });
+        step(22, "boss2_astral_seraph_stage2", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:600f}");
+        step(80, "boss2_astral_seraph_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+    }
+
+    // ------------------------------------------------------------------ the Astral Seraph's full tour (Bosses 2.0, stage b)
+
+    /** The camera of the seraph's close shots: in front of it, a little to its right, at its chest (it hovers at AS_Y). */
+    private static void seraphClose(ServerPlayer p) {
+        look(p, -3.5, 207.0, 2.5, 0, 206.6, AS_Z);
+    }
+
+    /**
+     * The camera of the seraph's shots under a title card (the intro, the stage changes, the death): in front of it,
+     * lower and looking a little below it, so the seraph hovers in the upper part of the view, clear of the card (and its
+     * fall stays in view).
+     */
+    private static void seraphCard(ServerPlayer p) {
+        look(p, -3, 203.4, -0.5, 0, 202.4, AS_Z);
+    }
+
+    /** A seraph for the scene shots: stage {@code phase}, no intro, hovering at its place facing the camera. */
+    private static void seraphSceneSetup(ServerPlayer p, int phase, boolean ai) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "grass_block", 6000);
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+        cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:"
+                + phase + (ai ? "" : ",NoAI:1b") + "}");
+        seraphClose(p);
+    }
+
+    /**
+     * The intro: the player's Astral Seraph kill is forgotten first (else the showcase player, who defeated every boss,
+     * gets the 40-tick veterans' intro without a card). The HUD shots come 56 ticks in (the card fully in, the seraph
+     * risen into its proclamation), from below and in front, so the seraph hovers clear above the card; then the intro
+     * frozen at clip ticks 4 to 100 ({@code sceneTickOf(INTRO, t)}): in its cocoon of wings, trembling, the cocoon opening
+     * (its feathers flying off), settling, back near its hover where the veterans' intro ends (40), rising and proclaiming.
+     */
+    private static void seraphIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_astral_seraph_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                forgetKill(p, "astral_seraph");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                seraphCard(p);
+            });
+            step(56, "hud_boss2_astral_seraph_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                seraphCard(p);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 12, 17, 24, 40, 60, 80, 100}) {
+            step(20, "boss2_astral_seraph_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                forgetKill(p, "astral_seraph");
+                seraphCard(p);
+            });
+            step(t + FROZEN_MARGIN, "boss2_astral_seraph_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                // The intro starts on the seraph's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /**
+     * The scenes, frozen at their moments in clip ticks ({@link CelestialBoss#sceneTickOf}; earlier frames are hidden by
+     * the stage change's burst), seen from below its card: stage 2 at 10 (curled in its wings as the veil wings grow), 18
+     * (burst open), 30 (a beat) and 56 (settling); stage 3 at 10 (rearing up), 16 (arms to the sky), 24 (commanding) and
+     * 34 (a great beat); the stagger at 4,
+     * 12, 26 and 42; the death at 24 (shuddering), 60 (its wings failed), 99 (dissolving) and, cinematic only, 46 (the
+     * middle pair failing) and 84 (fallen); then the same three with cinematic scenes off (the plain 80-tick death plays
+     * the clip at 1.75). The health change or hit takes effect on the seraph's next tick, hence one tick more of /tick step.
+     * The seraph hovers 5 blocks up: its fall stays clear of the ground.
+     */
+    private static void seraphSceneShots() {
+        // The camera is a spectator here: the stage change's shockwave pushes every other player back.
+        int[][] stages = {{1, 10}, {1, 18}, {1, 30}, {1, 56}, {2, 10}, {2, 16}, {2, 24}, {2, 34}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_astral_seraph_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                seraphSceneSetup(p, to - 1, true);
+                seraphCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:" + (to == 1 ? 600 : 300) + "f}");
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_astral_seraph_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> seraphSceneSetup(p, 0, true));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        seraphDeathShots("", new String[]{"death_1", "death_2", "death_3", "death_t46", "death_t84"}, new int[]{24, 60, 99, 46, 84});
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        seraphDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{24, 60, 99});
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // Stage 3 from in front at eye height, as the stage-2 shots in seraphArenaShots: the crown wings and the crystal
+        // halo growing in, then settled.
+        step(30, "boss2_astral_seraph_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            seraphSceneSetup(p, 1, true);
+            look(p, 0, 202, -5, 0, 204, AS_Z);
+        });
+        step(22, "boss2_astral_seraph_stage3", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:300f}");
+        step(80, "boss2_astral_seraph_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+    }
+
+    /** The death at these clip ticks, each frozen on the DEATH tick that shows it ({@link CelestialBoss#sceneTickOf}). */
+    private static void seraphDeathShots(String suffix, String[] names, int[] at) {
+        for (int k = 0; k < names.length; k++) {
+            int t = at[k];
+            String shot = "boss2_astral_seraph_" + names[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                seraphSceneSetup(p, 0, true);
+                seraphCard(p); // under the DEFEATED card, its fall in view
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = seraph(p);
+                cmd(p, "kill @e[type=celestialascent:astral_seraph]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, where a pop would show (the seraph's "main" has no blend: every clip must start and end
+     * on its neighbours' pose): a stage-3 attack (judgement_beam) starting from idle_p3, 0 (still idle) to 6 ticks after it
+     * is forced (the "attack" controller blends 4 ticks); its end back into the loop (72 ticks: from its last ticks to 6
+     * after); and the stagger starting, the head turned to the camera (the look fades out over 5 ticks while the stagger
+     * clip takes the head over), 0 to 7 ticks.
+     */
+    private static void seraphBlendShots() {
+        seraphSequence("boss2_astral_seraph_blend_start", 2, true, p -> seraphForce(p, "judgement_beam"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        seraphSequence("boss2_astral_seraph_blend_end", 2, true, p -> seraphForce(p, "judgement_beam"), 68, new int[]{70, 72, 73, 74, 76, 78});
+        seraphSequence("boss2_astral_seraph_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** {@link #frostSequence} for the seraph: one seraph (stage {@code phase}, with its AI) frozen, started, stepped. */
+    private static void seraphSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            seraphSceneSetup(p, phase, true);
+            if (stand) cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The loops: the three hovers side by side (stage 1, 2, 3 from left to right), each stage's hover alone (with their AI
+     * and no target they hover in place, turned to the camera: a seraph without AI keeps its body turned away), and each
+     * stage's glide: a seraph circling an armour stand (its attacks on a long cooldown), frozen mid-flight and seen from
+     * its side.
+     */
+    private static void seraphLoopShots() {
+        step(50, "boss2_astral_seraph_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            for (int k = 0; k < 3; k++) {
+                // The camera looks south (+z), so its left is +x: stage 1 on the left.
+                cmd(p, "summon celestialascent:astral_seraph " + ((1 - k) * 7) + " 203 12 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 0, 205, -2, 0, 204.8, 12);
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_astral_seraph_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> seraphSceneSetup(p, phase, true));
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_astral_seraph_fly_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                seraphSceneSetup(p, phase, true);
+                cmd(p, "summon armor_stand 0 200 10 {Rotation:[0f,0f]}");
+                look(p, 0, 212, -14, 0, 205, 10);
+            });
+            step(60, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = seraph(p);
+                var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                        .stream().findFirst().orElse(null);
+                if (s == null || target == null) return;
+                for (var a : s.moveset()) s.setCooldown(a, 100_000);
+                s.setTarget(target);
+            });
+            step(10, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                if (s == null) return;
+                Vec3 v = s.getDeltaMovement();
+                Vec3 flat = new Vec3(v.x, 0, v.z).lengthSqr() < 1e-4 ? new Vec3(0, 0, 1) : new Vec3(v.x, 0, v.z).normalize();
+                Vec3 side = new Vec3(-flat.z, 0, flat.x);
+                double y = s.getY() + 1.7;
+                look(p, s.getX() + side.x * 8 + flat.x * 2, y + 0.8, s.getZ() + side.z * 8 + flat.z * 2, s.getX(), y, s.getZ());
+            });
+            STEPS.add(new Step(5, q -> cmd(q, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+        }
+    }
+
+    /** An Astral Seraph without AI (no intro), hovering, for Crystal Wardens to belong to. */
+    private static CelestialBoss showSeraph(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss s = com.celestialascent.stars.Stars.SERAPH.get().create(p.serverLevel());
+        s.moveTo(x, y, z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setNoAi(true);
+        s.skipIntro();
+        s.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(s);
+        return s;
+    }
+
+    /** A Crystal Warden of that seraph without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showWarden(ServerPlayer p, CelestialBoss seraph, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.stars.Stars.CRYSTAL_WARDEN.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(seraph);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /**
+     * The Crystal Warden: up close in a front three-quarter view at its own height (a spectator camera, low over the
+     * floor), three of them under the seraph for scale, and its spawn, ram and shatter caught mid-way, then at night (its
+     * glow). Each belongs to a seraph without AI (else it leaves within a second): the close-ups' seraph hovers behind
+     * the camera.
+     */
+    private static void seraphMinionShots() {
+        step(60, "boss2_minion_crystal_warden", 0, 10, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+            showWarden(p, s, 0.5, 200, 4.5, 158, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.2 2.4 0 4");
+        });
+        step(60, "boss2_minion_crystal_warden_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 203, 10.5, 180);
+            showWarden(p, s, -2.6, 200, 5.4, 200, false);
+            showWarden(p, s, 3.2, 200, 4.9, 158, false);
+            showWarden(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -4.2 0 2");
+        });
+        // Spawn: added already appearing, shot about 0.3 s and 0.6 s in.
+        for (int t : new int[]{6, 12}) {
+            step(t, "boss2_minion_crystal_warden_spawn_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                aiStage(p, "smooth_quartz", 6000);
+                CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+                showWarden(p, s, 0.5, 200, 4.5, 160, true);
+                cmd(p, "gamemode spectator");
+                cmd(p, "tp @s 0.5 200.2 2.2 0 4");
+            });
+        }
+        // The ram at its tell (drawn back), then at the impact. The waits allow for the trigger's way to the client.
+        step(30, "boss2_minion_crystal_warden_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+            showWarden(p, s, 0.5, 200, 4.5, 125, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.2 2.0 0 4");
+        });
+        step(8, "boss2_minion_crystal_warden_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_crystal_warden_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(11, "boss2_minion_crystal_warden_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        // The shatter, about 0.4 s after the killing blow.
+        step(30, "boss2_minion_crystal_warden_shatter_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showSeraph(p, 0.5, 205, -24, 0);
+            showWarden(p, s, 0.5, 200, 4.5, 145, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 200.2 2.0 0 4");
+        });
+        step(9, "boss2_minion_crystal_warden_shatter", 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        step(60, "boss2_minion_crystal_warden_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            aiStage(p, "smooth_quartz", 18000);
+            CelestialBoss s = showSeraph(p, 0.5, 203, 10.5, 180);
+            showWarden(p, s, -2.6, 200, 5.4, 200, false);
+            showWarden(p, s, 3.2, 200, 4.9, 158, false);
+            showWarden(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.6 -4.2 0 2");
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Nebula Leviathan (Bosses 2.0, stage a)
+
+    /** Where the leviathan hovers for its shots: over the stage, four blocks up (its hover height over its target). */
+    private static final double LV_X = 0, LV_Y = 204, LV_Z = 10;
+    /** The latest impact tick of a leviathan attack (devour), so a frozen shot waits long enough for its /tick step. */
+    private static final int LV_LATEST_IMPACT = 50;
+    /** The arena shots' island: its middle (x, z), the y of its top, its radius. */
+    private static final int LV_ISLAND_X = 0, LV_ISLAND_Z = 6, LV_ISLAND_TOP = 199;
+    private static final double LV_ISLAND_R = 13;
+
+    /**
+     * The Nebula Leviathan's mechanics and its full tour (stage b: {@link #leviathanTour}): every attack frozen two ticks before
+     * its impact (the zones nearly full), on its impact tick and at moments after it (the breath's pulses, the coil's lap,
+     * star waves, the burrow under the ground and its burst, the devour's inhale, the tide's waves); at a flier (a
+     * floating stand 8 blocks up); the arena on a floating island like its sanctum, before, at stage 2, at stage 3 (its
+     * rim broken away), during and after the death (it must match "before"), the stage change to stage 3 at eye height,
+     * and the rim's rifts without arena edits; and the Starling up close, under the leviathan, spawning, biting and dying.
+     * Every step is named boss2_nebula_leviathan_* or boss2_minion_starling*, so
+     * -PshowcaseOnly="boss2_(nebula_leviathan|minion_starling).*" runs exactly these.
+     */
+    private static void leviathanShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
+        Object[][] attacks = {
+                {"void_bite", 0, "stand", new int[]{-2, 2}, new int[]{0, -4, -8}},
+                {"nebula_breath", 0, "stand", new int[]{-2, 6, 18}, new int[]{0, -4, 12}},
+                {"coil", 0, "stand", new int[]{-2, 6, 18}, new int[]{0, -8, 12}},
+                {"tail_whip", 0, "stand", new int[]{-2, 1}, new int[]{0, -6, 2}},
+                {"star_rain", 1, "stand", new int[]{-2, 1, 13}, new int[]{0, -12}},
+                {"burrow_dive", 1, "stand_far", new int[]{-12, -2, 1, 4}, new int[]{0, -24, 4}},
+                {"starspawn", 1, "stand", new int[]{-2, 8}, new int[]{0, -4}},
+                {"devour", 2, "stand", new int[]{-30, -2, 1}, new int[]{0, -20, 3}},
+                {"gravity_tide", 2, "stand", new int[]{-2, 10, 30, 49}, new int[]{0, 19, 28}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) leviathanAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false, "");
+            for (int frame : (int[]) a[4]) leviathanAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true, "");
+        }
+        // A flier (a floating stand 8 blocks up): the bite's circle at its height and the lunge up to it, the breath's
+        // cone in the air at it, the burrow bursting up through a circle at its height.
+        leviathanAttackShot("void_bite", 0, "flier", -2, false, "_flier");
+        leviathanAttackShot("void_bite", 0, "flier", 0, false, "_flier");
+        leviathanAttackShot("nebula_breath", 0, "flier", 6, false, "_flier");
+        leviathanAttackShot("coil", 0, "flier", 6, false, "_flier");
+        leviathanAttackShot("burrow_dive", 1, "flier", 1, false, "_flier");
+        leviathanArenaShots();
+        leviathanMinionShots();
+        // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
+        leviathanTour();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamerule mobGriefing true");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Forces one of the leviathan's attacks on the armour stand around it, its other attacks on a long cooldown (so a frame
+     * long after the impact shows that attack alone); the leviathan, or null.
+     */
+    private static CelestialBoss leviathanForce(ServerPlayer p, String id) {
+        var s = p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.NebulaLeviathan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+        if (s == null || target == null) return null;
+        for (var a : s.moveset()) s.setCooldown(a, 100_000);
+        s.setTarget(target);
+        s.forceAttack(id, target);
+        return s;
+    }
+
+    /**
+     * One leviathan attack frame: a fresh stage (grass), the leviathan in {@code phase} hovering over it and an armour
+     * stand to aim at ("stand", "stand_far" farther away, "flier": a floating stand with an elytra 8 blocks up), then the
+     * attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones nearly full).
+     */
+    private static void leviathanAttackShot(String id, int phase, String target, int frame, boolean close, String tag) {
+        String shot = "boss2_nebula_leviathan_" + id + tag + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+                : frame < 0 ? (frame == -2 ? "" : "_m" + -frame) : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:starling]");
+            cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 -1 {Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 2 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
+            boolean big = id.equals("star_rain") || id.equals("starspawn");
+            if (target.equals("flier")) look(p, -16, 213, -8, 0, 206, 5);
+            else if (!close && (id.equals("devour") || id.equals("gravity_tide"))) look(p, -13, 211, -5, 0, 200, 8); // within the particles' 32 blocks
+            else if (id.equals("burrow_dive") && !close) look(p, -18, 212, -12, 0, 199, 4);   // the ground it swims under
+            else if (close && id.equals("burrow_dive")) look(p, -9, 201.6, -2, 0, 200.5, 3);
+            else if (close) look(p, -7, 201.6, 1, 0, 203.5, LV_Z);                // a fighter's eye, up at it
+            else if (big) look(p, -20, 222, -12, 0, 200, 8);
+            else look(p, -15, 213, -7, 0, 201, 6);
+        });
+        // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, LV_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = leviathanForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /**
+     * A floating island like the leviathan's sanctum in the air over the stage (which is taken away): a disc of radius
+     * {@link #LV_ISLAND_R}, its top of starstone bricks with rings of purple glass, a rim of starlit starstone, an amethyst
+     * dais in the middle; under it an upturned cone of starstone, 3 blocks thick at the rim, 11 in the middle.
+     */
+    private static void leviathanIsland(ServerPlayer p) {
+        cmd(p, "tick unfreeze");                               // after a frozen attack frame (a filtered run starts here)
+        discardBosses(p);
+        cmd(p, "kill @e[type=minecraft:armor_stand]");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:starling]");
+        cmd(p, "fill -24 199 -12 24 212 24 minecraft:air");    // the stage (a fill takes at most 32768 blocks)
+        cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");     // the void under the island
+        var level = p.serverLevel();
+        int r = (int) Math.ceil(LV_ISLAND_R);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double d = Math.hypot(dx, dz);
+                if (d > LV_ISLAND_R + 0.5) continue;
+                int thick = 3 + (int) (Math.pow(Math.max(0, 1 - d / (LV_ISLAND_R + 1)), 0.7) * 8);
+                net.minecraft.world.level.block.state.BlockState top = d > LV_ISLAND_R - 1
+                        ? com.celestialascent.stars.Stars.STARLIT_STARSTONE.get().defaultBlockState()
+                        : ((int) d % 5 == 0 && d > 2.5) ? net.minecraft.world.level.block.Blocks.PURPLE_STAINED_GLASS.defaultBlockState()
+                        : com.celestialascent.stars.Stars.STARSTONE_BRICKS.get().defaultBlockState();
+                if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) top = net.minecraft.world.level.block.Blocks.AMETHYST_BLOCK.defaultBlockState();
+                for (int k = 0; k < thick; k++) {
+                    net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(LV_ISLAND_X + dx, LV_ISLAND_TOP - k, LV_ISLAND_Z + dz);
+                    level.setBlock(at, k == 0 ? top : com.celestialascent.stars.Stars.STARSTONE.get().defaultBlockState(), 2);
+                }
+            }
+        }
+        cmd(p, "time set 6000");
+    }
+
+    /**
+     * The arena on the island, from above: before the fight, at stage 2, at stage 3 (its rim broken away into the void),
+     * during (the tide forced on a stand) and after the death scene (it must match "before"); then the change to stage 3
+     * from in front at eye height, about a second in (the rim falling away); and the rim's rifts when arena edits are
+     * refused (mob griefing off). The leviathan's attribute health is capped at 1024 (the rest is damage resistance), so
+     * 600 and 300 are its stages 2 and 3.
+     */
+    private static void leviathanArenaShots() {
+        String lev = "summon celestialascent:nebula_leviathan " + LV_ISLAND_X + " 204 " + LV_ISLAND_Z
+                + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(50, "boss2_nebula_leviathan_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            leviathanIsland(p);
+            cmd(p, lev);
+            look(p, -26, 226, -22, 0, 196, 6);
+        });
+        step(60, "boss2_nebula_leviathan_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:600f}");
+        step(90, "boss2_nebula_leviathan_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(60, "boss2_nebula_leviathan_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "summon armor_stand 0 200 2 {Rotation:[0f,0f]}");
+            leviathanForce(p, "gravity_tide");
+        });
+        step(175, "boss2_nebula_leviathan_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:nebula_leviathan]");
+        });
+        step(40, "boss2_nebula_leviathan_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            leviathanIsland(p);
+            cmd(p, lev);
+            look(p, -3, 202.8, 0, 2, 200.5, 18);                     // on the island, toward its far rim
+        });
+        step(24, "boss2_nebula_leviathan_stage3", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(60, "boss2_nebula_leviathan_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(40, "boss2_nebula_leviathan_rifts_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            leviathanIsland(p);
+            cmd(p, "gamerule mobGriefing false");
+            cmd(p, lev);
+            look(p, -26, 226, -22, 0, 196, 6);
+        });
+        step(40, "boss2_nebula_leviathan_arena_rifts", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(40, "boss2_nebula_leviathan_arena_rifts_close", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "gamerule mobGriefing true");
+            look(p, -12, 205, -10, -6, 199, -2);
+        });
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Nebula Leviathan's full tour (Bosses 2.0, stage b)
+
+    /** The leviathan near the camera player, or null. */
+    private static com.celestialascent.stars.NebulaLeviathan leviathan(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.NebulaLeviathan.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /** The camera of the leviathan's close shots: in front of it, to its right, at its head's height (it hovers at LV_Y). */
+    private static void leviathanClose(ServerPlayer p) {
+        look(p, -6.5, 206.0, 1.5, 0, 205.0, LV_Z + 1);
+    }
+
+    /**
+     * The camera of the leviathan's shots under a title card (the intro, the stage changes, the death): in front of it,
+     * lower and looking a little below it, so it hovers in the upper part of the view, clear of the card, its long body
+     * seen at an angle.
+     */
+    private static void leviathanCard(ServerPlayer p) {
+        look(p, -9, 201.0, 1.0, 0, 202.0, LV_Z + 2);
+    }
+
+    /**
+     * The leviathan's yaw for the shots of its whole body: turned 70 degrees (about 65 degrees from the card camera, its
+     * body reaching away to the right), so the cameras see its flank; a leviathan that looks at the camera player (its
+     * AI on) turns its body to face it head-on, its long body hidden behind its head.
+     */
+    private static final String LV_ANGLED = "Rotation:[70f,0f]";
+
+    /**
+     * Where the camera player stands for a moment as an intro begins, so the leviathan, which turns to face the players
+     * as its intro starts, takes the yaw of {@link #LV_ANGLED} (10 blocks along it); the camera then moves to its card
+     * position.
+     */
+    private static void leviathanDecoy(ServerPlayer p) {
+        look(p, LV_X - 9.4, LV_Y, LV_Z + 3.4, LV_X, LV_Y, LV_Z);
+    }
+
+    /**
+     * A leviathan for the scene shots: stage {@code phase}, no intro, hovering at its place. With {@code ai} it faces the
+     * camera (it looks at the player); without, it is turned at an angle ({@link #LV_ANGLED}) and keeps that until a step
+     * turns its AI on as it starts a scene (the scene then holds its yaw).
+     */
+    private static void leviathanSceneSetup(ServerPlayer p, int phase, boolean ai) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "grass_block", 6000);
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:starling]");
+        cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z + " {" + (ai ? "Rotation:[180f,0f]" : LV_ANGLED)
+                + ",PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + (ai ? "" : ",NoAI:1b") + "}");
+        leviathanClose(p);
+    }
+
+    /**
+     * Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops. Every step is named
+     * boss2_nebula_leviathan_* (or hud_boss2_nebula_leviathan_*), so -PshowcaseOnly="(hud_)?boss2_nebula_leviathan.*" runs
+     * them with the stage-a steps.
+     */
+    private static void leviathanTour() {
+        leviathanIntroShots();
+        leviathanSceneShots();
+        leviathanBlendShots();
+        leviathanLoopShots();
+    }
+
+    /**
+     * The intro: the player's Nebula Leviathan kill is forgotten first (else the showcase player, who defeated every boss,
+     * gets the 40-tick veterans' intro without a card). The HUD shots come 62 ticks in (the card fully in, the leviathan
+     * roaring), from below and in front; then the intro frozen at clip ticks 4 to 110 ({@code sceneTickOf(INTRO, t)}):
+     * coiled in its rift, uncoiling out of it, the rift closing, settled where the veterans' intro ends (40), rearing and
+     * roaring, sweeping, settled.
+     */
+    private static void leviathanIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_nebula_leviathan_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                forgetKill(p, "nebula_leviathan");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                leviathanCard(p);
+            });
+            step(3, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanDecoy(p); // it turns to face the camera player as its intro begins
+                cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z + " {" + LV_ANGLED + ",PersistenceRequired:1b}");
+            });
+            step(59, "hud_boss2_nebula_leviathan_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, Showcase::leviathanCard);
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 12, 16, 20, 26, 31, 40, 60, 90, 110}) {
+            step(20, "boss2_nebula_leviathan_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                forgetKill(p, "nebula_leviathan");
+                leviathanCard(p);
+            });
+            // The intro starts on the leviathan's first tick, facing the camera player (at the decoy spot then); its clip
+            // tick t shows sceneTickOf(INTRO, t) ticks later. The first 2 ticks with the camera at the decoy, the rest at
+            // the card position.
+            step(4, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanDecoy(p);
+                cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z + " {" + LV_ANGLED + ",PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step 2");
+            });
+            step(t + FROZEN_MARGIN, "boss2_nebula_leviathan_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanCard(p);
+                var s = leviathan(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t) - 2));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /**
+     * The scenes, frozen at their moments in clip ticks ({@link CelestialBoss#sceneTickOf}), seen from below its card:
+     * stage 2 at 10 (coiled in), 16 (the flare: its scales blaze), 24 and 56 (settling); stage 3 at 12, 16, 30 and 56;
+     * the stagger at 4, 12, 26 and 42; the death at 30 (throes), 80 (slack), 96 (unravelling) and, cinematic only, 106
+     * and 112 (its body and head going); then the same three with cinematic scenes off (the plain 80-tick death plays the
+     * clip at 1.75). The health change or hit takes effect on the leviathan's next tick, hence one tick more of /tick step.
+     * The camera is a spectator for the stage changes: the shockwave pushes every other player back.
+     */
+    private static void leviathanSceneShots() {
+        int[][] stages = {{1, 10}, {1, 16}, {1, 24}, {1, 56}, {2, 12}, {2, 16}, {2, 30}, {2, 56}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_nebula_leviathan_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanSceneSetup(p, to - 1, false);
+                leviathanCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {NoAI:0b,Health:" + (to == 1 ? 600 : 300) + "f}");
+                cmd(p, "tick freeze");
+                var s = leviathan(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_nebula_leviathan_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanSceneSetup(p, 0, false);
+                leviathanCard(p);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.setNoAi(false); // the stagger starts on its next AI tick
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        leviathanDeathShots("", new String[]{"death_1", "death_2", "death_3", "death_t106", "death_t112"}, new int[]{30, 80, 96, 106, 112});
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        leviathanDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{30, 80, 96});
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // Stage 2 from in front at eye height (its spines growing in, then settled; stage 3 is in the arena shots).
+        step(30, "boss2_nebula_leviathan_stage2_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            leviathanSceneSetup(p, 0, true);
+            look(p, 0, 203, -6, 0, 204.5, LV_Z);
+        });
+        step(22, "boss2_nebula_leviathan_stage2", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:600f}");
+        step(80, "boss2_nebula_leviathan_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+    }
+
+    /** The death at these clip ticks, each frozen on the DEATH tick that shows it ({@link CelestialBoss#sceneTickOf}). */
+    private static void leviathanDeathShots(String suffix, String[] names, int[] at) {
+        for (int k = 0; k < names.length; k++) {
+            int t = at[k];
+            String shot = "boss2_nebula_leviathan_" + names[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanSceneSetup(p, 0, false); // turned at an angle: its whole body in view as it unravels
+                leviathanCard(p); // under the DEFEATED card
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = leviathan(p);
+                cmd(p, "kill @e[type=celestialascent:nebula_leviathan]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, where a pop would show ("main" blends 5 ticks, "attack" 4): a stage-3 attack (devour)
+     * starting from idle_p3, 1 to 6 ticks after it is forced; its end back into the loop (74 ticks: from its last ticks
+     * to 4 after); and the stagger starting from the stage-1 hover, 1 to 7 ticks.
+     */
+    private static void leviathanBlendShots() {
+        leviathanSequence("boss2_nebula_leviathan_blend_start", 2, true, p -> leviathanForce(p, "devour"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        leviathanSequence("boss2_nebula_leviathan_blend_end", 2, true, p -> leviathanForce(p, "devour"), 70, new int[]{72, 74, 75, 76, 78, 80});
+        leviathanSequence("boss2_nebula_leviathan_blend_stagger", 0, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** {@link #frostSequence} for the leviathan: one leviathan (stage {@code phase}, with its AI) frozen, started, stepped. */
+    private static void leviathanSequence(String name, int phase, boolean stand, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            leviathanSceneSetup(p, phase, true);
+            if (stand) cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The loops: the three hovers side by side (stage 1, 2, 3 from left to right), each stage's hover alone (with its AI
+     * and no target it hovers in place, turned to the camera), and each stage's swim: a leviathan circling an armour
+     * stand (its attacks on a long cooldown), frozen mid-flight and seen from its side.
+     */
+    private static void leviathanLoopShots() {
+        step(50, "boss2_nebula_leviathan_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:starling]");
+            for (int k = 0; k < 3; k++) {
+                // The camera looks south (+z), so its left is +x: stage 1 on the left; each turned at an angle, no AI.
+                cmd(p, "summon celestialascent:nebula_leviathan " + ((1 - k) * 13) + " 203 16 {" + LV_ANGLED + ",NoAI:1b,PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 2, 207, -10, 2, 204.0, 18);
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_nebula_leviathan_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanSceneSetup(p, phase, false);
+                look(p, -7, 205.5, 2.0, 1.0, 204.8, LV_Z + 2);
+            });
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_nebula_leviathan_fly_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                leviathanSceneSetup(p, phase, true);
+                cmd(p, "summon armor_stand 0 200 10 {Rotation:[0f,0f]}");
+                look(p, 0, 214, -16, 0, 205, 10);
+            });
+            step(60, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = leviathan(p);
+                var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(48))
+                        .stream().findFirst().orElse(null);
+                if (s == null || target == null) return;
+                for (var a : s.moveset()) s.setCooldown(a, 100_000);
+                s.setTarget(target);
+            });
+            step(10, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick freeze");
+                var s = leviathan(p);
+                if (s == null) return;
+                // From its side (by its body's yaw: it faces its target as it circles it), level with the middle of its
+                // body (2.5 blocks behind its hitbox): its whole length in view.
+                float yaw = s.yBodyRot * net.minecraft.util.Mth.DEG_TO_RAD;
+                Vec3 flat = new Vec3(-net.minecraft.util.Mth.sin(yaw), 0, net.minecraft.util.Mth.cos(yaw));
+                Vec3 side = new Vec3(-flat.z, 0, flat.x);
+                double y = s.getY() + 1.2;
+                look(p, s.getX() + side.x * 11 - flat.x * 2.5, y + 1.5, s.getZ() + side.z * 11 - flat.z * 2.5, s.getX() - flat.x * 2.5, y, s.getZ() - flat.z * 2.5);
+            });
+            STEPS.add(new Step(5, q -> cmd(q, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+        }
+    }
+
+    /** The Starling shots' stage: unfrozen (after a frozen attack frame), smooth quartz, the time of day. */
+    private static void starlingStage(ServerPlayer p, int time) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "smooth_quartz", time);
+    }
+
+    /** A Nebula Leviathan without AI (no intro), hovering, for Starlings to belong to. */
+    private static CelestialBoss showLeviathan(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss s = com.celestialascent.stars.Stars.LEVIATHAN.get().create(p.serverLevel());
+        s.moveTo(x, y, z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setNoAi(true);
+        s.skipIntro();
+        s.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(s);
+        return s;
+    }
+
+    /** A Starling of that leviathan without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showStarling(ServerPlayer p, CelestialBoss leviathan, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.stars.Stars.STARLING.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(leviathan);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /**
+     * The Starling: up close in a front three-quarter view at its own height (a spectator camera, low over the floor),
+     * three of them under the leviathan for scale, its spawn caught mid-way, its bite at the tell and the snap, its death,
+     * then at night (its glow). Each belongs to a leviathan without AI (else it leaves within a second): the close-ups'
+     * leviathan hovers behind the camera.
+     */
+    private static void leviathanMinionShots() {
+        step(60, "boss2_minion_starling", 0, 10, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 6000);
+            CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+            showStarling(p, s, 0.5, 200, 4.5, 150, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+        });
+        step(60, "boss2_minion_starling_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 6000);
+            CelestialBoss s = showLeviathan(p, 0.5, 203.5, 11.5, 180);
+            showStarling(p, s, -2.6, 200, 5.4, 210, false);
+            showStarling(p, s, 3.2, 200, 4.9, 150, false);
+            showStarling(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.8 -4.6 0 4");
+        });
+        // Spawn: added already appearing, shot about 0.3 s and 0.6 s in.
+        for (int t : new int[]{6, 12}) {
+            step(t, "boss2_minion_starling_spawn_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                starlingStage(p, 6000);
+                CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+                showStarling(p, s, 0.5, 200, 4.5, 150, true);
+                cmd(p, "gamemode spectator");
+                cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+            });
+        }
+        // The bite at its tell (drawn back), then at the snap. The waits allow for the trigger's way to the client.
+        step(30, "boss2_minion_starling_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 6000);
+            CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+            showStarling(p, s, 0.5, 200, 4.5, 110, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+        });
+        step(8, "boss2_minion_starling_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_starling_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(10, "boss2_minion_starling_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        // The death, about 0.35 s and 0.6 s after the killing blow.
+        for (int t : new int[]{7, 12}) {
+            step(30, "boss2_minion_starling_death_setup_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                starlingStage(p, 6000);
+                CelestialBoss s = showLeviathan(p, 0.5, 205, -24, 0);
+                showStarling(p, s, 0.5, 200, 4.5, 130, false);
+                cmd(p, "gamemode spectator");
+                cmd(p, "tp @s 0.5 201.0 1.2 0 12");
+            });
+            step(t, "boss2_minion_starling_death_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        }
+        step(60, "boss2_minion_starling_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            starlingStage(p, 18000);
+            CelestialBoss s = showLeviathan(p, 0.5, 203.5, 11.5, 180);
+            showStarling(p, s, -2.6, 200, 5.4, 210, false);
+            showStarling(p, s, 3.2, 200, 4.9, 150, false);
+            showStarling(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 201.8 -4.6 0 4");
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Sun Herald (Bosses 2.0, stage a)
+
+    /** Where the herald stands for its shots: on the stage, facing north (-z) toward its target. */
+    private static final double HD_X = 0, HD_Y = 200, HD_Z = 10;
+    /** The latest impact tick of a herald attack (supernova), so a frozen shot waits long enough for its /tick step. */
+    private static final int HD_LATEST_IMPACT = 60;
+    /** The arena shots' island, like its sanctum: its middle (x, z), the y of its top, its radius. */
+    private static final int HD_ISLAND_X = 0, HD_ISLAND_Z = 6, HD_ISLAND_TOP = 199;
+    private static final double HD_ISLAND_R = 13;
+
+    /**
+     * The Sun Herald's mechanics (stage a): every attack frozen two ticks before its impact (the zones nearly full), on
+     * its impact tick from a fighter's eye, and at moments after it (the beam following, the ring racing out, the second
+     * and third sweeps, the eclipse's strikes, the spears landing one after another, the solar wind's throw, the
+     * supernova, the rise, its rain and its landing); its anti-air at a flier (a floating stand 8 blocks up); sun fire up
+     * close; the arena on a floating island like its sanctum, before, at stage 2 and stage 3 (sun fire kindled), during
+     * (its rain), after the death (it must match "before"), and its sun fire's stand-in without arena edits; and the Ember
+     * Acolyte up close, before the herald, spawning, searing and dying. Every step is named boss2_sun_herald_* or
+     * boss2_minion_ember_acolyte*, so -PshowcaseOnly="boss2_(sun_herald|minion_ember_acolyte).*" runs exactly these.
+     */
+    private static void heraldShots() {
+        // {attack, phase, target, wide frames (ticks after the impact; -2: the zones), close frames}
+        Object[][] attacks = {
+                {"solar_flare", 0, "stand", new int[]{-2, 4, 20}, new int[]{0, -5}},
+                {"sunburst", 0, "near", new int[]{-2, 1}, new int[]{0, -4}},
+                {"corona_ring", 0, "stand", new int[]{-2, 8, 22}, new int[]{0, -6}},
+                {"dawn_blade", 0, "near", new int[]{-2, 1, 11, 26}, new int[]{0, 13, 26}},
+                {"skyward_spears", 0, "flier", new int[]{-2, 3}, new int[]{0}},
+                {"eclipse", 1, "stand", new int[]{-2, 8, 15}, new int[]{0, -5}},
+                {"sunspear_volley", 1, "stand", new int[]{-2, 4, 12}, new int[]{0, -8, 6}},
+                {"solar_wind", 1, "mob", new int[]{-2, 2, 6}, new int[]{0, -4}},
+                {"supernova", 2, "stand", new int[]{-30, -2, 1}, new int[]{0, -12}},
+                {"heliacal_rise", 2, "stand", new int[]{-6, 8, 30, com.celestialascent.stars.SunHerald.LAND_ZONE_AT + 2,
+                        com.celestialascent.stars.SunHerald.LAND_AT + 2}, new int[]{0, 22}},
+        };
+        for (Object[] a : attacks) {
+            for (int frame : (int[]) a[3]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, false);
+            for (int frame : (int[]) a[4]) heraldAttackShot((String) a[0], (Integer) a[1], (String) a[2], frame, true);
+        }
+        // The eclipse's circle under a stand in a low glass hut: on its floor, not on its roof.
+        heraldAttackShot("eclipse", "_hut", 1, "stand", -2, false, p -> {
+            cmd(p, "fill -2 199 1 2 202 5 minecraft:glass hollow");
+            look(p, -6, 205, -3, 0, 200, 3);
+        });
+        // A wall in the way of the landing's glide: it comes straight down where it rose (its circle there), not onto the wall.
+        for (int frame : new int[]{com.celestialascent.stars.SunHerald.LAND_ZONE_AT + 2, com.celestialascent.stars.SunHerald.LAND_AT + 2}) {
+            heraldAttackShot("heliacal_rise", "_wall", 2, "stand", frame, false, p -> {
+                cmd(p, "fill -4 200 6 4 202 7 minecraft:stone_bricks");
+                look(p, -17, 207, 7, 0, 202, 7);
+            });
+        }
+        heraldFireShots();
+        heraldArenaShots();
+        heraldMinionShots();
+        // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
+        heraldTour();
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "gamerule mobGriefing true");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Sun Herald, stage b: the full tour
+
+    /** The camera of the herald's whole-body scene shots: in front of it, a little to its side, level with its chest. */
+    private static void heraldFull(ServerPlayer p) {
+        look(p, -4.5, 202.4, 2.5, 0, 201.7, HD_Z);
+    }
+
+    /**
+     * The camera of the herald's shots under a title card (the intro, the stage changes, the death): farther and higher,
+     * looking down at its feet, so it stands in the middle of the view, its halo clear of the card above.
+     */
+    private static void heraldCard(ServerPlayer p) {
+        look(p, 0, 204.5, -2, 0, 199.8, HD_Z);
+    }
+
+    /**
+     * A herald for the scene shots: stage {@code phase}, no intro, on its place facing the camera. Without {@code ai} it
+     * keeps that yaw until a step turns its AI on as it starts a scene (the scene then holds its yaw).
+     */
+    private static void heraldSceneSetup(ServerPlayer p, int phase, boolean ai) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "smooth_stone", 6000);
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+        cmd(p, "kill @e[type=minecraft:pig]");
+        cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f]"
+                + ",PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + (ai ? "" : ",NoAI:1b") + "}");
+        heraldFull(p);
+    }
+
+    /**
+     * Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops. Every step is named
+     * boss2_sun_herald_* (or hud_boss2_sun_herald_*), so -PshowcaseOnly="(hud_)?boss2_sun_herald.*" runs them with the
+     * stage-a steps.
+     */
+    private static void heraldTour() {
+        heraldIntroShots();
+        heraldSceneShots();
+        heraldBlendShots();
+        heraldLoopShots();
+    }
+
+    /**
+     * The intro: the player's Sun Herald kill is forgotten first (else the showcase player, who defeated every boss, gets
+     * the 40-tick veterans' intro without a card). The HUD shots come 72 ticks in (the card fully in, the herald
+     * proclaiming); then the intro frozen at clip ticks 4 to 110 ({@code sceneTickOf(INTRO, t)}): kneeling in its eclipse,
+     * the dawn, rising, the staff strike, standing where the veterans' intro ends (40), raising its staff, proclaiming,
+     * lowering it.
+     */
+    private static void heraldIntroShots() {
+        for (String sfx : new String[]{"", "_de"}) {
+            step(40, "hud_boss2_sun_herald_intro" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                forgetKill(p, "sun_herald");
+                if (sfx.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                heraldCard(p);
+            });
+            step(72, "hud_boss2_sun_herald_intro" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                heraldCard(p);
+            });
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{4, 13, 16, 22, 30, 40, 60, 72, 104}) {
+            step(20, "boss2_sun_herald_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", 6000);
+                forgetKill(p, "sun_herald");
+                heraldCard(p); // the intro's title card sits across the middle of the view: the herald stands above it
+            });
+            step(t + FROZEN_MARGIN, "boss2_sun_herald_intro_t" + t, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                var s = herald(p);
+                // The intro starts on the herald's first tick; its clip tick t shows sceneTickOf(INTRO, t) ticks later.
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, t)));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+    }
+
+    /**
+     * The scenes, frozen at their moments in clip ticks ({@link CelestialBoss#sceneTickOf}): stage 2 at 10 (gathered), 16
+     * (the burst), 30 and 56 (settling); stage 3 at 6 (struck), 11 (rearing, spread wide), 16 (the slam) and 30; the
+     * stagger at 4, 12, 26 and 42; the death at 44 (knelt), 66 (the eclipse), 98 (burning out: its halo gone, its arms
+     * still whole, about to go) and, cinematic only, 92 and 106; then the first three with cinematic scenes off (the plain
+     * 80-tick death plays the clip at 1.75), the third at 99 there: a frozen frame draws a whole tick on (the partial tick
+     * is 1 while frozen), which the plain death's 1.75 makes clip tick 101.5, its arms about half burnt away. The health change or hit takes effect on the herald's next tick, hence one tick more of /tick
+     * step. The camera is a spectator for the stage changes: the shockwave pushes every other player back.
+     */
+    private static void heraldSceneShots() {
+        int[][] stages = {{1, 10}, {1, 16}, {1, 30}, {1, 56}, {2, 6}, {2, 11}, {2, 16}, {2, 30}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_sun_herald_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                heraldSceneSetup(p, to - 1, false);
+                heraldCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {NoAI:0b,Health:" + (to == 1 ? 600 : 300) + "f}");
+                cmd(p, "tick freeze");
+                var s = herald(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{4, 12, 26, 42}) {
+            String shot = "boss2_sun_herald_stagger" + (t == 12 ? "" : "_t" + t);
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> heraldSceneSetup(p, 0, false));
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                int lag = 0;
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.setNoAi(false); // the stagger starts on its next AI tick
+                    b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    lag = b.clipLag();
+                }
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (t + 1 + lag));
+            });
+        }
+        heraldDeathShots("", new String[]{"death_1", "death_2", "death_3", "death_t92", "death_t106"}, new int[]{44, 66, 98, 92, 106});
+        STEPS.add(new Step(5, p -> {
+            if (scenesBefore == null) scenesBefore = com.celestialascent.core.ModConfig.CINEMATIC_SCENES.get();
+            com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(false);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        heraldDeathShots("_plain", new String[]{"death_1", "death_2", "death_3"}, new int[]{44, 66, 99});
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "tick unfreeze");
+            if (scenesBefore != null) com.celestialascent.core.ModConfig.CINEMATIC_SCENES.set(scenesBefore);
+            scenesBefore = null;
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // Stage 3 from in front at eye height (its wings and crown growing in, then settled; stage 2 is in the arena shots).
+        step(30, "boss2_sun_herald_stage3_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldSceneSetup(p, 1, true);
+            heraldCard(p);
+            cmd(p, "gamemode spectator"); // the shockwave pushes every other player back
+        });
+        step(30, "boss2_sun_herald_stage3", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:300f}");
+        step(70, "boss2_sun_herald_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(5, null, 0, 0, "gamemode creative");
+    }
+
+    /** The death at these clip ticks, each frozen on the DEATH tick that shows it ({@link CelestialBoss#sceneTickOf}). */
+    private static void heraldDeathShots(String suffix, String[] names, int[] at) {
+        for (int k = 0; k < names.length; k++) {
+            int t = at[k];
+            String shot = "boss2_sun_herald_" + names[k] + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                heraldSceneSetup(p, 0, false);
+                heraldCard(p); // under the DEFEATED card
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = herald(p);
+                cmd(p, "kill @e[type=celestialascent:sun_herald]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+    }
+
+    /**
+     * The blends, frame by frame, where a pop would show ("main" does not blend for the herald, "attack" blends 4): a
+     * stage-3 attack (supernova) starting from idle_p3, 1 to 6 ticks after it is forced; its end back into the loop (84
+     * ticks: from its last ticks to 4 after); and the stagger starting from the stage-1 stand, 1 to 7 ticks.
+     */
+    private static void heraldBlendShots() {
+        heraldSequence("boss2_sun_herald_blend_start", 2, true, true, p -> heraldForce(p, "supernova"), 0, new int[]{1, 2, 3, 4, 5, 6});
+        heraldSequence("boss2_sun_herald_blend_end", 2, true, true, p -> heraldForce(p, "supernova"), 80, new int[]{82, 84, 85, 86, 88, 90});
+        // Without its AI until the hit, so it faces the camera (with it, it turned away before the hit).
+        heraldSequence("boss2_sun_herald_blend_stagger", 0, false, false, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.setNoAi(false); // the stagger starts on its next AI tick
+                b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            }
+        }, 0, new int[]{1, 2, 3, 4, 5, 7});
+    }
+
+    /** {@link #frostSequence} for the herald: one herald (stage {@code phase}, with its AI if {@code ai}) frozen, started, stepped. */
+    private static void heraldSequence(String name, int phase, boolean stand, boolean ai, Consumer<ServerPlayer> start, int skip, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldSceneSetup(p, phase, ai);
+            if (stand) cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        });
+        step(10, skip > 0 ? null : name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10 + (from == 0 ? skip : 0), name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (from == 0) start.accept(p);
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The loops: the three stands side by side (stage 1, 2, 3 from left to right), each stage's stand alone (with no AI,
+     * facing the camera), and each stage's walk: a herald sent walking along the stage, seen from its side, two frames.
+     */
+    private static void heraldLoopShots() {
+        step(50, "boss2_sun_herald_idles", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_stone", 6000);
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            for (int k = 0; k < 3; k++) {
+                // The camera looks south (+z), so its left is +x: stage 1 on the left.
+                cmd(p, "summon celestialascent:sun_herald " + ((1 - k) * 8) + " 200 14 {Rotation:[180f,0f],NoAI:1b,PersistenceRequired:1b,IntroDone:1b,Phase:" + k + "}");
+            }
+            look(p, 0, 203.5, -4, 0, 202.0, 14);
+        });
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            step(40, "boss2_sun_herald_idle_p" + (k + 1), 0, 0, CameraType.FIRST_PERSON, p -> heraldSceneSetup(p, phase, false));
+        }
+        for (int k = 0; k < 3; k++) {
+            int phase = k;
+            String shot = "boss2_sun_herald_walk_p" + (k + 1);
+            step(10, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", 6000);
+                cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+                cmd(p, "summon celestialascent:sun_herald -14 200 8 {Rotation:[-90f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+                look(p, -4, 202.2, -1, -8, 201.9, 8);
+            });
+            // Sent walking along the stage (as the Frost Titan's walk shots), seen from its side: two frames 6 ticks apart.
+            step(36, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+                    b.getNavigation().moveTo(16, 200, 8, 1.0);
+                }
+            });
+            step(6, shot + "_2", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
+    }
+
+    /** The herald near the camera player, or null. */
+    private static com.celestialascent.stars.SunHerald herald(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.SunHerald.class, p.getBoundingBox().inflate(48))
+                .stream().findFirst().orElse(null);
+    }
+
+    /** Forces one of the herald's attacks on the armour stand around it, its other attacks on a long cooldown; the herald, or null. */
+    private static CelestialBoss heraldForce(ServerPlayer p, String id) {
+        var s = herald(p);
+        var target = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(48),
+                e -> e instanceof net.minecraft.world.entity.decoration.ArmorStand || e instanceof net.minecraft.world.entity.animal.Pig)
+                .stream().findFirst().orElse(null);
+        if (s == null || target == null) return null;
+        for (var a : s.moveset()) s.setCooldown(a, 100_000);
+        s.setTarget(target);
+        s.forceAttack(id, target);
+        return s;
+    }
+
+    /**
+     * One herald attack frame: a fresh stage (smooth stone), the herald in {@code phase} on it and an armour stand to aim
+     * at ("stand" 7 blocks off, "near" 3 blocks off, "mob" a pig 3 blocks off, which a throw moves where a stand or a mob
+     * without AI would not, "flier": a floating stand with an elytra 8 blocks up), then the
+     * attack forced and the game frozen {@code frame} ticks after its impact (2 before: the zones nearly full).
+     */
+    private static void heraldAttackShot(String id, int phase, String target, int frame, boolean close) {
+        heraldAttackShot(id, "", phase, target, frame, close, null);
+    }
+
+    /** As above, its shot named {@code id + variant}, with {@code extra} setting the stage up further (blocks, camera). */
+    private static void heraldAttackShot(String id, String variant, int phase, String target, int frame, boolean close,
+                                         java.util.function.Consumer<ServerPlayer> extra) {
+        String shot = "boss2_sun_herald_" + id + variant + (close ? (frame == 0 ? "_impact" : frame < 0 ? "_pose_m" + -frame : "_pose_t" + frame)
+                : frame < 0 ? (frame == -2 ? "" : "_m" + -frame) : "_t" + frame);
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_stone", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "near" -> cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f]}");
+                case "mob" -> cmd(p, "summon pig 0 200 7 {Silent:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 3 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
+            boolean big = id.equals("corona_ring") || id.equals("eclipse") || id.equals("supernova");
+            if (target.equals("flier")) look(p, -9, 207, -2, 0, 205.5, 6);
+            else if (close) look(p, -5, 201.6, 3, 0, 202.5, HD_Z);                 // a fighter's eye, up at it
+            else if (id.equals("heliacal_rise")) look(p, -18, 216, -10, 0, 203, 6);
+            else if (big) look(p, -18, 220, -10, 0, 200, 7);
+            else look(p, -13, 211, -5, 0, 200.5, 7);
+            if (extra != null) extra.accept(p);
+        });
+        // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, HD_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = heraldForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /** Sun fire up close: two patches on the stage at a fighter's eye, by day and by night. */
+    private static void heraldFireShots() {
+        for (int[] when : new int[][]{{6000, 0}, {18000, 1}}) {
+            String shot = "boss2_sun_herald_sun_fire" + (when[1] == 1 ? "_night" : "");
+            step(50, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "smooth_stone", when[0]);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                cmd(p, "summon celestialascent:sun_herald 0 200 14 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b}");
+                var s = herald(p);
+                if (s != null) {
+                    s.ignite(new Vec3(0.5, 200, 5.5), 1.5, 2000);
+                    s.ignite(new Vec3(-3.5, 200, 8.5), 1.0, 2000);
+                }
+                look(p, -3, 201.62, 0.5, 0, 200.2, 6.5);
+            });
+        }
+        STEPS.add(new Step(5, p -> discardBosses(p), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * A floating island like the herald's sanctum in the air over the stage (which is taken away): a disc of radius
+     * {@link #HD_ISLAND_R}, its top of starstone bricks with rings of orange glass, a rim of starlit starstone, a raw gold
+     * dais; six gold pillars round it (its cover from the supernova); under it an upturned cone of starstone.
+     */
+    private static void heraldIsland(ServerPlayer p) {
+        cmd(p, "tick unfreeze");
+        discardBosses(p);
+        cmd(p, "kill @e[type=minecraft:armor_stand]");
+        cmd(p, "kill @e[type=celestialascent:warning_zone]");
+        cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+        cmd(p, "fill -24 199 -12 24 212 24 minecraft:air");
+        cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");
+        var level = p.serverLevel();
+        int r = (int) Math.ceil(HD_ISLAND_R);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double d = Math.hypot(dx, dz);
+                if (d > HD_ISLAND_R + 0.5) continue;
+                int thick = 3 + (int) (Math.pow(Math.max(0, 1 - d / (HD_ISLAND_R + 1)), 0.7) * 8);
+                net.minecraft.world.level.block.state.BlockState top = d > HD_ISLAND_R - 1
+                        ? com.celestialascent.stars.Stars.STARLIT_STARSTONE.get().defaultBlockState()
+                        : ((int) d % 5 == 0 && d > 2.5) ? net.minecraft.world.level.block.Blocks.ORANGE_STAINED_GLASS.defaultBlockState()
+                        : com.celestialascent.stars.Stars.STARSTONE_BRICKS.get().defaultBlockState();
+                for (int k = 0; k < thick; k++) {
+                    net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(HD_ISLAND_X + dx, HD_ISLAND_TOP - k, HD_ISLAND_Z + dz);
+                    level.setBlock(at, k == 0 ? top : com.celestialascent.stars.Stars.STARSTONE.get().defaultBlockState(), 2);
+                }
+            }
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                level.setBlock(new net.minecraft.core.BlockPos(HD_ISLAND_X + dx, HD_ISLAND_TOP + 1, HD_ISLAND_Z + dz),
+                        net.minecraft.world.level.block.Blocks.RAW_GOLD_BLOCK.defaultBlockState(), 2);
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            double a = Math.PI * 2 * i / 6 + 0.3;
+            int x = (int) Math.round(HD_ISLAND_X + Math.cos(a) * 10), z = (int) Math.round(HD_ISLAND_Z + Math.sin(a) * 10);
+            for (int y = 1; y <= 3 + i % 3; y++) {
+                level.setBlock(new net.minecraft.core.BlockPos(x, HD_ISLAND_TOP + y, z), net.minecraft.world.level.block.Blocks.GOLD_BLOCK.defaultBlockState(), 2);
+            }
+        }
+        cmd(p, "time set 6000");
+    }
+
+    /**
+     * The arena on the island, from above: before the fight, at stage 2 and stage 3 (sun fire kindled round it, sparing
+     * where anyone stands), during (its rain of fire, forced on a stand), and after the death scene (it must match
+     * "before"); then the stage-2 kindling from in front at eye height; and the patches' stand-in when arena edits are
+     * refused (mob griefing off): steady zones. Its attribute health is capped at 1024, so 600 and 300 are its stages 2
+     * and 3.
+     */
+    private static void heraldArenaShots() {
+        String herald = "summon celestialascent:sun_herald " + HD_ISLAND_X + " 201 " + HD_ISLAND_Z
+                + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}";
+        step(50, "boss2_sun_herald_arena_before", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldIsland(p);
+            cmd(p, herald);
+            look(p, -15, 215, -11, 0, 199, 6);
+        });
+        step(60, "boss2_sun_herald_arena_phase2", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+        step(90, "boss2_sun_herald_arena_phase3", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:300f}");
+        step(70, "boss2_sun_herald_arena_during", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            cmd(p, "summon armor_stand 4 200 0 {Rotation:[0f,0f]}");
+            heraldForce(p, "heliacal_rise");
+        });
+        step(180, "boss2_sun_herald_arena_after", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:armor_stand]");
+            cmd(p, "kill @e[type=celestialascent:sun_herald]");
+        });
+        step(40, "boss2_sun_herald_stage2_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldIsland(p);
+            cmd(p, herald);
+            look(p, -2, 201.62, -4, 0, 201, 6);
+        });
+        step(34, "boss2_sun_herald_stage2", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+        step(60, "boss2_sun_herald_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(40, "boss2_sun_herald_fallback_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            heraldIsland(p);
+            cmd(p, "gamerule mobGriefing false");
+            cmd(p, herald);
+            look(p, -15, 215, -11, 0, 199, 6);
+        });
+        step(40, "boss2_sun_herald_arena_fallback", 0, 0, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+        step(20, "boss2_sun_herald_arena_fallback_close", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "gamerule mobGriefing true");
+            look(p, -12, 207, -10, 0, 200, 4);
+        });
+        STEPS.add(new Step(5, p -> {
+            discardBosses(p);
+            cmd(p, "kill @e[type=celestialascent:ember_acolyte]");
+            cmd(p, "fill -14 170 -8 14 198 20 minecraft:air");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** A Sun Herald without AI (no intro), for Ember Acolytes to belong to. */
+    private static CelestialBoss showHerald(ServerPlayer p, double x, double y, double z, float yaw) {
+        CelestialBoss s = com.celestialascent.stars.Stars.HERALD.get().create(p.serverLevel());
+        s.moveTo(x, y, z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setNoAi(true);
+        s.skipIntro();
+        s.setPersistenceRequired();
+        p.serverLevel().addFreshEntity(s);
+        return s;
+    }
+
+    /** An Ember Acolyte of that herald without AI, facing {@code yaw}; {@code emerging}: it appears, playing its spawn. */
+    private static void showAcolyte(ServerPlayer p, CelestialBoss herald, double x, double y, double z, float yaw, boolean emerging) {
+        var m = com.celestialascent.stars.Stars.EMBER_ACOLYTE.get().create(p.serverLevel());
+        m.moveTo(x, y, z, yaw, 0);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setBoss(herald);
+        if (emerging) m.startEmerging();
+        p.serverLevel().addFreshEntity(m);
+    }
+
+    /** The acolyte shots' stage: unfrozen, smooth quartz, the time of day, a herald behind the camera. */
+    private static CelestialBoss acolyteStage(ServerPlayer p, int time) {
+        cmd(p, "tick unfreeze");
+        aiStage(p, "smooth_quartz", time);
+        cmd(p, "kill @e[type=minecraft:pig]");
+        return showHerald(p, 0.5, 200, -24, 0);
+    }
+
+    /**
+     * The Ember Acolyte: up close in a front three-quarter view at its own height, three of them before the herald for
+     * scale, its spawn caught mid-way, its searing touch at the tell and the thrust, its death, then at night (its glow).
+     */
+    private static void heraldMinionShots() {
+        String cam = "tp @s 0.5 201.2 1.0 0 10";
+        step(60, "boss2_minion_ember_acolyte", 0, 10, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = acolyteStage(p, 6000);
+            showAcolyte(p, s, 0.5, 200, 4.5, 150, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, cam);
+        });
+        step(60, "boss2_minion_ember_acolyte_group", 0, 7, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_quartz", 6000);
+            CelestialBoss s = showHerald(p, 0.5, 200, 10.5, 180);
+            showAcolyte(p, s, -2.6, 200, 5.4, 210, false);
+            showAcolyte(p, s, 3.2, 200, 4.9, 150, false);
+            showAcolyte(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 202.4 -4.6 0 6");
+        });
+        for (int t : new int[]{6, 12}) {
+            step(t, "boss2_minion_ember_acolyte_spawn_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss s = acolyteStage(p, 6000);
+                showAcolyte(p, s, 0.5, 200, 4.5, 150, true);
+                cmd(p, "gamemode spectator");
+                cmd(p, cam);
+            });
+        }
+        step(30, "boss2_minion_ember_acolyte_swing_setup", 0, 8, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = acolyteStage(p, 6000);
+            showAcolyte(p, s, 0.5, 200, 4.5, 120, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, cam);
+        });
+        step(8, "boss2_minion_ember_acolyte_swing", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        step(30, "boss2_minion_ember_acolyte_swing_end", 0, 8, CameraType.FIRST_PERSON, p -> {});
+        step(12, "boss2_minion_ember_acolyte_swing_impact", 0, 8, CameraType.FIRST_PERSON,
+                p -> forShardlings(p, m -> m.triggerAnim("attack", "attack")));
+        for (int t : new int[]{7, 12}) {
+            step(30, "boss2_minion_ember_acolyte_death_setup_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss s = acolyteStage(p, 6000);
+                showAcolyte(p, s, 0.5, 200, 4.5, 140, false);
+                cmd(p, "gamemode spectator");
+                cmd(p, cam);
+            });
+            step(t, "boss2_minion_ember_acolyte_death_t" + t, 0, 8, CameraType.FIRST_PERSON, p -> forShardlings(p, m -> m.kill()));
+        }
+        step(60, "boss2_minion_ember_acolyte_night", 0, 7, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "smooth_quartz", 18000);
+            CelestialBoss s = showHerald(p, 0.5, 200, 10.5, 180);
+            showAcolyte(p, s, -2.6, 200, 5.4, 210, false);
+            showAcolyte(p, s, 3.2, 200, 4.9, 150, false);
+            showAcolyte(p, s, 1.0, 200, 3.2, 176, false);
+            cmd(p, "gamemode spectator");
+            cmd(p, "tp @s 0.5 202.4 -4.6 0 6");
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     /** Every boss around the player takes a small magic hit (1% of its health, no stagger) coming from {@code from}. */
