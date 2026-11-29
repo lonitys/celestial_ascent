@@ -1180,61 +1180,71 @@ public final class EnderColossusTests {
     private static final double WALK_PUSH = 0.098;
 
     /**
-     * gravity_well's pull, modelled as trap 10 says: each tick the server's velocity for a player is its pull plus the
-     * velocity before, times the land drag, and it replaces the player's own; the player adds one tick of its own push.
-     * A player walking out from 2 blocks inside the crush circle gets out before the lift and is not crushed; one standing
-     * still 0.5 blocks outside it is drawn in and crushed. The settled server velocity is below a walker's push. In a
-     * batch of its own (the pull reaches 16 blocks).
+     * gravity_well's pull, modelled as trap 10 says ({@link PullMedia}): each tick the server's velocity for a player is
+     * its pull plus the velocity before, times its medium's drag, and it replaces the player's own; the player adds one
+     * tick of its own push there. On land a player walking out from 2 blocks inside the crush circle gets out before the
+     * lift and is not crushed; one standing still 0.5 blocks outside it is drawn in and crushed; the settled server
+     * velocity is below a walker's push. Away from land the pull is {@code SafePush.walkablePull} of it, per victim: a
+     * player walking out on packed ice and one in the air (a sprint-jump's flight, held), each 7.6 blocks off (just
+     * outside the crush circle), are never drawn in, lifted or crushed (the land pull as it was settles at 0.25 a tick on
+     * ice and 0.30 in the air, against their own 0.023 and 0.020); a pig in a pool of water settles below a swimmer's
+     * push. In a batch of its own (the pull reaches 16 blocks). To be confirmed by hand in a real client.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "colossus_well_escape")
     public static void gravityWellCanBeWalkedOut(GameTestHelper h) {
-        ServerPlayer walker = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 11.5));   // 5 blocks west of it
-        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.0));   // 7.5 blocks north of it
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker walker = media.landWalker(new Vec3(3.5, 2, 11.5), WALK_PUSH);   // 5 blocks west of it
+        PullMedia.Walker stander = media.landWalker(new Vec3(8.5, 2, 4.0), 0);          // 7.5 blocks north of it
+        PullMedia.Walker onIce = media.iceWalker(new Vec3(13.9, 2, 6.1), 13, 15, 5, 7);  // 7.6 off it, on packed ice
+        PullMedia.Walker inAir = media.airWalker(new Vec3(3.1, 3, 6.1));                // 7.6 off it, a jump up
+        Pig swimmer = media.waterPig(3, 3);                                               // 9.4 off it, in a pool
         EnderColossus boss = colossus(h, AT, 2);
         boss.setNoAi(true);
-        target(h, boss, stander);
+        target(h, boss, stander.p);
         AiRuleTests.idle(boss);
-        float[] hitWalker = tracker(h, boss, walker), hitStander = tracker(h, boss, stander);
+        float[] hitWalker = tracker(h, boss, walker.p), hitStander = tracker(h, boss, stander.p), hitIce = tracker(h, boss, onIce.p),
+                hitAir = tracker(h, boss, inAir.p);
         BossAttack a = boss.attack("gravity_well");
-        ServerPlayer[] who = {walker, stander};
-        double[][] u = {{0, 0}, {0, 0}};    // the server's velocity (x, z) for each
-        double[] settled = {-1};
-        boolean[] running = {false}, walkerLifted = {false};
+        double[] settled = {-1}, swum = {-1};
+        boolean[] running = {false}, lifted = {false};
         int[] ticks = {0};
         h.onEachTick(() -> {
             if (!running[0]) return;
             ticks[0]++;
-            Vec3 c = boss.position();
-            for (int k = 0; k < 2; k++) {
-                ServerPlayer p = who[k];
-                Vec3 push = p.getDeltaMovement();   // what the Colossus pushed since the last tick (zeroed below)
-                u[k][0] = (u[k][0] + push.x) * LAND_DRAG;
-                u[k][1] = (u[k][1] + push.z) * LAND_DRAG;
-                Vec3 out = new Vec3(p.getX() - c.x, 0, p.getZ() - c.z).normalize();
-                double own = k == 0 ? WALK_PUSH : 0;
-                p.teleportTo(p.getX() + u[k][0] + out.x * own, p.getY(), p.getZ() + u[k][1] + out.z * own);
-                p.setDeltaMovement(Vec3.ZERO);
-            }
-            if (ticks[0] == 20) settled[0] = Math.hypot(u[1][0], u[1][1]);
-            if (walker.hasEffect(MobEffects.LEVITATION)) walkerLifted[0] = true;
+            media.tick(boss.position());
+            if (ticks[0] == 20) settled[0] = stander.settled;
+            if (ticks[0] == 28) swum[0] = swimmer.getDeltaMovement().horizontalDistance();
+            for (PullMedia.Walker w : List.of(walker, onIce, inAir)) if (w.p.hasEffect(MobEffects.LEVITATION)) lifted[0] = true;
             if (ticks[0] > a.impactTick() + 2) running[0] = false;
         });
         h.runAfterDelay(START, () -> {
             boss.setNoAi(false);
-            for (ServerPlayer p : who) p.setDeltaMovement(Vec3.ZERO);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
             hitWalker[0] = 0;
             hitStander[0] = 0;
-            boss.forceAttack(a, stander);
+            hitIce[0] = 0;
+            hitAir[0] = 0;
+            boss.forceAttack(a, stander.p);
             running[0] = true;
         });
         h.runAfterDelay(START + a.impactTick() + 6, () -> {
             double want = EnderColossus.WELL_PULL_SPEED * LAND_DRAG / (1 - LAND_DRAG);
             h.assertTrue(Math.abs(settled[0] - want) < 0.002, "the server's velocity settles at " + want + ": " + settled[0]);
             h.assertTrue(settled[0] < WALK_PUSH, "below a walker's own push: " + settled[0]);
-            h.assertFalse(walkerLifted[0], "the walker was out of the crush circle when it lifted");
+            h.assertFalse(lifted[0], "the walkers were out of the crush circle when it lifted");
             CoreTests.eq(h, 0f, hitWalker[0], "damage to the walker");
             h.assertTrue(hitStander[0] > 0, "the one standing still was drawn in and crushed");
-            done(h, boss, walker, stander);
+            for (PullMedia.Walker w : List.of(onIce, inAir)) {
+                h.assertTrue(w.settled > 0 && w.settled < w.own, w.where + ": the pull settles below its own push " + w.own + ": " + w.settled);
+                h.assertTrue(w.closest > EnderColossus.WELL_RADIUS + 0.4, w.where + ": the walker is never drawn into the crush circle: " + w.closest);
+            }
+            CoreTests.eq(h, 0f, hitIce[0], "damage to the walker on ice");
+            CoreTests.eq(h, 0f, hitAir[0], "damage to the walker in the air");
+            h.assertTrue(swum[0] > 0.005 && swum[0] < PullMedia.WATER_PUSH, "in water: the pig is pulled, below a swimmer's push "
+                    + PullMedia.WATER_PUSH + ": " + swum[0]);
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
             h.succeed();
         });
     }

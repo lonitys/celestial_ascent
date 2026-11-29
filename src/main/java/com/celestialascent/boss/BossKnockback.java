@@ -59,9 +59,19 @@ public final class BossKnockback {
     @Nullable
     private static LivingEntity explicitVictim;
 
-    /** Whether an entity fights on a boss's side for the knockback: a boss or a boss minion. */
+    /**
+     * An entity that fights on a boss's side without being a {@link BossMinion} (the Void Sovereign's own Void Wraiths,
+     * vexes underneath): while {@link #fightsForBoss} says so, its hits knock back as a boss's do (made safe), and its own
+     * knockback on top of a hit goes through {@link #knockback}.
+     */
+    public interface Ally {
+        /** Whether it fights on a boss's side now. */
+        boolean fightsForBoss();
+    }
+
+    /** Whether an entity fights on a boss's side for the knockback: a boss, a boss minion, or a boss's {@link Ally}. */
     public static boolean bossSide(@Nullable Entity e) {
-        return e instanceof CelestialBoss || e instanceof BossMinion;
+        return e instanceof CelestialBoss || e instanceof BossMinion || (e instanceof Ally a && a.fightsForBoss());
     }
 
     /**

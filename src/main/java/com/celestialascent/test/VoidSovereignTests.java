@@ -19,6 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -512,28 +513,32 @@ public final class VoidSovereignTests {
     private static final double WALK_PUSH = 0.098;
 
     /**
-     * black_hole's pull, modelled as trap 10 says: each tick the server's velocity for a player is its pull plus the
-     * velocity before, times the land drag, and it replaces the player's own; the player adds one tick of its own push.
-     * A player walking out from 3.5 blocks off its middle never reaches its core and gets away; one standing still 3.5
-     * blocks off is drawn into the core and hurt. The settled velocity there is below a walker's push. In a batch of its
-     * own (the pull reaches 14 blocks).
+     * black_hole's pull, modelled as trap 10 says ({@link PullMedia}): each tick the server's velocity for a player is its
+     * pull plus the velocity before, times its medium's drag, and it replaces the player's own; the player adds one tick
+     * of its own push there. On land a player walking out from 3.5 blocks off its middle never reaches its core and gets
+     * away; one standing still 3.5 blocks off is drawn into the core and hurt; the settled velocity is below a walker's
+     * push. Away from land the pull is {@code SafePush.walkablePull} of it, per victim: a player walking out on packed
+     * ice, and one in the air (a sprint-jump's flight, held), also 3.5 blocks off, are never drawn closer (the land pull
+     * as it was settles at 0.33 a tick on ice and 0.43 in the air, against their own 0.023 and 0.020); a pig in a pool of
+     * water settles below a swimmer's push. In a batch of its own (the pull reaches 14 blocks). To be confirmed by hand.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "sovereign_hole_escape")
     public static void blackHoleCanBeWalkedOut(GameTestHelper h) {
-        ServerPlayer walker = Bosses2Tests.survivalPlayer(h, new Vec3(5.0, 2, 6.5));   // 3.5 blocks west of the pig
-        ServerPlayer stander = Bosses2Tests.survivalPlayer(h, new Vec3(12.0, 2, 6.5)); // 3.5 blocks east of it
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker walker = media.landWalker(new Vec3(5.0, 2, 6.5), WALK_PUSH);   // 3.5 blocks west of the pig
+        PullMedia.Walker stander = media.landWalker(new Vec3(12.0, 2, 6.5), 0);         // 3.5 blocks east of it
+        PullMedia.Walker onIce = media.iceWalker(new Vec3(8.5, 2, 3.0), 7, 9, 0, 4);    // 3.5 north of it, on packed ice
+        PullMedia.Walker inAir = media.airWalker(new Vec3(8.5, 3, 10.0));               // 3.5 south of it, a jump up
+        Pig swimmer = media.waterPig(3, 12);                                              // 7.8 off it, in a pool
         VoidSovereign boss = sovereign(h, AT, 0);
         boss.setNoAi(true);
         AiRuleTests.idle(boss);
         Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 6.5));
         pig.setNoAi(true);
         pig.setInvulnerable(true);
-        float[] hitWalker = tracker(h, boss, walker), hitStander = tracker(h, boss, stander);
+        float[] hitWalker = tracker(h, boss, walker.p), hitStander = tracker(h, boss, stander.p), hitIce = tracker(h, boss, onIce.p);
         BossAttack a = boss.attack("black_hole");
-        ServerPlayer[] who = {walker, stander};
-        double[][] u = {{0, 0}, {0, 0}};
-        double[] settled = {-1};
-        double[] closest = {99};
+        double[] settled = {-1}, swum = {-1};
         boolean[] running = {false};
         int[] ticks = {0};
         h.onEachTick(() -> {
@@ -541,35 +546,36 @@ public final class VoidSovereignTests {
             ticks[0]++;
             Vec3 c = boss.holeGround();
             if (c == null) return;
-            for (int k = 0; k < 2; k++) {
-                ServerPlayer p = who[k];
-                Vec3 push = p.getDeltaMovement();   // what the Sovereign pulled since the last tick (zeroed below)
-                u[k][0] = (u[k][0] + push.x) * LAND_DRAG;
-                u[k][1] = (u[k][1] + push.z) * LAND_DRAG;
-                Vec3 out = new Vec3(p.getX() - c.x, 0, p.getZ() - c.z).normalize();
-                double own = k == 0 ? WALK_PUSH : 0;
-                p.teleportTo(p.getX() + u[k][0] + out.x * own, p.getY(), p.getZ() + u[k][1] + out.z * own);
-                p.setDeltaMovement(Vec3.ZERO);
-            }
-            closest[0] = Math.min(closest[0], Math.hypot(walker.getX() - c.x, walker.getZ() - c.z));
-            if (ticks[0] == a.impactTick() + 16) settled[0] = Math.hypot(u[1][0], u[1][1]);
+            media.tick(c);
+            if (ticks[0] == a.impactTick() + 16) settled[0] = stander.settled;
+            if (ticks[0] == a.impactTick() + 30) swum[0] = swimmer.getDeltaMovement().horizontalDistance();
         });
         h.runAfterDelay(START, () -> {
             boss.setNoAi(false);
-            for (ServerPlayer p : who) p.setDeltaMovement(Vec3.ZERO);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
             hitWalker[0] = 0;
             hitStander[0] = 0;
+            hitIce[0] = 0;
             boss.setTarget(pig);
             boss.forceAttack(a, pig);
             running[0] = true;
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {
             h.assertTrue(settled[0] > 0 && settled[0] < WALK_PUSH, "the pull's settled velocity stays below a walker's push: " + settled[0]);
-            h.assertTrue(closest[0] > VoidSovereign.HOLE_CORE, "the walker never reached the core: " + closest[0]);
+            h.assertTrue(walker.closest > VoidSovereign.HOLE_CORE, "the walker never reached the core: " + walker.closest);
             CoreTests.eq(h, 0f, hitWalker[0], "damage to the walker");
             h.assertTrue(hitStander[0] > 0, "the one standing still was drawn into the core and hurt");
+            for (PullMedia.Walker w : List.of(onIce, inAir)) {
+                h.assertTrue(w.settled > 0 && w.settled < w.own, w.where + ": the pull settles below its own push " + w.own + ": " + w.settled);
+                h.assertTrue(w.closest > 3.4, w.where + ": the walker is never drawn closer than it began (3.5): " + w.closest);
+            }
+            CoreTests.eq(h, 0f, hitIce[0], "damage to the walker on ice");
+            h.assertTrue(swum[0] > 0.005 && swum[0] < PullMedia.WATER_PUSH, "in water: the pig is pulled, below a swimmer's push "
+                    + PullMedia.WATER_PUSH + ": " + swum[0]);
             pig.discard();
-            done(h, boss, walker, stander);
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
             h.succeed();
         });
     }
@@ -1268,6 +1274,76 @@ public final class VoidSovereignTests {
             boss.discard();
             h.getLevel().getServer().getPlayerList().remove(p);
             clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A Void Wraith's hit by the void: a player one block from the edge of a ledge of ground 20 blocks up, the wraith on
+     * the far side. Vanilla knocks it 0.4 away (and 0.4 up), over the edge. A Sovereign's wraith fights on its side
+     * ({@code BossKnockback.Ally}): its knockback comes shorter and lands on the ledge. A wild wraith of the Abyss's own
+     * knocks back as vanilla. In a batch of its own (it builds above the floor).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "sovereign_wraith_knockback", skyAccess = true)
+    public static void wraithHitByTheVoidIsMadeSafe(GameTestHelper h) {
+        int y = 20;
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        List<BlockPos> ledge = new ArrayList<>();
+        for (int x = 0; x <= 5; x++) {
+            for (int z = 2; z <= 8; z++) {
+                BlockPos at = h.absolutePos(new BlockPos(x, y, z));
+                h.getLevel().setBlock(at, Blocks.SMOOTH_STONE.defaultBlockState(), quiet);
+                ledge.add(at);
+            }
+        }
+        double top = h.absoluteVec(new Vec3(0, y + 1, 0)).y;
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(5.0, y + 1, 5.5));
+        VoidSovereign boss = sovereign(h, AT, 1);
+        boss.setNoAi(true);
+        VoidWraith own = h.spawn(Abyss.VOID_WRAITH.get(), new Vec3(3.5, y + 1, 5.5));
+        VoidWraith wild = h.spawn(Abyss.VOID_WRAITH.get(), new Vec3(3.5, y + 1, 3.5));
+        for (VoidWraith w : List.of(own, wild)) {
+            w.setNoAi(true);
+            w.setNoGravity(true);
+            w.setYRot(-90); // facing +x, toward the player and the edge
+            w.setYHeadRot(-90);
+        }
+        own.setSovereign(boss);
+        java.util.function.Function<Vec3, Boolean> onLedge = v -> {
+            for (double first : new double[]{0.91, 0.546}) {
+                Vec3 lands = SafePushTests.flight(p.position(), v, top, 0.08, false, first);
+                Vec3 rel = h.relativeVec(lands);
+                if (!h.getLevel().getBlockState(h.absolutePos(new BlockPos(Mth.floor(rel.x), y, Mth.floor(rel.z)))).is(Blocks.SMOOTH_STONE)) return false;
+            }
+            return true;
+        };
+        Runnable ready = () -> {
+            p.teleportTo(h.absoluteVec(new Vec3(5.0, y + 1, 5.5)).x, top, h.absoluteVec(new Vec3(5.0, y + 1, 5.5)).z);
+            p.setOnGround(true);
+            p.setDeltaMovement(Vec3.ZERO);
+            p.hurtMarked = false;
+            p.hasImpulse = false;
+            p.invulnerableTime = 0;
+            p.setHealth(p.getMaxHealth());
+        };
+        h.runAfterDelay(START, () -> {
+            h.assertFalse(onLedge.apply(new Vec3(0.4, 0.4, 0)), "vanilla's knockback (0.4 away) comes down over the void");
+            ready.run();
+            h.assertTrue(own.doHurtTarget(p), "the Sovereign's wraith's hit lands");
+            Vec3 v = p.getDeltaMovement();
+            h.assertTrue(v.x > 0.05 && v.x < 0.4 - 1e-6 && Math.abs(v.z) < 1e-6, "a shorter knockback away from the wraith: " + v);
+            h.assertTrue(Math.abs(v.y - 0.4) < 1e-9, "with vanilla's lift: " + v);
+            h.assertTrue(p.hurtMarked && p.hasImpulse, "the player's client gets it");
+            h.assertTrue(onLedge.apply(v), "it comes down on the ledge: " + v);
+            ready.run();
+            wild.setYRot(-90);
+            h.assertTrue(wild.doHurtTarget(p), "the wild wraith's hit lands");
+            Vec3 w = p.getDeltaMovement();
+            h.assertTrue(Math.abs(Math.hypot(w.x, w.z) - 0.4) < 1e-3 && Math.abs(w.y - 0.4) < 1e-9, "a wild wraith knocks back as vanilla (0.4 away): " + w);
+            own.discard();
+            wild.discard();
+            done(h, boss, p);
+            for (BlockPos at : ledge) h.getLevel().setBlock(at, Blocks.AIR.defaultBlockState(), quiet);
             h.succeed();
         });
     }

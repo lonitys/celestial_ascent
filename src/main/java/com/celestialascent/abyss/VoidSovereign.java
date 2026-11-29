@@ -567,13 +567,17 @@ public class VoidSovereign extends CelestialBoss {
         return t.isFallFlying() || (t instanceof Player p && p.getAbilities().flying) || (t == getTarget() && ai().airTicks() >= BossAi.HIGH_TICKS);
     }
 
-    /** black_hole's pull this tick toward the vortex {@code c}: horizontal, stronger toward its middle (see HOLE_PULL_MIN). */
+    /**
+     * black_hole's pull this tick toward the vortex {@code c}: horizontal, stronger toward its middle (see HOLE_PULL_MIN),
+     * tuned on land; each victim gets {@link SafePush#walkablePull} of it, so it stays walkable on ice, in water and in
+     * the air (a sprint-jump) too (trap 10).
+     */
     private void pullTo(Vec3 c) {
         for (LivingEntity e : enemiesIn(c, HOLE_PULL_RADIUS)) {
             Vec3 to = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
             double d = to.length();
             if (d < 0.3 || d > HOLE_PULL_RADIUS) continue;
-            double p = holePull(d);
+            double p = SafePush.walkablePull(e, holePull(d));
             e.push(to.x / d * p, 0, to.z / d * p);
             e.hurtMarked = true; // a player's client gets the server's velocity
         }

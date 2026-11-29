@@ -191,8 +191,10 @@ public class EnderColossus extends CelestialBoss {
      * alone (0.546 a tick), and it replaces the player's own every tick, so a per-tick push p settles at
      * p * 0.546 / 0.454 (0.036 for 0.03), below a walker's own push (0.098 a tick: speed 0.1 times the 0.98 input) and a
      * sprinter's (0.127). A walker from 2 blocks inside the crush circle gets out before the lift
-     * ({@code EnderColossusTests.gravityWellCanBeWalkedOut}); one standing still drifts in about 1.2 blocks. To be
-     * confirmed by hand in a real client.
+     * ({@code EnderColossusTests.gravityWellCanBeWalkedOut}); one standing still drifts in about 1.2 blocks. Each victim
+     * gets {@link SafePush#walkablePull} of it every tick, so on ice, in water and in the air (a sprint-jump) it settles
+     * below that victim's own push there too ({@code gravityWellCanBeWalkedOutAnywhere}). To be confirmed by hand in a
+     * real client.
      */
     public static final double WELL_PULL = 16, WELL_PULL_SPEED = 0.03, WELL_RADIUS = 7;
     public static final float WELL_DAMAGE = 20;
@@ -547,7 +549,8 @@ public class EnderColossus extends CelestialBoss {
                         for (LivingEntity e : enemiesIn(Telegraph.circle(floor(c), WELL_PULL))) {
                             Vec3 pull = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
                             if (pull.lengthSqr() < 1e-4) continue;
-                            pull = pull.normalize().scale(WELL_PULL_SPEED);
+                            // Walkable on ice, in water and in the air too (trap 10): the land pull, per victim.
+                            pull = pull.normalize().scale(SafePush.walkablePull(e, WELL_PULL_SPEED));
                             e.push(pull.x, 0.0, pull.z);
                             e.hurtMarked = true;
                         }
@@ -1506,13 +1509,6 @@ public class EnderColossus extends CelestialBoss {
     public void tick() {
         super.tick();
         if (level().isClientSide || isRemoved()) return;
-        // Through its intro it keeps the facing its portal was opened square to, so its fists come down on the rim.
-        if (scene() != com.celestialascent.boss.BossScene.INTRO) introYaw = Float.NaN;
-        else if (!Float.isNaN(introYaw)) {
-            setYRot(introYaw);
-            setYBodyRot(introYaw);
-            setYHeadRot(introYaw);
-        }
         // Healing waits through scenes (it is invulnerable then, and nothing else of the fight runs).
         crystalTick(!inScene());
     }
@@ -1717,7 +1713,6 @@ public class EnderColossus extends CelestialBoss {
         int close = Math.min(sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_CLOSE), ticks);
         List<PortalPiece> pieces = openPortal(s, PORTAL_RADIUS, true, close + PORTAL_SHUT + 2);
         portal = pieces;
-        introYaw = yBodyRot;
         playSound(SoundEvents.END_PORTAL_SPAWN, 1.5f, 0.8f);
         if (introGripTick() < ticks) laterUnlessDead(introGripTick(), () -> {
             BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.END_STONE.defaultBlockState());
@@ -1786,12 +1781,6 @@ public class EnderColossus extends CelestialBoss {
 
     /** The turn (radians, a display's rotation about y) of the last portal it opened: square to its body then. */
     private float portalTurn;
-    /**
-     * Its facing (degrees) as its intro portal opened, held through the intro (NaN outside it): the portal is square to its
-     * body, and its fists must come down on the portal's rim. An intro test failed about once in four runs with the
-     * portal turned some 27 degrees off its body by tick 3 (cause not pinned down: the yaw was steady in every logged run).
-     */
-    private float introYaw = Float.NaN;
 
     /**
      * The intro portal's pool edge and rim edge toward {@code p} (blocks from its middle, in p's direction), as the last
