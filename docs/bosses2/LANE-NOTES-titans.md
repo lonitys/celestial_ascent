@@ -327,6 +327,21 @@ once the death began), "no tide before the trident strikes" in `stageChangesRais
 the rise with `tideSurgeTick()`. The review carry-over: `titansTridentStopsAtAWallBehindItsBubble` also asserts the
 trident reached the wall's near face (x ≥ 7), so a bounce back off the bubble fails.
 
+**The trident's long way round (fixed in the Magma Titan's stage-b fix round, the one change to this file then).**
+GeckoLib interpolates each Euler angle on its own, so two keys of a solved turn that lie on far triples of nearby
+rotations swing the trident the long way: the coordinator's scan found `attack.trident_throw` (clip ticks 16 to 17:
+247 degrees where 113 do; the trident is invisible then, but its whole windup spun 247 degrees in 3 ticks) and
+`attack.tidal_wave` (11 to 12, the sweep at the impact: 260 where 100 do). `near(v, prev)` in the anim script picks,
+among ±360 per angle and the other branch (x+180, 180-y, z+180), the triple nearest the key before; the two clips'
+solved turns go through it (`back` from rest: the windup now turns 113 degrees the other way; `lead` from `trail`: the
+sweep 100 degrees, and its recovery to rest a 169-degree turn about x, was 191). Only those two clips' trident channels
+changed; the scan finds nothing in the Tide, Storm or Magma file. Measured on GeckoLib's per-angle lerp (the turn
+the trident really makes between the two keys): the sweep at the impact 292 degrees to 108 (shortest 99), its
+recovery 194 to 171, the throw's windup 254 to 114. Re-shot (`boss2_tide_titan_(trident_throw|tidal_wave).*`, backed up
+in `run/screenshots/titans_review_b/`): the held poses are the same rotations as before (only the way between them
+changed), looked at. Kept local: a shared animkit helper comes from another lane in phase 3 (see "Open for phase 3" for
+why it was not applied to the other solved trident turns).
+
 ### Shared files touched
 
 | File | Change | Why |
@@ -946,7 +961,10 @@ borrow (below). MagmaTitanTests: 42 tests; the full suite 434 of 434.
 
 Fix round from the stage-a review: `e104322` (below, "Fix round"). Stage b (the full animation set, the strict check
 on, the scene effects on the clips, the full tour): `76ea906` and the showcase and notes commit. MagmaTitanTests: 48
-tests; after merging `feature/bosses-2` at 938a227 the full suite 462 of 462, three runs in a row.
+tests; after merging `feature/bosses-2` at 938a227 the full suite 462 of 462, three runs in a row. Fix round from the
+stage-b review: `86814e9` (gameplay), `284a3ce` (clips) and the notes commit (below, "Fix round (from the stage-b
+review)"); MagmaTitanTests 52; after merging `feature/bosses-2` at f1b85d3 the full suite 482 of 482, three runs in a
+row (the lane's end).
 
 ### Moveset
 
@@ -984,6 +1002,18 @@ stream, the heat and a pool lost up to half of it). The pools moved from 3 every
 until then (81-100 ticks). The hazards (pools, crack lines) keep their steady zones (`Hazard.start` with no pulses: the
 clock reads their areas). `burnsShareOneClock`: a player in a stream, the heat and a pool takes 10 a pulse, every 20
 ticks, none lost.
+
+**The burn clock against the designed hits (stage-b review).** A pulse is a `strike`. One that a designed hit's damage
+cooldown swallowed (a meteor up to 10 ticks before the pulse) is kept for that victim and tried once more on the first
+tick its cooldown has ended (`retryBurns`, within 10 ticks of the pulse, never in a scene); a pool counts a burn down
+only where it landed on someone in it (on the pulse or its retry) or where no one stood in it, so a pool whose every
+burn of a pulse was lost burns once more (its zone stands up to 121 ticks then, 81-100 as a rule). The other way
+round, a designed hit right after one of its burns (the burn the last hit that landed, its cooldown still running)
+clears that cooldown for its target only (`MagmaTitan.strike`, overriding `CelestialBoss.strike`): the hit is dealt in
+full instead of for what it has over the burn. Any other cooldown (another mob's hit, its own designed hit) stays.
+`meteorJustAfterAPulseHitsInFull` (meteors 3 ticks after a pulse, all three in full; the pulse 5 after the second
+retried as its cooldown ends), `pulseJustAfterAMeteorIsRetried` (a pulse 9 ticks after a meteor lands 1 tick later; the
+next meteor, 2 ticks after that burn, in full).
 
 **Effective totals** (damage multiplier 1, before armour; one target standing in the zone the whole time; every hit
 lands, none repeats within 10 ticks):
@@ -1038,12 +1068,15 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
   every tick from the stage change's beat, fight-long (tag `magma_cracks`). Their hazard is vanilla magma's own (1 a hit
   to anyone walking on it who does not sneak; mobs path round it). A line with a refused cell (no arena edits, a claim)
   becomes a hazard on its straight line for 600 ticks (1 every 20, never in the scene): the stand-in does not last the
-  fight, as the Storm's storm points do not.
+  fight, as the Storm's storm points do not. The plan (each line's cells and straight line) is saved while it runs
+  (`CrackPlan`, `CracksIn`; stage-b review), so a reload in the scene loses no crack.
 - **The streams (stage 3)**: 3 streams (`STREAM_COUNT`) from 3 to 14 blocks out, each 4 bending segments, 1 block each
   side of their line (2 wide: a sprint jump clears one). They burn 4 every 20 ticks (game time) whoever stands in one,
   from `passiveTick` (so never in a scene: rule 6, `stageThreeStreamsBurnAfterTheScene`), as moving zones re-made every
   40 ticks (a steady stream at full strength without a fade at the hand-over). Saved (`Streams`), zones and burning
-  resume after a reload. With arena edits off they are the same zones without the magma.
+  resume after a reload. With arena edits off they are the same zones without the magma. Planned as the scene begins,
+  they are saved before they flow too (`PlannedStreams`, `StreamsIn`; stage-b review): a save or an unload in the scene
+  before the beat still brings them, and the magma under them, on time.
 - **magma_fist is the gap closer** (the spec names none for this titan; the Frost and Tide Titans' new stage-1 move is
   theirs). Read as: it charges at its target (a slide along the ground like the Storm dash, stopping 3 short of the
   target's centre, shorter before a wall, a step, a drop of more than 2, missing ground, lava or water under its middle or
@@ -1083,8 +1116,9 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
   tries the stretch it has run so far, so a swallowed hit lands on a later step. `meteorEveryVolleyLands`,
   `flameBreathEveryHitLands`, `lavaPoolEveryPulseLandsAndOutlivesItsAttack`, `moltenRainEveryVolleyLands`,
   `cataclysmEruptsTwoSets` count every designed hit on a standing player (its velocity cleared each tick); no Magma test
-  resets `invulnerableTime`. Not covered: a 1-damage hit (vanilla magma, the heat) just before a designed hit makes it
-  land for 1 less (it lands: the difference).
+  resets `invulnerableTime`. The burn clock against the designed hits (stage-b review): a swallowed burn is retried, a
+  designed hit right after a burn lands in full (above). Not covered: vanilla magma's 1-damage hit (a player walking on
+  the cracks) just before a designed hit makes it land for 1 less (it lands: the difference).
 - **2 (owner-less zones).** Zones made in `laterUnlessDead` or `passiveTick` are steady or moving (the streams, the
   heat, the crack hazards): no early end discards them. The meteors' and the rain's circles are made in the attack's
   own `onTick` and hit there or through its `later()`: both go together when the attack is cut.
@@ -1092,7 +1126,8 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
   (3 up, creative-style flight).
 - **4** The shell's cut in `LivingDamageEvent.Pre` (`shellHalvesTheLossAndBreakingItStaggers`).
 - **5 (saved state)** The shell and the streams are saved (`shellSurvivesAReloadAndCrumblesWithItsTime`,
-  `streamsSurviveAReload`); nothing else waits more than 5 s.
+  `streamsSurviveAReload`); so are the streams and the cracks planned in a stage change until they have run (stage-b
+  review: `streamsSurviveAReloadInTheScene`, `cracksSurviveAReloadInTheScene`); nothing else waits more than 5 s.
 - **6 (zone = hit test)** Every hit is gated on the zone it showed (circles, the cone, the punch circle, the crack's swept
   stretch inside its line, the fissures); the geyser is a single-target hit.
 - **7 (interplay)** The brood's Weakness (-4 melee for 3 s) slows breaking the shell with a strong weapon and stops it
@@ -1191,7 +1226,9 @@ as unexported reference, and imports `clips()`. Its legs hang from the root: `an
 the stage postures, the walks and the slams were set with a measure of the lowest corner of each fist's box through
 every clip. `solve(..., ground=d)` puts a fist on the ground by its lowest corner (a turned fist's corner reaches lower
 than the middle of its underside, which buried the first slams 6-10 units), `d` units into it (slams 0.5, the stage
-changes and the intro's slam 0, the stagger's knuckles 0.8 over it). Left in: the slams' fists 2-3 units in the ground
+changes and the intro's slam 0, the stagger's knuckles 0.8 over it; since the stage-b review it iterates until the
+corner is within 0.02 of that, asserts 0.05, allows for the arm's own position keys, and `finish` measures every
+contact again in the finished clip). Left in: the slams' fists 2-3 units in the ground
 while they are held there (driven in), the death's crumble (it sinks on purpose). The deep crouches of the first draft
 put the shoulders so low that the fists could only reach the ground with the elbows bent 100°+; the slams now crouch
 less and strike farther out (2.4-2.6 blocks before it), arms nearly straight.
@@ -1223,7 +1260,10 @@ less and strike farther out (2.4-2.6 blocks before it), arms nearly straight.
 **What the clips and the gameplay share** (`MagmaTitan.exportTimings`, read by the script): the points `slam_fist`
 (`SLAM_FIST`, model pixels (-15, 0, -38): where its right fist strikes the ground in the intro's slam and the stage
 changes, the left mirrored; solved there strictly, 1 unit, and `fistsStrike` bursts its lava there) and `punch_fist`
-(`PUNCH_FIST`, (-8, 0, -42): the punch, inside the punch circle; solved strictly); the beats of the attacks (the
+(`PUNCH_FIST`, (-8, 0, -42): the punch, inside the punch circle; solved strictly), `death_knee` (`DEATH_KNEE`,
+(-9.2, 1, 5.3): its right knee as it comes down, where the leg IK puts it; the script asserts it within 0.5) and
+`death_fist` (`DEATH_FIST`, (-17, 1, -40): its right fist as it slumps, solved there strictly), both mirrored for the
+left (stage-b review: Java typed them, the script its own copy, the knee 1.2 off); the beats of the attacks (the
 meteors' calls 0, 12, 24 and landings 20, 32, 44, the breath's hits, the punch 20 and the crack's end 30, the
 cataclysm's second set shown 32 and erupting 50, the rain's volleys and its end 115) and of the scenes (intro heaves 6,
 11, burst 16, slam 88; phase2/phase3 strike 14 = `PHASE_BEAT`; death knees 24, fists 60, crumble 96).
@@ -1323,6 +1363,34 @@ One commit before stage b, at the coordinator's request:
 now asserts that some plate fell before the shell broke (when it took more than one hit). The new shell test runs in a
 batch of its own (`magma_shell_break`).
 
+### Fix round (from the stage-b review)
+
+Commits `86814e9` (gameplay, tests, the timings file's two new points) and `284a3ce` (the clips), after merging
+`feature/bosses-2` at 51a4094. No shared file changed; only the Magma Titan's animation file and the Tide Titan's (its
+trident, below) were rebuilt differently.
+
+| Item | Change | Test / check |
+|---|---|---|
+| I1: streams (and cracks) lost if the titan unloads before the beat | `flowStreams` and `spreadCracks` only plan; the plan and its beat are saved while it runs (`PlannedStreams` + `StreamsIn`, `CrackPlan` + `CracksIn`, as ticks from now, so an unload that stops the titan while the level's clock runs keeps them in step with its resumed scene); `runStreams`/`runCracks` schedule every step at its time (`atTime`: at once if it has come) and run again on the first tick after a load; cells and rows already done crack again harmlessly (magma there changes nothing, `ArenaEdits.set` records nothing). A crack line's refusal hazard comes again too if the reload is before its check | `streamsSurviveAReloadInTheScene` (reload 6 ticks into the stage-3 scene: the streams flow on the beat, magma under them, they burn once the scene is over); `cracksSurviveAReloadInTheScene` (reloads before the beat and 3 ticks after it: the first crack on the beat, every planned cell on the floor magma but those under a creature); `stageThreeStreamsBurnAfterTheScene` and `streamsSurviveAReload` unchanged and green |
+| M1: the burn pulse against the 10-tick cooldown | pulses through `strike`; a swallowed burn retried once as its victim's cooldown ends (within 10 ticks); a pool counts a burn only where it landed or no one stood in it (its zone may stand one pulse longer); a designed hit right after one of its burns clears that burn's cooldown for its target (`strike` override) and lands in full. The Herald's `strikeOnce` (stars lane) retries on each following tick through `later()`; a burn has no attack run, so the retry waits for the cooldown to end in `passiveTick` instead (one try, never in a scene) | `meteorJustAfterAPulseHitsInFull`, `pulseJustAfterAMeteorIsRetried` (above); `burnsShareOneClock`, `lavaPoolEveryPulseLandsAndOutlivesItsAttack` unchanged and green |
+| M2: feet off the ground in standing poses | the legs are straight at rest (reach 21.51, rest 21.51), so a pelvis raised at all lifts planted feet: the rear-ups (meteor, eruption, flame_breath, lava_geysers, cataclysm, the intro's roar and slam) keep the pelvis 0.4-0.9 under rest and get the height from the trunk (body and chest pitched 2-3 degrees further back); the fire geyser's uppercut rises onto its toes (`tiptoe`: the foot pitched 12 degrees about the sole's front edge, the ankle raised 2.0), its heels down before the stance slides back; `_transition` steps into the new stance one foot at a time (right 3-7, left 7-11) and rears up with the pelvis at -0.9 | `animkit/check.py magma_titan --every 1`: lift 0.0 for meteor, eruption, flame_breath, fire_geyser, lava_geysers, cataclysm, obsidian_shell, molten_rain (lava_pool and magma_fist lift a foot on purpose); phase2/phase3 never both feet up (each foot only in its own 2.4 step) |
+| M3: idle_p3's seam popped 0.55 degrees | its chest tremble runs 40 and 30 whole cycles a loop (shake's 1.7x term too: 68 and 51) | loop seams of all six loops 0.000 (were idle_p3 0.549) |
+| M4: death points typed twice | `DEATH_KNEE` (-9.2, 1, 5.3: the measured knee) and `DEATH_FIST` exported as `death_knee`, `death_fist`; the script solves the fists there strictly and asserts both knees within 0.5 (horizontal) and 1 (height) | the build (knees 0.04 and 0.21 off) |
+| M5: `solve(ground=)` unchecked, the strict check blind to later keys | `solve` iterates (8 at most) until the lowest corner is within 0.02 of its depth and asserts 0.05; it allows for the arm's own position channel at that tick (`arm_shift`; the stage changes' arm position keys now come before their solve); every contact is recorded and measured again in the finished clip (`check_contacts`, from `finish`, after the shrug), strict ones asserted | the build: every contact's final error 0.00-0.12, every grounded corner within 0.02 (the stage changes' strike was 0.31 off before) |
+| M7: crust plates in mid-air after a kill | the fall reshape goes through `laterUnlessRemoved` | (the intro tests) |
+
+Sheets of every changed clip looked at; the changed attacks, the stage changes, the intro and the deaths re-shot
+(`-PshowcaseOnly="boss2_magma_titan_(meteor|eruption|flame_breath|fire_geyser|lava_geysers|cataclysm|phase2_t|phase3_t|intro_t|death).*|anim_check.*"`
+with the Tide's two attacks, backed up in `run/screenshots/titans_review_b/`; `[AnimCheck] PASS: 6767 frames`) and
+looked at: the rear-ups read as before with the feet down, the uppercut stretched up, nothing else moved.
+
+**Limb overlaps left in** (the check's clipping, per stage): the arms sink 1.4-8.7 units into the chest where they cross
+or beat it: the shield guard of obsidian_shell (8.4 at t4), the chest-beats of the intro and phase2 (8.7, 7.9), the
+stagger's slumped forearm (7.1), the slams' held fists (5-6). Most of it is the smouldering shoulder boulders (and in
+stage 2-3 the magma rocks on the arms) on the arm's pivot pressing into the hump and the chest plates, which reads as
+the boulder pushed against the body; the shrug moves them out only for raised arms. Seen in the sheets and the shots
+and left; a model change (smaller boulders, or the boulders on the chest) is for phase 3 if wanted.
+
 ### Gotchas
 
 - **The working copies are CRLF here** (`core.autocrlf`): a Python edit that replaces "\n"-joined text finds nothing in
@@ -1367,3 +1435,55 @@ batch of its own (`magma_shell_break`).
   full `BURN_EVERY` after the impact.
 - **Bash heredocs with Python again:** an apostrophe inside a heredoc'd script ("the clip's") broke the parse twice;
   the scripts went to files in the scratchpad.
+
+**Stage-b review gotchas:**
+
+- **Straight legs at rest.** The titans' legs are fully stretched in the bind pose (reach 21.51 against a rest length of
+  21.51 for the Magma Titan), so any pelvis raise, a stance spread or a pelvis turn lifts planted feet off the ground.
+  Rear up with the trunk, keep the pelvis a margin under what the stance allows, or rise onto the toes.
+- **The bake's key reduction moves planted feet a little.** `Clip.bake` simplifies rotations to 0.35 degrees: across a
+  leg's three bones that lets a sole drift up to ~0.07 units where the authored pose has it exactly on the ground. The
+  intro's crouch shows 0.05 at its tick 4 (the check prints 0.1; authored 0.0); the fire geyser's first take showed
+  0.065 until its heels came down before its stance slid back (overlapping motions curve the channels).
+- **Reloading a mid-scene titan in a test:** the GameTest floor's stone is at helper y 1 (a titan at y 1 stands in
+  it), and the new titan's scene start is put back as long ago as it has run, so beat checks against `sceneStart()`
+  still hold after a reload.
+
+## Open for phase 3 (the Titans lane)
+
+The reviewer's list at the lane's end (after the Magma Titan's stage-b review), with what this lane left open itself:
+
+1. **Fx 2.0** for all three titans (the sections "Effects for the effects pass"), and the Magma Titan's obsidian shell as
+   parts of the model instead of block displays moved at 20 Hz.
+2. **Balance:**
+   - poise against the 8 % cap (lane guide §9: one capped hit exceeds the 6 % poise);
+   - Magma: the molten rain deals 49 to a player standing still, a lava pool 25, all damage over time at once up to 11
+     a second;
+   - the Tide's tsunami is easier to clear by swimming up than by jumping;
+   - fight lengths within ±20 % of 1.1.0.
+3. **Hazard damage is blocked by shields** (every hit is `mobAttack`): decide on a shield-ignoring hazard damage type,
+   framework-wide (the burn clock, the streams, the pools, the Storm's strikes, the Tide's currents).
+4. **`passiveTick` keeps running during a stagger** (the Magma Titan's heat and burn clock, the Storm's strikes).
+5. **Storm:**
+   - two Storm Titans in one level save each other's storm as the weather;
+   - the lightning rod in the port pass (newer versions add weathering copper parts);
+   - a sky strike and a rod strike within 10 ticks of each other: the second is swallowed;
+   - the flakes were seen once only (`arenaChangesOffFallsBack`, `stormDashRuns`).
+6. **Tide:** the drain's edge cases with chunks unloaded; a waterlogged slab keeps its water.
+7. **`groundingPulseWithoutOwnAntiAir`** needs a test boss of its own once every lane is merged (no unconverted ground
+   boss is left).
+8. **Animation:**
+   - the Frost Titan's `_transition` lifts both feet at once and holds them off the ground until the strike (the same
+     pattern the Magma Titan's had; fixed there by stepping one foot at a time and rearing up with the trunk);
+   - walk strides are not corrected for `stageSize`: the feet slide 8-16 % in stages 2-3 (the Frost Titan too);
+   - move `solve(..., ground=)` (and the Magma script's `check_contacts`) into `animkit.rig`;
+   - bosses with blend 0 could adopt `SpinningBone` and blend 5;
+   - the shared Euler helper (another lane's): the Tide's local `near` turns only the two solved trident keys that
+     the scan flagged. Applied to every solved trident turn, the same rule would shorten the whirlpool's biggest step
+     (209 to 98 degrees) and its stage changes' (188 to 172) but lengthen the water jet's (71 to 119) and the rising
+     tide's way back to rest, because the clips' fixed end keys then lie on the other branch: the shared helper should
+     choose the branch with the following fixed keys in view;
+   - the Magma Titan's limb overlaps (the shoulder boulders against the chest, "Limb overlaps left in");
+   - the bake's 0.35-degree key reduction lets a planted sole drift up to ~0.07 (the Magma intro's tick 4: 0.05).
+9. **Pulls:** `SafePush.walkablePull` should replace the Tide's `WHIRL_PULL` 0.09 and the Storm's eye pull (on land the
+   cap is 0.0733).
