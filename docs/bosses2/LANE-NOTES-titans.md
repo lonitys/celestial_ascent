@@ -747,7 +747,7 @@ flying rule's time aloft, is reset as the rule starts the bolt) but flying, glid
 `lightningAt` lifts its bolt 0.01 over weathering copper too (it used to strike a whole block higher), which looks
 better and keeps one rule for every block a bolt must not touch.
 
-Seen once each in 20 suite runs of the fix round, not reproduced: `arenaChangesOffFallsBack` (the storm points had
+Seen once each in 17 suite runs of the fix round, not reproduced: `arenaChangesOffFallsBack` (the storm points had
 not finished their 5 strikes 10 ticks after the last was due) and `stormDashRuns` (the dash did not hit). Ten runs
 with the rods' cycle logged showed every strike on time and no gap in the passive tick but the scenes' 71 ticks, so
 the new warning-age check never dropped a strike; the cause is open. If either comes back, log the rods' cycle (warn
