@@ -55,7 +55,13 @@ Each complex measures about 80–120 blocks across and is built from jigsaw piec
 1. **No floating or cut-in discs.**
    - A `foundation` structure processor extends every piece's bottom layer down to solid ground with themed foundation blocks (stone → cobble → rubble at the bottom).
    - Where the ground is far below, it builds stilts or arches instead of a solid wall.
-   - The terrain adaptation is `beard_box` for the core and `beard_thin` for outer pieces, so the land meets the ruin smoothly.
+   - ~~The terrain adaptation is `beard_box` for the core and `beard_thin` for outer pieces.~~ **Amended (R-1 fix round):** vanilla sets terrain adaptation per structure, not per piece, so `beard_box` for the core alone is impossible. R-1 used `beard_thin` for the whole ruin plus the `foundation` processor.
+   - **Decision (R-1 fix round):** `beard_thin` falls off within about 4 blocks, which left 3-block banks at the core, dug-in outer buildings and a readable square outline. Ruins now use `"terrain_adaptation": "none"` with three changes:
+     - A **terrain skirt** (`RuinSkirtPiece`, the ruin's `"skirt"`) slopes the land into every rigid surface piece over a margin (frost: 16 around the core, 12 around buildings). Its slope grows no steeper than 0.6 blocks per block where the margin allows, and it cuts and fills with the local surface blocks.
+     - An **irregular core edge**: the core's ground is a noisy disc whose last blocks break into patches, never a square of paving.
+     - **Paths re-project** onto the blended land (`terrain_steps`).
+
+     The site rules stay as they were (the find rate is unchanged). See `docs/ruins/RUIN-GUIDE.md`.
 2. **Paths follow the terrain.** Path pieces use `terrain_matching` projection; buildings stay `rigid`.
 3. **Site choice.** A custom structure type, `celestialascent:ruin` (a jigsaw subclass), checks the site before it places:
    - **Height variance under the core:** it picks the flattest spot within a small search radius and rejects cliffs and mountain faces. This replaces today's "cut into the mountain".
