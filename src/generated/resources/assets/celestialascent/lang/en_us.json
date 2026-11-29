@@ -92,6 +92,7 @@
   "container.celestialascent.sky_altar": "Sky Altar",
   "container.celestialascent.titan_forge": "Titan Forge",
   "container.celestialascent.void_infuser": "Void Infuser",
+  "death.attack.celestialascent.boss_hazard": "%1$s was caught in the onslaught of %2$s",
   "death.attack.celestialascent.sun_fire": "%1$s burned in the sun fire of %2$s",
   "direction.celestialascent.east": "east",
   "direction.celestialascent.north": "north",

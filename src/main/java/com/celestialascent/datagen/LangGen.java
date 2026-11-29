@@ -344,6 +344,7 @@ public class LangGen extends LanguageProvider {
         add("item.celestialascent.celestial_oil", "Celestial Oil");
         add("effect.celestialascent.steadfast", "Steadfastness");
         add("effect.celestialascent.grounded", "Grounded");
+        add("death.attack.celestialascent.boss_hazard", "%1$s was caught in the onslaught of %2$s");
         add("item.minecraft.potion.effect.steadfast", "Potion of Steadfastness");
         add("item.minecraft.splash_potion.effect.steadfast", "Splash Potion of Steadfastness");
         add("item.minecraft.lingering_potion.effect.steadfast", "Lingering Potion of Steadfastness");

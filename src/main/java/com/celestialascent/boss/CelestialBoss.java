@@ -2237,13 +2237,41 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * @return whether the hit landed ({@code hurt} returned true) or a shield blocked it
      */
     public boolean strike(LivingEntity e, float damage) {
+        return strike(e, damage, false);
+    }
+
+    /**
+     * {@link #strike} for a hazard: the boss's {@link BossHazardDamage} instead of {@code mob_attack}, which no shield
+     * blocks and which knocks nobody back. For area and environmental hazards, never for a directed blow:
+     * <ul>
+     * <li>burns, streams, pools, fire patches and every damage over time (an aura, a field that pulses);</li>
+     * <li>what falls from above (rain, globs, meteors, strikes from the sky, a pillar coming down) or rises from below (a
+     *     geyser, a pillar, the ground caving in);</li>
+     * <li>an expanding nova or ring that is aimed at no one.</li>
+     * </ul>
+     * A blow stays a {@link #strike}: melee, charges, thrown or shot projectiles, beams aimed at a player, a shockwave from
+     * the boss (a slam round it). Those a raised shield facing the boss blocks, and they knock back away from it. A push a
+     * hazard gives on purpose (a geyser's lift, a meteor's throw out of its circle) is the move's own, as before. Same
+     * answer as strike: true when the hit landed (a hazard is never blocked), false when swallowed or refused.
+     */
+    public boolean strikeHazard(LivingEntity e, float damage) {
+        return strike(e, damage, true);
+    }
+
+    /**
+     * {@link #strike} ({@code hazard} false: {@code mob_attack}, a blow) or {@link #strikeHazard} ({@code hazard} true:
+     * {@link BossHazardDamage}). The one way a boss's hit is dealt: a boss that must see every hit (a counter, its own
+     * cooldown rule) overrides this one.
+     */
+    public boolean strike(LivingEntity e, float damage, boolean hazard) {
         if (isAlly(e)) return false;
         LivingEntity outerTarget = striking;
         boolean outerBlocked = strikeBlocked;
         striking = e;
         strikeBlocked = false;
         try {
-            boolean landed = e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
+            DamageSource src = hazard ? BossHazardDamage.of(this) : damageSources().mobAttack(this);
+            boolean landed = e.hurt(src, (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
             return landed || strikeBlocked;
         } finally {
             // Restored, not cleared: something the hit sets off (a death, a damage event) may strike again in between.

@@ -92,6 +92,7 @@
   "container.celestialascent.sky_altar": "Himmelsaltar",
   "container.celestialascent.titan_forge": "Titanenschmiede",
   "container.celestialascent.void_infuser": "Leereninfusor",
+  "death.attack.celestialascent.boss_hazard": "%1$s wurde vom Toben von %2$s erfasst",
   "death.attack.celestialascent.sun_fire": "%1$s verbrannte im Sonnenfeuer von %2$s",
   "direction.celestialascent.east": "Osten",
   "direction.celestialascent.north": "Norden",

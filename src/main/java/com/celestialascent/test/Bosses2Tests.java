@@ -1870,6 +1870,61 @@ public final class Bosses2Tests {
     }
 
     /**
+     * A hazard ({@code strikeHazard}, {@link com.celestialascent.boss.BossHazardDamage}) passes a raised shield facing the
+     * boss and knocks nobody back; a blow ({@code strike}) is still blocked by that shield and knocks back away from the
+     * boss. The hazard is the boss's: its source's entity, the type's death message, scaled like the blow. In a batch of
+     * its own: survival players near other tests' bosses would change what they count.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_strike_hazard")
+    public static void hazardPassesAShieldWithoutKnockback(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+        ServerPlayer shielded = survivalPlayer(h, new Vec3(4, 1, 4)), open = survivalPlayer(h, new Vec3(12, 1, 4));
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.setNoAi(true);
+        boss.skipIntro();
+        float scaled = (float) (3 * ModConfig.BOSS_DAMAGE_MULT.get());
+        // New players cannot be hurt for their first 60 ticks.
+        h.runAfterDelay(65, () -> {
+            raiseShield(h, shielded, boss);
+            for (ServerPlayer p : List.of(shielded, open)) {
+                p.setHealth(p.getMaxHealth());
+                p.invulnerableTime = 0;
+                p.setDeltaMovement(Vec3.ZERO);
+            }
+            h.assertTrue(boss.strikeHazard(shielded, 3), "the hazard landed on the shielded player");
+            near(h, shielded.getMaxHealth() - scaled, shielded.getHealth(), "health after the hazard (the shield blocked nothing)");
+            CoreTests.eq(h, 0, shielded.getOffhandItem().getDamageValue(), "shield damage from the hazard");
+            CoreTests.eq(h, Vec3.ZERO, shielded.getDeltaMovement(), "the hazard's knockback on the shielded player");
+            DamageSource src = shielded.getLastDamageSource();
+            h.assertTrue(src != null && src.is(com.celestialascent.boss.BossHazardDamage.TYPE) && src.getEntity() == boss
+                    && src.getDirectEntity() == boss, "the boss's hazard: " + src);
+            CoreTests.eq(h, "death.attack.celestialascent.boss_hazard",
+                    ((TranslatableContents) src.getLocalizedDeathMessage(shielded).getContents()).getKey(), "its death message");
+            h.assertTrue(boss.strikeHazard(open, 3), "the hazard landed on the open player");
+            CoreTests.eq(h, Vec3.ZERO, open.getDeltaMovement(), "the hazard's knockback on the open player");
+        });
+        // A blow, once the hazard's damage immunity is over: blocked by the shield, knocking back away from the boss.
+        h.runAfterDelay(65 + 12, () -> {
+            for (ServerPlayer p : List.of(shielded, open)) {
+                p.setHealth(p.getMaxHealth());
+                p.setDeltaMovement(Vec3.ZERO);
+            }
+            h.assertTrue(shielded.isBlocking(), "the shield is still raised");
+            h.assertTrue(boss.strike(shielded, 3), "the blow counts as landed (blocked)");
+            CoreTests.eq(h, shielded.getMaxHealth(), shielded.getHealth(), "health after the blocked blow");
+            h.assertTrue(shielded.getOffhandItem().getDamageValue() > 0, "the shield took the blow");
+            h.assertTrue(boss.strike(open, 3), "the blow landed on the open player");
+            near(h, open.getMaxHealth() - scaled, open.getHealth(), "health after the blow (scaled as the hazard)");
+            Vec3 away = open.position().subtract(boss.position());
+            Vec3 v = open.getDeltaMovement();
+            h.assertTrue(v.x * away.x + v.z * away.z > 0.05, "the blow knocked the open player away from the boss: " + v);
+            CoreTests.cleanUp(h, boss, shielded);
+            CoreTests.cleanUp(h, boss, open);
+            h.succeed();
+        });
+    }
+
+    /**
      * Raises a shield in the test player's off hand, facing that entity, until it blocks: a raised shield blocks after 5
      * ticks of use. A real player's connection ticks that use every tick ({@code doTick}); the test player's connection
      * is never ticked, so this ticks it.
