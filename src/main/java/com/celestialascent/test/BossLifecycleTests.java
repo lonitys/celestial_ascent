@@ -527,6 +527,7 @@ public final class BossLifecycleTests {
         net.minecraft.world.level.ChunkPos homeChunk = new net.minecraft.world.level.ChunkPos(home);
         boolean forced = h.getLevel().getForcedChunks().contains(homeChunk.toLong());
         h.getLevel().setChunkForced(homeChunk.x, homeChunk.z, true);
+        FailedTestCleanup.holdGround(h, new net.minecraft.world.phys.AABB(home).inflate(8)); // its ground too while it runs
         BossAttack slow = BossAttack.of("test_slow").windup(150).active(2).noAnimation();
         Vec3[] at = {null};
         h.runAfterDelay(2, () -> {

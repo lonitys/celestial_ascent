@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.mojang.logging.LogUtils;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
@@ -16,12 +17,18 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHooks;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Cleans up after a GameTest that fails or times out, as {@link GameTestInfo#succeed()} does for one that passes.
@@ -57,6 +64,10 @@ import java.util.List;
  * ticker in {@code GameTestRunner.runBatch} (reruns too), and one added during a tick (a {@code /test} command) runs
  * none of its code on that tick (the grid spawner waits for the chunks first, the in-place one starts a tick later), so
  * every test has the listener before it can fail. The same list tells the cleanup which tests are still running.
+ *
+ * <p><b>Ground far from the grid.</b> A test's ground is its bounds and a little round them. A test that puts mobs far
+ * from its grid spot and waits (an island high over its floor, a home 50 blocks off, forced chunks round it, a ruin
+ * thousands of blocks away) holds that area too ({@link #holdGround}) until it is done.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class FailedTestCleanup {
@@ -78,7 +89,9 @@ public final class FailedTestCleanup {
         public void testStructureLoaded(GameTestInfo test) {}
 
         @Override
-        public void testPassed(GameTestInfo test, GameTestRunner runner) {}
+        public void testPassed(GameTestInfo test, GameTestRunner runner) {
+            HELD.remove(test);
+        }
 
         @Override
         public void testFailed(GameTestInfo test, GameTestRunner runner) {
@@ -87,6 +100,8 @@ public final class FailedTestCleanup {
                 cleanUp(test);
             } catch (RuntimeException e) {
                 LOGGER.warn("Could not clean up after the failed test {}", test.getTestName(), e);
+            } finally {
+                HELD.remove(test);
             }
         }
 
@@ -96,6 +111,22 @@ public final class FailedTestCleanup {
         }
     };
 
+    /** Areas tests hold as their ground while they run ({@link #holdGround}), by test. Server thread only. */
+    private static final Map<GameTestInfo, List<AABB>> HELD = new IdentityHashMap<>();
+    /** UUIDs of this mod's mobs that joined a level fresh (not loaded from disk) this server session. Server thread only. */
+    private static final Set<UUID> FRESH = new HashSet<>();
+
+    /**
+     * Holds {@code area} as ground of the helper's test while it runs, besides its bounds: for a test that puts mobs far
+     * from its grid spot and waits (an island built high over the floor, a home 50 blocks off, forced chunks round the
+     * floor, a ruin thousands of blocks away). A mob of this mod that loads from disk there is kept ({@link #dropLeftovers},
+     * if it joined fresh this session), a failed neighbour's cleanup leaves the area alone, and the test's own failure
+     * sweeps it too ({@link #cleanUp}). Released as the test is done, however it ended.
+     */
+    public static void holdGround(GameTestHelper h, AABB area) {
+        HELD.computeIfAbsent(h.testInfo, t -> new ArrayList<>()).add(area);
+    }
+
     /**
      * Leftovers from disk. A boss a test carried out of its loaded ground (a teleport home 50 blocks off, a blink, a
      * throw) into a chunk that is not loaded is unloaded and saved with that chunk at once: the test's own discard then
@@ -103,31 +134,55 @@ public final class FailedTestCleanup {
      * outside the sweep when the run ends. It comes back whenever a later test (often a later run: the GameTest world is
      * kept) loads that chunk, and fights there (a Sentinel Construct was found 2 blocks off an old floor). So in the
      * GameTest server a mob of this mod that loads from disk is dropped as it loads (its join cancelled, so it is not
-     * saved again), unless it loads in the ground of a test still running ({@link #dropsOnLoad}).
+     * saved again) unless it is one of this session's own (it joined fresh this session: a test's mob that a chunk unload
+     * saved) and loads in the ground of a test still running ({@link #dropsOnLoad}). A mob of an earlier run is dropped
+     * wherever it loads, also inside a new test's bounds (where it would fight that test). The cheap checks come first:
+     * most joins are fresh, or no mob of this mod.
      */
     @SubscribeEvent
     public static void dropLeftovers(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
         if (e.getLevel().isClientSide() || !GameTestHooks.isGametestServer() || !(e.getLevel() instanceof ServerLevel level)) return;
-        if (!dropsOnLoad(e.getEntity(), e.loadedFromDisk(), runningGround(level))) return;
+        Entity ent = e.getEntity();
+        if (!(ent instanceof net.minecraft.world.entity.Mob) || !isOurs(ent)) return;
+        if (!e.loadedFromDisk()) {
+            FRESH.add(ent.getUUID());
+            return;
+        }
+        boolean fresh = FRESH.contains(ent.getUUID());
+        if (!dropsOnLoad(ent, true, fresh, runningGround(level))) return;
         e.setCanceled(true);
-        LOGGER.info("Dropped a leftover {} loaded from disk at {} (no test runs there)", EntityType.getKey(e.getEntity().getType()), e.getEntity().position());
+        LOGGER.info("Dropped a leftover {} loaded from disk at {} ({})", EntityType.getKey(ent.getType()), ent.position(),
+                fresh ? "no test runs there" : "not of this session");
     }
 
     /**
      * Whether an entity joining the level is a leftover to drop: a mob of this mod ({@link #isOurs}: a boss, a minion, a
-     * guard) loaded from disk, outside every {@code running} test's ground.
+     * guard) loaded from disk that did not join fresh this session ({@code fresh}: an earlier run's), or that loads
+     * outside every {@code running} test's ground.
      */
-    static boolean dropsOnLoad(Entity e, boolean loadedFromDisk, List<AABB> running) {
+    static boolean dropsOnLoad(Entity e, boolean loadedFromDisk, boolean fresh, List<AABB> running) {
         if (!loadedFromDisk || !(e instanceof net.minecraft.world.entity.Mob) || !isOurs(e)) return false;
+        if (!fresh) return true;
         Vec3 at = e.position();
         return running.stream().noneMatch(g -> g.contains(at));
     }
 
-    /** The ground of every test still running in that level (its bounds, {@link #GUARD} wider, {@link #MARGIN} higher and lower). */
-    private static List<AABB> runningGround(ServerLevel level) {
+    /**
+     * The ground of every test still running in that level: its bounds ({@link #GUARD} wider, {@link #MARGIN} higher and
+     * lower) and the areas it holds ({@link #holdGround}).
+     */
+    static List<AABB> runningGround(ServerLevel level) {
+        return runningGround(level, null);
+    }
+
+    /** {@link #runningGround(ServerLevel)} without the test {@code except}. Drops what finished tests still held. */
+    private static List<AABB> runningGround(ServerLevel level, GameTestInfo except) {
+        HELD.keySet().removeIf(GameTestInfo::isDone);
         List<AABB> out = new ArrayList<>();
         for (GameTestInfo t : GameTestTicker.SINGLETON.testInfos) {
-            if (t.isDone() || t.getLevel() != level || t.getStructureBlockPos() == null) continue;
+            if (t == except || t.isDone() || t.getLevel() != level) continue;
+            out.addAll(HELD.getOrDefault(t, List.of()));
+            if (t.getStructureBlockPos() == null) continue;
             try {
                 out.add(t.getStructureBounds().inflate(GUARD, MARGIN, GUARD));
             } catch (RuntimeException ex) {
@@ -135,6 +190,13 @@ public final class FailedTestCleanup {
             }
         }
         return out;
+    }
+
+    /** The session is over: nothing it held or spawned counts for the next one. */
+    @SubscribeEvent
+    public static void sessionEnds(ServerStoppedEvent e) {
+        HELD.clear();
+        FRESH.clear();
     }
 
     /** Puts {@link #LISTENER} on every test the GameTest ticker runs, before the ticker runs them this tick. */
@@ -152,31 +214,21 @@ public final class FailedTestCleanup {
         try {
             AABB bounds = failed.getStructureBounds();
             AABB own = bounds.inflate(1); // what succeed() sweeps
-            List<AABB> running = runningGround(failed);
+            List<AABB> reach = new ArrayList<>(HELD.getOrDefault(failed, List.of())); // the far ground it held, too
+            reach.add(bounds.inflate(MARGIN));
+            List<AABB> running = runningGround(level, failed); // (drops what done tests held: read its own first)
             for (Entity e : level.getEntitiesOfClass(Entity.class, own, e -> !(e instanceof Player))) discard(e);
-            for (Entity e : level.getEntitiesOfClass(Entity.class, bounds.inflate(MARGIN), e -> isOurs(e) || isTestPlayer(e))) {
-                Vec3 at = e.position();
-                if (!own.contains(at) && running.stream().anyMatch(g -> g.contains(at))) continue; // a running test's
-                if (e instanceof ServerPlayer p) level.getServer().getPlayerList().remove(p);
-                else discard(e);
+            for (AABB r : reach) {
+                for (Entity e : level.getEntitiesOfClass(Entity.class, r, e -> isOurs(e) || isTestPlayer(e))) {
+                    Vec3 at = e.position();
+                    if (!own.contains(at) && running.stream().anyMatch(g -> g.contains(at))) continue; // a running test's
+                    if (e instanceof ServerPlayer p) level.getServer().getPlayerList().remove(p);
+                    else discard(e);
+                }
             }
         } finally {
             CoreTests.clearWeather(level);
         }
-    }
-
-    /** The ground of every test still running in the failed test's level, other than the failed test itself. */
-    private static List<AABB> runningGround(GameTestInfo failed) {
-        List<AABB> out = new ArrayList<>();
-        for (GameTestInfo t : GameTestTicker.SINGLETON.testInfos) {
-            if (t == failed || t.isDone() || t.getLevel() != failed.getLevel() || t.getStructureBlockPos() == null) continue;
-            try {
-                out.add(t.getStructureBounds().inflate(GUARD, MARGIN, GUARD));
-            } catch (RuntimeException e) {
-                // Its structure block is not there: it has no ground yet.
-            }
-        }
-        return out;
     }
 
     /** One of this mod's entities: a boss, a minion, a projectile or anything else of its own. */

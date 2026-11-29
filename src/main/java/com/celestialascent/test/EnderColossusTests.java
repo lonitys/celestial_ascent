@@ -157,6 +157,9 @@ public final class EnderColossusTests {
     private static Runnable tickArea(GameTestHelper h, int radius) {
         ServerLevel level = h.getLevel();
         net.minecraft.world.level.ChunkPos mid = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(8, 1, 8)));
+        // Its ground while it runs, too: what stands there stays this test's (FailedTestCleanup).
+        FailedTestCleanup.holdGround(h, new AABB((mid.x - radius) << 4, h.getBounds().minY - 32, (mid.z - radius) << 4,
+                (mid.x + radius + 1) << 4, h.getBounds().maxY + 32, (mid.z + radius + 1) << 4));
         List<net.minecraft.world.level.ChunkPos> forced = new ArrayList<>();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {

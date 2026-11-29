@@ -246,6 +246,9 @@ public final class SunHeraldTests {
         ServerLevel level = h.getLevel();
         BlockPos c = h.absolutePos(new BlockPos(8, 0, 8));
         int cx = c.getX() >> 4, cz = c.getZ() >> 4;
+        // Its ground while it runs, too: what leaves the floor stays this test's (FailedTestCleanup).
+        FailedTestCleanup.holdGround(h, new AABB((cx - 2) << 4, h.getBounds().minY - 32, (cz - 2) << 4,
+                (cx + 3) << 4, h.getBounds().maxY + 64, (cz + 3) << 4));
         for (int x = cx - 2; x <= cx + 2; x++) {
             for (int z = cz - 2; z <= cz + 2; z++) {
                 if (level.getForcedChunks().contains(net.minecraft.world.level.ChunkPos.asLong(x, z))) continue;
