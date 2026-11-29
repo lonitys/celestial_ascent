@@ -12,10 +12,13 @@ symmetry steps, which ``bosslib.SPIN_WRAP`` folds back at the export), so "main"
 (VoidSovereign.animTransition, guide rule 13): every clip that follows another without a blend must begin where the other
 ended. An attack that runs in every stage ends on stage 1's base pose (the contract) and "main" then cuts straight to
 the stage's idle, so the stage idles cannot start from postures of their own: idle, idle_p2 and idle_p3 all begin on the
-rest pose, and a stage shows in how it moves (``POSE`` stays all zero; ``stage_base`` is there for the contract's API)
-and in the parts it grows (BossRenderer's stage bones: the void crown and shoulder blades at stage 2, the spectral arms
-and the shard wheel at stage 3). The walks start a stride in, on the passing pose: the one cut that is not seamless
-(idle to walk), a foot lifted 4 pixels.
+rest pose (``POSE`` stays all zero; ``stage_base`` is there for the contract's API). "main" also cuts from whatever frame
+an idle is on into the stagger, the death and the walk, so the idles never go far from that pose either (``base_check``:
+within 10 degrees and 2 pixels on every channel at every frame; the legs, straight at rest, stay so): a stage shows in
+its timing, in how much the upper body moves and in the parts it grows (BossRenderer's stage bones: the void crown and
+shoulder blades at stage 2, the spectral arms and the shard wheel at stage 3, which the stage idles move). The walks
+are a processional step-and-close whose feet stand together on the first frame and halfway: the base pose there, so the
+cut into a walk is seamless too.
 
 The model's legs hang from "body": they go through animkit.rig.BodyLegs (feet planted, or stepping where a key says).
 Its head looks (GeckoLib's head turn) in every clip but the scenes and the stagger: the neck, the torso and the chest
@@ -483,117 +486,191 @@ def ground_check(c, first, last, skip=()):
     assert worst[0] <= GROUND_TOL, f"{c.name}: the {worst[1]} sinks {worst[0]:.2f} into the ground at tick {worst[2]}"
 
 
+# ------------------------------------------------------------------------------------------------ base pose check
+
+# How far a stage idle may go from the base pose (every channel zero) on any channel at any frame, and a walk on the
+# frames "main" cuts into it (its first, and halfway: both feet together): "main" blends 0 ticks (module notes), so it
+# cuts from any idle frame into the stagger, the death and the walk. Degrees for rotations, pixels for positions; the
+# halo's and the star's turn about z (whole symmetry steps a loop, bosslib.SPIN_WRAP) aside. Asserted.
+BASE_TOL_DEG = 10.0
+BASE_TOL_PX = 2.0
+SPINNING = {("halo", 2), ("chest_star", 2)}
+
+
+def base_check(c, ticks, label):
+    """Every rotation of the clip within BASE_TOL_DEG and every position within BASE_TOL_PX of the base pose on those
+    clip ticks (the spinning parts' turn aside), and a loop's last frame equal to its first (the seam). Returns the
+    worst rotation and position, each (value, bone, axis, tick)."""
+    worst = {"rotation": (0.0, "", "", 0), "position": (0.0, "", "", 0)}
+    for (bone, chan) in sorted(c.parts):
+        if chan not in worst:
+            continue
+        for k in ticks:
+            v = c.eval(bone, chan, tk(k))
+            for i, x in enumerate(v):
+                if chan == "rotation" and (bone, i) in SPINNING:
+                    continue
+                if abs(x) > worst[chan][0]:
+                    worst[chan] = (abs(float(x)), bone, "xyz"[i], k)
+        if c.loop is True:
+            a, b = c.eval(bone, chan, 0.0), c.eval(bone, chan, c.length)
+            for i in range(3):
+                if chan == "rotation" and (bone, i) in SPINNING:
+                    continue
+                assert abs(a[i] - b[i]) < 1e-3, f"{c.name}: {bone} {chan} {'xyz'[i]} does not loop ({a[i]:.3f} -> {b[i]:.3f})"
+    r, q = worst["rotation"], worst["position"]
+    print(f"  {c.name} ({label}): furthest from the base pose {r[0]:.1f} deg ({r[1]} {r[2]} at tick {r[3]}), "
+          f"{q[0]:.2f} px ({q[1]} {q[2]} at tick {q[3]})")
+    assert r[0] <= BASE_TOL_DEG, f"{c.name}: the {r[1]} turns {r[0]:.1f} deg ({r[2]}) off the base pose at tick {r[3]} ({label})"
+    assert q[0] <= BASE_TOL_PX, f"{c.name}: the {q[1]} moves {q[0]:.2f} px ({q[2]}) off the base pose at tick {q[3]} ({label})"
+    return r, q
+
+
 # ------------------------------------------------------------------------------------------------ idles
 
 def anim_idle_p(p):
-    """Stand loops, all from the rest pose (module notes). Stage 1: a sovereign at rest, breathing slowly, the claws
-    curling, the crown swaying, the star turning. Stage 2: restless: its shoulders heave with each breath, its arms
-    lift out and its claws flex, the crown's shards pulse outward, the star throbs, the cloak billows. Stage 3: ravenous:
-    each breath bows it forward and sinks it on its knees, its arms spread with the claws twitching, the shards flare
-    wide, the star blazes and pulses fast, a fine shudder of void runs through it."""
+    """Stand loops, all from the rest pose and never far from it (module notes, ``base_check``: within 10 degrees and 2
+    pixels on every channel at every frame), so "main" can cut from any frame into the stagger, the death or the walk.
+    The legs stay straight under it (they are straight in the rest pose: a tenth of a pixel lower bends the knees 10
+    degrees), so no stage crouches; a stage shows in its timing, in how much the upper body moves and in the parts it
+    grows. Stage 1: a sovereign at rest, one slow breath a loop, the claws curling, the crown swaying, the star turning.
+    Stage 2: restless, two breaths a loop: its shoulders heave, its arms lift out and its claws flex, the crown's shards
+    pulse outward, the star throbs, the cloak stirs, its shoulder blades flex. Stage 3: ravenous, two quick breaths:
+    each bows it a little forward, the arms spread with the claws twitching, the shards flare, the star blazes and
+    pulses fast, a fine shudder of void runs through it, its spectral arms drift and its shard wheel rocks."""
     name = ["idle", "idle_p2", "idle_p3"][p]
     Tl = [4.0, 3.2, 2.4][p]
     c = Clip(name, Tl, loop=True)
     w = lambda t, h=1, ph=0.0: math.sin(TAU * h * t / Tl + ph) - math.sin(ph)
-    breath = lambda t: (1 - math.cos(TAU * t / Tl)) / 2            # 0 at the ends, 1 mid-loop
+    nb = [1, 2, 2][p]                                               # breaths a loop
+    breath = lambda t: (1 - math.cos(TAU * nb * t / Tl)) / 2        # 0 at the ends, 1 at each breath's deepest
     heave = [0.0, 0.7, 1.0][p]
-    sink = [0.4, 1.2, 3.2][p]
+    shudder = lambda t, amp, ks=(37, 53): jit(t, Tl, amp, ks) if p == 2 else 0.0
 
-    def hip(t):
-        return (0.0, -sink * breath(t), 0.6 * heave * breath(t))
-
-    def body(t):
-        return (heave * 3.0 * breath(t), [0.0, 1.0, 1.4][p] * w(t, 1, 0.5), [0.0, 0.6, 0.9][p] * w(t))
-    legs().apply(c, hip=hip, body_rot=body, knee_out=lambda t: [0.0, 2.0, 6.0][p] * breath(t))
-    c.f("torso", "rotation", lambda t: ([1.4, 1.0, 1.2][p] * w(t) + heave * [0, 4.0, 8.0][p] * breath(t),
-                                        [0.8, 2.5, 3.0][p] * w(t, 1, 1.3) + (jit(t, Tl, 0.5, (37, 53)) if p == 2 else 0.0),
-                                        0))
-    c.f("torso", "position", lambda t: (0, 0.3 * w(t, 1, -0.4), 0))
-    c.f("neck", "rotation", lambda t: (-1.2 * w(t, 1, 0.5) - heave * [0, 3.0, 7.0][p] * breath(t), 1.2 * w(t, 1, 2.0),
+    # The pelvis only tips and turns (no sink, no roll: either bends the straight legs), the legs stay planted under it.
+    legs().apply(c, hip=lambda t: (0.0, 0.0, 0.3 * heave * breath(t)),
+                 body_rot=lambda t: ([0.5, 1.4, 1.8][p] * breath(t), [0.6, 0.8, 1.0][p] * w(t, 1, 0.5), 0.0))
+    c.f("torso", "rotation", lambda t: ([1.4, 1.0, 1.2][p] * w(t) + heave * [0, 3.5, 4.0][p] * breath(t) + shudder(t, 0.4),
+                                        [0.8, 2.0, 2.4][p] * w(t, 1, 1.3) + shudder(t, 0.6), 0))
+    c.f("torso", "position", lambda t: (0, [0.35, 0.45, 0.4][p] * breath(t), 0))
+    c.f("neck", "rotation", lambda t: (-1.2 * w(t, 1, 0.5) - heave * [0, 2.5, 4.0][p] * breath(t), 1.2 * w(t, 1, 2.0),
                                        0.8 * w(t, 1, 0.9)))
-    c.f("spines", "rotation", lambda t: (-0.8 * w(t, 1, 0.4) - [0, 2.0, 4.0][p] * breath(t), 0, 0))
-    spread = [0.0, 9.0, 20.0][p]
+    c.f("spines", "rotation", lambda t: (-0.8 * w(t, 1, 0.4) - [0, 2.0, 3.5][p] * breath(t), 0, 0))
+    spread = [0.0, 5.0, 6.0][p]
     for s, nm in SIDES:
         ph = 0.6 + s * 0.4
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s, ph=ph: M((2.0 * w(t, 1, ph) - [0, 6.0, 10.0][p] * breath(t), 0,
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s, ph=ph: M((2.0 * w(t, 1, ph) - [0, 4.0, 5.0][p] * breath(t), 0,
                                                               1.5 * w(t, 1, 0.3) + spread * breath(t)), s))
-        c.f(f"{nm}_forearm", "rotation", lambda t, ph=ph: (-2.5 * w(t, 1, 1.1 + ph) - [0, 12.0, 26.0][p] * breath(t), 0, 0))
+        c.f(f"{nm}_forearm", "rotation", lambda t, ph=ph: (-1.5 * w(t, 1, 1.1 + ph) - [0, 4.5, 5.5][p] * breath(t), 0, 0))
         flex = [1, 2, 3][p]
-        c.f(f"{nm}_hand", "rotation", lambda t, s=s, flex=flex: M((5 * w(t, 2 * flex, 2 + s) + (jit(t, Tl, 2.5, (23, 41)) if p == 2 else 0),
-                                                                    0, 3 * w(t, flex, 1) + [0, 8, 14][p] * breath(t)), s))
-    ambient(c, Tl, amp=[1.0, 1.4, 1.8][p], crown=[1.0, 1.3, 1.6][p], shards=[1.0, 1.6, 2.2][p],
-            star_amp=[0.06, 0.1, 0.16][p], star_h=[1, 2, 3][p])
+        c.f(f"{nm}_hand", "rotation", lambda t, s=s, flex=flex: M(([4.0, 3.5, 3.0][p] * w(t, 2 * flex, 2 + s) + shudder(t, 1.5, (23, 41)),
+                                                                    0, 2.0 * w(t, flex, 1) + [0, 4.0, 5.0][p] * breath(t)), s))
+    ambient(c, Tl, amp=[1.0, 1.2, 1.3][p], crown=[1.0, 1.2, 1.4][p], shards=[1.0, 1.1, 1.2][p],
+            star_amp=[0.06, 0.09, 0.12][p], star_h=[1, 2, 3][p])
     from void_sovereign import shard_dir as sdir
-    flare = [0.0, 1.5, 4.0][p]
+    flare = [0.0, 0.5, 0.7][p]
     for i in range(shard_count()):
         c.f(shard_name(i), "position", lambda t, d=sdir(i): tuple(d * flare * breath(t)))
     if p:
-        c.f("crown", "position", lambda t: (0, [0, 0.8, 1.6][p] * breath(t), 0))
-    return finish(c)
+        c.f("crown", "position", lambda t: (0, [0, 0.5, 0.7][p] * breath(t), 0))
+        # the parts it grows: the shoulder blades flex with each breath, the void crown sways (stage 2 on)
+        for s, nm in SIDES:
+            c.f(f"stage2_shoulder_spike_{nm}", "rotation", lambda t, s=s: M((2.0 * w(t, 1, 0.7 + s), 0, -3.0 * breath(t)), s))
+        c.f("stage2_void_crown", "rotation", lambda t: (0, 0, 2.0 * w(t, 1, 1.1)))
+    if p == 2:
+        # the spectral arms drift beside it, the shard wheel rocks behind it (stage 3)
+        for s, nm in SIDES:
+            c.f(f"stage3_spectral_arm_{nm}", "rotation", lambda t, s=s: M((4.0 * w(t, 1, 0.4 + s * 0.9) + shudder(t, 0.8, (29, 47)), 0,
+                                                                          3.0 * breath(t) + 2.0 * w(t, 1, 1.5 + s)), s))
+        c.f("stage3_shard_ring", "rotation", lambda t: (2.0 * w(t, 1, 0.3), 0, 2.0 * w(t, 1, 1.9)))
+        c.f("stage3_shard_ring", "position", lambda t: (0, 0.5 * w(t, 1, 0.8), 0))
+    finish(c)
+    base_check(c, range(int(round(Tl / 0.05)) + 1), "every frame")
+    return c
 
 
 # ------------------------------------------------------------------------------------------------ walks
 
+# Within each half of a walk loop: the leading foot's swing, then the closing foot's (shares of the half).
+LEAD_SWING, CLOSE_SWING = (0.0, 0.4), (0.5, 0.9)
+
+
+def step_close(u, vH, lift, swing):
+    """One foot's path over half a walk loop (u from 0 to 1) in the processional step: planted (sliding back at the
+    ground speed, ``vH`` pixels a half loop) but through its ``swing`` (u from, to), in which it lifts and steps to where
+    it lands (the leading foot ahead of the hips, the closing one beside the leading foot); under the hips again at
+    u = 1. Returns (z, y, pitch)."""
+    a, b = swing
+    land = -vH * (1 - b)
+    if u <= a:
+        return vH * u, 0.0, 0.0
+    if u >= b:
+        return land + vH * (u - b), 0.0, 0.0
+    g = (u - a) / (b - a)
+    e = g * g * (3 - 2 * g)
+    z = vH * a + (land - vH * a) * e
+    y = lift * math.sin(math.pi * g) ** 0.8
+    pitch = 14 * math.sin(math.pi * min(1, g * 1.6)) * (1 - g) - 7 * math.sin(math.pi * g) * g
+    return z, y, pitch
+
+
 def anim_walk_p(p):
-    """Walk loops, the feet on IK paths (planted through the stance, sliding back at its ground speed, lifted through
-    the swing), starting on the passing pose (the right foot swinging past the left; module notes). Stage 1: a slow
-    regal stride, the cloak trailing. Stage 2: heavier, the shoulders rolling, the arms out. Stage 3: a hunched stalk,
-    longer strides, the arms wide and the claws spread, the crown flared."""
+    """Walk loops: a processional step-and-close. In each half of the loop one foot steps out ahead and the other closes
+    up beside it (the right leads in the first half, the left in the second), so both feet stand together under it on
+    the first frame and halfway: the base pose there (``base_check``), which "main" cuts into from any idle frame. The
+    feet are on IK paths (planted feet slide back at its ground speed, the old stride's: 12.5, 16.7 and 20.4 pixels a
+    second; a stepping foot lifts through its swing), the hips dip as the feet spread. Stage 1: a slow, stately
+    procession, the cloak trailing. Stage 2: heavier, the shoulders rolling into each step, the arms out. Stage 3: a
+    stalk, quicker and longer steps, leaning into each, the arms flung wide and the claws spread."""
     name = ["walk", "walk_p2", "walk_p3"][p]
     Tl = [2.4, 2.0, 1.8][p]
-    half = [9.0, 10.0, 11.0][p]
-    lift = [4.0, 4.4, 5.0][p]
-    duty = 0.6
+    H = Tl / 2
+    vH = [12.5, 16.7, 20.4][p] * H                 # how far a planted foot slides back in a half loop (pixels)
+    lift = [3.0, 3.4, 4.0][p]
     c = Clip(name, Tl, loop=True)
-    # phase 0 = mid-swing of the right foot (beside the left, which is mid-stance)
-    off0 = duty + (1 - duty) / 2
-    ph = lambda t: (t / Tl + off0) % 1.0
-
-    def foot(f):
-        if f < duty:
-            return -half + 2 * half * f / duty, 0.0, 0.0
-        g = (f - duty) / (1 - duty)
-        e = g * g * (3 - 2 * g)
-        z = half - 2 * half * e
-        y = lift * math.sin(math.pi * g) ** 0.8
-        pitch = 14 * math.sin(math.pi * min(1, g * 1.6)) * (1 - g) - 7 * math.sin(math.pi * g) * g
-        return z, y, pitch
+    half = lambda t: (int(t // H) % 2, (t - (t // H) * H) / H)   # (0: the right leads, 1: the left; u in the half)
+    stepping = lambda t: math.sin(math.pi * half(t)[1]) ** 2  # 0 with the feet together, 1 at the step's widest
 
     def feet(t):
+        k, u = half(t)
+        lead, close = ("right", "left") if k == 0 else ("left", "right")
         out = {}
-        for s, nm, off in ((-1, "right", 0.0), (1, "left", 0.5)):
-            z, y, pt = foot((ph(t) + off) % 1.0)
+        for nm, swing, ll in ((lead, LEAD_SWING, lift), (close, CLOSE_SWING, 0.8 * lift)):
+            z, y, pt = step_close(u, vH, ll, swing)
             out[nm] = ((0.0, y, z), (pt, 0, 0))
         return out
-    bob = lambda t: 0.5 - 0.5 * math.cos(4 * math.pi * (ph(t) - off0))        # 0 at the passing poses
-    hunch = [0.0, 3.0, 5.0][p]
-
-    def hip(t):
-        return (-0.6 * math.sin(TAU * (ph(t) - off0)), -[1.2, 1.6, 2.6][p] * bob(t), 0.0)
-
-    def body(t):
-        return (1.2 * bob(t) + hunch * 0.4, -[4, 5, 6][p] * math.sin(TAU * (ph(t) - off0)), [1.8, 2.2, 2.6][p] * math.sin(TAU * (ph(t) - off0)))
-    legs().apply(c, hip=hip, body_rot=body, feet=feet, knee_out=lambda t: [0.0, 2.0, 4.0][p])
-    c.f("torso", "rotation", lambda t: (1.5 * bob(t) + hunch, [6, 7, 8][p] * math.sin(TAU * (ph(t) - off0)), -1.4 * math.sin(TAU * (ph(t) - off0))))
-    c.f("neck", "rotation", lambda t: (-1.0 * bob(t) - hunch * 0.8, -[3, 3.5, 4][p] * math.sin(TAU * (ph(t) - off0)), 0))
+    dip = [1.6, 1.9, 2.3][p]                      # the hips dip as the feet spread (the legs are straight at rest)
+    lean = [0.0, 2.5, 4.0][p]
+    side = lambda t: math.sin(TAU * t / Tl)                  # + while the right leads
+    # the weight goes over the planted foot: the left while the right steps out, the right while the left closes, and
+    # back the other way in the second half
+    weight = lambda t: math.sin(TAU * half(t)[1]) * (1 if half(t)[0] == 0 else -1)
+    legs().apply(c, hip=lambda t: (0.5 * weight(t), -dip * math.sin(math.pi * half(t)[1]) ** 1.5, 0.0),
+                 body_rot=lambda t: ((1.0 + 0.4 * lean) * stepping(t), -[4, 5, 6][p] * side(t), [1.0, 1.3, 1.6][p] * weight(t)),
+                 feet=feet, knee_out=lambda t: [0.0, 2.0, 4.0][p] * stepping(t))
+    c.f("torso", "rotation", lambda t: ((1.5 + lean) * stepping(t), [6, 7, 8][p] * side(t), -1.2 * side(t)))
+    c.f("neck", "rotation", lambda t: (-(1.0 + 0.8 * lean) * stepping(t), -[3, 3.5, 4][p] * side(t), 0))
     swing = [12, 13, 15][p]
-    spread = [0, 4, 9][p]
+    spread = [2, 5, 9][p]
     for s, nm in SIDES:
         o = 0.0 if s < 0 else 0.5
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s, o=o: M((swing * math.sin(TAU * (ph(t) - off0 + o)) - [0, 3, 6][p], 0,
-                                                            spread + 1.5 * (1 - math.cos(TAU * (ph(t) - off0 + o)))), s))
-        c.f(f"{nm}_forearm", "rotation", lambda t, o=o: (-[6, 12, 22][p] * (0.6 + 0.4 * math.sin(TAU * (ph(t) - off0 + o) - 1.0)) + [6, 12, 22][p] * (0.6 + 0.4 * math.sin(-1.0)), 0, 0))
-        c.f(f"{nm}_hand", "rotation", lambda t, s=s, o=o: M((7 * math.sin(TAU * (ph(t) - off0 + o) - 0.7) - 7 * math.sin(-0.7), 0, [0, 6, 12][p] * (1 - math.cos(TAU * (ph(t) - off0 + o)))), s))
-    ambient(c, Tl / 2, amp=[0.8, 1.1, 1.5][p], crown=[1.0, 1.2, 1.5][p], shards=[1.0, 1.4, 2.0][p],
+        sw = lambda t, o=o: math.sin(TAU * (t / Tl + o))     # + swinging back
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s, sw=sw: M((swing * sw(t) - [0, 3, 6][p] * stepping(t), 0, spread * stepping(t)), s))
+        c.f(f"{nm}_forearm", "rotation", lambda t, sw=sw: (-[6, 12, 20][p] * stepping(t) * (0.7 + 0.3 * max(0.0, -sw(t))), 0, 0))
+        c.f(f"{nm}_hand", "rotation", lambda t, s=s, sw=sw: M((6 * sw(t), 0, [0, 6, 12][p] * stepping(t)), s))
+    ambient(c, H, amp=[0.8, 1.1, 1.5][p], crown=[1.0, 1.2, 1.5][p], shards=[1.0, 1.4, 2.0][p],
             star_amp=[0.05, 0.08, 0.12][p], star_h=1, spin=False)
     c.f("halo", "rotation", lambda t: (0, 0, -60.0 * t / Tl))
     c.f("chest_star", "rotation", lambda t: (0, 0, -180.0 * t / Tl))
-    # the cloak trails behind the stride; the tabard flaps with the thighs (secondary)
+    # the cloak trails behind each step; the tabard flaps with the thighs (secondary)
     for k, (up, low) in enumerate(CLOAK):
-        c.f(up, "rotation", lambda t: ([3, 4, 6][p] * (1 - math.cos(2 * TAU * t / Tl)) / 2, 0, 0))
+        c.f(up, "rotation", lambda t: ([3, 4, 6][p] * stepping(t), 0, 0))
         c.f(low, "rotation", lambda t, k=k: (3 * (math.cos(2 * TAU * t / Tl - 1.4 + k * 0.5) - math.cos(-1.4 + k * 0.5)), 0,
                                              2.5 * (math.sin(TAU * t / Tl + k) - math.sin(k))))
-    return finish(c)
+    finish(c)
+    n = int(round(Tl / 0.05))
+    base_check(c, (0, n // 2), "the feet together")
+    return c
 
 
 # ------------------------------------------------------------------------------------------------ attack helpers
@@ -1314,12 +1391,12 @@ def clips():
 
 
 SHEETS = {
-    "idle": (1, "0:base,20:,40:mid,60:"),
-    "idle_p2": (2, "0:base,16:,32:mid,48:"),
-    "idle_p3": (3, "0:base,12:,24:mid,36:"),
-    "walk": (1, "0:passing,6:,12:L strike,18:,24:passing,36:"),
-    "walk_p2": (2, "0:passing,5:,10:L strike,15:,20:passing,30:"),
-    "walk_p3": (3, "0:passing,4:,9:L strike,13:,18:passing,27:"),
+    "idle": (1, "0:base,20:,40:breath,60:"),
+    "idle_p2": (2, "0:base,16:breath,32:,48:breath"),
+    "idle_p3": (3, "0:base,12:breath,24:,36:breath"),
+    "walk": (1, "0:together,5:R steps,10:R down,15:L closes,24:together,34:L down"),
+    "walk_p2": (2, "0:together,4:R steps,8:R down,13:L closes,20:together,28:L down"),
+    "walk_p3": (3, "0:together,4:R steps,7:R down,12:L closes,18:together,25:L down"),
     "intro": (1, "0:kneels,6:RISE,14:,22:IGNITE,28:,36:STAND,52:look,60:look,68:gather,70:ROAR,86:hold,100:,120:end"),
     "phase2": (2, "0:start,3:jolt,10:,14:hunched,16:SURGE,24:,40:hold,52:settling,70:end=idle_p2"),
     "phase3": (3, "0:start,4:doubled,10:,14:arms up,16:SURGE,24:,40:hold,52:settling,70:end=idle_p3"),
