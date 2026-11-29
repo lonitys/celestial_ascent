@@ -37,7 +37,7 @@ public class AscendantAbilities implements ArmorAbility {
     private final VoidAbilities voidSet = new VoidAbilities();
     private final List<ArmorAbility> parts = List.of(titan, stellar, voidSet);
 
-    /** Damage the Ascendant set ignores completely. */
+    /** Damage the Ascendant set ignores completely: refused before it is taken ({@link #invulnerableTo}). */
     public static boolean immune(DamageSource src) {
         return src.is(DamageTypeTags.IS_FIRE) || src.is(DamageTypeTags.IS_FALL) || src.is(DamageTypeTags.IS_DROWNING)
                 || src.is(DamageTypeTags.IS_FREEZING) || src.is(DamageTypes.WITHER) || src.is(DamageTypes.IN_WALL)
@@ -62,18 +62,17 @@ public class AscendantAbilities implements ArmorAbility {
 
     @Override
     public void onHurt(ServerPlayer p, LivingIncomingDamageEvent e) {
-        if (immune(e.getSource())) {
-            e.setCanceled(true);
-            if (e.getSource().is(DamageTypes.FELL_OUT_OF_WORLD)) voidSet.tick(p);
-            return;
-        }
         titan.onHurt(p, e);
     }
 
-    /** The Void set's dash. */
+    /**
+     * Its immunities ({@link #immune}) and the Void set's dash. A cancelled incoming-damage event would leave each refused
+     * hit on NeoForge's damage stack (lava hurts every tick). Only a query, as it may be asked more than once: the void
+     * rescue is the Void set's own tick, once the wearer is below the world.
+     */
     @Override
     public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
-        return voidSet.invulnerableTo(p, source);
+        return immune(source) || voidSet.invulnerableTo(p, source);
     }
 
     @Override
