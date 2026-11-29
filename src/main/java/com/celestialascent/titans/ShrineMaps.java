@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -38,7 +39,7 @@ import java.util.Optional;
  * the next ticks: until then the map is <em>uncharted</em> (a filled map without a map id, marked in its custom data,
  * with a lore line). When the survey is done the map in the villager's offer is charted in place; copies already traded
  * are charted in their holder's inventory (checked every second), and an offer whose villager was reloaded meanwhile is
- * charted when a player next talks to the villager.
+ * charted when a player next talks to the villager. The map's biome preview is sampled off the server thread too.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class ShrineMaps {
@@ -55,7 +56,8 @@ public final class ShrineMaps {
      */
     public static ItemStack offer(ServerLevel level, TagKey<Structure> tag, BlockPos origin, Component name) {
         StructureSurvey.Survey survey = StructureSurvey.request(level, tag, origin, true);
-        if (survey.done()) return survey.result().map(target -> charted(level, target, name)).orElse(null);
+        if (survey.done() && survey.result().isEmpty()) return null;
+        if (survey.done() && preview(level, survey.result().get()).isDone()) return charted(level, survey.result().get(), name);
         ItemStack map = new ItemStack(Items.FILLED_MAP);
         map.set(DataComponents.ITEM_NAME, name);
         map.set(DataComponents.LORE, new ItemLore(List.of(Component.translatable("filled_map.celestialascent.uncharted"))));
@@ -72,11 +74,90 @@ public final class ShrineMaps {
         return map;
     }
 
-    /** A charted shrine map: centred on the target, the biome preview drawn, a red cross on the arena. */
+    /** The maps' scale (as vanilla's explorer maps): 1 pixel for 4 blocks. */
+    static final byte SCALE = 2;
+
+    /** Biome previews (watery or not, 128 x 128 samples) per dimension and map centre, computed off the server thread. */
+    private static final java.util.Map<String, java.util.concurrent.CompletableFuture<boolean[]>> PREVIEWS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The centre a map made at (x, z) gets (MapItemSavedData's grid). */
+    static int centre(int c) {
+        int size = 128 * (1 << SCALE);
+        return Mth.floor((c + 64.0) / size) * size + size / 2 - 64;
+    }
+
+    /**
+     * The biome preview of the map around {@code target}: which of its 128 x 128 samples are watery (vanilla's
+     * renderBiomePreviewMap reads 16 384 biomes on the server thread, a tenth of a second and more; here the generator's
+     * biome source answers on the background executor).
+     */
+    static java.util.concurrent.CompletableFuture<boolean[]> preview(ServerLevel level, BlockPos target) {
+        int cx = centre(target.getX()), cz = centre(target.getZ());
+        return PREVIEWS.computeIfAbsent(level.dimension().location() + "|" + cx + "|" + cz, k -> {
+            var source = level.getChunkSource().getGenerator().getBiomeSource();
+            var sampler = level.getChunkSource().randomState().sampler();
+            return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                int step = 1 << SCALE, x0 = cx / step - 64, z0 = cz / step - 64;
+                boolean[] watery = new boolean[128 * 128];
+                for (int z = 0; z < 128; z++) {
+                    for (int x = 0; x < 128; x++) {
+                        var biome = source.getNoiseBiome(net.minecraft.core.QuartPos.fromBlock((x0 + x) * step), 0,
+                                net.minecraft.core.QuartPos.fromBlock((z0 + z) * step), sampler);
+                        watery[z * 128 + x] = biome.is(net.minecraft.tags.BiomeTags.WATER_ON_MAP_OUTLINES);
+                    }
+                }
+                return watery;
+            }, net.minecraft.Util.backgroundExecutor());
+        });
+    }
+
+    /** Draws a biome preview onto a map's data: vanilla's renderBiomePreviewMap, from samples taken beforehand. */
+    static void drawPreview(MapItemSavedData data, boolean[] watery) {
+        for (int x = 1; x < 127; x++) {
+            for (int z = 1; z < 127; z++) {
+                int around = 0;
+                for (int dx = -1; dx < 2; dx++) {
+                    for (int dz = -1; dz < 2; dz++) {
+                        if ((dx != 0 || dz != 0) && watery[(z + dz) * 128 + x + dx]) around++;
+                    }
+                }
+                net.minecraft.world.level.material.MapColor.Brightness brightness = net.minecraft.world.level.material.MapColor.Brightness.LOWEST;
+                net.minecraft.world.level.material.MapColor color = net.minecraft.world.level.material.MapColor.NONE;
+                if (watery[z * 128 + x]) {
+                    color = net.minecraft.world.level.material.MapColor.COLOR_ORANGE;
+                    if (around > 7 && z % 2 == 0) {
+                        switch ((x + (int) (Mth.sin(z + 0.0F) * 7.0F)) / 8 % 5) {
+                            case 0, 4 -> brightness = net.minecraft.world.level.material.MapColor.Brightness.LOW;
+                            case 1, 3 -> brightness = net.minecraft.world.level.material.MapColor.Brightness.NORMAL;
+                            case 2 -> brightness = net.minecraft.world.level.material.MapColor.Brightness.HIGH;
+                            default -> { }
+                        }
+                    } else if (around > 7) {
+                        color = net.minecraft.world.level.material.MapColor.NONE;
+                    } else if (around > 5) {
+                        brightness = net.minecraft.world.level.material.MapColor.Brightness.NORMAL;
+                    } else if (around > 1) {
+                        brightness = net.minecraft.world.level.material.MapColor.Brightness.LOW;
+                    }
+                } else if (around > 0) {
+                    color = net.minecraft.world.level.material.MapColor.COLOR_BROWN;
+                    brightness = around > 3 ? net.minecraft.world.level.material.MapColor.Brightness.NORMAL : net.minecraft.world.level.material.MapColor.Brightness.LOWEST;
+                }
+                if (color != net.minecraft.world.level.material.MapColor.NONE) data.setColor(x, z, color.getPackedId(brightness));
+            }
+        }
+    }
+
+    /**
+     * A charted shrine map: centred on the target, the biome preview drawn (from {@link #preview}, which must be done),
+     * a red cross on the arena. Cheap on the server thread.
+     */
     static ItemStack charted(ServerLevel level, BlockPos target, Component name) {
         long t0 = System.nanoTime();
-        ItemStack map = MapItem.create(level, target.getX(), target.getZ(), (byte) 2, true, true);
-        MapItem.renderBiomePreviewMap(level, map);
+        ItemStack map = MapItem.create(level, target.getX(), target.getZ(), SCALE, true, true);
+        MapItemSavedData data = MapItem.getSavedData(map, level);
+        boolean[] watery = preview(level, target).getNow(null);
+        if (data != null && watery != null) drawPreview(data, watery);
         MapItemSavedData.addTargetDecoration(map, target, "+", MapDecorationTypes.RED_X);
         map.set(DataComponents.ITEM_NAME, name);
         LOG.debug("[ruins] charted a shrine map at {} in {} ms", target.toShortString(), (System.nanoTime() - t0) / 1_000_000);
@@ -96,6 +177,11 @@ public final class ShrineMaps {
         if (found.isEmpty()) {
             stack.set(DataComponents.LORE, new ItemLore(List.of(Component.translatable("filled_map.celestialascent.nothing"))));
             stack.remove(DataComponents.CUSTOM_DATA);
+            return;
+        }
+        var preview = preview(level, found.get());
+        if (!preview.isDone()) { // the biome preview is still being sampled: chart it once it is, on the server thread
+            preview.thenRunAsync(() -> chart(stack, level, found), level.getServer());
             return;
         }
         ItemStack made = charted(level, found.get(), stack.getOrDefault(DataComponents.ITEM_NAME, Component.empty()));
@@ -137,6 +223,11 @@ public final class ShrineMaps {
         for (MerchantOffer offer : v.getOffers()) {
             if (uncharted(offer.getResult())) resolve(offer.getResult(), sl);
         }
+    }
+
+    @SubscribeEvent
+    public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {
+        PREVIEWS.clear();
     }
 
     /** The level a shrine of {@code e} is searched in, and where from (the Nether's coordinates for magma). */

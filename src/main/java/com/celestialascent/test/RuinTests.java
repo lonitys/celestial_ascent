@@ -232,11 +232,13 @@ public final class RuinTests {
             h.assertTrue(survey.serverNanos() / survey.ticks() < 15_000_000L, "server thread per tick: " + survey.serverNanos() / survey.ticks() / 1000 + " us");
             BlockPos target = new BlockPos(RUIN_X - 19800, 70, Z - 19750);
             com.celestialascent.retrogen.StructureSurvey.finishNow(survey, target);
-            h.assertFalse(com.celestialascent.titans.ShrineMaps.uncharted(map), "the handed-out map is charted in place");
-            h.assertTrue(map.get(net.minecraft.core.component.DataComponents.MAP_ID) != null, "it has a map id");
-            CoreTests.eq(h, target.getX() + " " + target.getZ(), com.celestialascent.ruins.RuinCommands.mapTarget(map), "its red cross");
-            com.celestialascent.retrogen.StructureSurvey.clear();
-            h.succeed();
+            // Its biome preview is sampled off the server thread: the map is charted in place once that is done.
+            h.succeedWhen(() -> {
+                h.assertFalse(com.celestialascent.titans.ShrineMaps.uncharted(map), "the handed-out map is charted in place");
+                h.assertTrue(map.get(net.minecraft.core.component.DataComponents.MAP_ID) != null, "it has a map id");
+                CoreTests.eq(h, target.getX() + " " + target.getZ(), com.celestialascent.ruins.RuinCommands.mapTarget(map), "its red cross");
+                com.celestialascent.retrogen.StructureSurvey.clear();
+            });
         });
     }
 
