@@ -165,6 +165,12 @@ public class StormTitan extends TitanBoss {
     public static final double ROD_RING = 7, ROD_SPACING = 3;
     /** Ticks between the rods' strikes, and how long each strike's warning circle shows before it. */
     public static final int ROD_EVERY = 120, ROD_WARN = 20;
+    /**
+     * Ticks a rod warning may come late, or be old at its strike, and still count: a warning that would come later (the
+     * first passive tick after a reload inside the warning time) skips the cycle, one older at the strike (shown before a
+     * time the cycle did not run) strikes nothing.
+     */
+    public static final int ROD_WARN_LATE = 2;
     public static final double ROD_REACH = 3;
     public static final float ROD_DAMAGE = 9;
     /** Strikes of a storm point (a rod's stand-in without arena edits) before it fades. */
@@ -740,6 +746,11 @@ public class StormTitan extends TitanBoss {
         return false;
     }
 
+    /** How far the running (or last) dash goes (a GameTest hook). */
+    public double dashLength() {
+        return dashLength;
+    }
+
     /** The tempest's gaps' angle now (a GameTest hook: where a player is safe). */
     public double tempestAngle() {
         return tempestAngle;
@@ -966,9 +977,11 @@ public class StormTitan extends TitanBoss {
      * The rods' strike cycle (also the storm points'), in game time so it survives a reload: {@link #ROD_WARN} ticks
      * before each strike a steady warning circle round every standing rod; on the strike lightning strikes each one still
      * standing and hits everyone in its circle. A cycle strikes nothing whose warning time falls in the tempest or the
-     * eye, or in a scene, or right after a reload (no warning shown); nor when a storm move has begun since its warning
-     * (trap 7), or its warning is older than {@link #ROD_WARN} + 2 ticks (shown before a time in which the cycle did not
-     * run: its circles are long gone). A stage change starts the cycle afresh, a whole one after its scene.
+     * eye, or in a scene, or right after a reload (no warning shown, or one that would come more than
+     * {@link #ROD_WARN_LATE} ticks late: the next cycle gets its whole warning); nor when a storm move has begun since its
+     * warning (trap 7), or its warning is older than {@link #ROD_WARN} + {@link #ROD_WARN_LATE} ticks (shown before a time
+     * in which the cycle did not run: its circles are long gone). A stage change starts the cycle afresh, a whole one
+     * after its scene.
      */
     private void tickRods() {
         if (rodNextStrike <= 0) return;
@@ -978,7 +991,9 @@ public class StormTitan extends TitanBoss {
         }
         long now = level().getGameTime();
         if (rodWarned.isEmpty() && now >= rodNextStrike - ROD_WARN && now < rodNextStrike) {
-            if (stormBusy()) {
+            // A storm move runs, or the warning would come late (the first passive tick after a reload inside the warning
+            // time): this cycle strikes nothing, the next one gets its whole warning.
+            if (stormBusy() || now > rodNextStrike - ROD_WARN + ROD_WARN_LATE) {
                 rodNextStrike += ROD_EVERY;
                 return;
             }
@@ -989,7 +1004,7 @@ public class StormTitan extends TitanBoss {
         }
         if (now < rodNextStrike) return;
         boolean points = false;
-        if (now - rodWarnedAt <= ROD_WARN + 2 && !stormBusy()) {
+        if (now - rodWarnedAt <= ROD_WARN + ROD_WARN_LATE && !stormBusy()) {
             for (RodStrike s : rodWarned) {
                 if (s.rod() && !rodStands(s.spot())) continue; // broken during the warning
                 points |= !s.rod();
@@ -1170,6 +1185,8 @@ public class StormTitan extends TitanBoss {
      * the fight resumes.
      */
     private CompoundTag weatherBefore;
+    /** Game time its last thunderstorm began ({@link #startStorm}). Saved with {@link #weatherBefore}. */
+    private long stormStart;
 
     /**
      * Its stage change's thunderstorm ({@link #STORM_TICKS}, the 1.x storm), only where the weather cycle runs: with
@@ -1189,12 +1206,22 @@ public class StormTitan extends TitanBoss {
             weatherBefore = w;
         }
         s.setWeatherParameters(0, STORM_TICKS, true, true);
+        stormStart = s.getGameTime();
     }
 
-    /** The fight is over (its death, or a removal that is no unload): the weather before its storm comes back, once. */
+    /**
+     * The fight is over (its death, or a removal that is no unload): the weather before its storm comes back, once, while
+     * its storm still runs (less than {@link #STORM_TICKS} since it began, still thundering). A storm that ended on its
+     * own or was changed (a /weather command, a long unload) is the world's weather now: the saved one, with its stale
+     * times, is dropped.
+     */
     private void restoreWeather() {
         if (weatherBefore == null || !(level() instanceof ServerLevel s)) return;
         ServerLevelData d = (ServerLevelData) s.getLevelData();
+        if (s.getGameTime() - stormStart >= STORM_TICKS || !d.isThundering()) {
+            weatherBefore = null;
+            return;
+        }
         d.setClearWeatherTime(weatherBefore.getInt("ClearTime"));
         d.setRainTime(weatherBefore.getInt("RainTime"));
         d.setThunderTime(weatherBefore.getInt("ThunderTime"));
@@ -1227,7 +1254,10 @@ public class StormTitan extends TitanBoss {
             tag.putLongArray("StormPoints", stormPoints.stream().mapToLong(BlockPos::asLong).toArray());
             tag.putInt("StormPointStrikes", stormPointStrikes);
         }
-        if (weatherBefore != null) tag.put("WeatherBefore", weatherBefore.copy());
+        if (weatherBefore != null) {
+            tag.put("WeatherBefore", weatherBefore.copy());
+            tag.putLong("StormStart", stormStart);
+        }
     }
 
     @Override
@@ -1238,5 +1268,6 @@ public class StormTitan extends TitanBoss {
         for (long p : tag.getLongArray("StormPoints")) stormPoints.add(BlockPos.of(p));
         stormPointStrikes = tag.getInt("StormPointStrikes");
         weatherBefore = tag.contains("WeatherBefore", Tag.TAG_COMPOUND) ? tag.getCompound("WeatherBefore").copy() : null;
+        stormStart = tag.getLong("StormStart");
     }
 }

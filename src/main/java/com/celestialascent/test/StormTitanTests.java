@@ -198,6 +198,13 @@ public final class StormTitanTests {
     private static void attackRuns(GameTestHelper h, String id, int phase, BlockPos titanOn, Vec3 playerAt, boolean flying,
                                    boolean damages, BiConsumer<StormTitan, ServerPlayer> atStart, BiConsumer<StormTitan, ServerPlayer> after,
                                    int settle) {
+        attackRuns(h, id, phase, titanOn, playerAt, flying, damages, atStart, after, settle, null);
+    }
+
+    /** As above; {@code diag} adds what it tells to the message when the attack did not hurt the player. */
+    private static void attackRuns(GameTestHelper h, String id, int phase, BlockPos titanOn, Vec3 playerAt, boolean flying,
+                                   boolean damages, BiConsumer<StormTitan, ServerPlayer> atStart, BiConsumer<StormTitan, ServerPlayer> after,
+                                   int settle, java.util.function.BiFunction<StormTitan, ServerPlayer, String> diag) {
         ServerPlayer p = flying ? flyer(h, playerAt) : Bosses2Tests.survivalPlayer(h, playerAt);
         StormTitan boss = titan(h, titanOn, phase);
         boss.setNoAi(true);
@@ -236,7 +243,7 @@ public final class StormTitanTests {
             h.assertTrue(boss.currentAttack() != a, id + " ended");
             CoreTests.eq(h, List.of(), problems, id + ": its recovery");
             h.assertTrue(recovery[0] >= a.recoveryTicks() - 1, id + ": recovery ticks seen " + recovery[0] + " of " + a.recoveryTicks());
-            if (damages) h.assertTrue(dealt[0] > 0, id + " hurt the player inside its zone");
+            if (damages) h.assertTrue(dealt[0] > 0, id + " hurt the player inside its zone" + (diag == null ? "" : " (" + diag.apply(boss, p) + ")"));
             if (after != null) after.accept(boss, p);
             done(h, boss, p);
             h.succeed();
@@ -247,7 +254,10 @@ public final class StormTitanTests {
         attackRuns(h, id, phase, titanOn, playerAt, false, true, null, null, 0);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    // The wide moves (lightning_call's circles under every player within 30, chain_lightning's leaps, static_field's
+    // circles under every player within 24, the tempest's ring and the eye's storm) reach the players of the tests beside
+    // them, whose damage cooldown would then swallow their own attack's hit: each runs in a batch of its own.
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_attacks_call", skyAccess = true)
     public static void lightningCallRuns(GameTestHelper h) {
         attackRuns(h, "lightning_call", 0, TITAN_ON, MID);
     }
@@ -278,23 +288,28 @@ public final class StormTitanTests {
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
     public static void stormDashRuns(GameTestHelper h) {
-        // From the floor's south edge north over the player: the dash ends on the floor.
-        attackRuns(h, "storm_dash", 1, new BlockPos(8, 2, 14), MID);
+        // From the floor's south edge north over the player: the dash ends on the floor. Seen once without its hit: the
+        // message tells how far the dash meant to go and went, and where the player stood.
+        Vec3[] from = {null};
+        attackRuns(h, "storm_dash", 1, new BlockPos(8, 2, 14), MID, false, true, (b, p) -> from[0] = b.position(), null, 0,
+                (b, p) -> String.format("dash length %.2f, travelled %.2f, titan %s, player %s", b.dashLength(),
+                        from[0] == null ? -1 : Math.hypot(b.getX() - from[0].x, b.getZ() - from[0].z), h.relativeVec(b.position()),
+                        h.relativeVec(p.position())));
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_attacks_chain", skyAccess = true)
     public static void chainLightningRuns(GameTestHelper h) {
         attackRuns(h, "chain_lightning", 1, TITAN_ON, MID);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = ATTACKS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "storm_attacks_static")
     public static void staticFieldRuns(GameTestHelper h) {
         // The first pulse comes 20 ticks after the impact, after the attack's own end.
         attackRuns(h, "static_field", 1, TITAN_ON, MID, false, true, null,
                 (b, p) -> CoreTests.eq(h, StormTitan.STATIC_FIELDS, b.staticFields().size(), "static fields standing"), 6);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = ATTACKS, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "storm_attacks_tempest", skyAccess = true)
     public static void tempestRuns(GameTestHelper h) {
         // The player 6 blocks out, half way between the gaps when the ring reaches it (12 ticks after the impact).
         attackRuns(h, "tempest", 2, CENTRE_ON, NEAR, false, true, (b, p) -> {
@@ -303,7 +318,7 @@ public final class StormTitanTests {
         }, (b, p) -> h.assertTrue(b.isStaggered(), "the completed ultimate exhausts the titan"), 0);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = ATTACKS, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "storm_attacks_eye", skyAccess = true)
     public static void eyeOfStormRuns(GameTestHelper h) {
         // 7 blocks out, standing still (test players have no physics: the pull moves nobody here): the wall reaches it.
         attackRuns(h, "eye_of_storm", 2, CENTRE_ON, new Vec3(8.5, 2, 1.5));
@@ -1240,6 +1255,72 @@ public final class StormTitanTests {
         });
     }
 
+    /**
+     * A reload inside a rod warning (the circles shown, then lost with the old titan: they are not saved) would leave the
+     * new titan only the rest of it to warn: that cycle strikes nothing, the player by a rod is not hit, and the next
+     * cycle ({@link StormTitan#ROD_EVERY} later) warns in full and strikes.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "storm_rods_late", skyAccess = true)
+    public static void lateRodWarningAfterAReloadSkipsTheCycle(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        StormTitan[] boss = {titan(h, CENTRE_AT, 0)};
+        boss[0].setSkyCalm(true);
+        AiRuleTests.pin(boss[0], p);
+        h.onEachTick(() -> {
+            if (boss[0].isAlive()) boss[0].setTarget(p);
+            for (BossMinion m : boss[0].minions()) m.discard();
+        });
+        AiRuleTests.idle(boss[0]);
+        float[] dealt = {0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            if (lost > 0) dealt[0] += lost;
+            p.setHealth(p.getMaxHealth());
+        });
+        long[] strike = {0};
+        int t0 = START + CelestialBoss.TRANSITION_TICKS + 5, reload = t0 + StormTitan.ROD_WARN / 2 + 5;
+        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
+        h.runAfterDelay(t0, () -> {
+            h.assertTrue(!boss[0].rodTips().isEmpty(), "rods grew");
+            boss[0].strikeRodsIn(StormTitan.ROD_WARN + 10); // warned 10 ticks from now
+            strike[0] = boss[0].rodNextStrike();
+        });
+        h.runAfterDelay(reload, () -> {
+            long now = h.getLevel().getGameTime();
+            h.assertTrue(now > strike[0] - StormTitan.ROD_WARN + StormTitan.ROD_WARN_LATE && now < strike[0], "the reload falls in the warning");
+            CompoundTag tag = new CompoundTag();
+            boss[0].saveWithoutId(tag);
+            boss[0].setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            AiRuleTests.unpin(boss[0]);
+            StormTitan again = Titans.STORM_TITAN.get().create(h.getLevel());
+            again.load(tag);
+            h.getLevel().addFreshEntity(again);
+            again.setSkyCalm(true);
+            AiRuleTests.pin(again, p);
+            AiRuleTests.idle(again);
+            boss[0] = again;
+            CoreTests.eq(h, strike[0], again.rodNextStrike(), "the strike time is saved");
+        });
+        h.runAfterDelay(reload + 12, () -> {
+            h.assertTrue(!boss[0].rodTips().isEmpty(), "the reloaded titan found its rods");
+            CoreTests.eq(h, strike[0] + StormTitan.ROD_EVERY, boss[0].rodNextStrike(), "the late cycle skipped: the next strike");
+            BlockPos tip = boss[0].rodTips().iterator().next();
+            Vec3 by = Vec3.atBottomCenterOf(tip.below()).add(1.2, 0, 0);
+            p.teleportTo(by.x, by.y, by.z);
+            dealt[0] = 0;
+        });
+        h.onEachTick(() -> {
+            if (strike[0] > 0 && h.getLevel().getGameTime() == strike[0] + 3) CoreTests.eq(h, 0f, dealt[0], "no strike without a whole warning");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(strike[0] > 0 && h.getLevel().getGameTime() >= strike[0] + StormTitan.ROD_EVERY + 2, "the next strike's time is up");
+            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), dealt[0], "the player by a rod, hit by the next cycle's strike");
+            done(h, boss[0], p);
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+        });
+    }
+
     /** Whether a rod with this tip has a horizontal neighbour free for a lamp, and that neighbour (or null). */
     private static BlockPos freeSide(GameTestHelper h, BlockPos tip) {
         for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
@@ -1419,6 +1500,7 @@ public final class StormTitanTests {
         discardMinionsAsTheyCome(h, boss);
         float[] dealt = tracker(h, boss, p);
         long[] firstStrike = {0};
+        int[] strikesSeen = {0};
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(START + 30, () -> {
             h.assertTrue(boss.stormPoints().size() >= 4, "storm points stand in for the rods, " + boss.stormPoints().size());
@@ -1426,22 +1508,32 @@ public final class StormTitanTests {
             BlockPos point = boss.stormPoints().get(0);
             Vec3 on = Vec3.atBottomCenterOf(point).add(1.0, 0, 0);
             p.teleportTo(on.x, on.y, on.z);
+            // Read after the stage change set it: the checks below follow the titan's own cycle, not ticks of our own.
             firstStrike[0] = boss.rodNextStrike();
+            h.assertTrue(firstStrike[0] > h.getLevel().getGameTime(), "a strike is due");
             dealt[0] = 0;
         });
-        int fades = START + CelestialBoss.TRANSITION_TICKS + StormTitan.ROD_EVERY * StormTitan.ROD_FALLBACK_STRIKES + 10;
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + StormTitan.ROD_EVERY + 5, () -> {
-            h.assertTrue(h.getLevel().getGameTime() > firstStrike[0], "the first strike's time is up");
-            CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), dealt[0], "the player on a storm point, hit by its strike");
+        long[] lastNext = {0};
+        h.onEachTick(() -> {
+            if (firstStrike[0] <= 0) return;
+            long now = h.getLevel().getGameTime();
+            if (boss.rodNextStrike() != lastNext[0]) {
+                if (lastNext[0] > 0) strikesSeen[0]++;
+                lastNext[0] = boss.rodNextStrike();
+            }
+            if (now == firstStrike[0] + 3) CoreTests.eq(h, scaled(StormTitan.ROD_DAMAGE), dealt[0], "the player on a storm point, hit by its strike");
         });
-        h.runAfterDelay(fades, () -> {
-            CoreTests.eq(h, List.of(), boss.stormPoints(), "the storm points after their strikes");
+        h.succeedWhen(() -> {
+            long now = h.getLevel().getGameTime();
+            String state = " (game time " + now + ", first strike " + firstStrike[0] + ", next strike " + boss.rodNextStrike()
+                    + ", cycles seen " + strikesSeen[0] + ", storm points " + boss.stormPoints().size() + ")";
+            h.assertTrue(firstStrike[0] > 0 && now > firstStrike[0] + 3, "the first strike's time is up" + state);
+            CoreTests.eq(h, List.of(), boss.stormPoints(), "the storm points after their " + StormTitan.ROD_FALLBACK_STRIKES + " strikes" + state);
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
             CoreTests.eq(h, 0, boss.arena().count(), "no edit");
             ModConfig.ARENA_CHANGES.set(arenaBefore);
             arenaBefore = null;
             done(h, boss, p);
-            h.succeed();
         });
     }
 
@@ -1697,6 +1789,106 @@ public final class StormTitanTests {
             h.assertTrue(data.getRainTime() > 28_000, "its rain time, " + data.getRainTime());
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
             AiRuleTests.unpin(boss[0]);
+            restoreWeatherCycle(level);
+            h.succeed();
+        });
+    }
+
+    @AfterBatch(batch = "storm_weather_stale")
+    public static void afterWeatherStale(ServerLevel level) {
+        restoreWeatherCycle(level);
+    }
+
+    @AfterBatch(batch = "storm_weather_changed")
+    public static void afterWeatherChanged(ServerLevel level) {
+        restoreWeatherCycle(level);
+    }
+
+    /** A rain without thunder, with long times: the weather before a fight in the weather tests. */
+    private static ServerLevelData rainBefore(ServerLevel level) {
+        setWeatherCycle(level, true);
+        ServerLevelData data = (ServerLevelData) level.getLevelData();
+        data.setClearWeatherTime(0);
+        data.setRainTime(30_000);
+        data.setThunderTime(40_000);
+        data.setRaining(true);
+        data.setThundering(false);
+        return data;
+    }
+
+    /**
+     * A thunderstorm older than its {@link StormTitan#STORM_TICKS} when the fight ends (here: a titan saved as its storm
+     * began, loaded again that long after) is the world's weather by then: the titan's death leaves it alone and drops the
+     * weather saved before it, whose times are stale. In a batch of its own (the weather is the level's).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_weather_stale", skyAccess = true)
+    public static void staleWeatherIsNotRestored(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ServerLevelData data = rainBefore(level);
+        StormTitan[] boss = {titan(h, CENTRE_AT, 0)};
+        boss[0].setSkyCalm(true);
+        AiRuleTests.idle(boss[0]);
+        h.onEachTick(() -> {
+            for (BossMinion m : boss[0].minions()) m.discard();
+        });
+        int kill = START + CelestialBoss.TRANSITION_TICKS + 8;
+        h.runAfterDelay(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 10, () -> {
+            h.assertTrue(data.isRaining() && data.isThundering(), "a thunderstorm");
+            CompoundTag tag = new CompoundTag();
+            boss[0].saveWithoutId(tag);
+            h.assertTrue(tag.contains("WeatherBefore") && tag.contains("StormStart"), "the weather before and the storm's start are saved");
+            tag.putLong("StormStart", level.getGameTime() - StormTitan.STORM_TICKS - 1); // as if loaded again much later
+            boss[0].setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            StormTitan again = Titans.STORM_TITAN.get().create(level);
+            again.load(tag);
+            level.addFreshEntity(again);
+            again.setSkyCalm(true);
+            AiRuleTests.idle(again);
+            boss[0] = again;
+        });
+        h.runAfterDelay(kill, () -> boss[0].hurt(level.damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(kill + 3, () -> {
+            h.assertTrue(boss[0].isDeadOrDying(), "the titan died");
+            h.assertTrue(data.isThundering(), "the storm is left alone (no stale rain put back)");
+            h.assertTrue(data.getRainTime() <= StormTitan.STORM_TICKS, "the storm's rain time, not the saved one, " + data.getRainTime());
+            CompoundTag tag = new CompoundTag();
+            boss[0].saveWithoutId(tag);
+            h.assertFalse(tag.contains("WeatherBefore"), "the stale weather before is dropped");
+            boss[0].discard();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            CoreTests.clearWeather(level);
+            restoreWeatherCycle(level);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Weather changed during the fight (a /weather clear: no more thunder) is the world's weather: the titan's death
+     * leaves the clear sky and does not bring back the rain saved before its storm. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_weather_changed", skyAccess = true)
+    public static void changedWeatherIsKept(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ServerLevelData data = rainBefore(level);
+        StormTitan boss = titan(h, CENTRE_AT, 0);
+        boss.setSkyCalm(true);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        int kill = START + CelestialBoss.TRANSITION_TICKS + 8;
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 10, () -> {
+            h.assertTrue(data.isRaining() && data.isThundering(), "a thunderstorm");
+            level.setWeatherParameters(12_000, 0, false, false); // /weather clear
+        });
+        h.runAfterDelay(kill, () -> boss.hurt(level.damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(kill + 3, () -> {
+            h.assertTrue(boss.isDeadOrDying(), "the titan died");
+            h.assertFalse(data.isRaining() || data.isThundering(), "still clear: the rain before the fight is not put back");
+            h.assertTrue(data.getClearWeatherTime() > 11_000, "the clear weather's time, " + data.getClearWeatherTime());
+            boss.discard();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            CoreTests.clearWeather(level);
             restoreWeatherCycle(level);
             h.succeed();
         });
