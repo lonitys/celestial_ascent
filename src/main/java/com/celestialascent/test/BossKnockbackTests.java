@@ -7,6 +7,7 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
+import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -579,6 +580,31 @@ public final class BossKnockbackTests {
                 h.assertTrue(p.getY() < bottom, "asking moves no one, at " + p.getY());
                 ArmorSets.onTick(new PlayerTickEvent.Post(p)); // the set's tick: the rescue
                 CoreTests.eq(h, footing.above(), p.blockPosition(), "back at its last footing");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The Titan set's frost refuses freezing through the invulnerability check too, leaving nothing on the damage stack:
+     * a wearer with a frost piece takes no freezing damage; one in a Titan set without frost does.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void titanFrostRefusesFreezingWithoutStaleDamage(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer frost = rig.player(new Vec3(5.5, TOP, 5.5));
+        ServerPlayer plain = rig.player(new Vec3(9.5, TOP, 9.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                for (ServerPlayer p : List.of(frost, plain)) rig.wear(p, Titans.HELMET.get(), Titans.CHESTPLATE.get(), Titans.LEGGINGS.get(), Titans.BOOTS.get());
+                frost.getItemBySlot(EquipmentSlot.HEAD).set(Titans.ELEMENT.get(), Element.FROST);
+                float health = frost.getHealth();
+                h.assertFalse(frost.hurt(frost.damageSources().freeze(), 2), "a frost piece refuses freezing");
+                h.assertTrue(frost.damageContainers.isEmpty(), "and leaves no damage on the stack, " + frost.damageContainers.size());
+                CoreTests.eq(h, health, frost.getHealth(), "health after the refused freezing");
+                h.assertTrue(plain.hurt(plain.damageSources().freeze(), 2), "without frost, freezing hurts");
             } finally {
                 rig.cleanUp();
             }
