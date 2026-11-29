@@ -107,8 +107,13 @@ public final class BossAi {
     public static final int RESCUE_RADIUS = 12;
     /** The fastest such a flier is steered toward that ground (blocks per tick): with Slow Falling, about 13 blocks. */
     public static final double RESCUE_SPEED = 1.2;
-    /** Ticks of Slow Falling such a flier gets, which Grounded leaves on (15 s: down from about 140 blocks). */
-    public static final int RESCUE_SLOW_FALLING = 300;
+    /**
+     * Ticks of Slow Falling (and Grounded) such a flier gets when no safe ground is in reach (5 s). Grounded renews both
+     * while it is still in the air ({@link GroundedEffect}), and takes the Slow Falling away as it lands.
+     */
+    public static final int RESCUE_SLOW_FALLING = 100;
+    /** Ticks of Slow Falling such a flier gets on top of the descent its steer was fitted to (2 s). */
+    public static final int RESCUE_MARGIN = 40;
     /** Ticks without line of sight to the target before the hiding rule answers (4 s). */
     public static final int HIDDEN_TICKS = 80;
     /** The hiding rule watches targets within this many blocks. */
@@ -489,11 +494,13 @@ public final class BossAi {
      * <p>
      * The pull never brings anyone down in lava, fire, on magma or into the void (a flier near the Magma Titan's lava sea,
      * over an End or Fallen Stars arena): where it would come down there ({@link SafePush#descent}, followed all the way
-     * down), the target gets Slow Falling for {@link #RESCUE_SLOW_FALLING} ticks, which Grounded leaves on
-     * ({@link GroundedEffect#allowSlowFalling}), and instead of the pull a steer with no downward part toward the nearest
-     * safe ground within {@link #RESCUE_RADIUS} blocks, fitted to bring it down there ({@link #safeDescent}). With no safe
-     * ground in reach it is not pulled at all and floats down with its Slow Falling. Over safe ground the pull is as it
-     * always was.
+     * down), the target gets, instead of the pull, a steer with no downward part toward the nearest safe ground within
+     * {@link #RESCUE_RADIUS} blocks, fitted to bring it down there ({@link #safeDescent}), and Slow Falling for that
+     * descent and {@link #RESCUE_MARGIN} more ticks, which Grounded leaves on ({@link GroundedEffect#allowSlowFalling});
+     * Grounded lasts at least as long. With no safe ground in reach it is not pulled at all and floats down with Slow
+     * Falling ({@link #RESCUE_SLOW_FALLING} ticks). Grounded renews both while it is still in the air, and takes the
+     * Slow Falling away as it lands. Over safe ground the pull is as it always was. Call it once per hit, not every tick:
+     * each call decides afresh.
      */
     public static void groundTarget(CelestialBoss boss, LivingEntity t) {
         if (ignored(t) || !t.isAlive()) return;
@@ -505,9 +512,12 @@ public final class BossAi {
         in = in.lengthSqr() > 1.0E-4 ? in.normalize().scale(PULL_IN) : Vec3.ZERO;
         Vec3 pull = new Vec3(in.x, -PULL_DOWN, in.z);
         if (SafePush.descent(t, pull, false) == null) {
-            pull = safeDescent(boss, t);
-            GroundedEffect.allowSlowFalling(t, RESCUE_SLOW_FALLING);
-            t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, RESCUE_SLOW_FALLING, 0, false, false, true), boss);
+            Descent d = safeDescent(boss, t);
+            pull = d.steer();
+            int ticks = d.ticks() < 0 ? RESCUE_SLOW_FALLING : d.ticks() + RESCUE_MARGIN;
+            GroundedEffect.allowSlowFalling(t);
+            t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, ticks, 0, false, false, true), boss);
+            if (ticks > GROUNDED_TICKS) t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, ticks, 0, false, false, true), boss);
         }
         t.setDeltaMovement(pull);
         t.hasImpulse = true;
@@ -519,9 +529,11 @@ public final class BossAi {
      * centre of the nearest block column within {@link #RESCUE_RADIUS} blocks that has safe ground under it
      * ({@link SafePush#fallGround}; of two as near, the one nearer the boss), as fast as brings it down there with Slow
      * Falling (it floats down from rest, keeping {@link SafePush#AIR_DRAG} of its speed a tick) and at most
-     * {@link #RESCUE_SPEED}, checked with {@link SafePush#descent}. Zero when no column in reach will do.
+     * {@link #RESCUE_SPEED}, checked with {@link SafePush#descent}; with the ticks that descent takes. No steer and -1
+     * ticks when no column in reach will do, or when the flier does not fall at all (its gravity 0 or less).
      */
-    static Vec3 safeDescent(CelestialBoss boss, LivingEntity t) {
+    public static Descent safeDescent(CelestialBoss boss, LivingEntity t) {
+        if (t.getGravity() <= 0) return new Descent(Vec3.ZERO, -1);
         Level level = t.level();
         int cx = Mth.floor(t.getX()), cz = Mth.floor(t.getZ());
         List<int[]> columns = new ArrayList<>();
@@ -539,10 +551,13 @@ public final class BossAi {
             double speed = to.length() * (1 - SafePush.AIR_DRAG) / (1 - Math.pow(SafePush.AIR_DRAG, ticks));
             if (speed > RESCUE_SPEED) continue;
             Vec3 steer = to.lengthSqr() < 1.0E-8 ? Vec3.ZERO : to.normalize().scale(speed);
-            if (SafePush.descent(t, steer, true) != null) return steer;
+            if (SafePush.descent(t, steer, true) != null) return new Descent(steer, ticks);
         }
-        return Vec3.ZERO;
+        return new Descent(Vec3.ZERO, -1);
     }
+
+    /** A grounded flier's steer to safe ground ({@link #safeDescent}) and the ticks its descent takes (-1: none in reach). */
+    public record Descent(Vec3 steer, int ticks) {}
 
     /** Squared distance from the centre of a block column to x, z. */
     private static double sq(int[] c, double x, double z) {
