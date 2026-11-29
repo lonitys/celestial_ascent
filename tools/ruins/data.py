@@ -19,8 +19,14 @@ def rl(s):
     return s if ':' in s else NS + ':' + s
 
 
+# What this run wrote, for checks.run(): pool elements (template location, processor list, projection) and processor lists.
+ELEMENTS = []
+LISTS = {}
+
+
 def element(location, weight=1, processors='minecraft:empty', projection='rigid'):
     """One single-pool element: a template, its processor list, rigid or terrain_matching."""
+    ELEMENTS.append((rl(location), rl(processors) if processors != 'minecraft:empty' else processors, projection))
     return {'weight': weight, 'element': {'element_type': 'minecraft:single_pool_element', 'location': rl(location),
                                           'processors': rl(processors) if processors != 'minecraft:empty' else processors,
                                           'projection': projection}}
@@ -34,6 +40,7 @@ def pool(name, elements, fallback='minecraft:empty'):
 
 def processor_list(name, processors):
     """worldgen/processor_list/<name>.json."""
+    LISTS[rl(name)] = processors
     return dump('worldgen/processor_list/' + name, {'processors': processors})
 
 
@@ -92,9 +99,12 @@ def foundation(top, fill, bottom=None, pillar=None, top_depth=1, bottom_depth=2,
     return p
 
 
-def cover(top=None, top_chance=0.0, side=None, side_chance=0.0, only_on=None, not_on=None, max_y=None):
-    """celestialascent:cover (see ruins.CoverProcessor)."""
+def cover(top=None, top_chance=0.0, side=None, side_chance=0.0, only_on=None, not_on=None, max_y=None, medium=None):
+    """celestialascent:cover (see ruins.CoverProcessor). medium 'water': kelp, seagrass, sea pickles in water (use structure
+    void, not air, where an underwater piece should keep the sea)."""
     p = {'processor_type': NS + ':cover'}
+    if medium:
+        p['medium'] = medium
     if top:
         p['top'], p['top_chance'] = top, top_chance
     if side:
@@ -109,19 +119,23 @@ def cover(top=None, top_chance=0.0, side=None, side_chance=0.0, only_on=None, no
 
 
 def steps(stairs, layer=0):
-    """celestialascent:terrain_steps (see ruins.StepsProcessor); put it before any cover in the list."""
+    """celestialascent:terrain_steps (see ruins.StepsProcessor): FIRST in every terrain_matching list (checks.run fails
+    otherwise). It also puts each path column on the real ground (snow layers, the ruin's skirt)."""
     return {'processor_type': NS + ':terrain_steps', 'layer': layer,
             'stairs': {(k if ':' in k else 'minecraft:' + k): (v if ':' in v else 'minecraft:' + v) for k, v in stairs.items()}}
 
 
 # ---------------------------------------------------------------------- the structure
 def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, terrain='beard_thin', step='surface_structures',
-                   ground_level=0):
-    """worldgen/structure/<sid>.json of type celestialascent:ruin (see ruins.RuinStructure, ruins.SiteRules)."""
-    return dump('worldgen/structure/' + sid, {
-        'type': NS + ':ruin', 'biomes': biomes_tag or '#%s:has_structure/%s' % (NS, sid), 'step': step, 'spawn_overrides': {},
-        'terrain_adaptation': terrain, 'start_pool': rl(start_pool), 'size': size, 'max_distance_from_center': max_distance,
-        'ground_level': ground_level, 'site': site})
+                   ground_level=0, skirt=None):
+    """worldgen/structure/<sid>.json of type celestialascent:ruin (see ruins.RuinStructure, ruins.SiteRules). skirt: a dict
+    {margin, building_margin, max_cut, max_fill} (ruins.RuinSkirtPiece), used with terrain 'none'."""
+    obj = {'type': NS + ':ruin', 'biomes': biomes_tag or '#%s:has_structure/%s' % (NS, sid), 'step': step, 'spawn_overrides': {},
+           'terrain_adaptation': terrain, 'start_pool': rl(start_pool), 'size': size, 'max_distance_from_center': max_distance,
+           'ground_level': ground_level, 'site': site}
+    if skirt is not None:
+        obj['skirt'] = skirt
+    return dump('worldgen/structure/' + sid, obj)
 
 
 def structure_set(sid, spacing, separation, salt, exclusion=None):

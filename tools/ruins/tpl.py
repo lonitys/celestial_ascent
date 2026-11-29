@@ -38,6 +38,10 @@ def rot_xz(x, z, w, d, r):
     return x, z
 
 
+# Every template this run wrote (location 'celestialascent:ruins/frost/core_a' -> Tpl), for checks.run().
+WRITTEN = {}
+
+
 class Tpl:
     """A template of w x h x d blocks. Unset positions are structure void (they keep the world's block)."""
 
@@ -45,6 +49,11 @@ class Tpl:
         self.w, self.h, self.d = w, h, d
         self.blocks = {}      # (x, y, z) -> (name, props, nbt or None)
         self.entities = []    # (x, y, z, nbt)
+        self.floating_ok = set()  # positions checks.run accepts as not grounded (explicit exceptions)
+
+    def allow_floating(self, x, y, z):
+        """Marks a block that may stand unconnected to the bottom layer (checks.run reports every other one)."""
+        self.floating_ok.add((x, y, z))
 
     # ------------------------------------------------------------------ basic edits
     def inside(self, x, y, z):
@@ -205,6 +214,7 @@ class Tpl:
                 index[key] = len(palette)
                 palette.append(e)
             bl.append((x, y, z, index[key], tag))
+        WRITTEN[NS + ':' + rel] = self
         path = os.path.join(DATA, NS, 'structure', rel + '.nbt')
         os.makedirs(os.path.dirname(path), exist_ok=True)
         write_nbt(path, nbt.structure((self.w, self.h, self.d), palette, bl, entities=list(self.entities)))

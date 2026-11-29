@@ -34,7 +34,9 @@ public class BlockTagGen extends BlockTagsProvider {
         // Ruins 2.0: the lore tablet, and what the ruins' decay (block_rot) may take away: trims, never walls or floors.
         tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
         tag(BlockTags.NEEDS_IRON_TOOL).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
-        tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.STAIRS, BlockTags.SLABS, BlockTags.WALLS)
+        // What block_rot may take from a ruin: rails and bars, never stairs or slabs (roofs, arches and landings are built of
+        // them, and one rotted stair would leave the rest of its row hanging). tools/ruins/checks.py reads this tag.
+        tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.WALLS)
                 .add(Blocks.IRON_BARS, Blocks.CHAIN, Blocks.GLASS_PANE);
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.DRAGON_IMMUNE).add(a.get()));
         Titans.ALTARS.values().forEach(a -> tag(BlockTags.WITHER_IMMUNE).add(a.get()));

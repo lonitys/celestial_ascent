@@ -1,6 +1,6 @@
 """The frost shrine as a ruin complex (Ruins 2.0 pilot, spec docs/superpowers/specs/2026-11-29-ruins-2-design.md).
 
-Layout (top view, the core 63 x 63 centred on the altar):
+Layout (top view, the core 71 x 71 centred on the altar, its ground an irregular disc of radius 31..37):
   * arena core: the fight floor of the old frost shrine, block for block (radius 15, pillars at 12, dais and altar);
   * fight ring (15.5 < r <= 24.5): broken paving and snow, nothing over 1 block high, four paved avenues;
   * outer ring (r 26.5..28.5): a frozen ring wall with four gates, round towers on the diagonals, statues at the gates;
@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
+import checks  # noqa: E402
 import data as D  # noqa: E402
 import shapes as S  # noqa: E402
 from tpl import NS, Tpl  # noqa: E402
@@ -55,7 +56,8 @@ def pool_id(name):
 
 
 # ====================================================================== the core
-C = 31          # centre of the 63 x 63 core
+W = 71          # the core template is W x W: room for an irregular edge (no square outline)
+C = 35          # its centre (the altar)
 FIGHT = 15.5    # the fight floor (kept from the old shrine)
 RING_R = 24.5   # the fight ring: nothing over 1 block high inside this
 WALL_IN, WALL_OUT = 26.5, 28.5
@@ -90,10 +92,10 @@ def old_arena(t):
 
 def core(variant):
     rnd = random.Random(1000 + variant)
-    t = Tpl(63, 24, 63)
+    t = Tpl(W, 24, W)
     # -- the fight ring: a dark terrace round the floor, then snow and broken paving; air above (terrain bumps)
-    for x in range(63):
-        for z in range(63):
+    for x in range(W):
+        for z in range(W):
             d = dist(x, z)
             if d <= FIGHT:
                 continue
@@ -102,8 +104,8 @@ def core(variant):
                 for y in range(1, 7):
                     t.set(x, y, z, 'air')
     # -- the avenues: paving from the floor's rim out to the template edge, edged with diorite
-    for x in range(63):
-        for z in range(63):
+    for x in range(W):
+        for z in range(W):
             if not on_avenue(x, z):
                 continue
             t.set(x, 0, z, 'polished_diorite' if lateral(x, z) == 2 and rnd.random() < 0.8 else S.mat(PAVING, x, 0, z))
@@ -203,18 +205,77 @@ def core(variant):
                     t.set(xx, 1, zz, 'polished_diorite' if k else 'chiseled_stone_bricks')
         else:
             t.lantern(x, 1, z)
-    # -- ground under the rest of the square: no snow blocks anywhere in the core (vanilla ice spikes start on them and
-    #    would grow into the fight ring), no soil (no trees inside the walls)
-    for x in range(63):
-        for z in range(63):
-            if t.empty(x, 0, z):
-                t.set(x, 0, z, S.mat(RING, x, 0, z))
+    # -- the ground: an irregular footprint, not a square. Out to the ruin's edge (its radius wanders with the angle and
+    #    always clears what stands there by a block and a half) the ground layer is paving and rubble ground; in its
+    #    last blocks it breaks up into patches with the land showing between them (the skirt levels the land there to the
+    #    floor, RuinSkirtPiece). Beyond it nothing: the land itself, sloped by the skirt. No snow blocks anywhere in the
+    #    core (vanilla ice spikes start on them and would grow into the fight ring), no soil inside the walls.
+    edge = footprint(t, rnd)
+    for x in range(W):
+        for z in range(W):
+            if not t.empty(x, 0, z):
+                continue
+            d, r = dist(x, z), edge(x, z)
+            if d > r:
+                continue
+            column_used = any(not t.empty(x, y, z) for y in range(1, t.h))
+            if d > r - EDGE_BAND and not column_used and rnd.random() > (r - d) / EDGE_BAND:
+                continue  # a gap in the broken edge: the land shows through
+            t.set(x, 0, z, S.mat(EDGE if d > r - EDGE_BAND else RING, x, 0, z))
+    age(t, rnd)
     # -- the four gates' sockets at the template edge
     t.jigsaw(C, 0, 0, 'north_up', GATE, PATH, pool_id('vault_wing'), 'minecraft:stone_bricks')
-    t.jigsaw(C, 0, 62, 'south_up', GATE, PATH, pool_id('approach'), 'minecraft:stone_bricks')
-    t.jigsaw(62, 0, C, 'east_up', GATE, PATH, pool_id('wings'), 'minecraft:stone_bricks')
+    t.jigsaw(C, 0, W - 1, 'south_up', GATE, PATH, pool_id('approach'), 'minecraft:stone_bricks')
+    t.jigsaw(W - 1, 0, C, 'east_up', GATE, PATH, pool_id('wings'), 'minecraft:stone_bricks')
     t.jigsaw(0, 0, C, 'west_up', GATE, PATH, pool_id('wings'), 'minecraft:stone_bricks')
     return t
+
+
+EDGE_BAND = 3.5
+# The broken edge: grey ground the snow covers unevenly (no snow blocks: ice spikes; no soil: trees).
+EDGE = S.mix(('cobblestone', 4), ('stone', 4), ('andesite', 3), ('calcite', 3), ('gravel', 1), ('packed_ice', 1), ('cracked_stone_bricks', 2))
+
+
+def footprint(t, rnd):
+    """The ruin's edge radius by angle: what is built (beyond the fight ring) plus 1.5 blocks at least, else about 31
+    with a wandering noise, smoothed so the outline has no corners."""
+    n1, n2 = S.Noise1D(rnd.randrange(1 << 30), scale=1.0, period=10), S.Noise1D(rnd.randrange(1 << 30), scale=1.0, period=23)
+    built = [0.0] * 360
+    for (x, y, z), b in t.blocks.items():
+        if b[0] == 'minecraft:air' or on_avenue(x, z, 2):
+            continue
+        d = dist(x, z)
+        if d <= RING_R:
+            continue
+        a = int(math.degrees(math.atan2(z - C, x - C))) % 360
+        for da in range(-3, 4):  # a block covers a few degrees at this distance
+            built[(a + da) % 360] = max(built[(a + da) % 360], d)
+    want = [max(built[a] + 1.5, 30.5 + 3.0 * n1(a / 36.0) + 1.5 * n2(a / 15.7)) for a in range(360)]
+    smooth = [max(want[(a + k) % 360] for k in range(-6, 7)) for a in range(360)]  # no notch narrower than 13 degrees
+    cap = C - 0.6  # stays inside the template on the axes
+
+    def edge(x, z):
+        a = math.degrees(math.atan2(z - C, x - C)) % 360
+        i, f = int(a) % 360, a - int(a)
+        return min(cap / max(abs(math.cos(math.radians(a))), abs(math.sin(math.radians(a)))), smooth[i] * (1 - f) + smooth[(i + 1) % 360] * f)
+    return edge
+
+
+# Cracking and weathering baked into the core's template (position-hashed, per variant): the core is placed into every
+# chunk it touches, and a rule processor reads the world block for each of its 25 000 entries every time.
+AGING = {'minecraft:stone_bricks': ('minecraft:cracked_stone_bricks', 0.12), 'minecraft:deepslate_tiles': ('minecraft:cracked_deepslate_tiles', 0.15),
+         'minecraft:deepslate_bricks': ('minecraft:cracked_deepslate_bricks', 0.15), 'minecraft:polished_diorite': ('minecraft:diorite', 0.06)}
+
+
+def age(t, rnd):
+    salt = rnd.randrange(1 << 30)
+    for (x, y, z), (name, props, tag) in list(t.blocks.items()):
+        rule = AGING.get(name)
+        if rule is None or props:
+            continue
+        h = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791) ^ salt) & 0xffffffff
+        if ((h * 2654435761) & 0xffffffff) / 4294967296.0 < rule[1]:
+            t.blocks[(x, y, z)] = (rule[0], props, tag)
 
 
 # ====================================================================== paths (terrain matching)
@@ -274,9 +335,10 @@ def watch_post(variant):
         for yy in range(1, y):
             t.set(x, yy, z, 'stone_bricks')
     if variant == 0:
+        # the landing: slabs out from the walls (each one touches a wall or a slab that does), the lantern on its middle
         for x in range(3, 8):
             for z in range(4, 7):
-                if rnd.random() < 0.7:
+                if rnd.random() < 0.7 or x in (3, 7) or (x, z) == (5, 5) or z == 5:
                     t.slab(x, 7, z, 'stone_brick_slab', 'top')
         t.lantern(5, 8, 5)
         for x, z in ((2, 3), (8, 3), (2, 9), (8, 9)):
@@ -339,13 +401,13 @@ def shrine_house(variant):
                 t.set(x, 3, z, 'air')
     # a pitched roof of deepslate tiles, half of it fallen in (variant 0), or none (variant 1)
     if variant == 0:
+        # Each roof row runs unbroken from the gable at the front to where it fell in (a ragged back, nothing hovering).
         for k in range(4):
             y = wall_top + 1 + k
-            for z in range(z0 - 1, z1 + 2):
-                if z > z0 + 4 and rnd.random() < 0.6:
-                    continue
-                t.stairs(x0 + k, y, z, 'deepslate_tile_stairs', 'east')
-                t.stairs(x1 - k, y, z, 'deepslate_tile_stairs', 'west')
+            for side, x, f in ((0, x0 + k, 'east'), (1, x1 - k, 'west')):
+                end = rnd.randint(z0 + 4, z1 + 1) if k else z1 + 1  # the eaves rest on the walls all along
+                for z in range(z0 - 1, end + 1):
+                    t.stairs(x, y, z, 'deepslate_tile_stairs', f)
         for z in range(z0 - 1, z0 + 4):
             t.slab(6, wall_top + 5, z, 'deepslate_tile_slab')
         for x in range(x0 + 1, x1):
@@ -364,7 +426,7 @@ def shrine_house(variant):
     t.lantern(4, 1, 8)
     t.lantern(8, 1, 8)
     S.rubble(t, 9, 5, 1, 1, RUBBLE, rnd, density=0.5, slabs='stone_brick_slab')
-    S.crumble(t, x0, z0, x1, z1, 2, rnd, chance=0.2 if variant == 0 else 0.4, depth=2)
+    S.crumble(t, x0, z0, x1, z1, 2, rnd, chance=0.2 if variant == 0 else 0.4, depth=2, y_max=wall_top)
     entry(t)
     return t
 
@@ -402,10 +464,13 @@ def vault_hall(variant):
                 t.set(x, 1, z, 'deepslate_tiles')
             t.slab(1, 2, z, 'deepslate_tile_slab')
             t.slab(2, 2, z, 'deepslate_tile_slab')
+        # The north wall stands to the vault's height; what is left of the vault juts out from it, row by row, unbroken.
         for x in range(1, 12):
-            for z in range(1, 5):
-                if rnd.random() < 0.55:
-                    t.set(x, 7, z, 'deepslate_tiles')
+            for y in range(1, 8):
+                if t.empty(x, y, 0) and not (5 <= x <= 7 and y <= 3):
+                    t.set(x, y, 0, S.mat(ICEBRICK, x, y, 0))
+            for z in range(1, rnd.randint(1, 5)):
+                t.set(x, 7, z, 'deepslate_tiles')
     # the stairwell: open over the spiral's first three steps (the shaft lies under x 3..9, z 5..11); a low rail
     for x in (4, 5, 6):
         t.set(x, 0, 6, 'air')
@@ -413,6 +478,9 @@ def vault_hall(variant):
         t.set(x, 1, 7, 'stone_brick_wall')
     for (x, z) in ((7, 6), (7, 5), (5, 5), (6, 5)):
         t.set(x, 1, z, 'stone_brick_wall')
+    # the rail's end posts carry the lanterns (a lantern on a rail would float once the rail rots)
+    t.set(3, 1, 7, 'chiseled_stone_bricks')
+    t.set(7, 1, 5, 'chiseled_stone_bricks')
     t.lantern(3, 2, 7)
     t.lantern(7, 2, 5)
     t.jigsaw(5, 0, 6, 'down_north', DOWN, TOP, pool_id('vault_stairs'), 'minecraft:air')
@@ -453,7 +521,9 @@ def approach_gate(variant):
             for y in range(2, h):
                 t.set(x0 if x0 == 1 else x0 + 1, y, 2, 'polished_diorite' if y % 3 else 'packed_ice')
             t.set(x0 if x0 == 1 else x0 + 1, h, 2, 'blue_ice')
-        # a cairn beside the path
+        # a cairn beside the path, on stones of the ground layer (the foundation builds under the ground layer only)
+        for (x, z) in ((11, 5), (12, 5), (11, 6), (10, 5), (12, 6)):
+            t.set(x, 0, z, 'cobblestone' if (x + z) % 2 else 'stone')
         for (x, y, z) in ((11, 1, 5), (12, 1, 5), (11, 1, 6), (11, 2, 5)):
             t.set(x, y, z, 'cobblestone')
         t.lantern(11, 3, 5)
@@ -657,8 +727,7 @@ def processors():
                     D.rule('deepslate_bricks', 'cracked_deepslate_bricks', 0.15), D.rule('polished_diorite', 'diorite', 0.06))
     frost = D.rules(D.rule('stone_bricks', 'packed_ice', 0.04), D.rule('cobblestone', 'packed_ice', 0.05),
                     D.rule('cracked_stone_bricks', 'calcite', 0.04))
-    D.processor_list(P + 'core', [
-        aging,
+    D.processor_list(P + 'core', [  # the core's cracking is baked into its templates (age())
         D.foundation(D.weighted(('stone_bricks', 3), ('cobblestone', 2), ('packed_ice', 1)), stone_fill, rubble_bottom,
                      top_depth=1, max_depth=24, solid_depth=64),
         D.cover(snow, 0.3)])
@@ -669,10 +738,10 @@ def processors():
                      D.weighted(('stone_bricks', 3), ('deepslate_bricks', 1)), top_depth=1, max_depth=32, solid_depth=5,
                      stilt_spacing=4),
         D.cover(snow, 0.35)])
-    D.processor_list(P + 'path', [
-        D.rules(D.rule('stone_bricks', 'cobblestone', 0.12), D.rule('cracked_stone_bricks', 'packed_ice', 0.08)),
+    D.processor_list(P + 'path', [  # terrain_steps first (checks.run)
         D.steps({'stone_bricks': 'stone_brick_stairs', 'cracked_stone_bricks': 'stone_brick_stairs', 'cobblestone': 'cobblestone_stairs',
-                 'polished_andesite': 'polished_andesite_stairs', 'stone': 'stone_stairs', 'andesite': 'andesite_stairs'})])
+                 'polished_andesite': 'polished_andesite_stairs', 'stone': 'stone_stairs', 'andesite': 'andesite_stairs'}),
+        D.rules(D.rule('stone_bricks', 'cobblestone', 0.12), D.rule('cracked_stone_bricks', 'packed_ice', 0.08))])
     D.processor_list(P + 'vault', [
         D.rules(D.rule('stone_bricks', 'cracked_stone_bricks', 0.2), D.rule('stone_bricks', 'packed_ice', 0.03),
                 D.rule('deepslate_bricks', 'cracked_deepslate_bricks', 0.2), D.rule('deepslate_tiles', 'cracked_deepslate_tiles', 0.2))])
@@ -687,7 +756,7 @@ def common_processors():
     D.processor_list('ruins/common/mossy', [D.block_age(0.5)])
     D.processor_list('ruins/common/overgrown', [
         D.block_age(0.5),
-        D.cover(D.weighted(('moss_carpet', 3), (D.state('moss_carpet'), 1)), 0.2, D.simple('vine'), 0.08)])
+        D.cover(D.simple('moss_carpet'), 0.2, D.simple('vine'), 0.08)])
     D.processor_list('ruins/common/snowy', [
         D.cover(D.weighted((D.state('snow', layers=1), 6), (D.state('snow', layers=2), 3), (D.state('snow', layers=3), 1)), 0.35)])
 
@@ -737,7 +806,10 @@ def main():
     D.pool(P + 'vault_rooms', [D.element(P + n, 1, vault_p) for n in ('vault_treasury', 'vault_crypt', 'vault_choir')], fallback=P + 'vault_caps')
     D.pool(P + 'vault_caps', [D.element(P + 'vault_cap', 1, vault_p)])
 
-    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, site={
+    # No vanilla beard (it falls off within 4 blocks and leaves banks): the skirt blends the land over 16 blocks around the
+    # core's irregular edge (12 around each outer building), cutting and filling with the local surface.
+    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', skirt={
+        'margin': 16, 'building_margin': 12, 'max_cut': 16, 'max_fill': 16}, site={
         'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 5,
         'outer_radius': 44, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'dry', 'biome_share': 0.75, 'min_y': 58})
     D.structure_set(SID, 24, 9, 715261001, exclusion=('minecraft:villages', 8))
@@ -745,6 +817,7 @@ def main():
     print('frost shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
         print('  %-22s %6d' % (k, v))
+    checks.run()
 
 
 if __name__ == '__main__':

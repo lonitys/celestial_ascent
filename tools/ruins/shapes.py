@@ -129,10 +129,23 @@ def round_tower(t, cx, cz, radius, y0, height, palette, rnd, door=None, slits=Tr
                     t.set(x, y0, z, mat(floor_mat, x, y0, z, rnd))
                 for y in range(y0 + 1, y0 + height):
                     t.set(x, y, z, 'air')
+                for y in range(y0 + height, t.h):
+                    t.clear(x, y, z)  # nothing of what stood here before (a wall's caps) hangs over the open tower
     for fy in interior_floors:
-        for (x, z) in inner:
-            if math.hypot(x - cx, z - cz) < radius - 1.2 and rnd.random() < 0.75:
-                t.set(x, y0 + fy, z, mat(floor_mat or palette, x, y0 + fy, z, rnd))
+        # A broken upper floor: three quarters of the inner cells, keeping only those joined to the wall (through floor
+        # cells), so no piece of it hangs in the air.
+        cells = {(x, z) for (x, z) in inner if rnd.random() < 0.75}
+        keep = {(x, z) for (x, z) in cells if math.hypot(x - cx, z - cz) > radius - 1.5}
+        grow = list(keep)
+        while grow:
+            x, z = grow.pop()
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                q = (x + dx, z + dz)
+                if q in cells and q not in keep:
+                    keep.add(q)
+                    grow.append(q)
+        for (x, z) in keep:
+            t.set(x, y0 + fy, z, mat(floor_mat or palette, x, y0 + fy, z, rnd))
     if door:
         dx, dz = STEP[door]
         for k in range(radius - 1, radius + 1):
@@ -141,6 +154,8 @@ def round_tower(t, cx, cz, radius, y0, height, palette, rnd, door=None, slits=Tr
                 for s in (-1, 0, 1):
                     sx, sz = (s, 0) if dz else (0, s)
                     if abs(s) == 1 and y == y0 + 3:
+                        if t.empty(x + sx, y + 1, z + sz):
+                            t.clear(x + sx, y, z + sz)  # a lintel corner with no wall over it would hang in the air
                         continue
                     t.set(x + sx, y, z + sz, 'air')
     if slits:
@@ -224,14 +239,15 @@ def stair_run(t, x, y, z, direction, steps, width, stairs_mat, fill=None, up=Tru
 
 # ---------------------------------------------------------------------- statues
 def statue(t, x, z, y0, facing, body, trim, accent, style='knight'):
-    """A guardian statue about 8 blocks tall on a 3x3 plinth, facing ``facing``. Styles: 'knight' (sword planted
+    """A guardian statue about 8 blocks tall on a 3x3 plinth two blocks high, facing ``facing``. Styles: 'knight' (sword planted
     before it), 'priest' (staff and a raised hand), 'broken' (fallen to the knees, the head beside it)."""
     fx, fz = STEP[facing]
     rx, rz = -fz, fx
+    # A plinth two blocks high, 3 x 3: the legs and the planted sword stand on it (nothing hovers over a gap).
     for i in (-1, 0, 1):
         for j in (-1, 0, 1):
             t.set(x + rx * i + fx * j, y0, z + rz * i + fz * j, trim)
-    t.set(x, y0 + 1, z, trim)
+            t.set(x + rx * i + fx * j, y0 + 1, z + rz * i + fz * j, trim)
 
     def at(side, fwd, y, name, **p):
         t.set(x + rx * side + fx * fwd, y0 + y, z + rz * side + fz * fwd, name, **p)
@@ -266,9 +282,9 @@ def statue(t, x, z, y0, facing, body, trim, accent, style='knight'):
         at(-1, 1, 5, body)
         at(1, 1, 5, body)
     else:
-        # a staff on its right, a raised left hand
+        # a staff on its right, standing on the ground beside the plinth, a raised left hand
         at(2, 0, 5, body)
-        for y in range(2, 9):
+        for y in range(1, 9):
             at(3, 0, y, 'diorite_wall' if y < 8 else accent)
         at(-2, 0, 7, body)
         at(-2, 0, 8, body)
@@ -295,20 +311,40 @@ def rubble(t, cx, cz, y, radius, palette, rnd, density=0.35, slabs=None, stairs=
                     t.slab(x, y + 1, z, slabs) if slabs else t.set(x, y + 1, z, mat(palette, x, y + 1, z, rnd))
 
 
-def crumble(t, x0, z0, x1, z1, y_min, rnd, chance=0.3, depth=2, only=None):
+def crumble(t, x0, z0, x1, z1, y_min, rnd, chance=0.3, depth=2, only=None, y_max=None):
     """Takes up to ``depth`` blocks off the top of columns in the rectangle (gravity-safe decay: from the top down, so
-    nothing floats), never at or below y_min. ``only``: block names that may go (default all)."""
+    nothing floats), never at or below y_min, and with y_max not above it (leave a roof whole: a hole in a row of roof
+    stairs would leave the rest of the row hanging). ``only``: block names that may go (default all)."""
     for x in range(x0, x1 + 1):
         for z in range(z0, z1 + 1):
             if rnd.random() > chance:
                 continue
-            y = t.top(x, z)
+            y = t.top(x, z) if y_max is None else min(t.top(x, z), y_max)
             for _ in range(rnd.randint(1, depth)):
                 n = t.get(x, y, z)
                 if y <= y_min or n is None or n == 'minecraft:air' or (only and n not in only):
                     break
                 t.clear(x, y, z)
                 y -= 1
+    prune(t, x0, z0, x1, z1)
+
+
+def prune(t, x0, z0, x1, z1):
+    """Removes the blocks in the rectangle that no longer touch the bottom layer through other blocks (a lintel whose
+    wall crumbled away): decay leaves nothing hanging. Blocks marked with Tpl.allow_floating stay."""
+    solid = {p for p, b in t.blocks.items() if b[0] != 'minecraft:air'}
+    seen = {p for p in solid if p[1] == 0}
+    stack = list(seen)
+    while stack:
+        x, y, z = stack.pop()
+        for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+            q = (x + dx, y + dy, z + dz)
+            if q in solid and q not in seen:
+                seen.add(q)
+                stack.append(q)
+    for p in solid - seen:
+        if x0 <= p[0] <= x1 and z0 <= p[2] <= z1 and p not in t.floating_ok:
+            t.clear(*p)
 
 
 def decay_mask(w, d, seed, scale=5.0, threshold=0.5):

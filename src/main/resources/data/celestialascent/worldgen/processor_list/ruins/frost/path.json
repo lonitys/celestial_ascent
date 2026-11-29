@@ -1,6 +1,18 @@
 {
   "processors": [
     {
+      "processor_type": "celestialascent:terrain_steps",
+      "layer": 0,
+      "stairs": {
+        "minecraft:stone_bricks": "minecraft:stone_brick_stairs",
+        "minecraft:cracked_stone_bricks": "minecraft:stone_brick_stairs",
+        "minecraft:cobblestone": "minecraft:cobblestone_stairs",
+        "minecraft:polished_andesite": "minecraft:polished_andesite_stairs",
+        "minecraft:stone": "minecraft:stone_stairs",
+        "minecraft:andesite": "minecraft:andesite_stairs"
+      }
+    },
+    {
       "processor_type": "minecraft:rule",
       "rules": [
         {
@@ -30,18 +42,6 @@
           }
         }
       ]
-    },
-    {
-      "processor_type": "celestialascent:terrain_steps",
-      "layer": 0,
-      "stairs": {
-        "minecraft:stone_bricks": "minecraft:stone_brick_stairs",
-        "minecraft:cracked_stone_bricks": "minecraft:stone_brick_stairs",
-        "minecraft:cobblestone": "minecraft:cobblestone_stairs",
-        "minecraft:polished_andesite": "minecraft:polished_andesite_stairs",
-        "minecraft:stone": "minecraft:stone_stairs",
-        "minecraft:andesite": "minecraft:andesite_stairs"
-      }
     }
   ]
 }
