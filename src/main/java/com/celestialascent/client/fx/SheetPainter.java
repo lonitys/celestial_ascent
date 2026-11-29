@@ -44,6 +44,8 @@ final class SheetPainter {
         Sprite deep;
         /** Whether the body writes depth (everything but faint glow). */
         boolean depth = true;
+        /** Light: see-through face-on, glowing where seen edge-on (a radiant shell, not a solid one). */
+        boolean rimGlow;
     }
 
     private final double[] us = new double[MAX], vs = new double[MAX], base = new double[MAX];
@@ -362,6 +364,7 @@ final class SheetPainter {
         g += (1 - g) * white;
         b += (1 - b) * white;
         float a = m.alpha * body[k] * fade * (m.fresnel ? 0.8f + 0.2f * dp + 0.2f * fres[k] : 1);
+        if (m.rimGlow) a *= 0.18f + 0.82f * (float) Math.sqrt(fres[k]);
         return argb(a, r, g, b);
     }
 

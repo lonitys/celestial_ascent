@@ -137,7 +137,7 @@ public final class FxRenderer {
         ON_TOP.clear();
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || STORE.isEmpty()) return;
-        double now = level.getGameTime() + partialTick(e, level);
+        double now = level.getGameTime() + partialTick(e);
         for (FxStore.Entry entry : STORE.entries()) {
             double age = entry.age(now);
             if (entry.spec.kind().isSheet() && age >= 0 && age <= entry.life && entry.fade(now) > 0) FOOTPRINTS.add(entry.bounds);
@@ -160,7 +160,7 @@ public final class FxRenderer {
         return false;
     }
 
-    private static float partialTick(RenderLevelStageEvent e, ClientLevel level) {
+    private static float partialTick(RenderLevelStageEvent e) {
         return e.getPartialTick().getGameTimeDeltaPartialTick(false); // 1 while frozen, as the entities
     }
 
@@ -173,7 +173,7 @@ public final class FxRenderer {
         VanillaFxBackend be = backend;
         be.begin();
         Vec3 cam = e.getCamera().getPosition();
-        float pt = partialTick(e, level);
+        float pt = partialTick(e);
         double now = level.getGameTime() + pt;
         FxQuality base = FxClientConfig.effective();
         ORDER.clear();
@@ -260,7 +260,7 @@ public final class FxRenderer {
         VanillaFxBackend be = backend;
         SheetPainter.Mat m = MAT;
         m.spark = m.deep = null;
-        m.pulse = m.sparkle = m.fresnel = false;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = false;
         m.depth = true;
         switch (s.material()) {
             case WATER -> {
@@ -318,12 +318,14 @@ public final class FxRenderer {
                 m.flowTile = m.stillTile = 2;
                 m.bodyLayer = FxBackend.Layer.GLOW;
                 m.tint = s.color() != 0 ? s.color() : 0xFFC24A;
-                m.alpha = 0.55f;
+                m.alpha = 0.75f;
                 m.lit = false;
+                m.rimGlow = true;
+                m.depth = false; // a shell of light hides nothing behind it
                 m.band = be.sprite(WHITE);
                 m.bandLayer = FxBackend.Layer.GLOW;
                 m.bandTint = 0xFFF2D0;
-                m.bandAlpha = 0.8f;
+                m.bandAlpha = 0.5f;
                 m.bandLit = false;
             }
         }
