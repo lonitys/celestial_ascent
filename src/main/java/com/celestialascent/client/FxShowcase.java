@@ -424,8 +424,10 @@ final class FxShowcase {
             night(p);
             a.fxStartedAgo(Fx2.volume(at(0, 16), 9, 10, 2000).material(Material.LIGHT).seed(907), 100);
         });
-        shot("fx_gallery_volume_quality", STRIP_CAM, 0, (p, a) -> {
-            for (int i = 0; i < 4; i++) a.fxStartedAgo(Fx2.blizzard(at(ROW[i], 14), 4, 8, 2000).seed(908).quality(i + 1), 100);
+        shot("fx_gallery_volume_quality", eyes(0, 203.5, 3, 0, 203, 14), 0, (p, a) -> {
+            for (int i = 0; i < 4; i++) {
+                a.fxStartedAgo(Fx2.blizzard(at(ROW[i] * 0.75, 13), 3.6, 7, 2000).seed(908).quality(i + 1), 100);
+            }
         });
     }
 

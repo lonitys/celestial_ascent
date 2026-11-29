@@ -198,15 +198,19 @@ final class VanillaFxBackend implements FxBackend {
         e.setCanceled(true); // NeoForge applies the new distances only for a cancelled event
     }
 
-    /** The fog colour: toward the volume's colour by its strength, then brightened by a flash (never to white). */
+    /**
+     * The fog colour: toward the volume's colour by its strength (as bright as the game's own fog is: a blizzard by night
+     * is a dark haze, not a lit one), then brightened by a flash (never to white).
+     */
     private static void fogColor(ViewportEvent.ComputeFogColor e) {
         float r = e.getRed(), g = e.getGreen(), b = e.getBlue();
         float k = fogStrength;
         if (k > 0.001f) {
             float m = 0.85f * k;
-            r += (((fogRgb >> 16) & 255) / 255f - r) * m;
-            g += (((fogRgb >> 8) & 255) / 255f - g) * m;
-            b += ((fogRgb & 255) / 255f - b) * m;
+            float light = Math.max(0.1f, Math.min(1, (0.3f * r + 0.59f * g + 0.11f * b) / 0.8f)); // the day's fog is about 0.8
+            r += (((fogRgb >> 16) & 255) / 255f * light - r) * m;
+            g += (((fogRgb >> 8) & 255) / 255f * light - g) * m;
+            b += ((fogRgb & 255) / 255f * light - b) * m;
         }
         float f = flashStrength * FLASH_MOST;
         if (f > 0.001f) {
