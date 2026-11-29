@@ -269,7 +269,7 @@ blend, no turn.
 ## Ender Colossus
 
 Stage a (mechanics, minion, texts, tests) with its review fix round, and stage b (the full animation set, the strict
-check, timed intro, stage-change and death effects, the full showcase tour) are done. Code: `empire/EnderColossus.java`,
+check, timed intro, stage-change and death effects, the full showcase tour) with its review fix round are done. Code: `empire/EnderColossus.java`,
 `empire/Riftling.java`, `empire/HealingCrystal.java`, `client/HealingCrystalRenderer.java`, `test/EnderColossusTests.java`,
 `tools/art/bosses/riftling.py`, `tools/art/bosses/ender_colossus_anims.py` (every clip but the 1.x "phase"); the guard's
 side in `empire/SentinelConstruct.java`; `tools/art/bosses/ender_colossus.py` keeps the model and shaders byte-identical
@@ -286,7 +286,7 @@ boss damage multiplier and armour.
 | `void_slam` | 1-3 | 18 / 4 / 10 | 0-6.5 | 70 | 13 | 18 | circle 6.5, push 1.5; obsidian and purpur spikes ring it (none over the void) |
 | `ender_beam` | 1-3 | 11 / 32 / 12 | 4-24 | 110 | 11 | 10, once | wedge (cone 90 degrees, reach 24) toward its target; a beam from its ender-eye core down to hip height 3.5 blocks out and along the ground turns through it (2.9 degrees a tick), stops at the first block |
 | `rift_blink` (gap closer) | 1-3 | 16 / 4 / 12 | 6-30 | 90 | 11 | 15 | its slam's circle (4.5) shows from the start 3 blocks behind its target (its back to where it looks); it steps out of a rift there on tick 12 and slams on the impact |
-| `portal_ambush` (new) | 1-3 | 24 / 22 / 16 | 0-30 | 220 | 8 | 12 | the circle (3.5) shows 2.5 blocks behind the farthest player in reach it can get behind; out of the rift there on tick 10 (the spot checked again first); grabs the nearest player in it, holds it 20 ticks before its chest, throws it toward its home to land on ground at most 6 blocks away |
+| `portal_ambush` (new) | 1-3 | 24 / 22 / 16 | 0-30 | 220 | 8 | 12 | the circle (3.5) shows 2.5 blocks behind the farthest player in reach it can get behind; out of the rift there on tick 10 (the spot checked again first); grabs the nearest player in it, holds it 20 ticks before its chest (turning over the last 10 until its right side faces home), throws it toward its home to land on ground at most 6 blocks away |
 | `sky_inversion` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 9 + grounded | a tether from its core to the flier widens through the windup; it strikes on the first ACTIVE tick with sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
 | `shulker_barrage` | 2-3 | 12 / 25 / 12 | 0-30 | 120 | 10 | 4 per bullet | a homing shulker bullet every 6 ticks (5 shots) from alternate shoulders, each at the creature in reach it aimed at longest ago, none aimed at in the last 12 ticks (a lone player gets every second shot) |
 | `healing_crystals` (new) | 2-3 | 16 / 4 / 14 | 0-30 | 500 | 8 | none | a crystal on each end stone pillar (raised where missing); each mends 1 % of its max health a second until broken; the rest shatter after 600 ticks; only while none stands |
@@ -359,6 +359,13 @@ three with stage 3 (cap 4).
   is let go from the fist about 3 blocks up and comes down some 4 ticks later, about 1.3 blocks farther at full speed.
   Its guess would err toward the void, and it would shorten a throw that arcs over a gap to ground beyond it into the
   gap.
+- **The throw goes to its right** (stage-b fix round): the clip flings the victim with a swing of the arm to its right,
+  but the throw goes toward home in any direction, so with home behind it the victim flew back through its body. Over
+  the last `AMBUSH_TURN` (10) ticks of the hold it now turns (the shorter way, at most 18 degrees a tick, which the
+  client's 40-degree body turn keeps up with) until its right side faces home, the victim carried round in its fist
+  (`pin` follows the fist); it keeps that facing after the throw. No turn when nothing was grabbed or home is within 1.5
+  blocks (no throw goes there). `ambushFlingsToItsRightTowardHome`: home behind it as it grabs; the throw goes to its
+  right (dot > 0.7), away from its body and toward home.
 - **Knockbacks never push into the void** (lane guide 8, `SafePush`): void_slam's (1.5 a tick out, 0.45 up),
   rift_blink's slam (1.4, 0.4) and the ender beam's shove (0.6 sideways, 0.3 up) are added to the creature's velocity
   and the whole velocity goes through `SafePush.of`: the hit just before has set vanilla's own knockback (0.4 for a
@@ -367,7 +374,8 @@ three with stage 3 (cap 4).
 - **The combo** starts at stage 2 (the spec names none; as the Sentinel's).
 - **Healing crystals**: the pillars rise with the stage change to 2 (three, 10 blocks out on a third of a circle: since
   stage b one right behind it and two 60 degrees to each side of its front, so none rises between it and the players it
-  faces under the card; end
+  faces under the card; accepted: a player standing right behind it then has the rear pillar between them and it, as
+  cover; end
   stone bricks under an obsidian top, tag `crystal_pillars`, with the fight; row by row through `LineWall`) and stand as
   cover; `healing_crystals` puts a crystal on each (it raises missing pillars at once, and plans them itself for a
   Colossus loaded straight into stage 2). A broken crystal's pillar sinks (its edits restored from the top, a row every
@@ -465,6 +473,15 @@ Stage b added (each also in the stage-b report):
 
 No framework class, no animkit module and no shared validator changed in stage b; every other boss's and minion's
 animation file (both families) rebuilds byte-identical.
+
+The stage-b review fix round touched one shared file:
+
+| File | Change | Why |
+|---|---|---|
+| `client/Showcase.java` | in the Colossus's own steps only: `colossusIntroCam` (the intro shots), `colossusFrontDir` and the stand/NoAI path of `colossusSequence` (every blend shot faces the camera, no speed), `colossusCrowdDeathShots` (one call in `colossusSceneShots`), the death shots turn it to the camera before the kill, and a last step `boss2_ender_colossus_anim_check_result` (`AnimCheck.end`) | the review's shots; no other boss's step changed |
+
+Every other boss's and minion's files (both families: geo, textures, animations) rebuild byte-identical; both
+validators report 0 errors and 0 warnings.
 
 ### The pull (trap 10)
 
@@ -585,13 +602,13 @@ No attack skips its windup in a chain, so there are no `_chain` clips.
 | `intro` | 120 | 1 | under the ground in its portal (0-4); crown and arms rise out of the pool (4-12); its fists slam onto the rim on "grip" (12, on `INTRO_GRIP_*`) and it hauls itself up (12-20: the fists solved every 2 ticks, measured on every tick); lets go and steps out, right foot then left (20-30, on both feet on "out"); stands (the portal closes on "close", 34, Java); looks about the arena (44-60); gathers and roars on "roar" (66: arms up and out, head back, core blazing); settles (88-104) |
 | `phase2` | 70 | 2 | jolted (0-3), hunches with its arms drawn in before its core as the crystals grow (3-12), the surge on "surge" (14): arms flung wide, chest out, head back, core flaring, cape flung up; holds shaking (to 44); settles into the stage-2 stance |
 | `phase3` | 70 | 3 | doubled over (0-4), rises with its arms climbing into a V (4-13), the surge (16): arms thrown wide, head back, a roar; holds shaking; drops into the stage-3 crouch |
-| `death` (held) | 140 | 1 | rocked (0-5), reeling; cracks of void break parts off on "cracks" (14: the right pauldron bursts off, 26: the spires snap off its back, 38: the crown flies off), each tumbling away and dissolving; sinks onto both knees (30-50), fists down, head hanging, the core dimming; the void opens under it (64, Java); shudders as the core flares one last time (84-95); collapses into the void on "collapse" (96): it plunges down, its arms flung out, its pieces flying apart and dissolving (gone by 116) |
+| `death` (held) | 140 | 1 | rocked (0-5), reeling; cracks of void break parts off on "cracks" (14: the right pauldron bursts off, 26: the spires snap off its back, 38: the crown flies off), each tumbling away and dissolving; sinks onto both knees (30-50), bowed deep over its fists on the ground, head hanging, the core dimming; the void opens under it (64, Java); shudders as the core flares one last time (84-95); collapses into the void on "collapse" (96): it plunges down, its arms flung out, its pieces flying apart and dissolving (gone by 116) |
 | `stagger` | 50 | any | rocked back, drops onto its right knee with both fists on the ground (the left foot stepped forward), head hanging, the core dim, twitching; pushes back up |
 | `phase` | 40 | any | the 1.x clip, kept: the AI's grounding pulse falls back to it |
 | `attack.void_slam` | 32 | 1 | widens its stance and raises both fists high over its head (0-12), holds (12-15), brings them down into the ground before it at 18, bowed deep over them; straightens |
 | `attack.ender_beam` | 55 | 1 | plants wide, rears back with its arms drawn back and out, the core swelling (0-8) and flaring (8-10); fires at 11 leaning into the beam, chest presented, shaking; recovers. The whole Colossus turns with the beam (`holdFacing`), so the torso does not sweep |
 | `attack.rift_blink` | 32 | 1 | crouches, forearms drawn in before its chest, the core dimming (0-9); pulled thin into the rift (9-11: the body's x/z squeezed); steps out at 12 (the teleport, beat "step") high, the right fist over its head; hammers it down at 16 |
-| `attack.portal_ambush` | 62 | 1 | crouch and warp as rift_blink (0-9), out at 10 ("step"); lunges with its right hand open (11-23); grabs at 24 and holds the victim before its chest (24-44, the right fist's middle on `AMBUSH_GRIP`, measured every tick: 0.25 at most), roaring, the left arm thrown back; flings it at 44 ("throw") with a swing of the arm to its right |
+| `attack.portal_ambush` | 62 | 1 | crouch and warp as rift_blink (0-9), out at 10 ("step"); lunges with its right hand open (11-23); grabs at 24 and holds the victim before its chest (24-44, the right fist's middle on `AMBUSH_GRIP`, measured every tick: 0.26 at most), standing up straight and leaning back a little (its chest clear of the forearm), roaring, the left arm thrown back; flings it at 44 ("throw") with a swing of the arm to its right (Java turns it over the hold's last 10 ticks so its right side faces home) |
 | `attack.sky_inversion` | 30 | 1 | leans back to look up, raising its right hand to the sky, the core swelling (0-6), straining as the tether flares ("flare", 7-11); yanks its fist down at 12 |
 | `attack.shulker_barrage` | 49 | 2 | braced and hunched, arms down and out, its pauldrons lifted open like shulker shells; at each shot ("shots": 12, 18, ... 36, right first) that pauldron kicks up and that shoulder jolts back |
 | `attack.healing_crystals` | 34 | 2 | arms wide and low, palms up, crouching (0-8); lifts them, calling (8-15); thrusts them into a V at 16 as the crystals appear |
@@ -611,28 +628,57 @@ No attack skips its windup in a chain, so there are no `_chain` clips.
 - **Gameplay points measured on the clips** (exported, asserted by the anim script): `ambush_grip` (the victim in its
   fist), `intro_grip_right`/`_left` (its fists on the portal's rim), `death_crack_<part>` (where each crack flashes: on
   the part 2 ticks after its beat, as it flies).
-- **Fists on the ground** (void_slam, inversion's slam, gravity_well's crush, the kneels) are solved (`solve`, twice:
-  from the guess, then from the first answer, so the pull toward the guess no longer costs reach). The bow puts the
-  fists about 2.3 blocks before it, a block to each side; a fist sinks up to about a pixel into the ground at the impact.
+- **Fists on the ground** (void_slam, inversion's slam, gravity_well's crush, rift_blink's hammer blow, the stagger's and
+  the death's kneels) are solved (`solve`, twice: from the guess, then from the first answer, so the pull toward the guess
+  no longer costs reach) and asserted: every such solve has `strict=CONTACT_TOL` (1 pixel), so a pose change that lifts a
+  fist off the ground fails the build. Stage b first had three that missed with only a printed warning, the arm fully
+  stretched and the shoulder too high: rift_blink t16 (right fist 4.1 pixels up), the stagger t12 (right 3.8) and the
+  death t50 (right 6.0, left 1.15). The fix round lowered the shoulders: rift_blink's hammer blow bows deeper (hip -12,
+  body 16, torso 36: 0.39 off), the stagger leans further over its right knee (torso 30, roll -1: 0.36 and 0.48), the
+  death bows deep over its fists (torso 30 at 50 and on "void", fists 1.5 blocks out and 1 forward: 0.21 and 0.20; a key
+  at 40 keeps the pose the crown's crack flashes on). The bow puts the fists about 2.3 blocks before it, a block to each
+  side; a fist sinks up to about a pixel into the ground at the impact.
 - **Beats from Java:** the beam's `sweep_end`, the rifts' `step`, the ambush's `throw`, the tether's `flare`, the
   barrage's `shots`, inversion's `slam`, the well's `lift`; the intro's `grip`, `out`, `close`, `roar`; the stage
   changes' `surge`; the death's `cracks`, `void`, `collapse`, `close`.
 - **Checks:** `python tools/art/animkit/check.py ender_colossus --stage N`: feet planted (no sink beyond 0.7) in every
-  clip but the walks, steps and kneels; arm-into-trunk overlaps at most about 3.6 units (the shoulder orb under a raised
-  arm, the forearms drawn in before the core); nothing below the ground beyond about a pixel but the fists at their
-  impacts and the intro and death (under the ground on purpose).
+  clip but the walks, steps and kneels; arm-into-trunk overlaps at most 2.9 units (rift_blink t4 and phase2 t12, the
+  forearms drawn in before the core; the shoulder orb under a raised arm elsewhere). Stage b's notes said about 3.6, but
+  `attack.portal_ambush` sank the right forearm 4.4 into the torso at clip tick 30 (the hold, bowed over its victim): the
+  fix round stands it up straight through the hold (torso -2, body 1) with the elbow further out (the grip solve's guess),
+  and the hold is now at 2.8 at most. Nothing below the ground beyond about a pixel but the fists at their impacts and
+  the intro and death (under the ground on purpose).
 
 ### Intro, stage-change and death effects (stage b)
 
-- **Intro** (`onIntro`, `laterUnlessRemoved` at `sceneTickOf(INTRO, beat)`): as the scene begins an End portal opens on
-  the ground under it: a black pool (two black concrete squares turned 45 degrees apart) in a full-bright violet rim and
-  a ring of twelve End portal frames with their eyes, rising out of the ground over 5 ticks (Fx displays, each with its
-  own lifetime). A puff of end stone at each fist on "grip", the portal shrinking away and its frames sinking on "close"
-  (6 ticks), a ring of void and a growl on "roar". The veterans' 40-tick intro gets the same, the portal closing as it
-  ends. With no ground under it no portal opens (only the sounds). A Colossus discarded mid-intro takes the portal with
-  it (`remove`), and the displays end on their own lifetime too (trap 11). The clip starts on its first frame 6 ticks
-  into the scene (`clipLag`): the Colossus is seen standing for those ticks and blends down into the ground; the
-  throne's spawn burst (an explosion emitter at its middle) covers most of it.
+- **Intro** (`onIntro`, at `sceneTickOf(INTRO, beat)`): as the scene begins an End portal opens on the ground under
+  it: a black pool (two black concrete squares turned 45 degrees apart, square to its body) in a full-bright violet rim
+  and a ring of twelve End portal frames with their eyes, rising out of the ground over 5 ticks (Fx displays, each with
+  its own lifetime). A puff of end stone at each fist on "grip", the portal shrinking away and its frames sinking on
+  "close" (6 ticks), a ring of void and a growl on "roar".
+  - **Each beat only if the scene shows it** (stage-b fix round): the veterans' 40-tick intro cuts the clip at 40, so it
+    gets the portal, the grip (scene tick 18) and the closing (40, as it ends), but no roar (72). Stage b scheduled the
+    roar for every intro, so in every repeat fight, the common case, a ring of void and a growl at volume 2.5 came some
+    32 ticks into the fight for a roar the cut clip never shows. The grip and the roar are the Colossus's own
+    (`laterUnlessDead`: one killed mid-intro neither grips nor roars while it dies); the portal's closing and its
+    cleanup stay `laterUnlessRemoved` (one killed mid-intro still shuts it), at the end of the scene at the latest.
+  - **The fists land on the rim** (fix round): the grips (`INTRO_GRIP_*`, unchanged, so the clip and its exact grip
+    check are too) are 2.49 blocks out, 17.5 degrees from its sides toward its front. Stage b's pool (radius 2.4, square
+    to the world) had its edge 2.60 to 3.39 blocks out depending on the direction, so the fists came down on the black
+    pool, and its frames (0.8 cubes 2.85 out) overlapped them. Now the pool is square to its body (one square's sides
+    face its front and sides, the frames start at its right), radius `PORTAL_RADIUS` 2.1 with the rim `PORTAL_RIM` 0.25
+    wider: toward the fists its edge is 1.13 times the radius, so they rest on the rim between 2.37 and 2.65, and the
+    frames stand `PORTAL_FRAMES` 3.2 out (from 2.8). Along its front and sides the pool still reaches 2.97 (its body
+    rises through it with room). `introFollowsTheClip...` checks it on a Colossus turned 27 degrees off the world's
+    axes (`portalEdgesToward`, a GameTest hook on the portal it opened).
+  - With no ground under it no portal opens (only the sounds). A Colossus discarded mid-intro takes the portal with it
+    (`remove`), and the displays end on their own lifetime too (trap 11). The clip starts on its first frame 6 ticks into
+    the scene (`clipLag`): the Colossus is seen standing for those ticks and blends down into the ground; the throne's
+    spawn burst (an explosion emitter at its middle) covers most of it.
+  - **Framework-pending (the coordinator's):** a player who starts tracking the Colossus mid-intro (a late joiner) or a
+    reload mid-intro sees it rise out of solid ground with no portal: the portal is Fx displays made in `onIntro`, which
+    neither reaches a late joiner's view as it was nor survives a reload (displays are dropped as they load), and the
+    clip restarts for that player. A framework item (scene effects for late joiners and reloads), not fixed per boss.
 - **Stage changes** (`onPhaseChange`, `laterUnlessDead` at `surgeTick`): a ring of void round its feet and a beacon sound
   on the clip's surge, outside the body and clear of the card; the pillars and guards as in stage a.
 - **Death** (`deathFx` with `DeathBeats`, after `FrostTitan`/`SentinelConstruct`): a burst of void at its core as the blow
@@ -643,33 +689,67 @@ No attack skips its windup in a chain, so there are no `_chain` clips.
   effects follow it. Nothing pushes anyone (trap 12): particles and displays only. The void's displays go with the
   Colossus at its removal and end on their own lifetime too.
 - **Tests:** `introFollowsTheClipInTheFullIntro` / `...VeteransIntro` (the end stone reaches a player on exactly the
-  grip's tick; the portal's 16 pieces from the start, none left after it closed), `portalGoesWithTheColossus`,
-  `surgeFollowsTheClip`, `deathCollapseFollowsTheClip` / `plainDeathCollapseFollowsTheClip` (the void and the fragments
-  on their DEATH ticks, no display left after removal).
+  grip's tick; the portal's 16 pieces from the start, the fists on its rim, none left after it closed; run past the
+  roar's tick 72: the ring of void, 26 points, and the growl on exactly that tick in the full intro, neither during or
+  after the veterans' intro), `colossusKilledMidIntroNeitherGripsNorRoars` (killed at INTRO tick 7: no dust on the
+  grip's tick, no growl, the portal shut all the same), `portalGoesWithTheColossus`, `surgeFollowsTheClip` (a real
+  stage change: the surge's ring, 28 points 2.6 blocks out at its feet, reaches the player on exactly the surge's
+  TRANSITION tick and no other; stage b only compared `surgeTick` with its own formula),
+  `deathCollapseFollowsTheClip` / `plainDeathCollapseFollowsTheClip` (the void and the fragments on their DEATH ticks,
+  no display left after removal). Each of the new intro and surge tests failed on stage b's code (checked).
 
 ### A lost target (rule 20, stage b)
 
 gravity_well, inversion and rift_storm are `.persists()` (the hook merged from the base during stage b): channelled
 area moves that read the target only in `when`, so the first death in a group no longer cancels them for everyone.
 Their `onTick`/`onImpact` hit through their zones, the lifted list and the rifts. The targeted moves (beam, blink,
-ambush, sky_inversion, barrage) and the single-hit ones keep the default. `gravityWellOutlivesItsTarget`: the well
-forced on a pig that dies mid-pull runs to its end and still crushes a second player.
+ambush, sky_inversion, barrage) and the single-hit ones keep the default. One test per persisting attack (guide §6;
+the fix round added the last two):
+- `gravityWellOutlivesItsTarget`: the well forced on a pig that dies mid-pull runs to its end and still crushes a second
+  player;
+- `inversionOutlivesItsTarget`: the pig dies while everyone floats (10 ticks after the impact); the attack runs on and
+  its slam, a `later()` 40 ticks after the impact that a lost target would have dropped, still lands on the second
+  player it lifted (hurt, grounded, no longer floating);
+- `riftStormOutlivesItsTarget`: the pig dies in the windup; the rifts still open on the impact and fire the Colossus's
+  bullets at the second player.
 
 ### Showcase (stage b)
 
 `-PshowcaseOnly='(hud_)?boss2_(ender_colossus|minion_riftling).*'`, shots in `run/screenshots/ca_<step>.png`:
 - `hud_..._intro`, `_intro_de` (letterbox and card, 56 ticks in: out of its portal), `_intro_t<k>` (2: only the portal's
   ring, 8: crown and arms out of the pool, 12: the grip, 17: the haul, 22/27: the steps out, 31: standing in the
-  ring, 36: the portal closing, 52: the look about, 66/84: the roar);
+  ring, 36: the portal closing, 52: the look about, 66/84: the roar), all from the intro's own camera since the fix
+  round (`colossusIntroCam`: 15 blocks out, its eye 6 up, 23 degrees down), so the climb out of the portal, its pool,
+  frames and the fists on the rim read above the title card (stage b's card camera at eye height had the card over
+  the pool and the fists) and the roaring Colossus stays below the top bar;
 - every attack's stage-a wide frames (zones, effects; now with its own clip), and from where a fighter stands
   `_impact` and `_pose_t<k>` / `_pose_m<k>` (the camera set on the Colossus once the frozen frame is reached, so the
   rift moves are framed where they step out);
 - `_phase2_t<k>`, `_phase3_t<k>` (the clip ticks of the jolt, the gather, the surge, the hold), `_stage2`, `_stage3`
   (the card camera a second in: the pillars to each side, the guards and Riftlings arriving);
 - `_stagger[_t<k>]`, `_death_1/2/3[_plain]` (kneeling after its cracks, over the open void as the core flares, the
-  collapse), `_death_crack_pauldron`, `_death_crack_crown` (frozen as their end stone flies);
-- `_blend_start_t<k>`, `_blend_end_t<k>` (inversion from and back into idle_p2), `_blend_stagger_t<k>`;
-- `_idles`, `_idle_p1/2/3`, `_walk_p1/2/3[_2]`, `_antiair`, `_minion`, the arena and the Riftling as in stage a.
+  collapse; it is turned to the card camera as it is killed, since its idle may have turned it), `_death_crack_pauldron`,
+  `_death_crack_crown` (frozen as their end stone flies);
+- `_death_crowd_stage2`, `_stage3`, `_1`, `_3` (fix round): two real stage changes bring the five guards and the
+  Riftlings (up to four), then it dies under the card: kneeling at clip tick 50 with the guards crumbling round it,
+  and the collapse at 102. The collapse reads; by then the guards' own 80-tick deaths are over and the card has faded,
+  so the crowd is only round the kneel (in the plain death the collapse comes at DEATH tick 59, with the guards still
+  dying);
+- `_blend_start_t<k>`, `_blend_end_t<k>` (inversion from and back into idle_p2), `_blend_stagger_t<k>`: since the fix
+  round all three from one angle: it waits without AI facing the camera, its target stand right behind the camera,
+  and it has no speed, so neither the attack's start, its end nor the hit turns or walks it (stage b's `blend_end` and
+  `blend_stagger` were taken mid-turn: the end let the AI walk and turn it, the stagger had the AI on from the start);
+- `_idles`, `_idle_p1/2/3`, `_walk_p1/2/3[_2]`, `_antiair`, `_minion`, the arena and the Riftling as in stage a;
+- `boss2_ender_colossus_anim_check_result` (fix round): the animation check's summary ("[AnimCheck] PASS ..." or the
+  failure count) at the end of the tour, covering every frame of the run up to there. The framework's own
+  `anim_check_result` step comes with the Frost Titan's steps, before this tour, so with `|anim_check.*` in the filter it
+  reports only its own steps' frames (stage b's notes recorded no result).
+
+**`[AnimCheck]` result** (fix round, the whole tour with
+`-PshowcaseOnly='(hud_)?boss2_(ender_colossus|minion_riftling).*|anim_check.*'`, 239 shots, about 10 minutes):
+`[AnimCheck] PASS: 6791 frames watched` at the framework's step, then `[AnimCheck] PASS: 65003 frames watched` at the
+tour's end, no `FAIL` line. The run before it (without the end summary) had no `FAIL` line either. Shots backed up in
+`run/screenshots_backup/colossus_b_fixround/`.
 
 ### Gotchas (stage b)
 
@@ -686,3 +766,15 @@ forced on a pig that dies mid-pull runs to its end and still crushes a second pl
   most of it, the showcase's summons do not.
 - **`-PwriteTimings` rewrites every timings file with LF line endings**: check the others out again (as for the
   Sentinel).
+- **A scene beat scheduled for the full intro also fires in the veterans' one** unless it is gated on the scene's
+  length: `onIntro(ticks)` gets it (40 or 120). A beat past the cut belongs to a clip nobody sees, and plays in the
+  fight that follows.
+- **A portal square to the world is not square to the boss**: the pool's edge along a direction varies by 30 % with
+  the angle (two squares 45 degrees apart: 1.08 to 1.41 times the radius), so a point on the model (the fists) lands on
+  pool or rim depending on which way the boss faces. Turn such pieces with its body.
+- **A poise stagger needs the AI**: it comes on the boss's next AI tick, so a NoAI Colossus hit for a stagger shot gets
+  its AI back in the same step (`colossusSequence`'s stagger start), facing the camera already.
+- **An idle Colossus with AI turns** (its look goals) before a shot's kill: a death frozen from the card camera showed
+  it in profile once; the death shots turn it to the camera as they kill it.
+- **The framework's `anim_check_result` comes before this tour** (it is one of the Frost Titan's steps), so its PASS
+  in a Colossus run covers only the frames before the Colossus: the tour logs its own summary at its end.
