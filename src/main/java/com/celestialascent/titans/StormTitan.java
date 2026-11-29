@@ -160,6 +160,12 @@ public class StormTitan extends TitanBoss {
     public static final float SKY_BOLT_DAMAGE = 12;
     // ---- the sky's strikes (stage 2 on) ----
     public static final int SKY_STRIKE_EVERY = 50, SKY_STRIKE_WARN = 20;
+    /**
+     * Ticks a sky strike falls apart from the rods' strike at the least: a player's damage cooldown swallows a hit as
+     * strong as the last within 10 ticks of it, so a sky strike and a rod strike (9 each) closer than this on one player
+     * would cost it only one ({@link #skyStrikeWarn}).
+     */
+    public static final int STRIKE_GAP = 11;
     public static final double SKY_STRIKE_RADIUS = 1.3;
     public static final float SKY_STRIKE_DAMAGE = 9;
     // ---- the lightning rods (arena) ----
@@ -919,6 +925,22 @@ public class StormTitan extends TitanBoss {
         }
     }
 
+    /**
+     * Ticks a sky strike called at {@code now} warns before it falls: {@link #SKY_STRIKE_WARN}, or longer when it would
+     * fall within {@link #STRIKE_GAP} ticks of the rods' next strike ({@code rodNext}, 0: none), so it falls that long
+     * after the rods' instead and both hit a player standing in both circles.
+     */
+    public static int skyStrikeWarn(long now, long rodNext) {
+        long at = now + SKY_STRIKE_WARN;
+        if (rodNext > 0 && Math.abs(at - rodNext) < STRIKE_GAP) return (int) (rodNext + STRIKE_GAP - now);
+        return SKY_STRIKE_WARN;
+    }
+
+    /** Showcase and GameTest hook: a strike from the sky at {@code spot} now, as the sky calls them ({@link #skyStrike}). */
+    public void skyStrikeAt(Vec3 spot) {
+        skyStrike(spot);
+    }
+
     /** GameTest hook: no strikes from the sky (they fall at random near the players and would blur a count of hits). */
     private boolean skyCalm;
 
@@ -930,13 +952,15 @@ public class StormTitan extends TitanBoss {
     /**
      * A strike from the sky at {@code spot}: a steady warning circle (it belongs to no attack: an attack cut short does
      * not take it away), then {@link #SKY_STRIKE_WARN} ticks later the bolt, hitting everyone in it (not in a scene: a
-     * stage change deals no damage). None at all once a storm move has begun meanwhile (trap 7: the tempest's gaps and
-     * the calm eye stay safe).
+     * stage change deals no damage); later when the rods strike near that time ({@link #skyStrikeWarn}: never within a
+     * victim's damage cooldown of them). None at all once a storm move has begun meanwhile (trap 7: the tempest's gaps
+     * and the calm eye stay safe).
      */
     private void skyStrike(Vec3 spot) {
+        int warn = skyStrikeWarn(level().getGameTime(), rodNextStrike);
         Telegraph z = Telegraph.circle(spot, SKY_STRIKE_RADIUS).steady();
-        telegraph(z, stageColor(), SKY_STRIKE_WARN);
-        laterUnlessDead(SKY_STRIKE_WARN, () -> {
+        telegraph(z, stageColor(), warn);
+        laterUnlessDead(warn, () -> {
             if (stormBusy()) return;
             lightningAt(spot);
             if (inScene()) return;

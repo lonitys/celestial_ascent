@@ -2051,6 +2051,46 @@ public final class StormTitanTests {
     }
 
     /**
+     * A strike from the sky that would fall within the 10 ticks of a player's damage cooldown of the rods' strike waits
+     * until it is over (its warning lasts longer), so both land: a player standing by a rod and in the sky strike's
+     * circle is hit by both. The sky strike called 10 ticks before the rods strike would have fallen 10 ticks before them
+     * (and swallowed their hit); one called long before falls on its own time ({@link StormTitan#skyStrikeWarn}).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "storm_strikes_apart", skyAccess = true)
+    public static void skyAndRodStrikesBothLand(GameTestHelper h) {
+        CoreTests.eq(h, StormTitan.SKY_STRIKE_WARN, StormTitan.skyStrikeWarn(1000, 1000 + StormTitan.SKY_STRIKE_WARN + 11), "a strike 11 ticks before the rods' keeps its warning");
+        CoreTests.eq(h, StormTitan.SKY_STRIKE_WARN, StormTitan.skyStrikeWarn(1000, 0), "no rods: its own warning");
+        CoreTests.eq(h, 30 + StormTitan.STRIKE_GAP, StormTitan.skyStrikeWarn(1000, 1030), "a strike that would fall 10 ticks before the rods' falls after them");
+        CoreTests.eq(h, 20 + StormTitan.STRIKE_GAP, StormTitan.skyStrikeWarn(1000, 1020), "one that would fall with them, too");
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        StormTitan boss = titan(h, CENTRE_AT, 0);
+        boss.setSkyCalm(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
+        float[] hurt = tracker(h, boss, p);
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        long[] rodsAt = {0};
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5, () -> {
+            h.assertTrue(!boss.inScene() && !boss.rodTips().isEmpty(), "rods stand, the scene is over");
+            BlockPos tip = boss.rodTips().iterator().next();
+            Vec3 by = Vec3.atBottomCenterOf(tip.below()).add(1.2, 0, 0);
+            p.teleportTo(by.x, by.y, by.z);
+            p.setDeltaMovement(Vec3.ZERO);
+            boss.strikeRodsIn(StormTitan.SKY_STRIKE_WARN + 10);
+            rodsAt[0] = boss.rodNextStrike();
+            boss.skyStrikeAt(p.position()); // would fall 10 ticks before the rods
+            hurt[0] = 0;
+        });
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5 + StormTitan.SKY_STRIKE_WARN + 10 + StormTitan.STRIKE_GAP + 6, () -> {
+            CoreTests.eq(h, 2 * scaled(StormTitan.ROD_DAMAGE), hurt[0], "both strikes hit the player (the rods' and the sky's, 9 each)");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
      * Weather changed during the fight (a /weather clear: no more thunder) is the world's weather: the titan's death
      * leaves the clear sky and does not bring back the rain saved before its storm. In a batch of its own.
      */
