@@ -28,8 +28,11 @@ import net.minecraft.util.Mth;
  *       quartz as well as on dark stone and at night. In the last {@value #PULSE_TICKS} ticks it dips and pulses
  *       twice, the last peak on the hit.</li>
  * </ol>
- * A steady zone (lingering hazard) shows base, full fill and rim from the start, without crest or pulse, and fades
- * out over its last ticks. The crest and rim are strips of constant world width cut from the 1-D profiles in
+ * A steady zone (lingering hazard) shows base, full fill and rim from the start, without crest or pulse, fades in
+ * over its first {@value #FADE_IN_TICKS} ticks and out over its last {@value #PULSE_TICKS}. A moving zone (one step
+ * of a sweep, re-made every few ticks) is steady without either fade, at full strength from its first tick to its
+ * last, and is no longer drawn once the next step has taken over (WarningZone#handedOver), so overlapping steps never
+ * show twice. The crest and rim are strips of constant world width cut from the 1-D profiles in
  * textures/entity/warning_zone.png (tools/art/gen_warning.py), so a 1-block spot and a 12-block circle get the same
  * crisp edge. A zone reaching past {@value #CARPET_REACH} blocks over uneven ground is laid like a carpet: every
  * piece is cut along the block columns and drawn flat on its column's surface ({@link ZoneGround}), with a riser up
@@ -122,12 +125,15 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         int life = zone.life();
         float age = zone.age() + partialTick;
         if (age > life + LINGER_TICKS) return;
-        boolean steady = zone.isSteady();
+        boolean steady = zone.isSteady(), moving = zone.isMoving();
+        if (moving && zone.handedOver()) return; // the next step of its sweep is drawn instead: never two at once
         float left = Math.max(0, life - age);
-        float appear = Math.min(1f, age / FADE_IN_TICKS);
+        // One step of a sweep (moving) shows at full strength from its first tick to its last: a 3-tick step would never
+        // get past the fades.
+        float appear = moving ? 1f : Math.min(1f, age / FADE_IN_TICKS);
         float rimAlpha = 1, rimWhite = RIM_WHITE;
         if (steady) {
-            appear *= Math.min(1f, left / PULSE_TICKS); // a hazard ending fades out instead of pulsing
+            if (!moving) appear *= Math.min(1f, left / PULSE_TICKS); // a hazard ending fades out instead of pulsing
         } else if (left < PULSE_TICKS) {
             // Last ticks: the rim sinks to a trough, then peaks twice, the last peak on the hit. It blends in over the
             // window's first tick, so the pulse starts without a pop.

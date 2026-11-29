@@ -43,14 +43,21 @@ public final class Telegraph {
     private final float size;
     private final float length;
     private final boolean steady;
+    /** A steady zone drawn without fades (implies steady). */
+    private final boolean moving;
 
     Telegraph(Shape shape, Vec3 origin, float yaw, float size, float length, boolean steady) {
+        this(shape, origin, yaw, size, length, steady, false);
+    }
+
+    Telegraph(Shape shape, Vec3 origin, float yaw, float size, float length, boolean steady, boolean moving) {
         this.shape = shape;
         this.origin = origin;
         this.yaw = yaw;
         this.size = size;
         this.length = length;
-        this.steady = steady;
+        this.steady = steady || moving;
+        this.moving = moving;
     }
 
     /** A disc of radius {@code radius} around {@code center}. */
@@ -82,35 +89,52 @@ public final class Telegraph {
 
     /**
      * The same area as a lingering hazard (lava pool, static field): the zone shows the whole area at once, with no
-     * fill and no flash, until its life ends or its owner discards it.
+     * fill and no flash, until its life ends or its owner discards it. It fades in over its first 3 ticks and out over
+     * its last 5, so a zone living only a few ticks never shows at full strength: a sweep wants {@link #moving()}.
+     * Called on a moving telegraph it makes a plain steady one (the last of steady() and moving() wins).
      */
     public Telegraph steady() {
-        return new Telegraph(shape, origin, yaw, size, length, true);
+        return new Telegraph(shape, origin, yaw, size, length, true, false);
     }
 
     /**
-     * The area within about {@code reach} blocks of this one (what a burst of it hits), same steadiness: a circle or a
-     * square grows by reach, a ring by reach on both sides, a cone reaches farther. A line grows by reach on each side
-     * but only by half of it past its ends, so its corners stay near the reach (about 1.1 times it) instead of 1.4 times:
-     * a rectangle stands in for the round-ended shape, slightly short at the very ends.
+     * The same area as one step of a sweep (a wall closing in, a ring or a wave rolling across the arena): a steady
+     * zone drawn at full strength from its first tick to its last, without fading in or out, re-made every few ticks
+     * where the sweep is then. It is steady in every other way ({@link #isSteady()}: no fill, no crest, no end pulse,
+     * owned like a steady zone). When a newer moving zone of the same shape and colour nearby, made in this one's last
+     * tick or later, appears, the client draws only the newer one (WarningZone#takesOverFrom), so steps that overlap by a
+     * tick never show twice and never leave a gap. Pattern: re-make every {@code n} ticks with a life of {@code n + 1}
+     * ({@code telegraph(t.moving(), color, n + 1)} on every {@code n}th tick). Not {@code n}: the old step then goes on
+     * the tick the new one comes, and made from a later() (after the zones' own tick) the client can miss a frame
+     * between them; not more: the extra ticks show both. Called on a steady telegraph it makes it moving (the last wins).
+     */
+    public Telegraph moving() {
+        return new Telegraph(shape, origin, yaw, size, length, true, true);
+    }
+
+    /**
+     * The area within about {@code reach} blocks of this one (what a burst of it hits), same steadiness (moving too): a
+     * circle or a square grows by reach, a ring by reach on both sides, a cone reaches farther. A line grows by reach on
+     * each side but only by half of it past its ends, so its corners stay near the reach (about 1.1 times it) instead of
+     * 1.4 times: a rectangle stands in for the round-ended shape, slightly short at the very ends.
      */
     public Telegraph grown(double reach) {
         float r = (float) reach;
         return switch (shape) {
-            case CIRCLE, SQUARE -> new Telegraph(shape, origin, yaw, size + r, length, steady);
-            case RING -> new Telegraph(shape, origin, yaw, size + r, Math.max(0, length - r), steady);
-            case CONE -> new Telegraph(shape, origin, yaw, size, length + r, steady);
+            case CIRCLE, SQUARE -> new Telegraph(shape, origin, yaw, size + r, length, steady, moving);
+            case RING -> new Telegraph(shape, origin, yaw, size + r, Math.max(0, length - r), steady, moving);
+            case CONE -> new Telegraph(shape, origin, yaw, size, length + r, steady, moving);
             case LINE -> {
                 double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw);
                 Vec3 back = new Vec3(Math.sin(a), 0, -Math.cos(a)).scale(r / 2); // yaw 0 faces +z, as an entity's
-                yield new Telegraph(shape, origin.add(back), yaw, size + r, length + r, steady);
+                yield new Telegraph(shape, origin.add(back), yaw, size + r, length + r, steady, moving);
             }
         };
     }
 
     /** The same shape turned to {@code yawDeg} (CelestialBoss#telegraph uses the boss's facing for a missing direction). */
     public Telegraph facing(float yawDeg) {
-        return new Telegraph(shape, origin, yawDeg, size, length, steady);
+        return new Telegraph(shape, origin, yawDeg, size, length, steady, moving);
     }
 
     /** Yaw in degrees of a direction's horizontal part, like an entity's (0 = +z, -90 = +x); NaN if it has none. */
@@ -125,6 +149,8 @@ public final class Telegraph {
     public float size() { return size; }
     public float length() { return length; }
     public boolean isSteady() { return steady; }
+    /** One step of a sweep ({@link #moving()}): steady, at full strength from its first tick to its last. */
+    public boolean isMoving() { return moving; }
 
     /** A line or cone that was given no horizontal direction: it cannot be drawn or hit-tested as meant. */
     public boolean needsDirection() {
@@ -265,11 +291,12 @@ public final class Telegraph {
             case RING -> len = Mth.clamp(len, 0, Math.max(0, sz - MIN_RING_WIDTH));
             default -> {}
         }
-        return new Telegraph(shape, origin, yaw, sz, len, steady);
+        return new Telegraph(shape, origin, yaw, sz, len, steady, moving);
     }
 
     @Override
     public String toString() {
-        return shape + (steady ? " (steady)" : "") + " at " + origin + " yaw " + yaw + " size " + size + " length " + length;
+        return shape + (moving ? " (moving)" : steady ? " (steady)" : "") + " at " + origin + " yaw " + yaw + " size " + size
+                + " length " + length;
     }
 }

@@ -23,8 +23,10 @@ import net.minecraft.world.phys.AABB;
  * A boss attack's telegraph: the {@link Telegraph} drawn as a flat decal on the ground that fills up over its life
  * and is full on its last tick, the tick the hit lands. Spawn it with {@link CelestialBoss#telegraph} (owned by the
  * attack) or {@link com.celestialascent.core.Fx#warn}. A {@link Telegraph#steady() steady} zone shows its whole area
- * at once instead (lingering hazards). It has no hitbox, never moves, is never saved and removes itself after
- * {@link #life()} ticks. Drawn by client/WarningZoneRenderer in the boss's accent colour; it spawns no particles.
+ * at once instead (lingering hazards), and a {@link Telegraph#moving() moving} one does so at full strength for its
+ * whole short life, handing over to the next step of its sweep ({@link #handedOver()}). It has no hitbox, never
+ * moves, is never saved and removes itself after {@link #life()} ticks. Drawn by client/WarningZoneRenderer in the
+ * boss's accent colour; it spawns no particles.
  *
  * <p>Both sides count the age themselves (smooth, no packet per tick); a client that starts tracking the zone late
  * gets the server's age in the spawn packet.
@@ -42,6 +44,10 @@ public class WarningZone extends Entity {
     private static final EntityDataAccessor<Integer> DATA_LIFE = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_COLOR = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_STEADY = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_MOVING = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_BORN = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.INT);
+    /** How far (blocks) the next step of a sweep may lie from a moving zone, horizontally and vertically, to take over. */
+    private static final double HANDOVER_DISTANCE = 8, HANDOVER_HEIGHT = 4;
 
     /** Ticks lived. */
     private int age;
@@ -51,6 +57,8 @@ public class WarningZone extends Entity {
     private transient float originLift;
     private transient int liftSampledAge;
     private transient boolean liftSampled;
+    /** A newer step of this moving zone's sweep took over ({@link #handedOver()}). */
+    private transient boolean handedOver;
 
     public WarningZone(EntityType<? extends WarningZone> type, Level level) {
         super(type, level);
@@ -76,6 +84,8 @@ public class WarningZone extends Entity {
         entityData.set(DATA_LIFE, life);
         entityData.set(DATA_COLOR, color & 0xFFFFFF);
         entityData.set(DATA_STEADY, t.isSteady());
+        entityData.set(DATA_MOVING, t.isMoving());
+        entityData.set(DATA_BORN, (int) level.getGameTime());
     }
 
     @Override
@@ -87,6 +97,8 @@ public class WarningZone extends Entity {
         builder.define(DATA_LIFE, 20);
         builder.define(DATA_COLOR, 0xFFFFFF);
         builder.define(DATA_STEADY, false);
+        builder.define(DATA_MOVING, false);
+        builder.define(DATA_BORN, 0);
     }
 
     public Shape shape() {
@@ -104,10 +116,44 @@ public class WarningZone extends Entity {
     /** A lingering hazard: the whole area shows at once, without fill or flash. */
     public boolean isSteady() { return entityData.get(DATA_STEADY); }
     public int age() { return age; }
+    /** One step of a sweep ({@link Telegraph#moving()}): steady, at full strength from its first tick to its last. */
+    public boolean isMoving() { return entityData.get(DATA_MOVING); }
+    /** The server's game time it was made on (its low 32 bits; compare by subtracting), the same on the client. */
+    public int born() { return entityData.get(DATA_BORN); }
+
+    /**
+     * Whether this zone takes over from {@code older} as the next step of its sweep: both moving, the same shape and
+     * colour, this one's origin within {@value #HANDOVER_DISTANCE} blocks (and {@value #HANDOVER_HEIGHT} up or down) of
+     * the older one's, and made in the older one's last tick or later ({@link #born()}, server ticks, so packet timing
+     * changes nothing). Zones made on the same tick (parts of one step) and a zone made earlier in the older one's life
+     * do not.
+     */
+    public boolean takesOverFrom(WarningZone older) {
+        int since = born() - older.born();
+        return older != this && isMoving() && older.isMoving() && since > 0 && since >= older.life() - 1
+                && shape() == older.shape() && color() == older.color()
+                && Math.abs(getY() - older.getY()) <= HANDOVER_HEIGHT
+                && Mth.lengthSquared(getX() - older.getX(), getZ() - older.getZ()) <= HANDOVER_DISTANCE * HANDOVER_DISTANCE;
+    }
+
+    /**
+     * Whether a newer zone took over from this moving one ({@link #takesOverFrom}): the renderer then no longer draws it,
+     * so consecutive steps of a sweep that overlap by a tick never show twice. Once true it stays true. Meant for the
+     * client (the renderer asks every frame until a newer zone comes); it answers the same on the server.
+     */
+    public boolean handedOver() {
+        if (handedOver || !isMoving()) return handedOver;
+        AABB near = new AABB(getX() - HANDOVER_DISTANCE, getY() - HANDOVER_HEIGHT, getZ() - HANDOVER_DISTANCE,
+                getX() + HANDOVER_DISTANCE, getY() + HANDOVER_HEIGHT, getZ() + HANDOVER_DISTANCE);
+        for (WarningZone z : level().getEntitiesOfClass(WarningZone.class, near)) {
+            if (z.takesOverFrom(this)) return handedOver = true;
+        }
+        return false;
+    }
 
     /** The area this zone shows, at its position. */
     public Telegraph telegraph() {
-        return new Telegraph(shape(), position(), yaw(), size(), length(), isSteady());
+        return new Telegraph(shape(), position(), yaw(), size(), length(), isSteady(), isMoving());
     }
 
     /** How full the zone is, from 0 when spawned to 1 on its last tick, smooth between ticks (steady zones: 1). */
