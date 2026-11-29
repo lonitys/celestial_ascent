@@ -37,14 +37,14 @@ import org.jetbrains.annotations.Nullable;
  *     projectile the ward reflects back as the boss's own): their damage names their owner as the attacker;</li>
  * <li>any other entity of a boss's that hurts with the boss as the attacker.</li>
  * </ul>
- * NeoForge does not pop the damage when a {@code LivingIncomingDamageEvent} listener cancels it (this mod's own
- * Void set does, for a dash's invulnerability), so a stale boss damage could lie on top of the stack when no hurt is
- * under way. The listener therefore also asks that the boss be the victim's last attacker this very tick
- * ({@code getLastHurtByMob}, which {@code hurt} sets just before it knocks back): a knockback outside the boss's hurt
- * (a player's sweep, an ownerless arrow, another mod's shove) never counts. Neither check alone would do: the last
- * attacker alone would claim every other knockback the victim gets in the same tick after a boss's hit; the stack alone
- * would claim knockbacks on a victim with a stale boss damage. Knockback from vanilla mobs, other mods and players is
- * never touched: its damage names them.
+ * NeoForge does not pop the damage when a {@code LivingIncomingDamageEvent} listener cancels it (this mod cancels none:
+ * its immunities answer the invulnerability check; another mod's listener may), so a stale boss damage could lie on top
+ * of the stack when no hurt is under way. The listener therefore also asks that the boss be the victim's last attacker
+ * this very tick ({@code getLastHurtByMob}, which {@code hurt} sets just before it knocks back): a knockback outside
+ * the boss's hurt (a player's sweep, an ownerless arrow, another mod's shove) never counts. Neither check alone would
+ * do: the last attacker alone would claim every other knockback the victim gets in the same tick after a boss's hit;
+ * the stack alone would claim knockbacks on a victim with a stale boss damage. Knockback from vanilla mobs, other mods
+ * and players is never touched: its damage names them.
  *
  * <p>A knockback a boss gives outside {@code hurt}, on top of a hit (the minion's), goes through {@link #knockback},
  * which marks its victim for the listener. Pushes boss code sets or adds itself are no knockback events and never come

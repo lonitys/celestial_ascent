@@ -7,6 +7,7 @@ import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
+import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -16,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -25,9 +27,12 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.entity.projectile.windcharge.WindCharge;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -38,6 +43,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -491,6 +497,121 @@ public final class BossKnockbackTests {
         }
     }
 
+    /**
+     * The dash refuses damage as vanilla's invulnerability does, not more: {@code /kill} (generic_kill, which bypasses
+     * invulnerability) kills a player in the full Void set during a dash, and the dash does not refuse a creative player's
+     * hit (asked of the invulnerability check: the GameTest server has PvP off); a zombie's hit still does nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void voidDashYieldsToKill(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer p = rig.player(new Vec3(5.5, TOP, 5.5));
+        ServerPlayer admin = rig.player(new Vec3(9.5, TOP, 9.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                rig.wear(p, Abyss.VOID_HELMET.get(), Abyss.VOID_CHESTPLATE.get(), Abyss.VOID_LEGGINGS.get(), Abyss.VOID_BOOTS.get());
+                ArmorSets.onKey(p, 0); // the dash
+                Zombie zombie = rig.zombie(new Vec3(3.5, TOP, 5.5));
+                h.assertFalse(p.hurt(p.damageSources().mobAttack(zombie), 4), "the dash shrugs a zombie's hit off");
+                admin.setGameMode(GameType.CREATIVE);
+                h.assertFalse(p.isInvulnerableTo(p.damageSources().playerAttack(admin)), "the dash does not refuse a creative player's hit");
+                var server = h.getLevel().getServer();
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "kill " + p.getStringUUID());
+                h.assertTrue(p.isDeadOrDying(), "/kill kills during the dash");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The Ascendant set's immunities (lava and fire, falls, drowning, freezing, suffocation, the void, starving, wither)
+     * refuse damage through the invulnerability check, so nothing is left on NeoForge's damage stack: a wearer wading in
+     * lava for a second (vanilla's {@code lavaHurt}, which hurts every tick) keeps an empty stack and all its health, and
+     * so does each other immunity. Other damage still hurts.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void ascendantImmunitiesLeaveNoStaleDamage(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer p = rig.player(new Vec3(5.5, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                rig.wear(p, Abyss.ASC_HELMET.get(), Abyss.ASC_CHESTPLATE.get(), Abyss.ASC_LEGGINGS.get(), Abyss.ASC_BOOTS.get());
+                float health = p.getHealth();
+                for (int i = 0; i < 20; i++) p.lavaHurt();
+                h.assertTrue(p.damageContainers.isEmpty(), "a second in lava leaves no damage on the stack, " + p.damageContainers.size());
+                var src = p.damageSources();
+                for (DamageSource s : List.of(src.lava(), src.inFire(), src.onFire(), src.fall(), src.drown(), src.freeze(), src.inWall(),
+                        src.fellOutOfWorld(), src.starve(), src.wither())) {
+                    h.assertFalse(p.hurt(s, 4), s.getMsgId() + " is refused");
+                }
+                h.assertTrue(p.damageContainers.isEmpty(), "the immunities leave no damage on the stack, " + p.damageContainers.size());
+                CoreTests.eq(h, health, p.getHealth(), "health after them");
+                h.assertTrue(p.hurt(src.generic(), 1), "other damage still hurts");
+            } finally {
+                p.clearFire();
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The Ascendant set's void rescue still works now that the void's damage is refused before it is taken. Below the
+     * world the void's hit is refused, leaving the stack empty, and asking moves no one (the invulnerability check may be
+     * asked more than once: it has no side effects); the set's own tick brings the wearer back to its last footing.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void ascendantVoidRescueStillWorks(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer p = rig.player(new Vec3(5.5, TOP, 5.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                rig.wear(p, Abyss.ASC_HELMET.get(), Abyss.ASC_CHESTPLATE.get(), Abyss.ASC_LEGGINGS.get(), Abyss.ASC_BOOTS.get());
+                p.setOnGround(true);
+                ArmorSets.onTick(new PlayerTickEvent.Post(p)); // the set's tick notes the footing
+                BlockPos footing = p.blockPosition();
+                p.setOnGround(false);
+                int bottom = h.getLevel().getMinBuildHeight();
+                p.moveTo(p.getX(), bottom - 70, p.getZ());
+                h.assertFalse(p.hurt(p.damageSources().fellOutOfWorld(), 4), "the void's hit is refused");
+                h.assertTrue(p.damageContainers.isEmpty(), "and leaves no damage on the stack, " + p.damageContainers.size());
+                h.assertTrue(p.getY() < bottom, "asking moves no one, at " + p.getY());
+                ArmorSets.onTick(new PlayerTickEvent.Post(p)); // the set's tick: the rescue
+                CoreTests.eq(h, footing.above(), p.blockPosition(), "back at its last footing");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The Titan set's frost refuses freezing through the invulnerability check too, leaving nothing on the damage stack:
+     * a wearer with a frost piece takes no freezing damage; one in a Titan set without frost does.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH, skyAccess = true)
+    public static void titanFrostRefusesFreezingWithoutStaleDamage(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        ServerPlayer frost = rig.player(new Vec3(5.5, TOP, 5.5));
+        ServerPlayer plain = rig.player(new Vec3(9.5, TOP, 9.5));
+        h.runAfterDelay(HIT_AT, () -> {
+            try {
+                for (ServerPlayer p : List.of(frost, plain)) rig.wear(p, Titans.HELMET.get(), Titans.CHESTPLATE.get(), Titans.LEGGINGS.get(), Titans.BOOTS.get());
+                frost.getItemBySlot(EquipmentSlot.HEAD).set(Titans.ELEMENT.get(), Element.FROST);
+                float health = frost.getHealth();
+                h.assertFalse(frost.hurt(frost.damageSources().freeze(), 2), "a frost piece refuses freezing");
+                h.assertTrue(frost.damageContainers.isEmpty(), "and leaves no damage on the stack, " + frost.damageContainers.size());
+                CoreTests.eq(h, health, frost.getHealth(), "health after the refused freezing");
+                h.assertTrue(plain.hurt(plain.damageSources().freeze(), 2), "without frost, freezing hurts");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
     /** The ground, lava, players and attackers of one test, all taken away again by {@link #cleanUp}. */
     private static final class Rig {
         private final GameTestHelper h;
@@ -532,6 +653,14 @@ public final class BossKnockbackTests {
             ServerPlayer p = Bosses2Tests.survivalPlayer(h, rel);
             players.add(p);
             return p;
+        }
+
+        /** Puts a full set on {@code p}: helmet, chestplate, leggings, boots. */
+        void wear(ServerPlayer p, Item helmet, Item chest, Item legs, Item boots) {
+            p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(helmet));
+            p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(chest));
+            p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(legs));
+            p.setItemSlot(EquipmentSlot.FEET, new ItemStack(boots));
         }
 
         /** A Frost Titan without AI (it neither moves nor attacks; the test's hits are its only ones). */
@@ -624,6 +753,9 @@ public final class BossKnockbackTests {
 
         void cleanUp() {
             entities.forEach(Entity::discard);
+            for (ServerPlayer p : players) { // what a player who died dropped goes too
+                if (p.isDeadOrDying()) h.getLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(6)).forEach(Entity::discard);
+            }
             players.forEach(p -> h.getLevel().getServer().getPlayerList().remove(p));
             List<Map.Entry<BlockPos, BlockState>> blocks = new ArrayList<>(before.entrySet());
             for (int i = blocks.size() - 1; i >= 0; i--) h.setBlock(blocks.get(i).getKey(), blocks.get(i).getValue()); // the lava first

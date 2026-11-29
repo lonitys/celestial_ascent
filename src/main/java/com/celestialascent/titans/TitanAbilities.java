@@ -110,14 +110,16 @@ public class TitanAbilities implements ArmorAbility {
         }
     }
 
+    /** Frost (level I or more) makes the wearer immune to freezing, refused before it is taken. */
+    @Override
+    public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
+        return source.is(DamageTypes.FREEZE) && lvl(levels(p), Element.FROST) > 0;
+    }
+
     @Override
     public void onHurt(ServerPlayer p, LivingIncomingDamageEvent e) {
         Map<Element, Integer> L = levels(p);
         DamageSource src = e.getSource();
-        if (lvl(L, Element.FROST) > 0 && src.is(DamageTypes.FREEZE)) {
-            e.setCanceled(true);
-            return;
-        }
         if (!(src.getEntity() instanceof LivingEntity attacker) || src.getDirectEntity() != attacker || attacker == p) return;
         int frost = lvl(L, Element.FROST), storm = lvl(L, Element.STORM), magma = lvl(L, Element.MAGMA);
         if (frost >= 1) attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, frost >= 2 ? 3 : 1), p);

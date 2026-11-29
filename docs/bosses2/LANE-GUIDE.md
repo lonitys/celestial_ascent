@@ -322,9 +322,12 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
 (`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down, never into lava or the void: where
 the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets a flat steer to the
-nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Grounded at least as long; none in reach:
-it only floats), renewed while it is still in the air and taken away as it lands. Call it once per hit, never every
-tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
+nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Grounded at least as long), both renewed
+while it is still in the air, Slow Falling taken away as it lands. With no safe ground in reach it only floats: Slow
+Falling renewed while it is in the air, but Grounded keeps its normal `GROUNDED_TICKS`, so it can glide or fly away once
+that ends (a standing rule: never kill through the void); gliding or flying again ends that descent, and the flying rule
+grounds it again. A passenger counts as down; a target that never falls (`SafePush.falls`: a Ghast, anything without
+gravity) gets no descent and, where the pull is unsafe, no pull. Call it once per hit, never every tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
 player's own steering.
 `breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
 
@@ -607,6 +610,9 @@ before you judge a shot. Back up the shots you report.
   knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`, never `victim.knockback(...)`.
   To make something immune, answer `EntityInvulnerabilityCheckEvent` (an armour set: `ArmorAbility.invulnerableTo`),
   never cancel `LivingIncomingDamageEvent`: NeoForge 21.1 then leaves the damage on the victim's damage stack.
+- **A boss explosion names the boss or its projectile as the explosion's source entity** (`level().explode(this, ...)`),
+  never null: `BossKnockback`'s explosion listener can only attribute it through that source, so a null one's knockback
+  stays vanilla's raw push, into the void or lava.
 - **A push after a hit** (an area's shove, a lift, a throw) is made safe together with the hit's knockback:
   `e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push))); e.hasImpulse = true; e.hurtMarked = true;`
   (`CelestialBoss.hitArea`, the Frost Titan's slam, spikes and throw). `SafePush.of(e, push)` followed by `e.push(...)`
