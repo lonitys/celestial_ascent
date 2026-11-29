@@ -203,6 +203,12 @@ def core(variant):
                     t.set(xx, 1, zz, 'polished_diorite' if k else 'chiseled_stone_bricks')
         else:
             t.lantern(x, 1, z)
+    # -- ground under the rest of the square: no snow blocks anywhere in the core (vanilla ice spikes start on them and
+    #    would grow into the fight ring), no soil (no trees inside the walls)
+    for x in range(63):
+        for z in range(63):
+            if t.empty(x, 0, z):
+                t.set(x, 0, z, S.mat(RING, x, 0, z))
     # -- the four gates' sockets at the template edge
     t.jigsaw(C, 0, 0, 'north_up', GATE, PATH, pool_id('vault_wing'), 'minecraft:stone_bricks')
     t.jigsaw(C, 0, 62, 'south_up', GATE, PATH, pool_id('approach'), 'minecraft:stone_bricks')

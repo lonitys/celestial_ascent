@@ -146,24 +146,28 @@ public final class SiteSearch {
         }
         List<int[]> core = ring(step, -1, r.coreRadius());
         int[] h = new int[core.size()];
-        int wet = 0;
+        boolean surfaceLevel = r.level() == SiteRules.Level.SURFACE;
         for (int k = 0; k < h.length; k++) {
             int x = cx + core.get(k)[0], z = cz + core.get(k)[1];
-            int g = t.ground(x, z);
-            int s = r.water() == SiteRules.Water.ANY && r.level() == SiteRules.Level.GROUND ? g : t.surface(x, z);
-            if (s > g) wet++;
-            h[k] = r.level() == SiteRules.Level.SURFACE ? s : g;
+            h[k] = surfaceLevel ? t.surface(x, z) : t.ground(x, z);
         }
         int[] sorted = h.clone();
         Arrays.sort(sorted);
         int median = pct(sorted, 0.5), spread = pct(sorted, 0.9) - pct(sorted, 0.1);
         if (spread > r.maxSpread()) return new Rated(null, Reject.STEEP);
-        float water = wet / (float) h.length;
+        // The water share on a coarser grid (a second terrain query per sample: only every other one).
+        float water = 0;
+        if (r.water() != SiteRules.Water.ANY) {
+            List<int[]> coarse = ring(step * 2, -1, r.coreRadius());
+            int wet = 0;
+            for (int[] o : coarse) if (t.surface(cx + o[0], cz + o[1]) > t.ground(cx + o[0], cz + o[1])) wet++;
+            water = wet / (float) coarse.size();
+        }
         if (!r.water().accepts(water)) return new Rated(null, Reject.WATER);
         if (median < r.minY() || median > r.maxY()) return new Rated(null, Reject.HEIGHT);
         int rise = 0, drop = 0;
         if (r.outerRadius() > r.coreRadius()) {
-            List<int[]> outer = ring(step, r.coreRadius(), r.outerRadius());
+            List<int[]> outer = ring(step * 2, r.coreRadius(), r.outerRadius()); // coarser: only rises and drops matter here
             int[] o = new int[outer.size()];
             for (int k = 0; k < o.length; k++) {
                 int x = cx + outer.get(k)[0], z = cz + outer.get(k)[1];

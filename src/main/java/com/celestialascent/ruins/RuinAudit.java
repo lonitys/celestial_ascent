@@ -57,21 +57,22 @@ public final class RuinAudit {
         String worst = "";
         java.util.List<String> where = new java.util.ArrayList<>();
         for (StructurePiece p : start.getPieces()) {
-            if (!surfacePiece(p)) continue;
-            BoundingBox b = p.getBoundingBox();
+            if (!surfacePiece(p) || !(p instanceof PoolElementStructurePiece pe)) continue;
+            // The piece's own bottom layer (its template's y = 0 blocks that need support), not the land in its box.
+            var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(name(p))).orElse(null);
+            if (template == null || template.palettes.isEmpty()) continue;
             int here = 0;
-            for (int x = b.minX(); x <= b.maxX(); x++) {
-                for (int z = b.minZ(); z <= b.maxZ(); z++) {
-                    BlockState s = level.getBlockState(new BlockPos(x, b.minY(), z));
-                    if (!s.blocksMotion()) continue;
-                    BlockPos below = new BlockPos(x, b.minY() - 1, z);
-                    // Over another piece of the ruin (the vault's stair shaft under its hall) is by design.
-                    if (start.getPieces().stream().anyMatch(o -> o != p && o.getBoundingBox().isInside(below))) continue;
-                    checked++;
-                    if (open(level.getBlockState(below))) {
-                        here++;
-                        if (where.size() < 4) where.add(below.toShortString() + " " + level.getBlockState(below).getBlock().getName().getString());
-                    }
+            for (var info : template.palettes.get(0).blocks()) {
+                if (info.pos().getY() != 0 || !FoundationProcessor.supports(info.state()) || info.state().is(net.minecraft.world.level.block.Blocks.JIGSAW)) continue;
+                BlockPos at = net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(info.pos(),
+                        net.minecraft.world.level.block.Mirror.NONE, pe.getRotation(), BlockPos.ZERO).offset(pe.getPosition());
+                BlockPos below = at.below();
+                // Over another piece of the ruin (the vault's stair shaft under its hall) is by design.
+                if (start.getPieces().stream().anyMatch(o -> o != p && o.getBoundingBox().isInside(below))) continue;
+                checked++;
+                if (open(level.getBlockState(below))) {
+                    here++;
+                    if (where.size() < 4) where.add(below.toShortString() + " " + level.getBlockState(below).getBlock().getName().getString());
                 }
             }
             floating += here;

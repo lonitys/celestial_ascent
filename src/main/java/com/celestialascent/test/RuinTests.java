@@ -348,6 +348,42 @@ public final class RuinTests {
         h.succeed();
     }
 
+    /**
+     * Over a drop of 9 (more than the ruin list's solid depth of 5) the foundation builds stilts, not a wall: full columns
+     * on the 4-block grid and at the corners, arches along the grid lines (deep next to a stilt, one block mid-span),
+     * only the top layer in between.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void foundationBuildsStiltsOverBigDrops(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var pool = RuinPlacer.pool(level, "ruins/frost/vault_hall").get().value();
+        var element = (SinglePoolElement) pool.getShuffledTemplates(net.minecraft.util.RandomSource.create(1)).stream()
+                .filter(e -> e.toString().contains("vault_hall_a")).findFirst().orElseThrow();
+        int x0 = PROC_X + 64;
+        int ground = level.getChunkSource().getGenerator().getFirstOccupiedHeight(x0, Z,
+                net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
+        BlockPos at = new BlockPos(x0, ground + 10, Z);
+        BoundingBox area = new BoundingBox(at.getX() - 2, ground + 1, at.getZ() - 2, at.getX() + 16, at.getY() + 12, at.getZ() + 16);
+        for (int cx = area.minX() >> 4; cx <= area.maxX() >> 4; cx++) for (int cz = area.minZ() >> 4; cz <= area.maxZ() >> 4; cz++) level.getChunk(cx, cz);
+        placeAndRead(level, element, at, area);
+        java.util.function.BiFunction<Integer, Integer, Integer> filled = (dx, dz) -> {
+            int n = 0;
+            for (int y = at.getY() - 1; y > ground; y--) if (!level.getBlockState(at.offset(dx, y - at.getY(), dz)).isAir()) n++;
+            return n;
+        };
+        int drop = at.getY() - 1 - ground;
+        int stilts = 0;
+        for (int dx = 0; dx <= 12; dx += 4) for (int dz = 0; dz <= 12; dz += 4) if (filled.apply(dx, dz) == drop) stilts++;
+        CoreTests.eq(h, 16, stilts, "stilts on the 4-block grid reaching the ground");
+        CoreTests.eq(h, 1, filled.apply(2, 0), "mid-span of an edge arch: only the top layer");
+        h.assertTrue(filled.apply(1, 0) >= 2 && filled.apply(1, 0) < drop, "next to a stilt the arch is deeper: " + filled.apply(1, 0));
+        CoreTests.eq(h, 1, filled.apply(2, 2), "between the grid lines: only the top layer");
+        for (BlockPos p : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
+            level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
+        }
+        h.succeed();
+    }
+
     private static Map<BlockPos, BlockState> placeAndRead(ServerLevel level, SinglePoolElement element, BlockPos at, BoundingBox area) {
         for (BlockPos p : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
             level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);

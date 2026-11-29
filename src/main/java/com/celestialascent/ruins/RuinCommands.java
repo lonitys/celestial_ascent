@@ -67,7 +67,35 @@ public final class RuinCommands {
                                     StructureStart start = level.getChunk(p.getX() >> 4, p.getZ() >> 4, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(holder.value());
                                     String what = start == null ? "?" : start.getPieces().size() + " pieces, core " + RuinAudit.name(start.getPieces().get(0))
                                             + " " + start.getPieces().get(0).getBoundingBox();
+                                    if (start != null) {
+                                        var box = start.getBoundingBox();
+                                        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
+                                            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) level.getChunk(cx, cz);
+                                        BlockPos altar = null;
+                                        var core = start.getPieces().get(0).getBoundingBox();
+                                        var altarBlock = com.celestialascent.titans.Titans.ALTARS.get(com.celestialascent.titans.Element.FROST).get();
+                                        for (BlockPos q : BlockPos.betweenClosed(core.minX(), core.minY(), core.minZ(), core.maxX(), core.minY() + 6, core.maxZ())) {
+                                            if (level.getBlockState(q).is(altarBlock)) {
+                                                altar = q.immutable();
+                                                break;
+                                            }
+                                        }
+                                        what += "; audit: " + RuinAudit.audit(level, start, altar);
+                                        for (var piece : start.getPieces()) LOG.info("[ruins]   {} {}", RuinAudit.name(piece), piece.getBoundingBox());
+                                    }
                                     return say(src, "found " + holder.unwrapKey().get().location() + " at " + p.toShortString() + " in " + ms + " ms: " + what);
+                                })))))
+                        .then(Commands.literal("column").then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
+                                .then(Commands.argument("y", IntegerArgumentType.integer()).executes(ctx -> {
+                                    var src = ctx.getSource();
+                                    ServerLevel level = src.getLevel();
+                                    int x = IntegerArgumentType.getInteger(ctx, "x"), z = IntegerArgumentType.getInteger(ctx, "z"), y = IntegerArgumentType.getInteger(ctx, "y");
+                                    StringBuilder sb = new StringBuilder("column " + x + " " + z + ":");
+                                    for (int yy = y + 4; yy >= y - 8; yy--) {
+                                        sb.append(' ').append(yy).append('=').append(net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                                                .getKey(level.getBlockState(new BlockPos(x, yy, z)).getBlock()).getPath());
+                                    }
+                                    return say(src, sb.toString());
                                 })))))
                         .then(Commands.literal("bench").then(Commands.argument("x", IntegerArgumentType.integer())
                                 .then(Commands.argument("z", IntegerArgumentType.integer()).then(Commands.argument("chunks", IntegerArgumentType.integer(1, 24)).executes(ctx -> {
