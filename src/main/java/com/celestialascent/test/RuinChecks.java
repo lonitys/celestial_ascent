@@ -171,6 +171,8 @@ public final class RuinChecks {
         CoreTests.eq(h, ground(level, x, z), floor, "the fight floor lies at the site's ground height");
         CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
         CoreTests.eq(h, List.of(), ringBlocked(level, altar, c, floor), "the fight ring is clear above 1 block");
+        var audit = RuinAudit.audit(level, start, altar);
+        h.assertTrue(audit.checked() > 1000 && audit.floating() == 0, "no surface piece floats: " + audit);
         int open = 0, r = (int) c.fightFloor();
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {

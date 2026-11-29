@@ -27,7 +27,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *   <li>{@code /celestialascent ruins bench <x> <z> <chunks>}: times generating the chunks (fully) in a square of that
  *       many chunks around (x, z) and logs it (world generation cost);</li>
  *   <li>{@code mapbench <element> <x> <z>}: times the Titansmith's shrine-map offer of a villager at (x, z);</li>
- *   <li>{@code sitebench <id> <x> <z> <cells>}: times the site search alone at the structure cells around (x, z);</li>
+ *   <li>{@code sitebench <id> <x> <z> <cells> [biome_share]}: times the site search alone at the structure cells around (x, z),
+ *       optionally with another biome share (the find rate a stricter rule would have);</li>
  *   <li>{@code placebench <id> <x> <z> <times>}: times placing the ruin's core, per chunk.</li>
  * </ul>
  */
@@ -100,7 +101,11 @@ public final class RuinCommands {
                                 .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
                                         .then(Commands.argument("cells", IntegerArgumentType.integer(0, 40)).executes(ctx ->
                                                 siteBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
-                                                        IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "cells"))))))))
+                                                        IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "cells"), -1))
+                                                .then(Commands.argument("biome_share", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0, 1)).executes(ctx ->
+                                                        siteBench(ctx.getSource(), StringArgumentType.getString(ctx, "id"), IntegerArgumentType.getInteger(ctx, "x"),
+                                                                IntegerArgumentType.getInteger(ctx, "z"), IntegerArgumentType.getInteger(ctx, "cells"),
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "biome_share")))))))))
                         .then(Commands.literal("placebench").then(Commands.argument("id", StringArgumentType.word())
                                 .then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("z", IntegerArgumentType.integer())
                                         .then(Commands.argument("times", IntegerArgumentType.integer(1, 50)).executes(ctx ->
@@ -157,7 +162,7 @@ public final class RuinCommands {
      * The site search alone for ruin {@code id} at the potential chunk of every structure cell within {@code cells} cells
      * of (x, z) (the same chunks for every run: the seed decides them): time per check, accepted sites. Uncached.
      */
-    private static int siteBench(CommandSourceStack src, String id, int x, int z, int cells) {
+    private static int siteBench(CommandSourceStack src, String id, int x, int z, int cells, float biomeShare) {
         ServerLevel level = src.getLevel();
         var holder = RuinPlacer.structure(level, id).orElse(null);
         if (holder == null || !(holder.value() instanceof RuinStructure ruin)) return say(src, "no such ruin");
@@ -170,17 +175,22 @@ public final class RuinCommands {
         long seed = level.getChunkSource().getGeneratorState().getLevelSeed();
         int sx = Math.floorDiv(x >> 4, p.spacing()), sz = Math.floorDiv(z >> 4, p.spacing());
         SiteSearch.Stats stats = new SiteSearch.Stats();
+        SiteRules r = ruin.site();
+        if (biomeShare >= 0) { // what-if: the same rules with another biome share (find rate)
+            r = new SiteRules(r.searchRadius(), r.searchStep(), r.coreRadius(), r.sampleStep(), r.maxSpread(), r.outerRadius(), r.maxOuterRise(),
+                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY());
+        }
         long t0 = System.nanoTime();
         for (int i = -cells; i <= cells; i++) {
             for (int j = -cells; j <= cells; j++) {
                 ChunkPos c = p.getPotentialStructureChunk(seed, (sx + i) * p.spacing(), (sz + j) * p.spacing());
                 var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
                         level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, ruin.biomes()::contains);
-                SiteSearch.find(SiteSearch.terrain(ctx), ruin.site(), c.getMiddleBlockX(), c.getMiddleBlockZ(), stats);
+                SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats);
             }
         }
         double ms = (System.nanoTime() - t0) / 1e6;
-        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s: %.0f ms in all; %s", id, ms, stats));
+        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s (biome share %.2f): %.0f ms in all; %s", id, r.biomeShare(), ms, stats));
     }
 
     /**

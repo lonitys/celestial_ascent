@@ -18,7 +18,7 @@
     "max_outer_rise": 8,
     "max_outer_drop": 7,
     "water": "dry",
-    "biome_share": 0.75,
+    "biome_share": 0.9,
     "min_y": 58
   },
   "skirt": {

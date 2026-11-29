@@ -75,7 +75,7 @@ public final class RuinAudit {
                         net.minecraft.world.level.block.Mirror.NONE, pe.getRotation(), BlockPos.ZERO).offset(pe.getPosition());
                 BlockPos below = at.below();
                 // Over another piece of the ruin (the vault's stair shaft under its hall) is by design.
-                if (start.getPieces().stream().anyMatch(o -> o != p && o.getBoundingBox().isInside(below))) continue;
+                if (start.getPieces().stream().anyMatch(o -> o != p && o instanceof PoolElementStructurePiece && o.getBoundingBox().isInside(below))) continue;
                 checked++;
                 if (open(level.getBlockState(below))) {
                     here++;

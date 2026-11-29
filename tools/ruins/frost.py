@@ -811,7 +811,7 @@ def main():
     D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', skirt={
         'margin': 16, 'building_margin': 12, 'max_cut': 16, 'max_fill': 16}, site={
         'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 5,
-        'outer_radius': 44, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'dry', 'biome_share': 0.75, 'min_y': 58})
+        'outer_radius': 44, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'dry', 'biome_share': 0.9, 'min_y': 58})
     D.structure_set(SID, 24, 9, 715261001, exclusion=('minecraft:villages', 8))
     D.tags(SID, BIOMES)
     print('frost shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')

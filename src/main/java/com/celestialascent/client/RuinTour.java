@@ -31,9 +31,10 @@ import java.util.Map;
 
 /**
  * Showcase "ruin tour" (Ruins 2.0): finds frost shrines in real terrain of the dev world (fresh land far out, several
- * sites so the variants show), audits each ({@link RuinAudit}: floating parts, the fight ring) and photographs it from
- * above, from a corner, along the approach, into the arena, from outside at ground level, at the vault hall and inside
- * the vault; reads a tablet (the codex opens at its inscription); at night once. Then the boss check: the Frost Titan at
+ * sites so the variants show; prepare it with tools/devworld/prepare.sh), audits each ({@link RuinAudit}: floating
+ * parts, the fight ring) and photographs it from above, from a corner, along the approach, into the arena, from outside
+ * at ground level on two sides (how the skirt meets the land), at an outer building and the vault hall and inside the
+ * vault; reads a tablet (the codex opens at its inscription); at night once. Then the boss check: the Frost Titan at
  * the shrine's altar, its stage 2 freeze and glacier walls, and its death restoring the arena (compared block by block).
  *
  * <p>Every step is named ruin_frost_*, so {@code -PshowcaseOnly="ruin_.*"} runs the tour alone.
@@ -56,7 +57,8 @@ final class RuinTour {
     record Tour(String structure, String key, String dimension, int[][] origins) {}
 
     static final List<Tour> TOURS = List.of(
-            // frost shrines found from these: variants b, a, a, a with the frost site rules
+            // frost shrines found from these (R-1's locate positions; the fourth now finds its neighbour: R-1's fourth
+            // straddled a stony shore, which the stricter biome share refuses)
             new Tour("frost_shrine", "frost", "minecraft:overworld", new int[][]{{-19024, 34368}, {36160, 24976}, {-41376, -18704}, {-56304, 4064}}));
 
     /** The ruin being shown (server thread). */
@@ -80,7 +82,9 @@ final class RuinTour {
             Showcase.step(250, s + "_aerial", 0, 0, CameraType.FIRST_PERSON, p -> view(p, new Vec3(52, 44, 52), new Vec3(0, -4, 0)));
             Showcase.step(250, s + "_approach", 0, 0, CameraType.FIRST_PERSON, RuinTour::approach);
             Showcase.step(200, s + "_arena", 0, 0, CameraType.FIRST_PERSON, RuinTour::arena);
-            Showcase.step(200, s + "_edge", 0, 0, CameraType.FIRST_PERSON, RuinTour::edge);
+            Showcase.step(200, s + "_edge", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 20));
+            Showcase.step(200, s + "_edge2", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 200));
+            Showcase.step(200, s + "_outer", 0, 0, CameraType.FIRST_PERSON, p -> piece(p, "watch_post|shrine_house", 5, 12, 4));
             Showcase.step(200, s + "_hall", 0, 0, CameraType.FIRST_PERSON, p -> piece(p, "vault_hall", 4, 13, -4));
             Showcase.step(120, s + "_shaft", 0, 0, CameraType.FIRST_PERSON, RuinTour::shaft);
             Showcase.step(150, s + "_vault", 0, 0, CameraType.FIRST_PERSON, p -> inside(p, "vault_ante"));
@@ -180,13 +184,16 @@ final class RuinTour {
         lookFrom(p, a.add(dirSnap.scale(24)).add(0, -1, 0).add(0, 1.62, 0), a.add(0, -0.5, 0));
     }
 
-    /** From outside, on the ground beyond a tower, looking at the wall's foot: how the ruin meets the land. */
-    private static void edge(ServerPlayer p) {
+    /**
+     * From outside, on the ground beyond the ruin's edge (and its skirt), at {@code degrees} around it, looking at the
+     * wall's foot: how the ruin meets the land.
+     */
+    private static void edge(ServerPlayer p, double degrees) {
         if (altar == null) return;
         ServerLevel level = p.serverLevel();
         Vec3 a = Vec3.atBottomCenterOf(altar);
-        double ang = Math.toRadians(20);
-        int x = (int) Math.round(a.x + Math.cos(ang) * 46), z = (int) Math.round(a.z + Math.sin(ang) * 46);
+        double ang = Math.toRadians(degrees);
+        int x = (int) Math.round(a.x + Math.cos(ang) * 54), z = (int) Math.round(a.z + Math.sin(ang) * 54);
         level.getChunk(x >> 4, z >> 4);
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         lookFrom(p, new Vec3(x + 0.5, y + 3, z + 0.5), a.add(0, -1, 0));
