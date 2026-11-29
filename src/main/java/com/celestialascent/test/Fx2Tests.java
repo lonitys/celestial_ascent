@@ -635,10 +635,10 @@ public final class Fx2Tests {
             AABB box = Fx2Shapes.bounds(s).inflate(1e-6);
             for (int strike = 0; strike < 6; strike++) {
                 for (int depth = 1; depth <= 7; depth++) {
-                    for (float[] line : Fx2Shapes.bolt(s, strike, depth, 4)) {
+                    for (float[] line : Fx2Shapes.bolt(s, strike, depth, 4)) { // relative to from
                         for (int k = 0; k < line.length; k += 3) {
-                            check(h, box.contains(line[k], line[k + 1], line[k + 2]), s.kind() + " point " + line[k] + ","
-                                    + line[k + 1] + "," + line[k + 2] + " outside " + box);
+                            double x = s.from().x + line[k], y = s.from().y + line[k + 1], z = s.from().z + line[k + 2];
+                            check(h, box.contains(x, y, z), s.kind() + " point " + x + "," + y + "," + z + " outside " + box);
                         }
                     }
                 }
@@ -661,7 +661,11 @@ public final class Fx2Tests {
         CoreTests.eq(h, 1 + branches, lines.length, "main channel plus branches");
         float[] main = lines[0];
         CoreTests.eq(h, (32 + 1) * 3, main.length, "2^depth segments");
-        check(h, main[0] == (float) sky.x && main[main.length - 2] == (float) ground.y, "from the sky to the strike");
+        check(h, main[0] == 0 && main[1] == 0 && main[main.length - 2] == (float) (ground.y - sky.y), "from the sky to the strike (relative)");
+        // far from the origin the lines are the same (relative to from: no float jitter at 20 million blocks)
+        Vec3 far = new Vec3(2.0E7, 0, -2.0E7);
+        float[][] there = Fx2Shapes.bolt(Fx2.bolt(sky.add(far), ground.add(far), 6).seed(777), 0, 5, 4);
+        check(h, Arrays.deepEquals(Fx2Shapes.bolt(a, 0, 5, 4), there), "the same bolt 20 million blocks out");
         // A lower quality draws every other point of a higher one: the same silhouette
         float[] low = Fx2Shapes.bolt(a, 0, 3, 2)[0];
         for (int i = 0; i <= 8; i++) {
@@ -707,6 +711,11 @@ public final class Fx2Tests {
         check(h, Fx2.pool(o, Double.NaN, 20).problem() != null, "NaN");
         check(h, Fx2.pool(o, -1, 20).problem() != null, "a size below zero");
         check(h, Fx2.bolt(o, o.add(0, 200, 0), 5).problem() != null, "too far");
+        Vec3 edge = new Vec3(Fx2.MAX_COORD + 1, 64, 0);
+        check(h, Fx2.pool(edge, 3, 20).problem() != null, "past the world's edge");
+        check(h, Fx2.pool(edge, 3, 20).sanitized() == null, "past the world's edge cannot be fixed");
+        check(h, Fx2.pool(new Vec3(1, 64, 1.0E300), 3, 20).problem() != null, "1e300");
+        check(h, Fx2.pool(new Vec3(Fx2.MAX_COORD - 10, 64, 0), 3, 20).problem() == null, "just inside is fine");
         Spec fixed = Fx2.wave(o, o, 2, 200, 0).sanitized();
         check(h, fixed != null && fixed.problem() == null, "sanitized is fine: " + fixed);
         check(h, Fx2.pool(o, Double.NaN, 20).sanitized() == null, "NaN cannot be fixed");

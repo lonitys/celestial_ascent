@@ -45,6 +45,7 @@ final class BoltPainter {
         int glowRgb = s.color() != 0 ? s.color() : DEFAULT_GLOW;
         float gr = ((glowRgb >> 16) & 255) / 255f, gg = ((glowRgb >> 8) & 255) / 255f, gb = (glowRgb & 255) / 255f;
         float b = (float) bright;
+        double ox = s.from().x - cx, oy = s.from().y - cy, oz = s.from().z - cz; // the lines are relative to from
         for (int l = 0; l < cache.lines.length; l++) {
             float[] line = cache.lines[l];
             int n = line.length / 3;
@@ -54,9 +55,9 @@ final class BoltPainter {
                 widths = new float[n];
             }
             for (int i = 0; i < n; i++) {
-                pts[i * 3] = (float) (line[i * 3] - cx);
-                pts[i * 3 + 1] = (float) (line[i * 3 + 1] - cy);
-                pts[i * 3 + 2] = (float) (line[i * 3 + 2] - cz);
+                pts[i * 3] = (float) (line[i * 3] + ox);
+                pts[i * 3 + 1] = (float) (line[i * 3 + 1] + oy);
+                pts[i * 3 + 2] = (float) (line[i * 3 + 2] + oz);
             }
             boolean branch = l > 0;
             float scale = branch ? 0.55f : 1f;
@@ -77,9 +78,9 @@ final class BoltPainter {
         // where it strikes (a bolt) or both ends (an arc): a soft glow
         float[] main = cache.lines[0];
         int last = main.length / 3 - 1;
-        glow(be, white, main[last * 3] - cx, main[last * 3 + 1] - cy, main[last * 3 + 2] - cz,
+        glow(be, white, main[last * 3] + ox, main[last * 3 + 1] + oy, main[last * 3 + 2] + oz,
                 s.width() * (s.kind() == Kind.BOLT ? 3.2f : 1.4f), 0.5f * b, gr, gg, gb);
-        if (s.kind() == Kind.ARC) glow(be, white, main[0] - cx, main[1] - cy, main[2] - cz, s.width() * 1.4f, 0.5f * b, gr, gg, gb);
+        if (s.kind() == Kind.ARC) glow(be, white, main[0] + ox, main[1] + oy, main[2] + oz, s.width() * 1.4f, 0.5f * b, gr, gg, gb);
         return strike;
     }
 

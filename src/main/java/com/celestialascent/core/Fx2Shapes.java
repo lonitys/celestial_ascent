@@ -65,7 +65,7 @@ public final class Fx2Shapes {
      * </ul>
      */
     public static void surface(Spec s, int part, double t, double u, double v, double[] out) {
-        out[SHADE] = 0;
+        out[BODY] = out[BAND] = out[DEEP] = out[CRUST] = out[SHADE] = 0; // every slot past the position starts empty
         switch (s.kind()) {
             case WAVE -> wave(s, part, t, u, v, out);
             case WALL -> wall(s, t, u, v, out);
@@ -660,7 +660,8 @@ public final class Fx2Shapes {
 
     /**
      * The lightning's polylines for one stroke: the main channel first ({@code 2^depth} segments from {@code from} to
-     * {@code to}), then its side branches (bolts only, at most {@code maxBranches}), each as x, y, z triples. Seeded
+     * {@code to}), then its side branches (bolts only, at most {@code maxBranches}), each as x, y, z triples relative to
+     * {@code from} (floats stay exact far from the origin; add {@code from} in double precision). Seeded
      * midpoint displacement: the same spec, stroke and depth give the same lines on every client, and a lower depth gives
      * every other point of a higher one (the silhouette is the same at every quality). A bolt's main channel is the same
      * in every stroke; an arc's changes with it.
@@ -669,7 +670,7 @@ public final class Fx2Shapes {
         int d = Math.max(1, Math.min(8, depth));
         boolean arc = s.kind() == Kind.ARC;
         long mainSeed = arc ? mix(s.seed(), strike, 77) : s.seed();
-        Vec3 from = s.from(), to = s.to();
+        Vec3 from = Vec3.ZERO, to = s.to().subtract(s.from()); // relative to from
         float[] main = displace(from, to, d, arc ? ARC_ROUGH : BOLT_ROUGH, mainSeed);
         int n = arc ? 0 : Math.min(boltBranches(s), Math.max(0, maxBranches));
         float[][] lines = new float[1 + n][];

@@ -143,6 +143,22 @@ final class SheetPainter {
         };
     }
 
+    /**
+     * The length a wave's profile (back foot over the crest to the lip, or foot up the face to the lip) never exceeds,
+     * with its ripples: its tiling counts on it.
+     */
+    static double waveArcBound(Spec s) {
+        return WAVE_ARC * s.height() + 1;
+    }
+
+    /** Most profile lengths per wave height ({@link #waveArcBound}; Fx2PaintTests checks it over its shapes). */
+    private static final double WAVE_ARC = 6;
+
+    /** A wave's tile size (blocks per repeat): never more than {@link #MAX_TILES} across it or up its profile. */
+    private static double waveTile(Spec s, double tile) {
+        return Math.max(tile, Math.max(2 * s.width(), waveArcBound(s)) / MAX_TILES);
+    }
+
     private static int lines(double extent, double cell, int min) {
         return (int) Math.max(min, Math.min(100, Math.ceil(extent / cell) + 1));
     }
@@ -176,7 +192,7 @@ final class SheetPainter {
         boolean arcV = false;
         switch (s.kind()) {
             case WAVE -> {
-                double ext = 2 * w, ut = Math.max(tile, ext / MAX_TILES);
+                double ext = 2 * w, ut = waveTile(s, tile);
                 aU = ext / ut;
                 if (waveFoam) {
                     aV = Math.max(1, s.height()) * 2.5 / ut;
@@ -187,7 +203,7 @@ final class SheetPainter {
             }
             case WALL -> {
                 double lh = Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z), hn = Fx2Hits.wallHeight(s, t);
-                double ut = Math.max(tile, Math.max(lh, hn) / MAX_TILES);
+                double ut = Math.max(tile, Math.max(lh, s.height()) / MAX_TILES); // its full height: one size all its life
                 aU = lh / ut;
                 aV = hn / ut;
                 bV = t * (lava ? 0.03 : 0.12); // falling
@@ -202,7 +218,7 @@ final class SheetPainter {
                     bV = t * (lava ? 0.02 : 0.09); // drawn in to the eye along the spiral
                 } else if (vortex) {
                     double r = Math.max(0.3, s.inner()), len = s.from().distanceTo(s.to());
-                    double ut = Math.max(tile * 0.5, len / MAX_TILES);
+                    double ut = Math.max(tile * 0.5, Math.max(2 * Math.PI * r, len) / MAX_TILES);
                     aU = Math.max(1, Math.round(2 * Math.PI * r / ut));
                     bU = -3 * Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * aU;
                     aV = len / ut;
@@ -219,7 +235,7 @@ final class SheetPainter {
             }
             case TUBE -> {
                 double r = Math.max(w, s.inner()), len = s.from().distanceTo(s.to());
-                double ut = Math.max(tile, len / MAX_TILES);
+                double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES); // around or along: never past MAX_TILES
                 aU = Math.max(1, Math.round(2 * Math.PI * r / ut));
                 double head = Fx2Hits.tubeHead(s, t), tail = Fx2Hits.tubeTail(s, t);
                 aV = (head - tail) * len / ut;
@@ -230,13 +246,15 @@ final class SheetPainter {
                 aU = aV = 2 * w / ut;
                 bU = (s.from().x - w) / ut; // anchored to the world, like the water blocks around it
                 bV = (s.from().z - w) / ut;
+                bU -= Math.floor(bU / 4) * 4; // less whole repeats of every layer (1, 2, 4 tiles): exact far out
+                bV -= Math.floor(bV / 4) * 4;
                 if (lava) { // the crust drifts (Fx2Shapes moves its islands the same way)
                     bU -= Fx2Shapes.poolDriftX(s) * t / ut;
                     bV -= Fx2Shapes.poolDriftZ(s) * t / ut;
                 }
             }
             case DOME -> {
-                double ut = Math.max(tile, 2 * Math.PI * w / MAX_TILES);
+                double ut = Math.max(tile, Math.max(2 * Math.PI * w, Math.PI * (w + s.height())) / MAX_TILES);
                 aU = Math.max(1, Math.round(2 * Math.PI * w / ut));
                 aV = (s.has(Fx2.SPHERE) ? Math.PI : Math.PI / 2) * (w + s.height()) * 0.5 / ut;
             }
@@ -258,8 +276,12 @@ final class SheetPainter {
                 lx = out[0];
                 ly = out[1];
                 lz = out[2];
-                baseT[j] = (float) (len / Math.max(tile, 2 * w / MAX_TILES) + bV);
+                baseT[j] = (float) len;
             }
+            // the tiles up the profile: never more than its bound allows (the estimate counts on it), so a profile
+            // longer than its bound (never seen) stretches its texture a little instead
+            double ut = waveTile(s, tile), unit = Math.max(ut, len / Math.max(1, waveArcBound(s) / ut));
+            for (int j = 0; j < n0; j++) baseT[j] = (float) (baseT[j] / unit + bV);
             nv = splitTable(vs, tv, n0);
         } else {
             nv = split(vs, tv, res[1], aV, bV);
@@ -381,12 +403,12 @@ final class SheetPainter {
      */
     private static int split(double[] ps, float[] ts, int n0, double a, double b) {
         int n = 0;
-        for (int k = 0; k < n0 && n < MAX; k++) {
+        for (int k = 0; k + 1 < n0 && n < MAX - 1; k++) {
             double p0 = k / (double) (n0 - 1);
             double t0 = a * p0 + b;
             ps[n] = p0;
             ts[n++] = (float) t0;
-            if (k + 1 == n0 || a <= 1e-9) continue;
+            if (a <= 1e-9) continue;
             double t1 = a * ((k + 1) / (double) (n0 - 1)) + b;
             for (double m = Math.floor(t0) + 1; m < t1 - 1e-6 && n < MAX - 1; m++) {
                 if (m - t0 < 1e-6) continue;
@@ -394,16 +416,18 @@ final class SheetPainter {
                 ts[n++] = (float) m;
             }
         }
+        // the last line always lies at 1, even past MAX lines: no hole, and a closed shape's seam meets its start
+        ps[n] = 1;
+        ts[n++] = (float) (a + b);
         return n;
     }
 
     /** As {@link #split}, with T given at the even lines in {@link #baseT} (rising), linear between them. */
     private int splitTable(double[] ps, float[] ts, int n0) {
         int n = 0;
-        for (int k = 0; k < n0 && n < MAX; k++) {
+        for (int k = 0; k + 1 < n0 && n < MAX - 1; k++) {
             ps[n] = base[k];
             ts[n++] = baseT[k];
-            if (k + 1 == n0) continue;
             double t0 = baseT[k], t1 = baseT[k + 1];
             if (t1 - t0 <= 1e-9) continue;
             for (double m = Math.floor(t0) + 1; m < t1 - 1e-6 && n < MAX - 1; m++) {
@@ -412,6 +436,8 @@ final class SheetPainter {
                 ts[n++] = (float) m;
             }
         }
+        ps[n] = base[n0 - 1];
+        ts[n++] = baseT[n0 - 1];
         return n;
     }
 

@@ -117,6 +117,8 @@ public final class Fx2 {
     public static final int MAX_TICKS = 12_000;
     /** Largest width, height or inner size, and longest distance between {@code from} and {@code to}. */
     public static final double MAX_SIZE = 64, MAX_SPAN = 128;
+    /** Farthest a position may lie from the origin on any axis (the world's hard edge, Level.MAX_LEVEL_SIZE). */
+    public static final double MAX_COORD = 3.0E7;
 
     /**
      * The description of one effect. Positions are world coordinates; sizes in blocks. What the three sizes mean
@@ -209,16 +211,18 @@ public final class Fx2 {
         }
 
         /**
-         * What is wrong with this spec, or null when it can be drawn as it is: values that are not finite, sizes below
-         * zero or above {@link #MAX_SIZE}, a life outside 1 to {@link #MAX_TICKS}, {@code from} and {@code to} more than
-         * {@link #MAX_SPAN} apart, or a kind that needs a direction (wave, wall: horizontal; funnel, tube, bolt, arc:
-         * any) without one.
+         * What is wrong with this spec, or null when it can be drawn as it is: values that are not finite, a position
+         * past {@link #MAX_COORD} (the world's edge: its bounds could overflow), sizes below zero or above
+         * {@link #MAX_SIZE}, a life outside 1 to {@link #MAX_TICKS}, {@code from} and {@code to} more than {@link #MAX_SPAN}
+         * apart, or a kind that needs a direction (wave, wall: horizontal; funnel, tube, bolt, arc: any) without one. (The
+         * boss also refuses positions outside its level's world border, {@code BossFx}.)
          */
         public String problem() {
             if (kind == null || material == null || from == null || to == null) return "missing kind, material or position";
             if (!finite(from) || !finite(to) || !Float.isFinite(width) || !Float.isFinite(height) || !Float.isFinite(inner)) {
                 return "values that are not finite";
             }
+            if (!inWorld(from) || !inWorld(to)) return "a position past " + MAX_COORD + " blocks from the origin";
             if (ticks < 1 || ticks > MAX_TICKS) return "ticks " + ticks + " outside 1.." + MAX_TICKS;
             if (width < 0 || height < 0 || inner < 0) return "a size below zero";
             if (width > MAX_SIZE || height > MAX_SIZE || inner > MAX_SIZE) return "a size above " + MAX_SIZE;
@@ -238,12 +242,13 @@ public final class Fx2 {
 
         /**
          * A copy that can be drawn: sizes clamped, the life clamped, unknown flags dropped, and a missing direction
-         * replaced (south for waves and walls, up for funnels, one block for the rest). Values that are not finite cannot
-         * be fixed: then null.
+         * replaced (south for waves and walls, up for funnels, one block for the rest). Values that are not finite and
+         * positions past {@link #MAX_COORD} cannot be fixed: then null.
          */
         public Spec sanitized() {
             if (kind == null || material == null || from == null || to == null) return null;
             if (!finite(from) || !finite(to) || !Float.isFinite(width) || !Float.isFinite(height) || !Float.isFinite(inner)) return null;
+            if (!inWorld(from) || !inWorld(to)) return null;
             Vec3 end = to;
             if (from.distanceTo(end) > MAX_SPAN) end = from.add(end.subtract(from).normalize().scale(MAX_SPAN));
             double flat = Math.hypot(end.x - from.x, end.z - from.z);
@@ -269,6 +274,10 @@ public final class Fx2 {
 
         private static boolean finite(Vec3 v) {
             return Double.isFinite(v.x) && Double.isFinite(v.y) && Double.isFinite(v.z);
+        }
+
+        private static boolean inWorld(Vec3 v) {
+            return Math.abs(v.x) <= MAX_COORD && Math.abs(v.y) <= MAX_COORD && Math.abs(v.z) <= MAX_COORD;
         }
     }
 

@@ -93,6 +93,13 @@ public final class BossFx {
     Fx2.Handle start(Fx2.Spec spec, int elapsed) {
         if (!(boss.level() instanceof ServerLevel) || boss.isRemoved() || spec == null) return Fx2.Handle.NONE;
         String problem = spec.problem();
+        var border = boss.level().getWorldBorder();
+        if (problem == null && (!border.isWithinBounds(spec.from().x, spec.from().z) || !border.isWithinBounds(spec.to().x, spec.to().z))) {
+            String what = "effect " + spec + ": outside the world border";
+            LOGGER.warn(what);
+            if (!FMLEnvironment.production) throw new IllegalArgumentException(what);
+            return Fx2.Handle.NONE;
+        }
         if (problem != null) {
             String what = "effect " + spec + ": " + problem;
             LOGGER.warn(what);
