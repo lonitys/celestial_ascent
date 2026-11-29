@@ -938,3 +938,251 @@ One commit after the final review ("ready"), at the coordinator's request:
 Shared files: `boss/CelestialBoss.java` (the record's axis, additive: the old constructor and accessors stay),
 `client/HeadLookModel.java` (the axis switch), `test/AnimationTests.java` (one generic test and its helper).
 
+## Magma Titan
+
+Stage a (mechanics, minion, texts, tests): commits `94ebf21` (mechanics, Magma Brood, texts, tests) and the showcase and
+notes commit, after the Storm polish (`a2d1b46`). `fullAnimationSet()` stays false: the 1.x clips play, the new attacks
+borrow (below). MagmaTitanTests: 42 tests; the full suite 434 of 434.
+
+### Moveset
+
+| Attack | Stages | Windows (w/a/r) | Range | Cooldown | Weight | Damage | Notes |
+|---|---|---|---|---|---|---|---|
+| `meteor` | 1-3 | 20/26/12 | 0-32 | 110 | 12 | 13 + thrown out | 3 volleys 12 ticks apart (`METEOR_EVERY`), a meteor (circle 2.5) a step off every player within 32 each; each falls 20 ticks onto its filling circle; persists |
+| `eruption` | 1-3 | 20/11/12 | 0-6.5 | 80 | 13 | 16 + thrown back | circle 6 round it; rings of basalt and magma spikes after (visual) |
+| `flame_breath` | 1-3 | 12/26/12 | 0-10 | 120 | 10 | 4 every 12 ticks (3 hits) | cone 28° x 10 aimed as it starts (1.x tracked its target every tick), a channel while it breathes |
+| `magma_fist` | 1-3 | 14/19/14 | 3-20 | 120 | 10 | punch 15, crack 13 | gap closer, `when(isEnemy)`; charges to 3 short of its target (at most 14, in 6 ticks), punches (circle 2.5 before it), a crack line (10 x half width 1) runs on a block a tick; magma for 200 ticks |
+| `fire_geyser` | 1-3 | 16/3/12 | 0-40 | 100 | 10 | 13 + grounded | anti-air, `when(airborne)` as the flying rule waits; only its target |
+| `lava_pool` | 2-3 | 16/3/11 | 0-20 | 140 | 10 | 3 every 12 ticks for 100 | a circle 2.5 under every player within 20 (and its target), 4 at most; `Hazard`s; persists |
+| `obsidian_shell` | 2-3 | 15/3/12 | 0-24 | 600 | 8 | none | a shell with 15 % of its max health for 400 ticks at most; while it holds the titan loses half; broken, it staggers; `when(!shellHolds())` |
+| `lava_geysers` | 2-3 | 16/3/12 | 0-24 | 140 | 10 | 14 + thrown up | 5 circles 1.6: under every player within 24, the rest 2-8 blocks round the target, none overlapping; persists |
+| `cataclysm` (ult) | 3 | 20/32/14 | 0-18 | 380 | 9 | 14 a set (ultimate) | 6 fissures (2 to 16 blocks, half width 1) erupt on the impact; 6 more between them show at +12 and erupt at +30; persists |
+| `molten_rain` | 3 | 15/102/14 | 0-16 | 260 | 9 | 7 a glob | 7 volleys 14 ticks apart (5 s): a glob (circle 1.5) at every player within 14 of where it stood, 3 strays within 12; each falls 16 ticks; persists |
+
+Combo `magma_surge`: magma_fist → eruption → lava_geysers, phase 1 (stage 2), weight 10, cooldown 360, range 4-20 (the
+spec's combo). No link skips its windup, so no `_chain` clips.
+
+Beside the attacks: from stage 3 the heat round it burns 1 every 20 ticks within 4.5 blocks (the 1.x burning aura, a
+ring zone that moves with it), and it moves a quarter faster (the 1.x enrage, put back on load: a transient modifier).
+
+Single hits stay in the 1.x range, 13 (meteor) to 16 (eruption): new ones are 13 (fire geyser, crack), 14 (geysers),
+15 (punch). Damage over time stays near the 1.x per-tick values (lava pool 3 / 10 ticks, the breath 2.5 / 10 ticks in
+effect): pool 3 / 12, breath 4 / 12, streams 4 / 20, heat 1 / 20. The molten rain's globs (7) count as damage over time:
+each is dodged by moving, only a player standing still takes one a volley.
+
+**Effective totals** (damage multiplier 1, before armour; one target standing in the zone the whole time; every hit
+lands, none repeats within 10 ticks):
+
+| Move | Hits | Total |
+|---|---|---|
+| `meteor` | one meteor a volley, 3 volleys | 39 |
+| `eruption` | once | 16, thrown |
+| `flame_breath` | ticks 0, 12, 24 of ACTIVE | 12 |
+| `magma_fist` | the punch or the crack, once a run | 15 (punch) or 13 (crack) |
+| `fire_geyser` | once, only a flier still in the air | 13, grounded 5 s |
+| `lava_pool` | 8 pulses (12 .. 96) | 24 |
+| `obsidian_shell` | none | 0 |
+| `lava_geysers` | once (circles never overlap) | 14, thrown up |
+| `cataclysm` | once a set, 2 sets 30 ticks apart | 28 (ultimate) |
+| `molten_rain` | the aimed glob, 7 volleys | 49 standing still; 0 moving |
+| the heat (stage 3) | every 20 ticks within 4.5 | 1 a second |
+| a lava stream (stage 3) | every 20 ticks standing in one | 4 each |
+| a crack (stage 2) | vanilla magma: 1 a hit while walking on it, not sneaking | (vanilla) |
+| Magma Brood | one bite per swing | 5, Weakness 3 s |
+
+**Minion: Magma Brood** (`titans/MagmaBrood.java`, art `tools/art/titans/magma_brood.py`): 26 health, 5 damage, speed
+0.27, armour 8, knockback resistance 0.5, step height 1.0; hitbox 0.9 x 0.6 (its legs reach wider: it paths as a
+one-block mob, the Brine Crawler's gotcha). A knee-high lava beetle out of the titan's rock: two wing cases of its
+cracked basalt plates with lava in the seam, a smoking vent, a horned obsidian head with burning eyes and obsidian
+mandibles (its `right_arm`/`left_arm`), six basalt legs on glowing feet; the titan's shaders. Its type is fire immune
+(magma, lava and fire hurt it not), and it paths over magma (`DAMAGE_FIRE`/`DANGER_FIRE` malus 0). Its bite sears:
+Weakness I for 3 s (`SEAR_TICKS`), which slows a player breaking the shell (slows, does not stop: trap 7). Its five
+clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheets looked at:
+`preview/magma_brood_*.png`.
+
+### Decisions where the spec was open
+
+- **Nothing is set alight** (the coordinator's rule): every 1.x `igniteForSeconds` is gone. Vanilla fire ticks started
+  10-tick damage cooldowns that swallowed designed hits, and Fire Resistance (or the Magma armour's fire immunity) erased
+  them. The hits keep their 1.x values (the burn is folded in as the Sun Herald did); the hits are `mobAttack`, no
+  fire-type damage, so Fire Resistance changes nothing.
+- **No lava, no fire placed** (rule 4.3). The stage-2 "magma-block cracks" are magma blocks (allowed: magma is no
+  lava, no block entity, not tool-convertible, not enderman-holdable). The stage-3 "lava streams, edits only, never
+  placed on a player, never flowing beyond the edit area" are **zones that burn** (fight-long, saved) with the ground
+  under them turned to magma (edits, never under a creature); the lava itself is for Fx 2.0 to draw over them (stage b).
+  Nothing flows, so nothing can leave the record.
+- **Where it cracks.** Only open ground: natural ground (`ArenaEdits.NATURAL_GROUND`: netherrack, basalt, blackstone,
+  stone, soil...) anywhere, and its shrine's own floor (polished blackstone, its bricks and cracked bricks, gilded
+  blackstone; tools/make_shrines.py) within 16 blocks of home; only with air above (a plant, torch or carpet would pop
+  off outside the record) and no creature on the column. Magma already there (the shrine's magma rings) counts as done.
+  Any other block leaves the column as it is (`crack`, `cracksOnlyIntoOpenGround`).
+- **The cracks (stage 2)**: 7 jagged lines (`CRACK_LINES`) from 3 to 14 blocks out, a block of each turning to magma
+  every tick from the stage change's beat, fight-long (tag `magma_cracks`). Their hazard is vanilla magma's own (1 a hit
+  to anyone walking on it who does not sneak; mobs path round it). A line with a refused cell (no arena edits, a claim)
+  becomes a hazard on its straight line for 600 ticks (1 every 20, never in the scene): the stand-in does not last the
+  fight, as the Storm's storm points do not.
+- **The streams (stage 3)**: 3 streams (`STREAM_COUNT`) from 3 to 14 blocks out, each 4 bending segments, 1 block each
+  side of their line (2 wide: a sprint jump clears one). They burn 4 every 20 ticks (game time) whoever stands in one,
+  from `passiveTick` (so never in a scene: rule 6, `stageThreeStreamsBurnAfterTheScene`), as moving zones re-made every
+  40 ticks (a steady stream at full strength without a fade at the hand-over). Saved (`Streams`), zones and burning
+  resume after a reload. With arena edits off they are the same zones without the magma.
+- **magma_fist is the gap closer** (the spec names none for this titan; the Frost and Tide Titans' new stage-1 move is
+  theirs). Read as: it charges at its target (a slide along the ground like the Storm dash, stopping 3 short of the
+  target's centre, shorter before a wall, a step, a drop of more than 2, missing ground, lava or water under its middle or
+  its front edge, or the home leash), punches the ground before it (circle 2.5), and "a 10-block line of magma cracks
+  follows it": the crack line runs on from the punch circle's rim, a block a tick, its ground magma for 10 s (timed
+  edits, refused: a hazard on the line). A player is hit by the punch or the crack, not both. Stage b can show a leap in
+  the clip while the entity slides.
+- **obsidian_shell.** A pool of 15 % of its max health (`SHELL_SHARE`); each hit while it holds takes its whole damage
+  (after armour) off the shell and half of it off the titan (`SHELL_CUT`, in `LivingDamageEvent.Pre`: trap 4, armour
+  piercing pierces the armour, not the shell). A plate falls off for each eighth lost; the hit that breaks it makes the
+  titan stagger on its next tick (not inside the hit), also within the poise lockout: `staggerNow()`. It crumbles
+  without a stagger after 400 ticks, at a stage change and with the titan. Saved (`ShellHp`, `ShellMax`, `ShellUntil`):
+  after a reload it holds again and its plates stand again. Its look in stage a: 8 plates of obsidian and crying
+  obsidian (Fx displays) standing round its legs and belly, leaning in, that follow the titan, moved each tick (shoulder
+  plates were tried and dropped: displays fixed in the world do not turn with its body); their scoreboard tag lets a new set
+  discard plates left from before a reload (trap 11).
+- **fire_geyser** (anti-air) hits only its target, as the Storm's sky bolt: a ground player under the flier is not hit
+  (no zone was shown there, trap 8); a flier that came down as warned is not hit but grounded all the same.
+- **Hiding: it melts through the cover** (`breakCover`: arena edits, teleport if refused), lava and smoke along the
+  line. A titan smashing walls fits it as it fits the Frost Titan.
+- **No variant** (the spec gives the Magma Titan none).
+- **The 1.x scheduler and markers**: the raw `Scheduler.later` lines (meteor, eruption, lava pool) are gone, so are
+  the `Fx.marker` telegraphs and the zero-power explosion of the meteors (it fired explosion events for claims and
+  mods for a sound).
+- **Element effects and its own minions (rule 12):** they never hit the broods (every loop is `enemiesIn`); the broods
+  are fire immune anyway.
+- **No-ground fallback (rule 8):** circles are put only on dry ground (`dryGroundAt`: no zone on the lava sea round its
+  Nether shrine, none over the void); the eruption, the breath and the fissures start at its feet (`floor`).
+
+### The traps from the phase-2 review (checked)
+
+- **1 (damage cooldown).** Hits that repeat on one target are 12 ticks apart or more: meteor volleys 12, breath 12, pool
+  12, rain 14, cataclysm sets 30, streams and heat 20; the punch and the crack share one "struck" set; the crack line
+  tries the stretch it has run so far, so a swallowed hit lands on a later step. `meteorEveryVolleyLands`,
+  `flameBreathEveryHitLands`, `lavaPoolEveryPulseLandsAndOutlivesItsAttack`, `moltenRainEveryVolleyLands`,
+  `cataclysmEruptsTwoSets` count every designed hit on a standing player (its velocity cleared each tick); no Magma test
+  resets `invulnerableTime`. Not covered: a 1-damage hit (vanilla magma, the heat) just before a designed hit makes it
+  land for 1 less (it lands: the difference).
+- **2 (owner-less zones).** Zones made in `laterUnlessDead` or `passiveTick` are steady or moving (the streams, the
+  heat, the crack hazards): no early end discards them. The meteors' and the rain's circles are made in the attack's
+  own `onTick` and hit there or through its `later()`: both go together when the attack is cut.
+- **3 (hoverers)** `flierMeetsTheFireGeyser` (8 up, a ground player under it unhurt), `lowHovererMeetsTheFireGeyser`
+  (3 up, creative-style flight).
+- **4** The shell's cut in `LivingDamageEvent.Pre` (`shellHalvesTheLossAndBreakingItStaggers`).
+- **5 (saved state)** The shell and the streams are saved (`shellSurvivesAReloadAndCrumblesWithItsTime`,
+  `streamsSurviveAReload`); nothing else waits more than 5 s.
+- **6 (zone = hit test)** Every hit is gated on the zone it showed (circles, the cone, the punch circle, the crack's swept
+  stretch inside its line, the fissures); the geyser is a single-target hit.
+- **7 (interplay)** The brood's Weakness slows breaking the shell (does not stop it); the stage change drops the shell,
+  the pools and the crack hazards (none burns into the scene); the geysers throw straight up (they land where they
+  stood, never into a stream).
+- **8 (air hits)** The fire geyser hits only its target (above).
+- **9** No water. The charge stops before lava and water (`fistChargeStopsBeforeLava`).
+- **10** No pulls; every throw goes through `SafePush.of` (which counts lava and magma under a landing as unsafe).
+- **11 (unload)** The shell's plates: a bounded lifetime (the shell's 400 ticks + 40), tagged, discarded before a new set;
+  Fx displays drop on load. Nothing else it spawns lives on.
+- **12 (void)** Throws through `SafePush.of`; the charge measures its own ground; no edge breaks away.
+- **13 (persists)** meteor, lava_pool, lava_geysers, cataclysm, molten_rain (`...OutlivesItsTarget`, one test each).
+
+### Borrowed clips (stage a)
+
+| Attack | Plays | Why |
+|---|---|---|
+| `magma_fist` | `attack.eruption` | both fists raised over the windup, slammed down at 1.0 s (tick 20 = the punch: 14 windup + 6 charge) |
+| `fire_geyser` | `attack.lava_pool` | the stomp on tick 16 = its impact |
+| `obsidian_shell` | `attack.meteor` | arms thrust up on tick 15 = its impact (the shell rises) |
+| `lava_geysers` | `attack.lava_pool` | the stomp on tick 16 = its impact |
+| `molten_rain` | `attack.meteor` | arms raised to the sky on tick 15 = its impact (the rain begins) |
+| `cataclysm` | `attack.eruption` | as in 1.x; the windup is now 20, the clip's slam |
+
+The 1.x impact ticks became the windups: eruption 20, flame_breath 12 (the jaw snaps open), lava_pool 16 (the stomp).
+The meteor's windup is 20 (its first volley's fall), 5 ticks after the clip's arms go up (stage b's own clip times it).
+
+### Effects for stage b to do (Fx 2.0)
+
+Stage a draws the shapes with zones, block displays and particles only (placeholders); Fx 2.0 (lava sheets, pools,
+fountains, lava-bomb debris, embers, heat haze) should draw them as real lava, on the shapes the code already keeps:
+
+- **meteor**: the falling magma-block display → a lava bomb with an ember trail; the landing's lava and smoke
+  particles → a lava splash and scorch in its circle (`METEOR_RADIUS`);
+- **eruption**: the basalt and magma spike rings → a ring of lava fountains and flung debris over its circle;
+- **flame_breath**: the flame particles inside the cone → a real flame jet from the mouth with heat haze, filling the
+  cone it showed (`aimZone`: apex, 28°, 10);
+- **magma_fist**: the punch → a lava splash ring in its circle; the crack line → lava welling up a block a tick along
+  the line, embers rising from its magma for its 10 s;
+- **fire_geyser**: the flame column → a fire fountain from the ground under the flier up to it;
+- **lava_pool**: the steady circles → lava pools (sheets) in them, bubbling, for their 100 ticks;
+- **obsidian_shell**: the 8 following block displays → shell parts of the model (grown in while `shellHolds()`, a
+  plate dropping per eighth lost) or Fx 2.0 plates; its break → obsidian shards and an ember burst;
+- **lava_geysers**: the magma spikes → a lava fountain in each circle;
+- **cataclysm**: the magma spikes along each fissure → lava sheets bursting up along the six lines, twice;
+- **molten_rain**: the falling magma-block displays → lava bombs with trails, a splash in each glob's circle;
+- **stage 2 cracks** (real magma blocks, they stay): embers and heat haze rising from them;
+- **stage 3 streams**: the zones over the magma ground → lava sheets flowing along each stream (`streams()`: each a
+  polyline of ground points from its inner end out, 1 block each side), flowing out from the beat;
+- **the heat** (stage 3): the flame-particle ring → heat haze and embers round it (`AURA_RADIUS`);
+- the stage change's lava particles and the hiding answer's lava along the opened line → lava bursts.
+
+### Showcase (stage a)
+
+`-PshowcaseOnly="boss2_(magma_titan|minion_magma_brood).*|anim_check.*"` (`Showcase.magmaShots`): every attack 2 ticks
+before its impact (zones), on its impact (`_impact`, at a player's eye height; the shell from closer) and after it
+(`_t<k>`, the shell's `_pose_t10`): the meteor volleys, the eruption, the breath's cone, the charge, punch and crack
+line, the fire geyser on an elytra stand, a lava pool, the shell's plates, the geysers, the cataclysm's two sets, the
+rain; the arena (`_arena_before/phase2/phase3/during/after`, on its shrine's floor, polished blackstone bricks, with a
+netherrack patch and a torch: the cracks run out at stage 2, the streams flow at stage 3, `_after` matches `_before`),
+the stage change from above its feet (`_stage2`, the cracks running), and the Magma Brood (close-up, three beside the
+titan, spawn, bite tell and impact, death, night). Backed up in `run/screenshots/magma_stage_a/`. Looked at every shot.
+Found and fixed with them (three runs; the shell and arena steps were retaken last): the breath's flame particles
+spread past the cone's side (they now fall inside the zone it showed); the cracks were dotted (a column a block, diagonal
+steps touching at corners only: now a column every half block, unbroken); the shell's plates covered only its legs and
+its shoulder plates sat inside the model (taller ring plates now; shoulder plates stuck out as a world-fixed bar once
+moved out, and went); the streams' round joints drew a rim inside each stream (dropped: a bend leaves under a tenth of
+a block open); the brood's close-ups looked over it at the horizon (the camera's eye now 0.9 above the floor); the stage
+change's camera at eye height put the titan behind the title card (now from above its feet, as the Storm Titan's stage
+b does); the fist's wide shots were too far to see its cracks (closer camera). Seen and left: the meteor's close-up has
+the falling magma block right before the camera (the stand it aims at stands there); the 1.x clips lag their impacts
+(stage b); the impact effects are particles and block displays, small (Fx 2.0, stage b). `[AnimCheck] PASS` (6766
+frames).
+
+### Shared files touched
+
+| File | Change | Why |
+|---|---|---|
+| `boss/CelestialBoss.java` | added `protected final void staggerNow()`, the same text in the same place as the empire lane's (`feature/bosses-2-empire`), so the two hunks are identical and merge cleanly | obsidian_shell's break staggers the titan, also within the poise lockout |
+| `titans/Titans.java` | appended `MAGMA_BROOD` (fire immune) and its attributes | the minion |
+| `client/ContentClient.java` | appended one renderer | `MinionRenderer` for the brood |
+| `datagen/EntityLootGen.java` | one empty loot line | the brood |
+| `datagen/LangGen.java`, `LangGenDe.java` | only `magmaTitan()` | the brood's name, seven hints |
+| `test/GuideTests.java` | one line in `shownMinionsMatchTheBosses` | names the Magma Titan's minion |
+| `client/Showcase.java` | `magmaShots()` and its helpers (`magmaStage`, `magmaSummon`, `magmaAttackShot`, `magmaTitan`, `magmaForce`, `magmaArenaShots`, `showMagma`, `showBrood`, `magmaMinionShots`), one call after `stormShots()` | stage-a showcase |
+| `titans/validate.py`, `titans/build_all.py` | the brood's entries | minion contract and build |
+| `tools/art/timings/magma_titan.json` | rewritten (`-PwriteTimings`) | the new windows; the other files were checked out again (line endings only) |
+
+No other framework class changed; no animkit file. The Magma Titan's model, its 1.x clips and every other animation file
+are untouched (only `magma_brood.*` assets are new).
+
+### Gotchas
+
+- **The working copies are CRLF here** (`core.autocrlf`): a Python edit that replaces "\n"-joined text finds nothing in
+  most files (some files written earlier are LF). Replace with the file's own line ending. Long heredocs with Python in
+  the Bash tool sometimes failed to parse: write the script to a file.
+- **`-PwriteTimings` rewrites every timings file** (line endings): restore the others one by one, not with
+  `git checkout tools/art/timings/` (that reverts your own new file too, as happened once here).
+- **`ZoneGround.groundY` passes through lava** (it is not standable) and returns the floor under it: a ground check
+  alone lets a charge or a zone onto a lava pool. Check the fluid at the surface found, for a sliding boss at its middle
+  and at its front edge (`fistSlide`, `wet`).
+- **Vanilla magma hurts only moving entities** (`stepOn` from `Entity.move`, not sneaking, not fire immune, no Frost
+  Walker): GameTest players never take it. A real player's 1-damage hit starts the 10-tick damage cooldown, and a
+  designed hit right after lands for 1 less (it lands: `strike` is true).
+- **`runAfterDelay(delay, ...)` reads the delay when it is registered**: a tick known only at run time (a scene's beat)
+  must be found with `onEachTick` polling.
+- **`onEachTick` callbacks run in registration order**: a heal registered first hides the damage from a check
+  registered after it (the cataclysm test's ultimate check had to come first).
+- **A display's position interpolation setter is private** (`Display.setPosRotInterpolationDuration`): the shell's
+  plates, moved with `setPos` each tick, step at 20 Hz (fine for a slow titan; stage b can replace them).
+- **The showcase's `tp` sets the feet**, the spectator's eye is 1.62 above: a close-up of a 0.6-block minion needs the
+  feet under the floor (the first take of the brood's close-ups looked over it at the horizon).
+- **The scratchpad is the coordinator's**: name your files with the lane (an earlier `sc1.log` there was another
+  session's).

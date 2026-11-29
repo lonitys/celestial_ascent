@@ -119,7 +119,7 @@ public class MagmaTitan extends TitanBoss {
     /** Ticks the shell holds at most (it crumbles then, no stagger). */
     public static final int SHELL_TICKS = 400;
     /** Obsidian plates of the shell (one falls off for each share of the shell's health lost). */
-    public static final int SHELL_PLATES = 10;
+    public static final int SHELL_PLATES = 8;
     // ---- lava_geysers ----
     public static final int GEYSERS = 5;
     public static final double GEYSER_RADIUS = 1.6, GEYSER_LIFT = 0.95;
@@ -514,11 +514,16 @@ public class MagmaTitan extends TitanBoss {
      * everyone in the cone it showed is hit (the cone does not follow anyone: it was aimed as the breath began).
      */
     private void breathTick(int k) {
-        Vec3 mouth = front(1.4, 0.82);
-        Vec3 dir = new Vec3(aimDir.x, -0.28, aimDir.z).normalize(); // down toward the ground before it
         if (k % 2 == 0) {
-            Fx.cone(sl(), ParticleTypes.FLAME, mouth, dir, BREATH_REACH, 2.4, 18);
-            Fx.cone(sl(), ParticleTypes.SMOKE, mouth, dir, BREATH_REACH - 2, 1.6, 4);
+            // Flames inside the cone it showed (a stand-in for Fx 2.0's breath): never past the zone's edge.
+            Vec3 apex = aimZone.origin();
+            for (int n = 0; n < 22; n++) {
+                double d = 0.8 + random.nextDouble() * (BREATH_REACH - 1.3);
+                double a = Math.toRadians((random.nextDouble() * 2 - 1) * (BREATH_HALF_ANGLE - 4));
+                double x = aimDir.x * Math.cos(a) - aimDir.z * Math.sin(a), z = aimDir.z * Math.cos(a) + aimDir.x * Math.sin(a);
+                double y = apex.y + 0.2 + random.nextDouble() * (1.6 - d * 0.1);
+                sl().sendParticles(n % 6 == 0 ? ParticleTypes.SMOKE : ParticleTypes.FLAME, apex.x + x * d, y, apex.z + z * d, 1, 0, 0, 0, 0);
+            }
         }
         if (k % BREATH_EVERY == 0 && k / BREATH_EVERY < BREATH_HITS) {
             for (LivingEntity e : enemiesIn(aimZone)) hitTarget(e, BREATH_DAMAGE);
@@ -758,7 +763,7 @@ public class MagmaTitan extends TitanBoss {
 
     /**
      * A hit while the shell holds ({@link ShellGuard}, after armour and effects): the shell takes the whole hit, the
-     * titan only {@code 1 - }{@link #SHELL_CUT} of it. A plate falls off for each tenth of the shell lost; the hit that
+     * titan only {@code 1 - }{@link #SHELL_CUT} of it. A plate falls off for each eighth of the shell lost; the hit that
      * breaks it makes the titan stagger on its next tick.
      *
      * @return the health the titan loses
@@ -782,8 +787,9 @@ public class MagmaTitan extends TitanBoss {
     public static final String PLATE_TAG = CelestialAscent.MODID + "_magma_shell";
 
     /**
-     * The plates rise round the titan (or stand at once after a reload): a ring of obsidian, crying obsidian on the
-     * shoulders. Plates of a shell still standing round it (an unload kept them in a loaded chunk) go first: none doubles up.
+     * The plates rise round the titan (or stand at once after a reload): a ring of obsidian and crying obsidian round its
+     * legs and belly, leaning in (a ring: it needs no turning with the body). Plates of a shell still standing round it
+     * (an unload kept them in a loaded chunk) go first: none doubles up.
      */
     private void makePlates(boolean rise) {
         clearPlates();
@@ -795,16 +801,14 @@ public class MagmaTitan extends TitanBoss {
         int keep = shellMax > 0 ? Mth.ceil(SHELL_PLATES * shellHp / shellMax) : SHELL_PLATES;
         double scale = stageSize(); // grown with the stage, as the model is
         for (int k = 0; k < Math.min(keep, SHELL_PLATES); k++) {
-            boolean shoulder = k >= SHELL_PLATES - 2;
-            double a = Math.PI * 2 * k / (SHELL_PLATES - 2) + 0.3;
-            Vec3 offset = shoulder ? new Vec3((k == SHELL_PLATES - 1 ? 1 : -1) * 1.1 * scale, 3.1 * scale, 0)
-                    : new Vec3(Math.cos(a) * 1.35 * scale, 0, Math.sin(a) * 1.35 * scale);
-            float w = shoulder ? 1.0f : 0.95f, h = shoulder ? 0.9f : 2.6f, d = 0.35f;
-            float yaw = (float) (shoulder ? 0 : -a + Math.PI / 2);
-            Quaternionf rot = new Quaternionf().rotateY(yaw).rotateX(shoulder ? 0.4f : -0.18f);
+            double a = Math.PI * 2 * k / SHELL_PLATES + 0.3;
+            Vec3 offset = new Vec3(Math.cos(a) * 1.45 * scale, 0, Math.sin(a) * 1.45 * scale);
+            float w = 1.15f, h = 3.0f, d = 0.35f;
+            float yaw = (float) (-a + Math.PI / 2);
+            Quaternionf rot = new Quaternionf().rotateY(yaw).rotateX(-0.22f);
             Transformation full = plateShape(w, h, d, rot);
             Vec3 at = position().add(offset);
-            Display.BlockDisplay disp = Fx.block(s, at, shoulder || k % 3 == 0 ? CRYING : OBSIDIAN,
+            Display.BlockDisplay disp = Fx.block(s, at, k % 3 == 0 ? CRYING : OBSIDIAN,
                     rise ? plateShape(w, 0.01f, d, rot) : full, SHELL_TICKS + 40);
             disp.addTag(PLATE_TAG);
             if (rise) laterUnlessDead(2, () -> Fx.reshape(disp, full, 6));
@@ -1000,9 +1004,9 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * Stage 2's magma cracks: {@link #CRACK_LINES} jagged lines from {@link #CRACK_FROM} to {@link #CRACK_TO} blocks out,
-     * a block of each turning to magma every tick from the clip's beat (fight-long edits tagged {@link #CRACKS}), so
-     * they run out during the scene. A line with a cell refused (no arena edits, a claim) is a hazard instead for
+     * Stage 2's magma cracks: {@link #CRACK_LINES} jagged lines from {@link #CRACK_FROM} to {@link #CRACK_TO} blocks out
+     * (unbroken: a column every half block of their way), two blocks of each turning to magma every tick from the clip's
+     * beat (fight-long edits tagged {@link #CRACKS}), so they run out during the scene. A line with a cell refused (no arena edits, a claim) is a hazard instead for
      * {@link #CRACK_FALLBACK_TICKS} ticks (it burns only once the scene is over).
      */
     private void spreadCracks() {
@@ -1012,15 +1016,20 @@ public class MagmaTitan extends TitanBoss {
         for (int k = 0; k < CRACK_LINES; k++) {
             double base = a0 + Math.PI * 2 * k / CRACK_LINES + (random.nextDouble() - 0.5) * 0.3;
             List<Vec3> cells = new ArrayList<>();
-            double a = base;
-            for (double d = CRACK_FROM; d <= CRACK_TO; d += 1) {
-                a = Mth.clamp(a + (random.nextDouble() - 0.5) * 0.5, base - 0.45, base + 0.45);
-                cells.add(new Vec3(c.x + Math.cos(a) * d, c.y, c.z + Math.sin(a) * d));
+            Set<Long> columns = new HashSet<>();
+            double a = base, px = c.x + Math.cos(a) * CRACK_FROM, pz = c.z + Math.sin(a) * CRACK_FROM;
+            for (double d = CRACK_FROM; d <= CRACK_TO; d += 0.5) {
+                if ((int) (d * 2) % 2 == 0) a = Mth.clamp(a + (random.nextDouble() - 0.5) * 0.5, base - 0.45, base + 0.45);
+                if (d > CRACK_FROM) {
+                    px += Math.cos(a) * 0.5;
+                    pz += Math.sin(a) * 0.5;
+                }
+                if (columns.add(BlockPos.asLong(Mth.floor(px), 0, Mth.floor(pz)))) cells.add(new Vec3(px, c.y, pz));
             }
             int[] refused = {0};
             for (int s = 0; s < cells.size(); s++) {
                 Vec3 cell = cells.get(s);
-                laterUnlessDead(beat + s, () -> {
+                laterUnlessDead(beat + s / 2, () -> {
                     if (crack(cell, CRACKS, ArenaEditData.FOREVER) == Crack.REFUSED) refused[0]++;
                     sl().sendParticles(ParticleTypes.LAVA, cell.x, cell.y + 0.2, cell.z, 1, 0.2, 0.05, 0.2, 0);
                 });
@@ -1028,7 +1037,7 @@ public class MagmaTitan extends TitanBoss {
             Vec3 from = new Vec3(c.x + Math.cos(base) * CRACK_FROM, c.y, c.z + Math.sin(base) * CRACK_FROM);
             Vec3 to = new Vec3(c.x + Math.cos(base) * CRACK_TO, c.y, c.z + Math.sin(base) * CRACK_TO);
             boolean editsOff = !arena().allowed();
-            laterUnlessDead(beat + cells.size(), () -> {
+            laterUnlessDead(beat + cells.size() / 2 + 1, () -> {
                 if (!editsOff && refused[0] == 0) return;
                 Telegraph line = Telegraph.line(floor(from), floor(to), 1.0);
                 crackHazards.add(Hazard.start(this, line, CRACK_FALLBACK_TICKS, 20, e -> {
@@ -1044,7 +1053,11 @@ public class MagmaTitan extends TitanBoss {
     /** Game time the streams' zones must be made again (their moving steps). */
     private long streamZonesNext;
 
-    /** The streams' segments as zones (their hit test and what is shown). */
+    /**
+     * The streams' segments as zones (their hit test and what is shown), stream k's segment j at
+     * {@code k * STREAM_SEGMENTS + j}. A bend is at most about 10 degrees, so the wedge left open on its outer side is
+     * under a tenth of a block (round joints drew a rim inside the stream, busier than the step).
+     */
     public List<Telegraph> streamZones() {
         List<Telegraph> out = new ArrayList<>();
         for (List<Vec3> s : streams) {
