@@ -322,11 +322,19 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
 (`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down, never into lava or the void: where
 the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets a flat steer to the
-nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Grounded at least as long; none in reach:
-it only floats), renewed while it is still in the air and taken away as it lands. Call it once per hit, never every
-tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
+nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Grounded at least as long), both renewed
+while it is still in the air, Slow Falling taken away as it lands. With no safe ground in reach it only floats: Slow
+Falling renewed while it is in the air, but Grounded keeps its normal `GROUNDED_TICKS`, so it can glide or fly away once
+that ends (a standing rule: never kill through the void); gliding or flying again ends that descent, and the flying rule
+grounds it again. A passenger counts as down; a target that never falls (`SafePush.falls`: a Ghast, anything without
+gravity) gets no descent and, where the pull is unsafe, no pull. Call it once per hit, never every tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
 player's own steering.
 `breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
+
+**Never apply a long Grounded yourself.** Each `groundTarget` call cuts any Grounded longer than `GROUNDED_TICKS` back to
+that, whatever gave it, so the next anti-air hit would end yours early. Worse, a raw Grounded takes Slow Falling away
+and keeps a flier from gliding outside the safe-descent rules, which breaks "never kill through the void". Ground
+through `groundTarget`, which also sets the longer Grounded a safe descent needs.
 
 ### 3.9 The timings file
 
@@ -545,6 +553,18 @@ Rules for writing them:
   loaded into the level's data storage.
 - **Clean up**: `CoreTests.cleanUp(h, boss, player)` (discards the boss, removes the mock player, clears the Storm
   Titan's thunderstorm).
+- **A failed test cleans up after itself** (`test/FailedTestCleanup`, for every test, nothing to opt into). A test that
+  fails or times out never reaches its own `cleanUp`/`done`, and the framework's `fail()` discards nothing. So a
+  listener on every test then does it: everything but players in the test's bounds (what `succeed()` discards), this
+  mod's entities (bosses, minions, their projectiles) and the test players up to 32 blocks around, the players out of
+  the player list, and a clear sky. The ground of tests still running is left alone. Passing tests are not touched:
+  keep calling `cleanUp` at the end of yours. Known limit: a test player never moved from the world spawn stays (it is
+  far from every test).
+- **Several failures in neighbouring batches: look at the FIRST failure** (the first in the log). Before the cleanup
+  above, one real failure left its boss fighting and its players loaded, and the tests of the next batches broke on that
+  every run (`colossus_ambush`, then `colossus_ambush_throw`, `colossus_guards`, `sovereign_unmaking_persist`). The
+  cleanup should stop that cascade, but if failures still come in a run, fix the first one and rerun before you read
+  the others as flakes.
 
 ---
 
@@ -607,6 +627,9 @@ before you judge a shot. Back up the shots you report.
   knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`, never `victim.knockback(...)`.
   To make something immune, answer `EntityInvulnerabilityCheckEvent` (an armour set: `ArmorAbility.invulnerableTo`),
   never cancel `LivingIncomingDamageEvent`: NeoForge 21.1 then leaves the damage on the victim's damage stack.
+- **A boss explosion names the boss or its projectile as the explosion's source entity** (`level().explode(this, ...)`),
+  never null: `BossKnockback`'s explosion listener can only attribute it through that source, so a null one's knockback
+  stays vanilla's raw push, into the void or lava.
 - **A push after a hit** (an area's shove, a lift, a throw) is made safe together with the hit's knockback:
   `e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push))); e.hasImpulse = true; e.hurtMarked = true;`
   (`CelestialBoss.hitArea`, the Frost Titan's slam, spikes and throw). `SafePush.of(e, push)` followed by `e.push(...)`

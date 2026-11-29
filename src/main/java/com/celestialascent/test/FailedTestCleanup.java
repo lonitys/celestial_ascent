@@ -1,0 +1,158 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.mojang.logging.LogUtils;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestListener;
+import net.minecraft.gametest.framework.GameTestRunner;
+import net.minecraft.gametest.framework.GameTestTicker;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.gametest.GameTestHooks;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Cleans up after a GameTest that fails or times out, as {@link GameTestInfo#succeed()} does for one that passes.
+ *
+ * <p><b>Why.</b> {@code succeed()} discards the entities in the test's bounds; {@code fail()} discards nothing, and a
+ * failed test never reaches its own {@code cleanUp}/{@code done}. Its boss kept its AI, its minions lived on and its test
+ * players stayed in the player list, keeping that ground loaded and ticking for the rest of the run. Batches run one
+ * after another in a fixed order, and the server's {@code StructureGridSpawner} never clears old ground, so after one
+ * real failure the neighbouring batches' tests broke the same way every run ({@code colossus_ambush}, then
+ * {@code colossus_ambush_throw}, {@code colossus_guards}, {@code sovereign_unmaking_persist}): one failure read as a
+ * cascade of flakes.
+ *
+ * <p><b>What.</b> {@link #cleanUp} discards everything but players in the failed test's bounds (what {@code succeed()}
+ * discards), then this mod's entities (bosses, minions, their projectiles) and the test players ({@link #isTestPlayer})
+ * up to {@link #MARGIN} blocks around them, since bosses wander and throw; the players leave the player list. It clears
+ * the weather (the Storm Titan's thunderstorm), as {@link CoreTests#clearWeather} does. The ground of a test still
+ * running is left alone (its bounds, {@link #GUARD} blocks wider and {@link #MARGIN} higher and lower): a batch's tests
+ * run side by side, and sweeping a running neighbour would start the very cascade this stops. What a test made cannot be
+ * traced back to it (tests spawn through the helper and through the level, bosses summon minions, test players appear
+ * at the world spawn and are moved), so the cleanup goes by place; a test player never moved from the world spawn
+ * stays, far from every test. Passing tests are not touched: they clean up after themselves.
+ *
+ * <p><b>How it hooks in, and why this way.</b> Vanilla's per-test hook is a {@link GameTestListener} on the
+ * {@link GameTestInfo}, told of every failure, timeouts included ({@code GameTestInfo.tick}). Nothing hands a mod the
+ * tests as they are made: NeoForge 21.1 has no GameTest lifecycle event (only {@code RegisterGameTestsEvent}), and
+ * {@code GameTestServer} builds its {@code GameTestRunner} and starts it in one go (a {@code GameTestBatchListener}
+ * would come too late for the first batch). Wrapping the shared helpers would need every test to opt in (tests call
+ * {@code h.spawn} and {@code makeMockServerPlayerInLevel} directly), and {@code GlobalTestReporter} has room for one
+ * reporter only (taking it would take the failure log's place) and hears only a flaky test's last failure. So every
+ * server tick, before the ticker runs ({@link ServerTickEvent.Pre}; the ticker runs in
+ * {@code MinecraftServer.tickChildren}), {@link #attach} puts {@link #LISTENER} on each test in
+ * {@code GameTestTicker.SINGLETON} that lacks it (the access transformer opens the ticker's list). Tests enter the
+ * ticker in {@code GameTestRunner.runBatch} (reruns too), and one added during a tick (a {@code /test} command) runs
+ * none of its code on that tick (the grid spawner waits for the chunks first, the in-place one starts a tick later), so
+ * every test has the listener before it can fail. The same list tells the cleanup which tests are still running.
+ */
+@EventBusSubscriber(modid = CelestialAscent.MODID)
+public final class FailedTestCleanup {
+    private FailedTestCleanup() {}
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    /** Blocks around a failed test's bounds in which bosses, minions and test players are taken as its own. */
+    static final double MARGIN = 32;
+    /**
+     * Blocks beside a running test's bounds that stay its ground (a boss knocked a little past the floor's edge); less
+     * than half the grid's 5-block gap, so two tests' ground never meets.
+     */
+    static final double GUARD = 2;
+
+    /** Cleans up after the test it is told failed; the rest is a no-op (passing tests clean up after themselves). */
+    static final GameTestListener LISTENER = new GameTestListener() {
+        @Override
+        public void testStructureLoaded(GameTestInfo test) {}
+
+        @Override
+        public void testPassed(GameTestInfo test, GameTestRunner runner) {}
+
+        @Override
+        public void testFailed(GameTestInfo test, GameTestRunner runner) {
+            // Called from inside the test's tick: an exception here would crash the test server.
+            try {
+                cleanUp(test);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Could not clean up after the failed test {}", test.getTestName(), e);
+            }
+        }
+
+        @Override
+        public void testAddedForRerun(GameTestInfo oldTest, GameTestInfo newTest, GameTestRunner runner) {
+            // The rerun enters the ticker like any test, and attach finds it there.
+        }
+    };
+
+    /** Puts {@link #LISTENER} on every test the GameTest ticker runs, before the ticker runs them this tick. */
+    @SubscribeEvent
+    public static void attach(ServerTickEvent.Pre e) {
+        if (!GameTestHooks.isGametestEnabled()) return;
+        for (GameTestInfo test : GameTestTicker.SINGLETON.testInfos) {
+            if (test.getListeners().noneMatch(l -> l == LISTENER)) test.addListener(LISTENER);
+        }
+    }
+
+    /** What the listener does for a failed test (see the class comment); the weather is cleared whatever happens. */
+    static void cleanUp(GameTestInfo failed) {
+        ServerLevel level = failed.getLevel();
+        try {
+            AABB bounds = failed.getStructureBounds();
+            AABB own = bounds.inflate(1); // what succeed() sweeps
+            List<AABB> running = runningGround(failed);
+            for (Entity e : level.getEntitiesOfClass(Entity.class, own, e -> !(e instanceof Player))) discard(e);
+            for (Entity e : level.getEntitiesOfClass(Entity.class, bounds.inflate(MARGIN), e -> isOurs(e) || isTestPlayer(e))) {
+                Vec3 at = e.position();
+                if (!own.contains(at) && running.stream().anyMatch(g -> g.contains(at))) continue; // a running test's
+                if (e instanceof ServerPlayer p) level.getServer().getPlayerList().remove(p);
+                else discard(e);
+            }
+        } finally {
+            CoreTests.clearWeather(level);
+        }
+    }
+
+    /** The ground of every test still running in the failed test's level, other than the failed test itself. */
+    private static List<AABB> runningGround(GameTestInfo failed) {
+        List<AABB> out = new ArrayList<>();
+        for (GameTestInfo t : GameTestTicker.SINGLETON.testInfos) {
+            if (t == failed || t.isDone() || t.getLevel() != failed.getLevel() || t.getStructureBlockPos() == null) continue;
+            try {
+                out.add(t.getStructureBounds().inflate(GUARD, MARGIN, GUARD));
+            } catch (RuntimeException e) {
+                // Its structure block is not there: it has no ground yet.
+            }
+        }
+        return out;
+    }
+
+    /** One of this mod's entities: a boss, a minion, a projectile or anything else of its own. */
+    private static boolean isOurs(Entity e) {
+        return CelestialAscent.MODID.equals(EntityType.getKey(e.getType()).getNamespace());
+    }
+
+    /**
+     * A test's player: no network behind it. The framework's mock players and {@code Bosses2Tests.survivalPlayer} sit on
+     * an {@link EmbeddedChannel}; a real player never does.
+     */
+    static boolean isTestPlayer(Entity e) {
+        return e instanceof ServerPlayer p && p.connection != null && p.connection.getConnection().channel() instanceof EmbeddedChannel;
+    }
+
+    private static void discard(Entity e) {
+        AiRuleTests.unpin(e); // a pinned boss would stay in the pin map
+        if (!e.isRemoved()) e.discard();
+    }
+}
