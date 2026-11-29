@@ -1656,13 +1656,38 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         clearPoise();
         startScene(BossScene.TRANSITION, scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN);
         playSound(SoundEvents.WITHER_SPAWN, 2.0f, 0.6f + 0.1f * newPhase);
-        if (level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + getBbHeight() / 2, getZ(), 2, 0.5, 0.5, 0.5, 0);
-        }
+        if (level() instanceof ServerLevel sl) stageBurst(sl);
         shockwave(SHOCKWAVE_RADIUS + getBbWidth() / 2, SHOCKWAVE_KNOCKBACK);
         onPhaseChange(newPhase);
         if (minionsOnStageChange()) summonMinions(STAGE_MINIONS[Math.min(newPhase, STAGE_MINIONS.length - 1)]);
         announceStage(newPhase);
+    }
+
+    /**
+     * The stage change's burst, as its TRANSITION begins: low at its feet and in a ring just outside its body, so the body
+     * stays in view under the title card (rule 4.6; two explosion emitters at its middle covered it for about 12 ticks).
+     * Dust of the ground it stands on, kicked out along the ground, a ring of its stage colour, and the boom. A stand-in
+     * until Fx 2.0 gives it real geometry.
+     */
+    private void stageBurst(ServerLevel sl) {
+        Vec3 c = position();
+        double r = getBbWidth() / 2 + 0.8;
+        net.minecraft.world.level.block.state.BlockState ground = sl.getBlockState(BlockPos.containing(c.x, c.y - 0.2, c.z));
+        ParticleOptions dust = ground.isAir() || ground.getRenderShape() == net.minecraft.world.level.block.RenderShape.INVISIBLE
+                ? null : new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, ground);
+        int rgb = stageColor();
+        ParticleOptions flash = new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(
+                ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f), 2.0f);
+        int n = 28 + (int) (r * 6);
+        for (int k = 0; k < n; k++) {
+            double a = Math.PI * 2 * k / n, dx = Math.cos(a), dz = Math.sin(a);
+            sl.sendParticles(flash, c.x + dx * r, c.y + 0.2, c.z + dz * r, 1, 0.08, 0.04, 0.08, 0);
+            if (dust == null) continue;
+            sl.sendParticles(dust, c.x + dx * r, c.y + 0.1, c.z + dz * r, 2, 0.2, 0.05, 0.2, 0.1);
+            // Count 0: one particle moving out along the ground (its speed the last argument).
+            sl.sendParticles(dust, c.x + dx * r, c.y + 0.15, c.z + dz * r, 0, dx, 0.15, dz, 0.35);
+        }
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
     }
 
     // ---- scenes ------------------------------------------------------------------------------
