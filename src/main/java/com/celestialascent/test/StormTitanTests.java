@@ -904,7 +904,10 @@ public final class StormTitanTests {
         double[] calmPull = {0};
         h.runAfterDelay(START, () -> {
             walkerHurt[0] = standerHurt[0] = calmHurt[0] = drifterHurt[0] = 0;
-            for (ServerPlayer q : List.of(walker, stander, calm, drifter)) q.setDeltaMovement(Vec3.ZERO);
+            for (ServerPlayer q : List.of(walker, stander, calm, drifter)) {
+                q.setDeltaMovement(Vec3.ZERO);
+                q.setOnGround(true); // on the floor: walkablePull reads where they stand
+            }
             boss.forceAttack(eye, walker);
         });
         for (int t = impact; t < impact + StormTitan.EYE_TICKS; t++) {
@@ -930,6 +933,65 @@ public final class StormTitanTests {
     }
 
     /**
+     * Away from plain land the eye's pull is {@code SafePush.walkablePull} of it, per victim (trap 10, modelled as
+     * {@link PullMedia} does): a player walking out on packed ice and one in the air (a sprint-jump's flight, held), 9
+     * blocks off the eye, are never drawn closer; on a pig in a pool of water the pull settles below a swimmer's push.
+     * Before, the 0.07 land pull settled at 0.58 on ice and 0.71 in the air against their own 0.023 and 0.020. In a batch
+     * of its own (the storm reaches 16 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "storm_eye_media", skyAccess = true)
+    public static void eyePullCanBeWalkedOutOffLand(GameTestHelper h) {
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker onIce = media.iceWalker(new Vec3(11.5, 2, 2.5), 10, 13, 1, 4);  // 9 east of the titan, on ice
+        PullMedia.Walker inAir = media.airWalker(new Vec3(2.5, 3, 11.5));                // 9 south of it, a jump up
+        net.minecraft.world.entity.animal.Pig swimmer = media.waterPig(9, 9);            // 9.9 south-east of it, in a pool
+        StormTitan boss = titan(h, new BlockPos(2, 1, 2), 2);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        AiRuleTests.idle(boss);
+        net.minecraft.world.entity.animal.Pig pig = h.spawn(EntityType.PIG, new Vec3(2.5, 2, 4.5));
+        pig.setNoAi(true);
+        pig.setInvulnerable(true);
+        BossAttack eye = boss.attack("eye_of_storm");
+        double[] inward = {0};
+        boolean[] running = {false};
+        int[] ticks = {0};
+        Vec3[] centre = {null};
+        h.onEachTick(() -> {
+            for (PullMedia.Walker w : media.walkers) w.p.setHealth(w.p.getMaxHealth()); // the wall passes them
+            if (!running[0]) return;
+            ticks[0]++;
+            media.tick(centre[0]);
+            if (ticks[0] > eye.impactTick() + 10 && ticks[0] < eye.impactTick() + StormTitan.EYE_TICKS) {
+                Vec3 v = swimmer.getDeltaMovement(), in = new Vec3(centre[0].x - swimmer.getX(), 0, centre[0].z - swimmer.getZ()).normalize();
+                inward[0] = Math.max(inward[0], v.x * in.x + v.z * in.z);
+            }
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
+            centre[0] = boss.position();
+            boss.setTarget(pig);
+            boss.forceAttack(eye, pig);
+            running[0] = true;
+        });
+        h.runAfterDelay(START + eye.duration() + 2, () -> {
+            for (PullMedia.Walker w : List.of(onIce, inAir)) {
+                h.assertTrue(w.closest > 8.95, w.where + ": the walker is never drawn closer than it began (9): " + w.closest);
+            }
+            // Read after the titan's push of the tick (the pig ticks first): its settled pull is that less the water's drag.
+            double settled = inward[0] * PullMedia.WATER;
+            h.assertTrue(settled > 0.001 && settled < PullMedia.WATER_PUSH, "in water: the pig's pull settles below a swimmer's push "
+                    + PullMedia.WATER_PUSH + ": " + settled);
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
+            h.succeed();
+        });
+    }
+
+    /**
      * On a platform over the void: the storm draws a player on the platform toward its eye, but not a player on a pillar
      * across a gap from it (no ground a block ahead toward the eye: never into the void).
      */
@@ -949,7 +1011,10 @@ public final class StormTitanTests {
         BossAttack eye = boss.attack("eye_of_storm");
         int impact = START + 1 + eye.impactTick();
         h.runAfterDelay(START, () -> {
-            for (ServerPlayer q : List.of(onPillar, onPlatform)) q.setDeltaMovement(Vec3.ZERO);
+            for (ServerPlayer q : List.of(onPillar, onPlatform)) {
+                q.setDeltaMovement(Vec3.ZERO);
+                q.setOnGround(true); // on the platform and the pillar: walkablePull reads where they stand
+            }
             boss.setNoAi(false);
             boss.forceAttack(eye, onPlatform);
         });

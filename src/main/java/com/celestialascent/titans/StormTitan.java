@@ -145,17 +145,17 @@ public class StormTitan extends TitanBoss {
     /** Ticks the wall takes to close from the storm's edge to the eye. */
     public static final int EYE_TICKS = (int) Math.round((STORM_RADIUS - EYE_RADIUS) / WALL_SPEED);
     /**
-     * How hard the storm draws everyone in it toward the eye each tick on land (blocks per tick). A pull settles at
-     * pull x f/(1 - f) (f 0.546 on land): 0.084, below a walking player's own 0.098 a tick (walking out holds against it,
-     * sprinting at 0.127 gets away), and a player walking in reaches the eye ahead of the wall from about 12 blocks
-     * (plus what it walks in the windup). In water a tenth ({@link #PULL_IN_WATER}). From vanilla's movement code: test
-     * players have no physics, so confirm by hand in a real client.
+     * How hard the storm draws everyone in it toward the eye each tick on land (blocks per tick), given to each victim
+     * through {@link SafePush#walkablePull} (trap 10). On land it is itself (under the cap of 0.0733): it settles at
+     * pull x f/(1 - f) (f 0.546 on land), 0.084, below a walking player's own 0.098 a tick (walking out holds against it,
+     * sprinting at 0.127 gets away), and a player walking in reaches the eye ahead of the wall from about 12 blocks (plus
+     * what it walks in the windup). On ice, in water and in the air walkablePull cuts it so it settles at 0.9 of the
+     * victim's own push there. From vanilla's movement code: test players have no physics, so confirm by hand in a real
+     * client.
      */
     public static final double EYE_PULL = 0.07;
     /** How far inside the eye's rim the pull carries a player before it stops (blocks). */
     public static final double EYE_PULL_INSIDE = 1;
-    /** Share of the eye's pull a target in water feels (water carries a push four times as far as land). */
-    public static final double PULL_IN_WATER = 0.1;
     public static final float WALL_DAMAGE = 11;
     // ---- sky_bolt (anti-air) ----
     public static final double SKY_BOLT_RANGE = 40;
@@ -844,8 +844,8 @@ public class StormTitan extends TitanBoss {
      * step hands over to the next without a gap: the ring is seen closing in; the windup's zone showed the whole storm);
      * it hits (once each) every enemy in the storm within {@link #WALL_BAND} of it and inside the step shown now, outside
      * the eye (a hit swallowed by the damage cooldown is tried again while it is still on the wall). Everyone in the
-     * storm outside the eye is drawn toward the eye ({@link #EYE_PULL}; less in water), never toward a drop with no
-     * ground a block ahead.
+     * storm outside the eye is drawn toward the eye ({@link #EYE_PULL} through {@link SafePush#walkablePull}: walkable on
+     * land, ice, in water and in the air), never toward a drop with no ground a block ahead.
      */
     private void eyeTick(int k) {
         Vec3 c = aimFrom;
@@ -883,17 +883,11 @@ public class StormTitan extends TitanBoss {
             if (in.length() < EYE_RADIUS - EYE_PULL_INSIDE) continue;
             Vec3 dir = in.normalize();
             if (!SafePush.landsOnGround(level(), e.position(), dir)) continue; // no ground a block ahead: never into the void
-            double pull = EYE_PULL * (inWater(e) ? PULL_IN_WATER : 1);
+            double pull = SafePush.walkablePull(e, EYE_PULL);
             e.push(dir.x * pull, 0, dir.z * pull);
             e.hurtMarked = true;
         }
         if (k % 10 == 0) playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1.5f, 1.4f);
-    }
-
-    /** Whether the entity is in water: touching it (as its last tick saw), or its feet are in a water block now. */
-    private static boolean inWater(LivingEntity e) {
-        return e.isInWater() || e.level().getFluidState(BlockPos.containing(e.getX(), e.getY() + 0.05, e.getZ()))
-                .is(net.minecraft.tags.FluidTags.WATER);
     }
 
     /** Whether one of its storm attacks runs (tempest, eye_of_storm): the sky's and the rods' strikes wait meanwhile. */
