@@ -596,6 +596,12 @@ before you judge a shot. Back up the shots you report.
   `boss/BossKnockback.java` (`SafePush.knockback`, vanilla's wherever it lands on ground). Lanes write no knockback
   listener of their own; an explicit knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`,
   never `victim.knockback(...)`.
+- **Pulls (trap 10): `SafePush.walkablePull(victim, landPush)` is THE way to write a pull.** The server sets a pulled
+  player's velocity every tick (`hurtMarked`) from the pull and the drag alone, `u' = (u + p) f`, so a per-tick pull
+  settles at `p f / (1 - f)` and the player's own push counts for one tick only. Tune `p` on land, then each tick, for
+  each victim, push by `walkablePull(victim, p)`: on most ground it is `p` (up to 0.0733, a stronger one is cut to it);
+  on ice, in water, in lava and in the air it is cut so the pull settles at 0.9 of the victim's own push there
+  (`ownPush`, `pullFriction`: vanilla's travel); a glider is not pulled. `WalkablePullTests` runs the model.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
