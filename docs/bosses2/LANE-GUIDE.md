@@ -614,8 +614,10 @@ before you judge a shot. Back up the shots you report.
 - A stage change's shockwave sets players' velocity: do not mistake it for your attack's push in tests.
 - The stage-change shockwave never pushes players into the void; your own pushes must do the same (trap 10 / void):
   pass them through `SafePush.of(e, push)`, which shortens a push that would land without ground under it.
-- `SafePush` counts lava, fire (soul fire too) and magma blocks under a landing point as unsafe, like the void: a push
-  toward them is shortened the same way (`SafePushTests.pushNeverLandsInLavaFireOrMagma`).
+- `SafePush` counts what is in the block tag `celestialascent:unsafe_landing` under a landing point as unsafe, like the
+  void: lava, fire and soul fire, magma, the Sun Herald's sun fire and lit campfires (phase 3: a tag, so `boss/` names no
+  lane's block; a lane adds its own burning block in `BlockTagGen`). A push toward them is shortened the same way
+  (`SafePushTests.pushNeverLandsInLavaFireOrMagma`, `unsafeLandingIsABlockTag`).
 - `SafePush.of(e, push)` follows a living victim itself (`SafePush.landing(LivingEntity, Vec3)`): its gravity attribute
   and Slow Falling, one in the air (a jump) down to the ground under it, and it needs safe ground under both the far
   landing (air drag from the first tick) and the near one (`nearLanding`: 0.546 on the first tick from the ground);

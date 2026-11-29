@@ -2,8 +2,9 @@ package com.celestialascent.boss;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
@@ -16,7 +17,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
@@ -170,12 +172,24 @@ public final class SafePush {
         return false;
     }
 
-    /** Lava, fire (soul fire too), a magma block or the Sun Herald's sun fire: ground that burns whoever lands on it. */
+    /**
+     * Ground that burns whoever lands on it, so no landing spot: what is in {@link #UNSAFE_LANDING} (lava, fire and soul
+     * fire, magma, the Sun Herald's sun fire, campfires; datagen's {@code BlockTagGen} fills it), but not an unlit
+     * campfire, and any lava fluid.
+     */
     private static boolean burns(BlockGetter level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.getFluidState().is(FluidTags.LAVA) || state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK)
-                || state.getBlock() instanceof com.celestialascent.stars.SunFireBlock;
+        if (state.getFluidState().is(FluidTags.LAVA)) return true;
+        if (!state.is(UNSAFE_LANDING)) return false;
+        return !(state.getBlock() instanceof CampfireBlock) || state.getValue(CampfireBlock.LIT);
     }
+
+    /**
+     * {@code celestialascent:unsafe_landing}: blocks a push or a descent must never come down on (a lane adds its own
+     * burning blocks in datagen, the framework names none). A campfire in it counts only while lit.
+     */
+    public static final TagKey<Block> UNSAFE_LANDING = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "unsafe_landing"));
 
     /**
      * {@code push} for {@code e}, made safe: unchanged if it lands on safe ground ({@link #landsOnGround(LivingEntity,

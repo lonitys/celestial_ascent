@@ -51,6 +51,12 @@ public class BlockTagGen extends BlockTagsProvider {
         Titans.ALTARS.values().forEach(a -> arena.add(a.get())); // the titans' shrine cores
         com.celestialascent.boss.SummonAltarBlock.ALL.forEach(a -> arena.add(a.get())); // the Seraph, Leviathan and Herald altars
 
+        // Ground a push or a descent must never come down on (SafePush): it burns whoever lands there. Campfires count only
+        // while lit (SafePush checks). The framework names no lane's block: the Sun Herald's sun fire is added here.
+        tag(com.celestialascent.boss.SafePush.UNSAFE_LANDING)
+                .addTags(BlockTags.FIRE, BlockTags.CAMPFIRES)
+                .add(Blocks.LAVA, Blocks.MAGMA_BLOCK, com.celestialascent.stars.Stars.SUN_FIRE.get());
+
         // What the Tide Titan's tide may wash over (its water or reef wall go there as edits and come back after it): low,
         // single-block natural plants and the snow layer. Not BlockTags.REPLACEABLE or FLOWERS: they hold water, lava,
         // fire, light, waterloggables, leaves and tall plants (the edit refuses a two-block half, which would take the
