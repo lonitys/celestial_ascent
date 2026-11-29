@@ -321,8 +321,11 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 `BossAi` runs every 10 ticks after the scene and stagger guards: the ranged rule (starts the `gapCloser()` attack, else
 raises the ward), the flying rule (starts the `antiAir()` attack, else the `GROUNDING_PULSE`), the hiding rule
 (`onTargetHidden`). `BossAi.groundTarget(boss, t)` grounds and pulls a target down, never into lava or the void: where
-the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets Slow Falling that
-Grounded leaves on and a flat steer to the nearest safe ground within `RESCUE_RADIUS` (none in reach: it only floats).
+the pull would come down there (followed all the way down, `SafePush.descent`), the flier gets a flat steer to the
+nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Grounded at least as long; none in reach:
+it only floats), renewed while it is still in the air and taken away as it lands. Call it once per hit, never every
+tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
+player's own steering.
 `breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
 
 ### 3.9 The timings file
@@ -509,6 +512,9 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
       (`rangedCheeseBringsTheGrasp`, `flierMeetsTheVolley`); the hiding answer.
 - [ ] **`AnimationTests.animationSetsComplete`** passes strictly once `fullAnimationSet()` is true; **`TimingsTests`**
       passes (rewrite the files after timing changes).
+- [ ] **No raw push on an enemy**: `grep -n "push(\|setDeltaMovement(" src/main/java/.../<lane>/` finds no velocity set
+      or added on an enemy that does not go through `SafePush` (`SafePush.of` on the combined velocity, or
+      `walkablePull` for a pull).
 - [ ] **The suite 3 times in a row**, all passing.
 
 Rules for writing them:
@@ -591,11 +597,20 @@ before you judge a shot. Back up the shots you report.
 - `SafePush.of(e, push)` follows a living victim itself (`SafePush.landing(LivingEntity, Vec3)`): its gravity attribute
   and Slow Falling, one in the air (a jump) down to the ground under it, and it needs safe ground under both the far
   landing (air drag from the first tick) and the near one (`nearLanding`: 0.546 on the first tick from the ground);
-  flowing water is no ground, only a source is. Knockback: vanilla's knockback from every boss and minion hit
-  (`strike` and the zones through it, projectiles they own, a minion's bite) is made safe by the framework's listener,
-  `boss/BossKnockback.java` (`SafePush.knockback`, vanilla's wherever it lands on ground). Lanes write no knockback
-  listener of their own; an explicit knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`,
-  never `victim.knockback(...)`.
+  flowing water is no ground, only a source is.
+- **Knockback is the framework's** (`boss/BossKnockback.java`, `SafePush.knockback`: vanilla's wherever it lands on
+  ground). It covers every hit whose attacker is a boss or a `BossMinion`: `strike`, `hitTarget`, `hitArea` and every
+  zone through them, a minion's bite and its own knockback, projectiles a boss or minion owns (a reflected arrow loses
+  its bow, so no Punch), and explosions whose source is one of them or owned by one (a reflected wind charge or
+  fireball). It does not cover helpers that are not `BossMinion`s (vanilla adds such as the Void Sovereign's wraiths or
+  the Tide Titan's drowned): their hits are their own. Lanes write no knockback listener of their own; an explicit
+  knockback on top of a hit goes through `BossKnockback.knockback(victim, s, rx, rz)`, never `victim.knockback(...)`.
+  To make something immune, answer `EntityInvulnerabilityCheckEvent` (an armour set: `ArmorAbility.invulnerableTo`),
+  never cancel `LivingIncomingDamageEvent`: NeoForge 21.1 then leaves the damage on the victim's damage stack.
+- **A push after a hit** (an area's shove, a lift, a throw) is made safe together with the hit's knockback:
+  `e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push))); e.hasImpulse = true; e.hurtMarked = true;`
+  (`CelestialBoss.hitArea`, the Frost Titan's slam, spikes and throw). `SafePush.of(e, push)` followed by `e.push(...)`
+  is still unsafe: the check never saw the knockback the push lands on top of.
 - **Pulls (trap 10): `SafePush.walkablePull(victim, landPush)` is THE way to write a pull.** The server sets a pulled
   player's velocity every tick (`hurtMarked`) from the pull and the drag alone, `u' = (u + p) f`, so a per-tick pull
   settles at `p f / (1 - f)` and the player's own push counts for one tick only. Tune `p` on land, then each tick, for
