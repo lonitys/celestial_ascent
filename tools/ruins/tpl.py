@@ -53,6 +53,10 @@ class Tpl:
         # True for a piece placed in water (a submerged tide room): its fluids may touch structure void and the template's
         # edge, where the sea around it keeps them. Fluids next to template air spill all the same (checks.run).
         self.open_water = False
+        # True for a piece placed over the void (a sky island's bridge, a debris island, an island rim): its bottom layer
+        # stands on nothing, so checks.run treats under it as open (no gravity block, fluid or block standing on what is
+        # under the bottom layer).
+        self.over_void = False
 
     def allow_floating(self, x, y, z):
         """Marks a block that may stand unconnected to the bottom layer (checks.run reports every other one)."""

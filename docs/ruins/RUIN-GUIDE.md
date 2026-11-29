@@ -125,10 +125,12 @@ Code finds the core with `RuinStructure.core(start)`, never by name. A "surface 
 - **supported:** hanging blocks (lanterns, torches, chains, carpets, snow, buttons, ladders, vines, signs, amethyst) have their support.
 - **rot-safe:** applies to pieces with `block_rot`. No hanging block stands on a rot-able block, and nothing is held up only by rot-able blocks.
 - **path order:** every terrain_matching list starts with `terrain_steps`.
-- **gravity:** sand, gravel, concrete powder, anvils, scaffolding and dragon eggs have a block right under them. Air, water, a plant or structure void there lets them fall. The bottom layer stands on the world's ground. Pointed dripstone has its support (under a standing one, over a hanging one).
+- **gravity:** sand, gravel, concrete powder, anvils, scaffolding and dragon eggs have a block right under them. Air, water, structure void or any block 1.21 calls replaceable there lets them fall: plants, snow layers of any height, hanging roots, nether roots and sprouts (`FallingBlock.isFree` reads the replaceable flag). The bottom layer stands on the world's ground, except in a piece marked `t.over_void`. Pointed dripstone has its support (under a standing one, over a hanging one).
 - **fluids:** water, lava and waterlogged blocks cannot spill:
-  - nothing beside or under them is template air or a plant (always an error);
+  - nothing beside or under them is template air, a plant or a block the flow washes away: torches, flowers, saplings, crops, rails, buttons, levers, redstone, pressure plates, carpets, snow layers (always an error; waterlogged blocks and kelp are fine);
   - none touches structure void or the template's edge, where the world's block decides. A piece placed in the sea may: set `t.open_water = True`.
+- **lava and fire:** no flammable block (overworld wood, leaves, wool, hay, bookshelves, ...; not crimson or warped wood) beside lava or up to 3 above it within a block: lava's random ticks light fire there.
+- **over the void:** in a piece marked `t.over_void = True` (a bridge between sky islands, a debris island) the bottom layer stands on nothing: no gravity block, fluid or block that needs a block under it (a torch, a carpet, a standing lantern) on that layer.
 - **jigsaws:** every jigsaw with a pool names a pool this run wrote (or one on disk); that pool or its fallback holds a jigsaw named like the target; a vertical jigsaw meets one facing the other way (`down_*` onto `up_*`).
 - **core edge:** a core (an element of a start pool) keeps its bottom layer off the template's sides, except within 3 blocks of a jigsaw on that side.
 - **hanging signs** hang from the block above, wall hanging signs from a block at one end of their board. They are not standing signs.

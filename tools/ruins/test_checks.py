@@ -53,6 +53,20 @@ class Gravity(unittest.TestCase):
         t.set(1, 2, 0, 'scaffolding')
         self.assertEqual([], checks.unsupported_gravity(t))
 
+    def test_snow_layers_roots_and_sprouts_let_sand_fall(self):
+        for under, props in (('snow', {'layers': '4'}), ('snow', {'layers': '8'}), ('hanging_roots', {}), ('crimson_roots', {}),
+                             ('warped_roots', {}), ('nether_sprouts', {})):
+            t = floor(3, 3)
+            t.set(1, 1, 1, under, **props)
+            t.set(1, 2, 1, 'sand')
+            self.assertEqual(1, len(checks.unsupported_gravity(t)), under + ' ' + str(props))
+
+    def test_over_void_bottom_layer_sand_falls(self):
+        t = floor(3, 3, 'sand')
+        self.assertEqual([], checks.unsupported_gravity(t), 'on land the bottom layer stands on the ground')
+        t.over_void = True
+        self.assertEqual(9, len(checks.unsupported_gravity(t)), 'over the void it falls')
+
     def test_dripstone_needs_its_support(self):
         t = floor(3, 3)
         t.set(1, 3, 1, 'pointed_dripstone', vertical_direction='down', thickness='tip')
@@ -100,6 +114,43 @@ class Fluids(unittest.TestCase):
         t = floor(3, 3)
         t.set(1, 1, 1, 'lava')
         self.assertEqual(1, len(checks.spills(t)), 'lava beside structure void')
+
+    def test_water_washes_out_torches_flowers_rails_buttons_and_redstone(self):
+        for name, props in (('torch', {}), ('poppy', {}), ('rail', {'shape': 'north_south'}), ('stone_button', {'face': 'floor', 'facing': 'north'}),
+                            ('redstone_wire', {}), ('white_carpet', {}), ('oak_sapling', {})):
+            t = floor(5, 5)
+            t.walls(0, 1, 0, 4, 1, 4, 'stone')
+            t.box(1, 1, 1, 3, 1, 3, 'water')
+            t.set(2, 1, 2, name, **props)
+            self.assertTrue(any('washes out' in e[-1] for e in checks.spills(t)), name)
+
+    def test_waterlogged_neighbours_and_kelp_are_fine(self):
+        t = floor(5, 5)
+        t.walls(0, 1, 0, 4, 1, 4, 'stone')
+        t.box(1, 1, 1, 3, 1, 3, 'water')
+        t.set(2, 1, 2, 'kelp')
+        t.set(1, 1, 1, 'stone_brick_slab', type='bottom', waterlogged='true')
+        self.assertEqual([], checks.spills(t))
+
+    def test_lava_beside_wood_can_burn_it(self):
+        t = floor(5, 5)
+        t.walls(0, 1, 0, 4, 1, 4, 'blackstone')
+        t.box(1, 1, 1, 3, 1, 3, 'lava')
+        self.assertEqual([], checks.lava_fire(t))
+        t.set(0, 3, 2, 'spruce_planks')  # beside the lava's edge, two up: within a block of three lava blocks
+        self.assertEqual(3, len(checks.lava_fire(t)))
+        t.set(0, 3, 2, 'crimson_planks')  # nether wood does not burn
+        self.assertEqual([], checks.lava_fire(t))
+
+    def test_over_void_bottom_layer_fluids_and_torches(self):
+        t = floor(3, 3)
+        t.set(1, 0, 1, 'water')
+        t.walls(0, 1, 0, 2, 1, 2, 'stone')
+        self.assertEqual([], [e for e in checks.spills(t) if e[4] == 'down'], 'on land nothing is checked under the bottom layer')
+        t.over_void = True
+        self.assertTrue(any(e[4] == 'down' for e in checks.spills(t)), 'over the void it drains away')
+        t.set(1, 0, 1, 'torch')
+        self.assertEqual([(1, 0, 1, 'minecraft:torch')], checks.void_floor(t))
 
 
 def piece(*jigsaws):

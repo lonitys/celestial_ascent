@@ -12,11 +12,16 @@ Checks
   path order    terrain_matching pieces have celestialascent:terrain_steps first in their processor list (it pairs blocks
                 with their template positions and puts the path on the real ground).
   gravity       sand, gravel, concrete powder, anvils, scaffolding and dragon eggs have a block right under them (water,
-                air, structure void or a plant there lets them fall); pointed dripstone has its support (under a standing
-                one, over a hanging one: the supported check). A block on the bottom layer stands on the world's ground.
-  fluids        water, lava and waterlogged blocks cannot spill: nothing beside or under them is template air or a plant,
-                and none touches structure void or the template's edge (the world's block, likely air there), unless the
-                template is marked open_water (a piece placed in the sea, which keeps it).
+                air, structure void, a plant, snow layers, roots or sprouts there let them fall: every block 1.21 calls
+                replaceable); pointed dripstone has its support (under a standing one, over a hanging one: the supported
+                check). A block on the bottom layer stands on the world's ground, except in a piece marked over_void.
+  fluids        water, lava and waterlogged blocks cannot spill: nothing beside or under them is template air, a plant or
+                a block the flow washes away (torches, flowers, rails, buttons, redstone, carpets, snow layers), and none
+                touches structure void or the template's edge (the world's block, likely air there), unless the template is
+                marked open_water (a piece placed in the sea, which keeps it). Lava has no flammable block (wood, leaves,
+                wool, hay, ...) beside it or up to 3 above it within a block (its random ticks set fire there).
+  over void     in a piece marked over_void (Tpl.over_void: a bridge between sky islands) the bottom layer stands on
+                nothing: no gravity block, fluid or block that needs a block under it on that layer.
   jigsaws       every jigsaw with a pool names a pool this run wrote (or one on disk), that pool (or its fallback) holds a
                 jigsaw named like its target, and vertical jigsaws meet one facing the other way (down onto up).
   core edge     a core (an element of a ruin's start pool) keeps its bottom layer off the template's sides, except at its
@@ -162,10 +167,12 @@ def unsupported(t, fragile=None):
 # ---------------------------------------------------------------------- gravity
 GRAVITY = ('sand', 'red_sand', 'gravel', 'suspicious_sand', 'suspicious_gravel', 'anvil', 'chipped_anvil', 'damaged_anvil',
            'scaffolding', 'dragon_egg')
-# What a falling block falls through (FallingBlock.isFree: air, fire, fluids, replaceable plants and thin snow).
+# What a falling block falls through: FallingBlock.isFree is air, fire, fluids and BlockState.canBeReplaced(), the
+# replaceable flag, which 1.21.1 sets for these blocks (Blocks.java: .replaceable()). Snow layers have it at every height.
 FREE = ('minecraft:water', 'minecraft:lava', 'minecraft:fire', 'minecraft:soul_fire', 'minecraft:short_grass', 'minecraft:tall_grass',
         'minecraft:fern', 'minecraft:large_fern', 'minecraft:dead_bush', 'minecraft:seagrass', 'minecraft:tall_seagrass',
-        'minecraft:vine', 'minecraft:glow_lichen', 'minecraft:bubble_column', 'minecraft:light')
+        'minecraft:vine', 'minecraft:glow_lichen', 'minecraft:bubble_column', 'minecraft:light', 'minecraft:snow',
+        'minecraft:hanging_roots', 'minecraft:crimson_roots', 'minecraft:warped_roots', 'minecraft:nether_sprouts')
 
 
 def falls(name):
@@ -177,8 +184,7 @@ def _free(block):
     """Whether a falling block would fall through this template entry (None: structure void, the world's block)."""
     if block is None or _air(block[0]):
         return True
-    name, props, _ = block
-    return name in FREE or (name == 'minecraft:snow' and props.get('layers', '1') == '1')
+    return block[0] in FREE
 
 
 def unsupported_gravity(t):
@@ -186,9 +192,9 @@ def unsupported_gravity(t):
     is likely air). Scaffolding may lean on scaffolding beside it instead."""
     bad = []
     for (x, y, z), (name, props, _) in t.blocks.items():
-        if _air(name) or not falls(name) or y == 0:
+        if _air(name) or not falls(name) or y == 0 and not t.over_void:
             continue
-        if not _free(t.getp(x, y - 1, z)):
+        if not _free(t.getp(x, y - 1, z)):  # under the bottom layer of an over_void piece: nothing (None)
             continue
         if name == 'minecraft:scaffolding' and any(t.get(x + dx, y, z + dz) == 'minecraft:scaffolding'
                                                     for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))):
@@ -206,6 +212,59 @@ def wet(name, props):
     return name in ALWAYS_WET or props.get('waterlogged') == 'true'
 
 
+def washed(name):
+    """Blocks a flow washes away (they do not block motion and hold no fluid): torches, flowers, saplings, crops, rails,
+    buttons, levers, redstone, pressure plates, carpets, snow layers, cobwebs, mushrooms, flower pots."""
+    n = name.split(':', 1)[1] if ':' in name else name
+    return (n.endswith('torch') or n.endswith('_sapling') or n.endswith('_button') or n.endswith('_pressure_plate') or n.endswith('_carpet')
+            or n.endswith('_tulip') or n.startswith('potted_') or n.endswith('rail') or n.endswith('_fungus') or n.endswith('_mushroom')
+            or n in ('dandelion', 'poppy', 'blue_orchid', 'allium', 'azure_bluet', 'oxeye_daisy', 'cornflower', 'lily_of_the_valley',
+                     'wither_rose', 'torchflower', 'pink_petals', 'sunflower', 'lilac', 'rose_bush', 'peony', 'pitcher_plant', 'spore_blossom',
+                     'wheat', 'carrots', 'potatoes', 'beetroots', 'sweet_berry_bush', 'nether_wart', 'lever', 'redstone_wire', 'repeater',
+                     'comparator', 'tripwire', 'tripwire_hook', 'snow', 'cobweb', 'flower_pot', 'mangrove_propagule', 'cave_vines',
+                     'cave_vines_plant', 'twisting_vines', 'weeping_vines', 'sugar_cane', 'bamboo_sapling'))
+
+
+WOODS = ('oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'bamboo')
+
+
+def flammable(name):
+    """Blocks fire burns (lava's random ticks set fire next to them): overworld wood, leaves, wool, hay and the like (not
+    crimson or warped wood)."""
+    n = name.split(':', 1)[1] if ':' in name else name
+    bare = n[len('stripped_'):] if n.startswith('stripped_') else n
+    not_burning = ('_sapling', '_button', '_door', '_trapdoor', '_pressure_plate', '_sign', '_propagule')
+    return (any(bare.startswith(w + '_') for w in WOODS) and not bare.endswith(not_burning)
+            or n.endswith('_leaves') or n.endswith('_wool') or n.endswith('_carpet')
+            or n in ('bookshelf', 'chiseled_bookshelf', 'hay_block', 'scaffolding', 'tnt', 'vine', 'dried_kelp_block', 'target', 'lectern',
+                     'composter', 'beehive', 'bee_nest', 'barrel', 'loom', 'cartography_table', 'fletching_table', 'smithing_table',
+                     'crafting_table', 'coal_block', 'azalea', 'flowering_azalea', 'moss_block', 'glow_lichen', 'short_grass', 'tall_grass',
+                     'fern', 'large_fern', 'dead_bush'))
+
+
+def lava_fire(t):
+    """Lava with a flammable block beside it or up to 3 above it within a block (LavaFluid.randomTick lights fire on air
+    there and over flammable blocks round the lava)."""
+    bad = []
+    for (x, y, z), (name, props, _) in t.blocks.items():
+        if name != 'minecraft:lava':
+            continue
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for dy in range(-1, 4):
+                    other = t.get(x + dx, y + dy, z + dz)
+                    if other is not None and flammable(other):
+                        bad.append((x, y, z, other, (x + dx, y + dy, z + dz)))
+                        break
+                else:
+                    continue
+                break
+            else:
+                continue
+            break
+    return sorted(bad)
+
+
 def spills(t):
     """Fluids that can run out: into template air or a plant beside or under them (always), or into structure void or past
     the template's edge, where the world's block decides (unless the template is open_water). The bottom layer rests on
@@ -215,19 +274,38 @@ def spills(t):
         if not wet(name, props):
             continue
         for d in ('north', 'south', 'east', 'west', 'down'):
-            if d == 'down' and y == 0:
+            if d == 'down' and y == 0 and not t.over_void:
                 continue
             dx, dy, dz = H[d]
             q = (x + dx, y + dy, z + dz)
             other = t.blocks.get(q)
             if not t.inside(*q) or other is None or other[0] == 'minecraft:structure_void':
-                if t.open_water:
+                if t.open_water and not (t.over_void and q[1] < 0):
                     continue
                 bad.append((x, y, z, name, d, 'open'))
                 break
             if other[0] in ('minecraft:air', 'minecraft:cave_air') or (other[0] in FREE and not wet(other[0], other[1])):
                 bad.append((x, y, z, name, d, 'into ' + other[0].split(':')[1]))
                 break
+            if washed(other[0]) and not wet(other[0], other[1]):
+                bad.append((x, y, z, name, d, 'washes out ' + other[0].split(':')[1]))
+                break
+    return sorted(bad)
+
+
+def void_floor(t):
+    """In a piece over the void: bottom-layer blocks that need a block under them (torches, carpets, standing lanterns,
+    snow layers): nothing is there."""
+    if not t.over_void:
+        return []
+    bad = []
+    for (x, y, z), (name, props, _) in t.blocks.items():
+        if y != 0 or _air(name):
+            continue
+        need = supports_of(name, props)
+        offsets = need[1] if isinstance(need, tuple) else (need or [])
+        if offsets and all(o == H['down'] for o in offsets):
+            bad.append((x, y, z, name))
     return sorted(bad)
 
 
@@ -359,6 +437,12 @@ def run():
         leaks = spills(t)
         if leaks:
             errors.append('%s: %d fluids can spill, e.g. %s' % (short, len(leaks), leaks[:4]))
+        fire = lava_fire(t)
+        if fire:
+            errors.append('%s: %d lava blocks can set fire to flammable blocks, e.g. %s' % (short, len(fire), fire[:4]))
+        void = void_floor(t)
+        if void:
+            errors.append('%s (over_void): %d bottom-layer blocks stand on nothing, e.g. %s' % (short, len(void), void[:6]))
         lists = used_with.get(location, set())
         if any(pl in rot_lists for pl, _ in lists):
             on_fragile = unsupported(t, fragile)
