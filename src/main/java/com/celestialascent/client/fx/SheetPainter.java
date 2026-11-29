@@ -19,8 +19,9 @@ import com.celestialascent.core.Fx2Shapes;
  *
  * <p>A sprite cannot repeat inside the atlas, so the grid gets an extra row or column wherever the tiling crosses a
  * sprite's edge: every cell then lies within one repeat and maps to a piece of the sprite (foam and crust repeat every
- * few of those, so their crossings are among them). Version independent: it only talks to an {@link FxBackend}. One
- * instance, render thread only.
+ * few of those, so their crossings are among them). {@link #estimate} counts those lines as the painter makes them, so
+ * it is a true upper bound of the vertices drawn. Version independent: it only talks to an {@link FxBackend}. One
+ * instance per thread (the render thread; the painters' tests).
  */
 final class SheetPainter {
     /** Most grid lines per axis, with the tiling's extra lines. */
@@ -89,22 +90,226 @@ final class SheetPainter {
     private final float[] q = new float[20];
     private final int[] col = new int[4];
     private int nu, nv;
+    /** {@link #resolution}'s answer: grid lines along u and v before the tiling's extra ones. */
+    private int resU, resV;
+    /** The facet lattice (high quality's grid cells), fixed in u and v so facets keep their shade as lines come and go. */
+    private int latU, latV;
     /** This part's ground height (camera relative) and height scale, for water's height gradient. */
     private float groundY, heightScale;
 
-    /** Rough vertex count of an effect at a quality, for the frame's budget. */
-    int estimate(Spec s, FxQuality quality) {
+    /**
+     * The most vertices this painter draws for an effect at a quality and form, at any moment of its life (the frame's
+     * budget counts on it): per part its grid lines (even lines plus every tile crossing its tiling can make), times the
+     * quads a cell can get (water 5: body, depth, deep, foam base, foam; lava 7: body, depth, torn crust, crust, cracks,
+     * glow, hot band; ice 3; light 2; a silhouette its body and depth), and ice's sparkles.
+     */
+    int estimate(Spec s, FxQuality quality, FxForm form) {
+        boolean sil = form == FxForm.SILHOUETTE;
         int total = 0;
-        int layers = switch (s.material()) {
-            case WATER -> 3; // body, depth, deep; foam on part of it
-            case LAVA -> 5; // body, depth, glow, crust, cracks
-            default -> 3;
-        };
         for (int part = 0; part < Fx2Shapes.parts(s); part++) {
-            int[] r = resolution(s, part, quality);
-            total += r[0] * r[1] * 4 * layers;
+            boolean foamPart = s.kind() == Kind.WAVE && part == Fx2Shapes.WAVE_FOAM;
+            if (foamPart && sil) continue; // a silhouette has no foam
+            resolution(s, part, quality);
+            int ru = resU, rv = resV;
+            bounds(s, part, tile(s.material(), flowing(s, part)));
+            int lu = Math.min(MAX, ru + (int) Math.floor(boundU) + 1), lv = Math.min(MAX, rv + (int) Math.floor(boundV) + 1);
+            total += (lu - 1) * (lv - 1) * 4 * quadsPerCell(s, foamPart, form);
+            if (s.material() == Fx2.Material.ICE && !sil) total += sparkleCount(s, part, quality) * 4;
         }
-        return total + total / 3; // the tiling's extra lines
+        return total;
+    }
+
+    /** The most quads one grid cell of an effect gets. */
+    private static int quadsPerCell(Spec s, boolean foamPart, FxForm form) {
+        boolean band = !s.has(Fx2.NO_BAND);
+        boolean water = s.material() == Fx2.Material.WATER;
+        if (foamPart) return band ? water ? 2 : 1 : 0; // its band only (water: foam base and lace)
+        int n = s.material() == Fx2.Material.LIGHT ? 1 : 2; // body, and depth but for light
+        if (form == FxForm.SILHOUETTE) return n;
+        return switch (s.material()) {
+            case WATER -> n + 1 + (band ? 2 : 0); // deep; foam base, foam
+            case LAVA -> n + 4 + (band ? 1 : 0); // torn crust, crust, cracks, glow; hot band
+            default -> n + (band ? 1 : 0); // frost or glow band
+        };
+    }
+
+    /** {@link #bounds}'s answer: the largest ranges of TU and TV (sprite repeats across the part). */
+    private double boundU, boundV;
+
+    /**
+     * The largest ranges of TU and TV a part's tiling makes over its whole life, for {@link #estimate}: the tile sizes of
+     * {@link #paintPart}, with what grows (a wall's height, a jet between its tail and head, a wave's profile, capped at
+     * {@link #waveArcBound}) at its most.
+     */
+    private void bounds(Spec s, int part, double tile) {
+        double w = s.width();
+        boolean vortex = s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX);
+        switch (s.kind()) {
+            case WAVE -> {
+                double ut = waveTile(s, tile);
+                boundU = 2 * w / ut;
+                boundV = part == Fx2Shapes.WAVE_FOAM ? Math.max(1, s.height()) * 2.5 / ut : Math.max(1, waveArcBound(s) / ut);
+            }
+            case WALL -> {
+                double lh = Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z);
+                double ut = Math.max(tile, Math.max(lh, s.height()) / MAX_TILES);
+                boundU = lh / ut;
+                boundV = s.height() / ut;
+            }
+            case FUNNEL -> {
+                if (vortex && part == 0) {
+                    double ut = Math.max(tile, 2 * Math.PI * w / MAX_TILES);
+                    boundU = Math.max(1, Math.round(2 * Math.PI * w / ut));
+                    boundV = w / ut;
+                } else if (vortex) {
+                    double r = Math.max(0.3, s.inner()), len = s.from().distanceTo(s.to());
+                    double ut = Math.max(tile * 0.5, Math.max(2 * Math.PI * r, len) / MAX_TILES);
+                    boundU = Math.max(1, Math.round(2 * Math.PI * r / ut));
+                    boundV = len / ut;
+                } else {
+                    double r = Math.max(w, s.inner()), len = Math.hypot(s.from().distanceTo(s.to()), w - s.inner());
+                    double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
+                    boundU = Math.max(1, Math.round(2 * Math.PI * r / ut));
+                    boundV = len / ut;
+                }
+            }
+            case TUBE -> {
+                double r = Math.max(w, s.inner()), len = s.from().distanceTo(s.to());
+                double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
+                boundU = Math.max(1, Math.round(2 * Math.PI * r / ut));
+                boundV = len / ut;
+            }
+            case POOL -> {
+                double ut = Math.max(tile, 2 * w / MAX_TILES);
+                boundU = boundV = 2 * w / ut;
+            }
+            case DOME -> {
+                double ut = Math.max(tile, Math.max(2 * Math.PI * w, Math.PI * (w + s.height())) / MAX_TILES);
+                boundU = Math.max(1, Math.round(2 * Math.PI * w / ut));
+                boundV = (s.has(Fx2.SPHERE) ? Math.PI : Math.PI / 2) * (w + s.height()) * 0.5 / ut;
+            }
+            default -> boundU = boundV = 1;
+        }
+    }
+
+    /** Whether a part's texture flows (the flowing sprite, scrolling) or lies still. */
+    private static boolean flowing(Spec s, int part) {
+        return s.kind() == Kind.WALL || s.kind() == Kind.FUNNEL || s.kind() == Kind.TUBE
+                || (s.kind() == Kind.WAVE && part != Fx2Shapes.WAVE_FOAM);
+    }
+
+    /** Blocks per sprite repeat of a material's flowing or still texture (as {@link #mat} sets them). */
+    static float tile(Fx2.Material material, boolean flowing) {
+        return switch (material) {
+            case WATER -> flowing ? 2 : 1;
+            case LAVA -> 2;
+            case ICE -> 2.5f;
+            case LIGHT -> 2;
+        };
+    }
+
+    /**
+     * The material's look for one effect this frame, into {@code m}: its sprites, tiling, layers, colours.
+     * {@code waterColor} is the biome's water colour where it stands (0xRRGGBB; the spec's colour wins).
+     */
+    static Mat mat(FxBackend be, Spec s, int waterColor, Mat m) {
+        m.spark = m.deep = m.crust = m.broken = m.cracks = null;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = false;
+        m.depth = true;
+        m.bandTiles = m.crustTiles = 1;
+        boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
+        m.rim = s.kind() == Kind.DOME ? s.material() == Fx2.Material.ICE ? 0.12f : 0.8f : 0; // ice: a shell, not a bubble
+        m.flowTile = tile(s.material(), true);
+        m.stillTile = tile(s.material(), false);
+        switch (s.material()) {
+            case WATER -> {
+                m.flow = be.sprite(FxRenderer.WATER_FLOW);
+                m.still = be.sprite(FxRenderer.WATER_STILL);
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : waterColor;
+                oceanColors(m, m.tint, s.color() != 0 ? 0.8f : 0.35f);
+                m.baseDark = s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? 0.65f : s.kind() == Kind.WAVE ? 0.45f : 0.22f;
+                m.water = true;
+                m.wave = s.kind() == Kind.WAVE;
+                m.alpha = 1f; // times the texture's own 0.7
+                m.lit = true;
+                m.fresnel = true;
+                m.band = be.sprite(FxRenderer.FOAM);
+                m.bandLayer = Layer.SHEET; // sorted with its water: foam behind a wave stays behind it
+                m.bandTiles = still ? 2 : 1; // the foam's 64 pixels over 2 blocks: fine bubbles
+                m.bandTint = 0xF4F9FF;
+                m.bandAlpha = 0.97f;
+                m.bandLit = true;
+                m.deep = be.sprite(FxRenderer.WHITE);
+            }
+            case LAVA -> {
+                m.flow = be.sprite(FxRenderer.LAVA_FLOW);
+                m.still = be.sprite(FxRenderer.LAVA_STILL); // still tiling 2: under its crust, half a pool's extra lines
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
+                m.alpha = 0.97f;
+                m.lit = false;
+                m.pulse = true;
+                m.band = be.sprite(FxRenderer.WHITE);
+                m.bandLayer = Layer.GLOW;
+                m.bandTint = 0xFFB040;
+                m.bandAlpha = 0.4f;
+                m.bandLit = false;
+                m.crust = be.sprite(FxRenderer.LAVA_CRUST);
+                m.broken = be.sprite(FxRenderer.LAVA_BROKEN);
+                m.cracks = be.sprite(FxRenderer.LAVA_CRACKS);
+                m.crustTiles = 4; // one repeat over 8 blocks: plates from half a block to two and a half across
+                m.crustU = (float) (Fx2Shapes.hash(s.seed(), 61, 1) * 4);
+                m.crustV = (float) (Fx2Shapes.hash(s.seed(), 61, 2) * 4);
+            }
+            case ICE -> {
+                m.flow = m.still = be.sprite(FxRenderer.ICE_FX); // clear crystal: veils, bubbles, fracture planes (no blocks)
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : 0xBFE2FF;
+                m.alpha = s.kind() == Kind.WALL ? 1f : 0.95f; // a wall's slab thick, frosted ice
+                m.lit = true;
+                m.fresnel = true;
+                m.band = be.sprite(FxRenderer.SNOW);
+                m.bandLayer = Layer.SHEET; // right after its ice (a stable sort): over its own sheet, behind nearer ones
+                m.bandTint = 0xFFFFFF;
+                m.bandAlpha = 0.85f;
+                m.bandLit = true;
+                m.sparkle = true;
+                m.spark = be.sprite(FxRenderer.SPARK);
+                m.facets = true;
+            }
+            case LIGHT -> {
+                m.flow = m.still = be.sprite(FxRenderer.LIGHT);
+                m.bodyLayer = Layer.GLOW;
+                m.tint = s.color() != 0 ? s.color() : 0xFFC24A;
+                m.alpha = 0.75f;
+                m.lit = false;
+                m.rimGlow = true;
+                m.depth = false; // a shell of light hides nothing behind it
+                m.band = be.sprite(FxRenderer.WHITE);
+                m.bandLayer = Layer.GLOW;
+                m.bandTint = 0xFFF2D0;
+                m.bandAlpha = 0.5f;
+                m.bandLit = false;
+            }
+        }
+        return m;
+    }
+
+    /**
+     * Water's three colours from its tint (the biome's water colour, or the spec's): pulled toward a clear ocean teal by
+     * keeping {@code keep} of the tint (never navy grey), a dark teal for its thick body and a turquoise for its thin lip.
+     */
+    private static void oceanColors(Mat m, int tint, float keep) {
+        float tr = ((tint >> 16) & 255) / 255f, tg = ((tint >> 8) & 255) / 255f, tb = (tint & 255) / 255f;
+        float r = keep * tr + (1 - keep) * 0.1f, g = keep * tg + (1 - keep) * 0.68f, b = keep * tb + (1 - keep) * 0.8f;
+        m.body = rgb(r, g, b);
+        m.thin = rgb(r + (0.5f - r) * 0.65f, g + (1f - g) * 0.65f, b + (0.93f - b) * 0.65f);
+        m.dark = rgb(r * 0.22f, g * 0.6f, b * 0.6f); // dark teal, not navy
+    }
+
+    private static int rgb(float r, float g, float b) {
+        return (Math.round(Math.min(1, r) * 255) << 16) | (Math.round(Math.min(1, g) * 255) << 8) | Math.round(Math.min(1, b) * 255);
     }
 
     /**
@@ -122,25 +327,47 @@ final class SheetPainter {
         };
     }
 
-    /** Grid lines along u and v before the tiling's extra ones. */
-    private static int[] resolution(Spec s, int part, FxQuality quality) {
+    /** Grid lines along u and v before the tiling's extra ones, into {@link #resU} and {@link #resV}. */
+    private void resolution(Spec s, int part, FxQuality quality) {
         double cell = quality.cell;
         double w = s.width(), h = s.height();
-        return switch (s.kind()) {
-            case WAVE -> new int[]{lines(2 * w, cell, 4),
-                    part == Fx2Shapes.WAVE_FOAM ? Math.max(4, quality.rows / 3 + 1) : waveRows(part, quality)};
-            case WALL -> new int[]{lines(Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z), cell, 3), lines(h, cell, 3)};
-            case FUNNEL -> s.has(Fx2.VORTEX)
-                    ? part == 0 ? new int[]{quality.around * 3 / 2 + 1, lines(w, cell * 0.45, 8)}
-                            : new int[]{Math.max(10, quality.around * 3 / 4) + 1, lines(s.from().distanceTo(s.to()), cell * 0.7, 5)}
-                    : new int[]{quality.around + 1, lines(s.from().distanceTo(s.to()), cell * 1.3, 4)};
-            case TUBE -> new int[]{Math.max(6, quality.around * 2 / 3) + 1, lines(s.from().distanceTo(s.to()), cell, 3)};
-            case POOL -> new int[]{lines(2 * w, cell, 3), lines(2 * w, cell, 3)};
-            case DOME -> s.material() == Fx2.Material.ICE
-                    ? new int[]{Math.max(7, quality.around * 3 / 5) + 1, Math.max(3, quality.around / (s.has(Fx2.SPHERE) ? 3 : 5) + 1)}
-                    : new int[]{quality.around + 1, Math.max(4, quality.around / (s.has(Fx2.SPHERE) ? 2 : 3) + 1)};
-            default -> new int[]{2, 2};
-        };
+        switch (s.kind()) {
+            case WAVE -> {
+                resU = lines(2 * w, cell, 4);
+                resV = part == Fx2Shapes.WAVE_FOAM ? Math.max(4, quality.rows / 3 + 1) : waveRows(part, quality);
+            }
+            case WALL -> {
+                resU = lines(Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z), cell, 3);
+                resV = lines(h, cell, 3);
+            }
+            case FUNNEL -> {
+                if (s.has(Fx2.VORTEX) && part == 0) {
+                    resU = quality.around * 3 / 2 + 1;
+                    resV = lines(w, cell * 0.45, 8);
+                } else if (s.has(Fx2.VORTEX)) {
+                    resU = Math.max(10, quality.around * 3 / 4) + 1;
+                    resV = lines(s.from().distanceTo(s.to()), cell * 0.7, 5);
+                } else {
+                    resU = quality.around + 1;
+                    resV = lines(s.from().distanceTo(s.to()), cell * 1.3, 4);
+                }
+            }
+            case TUBE -> {
+                resU = Math.max(6, quality.around * 2 / 3) + 1;
+                resV = lines(s.from().distanceTo(s.to()), cell, 3);
+            }
+            case POOL -> resU = resV = lines(2 * w, cell, 3);
+            case DOME -> {
+                if (s.material() == Fx2.Material.ICE) {
+                    resU = Math.max(7, quality.around * 3 / 5) + 1;
+                    resV = Math.max(3, quality.around / (s.has(Fx2.SPHERE) ? 3 : 5) + 1);
+                } else {
+                    resU = quality.around + 1;
+                    resV = Math.max(4, quality.around / (s.has(Fx2.SPHERE) ? 2 : 3) + 1);
+                }
+            }
+            default -> resU = resV = 2;
+        }
     }
 
     /**
@@ -151,8 +378,8 @@ final class SheetPainter {
         return WAVE_ARC * s.height() + 1;
     }
 
-    /** Most profile lengths per wave height ({@link #waveArcBound}; Fx2PaintTests checks it over its shapes). */
-    private static final double WAVE_ARC = 6;
+    /** Most profile lengths per wave height ({@link #waveArcBound}; measured at most 3.5 over Fx2PaintTests' shapes). */
+    private static final double WAVE_ARC = 4.5;
 
     /** A wave's tile size (blocks per repeat): never more than {@link #MAX_TILES} across it or up its profile. */
     private static double waveTile(Spec s, double tile) {
@@ -167,23 +394,32 @@ final class SheetPainter {
      * Draws one sheet effect {@code t} ticks after its start, {@code fade} its fade-out, relative to the camera at
      * {@code (cx, cy, cz)}.
      */
-    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, Mat m, double cx, double cy, double cz, int light) {
+    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, Mat m, double cx, double cy, double cz,
+               int light) {
         double ground = s.kind() == Kind.WAVE ? Fx2Hits.waveFrontPoint(s, t).y : s.from().y;
         groundY = (float) (ground - cy);
         heightScale = (float) Math.max(1, s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? Fx2Shapes.vortexRim(s)
                 : s.kind() == Kind.WAVE ? s.height() * Fx2Shapes.waveSwell(s, t) : s.height());
-        for (int part = 0; part < Fx2Shapes.parts(s); part++) paintPart(be, s, part, t, fade, quality, m, cx, cy, cz, light);
+        for (int part = 0; part < Fx2Shapes.parts(s); part++) {
+            if (form == FxForm.SILHOUETTE && s.kind() == Kind.WAVE && part == Fx2Shapes.WAVE_FOAM) continue; // no foam
+            paintPart(be, s, part, t, fade, quality, form, m, cx, cy, cz, light);
+        }
     }
 
-    private void paintPart(FxBackend be, Spec s, int part, double t, float fade, FxQuality quality, Mat m,
+    private void paintPart(FxBackend be, Spec s, int part, double t, float fade, FxQuality quality, FxForm form, Mat m,
                            double cx, double cy, double cz, int light) {
-        int[] res = resolution(s, part, quality);
+        resolution(s, part, FxQuality.HIGH);
+        latU = Math.max(1, resU - 1);
+        latV = Math.max(1, resV - 1);
+        resolution(s, part, quality);
         boolean vortex = s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX);
         boolean closed = Fx2Shapes.closedU(s);
         boolean waveFoam = s.kind() == Kind.WAVE && part == Fx2Shapes.WAVE_FOAM;
-        boolean lava = s.material() == Fx2.Material.LAVA;
-        boolean flowing = s.kind() == Kind.WALL || s.kind() == Kind.FUNNEL || s.kind() == Kind.TUBE
-                || (s.kind() == Kind.WAVE && part != Fx2Shapes.WAVE_FOAM);
+        boolean lava = s.material() == Fx2.Material.LAVA, ice = s.material() == Fx2.Material.ICE;
+        boolean sil = form == FxForm.SILHOUETTE;
+        // an ice wall's crystals stand above its low slab; without them (low, far, silhouette) the slab stands its height
+        boolean tallSlab = ice && s.kind() == Kind.WALL && form != FxForm.FULL;
+        boolean flowing = flowing(s, part);
         Sprite sprite = flowing ? m.flow : m.still;
         double tile = flowing ? m.flowTile : m.stillTile;
         double w = s.width();
@@ -206,7 +442,7 @@ final class SheetPainter {
                 double ut = Math.max(tile, Math.max(lh, s.height()) / MAX_TILES); // its full height: one size all its life
                 aU = lh / ut;
                 aV = hn / ut;
-                bV = t * (lava ? 0.03 : 0.12); // falling
+                bV = ice ? 0 : t * (lava ? 0.03 : 0.12); // falling (ice stands still)
             }
             case FUNNEL -> {
                 if (vortex && part == 0) {
@@ -264,10 +500,10 @@ final class SheetPainter {
             bU += Math.round(m.crustU);
             bV += Math.round(m.crustV);
         }
-        nu = split(us, tu, res[0], aU, bU);
+        nu = split(us, tu, resU, aU, bU);
         if (arcV) {
             // v by arc length along the middle of the profile, so the texture keeps its size up the curl
-            int n0 = res[1];
+            int n0 = resV;
             double len = 0, lx = 0, ly = 0, lz = 0;
             for (int j = 0; j < n0; j++) {
                 base[j] = j / (double) (n0 - 1);
@@ -284,13 +520,17 @@ final class SheetPainter {
             for (int j = 0; j < n0; j++) baseT[j] = (float) (baseT[j] / unit + bV);
             nv = splitTable(vs, tv, n0);
         } else {
-            nv = split(vs, tv, res[1], aV, bV);
+            nv = split(vs, tv, resV, aV, bV);
         }
         // ---- the surface, a column at a time (Fx2Shapes keeps a wave's column values while it walks down one)
         for (int i = 0; i < nu; i++) {
             for (int j = 0; j < nv; j++) {
                 Fx2Shapes.surface(s, part, t, us[i], vs[j], out);
                 int k = j * nu + i;
+                if (tallSlab) { // up from its foot line by the slab's share
+                    double foot = s.from().y + (s.to().y - s.from().y) * us[i];
+                    out[1] = foot + (out[1] - foot) / Fx2Shapes.ICE_SLAB;
+                }
                 px[k] = (float) (out[0] - cx);
                 py[k] = (float) (out[1] - cy);
                 pz[k] = (float) (out[2] - cz);
@@ -304,8 +544,9 @@ final class SheetPainter {
         shadeGrid(closed);
         // ---- draw
         boolean bodyOn = !waveFoam;
-        boolean bandOn = m.band != null && !s.has(Fx2.NO_BAND);
-        boolean crustOn = m.crust != null && bodyOn;
+        boolean bandOn = m.band != null && !s.has(Fx2.NO_BAND) && !sil;
+        boolean crustOn = m.crust != null && bodyOn && !sil;
+        boolean deepOn = m.deep != null && !sil, pulseOn = m.pulse && !sil;
         boolean yGrad = s.kind() == Kind.WAVE || s.kind() == Kind.WALL || s.kind() == Kind.FUNNEL;
         int bodyLight = m.lit ? light : FxBackend.FULL_BRIGHT, bandLight = m.bandLit ? light : FxBackend.FULL_BRIGHT;
         float pulse = m.pulse ? (float) (0.5 + 0.5 * Math.sin(t * (lava ? 0.12 : 0.22))) : 0;
@@ -315,8 +556,8 @@ final class SheetPainter {
                 if (bodyOn) bodyCol[k] = m.water ? waterColor(m, k, fade, yGrad) : bodyColor(m, k, fade);
                 if (bandOn) bandCol[k] = bandColor(m, k, fade);
                 if (bandOn && m.water) foamCol[k] = foamBase(m, k, fade);
-                if (m.deep != null) deepCol[k] = deepColor(m, k, fade);
-                if (m.pulse) glowCol[k] = glowColor(k, fade, pulse, us[i], vs[j]);
+                if (deepOn) deepCol[k] = deepColor(m, k, fade);
+                if (pulseOn) glowCol[k] = glowColor(k, fade, pulse, us[i], vs[j]);
                 if (crustOn) {
                     float cool = crust[k], a = body[k] * fade;
                     crustCol[k] = argb(a * smoothf(0.5f, 0.62f, cool), 0.95f, 0.92f, 0.9f);
@@ -335,11 +576,11 @@ final class SheetPainter {
                 boolean bodyHere = bodyOn && max4(body, a, b, c, d) * fade > 0.003f;
                 if (bodyHere) {
                     corners(a, b, c, d, sprite, u0, u1, v0, v1, 1);
-                    if (m.facets) facet(a, b, c, d, fade, m);
+                    if (m.facets) facet(s.seed(), part, i, j, a, b, c, d, fade, m);
                     else colors(bodyCol, a, b, c, d);
                     be.quad(m.bodyLayer, q, col, bodyLight);
                     if (m.depth) be.quad(Layer.DEPTH, q, col, bodyLight);
-                    if (m.deep != null && max4(deep, a, b, c, d) > 0.02f) {
+                    if (deepOn && max4(deep, a, b, c, d) > 0.02f) {
                         flat(m.deep);
                         colors(deepCol, a, b, c, d);
                         be.quad(Layer.SHEET, q, col, bodyLight);
@@ -360,7 +601,7 @@ final class SheetPainter {
                         colors(crackCol, a, b, c, d);
                         be.quad(Layer.GLOW, q, col, FxBackend.FULL_BRIGHT);
                     }
-                    if (m.pulse) {
+                    if (pulseOn) {
                         corners(a, b, c, d, sprite, u0, u1, v0, v1, 1);
                         colors(glowCol, a, b, c, d);
                         be.quad(Layer.GLOW, q, col, FxBackend.FULL_BRIGHT);
@@ -378,7 +619,7 @@ final class SheetPainter {
                 }
             }
         }
-        if (m.sparkle) sparkles(be, s, t, fade, quality, m);
+        if (m.sparkle && !sil) sparkles(be, s, part, t, fade, quality, m, cx, cy, cz, tallSlab);
     }
 
     private static float max4(float[] f, int a, int b, int c, int d) {
@@ -586,7 +827,7 @@ final class SheetPainter {
      * Ice facets: the cell's own flat normal lights it (one colour for the whole cell), each facet a little brighter or
      * darker than its neighbours, the way a crystal's faces catch the light.
      */
-    private void facet(int a, int b, int c, int d, float fade, Mat m) {
+    private void facet(long seed, int part, int i, int j, int a, int b, int c, int d, float fade, Mat m) {
         float ex = px[c] - px[a], ey = py[c] - py[a], ez = pz[c] - pz[a];
         float fx = px[d] - px[b], fy = py[d] - py[b], fz = pz[d] - pz[b];
         float nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
@@ -616,8 +857,11 @@ final class SheetPainter {
             float rl = (2 * nv * nx - dx) * LX + (2 * nv * ny - dy) * LY + (2 * nv * nz - dz) * LZ;
             glint = rl > 0 ? (float) Math.pow(rl, 20) : 0;
         }
-        int h = a * 73856093 ^ b * 19349663;
-        float jitter = ((h >>> 8) & 255) / 255f - 0.5f;
+        // keyed on where the cell lies in u and v (high quality's lattice), not on its grid index: a tile line coming
+        // or going, or a scrolling one, never changes the facets around it
+        int lu = (int) Math.min(latU - 1, Math.floor((us[i] + us[i + 1]) * 0.5 * latU));
+        int lv = (int) Math.min(latV - 1, Math.floor((vs[j] + vs[j + 1]) * 0.5 * latV));
+        float jitter = (float) Fx2Shapes.hash(seed, 1400 + part, lu * 4099L + lv) - 0.5f;
         float dp = (deep[a] + deep[c]) * 0.5f;
         float sh = 0.45f + 0.55f * lit + 0.32f * jitter;
         // blue depth: thick ice a deeper, more saturated blue
@@ -666,45 +910,77 @@ final class SheetPainter {
         return argb(a, 1f, 0.5f + 0.25f * band[k], 0.16f + 0.2f * band[k]);
     }
 
-    /** Ice: glints that flare and fade at fixed points of the sheet, a few at a time. */
-    private void sparkles(FxBackend be, Spec s, double t, float fade, FxQuality quality, Mat m) {
+    /**
+     * Ice's glint candidates on one part: as many as about a fifth of high quality's grid points, at most 120. Each
+     * quality keeps the candidates whose hash lies under its share (low a sixth of ultra's), so a lower quality only drops
+     * glints and never moves one.
+     */
+    private int sparkleCandidates(Spec s, int part) {
+        resolution(s, part, FxQuality.HIGH);
+        return (int) Math.max(4, Math.min(120, Math.round(0.46 * resU * resV)));
+    }
+
+    private static boolean sparkleKept(Spec s, int part, int i, FxQuality quality) {
+        return Fx2Shapes.hash(s.seed(), 1300 + part, i) < quality.sparkle / FxQuality.ULTRA.sparkle;
+    }
+
+    /** How many glints a part can show at once at a quality (all its kept candidates), for {@link #estimate}. */
+    private int sparkleCount(Spec s, int part, FxQuality quality) {
+        int n = sparkleCandidates(s, part), kept = 0;
+        for (int i = 0; i < n; i++) if (sparkleKept(s, part, i, quality)) kept++;
+        return kept;
+    }
+
+    /**
+     * Ice: glints that flare and fade at fixed points of the sheet (hashed u and v, not grid points: the grid's lines move
+     * as its tiling scrolls), a few at a time; each pulled a little toward the eye, so the ice's own depth does not cut it.
+     */
+    private void sparkles(FxBackend be, Spec s, int part, double t, float fade, FxQuality quality, Mat m,
+                          double cx, double cy, double cz, boolean tallSlab) {
         Sprite sp = m.spark;
         float uc = sp.u(0), uc1 = sp.u(1), vc = sp.v(0), vc1 = sp.v(1);
-        double density = 0.22 * quality.sparkle;
-        int drawn = 0, cap = (int) (60 * quality.sparkle) + 4;
-        for (int j = 0; j < nv && drawn < cap; j++) {
-            for (int i = 0; i < nu && drawn < cap; i++) {
-                int k = j * nu + i;
-                if (body[k] * fade < 0.2f) continue;
-                double h = Fx2Shapes.hash(s.seed(), Math.round(us[i] * 997), Math.round(vs[j] * 991));
-                if (h > density) continue;
-                double phase = Math.sin(t * 0.45 + h * 400);
-                if (phase < 0.55) continue;
-                float glow = (float) ((phase - 0.55) / 0.45) * body[k] * fade;
-                float size = 0.09f + 0.12f * glow;
-                float x = px[k], y = py[k], z = pz[k];
-                float l = (float) Math.sqrt(x * x + y * y + z * z);
-                if (l < 0.5f) continue;
-                // right = view x up, up' = right x view
-                float rx = -z / l, rz = x / l, rl = (float) Math.sqrt(rx * rx + rz * rz);
-                if (rl < 1e-4f) continue;
-                rx /= rl;
-                rz /= rl;
-                float ux = -(rz * y / l), uy = rz * x / l - rx * z / l, uz = rx * y / l;
-                rx *= size;
-                rz *= size;
-                ux *= size;
-                uy *= size;
-                uz *= size;
-                set(0, x - rx - ux, y - uy, z - rz - uz, uc, vc1);
-                set(1, x + rx - ux, y - uy, z + rz - uz, uc1, vc1);
-                set(2, x + rx + ux, y + uy, z + rz + uz, uc1, vc);
-                set(3, x - rx + ux, y + uy, z - rz + uz, uc, vc);
-                int c = argb(Math.min(1, glow * 1.3f), 0.9f, 0.97f, 1f);
-                col[0] = col[1] = col[2] = col[3] = c;
-                be.quad(Layer.GLOW, q, col, FxBackend.FULL_BRIGHT);
-                drawn++;
+        int n = sparkleCandidates(s, part);
+        long seed = s.seed();
+        for (int i = 0; i < n; i++) {
+            if (!sparkleKept(s, part, i, quality)) continue;
+            double phase = Math.sin(t * 0.45 + Fx2Shapes.hash(seed, 1310 + part, i) * 400);
+            if (phase < 0.55) continue;
+            double su = Fx2Shapes.hash(seed, 1320 + part, i);
+            Fx2Shapes.surface(s, part, t, su, Fx2Shapes.hash(seed, 1330 + part, i), out);
+            float bk = (float) out[Fx2Shapes.BODY];
+            if (bk * fade < 0.2f) continue;
+            if (tallSlab) {
+                double foot = s.from().y + (s.to().y - s.from().y) * su;
+                out[1] = foot + (out[1] - foot) / Fx2Shapes.ICE_SLAB;
             }
+            float glow = (float) ((phase - 0.55) / 0.45) * bk * fade;
+            float size = 0.09f + 0.12f * glow;
+            float x = (float) (out[0] - cx), y = (float) (out[1] - cy), z = (float) (out[2] - cz);
+            float l = (float) Math.sqrt(x * x + y * y + z * z);
+            if (l < 0.6f) continue;
+            float pull = Math.min(0.4f, size * 1.6f + 0.04f) / l; // toward the eye
+            x -= x * pull;
+            y -= y * pull;
+            z -= z * pull;
+            l *= 1 - pull;
+            // right = view x up, up' = right x view
+            float rx = -z / l, rz = x / l, rl = (float) Math.sqrt(rx * rx + rz * rz);
+            if (rl < 1e-4f) continue;
+            rx /= rl;
+            rz /= rl;
+            float ux = -(rz * y / l), uy = rz * x / l - rx * z / l, uz = rx * y / l;
+            rx *= size;
+            rz *= size;
+            ux *= size;
+            uy *= size;
+            uz *= size;
+            set(0, x - rx - ux, y - uy, z - rz - uz, uc, vc1);
+            set(1, x + rx - ux, y - uy, z + rz - uz, uc1, vc1);
+            set(2, x + rx + ux, y + uy, z + rz + uz, uc1, vc);
+            set(3, x - rx + ux, y + uy, z - rz + uz, uc, vc);
+            int c = argb(Math.min(1, glow * 1.3f), 0.9f, 0.97f, 1f);
+            col[0] = col[1] = col[2] = col[3] = c;
+            be.quad(Layer.GLOW, q, col, FxBackend.FULL_BRIGHT);
         }
     }
 

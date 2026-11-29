@@ -17,8 +17,10 @@ import net.minecraft.world.phys.Vec3;
  * eye, deep blue where it turns away, whiter at grazing angles; the tips and the feet frosted white.
  *
  * <p>Every shard is a pure function of the spec, its index and the time (hashed from the seed, grown with the sheet's
- * own opacity where it stands), so every client draws the same ones. Version independent (an {@link FxBackend}); render
- * thread only.
+ * own opacity where it stands), so every client draws the same ones. Only the full form draws them ({@link FxForm#FULL}:
+ * not at low quality, not past 64 blocks). The qualities' shards nest: high places its anchors, medium keeps a hashed
+ * share of exactly those (an index-placed kind its first ones), ultra adds more, so a change of quality never moves a
+ * shard. Version independent (an {@link FxBackend}); one instance per thread.
  */
 final class CrystalPainter {
     /** The light the facets catch (the sheets' sky light, normalised). */
@@ -35,17 +37,53 @@ final class CrystalPainter {
     private static final float DEEP_R = 0.05f, DEEP_G = 0.24f, DEEP_B = 0.52f, PALE_R = 0.8f, PALE_G = 0.94f, PALE_B = 1f;
     private static final int MAX_SIDES = 6;
 
-    private final double[] out = new double[Fx2Shapes.OUT], top = new double[Fx2Shapes.OUT];
+    private final double[] out = new double[Fx2Shapes.OUT], top = new double[Fx2Shapes.OUT], column = new double[Fx2Shapes.COL];
+    private final double[] axis = new double[3], ahead = new double[3], behind = new double[3];
     private final float[] q = new float[20];
     private final int[] col = new int[4];
     private final float[] bx = new float[MAX_SIDES], by = new float[MAX_SIDES], bz = new float[MAX_SIDES];
     private final float[] mx = new float[MAX_SIDES], my = new float[MAX_SIDES], mz = new float[MAX_SIDES];
     private float tr = 1, tg = 1, tb = 1;
 
-    /** Rough vertex count of an effect's crystals at a quality, for the frame's budget. */
-    int estimate(Spec s, FxQuality quality) {
-        if (s.material() != Fx2.Material.ICE) return 0;
-        return count(s, quality) * 2 * 10 * 4; // up to two shards per anchor, five sides of two faces each
+    /**
+     * The most vertices an effect's crystals take at a quality and form, for the frame's budget: per anchor drawn, its
+     * shards at their most sides (two faces a side, each drawn and its depth written): a wall's crystal (6 sides) and two
+     * rime shards (4), a pool's cluster of up to 5 crystals (6), a dome's shard (6), the rest one 4-sided shard.
+     */
+    int estimate(Spec s, FxQuality quality, FxForm form) {
+        if (s.material() != Fx2.Material.ICE || form != FxForm.FULL) return 0;
+        int n = count(s, quality), n0 = count(s, FxQuality.HIGH);
+        long seed = s.seed();
+        return switch (s.kind()) {
+            case WALL -> nested(seed, 70, n, n0) * (6 + 2 * 4) * 16;
+            case WAVE -> nested(seed, 71, n, n0) * 4 * 16;
+            case FUNNEL -> nested(seed, 72, n, n0) * 4 * 16;
+            case DOME -> n * 6 * 16;
+            case POOL -> n / 4 * 5 * 6 * 16;
+            case TUBE -> n * 4 * 16;
+            default -> 0;
+        };
+    }
+
+    /** How many anchors of a stratified kind a quality draws ({@link #kept}). */
+    private static int nested(long seed, long salt, int nq, int n0) {
+        if (nq >= n0) return nq;
+        int kept = 0;
+        for (int i = 0; i < n0; i++) if (kept(seed, salt, i, nq, n0)) kept++;
+        return kept;
+    }
+
+    /**
+     * Whether anchor i of a stratified kind (high spreads its {@code n0} evenly) is drawn at a quality of {@code nq}
+     * anchors: fewer keep high's whose hash lies under the share, more add anchors beyond n0.
+     */
+    private static boolean kept(long seed, long salt, int i, int nq, int n0) {
+        return i >= n0 || nq >= n0 || h(seed, salt, i) < nq / (double) n0;
+    }
+
+    /** Where anchor i lies along (0 to 1): high's spread evenly with a jitter, ultra's extra ones hashed. */
+    private static double spread(long seed, long salt, int i, int n0, double jitter) {
+        return i < n0 ? (i + 0.5 + jitter * (h(seed, salt, i) - 0.5)) / n0 : 0.03 + 0.94 * h(seed, salt + 100, i);
     }
 
     private static double density(FxQuality q) {
@@ -71,23 +109,23 @@ final class CrystalPainter {
         };
     }
 
-    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, double cx, double cy, double cz, int light) {
-        if (s.material() != Fx2.Material.ICE || fade <= 0.01f) return;
+    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy, double cz,
+               int light) {
+        if (s.material() != Fx2.Material.ICE || fade <= 0.01f || form != FxForm.FULL) return;
         int tint = s.color() != 0 ? s.color() : 0xFFFFFF;
         tr = ((tint >> 16) & 255) / 255f;
         tg = ((tint >> 8) & 255) / 255f;
         tb = (tint & 255) / 255f;
         Sprite ice = be.sprite(FxRenderer.ICE_FX);
-        boolean rime = quality != FxQuality.LOW;
-        int n = count(s, quality);
+        int n = count(s, quality), n0 = count(s, FxQuality.HIGH);
         long seed = s.seed();
         switch (s.kind()) {
-            case WALL -> wall(be, s, t, fade, n, rime, seed, ice, cx, cy, cz, light);
+            case WALL -> wall(be, s, t, fade, n, n0, seed, ice, cx, cy, cz, light);
             case DOME -> dome(be, s, t, fade, n, seed, ice, cx, cy, cz, light);
-            case POOL -> pool(be, s, t, fade, n / 4, rime, seed, ice, cx, cy, cz, light);
+            case POOL -> pool(be, s, t, fade, n / 4, seed, ice, cx, cy, cz, light);
             case TUBE -> tube(be, s, t, fade, n, seed, ice, cx, cy, cz, light);
-            case WAVE -> wave(be, s, t, fade, n, seed, ice, cx, cy, cz, light);
-            case FUNNEL -> funnel(be, s, t, fade, n, seed, ice, cx, cy, cz, light);
+            case WAVE -> wave(be, s, t, fade, n, n0, seed, ice, cx, cy, cz, light);
+            case FUNNEL -> funnel(be, s, t, fade, n, n0, seed, ice, cx, cy, cz, light);
             default -> { }
         }
     }
@@ -98,13 +136,14 @@ final class CrystalPainter {
      * A palisade of crystals standing along the wall, as high as it stands where they are (some spikes higher), leaning
      * a little either way; rime shards at its foot leaning out to both sides.
      */
-    private void wall(FxBackend be, Spec s, double t, float fade, int n, boolean rime, long seed, Sprite ice,
+    private void wall(FxBackend be, Spec s, double t, float fade, int n, int n0, long seed, Sprite ice,
                       double cx, double cy, double cz, int light) {
         Vec3 from = s.from(), to = s.to();
         double hx = to.x - from.x, hz = to.z - from.z, lh = Math.max(1e-6, Math.hypot(hx, hz));
         double ax = hx / lh, az = hz / lh, nx = -az, nz = ax;
-        for (int i = 0; i < n; i++) {
-            double u = (i + 0.5 + 0.6 * (h(seed, 1, i) - 0.5)) / n;
+        for (int i = 0; i < Math.max(n, n0); i++) {
+            if (!kept(seed, 70, i, n, n0)) continue;
+            double u = spread(seed, 1, i, n0, 0.6);
             Fx2Shapes.surface(s, 0, t, u, 0, out);
             Fx2Shapes.surface(s, 0, t, u, 1, top);
             double H = Math.min((top[1] - out[1]) / Fx2Shapes.ICE_SLAB, Fx2Hits.wallHeight(s, t) * 1.1); // the wall's height there
@@ -118,8 +157,7 @@ final class CrystalPainter {
             int sides = 4 + (int) (h(seed, 7, i) * 2.4);
             shard(be, ice, out[0], out[1] - 0.08, out[2], dx / l, dy / l, dz / l, len, rad, sides,
                     h(seed, 8, i) * 6.283, 0.55f, (float) (fade * Math.min(1, body * 1.4)), cx, cy, cz, light);
-            if (!rime) continue;
-            for (int side = -1; side <= 1; side += 2) {
+            for (int side = -1; side <= 1; side += 2) { // rime shards at its foot
                 if (h(seed, 9 + side, i) > 0.65) continue;
                 double out2 = 0.7 + 0.5 * h(seed, 11 + side, i);
                 double ex = nx * side * out2 + ax * (h(seed, 13 + side, i) - 0.5) * 0.6, ey = 0.75, ez = nz * side * out2
@@ -163,7 +201,7 @@ final class CrystalPainter {
      * Clusters of crystals growing out of a frost pool (absolute zero): each where the frost has already spread, growing
      * as the edge passes it, fanning up and out.
      */
-    private void pool(FxBackend be, Spec s, double t, float fade, int clusters, boolean rime, long seed, Sprite ice,
+    private void pool(FxBackend be, Spec s, double t, float fade, int clusters, long seed, Sprite ice,
                       double cx, double cy, double cz, int light) {
         Vec3 c = s.from();
         double r = Fx2Hits.poolRadius(s, t), ri = s.inner() > 0 ? Fx2Hits.poolInner(s, t) : 0;
@@ -174,7 +212,7 @@ final class CrystalPainter {
             double grow = Fx2Shapes.smooth(0, 1.6, reach) * Fx2Shapes.smooth(0, Math.max(1, s.width() * 0.25), t);
             double size = (0.7 + 1.1 * h(seed, 33, i)) * grow;
             double px = c.x + Math.cos(ang) * dist, pz = c.z + Math.sin(ang) * dist;
-            int shards = rime ? 3 + (int) (h(seed, 34, i) * 2.5) : 2;
+            int shards = 3 + (int) (h(seed, 34, i) * 2.5);
             for (int k = 0; k < shards; k++) {
                 long kk = i * 8L + k;
                 double a2 = h(seed, 35, kk) * 6.283, spread = k == 0 ? 0.15 : 0.35 + 0.45 * h(seed, 36, kk);
@@ -199,12 +237,14 @@ final class CrystalPainter {
             double body = out[Fx2Shapes.BODY];
             if (body < 0.03) continue;
             double f = tail + (head - tail) * v;
-            Vec3 axis = Fx2Hits.tubePoint(s, f);
-            Vec3 ahead = Fx2Hits.tubePoint(s, Math.min(1, f + 0.02)).subtract(Fx2Hits.tubePoint(s, Math.max(0, f - 0.02)));
-            double al = Math.max(1e-6, ahead.length());
-            double rx = out[0] - axis.x, ry = out[1] - axis.y, rz = out[2] - axis.z, rl = Math.sqrt(rx * rx + ry * ry + rz * rz);
+            Fx2Hits.tubePoint(s, f, axis);
+            Fx2Hits.tubePoint(s, Math.min(1, f + 0.02), ahead);
+            Fx2Hits.tubePoint(s, Math.max(0, f - 0.02), behind);
+            double ax = ahead[0] - behind[0], ay = ahead[1] - behind[1], az = ahead[2] - behind[2];
+            double al = Math.max(1e-6, Math.sqrt(ax * ax + ay * ay + az * az));
+            double rx = out[0] - axis[0], ry = out[1] - axis[1], rz = out[2] - axis[2], rl = Math.sqrt(rx * rx + ry * ry + rz * rz);
             if (rl < 1e-4) continue;
-            double dx = rx / rl - 0.6 * ahead.x / al, dy = ry / rl - 0.6 * ahead.y / al, dz = rz / rl - 0.6 * ahead.z / al;
+            double dx = rx / rl - 0.6 * ax / al, dy = ry / rl - 0.6 * ay / al, dz = rz / rl - 0.6 * az / al;
             double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
             double len = Fx2Hits.tubeRadius(s, f) * (0.7 + 1.1 * h(seed, 43, i));
             shard(be, ice, out[0], out[1], out[2], dx / l, dy / l, dz / l, len, len * 0.24, 4, h(seed, 44, i) * 6.283, 0.3f,
@@ -213,12 +253,12 @@ final class CrystalPainter {
     }
 
     /** A frozen wave: shards along its crest, pointing up and forward like frozen spray. */
-    private void wave(FxBackend be, Spec s, double t, float fade, int n, long seed, Sprite ice, double cx, double cy, double cz,
-                      int light) {
+    private void wave(FxBackend be, Spec s, double t, float fade, int n, int n0, long seed, Sprite ice, double cx, double cy,
+                      double cz, int light) {
         double dx0 = s.to().x - s.from().x, dz0 = s.to().z - s.from().z, dl = Math.max(1e-6, Math.hypot(dx0, dz0));
-        double[] column = new double[Fx2Shapes.COL];
-        for (int i = 0; i < n; i++) {
-            double u = (i + 0.5 + 0.6 * (h(seed, 51, i) - 0.5)) / n;
+        for (int i = 0; i < Math.max(n, n0); i++) {
+            if (!kept(seed, 71, i, n, n0)) continue;
+            double u = spread(seed, 51, i, n0, 0.6);
             Fx2Shapes.waveColumn(s, t, u, column);
             double hu = column[Fx2Shapes.COL_H];
             if (hu < 0.3) continue;
@@ -235,13 +275,14 @@ final class CrystalPainter {
     }
 
     /** Shards round a funnel's rim, pointing out and up. */
-    private void funnel(FxBackend be, Spec s, double t, float fade, int n, long seed, Sprite ice, double cx, double cy, double cz,
-                        int light) {
+    private void funnel(FxBackend be, Spec s, double t, float fade, int n, int n0, long seed, Sprite ice, double cx, double cy,
+                        double cz, int light) {
         double scale = Fx2Hits.funnelScale(s, t);
         if (scale < 0.05) return;
         Vec3 c = s.from();
-        for (int i = 0; i < n; i++) {
-            double u = (i + 0.5 + 0.6 * (h(seed, 61, i) - 0.5)) / n, v = 0.8 + 0.2 * h(seed, 62, i);
+        for (int i = 0; i < Math.max(n, n0); i++) {
+            if (!kept(seed, 72, i, n, n0)) continue;
+            double u = spread(seed, 61, i, n0, 0.6), v = 0.8 + 0.2 * h(seed, 62, i);
             Fx2Shapes.surface(s, 0, t, u, v, out);
             double body = out[Fx2Shapes.BODY];
             if (body < 0.03) continue;
@@ -309,6 +350,7 @@ final class CrystalPainter {
             set(3, mx[i], my[i], mz[i], sp.u(0), sp.v(0.35f));
             face(foot, 0.16f, alpha);
             be.quad(Layer.SHEET, q, col, light);
+            be.quad(Layer.DEPTH, q, col, light); // solid ice: glow behind it stays behind it
             // its facet of the tip
             set(0, mx[i], my[i], mz[i], sp.u(0), sp.v(0.35f));
             set(1, mx[j], my[j], mz[j], sp.u(1), sp.v(0.35f));
@@ -316,6 +358,7 @@ final class CrystalPainter {
             set(3, tx, ty, tz, sp.u(0.5f), sp.v(0));
             face(0.16f, 0.5f, alpha);
             be.quad(Layer.SHEET, q, col, light);
+            be.quad(Layer.DEPTH, q, col, light);
         }
     }
 

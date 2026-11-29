@@ -13,7 +13,11 @@ import com.celestialascent.core.Fx2Shapes;
  * their arcs, a faint mist where the lip comes down) and the spray blown off its crest as it curls; spray spun up out of
  * a whirlpool's eye; embers rising off lava. The white water itself is the sheet (its layers churn and foam). Every
  * sprite is a pure function of the spec, its index and the time (hashed from the seed, like the sheets), so every client
- * draws the same ones. Version independent (an {@link FxBackend}); render thread only.
+ * draws the same ones. Only the full form draws any ({@link FxForm#FULL}: not at low quality, not past 64 blocks).
+ *
+ * <p>The qualities' sprites nest: high places its sprites; medium keeps a hashed share of exactly those (an index-placed
+ * group keeps its first ones), ultra adds more; so a change of quality only adds or drops sprites and never moves the
+ * others. Version independent (an {@link FxBackend}); one instance per thread.
  */
 final class SprayPainter {
     private final double[] out = new double[Fx2Shapes.OUT];
@@ -22,17 +26,49 @@ final class SprayPainter {
     private final int[] c = new int[4];
     /** The last billboard's axes in the view: right and up (camera relative, unit length). */
     private float rx, rz, ux, uy, uz;
+    /** The wave's travel direction on the ground (x, z), unit length, set per effect. */
+    private double dirX, dirZ;
 
-    /** Rough vertex count of what an effect throws off at a quality, for the frame's budget. */
-    int estimate(Spec s, FxQuality quality) {
+    /**
+     * The most vertices an effect's spray takes at a quality and form (one quad per sprite, every sprite it may draw),
+     * for the frame's budget.
+     */
+    int estimate(Spec s, FxQuality quality, FxForm form) {
+        if (form != FxForm.FULL) return 0;
+        long seed = s.seed();
         int n = 0;
         if (s.kind() == Kind.WAVE && s.material() == Fx2.Material.WATER) {
-            n = plungeDrops(s, quality) + mists(s, quality) + crestDrops(s, quality) + spindrifts(s, quality) + lipDrops(s, quality)
-                    + billowColumns(s, quality) * BILLOW_PUFFS + frontDrops(s, quality);
+            n = plungeDrops(s, quality) + crestDrops(s, quality) + lipDrops(s, quality) + frontDrops(s, quality)
+                    + nested(seed, 732, mists(s, quality), mists(s, FxQuality.HIGH))
+                    + nested(seed, 766, spindrifts(s, quality), spindrifts(s, FxQuality.HIGH))
+                    + nested(seed, 789, billowColumns(s, quality), billowColumns(s, FxQuality.HIGH)) * BILLOW_PUFFS;
+        } else if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) && s.material() == Fx2.Material.WATER) {
+            int r = rimDrops(s, quality);
+            n = 16 + r + r / 2;
         }
-        else if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) && s.material() == Fx2.Material.WATER) n = 16 + rimDrops(s, quality) * 4 / 3;
         if (s.material() == Fx2.Material.LAVA) n += embers(s, quality);
         return n * 4;
+    }
+
+    /**
+     * How many items of a stratified group a quality draws: high's {@code n0} at their places; fewer ({@code nq < n0}):
+     * those of high's whose hash lies under the share; more: high's and the extra ones.
+     */
+    private static int nested(long seed, long salt, int nq, int n0) {
+        if (nq >= n0) return nq;
+        int kept = 0;
+        for (int j = 0; j < n0; j++) if (kept(seed, salt, j, nq, n0)) kept++;
+        return kept;
+    }
+
+    /** Whether item j of a stratified group ({@link #nested}) is drawn at a quality that draws {@code nq} of high's {@code n0}. */
+    private static boolean kept(long seed, long salt, int j, int nq, int n0) {
+        return j >= n0 || nq >= n0 || Fx2Shapes.hash(seed, salt, j) < nq / (double) n0;
+    }
+
+    /** Where item j of a stratified group lies across (0 to 1): high's evenly spread with a jitter, ultra's extra ones hashed. */
+    private static double spread(long seed, long salt, int j, int n0, double jitter, double h) {
+        return j < n0 ? (j + 0.5 + jitter * (h - 0.5)) / n0 : 0.04 + 0.92 * Fx2Shapes.hash(seed, salt, j);
     }
 
     private static int plungeDrops(Spec s, FxQuality q) {
@@ -81,9 +117,13 @@ final class SprayPainter {
         return (int) clamp(Math.round(area / 5 * q.sparkle), 2, 40);
     }
 
-    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, double cx, double cy, double cz, int light) {
-        if (fade <= 0.01f) return;
+    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy, double cz,
+               int light) {
+        if (fade <= 0.01f || form != FxForm.FULL) return;
         boolean water = s.material() == Fx2.Material.WATER;
+        double dx = s.to().x - s.from().x, dz = s.to().z - s.from().z, dl = Math.max(1e-6, Math.hypot(dx, dz));
+        dirX = dx / dl;
+        dirZ = dz / dl;
         if (s.kind() == Kind.WAVE && water) {
             Sprite spray = be.sprite(FxRenderer.SPRAY), puff = be.sprite(FxRenderer.WHITEWATER), mist = be.sprite(FxRenderer.MIST);
             plunge(be, s, t, fade, quality, spray, mist, cx, cy, cz, light);
@@ -108,7 +148,6 @@ final class SprayPainter {
                         double cx, double cy, double cz, int light) {
         int n = plungeDrops(s, quality);
         long seed = s.seed();
-        double[] dir = dir(s);
         for (int j = 0; j < n; j++) {
             double u = 0.04 + 0.92 * Fx2Shapes.hash(seed, 700, j);
             double at = Fx2Shapes.wavePlungeTick(s, u) + 4 * Fx2Shapes.hash(seed, 701, j) - 0.5;
@@ -124,18 +163,19 @@ final class SprayPainter {
             double y = out[1] + up * age - 0.0225 * age * age;
             if (y < out[1] - 0.3) continue;
             double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the wave
-            double x = out[0] + (dir[0] * fwd - dir[1] * side) * age + dir[0] * adv, z = out[2] + (dir[1] * fwd + dir[0] * side) * age
-                    + dir[1] * adv;
-            double vx = dir[0] * fwd - dir[1] * side, vy = up - 0.045 * age, vz = dir[1] * fwd + dir[0] * side;
+            double x = out[0] + (dirX * fwd - dirZ * side) * age + dirX * adv, z = out[2] + (dirZ * fwd + dirX * side) * age
+                    + dirZ * adv;
+            double vx = dirX * fwd - dirZ * side, vy = up - 0.045 * age, vz = dirZ * fwd + dirX * side;
             double f = age / life;
             float w = (float) ((0.05 + 0.09 * Fx2Shapes.hash(seed, 706, j)) * (0.75 + 0.35 * scale));
             float a = (float) ((1 - f * f) * fade * 0.9);
             streak(be, spray, (float) (x - cx), (float) (y - cy), (float) (z - cz), vx, vy, vz, w, 3.2f,
                     SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a, 0.86f, 0.93f, 0.97f), light);
         }
-        int m = mists(s, quality);
-        for (int j = 0; j < m; j++) {
-            double u = (j + 0.5 + 0.6 * (Fx2Shapes.hash(seed, 730, j) - 0.5)) / m;
+        int m = mists(s, quality), m0 = mists(s, FxQuality.HIGH);
+        for (int j = 0; j < Math.max(m, m0); j++) {
+            if (!kept(seed, 732, j, m, m0)) continue;
+            double u = spread(seed, 734, j, m0, 0.6, Fx2Shapes.hash(seed, 730, j));
             double at = Fx2Shapes.wavePlungeTick(s, u) + 1.5 * Fx2Shapes.hash(seed, 731, j);
             double age = t - at, life = 12 + 6 * Fx2Shapes.hash(seed, 732, j);
             if (age < 0 || age > life) continue;
@@ -146,7 +186,7 @@ final class SprayPainter {
             double f = age / life;
             double size = hu * (0.2 + 0.12 * Fx2Shapes.hash(seed, 733, j)) * (0.7 + 0.6 * f);
             double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at);
-            double x = out[0] + dir[0] * (0.08 * age + adv), z = out[2] + dir[1] * (0.08 * age + adv), y = out[1] + size * 0.3 + 0.02 * age;
+            double x = out[0] + dirX * (0.08 * age + adv), z = out[2] + dirZ * (0.08 * age + adv), y = out[1] + size * 0.3 + 0.02 * age;
             float a = (float) (0.32 * Math.sin(Math.PI * Math.min(1, f * 1.4 + 0.05)) * (1 - f) * fade);
             billboard(be, Layer.SHEET, mist, (float) (x - cx), (float) (y - cy), (float) (z - cz), (float) size, (float) size,
                     (float) (j + t * 0.05), SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a * 0.8f, 0.9f, 0.95f, 1f), light);
@@ -158,7 +198,6 @@ final class SprayPainter {
                        double cx, double cy, double cz, int light) {
         int n = crestDrops(s, quality);
         long seed = s.seed();
-        double[] dir = dir(s);
         double period = 7;
         for (int j = 0; j < n; j++) {
             double phase = Fx2Shapes.hash(seed, 720, j) * period;
@@ -171,13 +210,13 @@ final class SprayPainter {
             Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, at, u, 0.8, out); // at the crest
             double back = 0.05 + 0.08 * Fx2Shapes.hash(seed, 722, j), up = 0.05 + 0.07 * Fx2Shapes.hash(seed, 723, j);
             double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the crest
-            double x = out[0] + dir[0] * (adv - back * age), z = out[2] + dir[1] * (adv - back * age);
+            double x = out[0] + dirX * (adv - back * age), z = out[2] + dirZ * (adv - back * age);
             double y = out[1] + up * age - 0.006 * age * age;
             double f = age / period;
             float w = (float) ((0.04 + 0.06 * Fx2Shapes.hash(seed, 724, j)) * (1 + f));
             float a = (float) (on * (1 - f) * fade * 0.8);
-            streak(be, spray, (float) (x - cx), (float) (y - cy), (float) (z - cz), -dir[0] * back, up - 0.012 * age,
-                    -dir[1] * back, w, 3f, SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a, 0.9f, 0.95f, 1f), light);
+            streak(be, spray, (float) (x - cx), (float) (y - cy), (float) (z - cz), -dirX * back, up - 0.012 * age,
+                    -dirZ * back, w, 3f, SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a, 0.9f, 0.95f, 1f), light);
         }
     }
 
@@ -187,14 +226,14 @@ final class SprayPainter {
      */
     private void spindrift(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite mist,
                            double cx, double cy, double cz, int light) {
-        int n = spindrifts(s, quality);
+        int n = spindrifts(s, quality), n0 = spindrifts(s, FxQuality.HIGH);
         long seed = s.seed();
-        double[] dir = dir(s);
         double period = 12;
-        for (int j = 0; j < n; j++) {
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 766, j, n, n0)) continue;
             double phase = Fx2Shapes.hash(seed, 760, j) * period;
             double cyc = Math.floor((t + phase) / period), age = t + phase - cyc * period, at = t - age;
-            double u = (j + 0.5 + 0.8 * (Fx2Shapes.hash(seed, 761 + (long) cyc * 13, j) - 0.5)) / n;
+            double u = spread(seed, 767 + (long) cyc * 13, j, n0, 0.8, Fx2Shapes.hash(seed, 761 + (long) cyc * 13, j));
             Fx2Shapes.waveColumn(s, at, u, col);
             double phi = col[Fx2Shapes.COL_PHASE], hu = col[Fx2Shapes.COL_H];
             double on = Fx2Shapes.smooth(0.6, 1.5, phi) * (1 - Fx2Shapes.smooth(2.6, 3.2, phi));
@@ -204,7 +243,7 @@ final class SprayPainter {
             double up = (0.03 + 0.05 * Fx2Shapes.hash(seed, 762, j)) * scale, back = (0.1 + 0.12 * Fx2Shapes.hash(seed, 763, j)) * scale;
             double f = age / period;
             double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the crest
-            double x = out[0] + dir[0] * (adv - back * age), z = out[2] + dir[1] * (adv - back * age);
+            double x = out[0] + dirX * (adv - back * age), z = out[2] + dirZ * (adv - back * age);
             double y = out[1] + 0.04 * hu + up * age;
             double size = hu * (0.09 + 0.08 * Fx2Shapes.hash(seed, 764, j)) * (0.6 + 1.3 * f);
             float a = (float) (0.55 * on * Math.sin(Math.PI * Math.min(1, f * 1.6 + 0.04)) * (1 - 0.5 * f) * fade);
@@ -219,7 +258,6 @@ final class SprayPainter {
                      double cx, double cy, double cz, int light) {
         int n = lipDrops(s, quality);
         long seed = s.seed();
-        double[] dir = dir(s);
         double period = 9;
         for (int j = 0; j < n; j++) {
             double phase = Fx2Shapes.hash(seed, 770, j) * period;
@@ -233,15 +271,15 @@ final class SprayPainter {
             double scale = Math.sqrt(hu / 4);
             double fwd = (0.06 + 0.14 * Fx2Shapes.hash(seed, 772, j)) * scale, up = (0.02 + 0.09 * Fx2Shapes.hash(seed, 773, j)) * scale;
             double side = (Fx2Shapes.hash(seed, 774, j) - 0.5) * 0.06;
-            double vx = dir[0] * fwd - dir[1] * side, vz = dir[1] * fwd + dir[0] * side;
+            double vx = dirX * fwd - dirZ * side, vz = dirZ * fwd + dirX * side;
             double y = out[1] + up * age - 0.03 * age * age;
             if (y < out[1] - hu) continue;
             double f = age / period;
             float w = (float) ((0.04 + 0.07 * Fx2Shapes.hash(seed, 775, j)) * (0.8 + 0.4 * scale));
             float a = (float) (on * (1 - f * f) * fade * 0.85);
             double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at);
-            out[0] += dir[0] * adv;
-            out[2] += dir[1] * adv;
+            out[0] += dirX * adv;
+            out[2] += dirZ * adv;
             streak(be, spray, (float) (out[0] + vx * age - cx), (float) (y - cy), (float) (out[2] + vz * age - cz), vx, up - 0.06 * age, vz,
                     w, 3f, SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a, 0.86f, 0.93f, 0.97f), light);
         }
@@ -261,15 +299,15 @@ final class SprayPainter {
      */
     private void billows(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite puff, Sprite spray,
                          double cx, double cy, double cz, int light) {
-        int n = billowColumns(s, quality);
+        int n = billowColumns(s, quality), n0 = billowColumns(s, FxQuality.HIGH);
         long seed = s.seed();
-        double[] dir = dir(s);
-        double rx = -dir[1], rz = dir[0];
+        double rx = -dirZ, rz = dirX;
         double w = s.width();
-        net.minecraft.world.phys.Vec3 front = Fx2Hits.waveFrontPoint(s, t);
+        net.minecraft.world.phys.Vec3 front = Fx2Hits.waveFrontPoint(s, t); // once per effect
         double life = Fx2Hits.life(s);
-        for (int j = 0; j < n; j++) {
-            double u = (j + 0.5 + 0.7 * (Fx2Shapes.hash(seed, 780, j) - 0.5)) / n;
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 789, j, n, n0)) continue;
+            double u = spread(seed, 788, j, n0, 0.7, Fx2Shapes.hash(seed, 780, j));
             double plunge = Fx2Shapes.wavePlungeTick(s, u);
             double age = t - plunge;
             if (age < -0.5) continue;
@@ -293,9 +331,9 @@ final class SprayPainter {
                     by = out[1] - front.y + rad * 0.35;
                     bz = out[2];
                 } else {
-                    bx = front.x + dir[0] * lead + rx * across;
+                    bx = front.x + dirX * lead + rx * across;
                     by = rad * 0.5;
-                    bz = front.z + dir[1] * lead + rz * across;
+                    bz = front.z + dirZ * lead + rz * across;
                 }
                 double spin = age * (0.22 + 0.08 * Fx2Shapes.hash(seed, 783 + row, j));
                 for (int p = 0; p < BILLOW_PER_ROW; p++) {
@@ -303,8 +341,8 @@ final class SprayPainter {
                     double along = rad * 0.5 * Math.sin(th);
                     double y = by + rad * 0.4 * Math.cos(th);
                     double size = rad * (0.95 + 0.45 * Fx2Shapes.hash(seed, 790 + row * 3 + p, j));
-                    double off = (Fx2Shapes.hash(seed, 795 + row * 3 + p, j) - 0.5) * 0.9 * w / n;
-                    double x = bx + dir[0] * along + rx * off, z = bz + dir[1] * along + rz * off;
+                    double off = (Fx2Shapes.hash(seed, 795 + row * 3 + p, j) - 0.5) * 0.9 * w / n0;
+                    double x = bx + dirX * along + rx * off, z = bz + dirZ * along + rz * off;
                     float a = (float) (alpha * (0.62 + 0.25 * Math.cos(th)));
                     float g = (float) (0.8 + 0.12 * Math.cos(th));
                     billboard(be, Layer.SHEET, puff, (float) (x - cx), (float) (front.y + y - cy), (float) (z - cz), (float) size,
@@ -335,10 +373,10 @@ final class SprayPainter {
             double fwd = (0.05 + 0.12 * Fx2Shapes.hash(seed, 802, j)) * scale, up = (0.1 + 0.18 * Fx2Shapes.hash(seed, 803, j)) * scale;
             double y = big * 0.25 + up * age - 0.035 * age * age;
             if (y < 0) continue;
-            double x = front.x + dir[0] * (lead + fwd * age) + rx * across, z = front.z + dir[1] * (lead + fwd * age) + rz * across;
+            double x = front.x + dirX * (lead + fwd * age) + rx * across, z = front.z + dirZ * (lead + fwd * age) + rz * across;
             float wd = (float) ((0.04 + 0.08 * Fx2Shapes.hash(seed, 804, j)) * (0.8 + 0.4 * scale));
             float a = (float) (on * (1 - age / period) * fade * 0.9);
-            streak(be, spray, (float) (x - cx), (float) (front.y + y - cy), (float) (z - cz), dir[0] * fwd, up - 0.07 * age, dir[1] * fwd,
+            streak(be, spray, (float) (x - cx), (float) (front.y + y - cy), (float) (z - cz), dirX * fwd, up - 0.07 * age, dirZ * fwd,
                     wd, 3f, SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a, 0.86f, 0.93f, 0.97f), light);
         }
     }
@@ -448,16 +486,6 @@ final class SprayPainter {
 
     // ------------------------------------------------------------------ helpers
 
-    /** The wave's travel direction on the ground (x, z), unit length. */
-    private static double[] dir(Spec s) {
-        double dx = s.to().x - s.from().x, dz = s.to().z - s.from().z, l = Math.max(1e-6, Math.hypot(dx, dz));
-        return new double[]{dx / l, dz / l};
-    }
-
-    /**
-     * A sprite facing the camera at (x, y, z) relative to it, {@code hw} by {@code hh} from its centre, turned by
-     * {@code rot} in the view; corners shaded from {@code bottom} to {@code top} by their height.
-     */
     /**
      * A droplet streaking along its velocity (vx, vy, vz, blocks per tick): {@code w} wide, as long as it travels in
      * {@code stretch} ticks (at least as long as it is wide), seen from wherever the camera is.
@@ -491,6 +519,10 @@ final class SprayPainter {
         return true;
     }
 
+    /**
+     * A sprite facing the camera at (x, y, z) relative to it, {@code hw} by {@code hh} from its centre, turned by
+     * {@code rot} in the view; corners shaded from {@code bottom} to {@code top} by their height.
+     */
     private void billboard(FxBackend be, Layer layer, Sprite sp, float x, float y, float z, float hw, float hh, float rot,
                            int top, int bottom, int light) {
         if (!axes(x, y, z)) return;

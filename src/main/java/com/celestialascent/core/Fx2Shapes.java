@@ -736,6 +736,22 @@ public final class Fx2Shapes {
 
     /** The box the effect never leaves over its whole life (with its noise and wobble), for culling and checks. */
     public static AABB bounds(Spec s) {
+        AABB b = shapeBounds(s);
+        if (s.material() == Fx2.Material.LAVA && s.kind().isSheet()) { // its embers rise, swaying, for up to 35 ticks
+            b = new AABB(b.minX - 0.5, b.minY, b.minZ - 0.5, b.maxX + 0.5, b.maxY + EMBER_RISE, b.maxZ + 0.5);
+        }
+        if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX)) { // spray spun up out of its eye and flung off its lip
+            b = b.expandTowards(0, Math.max(0, s.from().y + VORTEX_SPRAY - b.maxY), 0).inflate(0.3, 0, 0.3);
+        }
+        return b;
+    }
+
+    /** How far above a lava sheet its embers can rise (0.075 a tick for 35 ticks, and their size). */
+    static final double EMBER_RISE = 3;
+    /** How high above a whirlpool's centre its eye spray and lip spray can reach. */
+    static final double VORTEX_SPRAY = 2.4;
+
+    private static AABB shapeBounds(Spec s) {
         Vec3 from = s.from(), to = s.to();
         double w = s.width(), h = s.height();
         switch (s.kind()) {
@@ -743,7 +759,8 @@ public final class Fx2Shapes {
                 double len = waveLength(s);
                 double dx = (to.x - from.x) / len, dz = (to.z - from.z) / len, rx = -dz, rz = dx;
                 // the crest up to 1.27 times its height (its variation along it), the back foot 2.9 of those behind,
-                // the white water and a lava nose 1.1 ahead, the foam's wash ahead of that; ripples; spray above
+                // the white water and a lava nose 1.1 ahead, the foam's wash ahead of that; ripples; spray above, and
+                // below its foot line: drops falling back, the billows rolling at the foot, a crystal's sunk foot
                 double back = -(3.8 * h + 0.5), ahead = len + 1.6 * h + Math.min(1.3 * h, 4.5) + 1;
                 double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minZ = Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
                 for (double sl : new double[]{back, ahead}) {
@@ -755,13 +772,14 @@ public final class Fx2Shapes {
                         maxZ = Math.max(maxZ, z);
                     }
                 }
-                return new AABB(minX - 0.01, Math.min(from.y, to.y) - 0.01, minZ - 0.01,
-                        maxX + 0.01, Math.max(from.y, to.y) + 1.5 * h + 1, maxZ + 0.01);
+                return new AABB(minX - 0.01, Math.min(from.y, to.y) - 0.5 * h - 1.2, minZ - 0.01,
+                        maxX + 0.01, Math.max(from.y, to.y) + 2.2 * h + 1.5, maxZ + 0.01); // drops thrown up off the lip
             }
             case WALL -> {
                 boolean ice = s.material() == Fx2.Material.ICE; // its crystals lean out and stand above it
                 double side = 0.15 + 0.5 * w + 0.01 + (ice ? 0.65 * h : 0);
-                return new AABB(Math.min(from.x, to.x) - side, Math.min(from.y, to.y) - 0.1, Math.min(from.z, to.z) - side,
+                double down = ice ? 0.15 + 0.15 * h : 0.1; // a crystal's foot sinks into the ground
+                return new AABB(Math.min(from.x, to.x) - side, Math.min(from.y, to.y) - down, Math.min(from.z, to.z) - side,
                         Math.max(from.x, to.x) + side, Math.max(from.y, to.y) + (ice ? 1.45 : 1.1) * h + 0.01, Math.max(from.z, to.z) + side);
             }
             case FUNNEL -> { // wobble, sway; an ice funnel's crystals round its rim
@@ -772,20 +790,21 @@ public final class Fx2Shapes {
                 double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2 : 1.12) + 0.01;
                 return new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
             }
-            case POOL -> { // an ice pool grows crystals
-                double up = s.material() == Fx2.Material.ICE ? 1.8 : 0;
-                return new AABB(from.x - w, from.y - 0.01, from.z - w, from.x + w, from.y + 0.06 + h + up, from.z + w);
+            case POOL -> { // an ice pool grows crystals: up to 1.8 high, leaning out past its edge, their feet sunk
+                boolean ice = s.material() == Fx2.Material.ICE;
+                double up = ice ? 1.8 : 0, r = ice ? Math.max(w, 0.88 * w + 1.6) : w, down = ice ? 0.6 : 0.01;
+                return new AABB(from.x - r, from.y - down, from.z - r, from.x + r, from.y + 0.06 + h + up, from.z + r);
             }
             case DOME -> {
                 double r = (s.material() == Fx2.Material.ICE ? 1.85 : 1.25) * w + 0.01, cy = from.y + (s.has(Fx2.SPHERE) ? h : 0);
-                double down = s.has(Fx2.SPHERE) ? 1.25 * h + 0.01 : 0.01;
+                double down = s.has(Fx2.SPHERE) ? 1.25 * h + 0.01 : s.material() == Fx2.Material.ICE ? 0.2 * w + 0.05 : 0.01; // sunk feet
                 double up = s.material() == Fx2.Material.ICE ? 0.6 * w : 0;
                 return new AABB(from.x - r, cy - down, from.z - r, from.x + r, cy + 1.25 * h + 0.01 + up, from.z + r);
             }
-            default -> { // bolt, arc
+            default -> { // bolt, arc: the channel's stray, its branches, the glow disc at its strike (an arc's ends)
                 double len = from.distanceTo(to);
                 double spread = s.kind() == Kind.BOLT ? (BOLT_ROUGH + BRANCH_MAX * (1 + BRANCH_ROUGH)) * len : ARC_ROUGH * len;
-                return new AABB(from, to).inflate(spread + w + 0.01);
+                return new AABB(from, to).inflate(spread + (s.kind() == Kind.BOLT ? 3.2 : 1.4) * w + 0.01);
             }
         }
     }

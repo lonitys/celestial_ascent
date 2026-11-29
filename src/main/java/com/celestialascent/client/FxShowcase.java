@@ -3,6 +3,8 @@ package com.celestialascent.client;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.client.fx.FxClientConfig;
+import com.celestialascent.client.fx.FxQuality;
 import com.celestialascent.client.fx.FxRenderer;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
@@ -27,8 +29,8 @@ import java.util.function.BiConsumer;
 /**
  * The Fx 2.0 gallery ({@code -PshowcaseOnly='fx_gallery.*'}): every sheet in every material at several moments of its
  * life side by side, close looks at the wave from a player's eyes, bolts and arcs, a wave crest crossing its warning
- * zone (front and zone in step), the four quality levels side by side, a zone on top of a lava pool, and the renderer's
- * cost. Effects come from a real boss ({@link CelestialBoss#fx}, the late-start hook for the strips) hidden under the
+ * zone (front and zone in step), the four quality levels side by side, a zone on top of a lava pool, glow behind nearer
+ * sheets (hidden by them), and the renderer's cost at the client's high and low settings. Effects come from a real boss ({@link CelestialBoss#fx}, the late-start hook for the strips) hidden under the
  * floor; every shot is frozen ({@code /tick freeze}) once its effects stand where they should.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
@@ -63,6 +65,7 @@ final class FxShowcase {
         waveOverZone();
         quality();
         zoneOnLava();
+        depthOrder();
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 199 25 24 199 30 minecraft:air", "time set 6000");
@@ -290,16 +293,45 @@ final class FxShowcase {
         });
     }
 
+    /**
+     * Glow is depth tested against the sheets in front of it: a bolt striking behind a wave (the wave hides its lower
+     * part), a lava pool behind an ice wall by night (its cracks and embers do not shine through the ice), a lava dome and
+     * an ice dome seen from close (the far side's glowing or frosted foot ring stays behind the near shell); and a zone
+     * behind a lava wall keeps its outline on top.
+     */
+    private static void depthOrder() {
+        long end = peelSeed(false);
+        shot("fx_gallery_depth_bolt_behind_wave", eyes(0, 201.62, 0, 0, 204, 14), 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.wave(at(0, 19), at(0, 9), 8, 4.5, 30).seed(end), 20);
+            a.fxStartedAgo(Fx2.bolt(new Vec3(3, 228, 25), at(0.5, 24), 8).color(0x9FC4FF).seed(1000), 0);
+        });
+        shot("fx_gallery_depth_lava_behind_ice", eyes(0, 202.2, 1, 0, 201.2, 14), 0, (p, a) -> {
+            Showcase.cmd(p, "time set 18000");
+            a.fxStartedAgo(Fx2.wall(at(-5.5, 8.5), at(5.5, 8.5), 4.5, 300).material(Material.ICE).seed(41), 40);
+            a.fxStartedAgo(Fx2.pool(at(0, 14.5), 5.5, 400).material(Material.LAVA).seed(79), 120);
+        });
+        shot("fx_gallery_depth_domes", eyes(0, 202, 3, 0, 201.5, 12), 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.dome(at(-4, 11.5), 3, 200).material(Material.LAVA).seed(42), 40);
+            a.fxStartedAgo(Fx2.dome(at(4, 11.5), 3, 200).material(Material.ICE).seed(43), 40);
+        });
+        shot("fx_gallery_depth_zone_behind_lava", eyes(0, 202.5, 0, 0, 200.5, 14), 20, (p, a) -> {
+            a.fxStartedAgo(Fx2.wall(at(-6, 8), at(6, 8), 3.5, 300).material(Material.LAVA).seed(44), 40);
+            Fx.warn(p.serverLevel(), Telegraph.circle(at(0, 13), 3), 40, CelestialBoss.accentColor("magma_titan"));
+        });
+    }
+
     // ------------------------------------------------------------------ cost
 
     private static boolean measuring;
-    private static long frames, frameNanos, lastFrame;
+    private static long frames, frameNanos, frameMaxNanos, lastFrame;
     private static int fpsBefore = -1;
     private static boolean vsyncBefore;
+    private static FxQuality qualityBefore;
 
     /**
-     * Frame time with a busy stage-3 screen of effects (high quality), the same effects forced to low quality, then the
-     * same view without them.
+     * Frame time with a busy stage-3 screen of effects at the client's high setting, the same effects at the client's low
+     * setting ({@code fx.quality}, as a player sets it: the renderer decides the rest on its own), then the same view
+     * without them; each with its average and its longest frame.
      */
     private static void perf() {
         Showcase.STEPS.add(new Showcase.Step(40, p -> {
@@ -314,17 +346,19 @@ final class FxShowcase {
                 CameraType.FIRST_PERSON));
         Showcase.STEPS.add(new Showcase.Step(100, p -> {
             Showcase.client(() -> {
-                report("27 effects (4 waves, 3 funnels, 4 pools, 3 domes, 2 walls, 2 jets, 6 arcs), high quality");
+                report("27 effects (4 waves, 3 funnels, 4 pools, 3 domes, 2 walls, 2 jets, 6 arcs), fx.quality HIGH");
+                setQuality(FxQuality.LOW);
                 startMeasuring();
             });
             CelestialBoss a = anchor(p);
             if (a == null) return;
             a.clearFx();
-            perfEffects(a, 1);
+            perfEffects(a, 0);
         }, "fx_gallery_perf_low", 0, 0, CameraType.FIRST_PERSON));
         Showcase.STEPS.add(new Showcase.Step(100, p -> {
             Showcase.client(() -> {
-                report("the same 27 effects at low quality");
+                report("the same 27 effects, fx.quality LOW");
+                setQuality(qualityBefore);
                 startMeasuring();
             });
             CelestialBoss a = anchor(p);
@@ -340,7 +374,7 @@ final class FxShowcase {
         }), "fx_gallery_perf_end", 0, 0, CameraType.FIRST_PERSON));
     }
 
-    /** The perf screen's 27 effects, at a forced quality (0: the client's setting, 1: low). */
+    /** The perf screen's 27 effects, at a forced quality (0: the client's setting). */
     private static void perfEffects(CelestialBoss a, int q) {
         for (int i = 0; i < 4; i++) a.fx(Fx2.wave(at(ROW[i], 26), at(ROW[i], 2), 4, 3.6, 320).quality(q));
         for (int i = 0; i < 3; i++) a.fx(Fx2.funnel(at(-9 + 9 * i, 16), 3, 6, 400).material(i == 1 ? Material.LAVA : Material.WATER).quality(q));
@@ -353,28 +387,39 @@ final class FxShowcase {
         for (int i = 0; i < 6; i++) a.fx(Fx2.arc(new Vec3(-12 + 4 * i, 202, 10), new Vec3(-8 + 4 * i, 203, 12), 400).color(0xB06BFF).quality(q));
     }
 
+    /** The client's own fx.quality setting (the config value a player changes), remembering the one before. */
+    private static void setQuality(FxQuality q) {
+        if (qualityBefore == null) qualityBefore = FxClientConfig.QUALITY.get();
+        if (q != null) FxClientConfig.QUALITY.set(q);
+    }
+
     private static void startMeasuring() {
         Minecraft mc = Minecraft.getInstance();
         if (fpsBefore < 0) {
             fpsBefore = mc.options.framerateLimit().get();
             vsyncBefore = mc.options.enableVsync().get();
+            setQuality(null);
         }
         mc.options.framerateLimit().set(260); // unlimited
         mc.options.enableVsync().set(false);
-        frames = frameNanos = lastFrame = 0;
+        frames = frameNanos = frameMaxNanos = lastFrame = 0;
         FxRenderer.profileNanos = FxRenderer.profileFrames = FxRenderer.profileVertices = FxRenderer.profileEffects = 0;
-        FxRenderer.profileLowered = FxRenderer.profileSkipped = 0;
+        FxRenderer.profileLowered = FxRenderer.profileSilhouettes = FxRenderer.profileMaxNanos = 0;
         measuring = true;
     }
 
     private static void report(String what) {
         double frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
         long fxFrames = Math.max(1, frames); // per frame measured (the renderer skips frames without effects)
-        com.mojang.logging.LogUtils.getLogger().info("[showcase] fx perf, {}: {} frames, {} ms per frame ({} fps), fx renderer {} ms per "
-                        + "frame, {} vertices and {} effects per frame, {} lowered and {} skipped by the budget", what, frames,
+        com.mojang.logging.LogUtils.getLogger().info("[showcase] fx perf, {}: {} frames, {} ms per frame ({} fps), peak frame {} ms; "
+                        + "fx renderer {} ms per frame, peak {} ms; {} vertices and {} effects per frame, {} lowered and {} "
+                        + "silhouettes per frame by the budget", what, frames,
                 String.format(Locale.ROOT, "%.2f", frameMs), String.format(Locale.ROOT, "%.0f", frameMs > 0 ? 1000 / frameMs : 0),
-                String.format(Locale.ROOT, "%.3f", FxRenderer.profileNanos / 1e6 / fxFrames), FxRenderer.profileVertices / fxFrames,
-                FxRenderer.profileEffects / fxFrames, FxRenderer.profileLowered, FxRenderer.profileSkipped);
+                String.format(Locale.ROOT, "%.2f", frameMaxNanos / 1e6),
+                String.format(Locale.ROOT, "%.3f", FxRenderer.profileNanos / 1e6 / fxFrames),
+                String.format(Locale.ROOT, "%.3f", FxRenderer.profileMaxNanos / 1e6), FxRenderer.profileVertices / fxFrames,
+                FxRenderer.profileEffects / fxFrames, String.format(Locale.ROOT, "%.2f", FxRenderer.profileLowered / (double) fxFrames),
+                String.format(Locale.ROOT, "%.2f", FxRenderer.profileSilhouettes / (double) fxFrames));
     }
 
     @SubscribeEvent
@@ -383,6 +428,7 @@ final class FxShowcase {
         long now = System.nanoTime();
         if (lastFrame != 0) {
             frameNanos += now - lastFrame;
+            frameMaxNanos = Math.max(frameMaxNanos, now - lastFrame);
             frames++;
         }
         lastFrame = now;

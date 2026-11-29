@@ -1,6 +1,8 @@
 package com.celestialascent.client.fx;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.client.WarningZoneRenderer;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -20,10 +22,12 @@ import java.util.Map;
 import java.util.SequencedMap;
 
 /**
- * The 1.21.1 backend: three render types on the particle shader (position, texture, colour, light; fog; no lighting
- * from normals) with the mipmapped block atlas, so the vanilla sprites animate as they do on blocks. None writes depth,
- * none culls faces (sheets are seen from both sides). They draw into the translucent target, which with Fabulous
- * graphics is composited with water by depth. Render thread only.
+ * The 1.21.1 backend: four render types on the particle shader (position, texture, colour, light; fog; no lighting from
+ * normals) with the mipmapped block atlas, so the vanilla sprites animate as they do on blocks. Only the two depth layers
+ * write depth (and no colour); none culls faces (sheets are seen from both sides); all test depth, so blocks hide them
+ * and glow hides behind the sheets' depth. They draw into the translucent target, which with Fabulous graphics is
+ * composited with water by depth. The warning zones drawn on top go through their own renderer
+ * ({@link WarningZoneRenderer#renderOnTop}) into the shared buffer. Render thread only.
  */
 final class VanillaFxBackend implements FxBackend {
     private static RenderType type(String name, RenderStateShard.TransparencyStateShard blend, boolean sorted,
@@ -40,19 +44,20 @@ final class VanillaFxBackend implements FxBackend {
                         .createCompositeState(false));
     }
 
-    /** Translucent sheets, sorted back to front on upload. */
+    /** Translucent sheets with their bands, spray and crystals, sorted back to front on upload (a stable sort). */
     static final RenderType SHEET = type("sheet", RenderStateShard.TRANSLUCENT_TRANSPARENCY, true, RenderStateShard.COLOR_WRITE);
-    /** Bands on the sheets: a batch of their own after the sheets, so foam always lies on its water. */
-    static final RenderType SHEET_TOP = type("sheet_top", RenderStateShard.TRANSLUCENT_TRANSPARENCY, true, RenderStateShard.COLOR_WRITE);
-    /** Additive glow (order free). */
+    /** Additive glow (order free), tested against the sheets' depth written just before it. */
     static final RenderType GLOW = type("glow", RenderStateShard.LIGHTNING_TRANSPARENCY, false, RenderStateShard.COLOR_WRITE);
     /**
-     * The sheets' depth, no colour: drawn last, after the warning zones on top. The shader drops fragments below 0.1
-     * alpha, so faint fringes leave no depth. With Fabulous graphics it lands in the translucent target's depth, which
-     * the composite sorts clouds and weather by.
+     * The sheets' depth, no colour: drawn after the warning zones on top. The shader drops fragments below 0.1 alpha, so
+     * faint fringes leave no depth. With Fabulous graphics it lands in the translucent target's depth, which the
+     * composite sorts clouds and weather by.
      */
     static final RenderType DEPTH = type("depth", RenderStateShard.NO_TRANSPARENCY, false, RenderStateShard.DEPTH_WRITE);
-    private static final RenderType[] TYPES = {SHEET, SHEET_TOP, GLOW, DEPTH};
+    /** The lightning cores' depth, after the glow (a layer of its own, so the glow never fights its own core's depth). */
+    static final RenderType CORE_DEPTH = type("core_depth", RenderStateShard.NO_TRANSPARENCY, false, RenderStateShard.DEPTH_WRITE);
+    /** By {@link FxBackend.Layer} ordinal. */
+    private static final RenderType[] TYPES = {SHEET, GLOW, DEPTH, CORE_DEPTH};
 
     private final MultiBufferSource.BufferSource source;
     private final VertexConsumer[] consumers = new VertexConsumer[TYPES.length];
@@ -67,11 +72,8 @@ final class VanillaFxBackend implements FxBackend {
         source = MultiBufferSource.immediateWithBuffers(fixed, new ByteBufferBuilder(1 << 16));
     }
 
-    /**
-     * A new frame: counters reset, sprites looked up again (a resource reload re-stitches the atlas in place, moving
-     * them).
-     */
-    void begin() {
+    @Override
+    public void begin() {
         vertices = 0;
         atlas = Minecraft.getInstance().getModelManager().getAtlas(TextureAtlas.LOCATION_BLOCKS);
         sprites.clear();
@@ -105,30 +107,41 @@ final class VanillaFxBackend implements FxBackend {
         return vertices;
     }
 
-    /** Draws the colour layers, in order (the depth pass waits for {@link #endDepth}). */
-    void endEffects() {
-        for (int i = 0; i < TYPES.length; i++) {
-            if (TYPES[i] == DEPTH) continue;
-            source.endBatch(TYPES[i]);
-            consumers[i] = null;
-        }
+    private void end(Layer layer) {
+        source.endBatch(TYPES[layer.ordinal()]);
+        consumers[layer.ordinal()] = null;
     }
 
-    /** Writes the sheets' depth, after the warning zones drawn on top of them. */
-    void endDepth() {
-        source.endBatch(DEPTH);
-        consumers[Layer.DEPTH.ordinal()] = null;
+    @Override
+    public void endSheets() {
+        end(Layer.SHEET);
     }
 
-    /** Where the warning zones drawn on top go (their own render type, through the shared buffer). */
-    MultiBufferSource buffers() {
-        return source;
+    @Override
+    public void zoneOnTop(WarningZone zone, double x, double y, double z, float partialTick) {
+        WarningZoneRenderer.renderOnTop(zone, x, y, z, partialTick, source);
     }
 
-    /** Draws the zones handed to {@link #buffers()}, into the translucent target like the sheets under them. */
-    void endZones() {
+    /**
+     * Draws the zones handed to {@link #zoneOnTop}: their render type is not one of the fixed four, so it went to the
+     * shared buffer, and ending the last batch draws exactly it (the depth and glow layers wait), into the translucent
+     * target like the sheets under it.
+     */
+    @Override
+    public void endZones() {
         RenderStateShard.TRANSLUCENT_TARGET.setupRenderState();
-        source.endBatch();
+        source.endLastBatch();
         RenderStateShard.TRANSLUCENT_TARGET.clearRenderState();
+    }
+
+    @Override
+    public void endDepth() {
+        end(Layer.DEPTH);
+    }
+
+    @Override
+    public void endGlow() {
+        end(Layer.GLOW);
+        end(Layer.CORE_DEPTH);
     }
 }
