@@ -310,6 +310,16 @@ straight, the trident raised) with its AI on: run 1 in `blend_start_setup` and `
 from that pose by `_t4`), run 2 in `blend_start_t1` and `_t2` (the setup frame right); `blend_end` and
 `blend_stagger` were right in both. So the workaround stays (not committed); the run-2 frames are in
 `run/screenshots/tide_ai_on_recheck/`.
+**Resolved (base follow-up, 480a2da):** it was never the rest pose. The look goals (LookAtPlayerGoal, RandomLookAround)
+turn an idle titan with its AI on to the camera player now and then, and as an attack starts its body turns to where
+its head looks within a tick (`tickHeadTurn`, 40 degrees a tick; run 2: body 166 to 142 degrees at `_t1`, head-on to
+the camera). Seen head-on, idle_p3 (knees bent 68 degrees toward the viewer, the trident held forward) reads as
+upright with the trident raised. Logged frame by frame in runs that showed it: "main" ran idle_p3 and the attack
+controller blended into the undertow, 17 of 26 bones keyed, the right arm at the idle's rotation; a NoAI titan running
+idle_p3 head-on looks the same, the real rest pose (main forced to stop) differs. `anim_check` passed because it only
+watched its own steps; it now watches the whole run and fails on a real rest pose (base 489d4b9). `tideSequence` keeps
+the AI on and turns the titan back to its stand as the frames freeze (`tideFaceStand`, both sides), so every frame is
+seen from one angle: 3 runs of the blend shots with `anim_check`, no FAIL line, the undertow blending in from idle_p3.
 
 **Tests added** (TideTitanTests): `introWhirlSurgesAndClears`, `introWhirlGoesWithTheTitan`,
 `deathDissolvesInStepInBothModes` (cinematic tick, plain tick, the spikes on exactly that tick, the config put back
