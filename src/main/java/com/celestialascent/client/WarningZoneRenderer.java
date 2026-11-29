@@ -107,6 +107,9 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
     private final Painter painter = new Painter();
 
+    /** Set while FxRenderer draws the zones it took over (the ones under its sheets), so they draw then. */
+    private static boolean onTop;
+
     public WarningZoneRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
     }
@@ -118,6 +121,8 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
     @Override
     public void render(WarningZone zone, float entityYaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int packedLight) {
+        // Under a real effect (Fx 2.0): drawn later, after the effect's sheets, so the zone shows on top of them.
+        if (!onTop && com.celestialascent.client.fx.FxRenderer.takesOver(zone)) return;
         long started = PROFILE ? System.nanoTime() : 0;
         int life = zone.life();
         float age = zone.age() + partialTick;
@@ -162,6 +167,23 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         if (PROFILE) {
             profileNanos += System.nanoTime() - started;
             profileZones++;
+        }
+    }
+
+    /**
+     * Draws a zone FxRenderer took over ({@link com.celestialascent.client.fx.FxRenderer#takesOver}), after the effects'
+     * sheets: the same zone, at {@code (x, y, z)} relative to the camera. The effects write no depth, so it lies on top
+     * of the water or lava over it and still hides behind blocks and creatures.
+     */
+    public static void renderOnTop(WarningZone zone, double x, double y, double z, float partialTick, MultiBufferSource buffers) {
+        if (!(net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(zone) instanceof WarningZoneRenderer r)) return;
+        PoseStack pose = new PoseStack();
+        pose.translate(x, y, z);
+        onTop = true;
+        try {
+            r.render(zone, zone.getYRot(), partialTick, pose, buffers, LightTexture.FULL_BRIGHT);
+        } finally {
+            onTop = false;
         }
     }
 
