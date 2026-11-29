@@ -1,6 +1,7 @@
 package com.celestialascent.effects;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.CAReg;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -141,7 +142,8 @@ public final class GroundedEffect extends MobEffect {
 
     /**
      * A tick of a safe descent, after Grounded has stopped any glide or flight. Not in one: a grounded thing loses Slow
-     * Falling. In one: once down (on the ground, in water or lava) its Slow Falling goes and the descent ends; gliding or
+     * Falling. In one: once down (on the ground, in water or lava; or riding, as a passenger is never on the ground; or
+     * no longer falling at all, {@link SafePush#falls}) its Slow Falling goes and the descent ends; gliding or
      * flying again (only possible once Grounded has lapsed: a floating descent) ends it too, leaving what is left of its
      * Slow Falling; still in the air with its Slow Falling nearly out, it is renewed ({@link #DESCENT_RENEW} ticks), and
      * toward safe ground Grounded with it, so neither ends mid-air (a floating descent lets Grounded end at its normal
@@ -154,7 +156,7 @@ public final class GroundedEffect extends MobEffect {
             if (grounded && slow != null) living.removeEffect(MobEffects.SLOW_FALLING);
         } else if (slow == null) {
             endSafeDescent(living);
-        } else if (living.onGround() || living.isInWater() || living.isInLava()) {
+        } else if (living.onGround() || living.isInWater() || living.isInLava() || living.isPassenger() || !SafePush.falls(living)) {
             living.removeEffect(MobEffects.SLOW_FALLING);
             endSafeDescent(living);
         } else if (living.isFallFlying() || living instanceof Player p && p.getAbilities().flying) {

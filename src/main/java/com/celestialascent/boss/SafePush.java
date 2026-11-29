@@ -8,6 +8,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -210,6 +211,15 @@ public final class SafePush {
     }
 
     // ---- a fall from the sky: all the way down
+
+    /**
+     * Whether {@code e} falls at all: its gravity is above 0 (no gravity, or a gravity attribute of 0 or less, keeps it
+     * up: a Vex) and it is no {@link FlyingMob} (a Ghast or a Phantom, which moves without gravity). One that never falls
+     * never lands either: a safe descent ({@link BossAi#groundTarget}) is never started for it.
+     */
+    public static boolean falls(LivingEntity e) {
+        return e.getGravity() > 0 && !(e instanceof FlyingMob);
+    }
 
     /** Ticks of a fall {@link #descent} follows at most: a minute (Slow Falling floats down from the build limit in less). */
     public static final int DESCENT_TICKS = 1200;

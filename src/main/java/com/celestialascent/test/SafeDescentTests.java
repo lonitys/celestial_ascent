@@ -12,12 +12,14 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -226,6 +228,79 @@ public final class SafeDescentTests {
     }
 
     /**
+     * A passenger is never on the ground (its vehicle is), so a safe descent counts it as down: one riding a boat loses
+     * its Slow Falling and its descent at once, toward safe ground or floating, instead of having them renewed for ever.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH, skyAccess = true)
+    public static void passengerDescentEnds(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        Pig[] pig = new Pig[2];
+        rig.guard(() -> {
+            rig.ground(0, 15, 0, 15);
+            for (int i = 0; i < 2; i++) {
+                Entity boat = rig.vehicle(EntityType.BOAT, new Vec3(4.5 + 7 * i, TOP, 7.5));
+                pig[i] = rig.pig(new Vec3(4.5 + 7 * i, TOP + 1, 7.5));
+                h.assertTrue(pig[i].startRiding(boat, true), "the pig rides the boat");
+                if (i == 0) GroundedEffect.allowSlowFalling(pig[i]);
+                else GroundedEffect.allowFloating(pig[i]);
+                pig[i].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, BossAi.RESCUE_SLOW_FALLING, 0, false, false, true));
+                pig[i].addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, BossAi.GROUNDED_TICKS, 0, false, false, true));
+            }
+        });
+        h.runAfterDelay(3, () -> {
+            try {
+                for (Pig p : pig) {
+                    String what = GroundedEffect.floating(p) ? "floating" : "toward safe ground";
+                    h.assertTrue(p.isPassenger(), what + ": still riding");
+                    h.assertFalse(GroundedEffect.slowFallingAllowed(p), what + ": a passenger counts as down, its descent ends");
+                    h.assertFalse(p.hasEffect(MobEffects.SLOW_FALLING), what + ": and its Slow Falling goes");
+                }
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * Nothing starts a descent for a target that never falls, as it would never land and have its Slow Falling renewed
+     * for ever: a Ghast (a {@code FlyingMob}, which moves without gravity) and a pig without gravity, both grounded high
+     * over lava where the pull would bring them down, get no Slow Falling and no descent, then or later.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH, skyAccess = true)
+    public static void neverFallersGetNoDescent(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        List<LivingEntity> fliers = new ArrayList<>();
+        rig.guard(() -> {
+            h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // a Ghast leaves in peaceful
+            rig.ground(0, 15, 0, 15);
+            rig.lavaPool(2, 13, 2, 13);
+            CelestialBoss boss = rig.boss(new Vec3(0.5, TOP, 7.5));
+            Ghast ghast = h.spawn(EntityType.GHAST, new Vec3(9.5, TOP + HIGH, 6.5));
+            ghast.setNoAi(true);
+            rig.entities.add(ghast);
+            Pig pig = rig.pig(new Vec3(9.5, TOP + HIGH, 11.5));
+            pig.setNoGravity(true);
+            fliers.add(ghast);
+            fliers.add(pig);
+            for (LivingEntity t : fliers) {
+                rig.assertDescentUnsafe(boss, t);
+                BossAi.groundTarget(boss, t);
+                h.assertTrue(t.hasEffect(GroundedEffect.GROUNDED), t.getType().getDescriptionId() + ": grounded");
+                rig.assertNoDescent(t, "at once");
+            }
+        });
+        h.runAfterDelay(5, () -> {
+            try {
+                for (LivingEntity t : fliers) rig.assertNoDescent(t, "later");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
+    /**
      * Looking for safe ground over the void costs next to nothing: a flier high over a hole wider than
      * {@link BossAi#RESCUE_RADIUS} all round, so every column in reach is void; each is answered from its heightmap with
      * one block read. A search ({@link BossAi#safeDescent}) looks at no more blocks than there are columns in reach
@@ -332,6 +407,27 @@ public final class SafeDescentTests {
             Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, rel);
             entities.add(pig);
             return pig;
+        }
+
+        /** A vehicle of {@code type} (a boat, say), taken away again by {@link #cleanUp}. */
+        Entity vehicle(EntityType<?> type, Vec3 rel) {
+            Entity v = h.spawn(type, rel);
+            entities.add(v);
+            return v;
+        }
+
+        /** The pull as {@link BossAi#groundTarget} gives it to {@code t} would not bring it down on safe ground. */
+        void assertDescentUnsafe(CelestialBoss boss, LivingEntity t) {
+            Vec3 in = new Vec3(boss.getX() - t.getX(), 0, boss.getZ() - t.getZ()).normalize().scale(BossAi.PULL_IN);
+            h.assertTrue(SafePush.descent(t, new Vec3(in.x, -BossAi.PULL_DOWN, in.z), false) == null,
+                    t.getType().getDescriptionId() + ": the pull would not come down on safe ground");
+        }
+
+        /** {@code t} is in no descent and has no Slow Falling. */
+        void assertNoDescent(LivingEntity t, String when) {
+            String what = t.getType().getDescriptionId() + " " + when;
+            h.assertFalse(GroundedEffect.slowFallingAllowed(t), what + ": no descent");
+            h.assertFalse(t.hasEffect(MobEffects.SLOW_FALLING), what + ": no Slow Falling");
         }
 
         /** A mock survival player gliding with an elytra. */

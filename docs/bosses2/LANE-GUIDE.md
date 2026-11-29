@@ -326,7 +326,8 @@ nearest safe ground within `RESCUE_RADIUS` and Slow Falling for that descent (Gr
 while it is still in the air, Slow Falling taken away as it lands. With no safe ground in reach it only floats: Slow
 Falling renewed while it is in the air, but Grounded keeps its normal `GROUNDED_TICKS`, so it can glide or fly away once
 that ends (a standing rule: never kill through the void); gliding or flying again ends that descent, and the flying rule
-grounds it again. Call it once per hit, never every tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
+grounds it again. A passenger counts as down; a target that never falls (`SafePush.falls`: a Ghast, anything without
+gravity) gets no descent and, where the pull is unsafe, no pull. Call it once per hit, never every tick: each call decides afresh. Known limit: the steer ignores collisions (a wall or ceiling on the way) and the
 player's own steering.
 `breakCover(t)` opens the line of sight through arena edits, teleporting if refused.
 

@@ -501,8 +501,9 @@ public final class BossAi {
      * is not pulled at all and floats down with Slow Falling ({@link #RESCUE_SLOW_FALLING} ticks, renewed while it is in
      * the air: {@link GroundedEffect#allowFloating}), but Grounded keeps its normal time, so it can glide or fly away once
      * that ends: never kill through the void. Its Slow Falling is taken away as it lands; a floating descent also ends
-     * when it glides or flies again. Over safe ground the pull is as it always was. Call it once per hit, not every
-     * tick: each call decides afresh.
+     * when it glides or flies again. A target that never falls ({@link SafePush#falls}: a Ghast, anything without
+     * gravity) would never land: where its pull is unsafe it gets no descent and no pull at all. Over safe ground the
+     * pull is as it always was. Call it once per hit, not every tick: each call decides afresh.
      */
     public static void groundTarget(CelestialBoss boss, LivingEntity t) {
         if (ignored(t) || !t.isAlive()) return;
@@ -514,16 +515,20 @@ public final class BossAi {
         in = in.lengthSqr() > 1.0E-4 ? in.normalize().scale(PULL_IN) : Vec3.ZERO;
         Vec3 pull = new Vec3(in.x, -PULL_DOWN, in.z);
         if (SafePush.descent(t, pull, false) == null) {
-            Descent d = safeDescent(boss, t);
-            pull = d.steer();
-            if (d.ticks() < 0) {
-                GroundedEffect.allowFloating(t); // Grounded keeps its normal time: it may glide away once that ends
-                t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, RESCUE_SLOW_FALLING, 0, false, false, true), boss);
+            if (!SafePush.falls(t)) {
+                pull = Vec3.ZERO; // it never comes down: no descent (it would never end), and no pull toward the lava or void
             } else {
-                int ticks = d.ticks() + RESCUE_MARGIN;
-                GroundedEffect.allowSlowFalling(t);
-                t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, ticks, 0, false, false, true), boss);
-                if (ticks > GROUNDED_TICKS) t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, ticks, 0, false, false, true), boss);
+                Descent d = safeDescent(boss, t);
+                pull = d.steer();
+                if (d.ticks() < 0) {
+                    GroundedEffect.allowFloating(t); // Grounded keeps its normal time: it may glide away once that ends
+                    t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, RESCUE_SLOW_FALLING, 0, false, false, true), boss);
+                } else {
+                    int ticks = d.ticks() + RESCUE_MARGIN;
+                    GroundedEffect.allowSlowFalling(t);
+                    t.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, ticks, 0, false, false, true), boss);
+                    if (ticks > GROUNDED_TICKS) t.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, ticks, 0, false, false, true), boss);
+                }
             }
         }
         t.setDeltaMovement(pull);
@@ -537,10 +542,10 @@ public final class BossAi {
      * ({@link SafePush#fallGround}; of two as near, the one nearer the boss), as fast as brings it down there with Slow
      * Falling (it floats down from rest, keeping {@link SafePush#AIR_DRAG} of its speed a tick) and at most
      * {@link #RESCUE_SPEED}, checked with {@link SafePush#descent}; with the ticks that descent takes. No steer and -1
-     * ticks when no column in reach will do, or when the flier does not fall at all (its gravity 0 or less).
+     * ticks when no column in reach will do, or when the flier does not fall at all ({@link SafePush#falls}).
      */
     public static Descent safeDescent(CelestialBoss boss, LivingEntity t) {
-        if (t.getGravity() <= 0) return new Descent(Vec3.ZERO, -1);
+        if (!SafePush.falls(t)) return new Descent(Vec3.ZERO, -1);
         Level level = t.level();
         int cx = Mth.floor(t.getX()), cz = Mth.floor(t.getZ());
         List<int[]> columns = new ArrayList<>();
