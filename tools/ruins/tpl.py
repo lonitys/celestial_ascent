@@ -246,9 +246,17 @@ NON_FULL = ('stairs', 'slab', 'fence', '_wall', 'pane', 'iron_bars', 'door', 'tr
             'candle', 'celestialascent:', 'pickle', 'kelp', 'vine', 'gate', 'snow', 'skull', 'head', 'pot', 'grindstone')
 
 
+# The mod's own full blocks (every other celestialascent block counts as not full: tablets, altars, crystals).
+FULL_MOD = ('celestialascent:starstone', 'celestialascent:starlit_starstone', 'celestialascent:starstone_bricks',
+            'celestialascent:stardust_ore', 'celestialascent:star_gate_frame', 'celestialascent:abyssal_stone',
+            'celestialascent:void_essence_ore')
+
+
 def is_full(real):
     if real is None:
         return False
+    if real in FULL_MOD:
+        return True
     if real in ('minecraft:snow_block', 'minecraft:powder_snow'):
         return real == 'minecraft:snow_block'
     return not any(k in real for k in NON_FULL)

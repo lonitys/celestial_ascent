@@ -1,0 +1,53 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:foundation",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:end_stone_bricks"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:end_stone"
+            }
+          }
+        ]
+      },
+      "top_depth": 1,
+      "fill": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:end_stone"
+            }
+          }
+        ]
+      },
+      "bottom_depth": 2,
+      "max_depth": 24,
+      "solid_depth": 64,
+      "stilt_spacing": 4,
+      "layers": 1,
+      "arches": true,
+      "bottom": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:end_stone"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

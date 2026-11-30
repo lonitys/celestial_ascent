@@ -242,12 +242,22 @@ final class RuinTour {
         lookFrom(p, high, look);
     }
 
-    /** The spot {@code r} blocks from the altar at {@code degrees}, 3 blocks over the ground (no leaves counted). */
+    /**
+     * The spot {@code r} blocks from the altar at {@code degrees}, 3 blocks over the ground (no leaves counted). Over the void
+     * (beyond an End island's edge: no block in the column) 3 blocks over the main arena's floor instead, beside the island
+     * (R-2c: the camera stood at the world's bottom and looked up at the island's underside).
+     */
     private static Vec3 groundEye(ServerLevel level, Vec3 a, double degrees, int r) {
         double ang = Math.toRadians(degrees);
         int x = (int) Math.round(a.x + Math.cos(ang) * r), z = (int) Math.round(a.z + Math.sin(ang) * r);
         level.getChunk(x >> 4, z >> 4);
-        return new Vec3(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 3, z + 0.5);
+        return new Vec3(x + 0.5, groundOrFloor(level, x, z) + 3, z + 0.5);
+    }
+
+    /** The land's height at a column (no leaves), or the main arena's floor over the void (no block in the column). */
+    private static int groundOrFloor(ServerLevel level, int x, int z) {
+        int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        return top <= level.getMinBuildHeight() && altar != null ? tour.arenas().get(0).floor(altar) + 1 : top;
     }
 
     /**
@@ -310,7 +320,7 @@ final class RuinTour {
         Vec3 at = c.add(toCore.scale(back)).add(new Vec3(-toCore.z, 0, toCore.x).scale(right));
         int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
         level.getChunk(x >> 4, z >> 4);
-        lookFrom(p, new Vec3(at.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1.62, at.z), c);
+        lookFrom(p, new Vec3(at.x, groundOrFloor(level, x, z) + 1.62, at.z), c);
     }
 
     /**

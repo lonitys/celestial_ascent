@@ -274,5 +274,24 @@ class Signs(unittest.TestCase):
         self.assertEqual(1, len(checks.unsupported(t)))
 
 
+
+class StarCrystals(unittest.TestCase):
+    """R-2c: the Fallen Stars' star crystal is an amethyst cluster block: it needs the block behind its facing."""
+
+    def test_star_crystal_needs_the_block_it_grows_from(self):
+        t = floor(3, 3)
+        t.set(1, 2, 1, NS + ':star_crystal', facing='up', waterlogged='false')
+        self.assertEqual(1, len(checks.unsupported(t)), 'standing on air')
+        t.set(1, 1, 1, NS + ':starstone')
+        self.assertEqual([], checks.unsupported(t))
+        t.set(0, 3, 1, NS + ':star_crystal', facing='east', waterlogged='false')  # grows east out of the block west of it
+        self.assertEqual(1, len(checks.unsupported(t)))
+
+    def test_starstone_counts_as_a_full_block(self):
+        import tpl
+        self.assertTrue(tpl.is_full(NS + ':starstone_bricks'))
+        self.assertFalse(tpl.is_full(NS + ':star_crystal'))
+        self.assertFalse(tpl.is_full(NS + ':lore_tablet'))
+
 if __name__ == '__main__':
     unittest.main()

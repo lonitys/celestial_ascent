@@ -1,0 +1,41 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/tower_a",
+        "processors": "celestialascent:ruins/star_gate/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/tower_b",
+        "processors": "celestialascent:ruins/star_gate/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/chart_house_a",
+        "processors": "celestialascent:ruins/star_gate/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/chart_house_b",
+        "processors": "celestialascent:ruins/star_gate/ruin",
+        "projection": "rigid"
+      }
+    }
+  ]
+}
