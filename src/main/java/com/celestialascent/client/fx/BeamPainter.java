@@ -42,17 +42,51 @@ final class BeamPainter {
         return seg + 1 + 2 * ((int) Math.floor(len / tile(s)) + 2);
     }
 
-    /** Wedges of a flare's fan. */
-    private static final int WEDGES = 8;
+    /** Wedges of a flare's fan, and of a big one's (smooth at its rim however big). */
+    private static final int WEDGES = 8, BIG_WEDGES = 16;
+    /** A flare bigger than this (blocks) gets {@link #BIG_WEDGES}. */
+    private static final double BIG_FLARE = 2.1;
+    /**
+     * The flares' sizes: the start's {@link #START_FLARE} and the end's {@link #END_FLARE} times the beam's glow width (the
+     * end's {@link #END_FLARE_GROWING} while the beam still shoots out), but never past what a {@link #FLARE_FREE}-wide beam
+     * gets unless its core is big ({@link #FLARE_PER_CORE} times its core), and never past {@link #START_FLARE_MAX} /
+     * {@link #END_FLARE_MAX}: a wide beam (a pillar of light) gets no wedge of flare over its foot and no cap the size of a
+     * house over its top. Beams up to 0.8 wide are drawn exactly as before.
+     */
+    static final double START_FLARE = 1.3, END_FLARE = 2.3, END_FLARE_GROWING = 1.6, FLARE_FREE = 0.8, FLARE_PER_CORE = 4.5,
+            START_FLARE_MAX = 1.8, END_FLARE_MAX = 2.4;
+
+    /** The start flare's radius before its scale and swell. */
+    static double startFlare(Spec s) {
+        double cap = Math.min(START_FLARE_MAX, Math.max(FLARE_FREE * START_FLARE, s.inner() * FLARE_PER_CORE * 0.66));
+        return Math.min(s.width() * START_FLARE, cap);
+    }
+
+    /** The end flare's radius before its scale and swell ({@code growing}: the beam still shoots out). */
+    static double endFlare(Spec s, boolean growing) {
+        double k = growing ? END_FLARE_GROWING : END_FLARE;
+        return Math.min(s.width() * k, Math.min(END_FLARE_MAX, Math.max(FLARE_FREE * k, s.inner() * FLARE_PER_CORE)));
+    }
+
+    /** The wedges of a flare of this radius. */
+    private static int wedges(double radius) {
+        return radius > BIG_FLARE ? BIG_WEDGES : WEDGES;
+    }
 
     /**
      * The most vertices a beam draws: per segment two quads for each of its ribbons (halo, inner glow, core and its depth;
-     * a void ray's dark core too; a silhouette no halo), and the two flares' fans.
+     * a void ray's dark core too, a light beam's daylight ribbon; a silhouette no halo), and the two flares' fans.
      */
     static int estimate(Spec s, FxQuality quality, FxForm form) {
-        int ribbons = (form == FxForm.SILHOUETTE ? 3 : 4) + (dark(s) ? 1 : 0);
-        return (points(s, quality, form) - 1) * 2 * 4 * ribbons + 2 * WEDGES * 4;
+        boolean sil = form == FxForm.SILHOUETTE;
+        int ribbons = (sil ? 3 : 4) + (dark(s) ? 1 : 0) + (dark(s) || sil ? 0 : 1);
+        double swell = s.has(Fx2.PULSE) ? 1.12 : 1;
+        return (points(s, quality, form) - 1) * 2 * 4 * ribbons
+                + (wedges(startFlare(s) * swell) + wedges(endFlare(s, false) * swell)) * 4;
     }
+
+    /** How bright the sky is this frame (0 night, 1 full day; {@code FxPainters#daylight}). */
+    float daylight;
 
     /** Draws one beam {@code t} ticks into it, faded by {@code fade}, relative to the camera at {@code (cx, cy, cz)}. */
     void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy, double cz) {
@@ -106,8 +140,16 @@ final class BeamPainter {
             fill(n, len, full, s.width() * scale * swell, b * 0.32f, gr, gg, gb, 0f);
             ribbon(be, Layer.GLOW, n, white);
         }
+        // by day a light beam lays a band of its colour under its glow (blended, not added: against a bright sky added light
+        // barely shows), and its glow and core swell a little; at night nothing changes
+        float day = dark(s) || sil ? 0 : daylight;
+        if (day > 0.01f) {
+            fill(n, len, full, s.width() * 0.5 * scale * swell, b * 0.62f * day, 0.55f * gr + 0.2f, 0.5f * gg + 0.12f, 0.45f * gb, 0.15f);
+            ribbon(be, Layer.SHEET, n, white);
+        }
         // the inner glow
-        fill(n, len, full, s.width() * 0.45 * scale * swell, b * 0.6f, 0.4f + 0.6f * gr, 0.4f + 0.6f * gg, 0.4f + 0.6f * gb, 0f);
+        fill(n, len, full, s.width() * 0.45 * scale * swell * (1 + 0.25 * day), b * 0.6f * (1 + 0.5f * day), 0.4f + 0.6f * gr,
+                0.4f + 0.6f * gg, 0.4f + 0.6f * gb, 0f);
         ribbon(be, Layer.GLOW, n, white);
         // a void ray's dark core, then the hot core scrolling
         if (dark(s)) {
@@ -115,7 +157,7 @@ final class BeamPainter {
             be.texturedBeam(Layer.SHEET, pts, n, widths, centre, edge, vs, be.sprite(FxSprites.VOID), FxBackend.FULL_BRIGHT);
             fill(n, len, full, s.inner() * 2.2 * scale, b * 0.9f, 0.62f + 0.38f * gr, 0.5f * gg, 0.62f + 0.38f * gb, 0.9f);
         } else {
-            fill(n, len, full, s.inner() * 1.5 * scale, b, 1f, 0.97f + 0.03f * gg, 0.9f + 0.1f * gb, 1f);
+            fill(n, len, full, s.inner() * 1.5 * scale * (1 + 0.4 * day), b, 1f, 0.97f + 0.03f * gg, 0.9f + 0.1f * gb, 1f);
         }
         be.texturedBeam(Layer.GLOW, pts, n, widths, centre, edge, vs, core, FxBackend.FULL_BRIGHT);
         // the core's depth, after all glow: the clouds and rain drawn after the effects stay behind it (as a bolt's)
@@ -124,13 +166,14 @@ final class BeamPainter {
         // the flares: where it starts, and a bigger one where it has reached
         int fl = SheetPainter.argb(b * 0.7f, 0.5f + 0.5f * gr, 0.5f + 0.5f * gg, 0.5f + 0.5f * gb);
         int rim = SheetPainter.argb(0, gr, gg, gb);
-        flare(be, white, pts[0], pts[1], pts[2], (float) (s.width() * 1.3 * scale * swell), fl, rim);
+        float sr = (float) (startFlare(s) * scale * swell);
+        flare(be, white, pts[0], pts[1], pts[2], sr, fl, rim, wedges(sr));
         int last = (n - 1) * 3;
-        float er = (float) (s.width() * (reach < 1 ? 1.6 : 2.3) * scale * swell);
+        float er = (float) (endFlare(s, reach < 1) * scale * swell);
         // toward the camera by half its radius, so a floor under it does not cut it in half
         float lx = pts[last], ly = pts[last + 1], lz = pts[last + 2], ll = (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
         float back = ll > er ? 0.5f * er / ll : 0;
-        flare(be, white, lx * (1 - back), ly * (1 - back), lz * (1 - back), er, fl, rim);
+        flare(be, white, lx * (1 - back), ly * (1 - back), lz * (1 - back), er, fl, rim, wedges(er));
     }
 
     /** The beam's own glow when its spec gives no colour: gold light, violet void, orange sun, pale cyan ice. */
@@ -188,10 +231,10 @@ final class BeamPainter {
     }
 
     /**
-     * A soft glow facing the camera at a point (camera relative): a fan of {@link #WEDGES} wedges, its colour falling from
+     * A soft glow facing the camera at a point (camera relative): a fan of {@code wedges} wedges, its colour falling from
      * {@code centre} to {@code rim} (one texel of white: no texture to show its pixels however close it is).
      */
-    private void flare(FxBackend be, Sprite white, float x, float y, float z, float radius, int centre, int rim) {
+    private void flare(FxBackend be, Sprite white, float x, float y, float z, float radius, int centre, int rim, int wedges) {
         float l = (float) Math.sqrt(x * x + y * y + z * z);
         if (l < 0.3f || radius < 0.01f) return;
         float vx = x / l, vy = y / l, vz = z / l;
@@ -207,8 +250,8 @@ final class BeamPainter {
         float u = white.u(0.5f), v = white.v(0.5f);
         c[0] = c[3] = centre;
         c[1] = c[2] = rim;
-        for (int k = 0; k < WEDGES; k++) {
-            double a0 = 2 * Math.PI * k / WEDGES, a1 = 2 * Math.PI * (k + 1) / WEDGES;
+        for (int k = 0; k < wedges; k++) {
+            double a0 = 2 * Math.PI * k / wedges, a1 = 2 * Math.PI * (k + 1) / wedges;
             float c0 = (float) Math.cos(a0) * radius, s0 = (float) Math.sin(a0) * radius;
             float c1 = (float) Math.cos(a1) * radius, s1 = (float) Math.sin(a1) * radius;
             set(0, x, y, z, u, v);

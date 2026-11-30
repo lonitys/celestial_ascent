@@ -53,6 +53,13 @@ final class SheetPainter {
         boolean depth = true;
         /** Light: see-through face-on, glowing where seen edge-on (a radiant shell, not a solid one). */
         boolean rimGlow;
+        /**
+         * Light with {@link Fx2#RIM}: untextured, clear face-on and white-bright edge-on (a fresnel alpha): a big shell of
+         * light reads as light against any sky.
+         */
+        boolean rimMode;
+        /** Nebula: thins to clear within a few blocks of the camera (standing in a breath, one sees out of it). */
+        boolean nearFade;
         /** Water: its colours by thickness (0xRRGGBB): thin (turquoise), body (ocean), deep (dark teal). */
         boolean water;
         int thin, body, dark;
@@ -85,7 +92,12 @@ final class SheetPainter {
     /** Per point, worked out once (each point is a corner of four cells): body, band, deep, glow and crust colours. */
     private final int[] bodyCol = new int[MAX * MAX], bandCol = new int[MAX * MAX], deepCol = new int[MAX * MAX],
             glowCol = new int[MAX * MAX], crustCol = new int[MAX * MAX], crackCol = new int[MAX * MAX], brokenCol = new int[MAX * MAX],
-            foamCol = new int[MAX * MAX];
+            foamCol = new int[MAX * MAX], dayCol = new int[MAX * MAX];
+    /**
+     * How bright the sky is this frame (0 night, 1 full day; {@code FxPainters#daylight}): by day a streak of light (a light
+     * tube) lays a band of its colour under its glow, blended, so it still reads against a bright sky.
+     */
+    float daylight;
     private final double[] out = new double[Fx2Shapes.OUT];
     private final float[] q = new float[20];
     private final int[] col = new int[4];
@@ -154,10 +166,18 @@ final class SheetPainter {
         return new long[]{base, extra, glints};
     }
 
-    /** A grid cell's body quads: the body and its depth (light: no depth); none on a wave's foam part. */
+    /**
+     * A grid cell's body quads: the body and its depth (light: no depth, but a light tube's daylight band); none on a
+     * wave's foam part.
+     */
     private static int bodyQuads(Spec s, boolean foamPart) {
         if (foamPart) return 0;
-        return s.material() == Fx2.Material.LIGHT ? 1 : 2;
+        return s.material() == Fx2.Material.LIGHT ? (dayBand(s) ? 2 : 1) : 2;
+    }
+
+    /** Whether the sheet lays a daylight band under its glow by day: a streak of light (a light tube). */
+    private static boolean dayBand(Spec s) {
+        return s.material() == Fx2.Material.LIGHT && s.kind() == Kind.TUBE;
     }
 
     /** The most extra quads one grid cell of an effect gets (where the shape puts them). */
@@ -220,8 +240,14 @@ final class SheetPainter {
                 boundV = len / ut;
             }
             case POOL -> {
-                double ut = Math.max(tile, 2 * w / MAX_TILES);
-                boundU = boundV = 2 * w / ut;
+                if (Fx2Shapes.ringGrid(s)) {
+                    double ut = ringTile(s, tile);
+                    boundU = Math.max(1, Math.round(2 * Math.PI * w / ut));
+                    boundV = (w - s.inner()) / ut;
+                } else {
+                    double ut = Math.max(tile, 2 * w / MAX_TILES);
+                    boundU = boundV = 2 * w / ut;
+                }
             }
             case DOME -> {
                 double ut = Math.max(tile, Math.max(2 * Math.PI * w, Math.PI * (w + s.height())) / MAX_TILES);
@@ -256,7 +282,7 @@ final class SheetPainter {
      */
     static Mat mat(FxBackend be, Spec s, int waterColor, Mat m) {
         m.spark = m.deep = m.crust = m.broken = m.cracks = null;
-        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = false;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.rimMode = m.nearFade = m.water = m.facets = m.wave = false;
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
@@ -321,12 +347,13 @@ final class SheetPainter {
                 m.facets = true;
             }
             case LIGHT -> {
-                m.flow = m.still = be.sprite(FxSprites.LIGHT);
+                m.rimMode = s.has(Fx2.RIM);
+                m.flow = m.still = be.sprite(m.rimMode ? FxSprites.WHITE : FxSprites.LIGHT);
                 m.bodyLayer = Layer.GLOW;
                 m.tint = s.color() != 0 ? s.color() : 0xFFC24A;
-                m.alpha = 0.75f;
+                m.alpha = m.rimMode ? 1f : 0.75f;
                 m.lit = false;
-                m.rimGlow = true;
+                m.rimGlow = !m.rimMode;
                 m.depth = false; // a shell of light hides nothing behind it
                 m.band = be.sprite(FxSprites.WHITE);
                 m.bandLayer = Layer.GLOW;
@@ -336,6 +363,7 @@ final class SheetPainter {
             }
             case NEBULA -> { // swirling gas with stars in it, glowing faintly on its own; a rose glow at its edge
                 m.flow = m.still = be.sprite(FxSprites.NEBULA);
+                m.nearFade = true;
                 m.bodyLayer = Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
                 m.alpha = 0.88f;
@@ -422,7 +450,14 @@ final class SheetPainter {
                 resU = Math.max(6, quality.around * 2 / 3) + 1;
                 resV = lines(s.from().distanceTo(s.to()), cell, 3);
             }
-            case POOL -> resU = resV = lines(2 * w, Math.min(cell, w / 3), 3); // at least 7 lines: its round edge stays round
+            case POOL -> {
+                if (Fx2Shapes.ringGrid(s)) { // round it (its edge stays round) and across its band (its bright edge stays sharp)
+                    resU = lines(2 * Math.PI * w, 2 * cell, 24);
+                    resV = lines(w - s.inner(), Math.min(cell, 0.3), 5);
+                } else {
+                    resU = resV = lines(2 * w, Math.min(cell, w / 3), 3); // at least 7 lines: its round edge stays round
+                }
+            }
             case DOME -> {
                 if (s.material() == Fx2.Material.ICE) {
                     resU = Math.max(7, quality.around * 3 / 5) + 1;
@@ -462,6 +497,14 @@ final class SheetPainter {
     static final double VORTEX_REACH = 6;
     /** Most texture repeats round a whirlpool's bowl (past a radius of about 10 its tiles grow: fewer lines round it). */
     static final int VORTEX_TILES = 32;
+
+    /** Most texture repeats round a ring pool on its ring grid ({@code Fx2Shapes.ringGrid}): a big ring's tiles grow. */
+    static final int RING_TILES = 32;
+
+    /** A ring pool's tile size on its ring grid (blocks per repeat). */
+    private static double ringTile(Spec s, double tile) {
+        return Math.max(tile, 2 * Math.PI * s.width() / RING_TILES);
+    }
 
     private static int lines(double extent, double cell, int min) {
         return (int) Math.max(min, Math.min(100, Math.ceil(extent / cell) + 1));
@@ -555,6 +598,12 @@ final class SheetPainter {
                 bV = tail * len / ut - t * (lava ? 0.12 : 0.35); // rushing toward the head
             }
             case POOL -> {
+                if (Fx2Shapes.ringGrid(s)) { // a whole number of repeats round it: no seam
+                    double ut = ringTile(s, tile);
+                    aU = Math.max(1, Math.round(2 * Math.PI * w / ut));
+                    aV = (w - s.inner()) / ut;
+                    break;
+                }
                 double ut = Math.max(tile, 2 * w / MAX_TILES);
                 aU = aV = 2 * w / ut;
                 bU = (s.from().x - w) / ut; // anchored to the world, like the water blocks around it
@@ -622,6 +671,9 @@ final class SheetPainter {
         // ---- draw
         boolean bodyOn = !waveFoam;
         boolean bandOn = m.band != null && !s.has(Fx2.NO_BAND) && !sil;
+        float day = daylight;
+        boolean dayOn = bodyOn && !sil && day > 0.01f && dayBand(s);
+        Sprite dayWhite = be.sprite(FxSprites.WHITE);
         boolean crustOn = m.crust != null && bodyOn && !sil;
         boolean deepOn = m.deep != null && !sil, pulseOn = m.pulse && !sil;
         boolean yGrad = s.kind() == Kind.WAVE || s.kind() == Kind.WALL || s.kind() == Kind.FUNNEL;
@@ -631,6 +683,8 @@ final class SheetPainter {
             for (int i = 0; i < nu; i++) {
                 int k = j * nu + i;
                 if (bodyOn) bodyCol[k] = m.water ? waterColor(m, k, fade, yGrad) : bodyColor(m, k, fade);
+                if (dayOn) dayCol[k] = argb(day * 0.6f * body[k] * fade, ch(m.tint, 16) * 0.75f + 0.12f, ch(m.tint, 8) * 0.62f + 0.08f,
+                        ch(m.tint, 0) * 0.4f);
                 if (bandOn) bandCol[k] = bandColor(m, k, fade);
                 if (bandOn && m.water) foamCol[k] = foamBase(m, k, fade);
                 if (deepOn) deepCol[k] = deepColor(m, k, fade);
@@ -656,6 +710,12 @@ final class SheetPainter {
                     if (m.facets) facet(s.seed(), part, i, j, a, b, c, d, fade, m);
                     else colors(bodyCol, a, b, c, d);
                     be.quad(m.bodyLayer, q, col, bodyLight);
+                    if (dayOn) {
+                        flat(dayWhite);
+                        colors(dayCol, a, b, c, d);
+                        be.quad(Layer.SHEET, q, col, FxBackend.FULL_BRIGHT);
+                        corners(a, b, c, d, sprite, u0, u1, v0, v1, 1);
+                    }
                     if (m.depth) {
                         if (m.water) waterDepth(); // water: depth only where it is fairly opaque
                         be.quad(Layer.DEPTH, q, col, bodyLight);
@@ -910,6 +970,13 @@ final class SheetPainter {
             g *= 1 - 0.72f * cool;
             b *= 1 - 0.85f * cool;
         }
+        if (m.rimMode) { // clear face-on, white-bright edge-on
+            float edge = (float) Math.sqrt(fres[k]), white = 0.35f + 0.65f * edge;
+            r += (1 - r) * white;
+            g += (1 - g) * white;
+            b += (1 - b) * white;
+            return argb(Math.min(1, m.alpha * body[k] * fade * (0.03f + 1.25f * (float) Math.pow(edge, 1.8))), r, g, b);
+        }
         float white = m.fresnel ? fres[k] * (0.22f + m.rim * 0.5f) + (1 - dp) * 0.06f : 0;
         r += (1 - r) * white;
         g += (1 - g) * white;
@@ -917,6 +984,7 @@ final class SheetPainter {
         float a = m.alpha * body[k] * fade * (m.fresnel ? 0.8f + 0.2f * dp + 0.2f * fres[k] : 1);
         if (m.rimGlow) a *= 0.18f + 0.82f * (float) Math.sqrt(fres[k]);
         if (m.rim > 0) a *= 1 - m.rim + m.rim * (0.4f + 0.8f * (float) Math.sqrt(fres[k]));
+        if (m.nearFade) a *= near(k);
         return argb(Math.min(1, a), r, g, b);
     }
 
@@ -997,7 +1065,13 @@ final class SheetPainter {
     private int bandColor(Mat m, int k, float fade) {
         float sh = m.bandLit ? 0.8f + 0.2f * shade[k] : 1;
         float r = ch(m.bandTint, 16) * sh, g = ch(m.bandTint, 8) * sh, b = ch(m.bandTint, 0) * sh;
-        return argb(m.bandAlpha * band[k] * fade, r, g, b);
+        return argb(m.bandAlpha * band[k] * fade * (m.nearFade ? near(k) : 1), r, g, b);
+    }
+
+    /** How much of a nebula sheet shows at grid point k: none within 1.5 blocks of the camera, all from 5 blocks out. */
+    private float near(int k) {
+        float d = (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]);
+        return smoothf(1.5f, 5f, d);
     }
 
     /** Lava's pulsing glow: the whole sheet breathes, unevenly, brighter at its band, dimmer under its crust. */

@@ -139,8 +139,14 @@ public final class Fx2 {
     public static final int SPREAD = 1 << 7;
     private static final int QUALITY_SHIFT = 8;
     private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
+    /**
+     * A light sheet drawn as a rim of light ({@link Material#LIGHT} only; looks only): clear where it is seen face-on and
+     * white-bright where it is seen edge-on (a fresnel alpha), untextured, so a big shell of light (a dome, a bubble, a
+     * nova's wall) reads as light against any sky instead of a tinted glassy skin. Bits 15-16 are the Stars lane's.
+     */
+    public static final int RIM = 1 << 15;
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | RIM | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -213,7 +219,7 @@ public final class Fx2 {
      * @param mask   gaps of a wave or wall: bit i set means lane i (of {@link #LANES}) is filled; a volume's density in per
      *               cent ({@link #NO_GAPS}: 100); debris's {@link Piece} id (low 8 bits) and count (the 16 bits above)
      * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
-     *               {@link #PULSE}, {@link #BOX}, {@link #SPREAD}
+     *               {@link #PULSE}, {@link #BOX}, {@link #SPREAD}, {@link #RIM}
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {
@@ -444,6 +450,15 @@ public final class Fx2 {
      */
     public static Spec funnel(Vec3 base, double radius, double height, int ticks) {
         return spec(Kind.FUNNEL, base, base.add(0, Math.max(height, 0.01), 0), radius, height, radius * 0.2, ticks);
+    }
+
+    /**
+     * A spinning funnel along any axis: its narrow end ({@code radius / 5}, {@link Spec#inner} changes it) at {@code base},
+     * its wide end ({@code radius}) at {@code tip}, lying on its side or upright as the axis goes (a vortex into a maw, a
+     * rift standing upright). {@code height} is the axis's length.
+     */
+    public static Spec funnelAlong(Vec3 base, Vec3 tip, double radius, int ticks) {
+        return spec(Kind.FUNNEL, base, tip, radius, base.distanceTo(tip), radius * 0.2, ticks);
     }
 
     /**

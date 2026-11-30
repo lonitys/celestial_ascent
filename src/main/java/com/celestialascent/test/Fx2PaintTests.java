@@ -813,7 +813,7 @@ public final class Fx2PaintTests {
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
      * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
      * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the eye wall, rain of 24, 4 bolts
-     * and 3 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
+     * and 3 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
@@ -823,7 +823,6 @@ public final class Fx2PaintTests {
         Spec arc = Fx2.arc(o.add(0, 2, 0), o.add(5, 3, 1), 20).seed(13);
         Spec bolt = Fx2.bolt(o.add(3, 28, 0), o, 8).with(Fx2.FLASH).seed(12);
         Spec laser = Fx2.beam(o.add(0, 3, 0), o.add(0, 0, 20), 0.42, 60).color(0xFF3A3A).with(Fx2.PULSE).seed(26);
-        Spec lance = Fx2.beam(o.add(0, 30, 0), o, 0.8, 30).seed(34);
         Spec lavaPool = Fx2.pool(o, 4.5, 400).material(Material.LAVA).seed(19);
         Map<String, List<Spec>> mixes = new java.util.LinkedHashMap<>();
         mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26), 10.5, 6, 47).seed(1), Fx2.whirlpool(o, 14, 60).spout(5).seed(3),
@@ -838,107 +837,7 @@ public final class Fx2PaintTests {
                 Fx2.tube(o, o.add(0, 8, 0.1), 1.2, 40).material(Material.LAVA).seed(23)));
         mixes.put("Sentinel", List.of(laser, laser.seed(27), laser.seed(28), laser.seed(29), arc, arc.seed(30), arc.seed(31),
                 Fx2.debris(o.add(0, 4, 0), o.add(0, 0, 8), 4, Fx2.Piece.ROCK, 60).seed(32), Fx2.debris(o.add(0, 4, 0), o.add(4, 0, 8), 4, Fx2.Piece.ARMOR, 60).seed(33)));
-        // The Astral Seraph's real stage-3 mixes (stage c), each with its choir standing (three glows, their heal pulses):
-        // the nova (its ring racing out over the whole arena, the light gathered under it) with its pillars' ward threads
-        // too; the lances on four players (each a pillar, its shards and flash) with the next wave aiming at three; the
-        // judgement beam (one strike landing, the next aiming) as a feather storm's last volley drifts. (At most 21 effects
-        // a mix: the test stands the 22nd past 68 blocks, where the distance alone lowers it.)
-        List<Spec> choirLight = new ArrayList<>();
-        for (int n = 0; n < 3; n++) {
-            double a = Math.PI * 2 * n / 3;
-            Vec3 c = o.add(Math.cos(a) * 9, 0, Math.sin(a) * 9);
-            choirLight.add(com.celestialascent.stars.AstralSeraph.choirGlowSpec(c).seed(100 + n));
-            choirLight.add(Fx2.beam(c.add(0, 1.5, 0), o.add(0, 7, 0), 0.32, 8).inner(0.11).with(Fx2.PULSE).seed(110 + n));
-        }
-        List<Spec> nova = new ArrayList<>(choirLight);
-        nova.add(com.celestialascent.stars.AstralSeraph.novaSpec(o).seed(36));
-        nova.add(Fx2.pool(o, 2.4, 23).material(Material.LIGHT).seed(37));
-        for (int n = 0; n < 3; n++) nova.add(Fx2.beam(o.add(8 * Math.cos(n * 2.1), 3.5, 8 * Math.sin(n * 2.1)), o.add(0, 7, 0), 0.14, 8).inner(0.05).seed(120 + n));
-        mixes.put("Seraph nova", nova);
-        List<Spec> lances = new ArrayList<>(choirLight);
-        for (int n = 0; n < 4; n++) {
-            Vec3 at = o.add(4 * n - 6, 0, 4), next = o.add(4 * n - 5, 0, -4);
-            lances.add(com.celestialascent.stars.AstralSeraph.lanceSpec(at).seed(140 + n));
-            lances.add(Fx2.debris(at.add(0, 0.4, 0), at, 2.2, Fx2.Piece.STAR, 26).count(8).height(1.3).inner(0.16).seed(150 + n));
-            lances.add(Fx2.pool(at, 1.8, 14).material(Material.LIGHT).seed(160 + n));
-            if (n < 3) lances.add(com.celestialascent.stars.AstralSeraph.guideSpec(next, 18, 14).seed(130 + n));
-        }
-        mixes.put("Seraph lances", lances);
-        List<Spec> judgement = new ArrayList<>(choirLight);
-        Vec3 struck = o.add(3, 0, 5), aimed = o.add(-2, 0, 7);
-        judgement.addAll(List.of(com.celestialascent.stars.AstralSeraph.judgementSpec(struck).seed(170),
-                Fx2.debris(struck.add(0, 0.4, 0), struck, 2, Fx2.Piece.STAR, 26).count(5).height(1.3).inner(0.16).seed(171),
-                Fx2.pool(struck, 1.6, 14).material(Material.LIGHT).seed(172), com.celestialascent.stars.AstralSeraph.guideSpec(aimed, 22, 16).seed(173)));
-        for (int n = -1; n <= 1; n++) {
-            judgement.add(Fx2.debris(o.add(0, 6, 0), o.add(4 * n, 0, 9), 2.4, Fx2.Piece.FEATHER, 20).count(8).height(0.4).color(0xFFD36B).seed(180 + n));
-        }
-        mixes.put("Seraph judgement", judgement);
-        // The Nebula Leviathan's real stage-3 mixes (stage c): the gravity tide at a wave's turn (the pull's whirlpool over
-        // its whole reach and the push's ring both drawn, the crush's shell on the core) with the rim's rock still falling;
-        // the star rain on three players (each an aimed and a stray star: a streak, its fragments, its flash); the devour
-        // (its vortex, four players' threads, the swallow's shell and flash) beside a refused rim's twelve rifts
-        Vec3 tc = o;
-        List<Spec> tide = new ArrayList<>(List.of(com.celestialascent.stars.NebulaLeviathan.tideWave(tc, true).seed(43),
-                com.celestialascent.stars.NebulaLeviathan.tideWave(tc, false).seed(44),
-                Fx2.dome(tc, 3.5 / 1.12, 10).height(2.2).material(Material.NEBULA).seed(45)));
-        for (int n = 0; n < 6; n++) {
-            double a = Math.PI * 2 * n / 6;
-            Vec3 rim = o.add(Math.cos(a) * 12, 0, Math.sin(a) * 12);
-            tide.add(Fx2.debris(rim.add(0, 0.5, 0), rim.subtract(0, 40, 0), 1.5, Fx2.Piece.ROCK, 40).count(4).height(0.5).inner(0.45).seed(46 + n));
-        }
-        mixes.put("Leviathan tide", tide);
-        List<Spec> stars = new ArrayList<>();
-        for (int n = 0; n < 6; n++) {
-            Vec3 at = o.add(4 * (n % 3) - 4, 0, n < 3 ? 5 : -5);
-            stars.add(com.celestialascent.stars.NebulaLeviathan.starStreak(at, new Vec3(0.6, 0, 0.8), n < 3).seed(60 + n));
-            stars.add(Fx2.debris(at.add(0, 0.4, 0), at, 2.4, Fx2.Piece.STAR, 30).count(8).height(1.6).inner(0.2).seed(70 + n));
-            stars.add(Fx2.pool(at, 2.4, 16).material(Material.NEBULA).seed(80 + n));
-        }
-        mixes.put("Leviathan stars", stars);
-        Vec3 maw = o.add(0, 2, 2.4);
-        List<Spec> devour = new ArrayList<>(List.of(new Spec(Fx2.Kind.FUNNEL, Material.NEBULA, maw, maw.add(0, -0.6, 9), 6.5f, 9f, 0.7f, 50, 0, 90L, Fx2.NO_GAPS, 0),
-                Fx2.dome(o.add(0, 0, 5), 5 / 1.12, 12).height(2.8).material(Material.NEBULA).seed(91), Fx2.pool(o.add(0, 0, 5), 5, 16).material(Material.NEBULA).seed(92)));
-        for (int n = 0; n < 4; n++) devour.add(Fx2.beam(o.add(3 * n - 4, 1, 12), maw, 0.14, 5).inner(0.05).seed(93 + n));
-        for (int n = 0; n < 12; n++) {
-            double a = Math.PI * 2 * n / 12;
-            devour.add(com.celestialascent.stars.NebulaLeviathan.riftSpec(o.add(Math.cos(a) * 12, 0, Math.sin(a) * 12)).seed(100 + n));
-        }
-        mixes.put("Leviathan devour", devour);
-        // The Sun Herald's real stage-3 mixes (stage c), each over its arena's heat and six burning patches: the supernova
-        // (its shell racing out over its whole reach, the flash under it, the heat after, rays to four players); the
-        // heliacal rise's rain on three players (each glob's streak, splash and flash, the patches of two waves before,
-        // its column of embers); the eclipse with its pillars on three players (aims, pillars, flashes, embers)
-        List<Spec> arena = new ArrayList<>(List.of(Fx2.embers(o, 14, 9, 660).density(0.7).seed(200)));
-        for (int n = 0; n < 6; n++) {
-            double a = Math.PI * 2 * n / 6;
-            arena.add(com.celestialascent.stars.SunHerald.patchSpec(o.add(Math.cos(a) * 8, 0, Math.sin(a) * 8), 1.5, 500).seed(201 + n));
-        }
-        Vec3 core = o.add(0, 2, 0);
-        List<Spec> supernova = new ArrayList<>(arena);
-        supernova.addAll(List.of(com.celestialascent.stars.SunHerald.novaShell(o).seed(210), Fx2.pool(o, 9, 20).material(Material.LIGHT).seed(211),
-                Fx2.embers(o, 18, 10, 80).density(1.0).seed(212)));
-        for (int n = 0; n < 4; n++) supernova.add(Fx2.beam(core, o.add(6 * n - 9, 1.6, 12), 0.45, 14).inner(0.15).seed(213 + n));
-        mixes.put("Herald supernova", supernova);
-        List<Spec> rise = new ArrayList<>(arena);
-        rise.add(Fx2.embers(o, 2.2, 11, 130).density(1.6).seed(220));
-        for (int n = 0; n < 3; n++) {
-            Vec3 at = o.add(4 * n - 4, 0, 6);
-            rise.add(Fx2.beam(o.add(0, 11, 0), at, 0.5, 36).inner(0.2).seed(221 + n));
-            rise.add(Fx2.debris(at.add(0, 0.3, 0), at, 2, Fx2.Piece.LAVA_BOMB, 26).count(6).height(1.2).inner(0.18).seed(225 + n));
-            rise.add(Fx2.pool(at, 1.6, 12).material(Material.LIGHT).seed(229 + n));
-        }
-        mixes.put("Herald rise", rise);
-        List<Spec> eclipse = new ArrayList<>(arena);
-        Vec3 sky = o.add(0, 15, 0);
-        eclipse.addAll(List.of(Fx2.dome(sky.subtract(0, 3.9, 0), 3.9, 78).height(3.9).with(Fx2.SPHERE).material(Material.LIGHT).seed(240),
-                Fx2.dome(sky.subtract(0, 3.2, 0), 3.2, 78).height(3.2).with(Fx2.SPHERE).material(Material.VOID).seed(241),
-                Fx2.motes(o, 19.2, 14, 78).density(0.8).seed(242)));
-        for (int n = 0; n < 3; n++) {
-            Vec3 at = o.add(4 * n - 4, 0, 7);
-            eclipse.add(com.celestialascent.stars.SunHerald.eclipsePillar(at).seed(243 + n));
-            eclipse.add(Fx2.pool(at, 1.7, 14).material(Material.LIGHT).seed(247 + n));
-        }
-        mixes.put("Herald eclipse", eclipse);
+        // the Stars bosses' stage-3 mixes are their real running effects at four players: StarsFxMixTests
         for (var mix : mixes.entrySet()) {
             FxBudget budget = new FxBudget();
             List<FxBudget.Item> l = new ArrayList<>();
@@ -949,7 +848,6 @@ public final class Fx2PaintTests {
                 l.add(it);
             }
             for (int tick = 0; tick < 3; tick++) budget.decide(l, FxQuality.HIGH, est);
-            com.mojang.logging.LogUtils.getLogger().info("[FxBudget] {} stage 3: {} of {} at high", mix.getKey(), budget.total(), FxQuality.HIGH.budget);
             for (FxBudget.Item it : l) {
                 check(h, it.quality() == FxQuality.HIGH && !it.silhouette(), mix.getKey() + " stage 3: " + it.spec.kind() + " "
                         + it.spec.material() + " at " + it.quality() + (it.silhouette() ? " (silhouette)" : "") + ", the mix costs "

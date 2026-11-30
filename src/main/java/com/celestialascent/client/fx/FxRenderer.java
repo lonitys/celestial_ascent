@@ -477,6 +477,8 @@ public final class FxRenderer {
             VIEW.plane(i, PLANE.x, PLANE.y, PLANE.z, PLANE.w);
         }
         PAINTERS.view(VIEW);
+        // the sky's brightness (vanilla's darkening: 0.2 at night, 1 at noon) for the light beams' daylight boost
+        PAINTERS.daylight((level.getSkyDarken(pt) - 0.2f) / 0.8f);
         double now = FxClock.CLIENT.now(pt);
         int effects = 0;
         be.begin();

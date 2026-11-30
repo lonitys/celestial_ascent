@@ -87,7 +87,8 @@ public final class Fx2Tests {
     /**
      * The danger lines stay where they were when the effects only changed their looks (golden values from the shapes as
      * of FX-1b): a wave's front, its point and the band a hit checks, the drawn foot all along its crest; a wall's height;
-     * a pool's and a ring pool's radii; a whirlpool's and a funnel's radius.
+     * a pool's and a ring pool's radii; a whirlpool's and a funnel's radius; a {@code SPREAD} ring pool's and dome's
+     * (constant speed, the ring's band trailing its edge) and their fade.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void hitFrontsAreUnchanged(GameTestHelper h) {
@@ -140,6 +141,24 @@ public final class Fx2Tests {
         Spec funnel = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 80);
         close(h, 6, Fx2Hits.funnelRadius(funnel, 40, 1), "funnel top radius");
         close(h, 1.2 + 4.8 * Math.pow(0.5, 1.6), Fx2Hits.funnelRadius(funnel, 40, 0.5), "funnel radius half way up");
+        // SPREAD: a ring pool racing out at constant speed (20 blocks in 10 ticks, its band 2 trailing the edge), a dome
+        // growing the same way (8 in 8), fading over its last eighth (2 to 5 ticks)
+        Spec ring = Fx2.pool(new Vec3(0, 64, 0), 20, 10).inner(18).with(Fx2.SPREAD);
+        double[][] rings = {{0, 0, 0}, {0.5, 1, 0}, {2.5, 5, 3}, {5, 10, 8}, {10, 20, 18}, {15, 20, 18}};
+        for (double[] f : rings) {
+            close(h, f[1], Fx2Hits.poolRadius(ring, f[0]), "spreading ring's edge at t=" + f[0]);
+            close(h, f[2], Fx2Hits.poolInner(ring, f[0]), "spreading ring's inner edge at t=" + f[0]);
+        }
+        close(h, 0, Fx2Hits.poolInner(Fx2.pool(new Vec3(0, 64, 0), 20, 10).with(Fx2.SPREAD), 5), "a spreading plain pool has no hole");
+        Spec shell = Fx2.dome(new Vec3(0, 64, 0), 8, 8).height(4).with(Fx2.SPREAD);
+        double[][] shells = {{0, 0, 0}, {2, 0.25, 0}, {4, 0.5, 0}, {6, 0.75, 0}, {7, 0.875, 0.5}, {8, 1, 1}, {9, 1, 1}};
+        for (double[] f : shells) {
+            close(h, f[1], Fx2Hits.domeScale(shell, f[0]), "spreading dome's size at t=" + f[0]);
+            close(h, f[2], Fx2Hits.domePop(shell, f[0]), "spreading dome's fade at t=" + f[0]);
+        }
+        Spec longShell = Fx2.dome(new Vec3(0, 64, 0), 8, 40).with(Fx2.SPREAD); // fades over 4.8 ticks
+        close(h, 0, Fx2Hits.domePop(longShell, 35.2), "a long spreading dome's fade starts 4.8 ticks before its end");
+        close(h, 0.5, Fx2Hits.domePop(longShell, 37.6), "half way through it");
         h.succeed();
     }
 

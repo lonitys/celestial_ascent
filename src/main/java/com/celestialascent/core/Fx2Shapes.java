@@ -49,7 +49,16 @@ public final class Fx2Shapes {
 
     /** Whether {@code u} runs once around (funnel, tube, dome): u 0 and 1 are the same points. */
     public static boolean closedU(Spec s) {
-        return s.kind() == Kind.FUNNEL || s.kind() == Kind.TUBE || s.kind() == Kind.DOME;
+        return s.kind() == Kind.FUNNEL || s.kind() == Kind.TUBE || s.kind() == Kind.DOME || ringGrid(s);
+    }
+
+    /**
+     * Whether a pool's grid runs round its middle and across its band (u round, v from its inner edge out to its outer)
+     * instead of a square over its whole disc: a {@link Fx2#SPREAD} ring (its band racing out), so a ring over a whole
+     * arena costs its band and its round, not its area. Looks only: its hit is {@code Fx2Hits.poolRadius}/{@code poolInner}.
+     */
+    public static boolean ringGrid(Spec s) {
+        return s.kind() == Kind.POOL && s.has(Fx2.SPREAD) && s.inner() > 0;
     }
 
     /**
@@ -613,7 +622,16 @@ public final class Fx2Shapes {
     private static void pool(Spec s, double t, double u, double v, double[] out) {
         double big = s.width();
         double r = poolRadius(s, t), ri = s.inner() > 0 ? poolInner(s, t) : 0;
-        double x = (2 * u - 1) * big, z = (2 * v - 1) * big, d = Math.hypot(x, z);
+        double x, z, d;
+        if (ringGrid(s)) { // round its middle (u) and across its band, from its inner edge out to its outer (v)
+            d = ri + (r - ri) * v;
+            x = Math.cos(2 * Math.PI * u) * d;
+            z = Math.sin(2 * Math.PI * u) * d;
+        } else {
+            x = (2 * u - 1) * big;
+            z = (2 * v - 1) * big;
+            d = Math.hypot(x, z);
+        }
         double end = poolEnd(s, t), grow = poolGrow(s, t);
         double soft = Math.max(0.05, Math.min(0.8, 0.3 * r));
         // the edge is drawn by opacity alone (the grid stays square): no squeezed cells along the rim

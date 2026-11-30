@@ -399,8 +399,8 @@ public final class Fx2Hits {
 
     // ================================================================== beam
 
-    /** Ticks a beam takes to shoot out to its end (a sixth of its life, 1 to 6). */
-    static double beamExtend(Spec s) {
+    /** Ticks a beam takes to shoot out to its end (a sixth of its life, 1 to 6): a beam started that long ago is whole. */
+    public static double beamExtend(Spec s) {
         return Fx2Shapes.clamp(s.ticks() / 6.0, 1, 6);
     }
 
