@@ -1,0 +1,86 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:foundation",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:blackstone"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:polished_blackstone_bricks"
+            }
+          }
+        ]
+      },
+      "top_depth": 1,
+      "fill": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 4,
+            "data": {
+              "Name": "minecraft:blackstone"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:basalt"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:netherrack"
+            }
+          }
+        ]
+      },
+      "bottom_depth": 2,
+      "max_depth": 24,
+      "solid_depth": 2,
+      "stilt_spacing": 4,
+      "layers": 1,
+      "arches": true,
+      "bottom": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:blackstone"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:netherrack"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:magma_block"
+            }
+          }
+        ]
+      },
+      "pillar": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:basalt",
+          "Properties": {
+            "axis": "y"
+          }
+        }
+      }
+    }
+  ]
+}

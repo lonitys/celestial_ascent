@@ -1,0 +1,122 @@
+{
+  "processors": [
+    {
+      "processor_type": "minecraft:rule",
+      "rules": [
+        {
+          "input_predicate": {
+            "predicate_type": "minecraft:random_block_match",
+            "block": "minecraft:polished_blackstone_bricks",
+            "probability": 0.1
+          },
+          "location_predicate": {
+            "predicate_type": "minecraft:always_true"
+          },
+          "output_state": {
+            "Name": "minecraft:cracked_polished_blackstone_bricks"
+          }
+        },
+        {
+          "input_predicate": {
+            "predicate_type": "minecraft:random_block_match",
+            "block": "minecraft:blackstone",
+            "probability": 0.02
+          },
+          "location_predicate": {
+            "predicate_type": "minecraft:always_true"
+          },
+          "output_state": {
+            "Name": "minecraft:gilded_blackstone"
+          }
+        }
+      ]
+    },
+    {
+      "processor_type": "minecraft:block_rot",
+      "integrity": 0.9,
+      "rottable_blocks": "#celestialascent:ruin_fragile"
+    },
+    {
+      "processor_type": "celestialascent:foundation",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:blackstone"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:polished_blackstone_bricks"
+            }
+          }
+        ]
+      },
+      "top_depth": 1,
+      "fill": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 4,
+            "data": {
+              "Name": "minecraft:blackstone"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:basalt"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:netherrack"
+            }
+          }
+        ]
+      },
+      "bottom_depth": 2,
+      "max_depth": 24,
+      "solid_depth": 2,
+      "stilt_spacing": 4,
+      "layers": 1,
+      "arches": true,
+      "bottom": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:blackstone"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:netherrack"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:magma_block"
+            }
+          }
+        ]
+      },
+      "pillar": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:basalt",
+          "Properties": {
+            "axis": "y"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -234,7 +234,7 @@ def dump(path, obj):
 
 # Shrines rebuilt as ruin complexes by tools/ruins (Ruins 2.0): only their old one-piece template and pool are still
 # written here, so shrines generated before the update can finish building in chunks that were not generated yet.
-MIGRATED = {'frost', 'tide', 'storm'}
+MIGRATED = {'frost', 'tide', 'storm', 'magma'}
 
 # The legacy pools (and templates) this script always writes, migrated or not. A ruin complex must never write these ids: its
 # new starts get new pool ids under ruins/<key>/ (tools/ruins/checks.py refuses a legacy id).

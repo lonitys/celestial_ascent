@@ -1,0 +1,32 @@
+{
+  "fallback": "celestialascent:ruins/magma/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/magma/vault_treasury",
+        "processors": "celestialascent:ruins/magma/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/magma/vault_forge",
+        "processors": "celestialascent:ruins/magma/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/magma/vault_crucible",
+        "processors": "celestialascent:ruins/magma/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}
