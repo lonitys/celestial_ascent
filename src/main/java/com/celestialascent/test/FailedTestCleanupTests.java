@@ -174,6 +174,20 @@ public final class FailedTestCleanupTests {
     }
 
     /**
+     * {@code from}, or farther along +x (300 blocks a step) where a test running now holds ground there: batches run side
+     * by side, laid out in an order that changes with the suite, so a fixed far point can land on another test's ground.
+     */
+    private static Vec3 farFromEveryTest(ServerLevel level, Vec3 from) {
+        Vec3 far = from;
+        for (int k = 0; k < 20; k++) {
+            Vec3 at = far;
+            if (FailedTestCleanup.runningGround(level).stream().noneMatch(g -> g.inflate(32).contains(at))) return at;
+            far = far.add(300, 0, 0);
+        }
+        return far;
+    }
+
+    /**
      * The join itself, as a chunk load posts it: a boss of an earlier run (a UUID that never joined fresh this session)
      * loading from disk inside this very test's bounds is dropped, its join cancelled; this test's own boss (it joined
      * fresh) loading again there is kept, and so is it far away in an area this test holds
@@ -193,7 +207,7 @@ public final class FailedTestCleanupTests {
         again.load(saved); // the same UUID
         h.assertFalse(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(again, level, true)).isCanceled(),
                 "this session's boss loading again inside its test is kept");
-        Vec3 far = h.absoluteVec(new Vec3(8.5, 2, 8.5)).add(600, 0, 0);
+        Vec3 far = farFromEveryTest(level, h.absoluteVec(new Vec3(8.5, 2, 8.5)).add(600, 0, 0));
         again.moveTo(far.x, far.y, far.z, 0, 0);
         h.assertTrue(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(again, level, true)).isCanceled(),
                 "far from every test's ground: dropped");

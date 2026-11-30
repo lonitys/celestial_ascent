@@ -233,6 +233,11 @@ public class AstralSeraph extends FlyingBoss {
     public static final int PHASE2_BURST = 16, PHASE3_BEAT = 20;
     /** Sprays of feathers the intro's opening cocoon, a stage change's burst and the death's dissolve throw off. */
     public static final int UNFURL_SPRAYS = 4, DISSOLVE_SPRAYS = 5;
+    /**
+     * How far a dome swells past its radius ({@code Fx2Hits.domeScale}: its overshoot, then 12 % as it pops): a shell that
+     * must end at its circle's edge (what it strikes) is drawn this much smaller.
+     */
+    public static final double SHELL_SWELL = 1.12;
 
     /** Flying, hover height and orbit while chasing a flying target. */
     public static final double CHASE_SPEED = 0.9, CHASE_HOVER = 1.5, CHASE_ORBIT = 4;
@@ -1045,7 +1050,7 @@ public class AstralSeraph extends FlyingBoss {
             for (Vec3 c : at) {
                 // A shell of light bursting out over the circle the burst strikes (its overshoot ends at the circle's
                 // edge), star shards flung over it, glints.
-                fx(Fx2.dome(c, CHOIR_BURST_REACH / 1.08, 14).height(2.8).material(Fx2.Material.LIGHT).color(GOLD));
+                fx(Fx2.dome(c, CHOIR_BURST_REACH / SHELL_SWELL, 14).height(2.8).material(Fx2.Material.LIGHT).color(GOLD));
                 fx(Fx2.debris(c.add(0, 1, 0), c, CHOIR_BURST_REACH - 0.4, Fx2.Piece.STAR, 30).count(10).height(1.6).inner(0.18));
                 shatterBurst(c.add(0, 1, 0), 10);
                 for (LivingEntity e : enemiesIn(Telegraph.circle(c, CHOIR_BURST_REACH))) {

@@ -817,6 +817,65 @@ Stage b:
   00:00"), judged it stale and removed it while that lane's client ran; it was put back within two minutes. The script
   now trusts only a `YYYY-MM-DD HH:MM:SS` time in the file and releases the lock only while owner.txt is its own.
 
+### Effects (stage c)
+
+Fx 2.0 (LANE-GUIDE §3.10) in place of its particle clouds, its falling starstone and its rift of block displays;
+particles stay as small accents (a few motes, chips of the ground). Its colours: the nebula material's own (violet, rose
+and teal gas with stars), its streaks and rays violet (`VIOLET` 0xB98CFF, aimed stars) and teal (`TEAL` 0x6FE8DA,
+strays). Code: `stars/NebulaLeviathan.java`; tests `test/LeviathanFxTests.java` (7), and checks added to
+`NebulaLeviathanTests` (the intro's rift, the rim's falling rock and the stage ring in `rimBreaksAwayAndIsRestored`, the
+rifts' swirls and a late joiner in `arenaChangesOffFallsBack`); showcase `leviathanFxShots()`
+(`-PshowcaseOnly="boss2_nebula_leviathan_fx.*"`, 35 shots, at night on its island over the void, three by day).
+
+| Move / moment | What it draws |
+|---|---|
+| `void_bite` | its jaws snapping shut over the circle: a shell of nebula closing on it (drawn so its swell ends at the circle's edge), a flash of nebula over the ground |
+| `nebula_breath` | a jet of nebula from its maw down the cone (a tube, thin at the maw, as wide as the cone toward its end), its head out by the first pulse (`BREATH_JET_LEAD` 8 ticks before the impact), whole through the third; a coloured cloud of star dust filling the cone's far half (a stardust volume) from the first pulse, drifting on past the last |
+| `coil` | a low, spinning wall of nebula standing on the ring's edge (a short funnel nearly as wide at its foot as its top), open by the impact, closing after the last squeeze; each squeeze a flash of nebula pressed over the ring |
+| `tail_whip` | the sweep, the instant it lands: a fan of 9 violet and teal rays over the whole 140-degree cone, star shards flung down it |
+| `star_rain` | each star a streak of starlight from 24 up and 7 to one side (the whole shower comes in one way) onto its circle, shooting down over its last 6 ticks (`starStreak`: a beam's head comes in a sixth of its 36-tick life) and landing with the hit, fading 4 ticks after; where it lands star fragments burst over the circle, the ground flashes nebula |
+| `burrow_dive` | as it dives in, rock thrown up and a flash of nebula over the hole; as it breaks the surface, rock flung up out of the circle and raining round it, a flash over the circle, a cloud of star dust where it rises |
+| `starspawn` | star shards flung out to its sides where the starlings come |
+| `devour` | a vortex of nebula lying on its side, its narrow end at its maw, its wide end out over the circle and beyond, from the inhale on, spinning into its maw and closing into it as it swallows; now and then a thread of its pull (a thin violet or teal beam) from each pulled player to its maw; the swallow a shell of nebula snapping shut on the circle and a flash |
+| `gravity_tide` | each pull wave a whirlpool of nebula over its whole reach, spinning down into its core; each push wave a ring of nebula racing out to the reach's edge (`tideWave`: a spreading ring pool, `Fx2.SPREAD`); each crush a shell of nebula slamming shut over the core (no wider than it) |
+| the rim (stage 3) | every third broken column's rock breaks away and tumbles down into the void (ROCK debris falling 40 blocks, fading as it falls) |
+| rifts (no arena edits) | a small whirlpool of nebula on each rift for its whole time (`riftSpec`, 600 ticks: late joiners get them), stopped as the rifts are started again |
+| stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of nebula racing out under it as far as the shockwave pushes; on its flare (the clip's 16) star shards shed along its whole body, head to tail |
+| intro | its rift is a vortex of nebula standing upright behind it, facing the way it faces (a funnel lying on its side, barely deep: a spinning disc with a dark eye), opening as the intro begins and closing into its eye after the clip's close (it was six block displays); as it uncoils, star shards shaken off its head |
+| death | a puff of nebula on the blow; as each part unravels, a puff of nebula, star fragments falling from it onto the ground under it, and with its head a cloud of star dust drifting down |
+
+**Hits.** None of its hits is a moving front or a beam, so its hits stay its zones; what it draws lies on them (tested):
+a star's streak ends on its circle's middle exactly on the hit's tick (the column over the circle still hits), the
+breath's jet stays inside its cone all along, the coil's wall stands on its ring's edge, the shells (bite, swallow,
+crush) end at their circle's edge (`SHELL_SWELL` 1.12: a dome swells that far past its radius as it pops; the Seraph's
+choir burst uses it too). Damage, zones and hazard/blow classes are unchanged.
+
+**Budget** (`bossStageThreeMixesHoldAtHigh`, at high, of 70 000): the tide at a wave's turn (its pull's whirlpool and
+its push's ring both drawn, the crush, the rim's rock still falling) 40 874; the devour (its vortex, four players'
+threads, the swallow) beside a refused rim's twelve rifts 54 056; the star rain on three players 18 240.
+
+**Shared files**: `client/Showcase.java` (`leviathanFxShots()` and two helpers, one call from `leviathanShots()`),
+`test/Fx2PaintTests.java` (its mixes replace the placeholder "Nebula" mix), `test/FailedTestCleanupTests.java` (see
+"Gotchas" below).
+
+**Known limits.**
+- A streak is a straight beam: the star comes in on a slant, but nothing tumbles; its fragments come at the landing.
+- The rim's rock is every third column's, four pieces each (packets: one per column); the other columns still crumble
+  in block particles.
+- The devour's threads are short beams, re-sent every 4 ticks: they stand where the player was for their 5 ticks.
+- A whirlpool for a pull reads as "drawn in" but turns at the whirlpool's own speed, not the drag's.
+
+**Gotchas.**
+- **A test that leaves its survival player on the server** changes later tests (a boss scales its health to the players
+  near it): `guardsDieWithTheColossusAndDropNothing` failed while the death tests left theirs. Every fx test removes
+  its players (`done`).
+- **`FailedTestCleanupTests.staleMobsDropEvenInsideATest` hard-coded its "far from every test" point** 600 blocks off;
+  batches run side by side in an order that changes with the suite, so with this stage's new tests another test held
+  ground there and it failed every run. It now looks farther along until no running test's ground covers the point
+  (`farFromEveryTest`, a small change to a shared test).
+- **A stage change starts in the boss's AI step**, a tick or two after the hit that crosses the threshold: check for
+  the stage ring over a few ticks, not on one.
+
 ## Sun Herald
 
 Done: stage a (mechanics, minion, texts, tests), its two review fix rounds, and stage b (the animation set, the scene

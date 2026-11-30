@@ -2630,11 +2630,140 @@ public final class Showcase {
         leviathanMinionShots();
         // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
         leviathanTour();
+        leviathanFxShots(); // stage c: its real effects
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             cmd(p, "gamerule mobGriefing true");
             discardBosses(p);
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Nebula Leviathan's real effects (Bosses 2.0, stage c)
+
+    /**
+     * The leviathan's real effects (Fx 2.0), at night on its island over the void (a few by day): each attack at its key
+     * moments (the bite's snap; the breath's jet and cloud; the coil's wall and squeezes; the tail's sweep; the stars'
+     * streaks, landing and fragments; the burrow's plunge and burst; the devour's vortex and swallow; the tide's pull,
+     * push and crush), a few from a fighter's eyes; the stage change to stage 3 (its ring, its flare, the rim's rock
+     * falling into the void); the rifts (arena edits refused); the death's stardust. Every step is named
+     * boss2_nebula_leviathan_fx_*, so -PshowcaseOnly="boss2_nebula_leviathan_fx.*" runs exactly these.
+     */
+    private static void leviathanFxShots() {
+        double[] wide = {-15, 211, -9, 0, 202, 6}, eye = {-5, 200, -2, 0, 202.5, 6}, above = {-21, 224, -14, 0, 199, 6};
+        double[] tideCam = {-16, 214, -10, 0, 200, 8}, low = {-11, 203.5, -4, 0, 201.5, 4};
+        leviathanFxShot("bite_t0", "void_bite", 0, "stand", 0, true, wide);
+        leviathanFxShot("bite_eye", "void_bite", 0, "stand", 1, true, eye);
+        leviathanFxShot("breath_m2", "nebula_breath", 0, "stand", -2, true, low);
+        leviathanFxShot("breath_t6", "nebula_breath", 0, "stand", 6, true, low);
+        leviathanFxShot("breath_t20", "nebula_breath", 0, "stand", 20, true, wide);
+        leviathanFxShot("breath_eye", "nebula_breath", 0, "stand", 8, true, eye);
+        leviathanFxShot("coil_m4", "coil", 0, "stand", -4, true, wide);
+        leviathanFxShot("coil_t1", "coil", 0, "stand", 1, true, wide);
+        leviathanFxShot("coil_eye", "coil", 0, "stand", 13, true, eye);
+        leviathanFxShot("tail_t1", "tail_whip", 0, "stand", 1, true, wide);
+        leviathanFxShot("stars_m3", "star_rain", 1, "stand", -3, true, above);
+        leviathanFxShot("stars_t0", "star_rain", 1, "stand", 0, true, above);
+        leviathanFxShot("stars_t3", "star_rain", 1, "stand", 3, true, wide);
+        leviathanFxShot("stars_eye", "star_rain", 1, "stand", -1, true, eye);
+        leviathanFxShot("stars_day", "star_rain", 1, "stand", 0, false, wide);
+        leviathanFxShot("burrow_plunge", "burrow_dive", 1, "stand_far", -22, true, wide);
+        leviathanFxShot("burrow_t0", "burrow_dive", 1, "stand_far", 0, true, wide);
+        leviathanFxShot("burrow_t4", "burrow_dive", 1, "stand_far", 4, true, eye);
+        leviathanFxShot("starspawn_t2", "starspawn", 1, "stand", 2, true, wide);
+        leviathanFxShot("devour_m36", "devour", 2, "stand", -36, true, wide);
+        leviathanFxShot("devour_m10", "devour", 2, "stand", -10, true, wide);
+        leviathanFxShot("devour_t1", "devour", 2, "stand", 1, true, wide);
+        leviathanFxShot("devour_eye", "devour", 2, "stand", -14, true, eye);
+        leviathanFxShot("tide_t4", "gravity_tide", 2, "stand", 4, true, tideCam);
+        leviathanFxShot("tide_t20", "gravity_tide", 2, "stand", 20, true, tideCam);
+        leviathanFxShot("tide_t26", "gravity_tide", 2, "stand", 26, true, tideCam);
+        leviathanFxShot("tide_eye", "gravity_tide", 2, "stand", 8, true, eye);
+        leviathanFxShot("tide_day", "gravity_tide", 2, "stand", 26, false, tideCam);
+        // The change to stage 3 at night, from above (the island's rim breaking away) and under the card.
+        int[][] stages = {{4, 0}, {com.celestialascent.stars.NebulaLeviathan.PHASE_FLARE + 4, 1}, {com.celestialascent.stars.NebulaLeviathan.RIM_START + 6, 0},
+                {com.celestialascent.stars.NebulaLeviathan.RIM_START + 12, 0}};
+        for (int[] st : stages) {
+            int t = st[0];
+            boolean card = st[1] == 1;
+            String shot = "boss2_nebula_leviathan_fx_phase3_t" + t + (card ? "_card" : "");
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                leviathanFxStage(p, true);
+                cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " 204 " + LV_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:1}");
+                if (card) leviathanCard(p);
+                else look(p, -22, 222, -16, 0, 199, 6);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+                cmd(p, "tick freeze");
+                var s = p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.NebulaLeviathan.class, p.getBoundingBox().inflate(48))
+                        .stream().findFirst().orElse(null);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        // Arena edits refused (mob griefing off): the rim's rifts, swirls of nebula on its edge.
+        step(30, "boss2_nebula_leviathan_fx_rifts_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            leviathanFxStage(p, true);
+            cmd(p, "gamerule mobGriefing false");
+            cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " 204 " + LV_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:1}");
+            look(p, -21, 224, -14, 0, 199, 6);
+        });
+        step(100, "boss2_nebula_leviathan_fx_rifts", 0, 0, "data merge entity @e[type=celestialascent:nebula_leviathan,limit=1] {Health:300f}");
+        step(5, null, 0, 0, "gamerule mobGriefing true");
+        // The death's stardust at night, under its card, as its parts unravel and as its head goes.
+        int[] unravel = {com.celestialascent.stars.NebulaLeviathan.DEATH_UNRAVEL.get(3) + 2, com.celestialascent.stars.NebulaLeviathan.DEATH_UNRAVEL.getLast() + 3};
+        for (int t : unravel) {
+            String shot = "boss2_nebula_leviathan_fx_death_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                leviathanFxStage(p, true);
+                cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " 204 " + LV_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+                leviathanCard(p);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = p.serverLevel().getEntitiesOfClass(com.celestialascent.stars.NebulaLeviathan.class, p.getBoundingBox().inflate(48))
+                        .stream().findFirst().orElse(null);
+                cmd(p, "kill @e[type=celestialascent:nebula_leviathan]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "time set 6000");
+        });
+    }
+
+    /** The stage of the leviathan's effect shots: its island over the void, at night or by day. */
+    private static void leviathanFxStage(ServerPlayer p, boolean night) {
+        leviathanIsland(p);
+        cmd(p, "time set " + (night ? 18000 : 6000));
+    }
+
+    /**
+     * One leviathan attack frozen {@code frame} ticks after its impact (negative: before it) on its island, at night or
+     * by day, seen from {@code cam} (the feet, then the point looked at); its target an armour stand ("stand": 7 blocks in
+     * front of it; "stand_far": 11).
+     */
+    private static void leviathanFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam) {
+        String shot = "boss2_nebula_leviathan_fx_" + tag;
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            leviathanFxStage(p, night);
+            cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            cmd(p, "summon armor_stand 0 200 " + (target.equals("stand_far") ? "-1" : "3") + " {Rotation:[0f,0f]}");
+            look(p, cam[0], cam[1], cam[2], cam[3], cam[4], cam[5]);
+        });
+        step(Math.max(25, LV_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = leviathanForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /**

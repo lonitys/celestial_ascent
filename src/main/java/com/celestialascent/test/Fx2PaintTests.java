@@ -873,8 +873,37 @@ public final class Fx2PaintTests {
             judgement.add(Fx2.debris(o.add(0, 6, 0), o.add(4 * n, 0, 9), 2.4, Fx2.Piece.FEATHER, 20).count(8).height(0.4).color(0xFFD36B).seed(180 + n));
         }
         mixes.put("Seraph judgement", judgement);
-        mixes.put("Nebula", List.of(Fx2.stardust(o, 10, 6, 100).density(2).seed(43), Fx2.debris(o.add(0, 20, 0), o, 12, Fx2.Piece.STAR, 60).seed(44),
-                Fx2.wave(o, o.add(0, 0, 20), 6, 4, 30).material(Material.NEBULA).seed(45), Fx2.funnel(o, 8, 10, 60).material(Material.NEBULA).seed(46)));
+        // The Nebula Leviathan's real stage-3 mixes (stage c): the gravity tide at a wave's turn (the pull's whirlpool over
+        // its whole reach and the push's ring both drawn, the crush's shell on the core) with the rim's rock still falling;
+        // the star rain on three players (each an aimed and a stray star: a streak, its fragments, its flash); the devour
+        // (its vortex, four players' threads, the swallow's shell and flash) beside a refused rim's twelve rifts
+        Vec3 tc = o;
+        List<Spec> tide = new ArrayList<>(List.of(com.celestialascent.stars.NebulaLeviathan.tideWave(tc, true).seed(43),
+                com.celestialascent.stars.NebulaLeviathan.tideWave(tc, false).seed(44),
+                Fx2.dome(tc, 3.5 / 1.12, 10).height(2.2).material(Material.NEBULA).seed(45)));
+        for (int n = 0; n < 6; n++) {
+            double a = Math.PI * 2 * n / 6;
+            Vec3 rim = o.add(Math.cos(a) * 12, 0, Math.sin(a) * 12);
+            tide.add(Fx2.debris(rim.add(0, 0.5, 0), rim.subtract(0, 40, 0), 1.5, Fx2.Piece.ROCK, 40).count(4).height(0.5).inner(0.45).seed(46 + n));
+        }
+        mixes.put("Leviathan tide", tide);
+        List<Spec> stars = new ArrayList<>();
+        for (int n = 0; n < 6; n++) {
+            Vec3 at = o.add(4 * (n % 3) - 4, 0, n < 3 ? 5 : -5);
+            stars.add(com.celestialascent.stars.NebulaLeviathan.starStreak(at, new Vec3(0.6, 0, 0.8), n < 3).seed(60 + n));
+            stars.add(Fx2.debris(at.add(0, 0.4, 0), at, 2.4, Fx2.Piece.STAR, 30).count(8).height(1.6).inner(0.2).seed(70 + n));
+            stars.add(Fx2.pool(at, 2.4, 16).material(Material.NEBULA).seed(80 + n));
+        }
+        mixes.put("Leviathan stars", stars);
+        Vec3 maw = o.add(0, 2, 2.4);
+        List<Spec> devour = new ArrayList<>(List.of(new Spec(Fx2.Kind.FUNNEL, Material.NEBULA, maw, maw.add(0, -0.6, 9), 6.5f, 9f, 0.7f, 50, 0, 90L, Fx2.NO_GAPS, 0),
+                Fx2.dome(o.add(0, 0, 5), 5 / 1.12, 12).height(2.8).material(Material.NEBULA).seed(91), Fx2.pool(o.add(0, 0, 5), 5, 16).material(Material.NEBULA).seed(92)));
+        for (int n = 0; n < 4; n++) devour.add(Fx2.beam(o.add(3 * n - 4, 1, 12), maw, 0.14, 5).inner(0.05).seed(93 + n));
+        for (int n = 0; n < 12; n++) {
+            double a = Math.PI * 2 * n / 12;
+            devour.add(com.celestialascent.stars.NebulaLeviathan.riftSpec(o.add(Math.cos(a) * 12, 0, Math.sin(a) * 12)).seed(100 + n));
+        }
+        mixes.put("Leviathan devour", devour);
         for (var mix : mixes.entrySet()) {
             FxBudget budget = new FxBudget();
             List<FxBudget.Item> l = new ArrayList<>();

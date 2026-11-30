@@ -441,6 +441,7 @@ public final class SeraphFxTests {
         h.runAfterDelay(START + choir.duration() + 12 + CelestialBoss.DEATH_TICKS, () -> {
             check(h, boss.isRemoved(), "the death scene is over");
             CoreTests.eq(h, List.of(), boss.runningFx(), "the seraph's effects after its death");
+            AstralSeraphTests.done(h, boss, p); // the player leaves too: one left on the server counts in later tests' fights
             AstralSeraphTests.clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
             h.succeed();
         });
