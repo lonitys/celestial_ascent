@@ -167,6 +167,38 @@ final class VanillaFxBackend implements FxBackend {
         end(Layer.CORE_DEPTH);
     }
 
+    // ------------------------------------------------------------------ dev: GPU timer queries
+
+    /** A ring of GL timer queries (GL_TIME_ELAPSED): begun and ended a frame at a time, read back when ready. */
+    private final int[] queries = new int[8];
+    private int queryHead, queryTail;
+    private Boolean timers;
+
+    @Override
+    public boolean beginGpuTimer() {
+        if (timers == null) timers = org.lwjgl.opengl.GL.getCapabilities().GL_ARB_timer_query;
+        if (!timers || queryHead - queryTail >= queries.length) return false;
+        int slot = queryHead % queries.length;
+        if (queries[slot] == 0) queries[slot] = org.lwjgl.opengl.GL32C.glGenQueries();
+        org.lwjgl.opengl.GL32C.glBeginQuery(org.lwjgl.opengl.GL33C.GL_TIME_ELAPSED, queries[slot]);
+        queryHead++;
+        return true;
+    }
+
+    @Override
+    public void endGpuTimer() {
+        org.lwjgl.opengl.GL32C.glEndQuery(org.lwjgl.opengl.GL33C.GL_TIME_ELAPSED);
+    }
+
+    @Override
+    public long pollGpuNanos() {
+        if (queryTail == queryHead) return -1;
+        int q = queries[queryTail % queries.length];
+        if (org.lwjgl.opengl.GL32C.glGetQueryObjecti(q, org.lwjgl.opengl.GL32C.GL_QUERY_RESULT_AVAILABLE) == 0) return -1;
+        queryTail++;
+        return org.lwjgl.opengl.GL33C.glGetQueryObjecti64(q, org.lwjgl.opengl.GL32C.GL_QUERY_RESULT);
+    }
+
     // ------------------------------------------------------------------ fog and flash
 
     /** This frame's local fog (colour, strength) and sky flash, as the renderer set them; read by the fog events. */

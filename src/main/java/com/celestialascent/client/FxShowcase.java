@@ -429,6 +429,28 @@ final class FxShowcase {
                 a.fxStartedAgo(Fx2.blizzard(at(ROW[i] * 0.75, 13), 3.6, 7, 2000).seed(908).quality(i + 1), 100);
             }
         });
+        // the haze slices: a blizzard and rain (radius 10) seen from outside at 15, 25 and 35 blocks by day and night, and
+        // walking in from 3 blocks outside to 3 inside (the slices hand over to the fog)
+        Showcase.step(5, null, 0, 0, "fill -24 199 -40 24 199 -13 minecraft:grass_block", "fill -24 200 -40 24 216 -13 minecraft:air");
+        haze("blizzard", (p, a) -> a.fxStartedAgo(Fx2.blizzard(at(0, 22), 10, 14, 2000).wind(11, -1, 3).seed(909), 100));
+        haze("rain", (p, a) -> a.fxStartedAgo(Fx2.rain(at(0, 22), 10, 15, 2000).wind(5, 0, 2).seed(910), 100));
+        Showcase.step(5, null, 0, 0, "fill -24 199 -40 24 199 -13 minecraft:air");
+    }
+
+    /** One volume's haze shots ({@link #volumes}): outside at 15, 25 and 35 blocks, day and night; walking in. */
+    private static void haze(String name, BiConsumer<ServerPlayer, CelestialBoss> volume) {
+        for (int d : new int[]{15, 25, 35}) {
+            String cam = eyes(0, 201.62, 12 - d, 0, 205, 22);
+            shot("fx_gallery_haze_" + name + "_" + d, cam, 0, volume);
+            shot("fx_gallery_haze_" + name + "_night_" + d, cam, 0, (p, a) -> {
+                night(p);
+                volume.accept(p, a);
+            });
+        }
+        for (int depth : new int[]{-3, -1, 1, 3}) {
+            shot("fx_gallery_haze_" + name + "_in_" + (depth < 0 ? "m" : "p") + Math.abs(depth), eyes(0, 201.62, 12 + depth, 0, 202.5, 30), 0,
+                    volume);
+        }
     }
 
     /**
@@ -518,30 +540,43 @@ final class FxShowcase {
 
     // ------------------------------------------------------------------ cost
 
-    private static boolean measuring;
+    private static boolean measuring, collecting;
+    private static int warmupLeft;
     private static long frames, frameNanos, frameMaxNanos, lastFrame;
+    /** Whole frames' times (nanoseconds) of the current measurement after its warm-up, the first {@code length}. */
+    private static final long[] FRAME_SAMPLES = new long[1 << 15];
     private static int fpsBefore = -1;
     private static boolean vsyncBefore;
     private static FxQuality qualityBefore;
-    /** The fx_perf gate: the fx renderer's 99th percentile frame after warm-up at HIGH may not pass this (ms). */
+    /** The fx_perf gate at HIGH, the 99th percentiles after warm-up: the fx renderer's CPU time a frame may not pass this (ms). */
     static final double GATE_MS = 2.0;
-    /** Frames left out at the start of each measurement (the quality settles, buffers grow). */
-    static final int WARMUP = 40;
-    /** The renderer's frame count when the current measurement began, and what it measures (null: the empty view). */
-    private static long measuredFrom;
+    /** ... the GPU's time on the fx stages (a timer query around them, through the backend) may not pass this (ms). */
+    static final double GATE_GPU_MS = 2.0;
+    /** ... and the whole frame may not take more than this longer than the same view without effects (ms). */
+    static final double GATE_FRAME_MS = 4.0;
+    /** Client ticks left out at the start of each measurement (the quality settles, buffers grow, queries fill). */
+    static final int WARMUP_TICKS = 20;
+    /** The renderer's frame and GPU sample counts when the current measurement began collecting, and what it measures. */
+    private static long measuredFrom, gpuFrom;
     private static String measuredWhat;
-    private static double highP99 = -1;
+    private static double highP99 = -1, highGpuP99 = -1, highFrameP99 = -1, baseFrameP99 = -1, tideP99 = -1;
+    private static long tideLowered = -1, tideFrames;
+    private static boolean gpuSeen;
     private static final java.util.List<String> PERF_LINES = new java.util.ArrayList<>();
     private static final String PERF_CAM = eyes(-4, 203, 2, 2, 201.5, 16);
 
     /**
      * The fx_perf gate (spec 1.3): the heaviest realistic stage-3 mix from the bosses' effect lists at once (the Storm
-     * Titan's eye wall, rain and bolts, the Frost Titan's blizzard and ice debris, the Tide Titan's whirlpool and waves,
-     * the Magma Titan's lava pools, embers and lava bombs, the Sentinel's lasers and zaps, a light pillar), the camera
-     * inside the blizzard and the rain (their fog on), measured through the client's own {@code fx.quality} at HIGH (the
-     * gate), then LOW, MEDIUM and ULTRA, then the same view without effects. Each logs the fx renderer's mean, 99th
-     * percentile and peak frame and the frame rate; the gate fails (a crash report ends the run, after the shots) when
-     * the 99th percentile at HIGH passes {@link #GATE_MS}.
+     * Titan's eye wall, rain and bolts, the Frost Titan's blizzard and ice debris, the Tide Titan's whirlpool and waves, one
+     * of them rising and breaking every 60 ticks, the Magma Titan's lava pools, embers and lava bombs, the Sentinel's
+     * lasers and zaps, a light pillar), the camera inside the blizzard and the rain (their fog on), measured through the
+     * client's own {@code fx.quality} at HIGH (the gate), then LOW, MEDIUM and ULTRA; the same view without effects; and
+     * a Tide Titan's stage 3 alone at HIGH (a tsunami every 70 ticks, a whirlpool of radius 14, rain of 24: every effect
+     * must stay at high). Each logs the fx renderer's CPU time a frame (mean, median, p99, peak), the GPU's time on its
+     * stages and the whole frame's (median, p99), after {@link #WARMUP_TICKS} ticks of warm-up. The gate fails (a crash
+     * report ends the run, after the shots) when at HIGH the CPU p99 passes {@link #GATE_MS}, the GPU p99
+     * {@link #GATE_GPU_MS}, the whole frame's p99 the empty view's by {@link #GATE_FRAME_MS}, when the Tide mix lowers
+     * anything, or when a measurement is missing.
      */
     private static void perf() {
         Showcase.STEPS.add(new Showcase.Step(60, p -> {
@@ -556,47 +591,91 @@ final class FxShowcase {
         }, "fx_gallery_perf", 0, 0, CameraType.FIRST_PERSON));
         FxQuality[] order = {FxQuality.HIGH, FxQuality.LOW, FxQuality.MEDIUM, FxQuality.ULTRA};
         for (FxQuality q : order) {
-            Showcase.STEPS.add(new Showcase.Step(200, p -> {
+            Showcase.STEPS.add(new Showcase.Step(200 + WARMUP_TICKS, p -> {
                 Showcase.client(() -> {
                     finish();
                     setQuality(q);
-                    startMeasuring();
-                    measuredWhat = q.name();
+                    startMeasuring(q.name());
                 });
-                perfPulses(p, 200);
+                perfPulses(p, 200 + WARMUP_TICKS);
             }, "fx_gallery_perf_" + q.name().toLowerCase(Locale.ROOT), 0, 0, CameraType.FIRST_PERSON));
         }
         Showcase.STEPS.add(new Showcase.Step(20, p -> { // the effects fade out before the empty view is measured
             Showcase.client(() -> {
                 finish();
-                setQuality(qualityBefore);
+                setQuality(FxQuality.HIGH);
             });
             CelestialBoss a = anchor(p);
             if (a != null) a.clearFx();
         }, null, 0, 0, CameraType.FIRST_PERSON));
-        Showcase.STEPS.add(new Showcase.Step(100, p -> Showcase.client(() -> {
-            startMeasuring();
-            measuredWhat = "no effects";
-        }), "fx_gallery_perf_base", 0, 0, CameraType.FIRST_PERSON));
-        Showcase.STEPS.add(new Showcase.Step(5, p -> Showcase.client(() -> {
-            if (!measuring) return;
-            finish();
-            measuring = false;
-            Minecraft mc = Minecraft.getInstance();
+        Showcase.STEPS.add(new Showcase.Step(100 + WARMUP_TICKS, p -> Showcase.client(() -> startMeasuring("no effects")),
+                "fx_gallery_perf_base", 0, 0, CameraType.FIRST_PERSON));
+        Showcase.STEPS.add(new Showcase.Step(200 + WARMUP_TICKS, p -> {
+            Showcase.client(() -> {
+                finish();
+                startMeasuring("TIDE stage 3 at HIGH");
+            });
+            CelestialBoss a = anchor(p);
+            if (a == null) return;
+            a.fx(Fx2.whirlpool(at(6, 21), 14, 2000).spout(5).seed(821));
+            a.fx(Fx2.rain(at(0, 12), 24, 16, 2000).wind(5, 0, 2).seed(822));
+            for (int k = 0; k < 200 + WARMUP_TICKS; k += 70) {
+                int tick = k;
+                Scheduler.later(p.serverLevel(), tick, () -> {
+                    CelestialBoss b = anchor(p);
+                    if (b != null) b.fx(Fx2.wave(at(-6, 30), at(-6, 4), 10.5, 6, 47).seed(823 + tick));
+                });
+            }
+        }, "fx_gallery_perf_tide", 0, 0, CameraType.FIRST_PERSON));
+        Showcase.STEPS.add(new Showcase.Step(5, p -> {
+            CelestialBoss a = anchor(p);
+            if (a != null) a.clearFx();
+            Showcase.client(FxShowcase::verdict);
+        }, "fx_gallery_perf_end", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** Ends the measurements, logs them and the gate's verdict; a failed gate ends the run with a crash report. */
+    private static void verdict() {
+        if (!measuring && measuredWhat == null && PERF_LINES.isEmpty()) return;
+        finish();
+        measuring = collecting = false;
+        FxRenderer.profileGpu = false;
+        Minecraft mc = Minecraft.getInstance();
+        if (fpsBefore >= 0) {
             mc.options.framerateLimit().set(fpsBefore);
             mc.options.enableVsync().set(vsyncBefore);
-            var log = com.mojang.logging.LogUtils.getLogger();
-            for (String line : PERF_LINES) log.info("[FxPerf] {}", line);
-            if (highP99 < 0) {
-                log.error("[FxPerf] FAIL: no HIGH measurement");
-            } else if (highP99 > GATE_MS) {
-                String what = String.format(Locale.ROOT, "fx renderer p99 %.3f ms at HIGH, over the %.1f ms gate", highP99, GATE_MS);
-                log.error("[FxPerf] FAIL: {}", what);
-                mc.delayCrash(net.minecraft.CrashReport.forThrowable(new IllegalStateException("fx_perf gate: " + what), "Fx perf gate"));
-            } else {
-                log.info("[FxPerf] PASS: fx renderer p99 {} ms at HIGH (gate {} ms)", String.format(Locale.ROOT, "%.3f", highP99), GATE_MS);
-            }
-        }), "fx_gallery_perf_end", 0, 0, CameraType.FIRST_PERSON));
+        }
+        setQuality(qualityBefore);
+        var log = com.mojang.logging.LogUtils.getLogger();
+        for (String line : PERF_LINES) log.info("[FxPerf] {}", line);
+        java.util.List<String> fails = new java.util.ArrayList<>();
+        if (highP99 < 0) fails.add("no HIGH measurement of the fx renderer");
+        if (highFrameP99 < 0 || baseFrameP99 < 0) fails.add("no whole-frame measurement at HIGH or of the empty view");
+        if (gpuSeen && highGpuP99 < 0) fails.add("no GPU measurement at HIGH");
+        if (tideLowered < 0) fails.add("no Tide stage-3 measurement");
+        if (highP99 > GATE_MS) fails.add(String.format(Locale.ROOT, "fx renderer CPU p99 %.3f ms at HIGH, over %.1f ms", highP99, GATE_MS));
+        if (highGpuP99 > GATE_GPU_MS) fails.add(String.format(Locale.ROOT, "fx stages' GPU p99 %.3f ms at HIGH, over %.1f ms", highGpuP99, GATE_GPU_MS));
+        if (highFrameP99 >= 0 && baseFrameP99 >= 0 && highFrameP99 - baseFrameP99 > GATE_FRAME_MS) {
+            fails.add(String.format(Locale.ROOT, "whole frame p99 %.2f ms at HIGH, %.2f over the empty view's (%.2f), over %.1f ms", highFrameP99,
+                    highFrameP99 - baseFrameP99, baseFrameP99, GATE_FRAME_MS));
+        }
+        if (tideLowered > 0) fails.add("the Tide stage-3 mix was lowered " + tideLowered + " times in " + tideFrames + " frames");
+        if (!gpuSeen) log.warn("[FxPerf] no GPU timer queries on this machine: gated on the whole frame against the empty view only");
+        if (fails.isEmpty()) {
+            log.info("[FxPerf] PASS at HIGH: fx renderer CPU p99 {} ms (gate {}), GPU p99 {} ms (gate {}), whole frame p99 {} ms over the empty "
+                            + "view's {} (gate +{}); the Tide stage-3 mix stayed at high (CPU p99 {} ms)",
+                    fmt(highP99), GATE_MS, fmt(highGpuP99), GATE_GPU_MS, fmt(highFrameP99), fmt(baseFrameP99), GATE_FRAME_MS, fmt(tideP99));
+        } else {
+            String what = String.join("; ", fails);
+            log.error("[FxPerf] FAIL: {}", what);
+            mc.delayCrash(net.minecraft.CrashReport.forThrowable(new IllegalStateException("fx_perf gate: " + what), "Fx perf gate"));
+        }
+        PERF_LINES.clear();
+        measuredWhat = null;
+    }
+
+    private static String fmt(double ms) {
+        return String.format(Locale.ROOT, "%.3f", ms);
     }
 
     /** The stage-3 full load's lasting effects (2000 ticks: they outlive the measurements). */
@@ -618,7 +697,10 @@ final class FxShowcase {
         for (int i = 0; i < 4; i++) a.fx(Fx2.arc(new Vec3(-10 + 6 * i, 202, 12), new Vec3(-6 + 6 * i, 203, 15), life).color(0xB06BFF).seed(816 + i));
     }
 
-    /** During a measurement: two bolts every 10 ticks (the Storm Titan's strikes), debris bursts every 30 (ice, rock, lava bombs). */
+    /**
+     * During a measurement: two bolts every 10 ticks (the Storm Titan's strikes), debris bursts every 30 (ice, rock, lava
+     * bombs), and a wave every 60 that rises, breaks and drains in its 60 ticks (its white water and spray).
+     */
     private static void perfPulses(ServerPlayer p, int ticks) {
         for (int k = 0; k < ticks; k += 10) {
             int tick = k;
@@ -634,40 +716,78 @@ final class FxShowcase {
                     a.fx(Fx2.debris(at(6, 16), at(6, 16), 5, Fx2.Piece.ROCK, 60).height(4));
                     a.fx(Fx2.debris(at(-2, 22), at(-2, 22), 6, Fx2.Piece.LAVA_BOMB, 60).height(5));
                 }
+                if (tick % 60 == 0) a.fx(Fx2.wave(at(-1, 30), at(-1, 14), 7, 4.5, 40).seed(850 + tick));
             });
         }
     }
 
-    /** Ends the current measurement: its line for the report (the renderer's mean, p99 and peak; the frame rate). */
+    /** Ends the current measurement: its line for the report (CPU, GPU, whole frame; vertices and effects). */
     private static void finish() {
         if (!measuring || measuredWhat == null) return;
+        String what = measuredWhat;
+        measuredWhat = null;
+        if (!collecting) {
+            PERF_LINES.add(what + ": no frames after the warm-up");
+            return;
+        }
         long[] all = FxRenderer.profileSamples;
-        long from = measuredFrom + WARMUP, to = FxRenderer.profileFrames;
-        int n = (int) Math.max(0, Math.min(all.length, to - from));
+        long to = FxRenderer.profileFrames;
+        int n = (int) Math.max(0, Math.min(all.length, to - measuredFrom));
+        int nf = (int) Math.min(FRAME_SAMPLES.length, frames);
+        double frameP50 = -1, frameP99 = -1;
+        if (nf > 0) {
+            long[] fs = java.util.Arrays.copyOf(FRAME_SAMPLES, nf);
+            java.util.Arrays.sort(fs);
+            frameP50 = fs[nf / 2] / 1e6;
+            frameP99 = fs[Math.min(nf - 1, (int) Math.ceil(0.99 * nf) - 1)] / 1e6;
+        }
         double frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
+        String frame = String.format(Locale.ROOT, "whole frame mean %.2f ms (%.0f fps), median %.2f, p99 %.2f, peak %.2f over %d frames",
+                frameMs, frameMs > 0 ? 1000 / frameMs : 0, frameP50, frameP99, frameMaxNanos / 1e6, frames);
+        if ("no effects".equals(what)) baseFrameP99 = frameP99;
         if (n == 0) {
-            PERF_LINES.add(String.format(Locale.ROOT, "%s: %d frames, %.2f ms a frame (%.0f fps), fx renderer idle", measuredWhat, frames,
-                    frameMs, frameMs > 0 ? 1000 / frameMs : 0));
-            measuredWhat = null;
+            PERF_LINES.add(what + ": fx renderer idle; " + frame);
             return;
         }
         long[] s = new long[n];
-        for (int i = 0; i < n; i++) s[i] = all[(int) ((from + i) & (all.length - 1))];
+        for (int i = 0; i < n; i++) s[i] = all[(int) ((measuredFrom + i) & (all.length - 1))];
         java.util.Arrays.sort(s);
         double sum = 0;
         for (long v : s) sum += v;
         double p99 = s[Math.min(n - 1, (int) Math.ceil(0.99 * n) - 1)] / 1e6, p50 = s[n / 2] / 1e6, peak = s[n - 1] / 1e6;
-        long fxFrames = Math.max(1, FxRenderer.profileFrames - measuredFrom);
+        // the GPU's time on the fx stages
+        long[] g = FxRenderer.profileGpuSamples;
+        int ng = (int) Math.max(0, Math.min(g.length, FxRenderer.profileGpuFrames - gpuFrom));
+        String gpu = "no GPU timer";
+        double gpuP99 = -1;
+        if (ng > 0) {
+            gpuSeen = true;
+            long[] gs = new long[ng];
+            for (int i = 0; i < ng; i++) gs[i] = g[(int) ((gpuFrom + i) & (g.length - 1))];
+            java.util.Arrays.sort(gs);
+            double gsum = 0;
+            for (long v : gs) gsum += v;
+            gpuP99 = gs[Math.min(ng - 1, (int) Math.ceil(0.99 * ng) - 1)] / 1e6;
+            gpu = String.format(Locale.ROOT, "GPU mean %.3f ms, median %.3f, p99 %.3f over %d frames", gsum / ng / 1e6, gs[ng / 2] / 1e6, gpuP99, ng);
+        }
+        long fxFrames = Math.max(1, n);
         PERF_LINES.add(String.format(Locale.ROOT,
-                "%s: fx renderer mean %.3f ms (painting %.3f, sorting, uploading and drawing %.3f), median %.3f, p99 %.3f, peak %.3f over "
-                        + "%d frames (after %d warm-up); whole frame %.2f ms (%.0f fps), peak %.2f ms; %d vertices (%d estimated) and %d "
-                        + "effects a frame, %.2f lowered and %.2f silhouettes",
-                measuredWhat, sum / n / 1e6, FxRenderer.profilePaintNanos / 1e6 / fxFrames, FxRenderer.profileStageNanos / 1e6 / fxFrames,
-                p50, p99, peak, n, WARMUP, frameMs, frameMs > 0 ? 1000 / frameMs : 0, frameMaxNanos / 1e6,
-                FxRenderer.profileVertices / fxFrames, FxRenderer.profileEstimated / fxFrames, FxRenderer.profileEffects / fxFrames,
-                FxRenderer.profileLowered / (double) fxFrames, FxRenderer.profileSilhouettes / (double) fxFrames));
-        if ("HIGH".equals(measuredWhat)) highP99 = p99;
-        measuredWhat = null;
+                "%s: fx renderer CPU mean %.3f ms (painting %.3f, sorting, uploading and drawing %.3f), median %.3f, p99 %.3f, peak %.3f over "
+                        + "%d frames (after %d warm-up ticks); %s; %s; %d vertices (%d estimated) and %d effects a frame, %.2f lowered and "
+                        + "%.2f silhouettes",
+                what, sum / n / 1e6, FxRenderer.profilePaintNanos / 1e6 / fxFrames, FxRenderer.profileStageNanos / 1e6 / fxFrames,
+                p50, p99, peak, n, WARMUP_TICKS, gpu, frame, FxRenderer.profileVertices / fxFrames, FxRenderer.profileEstimated / fxFrames,
+                FxRenderer.profileEffects / fxFrames, FxRenderer.profileLowered / (double) fxFrames, FxRenderer.profileSilhouettes / (double) fxFrames));
+        if ("HIGH".equals(what)) {
+            highP99 = p99;
+            highGpuP99 = gpuP99;
+            highFrameP99 = frameP99;
+        }
+        if (what.startsWith("TIDE")) {
+            tideP99 = p99;
+            tideLowered = FxRenderer.profileLowered + FxRenderer.profileSilhouettes;
+            tideFrames = n;
+        }
     }
 
     /** The client's own fx.quality setting (the config value a player changes), remembering the one before. */
@@ -676,7 +796,8 @@ final class FxShowcase {
         if (q != null) FxClientConfig.QUALITY.set(q);
     }
 
-    private static void startMeasuring() {
+    /** Starts a measurement of {@code what}: it collects after {@link #WARMUP_TICKS} client ticks. */
+    private static void startMeasuring(String what) {
         Minecraft mc = Minecraft.getInstance();
         if (fpsBefore < 0) {
             fpsBefore = mc.options.framerateLimit().get();
@@ -685,21 +806,35 @@ final class FxShowcase {
         }
         mc.options.framerateLimit().set(260); // unlimited
         mc.options.enableVsync().set(false);
+        FxRenderer.profileGpu = true;
+        measuredWhat = what;
+        measuring = true;
+        collecting = false;
+        warmupLeft = WARMUP_TICKS;
+    }
+
+    /** The warm-up counts client ticks; then the counters start. */
+    @SubscribeEvent
+    public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
+        if (!measuring || collecting || measuredWhat == null || --warmupLeft > 0) return;
+        collecting = true;
         frames = frameNanos = frameMaxNanos = lastFrame = 0;
         FxRenderer.profileNanos = FxRenderer.profileVertices = FxRenderer.profileEffects = 0;
         FxRenderer.profileLowered = FxRenderer.profileSilhouettes = FxRenderer.profileMaxNanos = FxRenderer.profileEstimated = 0;
         FxRenderer.profilePaintNanos = FxRenderer.profileStageNanos = 0;
         measuredFrom = FxRenderer.profileFrames; // the samples go on counting (a ring of the last frames)
-        measuring = true;
+        gpuFrom = FxRenderer.profileGpuFrames;
     }
 
     @SubscribeEvent
     public static void frame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
-        if (!measuring) return;
+        if (!collecting) return;
         long now = System.nanoTime();
         if (lastFrame != 0) {
-            frameNanos += now - lastFrame;
-            frameMaxNanos = Math.max(frameMaxNanos, now - lastFrame);
+            long d = now - lastFrame;
+            if (frames < FRAME_SAMPLES.length) FRAME_SAMPLES[(int) frames] = d;
+            frameNanos += d;
+            frameMaxNanos = Math.max(frameMaxNanos, d);
             frames++;
         }
         lastFrame = now;

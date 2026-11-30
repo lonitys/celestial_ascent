@@ -252,6 +252,25 @@ public interface FxBackend {
         return false;
     }
 
+    // ------------------------------------------------------------------ dev: the GPU's time (the fx_perf gate)
+
+    /**
+     * Starts timing the GPU's work on what this frame's stages draw (a GPU timer query around them); false when the
+     * backend cannot (no timer queries) or a measurement is still waiting for its result. Dev only: the showcase's
+     * fx_perf gate turns it on ({@code FxRenderer.profileGpu}).
+     */
+    default boolean beginGpuTimer() {
+        return false;
+    }
+
+    /** Ends the timing begun by {@link #beginGpuTimer}. */
+    default void endGpuTimer() {}
+
+    /** A finished measurement's GPU time (nanoseconds, the oldest first), or -1 when none is ready; never waits. */
+    default long pollGpuNanos() {
+        return -1;
+    }
+
     /** The nearest a volume's fog ever closes in (blocks): the arena stays readable. */
     float FOG_NEAREST = 24;
     /** The most a flash mixes the fog colour toward its pale blue-white (a share, so never white). */

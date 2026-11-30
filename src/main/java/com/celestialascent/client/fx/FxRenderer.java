@@ -149,6 +149,14 @@ public final class FxRenderer {
     public static final long[] profileSamples = new long[1 << 14];
     /** Dev: of the drawing time, the painters' (summed over frames) and the stages' (the buffers sorted, uploaded, drawn). */
     public static long profilePaintNanos, profileStageNanos;
+    /**
+     * Dev (the fx_perf gate): when on, the GPU's time on the fx stages is measured each frame (a timer query through the
+     * backend) into {@link #profileGpuSamples}, the last {@code profileGpuSamples.length}, {@link #profileGpuFrames} of them
+     * so far (frames whose query could not be begun are left out).
+     */
+    public static boolean profileGpu;
+    public static final long[] profileGpuSamples = new long[1 << 14];
+    public static long profileGpuFrames;
 
     /** Per effect: what is sampled once (water colour), the bolt's lines, and its quality and form as decided. */
     private static final class Cache {
@@ -508,6 +516,7 @@ public final class FxRenderer {
         } finally {
             long staged = System.nanoTime();
             profilePaintNanos += staged - started;
+            boolean timed = profileGpu && be.beginGpuTimer();
             be.endSolid();
             be.endSheets();
             profileStageNanos -= staged;
@@ -520,7 +529,11 @@ public final class FxRenderer {
                 be.endZones();
                 be.endDepth();
                 be.endGlow();
+                if (timed) be.endGpuTimer();
                 profileStageNanos += System.nanoTime();
+            }
+            for (long gpu; (gpu = be.pollGpuNanos()) >= 0; ) {
+                profileGpuSamples[(int) (profileGpuFrames++ & (profileGpuSamples.length - 1))] = gpu;
             }
         }
         long spent = System.nanoTime() - started;
