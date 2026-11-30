@@ -12,6 +12,7 @@ import com.celestialascent.core.Fx2.Spec;
 import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.SunHerald;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -69,6 +70,36 @@ public final class SeraphFxTests {
             boss.setTarget(p);
             boss.forceAttack(a, p);
         });
+    }
+
+    // ------------------------------------------------------------------ ambient accents (all three Stars bosses)
+
+    /**
+     * The Stars bosses' ambient accents are Fx (in place of vanilla's particles round them): within two of its periods a
+     * seraph sheds a single feather of light, a leviathan two star shards, a herald two sparks of sun fire from its halo;
+     * none is long enough to be stored for late joiners.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "seraph_fx_ambient")
+    public static void ambientAccentsAreFx(GameTestHelper h) {
+        AstralSeraph seraph = AstralSeraphTests.seraph(h, new BlockPos(3, 2, 3), 0);
+        com.celestialascent.stars.NebulaLeviathan leviathan = NebulaLeviathanTests.leviathan(h, new BlockPos(12, 2, 4), 0);
+        SunHerald herald = SunHeraldTests.herald(h, new BlockPos(8, 2, 12), 0);
+        for (CelestialBoss b : List.of(seraph, leviathan, herald)) b.setNoAi(true);
+        h.runAfterDelay(2 * AstralSeraph.AMBIENT_EVERY + 2, () -> {
+            check(h, has(seraph, Fx2.Piece.FEATHER, 1), "the seraph shed a feather of light");
+            check(h, has(leviathan, Fx2.Piece.STAR, 2), "the leviathan shed star shards");
+            check(h, has(herald, Fx2.Piece.LAVA_BOMB, 2), "the herald's halo threw off sparks");
+            for (CelestialBoss b : List.of(seraph, leviathan, herald)) {
+                check(h, b.runningFx().stream().allMatch(f -> f.spec().life() <= com.celestialascent.boss.BossFx.LONG), "nothing of it stored for late joiners");
+                b.discard();
+            }
+            h.succeed();
+        });
+    }
+
+    private static boolean has(CelestialBoss b, Fx2.Piece piece, int count) {
+        return b.runningFx().stream().anyMatch(f -> f.spec().kind() == Kind.DEBRIS && Fx2Shapes.debrisPiece(f.spec()) == piece
+                && Fx2Shapes.debrisCount(f.spec()) == count);
     }
 
     // ------------------------------------------------------------------ the core: constant-speed spread

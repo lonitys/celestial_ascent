@@ -20,7 +20,6 @@ import com.celestialascent.core.Fx2.Spec;
 import com.celestialascent.core.ModConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -241,7 +240,6 @@ public class SunHerald extends CelestialBoss {
     @Override public List<String> flinchBones() { return List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 1600; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.YELLOW; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.FLAME; }
     @Override protected int animTransition() { return 0; } // spinning halo/crown parts
     @Override protected EntityType<? extends BossMinion> minionType() { return Stars.EMBER_ACOLYTE.get(); }
 
@@ -480,6 +478,22 @@ public class SunHerald extends CelestialBoss {
                     landSpot = null;
                     endRunFx();
                 }));
+    }
+
+    /** Ticks between the sparks of sun fire its halo throws off while it lives (its ambient accent, Fx 2.0). */
+    public static final int AMBIENT_EVERY = 24;
+
+    /**
+     * Its ambient accent in place of vanilla's flames round it: every {@link #AMBIENT_EVERY} ticks its halo throws off two
+     * small sparks of sun fire (glowing debris with ember trails) that fall round its feet (too short to be stored for
+     * late joiners).
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide || !isAlive() || isRemoved() || tickCount % AMBIENT_EVERY != 0) return;
+        Vec3 h = modelPoint(HALO_AT);
+        fx(Fx2.debris(h, position(), 1.8, Fx2.Piece.LAVA_BOMB, 30).count(2).height(0.8).inner(0.12));
     }
 
     // ------------------------------------------------------------------ aim and ground
@@ -999,11 +1013,6 @@ public class SunHerald extends CelestialBoss {
         Vec3 g = zone.origin();
         fx(Fx2.dome(g, WIND_RADIUS, 7).height(2.6).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD));
         fx(Fx2.pool(g, WIND_RADIUS, 7).inner(WIND_RADIUS - 2).material(Fx2.Material.LIGHT).color(SUN).with(Fx2.SPREAD));
-        for (int k = 0; k < 10; k++) {
-            double a = Math.PI * 2 * k / 10;
-            Vec3 d = new Vec3(Math.cos(a), 0, Math.sin(a));
-            sl().sendParticles(ParticleTypes.CLOUD, c.x + d.x * 1.5, c.y + 1, c.z + d.z * 1.5, 0, d.x, 0.05, d.z, 0.8);
-        }
         playSound(SoundEvents.WIND_CHARGE_BURST.value(), 2.5f, 0.6f);
     }
 
@@ -1716,15 +1725,13 @@ public class SunHerald extends CelestialBoss {
             playSound(SoundEvents.BLAZE_HURT, 2f, 0.5f);
         }
         if (deathTime == beats.kneel()) {
-            Fx.ring(sl, ParticleTypes.ASH, position().add(0, 0.1, 0), 1.4, 20, 0.02);
-            sl.sendParticles(ParticleTypes.SMOKE, getX(), getY() + 0.1, getZ(), 8, 0.8, 0.05, 0.8, 0.01);
+            fx(Fx2.embers(position(), 2.0, 1.2, 30).inner(1.0).density(1.5)); // a ring of ash and embers kicked up round its knees
             playSound(SoundEvents.ANVIL_LAND, 0.6f, 0.5f);
         }
         if (deathTime == beats.eclipse()) {
             // its halo's light going out as the moon covers it: a last flare of light round it, popping
             Vec3 h = modelPoint(HALO_AT);
             fx(Fx2.dome(h.subtract(0, 1.5, 0), 1.5, 14).height(1.5).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN_DEEP));
-            sl.sendParticles(ParticleTypes.SMOKE, h.x, h.y, h.z, 6, 0.6, 0.6, 0.3, 0.01);
             playSound(SoundEvents.BEACON_DEACTIVATE, 3f, 0.6f);
         }
         for (int k = 0; k < beats.burnout().length; k++) {
@@ -1739,13 +1746,11 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * A part burning out at {@code p}: a flash of sunlight, glowing embers drifting up from it (an embers volume round
-     * it), a little ash and smoke.
+     * it) with its ash.
      */
     private void emberBurst(Vec3 p, int size) {
         fx(Fx2.dome(p.subtract(0, 0.6 * size, 0), 0.6 * size, 10).height(0.6 * size).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN_DEEP));
         fx(Fx2.embers(p.subtract(0, 0.5, 0), 0.9 * size, 2.5 * size, 40).density(1.6));
-        sl().sendParticles(ParticleTypes.ASH, p.x, p.y, p.z, 4 * size, 0.4 * size, 0.4 * size, 0.4 * size, 0);
-        sl().sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 2 * size, 0.3 * size, 0.3 * size, 0.3 * size, 0.01);
     }
 
     /**

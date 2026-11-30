@@ -307,7 +307,7 @@ Stage b:
 
 Fx 2.0 (LANE-GUIDE §3.10) in place of the seraph's particle clouds and block displays; particles stay as small accents
 (a few glints, the gust's clouds, crystal chips). Everything is gold (`GOLD` 0xFFD36B; the thin aims `PALE_GOLD`).
-Code: `stars/AstralSeraph.java`; tests `test/SeraphFxTests.java` (12) and the scene tests in `AstralSeraphTests` (now on
+Code: `stars/AstralSeraph.java`; tests `test/SeraphFxTests.java` (13, one of them the three bosses' ambient accents) and the scene tests in `AstralSeraphTests` (now on
 the Fx feathers); showcase `seraphFxShots()` (`-PshowcaseOnly="boss2_astral_seraph_fx.*"`, 37 shots, mostly at night on
 the starstone island over the void).
 
@@ -327,6 +327,7 @@ the starstone island over the void).
 | stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of light racing out under it as far as the shockwave pushes; on the clip's burst (phase2 16, phase3 20: `PHASE2_BURST`, `PHASE3_BEAT`) a shell of light swelling off it (a spreading bubble) and four sprays of feathers out to its sides and behind it; the harmless lances fall as pillars of light |
 | intro | the opening cocoon throws four sprays of feathers of light to its sides and behind it |
 | death | a glint of light on the blow; feathers falling from each wing pair as it fails; on the dissolve a burst of light (a bubble) from where its chest has fallen, five sprays of feathers round it, starlight falling |
+| ambient | in place of vanilla's wax sparkles round it (`ambientParticle()` gone): every 24 ticks a single feather of light drifts off one of its wings, in turn (36 ticks: never stored for late joiners). Its other dull accents (wax sparkles, the gust's clouds) are gone too; crystal chips and a few glow sparkles stay |
 
 **Hits.** The pillars from the sky are the hits now (rule: what is drawn is what hits): a lance and a judgement strike
 strike whoever their beam touches as they land (`beamTargets`: `Fx2Hits.beamHits` on the entity's box), a beam whose hit
@@ -342,12 +343,14 @@ hits (the rays fill the cone, the streak follows the skim, the burst's shell end
 **Framework and shared files** (small, additive):
 - `core/Fx2.java`: the flag `SPREAD` (1 << 7): a pool or a dome spreads at constant speed over its whole life (a ring
   pool keeps its band), fading over its last few ticks instead of shrinking or popping; FEATHER's javadoc (`.color`).
+  The coordinator's flag allocation for the merge: bit 7 stays `SPREAD` (the Storm/Magma lane's `CLOSING` moves to bit
+  11); quality 8-10, Storm/Magma 11-12, Empire 13-14, Stars 15-16 (any new flag of this lane), Frost/Tide 17-18.
 - `core/Fx2Hits.java`: `poolRadius`, `poolInner`, `poolEnd`, `domeScale`, `domePop` follow `SPREAD` (`spreadShare`,
   `spreadFade`); nothing changes without the flag (the golden tests hold).
 - `client/fx/DebrisPainter.java`: a feather with a colour is tinted and drawn full bright (feathers of light).
 - `boss/CelestialBoss.java`: `stageBurst` protected (the Titans lane makes the same one-word change), so a boss draws
   its own stage-change burst; `attackEndedEarly()` for onEnd (whether the attack is cut short: its delayed hits dropped,
-  so its effects stop).
+  so its effects stop). The other lanes copy it verbatim: keep its name and place.
 - `client/Showcase.java`: `seraphFxShots()` and two helpers, one call from `seraphShots()`.
 - `test/Fx2PaintTests.java`: the Seraph's real stage-3 mixes in `bossStageThreeMixesHoldAtHigh` (and a log line of each
   mix's cost).
@@ -834,7 +837,7 @@ rifts' swirls and a late joiner in `arenaChangesOffFallsBack`); showcase `leviat
 | `coil` | a low, spinning wall of nebula standing on the ring's edge (a short funnel nearly as wide at its foot as its top), open by the impact, closing after the last squeeze; each squeeze a flash of nebula pressed over the ring |
 | `tail_whip` | the sweep, the instant it lands: a fan of 9 violet and teal rays over the whole 140-degree cone, star shards flung down it |
 | `star_rain` | each star a streak of starlight from 24 up and 7 to one side (the whole shower comes in one way) onto its circle, shooting down over its last 6 ticks (`starStreak`: a beam's head comes in a sixth of its 36-tick life) and landing with the hit, fading 4 ticks after; where it lands star fragments burst over the circle, the ground flashes nebula |
-| `burrow_dive` | as it dives in, rock thrown up and a flash of nebula over the hole; as it breaks the surface, rock flung up out of the circle and raining round it, a flash over the circle, a cloud of star dust where it rises |
+| `burrow_dive` | as it dives in, rock thrown up and a flash of nebula over the hole; as it breaks the surface, a tall shell of nebula bursting up through the circle (as high as the burst reaches, its swell ending at the circle's edge), rock flung up out of the circle and raining round it, a flash over the circle, a cloud of star dust where it rises |
 | `starspawn` | star shards flung out to its sides where the starlings come |
 | `devour` | a vortex of nebula lying on its side, its narrow end at its maw, its wide end out over the circle and beyond, from the inhale on, spinning into its maw and closing into it as it swallows; now and then a thread of its pull (a thin violet or teal beam) from each pulled player to its maw; the swallow a shell of nebula snapping shut on the circle and a flash |
 | `gravity_tide` | each pull wave a whirlpool of nebula over its whole reach, spinning down into its core; each push wave a ring of nebula racing out to the reach's edge (`tideWave`: a spreading ring pool, `Fx2.SPREAD`); each crush a shell of nebula slamming shut over the core (no wider than it) |
@@ -843,6 +846,7 @@ rifts' swirls and a late joiner in `arenaChangesOffFallsBack`); showcase `leviat
 | stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of nebula racing out under it as far as the shockwave pushes; on its flare (the clip's 16) star shards shed along its whole body, head to tail |
 | intro | its rift is a vortex of nebula standing upright behind it, facing the way it faces (a funnel lying on its side, barely deep: a spinning disc with a dark eye), opening as the intro begins and closing into its eye after the clip's close (it was six block displays); as it uncoils, star shards shaken off its head |
 | death | a puff of nebula on the blow; as each part unravels, a puff of nebula, star fragments falling from it onto the ground under it, and with its head a cloud of star dust drifting down |
+| ambient | in place of vanilla's dust squares round it (`ambientParticle()` gone): every 24 ticks two small star shards fall from a point along its body (not while it is in the ground). Its other dull accents (portal and dust squares) are gone; only chips of broken ground stay |
 
 **Hits.** None of its hits is a moving front or a beam, so its hits stay its zones; what it draws lies on them (tested):
 a star's streak ends on its circle's middle exactly on the hit's tick (the column over the circle still hits), the
@@ -1440,6 +1444,7 @@ spike; particles stay as small accents (a few flames and sparks, ash and smoke i
 | intro | dawn: eight rays from its halo; the staff's strike: a ring of sunlight running out over the ground from its foot, embers; the proclamation: twelve long rays round its halo |
 | death | a flash on the blow; the kneel's ring of ash (particles: dust); its halo's light going out in a last flare; each part burning out in a flash and glowing embers drifting up from it (a small embers volume), its body's the largest |
 | hidden target | it steps out of a dome of light beside the target |
+| ambient | in place of vanilla's flames round it (`ambientParticle()` gone): every 24 ticks its halo throws off two small sparks of sun fire (glowing debris with ember trails) that fall round its feet. Its ash, smoke and cloud accents are gone (the kneel's ash ring is a low ring of embers and ash); a few vanilla flames stay as accents (sun fire's own flames) |
 
 **Hits.** The flare burns what its two beams draw (`Fx2Hits.beamHits`: the beam from the staff's sun, or the burning
 strip, whose hit radius is the line's half width less a player's half width), each victim at most every 12 ticks as

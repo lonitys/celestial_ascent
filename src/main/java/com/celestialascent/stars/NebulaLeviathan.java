@@ -16,13 +16,10 @@ import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
-import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -53,7 +50,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -111,7 +107,6 @@ import java.util.UUID;
  * shockwave has set everyone down, sparing where somebody stands, will land, or something hangs.
  */
 public class NebulaLeviathan extends FlyingBoss {
-    private static final DustParticleOptions NEBULA = new DustParticleOptions(new Vector3f(0.7f, 0.36f, 1f), 2.2f);
 
     /** A starstone block (the falling stars), read when needed, after the registries. */
     private static BlockState starstone() {
@@ -292,7 +287,6 @@ public class NebulaLeviathan extends FlyingBoss {
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "nebula_leviathan"); }
     @Override public double baseMaxHealth() { return 1400; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
-    @Override protected ParticleOptions ambientParticle() { return NEBULA; }
     @Override protected String moveAnimation() { return "fly"; }
     @Override protected EntityType<? extends BossMinion> minionType() { return Stars.STARLING.get(); }
 
@@ -388,7 +382,6 @@ public class NebulaLeviathan extends FlyingBoss {
                 .onTick((b, t, i) -> {
                     holdFacing(position().add(aimDir.scale(4)));
                     if (i == b.currentAttack().impactTick() - BREATH_JET_LEAD) runFx(breathJet(aimZone));
-                    if (b.currentWindow() == BossAttack.Window.ACTIVE && i % 4 == 0) breathFx(aimZone);
                 })
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
@@ -503,7 +496,6 @@ public class NebulaLeviathan extends FlyingBoss {
                         Vec3 out = new Vec3(Math.cos(face + side * Math.PI / 2), 0, Math.sin(face + side * Math.PI / 2));
                         fx(Fx2.debris(c, lowGround(c.add(out.scale(4)), getY()), 1.8, Fx2.Piece.STAR, 26).count(6).height(1.0));
                     }
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + getBbHeight() / 2, getZ(), 10, 1.5, 1.0, 1.5, 0.05);
                     playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 1.4f);
                 }));
     }
@@ -625,7 +617,6 @@ public class NebulaLeviathan extends FlyingBoss {
         // its jaws snap shut over the circle: a shell of nebula closing on it, a flash of nebula over the ground
         fx(Fx2.dome(c, BITE_RADIUS / SHELL_SWELL, 9).height(1.6).material(Fx2.Material.NEBULA));
         fx(Fx2.pool(c, BITE_RADIUS, 12).material(Fx2.Material.NEBULA));
-        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 6, 1.0, 0.5, 1.0, 0.1);
         for (int k = 0; k < ticks; k++) {
             Runnable snap = () -> {
                 for (LivingEntity e : enemiesIn(zone)) {
@@ -637,13 +628,6 @@ public class NebulaLeviathan extends FlyingBoss {
             if (k == 0) snap.run();
             else later(k, snap);
         }
-    }
-
-    /** A few motes drifting out of the breath (an accent: its jet and its cloud are the breath). */
-    private void breathFx(Telegraph zone) {
-        Vec3 mouth = maw(aimDir);
-        Vec3 into = zone.origin().add(aimDir.scale(BREATH_REACH * 0.55)).add(0, 0.8, 0).subtract(mouth).normalize();
-        Fx.cone(sl(), ParticleTypes.REVERSE_PORTAL, mouth, into, BREATH_REACH * 0.85, 2, 3);
     }
 
     /**
@@ -866,9 +850,6 @@ public class NebulaLeviathan extends FlyingBoss {
             fx(Fx2.debris(g.add(0, 0.3, 0), g, 2.4, Fx2.Piece.ROCK, 30).count(12).height(2.2));
             fx(Fx2.pool(g, 2.2, 16).material(Fx2.Material.NEBULA));
         }
-        if (i >= BURROW_REAR && i < BURROW_MARK && i % 3 == 0) {
-            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 6, 1.0, 0.6, 1.0, 0.05);
-        }
     }
 
     /**
@@ -881,13 +862,13 @@ public class NebulaLeviathan extends FlyingBoss {
         Vec3 dove = burrowRear == null ? Vec3.ZERO : new Vec3(c.x - burrowRear.x, 0, c.z - burrowRear.z);
         Set<UUID> struck = new HashSet<>();
         BlockState ground = level().getBlockState(BlockPos.containing(c.x, c.y - 0.5, c.z));
-        // it breaks the surface: rock flung up out of the circle and raining back round it, a flash of nebula over it, a
-        // cloud of star dust where it rises
+        // it breaks the surface: a column of nebula bursting up through the circle (as high as the burst reaches), rock
+        // flung up out of it and raining back round it, a flash of nebula over it, a cloud of star dust where it rises
+        fx(Fx2.dome(c, BURROW_RADIUS / SHELL_SWELL, 12).height(BURROW_REACH_UP / SHELL_SWELL).material(Fx2.Material.NEBULA));
         fx(Fx2.debris(c.add(0, 0.4, 0), c, BURROW_RADIUS + 1, Fx2.Piece.ROCK, 36).count(18).height(BURROW_REACH_UP * 0.7));
         fx(Fx2.pool(c, BURROW_RADIUS + 0.4, 18).material(Fx2.Material.NEBULA));
         fx(Fx2.stardust(c, BURROW_RADIUS, BURROW_REACH_UP, 30).density(1.4));
         if (!ground.isAir()) sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground), c.x, c.y + 0.2, c.z, 12, 1.2, 0.3, 1.2, 0.2);
-        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 10, 1.2, 1.0, 1.2, 0.2);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
         playSound(SoundEvents.RAVAGER_ROAR, 2f, 0.6f);
         for (int k = 0; k < ticks; k++) {
@@ -971,7 +952,6 @@ public class NebulaLeviathan extends FlyingBoss {
             // a thread of its pull from each to its maw, now and then
             if (i % 4 == 0) fx(Fx2.beam(e.position().add(0, 1, 0), mouth, 0.14, 5).inner(0.05).color(i % 8 == 0 ? VIOLET : TEAL));
         }
-        if (i % 4 == 0) sl().sendParticles(ParticleTypes.REVERSE_PORTAL, mouth.x, mouth.y, mouth.z, 6, 1.5, 1.5, 1.5, 0.3);
     }
 
     /**
@@ -997,7 +977,6 @@ public class NebulaLeviathan extends FlyingBoss {
         // its jaws close over the circle: a shell of nebula snapping shut on it, a flash of nebula over the ground
         fx(Fx2.dome(c, DEVOUR_RADIUS / SHELL_SWELL, 12).height(2.8).material(Fx2.Material.NEBULA));
         fx(Fx2.pool(c, DEVOUR_RADIUS, 16).material(Fx2.Material.NEBULA));
-        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, mouth.x, mouth.y, mouth.z, 8, 0.8, 0.6, 0.8, 0.1);
         playSound(SoundEvents.RAVAGER_ROAR, 3f, 0.4f);
         for (int k = 0; k < ticks; k++) {
             Runnable gulp = () -> {
@@ -1040,10 +1019,6 @@ public class NebulaLeviathan extends FlyingBoss {
             runFx(tideWave(c, pull));
             playSound(pull ? SoundEvents.WARDEN_SONIC_CHARGE : SoundEvents.ENDER_DRAGON_FLAP, 2f, pull ? 0.6f : 0.5f);
         }
-        if (pull && t % 4 == 0) {
-            double r = Math.max(1, TIDE_REACH * (1 - (t % TIDE_WAVE) / (double) TIDE_WAVE));
-            Fx.ring(sl(), ParticleTypes.REVERSE_PORTAL, c, r, 4 + (int) (r * 0.6), 0.8);
-        }
     }
 
     /**
@@ -1069,7 +1044,6 @@ public class NebulaLeviathan extends FlyingBoss {
                     Vec3 c = core.origin();
                     // the crush: a shell of nebula slamming shut over the core, its circle and no more
                     fx(Fx2.dome(c, TIDE_CORE / SHELL_SWELL, 10).height(2.2).material(Fx2.Material.NEBULA));
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 10, 1.2, 0.5, 1.2, 0.1);
                     for (LivingEntity e : enemiesIn(core)) hitTarget(e, TIDE_DAMAGE);
                     playSound(SoundEvents.EVOKER_FANGS_ATTACK, 1.6f, 0.5f);
                 });
@@ -1448,7 +1422,6 @@ public class NebulaLeviathan extends FlyingBoss {
             rifts.add(Hazard.start(this, Telegraph.circle(at, RIFT_RADIUS), RIFT_TICKS, RIFT_EVERY, e -> {
                 if (inScene()) return;
                 strikeHazard(e, RIFT_DAMAGE);
-                sl().sendParticles(ParticleTypes.REVERSE_PORTAL, e.getX(), e.getY() + 0.5, e.getZ(), 8, 0.3, 0.4, 0.3, 0.1);
             }));
         }
     }
@@ -1482,7 +1455,6 @@ public class NebulaLeviathan extends FlyingBoss {
     @Override
     protected void onPhaseChange(int phase) {
         if (!(level() instanceof ServerLevel s)) return;
-        s.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 1, getZ(), 8, 1.5, 0.8, 1.5, 0.1);
         // laterUnlessDead: a stage change's own effect (the scene ends no attack it could belong to).
         laterUnlessDead(phaseFlare(), this::flare);
         if (phase == 2) breakRim();
@@ -1521,8 +1493,6 @@ public class NebulaLeviathan extends FlyingBoss {
         return position().add(fx * forward + rx * right, px.y * s, fz * forward + rz * right);
     }
 
-    /** Star-coloured dust: the light of its scales (the stage change's flare, the death's stardust). */
-    private static final DustParticleOptions STARLIGHT = new DustParticleOptions(new Vector3f(0.72f, 0.86f, 1f), 1.1f);
     /** Its head (model pixels, rest pose), and its body's middle line, head to tail (each part's middle, rest pose). */
     public static final Vec3 HEAD_AT = new Vec3(0, 25.5, -18);
     public static final List<Vec3> SPINE = List.of(new Vec3(0, 15, 10), new Vec3(-0.5, 14.2, 23.4), new Vec3(-1.8, 12.3, 33.6),
@@ -1572,18 +1542,15 @@ public class NebulaLeviathan extends FlyingBoss {
         Fx2.Handle opened = fx(riftSpec());
         rift = opened;
         Vec3 rc = riftCentre();
-        s.sendParticles(ParticleTypes.REVERSE_PORTAL, rc.x, rc.y, rc.z, 10, 1.2, 1.2, 1.2, 0.05);
         playSound(SoundEvents.PORTAL_TRIGGER, 1.2f, 1.6f);
         laterUnlessRemoved(introUncoil(), () -> {
             // it uncoils out of the rift: star shards shaken off its head
             Vec3 c = modelPoint(HEAD_AT);
             fx(Fx2.debris(c, lowGround(c, getY()), 2.2, Fx2.Piece.STAR, 26).count(8).height(0.8));
-            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 6, 0.8, 0.6, 0.8, 0.15);
             playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
         });
         laterUnlessRemoved(introClose(), () -> {
             Vec3 c = riftCentre();
-            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 8, 0.6, 0.6, 0.6, 0.3);
             playSound(SoundEvents.PORTAL_TRAVEL, 0.5f, 1.8f);
         });
         laterUnlessRemoved(introClose() + RIFT_SHUT + 1, () -> {
@@ -1645,11 +1612,9 @@ public class NebulaLeviathan extends FlyingBoss {
         for (int k = 0; k < SPINE.size(); k++) {
             Vec3 p = modelPoint(SPINE.get(k));
             if (k % 2 == 0) fx(Fx2.debris(p, p.subtract(0, 3, 0), 1.4, Fx2.Piece.STAR, 24).count(4).height(1.2));
-            sl().sendParticles(STARLIGHT, p.x, p.y, p.z, 2, 0.45, 0.35, 0.45, 0);
         }
         Vec3 h = modelPoint(HEAD_AT);
         fx(Fx2.debris(h, h.subtract(0, 3, 0), 1.6, Fx2.Piece.STAR, 24).count(6).height(1.4));
-        sl().sendParticles(STARLIGHT, h.x, h.y, h.z, 3, 0.5, 0.4, 0.5, 0);
         playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.6f);
         playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 1.4f);
     }
@@ -1722,7 +1687,6 @@ public class NebulaLeviathan extends FlyingBoss {
         fx(Fx2.dome(p.subtract(0, 0.6 * size, 0), 0.6 * size, 10).height(0.6 * size).with(Fx2.SPHERE).material(Fx2.Material.NEBULA));
         fx(Fx2.debris(p, lowGround(p, p.y), 1.2 * size, Fx2.Piece.STAR, 30).count(3 * size + 2).height(0.6));
         if (size > 1) fx(Fx2.stardust(lowGround(p, p.y), 4, Math.max(3, p.y - lowGround(p, p.y).y + 1.5), 60).density(1.5));
-        sl.sendParticles(STARLIGHT, p.x, p.y, p.z, 3 * size, 0.4 * size, 0.35 * size, 0.4 * size, 0);
     }
 
     /**
@@ -1845,8 +1809,20 @@ public class NebulaLeviathan extends FlyingBoss {
      * {@link #SURFACE_LIMIT} ticks (40 blocks: under a mountain) it is set down on the ground at its home instead
      * ({@link #surfaceAtHome}); with no room there either, it rises on until it is free. It never stops inside blocks.
      */
+    /** Ticks between the star shards it sheds from its body while it lives (its ambient accent, Fx 2.0). */
+    public static final int AMBIENT_EVERY = 24;
+
+    /**
+     * Surfacing (see {@link #surfaceAtHome}); and its ambient accent in place of vanilla's particles round it: every
+     * {@link #AMBIENT_EVERY} ticks two small star shards fall from a point along its body (not while it is in the ground;
+     * too short to be stored for late joiners).
+     */
     @Override
     public void tick() {
+        if (!level().isClientSide && isAlive() && !isRemoved() && !burrowing && !surfacing && tickCount % AMBIENT_EVERY == 0) {
+            Vec3 p = modelPoint(SPINE.get(random.nextInt(SPINE.size())));
+            fx(Fx2.debris(p, p.subtract(0, 3, 0), 1.2, Fx2.Piece.STAR, 30).count(2).height(0.6).inner(0.12));
+        }
         if (!level().isClientSide && surfacing) {
             noPhysics = true;
             setPos(getX(), getY() + SURFACE_SPEED, getZ());

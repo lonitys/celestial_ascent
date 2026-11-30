@@ -1359,13 +1359,13 @@ public final class AstralSeraphTests {
     // ------------------------------------------------------------------ the animation set: intro and death effects
 
     /**
-     * The seraph's sprays of feathers (Fx 2.0 feather debris) running now that started at most {@code maxAge} ticks ago
-     * (0: this tick).
+     * The seraph's sprays of feathers (Fx 2.0 feather debris of more than one feather: its ambient single feathers are left
+     * out) running now that started at most {@code maxAge} ticks ago (0: this tick).
      */
     static int featherSprays(AstralSeraph boss, int maxAge) {
         return (int) boss.runningFx().stream().filter(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
                 && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.FEATHER
-                && f.age() <= maxAge).count();
+                && com.celestialascent.core.Fx2Shapes.debrisCount(f.spec()) > 1 && f.age() <= maxAge).count();
     }
 
     /**

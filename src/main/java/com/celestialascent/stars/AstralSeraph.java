@@ -21,7 +21,6 @@ import com.celestialascent.core.Fx2Hits;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -262,7 +261,6 @@ public class AstralSeraph extends FlyingBoss {
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "astral_seraph"); }
     @Override public double baseMaxHealth() { return 1200; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.WHITE; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.WAX_ON; }
     @Override protected String moveAnimation() { return "fly"; }
     @Override protected int animTransition() { return 0; } // spinning halo/crown parts
     @Override protected EntityType<? extends BossMinion> minionType() { return Stars.CRYSTAL_WARDEN.get(); }
@@ -406,9 +404,6 @@ public class AstralSeraph extends FlyingBoss {
                         novaRing = novaSpec(novaCentre);
                         runFx(novaRing);
                     }
-                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 6 == 0) {
-                        sl().sendParticles(ParticleTypes.WAX_ON, getX(), getY() + getBbHeight() / 2, getZ(), 3, 1.0, 1.0, 1.0, 0.02);
-                    }
                 })
                 .onImpact((b, t, i) -> nova())
                 .onEnd((b, t, i) -> {
@@ -480,6 +475,25 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     // ------------------------------------------------------------------ attack parts
+
+    /** Ticks between the feathers of light that drift off its wings while it lives (its ambient accent, Fx 2.0). */
+    public static final int AMBIENT_EVERY = 24;
+
+    /**
+     * Its ambient accent in place of vanilla's particles round it: every {@link #AMBIENT_EVERY} ticks a single feather of
+     * light drifts off one of its wings (in turn), down and away (one-piece feather debris, too short to be stored for
+     * late joiners).
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide || !isAlive() || isRemoved() || tickCount % AMBIENT_EVERY != 0) return;
+        double side = (tickCount / AMBIENT_EVERY) % 2 == 0 ? 1 : -1;
+        Vec3 wing = modelPoint(new Vec3(17 * side, 40, 10));
+        Vec3 away = wing.subtract(position()).multiply(1, 0, 1).normalize();
+        fx(Fx2.debris(wing, wing.add(away.scale(1.6)).add(0, -3, 0), 0.6, Fx2.Piece.FEATHER, 36).count(1).height(0.3)
+                .inner(FEATHER_SIZE * 0.75).color(GOLD));
+    }
 
     /** The direction to a target, flat (along the ground); the way the seraph faces when it stands on top of it. */
     private Vec3 flatDirTo(LivingEntity target) {
@@ -620,13 +634,11 @@ public class AstralSeraph extends FlyingBoss {
     private void shatter(Vec3 at, double radius, int shards) {
         fx(Fx2.debris(at.add(0, 0.4, 0), at, radius + 0.4, Fx2.Piece.STAR, 26).count(shards).height(1.4).inner(0.27));
         fx(Fx2.pool(at, radius, 14).material(Fx2.Material.LIGHT).color(GOLD));
-        sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.5, at.z, 4, 0.5, 0.4, 0.5, 0.3);
     }
 
-    /** Crystal shards and a little glitter where a crystal appears or shatters (an accent). */
+    /** Crystal chips where a crystal appears or shatters (an accent). */
     private void shatterBurst(Vec3 at, int bits) {
         sl().sendParticles(crystalBits(), at.x, at.y + 0.5, at.z, bits, 0.6, 0.6, 0.6, 0.2);
-        sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.5, at.z, bits / 4, 0.8, 0.6, 0.8, 0.5);
     }
 
     /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
@@ -689,7 +701,6 @@ public class AstralSeraph extends FlyingBoss {
             Vec3 d = dir.yRot((float) Math.toRadians(k * GUST_HALF_ANGLE * 0.55));
             feathers(o, zone.origin().add(d.scale(GUST_REACH * (k == 0 ? 0.62 : 0.5))), 2.2, 7, 22);
         }
-        Fx.cone(sl(), ParticleTypes.CLOUD, o, down, GUST_REACH, 4, 12);
         for (LivingEntity e : enemiesIn(zone)) {
             hitTarget(e, GUST_DAMAGE);
             e.push(dir.x * GUST_PUSH, GUST_LIFT, dir.z * GUST_PUSH);
@@ -746,9 +757,7 @@ public class AstralSeraph extends FlyingBoss {
         playSound(SoundEvents.PHANTOM_BITE, 2f, 0.6f);
         for (int k = 0; k < segments; k++) {
             Vec3 a = from.add(dir.scale(k * DIVE_SPACING)), z = from.add(dir.scale((k + 1) * DIVE_SPACING));
-            boolean glint = k % 2 == 0; // a few glints along its streak (an accent)
             Runnable pass = () -> {
-                if (glint) sl().sendParticles(ParticleTypes.WAX_ON, a.x, a.y + 0.6, a.z, 2, 0.5, 0.3, 0.5, 0.05);
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, z, DIVE_HALF_WIDTH))) {
                     if (hit.contains(e.getUUID()) || !strike(e, DIVE_DAMAGE)) continue; // swallowed: tried again further on
                     hit.add(e.getUUID());
@@ -1175,7 +1184,6 @@ public class AstralSeraph extends FlyingBoss {
             if (inScene()) return;
             strikeHazard(e, WELL_DAMAGE);
             fx(Fx2.beam(e.position().add(0, 6, 0), e.position(), 0.5, 8).inner(0.16).color(GOLD)); // its light strikes up
-            sl().sendParticles(ParticleTypes.WAX_ON, e.getX(), e.getY() + 0.5, e.getZ(), 3, 0.3, 0.4, 0.3, 0.2);
         });
     }
 
@@ -1369,7 +1377,6 @@ public class AstralSeraph extends FlyingBoss {
     private void unfurl() {
         Vec3 c = modelPoint(new Vec3(0, 34, 4)); // the wing roots, behind its chest
         wingSprays(c, UNFURL_SPRAYS, 4.2, 4, FEATHER_LIFE);
-        sl().sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 5, 1.2, 0.8, 1.2, 0.3);
         playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.8f);
         playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 1.2f);
     }
@@ -1417,7 +1424,6 @@ public class AstralSeraph extends FlyingBoss {
         if (deathTime == beats.blow()) {
             Vec3 c = modelPoint(new Vec3(0, 31, -5));
             fx(Fx2.dome(c.subtract(0, 0.9, 0), 0.9, 8).height(0.9).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(GOLD)); // a glint
-            sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 5, 0.4, 0.4, 0.4, 0.2);
             playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f);
         }
         for (int k = 0; k < beats.wings().length; k++) {
@@ -1426,7 +1432,6 @@ public class AstralSeraph extends FlyingBoss {
             for (Vec3 px : List.of(right, new Vec3(-right.x, right.y, right.z))) {
                 Vec3 p = modelPoint(px.add(0, 0, 4)); // behind the wing's plane, clear of the body
                 feathers(p, p.add(0, -2.6, 0), 0.8, 3, FEATHER_LIFE);
-                sl.sendParticles(ParticleTypes.WAX_ON, p.x, p.y, p.z, 2, 0.3, 0.3, 0.3, 0.1);
             }
             playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 1.6f, 1.2f - 0.15f * k);
         }
@@ -1443,7 +1448,6 @@ public class AstralSeraph extends FlyingBoss {
             }
             fx(Fx2.debris(c, lowGround(c, c.y), 3.5, Fx2.Piece.STAR, 40).count(12).height(1.2).inner(0.15));
             sl.sendParticles(ParticleTypes.GLOW, c.x, c.y, c.z, 8, 0.8, 0.8, 0.8, 0.15);
-            sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 8, 1.0, 1.0, 1.0, 0.3);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.6f);
             playSound(SoundEvents.BEACON_DEACTIVATE, 2.5f, 1.2f);
         }
