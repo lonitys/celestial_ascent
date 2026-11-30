@@ -1344,6 +1344,20 @@ public final class Showcase {
     }
 
     /**
+     * Puts the camera player in the Fallen Stars (the Stars bosses' own dimension: its sky, its fixed night) or back in
+     * the overworld, before a Stars effect shot's stage is built where the player is; entering, the dimension's own
+     * islands round the stage and its cameras are taken away (the showcase world is a copy).
+     */
+    static void fxWorld(ServerPlayer p, boolean fallen) {
+        if ((p.level().dimension() == com.celestialascent.core.Travel.FALLEN_STARS) == fallen) return;
+        cmd(p, "execute in " + (fallen ? "celestialascent:fallen_stars" : "minecraft:overworld") + " run tp @s 0 206 -12");
+        if (!fallen) return;
+        cmd(p, "fill -30 213 -22 0 226 26 minecraft:air");
+        cmd(p, "fill 1 213 -22 30 226 26 minecraft:air");
+        cmd(p, "fill -30 199 -22 30 212 -13 minecraft:air");
+    }
+
+    /**
      * The arena: grass with two stone patches (one within 8 blocks of the titan, one between 8 and 16), seen from above
      * before, frozen at stage 2 (snow on the grass, packed ice on the stone within 8), at stage 3 (within 16), during the
      * fight (stage 3 frozen and glacier walls standing), and after the death scene (it must match "before"); then a stage
@@ -2053,6 +2067,9 @@ public final class Showcase {
         seraphFxShot("choir_t3", "crystal_choir", 2, "stand", 3, true, above);
         seraphFxShot("choir_t41", "crystal_choir", 2, "stand", 41, true, wide);
         seraphFxShot("choir_burst", "crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS + 1, true, above);
+        // In the Fallen Stars, its own dimension (its sky, its fixed night): the nova racing out; the lances at eye level.
+        seraphFxShot("fallen_nova_t12", "radiant_nova", 1, "stand", 12, true, above, true);
+        seraphFxShot("fallen_lances_eye", "light_lances", 0, "stand", 0, true, eye, true);
         // The stage change from in front and below (the card's camera), at night: the ring under it as it begins, then
         // its burst on the clip's beat (phase2 16, phase3 20) with the harmless lances falling round the camera.
         int[][] stages = {{1, 4}, {1, com.celestialascent.stars.AstralSeraph.PHASE2_BURST + 3}, {2, com.celestialascent.stars.AstralSeraph.PHASE3_BEAT + 3}};
@@ -2103,12 +2120,19 @@ public final class Showcase {
         }
         step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
+            fxWorld(p, false);
             cmd(p, "time set 6000");
         });
     }
 
     /** The stage of the seraph's effect shots: the starstone island over the void, at night or by day. */
     private static void seraphFxStage(ServerPlayer p, boolean night) {
+        seraphFxStage(p, night, false);
+    }
+
+    /** {@link #seraphFxStage(ServerPlayer, boolean)} in the Fallen Stars ({@link #fxWorld}) or in the overworld. */
+    private static void seraphFxStage(ServerPlayer p, boolean night, boolean fallen) {
+        fxWorld(p, fallen);
         leviathanIsland(p);
         cmd(p, "kill @e[type=celestialascent:crystal_warden]");
         cmd(p, "time set " + (night ? 18000 : 6000));
@@ -2120,10 +2144,15 @@ public final class Showcase {
      * front of it; "stand_far": 11).
      */
     private static void seraphFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam) {
+        seraphFxShot(tag, id, phase, target, frame, night, cam, false);
+    }
+
+    /** {@link #seraphFxShot(String, String, int, String, int, boolean, double[])} in the Fallen Stars if {@code fallen}. */
+    private static void seraphFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam, boolean fallen) {
         String shot = "boss2_astral_seraph_fx_" + tag;
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
-            seraphFxStage(p, night);
+            seraphFxStage(p, night, fallen);
             cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z
                     + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
             cmd(p, "summon armor_stand 0 200 " + (target.equals("stand_far") ? "-1" : "3") + " {Rotation:[0f,0f]}");
@@ -2679,6 +2708,9 @@ public final class Showcase {
         leviathanFxShot("tide_t26", "gravity_tide", 2, "stand", 26, true, tideCam);
         leviathanFxShot("tide_eye", "gravity_tide", 2, "stand", 8, true, eye);
         leviathanFxShot("tide_day", "gravity_tide", 2, "stand", 26, false, tideCam);
+        // In the Fallen Stars, its own dimension (its sky, its fixed night): the stars falling; at eye level.
+        leviathanFxShot("fallen_stars_t0", "star_rain", 1, "stand", 0, true, above, true);
+        leviathanFxShot("fallen_stars_eye", "star_rain", 1, "stand", -1, true, eye, true);
         // The change to stage 3 at night, from above (the island's rim breaking away) and under the card.
         int[][] stages = {{4, 0}, {com.celestialascent.stars.NebulaLeviathan.PHASE_FLARE + 4, 1}, {com.celestialascent.stars.NebulaLeviathan.RIM_START + 6, 0},
                 {com.celestialascent.stars.NebulaLeviathan.RIM_START + 12, 0}};
@@ -2691,6 +2723,8 @@ public final class Showcase {
                 leviathanFxStage(p, true);
                 cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " 204 " + LV_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:1}");
                 if (card) leviathanCard(p);
+                else if (t >= com.celestialascent.stars.NebulaLeviathan.RIM_START) look(p, -20, 204, -16, 0, 186, 6); // the island high in
+                    // the frame, its rim's rock breaking off over the stage card
                 else look(p, -22, 222, -16, 0, 199, 6);
                 cmd(p, "gamemode spectator");
             });
@@ -2733,12 +2767,19 @@ public final class Showcase {
         }
         step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
+            fxWorld(p, false);
             cmd(p, "time set 6000");
         });
     }
 
     /** The stage of the leviathan's effect shots: its island over the void, at night or by day. */
     private static void leviathanFxStage(ServerPlayer p, boolean night) {
+        leviathanFxStage(p, night, false);
+    }
+
+    /** {@link #leviathanFxStage(ServerPlayer, boolean)} in the Fallen Stars ({@link #fxWorld}) or in the overworld. */
+    private static void leviathanFxStage(ServerPlayer p, boolean night, boolean fallen) {
+        fxWorld(p, fallen);
         leviathanIsland(p);
         cmd(p, "time set " + (night ? 18000 : 6000));
     }
@@ -2749,10 +2790,15 @@ public final class Showcase {
      * front of it; "stand_far": 11).
      */
     private static void leviathanFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam) {
+        leviathanFxShot(tag, id, phase, target, frame, night, cam, false);
+    }
+
+    /** {@link #leviathanFxShot(String, String, int, String, int, boolean, double[])} in the Fallen Stars if {@code fallen}. */
+    private static void leviathanFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam, boolean fallen) {
         String shot = "boss2_nebula_leviathan_fx_" + tag;
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
-            leviathanFxStage(p, night);
+            leviathanFxStage(p, night, fallen);
             cmd(p, "summon celestialascent:nebula_leviathan " + LV_X + " " + LV_Y + " " + LV_Z
                     + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
             cmd(p, "summon armor_stand 0 200 " + (target.equals("stand_far") ? "-1" : "3") + " {Rotation:[0f,0f]}");
@@ -3690,10 +3736,13 @@ public final class Showcase {
     private static void heraldFxShots() {
         double[] wide = {-13, 209, -5, 0, 201, 7}, eye = {-4, 200, 0, 0, 202, 8}, above = {-20, 222, -12, 0, 199, 6};
         double[] low = {-9, 203, -1, 0, 202, 6}, flier = {-9, 207, -2, 0, 205.5, 6}, rise = {-18, 216, -10, 0, 203, 6};
-        heraldFxShot("flare_t0", "solar_flare", 0, "stand", 0, true, low);
-        heraldFxShot("flare_t12", "solar_flare", 0, "stand", 12, true, wide);
-        heraldFxShot("flare_eye", "solar_flare", 0, "stand", 4, true, eye);
-        heraldFxShot("flare_day", "solar_flare", 0, "stand", 4, false, low);
+        // The flare aimed east (its line clear of the dais), seen from the south-west over the dais and from a fighter's
+        // eyes beside its line.
+        double[] flareCam = {-4, 205, -3, 6, 201.5, 9}, flareEye = {7, 201.6, 2, 2, 202.5, 9};
+        heraldFxShot("flare_t0", "solar_flare", 0, "east", 0, true, flareCam);
+        heraldFxShot("flare_t12", "solar_flare", 0, "east", 12, true, wide);
+        heraldFxShot("flare_eye", "solar_flare", 0, "east", 4, true, flareEye);
+        heraldFxShot("flare_day", "solar_flare", 0, "east", 4, false, flareCam);
         heraldFxShot("sunburst_t1", "sunburst", 0, "near", 1, true, wide);
         heraldFxShot("sunburst_t3", "sunburst", 0, "near", 3, true, eye);
         heraldFxShot("corona_t6", "corona_ring", 0, "stand", 6, true, above);
@@ -3717,6 +3766,10 @@ public final class Showcase {
         heraldFxShot("rise_t8", "heliacal_rise", 2, "stand", 8, true, rise);
         heraldFxShot("rise_t16", "heliacal_rise", 2, "stand", 16, true, rise);
         heraldFxShot("rise_land", "heliacal_rise", 2, "stand", com.celestialascent.stars.SunHerald.LAND_AT + 2, true, rise);
+        // In the Fallen Stars, its own dimension (its sky, its fixed night): the supernova's shell racing out; the eclipse at
+        // eye level.
+        heraldFxShot("fallen_supernova_t2", "supernova", 2, "stand", 2, true, above, true);
+        heraldFxShot("fallen_eclipse_eye", "eclipse", 1, "stand", 1, true, eye, true);
         // The supernova's cover rule: a stand in the open (a ray of light reaches it) and one behind a wall (its ray stops
         // on the wall), seen from the side.
         for (int frame : new int[]{1, 4}) {
@@ -3779,12 +3832,19 @@ public final class Showcase {
         }
         step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
+            fxWorld(p, false);
             cmd(p, "time set 6000");
         });
     }
 
     /** The stage of the herald's effect shots: its island over the void, at night or by day. */
     private static void heraldFxStage(ServerPlayer p, boolean night) {
+        heraldFxStage(p, night, false);
+    }
+
+    /** {@link #heraldFxStage(ServerPlayer, boolean)} in the Fallen Stars ({@link #fxWorld}) or in the overworld. */
+    private static void heraldFxStage(ServerPlayer p, boolean night, boolean fallen) {
+        fxWorld(p, fallen);
         heraldIsland(p);
         cmd(p, "kill @e[type=minecraft:pig]");
         cmd(p, "time set " + (night ? 18000 : 6000));
@@ -3796,13 +3856,22 @@ public final class Showcase {
      * "mob" (a pig 3 off) or "flier" (a floating stand 8 up).
      */
     private static void heraldFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam) {
+        heraldFxShot(tag, id, phase, target, frame, night, cam, false);
+    }
+
+    /**
+     * {@link #heraldFxShot(String, String, int, String, int, boolean, double[])} in the Fallen Stars if {@code fallen};
+     * target "east" too (a stand 8 east of it: a line clear of the dais).
+     */
+    private static void heraldFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam, boolean fallen) {
         String shot = "boss2_sun_herald_fx_" + tag;
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
-            heraldFxStage(p, night);
+            heraldFxStage(p, night, fallen);
             cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z
                     + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
             switch (target) {
+                case "east" -> cmd(p, "summon armor_stand 8 200 9 {Rotation:[90f,0f]}");
                 case "near" -> cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f]}");
                 case "mob" -> cmd(p, "summon pig 0 200 7 {Silent:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
                 case "flier" -> cmd(p, "summon armor_stand 0 208 3 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"

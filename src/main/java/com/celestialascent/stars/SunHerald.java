@@ -1089,13 +1089,13 @@ public class SunHerald extends CelestialBoss {
 
     /**
      * The supernova's cover tell (its charge's last {@link #NOVA_TELL} ticks, every {@link #NOVA_TELL_EVERY}): a thin aim
-     * of its light from its core to the eyes of each player it would burn now, none to one in cover, so who is exposed
-     * reads before the burst.
+     * of its light from its core to the eyes of each player it would burn now (and its target, whatever it is), none to one
+     * in cover, so who is exposed reads before the burst.
      */
     private void novaTell() {
         Vec3 core = position().add(0, getBbHeight() / 2, 0);
         for (LivingEntity e : novaReach(core, base(position()))) {
-            if (e instanceof Player && coverBetween(core, e).getType() == HitResult.Type.MISS) {
+            if ((e instanceof Player || e == getTarget()) && coverBetween(core, e).getType() == HitResult.Type.MISS) {
                 runFx(Fx2.beam(core, e.getEyePosition(), 0.14, NOVA_TELL_EVERY + 1).inner(0.05).color(SUN_HOT).with(Fx2.PULSE));
             }
         }
