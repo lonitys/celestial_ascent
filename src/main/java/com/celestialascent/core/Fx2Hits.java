@@ -412,6 +412,31 @@ public final class Fx2Hits {
         return segmentBoxDistanceSq(s.from(), beamHead(s, t), box) <= r * r;
     }
 
+    /** Most an end of a re-aimed beam moves between two of {@link #beamSweepHits}'s steps (blocks). */
+    public static final double BEAM_SWEEP_STEP = 0.25;
+
+    /**
+     * Whether a beam re-aimed in the tick just gone ({@code Fx2.Handle.aim}) touched a box on its way: every client eases
+     * a re-aimed beam's ends from where they were ({@code before}) to the new ones ({@code after}) over a tick
+     * ({@code FxStore.Entry#drawn}), so this asks {@link #beamHits} along that same ease, in steps short enough that no box
+     * slips between two (each end moves at most {@link #BEAM_SWEEP_STEP} a step), ending at {@code after} at age
+     * {@code t}. A sweeping beam hits whatever it was drawn crossing, at any speed; {@code before} equal to {@code after}
+     * is {@link #beamHits} itself.
+     *
+     * @throws IllegalArgumentException for a kind other than a beam
+     */
+    public static boolean beamSweepHits(Spec before, Spec after, double t, AABB box) {
+        if (after.kind() != Kind.BEAM) throw new IllegalArgumentException("Fx2Hits.beamSweepHits: not a beam but " + after.kind());
+        double move = Math.max(before.from().distanceTo(after.from()), before.to().distanceTo(after.to()));
+        int n = Math.max(1, (int) Math.ceil(move / BEAM_SWEEP_STEP));
+        for (int i = n; i >= 1; i--) { // from where it is now back along the ease
+            double f = (double) i / n;
+            Spec s = i == n ? after : after.ends(before.from().lerp(after.from(), f), before.to().lerp(after.to(), f));
+            if (beamHits(s, Math.max(0, t - 1 + f), box)) return true;
+        }
+        return false;
+    }
+
     /**
      * The exact squared distance between the segment from {@code a} to {@code b} and a box (0 where they meet). Along the
      * segment the distance to the box is convex and, between the points where a coordinate crosses one of the box's

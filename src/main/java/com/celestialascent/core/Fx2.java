@@ -242,6 +242,11 @@ public final class Fx2 {
             return new Spec(kind, material, from, to, width, height, inner, t, color, seed, mask, flags);
         }
 
+        /** The same effect between other ends: a beam, an arc or a jet re-aimed while it runs ({@link Handle#aim}). */
+        public Spec ends(Vec3 newFrom, Vec3 newTo) {
+            return new Spec(kind, material, newFrom, newTo, width, height, inner, ticks, color, seed, mask, flags);
+        }
+
         /** Gaps: bit i set means lane i (of {@link #LANES}, left to right along a wave's crest) has the material. */
         public Spec gaps(int laneMask) {
             return new Spec(kind, material, from, to, width, height, inner, ticks, color, seed, laneMask, flags);
@@ -391,6 +396,17 @@ public final class Fx2 {
 
         /** Ends it now on every client (it fades out over a few ticks); nothing if it already ended. */
         void stop();
+
+        /**
+         * Re-aims it while it runs: its ends move to {@code from} and {@code to}, everything else (its age, its life, its
+         * sizes) stays. For what follows something that moves: a beam that tracks its target, a tether to a flying minion,
+         * a low beam sweeping round. Every client eases the drawn ends from where they were to the new ones over the next
+         * tick ({@code FxStore.Entry#drawn}), so a beam re-aimed every tick turns smoothly; a hit reads
+         * {@link Fx2Hits#beamSweepHits} with the spec before and after, which checks that same ease. A player who starts
+         * tracking the boss later gets the effect as it is aimed now. Kinds whose {@code to} is no position (a volume)
+         * ignore it, and so does an effect that ended; ends that did not move send nothing.
+         */
+        default void aim(Vec3 from, Vec3 to) {}
 
         /** No effect: what a client-side call or a boss that is gone gets. */
         Handle NONE = new Handle() {

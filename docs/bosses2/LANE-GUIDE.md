@@ -517,6 +517,38 @@ class.
 
 Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
 
+#### Added in stage c (Empire lane): re-aiming a running effect
+
+A beam that follows its target, a tether to a flying minion, a low beam sweeping round its boss: what moves every tick is
+**re-aimed**, not started again (a new beam would shoot out and swell from nothing each tick and flicker).
+
+```java
+Fx2.Handle laser = fxStartedAgo(Fx2.beam(eye, end, 0.3, life + 6).inner(0.1), 6); // instant: full reach and width at once
+Fx2.Spec before = laser.spec();
+laser.aim(eye(), beamEnd());                                                      // every tick after
+for (LivingEntity e : enemiesIn(box))
+    if (Fx2Hits.beamSweepHits(before, laser.spec(), laser.age(), e.getBoundingBox())) strike(e, DAMAGE);
+```
+
+- **`Fx2.Handle.aim(from, to)`** moves a running effect's ends; its age, life and sizes stay. The server keeps the new
+  ends (`handle.spec()` returns them; a player who starts tracking the boss later gets the effect as aimed now) and sends
+  them to the players tracking it (`BossFxPayload.AIM`, registrar version `"4"`). Ends that did not move send nothing; an
+  ended effect and a volume (whose `to` is its wind) ignore it. For beams, arcs and jets; a sheet's ends are its
+  path, so re-aiming a wave is legal but makes no sense.
+- **The client eases** the drawn ends from where they were to the new ones over the tick after the next tick boundary
+  (`FxStore.Entry#drawn`, read by the renderer for the paint and the sheets' footprints): a beam re-aimed every tick
+  turns smoothly at any frame rate. The ease moves each end on a straight line, so it is a chord of a sweep's circle:
+  re-aim a turning beam every tick (10 degrees a tick at 13 blocks bows in by 0.05).
+- **`Fx2Hits.beamSweepHits(before, after, t, box)`**: whether the beam touched the box along that same ease between its
+  spec the tick before and now (steps of at most `BEAM_SWEEP_STEP`, a quarter block, at each end), ending at age `t`.
+  A sweeping beam hits whatever it was drawn crossing, at any speed (a single `beamHits` per tick would let a fast sweep
+  jump a player standing between two ticks' angles). With no move it is `beamHits`.
+- **An instant beam** (a laser has no flight): `fxStartedAgo(spec.ticks(life + 6), 6)` stands at its full reach and
+  width from its first tick (`beamReach` takes at most 6 ticks, `beamScale` swells over 2), so its first tick's hit
+  (`beamHits`) is the beam as drawn. Give a beam that hits through a window a life of 10 more than the window, so its
+  last-quarter thinning comes after the last hit, and stop it when the window ends.
+- Tests: `Fx2AimTests` (the payload, the store's ease and its box, trackers and newcomers, `beamSweepHits`).
+
 ---
 
 ## 4. Hard rules

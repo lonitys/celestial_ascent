@@ -7,6 +7,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.border.WorldBorder;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
@@ -50,7 +51,8 @@ public final class BossFx {
     /** A running effect and its handle. */
     private final class Running implements Fx2.Handle {
         final int id;
-        final Fx2.Spec spec;
+        /** As sent, with its ends as last aimed ({@link #aim}). */
+        Fx2.Spec spec;
         final long start;
         boolean ended;
 
@@ -79,6 +81,22 @@ public final class BossFx {
             ended = true;
             running.remove(this);
             for (ServerPlayer p : watchers) send(p, BossFxPayload.stop(boss.getId(), id));
+        }
+
+        /**
+         * New ends ({@link Fx2.Handle#aim}): checked as a new spec would be ({@link #prepare}: throws in development,
+         * dropped in production for ends outside the world border), kept for players who start tracking later, and sent
+         * to those tracking now.
+         */
+        @Override
+        public void aim(Vec3 from, Vec3 to) {
+            if (!running() || !spec.kind().toIsPosition() || from == null || to == null) return;
+            if (from.equals(spec.from()) && to.equals(spec.to())) return;
+            Fx2.Spec next = prepare(spec.ends(from, to), boss.level().getWorldBorder(), FMLEnvironment.production);
+            if (next == null) return;
+            spec = next;
+            watchers.removeIf(ServerPlayer::isRemoved);
+            for (ServerPlayer p : watchers) send(p, BossFxPayload.aim(boss.getId(), id, next.from(), next.to()));
         }
 
         boolean isLong() {
