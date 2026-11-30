@@ -17,7 +17,7 @@ import static com.celestialascent.ruins.RuinLoot.registered;
 
 /**
  * The Seraph sanctum (R-2c; tools/ruins/seraph.py): a white and gold celestial cloister on a sky island over the Fallen
- * Stars (fixed_y 228), its debris islands linked by broken bridges. Its vault loot, inscriptions, arena and tour.
+ * Stars (fixed_y 232): a quatrefoil cloister, its debris islands linked by broken bridges, a stair down to the plain. Its vault loot, inscriptions, arena and tour.
  */
 public final class SeraphSite implements RuinSite {
     public static final SeraphSite SITE = new SeraphSite();

@@ -16,7 +16,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * The Seraph sanctum's own GameTests (Ruins 2.0, R-2c): one short test per shared check ({@link RuinChecks}), the seraph's
  * crystal pillars on the real core, and its arena kept (the sanctum's six pillars stand, the floor where the seraph's own
- * pillars rise is open). Its band: X 62000 to 63500, Z 12000. The sanctum floats at its fixed_y (228) here too.
+ * pillars rise is open). Its band: X 62000 to 63500, Z 12000. The sanctum floats at its fixed_y (232) here too.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -35,6 +35,8 @@ public final class SeraphRuinTests {
             h.assertTrue(names.stream().filter(n -> n.contains("bridge_")).count() >= 3, "three bridges leave the island: " + names);
             h.assertTrue(names.stream().filter(n -> n.contains("/isle_")).count() >= 3, "three debris islands: " + names);
             h.assertTrue(names.stream().anyMatch(n -> n.contains("isle_arrival")), "the approach ends at the arrival landing: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("isle_shrine")), "the chapel's island: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("/stair_")), "the stair down to the plain: " + names);
             h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_hall_")), "the vault hall stands on the island: " + names);
         });
         h.succeed();
@@ -85,11 +87,14 @@ public final class SeraphRuinTests {
 
     /**
      * The seraph's arena on the ruin (spec 5, "the sanctum pillars"): its six quartz pillars stand with their crystals, and the
-     * floor where its own crystal pillars rise (radius 6.5 to 9.5 round the ground under it) is whole and open.
+     * floor where its own crystal pillars rise (radius 6.5 to 9.5 round the ground under it) is whole and open; in every core
+     * variant and turn (3 x 4 starts, the core alone).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
     public static void seraphPillarsStandAndTheirRingIsOpen(GameTestHelper h) {
-        SanctumChecks.placed(h, SERAPH, GEN_X + 500, Z, (start, altar) -> {
+        var seeds = SanctumChecks.everyCoreAndTurn(h.getLevel(), SERAPH, GEN_X + 500, Z);
+        CoreTests.eq(h, 12, seeds.size(), "starts covering every core variant in every turn");
+        for (long seed : seeds) SanctumChecks.placedStart(h, SERAPH, SanctumChecks.coreOnly(h.getLevel(), SERAPH, GEN_X + 500, Z, seed), (start, altar) -> {
             var level = h.getLevel();
             CoreTests.eq(h, 6, SanctumChecks.pillars(level, altar, 2, Blocks.QUARTZ_PILLAR, 3), "the sanctum's quartz pillars with their crystals");
             int floor = altar.getY() - 2, cells = 0, open = 0;
@@ -104,10 +109,29 @@ public final class SeraphRuinTests {
                     if (free) open++;
                 }
             }
-            h.assertTrue(open >= cells * 0.9, "the ring where the seraph's pillars rise is open: " + open + " of " + cells);
+            h.assertTrue(open >= cells * 0.9, "the ring where the seraph's pillars rise is open: " + open + " of " + cells + " (seed " + seed + ")");
         });
         h.succeed();
     }
+
+    /**
+     * The stair from the arrival landing down to the plain (R-2c): walked stone by stone by a survival player's rules
+     * ({@link SanctumChecks#stairWalk}) in four starts (four turns of the complex).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void seraphStairReachesThePlain(GameTestHelper h) {
+        var seeds = SanctumChecks.everyCoreAndTurn(h.getLevel(), SERAPH, GEN_X + 800, Z);
+        for (long seed : seeds.subList(0, Math.min(4, seeds.size()))) SanctumChecks.stairWalk(h, SERAPH, GEN_X + 800, Z, seed);
+        h.succeed();
+    }
+
+    /** The vault stays in its island's rock (R-2c), in three starts. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void seraphVaultStaysInTheRock(GameTestHelper h) {
+        for (long seed : new long[]{h.getLevel().getSeed(), 3, 11}) SanctumChecks.vaultInRock(h, SERAPH, GEN_X + 1100, Z, seed);
+        h.succeed();
+    }
+
 
     /**
      * The Astral Seraph on the real sanctum: its stage change raises its three crystal pillars on the ruin's floor (arena

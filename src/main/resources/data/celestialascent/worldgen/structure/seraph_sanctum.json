@@ -5,8 +5,8 @@
   "spawn_overrides": {},
   "terrain_adaptation": "none",
   "start_pool": "celestialascent:ruins/seraph/core",
-  "size": 9,
-  "max_distance_from_center": 72,
+  "size": 7,
+  "max_distance_from_center": 88,
   "ground_level": 26,
   "site": {
     "search_radius": 0,
@@ -16,7 +16,7 @@
     "outer_radius": 24,
     "water": "any",
     "biome_share": 0.5,
-    "fixed_y": 228
+    "fixed_y": 232
   },
   "sky_island": true
 }

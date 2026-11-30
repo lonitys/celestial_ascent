@@ -7,7 +7,7 @@
           "input_predicate": {
             "predicate_type": "minecraft:random_block_match",
             "block": "minecraft:quartz_bricks",
-            "probability": 0.04
+            "probability": 0.06
           },
           "location_predicate": {
             "predicate_type": "minecraft:always_true"

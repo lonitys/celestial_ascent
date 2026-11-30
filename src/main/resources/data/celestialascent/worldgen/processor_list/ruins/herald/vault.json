@@ -6,8 +6,8 @@
         {
           "input_predicate": {
             "predicate_type": "minecraft:random_block_match",
-            "block": "minecraft:smooth_sandstone",
-            "probability": 0.08
+            "block": "minecraft:cut_sandstone",
+            "probability": 0.06
           },
           "location_predicate": {
             "predicate_type": "minecraft:always_true"

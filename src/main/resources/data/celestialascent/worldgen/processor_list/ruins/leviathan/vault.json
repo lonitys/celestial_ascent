@@ -6,14 +6,14 @@
         {
           "input_predicate": {
             "predicate_type": "minecraft:random_block_match",
-            "block": "minecraft:deepslate_tiles",
-            "probability": 0.15
+            "block": "minecraft:purpur_block",
+            "probability": 0.05
           },
           "location_predicate": {
             "predicate_type": "minecraft:always_true"
           },
           "output_state": {
-            "Name": "minecraft:cracked_deepslate_tiles"
+            "Name": "minecraft:purpur_pillar"
           }
         }
       ]

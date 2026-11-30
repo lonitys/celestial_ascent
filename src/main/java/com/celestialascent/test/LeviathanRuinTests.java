@@ -16,8 +16,8 @@ import java.util.List;
 
 /**
  * The Leviathan sanctum's own GameTests (Ruins 2.0, R-2c): one short test per shared check ({@link RuinChecks}), the
- * leviathan's rim break on the real core, and its arena kept (spec 5: an island rim within 2 blocks of the void near the
- * fight floor, island columns 3 to 16 thick). Its band: X 64000 to 65500, Z 12000. The sanctum floats at its fixed_y (234).
+ * leviathan's rim break on the real core, and its arena kept (spec 5: the arena's own round island, its rim within 2 blocks
+ * of the void all round, columns 3 to 16 thick). Its band: X 64000 to 65500, Z 12000. The sanctum floats at its fixed_y (236).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -32,8 +32,10 @@ public final class LeviathanRuinTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void leviathanSanctumGeneratesWithClearRingAndReachableAltar(GameTestHelper h) {
         RuinChecks.generates(h, LEVIATHAN, GEN_X, Z, names -> {
-            h.assertTrue(names.stream().filter(n -> n.contains("bridge_")).count() >= 3, "three bridges leave the island: " + names);
-            h.assertTrue(names.stream().filter(n -> n.contains("/isle_")).count() >= 3, "three debris islands: " + names);
+            h.assertTrue(names.stream().filter(n -> n.contains("bridge_")).count() == 4, "four bridges leave the arena's island: " + names);
+            h.assertTrue(names.stream().filter(n -> n.contains("/isle_")).count() == 4, "four islands of the torn observatory: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("isle_observatory")), "the observatory's island: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("/stair_")), "the stair down to the plain: " + names);
             h.assertTrue(names.stream().anyMatch(n -> n.contains("isle_arrival")), "the approach ends at the arrival landing: " + names);
             h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_hall_")), "the vault hall stands on the island: " + names);
         });
@@ -64,29 +66,80 @@ public final class LeviathanRuinTests {
     }
 
     /**
-     * The island's rim on the ruin, as the leviathan reads it (NebulaLeviathan.rimColumns, home at the altar): the torn side
-     * gives it columns within 2 blocks of the void, 3 to 16 thick, reaching in to the fight ring's edge; all of them on the
-     * core's island (never under the vault hall, a bridge or a debris island). Its six purpur pillars stand.
+     * The arena's own round island on the ruin, as the leviathan reads it (NebulaLeviathan.rimColumns, home at the altar;
+     * R-2c: it fights on an island of the old sanctum's size, so its rim break runs all the way round, as designed): rim
+     * columns (within 2 blocks of the void, 3 to 16 thick) in every twelfth of the circle, in every core variant and turn
+     * (3 x 4 starts, the core alone). Its six purpur pillars stand.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void leviathanRimLiesAtTheVoidNearTheFloor(GameTestHelper h) {
-        SanctumChecks.placed(h, LEVIATHAN, GEN_X + 500, Z, (start, altar) -> {
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void leviathanRimRunsAllRoundItsIsland(GameTestHelper h) {
+        var seeds = SanctumChecks.everyCoreAndTurn(h.getLevel(), LEVIATHAN, GEN_X + 500, Z);
+        CoreTests.eq(h, 12, seeds.size(), "starts covering every core variant in every turn");
+        for (long seed : seeds) SanctumChecks.placedStart(h, LEVIATHAN, SanctumChecks.coreOnly(h.getLevel(), LEVIATHAN, GEN_X + 500, Z, seed), (start, altar) -> {
             var level = h.getLevel();
-            CoreTests.eq(h, 6, SanctumChecks.pillars(level, altar, 2, Blocks.PURPUR_PILLAR, 3), "the sanctum's purpur pillars with their crystals");
+            CoreTests.eq(h, 6, SanctumChecks.pillars(level, altar, 2, Blocks.PURPUR_PILLAR, 3), "the sanctum's purpur pillars with their crystals (seed " + seed + ")");
             NebulaLeviathan boss = SanctumChecks.boss(level, Stars.LEVIATHAN.get(), altar, 2, 3);
             boss.setNoAi(true);
             try {
                 List<BlockPos> rim = boss.rimColumns();
-                h.assertTrue(rim.size() >= 40, "the torn side's rim: " + rim.size() + " columns");
-                double nearest = rim.stream().mapToDouble(p -> Math.hypot(p.getX() - altar.getX(), p.getZ() - altar.getZ())).min().orElse(99);
-                h.assertTrue(nearest <= 19, "the rim reaches in near the fight floor: nearest " + nearest);
-                for (BlockPos p : rim) h.assertFalse(SanctumChecks.inOtherPiece(start, p), "a rim column under another piece: " + p.toShortString());
+                int[] sectors = new int[12];
+                for (BlockPos p : rim) {
+                    double a = Math.toDegrees(Math.atan2(p.getZ() - altar.getZ(), p.getX() - altar.getX()));
+                    sectors[(int) Math.floor(((a % 360) + 360) % 360 / 30.0) % 12]++;
+                }
+                h.assertTrue(rim.size() >= 100, "the rim all round: " + rim.size() + " columns (seed " + seed + ")");
+                for (int k = 0; k < 12; k++) h.assertTrue(sectors[k] >= 3, "rim columns between " + k * 30 + " and " + (k * 30 + 30) + " degrees: " + sectors[k] + " (seed " + seed + ")");
             } finally {
                 boss.discard();
             }
         });
         h.succeed();
     }
+
+    /**
+     * On the whole sanctum no other piece hangs on the arena's island (R-2c): no rim column lies under another piece, and the
+     * bridges start a block or two off the island's edge (a jump; the break takes nothing they rest on).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void leviathanBridgesHangOnNoRimColumn(GameTestHelper h) {
+        SanctumChecks.placed(h, LEVIATHAN, GEN_X + 500, Z, (start, altar) -> {
+            var level = h.getLevel();
+            NebulaLeviathan boss = SanctumChecks.boss(level, Stars.LEVIATHAN.get(), altar, 2, 3);
+            boss.setNoAi(true);
+            try {
+                List<BlockPos> rim = boss.rimColumns();
+                h.assertTrue(rim.size() >= 100, "the rim: " + rim.size());
+                for (BlockPos p : rim) {
+                    h.assertFalse(SanctumChecks.inOtherPiece(start, p), "a rim column under another piece: " + p.toShortString());
+                    for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                        h.assertFalse(SanctumChecks.inOtherPiece(start, p.relative(d)), "a piece beside a rim column: " + p.toShortString());
+                    }
+                }
+            } finally {
+                boss.discard();
+            }
+        });
+        h.succeed();
+    }
+
+    /**
+     * The stair from the arrival landing down to the plain (R-2c): walked stone by stone by a survival player's rules
+     * ({@link SanctumChecks#stairWalk}) in four starts (four turns of the complex).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void leviathanStairReachesThePlain(GameTestHelper h) {
+        var seeds = SanctumChecks.everyCoreAndTurn(h.getLevel(), LEVIATHAN, GEN_X + 800, Z);
+        for (long seed : seeds.subList(0, Math.min(4, seeds.size()))) SanctumChecks.stairWalk(h, LEVIATHAN, GEN_X + 800, Z, seed);
+        h.succeed();
+    }
+
+    /** The vault stays in its island's rock (R-2c), in three starts. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void leviathanVaultStaysInTheRock(GameTestHelper h) {
+        for (long seed : new long[]{h.getLevel().getSeed(), 3, 11}) SanctumChecks.vaultInRock(h, LEVIATHAN, GEN_X + 1100, Z, seed);
+        h.succeed();
+    }
+
 
     /**
      * The Nebula Leviathan on the real sanctum: its last stage change breaks the torn side's rim away (arena edits on the
@@ -96,6 +149,6 @@ public final class LeviathanRuinTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = ARENA_BATCH)
     public static void leviathanArenaRestoresOnTheRuin(GameTestHelper h) {
         RuinChecks.arenaRoundTrip(h, LEVIATHAN, ARENA_X, Z, (level, altar) -> SanctumChecks.boss(level, Stars.LEVIATHAN.get(), altar, 2, 3),
-                SanctumChecks.stageChange(0.3f), CelestialBoss.TRANSITION_TICKS + 30, 60);
+                SanctumChecks.stageChange(0.3f), CelestialBoss.TRANSITION_TICKS + 30, 100);
     }
 }

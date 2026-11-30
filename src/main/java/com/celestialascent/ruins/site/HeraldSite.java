@@ -17,7 +17,7 @@ import static com.celestialascent.ruins.RuinLoot.registered;
 
 /**
  * The Herald sanctum (R-2c; tools/ruins/herald.py): a sun temple of gilded stone with a cracked dais, on a sky island over
- * the Fallen Stars (fixed_y 222); its gold pillars stay the cover from the supernova. Its vault loot, inscriptions, arena and
+ * the Fallen Stars (fixed_y 228), a sun road of pylon islands to its arrival; its gold pillars stay the cover from the supernova. Its vault loot, inscriptions, arena and
  * tour.
  */
 public final class HeraldSite implements RuinSite {
@@ -81,7 +81,7 @@ public final class HeraldSite implements RuinSite {
     @Override
     public Tour tour() {
         return new Tour("celestialascent:fallen_stars", new int[][]{{1000, 1000}, {-3000, 2000}, {4000, -5000}},
-                new TourPieces("isle_shrine|isle_fragment", "vault_hall", "vault_ante", "vault_treasury|vault_sun_chamber", "approach_bridge", "approach_bridge", "vault_stairs"),
+                new TourPieces("isle_shrine|isle_pylon", "vault_hall", "vault_ante", "vault_treasury|vault_sun_chamber", "approach_bridge", "approach_bridge", "vault_stairs"),
                 new BossCheck("celestialascent:sun_herald", 0.6f, "eclipse"));
     }
 }

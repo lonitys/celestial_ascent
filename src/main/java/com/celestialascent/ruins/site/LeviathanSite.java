@@ -16,9 +16,9 @@ import static com.celestialascent.ruins.RuinLoot.item;
 import static com.celestialascent.ruins.RuinLoot.registered;
 
 /**
- * The Leviathan sanctum (R-2c; tools/ruins/leviathan.py): a nebula-stained observatory torn open, on a sky island over the
- * Fallen Stars (fixed_y 234). Its torn side keeps the island's rim within 2 blocks of the void near the fight floor, for the
- * leviathan's rim break. Its vault loot, inscriptions, arena and tour.
+ * The Leviathan sanctum (R-2c; tools/ruins/leviathan.py): a nebula-stained observatory torn open, on sky islands over the
+ * Fallen Stars (fixed_y 236). The arena has its own round island of the old size, so the leviathan's rim break runs all the
+ * way round it; the observatory's islands stand round it. Its vault loot, inscriptions, arena and tour.
  */
 public final class LeviathanSite implements RuinSite {
     public static final LeviathanSite SITE = new LeviathanSite();
@@ -75,13 +75,14 @@ public final class LeviathanSite implements RuinSite {
     /** The old sanctum's floor (radius 13, its pillars at 10) and a ring to 17.5; the altar on the dais, 2 over the floor. */
     @Override
     public List<RuinArena> arenas() {
-        return List.of(RuinArena.core(13.5, 17.5, 2));
+        // The arena is its own round island (radius 13.6 to 14.6): its fight ring is the island's edge beyond the old floor.
+        return List.of(RuinArena.core(13.5, 14.5, 2));
     }
 
     @Override
     public Tour tour() {
         return new Tour("celestialascent:fallen_stars", new int[][]{{1000, 1000}, {-3000, 2000}, {4000, -5000}},
-                new TourPieces("isle_shrine|isle_fragment", "vault_hall", "vault_ante", "vault_treasury|vault_orrery", "approach_bridge", "approach_bridge", "vault_stairs"),
+                new TourPieces("isle_ribs|isle_telescope", "vault_hall", "vault_ante", "vault_treasury|vault_orrery", "approach_bridge", "approach_bridge", "vault_stairs"),
                 new BossCheck("celestialascent:nebula_leviathan", 0.3f, "star_rain"));
     }
 }

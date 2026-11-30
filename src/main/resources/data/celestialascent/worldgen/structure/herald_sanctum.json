@@ -6,8 +6,8 @@
   "terrain_adaptation": "none",
   "start_pool": "celestialascent:ruins/herald/core",
   "size": 9,
-  "max_distance_from_center": 72,
-  "ground_level": 26,
+  "max_distance_from_center": 112,
+  "ground_level": 24,
   "site": {
     "search_radius": 0,
     "search_step": 8,
@@ -16,7 +16,7 @@
     "outer_radius": 24,
     "water": "any",
     "biome_share": 0.5,
-    "fixed_y": 222
+    "fixed_y": 228
   },
   "sky_island": true
 }
