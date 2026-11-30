@@ -1615,14 +1615,15 @@ public class StormTitan extends TitanBoss {
     }
 
     /**
-     * Its storm bursts out round it: a whirl of its cloud thrown wide from its feet ({@code reach}, opening in 3 ticks
-     * and gone in {@link #BURST_TICKS}) and {@link #BURST_ARCS} arcs of lightning flung from {@code from} out to its sides
+     * Its storm bursts out round it: a ring of its light racing out over the ground from its feet ({@code reach}, gone in
+     * {@link #BURST_TICKS}) and {@link #BURST_ARCS} arcs of lightning flung from {@code from} out to its sides
      * and behind it (never toward where it faces: the players, and the title card under it), a little up or down;
      * {@code death}: every way, as it blows apart.
      */
     private void stormBurst(Vec3 from, double reach, boolean death) {
         Vec3 feet = floor(position());
-        fx(Fx2.funnel(feet, reach * 1.3, death ? 6 : 4.5, BURST_TICKS).inner(reach * 0.7).color(CLOUD_COLOR).with(Fx2.COUNTER_CLOCKWISE));
+        // a ring of its light racing out over the ground (a whirl of cloud round the body read as a glass bucket)
+        fx(Fx2.pool(feet, reach * 1.2, BURST_TICKS).inner(reach * 0.8).height(0.05).material(Fx2.Material.LIGHT).color(BOLT_COLOR));
         for (int k = 0; k < BURST_ARCS; k++) {
             double deg = death ? 360.0 * k / BURST_ARCS + random.nextDouble() * 20 : 60 + 240.0 * k / (BURST_ARCS - 1) + random.nextDouble() * 12 - 6;
             double r = reach * (0.8 + random.nextDouble() * 0.4);

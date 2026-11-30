@@ -2268,7 +2268,7 @@ public final class StormTitanTests {
         CoreTests.eq(h, StormTitan.INTRO_WAKE + boss.clipLag(), boss.introWakeTick(), "the wake");
         CoreTests.eq(h, StormTitan.INTRO_CLAP + boss.clipLag(), boss.introClapTick(), "the clap");
         List<int[]> seen = new ArrayList<>(), funnels = new ArrayList<>(); // [scene tick, new bolts / funnels]
-        java.util.Set<Integer> knownBolts = new java.util.HashSet<>(), knownFunnels = new java.util.HashSet<>();
+        java.util.Set<Integer> knownBolts = new java.util.HashSet<>(), knownFunnels = new java.util.HashSet<>(), knownPools = new java.util.HashSet<>();
         int[] puffAt = {-1};
         h.onEachTick(() -> {
             if (boss.scene() != com.celestialascent.boss.BossScene.INTRO) return;
@@ -2277,7 +2277,7 @@ public final class StormTitanTests {
             if (n > 0) seen.add(new int[]{tick, n});
             int f = newFx(boss, knownFunnels, com.celestialascent.core.Fx2.Kind.FUNNEL);
             if (f > 0) funnels.add(new int[]{tick, f});
-            if (puffAt[0] < 0 && f > 0 && tick > 2) puffAt[0] = tick;
+            if (puffAt[0] < 0 && newFx(boss, knownPools, com.celestialascent.core.Fx2.Kind.POOL) > 0) puffAt[0] = tick;
         });
         clock.at(3, () -> CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs"));
         clock.at(CelestialBoss.INTRO_TICKS + 4, () -> {
@@ -2288,7 +2288,7 @@ public final class StormTitanTests {
             h.assertTrue(Math.abs(clap - boss.introClapTick() - 1) <= 1, "the clap's bolts on its tick: " + describe(seen));
             CoreTests.eq(h, 4, seen.get(seen.size() - 1)[1], "four bolts round it on the clap");
             h.assertTrue(!funnels.isEmpty() && funnels.get(0)[0] <= 2, "the knot of storm round it from the start: " + describe(funnels));
-            h.assertTrue(Math.abs(puffAt[0] - boss.introWakeTick() - 1) <= 1, "the knot bursts on the wake: " + describe(funnels));
+            h.assertTrue(Math.abs(puffAt[0] - boss.introWakeTick() - 1) <= 1, "the knot bursts on the wake (its ring): " + puffAt[0]);
             boss.discard();
             h.succeed();
         });
@@ -2357,7 +2357,7 @@ public final class StormTitanTests {
             if (n > 0) seen.add(new int[]{boss.deathTime, n});
             int a = newFx(boss, knownArcs, com.celestialascent.core.Fx2.Kind.ARC);
             if (a > 0) arcs.add(new int[]{boss.deathTime, a});
-            if (puffAt[0] < 0 && newFx(boss, knownFunnels, com.celestialascent.core.Fx2.Kind.FUNNEL) > 0) puffAt[0] = boss.deathTime;
+            if (puffAt[0] < 0 && newFx(boss, knownFunnels, com.celestialascent.core.Fx2.Kind.POOL) > 0) puffAt[0] = boss.deathTime;
         });
         h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(4, () -> {
@@ -2440,7 +2440,7 @@ public final class StormTitanTests {
             if (n > 0) seen.add(new int[]{boss.deathTime, n});
             int a = newFx(boss, knownArcs, com.celestialascent.core.Fx2.Kind.ARC);
             if (a > 0) arcs.add(new int[]{boss.deathTime, a});
-            if (puffAt[0] < 0 && newFx(boss, knownFunnels, com.celestialascent.core.Fx2.Kind.FUNNEL) > 0) puffAt[0] = boss.deathTime;
+            if (puffAt[0] < 0 && newFx(boss, knownFunnels, com.celestialascent.core.Fx2.Kind.POOL) > 0) puffAt[0] = boss.deathTime;
         });
         h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(4, () -> {

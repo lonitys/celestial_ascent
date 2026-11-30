@@ -979,7 +979,7 @@ accents (sparks, a few gust puffs).
 | sky strikes, rods | a bolt on each; during a rod's 20-tick warning an arc crackles up the rod (a storm point: across its circle); the rods' growth bolts and the stage-3 ring of bolts are bolts |
 | its storm (stage 2 on) | rain over its home (`STORM_RAIN_RADIUS` 28, 24 high, slanted, density 1, 1.4 in stage 3), always (the weather's thunderstorm still needs the cycle), made again when it ran out or after a reload (`passiveTick`, `storm`) |
 | stage change | its own burst (`stageChangeFx`, instead of the framework's ring of particles): a shock ring of light out to the shockwave's reach, 8 arcs thrown from its hips to the ground round it |
-| intro | the knot of storm it sleeps in is a low whirl of its cloud round it (a funnel opening from its first tick); the strike is a bolt onto it; on the wake the knot stops and its storm bursts out (`stormBurst`: a whirl thrown wide, 8 arcs flung to its sides and behind it); the clap's four bolts |
+| intro | the knot of storm it sleeps in is a low whirl of its cloud round it (a funnel opening from its first tick); the strike is a bolt onto it; on the wake the knot stops and its storm bursts out (`stormBurst`: a ring of its light racing out over the ground, 8 arcs flung to its sides and behind it); the clap's four bolts |
 | death | the arcs beat: 3 arcs from its chest into the ground beside and behind it; the last bolt onto it; the burst: `stormBurst` every way |
 | hiding | a bolt where it leaves and where it lands |
 
@@ -997,14 +997,25 @@ stagger stops it; the tempest's downpour and ring of arcs, its death stops them;
 when gone; the static fields' discs and arcs go with the fields at a stage change), `stageThreeMixHoldsAtHigh` (its real
 stage-3 mix, budget below). Changed: `lightningChangesNothing` (four drawn bolts, white-blue, with the flash, no bolt
 entity, the world untouched), the intro and death beat tests (they count the drawn bolts, arcs and funnels by handle:
-the strike's bolt, the knot from the start and its burst on the wake, the clap's four bolts; the death's three arcs, one
-last bolt, the burst's funnel and arcs), `stageThreeBoltsFitThePlainScene` (drawn bolts).
+the strike's bolt, the knot from the start and its burst (its ring) on the wake, the clap's four bolts; the death's three
+arcs, one last bolt, the burst's ring and arcs), `stageThreeBoltsFitThePlainScene` (drawn bolts).
 
 **Budget.** The real stage-3 mix (`stageThreeMixHoldsAtHigh`: the boss's `runningFx()` at 8 moments of the tempest and
 the eye, each at its distance from a fighter 10 blocks off, decided at high as the client would) costs at most 47k of
 the 70k at high, nothing lowered. The shared `bossStageThreeMixesHoldAtHigh` Storm entry is now its own effects (the
 closing wall, rain of 28 at 1.4, 4 bolts, 6 arcs). No cloud ceiling: a pool sheet 30 wide estimates 167k vertices (over
 twice the budget), so the "storm-cloud ceiling" of the spec is the rain's gloom and haze only.
+
+**Showcase.** `-PshowcaseOnly="boss2_storm_titan_fx.*"` (`stormFxShots`: 46 shots, every attack at its windup, impact and
+peak, wide and from a fighter's eyes, day and night; the sky strike, the rods charging and struck, the storm inside and
+outside, the stage-2 burst), with the full tour and the AnimCheck (`[AnimCheck] PASS: 6850 frames watched`); every shot
+looked at. Fixed from the shots: the gust's streaks read as water (now a faint light), the storm shots needed the titan's
+AI for the stage change, the death's and the wake's whirl of cloud wrapped the body like a glass bucket (now a ring of
+light on the ground; this last change is covered by the tests but was not shot again).
+
+**Known limits.** The cloud funnels (the intro's knot, the eye's wall) are water tinted slate: they read as a turning
+wall of grey water more than as cloud (no cloud material in Fx 2.0). No cloud ceiling (budget). Its bolts come from 26
+blocks over the strike, so a camera close under one sees only its lower part.
 
 **Shared files touched (stage c, Storm):**
 
@@ -1576,6 +1587,17 @@ eighth lost, all gone when broken), `longEffectsReachLateJoiners` (the streams' 
 the molten rain falls, then the cataclysm; 8 moments, a fighter 8 blocks off) costs at most 74k of the 70k at high, under
 the 77k where the budget starts lowering: nothing lowered (the cataclysm's 12 walls and seams with the 12 stream tubes are
 the peak). The shared `bossStageThreeMixesHoldAtHigh` Magma entry is now its own effects.
+
+**Showcase.** `-PshowcaseOnly="boss2_magma_titan_fx.*"` (`magmaFxShots`: 45 shots, every attack at its windup, impact and
+peak, wide and from a fighter's eyes, day and night; the shell rising, losing a plate, broken; the stage-2 burst, the
+cracks' surge and heat, the streams flowing and standing, its heat from inside), with the full tour, `fx_gallery_lava_*`
+and the AnimCheck (`[AnimCheck] PASS: 6850 frames watched`); every shot looked at. Fixed from the shots: the breath's light
+was a white screen for a camera inside the cone (dimmer colours), the geysers' eye shot stood inside a jet (moved).
+
+**Known limits.** The breath is still bright up close inside the cone (additive light, the core and sheath overlap); its
+flames are smooth light tubes, not flickering flame. The stream channels show their tube joints where segments bend. The
+meteors' trails are short (their fall is 16-20 ticks). The cracks' surge is low (0.8) and mostly hidden by the stage
+card in its scene.
 
 **Shared files touched (stage c, Magma):**
 
