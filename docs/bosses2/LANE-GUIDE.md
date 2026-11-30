@@ -357,8 +357,8 @@ wave.stop();                                                            // ends 
 | `Fx2.bolt(from, to, ticks)` | branching lightning, 2 to 4 branches, flickers 2 to 8 ticks | glow `width`, core `inner`; `FLASH` calls the sky-flash hook |
 | `Fx2.arc(from, to, ticks)` | crackling arc, re-forms every 2 ticks (chain lightning, zaps, tethers) | glow `width`, core `inner` |
 | `Fx2.blizzard / rain / embers / stardust / motes(base, radius, height, ticks)` | a volume (`Kind.VOLUME`): flakes or streaks filling a cylinder on `base`, wrapping inside it, thinning out round warning zones; the camera inside gets a capped local fog (whiteout, haze, void dark) | `.wind(x, y, z)` blocks a second (blizzard: east 11 by default; `to` holds it, no position), `.density(d)` (0 to 4), `.inner(r)` a hollow middle, `Fx2.volumeBox(base, halfX, halfZ, height, ticks)` a box; fills in over its first ticks, thins over its last |
-| `Fx2.beam(from, to, radius, ticks)` | a beam: a scrolling hot core in a coloured glow, soft tapered ends, flares where it starts and ends | glow `width`, core `inner` (a third); shoots out over a sixth of its life (`beamReach`), thins over its last quarter (`beamScale`); `PULSE`; light (default; `.color` for lasers and repair beams) or void (a dark core) |
-| `Fx2.debris(from, landing, spread, piece, ticks)` | pieces thrown from `from` on arcs, landing within `spread` of `landing` (its height is the floor), bouncing and sliding to a stop, sinking away at the end | `Fx2.Piece`: `ICE_SHARD`, `ROCK`, `LAVA_BOMB` (glowing, crusting, ember trail), `FEATHER` (swings down), `ARMOR` (`.color` tints it), `STAR` (glowing, sparkling trail), `END_STONE`; `.count(n)`, `.height(h)` the arcs' top above the higher end, `.inner(s)` the size |
+| `Fx2.beam(from, to, radius, ticks)` | a beam: a scrolling hot core in a coloured glow, soft tapered ends, flares where it starts and ends | glow `width`, core `inner` (a third); shoots out over a sixth of its life, never under 1 or over 6 ticks (`beamReach`), thins over its last quarter (`beamScale`); `PULSE`; light (default; `.color` for lasers and repair beams) or void (a dark core) |
+| `Fx2.debris(from, landing, spread, piece, ticks)` | pieces thrown from `from` on arcs, landing within `spread` of `landing` (its height is the floor), bouncing and sliding to a stop, sinking away at the end | `Fx2.Piece`: `ICE_SHARD`, `ROCK`, `LAVA_BOMB` (glowing, crusting, ember trail), `FEATHER` (swings down), `ARMOR` (`.color` tints it), `STAR` (glowing, sparkling trail), `END_STONE`; `.count(n)`, `.height(h)`: each arc tops out 0.55 to 1.15 times `h` above the higher end, `.inner(s)` the size |
 
 Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID)` (water by default, its biome's water colour pulled toward a clear
 ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; nebula is violet, rose and teal gas with stars in it, glowing faintly, a rose edge; void is near-black violet with faint veins of light and a violet edge), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
@@ -369,7 +369,7 @@ material picks what fills it: ice snow, water rain, lava embers and ash, nebula 
 kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never reorders or removes one. A client that
 gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
 kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Bump the payload
-registrar version (`core/Net.java`, now `"2"`) whenever a payload's layout or decoding changes.
+registrar version (`core/Net.java`, now `"3"`) whenever a payload's layout or decoding changes.
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
 `BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a
@@ -446,30 +446,54 @@ class.
   shows through, a thick wave still hides it: `fx_gallery_depth_beam_behind_*`); additive glow (lava glow and cracks,
   light, lightning, beams, glints, embers, bomb trails), depth tested; the lightning cores' depth.
 - **Volumes** are a pure function of the spec and the time (`Fx2Shapes.volumeFlake`: wrapped in cells, no per-flake
-  state); each quality draws a nested share of every cell's flakes, all of them within 14 blocks of the camera and a
-  thinning share farther (each grown to keep its share of the view), the nearest first up to a cap per volume. They thin
-  to a quarter inside warning zones (and a block round them), and a zone in a volume draws its lines after the flakes.
+  state); each quality draws a nested share of every cell's flakes (in strata whose numbers rise with their index, so a
+  far cell stops at its first flake past its keep), all of them within 14 blocks and a thinning share farther (each grown
+  to keep its share of the view); a big volume thins out from a nearer radius, its own (worked out once for a camera
+  standing in it, so moving or turning never changes a flake). Only the cells in the view's frustum are visited, the
+  nearest 1500 at most, and at most three times the cap's flakes are worked out: **the cost is bounded whatever the
+  size** (measured at high with the camera inside: radius 14 height 12 0.10 ms, radius 64 height 40 0.20 ms, density 4
+  0.21 ms; it was 2.7 and 5.9 ms). Flakes fade in over a narrow band of their keep, grow faint toward the region's sides
+  and top and over warning zones, cross-fade at the swaps to their far quads and fade where they wrap in their cells:
+  nothing pops. Snow and rain spread a few veils evenly over the volume and, **seen from outside, draw haze slices**:
+  7 upright sheets across the line to the volume, through its depth, each its chord wide and the volume high, alpha
+  `1 - exp(-sigma ds)` (sigma 0.065 snow, 0.05 rain, per block times the density), a tiling haze texture drifting with
+  the wind, gusts and fall; they fade out over the depth the fog fades in over (-1 to 3 blocks), so walking in hands over
+  to the fog (`fx_gallery_haze_*`). Embers, star dust, motes and glints stay sparse. Volumes thin to a quarter in the air
+  up to 3 blocks over a warning zone (and a block round it) and on the line of sight from the camera to the zone, never a
+  column up to the sky; a zone in a volume draws its lines after the flakes.
 - **Fog and the sky flash**: inside a volume the fog closes in (a blizzard to 24 blocks, never nearer; rain, embers,
-  nebula and void less) and takes its colour, fading in and out over five ticks; a bolt with `FLASH` brightens the sky and
-  the fog for two ticks near its strike (once per stroke, never white). Accessibility in
-  `config/celestialascent-client.toml`: `fx.flashes = false` turns the flash off, `fx.fog = FULL | REDUCED | OFF` scales
-  the fog.
+  nebula and void less), starts 7 blocks out and takes its colour, fading in and out over five ticks; it listens late
+  (low priority, cancelled events too) and steps aside in water, lava and powder snow and for a blind or darkened player.
+  A bolt with `FLASH` brightens the fog for two ticks near its strike (once per stroke, never white; a bolt just behind
+  the camera too); only a strong strike (power 0.5) asks for vanilla's sky flash, at most once per 36 ticks (it lights the
+  whole world: a Storm stage 3 striking twice a second would flicker). Accessibility in
+  `config/celestialascent-client.toml`: `fx.flashes = false` turns our flashes off (vanilla's "Hide Lightning Flashes"
+  too), `fx.fog = FULL | REDUCED | OFF` scales the fog.
+- **Budget**: the estimates are upper bounds (a sheet's grid with the share of its extra layers it is measured to draw
+  at most, `SheetPainter.extraShare`; a volume's flakes a camera in it can see, its slices and the cells it visits), a
+  whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
+  silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
+  the 70k budget, under the 77k where lowering starts; Frost 71k, Storm 50k, Magma 45k, the others under 20k).
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
-  blizzard, whirlpool, waves, lava pools, embers, beams, arcs, bolts and debris bursts) measured through `fx.quality`; it
-  fails (a crash report, after the shots) when the fx renderer's 99th percentile frame at high passes 2 ms, and logs low,
-  medium and ultra.
+  blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
+  bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It
+  fails (a crash report, after the shots) when at high the fx renderer's CPU p99 passes 2 ms, the GPU's time on the fx
+  stages (a timer query through the backend) passes 2 ms at p99, the whole frame's p99 passes the empty view's by 4 ms,
+  the Tide mix lowers anything, or a measurement is missing; it logs low, medium and ultra too.
 - **Warning zones stay readable**: a zone under a sheet, or behind a sheet that hides what is behind it (not light)
   from where the camera stands (the line to its origin, its middle or its far end), keeps its fill under the effect (seen
   through it) and draws its rim and its moving front after the sheets, so a zone's outline and timing always show on top
   of the effects. The sheets count as they stand now, not their whole life's box. A zone in real water or under stained
   glass keeps all of itself in the entity pass (lines drawn after the translucent blocks would be hidden by them there):
   `fx_gallery_zone_flooded`.
-- **Real water and glass hide effects**: the sheets are depth tested against the world, so an effect behind (or under)
-  real water or stained glass is cut off by it. Place an effect on the water's surface, not below it: `floor(p)` finds
+- **Real water and glass hide effects**: the sheets and the debris are depth tested against the world, so an effect
+  behind (or under) real water or stained glass is cut off by it (a rock thrown behind a pond vanishes behind its
+  surface). Place an effect on the water's surface, not below it: `floor(p)` finds
   the bed under water (water is not ground), so lift such an origin to the top of its water column (the first block up
   that is not water); keep effects out of glassed rooms.
-- **Port boundary**: the painters and the renderer talk only to `FxBackend` (sprites, quads into the four layers, the
-  frame's stages, the zones drawn on top); the port pass reimplements `VanillaFxBackend` per Minecraft version.
+- **Port boundary**: the painters and the renderer talk only to `FxBackend` (sprites, quads into the five layers, the
+  frame's stages, the zones drawn on top, the fog and flashes, which blocks are translucent, the GPU timer); the port
+  pass reimplements `VanillaFxBackend` per Minecraft version.
 
 Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
 
