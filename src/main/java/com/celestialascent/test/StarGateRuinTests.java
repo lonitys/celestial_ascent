@@ -2,9 +2,13 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.empire.Empire;
+import com.celestialascent.core.Travel;
 import com.celestialascent.ruins.RuinPlacer;
+import com.celestialascent.ruins.RuinStructure;
 import com.celestialascent.ruins.site.StarGateSite;
 import com.celestialascent.stars.StarGatePedestalBlock;
+import com.celestialascent.stars.StarPortalBlock;
+import com.celestialascent.stars.StarPortalBlock.Arrival;
 import com.celestialascent.stars.Stars;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,12 +19,20 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 /**
  * The star gate's own GameTests (Ruins 2.0, R-2c): one short test per shared check ({@link RuinChecks}), and the gate itself
@@ -125,6 +137,108 @@ public final class StarGateRuinTests {
             RuinChecks.restore(level, area);
         }
         h.succeed();
+    }
+
+    /**
+     * Arrivals from the gate land on the Fallen Stars' own ground (R-2c), never on a sanctum floating over the gate's column
+     * (about one gate in ten sent every arrival onto one: pillar tops, a bridge, the fight floor, and turned a floor block
+     * into the return portal). A sanctum's core placed over the column, 40 blocks over generated terrain, so the world's
+     * surface there ends on its fight floor: the arrival stands on the natural ground under it, the return portal goes on
+     * natural ground, and no block of the sanctum changes. The test server bakes only its preset's dimensions (no Fallen
+     * Stars), so this runs the same code in its End, end stone the natural ground; the dev world's tour checks the Fallen Stars.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = BATCH)
+    public static void starGateArrivalsLandOnTheGroundNotOnASanctum(GameTestHelper h) {
+        ServerLevel stars = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.END);
+        java.util.function.Predicate<BlockState> natural = st -> st.is(Blocks.END_STONE);
+        var gen = stars.getChunkSource().getGenerator();
+        int x = 61500, z = 40000, ground = 0;
+        for (int i = 0; i < 400 && ground < 40; i++) { // a column on an outer island
+            x += 32;
+            ground = gen.getBaseHeight(x, z, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, stars, stars.getChunkSource().randomState());
+        }
+        h.assertTrue(ground >= 40, "an outer End island near " + x + " " + z);
+        var holder = RuinPlacer.structure(stars, "seraph_sanctum").orElseThrow();
+        RuinStructure ruin = (RuinStructure) holder.value();
+        int floorY = ground + 40;
+        PoolElementStructurePiece core = RuinStructure.core(ruin.startAt(stars, holder, x, z, floorY, 1));
+        h.assertTrue(core != null, "the sanctum assembles");
+        StructureStart start = new StructureStart(ruin, new ChunkPos(x >> 4, z >> 4), 0, new PiecesContainer(List.of(core)));
+        BoundingBox box = core.getBoundingBox();
+        List<BlockState> before = read(stars, box);
+        Arrival a = null;
+        try {
+            RuinPlacer.place(stars, start);
+            int surface = stars.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            h.assertTrue(surface > floorY, "the world's surface at the gate's column ends on the sanctum now: " + surface);
+            List<BlockState> placed = read(stars, box);
+            a = StarPortalBlock.arrival(stars, x, z, natural);
+            h.assertTrue(a != null, "an arrival spot near the column");
+            h.assertTrue(a.stand().getY() < box.minY(), "the arrival stands under the sanctum, on the plain: " + a);
+            h.assertTrue(Math.abs(a.stand().getX() - x) <= StarPortalBlock.ARRIVAL_SEARCH && Math.abs(a.stand().getZ() - z) <= StarPortalBlock.ARRIVAL_SEARCH,
+                    "near the gate's column: " + a);
+            for (BlockPos at : List.of(a.stand().below(), a.portal())) {
+                var st = stars.getBlockState(at);
+                h.assertTrue(natural.test(st), "natural ground at " + at.toShortString() + ": " + st);
+            }
+            h.assertTrue(stars.getBlockState(a.stand()).getCollisionShape(stars, a.stand()).isEmpty()
+                    && stars.getBlockState(a.stand().above()).getCollisionShape(stars, a.stand().above()).isEmpty(), "room to stand");
+            BlockPos stand = StarPortalBlock.arrive(stars, x, z, a);
+            CoreTests.eq(h, a.stand(), stand, "the traveller stands where the arrival was found");
+            h.assertTrue(stars.getBlockState(a.portal()).is(Stars.STAR_PORTAL.get()), "the return portal in the natural ground");
+            h.assertTrue(placed.equals(read(stars, box)), "no block of the sanctum changed");
+        } finally {
+            write(stars, box, before);
+            if (a != null) stars.setBlock(a.portal(), Blocks.END_STONE.defaultBlockState(), 2 | 16);
+        }
+        h.succeed();
+    }
+
+    /**
+     * The Fallen Stars' holes lead to the Abyss (R-2c measured the real level: about 4 % of its columns are open from the sky
+     * to the void, the nearest within about 150 blocks of nine places in ten). A player who has not beaten the Sun Herald
+     * and drops out of the bottom stays (the Abyss rejects them); one who has arrives on the Abyss's ground, the fall of 200
+     * blocks forgotten. The test server has neither dimension (it bakes only its preset's): its End stands in for the Abyss.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void aWorthyFallThroughTheFallenStarsLandsAliveInTheAbyss(GameTestHelper h) {
+        var server = h.getLevel().getServer();
+        ServerLevel abyss = server.getLevel(net.minecraft.world.level.Level.END);
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        try {
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.teleportTo(1500.5, -63, 1500.5);
+            p.setHealth(p.getMaxHealth());
+            p.fallDistance = 200;
+            h.assertFalse(com.celestialascent.abyss.Abyss.fallInto(p, abyss), "without the Sun Herald beaten the Abyss rejects the player");
+            h.assertTrue(p.level() == h.getLevel(), "and they stay");
+            com.celestialascent.progress.Progress.recordKill(p, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald"));
+            p.fallDistance = 200;
+            float hp = p.getHealth(); // (the Herald's constellation raises the maximum)
+            h.assertTrue(com.celestialascent.abyss.Abyss.fallInto(p, abyss), "with the Sun Herald beaten the fall leads on");
+            h.assertTrue(p.level() == abyss, "into the other level");
+            CoreTests.eq(h, 0f, p.fallDistance, "the fall is forgotten (no fall damage on landing)");
+            BlockPos at = p.blockPosition();
+            h.assertTrue(abyss.getBlockState(at.below()).isSolid() && abyss.getBlockState(at).getCollisionShape(abyss, at).isEmpty()
+                    && abyss.getBlockState(at.above()).getCollisionShape(abyss, at.above()).isEmpty(), "standing on ground at " + at.toShortString());
+            h.assertTrue(p.isAlive() && p.getHealth() == hp, "alive and unhurt: " + p.getHealth() + ", before " + hp);
+        } finally {
+            server.getPlayerList().remove(p);
+        }
+        h.succeed();
+    }
+
+    private static List<BlockState> read(ServerLevel level, BoundingBox box) {
+        List<BlockState> out = new java.util.ArrayList<>();
+        for (BlockPos q : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) out.add(level.getBlockState(q));
+        return out;
+    }
+
+    private static void write(ServerLevel level, BoundingBox box, List<BlockState> states) {
+        int i = 0;
+        for (BlockPos q : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            level.setBlock(q, states.get(i++), 2 | 16);
+        }
     }
 
     private static BlockHitResult hit(BlockPos pos) {

@@ -55,19 +55,94 @@ public class StarPortalBlock extends Block {
         ServerLevel stars = from.getServer().getLevel(Travel.FALLEN_STARS);
         if (stars == null) return;
         Travel.rememberReturn(p);
-        int x = p.getBlockX(), z = p.getBlockZ();
-        BlockPos top = Travel.surface(stars, x, z);
-        BlockPos stand;
-        if (top == null) {
-            stand = Travel.platform(stars, new BlockPos(x, 110, z), Stars.STARSTONE_BRICKS.get().defaultBlockState(), 3);
-            stars.setBlockAndUpdate(new BlockPos(x + 3, 110, z), Stars.STAR_PORTAL.get().defaultBlockState());
-        } else {
-            stand = top;
-            if (stars.getBlockState(top.offset(3, -1, 0)).isSolid()) stars.setBlockAndUpdate(top.offset(3, -1, 0), Stars.STAR_PORTAL.get().defaultBlockState());
-        }
+        BlockPos stand = arrive(stars, p.getBlockX(), p.getBlockZ());
         Travel.teleport(p, stars, Vec3.atBottomCenterOf(stand));
         p.setPortalCooldown(100);
         stars.playSound(null, stand, SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 0.8f, 1.5f);
+    }
+
+    /** Where an arrival stands and where its return portal goes ({@link #arrival}). */
+    public record Arrival(BlockPos stand, BlockPos portal) {}
+
+    /** How far from the gate's column {@link #arrival} looks for a clear spot (blocks). */
+    public static final int ARRIVAL_SEARCH = 48;
+
+    /**
+     * Takes an arrival from the gate at (x, z) to the Fallen Stars: finds its spot ({@link #arrival}), turns the natural
+     * starstone there into the return portal, and returns where the traveller stands. Over the void with no ground near (no
+     * spot found) a small platform of starstone bricks at y 110 carries both, as before.
+     */
+    public static BlockPos arrive(ServerLevel stars, int x, int z) {
+        return arrive(stars, x, z, arrival(stars, x, z));
+    }
+
+    /** {@link #arrive(ServerLevel, int, int)} with the arrival found already (null: the platform). */
+    public static BlockPos arrive(ServerLevel stars, int x, int z, Arrival a) {
+        if (a == null) {
+            BlockPos stand = Travel.platform(stars, new BlockPos(x, 110, z), Stars.STARSTONE_BRICKS.get().defaultBlockState(), 3);
+            stars.setBlockAndUpdate(new BlockPos(x + 3, 110, z), Stars.STAR_PORTAL.get().defaultBlockState());
+            return stand;
+        }
+        stars.setBlockAndUpdate(a.portal(), Stars.STAR_PORTAL.get().defaultBlockState());
+        return a.stand();
+    }
+
+    /**
+     * Where an arrival from the gate at (x, z) stands in the Fallen Stars (R-2c): on the terrain itself, its height taken
+     * from the generator (a sanctum floating over the column does not count: arrivals used to land on its pillars, its
+     * bridges or its fight floor), on natural starstone, with room to stand, in a column no structure piece reaches into
+     * within 3 blocks over the ground; and the return portal 3 blocks east of it on natural starstone too (never a structure's
+     * block), at most 2 higher or lower. The column at (x, z) if it qualifies, else the nearest one found in rings out to
+     * {@link #ARRIVAL_SEARCH} blocks; null if none does (over the void).
+     */
+    public static Arrival arrival(ServerLevel stars, int x, int z) {
+        return arrival(stars, x, z, s -> s.is(Stars.STARSTONE.get()) || s.is(Stars.STARLIT_STARSTONE.get()));
+    }
+
+    /**
+     * {@link #arrival(ServerLevel, int, int)} in any level, {@code natural} telling its natural ground (the GameTests: the test
+     * server has no Fallen Stars, so they run it in its End, on end stone).
+     */
+    public static Arrival arrival(ServerLevel level, int x, int z, java.util.function.Predicate<BlockState> natural) {
+        for (int r = 0; r <= ARRIVAL_SEARCH; r += 2) {
+            for (int dx = -r; dx <= r; dx += 2) {
+                for (int dz = -r; dz <= r; dz += 2) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    Arrival a = arrivalAt(level, x + dx, z + dz, natural);
+                    if (a != null) return a;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Arrival arrivalAt(ServerLevel level, int x, int z, java.util.function.Predicate<BlockState> natural) {
+        BlockPos ground = naturalGround(level, x, z, natural);
+        if (ground == null) return null;
+        BlockPos portal = naturalGround(level, x + 3, z, natural);
+        if (portal == null || Math.abs(portal.getY() - ground.getY()) > 2) return null;
+        return new Arrival(ground.above(), portal);
+    }
+
+    /**
+     * The terrain's top block at (x, z) (the generator's height), if it is natural ground with two blocks of room over it
+     * and no structure piece in it or within 3 blocks over it; else null.
+     */
+    private static BlockPos naturalGround(ServerLevel stars, int x, int z, java.util.function.Predicate<BlockState> natural) {
+        stars.getChunk(x >> 4, z >> 4); // generated in full: structures and features are placed
+        var gen = stars.getChunkSource().getGenerator();
+        int y = gen.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, stars,
+                stars.getChunkSource().randomState());
+        if (y <= stars.getMinBuildHeight() + 1) return null;
+        BlockPos top = new BlockPos(x, y - 1, z);
+        if (!natural.test(stars.getBlockState(top))) return null;
+        for (int dy = 1; dy <= 2; dy++) {
+            if (!stars.getBlockState(top.above(dy)).getCollisionShape(stars, top.above(dy)).isEmpty()) return null;
+        }
+        for (int dy = 0; dy <= 4; dy++) {
+            if (stars.structureManager().getStructureWithPieceAt(top.above(dy), s -> true).isValid()) return null;
+        }
+        return top;
     }
 
     @Override
