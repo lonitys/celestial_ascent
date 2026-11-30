@@ -1,8 +1,7 @@
 """Shared builders for the R-2c ruins (the star gate in the End, the three sanctums over the Fallen Stars).
 
   * fallen star fragments and their craters;
-  * an irregular ground disc (the core's edge, no square outline) and baked-in weathering;
-  * sky islands: an island body with a rounded, ragged underside under a floor layer, debris islands, broken bridges;
+  * an irregular ground disc (the core's edge, no square outline), 2D noise and baked-in weathering;
   * vault pieces in any palette: the spiral stair, chambers with sockets, the cap.
 
 Every builder takes a Tpl and a random.Random (or seeds one), so each variant is reproducible.
@@ -182,38 +181,6 @@ def crater(t, cx, cz, floor_y, radius, rnd, rim, scorch, depth=2, keep=lambda x,
     return fragment(t, cx, cz, cy + 1, rnd, size=size if size is not None else max(1, int(radius / 2)))
 
 
-# ---------------------------------------------------------------------- sky islands
-def island_body(t, cx, cz, top_y, edge, depth_at, rnd, rock, ore=None, ore_share=0.03, top_mat=None, rim_mat=None, keep=None):
-    """An island under a floor layer: every column inside ``edge(x, z)`` (an outline radius) gets rock from top_y - 1 down
-    to its underside, top_y - depth_at(d, r) (d: its distance from (cx, cz), r: the outline radius at its angle), ragged by
-    a block. top_mat (or None: leave the floor to the caller) is laid on top_y, rim_mat on its outer 1.2 blocks.
-    Returns the columns filled."""
-    cols = []
-    for x in range(t.w):
-        for z in range(t.d):
-            if keep is not None and not keep(x, z):
-                continue
-            d, r = math.hypot(x - cx, z - cz), edge(x, z)
-            if d > r:
-                continue
-            bottom = top_y - max(1, int(depth_at(d, r) + rnd.uniform(-0.8, 0.8)))
-            for y in range(max(0, bottom), top_y):
-                v = rnd.random()
-                t.set(x, y, z, ore if (ore and v < ore_share) else S.mat(rock, x, y, z))
-            if top_mat is not None:
-                t.set(x, top_y, z, S.mat(rim_mat if (rim_mat and d > r - 1.2) else top_mat, x, top_y, z))
-            cols.append((x, z))
-    return cols
-
-
-def ellipsoid_depth(d0, edge_min=1.0, power=0.5):
-    """An underside like half an ellipsoid: depth d0 in the middle, about edge_min at the outline."""
-    def depth(d, r):
-        u = min(1.0, d / max(r, 0.1))
-        return max(edge_min, d0 * (1 - u * u) ** power)
-    return depth
-
-
 # ---------------------------------------------------------------------- vault pieces (any palette)
 SHAFT_RING = [(x, 1) for x in range(1, 6)] + [(5, z) for z in range(2, 6)] + [(x, 5) for x in range(4, 0, -1)] + \
     [(1, z) for z in range(4, 1, -1)]
@@ -224,135 +191,73 @@ def _tpl(w, h, d):
     return Tpl(w, h, d)
 
 
-def shell_fill(t, inside, pad, shell, salt):
-    """A ragged rock mass round a box (inside: (x0, y0, z0, x1, y1, z1)), up to ``pad`` thick, never above the box's top:
-    a piece that hangs under a sky island looks like a lump of the island's underside."""
-    x0, y0, z0, x1, y1, z1 = inside
-    for x in range(t.w):
-        for z in range(t.d):
-            for y in range(t.h):
-                dx = max(0, x0 - x, x - x1)
-                dz = max(0, z0 - z, z - z1)
-                dy = max(0, y0 - y, y - y1)
-                if dx == dy == dz == 0 or y > y1:
-                    continue
-                if math.sqrt(dx * dx + dz * dz + (dy * 1.3) ** 2) <= pad - 1.4 + 1.4 * hash01(x, y, z, salt):
-                    t.set(x, y, z, S.mat(shell, x, y, z))
-
-
-def vault_stairs(pool_entry, wall, pillar, landing, stairs, shell=None):
+def vault_stairs(pool_entry, wall, pillar, landing, stairs):
     """A spiral shaft 7 x 7 under the hall (frost's): 16 steps round a pillar, down 16 blocks; the doorway at the bottom in
-    its west wall, its socket leading to ``pool_entry``. With ``shell`` (a palette) a ragged rock mass up to 3 thick wraps
-    its sides and bottom, and its doorway runs out through it to the template's west side."""
-    pad = 3 if shell else 0
-    t = _tpl(7 + 2 * pad, 17 + pad, 7 + 2 * pad)
-    o = pad
-    if shell:
-        shell_fill(t, (o, o, o, o + 6, o + 16, o + 6), pad, shell, 41)
-        t.over_void = True
+    its west wall, its socket leading to ``pool_entry``."""
+    t = _tpl(7, 17, 7)
     for x in range(7):
         for y in range(17):
             for z in range(7):
                 inner = 2 <= x <= 4 and 2 <= z <= 4
-                t.set(o + x, o + y, o + z, pillar if inner else S.mat(wall, x, y, z))
+                t.set(x, y, z, pillar if inner else S.mat(wall, x, y, z))
     for i, (x, z) in enumerate(SHAFT_RING):
         y = 16 - i
         for yy in range(y + 1, 17):
-            t.set(o + x, o + yy, o + z, 'air')
+            t.set(x, yy, z, 'air')
         if i == 0:
-            t.set(o + x, o + y, o + z, landing)
+            t.set(x, y, z, landing)
         else:
-            t.stairs(o + x, o + y, o + z, stairs, facing_to((x, z), SHAFT_RING[i - 1]))
-    for x in range(-pad, 1):  # the doorway (through the shell to the side)
-        for z in (2, 3, 4):
-            for y in (1, 2, 3):
-                t.set(o + x, o + y, o + z, 'air')
-        if x < 0:
-            for y in (0, 4):
-                for z in (1, 2, 3, 4, 5):
-                    t.set(o + x, o + y, o + z, S.mat(wall, x, y, z))
-            for y in (1, 2, 3):
-                for z in (1, 5):
-                    t.set(o + x, o + y, o + z, S.mat(wall, x, y, z))
+            t.stairs(x, y, z, stairs, facing_to((x, z), SHAFT_RING[i - 1]))
+    for z in (2, 3, 4):
+        for y in (1, 2, 3):
+            t.set(0, y, z, 'air')
     for (x, y, z) in ((2, 4, 3), (3, 8, 4), (4, 12, 3)):
-        t.lantern(o + x, o + y, o + z)
-    t.jigsaw(o + 2, o + 16, o + 1, 'up_north', TOP, DOWN, 'minecraft:empty', 'minecraft:air')
-    t.jigsaw(0, o + 1, o + 3, 'west_up', OUT, IN, pool_entry, 'minecraft:air')
+        t.lantern(x, y, z)
+    t.jigsaw(2, 16, 1, 'up_north', TOP, DOWN, 'minecraft:empty', 'minecraft:air')
+    t.jigsaw(0, 1, 3, 'west_up', OUT, IN, pool_entry, 'minecraft:air')
     return t
 
 
-def room(w, h, d, exits, floor, wall, ceiling, shell=None):
+def room(w, h, d, exits, floor, wall, ceiling):
     """A vault chamber w x d (walls included), floor y = 0, ceiling y = h - 1; the entry in the north wall's middle, exits
-    ('south', 'east', 'west') as doorways 3 wide and 3 high with their sockets ([(side, pool)]). With ``shell`` a ragged rock
-    mass up to 3 thick wraps it (it hangs over the void), and each doorway runs out through it as a short passage to the
-    template's side, where its socket is: the room then lies ``t.pad`` blocks in from the sides and the bottom."""
-    pad = 3 if shell else 0
-    t = _tpl(w + 2 * pad, h + pad, d + 2 * pad)
-    o = pad
-    if shell:
-        shell_fill(t, (o, o, o, o + w - 1, o + h - 1, o + d - 1), pad, shell, w * 7 + d * 13 + h)
-        t.over_void = True
+    ('south', 'east', 'west') as doorways 3 wide and 3 high with their sockets ([(side, pool)])."""
+    t = _tpl(w, h, d)
     for x in range(w):
         for z in range(d):
             for y in range(h):
                 edge = x in (0, w - 1) or z in (0, d - 1)
                 if y == 0:
-                    t.set(o + x, o + y, o + z, S.mat(floor, x, y, z))
+                    t.set(x, y, z, S.mat(floor, x, y, z))
                 elif y == h - 1:
-                    t.set(o + x, o + y, o + z, S.mat(wall, x, y, z) if edge else S.mat(ceiling, x, y, z))
+                    t.set(x, y, z, S.mat(wall, x, y, z) if edge else S.mat(ceiling, x, y, z))
                 elif edge:
-                    t.set(o + x, o + y, o + z, S.mat(wall, x, y, z))
+                    t.set(x, y, z, S.mat(wall, x, y, z))
                 else:
-                    t.set(o + x, o + y, o + z, 'air')
+                    t.set(x, y, z, 'air')
 
     def door(side):
-        """Opens a doorway 3 wide, 3 high in that wall and (with a shell) a passage to the template's side; returns the
-        socket's cell (template coordinates)."""
-        if side in ('north', 'south'):
-            zw = 0 if side == 'north' else d - 1
-            step = -1 if side == 'north' else 1
-            for k in range(0, pad + 1):
-                z = o + zw + step * k
-                for xx in (-2, -1, 0, 1, 2):
-                    x = o + w // 2 + xx
-                    for y in range(0, 5):
-                        side_wall = abs(xx) == 2 or y in (0, 4)
-                        if k == 0 and side_wall:
-                            continue
-                        t.set(x, o + y, z, S.mat(floor if y == 0 else wall, x, y, z) if side_wall else 'air')
-            return (o + w // 2, o + 1, o + zw + step * pad)
-        xw = 0 if side == 'west' else w - 1
-        step = -1 if side == 'west' else 1
-        for k in range(0, pad + 1):
-            x = o + xw + step * k
-            for zz in (-2, -1, 0, 1, 2):
-                z = o + d // 2 + zz
-                for y in range(0, 5):
-                    side_wall = abs(zz) == 2 or y in (0, 4)
-                    if k == 0 and side_wall:
-                        continue
-                    t.set(x, o + y, z, S.mat(floor if y == 0 else wall, x, y, z) if side_wall else 'air')
-        return (o + xw + step * pad, o + 1, o + d // 2)
-    x, y, z = door('north')
-    t.jigsaw(x, y, z, 'north_up', IN, OUT, 'minecraft:empty', 'minecraft:air')
+        if side == 'north':
+            cells = [(w // 2 + k, 0) for k in (-1, 0, 1)]
+        elif side == 'south':
+            cells = [(w // 2 + k, d - 1) for k in (-1, 0, 1)]
+        elif side == 'east':
+            cells = [(w - 1, d // 2 + k) for k in (-1, 0, 1)]
+        else:
+            cells = [(0, d // 2 + k) for k in (-1, 0, 1)]
+        for (x, z) in cells:
+            for y in (1, 2, 3):
+                t.set(x, y, z, 'air')
+        return cells[1]
+    x, z = door('north')
+    t.jigsaw(x, 1, z, 'north_up', IN, OUT, 'minecraft:empty', 'minecraft:air')
     for side, pool in exits:
-        x, y, z = door(side)
-        t.jigsaw(x, y, z, side + '_up', OUT, IN, pool, 'minecraft:air')
-    t.pad = o
+        x, z = door(side)
+        t.jigsaw(x, 1, z, side + '_up', OUT, IN, pool, 'minecraft:air')
     return t
 
 
-def cap(mats, shell=None):
-    """A doorway's blocking wall (the vault pools' fallback); with a shell, a lump of rock round it."""
-    if shell:
-        t = _tpl(5, 5, 2)
-        for x in range(5):
-            for y in range(5):
-                for z in range(2):
-                    t.set(x, y, z, S.mat(shell, x, y, z) if (z == 1 or x in (0, 4) or y in (0, 4)) else mats[(x + y) % len(mats)])
-        t.jigsaw(2, 1, 0, 'north_up', IN, OUT, 'minecraft:empty', mats[0])
-        t.over_void = True
-        return t
+def cap(mats):
+    """A doorway's blocking wall (the vault pools' fallback)."""
     t = _tpl(3, 4, 1)
     for x in range(3):
         for y in range(4):
