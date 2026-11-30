@@ -224,8 +224,10 @@ watch), `tide_boss_stage` (the pool round the titan on the real floor); `storm_0
 **Storm: more shrines, on high ground** (the Storm Titan is summoned only at a shrine, and the primordial core needs all four
 titan cores).
 - Frost and villages by the ruin's own biome-aware `avoid` (vanilla's frost zone took 102 of 243 mountain cells whatever
-  their biome); biomes added: windswept forest, savanna plateau, cherry grove; biome share 0.5, min_y 78; search radius 40
-  (range 72 + 40 + 16).
+  their biome); biomes added: windswept forest, savanna plateau, cherry grove (windswept savanna was in already; the cold
+  highlands, frozen peaks, snowy slopes and grove, stay the frost shrine's); biome share 0.5 and min_y 78 (the review said
+  about 0.6 and 80; the first bench at 0.6: the full shrine on 8 of 243 mountain cells and 5 of 486 mixed ones, before the
+  centre check and the fallback); search radius 40 (range 72 + 40 + 16).
 - `high_ground` (new site rule): the core at most a block under the median of the land round it, higher candidates first;
   the land may fall 14 round it, so the approach climbs.
 - A compact fallback in the same set, `storm_shrine_compact` (weight 1 against 4): the same three cores without wings and
