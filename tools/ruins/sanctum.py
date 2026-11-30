@@ -223,18 +223,16 @@ def core(th, variant):
 
 
 # ====================================================================== bridges (rigid, over the void)
-def bridge(th, seed, length, gap=None, exit_pool=None, sway=0, stub=False):
+def bridge(th, seed, length, gap=None, exit_pool=None, sway=0):
     """A broken bridge running north from its entry (south end, its deck at y = 1, a spine under it at y = 0) to its exit:
-    a deck 3 wide with crumbling railings, missing slabs, chains hanging under it. ``gap``: (from, to) z rows with no deck
-    (a jump of one or two blocks). ``stub``: it ends in the void, no exit."""
+    a deck 3 wide with crumbling railings and missing slabs, posts with lights. ``gap``: (from, to) z rows with no deck (a
+    jump of one or two blocks); ``sway``: its middle bends this far aside."""
     rnd = random.Random(seed)
     t = Tpl(7, 5, length)
     t.over_void = True
     for z in range(length):
         cx = 3 + (round(sway * math.sin(math.pi * z / max(1, length - 1))) if sway else 0)
         if gap and gap[0] <= z <= gap[1]:
-            continue
-        if stub and z < length // 3 + rnd.randint(-1, 1):
             continue
         end = z < 2 or z > length - 3
         t.set(cx, 0, z, S.mat(th.bridge_spine, cx, 0, z))
@@ -254,11 +252,7 @@ def bridge(th, seed, length, gap=None, exit_pool=None, sway=0, stub=False):
                         t.set(x, 3, z, th.post_top, **th.post_top_props)
                 elif rnd.random() < 0.6:
                     t.set(x, 2, z, th.rail)
-        if z % 3 == 1 and t.get(cx, 0, z) is not None and rnd.random() < 0.5:
-            pass
-    # chains under the deck's edge slabs? (the deck is the second layer: nothing may hang under the spine's layer)
-    if not stub:
-        t.jigsaw(3, 1, 0, 'north_up', BRIDGE_OUT, ISLE_IN, exit_pool, th.socket_block)
+    t.jigsaw(3, 1, 0, 'north_up', BRIDGE_OUT, ISLE_IN, exit_pool, th.socket_block)
     t.jigsaw(3, 1, length - 1, 'south_up', BRIDGE_IN, GATE, 'minecraft:empty', th.socket_block)
     return t
 
