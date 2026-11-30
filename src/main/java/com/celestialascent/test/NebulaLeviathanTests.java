@@ -1810,7 +1810,12 @@ public final class NebulaLeviathanTests {
         clock.at(START, () -> boss[0].setHealth(boss[0].getMaxHealth() * 0.3f));
         clock.at(START + 4, () -> {
             List<WarningZone> zones = zones(h, boss[0], Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true);
-            h.assertFalse(boss[0].riftSpots().isEmpty(), "the rim became rifts");
+            // What it was doing, should this fail again (it failed once in phase 3 step B, cause unknown).
+            h.assertFalse(boss[0].riftSpots().isEmpty(), "the rim became rifts (phase " + boss[0].phase() + ", scene "
+                    + boss[0].scene() + ", health " + boss[0].getHealth() + "/" + boss[0].getMaxHealth() + ", tick "
+                    + boss[0].tickCount + ", lag " + clock.lag() + ", test tick " + h.getTick() + ", rim columns "
+                    + boss[0].rimColumns().size() + ", home " + h.relativePos(boss[0].home()) + ", at "
+                    + h.relativeVec(boss[0].position()) + ")");
             CoreTests.eq(h, boss[0].riftSpots().size(), zones.size(), "a steady zone on each rift");
             rifts[0] = zones.size();
             rift[0] = zones.get(0).position();
