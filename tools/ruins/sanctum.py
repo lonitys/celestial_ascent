@@ -35,6 +35,9 @@ import shapes as S  # noqa: E402
 import starlib as L  # noqa: E402
 from tpl import NS, Tpl  # noqa: E402
 import make_star_structures  # noqa: E402
+import tpl  # noqa: E402
+
+tpl.use_mod_full_blocks()  # starstone and the gate frame are full blocks (walls connect to them)
 
 # ---------------------------------------------------------------------- the core's frame
 W = 65          # the core template is W x W

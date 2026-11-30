@@ -246,16 +246,25 @@ NON_FULL = ('stairs', 'slab', 'fence', '_wall', 'pane', 'iron_bars', 'door', 'tr
             'candle', 'celestialascent:', 'pickle', 'kelp', 'vine', 'gate', 'snow', 'skull', 'head', 'pot', 'grindstone')
 
 
-# The mod's own full blocks (every other celestialascent block counts as not full: tablets, altars, crystals).
+# The mod's own full blocks (every other celestialascent block counts as not full: tablets, altars, crystals). Opt-in per
+# generator (use_mod_full_blocks(); R-2c's star ruins): walls connect to them and solid() counts them, which changes the
+# output of a generator that uses them without knowing (lane B's Abyss citadel stays as it was).
 FULL_MOD = ('celestialascent:starstone', 'celestialascent:starlit_starstone', 'celestialascent:starstone_bricks',
             'celestialascent:stardust_ore', 'celestialascent:star_gate_frame', 'celestialascent:abyssal_stone',
             'celestialascent:void_essence_ore')
+_full_mod = False
+
+
+def use_mod_full_blocks(on=True):
+    """Count FULL_MOD as full blocks from now on in this process (a generator calls it before it builds)."""
+    global _full_mod
+    _full_mod = on
 
 
 def is_full(real):
     if real is None:
         return False
-    if real in FULL_MOD:
+    if _full_mod and real in FULL_MOD:
         return True
     if real in ('minecraft:snow_block', 'minecraft:powder_snow'):
         return real == 'minecraft:snow_block'

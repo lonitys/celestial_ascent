@@ -287,11 +287,16 @@ class StarCrystals(unittest.TestCase):
         t.set(0, 3, 1, NS + ':star_crystal', facing='east', waterlogged='false')  # grows east out of the block west of it
         self.assertEqual(1, len(checks.unsupported(t)))
 
-    def test_starstone_counts_as_a_full_block(self):
+    def test_starstone_counts_as_a_full_block_when_asked(self):
         import tpl
-        self.assertTrue(tpl.is_full(NS + ':starstone_bricks'))
-        self.assertFalse(tpl.is_full(NS + ':star_crystal'))
-        self.assertFalse(tpl.is_full(NS + ':lore_tablet'))
+        self.assertFalse(tpl.is_full(NS + ':starstone_bricks'), 'off by default: other generators stay as they were')
+        tpl.use_mod_full_blocks()
+        try:
+            self.assertTrue(tpl.is_full(NS + ':starstone_bricks'))
+            self.assertFalse(tpl.is_full(NS + ':star_crystal'))
+            self.assertFalse(tpl.is_full(NS + ':lore_tablet'))
+        finally:
+            tpl.use_mod_full_blocks(False)
 
 if __name__ == '__main__':
     unittest.main()
