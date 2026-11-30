@@ -237,42 +237,284 @@ public final class Fx2PaintTests {
     }
 
     /**
-     * A volume thins out inside a warning zone: a quarter of its flakes there, all of them away from it; flakes inside
-     * the zone's footprint and margin drop to about {@link FxThin#INSIDE}.
+     * A volume thins out over a warning zone ({@link FxThin}): in the air just over its floor (up to 3 blocks) its flakes
+     * a quarter as strong (their alpha summed), all of it higher up (no column cut up to the sky), and a quarter on the
+     * line of sight from the camera to the zone, all of it beside it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void volumesThinOutInsideZones(GameTestHelper h) {
+        Spec s = Fx2.stardust(O, 12, 10, 400).seed(81); // star dust: no gusts' curtains (and under its cap: no nearer radius)
+        Vec3 zone = O.add(5, 0, 0);
+        // in it, beside the zone: low over the zone a quarter, high over it all
+        double[][] near = thinned(s, O.add(-4, 4, -8), zone, (x, y, z) -> {
+            double hx = x - zone.x, hz = z - zone.z, hy = y - zone.y;
+            return hx * hx + hz * hz < 3.5 * 3.5 ? hy < 2.5 ? 0 : hy > 6 ? 1 : -1 : -1;
+        });
+        double low = near[1][0] / (double) Math.max(1, near[0][0]), high = near[1][1] / (double) Math.max(1, near[0][1]);
+        check(h, near[0][0] > 25 && near[0][1] > 25, "enough flakes to judge (alpha summed): " + near[0][0] + " low, " + near[0][1] + " high");
+        check(h, low > 0.12 && low < 0.4, "about a quarter left just over the zone: " + near[1][0] + " of " + near[0][0]);
+        check(h, high > 0.85, "all of them high over it: " + near[1][1] + " of " + near[0][1]);
+        // outside it, the zone in it 15 blocks off: on the line of sight a quarter, a few blocks beside it all
+        Vec3 cam = O.add(5, 5, -20), aim = zone.add(0, 0.3, 0);
+        double[][] sight = thinned(s, cam, zone, (x, y, z) -> {
+            double ax = aim.x - cam.x, ay = aim.y - cam.y, az = aim.z - cam.z, len2 = ax * ax + ay * ay + az * az;
+            double px = x - cam.x, py = y - cam.y, pz = z - cam.z, f = (px * ax + py * ay + pz * az) / len2;
+            if (f < 0.45 || f > 0.8) return -1;
+            double dx = px - ax * f, dy = py - ay * f, dz = pz - az * f, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double r = 0.3 + (4 - 0.3) * f;
+            return d < r - 0.5 ? 0 : d > r + 3 && d < r + 6 && y - O.y > 4 ? 1 : -1;
+        });
+        double on = sight[1][0] / (double) Math.max(1, sight[0][0]), beside = sight[1][1] / (double) Math.max(1, sight[0][1]);
+        check(h, sight[0][0] > 20 && sight[0][1] > 20, "enough flakes to judge the sight (alpha summed): " + sight[0][0] + " on, " + sight[0][1] + " beside");
+        check(h, on > 0.1 && on < 0.42, "about a quarter left on the line of sight: " + sight[1][0] + " of " + sight[0][0]);
+        check(h, beside > 0.85, "all of them beside it: " + sight[1][1] + " of " + sight[0][1]);
+        h.succeed();
+    }
+
+    /** Where a flake lies (world position): the group it counts in, or -1 for none. */
+    private interface Group {
+        int of(double x, double y, double z);
+    }
+
+    /**
+     * Draws {@code s} from {@code cam} without and with a circle zone of radius 4 at {@code zone}: per pass the flakes'
+     * alpha summed in group 0 and group 1 ({@code [pass][group]}).
+     */
+    private static double[][] thinned(Spec s, Vec3 cam, Vec3 zone, Group group) {
         FxPainters painters = new FxPainters();
         Recorder r = new Recorder();
-        Spec s = Fx2.stardust(O, 12, 8, 400).seed(81); // star dust: no gusts' curtains (and under its cap: no nearer radius)
         r.box = Fx2Shapes.bounds(s).inflate(1e-3);
-        Vec3 cam = O.add(5, 4, -8); // in it, beside the zone: the flakes over the zone all near
         r.cx = cam.x;
         r.cy = cam.y;
         r.cz = cam.z;
-        int[] counts = new int[2];
+        double[][] counts = new double[2][2];
         for (int pass = 0; pass < 2; pass++) {
             FxThin thin = new FxThin();
-            if (pass == 1) thin.add(com.celestialascent.boss.Telegraph.Shape.CIRCLE, O.x + 5, O.y, O.z, Float.NaN, 4, 0);
+            if (pass == 1) thin.add(com.celestialascent.boss.Telegraph.Shape.CIRCLE, zone.x, zone.y, zone.z, Float.NaN, 4, 0);
             painters.thin(pass == 1 ? thin : null);
             r.quads = new ArrayList<>();
             r.only = null;
-            r.begin();
-            painters.paint(r, s, 200, 1, FxQuality.ULTRA, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y, cam.z,
-                    FxBackend.FULL_BRIGHT);
-            for (String q : r.quads) { // flakes within 3.5 of (5, 0) from the centre: inside the circle
+            for (int k = 0; k < 10; k++) { // ten moments: the flakes move on, more of them to count
+                r.begin();
+                painters.paint(r, s, 200 + 9.7 * k, 1, FxQuality.ULTRA, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y,
+                        cam.z, FxBackend.FULL_BRIGHT);
+            }
+            for (String q : r.quads) { // each flake by its quad's middle
                 String[] f = q.split(",");
-                double x = cam.x + (Float.parseFloat(f[1]) + Float.parseFloat(f[11])) / 2 - (O.x + 5);
-                double z = cam.z + (Float.parseFloat(f[3]) + Float.parseFloat(f[13])) / 2 - O.z;
-                if (x * x + z * z < 3.5 * 3.5) counts[pass]++;
+                double x = cam.x + (Float.parseFloat(f[1]) + Float.parseFloat(f[11])) / 2;
+                double y = cam.y + (Float.parseFloat(f[2]) + Float.parseFloat(f[12])) / 2;
+                double z = cam.z + (Float.parseFloat(f[3]) + Float.parseFloat(f[13])) / 2;
+                int g = group.of(x, y, z);
+                if (g >= 0) counts[pass][g] += (Integer.parseInt(f[21]) >>> 24) / 255.0;
             }
         }
         painters.thin(null);
         r.quads = null;
-        double share = counts[1] / (double) Math.max(1, counts[0]);
-        check(h, counts[0] > 40, "enough flakes to judge: " + counts[0]);
-        check(h, share > 0.12 && share < 0.4, "about a quarter left inside the zone: " + counts[1] + " of " + counts[0]);
+        return counts;
+    }
+
+    /**
+     * A volume's cost is bounded whatever its size: the largest and densest blizzard with the camera inside visits at most
+     * {@code VolumePainter.MAX_VISIT} cells and works out at most a few times its cap of flakes; and with a view only the
+     * cells in it (looking away from it, no flakes; what it draws is some of what it draws unculled).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void volumesCostIsBounded(GameTestHelper h) {
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        Spec huge = Fx2.blizzard(O, 64, 64, 4000).density(4).seed(77);
+        r.box = Fx2Shapes.bounds(huge).inflate(1e-3);
+        Vec3 cam = O.add(3, 2, 2);
+        r.cx = cam.x;
+        r.cy = cam.y;
+        r.cz = cam.z;
+        for (FxQuality q : FxQuality.values()) {
+            r.begin();
+            painters.paint(r, huge, 300, 1, q, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y, cam.z,
+                    FxBackend.FULL_BRIGHT);
+            int[] work = painters.volumeWork(huge, q, FxForm.FULL);
+            check(h, work[0] <= work[2], q + ": cells visited " + work[0] + ", at most " + work[2]);
+            check(h, work[1] <= work[3], q + ": flakes worked out " + work[1] + ", at most " + work[3]);
+            check(h, r.vertices > 0 && r.vertices <= painters.estimate(huge, q, FxForm.FULL), q + ": drawn " + r.vertices);
+        }
+        // a view: just outside a small blizzard, looking away from it (no flakes: its veils and haze slices are left to
+        // the frustum), then across it
+        Spec s = Fx2.blizzard(O, 9, 7, 400).seed(41);
+        r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+        Vec3 out = O.add(-12, 2, 1);
+        r.cx = out.x;
+        r.cy = out.y;
+        r.cz = out.z;
+        List<String> all = paintQuads(painters, r, s, 150, out, null);
+        List<String> away = paintQuads(painters, r, s, 150, out, view(-1, 0, 0.1));
+        List<String> across = paintQuads(painters, r, s, 150, out, view(1, -0.05, 1.4));
+        check(h, away.size() < all.size() / 3, "looking away: far fewer quads (" + away.size() + " of " + all.size() + ")");
+        check(h, across.size() > away.size() && across.size() < all.size(), "looking across it: " + across.size() + " of " + all.size());
+        for (List<String> seen : List.of(away, across)) {
+            List<String> extra = new ArrayList<>(seen);
+            extra.removeAll(all);
+            check(h, extra.isEmpty(), "what a view draws is some of what is drawn unculled: " + extra.size() + " not");
+        }
+        painters.view(null);
         h.succeed();
+    }
+
+    /** A frustum looking along (dx, dy, dz) from the camera: 70 degrees high, 16:9 (as the game's, camera relative). */
+    private static com.celestialascent.client.fx.FxView view(double dx, double dy, double dz) {
+        org.joml.Matrix4f m = new org.joml.Matrix4f().perspective((float) Math.toRadians(70), 16 / 9f, 0.05f, 512)
+                .lookAt(0, 0, 0, (float) dx, (float) dy, (float) dz, 0, 1, 0);
+        var v = new com.celestialascent.client.fx.FxView();
+        org.joml.Vector4f p = new org.joml.Vector4f();
+        for (int i = 0; i < 6; i++) {
+            m.frustumPlane(i, p);
+            v.plane(i, p.x, p.y, p.z, p.w);
+        }
+        return v;
+    }
+
+    private static List<String> paintQuads(FxPainters painters, Recorder r, Spec s, double t, Vec3 cam, com.celestialascent.client.fx.FxView view) {
+        painters.view(view);
+        r.quads = new ArrayList<>();
+        r.only = FxBackend.Layer.SHEET;
+        r.begin();
+        painters.paint(r, s, t, 1, FxQuality.HIGH, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y, cam.z,
+                FxBackend.FULL_BRIGHT);
+        List<String> out = r.quads;
+        r.quads = null;
+        painters.view(null);
+        return out;
+    }
+
+    /**
+     * A big volume's veils spread evenly over it (not all on its -x side, as picking them in grid order did): seen from
+     * its middle, about as many on each side of it, both ways.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void volumeVeilsSpreadEvenly(GameTestHelper h) {
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        Spec s = Fx2.blizzard(O, 40, 16, 400).seed(42);
+        r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+        Vec3 cam = O.add(0, 30, 0); // high over its middle: every veil far enough to show
+        r.cx = cam.x;
+        r.cy = cam.y;
+        r.cz = cam.z;
+        FxBackend.Sprite veil = r.sprite(com.celestialascent.client.fx.FxSprites.SNOW_VEIL);
+        int[] sides = new int[4];
+        int veils = 0;
+        for (int k = 0; k < 4; k++) {
+            r.quads = new ArrayList<>();
+            r.only = FxBackend.Layer.SHEET;
+            r.begin();
+            painters.paint(r, s, 100 + 13 * k, 1, FxQuality.ULTRA, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y,
+                    cam.z, FxBackend.FULL_BRIGHT);
+            for (String q : r.quads) {
+                String[] f = q.split(",");
+                float u = Float.parseFloat(f[4]), v = Float.parseFloat(f[5]);
+                if (u < veil.u0() - 1e-6 || u > veil.u1() + 1e-6 || v < veil.v0() - 1e-6 || v > veil.v1() + 1e-6) continue;
+                double x = (Float.parseFloat(f[1]) + Float.parseFloat(f[11])) / 2 + cam.x - O.x;
+                double z = (Float.parseFloat(f[3]) + Float.parseFloat(f[13])) / 2 + cam.z - O.z;
+                veils++;
+                sides[x < 0 ? 0 : 1]++;
+                sides[z < 0 ? 2 : 3]++;
+            }
+        }
+        r.quads = null;
+        check(h, veils >= 40, "veils drawn: " + veils);
+        for (int i = 0; i < 4; i++) {
+            check(h, sides[i] >= veils / 5, "veils on every side of its middle (-x, +x, -z, +z): " + Arrays.toString(sides));
+        }
+        h.succeed();
+    }
+
+    /**
+     * Nothing in a volume pops: as the camera moves in small steps (through the clump and glow swaps) and as time goes on
+     * in small steps (flakes wrapping in their cells, thinning at the region's edges), every quad that appears or goes
+     * from one step to the next is faint (it faded in or out: {@link #POP}), for snow, rain and embers.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
+    public static void volumesNeverPop(GameTestHelper h) {
+        List<Spec> specs = List.of(Fx2.blizzard(O, 9, 7, 400).seed(41), Fx2.rain(O, 8, 6, 400).seed(48), Fx2.embers(O, 9, 6, 400).seed(44));
+        int[] next = {0};
+        h.onEachTick(() -> { // one volume a tick (the watchdog)
+            if (next[0] >= specs.size() * 2) return;
+            int k = next[0]++;
+            Spec s = specs.get(k / 2);
+            boolean moveCamera = k % 2 == 0;
+            String problem = pops(s, moveCamera);
+            if (problem != null) h.fail(s.material() + (moveCamera ? " (camera moving)" : " (time going on)") + ": " + problem);
+            else if (next[0] == specs.size() * 2) h.succeed();
+        });
+    }
+
+    /**
+     * The most alpha a quad may appear or go with from one step to the next (a twentieth of a block, or of a tick): a flake
+     * fades in over a twentieth of its keep (a few tenths of a block where the keep falls with distance), a whole flake
+     * popping in is half to all of its alpha.
+     */
+    private static final float POP = 0.3f;
+
+    /** {@link #volumesNeverPop} for one volume and one way of stepping: the problem found, or null. */
+    private static String pops(Spec s, boolean moveCamera) {
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+        Map<String, List<float[]>> before = null;
+        int checked = 0;
+        for (int step = 0; step < 60; step++) {
+            Vec3 cam = moveCamera ? O.add(-2.5 + 0.05 * step, 2, -1.2 + 0.02 * step) : O.add(1, 2, -1);
+            double t = moveCamera ? 150 : 150 + 0.04 * step;
+            r.cx = cam.x;
+            r.cy = cam.y;
+            r.cz = cam.z;
+            r.quads = new ArrayList<>();
+            r.only = FxBackend.Layer.SHEET;
+            r.begin();
+            painters.paint(r, s, t, 1, FxQuality.HIGH, FxForm.FULL, FxPainters.DEFAULT_WATER, new FxPainters.Memo(), cam.x, cam.y, cam.z,
+                    FxBackend.FULL_BRIGHT);
+            Map<String, List<float[]>> now = new HashMap<>(); // by sprite and world middle, rounded: alpha, middle
+            for (String q : r.quads) {
+                String[] f = q.split(",");
+                float mx = 0, my = 0, mz = 0;
+                for (int c = 0; c < 4; c++) {
+                    mx += Float.parseFloat(f[1 + c * 5]) / 4;
+                    my += Float.parseFloat(f[2 + c * 5]) / 4;
+                    mz += Float.parseFloat(f[3 + c * 5]) / 4;
+                }
+                float alpha = (Integer.parseInt(f[21]) >>> 24) / 255f;
+                double wx = cam.x + mx, wy = cam.y + my, wz = cam.z + mz;
+                now.computeIfAbsent(f[4] + "|" + Math.round(wx * 4) + "," + Math.round(wy * 4) + "," + Math.round(wz * 4), k -> new ArrayList<>())
+                        .add(new float[]{alpha, (float) wx, (float) wy, (float) wz});
+            }
+            if (before != null) {
+                for (var e : now.entrySet()) for (float[] v : e.getValue()) if (v[0] > POP && !near(before, e.getKey(), v)) {
+                    return "a quad appeared at alpha " + v[0] + " (step " + step + ", at " + v[1] + " " + v[2] + " " + v[3] + ")";
+                }
+                for (var e : before.entrySet()) for (float[] v : e.getValue()) if (v[0] > POP && !near(now, e.getKey(), v)) {
+                    return "a quad went at alpha " + v[0] + " (step " + step + ", at " + v[1] + " " + v[2] + " " + v[3] + ")";
+                }
+                checked += r.quads.size();
+            }
+            before = now;
+        }
+        r.quads = null;
+        return checked < 2000 ? "too few quads to judge: " + checked : null;
+    }
+
+    /** Whether {@code map} has a quad of the same sprite within a tenth of a block of this one's middle. */
+    private static boolean near(Map<String, List<float[]>> map, String key, float[] v) {
+        String sprite = key.substring(0, key.indexOf('|'));
+        long x = Math.round(v[1] * 4), y = Math.round(v[2] * 4), z = Math.round(v[3] * 4);
+        for (long dx = -1; dx <= 1; dx++) {
+            for (long dy = -1; dy <= 1; dy++) {
+                for (long dz = -1; dz <= 1; dz++) {
+                    List<float[]> l = map.get(sprite + "|" + (x + dx) + "," + (y + dy) + "," + (z + dz));
+                    if (l == null) continue;
+                    for (float[] o : l) if (Math.abs(o[1] - v[1]) < 0.1 && Math.abs(o[2] - v[2]) < 0.1 && Math.abs(o[3] - v[3]) < 0.1) return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** A silhouette costs less than the low form, the low form less than high: lowering an effect always helps. */

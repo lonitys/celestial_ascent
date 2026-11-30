@@ -27,6 +27,7 @@ public final class FxSprites {
     public static final String BEAM = CelestialAscent.MODID + ":block/fx_beam", FEATHER = CelestialAscent.MODID + ":block/fx_feather";
     public static final String SNOW_VEIL = CelestialAscent.MODID + ":block/fx_snow_veil", RAIN_VEIL = CelestialAscent.MODID + ":block/fx_rain_veil";
     public static final String SNOW_CLUMP = CelestialAscent.MODID + ":block/fx_snow_clump", RAIN_CLUMP = CelestialAscent.MODID + ":block/fx_rain_clump";
+    public static final String SNOW_HAZE = CelestialAscent.MODID + ":block/fx_snow_haze", RAIN_HAZE = CelestialAscent.MODID + ":block/fx_rain_haze";
     public static final String COBBLESTONE = "minecraft:block/cobblestone", DEEPSLATE = "minecraft:block/deepslate";
     public static final String PACKED_ICE = "minecraft:block/packed_ice", END_STONE = "minecraft:block/end_stone";
     public static final String IRON_BLOCK = "minecraft:block/iron_block";

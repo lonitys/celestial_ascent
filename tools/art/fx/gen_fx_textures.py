@@ -32,6 +32,10 @@ fx_rain_veil   a curtain of rain: thin streaks along v of different lengths and 
 fx_snow_clump  a few flakes in one sprite: soft blobs at different places and brightness, each a little longer along v (a
                far flake's quad, stretched along its motion: several streaks for one quad) (32x32)
 fx_rain_clump  three thin drops along v at different places and lengths (rain's far quads) (32x32)
+fx_snow_haze   haze of driving snow for the slices across a blizzard seen from outside: an even soft veil in drifting
+               bands, fine slanted streaks along u (64x64, tiles)
+fx_rain_haze   haze of rain for the slices across a rainstorm seen from outside: a grey veil in soft sheets, thin streaks
+               along v (64x64, tiles)
 Deterministic: the same files every run. Soft edges throughout (no hard pixel blocks): the sprites are mipmapped in the
 block atlas and drawn over several blocks, so they still sit with the 16x textures around them.
 """
@@ -628,6 +632,45 @@ def rain_veil():
     return _np_image(one * 0.92, one * 0.95, one, a)
 
 
+def snow_haze():
+    """Haze of driving snow for the slices across a blizzard seen from outside: an even soft veil gathered into drifting
+    bands, fine streaks of flakes a little slanted along u, no edge (tiles both ways) (64x64)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    band = _np_fbm(xs * 4, ys * 4, 801, (4, 8, 16), (0.55, 0.3, 0.15))
+    a = 0.45 + 0.4 * _np_smooth(0.25, 0.75, band)
+    rng = random.Random(802)
+    for _ in range(90):
+        cx, cy = rng.random() * n, rng.random() * n
+        length, w = 4 + rng.random() * 9, 0.6 + rng.random() * 0.8
+        b = 0.08 + 0.24 * rng.random()
+        dx, dy = _torus(xs, ys, cx, cy, n)
+        dy = dy + 0.22 * dx  # a little slant
+        a = a + b * np.exp(-(dx / length) ** 2 - (dy / w) ** 2)
+    a = np.clip(a, 0, 1) * 0.85
+    lum = 0.97 + 0.03 * band
+    return _np_image(lum, lum * 0.995, np.ones_like(a), a)
+
+
+def rain_haze():
+    """Haze of rain for the slices across a rainstorm seen from outside: a grey veil in soft sheets, many thin streaks
+    along v of different lengths and brightness, no edge (tiles both ways) (64x64)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    sheet = _np_fbm(xs * 4, ys * 4, 811, (4, 8), (0.7, 0.3))
+    a = 0.3 + 0.3 * _np_smooth(0.3, 0.7, sheet)
+    rng = random.Random(812)
+    for _ in range(150):
+        cx, cy = rng.random() * n, rng.random() * n
+        length, w = 5 + rng.random() * 16, 0.3 + rng.random() * 0.35
+        b = 0.15 + 0.4 * rng.random()
+        dx, dy = _torus(xs, ys, cx, cy, n)
+        a = a + b * np.exp(-(dy / length) ** 2 - (dx / w) ** 2)
+    a = np.clip(a, 0, 1) * 0.85
+    one = np.ones_like(a)
+    return _np_image(one, one, one, a)
+
+
 def _clump(seed, count, sx, sy, margin):
     n = 32
     ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
@@ -665,7 +708,7 @@ def main():
                        ('fx_spark', spark), ('fx_ice', ice), ('fx_nebula', nebula), ('fx_void', void),
                        ('fx_flake', flake), ('fx_glow', glow), ('fx_beam', beam), ('fx_feather', feather),
                        ('fx_snow_veil', snow_veil), ('fx_rain_veil', rain_veil), ('fx_snow_clump', snow_clump),
-                       ('fx_rain_clump', rain_clump)]:
+                       ('fx_rain_clump', rain_clump), ('fx_snow_haze', snow_haze), ('fx_rain_haze', rain_haze)]:
         path = os.path.join(OUT, name + '.png')
         make().save(path)
         print('wrote', os.path.normpath(path))

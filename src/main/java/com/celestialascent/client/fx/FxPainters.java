@@ -6,8 +6,8 @@ import com.celestialascent.core.Fx2.Spec;
 /**
  * The painters behind one door: what {@link FxRenderer} draws an effect with, and what the painters' tests drive with a
  * recording {@link FxBackend}. Pure: no game state, only the spec, the time, the quality and form, the backend, and for
- * volumes the warning zones they thin out around ({@link FxThin}). One instance per thread (the painters keep working
- * arrays).
+ * volumes the warning zones they thin out around ({@link FxThin}) and the view's frustum ({@link FxView}). One instance
+ * per thread (the painters keep working arrays).
  */
 public final class FxPainters {
     /** Water's colour when nothing else gives one (the plains' water). */
@@ -23,15 +23,26 @@ public final class FxPainters {
     private final SheetPainter.Mat mat = new SheetPainter.Mat();
     /** The zones volumes thin out around this frame (the renderer's; null: none, as in the tests). */
     private FxThin thin;
+    /** The view's frustum this frame (the renderer's; null: nothing culled, as in the tests). */
+    private FxView view;
 
     /** The warning zones volumes thin out around from now on (null: none). */
     public void thin(FxThin zones) {
         thin = zones;
     }
 
-    /** What one effect keeps between frames: its bolt's lines for the stroke last drawn. */
+    /** The view's frustum from now on: volumes visit only the cells in it (null: all). */
+    public void view(FxView frustum) {
+        view = frustum;
+    }
+
+    /**
+     * What one effect keeps between frames: its bolt's lines for the stroke last drawn, a volume's radius of full density
+     * and its veils.
+     */
     public static final class Memo {
         final BoltPainter.Cached bolt = new BoltPainter.Cached();
+        final VolumePainter.State volume = new VolumePainter.State();
     }
 
     /**
@@ -66,7 +77,7 @@ public final class FxPainters {
         if (bolt(s.kind())) return bolts.paint(be, s, t, fade, quality, form, memo.bolt, cx, cy, cz);
         switch (s.kind()) {
             case VOLUME -> {
-                volumes.paint(be, s, t, fade, quality, form, cx, cy, cz, light, thin);
+                volumes.paint(be, s, t, fade, quality, form, cx, cy, cz, light, thin, view, memo.volume);
                 return -1;
             }
             case BEAM -> {
@@ -99,6 +110,15 @@ public final class FxPainters {
         if (!s.kind().isSheet()) return;
         sprays.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
         crystals.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
+    }
+
+    /**
+     * The last volume painted's work (tests: its cost is bounded): the cells it visited and the flakes it worked out, and
+     * the most of each it may ({@link VolumePainter#MAX_VISIT}; {@link VolumePainter#CANDIDATES} times its cap of quads).
+     */
+    public int[] volumeWork(Spec s, FxQuality quality, FxForm form) {
+        return new int[]{volumes.lastCells, volumes.lastCandidates, VolumePainter.MAX_VISIT,
+                VolumePainter.CANDIDATES * VolumePainter.capForTests(s, quality, form)};
     }
 
     /**

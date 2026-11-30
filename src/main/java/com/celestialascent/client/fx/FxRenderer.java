@@ -118,6 +118,10 @@ public final class FxRenderer {
     private static FxBackend backend;
     private static final FxPainters PAINTERS = new FxPainters();
     private static final FxBudget BUDGET = new FxBudget();
+    /** This frame's frustum for the painters, and the matrices it comes from. */
+    private static final FxView VIEW = new FxView();
+    private static final org.joml.Matrix4f CLIP = new org.joml.Matrix4f();
+    private static final org.joml.Vector4f PLANE = new org.joml.Vector4f();
     private static final FxBudget.Estimator ESTIMATE = PAINTERS::estimate;
     private static final List<FxBudget.Item> ITEMS = new ArrayList<>();
     /**
@@ -458,6 +462,13 @@ public final class FxRenderer {
         FxBackend be = backend();
         Vec3 cam = e.getCamera().getPosition();
         float pt = partialTick(e);
+        // the view's frustum, camera relative (the view matrix is the camera's turn alone): volumes visit only what is in it
+        CLIP.set(e.getProjectionMatrix()).mul(e.getModelViewMatrix());
+        for (int i = 0; i < 6; i++) {
+            CLIP.frustumPlane(i, PLANE);
+            VIEW.plane(i, PLANE.x, PLANE.y, PLANE.z, PLANE.w);
+        }
+        PAINTERS.view(VIEW);
         double now = FxClock.CLIENT.now(pt);
         int effects = 0;
         be.begin();
