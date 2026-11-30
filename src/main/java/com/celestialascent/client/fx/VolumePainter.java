@@ -74,8 +74,14 @@ final class VolumePainter {
     static final int SLICE_COLUMNS = 6;
     /** Blocks per repeat of the haze texture on a slice. */
     static final double HAZE_TILE = 8;
-    /** How much a block of snow or rain hides behind it (per block, times the density): a slice's alpha 1 - exp(-s ds). */
-    static final double SNOW_SIGMA = 0.065, RAIN_SIGMA = 0.05;
+    /**
+     * How much a block of snow or rain hides behind it (per block, times the density): a slice hides 1 - exp(-sigma ds) of
+     * what is behind it on average over its texture (whose mean alpha is {@link #SNOW_HAZE_ALPHA}, {@link #RAIN_HAZE_ALPHA}),
+     * so a blizzard of radius 10 hides three quarters of what is behind its middle.
+     */
+    static final double SNOW_SIGMA = 0.07, RAIN_SIGMA = 0.07;
+    /** The haze textures' mean alpha (fx_snow_haze, fx_rain_haze). */
+    static final double SNOW_HAZE_ALPHA = 0.648, RAIN_HAZE_ALPHA = 0.606;
     /** Star dust's colours (by a flake's own number). */
     private static final float[][] DUST = {{0.72f, 0.52f, 1f}, {1f, 0.6f, 0.84f}, {0.55f, 0.92f, 1f}, {1f, 0.97f, 0.92f}};
 
@@ -808,16 +814,19 @@ final class VolumePainter {
         outside *= 1 - Fx2Shapes.smooth(1, 3, vert / gap);
         double ds = 2 * reach / SLICES;
         double sigma = (rain ? RAIN_SIGMA : SNOW_SIGMA) * Fx2Shapes.volumeDensity(s);
-        float each = (float) ((1 - Math.exp(-sigma * ds)) * life * outside);
+        double texture = rain ? RAIN_HAZE_ALPHA : SNOW_HAZE_ALPHA;
+        float each = (float) (Math.min(1, (1 - Math.exp(-sigma * ds)) / texture) * life * outside);
         if (each < 0.004f) return;
         Sprite sprite = be.sprite(rain ? FxSprites.RAIN_HAZE : FxSprites.SNOW_HAZE);
-        double edgeW = Math.max(0.5, Math.min(3, 0.25 * Math.min(hx, hz))), topW = Math.max(0.5, Math.min(3, 0.3 * height));
+        // soft sides and top: the haze thins over nearly half the radius toward the volume's side, a third of its height up
+        double edgeW = Math.max(0.5, Math.min(6, 0.45 * Math.min(hx, hz))), topW = Math.max(0.5, Math.min(5, 0.35 * height));
         // the texture drifts as the air does across the view and as the flakes fall
         double wx = s.to().x - fx, wy = s.to().y - fy, wz = s.to().z - fz, wl = Math.sqrt(wx * wx + wz * wz);
         double moved = gust[0] / 20; // seconds of the wind's own speed the air has travelled
         double scrollU = -(wx * lx + wz * lz) * moved, scrollV = -(wy * moved + st.fall() * t / 20) * (rain ? 0.35 : 1);
         double wnx = wl > 1e-6 ? wx / wl : 1, wnz = wl > 1e-6 ? wz / wl : 0, air = wl / 20 * gust[0];
-        float cr = rain ? 0.8f : 0.96f, cg = rain ? 0.84f : 0.975f, cb = rain ? 0.9f : 1f;
+        // snow white; rain a grey curtain, darker than the sky behind it (as light as the sky, it vanished into it)
+        float cr = rain ? 0.5f : 0.96f, cg = rain ? 0.53f : 0.975f, cb = rain ? 0.58f : 1f;
         long seed = s.seed();
         for (int k = 0; k < SLICES; k++) {
             double off = -reach + (k + 0.5) * ds; // along the view, from the volume's axis
@@ -856,8 +865,8 @@ final class VolumePainter {
                 double lat = Fx2Shapes.smooth(0, edgeW, side);
                 for (int j = 0; j < ny; j++) {
                     double y = sy[j];
-                    double cur = 0.5 + 0.5 * curtainAt(wxp - fx, y, wzp - fz, wnx, wnz, air, seed);
-                    sa[j * 64 + i] = (float) (each * near * lat * Fx2Shapes.smooth(0, topW, height - y) * cur);
+                    double cur = 0.6 + 0.55 * (curtainAt(wxp - fx, y, wzp - fz, wnx, wnz, air, seed) - 0.28) / 0.72; // about 1 on average
+                    sa[j * 64 + i] = (float) Math.min(1, each * near * lat * Fx2Shapes.smooth(0, topW, height - y) * cur);
                 }
             }
             for (int j = 0; j + 1 < ny; j++) {
