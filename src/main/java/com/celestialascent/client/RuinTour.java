@@ -126,6 +126,7 @@ final class RuinTour {
 
     private static void find(ServerPlayer p, int ox, int oz) {
         Showcase.cmd(p, "effect clear @s");
+        underCeilingLight(p);
         Showcase.cmd(p, "time set 6000");
         Showcase.cmd(p, "gamemode spectator");
         start = null;
@@ -158,6 +159,13 @@ final class RuinTour {
                 ((com.celestialascent.ruins.RuinStructure) holder.value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
         LOG.info("[showcase] its site: {}", site.map(Object::toString).orElse("?"));
         view(p, new Vec3(0, overhead(95), 0.1), Vec3.ZERO);
+    }
+
+    /** Under a ceiling (the Abyss's dark caves) every shot is taken with night vision, else it shows nothing but black. */
+    private static void underCeilingLight(ServerPlayer p) {
+        ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
+        if (level != null && level.dimensionType().hasCeiling()) Showcase.cmd(p, "effect give @s night_vision 999 0 true");
     }
 
     /** The overworld's cloud layer (y 192): a camera over it sees the ruin through the clouds. */
@@ -196,12 +204,14 @@ final class RuinTour {
         double len = d.length();
         if (len < 2) return eye;
         d = d.scale(1 / len);
+        double from = 0;
+        while (from < 10 && !open(level, BlockPos.containing(target.add(d.scale(from))))) from += 0.5; // a target in the floor or a dais
         double reach = -1;
-        for (double t = 1; t < len; t += 0.5) {
+        for (double t = from + 0.5; t < len; t += 0.5) {
             if (!open(level, BlockPos.containing(target.add(d.scale(t))))) break;
             reach = t;
         }
-        return reach < 3 ? eye : target.add(d.scale(reach - 1.5));
+        return reach < from + 3 ? eye : target.add(d.scale(reach - 1.5));
     }
 
     private static boolean open(ServerLevel level, BlockPos p) {
@@ -354,6 +364,10 @@ final class RuinTour {
     private static void piece(ServerPlayer p, String name, double right, double up, double back) {
         StructurePiece piece = first(name);
         if (piece == null || altar == null) return;
+        if (p.serverLevel().dimensionType().hasCeiling()) {
+            inside(p, name); // carved into the rock: from inside it
+            return;
+        }
         BoundingBox b = piece.getBoundingBox();
         Vec3 c = new Vec3(b.getCenter().getX() + 0.5, b.minY() + 1, b.getCenter().getZ() + 0.5);
         Vec3 a = Vec3.atBottomCenterOf(altar);
@@ -478,6 +492,7 @@ final class RuinTour {
             bossAltar = check.arena() == 0 ? altar : arenaOf.findAltar(level, start);
             if (bossAltar == null) return;
             Showcase.cmd(p, "effect clear @s");
+            underCeilingLight(p);
             arenaBefore = snapshot(level, arenaOf, bossAltar);
             int above = arenaOf.altarAbove();
             BlockState altarState = level.getBlockState(bossAltar);

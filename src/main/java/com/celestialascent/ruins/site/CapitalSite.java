@@ -94,7 +94,7 @@ public final class CapitalSite implements RuinSite {
 
     /**
      * Capitals found from these End origins in the dev world (seed 1448277976; /celestialascent ruins find): core_a at
-     * (4636, -3508), core_b at (2730, 2744), core_c at (-6666, 2008). The pieces: a broken bridge, the vault's antechamber
+     * (4588, 63, -2916), core_b at (2736, 62, 2744), core_c at (-6666, 65, 2008). The pieces: a broken bridge, the vault's antechamber
      * and rooms, its spiral stair; no surface hall (the treasury is part of the core) and no approach path (the avenues
      * are the core's). The boss checks: the Sentinel Construct on the plaza (its pylons), the Ender Colossus in the throne
      * hall (its crystal pillars).
