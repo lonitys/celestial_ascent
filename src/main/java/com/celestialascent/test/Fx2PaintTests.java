@@ -826,8 +826,20 @@ public final class Fx2PaintTests {
         Spec lance = Fx2.beam(o.add(0, 30, 0), o, 0.8, 30).seed(34);
         Spec lavaPool = Fx2.pool(o, 4.5, 400).material(Material.LAVA).seed(19);
         Map<String, List<Spec>> mixes = new java.util.LinkedHashMap<>();
-        mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26), 10.5, 6, 47).seed(1), Fx2.whirlpool(o, 14, 60).spout(5).seed(3),
-                Fx2.rain(o, 24, 16, 1200).seed(4)));
+        // The Tide Titan's real stage-3 mixes (stage c): the tsunami (6.5 over the stage-3 tide's 2 blocks of water), a
+        // bubble still holding someone and the sea storm; the undertow's five waves and its crash in the storm; the
+        // whirlpool (stage 2 and on) opening as the risen tide's surface settles
+        Spec tideSurface = Fx2.pool(o.add(0, 1.9, 0), 10.4, 60).height(0.22).seed(2), seaStorm = Fx2.rain(o, 24, 16, 1200).wind(3, 0, 1.2).density(0.7).seed(4);
+        mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26.4), 10.5, 8.4, 48).seed(1), seaStorm,
+                Fx2.dome(o.add(3, 2, 6), 0.88, 62).height(1.34).with(Fx2.SPHERE).seed(3)));
+        mixes.put("Tide whirlpool", List.of(Fx2.whirlpool(o.add(0, 1.9, 0), 14, 58).inner(3.5).seed(6), tideSurface, seaStorm));
+        List<Spec> undertow = new ArrayList<>(List.of(seaStorm, Fx2.pool(o.add(0, 1.9, 0), 5.2, 22).inner(1.3).height(0.5).seed(5)));
+        for (int n = 0; n < 5; n++) {
+            double a = Math.PI * 2 * n / 5;
+            undertow.add(Fx2.wave(o.add(Math.cos(a) * 15, 1.9, Math.sin(a) * 15), o.add(Math.cos(a) * 5.2, 1.9, Math.sin(a) * 5.2), 4.0, 1.9, 40)
+                    .seed(50 + n));
+        }
+        mixes.put("Tide undertow", undertow);
         mixes.put("Frost", List.of(Fx2.blizzard(o, 14, 12, 400).seed(6), Fx2.pool(o, 14, 400).material(Material.ICE).seed(7),
                 Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.ICE_SHARD, 60).seed(8), Fx2.blizzard(o, 6, 4, 40).density(2).seed(9),
                 Fx2.wall(o.add(-8, 0, 6), o.add(8, 0, 6), 4, 200).material(Material.ICE).seed(10)));

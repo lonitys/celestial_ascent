@@ -1829,7 +1829,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * Dust of the ground it stands on, kicked out along the ground, a ring of its stage colour, and the boom. A stand-in
      * until Fx 2.0 gives it real geometry.
      */
-    private void stageBurst(ServerLevel sl) {
+    protected void stageBurst(ServerLevel sl) {
         Vec3 c = position();
         double r = getBbWidth() / 2 + 0.8;
         net.minecraft.world.level.block.state.BlockState ground = sl.getBlockState(BlockPos.containing(c.x, c.y - 0.2, c.z));

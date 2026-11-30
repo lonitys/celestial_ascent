@@ -328,6 +328,33 @@ public final class Fx2Hits {
         return s.width() + (end - s.width()) * Fx2Shapes.clamp(f, 0, 1);
     }
 
+    /**
+     * Whether a jet touches a box now (an entity's bounding box): the box comes within {@code reach} blocks of the jet's
+     * water standing now, from its tail ({@link #tubeTail}) to its head ({@link #tubeHead}) along its path
+     * ({@link #tubePoint}, its arc followed in {@link #TUBE_HIT_PIECES} straight pieces), by the exact distance between each
+     * piece and the box ({@link #segmentBoxDistanceSq}). {@code reach} is the attack's: the jet's drawn radius
+     * ({@link #tubeRadius}) and the spray round it. Nothing before its head leaves or after its tail has passed.
+     *
+     * @throws IllegalArgumentException for a kind other than a tube
+     */
+    public static boolean tubeHits(Spec s, double t, AABB box, double reach) {
+        if (s.kind() != Kind.TUBE) throw new IllegalArgumentException("Fx2Hits.tubeHits: not a tube but " + s.kind());
+        double head = tubeHead(s, t), tail = tubeTail(s, t);
+        if (head <= tail || reach <= 0) return false;
+        double r2 = reach * reach;
+        int n = s.height() > 1e-6 ? TUBE_HIT_PIECES : 1;
+        Vec3 a = tubePoint(s, tail);
+        for (int i = 1; i <= n; i++) {
+            Vec3 b = tubePoint(s, tail + (head - tail) * i / n);
+            if (segmentBoxDistanceSq(a, b, box) <= r2) return true;
+            a = b;
+        }
+        return false;
+    }
+
+    /** Straight pieces {@link #tubeHits} follows an arcing jet in. */
+    static final int TUBE_HIT_PIECES = 8;
+
     // ================================================================== pool
 
     /** How far a pool has spread (0 to 1): fast, then slowing, over its first ticks. */

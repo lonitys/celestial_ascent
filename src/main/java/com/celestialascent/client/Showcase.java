@@ -1434,6 +1434,7 @@ public final class Showcase {
         tideWaterShots();
         tideArenaShots();
         tideMinionShots();
+        tideFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -1531,6 +1532,100 @@ public final class Showcase {
                 cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
             });
         }
+    }
+
+    /**
+     * The Tide Titan's real effects (Bosses 2.0 stage c, Fx 2.0), shot where players meet them: the tsunami seen exactly
+     * head on from a player's eyes all along its approach and its break (the curling wall: the lip's curtain and the spray
+     * thrown forward), from the side at eye height, and rolling through the stage-3 tide; the tidal wave head on and from
+     * the side; the undertow's waves closing in and its crash; the jet from the side; the volley's trails; the bubble;
+     * the risen tide's surface and surge; the whirlpool from a player's eyes; the stage-3 sea storm by day and by night.
+     * Every step is named boss2_tide_titan_fx_*, so -PshowcaseOnly="boss2_tide_titan_fx.*" runs exactly these. The titan
+     * stands 8 blocks further back than in the tour (z 20), so the tsunami's whole path lies on the floor.
+     */
+    private static void tideFxShots() {
+        double tz = TT_Z + 8, far = tz - 10;
+        // the tsunami exactly head on, from a player's eyes a block past its zone's end (26.4)
+        for (int f : new int[]{4, 14, 24, 32, 38, 42, 46, 50, 56}) {
+            tideFxShot("tsunami_eye_t" + f, "tsunami", 2, tz, false, f, 6000, p -> look(p, 0, 200, tz - 27.6, 0, 203.2, tz));
+        }
+        for (int f : new int[]{30, 40, 47}) { // from the side at eye height: the curl's profile
+            tideFxShot("tsunami_side_t" + f, "tsunami", 2, tz, false, f, 6000, p -> look(p, -15, 200, tz - 20, 0, 202.5, tz - 20));
+        }
+        for (int f : new int[]{20, 40}) { // through the risen stage-3 tide, head on
+            tideFxShot("tsunami_tide_t" + f, "tsunami", 2, tz, true, f, 6000, p -> look(p, 0, 201, tz - 27.6, 0, 204, tz));
+        }
+        tideFxShot("tsunami_night_t40", "tsunami", 2, tz, false, 40, 18000, p -> look(p, 0, 200, tz - 27.6, 0, 203.2, tz));
+        tideFxShot("tsunami_high_t36", "tsunami", 2, tz, false, 36, 6000, p -> look(p, -16, 214, tz - 30, 0, 200, tz - 12));
+        // the tidal wave head on and from the side
+        for (int f : new int[]{3, 7, 10, 14, 20}) {
+            tideFxShot("tidal_wave_eye_t" + f, "tidal_wave", 0, tz, false, f, 6000, p -> look(p, 0, 200, tz - 15.5, 0, 202, tz));
+        }
+        for (int f : new int[]{8, 12}) {
+            tideFxShot("tidal_wave_side_t" + f, "tidal_wave", 0, tz, false, f, 6000, p -> look(p, -9, 200, tz - 9, 0, 201.5, tz - 9));
+        }
+        // the undertow's waves closing in, its crash
+        for (int f : new int[]{8, 22, 36, 42, 48}) {
+            tideFxShot("undertow_t" + f, "undertow", 2, tz, false, f, 6000, p -> look(p, -16, 212, tz - 20, 0, 200, tz));
+        }
+        tideFxShot("undertow_eye_t30", "undertow", 2, tz, false, 30, 6000, p -> look(p, 1.5, 200, tz - 8, 0, 201, tz));
+        // the jet from the side, and from beside its line at eye height
+        tideFxShot("water_jet_side_t4", "water_jet", 1, tz, false, 4, 6000, p -> look(p, -11, 202, tz - 9, 0, 201.5, tz - 9));
+        tideFxShot("water_jet_lead_m4", "water_jet", 1, tz, false, -4, 6000, p -> look(p, -11, 202, tz - 9, 0, 201.5, tz - 9));
+        tideFxShot("water_jet_eye_t10", "water_jet", 1, tz, false, 10, 6000, p -> look(p, 3.5, 200, tz - 16, 0, 201.5, tz - 4));
+        // the lunge's riptide, the volley's trails, the bubble round its pig
+        tideFxShot("riptide_lunge_t3", "riptide_lunge", 0, tz, false, 3, 6000, p -> look(p, -12, 204, tz - 8, 0, 200.5, tz - 7));
+        tideFxShot("trident_volley_t2", "trident_volley", 0, tz, false, 2, 6000, p -> look(p, -12, 205, tz - 10, -1, 203, tz - 4));
+        tideFxShot("bubble_prison_t6", "bubble_prison", 1, tz, false, 6, 6000, p -> look(p, -3.5, 200.5, tz - 9.5, 0, 201, tz - 6));
+        // the risen tide: its surface spreading and the surge racing out, then settled
+        for (int f : new int[]{2, 8, 30}) {
+            tideFxShot("rising_tide_t" + f, "rising_tide", 2, tz, false, f, 6000, p -> look(p, -14, 208, tz - 14, 0, 200, tz));
+        }
+        tideFxShot("whirlpool_eye_t14", "whirlpool", 0, tz, false, 14, 6000, p -> look(p, 0, 200, tz - 13, 0, 199.5, tz));
+        tideFxShot("whirlpool_tide_t14", "whirlpool", 2, tz, true, 14, 6000, p -> look(p, -11, 206, tz - 13, 0, 200, tz));
+        // the stage-3 sea storm, by day and by night (the titan stands; the rain is its own)
+        for (int time : new int[]{6000, 18000}) {
+            String shot = "boss2_tide_titan_fx_storm" + (time == 6000 ? "_day" : "_night");
+            step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                tideStage(p, time);
+                cmd(p, "summon celestialascent:tide_titan 0 200 " + tz + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2,NoAI:1b}");
+                look(p, -6, 201, tz - 24, 0, 203, tz);
+            });
+            step(30, shot, 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
+        step(30, "boss2_tide_titan_fx_storm_inside", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -3, 200, tz - 8, 0, 203, tz));
+    }
+
+    /**
+     * One frozen effect shot of the Tide Titan: a fresh stage, the titan at z {@code tz} in {@code phase} (its target, an
+     * armor stand or a pig, 10 or 6 blocks before it), with {@code tide} the tide risen first; then the attack forced and
+     * frozen {@code frame} ticks after its impact (negative: before it), the camera set by {@code camera}.
+     */
+    private static void tideFxShot(String name, String id, int phase, double tz, boolean tide, int frame, int time,
+                                   Consumer<ServerPlayer> camera) {
+        String shot = "boss2_tide_titan_fx_" + name;
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, time);
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "summon celestialascent:tide_titan 0 200 " + tz + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:"
+                    + phase + "}");
+            if (id.equals("bubble_prison")) cmd(p, "summon pig 0 200 " + (tz - 6) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+            else if (id.equals("trident_volley")) cmd(p, "summon armor_stand -3 207 " + (tz - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                    + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                    + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+            else cmd(p, "summon armor_stand 0 200 " + (tz - (id.equals("tsunami") || id.equals("tidal_wave") || id.equals("riptide_lunge") ? 10 : 6))
+                    + " {Rotation:[0f,0f]}");
+            camera.accept(p);
+        });
+        if (tide) step(45, shot + "_rise", 0, 0, CameraType.FIRST_PERSON, p -> tideForce(p, "rising_tide"));
+        step(Math.max(25, TT_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = tideForce(p, id);
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** Forces one of the Tide Titan's attacks on its target (the stand, pig or flier around it); the titan, or null. */

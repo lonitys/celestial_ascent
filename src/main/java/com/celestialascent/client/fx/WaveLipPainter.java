@@ -1,0 +1,262 @@
+package com.celestialascent.client.fx;
+
+import com.celestialascent.client.fx.FxBackend.Layer;
+import com.celestialascent.client.fx.FxBackend.Sprite;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2.Kind;
+import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Hits;
+import com.celestialascent.core.Fx2Shapes;
+
+/**
+ * What makes a water wave read as a curling wall from in front, the way players meet one (Bosses 2.0 stage c, the Tide
+ * Titan's tsunami and tidal wave): seen head on, the lip's overhang is foreshortened into a shading band, so two things
+ * show it.
+ * <ul>
+ *   <li><b>The lip's curtain.</b> As the crest steepens, water spills off its tip; as it curls and pitches, the thrown lip
+ *   pours over in a falling veil of water (the flowing-water sprite, streaming down), white foam pouring over its top,
+ *   hanging from the lip's tip in front of the hollow under it and bending forward as it falls, longer the further the
+ *   lip has pitched, until it lands and the white water takes over. Each strand spans along the crest, opaque in its
+ *   middle and fading to its sides (overlapping strands blend into one veil), so head on the curtain faces the camera;
+ *   from the side it stands edge-on and the curl's own profile shows.</li>
+ *   <li><b>Spray thrown forward.</b> The pitching lip flings big soft puffs of spray out ahead of the wave, toward whoever
+ *   it rolls at, rising a little and falling, growing and thinning.</li>
+ * </ul>
+ * Pure functions of the spec, the strand's index and the time, from the wave's own drawn cross-section
+ * ({@code Fx2Shapes.waveColumn}, the lip's tip on the body's top edge), so every client draws the same and it never
+ * leaves the wave's culling box ({@code Fx2Shapes.bounds}). Water waves only, the full form only (a detail); the
+ * qualities' strands and puffs nest (medium keeps a hashed share of high's, ultra adds more), as the spray's do.
+ */
+final class WaveLipPainter {
+    private final double[] out = new double[Fx2Shapes.OUT];
+    private final double[] col = new double[Fx2Shapes.COL];
+    private final float[] q = new float[20];
+    private final int[] c = new int[4];
+    private float rx, rz, ux, uy, uz;
+
+    /** Rows down a strand of the curtain; each row-to-row band is two quads (its two halves) of water, the top one foam too. */
+    static final int CURTAIN_ROWS = 3;
+    /** Quads a strand draws at most: two halves per band of water, and the foam over its top band's two halves. */
+    static final int STRAND_QUADS = 2 * (CURTAIN_ROWS - 1) + 2;
+
+    static boolean draws(Spec s) {
+        return s.kind() == Kind.WAVE && s.material() == Fx2.Material.WATER;
+    }
+
+    private static int strands(Spec s, FxQuality q) {
+        return (int) clamp(Math.round(2 * s.width() * 0.9 * Math.max(0.35, q.sparkle)), 5, 64);
+    }
+
+    private static int puffs(Spec s, FxQuality q) {
+        return (int) clamp(Math.round(2 * s.width() * 0.75 * Math.max(0.35, q.sparkle)), 3, 48);
+    }
+
+    /** The most vertices it draws at a quality and form (every strand's quads and every puff), for the frame's budget. */
+    int estimate(Spec s, FxQuality quality, FxForm form) {
+        if (form != FxForm.FULL || !draws(s)) return 0;
+        long seed = s.seed();
+        int n = nested(seed, 901, strands(s, quality), strands(s, FxQuality.HIGH)) * STRAND_QUADS
+                + nested(seed, 931, puffs(s, quality), puffs(s, FxQuality.HIGH));
+        return n * 4;
+    }
+
+    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy, double cz,
+               int light) {
+        if (fade <= 0.01f || form != FxForm.FULL || !draws(s)) return;
+        double dl = Math.max(1e-6, Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z));
+        double dirX = (s.to().x - s.from().x) / dl, dirZ = (s.to().z - s.from().z) / dl;
+        curtain(be, s, t, fade, quality, be.sprite(FxSprites.WATER_FLOW), be.sprite(FxSprites.FOAM), dirX, dirZ, cx, cy, cz, light);
+        forwardSpray(be, s, t, fade, quality, be.sprite(FxSprites.MIST), dirX, dirZ, cx, cy, cz, light);
+    }
+
+    // ------------------------------------------------------------------ the lip's curtain
+
+    /**
+     * The curtain: per strand, a band of falling water (the flowing-water sprite, so it streams down as the atlas animates
+     * it) from the lip's tip down and a little forward, opaque along its middle and fading to nothing at its two sides, so
+     * the strands, overlapping, blend into one veil; white foam pours over its top band. Its rows fade toward its foot.
+     */
+    private void curtain(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite water, Sprite foam, double dirX,
+                         double dirZ, double cx, double cy, double cz, int light) {
+        int n = strands(s, quality), n0 = strands(s, FxQuality.HIGH);
+        long seed = s.seed();
+        double sideX = -dirZ, sideZ = dirX; // along the crest (to its right)
+        double frontY = Fx2Hits.waveFrontPoint(s, t).y;
+        double half = s.width() / n0 * 1.15; // each strand twice its spacing wide: neighbours blend into one veil
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 901, j, n, n0)) continue;
+            double u = spread(seed, 902, j, n0, 0.55, Fx2Shapes.hash(seed, 903, j));
+            Fx2Shapes.waveColumn(s, t, u, col);
+            double phi = col[Fx2Shapes.COL_PHASE], hu = col[Fx2Shapes.COL_H], k = col[Fx2Shapes.COL_K];
+            double on = Fx2Shapes.smooth(1.0, 1.5, phi) * (1 - Fx2Shapes.smooth(2.85, 3.3, phi));
+            if (on < 0.03 || hu < 0.5 || k < 0.15) continue;
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, t, u, 1, out); // the lip's tip
+            double tx = out[0], ty = out[1], tz = out[2];
+            double tipH = ty - frontY;
+            if (tipH < 0.3) continue;
+            double grow = Fx2Shapes.smooth(1.0, 2.55, phi);
+            double len = Math.min(tipH - 0.05, tipH * (0.18 + 0.72 * grow) * (0.85 + 0.3 * Fx2Shapes.hash(seed, 904, j)));
+            double throwF = hu * (0.04 + 0.12 * grow); // how far it falls forward of the tip over its length
+            double side = (1 - Math.abs(2 * u - 1)) * s.width(); // to the wave's end: a strand never reaches past it
+            double hw = Math.min(side, half * (0.85 + 0.3 * Fx2Shapes.hash(seed, 905, j)) * Math.min(1, 0.4 + k));
+            float a = (float) (fade * on * (0.5 + 0.18 * Fx2Shapes.hash(seed, 906, j)) * Math.sqrt(k));
+            if (a < 0.02f) continue;
+            float foamA = (float) (a * (0.55 + 0.35 * grow));
+            double prevX = tx, prevY = ty, prevZ = tz, prevF = 0;
+            for (int r = 1; r < CURTAIN_ROWS; r++) {
+                double f = r / (double) (CURTAIN_ROWS - 1);
+                double x = tx + dirX * throwF * f, y = ty - len * f * (0.55 + 0.45 * f), z = tz + dirZ * throwF * f;
+                float at = a * (float) (1 - 0.25 * prevF), ab = a * (float) (1 - 0.25 * f) * (float) (1 - 0.8 * f * f);
+                int topMid = SheetPainter.argb(at, 0.74f, 0.88f, 0.94f), botMid = SheetPainter.argb(ab, 0.7f, 0.85f, 0.92f);
+                int topEdge = topMid & 0xFFFFFF, botEdge = botMid & 0xFFFFFF; // the sides: nothing
+                band(be, water, prevX, prevY, prevZ, prevF, x, y, z, f, sideX, sideZ, hw, topMid, botMid, topEdge, botEdge, cx, cy, cz, light);
+                if (r == 1) { // white foam pouring over the lip, gone halfway down
+                    int ft = SheetPainter.argb(foamA, 1f, 1f, 1f), fb = SheetPainter.argb(0, 1f, 1f, 1f);
+                    band(be, foam, prevX, prevY, prevZ, prevF, x, y, z, f, sideX, sideZ, hw * 0.85, ft, fb, ft & 0xFFFFFF, fb, cx, cy, cz, light);
+                }
+                prevX = x;
+                prevY = y;
+                prevZ = z;
+                prevF = f;
+            }
+        }
+    }
+
+    /**
+     * One band of a strand between two rows (their centres at a and b, {@code fa} and {@code fb} of the way down): two
+     * quads, its left and right half, its middle coloured {@code topMid} / {@code botMid}, its sides {@code topEdge} /
+     * {@code botEdge}; the sprite spans its width and its rows' share of the way down.
+     */
+    private void band(FxBackend be, Sprite sp, double ax, double ay, double az, double fa, double bx, double by, double bz, double fb,
+                      double sideX, double sideZ, double hw, int topMid, int botMid, int topEdge, int botEdge,
+                      double cx, double cy, double cz, int light) {
+        float va = sp.v((float) fa), vb = sp.v((float) fb);
+        for (int h = -1; h <= 1; h += 2) {
+            double ex = sideX * hw * h, ez = sideZ * hw * h;
+            float ue = sp.u(h < 0 ? 0 : 1), um = sp.u(0.5f);
+            put(0, ax - cx, ay - cy, az - cz, um, va);
+            put(1, ax + ex - cx, ay - cy, az + ez - cz, ue, va);
+            put(2, bx + ex - cx, by - cy, bz + ez - cz, ue, vb);
+            put(3, bx - cx, by - cy, bz - cz, um, vb);
+            c[0] = topMid;
+            c[1] = topEdge;
+            c[2] = botEdge;
+            c[3] = botMid;
+            be.quad(Layer.SHEET, q, c, light);
+        }
+    }
+
+    // ------------------------------------------------------------------ spray thrown forward
+
+    /**
+     * Big soft puffs flung forward off the pitching lip (phase 1.7 to 3.1), each from a place along the crest, rising a
+     * little, falling and growing as it goes, carried on with the wave; never more than its height ahead of the lip.
+     */
+    private void forwardSpray(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite mist, double dirX,
+                              double dirZ, double cx, double cy, double cz, int light) {
+        int n = puffs(s, quality), n0 = puffs(s, FxQuality.HIGH);
+        long seed = s.seed();
+        double period = 11;
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 931, j, n, n0)) continue;
+            double phase = Fx2Shapes.hash(seed, 932, j) * period;
+            double cyc = Math.floor((t + phase) / period), age = t + phase - cyc * period, at = t - age;
+            double u = spread(seed, 933 + (long) cyc * 11, j, n0, 0.8, Fx2Shapes.hash(seed, 934 + (long) cyc * 11, j));
+            Fx2Shapes.waveColumn(s, at, u, col);
+            double phi = col[Fx2Shapes.COL_PHASE], hu = col[Fx2Shapes.COL_H];
+            double on = Fx2Shapes.smooth(1.6, 2.1, phi) * (1 - Fx2Shapes.smooth(2.7, 3.1, phi));
+            if (on < 0.04 || hu < 0.8 || col[Fx2Shapes.COL_K] < 0.25) continue;
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, at, u, 1, out); // the lip's tip, as the puff left it
+            double scale = Math.sqrt(hu / 4);
+            double fwd = (0.12 + 0.16 * Fx2Shapes.hash(seed, 935, j)) * scale, up = (0.04 + 0.08 * Fx2Shapes.hash(seed, 936, j)) * scale;
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at); // carried on with the wave
+            double ahead = Math.min(fwd * age, 0.9 * s.height());
+            double x = out[0] + dirX * (adv + ahead), z = out[2] + dirZ * (adv + ahead);
+            double y = out[1] + up * age - 0.014 * age * age;
+            double f = age / period;
+            double size = Math.min((1 - Math.abs(2 * u - 1)) * s.width() / 1.3, hu * (0.11 + 0.08 * Fx2Shapes.hash(seed, 937, j)) * (0.7 + 0.9 * f));
+            float a = (float) (0.5 * on * Math.sin(Math.PI * Math.min(1, f * 1.5 + 0.05)) * (1 - 0.6 * f) * fade);
+            if (a < 0.02f) continue;
+            billboard(be, mist, (float) (x - cx), (float) (y - cy), (float) (z - cz), (float) (size * 1.3), (float) size,
+                    (float) ((Fx2Shapes.hash(seed, 938, j) - 0.5) * 0.8), SheetPainter.argb(a, 1f, 1f, 1f),
+                    SheetPainter.argb(a * 0.8f, 0.86f, 0.93f, 0.97f), light);
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** How many items of a stratified group a quality draws (high's {@code n0} at their places; fewer kept by hash). */
+    private static int nested(long seed, long salt, int nq, int n0) {
+        if (nq >= n0) return nq;
+        int kept = 0;
+        for (int j = 0; j < n0; j++) if (kept(seed, salt, j, nq, n0)) kept++;
+        return kept;
+    }
+
+    private static boolean kept(long seed, long salt, int j, int nq, int n0) {
+        return j >= n0 || nq >= n0 || Fx2Shapes.hash(seed, salt, j) < nq / (double) n0;
+    }
+
+    /** Where item j lies across (0 to 1): high's evenly spread with a jitter, ultra's extra ones hashed. */
+    private static double spread(long seed, long salt, int j, int n0, double jitter, double h) {
+        return j < n0 ? (j + 0.5 + jitter * (h - 0.5)) / n0 : 0.04 + 0.92 * Fx2Shapes.hash(seed, salt, j);
+    }
+
+    private boolean axes(float x, float y, float z) {
+        float l = (float) Math.sqrt(x * x + y * y + z * z);
+        if (l < 0.25f) return false;
+        float dx = x / l, dy = y / l, dz = z / l;
+        rx = -dz;
+        rz = dx;
+        float rl = (float) Math.sqrt(rx * rx + rz * rz);
+        if (rl < 1e-4f) {
+            rx = 1;
+            rz = 0;
+        } else {
+            rx /= rl;
+            rz /= rl;
+        }
+        ux = -rz * dy;
+        uy = rz * dx - rx * dz;
+        uz = rx * dy;
+        return true;
+    }
+
+    private void billboard(FxBackend be, Sprite sp, float x, float y, float z, float hw, float hh, float rot, int top, int bottom,
+                           int light) {
+        if (!axes(x, y, z)) return;
+        float cs = (float) Math.cos(rot), sn = (float) Math.sin(rot);
+        float ax = (cs * rx + sn * ux) * hw, ay = sn * uy * hw, az = (cs * rz + sn * uz) * hw;
+        float bx = (-sn * rx + cs * ux) * hh, by = cs * uy * hh, bz = (-sn * rz + cs * uz) * hh;
+        put(0, x - ax - bx, y - ay - by, z - az - bz, sp.u(0), sp.v(1));
+        put(1, x + ax - bx, y + ay - by, z + az - bz, sp.u(1), sp.v(1));
+        put(2, x + ax + bx, y + ay + by, z + az + bz, sp.u(1), sp.v(0));
+        put(3, x - ax + bx, y - ay + by, z - az + bz, sp.u(0), sp.v(0));
+        float span = Math.max(1e-4f, Math.abs(ay) + Math.abs(by));
+        for (int k = 0; k < 4; k++) c[k] = lerpColor(bottom, top, 0.5f + 0.5f * (q[k * 5 + 1] - y) / span);
+        be.quad(Layer.SHEET, q, c, light);
+    }
+
+    private void put(int corner, double x, double y, double z, float u, float v) {
+        int o = corner * 5;
+        q[o] = (float) x;
+        q[o + 1] = (float) y;
+        q[o + 2] = (float) z;
+        q[o + 3] = u;
+        q[o + 4] = v;
+    }
+
+    private static int lerpColor(int a, int b, float f) {
+        f = f < 0 ? 0 : f > 1 ? 1 : f;
+        int r = 0;
+        for (int sh = 0; sh < 32; sh += 8) {
+            int ca = (a >>> sh) & 255, cb = (b >>> sh) & 255;
+            r |= Math.round(ca + (cb - ca) * f) << sh;
+        }
+        return r;
+    }
+
+    private static double clamp(double v, double lo, double hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+    }
+}

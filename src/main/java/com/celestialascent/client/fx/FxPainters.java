@@ -15,6 +15,7 @@ public final class FxPainters {
 
     private final SheetPainter sheets = new SheetPainter();
     private final SprayPainter sprays = new SprayPainter();
+    private final WaveLipPainter lips = new WaveLipPainter();
     private final CrystalPainter crystals = new CrystalPainter();
     private final BoltPainter bolts = new BoltPainter();
     private final VolumePainter volumes = new VolumePainter();
@@ -64,7 +65,8 @@ public final class FxPainters {
             default -> { }
         }
         if (!s.kind().isSheet()) return 0;
-        return sheets.estimate(s, quality, form) + sprays.estimate(s, quality, form) + crystals.estimate(s, quality, form);
+        return sheets.estimate(s, quality, form) + sprays.estimate(s, quality, form) + crystals.estimate(s, quality, form)
+                + lips.estimate(s, quality, form);
     }
 
     /**
@@ -94,6 +96,7 @@ public final class FxPainters {
         sheets.paint(be, s, t, fade, quality, form, SheetPainter.mat(be, s, waterColor, mat), cx, cy, cz, light);
         sprays.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
         crystals.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
+        lips.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
         return -1;
     }
 
@@ -110,6 +113,7 @@ public final class FxPainters {
         if (!s.kind().isSheet()) return;
         sprays.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
         crystals.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
+        lips.paint(be, s, t, fade, quality, form, cx, cy, cz, light);
     }
 
     /**
