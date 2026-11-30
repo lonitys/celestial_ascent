@@ -311,7 +311,7 @@ public final class FrostTitanTests {
 
     /** The titan's running effects of one kind. */
     private static List<com.celestialascent.core.Fx2.Handle> running(CelestialBoss boss, com.celestialascent.core.Fx2.Kind kind) {
-        return boss.runningFx().stream().filter(f -> f.spec().kind() == kind).toList();
+        return boss.runningFx().stream().filter(f -> f.spec().kind() == kind && !FrostTitan.accent(f.spec())).toList();
     }
 
     /**

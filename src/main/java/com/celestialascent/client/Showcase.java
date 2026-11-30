@@ -1162,6 +1162,19 @@ public final class Showcase {
         frostFxShot("slam_triple_t28", "slam_triple", 2, "stand", 28, 6000, p -> look(p, -11, 208, -2, 0, 200, FT_Z));
         frostFxShot("icicle_volley_t3", "icicle_volley", 0, "flier", 3, 6000, p -> look(p, -12, 205, 0, -1, 203, 6));
         frostFxShot("frozen_grasp_t2", "frozen_grasp", 0, "pig_live", 2, 6000, p -> look(p, -8, 202.3, 3.5, 0, 201.5, 3.5));
+        // the stage-3 change's ring of frost and the crystals at the frost's edge, still standing once the scene is over
+        frostFxSetup("boss2_frost_titan_fx_stage3_after", 1, "none", 6000, p -> look(p, -9, 205, -4, 0, 200.5, FT_Z));
+        step(CelestialBoss.TRANSITION_TICKS + 18, "boss2_frost_titan_fx_stage3_after", 0, 0,
+                "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
+        // its ambient accent: ice shards breaking off its crown, close up
+        step(40, "boss2_frost_titan_fx_accent_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:0}");
+            look(p, -2.5, 201, FT_Z - 5, 0, 203, FT_Z);
+        });
+        step(30, "boss2_frost_titan_fx_accent", 0, 0, CameraType.FIRST_PERSON, p -> {});
         // shatter: walls and a stage-3 spike line first, then the burst
         for (int f : new int[]{-2, 1, 6}) {
             String shot = "boss2_frost_titan_fx_shatter_" + (f < 0 ? "m" + (-f) : "t" + f);
@@ -1193,6 +1206,7 @@ public final class Showcase {
                         + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
                         + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
                 case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                case "none" -> { }
                 default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
             }
             camera.accept(p);
@@ -1681,6 +1695,23 @@ public final class Showcase {
             step(30, shot, 0, 0, CameraType.FIRST_PERSON, p -> {});
         }
         step(30, "boss2_tide_titan_fx_storm_inside", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -3, 200, tz - 8, 0, 203, tz));
+        // the stage-3 change's ring of water still lapping round it once the scene and its card are over
+        step(40, "boss2_tide_titan_fx_stage3_after_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            cmd(p, "summon celestialascent:tide_titan 0 200 " + tz + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:1}");
+            look(p, -9, 205, tz - 13, 0, 200.5, tz);
+        });
+        step(CelestialBoss.TRANSITION_TICKS + 18, "boss2_tide_titan_fx_stage3_after", 0, 0,
+                "data merge entity @e[type=celestialascent:tide_titan,limit=1] {Health:130f}");
+        // its ambient accent: water dripping off its body (a stream to the ground and a splash ring), close up
+        step(40, "boss2_tide_titan_fx_accent_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            tideStage(p, 6000);
+            cmd(p, "summon celestialascent:tide_titan 0 200 " + tz + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:0}");
+            look(p, -2.5, 200, tz - 5, 0, 202, tz);
+        });
+        step(30, "boss2_tide_titan_fx_accent", 0, 0, CameraType.FIRST_PERSON, p -> {});
     }
 
     /**

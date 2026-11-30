@@ -82,8 +82,14 @@ public final class TideFxTests {
         CoreTests.clearWeather(h.getLevel());
     }
 
+    /** The titan's running effects of one kind, its ambient accents left out. */
     private static List<Fx2.Handle> running(CelestialBoss boss, Kind kind) {
-        return boss.runningFx().stream().filter(f -> f.spec().kind() == kind).toList();
+        return attackFx(boss).stream().filter(f -> f.spec().kind() == kind).toList();
+    }
+
+    /** The titan's running effects but its ambient accents (drips). */
+    private static List<Fx2.Handle> attackFx(CelestialBoss boss) {
+        return boss.runningFx().stream().filter(f -> !TideTitan.accent(f.spec())).toList();
     }
 
     private static void check(GameTestHelper h, boolean ok, String what) {
@@ -134,7 +140,7 @@ public final class TideFxTests {
         h.runAfterDelay(impact + 4, () -> {
             boss.abortAttack();
             check(h, !wave[0].running(), "the cut attack stopped its wave");
-            CoreTests.eq(h, List.of(), boss.runningFx(), "nothing of the cut attack runs on");
+            CoreTests.eq(h, List.of(), attackFx(boss), "nothing of the cut attack runs on");
             done(h, boss, p);
             h.succeed();
         });
@@ -164,14 +170,16 @@ public final class TideFxTests {
     }
 
     /**
-     * The tidal wave's hit follows the drawn crest ({@code Fx2Hits.waveHits}): a player on a 2-block pillar in its path
-     * (under the crest, where a zone's own check stops) is hit; one on a 6-block pillar (over it) is not; one just past
-     * the line's end (beyond its foot) is not. In a batch of its own (the pillars).
+     * The tidal wave's hit follows the drawn crest ({@code Fx2Hits.waveHits}) of the wave as it was sent (its seed picked,
+     * {@code handle.spec()}: the crest varies along it by the seed, so a hit reading another seed's crest would reach
+     * other heights): the hit's spec is the drawn one; a player on a 1-block pillar in its path is under the crest
+     * whatever its seed and is hit; one on a 6-block pillar is over any crest it can draw (its envelope, 1.7 times its
+     * height) and is not; one just past the line's end (beyond its foot) is not. In a batch of its own (the pillars).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_fx_wave_hits")
     public static void tidalWaveHitsFollowItsCrest(GameTestHelper h) {
         List<BlockPos> placed = new ArrayList<>();
-        Vec3 low = pillar(h, placed, 8, 5, 2), high = pillar(h, placed, 9, 6, 6);
+        Vec3 low = pillar(h, placed, 8, 5, 1), high = pillar(h, placed, 9, 6, 6);
         ServerPlayer onLow = Bosses2Tests.survivalPlayer(h, low), onHigh = Bosses2Tests.survivalPlayer(h, high);
         Vec3 titanAt = Vec3.atBottomCenterOf(TITAN_AT);
         ServerPlayer past = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, titanAt.z - 13.2 - 1.0));
@@ -184,8 +192,14 @@ public final class TideFxTests {
             lowHurt[0] = highHurt[0] = pastHurt[0] = 0;
             boss.forceAttack(a, past);
         });
+        h.runAfterDelay(START + 3 + a.impactTick(), () -> {
+            Fx2.Handle wave = running(boss, Kind.WAVE).getFirst();
+            check(h, wave.spec().seed() != 0, "the wave was sent with its own seed");
+            CoreTests.eq(h, wave.spec(), boss.waveHitSpec(), "the hit reads the wave as it was sent");
+            check(h, TideTitan.WAVE_HEIGHT * 1.7 + 0.25 < 6, "6 blocks is over any crest it can draw");
+        });
         h.runAfterDelay(START + a.duration() + 2, () -> {
-            check(h, lowHurt[0] > 0, "the player on the 2-block pillar, under the crest, was hit");
+            check(h, lowHurt[0] > 0, "the player on the 1-block pillar, under the crest, was hit");
             CoreTests.eq(h, 0f, highHurt[0], "damage to the player on the 6-block pillar, over the crest");
             CoreTests.eq(h, 0f, pastHurt[0], "damage to the player a block past the line's end");
             done(h, boss, onLow, onHigh, past);
@@ -226,8 +240,14 @@ public final class TideFxTests {
             CoreTests.eq(h, 1, w.size(), "the wall of water rolls");
             Spec s = w.getFirst().spec();
             CoreTests.eq(h, 10.5, (double) s.width(), "as wide as its zone");
-            CoreTests.eq(h, 48, s.ticks(), "in the zone's life");
-            check(h, Math.abs(Fx2Hits.waveLength(s) - 26.4) < 1e-3, "along the zone's path: " + Fx2Hits.waveLength(s));
+            CoreTests.eq(h, TideTitan.TSUNAMI_PREROLL + 48, s.ticks(), "pre-rolled, then the zone's life");
+            check(h, Math.abs(Fx2Hits.waveLength(s) - 0.55 * (TideTitan.TSUNAMI_PREROLL + 48)) < 1e-3,
+                    "its path the zone's and the pre-roll's behind the titan: " + Fx2Hits.waveLength(s));
+            CoreTests.eq(h, s, boss.waveHitSpec(), "the hit reads the wave as it was sent");
+            // its foot on the titan at the impact: TSUNAMI_PREROLL ticks into its path then (this is 1 tick after it)
+            CoreTests.eq(h, TideTitan.TSUNAMI_PREROLL + 1, w.getFirst().age(), "its age a tick after the impact");
+            Vec3 foot = Fx2Hits.waveFrontPoint(s, TideTitan.TSUNAMI_PREROLL), origin = h.absoluteVec(Vec3.atBottomCenterOf(TITAN_AT));
+            check(h, Math.hypot(foot.x - origin.x, foot.z - origin.z) < 1e-3, "its foot at the titan on the impact: " + foot);
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {
             check(h, hurt[0] > 0, "the player on the 3-block pillar under the wall was hit");
@@ -239,40 +259,6 @@ public final class TideFxTests {
     }
 
     // ------------------------------------------------------------------ the jet
-
-    /**
-     * {@code Fx2Hits.tubeHits}, which the jet's hits read: only between its tail and its head, within its reach of the
-     * jet's path (an arcing jet followed along its arc, not its chord). Golden: a 20-block jet over 40 ticks.
-     */
-    @GameTest(template = CoreTests.FLOOR, batch = "tide_fx_tube")
-    public static void tubeHitsFollowTheJet(GameTestHelper h) {
-        Vec3 a = new Vec3(0, 64, 0), b = new Vec3(0, 64, 20);
-        Spec jet = Fx2.tube(a, b, 0.4, 40).inner(0.8).seed(5);
-        AABB near = box(0, 63.5, 5), far = box(0, 63.5, 15), end = box(0, 63.5, 19.5);
-        check(h, Fx2Hits.tubeHits(jet, 4, near, 1.8) && !Fx2Hits.tubeHits(jet, 4, far, 1.8), "at t 4 its head is halfway: near hit, far not");
-        check(h, Fx2Hits.tubeHits(jet, 8, end, 1.8), "at t 8 its head has landed: its end is hit");
-        check(h, !Fx2Hits.tubeHits(jet, 0, near, 1.8), "nothing before it leaves");
-        check(h, Fx2Hits.tubeHits(jet, 20, box(1.4, 63.5, 10), 1.8) && !Fx2Hits.tubeHits(jet, 20, box(2.4, 63.5, 10), 1.8),
-                "its reach: 1.4 to the side hit, 2.4 not");
-        check(h, !Fx2Hits.tubeHits(jet, 37, near, 1.8) && Fx2Hits.tubeHits(jet, 37, far, 1.8), "at t 37 its tail has passed the near box");
-        check(h, !Fx2Hits.tubeHits(jet, 40, end, 1.8), "nothing once it is gone");
-        Spec arc = Fx2.tube(a, b, 0.4, 40).height(4).seed(5);
-        check(h, Fx2Hits.tubeHits(arc, 20, box(0, 67.5, 10), 0.8), "an arcing jet: its arc's top is hit");
-        check(h, !Fx2Hits.tubeHits(arc, 20, box(0, 63, 10), 0.8), "not its chord under it");
-        boolean threw = false;
-        try {
-            Fx2Hits.tubeHits(Fx2.pool(a, 3, 20), 5, near, 1);
-        } catch (IllegalArgumentException e) {
-            threw = true;
-        }
-        check(h, threw, "only a tube");
-        h.succeed();
-    }
-
-    /** A standing player's box (0.6 wide, 1.8 high) with its feet at (x, y, z). */
-    private static AABB box(double x, double y, double z) {
-        return new AABB(x - 0.3, y, z - 0.3, x + 0.3, y + 1.8, z + 0.3);
-    }
 
     /**
      * The water_jet draws its tube from the trident to the line's end, its head landing as the hits begin (it left
@@ -296,13 +282,48 @@ public final class TideFxTests {
         h.runAfterDelay(impact + 2, () -> {
             Fx2.Handle jet = running(boss, Kind.TUBE).getFirst();
             check(h, Fx2Hits.tubeHead(jet.spec(), jet.age()) >= 1, "its head has landed as the hits begin: " + Fx2Hits.tubeHead(jet.spec(), jet.age()));
-            CoreTests.eq(h, 1, running(boss, Kind.POOL).size(), "a splash pool where it lands");
+            int lead = TideTitan.jetLead(jet.spec());
+            CoreTests.eq(h, TideTitan.JET_LEAD, lead, "it left the trident as long before the impact as its head takes to land");
+            check(h, Fx2Hits.tubeHead(jet.spec(), lead) >= 1 && Fx2Hits.tubeTail(jet.spec(), lead + a.activeTicks() - 1) == 0,
+                    "landed at the first hit, its tail still at the trident on the last");
+            check(h, jet.spec().height() > 0, "a stream arcing over its line");
+            CoreTests.eq(h, 1L, running(boss, Kind.POOL).stream().filter(f -> f.spec().inner() == 0).count(), "a splash pool where it lands");
             check(h, dealt[0] > 0, "the player in its line was hit");
         });
         h.runAfterDelay(impact + 6, () -> {
-            List<Fx2.Handle> fx = boss.runningFx();
+            List<Fx2.Handle> fx = attackFx(boss);
             boss.abortAttack();
             check(h, fx.stream().noneMatch(Fx2.Handle::running), "the cut jet stopped its tube and pool");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The jet hits only where its water is: with its tube stopped before the first hit (no water drawn), the player in
+     * its zone takes nothing on the impact or the next hit; without that gate the zone alone would hit them.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_fx_jet_gate")
+    public static void stoppedJetHitsNobody(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        TideTitan boss = titan(h, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        BossAttack a = boss.attack("water_jet");
+        int impact = START + 1 + a.impactTick();
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(impact - 1, () -> {
+            Fx2.Handle jet = boss.jetFx();
+            check(h, jet != null && jet.running(), "the jet stands before the impact");
+            jet.stop();
+        });
+        h.runAfterDelay(impact + TideTitan.JET_EVERY + 2, () -> {
+            check(h, boss.currentAttack() == a, "the jet attack still runs");
+            CoreTests.eq(h, 0f, dealt[0], "damage from a jet with no water");
             done(h, boss, p);
             h.succeed();
         });

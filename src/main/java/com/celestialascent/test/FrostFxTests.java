@@ -70,8 +70,14 @@ public final class FrostFxTests {
         CoreTests.clearWeather(h.getLevel());
     }
 
+    /** The titan's running effects of one kind and material, its ambient accents left out. */
     private static List<Fx2.Handle> running(CelestialBoss boss, Kind kind, Material material) {
-        return boss.runningFx().stream().filter(f -> f.spec().kind() == kind && f.spec().material() == material).toList();
+        return attackFx(boss).stream().filter(f -> f.spec().kind() == kind && f.spec().material() == material).toList();
+    }
+
+    /** The titan's running effects but its ambient accents (shards off its crown). */
+    private static List<Fx2.Handle> attackFx(CelestialBoss boss) {
+        return boss.runningFx().stream().filter(f -> !FrostTitan.accent(f.spec())).toList();
     }
 
     private static void check(GameTestHelper h, boolean ok, String what) {
@@ -110,7 +116,7 @@ public final class FrostFxTests {
         h.runAfterDelay(START + 3 + a.impactTick(), () -> CoreTests.eq(h, 1, running(boss, Kind.POOL, Material.ICE).size(),
                 "a frost sheet under it from the impact"));
         h.runAfterDelay(START + 3 + a.impactTick() + 10, () -> {
-            List<Fx2.Handle> fx = boss.runningFx();
+            List<Fx2.Handle> fx = attackFx(boss);
             boss.abortAttack();
             check(h, fx.stream().noneMatch(Fx2.Handle::running), "the cut blizzard stopped its snow and frost");
             done(h, boss, p[0]);
@@ -141,7 +147,7 @@ public final class FrostFxTests {
             CoreTests.eq(h, 1, running(boss, Kind.POOL, Material.ICE).size(), "a frost sheet under it");
         });
         h.runAfterDelay(impact + 8, () -> {
-            List<Fx2.Handle> fx = boss.runningFx();
+            List<Fx2.Handle> fx = attackFx(boss);
             boss.abortAttack();
             check(h, fx.stream().noneMatch(Fx2.Handle::running), "the cut breath stopped its jet, mist and frost");
             done(h, boss, p[0]);
@@ -233,8 +239,9 @@ public final class FrostFxTests {
             List<Fx2.Handle> dust = running(boss, Kind.VOLUME, Material.ICE);
             CoreTests.eq(h, 1, dust.size(), "diamond dust");
             check(h, dust.getFirst().spec().width() >= 23.9, "over its whole reach");
-            check(h, running(boss, Kind.POOL, Material.ICE).stream().anyMatch(f -> f.spec().inner() > 0),
-                    "crystals closing in round the still zone");
+            CoreTests.eq(h, (long) FrostTitan.STILL_CLUSTERS, running(boss, Kind.WALL, Material.ICE).stream()
+                    .filter(f -> f.spec().ticks() == boss.attack("absolute_zero").impactTick()).count(),
+                    "crystal clusters closing in round the still zone, living until its check");
             check(h, running(boss, Kind.POOL, Material.ICE).stream().anyMatch(f -> f.spec().inner() == 0
                     && Math.abs(f.spec().width() - FrostTitan.ZERO_FROST) < 1e-4), "a frost sheet round the titan");
         });
@@ -261,7 +268,7 @@ public final class FrostFxTests {
         });
         h.runAfterDelay(START, () -> boss.forceAttack(a, p[0]));
         h.runAfterDelay(START + 3 + a.impactTick(), () -> {
-            check(h, !boss.runningFx().isEmpty(), "the storm runs");
+            check(h, !attackFx(boss).isEmpty(), "the storm runs");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
             check(h, running(boss, Kind.VOLUME, Material.ICE).isEmpty(), "the death ended the blizzard");
         });

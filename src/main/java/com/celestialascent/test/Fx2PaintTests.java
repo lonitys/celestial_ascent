@@ -811,9 +811,12 @@ public final class Fx2PaintTests {
 
     /**
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
-     * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
-     * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the eye wall, rain of 24, 4 bolts
-     * and 3 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
+     * lowered, nothing a silhouette, the camera standing in the volume. Tide and Frost: their stage-c effects as the
+     * attacks make them (hand-written here for the budget alone; their real mixes, from the attacks' running effects with
+     * four players at high, medium and low, are {@code TitansFxMixTests}): the pre-rolled tsunami, the sea storm and a
+     * bubble; the whirlpool in the storm; the undertow's waves and crash; the blizzard, absolute zero and the triple slam
+     * with the glacier walls' crystals; Storm: the eye wall, rain of 24, 4 bolts and 3 arcs; Magma: 3 pools, a lava wave,
+     * embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
@@ -826,13 +829,13 @@ public final class Fx2PaintTests {
         Spec lance = Fx2.beam(o.add(0, 30, 0), o, 0.8, 30).seed(34);
         Spec lavaPool = Fx2.pool(o, 4.5, 400).material(Material.LAVA).seed(19);
         Map<String, List<Spec>> mixes = new java.util.LinkedHashMap<>();
-        // The Tide Titan's real stage-3 mixes (stage c): the tsunami (6.5 over the stage-3 tide's 2 blocks of water), a
-        // bubble still holding someone and the sea storm; the undertow's five waves and its crash in the storm; the
-        // whirlpool (stage 2 and on) opening as the risen tide's surface settles
-        Spec tideSurface = Fx2.pool(o.add(0, 1.9, 0), 10.4, 60).height(0.22).seed(2), seaStorm = Fx2.rain(o, 30, 16, 1200).wind(3, 0, 1.2).density(0.7).seed(4);
-        mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26.4), 10.5, 8.4, 48).seed(1), seaStorm,
+        // The Tide Titan's stage-3 effects (stage c): the pre-rolled tsunami (6.5 over the stage-3 tide's 2 blocks of water,
+        // its path 19.8 longer behind the titan), a bubble still holding someone and the sea storm (the risen tide's surface
+        // settles as a big move starts); the whirlpool in the storm; the undertow's five waves and its crash in the storm
+        Spec seaStorm = Fx2.rain(o, 32, 16, 1200).wind(3, 0, 1.2).density(0.5).seed(4);
+        mixes.put("Tide", List.of(Fx2.wave(o.add(0, 0, -19.8), o.add(0, 0, 26.4), 10.5, 8.4, 84).seed(1), seaStorm,
                 Fx2.dome(o.add(3, 2, 6), 0.88, 62).height(1.34).with(Fx2.SPHERE).seed(3)));
-        mixes.put("Tide whirlpool", List.of(Fx2.whirlpool(o.add(0, 1.9, 0), 14, 58).inner(3.5).seed(6), tideSurface, seaStorm));
+        mixes.put("Tide whirlpool", List.of(Fx2.whirlpool(o.add(0, 1.9, 0), 14, 58).inner(3.5).seed(6), seaStorm));
         List<Spec> undertow = new ArrayList<>(List.of(seaStorm, Fx2.pool(o.add(0, 1.9, 0), 5.2, 22).inner(1.3).height(0.5).seed(5)));
         for (int n = 0; n < 5; n++) {
             double a = Math.PI * 2 * n / 5;
@@ -851,7 +854,7 @@ public final class Fx2PaintTests {
                     .material(Material.ICE).width(1.4).seed(60 + n));
         }
         for (int n = 0; n < 6; n++) lingering.add(Fx2.wall(o.add(2.8 * n, 0, 4), o.add(2.8 * n + 2.8, 0, 4), 2.7, 120).material(Material.ICE).width(0.9).seed(70 + n));
-        List<Spec> frost = new ArrayList<>(List.of(Fx2.blizzard(o, 14, 12, 86).wind(8, 0, 7).density(2).seed(6),
+        List<Spec> frost = new ArrayList<>(List.of(Fx2.blizzard(o, 14, 18, 86).wind(8, 0, 7).density(2).seed(6),
                 Fx2.pool(o, 9, 70).material(Material.ICE).seed(7),
                 Fx2.wall(o.add(4, 0, 3), o.add(5.4, 0, 3), 3.2, 30).material(Material.ICE).width(1).seed(8),
                 Fx2.wall(o.add(-4, 0, 3), o.add(-2.6, 0, 3), 3.2, 30).material(Material.ICE).width(1).seed(9)));
@@ -859,11 +862,17 @@ public final class Fx2PaintTests {
         frost.addAll(lingering);
         mixes.put("Frost", frost);
         List<Spec> zero = new ArrayList<>(List.of(Fx2.volume(o, 24, 9, 90).material(Material.ICE).wind(0.8, 0, 0.4).density(0.7).seed(11),
-                Fx2.pool(o, 7, 90).material(Material.ICE).seed(12),
-                Fx2.pool(o.add(6, 0, 3), 2.6, 24).inner(1.5).material(Material.ICE).seed(13), Fx2.pool(o.add(-5, 0, 6), 2.6, 24).inner(1.5).material(Material.ICE).seed(14),
-                Fx2.dome(o.add(6, 0, 3), 0.9, 30).height(1.5).material(Material.ICE).seed(15), Fx2.dome(o.add(-5, 0, 6), 0.9, 30).height(1.5).material(Material.ICE).seed(16)));
-        zero.addAll(glaciers);
-        zero.addAll(lingering);
+                Fx2.pool(o, 5, 90).material(Material.ICE).seed(12)));
+        for (int n = 0; n < 4; n++) { // four players still: three crystal clusters at each zone's edge, each encased
+            Vec3 z = o.add(6 * Math.cos(n * 1.6), 0, 6 * Math.sin(n * 1.6));
+            for (int k = 0; k < 3; k++) {
+                double a = k * 2.1;
+                Vec3 at = z.add(2 * Math.cos(a), 0, 2 * Math.sin(a)), along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(0.7);
+                zero.add(Fx2.wall(at.subtract(along), at.add(along), 1.3, 20).material(Material.ICE).width(0.8).seed(90 + 3 * n + k));
+            }
+            zero.add(Fx2.dome(z, 0.9, 30).height(1.5).material(Material.ICE).seed(15 + n));
+        }
+        zero.addAll(glaciers); // (the spike line's clusters and the shards: TitansFxMixTests, whose distances are real)
         mixes.put("Frost absolute zero", zero);
         List<Spec> slam = new ArrayList<>(List.of(Fx2.pool(o, 4.5, 24).material(Material.ICE).seed(17),
                 Fx2.debris(o.add(0, 0.6, 0), o, 3.6, Fx2.Piece.ICE_SHARD, 28).count(15).seed(18),

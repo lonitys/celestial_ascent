@@ -329,27 +329,36 @@ public final class Fx2Hits {
     }
 
     /**
-     * Whether a jet touches a box now (an entity's bounding box): the box comes within {@code reach} blocks of the jet's
-     * water standing now, from its tail ({@link #tubeTail}) to its head ({@link #tubeHead}) along its path
-     * ({@link #tubePoint}, its arc followed in {@link #TUBE_HIT_PIECES} straight pieces), by the exact distance between each
-     * piece and the box ({@link #segmentBoxDistanceSq}). {@code reach} is the attack's: the jet's drawn radius
-     * ({@link #tubeRadius}) and the spray round it. Nothing before its head leaves or after its tail has passed.
+     * Whether a jet touches a box now (an entity's bounding box): the box comes within the jet's drawn radius
+     * ({@link #tubeRadius}, the larger of each piece's two ends) plus {@code margin} of its water standing now, from its tail
+     * ({@link #tubeTail}) to its head ({@link #tubeHead}) along its path ({@link #tubePoint}, its arc followed in
+     * {@link #TUBE_HIT_PIECES} straight pieces), by the exact distance between each piece and the box
+     * ({@link #segmentBoxDistanceSq}). {@code margin} is the attack's: the spray round the drawn water (0: the water
+     * alone). Nothing before its head leaves or after its tail has passed.
      *
      * @throws IllegalArgumentException for a kind other than a tube
      */
-    public static boolean tubeHits(Spec s, double t, AABB box, double reach) {
+    public static boolean tubeHits(Spec s, double t, AABB box, double margin) {
         if (s.kind() != Kind.TUBE) throw new IllegalArgumentException("Fx2Hits.tubeHits: not a tube but " + s.kind());
         double head = tubeHead(s, t), tail = tubeTail(s, t);
-        if (head <= tail || reach <= 0) return false;
-        double r2 = reach * reach;
-        int n = s.height() > 1e-6 ? TUBE_HIT_PIECES : 1;
-        Vec3 a = tubePoint(s, tail);
+        if (head <= tail || margin < 0) return false;
+        int n = TUBE_HIT_PIECES; // pieces along it, each with its own drawn radius (and an arc followed)
+        double fa = tail;
+        Vec3 a = tubePoint(s, fa);
         for (int i = 1; i <= n; i++) {
-            Vec3 b = tubePoint(s, tail + (head - tail) * i / n);
-            if (segmentBoxDistanceSq(a, b, box) <= r2) return true;
+            double fb = tail + (head - tail) * i / n;
+            Vec3 b = tubePoint(s, fb);
+            double reach = Math.max(tubeRadius(s, fa), tubeRadius(s, fb)) + margin;
+            if (segmentBoxDistanceSq(a, b, box) <= reach * reach) return true;
             a = b;
+            fa = fb;
         }
         return false;
+    }
+
+    /** Ticks a jet's head takes to land and its tail to follow ({@link #tubeExtend}): an attack times its jet by it. */
+    public static double tubeExtendTicks(Spec s) {
+        return tubeExtend(s);
     }
 
     /** Straight pieces {@link #tubeHits} follows an arcing jet in. */

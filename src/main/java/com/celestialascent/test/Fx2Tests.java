@@ -140,7 +140,31 @@ public final class Fx2Tests {
         Spec funnel = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 80);
         close(h, 6, Fx2Hits.funnelRadius(funnel, 40, 1), "funnel top radius");
         close(h, 1.2 + 4.8 * Math.pow(0.5, 1.6), Fx2Hits.funnelRadius(funnel, 40, 0.5), "funnel radius half way up");
+        // the jet's hit (Fx2Hits.tubeHits, Tide stage c): a 20-block jet over 40 ticks (its head lands in 8, its tail from
+        // 32), 0.4 widening to 0.8, the box of a standing player; the drawn radius plus a margin
+        Spec jet = Fx2.tube(new Vec3(0, 64, 0), new Vec3(0, 64, 20), 0.4, 40).inner(0.8).seed(5);
+        close(h, 8, Fx2Hits.tubeExtendTicks(jet), "the jet's head lands in 8 ticks");
+        check(h, Fx2Hits.tubeHits(jet, 4, jetBox(0, 63.5, 5), 0) && !Fx2Hits.tubeHits(jet, 4, jetBox(0, 63.5, 15), 1.8),
+                "at t 4 its head is halfway: near hit, far not");
+        check(h, Fx2Hits.tubeHits(jet, 8, jetBox(0, 63.5, 19.5), 0), "at t 8 its head has landed: its end is hit");
+        check(h, !Fx2Hits.tubeHits(jet, 0, jetBox(0, 63.5, 5), 1.8), "nothing before it leaves");
+        // at z 10 the pieces' drawn radii come to 0.65 (f 0.5 to 0.625): with a margin of 1 it reaches 1.65 from the axis
+        check(h, Fx2Hits.tubeHits(jet, 20, jetBox(1.85, 63.5, 10), 1) && !Fx2Hits.tubeHits(jet, 20, jetBox(2.0, 63.5, 10), 1),
+                "the drawn radius plus the margin: 1.85 aside hit, 2.0 not");
+        check(h, Fx2Hits.tubeHits(jet, 20, jetBox(0.85, 63.5, 10), 0) && !Fx2Hits.tubeHits(jet, 20, jetBox(1.0, 63.5, 10), 0),
+                "the drawn water alone: 0.85 aside hit, 1.0 not");
+        check(h, !Fx2Hits.tubeHits(jet, 37, jetBox(0, 63.5, 5), 0) && Fx2Hits.tubeHits(jet, 37, jetBox(0, 63.5, 15), 0),
+                "at t 37 its tail has passed the near box");
+        check(h, !Fx2Hits.tubeHits(jet, 40, jetBox(0, 63.5, 19.5), 1.8), "nothing once it is gone");
+        Spec arc = Fx2.tube(new Vec3(0, 64, 0), new Vec3(0, 64, 20), 0.4, 40).height(4).seed(5);
+        check(h, Fx2Hits.tubeHits(arc, 20, jetBox(0, 67.5, 10), 0.3), "an arcing jet: its arc's top is hit");
+        check(h, !Fx2Hits.tubeHits(arc, 20, jetBox(0, 63, 10), 0.3), "not its chord under it");
         h.succeed();
+    }
+
+    /** A standing player's box (0.6 wide, 1.8 high) with its feet at (x, y, z). */
+    private static AABB jetBox(double x, double y, double z) {
+        return new AABB(x - 0.3, y, z - 0.3, x + 0.3, y + 1.8, z + 0.3);
     }
 
     /**

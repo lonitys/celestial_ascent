@@ -1417,6 +1417,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * Inside an attack's onEnd: whether it ends early (aborted by a stagger or a scene, its target lost, another attack
+     * forced over it), so its delayed hits ({@link #later}) are dropped; an effect that showed them stops with it, while
+     * a finished attack's effects run out on their own. False outside an onEnd.
+     */
+    protected boolean attackEndedEarly() {
+        return endingAttack && run != null && run.endedEarly;
+    }
+
+    /**
      * Ends the running attack, early if it has not reached its last tick (target lost and the attack does not
      * {@link BossAttack#persists()}, another attack forced over it).
      */

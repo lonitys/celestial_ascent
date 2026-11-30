@@ -131,14 +131,20 @@ public class FrostTitan extends TitanBoss {
 
     // ---- real effects (Fx 2.0, stage c) ----
     /** The blizzard's snow: as tall as it stands, and how thick it falls (its material's own density times this). */
-    public static final double BLIZZARD_HEIGHT = 12, BLIZZARD_DENSITY = 2.0;
+    public static final double BLIZZARD_HEIGHT = 18, BLIZZARD_DENSITY = 2.0;
     /** How far the blizzard's frost sheet creeps out round the titan under it (blocks). */
     public static final double BLIZZARD_FROST = 9;
     /** The frost breath's jet of ice crystals: its radius at the mouth and where it ends; it leaves this long before the impact. */
     public static final double BREATH_JET_RADIUS = 0.3, BREATH_JET_END = 0.95;
     public static final int BREATH_LEAD = 8;
     /** absolute_zero's diamond dust: a slow, thin snow over its whole reach; and the frost sheet round the titan. */
-    public static final double ZERO_DUST_DENSITY = 0.7, ZERO_FROST = 7;
+    public static final double ZERO_DUST_DENSITY = 0.7, ZERO_FROST = 5;
+    /** Crystal clusters closing in round each still zone (short crystal walls across its edge). */
+    public static final int STILL_CLUSTERS = 3;
+    /** Its ambient accent (a few ice shards breaking off its crown) every this many ticks, outside scenes. */
+    public static final int ACCENT_EVERY = 24;
+    /** Where its crown stands on the model (model pixels): the accent's shards break off there. */
+    private static final Vec3 CROWN = new Vec3(0, 46, -1);
     /** The glacier walls' crystals stand on the wall's top and lean out over it (looks only: the blocks are the wall). */
     public static final double WALL_CRYSTAL_HEIGHT = 1.8;
 
@@ -148,7 +154,8 @@ public class FrostTitan extends TitanBoss {
 
     @Override public Element element() { return Element.FROST; }
     @Override public double baseMaxHealth() { return 400; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.SNOWFLAKE; }
+    /** No ambient particles: vanilla's snowflakes were the dull kind; its accent is real ice ({@link #crownAccent}). */
+    @Override protected ParticleOptions ambientParticle() { return null; }
     @Override protected EntityType<? extends BossMinion> minionType() { return Titans.FROST_SHARDLING.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
@@ -201,7 +208,7 @@ public class FrostTitan extends TitanBoss {
                     slamHit(aimZone, 14, 1.2);
                     spikeRing(floor(position()), 3.5, 10, 26, false);
                 })
-                .onEnd((b, t, i) -> cutFx(b, i)));
+                .onEnd((b, t, i) -> cutFx()));
 
         // A line of spikes races out toward the target. In stage 3 the spikes stay, for shatter.
         attacks.add(BossAttack.of("ice_spikes").range(3, 18).cooldown(80).weight(12)
@@ -217,7 +224,7 @@ public class FrostTitan extends TitanBoss {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimFrom.add(aimDir));
                 })
                 .onImpact((b, t, i) -> spikeWave())
-                .onEnd((b, t, i) -> cutFx(b, i)));
+                .onEnd((b, t, i) -> cutFx()));
 
         // A freezing cone, aimed as it starts: step out of it. While it breathes, the cone is a channel: it goes with the
         // breath however the breath ends (its target lost or dead, a stagger, a scene).
@@ -233,14 +240,10 @@ public class FrostTitan extends TitanBoss {
                     // onStart runs a tick before onTick(0): the jet leaves the mouth BREATH_LEAD ticks before the impact
                     later(1 + a.impactTick() - BREATH_LEAD, () -> breathFx(a.activeTicks()));
                 })
-                .onEnd((b, t, i) -> cutFx(b, i))
+                .onEnd((b, t, i) -> cutFx())
                 .onTick((b, t, i) -> {
                     holdFacing(position().add(aimDir));
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
-                    if (i % 3 == 0) { // a few flakes off the jet's end: the accent, the breath itself is drawn
-                        Vec3 end = floor(position().add(aimDir.scale(8)));
-                        sl().sendParticles(ParticleTypes.SNOWFLAKE, end.x, end.y + 1, end.z, 3, 1.2, 0.5, 1.2, 0.05);
-                    }
                     if (i % 4 == 0) {
                         for (LivingEntity e : enemiesIn(aimZone)) {
                             hitTarget(e, 2.5f);
@@ -307,7 +310,7 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("icicle_volley").antiAir().range(0, VOLLEY_RANGE).cooldown(120).weight(10)
                 .windup(12).active(VOLLEY_FLIGHT + 1).recovery(14)
                 .when((b, t) -> airborne(t))
-                .onEnd((b, t, i) -> cutFx(b, i))
+                .onEnd((b, t, i) -> cutFx())
                 .onStart((b, t, i) -> {
                     runFx.clear();
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f);
@@ -340,7 +343,7 @@ public class FrostTitan extends TitanBoss {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     runFx(Fx2.pool(aimZone.origin(), BLIZZARD_FROST, b.currentAttack().activeTicks() + 10).material(Fx2.Material.ICE));
                 })
-                .onEnd((b, t, i) -> cutFx(b, i))
+                .onEnd((b, t, i) -> cutFx())
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
@@ -402,7 +405,7 @@ public class FrostTitan extends TitanBoss {
                     playSound(SoundEvents.GLASS_BREAK, 2f, 0.6f);
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.4f);
                 })
-                .onEnd((b, t, i) -> cutFx(b, i)));
+                .onEnd((b, t, i) -> cutFx()));
     }
 
     private void registerStageThree() {
@@ -415,7 +418,7 @@ public class FrostTitan extends TitanBoss {
                     telegraph(aimZone);
                 })
                 .onImpact((b, t, i) -> tripleSlam())
-                .onEnd((b, t, i) -> cutFx(b, i)));
+                .onEnd((b, t, i) -> cutFx()));
 
         // Ultimate: whoever stands still freezes solid. Each player's circle shows where not to stay.
         attacks.add(BossAttack.of("absolute_zero").ultimate().phase(2).range(0, ZERO_RADIUS).cooldown(400).weight(9).persists()
@@ -439,7 +442,7 @@ public class FrostTitan extends TitanBoss {
                     runFx(Fx2.volume(c, ZERO_RADIUS, 9, life).material(Fx2.Material.ICE).wind(0.8, 0, 0.4).density(ZERO_DUST_DENSITY));
                     runFx(Fx2.pool(c, ZERO_FROST, life).material(Fx2.Material.ICE));
                 })
-                .onEnd((b, t, i) -> cutFx(b, i))
+                .onEnd((b, t, i) -> cutFx())
                 .onImpact((b, t, i) -> freezeCheck(ZERO_CHECKS - 1)));
 
         // Every bit of frost the titan left standing bursts. Zones for the frost there as it starts; the hit, for the
@@ -501,7 +504,7 @@ public class FrostTitan extends TitanBoss {
             Vec3 at = ground(c.x + Math.cos(a) * radius, c.z + Math.sin(a) * radius, c.y);
             Vec3 along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(chord / 2);
             Fx2.Spec crystals = Fx2.wall(at.subtract(along), at.add(along), 1.6 + random.nextDouble(), ticks).material(Fx2.Material.ICE).width(0.9);
-            if (frost) frostFx.add(new FrostFx(fx(crystals), at.subtract(along), at.add(along), false));
+            if (frost) addFrost(new FrostFx(fx(crystals), at.subtract(along), at.add(along), false));
             else runFx(crystals);
         }
         if (frost) artifacts().spikes(FROST, new ArrayList<>(), Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
@@ -540,7 +543,7 @@ public class FrostTitan extends TitanBoss {
                     double len = SPIKE_SPACING * Math.min(2, SPIKE_SEGMENTS - seg);
                     Fx2.Spec wall = Fx2.wall(a, a.add(dir.scale(len)), 2.2 + random.nextDouble() * 1.0, frost ? SPIKE_LINGER : 34)
                             .material(Fx2.Material.ICE).width(0.9);
-                    if (frost) frostFx.add(new FrostFx(fx(wall), a, a.add(dir.scale(len)), false));
+                    if (frost) addFrost(new FrostFx(fx(wall), a, a.add(dir.scale(len)), false));
                     else runFx(wall);
                 }
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, a.add(dir.scale(SPIKE_SPACING)), SPIKE_HALF_WIDTH))) {
@@ -781,9 +784,20 @@ public class FrostTitan extends TitanBoss {
         later(ZERO_STEP, () -> freezeCheck(left - 1));
     }
 
-    /** Crystals growing round a still zone's edge until its check: a ring of frost closing in on whoever stays. */
+    /**
+     * Crystals growing round a still zone's edge until its check: {@link #STILL_CLUSTERS} clusters of crystal ice (short
+     * crystal walls across its edge) closing in on whoever stays, living exactly until the check (the next zone's come
+     * as they go: never two sets at once).
+     */
     private void stillFrost(Telegraph zone, int ticks) {
-        runFx(Fx2.pool(zone.origin(), ZERO_STILL + 0.6, ticks + 4).inner(ZERO_STILL - 0.5).material(Fx2.Material.ICE).height(0.05));
+        Vec3 c = zone.origin();
+        double turn = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < STILL_CLUSTERS; k++) {
+            double a = turn + Math.PI * 2 * k / STILL_CLUSTERS;
+            Vec3 at = c.add(Math.cos(a) * ZERO_STILL, 0, Math.sin(a) * ZERO_STILL);
+            Vec3 along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(0.7);
+            runFx(Fx2.wall(at.subtract(along), at.add(along), 1.3, ticks).material(Fx2.Material.ICE).width(0.8));
+        }
     }
 
     // ------------------------------------------------------------------ real effects (Fx 2.0)
@@ -799,12 +813,47 @@ public class FrostTitan extends TitanBoss {
      * The running attack ended: cut short (before its last tick: a stagger, a scene, its target lost, another forced),
      * its effects stop now (they fade out); ended normally, they run out on their own (a blizzard thins, crystals sink).
      */
-    private void cutFx(CelestialBoss b, int tick) {
-        BossAttack a = b.currentAttack();
-        if (a != null && tick < a.duration()) {
+    private void cutFx() {
+        if (attackEndedEarly()) {
             for (Fx2.Handle h : runFx) h.stop();
         }
         runFx.clear();
+    }
+
+    /** A piece of frost's crystals joins the frost shatter bursts, the ended ones pruned (a long fight adds many). */
+    private void addFrost(FrostFx f) {
+        frostFx.removeIf(e -> !e.handle().running());
+        frostFx.add(f);
+    }
+
+    /** The frost's crystals standing now (a GameTest hook: the pruned list). */
+    public int frostPieces() {
+        frostFx.removeIf(e -> !e.handle().running());
+        return frostFx.size();
+    }
+
+    /**
+     * Its ambient accent, every {@link #ACCENT_EVERY} ticks outside scenes (and not for a titan without AI: the showcase's
+     * and the tests' stand-ins): a few small ice shards breaking off its crown
+     * and falling round its feet (instead of vanilla's snowflakes).
+     */
+    private void crownAccent() {
+        Vec3 crown = modelPoint(CROWN.add(random.nextGaussian() * 3, 0, random.nextGaussian() * 2));
+        fx(Fx2.debris(crown, floor(crown), 1.6, Fx2.Piece.ICE_SHARD, 18).count(ACCENT_SHARDS).height(0.4).inner(0.2));
+    }
+
+    /** Shards in its crown accent (what tells an accent from an attack's shards, with their size). */
+    private static final int ACCENT_SHARDS = 3;
+
+    /** Whether a spec is its ambient accent (shards off its crown), not an attack's effect: a GameTest hook. */
+    public static boolean accent(Fx2.Spec s) {
+        return s.kind() == Fx2.Kind.DEBRIS && com.celestialascent.core.Fx2Shapes.debrisCount(s) == ACCENT_SHARDS && s.inner() == 0.2f;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide && isAlive() && !isNoAi() && scene() == BossScene.NONE && tickCount % ACCENT_EVERY == 0) crownAccent();
     }
 
     /**
@@ -934,7 +983,7 @@ public class FrostTitan extends TitanBoss {
             Vec3 up = new Vec3(0, WALL_HEIGHT + 0.05, 0);
             Fx2.Handle crystals = fx(Fx2.wall(w.from().add(up), w.to().add(up), WALL_CRYSTAL_HEIGHT, WALL_TICKS)
                     .material(Fx2.Material.ICE).width(1.4));
-            frostFx.add(new FrostFx(crystals, w.from(), w.to(), true));
+            addFrost(new FrostFx(crystals, w.from(), w.to(), true));
         }
         playSound(SoundEvents.GLASS_PLACE, 2.5f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 0.6f);
@@ -948,7 +997,7 @@ public class FrostTitan extends TitanBoss {
         });
         artifacts().hazard(FROST, line, SHATTER_REACH);
         // a low ridge of ice crystals along its line (looks only)
-        frostFx.add(new FrostFx(fx(Fx2.wall(w.from(), w.to(), 0.9, WALL_FALLBACK_TICKS).material(Fx2.Material.ICE).width(1.2)), w.from(), w.to(), false));
+        addFrost(new FrostFx(fx(Fx2.wall(w.from(), w.to(), 0.9, WALL_FALLBACK_TICKS).material(Fx2.Material.ICE).width(1.2)), w.from(), w.to(), false));
     }
 
     // ------------------------------------------------------------------ the frozen ground (stage changes)
@@ -970,14 +1019,15 @@ public class FrostTitan extends TitanBoss {
             SpreadingRings.spread(this, BlockPos.containing(getX(), getY(), getZ()), radius, step, FREEZE_MIN_SHARE, this::freezeColumn,
                     // No arena edits: a frost field that slows (no damage: the frozen ground it stands for does not hurt).
                     () -> Hazard.start(this, Telegraph.circle(centre, radius), FREEZE_FALLBACK_TICKS, 20, e -> chill(e, 30, 0)),
-                    () -> spikeRing(centre, radius + 1.5, 12 + radius, 50, false));
+                    () -> spikeRing(centre, radius + 1.5, 12 + radius, Math.max(50, sceneTicksLeft() + 40), false));
         }
     }
 
     /**
      * Its own stage-change burst (instead of the framework's dust ring): a gust of snow whirled up round it, driven out on
      * the wind, and a ring of frost crystals bursting up just outside its body, low, so the body stays in view under the
-     * title card.
+     * title card; a ring of frost stays round it 40 ticks past the scene, so players see it once the card is gone (the
+     * frozen ground's ring of crystals at its edge lasts as long).
      */
     @Override
     protected void stageBurst(ServerLevel sl) {
@@ -986,6 +1036,8 @@ public class FrostTitan extends TitanBoss {
         double a = random.nextDouble() * Math.PI * 2;
         fx(Fx2.blizzard(g, r + 4, 6, 34).inner(r - 0.6).wind(Math.cos(a) * 7, 0, Math.sin(a) * 7).density(1.8));
         fx(Fx2.pool(g, r + 1.2, 30).inner(r - 0.6).material(Fx2.Material.ICE).height(0.05));
+        // and a ring of frost left round it past the scene (the title card covers the burst): seen as the fight resumes
+        fx(Fx2.pool(g, r + 2.2, sceneTicksLeft() + 40).inner(r).material(Fx2.Material.ICE).height(0.05));
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
         playSound(SoundEvents.POWDER_SNOW_BREAK, 2f, 0.6f);
     }
@@ -1128,7 +1180,11 @@ public class FrostTitan extends TitanBoss {
         if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
         DeathBeats beats = deathBeats;
         Vec3 c = position();
-        if (deathTime == beats.blow()) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
+        if (deathTime == beats.blow()) { // the blow: shards spring off its chest
+            Vec3 chest = modelPoint(new Vec3(0, 30, -10));
+            fx(Fx2.debris(chest, floor(chest.add(Vec3.directionFromRotation(0, getYRot()).scale(1.5))), 1.2, Fx2.Piece.ICE_SHARD, 18)
+                    .count(6).height(0.6));
+        }
         for (int k = 0; k < beats.cracks().length; k++) {
             if (deathTime != beats.cracks()[k]) continue;
             Vec3 p = modelPoint(DEATH_CRACK_AT.get(k));
