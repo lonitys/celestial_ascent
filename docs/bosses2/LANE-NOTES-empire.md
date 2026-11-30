@@ -858,6 +858,64 @@ tour's end, no `FAIL` line. The run before it (without the end summary) had no `
 - **The framework's `anim_check_result` comes before this tour** (it is one of the Frost Titan's steps), so its PASS
   in a Colossus run covers only the frames before the Colossus: the tour logs its own summary at its end.
 
+### Effects (stage c)
+
+Fx 2.0 effects in `empire/EnderColossus.java` (and its Riftling's blink in `empire/Riftling.java`); tests in
+`test/ColossusFxTests.java`, the budget in `test/EmpireFxBudgetTests.java`, shots in `Showcase.colossusFxShots()`
+(`-PshowcaseOnly='boss2_ender_colossus_fx_.*'`). Its look: void (near-black violet, veins of light, a violet rim) on its
+end stone; its beams' glow ender violet `0xA64DFF` (`ENDER`). Every block-display beam and rift is gone.
+
+| Move | What it draws |
+|---|---|
+| `ender_beam` | a beam of void (dark core, violet glow 0.5, core 0.17, pulsing) along the ground from its pivot at hip height to its reach or the first block, and a drop from its core onto it 3.5 blocks out (looks only), both re-aimed to the sweep every tick (`Fx2.Handle.aim`); it dies down on the last ACTIVE tick |
+| `void_slam` | the spikes (obsidian and purpur displays, kept: solid things) and a low shell of void over the 6.5 circle, popping, end stone chunks thrown out |
+| `rift_blink`, `portal_ambush`, hiding, its guards, its Riftlings | a rift at both ends of every step: an upright swirling disc of void (`riftSheet`: a shallow funnel whose axis lies flat), round its body as it sinks in and as it comes out; smaller for a guard stepping out and for a Riftling's blink (the Colossus's effect); rift_blink's slam a low shell of void over its circle with end stone |
+| `rift_storm` | its four rifts are swirling discs of void hanging where they fire (facing it), for as long as they fire; a flash of void on each shot. Not saved: a Colossus loaded again draws them again for the ticks they have left |
+| `gravity_well` | a dark funnel: a shallow whirlpool of void (`Fx2.SHALLOW`, added in this stage: its bowl stays 0.4 high, so a player across it stands on it, not in it) over the whole pull (16), its arms spiralling into an eye half the crush's radius, turning; it opens over its first 10 ticks, closes after the lift. The crush: a shell of void slamming down over the circle (7), end stone bursting up |
+| `inversion` | void motes (density 2, the guide's cap) drifting up through its whole circle (16 wide, 7 high) from the windup to the slam; a ring of void under each one it lifts; end stone chunks where each is slammed down |
+| `sky_inversion` | a thin tether of void from its core following the flier, a wider beam of void swelling along it over the last 5 windup ticks, the strike a beam of void at its full reach at once; void motes falling round the flier as gravity turns on it |
+| ambient | no vanilla portal squares: every 40 ticks a puff of void motes drifting up round it |
+| stage change | its own burst (`stageBurst`): a low shell of void round its feet, end stone breaking up, void motes rising; the surge's ring of void (`surgeSpec`, a ring pool out to 3.4) on its clip beat |
+| intro | it climbs out of a rift: a whirlpool of void under it (`portalSpec`, 2.7 to its edge) from the start until it has closed; the ring of End portal frames (displays, kept: props) still rises and sinks round it; a burst of end stone at each fist on the grip (dust kept as accent); the roar a ring of void (`roarSpec`) |
+| death | the blow a small sphere of void at its core; each crack end stone thrown off the part breaking loose; the void under it a whirlpool of void (`VOID_RADIUS` 3.1) from its beat to the close; the collapse a shell of void folding in over it, end stone, purpur and obsidian fragments flying apart and clattering round the void, void motes rushing up |
+
+**Hits from the drawn shapes.**
+- Every hit that reads an effect reads it as it was sent and last aimed: the handle's `spec()` (its seed filled in by
+  `BossFx.start`), never the local spec it was made from.
+- The ender beam hits through `Fx2Hits.beamSweepHits` (the ground beam's spec the tick before and now): what the ease the
+  clients draw crossed. The zone gate and the cover ray stay; the yaw slice is gone. The drawn beam's radius (0.335 round
+  hip height) means no jump clears it (as before) and **a player standing two blocks up (a pillar) is passed under** (it
+  hit them before: the old check had no height at all). `ColossusFxTests.enderBeamPassesUnderAPillar`.
+- gravity_well's pull reaches as far as the funnel is drawn (`wellRadius()`: `Fx2Hits.funnelRadius` at its rim): small
+  as it opens, the whole 16 once open (10 ticks, well before the pull matters); the channel ring still shows 16.
+- sky_inversion strikes through `Fx2Hits.beamHits` on the strike beam as drawn (still needing sight and reach).
+- Damage numbers and the hazard/blow classes are unchanged.
+
+**Budget** (at high, 70k): gravity_well with the four storm rifts firing, its crush and ambient 26.9k; the ender beam with
+the rifts out 11.1k; inversion 8.8k.
+
+**Tests** (`ColossusFxTests`): the beam struck each player on the tick the drawn beam crossed them, its step a tick,
+material void, at hip height; the pillar passed under; rift_blink's rifts at both ends (and as it steps); rift_storm's
+discs at the rift spots for as long as they fire; the well's funnel as wide as the pull, its reach the drawn rim, a
+newcomer gets it at its age; inversion's motes over the circle drifting up, gone when cut; sky_inversion's tether and
+strike; the stage change's own burst. `EnderColossusTests`' intro (the rift under it, 12 frames, the roar's ring of void),
+surge (the ring of void on its tick) and death (the void on its tick, the fragments on the collapse's tick, nothing left)
+read the Fx 2.0 effects now.
+
+**Known limits.**
+- The intro's portal frames are still displays: a late joiner sees the rift (a long effect) but not the frames.
+- inversion's motes are sparse by design (a volume of motes): by day from above they barely show; the floating targets
+  and the zone carry the move.
+- The stomp-like shells (void_slam, the crush) read as translucent lenses with a violet rim rather than a blast.
+- `portalEdgesToward` (a test hook) now reports the round rift's lip (`PORTAL_RADIUS - PORTAL_RIM` to `PORTAL_RADIUS`).
+
+**Shots** (`run/screenshots/ca_boss2_ender_colossus_fx_*.png`): `gravity_well_t-36_high` and `_t-12_high` (the dark
+funnel over the pull), `gravity_well_t-12_eye_night` (standing on it), `rift_storm_t30_eye_night` (four swirling discs of
+void), `rift_blink_t-4` (a rift disc at its target's back), `ender_beam_t14_eye` (the beam of void crossing toward the
+player), `ender_beam_t4_high`, `void_slam_t4_eye_night`, `intro_s14` and `_s28` (it climbs out of the rift inside its ring
+of portal frames), `sky_inversion_t-3`, `death_t100`. Look verdict: the void reads as void against end stone (near-black,
+violet veins, bright rims) and the rifts as real portals; inversion's motes and the shells' rims are the weak spots.
+
 ## Warm-up before the Void Sovereign (Colossus and Sentinel polish from the reviews)
 
 - **Sentinel drone flake** (`shieldHoldsUntilTheDronesFall`, 1 in 7: "a linked drone circles the Construct, 0.899 blocks

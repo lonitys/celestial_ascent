@@ -14,6 +14,8 @@ import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.ModConfig;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
@@ -177,6 +179,8 @@ public class EnderColossus extends CelestialBoss {
     /** inversion: its radius, the levitation's ticks and strength, and the slam's damage at their end. */
     public static final double INVERSION_RADIUS = 16;
     public static final int INVERSION_HOLD = 40, INVERSION_LIFT = 1;
+    /** How high inversion's void motes drift up through its circle (blocks). */
+    public static final double INVERSION_MOTES_HEIGHT = 7;
     public static final float INVERSION_DAMAGE = 10;
     private static final int INVERSION_WINDUP = 20;
     /** sky_inversion (anti-air): its reach, height included, and damage. */
@@ -218,14 +222,14 @@ public class EnderColossus extends CelestialBoss {
     /** Where its fists grip the portal's rim in the intro (model pixels, on the ground; the clip puts them there). */
     public static final Vec3 INTRO_GRIP_RIGHT = new Vec3(-38, 0, -12), INTRO_GRIP_LEFT = new Vec3(38, 0, -12);
     /**
-     * The End portal of the intro and the void of the death: a black pool of two squares turned 45 degrees apart, square
-     * to its body ({@link #openPortal}), {@code PORTAL_RADIUS} / {@code VOID_RADIUS} blocks from the middle to each side,
-     * in a glowing rim {@link #PORTAL_RIM} wider; the intro's ring of frames (0.8 blocks each) stands
-     * {@link #PORTAL_FRAMES} out. Its fists (2.49 blocks out at stage 1, 17.5 degrees from its sides toward its front,
-     * where the pool's edge is 1.13 times its radius) come down on the rim between the pool's edge (2.37) and the rim's
-     * (2.65), clear of the frames (from 2.8). The ticks the portal takes to open and shut.
+     * The rift of the intro and the void of the death (Fx 2.0): a whirlpool of void on the ground under it, its bowl sloping
+     * into a dark eye, {@code PORTAL_RADIUS} / {@code VOID_RADIUS} blocks to its edge, its raised lip running round it
+     * {@link #PORTAL_RIM} inside that; the intro's ring of End portal frames (0.8 blocks each, displays) stands
+     * {@link #PORTAL_FRAMES} out. Its fists (2.49 blocks out at stage 1) come down on the lip, between the bowl inside it
+     * and the edge, clear of the frames (from 2.8). The ticks the frames take to rise and sink; the rift opens and closes
+     * over its own first and last ticks.
      */
-    public static final double PORTAL_RADIUS = 2.1, VOID_RADIUS = 2.7, PORTAL_RIM = 0.25, PORTAL_FRAMES = 3.2;
+    public static final double PORTAL_RADIUS = 2.7, VOID_RADIUS = 3.1, PORTAL_RIM = 0.55, PORTAL_FRAMES = 3.2;
     public static final int PORTAL_OPEN = 5, PORTAL_SHUT = 6;
     /** "phase2" / "phase3": the void surges through it on these clip ticks (a ring of void round its feet). */
     public static final int PHASE2_SURGE = 14, PHASE3_SURGE = 16;
@@ -246,10 +250,26 @@ public class EnderColossus extends CelestialBoss {
     /** The parts of {@link #DEATH_CRACK_AT}, in order, as the timings export names their points ({@code death_crack_<part>}). */
     private static final List<String> DEATH_CRACK_PARTS = List.of("pauldron", "spires", "crown");
 
-    private static final BlockState BEAM_CORE = Blocks.CYAN_CONCRETE.defaultBlockState();
-    private static final BlockState BEAM_GLOW = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
-    private static final BlockState RIFT_FACE = Blocks.BLACK_CONCRETE.defaultBlockState();
-    private static final BlockState RIFT_RIM = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+    // ---- real effects (Fx 2.0, stage c) ----
+    /** Its ender violet: the void's glow round its beams, its rims, its rings. */
+    public static final int ENDER = 0xA64DFF;
+    /** The purpur of its shell and pillars, for the fragments that tint (debris armour pieces). */
+    private static final int PURPUR_TINT = 0xA77BA7, OBSIDIAN_TINT = 0x221A30;
+    /**
+     * Its beams' sizes (glow and core radius; the hit radius is the core and half the glow, {@code Fx2Hits.beamRadius}):
+     * the ender beam (0.335 round hip height: no jump clears it), the sky inversion's tether and its strike.
+     */
+    public static final double BEAM_GLOW = 0.5, BEAM_CORE = 0.17, TETHER_GLOW = 0.09, TETHER_CORE = 0.03;
+    public static final double FLARE_GLOW = 0.26, FLARE_CORE = 0.09, SKY_GLOW = 0.45, SKY_CORE = 0.15;
+    /** Ticks an instant beam is started in the past: past its shoot-out and swell (as the Sentinel's). */
+    public static final int INSTANT = 6;
+    /** How far out its ender beam's drop from the core meets the ground beam (blocks, grown with its stage). */
+    private static final double BEAM_KNEE = 3.5;
+    /** A rift it steps through (an upright swirling disc of void): radius, ticks; a guard's is smaller. */
+    public static final double RIFT_SHEET = 1.7, GUARD_RIFT = 1.2;
+    public static final int RIFT_SHEET_TICKS = 18;
+    /** rift_storm's rifts: their radius (a tear in the air that fires). */
+    public static final double STORM_RIFT = 1.1;
 
     public EnderColossus(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -267,7 +287,8 @@ public class EnderColossus extends CelestialBoss {
     @Override public List<String> flinchBones() { return List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 900; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.REVERSE_PORTAL; }
+    /** No vanilla ambient particles (portal squares): a puff of void motes round it now and then instead ({@link #tick}). */
+    @Override protected ParticleOptions ambientParticle() { return null; }
     @Override protected EntityType<? extends BossMinion> minionType() { return Empire.RIFTLING.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
@@ -279,8 +300,18 @@ public class EnderColossus extends CelestialBoss {
     private float beamYaw;
     /** Where rift_blink or portal_ambush steps out of its rift. */
     private Vec3 riftSpot;
-    /** The running attack's beam (one or two segments), discarded on every end path (onEnd) and with the Colossus. */
-    private final List<Beam> beams = new ArrayList<>();
+    /** The running attack's effects, stopped when it is cut short (a finished attack's run out on their own). */
+    private final List<Fx2.Handle> runFx = new ArrayList<>();
+    /**
+     * The ender beam: along the ground from its pivot (what hits) and the drop from its core down to it (looks only),
+     * re-aimed every tick; the ground beam as aimed the tick before ({@code Fx2Hits.beamSweepHits}). sky_inversion's
+     * tether, its flare and its strike.
+     */
+    private Fx2.Handle groundFx = Fx2.Handle.NONE, dropFx = Fx2.Handle.NONE, tether = Fx2.Handle.NONE, flare = Fx2.Handle.NONE,
+            skyFx = Fx2.Handle.NONE;
+    private Fx2.Spec groundBefore;
+    /** gravity_well's dark funnel while it pulls: its drawn radius is the pull's. */
+    private Fx2.Handle well = Fx2.Handle.NONE;
     /** Who the running ender_beam has hit already (set in onStart; only its onTick reads it). */
     private final Set<UUID> struck = new HashSet<>();
     /** portal_ambush: the one it held now, and whether its grab's damage has landed. */
@@ -339,7 +370,7 @@ public class EnderColossus extends CelestialBoss {
                         Fx.spike(sl(), new Vec3(x, gy, z), (k % 2 == 0 ? Blocks.OBSIDIAN : Blocks.PURPUR_PILLAR).defaultBlockState(),
                                 0.7f, 1.8f + random.nextFloat(), 20, 3, 26, false);
                     }
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 60, 3, 0.3, 3, 0.2);
+                    shock(floor(c), SLAM_RADIUS, 1.4, 16);
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.5f);
                 }));
 
@@ -364,8 +395,12 @@ public class EnderColossus extends CelestialBoss {
                     int k = i - b.currentAttack().impactTick();
                     float from = beamSweepYaw(k - 1), to = beamSweepYaw(k);
                     holdFacing(position().add(flat(to)));
-                    groundBeam(to, b.currentAttack().activeTicks() - k);
+                    groundBeam(to, b.currentAttack().activeTicks());
                     beamHits(aimZone, k == 0 ? to : from, to);
+                    if (k == b.currentAttack().activeTicks() - 1) { // its sweep is over: it dies down
+                        groundFx.stop();
+                        dropFx.stop();
+                    }
                     if (k % 10 == 0) playSound(SoundEvents.ENDER_DRAGON_GROWL, 1.2f, 1.8f);
                 })
                 .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks()))
@@ -398,7 +433,7 @@ public class EnderColossus extends CelestialBoss {
                         hitTarget(e, BLINK_DAMAGE);
                         pushAway(e, c, 1.4, 0.4);
                     }
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.5, c.z, 50, 2, 0.3, 2, 0.2);
+                    shock(floor(c), BLINK_RADIUS, 1.2, 12);
                     playSound(SoundEvents.IRON_GOLEM_ATTACK, 2f, 0.4f);
                 }));
 
@@ -462,7 +497,9 @@ public class EnderColossus extends CelestialBoss {
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     skyStruck = false;
-                    beams.add(Beam.of(sl(), core(), chest(t), 0.05f, b.currentAttack().duration() + 2));
+                    tether = runFx(voidBeam(core(), chest(t), TETHER_GLOW, TETHER_CORE, b.currentAttack().impactTick() + 1));
+                    flare = Fx2.Handle.NONE;
+                    skyFx = Fx2.Handle.NONE;
                     playSound(SoundEvents.ENDER_EYE_DEATH, 2.5f, 0.6f);
                     // The warning goes to the one it is aimed at, not to everyone on the ground.
                     if (t instanceof Player p) {
@@ -471,17 +508,30 @@ public class EnderColossus extends CelestialBoss {
                 })
                 .onTick((b, t, i) -> {
                     holdFacing(t.position());
-                    boolean firing = b.currentWindow() == BossAttack.Window.ACTIVE;
-                    float w = firing ? 0.3f : 0.05f + 0.15f * Math.max(0, i - (SKY_WINDUP - 5)) / 5f;
-                    if (!beams.isEmpty()) beams.get(0).aim(core(), chest(t), w);
-                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight, once. The
-                    // grounding is the move's point: it holds even when the flier's damage immunity swallows the damage.
-                    if (!firing || skyStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > SKY_RANGE || !hasLineOfSight(t)) return;
+                    Vec3 from = core(), to = clipBlocks(from, chest(t));
+                    if (to.distanceToSqr(from) < 0.01) to = from.add(chest(t).subtract(from).normalize().scale(0.1)); // against a wall: a stub
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) {
+                        // The tether follows the flier; over its last 5 windup ticks a wider beam of void swells along it.
+                        tether.aim(from, to);
+                        if (i == SKY_WINDUP - 5) flare = runFx(voidBeam(from, to, FLARE_GLOW, FLARE_CORE, 7));
+                        else flare.aim(from, to);
+                        return;
+                    }
+                    if (i == b.currentAttack().impactTick()) {
+                        tether.stop();
+                        skyFx = instant(voidBeam(from, to, SKY_GLOW, SKY_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE));
+                    } else {
+                        skyFx.aim(from, to);
+                    }
+                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight, once: the beam as drawn
+                    // on it. The grounding is the move's point: it holds even when the flier's damage immunity swallows it.
+                    if (skyStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > SKY_RANGE || !hasLineOfSight(t) || !touches(skyFx, t)) return;
                     skyStruck = true;
                     strike(t, SKY_DAMAGE);
                     BossAi.groundTarget(this, t);
                     Vec3 c = t.position();
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 30, 0.3, 1.2, 0.3, 0.3);
+                    fx(Fx2.motes(c.subtract(0, 1.5, 0), 1.6, 4, 24).density(1.6).wind(0, -6, 0)); // gravity turns on it
+                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 8, 0.3, 0.6, 0.3, 0.2);
                     playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
                 })
                 .onEnd((b, t, i) -> dropBeams()));
@@ -518,6 +568,9 @@ public class EnderColossus extends CelestialBoss {
                     hint("inversion");
                     aimZone = Telegraph.circle(floor(position()), INVERSION_RADIUS);
                     telegraph(aimZone);
+                    // Gravity turns over in its circle: void motes drift up through it from the windup to the slam.
+                    runFx(Fx2.motes(floor(position()), INVERSION_RADIUS, INVERSION_MOTES_HEIGHT, b.currentAttack().impactTick() + INVERSION_HOLD + 4)
+                            .density(2).wind(0, 1.8, 0));
                     playSound(SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.5f);
                 })
                 .onImpact((b, t, i) -> {
@@ -525,11 +578,14 @@ public class EnderColossus extends CelestialBoss {
                     for (LivingEntity e : lifted) {
                         e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, INVERSION_HOLD, INVERSION_LIFT), this);
                         Vec3 c = e.position();
-                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.2, c.z, 12, 0.3, 0.1, 0.3, 0.1);
+                        // a ring of void under each one it lifts
+                        fx(Fx2.pool(floor(c), 1.4, 14).inner(0.9).material(Fx2.Material.VOID));
+                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.2, c.z, 6, 0.3, 0.1, 0.3, 0.1);
                     }
                     playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.8f);
                     if (!lifted.isEmpty()) later(INVERSION_HOLD, () -> slamDown(lifted));
-                }));
+                })
+                .onEnd((b, t, i) -> dropBeams()));
     }
 
     private void registerStageThree() {
@@ -541,12 +597,15 @@ public class EnderColossus extends CelestialBoss {
                     aimZone = Telegraph.circle(floor(position()), WELL_RADIUS);
                     telegraph(aimZone);
                     telegraphChannel(Telegraph.circle(floor(position()), WELL_PULL), WELL_WINDUP);
+                    // A dark funnel of void over the whole pull, sloping into an eye as wide as the crush: what it pulls is
+                    // what it draws (wellRadius).
+                    well = runFx(wellSpec(floor(position()), b.currentAttack().impactTick() + b.currentAttack().activeTicks()));
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.WINDUP) return;
                     Vec3 c = position();
                     if (i < WELL_LIFT_AT) {
-                        for (LivingEntity e : enemiesIn(Telegraph.circle(floor(c), WELL_PULL))) {
+                        for (LivingEntity e : enemiesIn(Telegraph.circle(floor(c), wellRadius()))) {
                             Vec3 pull = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
                             if (pull.lengthSqr() < 1e-4) continue;
                             // Walkable on ice, in water and in the air too (trap 10): the land pull, per victim.
@@ -554,7 +613,6 @@ public class EnderColossus extends CelestialBoss {
                             e.push(pull.x, 0.0, pull.z);
                             e.hurtMarked = true;
                         }
-                        if (i % 3 == 0) Fx.ring(sl(), ParticleTypes.REVERSE_PORTAL, c.add(0, 0.5, 0), WELL_PULL - i * 0.35, 24, 0);
                     } else if (i == WELL_LIFT_AT) {
                         for (LivingEntity e : enemiesIn(aimZone)) e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 10, 0), this);
                         playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.5f);
@@ -568,9 +626,13 @@ public class EnderColossus extends CelestialBoss {
                         e.setDeltaMovement(SafePush.of(e, new Vec3(e.getDeltaMovement().x, -0.8, e.getDeltaMovement().z)));
                         e.hurtMarked = true;
                     }
-                    sl().sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1, c.z, 1, 0, 0, 0, 0);
+                    // The crush: a shell of void slams down over the circle, end stone bursts up out of it.
+                    Vec3 f = floor(c);
+                    fx(Fx2.dome(f, WELL_RADIUS, 10).height(2.2).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+                    fx(Fx2.debris(f.add(0, 0.3, 0), f, WELL_RADIUS * 0.9, Fx2.Piece.END_STONE, 34).count(22).height(2.4).inner(0.34));
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.6f);
-                }));
+                })
+                .onEnd((b, t, i) -> dropBeams()));
 
         // Four rifts tear open round it and fire shulker bullets for 8 s, while it fights on.
         attacks.add(BossAttack.of("rift_storm").phase(2).range(0, RIFT_REACH).cooldown(400).weight(8).persists()
@@ -682,38 +744,43 @@ public class EnderColossus extends CelestialBoss {
     }
 
     /**
-     * Shows the beam at {@code yaw}: from its core down to hip height 3.5 blocks out, then along the ground to its reach
-     * or the first block. Two segments, made on the first call of the run, re-aimed after.
+     * Shows the beam at {@code yaw}: a beam of void along the ground from its pivot (the Colossus's centre at
+     * {@link #BEAM_HEIGHT}) to its reach or the first block, and a drop from its core down onto it {@link #BEAM_KNEE} blocks
+     * out (looks only: above the heads it passes). Made on the first ACTIVE tick as instant beams living through the ACTIVE
+     * window ({@code life}), re-aimed after: every client eases them round between two ticks, and {@link #groundBefore}
+     * keeps the ground beam as it was aimed the tick before for the hits.
      */
     private void groundBeam(float yaw, int life) {
         Vec3 dir = flat(yaw), pivot = beamPivot();
-        Vec3 knee = pivot.add(dir.scale(3.5)), end = clipBlocks(pivot, pivot.add(dir.scale(BEAM_REACH)));
-        if (end.distanceToSqr(pivot) < knee.distanceToSqr(pivot)) knee = end;
+        Vec3 end = clipBlocks(pivot, pivot.add(dir.scale(BEAM_REACH)));
+        if (end.distanceToSqr(pivot) < 0.01) end = pivot.add(dir.scale(0.1)); // a block right at it: a stub, never no beam
+        Vec3 knee = pivot.add(dir.scale(Math.max(0.1, Math.min(BEAM_KNEE * stageSize(), end.distanceTo(pivot)))));
         Vec3 from = core();
-        float w = 0.4f + 0.1f * random.nextFloat();
-        if (beams.isEmpty()) {
-            beams.add(Beam.of(sl(), from, knee, w, life));
-            beams.add(Beam.of(sl(), knee, end, w, life));
-        } else {
-            beams.get(0).aim(from, knee, w);
-            if (beams.size() > 1) beams.get(1).aim(knee, end, w);
+        if (!groundFx.running()) {
+            groundFx = instant(voidBeam(pivot, end, BEAM_GLOW, BEAM_CORE, life + 10).with(Fx2.PULSE));
+            dropFx = instant(voidBeam(from, knee, BEAM_GLOW * 0.85, BEAM_CORE * 0.85, life + 10));
+            groundBefore = groundFx.spec();
+            return;
         }
+        groundBefore = groundFx.spec();
+        groundFx.aim(pivot, end);
+        dropFx.aim(from, knee);
     }
 
     /**
-     * The beam's hits as it turns from {@code yawFrom} to {@code yawTo}: every enemy inside the zone it showed, in the
-     * slice it swept (widened by the creature's width), with no block between the beam's pivot and it (cover). Each is
-     * hit once per run, counted once the hit has landed (one swallowed by its damage immunity is tried again while the
-     * beam is still on it).
+     * The beam's hits as it turns from {@code yawFrom} to {@code yawTo}: every enemy inside the zone it showed that the
+     * ground beam touched on its way since the last tick as it is drawn ({@code Fx2Hits.beamSweepHits}: at hip height, no
+     * jump clears it; one standing two blocks up on a pillar is passed under), with no block between the beam's pivot and
+     * it (cover). Each is hit once per run, counted once the hit has landed (one swallowed by its damage immunity is tried
+     * again while the beam is still on it).
      */
     private void beamHits(Telegraph zone, float yawFrom, float yawTo) {
+        if (!groundFx.running() || groundBefore == null) return;
+        Fx2.Spec now = groundFx.spec();
         Vec3 pivot = beamPivot();
         for (LivingEntity e : enemiesIn(zone)) {
             if (struck.contains(e.getUUID())) continue;
-            double dx = e.getX() - pivot.x, dz = e.getZ() - pivot.z, d = Math.sqrt(dx * dx + dz * dz);
-            float a = Telegraph.yawOf(new Vec3(dx, 0, dz));
-            float margin = (float) Math.toDegrees(Math.atan2(e.getBbWidth() / 2 + 0.25, Math.max(d, 0.5)));
-            if (!Float.isNaN(a) && !swept(a, yawFrom, yawTo, margin)) continue;
+            if (!Fx2Hits.beamSweepHits(groundBefore, now, groundFx.age(), e.getBoundingBox())) continue;
             Vec3 at = new Vec3(e.getX(), Math.max(pivot.y, e.getY() + 0.5), e.getZ());
             if (clipBlocks(pivot, at).distanceToSqr(pivot) < at.distanceToSqr(pivot) - 0.01) continue; // cover
             if (!strike(e, BEAM_DAMAGE)) continue;
@@ -734,9 +801,86 @@ public class EnderColossus extends CelestialBoss {
         return rel >= -margin && rel <= span + margin;
     }
 
+    /**
+     * The running attack ends: cut short (a stagger, a scene, its target lost), its effects stop at once (fading on the
+     * clients); a finished attack's run out on their own.
+     */
     private void dropBeams() {
-        for (Beam b : beams) b.discard();
-        beams.clear();
+        if (attackEndedEarly()) for (Fx2.Handle h : runFx) h.stop();
+        runFx.clear();
+        groundFx = dropFx = tether = flare = skyFx = well = Fx2.Handle.NONE;
+        groundBefore = null;
+    }
+
+    // ------------------------------------------------------------------ real effects (Fx 2.0)
+
+    /** A beam of void (a dark core in its ender-violet glow): {@code glow} its glow's radius, {@code core} its core's. */
+    public static Fx2.Spec voidBeam(Vec3 from, Vec3 to, double glow, double core, int ticks) {
+        return Fx2.beam(from, to, glow, ticks).inner(core).material(Fx2.Material.VOID);
+    }
+
+    /** Starts an effect of the running attack: stopped with it when it is cut short ({@link #dropBeams}). */
+    private Fx2.Handle runFx(Fx2.Spec spec) {
+        Fx2.Handle h = fx(spec);
+        runFx.add(h);
+        return h;
+    }
+
+    /** A beam of the running attack drawn at its full reach and width from its first tick ({@link #INSTANT}). */
+    private Fx2.Handle instant(Fx2.Spec spec) {
+        Fx2.Handle h = fxStartedAgo(spec.ticks(spec.ticks() + INSTANT), INSTANT);
+        runFx.add(h);
+        return h;
+    }
+
+    /** Whether a creature's box touches a running beam as it is drawn now ({@code Fx2Hits.beamHits}). */
+    private static boolean touches(Fx2.Handle beam, LivingEntity e) {
+        return beam.running() && beam.spec() != null && Fx2Hits.beamHits(beam.spec(), beam.age(), e.getBoundingBox());
+    }
+
+    /**
+     * A rift: an upright, swirling disc of void (a shallow funnel whose axis lies flat), {@code radius} wide, standing with
+     * its middle at {@code centre} and facing along {@code facing}, opening and closing over its {@code ticks}.
+     */
+    public static Fx2.Spec riftSheet(Vec3 centre, Vec3 facing, double radius, int ticks) {
+        Vec3 n = new Vec3(facing.x, 0, facing.z);
+        n = n.lengthSqr() < 1e-6 ? new Vec3(0, 0, 1) : n.normalize().scale(0.2);
+        return new Fx2.Spec(Fx2.Kind.FUNNEL, Fx2.Material.VOID, centre.subtract(n), centre.add(n), (float) radius, 0.4f,
+                (float) (radius * 0.2), ticks, 0, 0L, Fx2.NO_GAPS, 0);
+    }
+
+    /** A rift for its whole body to step through at its feet {@code feet}, facing {@code look}. */
+    private void riftAt(Vec3 feet, Vec3 look) {
+        double r = RIFT_SHEET * stageSize();
+        fx(riftSheet(feet.add(0, r * 0.95, 0), flatDir(feet, look), r, RIFT_SHEET_TICKS));
+    }
+
+    /**
+     * A shock round {@code c} on the ground: a low shell of void swells over the circle it hit and pops (where it hurt),
+     * chunks of end stone are thrown out.
+     */
+    private void shock(Vec3 c, double radius, double height, int pieces) {
+        fx(Fx2.dome(c, radius, 11).height(height).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        fx(Fx2.debris(c.add(0, 0.2, 0), c, radius * 0.85, Fx2.Piece.END_STONE, 30).count(pieces).height(1.4).inner(0.28));
+    }
+
+    /**
+     * gravity_well's dark funnel: a whirlpool of void on the ground at {@code c}, as wide as the pull ({@link #WELL_PULL}),
+     * sloping into an eye of half the crush's radius, turning toward it; it opens over its first ticks and closes over its
+     * last (its radius is {@code Fx2Hits.funnelRadius} at its rim).
+     */
+    public static Fx2.Spec wellSpec(Vec3 c, int ticks) {
+        return Fx2.whirlpool(c, WELL_PULL, ticks).inner(WELL_RADIUS * 0.5).material(Fx2.Material.VOID).with(Fx2.COUNTER_CLOCKWISE)
+                .with(Fx2.SHALLOW);
+    }
+
+    /**
+     * How far gravity_well pulls now: the drawn funnel's rim ({@code Fx2Hits.funnelRadius} at its edge, which opens over
+     * its first ticks); its full {@link #WELL_PULL} without a funnel (none was drawn: a client-side call, a border).
+     */
+    public double wellRadius() {
+        if (!well.running() || well.spec() == null) return WELL_PULL;
+        return Fx2Hits.funnelRadius(well.spec(), well.age(), 1);
     }
 
     // ------------------------------------------------------------------ rifts: blink, ambush, hiding
@@ -958,8 +1102,11 @@ public class EnderColossus extends CelestialBoss {
         return level().noCollision(this, getDimensions(getPose()).makeBoundingBox(at)) ? at : null;
     }
 
+    /** Where it steps into or out of a rift: an upright swirling disc of void round its body, a few portal sparks. */
     private void portalSwirl(Vec3 at) {
-        sl().sendParticles(ParticleTypes.PORTAL, at.x, at.y + 2, at.z, 60, 1, 2, 1, 0.5);
+        LivingEntity t = getTarget();
+        riftAt(at, t != null ? t.position() : at.add(flat(getYRot())));
+        sl().sendParticles(ParticleTypes.PORTAL, at.x, at.y + 2, at.z, 16, 0.8, 1.6, 0.8, 0.4);
     }
 
     /**
@@ -984,7 +1131,9 @@ public class EnderColossus extends CelestialBoss {
             strikeHazard(e, INVERSION_DAMAGE);
             BossAi.groundTarget(this, e);
             Vec3 c = e.position();
-            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 16, 0.3, 0.6, 0.3, 0.2);
+            Vec3 f = floor(c);
+            fx(Fx2.debris(f.add(0, 0.2, 0), f, 1.6, Fx2.Piece.END_STONE, 26).count(6).height(1.0).inner(0.24));
+            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 6, 0.3, 0.6, 0.3, 0.2);
         }
         playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
@@ -1088,36 +1237,27 @@ public class EnderColossus extends CelestialBoss {
 
     // ------------------------------------------------------------------ rift storm
 
-    /** One of rift_storm's rifts: where it hangs, and its display (made again after a reload). */
+    /** One of rift_storm's rifts: where it hangs, and its swirling disc of void (Fx 2.0; started again after a reload). */
     private static final class Rift {
         final Vec3 at;
-        Display.BlockDisplay face, rim;
+        Fx2.Handle sheet = Fx2.Handle.NONE;
 
         Rift(Vec3 at) {
             this.at = at;
         }
 
-        /** A dark core standing on its corner in a glowing violet shell: it reads as a tear in the air from every side. */
-        void show(ServerLevel sl, float yaw, int life) {
-            Quaternionf rot = new Quaternionf().rotateY((float) Math.toRadians(-yaw)).rotateX((float) Math.toRadians(45))
-                    .rotateZ((float) Math.toRadians(35.26));
-            face = Fx.block(sl, at, RIFT_FACE, shape(rot, 0.8f, 0.8f, 0.8f), life);
-            rim = Fx.block(sl, at, RIFT_RIM, shape(rot, 1.3f, 1.3f, 1.3f), life);
-            rim.setBrightnessOverride(new Brightness(15, 15));
+        /** An upright disc of void turning in the air, facing the Colossus (it reads as a tear in the air). */
+        void show(EnderColossus c, int life) {
+            sheet = c.fx(riftSheet(at, c.position().subtract(at), STORM_RIFT * c.stageSize(), life));
         }
 
         boolean shown() {
-            return face != null && !face.isRemoved();
+            return sheet.running();
         }
 
         void close() {
-            if (face != null) face.discard();
-            if (rim != null) rim.discard();
-        }
-
-        private static Transformation shape(Quaternionf rot, float w, float h, float d) {
-            Vector3f t = new Vector3f(-w / 2, -h / 2, -d / 2).rotate(rot);
-            return new Transformation(t, rot, new Vector3f(w, h, d), new Quaternionf());
+            sheet.stop();
+            sheet = Fx2.Handle.NONE;
         }
     }
 
@@ -1136,20 +1276,13 @@ public class EnderColossus extends CelestialBoss {
     }
 
     /**
-     * Shows the rifts not shown yet (all of them after a reload). An unload of the Colossus never calls its remove(): the
-     * displays of its rifts stay up for their lifetime where their chunk stays loaded, so any left at a rift's spot go
-     * first and nothing doubles up.
+     * Shows the rifts not shown yet (all of them after a reload, for the ticks they have left: effects are never saved,
+     * and the clients dropped the old ones with the unloaded Colossus).
      */
     private void showRifts() {
         int life = (int) Math.max(1, riftsUntil - level().getGameTime());
         for (Rift r : rifts) {
-            if (r.shown()) continue;
-            for (Display.BlockDisplay d : level().getEntitiesOfClass(Display.BlockDisplay.class, new AABB(r.at, r.at).inflate(0.25),
-                    d -> d.getTags().contains(Fx.TAG))) {
-                d.discard();
-            }
-            float yaw = Telegraph.yawOf(position().subtract(r.at));
-            r.show(sl(), Float.isNaN(yaw) ? 0 : yaw, life);
+            if (!r.shown()) r.show(this, life);
         }
     }
 
@@ -1164,8 +1297,7 @@ public class EnderColossus extends CelestialBoss {
         if (rifts.isEmpty()) return;
         long now = level().getGameTime();
         if (now >= riftsUntil) {
-            for (Rift r : rifts) sl().sendParticles(ParticleTypes.REVERSE_PORTAL, r.at.x, r.at.y, r.at.z, 12, 0.3, 0.5, 0.3, 0.05);
-            closeRifts();
+            closeRifts(); // each disc closes over its last ticks on its own
             return;
         }
         showRifts();
@@ -1176,7 +1308,7 @@ public class EnderColossus extends CelestialBoss {
             LivingEntity at = nearestEnemyFrom(r.at);
             if (at == null) continue;
             fireBullet(r.at, at);
-            sl().sendParticles(ParticleTypes.REVERSE_PORTAL, r.at.x, r.at.y, r.at.z, 8, 0.2, 0.3, 0.2, 0.05);
+            fx(Fx2.pool(r.at.subtract(0, 0.1, 0), 0.9, 8).inner(0.5).material(Fx2.Material.VOID)); // the shot's flash
         }
     }
 
@@ -1244,9 +1376,31 @@ public class EnderColossus extends CelestialBoss {
         // The void surges through it as the clip shows (its core flares, its arms fling wide): a ring of void round its
         // feet, outside the body, in either scene mode.
         laterUnlessDead(surgeTick(phase), () -> {
-            Fx.ring(s, ParticleTypes.REVERSE_PORTAL, position().add(0, 0.2, 0), 2.6, 28, 0);
+            fx(surgeSpec(floor(position())));
             playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.5f);
         });
+    }
+
+    /** The surge's ring of void: a ring of it running out round its feet to {@link #SURGE_RING} blocks, outside its body. */
+    public static Fx2.Spec surgeSpec(Vec3 feet) {
+        return Fx2.pool(feet, SURGE_RING, 16).inner(SURGE_RING - 0.9).material(Fx2.Material.VOID);
+    }
+
+    /** How far out the surge's ring of void runs (blocks). */
+    public static final double SURGE_RING = 3.4;
+
+    /**
+     * The stage change's burst (instead of the framework's ground ring), low round its feet so it stands clear above the
+     * title card: a shell of void swells over the ground and pops, end stone breaks up round it, void motes rise.
+     */
+    @Override
+    protected void stageBurst(ServerLevel sl) {
+        Vec3 feet = floor(position());
+        double r = getBbWidth() / 2 + 2.4;
+        fx(Fx2.dome(feet, r, 14).height(1.2).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        fx(Fx2.debris(feet.add(0, 0.2, 0), feet, r + 0.8, Fx2.Piece.END_STONE, 34).count(16).height(1.0).inner(0.3));
+        fx(Fx2.motes(feet, r + 1, 6, 50).density(1.2).wind(0, 1.5, 0));
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.6f);
     }
 
     /** The TRANSITION tick on which the void surges through it into {@code phase}: the clip's surge, {@link #clipLag()} behind. */
@@ -1282,7 +1436,7 @@ public class EnderColossus extends CelestialBoss {
             guard.setGuardOf(this);   // it dies with the Colossus
             guard.holdAttacks(sceneTicksLeft() + 1); // no attack while the Colossus's stage-change scene runs
             s.addFreshEntity(guard);
-            s.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y + 1.5, at.z, 60, 0.6, 1.2, 0.6, 0.1);
+            fx(riftSheet(at.add(0, GUARD_RIFT * 1.35, 0), flatDir(at, t != null ? t.position() : position()), GUARD_RIFT * 1.4, RIFT_SHEET_TICKS));
             s.playSound(null, at.x, at.y, at.z, SoundEvents.ENDERMAN_TELEPORT, getSoundSource(), 1.5f, 0.6f);
             return;
         }
@@ -1511,7 +1665,14 @@ public class EnderColossus extends CelestialBoss {
         if (level().isClientSide || isRemoved()) return;
         // Healing waits through scenes (it is invulnerable then, and nothing else of the fight runs).
         crystalTick(!inScene());
+        // Its ambient: a puff of void motes drifting up round it (they stay where they rose; the next follows it).
+        if (tickCount % AMBIENT_EVERY == 0 && !isDeadOrDying()) {
+            fx(Fx2.motes(position(), getBbWidth() * 0.75 + 0.6, getBbHeight() * 0.9, AMBIENT_EVERY + 20).density(0.5).wind(0, 0.6, 0));
+        }
     }
+
+    /** Ticks between two of its ambient puffs of void motes. */
+    private static final int AMBIENT_EVERY = 40;
 
     /** The rifts' fire (outside scenes, so also while staggered). */
     @Override
@@ -1582,8 +1743,7 @@ public class EnderColossus extends CelestialBoss {
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
             boolean forGood = reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER;
-            dropBeams();
-            // The intro's portal and the death's void go with it (each piece also has its own lifetime, and Fx displays
+            // (Its effects end with it: the framework's.) The intro's portal frames and the death's void go with it (each piece also has its own lifetime, and Fx displays
             // never load back from disk: an unload that keeps their chunk loaded leaves them only until that runs out).
             for (PortalPiece p : portal) p.display().discard();
             for (PortalPiece p : deathVoid) p.display().discard();
@@ -1692,10 +1852,12 @@ public class EnderColossus extends CelestialBoss {
         return true;
     }
 
-    /** The intro's End portal while it stands (server): discarded with the Colossus; each piece has its own lifetime too. */
+    /** The intro's portal frames while they stand (server): discarded with the Colossus; each has its own lifetime too. */
     private List<PortalPiece> portal = List.of();
-    /** The void it sinks into as it dies, while it stands (server): as {@link #portal}. */
+    /** The death's void (it has no frames: an empty list, kept for the old bookkeeping). */
     private List<PortalPiece> deathVoid = List.of();
+    /** The intro's rift and the death's void (Fx 2.0 whirlpools of void) while they turn. */
+    private Fx2.Handle portalFx = Fx2.Handle.NONE, voidFx = Fx2.Handle.NONE;
 
     /**
      * The intro, in step with its clip ({@link #sceneTickOf}): an End portal opens on the ground under it (a black pool in
@@ -1719,6 +1881,7 @@ public class EnderColossus extends CelestialBoss {
             for (Vec3 g : List.of(INTRO_GRIP_RIGHT, INTRO_GRIP_LEFT)) {
                 Vec3 p = modelPoint(g);
                 s.sendParticles(dust, p.x, p.y + 0.1, p.z, 12, 0.3, 0.05, 0.3, 0.1);
+                fx(Fx2.debris(p.add(0, 0.2, 0), p, 0.9, Fx2.Piece.END_STONE, 22).count(5).height(0.8).inner(0.22));
             }
             playSound(SoundEvents.STONE_BREAK, 2f, 0.5f);
         });
@@ -1730,9 +1893,14 @@ public class EnderColossus extends CelestialBoss {
             if (portal == pieces) portal = List.of();
         });
         if (introRoarTick() < ticks) laterUnlessDead(introRoarTick(), () -> {
-            Fx.ring(s, ParticleTypes.REVERSE_PORTAL, position().add(0, 0.2, 0), 2.4, 26, 0);
+            fx(roarSpec(floor(position())));
             playSound(SoundEvents.ENDER_DRAGON_GROWL, 2.5f, 0.6f);
         });
+    }
+
+    /** The roar's ring of void running out round its feet. */
+    public static Fx2.Spec roarSpec(Vec3 feet) {
+        return Fx2.pool(feet, 3.6, 18).inner(2.8).material(Fx2.Material.VOID);
     }
 
     /** The INTRO tick on which its fists grip the portal's rim: the clip's {@link #INTRO_GRIP}, {@link #clipLag()} behind. */
@@ -1759,13 +1927,12 @@ public class EnderColossus extends CelestialBoss {
         double gy = ZoneGround.groundY(level(), getBlockX(), getBlockZ(), getY(), 6);
         if (Double.isNaN(gy)) return List.of();
         Vec3 at = new Vec3(getX(), gy, getZ());
-        portalTurn = -yBodyRot * Mth.DEG_TO_RAD; // a display's turn that lines a square's sides up with its body
+        portalTurn = -yBodyRot * Mth.DEG_TO_RAD;
+        // The rift itself: a whirlpool of void turning on the ground under it (it opens and closes over its own ticks).
+        Fx2.Handle rift = fx(portalSpec(at, radius, life - 2));
+        if (frames) portalFx = rift;
+        else voidFx = rift;
         List<PortalPiece> out = new ArrayList<>();
-        for (int k = 0; k < 2; k++) {
-            float yaw = portalTurn + k * Mth.HALF_PI / 2;
-            out.add(portalPiece(s, at, RIFT_RIM, flatSquare(radius + PORTAL_RIM, 0.02f, yaw, 0.01f), flatSquare(0.05, 0.02f, yaw, 0.01f), life, true));
-            out.add(portalPiece(s, at, RIFT_FACE, flatSquare(radius, 0.02f, yaw, 0.03f), flatSquare(0.04, 0.02f, yaw, 0.03f), life, false));
-        }
         if (frames) {
             BlockState frame = Blocks.END_PORTAL_FRAME.defaultBlockState().setValue(net.minecraft.world.level.block.EndPortalFrameBlock.HAS_EYE, true);
             float right = (yBodyRot + 180) * Mth.DEG_TO_RAD; // its right, as an angle from +x toward +z
@@ -1775,7 +1942,19 @@ public class EnderColossus extends CelestialBoss {
                 out.add(portalPiece(s, at, frame, frameShape(o, a, 0), frameShape(o, a, -0.8f), life, false));
             }
         }
-        s.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y + 0.3, at.z, 30, radius * 0.4, 0.2, radius * 0.4, 0.05);
+        return out;
+    }
+
+    /** A rift on the ground: a whirlpool of void {@code radius} wide at {@code at}, its eye a fifth of that, for {@code ticks}. */
+    public static Fx2.Spec portalSpec(Vec3 at, double radius, int ticks) {
+        return Fx2.whirlpool(at, radius, Math.max(1, ticks)).inner(radius * 0.2).material(Fx2.Material.VOID);
+    }
+
+    /** The intro's rift and the death's void while they turn (a GameTest hook, server). */
+    public List<Fx2.Handle> portalEffects() {
+        List<Fx2.Handle> out = new ArrayList<>();
+        if (portalFx.running()) out.add(portalFx);
+        if (voidFx.running()) out.add(voidFx);
         return out;
     }
 
@@ -1787,16 +1966,8 @@ public class EnderColossus extends CelestialBoss {
      * portal it opened stands: its fists' grips must lie between the two (a GameTest hook, server).
      */
     public double[] portalEdgesToward(Vec3 p) {
-        // A square's edge toward a direction at angle a from one of its sides' normals is radius / cos(a), a folded into
-        // [-45, 45]; the pool is two squares (the second 45 degrees on), so its edge there is the farther of the two.
-        double a = Math.atan2(p.z - getZ(), p.x - getX()) + portalTurn; // in the squares' own frame (the display turn undone)
-        double f = 0;
-        for (int k = 0; k < 2; k++) {
-            double off = a - k * Math.PI / 4;
-            off = off - Math.PI / 2 * Math.floor(off / (Math.PI / 2) + 0.5);
-            f = Math.max(f, 1 / Math.cos(off));
-        }
-        return new double[]{PORTAL_RADIUS * f, (PORTAL_RADIUS + PORTAL_RIM) * f};
+        // A whirlpool is round: its lip runs round it PORTAL_RIM inside its edge, whatever the direction.
+        return new double[]{PORTAL_RADIUS - PORTAL_RIM, PORTAL_RADIUS};
     }
 
     private PortalPiece portalPiece(ServerLevel s, Vec3 at, BlockState state, Transformation open, Transformation shut, int life, boolean glow) {
@@ -1806,16 +1977,9 @@ public class EnderColossus extends CelestialBoss {
         return new PortalPiece(d, open, shut);
     }
 
-    /** A portal closes: every piece eases back into its shut shape (the pool shrinks away, the frames sink). */
+    /** A portal closes: its frames ease back into their shut shape (they sink); the rift closes over its own last ticks. */
     private static void shutPortal(List<PortalPiece> pieces) {
         for (PortalPiece p : pieces) Fx.reshape(p.display(), p.shut(), PORTAL_SHUT);
-    }
-
-    /** A flat square, {@code half} blocks to each side of its centre, turned {@code yaw} radians, at height {@code y}. */
-    private static Transformation flatSquare(double half, float thick, float yaw, float y) {
-        Quaternionf rot = new Quaternionf().rotateY(yaw);
-        Vector3f t = new Vector3f((float) -half, 0, (float) -half).rotate(rot).add(0, y, 0);
-        return new Transformation(t, rot, new Vector3f((float) (2 * half), thick, (float) (2 * half)), new Quaternionf());
     }
 
     /** A portal frame block (0.8 wide) at offset {@code o}, its inner side to the centre, its foot {@code y} up. */
@@ -1839,36 +2003,36 @@ public class EnderColossus extends CelestialBoss {
         DeathBeats beats = deathBeats;
         if (deathTime == beats.blow()) {
             Vec3 c = core();
-            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 16, 0.3, 0.3, 0.3, 0.15);
+            fx(Fx2.dome(c.subtract(0, 0.7, 0), 0.7, 8).with(Fx2.SPHERE).height(0.7).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
             playSound(SoundEvents.ENDER_DRAGON_HURT, 2f, 0.5f);
         }
         BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.END_STONE.defaultBlockState());
         for (int k = 0; k < beats.cracks().length; k++) {
             if (deathTime != beats.cracks()[k]) continue;
             Vec3 p = modelPoint(DEATH_CRACK_AT.get(k));
-            sl.sendParticles(dust, p.x, p.y, p.z, 14, 0.2, 0.2, 0.2, 0.12);
-            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, p.x, p.y, p.z, 8, 0.15, 0.15, 0.15, 0.1);
+            sl.sendParticles(dust, p.x, p.y, p.z, 10, 0.2, 0.2, 0.2, 0.12);
             Vec3 out = p.subtract(position().add(0, p.y - getY(), 0));
             out = out.lengthSqr() < 1e-4 ? flat(yBodyRot) : out.normalize();
-            Fx.fly(sl, p, p.add(out.scale(1.6)).add(0, -0.6, 0), Blocks.END_STONE.defaultBlockState(), 0.25f, 0.35f, 8);
+            // the part breaks off: chunks of end stone thrown out from it, landing round its feet
+            Vec3 land = floor(p.add(out.scale(2.2)));
+            fx(Fx2.debris(p, land, 1.0, Fx2.Piece.END_STONE, 40).count(4).height(0.6).inner(0.4).seed(0x5EED00L + k));
             playSound(SoundEvents.STONE_BREAK, 1.5f, 0.6f + 0.1f * k);
             playSound(SoundEvents.ENDER_EYE_DEATH, 1.2f, 0.8f - 0.1f * k);
         }
         if (deathTime == beats.voidOpen()) {
             deathVoid = openPortal(sl, VOID_RADIUS, false, beats.close() - beats.voidOpen() + PORTAL_SHUT + 2);
+            playSound(SoundEvents.PORTAL_TRIGGER, 1.0f, 0.5f);
             playSound(SoundEvents.END_PORTAL_SPAWN, 1.2f, 0.5f);
         }
         if (deathTime == beats.collapse()) {
-            Vec3 mid = position().add(0, 1.4, 0);
-            BlockState[] bits = {Blocks.END_STONE.defaultBlockState(), Blocks.END_STONE_BRICKS.defaultBlockState(),
-                    Blocks.PURPUR_BLOCK.defaultBlockState(), Blocks.OBSIDIAN.defaultBlockState()};
-            for (int k = 0; k < 12; k++) {
-                double a = Math.PI * 2 * k / 12 + random.nextDouble() * 0.4;
-                Vec3 out = new Vec3(Math.cos(a), 0.25 + random.nextDouble() * 0.5, Math.sin(a)).normalize();
-                Fx.fly(sl, mid, mid.add(out.scale(3.5 + random.nextDouble() * 1.5)).subtract(0, 1.4, 0), bits[k % bits.length],
-                        0.3f + random.nextFloat() * 0.15f, 0.45f, 9);
-            }
-            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, mid.x, mid.y, mid.z, 50, 1.0, 0.8, 1.0, 0.25);
+            // It collapses into the void: a shell of void folds in over it, fragments of its end stone and purpur shell fly
+            // apart and clatter down round the void, void motes rush up.
+            Vec3 mid = position().add(0, 1.4, 0), feet = floor(position());
+            fx(Fx2.dome(feet, 3.2, 12).height(3.4).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+            fx(Fx2.debris(mid, feet, 5.0, Fx2.Piece.END_STONE, 70).count(12).height(2.2).inner(0.45).seed(0xC0111AL));
+            fx(Fx2.debris(mid, feet, 5.0, Fx2.Piece.ARMOR, 70).count(5).height(2.6).inner(0.5).color(PURPUR_TINT).seed(0xC0111BL));
+            fx(Fx2.debris(mid, feet, 4.0, Fx2.Piece.ARMOR, 70).count(3).height(2.0).inner(0.45).color(OBSIDIAN_TINT).seed(0xC0111CL));
+            fx(Fx2.motes(feet, VOID_RADIUS + 0.5, 7, 40).density(2).wind(0, 3.5, 0));
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
             playSound(SoundEvents.ENDER_DRAGON_DEATH, 0.8f, 1.4f);
         }
@@ -1906,24 +2070,5 @@ public class EnderColossus extends CelestialBoss {
         for (PortalPiece p : portal) if (!p.display().isRemoved()) out.add(p.display());
         for (PortalPiece p : deathVoid) if (!p.display().isRemoved()) out.add(p.display());
         return out;
-    }
-
-    // ------------------------------------------------------------------ beams
-
-    /** A beam: a bright core in a translucent glow, two displays aimed together. */
-    private record Beam(Display.BlockDisplay core, Display.BlockDisplay glow) {
-        static Beam of(ServerLevel sl, Vec3 from, Vec3 to, float width, int life) {
-            return new Beam(Fx.beam(sl, from, to, BEAM_CORE, width * 0.4f, life), Fx.beam(sl, from, to, BEAM_GLOW, width, life));
-        }
-
-        void aim(Vec3 from, Vec3 to, float width) {
-            Fx.aimBeam(core, from, to, width * 0.4f, 1);
-            Fx.aimBeam(glow, from, to, width, 1);
-        }
-
-        void discard() {
-            core.discard();
-            glow.discard();
-        }
     }
 }

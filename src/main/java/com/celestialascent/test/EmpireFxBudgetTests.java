@@ -75,6 +75,29 @@ public final class EmpireFxBudgetTests {
             salvo.add(Fx2.debris(at.add(0, 0.4, 0), at, r * 1.2, Fx2.Piece.ARMOR, 24).count(5).height(2.0).inner(0.2).color(0x5A2A8C).seed(370 + n));
         }
         mixes.put("Sentinel salvo", salvo);
+        // The Ender Colossus in stage 3: gravity_well (its funnel over the whole pull, the crush's shell and end stone) as
+        // rift_storm's four rifts fire beside it; and the ender beam sweeping with the rifts out. Its ambient motes in both.
+        Vec3 c = o;
+        List<Spec> storm = new ArrayList<>();
+        for (int n = 0; n < 4; n++) {
+            double a = Math.PI / 4 + Math.PI / 2 * n;
+            Vec3 at = c.add(Math.cos(a) * 7, 4, Math.sin(a) * 7);
+            storm.add(com.celestialascent.empire.EnderColossus.riftSheet(at, c.subtract(at), 1.1 * 1.2, 160).seed(400 + n));
+            storm.add(Fx2.pool(at.subtract(0, 0.1, 0), 0.9, 8).inner(0.5).material(Material.VOID).seed(410 + n));
+        }
+        Spec ambient = Fx2.motes(c, 2.85, 5.4, 60).density(0.5).wind(0, 0.6, 0).seed(420);
+        List<Spec> well = new ArrayList<>(storm);
+        well.addAll(List.of(ambient, com.celestialascent.empire.EnderColossus.wellSpec(c, 50).seed(421),
+                Fx2.dome(c, 7, 10).height(2.2).material(Material.VOID).with(Fx2.NO_BAND).seed(422),
+                Fx2.debris(c.add(0, 0.3, 0), c, 6.3, Fx2.Piece.END_STONE, 34).count(22).height(2.4).inner(0.34).seed(423)));
+        mixes.put("Colossus gravity well", well);
+        List<Spec> beam = new ArrayList<>(storm);
+        beam.addAll(List.of(ambient, com.celestialascent.empire.EnderColossus.voidBeam(c.add(0, 1, 0), c.add(0, 1, 24), 0.5, 0.17, 48).with(Fx2.PULSE).seed(430),
+                com.celestialascent.empire.EnderColossus.voidBeam(c.add(0, 4.7, 1), c.add(0, 1, 4.2), 0.425, 0.145, 48).seed(431)));
+        mixes.put("Colossus ender beam", beam);
+        List<Spec> inversion = new ArrayList<>(List.of(ambient, Fx2.motes(c, 16, 7, 64).density(2).wind(0, 1.8, 0).seed(440)));
+        for (int n = 0; n < 4; n++) inversion.add(Fx2.pool(c.add(4 * n - 6, 0, 6), 1.4, 14).inner(0.9).material(Material.VOID).seed(441 + n));
+        mixes.put("Colossus inversion", inversion);
         return mixes;
     }
 

@@ -4714,6 +4714,7 @@ public final class Showcase {
         colossusLoopShots();
         colossusArenaShots();
         colossusMinionShots();
+        colossusFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -4726,6 +4727,110 @@ public final class Showcase {
         // The animation check's summary once the tour is over ("anim_check_result" comes with the Frost Titan's steps,
         // before this tour): "[AnimCheck] PASS ..." covers every frame of the run up to here.
         STEPS.add(new Step(5, p -> client(AnimCheck::end), "boss2_ender_colossus_anim_check_result", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Its real effects (Fx 2.0, stage c) at their key moments, beyond the tour's frames: each attack frozen {@code frame}
+     * ticks after its impact (negative: in the windup) from the side, from above or at a player's eye height, by day and by
+     * night ({@code boss2_ender_colossus_fx_<attack>_t<k>[_high|_eye][_night]}); the intro's rift, the stage change's
+     * burst and the death's void at their beats.
+     */
+    private static void colossusFxShots() {
+        // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), night}
+        Object[][] shots = {
+                {"void_slam", 0, "stand_near", 2, 0, false}, {"void_slam", 0, "stand_near", 4, 2, true},
+                {"ender_beam", 0, "stand", 4, 1, false}, {"ender_beam", 0, "stand", 14, 2, false}, {"ender_beam", 0, "stand", 14, 1, true},
+                {"rift_blink", 0, "stand_far", -14, 0, false}, {"rift_blink", 0, "stand_far", -4, 0, false}, {"rift_blink", 0, "stand_far", -4, 2, true},
+                {"rift_blink", 0, "stand_far", 2, 0, false},
+                {"portal_ambush", 0, "husk_far", -20, 1, false}, {"portal_ambush", 0, "husk_far", -12, 0, false},
+                {"sky_inversion", 0, "flier", -3, 0, false}, {"sky_inversion", 0, "flier", 1, 0, true},
+                {"inversion", 1, "husks", 10, 1, false}, {"inversion", 1, "husks", 20, 2, true}, {"inversion", 1, "husks", 41, 0, false},
+                {"gravity_well", 2, "husks", -36, 1, false}, {"gravity_well", 2, "husks", -12, 1, false}, {"gravity_well", 2, "husks", -12, 2, true},
+                {"gravity_well", 2, "husks", 1, 1, false}, {"gravity_well", 2, "husks", 2, 2, false},
+                {"rift_storm", 2, "stand_far", 6, 1, false}, {"rift_storm", 2, "stand_far", 30, 2, true}, {"rift_storm", 2, "stand_far", 30, 0, false},
+        };
+        for (Object[] a : shots) colossusFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // the intro's rift (it climbs out of it), the stage change's own burst, the death's void and collapse
+        for (int t : new int[]{3, 14, 28}) {
+            String shot = "boss2_ender_colossus_fx_intro_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                // from above, looking down past it: the rift at its feet stands over the title card
+                look(p, 0, 207, 1, 0, 197, 8);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:ender_colossus " + EC_X + " " + EC_Y + " " + EC_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{2, 6}) {
+            String shot = "boss2_ender_colossus_fx_stage2_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(0, true));
+                look(p, -5, 200, -3, 0, 201, 10);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:ender_colossus,limit=1] {Health:590f}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int[] d : new int[][]{{80, 0}, {100, 0}, {104, 1}}) {
+            int t = d[0];
+            boolean night = d[1] == 1;
+            String shot = "boss2_ender_colossus_fx_death_t" + t + (night ? "_night" : "");
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                if (night) cmd(p, "time set 18000");
+                cmd(p, colossusSummon(0, true));
+                look(p, -6, 201, -4, 0, 201, 10);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = colossus(p);
+                cmd(p, "kill @e[type=celestialascent:ender_colossus]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, "tick unfreeze");
+    }
+
+    /** One effect frame ({@link #colossusFxShots}). */
+    private static void colossusFxShot(String id, int phase, String target, int frame, int camera, boolean night) {
+        String shot = "boss2_ender_colossus_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : "") + (night ? "_night" : "");
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            if (night) cmd(p, "time set 18000");
+            cmd(p, colossusSummon(phase, true));
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+                case "husk_far" -> cmd(p, husk(0.5, 1.5, 0, false));
+                case "husks" -> {
+                    cmd(p, husk(-3.5, 6.5, 20, true));
+                    cmd(p, husk(3.5, 7.5, -20, true));
+                }
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (camera == 1) look(p, -20, 220, -10, 0, 200, 10);
+            else if (camera == 2) look(p, 2.5, 200, -1.5, 0, 202, 12); // where a player fighting it stands, eye height
+            else if (id.equals("sky_inversion")) look(p, -16, 206, -2, -1, 204, 8);
+            else look(p, -14, 205, -2, 0, 202, 9);
+        });
+        step(Math.max(25, EC_WAIT + frame), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = colossusForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** A clean End stage for the Colossus: {@link #aiStage} on end stone, without its leftovers (bullets, husks, Riftlings). */

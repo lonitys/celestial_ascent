@@ -87,14 +87,23 @@ public class Riftling extends BossMinion {
 
     private void blinkTo(Vec3 to, LivingEntity t) {
         ServerLevel sl = (ServerLevel) level();
-        sl.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 0.5, getZ(), 16, 0.25, 0.4, 0.25, 0.04);
+        rift(position(), t);
+        sl.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 0.5, getZ(), 6, 0.25, 0.4, 0.25, 0.04);
         teleportTo(to.x, to.y, to.z);
         getNavigation().stop();
         lookAt(t, 360, 360);
-        sl.sendParticles(ParticleTypes.REVERSE_PORTAL, to.x, to.y + 0.5, to.z, 16, 0.25, 0.4, 0.25, 0.04);
+        rift(to, t);
+        sl.sendParticles(ParticleTypes.REVERSE_PORTAL, to.x, to.y + 0.5, to.z, 6, 0.25, 0.4, 0.25, 0.04);
         playSound(SoundEvents.ENDERMAN_TELEPORT, 0.8f, 1.6f);
         lastBlink = level().getGameTime();
         blinks++;
+    }
+
+    /** A small rift where it blinks (its Colossus's effect: an upright swirling disc of void at its feet), facing {@code t}. */
+    private void rift(Vec3 feet, LivingEntity t) {
+        if (!(boss() instanceof EnderColossus c)) return;
+        Vec3 look = new Vec3(t.getX() - feet.x, 0, t.getZ() - feet.z);
+        c.fx(EnderColossus.riftSheet(feet.add(0, 0.6, 0), look, 0.65, 14));
     }
 
     /** How often it has blinked (a GameTest hook). */
