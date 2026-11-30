@@ -94,6 +94,37 @@ def path(seed, length, exit_pool, paving, edge_block, marker, width=5, bend=0.0,
     return t
 
 
+def open_arch(t, c, along, at, y0, floor, rise=3, half=4, depth=3):
+    """Template air under a gate arch (shapes.arch spanning c - half .. c + half across the gate, ``depth`` deep from ``at``
+    along the gate's axis, springing from y0): the land is carved out of the whole opening, from the floor up to the
+    arch's underside. Without it a hill reaching into a gate kept its dirt under the arch (the skirt cuts down to a buried
+    block, not past it). along: 'x' when the arch spans x (a north or south gate), 'z' when it spans z."""
+    for i in range(-half + 1, half):
+        u = abs(i) / float(half)
+        under = y0 + int(round(rise * math.sqrt(max(0.0, 1 - u * u))))
+        for k in range(depth):
+            for y in range(floor + 1, under):
+                x, z = (c + i, at + k) if along == 'x' else (at + k, c + i)
+                if t.get(x, y, z) is None:
+                    t.set(x, y, z, 'air')
+
+
+def clear_above(t, c, ring_r, floor, up=16):
+    """Template air over everything that stands beyond the fight ring (walls, towers, statues, rubble), from each column's
+    top up to ``up`` over the floor: on a hillside the land higher than a wall is carved off it. Without it the skirt's cut
+    stopped a block above the buried wall (it never cuts into a build) and left grass caps on the wall's stumps."""
+    tops = {}
+    for (x, y, z), b in t.blocks.items():
+        if b[0] != 'minecraft:air' and y > floor:
+            tops[(x, z)] = max(tops.get((x, z), floor), y)
+    for (x, z), top in tops.items():
+        if math.hypot(x - c, z - c) <= ring_r:
+            continue
+        for y in range(top + 1, min(t.h, floor + up + 1)):
+            if t.get(x, y, z) is None:
+                t.set(x, y, z, 'air')
+
+
 def entry(t, final='minecraft:air'):
     """A building's door socket: front middle, y = 1."""
     t.jigsaw(t.w // 2, 1, 0, 'north_up', DOOR, PATH_END, 'minecraft:empty', final)

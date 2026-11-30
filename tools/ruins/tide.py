@@ -173,10 +173,12 @@ def core(variant):
             if ux:
                 xg = round(C + ux * mid)
                 S.arch(t, C - 4, C + 4, xg - 1, y0, 3, BRICK, 'prismarine_brick_stairs', depth=3, axis='z')
+                K.open_arch(t, C, 'z', xg - 1, y0, G)
                 t.set(xg, y0 + 4, C, 'sea_lantern')
             else:
                 zg = round(C + uz * mid)
                 S.arch(t, C - 4, C + 4, zg - 1, y0, 3, BRICK, 'prismarine_brick_stairs', depth=3, axis='x')
+                K.open_arch(t, C, 'x', zg - 1, y0, G)
                 t.set(C, y0 + 4, zg, 'sea_lantern')
         else:
             S.rubble(t, round(C + ux * 30), round(C + uz * 30), G + 1, 3, RUBBLE, rnd, density=0.45, slabs='prismarine_slab',
@@ -241,6 +243,7 @@ def core(variant):
     arcade(t, edge)
     sunken_terrace(t, rnd, edge)
     S.prune(t, 0, 0, W - 1, W - 1)  # what the towers' doorways left hanging over them (a wall cap)
+    K.clear_above(t, C, RING_R, G)  # hills higher than the walls are carved off them
     K.age(t, rnd, AGING)
     t.jigsaw(C, G, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:prismarine_bricks')
     t.jigsaw(C, G, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:prismarine_bricks')
@@ -314,8 +317,6 @@ def sunken_terrace(t, rnd, edge):
             t.set(x, top + 1, z, coral(rnd))
             if rnd.random() < 0.5:
                 t.set(x, top + 2, z, coral(rnd, 'fan'), waterlogged='false')
-        elif roll < 0.14:
-            t.set(x, top + 1, z, 'sea_pickle', pickles=rnd.randint(1, 4), waterlogged='false')
         elif roll < 0.16:
             t.set(x, top, z, 'sea_lantern')
 
@@ -735,8 +736,11 @@ def main():
     # The skirt blends the land side into the core and the buildings (it fills only above the water and never cuts below
     # the sea's level); the site wants a shore: a quarter to three quarters of the core's samples under water, the floor at
     # the median of the water's top and the land's.
-    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', ground_level=G, skirt={
-        'margin': 16, 'building_margin': 12, 'max_cut': 16, 'max_fill': 16}, site={
+    # The buildings stand in the water on their foundations where the sea reaches them (no shore: in an ocean biome the
+    # shore would be grass, islets of it round each building). The vault can lie in the open sea: no template block is
+    # waterlogged by the world's water (a chest or lantern placed where the sea was would pour it into the sealed rooms).
+    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', ground_level=G, liquid_settings='ignore_waterlogging', skirt={
+        'margin': 16, 'building_margin': 12, 'max_cut': 16, 'max_fill': 16, 'no_shore': ['ruins/tide/']}, site={
         'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 5,
         'outer_radius': 44, 'max_outer_rise': 8, 'max_outer_drop': 5, 'water': 'shore', 'level': 'surface', 'biome_share': 0.3,
         'min_y': 61, 'max_y': 68})

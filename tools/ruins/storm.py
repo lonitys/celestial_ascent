@@ -48,8 +48,8 @@ COPPER = S.mix(('oxidized_cut_copper', 6), ('weathered_cut_copper', 3), ('oxidiz
 WALL = S.mix(('tuff_bricks', 8), ('polished_tuff', 3), ('cracked_deepslate_bricks', 2), ('calcite', 1))
 DARK = S.mix(('polished_deepslate', 4), ('deepslate_tiles', 3), ('cracked_deepslate_tiles', 2))
 PAVING = S.mix(('tuff_bricks', 6), ('polished_tuff', 3), ('deepslate_tiles', 3), ('cobbled_deepslate', 2), ('calcite', 2))
-RING = S.mix(('calcite', 6), ('tuff', 4), ('polished_tuff', 3), ('cobbled_deepslate', 2), ('smooth_basalt', 2), ('andesite', 2),
-             ('deepslate_tiles', 2))
+RING = S.mix(('tuff', 6), ('andesite', 4), ('polished_tuff', 3), ('stone', 3), ('calcite', 2), ('cobbled_deepslate', 2),
+             ('deepslate_tiles', 1))
 TERRACE = S.mix(('deepslate_tiles', 4), ('polished_deepslate', 3), ('cracked_deepslate_tiles', 3), ('calcite', 1))
 SCORCH = S.mix(('smooth_basalt', 4), ('blackstone', 3), ('basalt', 2), ('cobbled_deepslate', 2))
 RUBBLE = S.mix(('tuff', 4), ('tuff_bricks', 3), ('cobbled_deepslate', 3), ('calcite', 1), ('oxidized_cut_copper', 1))
@@ -176,11 +176,13 @@ def core(variant):
             if ux:
                 xg = round(C + ux * mid)
                 S.arch(t, C - 4, C + 4, xg - 1, y0, 3, TUFF, 'tuff_brick_stairs', depth=3, axis='z')
-                t.set(xg, y0 + 4, C, 'chiseled_copper')
+                K.open_arch(t, C, 'z', xg - 1, y0, 0)
+                t.set(xg, y0 + 4, C, 'weathered_chiseled_copper')
             else:
                 zg = round(C + uz * mid)
                 S.arch(t, C - 4, C + 4, zg - 1, y0, 3, TUFF, 'tuff_brick_stairs', depth=3, axis='x')
-                t.set(C, y0 + 4, zg, 'chiseled_copper')
+                K.open_arch(t, C, 'x', zg - 1, y0, 0)
+                t.set(C, y0 + 4, zg, 'weathered_chiseled_copper')
         else:
             S.rubble(t, round(C + ux * 30), round(C + uz * 30), 1, 3, RUBBLE, rnd, density=0.45, slabs='tuff_slab',
                      stairs='tuff_stairs', keep=lambda xx, zz: dist(xx, zz) > RING_R + 0.5 and not on_avenue(xx, zz, 2))
@@ -243,6 +245,7 @@ def core(variant):
             t.set(x, 0, z, S.mat(EDGE if d > r - EDGE_BAND else RING, x, 0, z))
     S.prune(t, 0, 0, W - 1, W - 1)
     K.age(t, rnd, AGING)
+    K.clear_above(t, C, RING_R, 0)  # hills higher than the walls are carved off them
     t.jigsaw(C, 0, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:tuff_bricks')
     t.jigsaw(C, 0, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:tuff_bricks')
     t.jigsaw(W - 1, 0, C, 'east_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:tuff_bricks')
@@ -332,7 +335,7 @@ def weather_chapel(variant):
     for x in (3, 9):
         h = 5 if variant == 0 or x == 3 else 2
         for y in range(1, h + 1):
-            t.set(x, y, 1, 'polished_tuff' if y < h else 'chiseled_copper')
+            t.set(x, y, 1, 'polished_tuff' if y < h else 'weathered_chiseled_copper')
     for x in range(x0, x1 + 1):
         for z in range(z0, z1 + 1):
             t.set(x, 0, z, 'polished_deepslate' if (x + z) % 3 == 0 else S.mat(PAVING, x, 0, z))
@@ -366,7 +369,7 @@ def weather_chapel(variant):
             for k in range(4):
                 if abs(x - 6) <= 4 - k:
                     t.set(x, wall_top + 1 + k, z0, 'tuff_bricks')
-        t.set(6, wall_top + 2, z0, 'chiseled_copper')
+        t.set(6, wall_top + 2, z0, 'weathered_chiseled_copper')
     # inside: a figure raising a rod to the sky, the inscription before it
     t.set(6, 1, 9, 'polished_deepslate')
     t.set(6, 2, 9, 'polished_tuff')
@@ -397,7 +400,7 @@ def conductor_hall(variant):
             for y in range(1, 9):
                 t.set(x, y, z, 'air')
     for (x, z) in ((2, 2), (10, 2), (2, 10), (10, 10), (6, 2), (2, 6), (10, 6)):
-        t.set(x, 0, z, 'oxidized_copper_grate', waterlogged='false')
+        t.set(x, 0, z, 'oxidized_cut_copper')
     hn = S.Noise1D(rnd.randrange(1 << 30), scale=2.0)
     for x in range(13):
         for z in range(13):
@@ -412,7 +415,7 @@ def conductor_hall(variant):
     for (x, z) in ((3, 3), (9, 3), (3, 9), (9, 9)):
         h = 5 if (x, z) != (9, 3) else 1
         for y in range(1, h + 1):
-            t.set(x, y, z, 'calcite' if y < h else 'chiseled_copper')
+            t.set(x, y, z, 'calcite' if y < h else 'weathered_chiseled_copper')
     for x in range(4, 9) if variant == 0 else ():
         t.set(x, 1, 4, 'calcite')
     if variant == 1:
@@ -460,8 +463,8 @@ def storm_gate(variant):
                     for y in range(0, 8):
                         t.set(x, y, z, 'polished_deepslate' if y == 0 else S.mat(TUFF, x, y, z))
         S.arch(t, 1, 11, 2, 5, 3, TUFF, 'tuff_brick_stairs', depth=2, axis='x')
-        t.set(6, 9, 2, 'chiseled_copper')
-        t.set(6, 9, 3, 'chiseled_copper')
+        t.set(6, 9, 2, 'weathered_chiseled_copper')
+        t.set(6, 9, 3, 'weathered_chiseled_copper')
         for x in range(8, 12):
             if rnd.random() < 0.5:
                 t.clear(x, 9, 2)
@@ -547,7 +550,7 @@ def treasury():
     t = vroom(11, 7, 11, [])
     for (x, z) in ((3, 3), (7, 3), (3, 7), (7, 7)):
         for y in range(1, 6):
-            t.set(x, y, z, 'polished_deepslate' if y < 5 else 'chiseled_copper')
+            t.set(x, y, z, 'polished_deepslate' if y < 5 else 'weathered_chiseled_copper')
     t.chest(5, 1, 9, 'north', LOOT)
     t.chest(1, 1, 5, 'east', LOOT)
     t.tablet(9, 1, 5, 'west', 'storm_shrine/keepers')

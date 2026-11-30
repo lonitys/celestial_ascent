@@ -124,6 +124,40 @@ public final class MagmaRuinTests {
         h.succeed();
     }
 
+    /**
+     * A lava spring over the fight floor is sealed as the core is placed ({@code seal_springs}): a source hanging under a
+     * stone ceiling 40 blocks over the floor (air below it, as the Nether's springs hang) becomes netherrack, a lava
+     * source enclosed in the ceiling stays, and no lava is left anywhere over the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void magmaSealsTheSpringsOverItsFloor(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, MAGMA, SPRING_X, SPRING_Z);
+        var area = RuinChecks.area(start);
+        RuinChecks.restore(level, area);
+        int floor = RuinChecks.ground(level, SPRING_X, SPRING_Z);
+        BlockPos spring = new BlockPos(SPRING_X + 5, floor + 40, SPRING_Z + 3), enclosed = spring.east(3).above();
+        for (int dx = -2; dx <= 5; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 0; dy <= 2; dy++)
+            level.setBlock(spring.offset(dx, dy, dz), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(spring, Blocks.LAVA.defaultBlockState(), Block.UPDATE_CLIENTS); // its underside open: a spring
+        level.setBlock(enclosed, Blocks.LAVA.defaultBlockState(), Block.UPDATE_CLIENTS); // closed all round: no spring
+        RuinPlacer.place(level, start);
+        h.assertTrue(level.getBlockState(spring).is(Blocks.NETHERRACK), "the spring over the floor is sealed: " + level.getBlockState(spring));
+        h.assertTrue(level.getFluidState(enclosed).isSource(), "lava closed in the rock stays");
+        int lava = 0;
+        for (BlockPos q : BlockPos.betweenClosed(SPRING_X - 20, floor + 1, SPRING_Z - 20, SPRING_X + 20, floor + 39, SPRING_Z + 20)) {
+            if (level.getFluidState(q).is(net.minecraft.tags.FluidTags.LAVA)) lava++;
+        }
+        CoreTests.eq(h, 0, lava, "lava blocks over the fight floor");
+        RuinChecks.restore(level, area);
+        for (int dx = -2; dx <= 5; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 0; dy <= 2; dy++)
+            level.setBlock(spring.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        h.succeed();
+    }
+
+    /** Where the spring test builds: in the magma band, a row north of the others (Z 12600). */
+    static final int SPRING_X = 45000, SPRING_Z = 12600;
+
     /** A synthetic Nether: the lava sea (open over its top) east of x = 40, netherrack west of it; the biome fits everywhere. */
     private static SiteSearch.Terrain lavaSea(int shore) {
         return new SiteSearch.Terrain() {

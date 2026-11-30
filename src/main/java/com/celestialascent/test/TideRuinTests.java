@@ -114,6 +114,67 @@ public final class TideRuinTests {
         }, surge + 40, 100);
     }
 
+    /** Where the vault is built over water ({@link #tideVaultStaysDryInTheSea}): the band's last spot. */
+    static final int SEA_X = 42000;
+
+    /**
+     * The tide vault can lie in the open sea (a deep coast). Built where the world has water at every one of its
+     * waterloggable blocks (chests, lanterns, slabs, stairs: where the sea would be), none of them is waterlogged (the
+     * ruin's liquid_settings: ignore_waterlogging; with vanilla's default they poured the sea into the sealed rooms, seen in
+     * the first tide tour), and no water stands in the vault but the cistern's still basin.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void tideVaultStaysDryInTheSea(GameTestHelper h) {
+        net.minecraft.server.level.ServerLevel level = h.getLevel();
+        var pool = com.celestialascent.ruins.RuinPlacer.pool(level, TIDE.vaultPool()).orElseThrow();
+        var start = com.celestialascent.ruins.RuinPlacer.assemble(level, TIDE.holder(level), pool, new BlockPos(SEA_X, 40, Z), 8, 80);
+        h.assertTrue(start.isValid(), "the vault assembles");
+        var whole = start.getBoundingBox();
+        var area = whole.inflatedBy(4);
+        RuinChecks.restore(level, area);
+        RuinChecks.keepLoaded(level, whole);
+        // the sea where every waterloggable block of the vault's pieces goes
+        java.util.List<BlockPos> wetSpots = new java.util.ArrayList<>();
+        for (var piece : start.getPieces()) {
+            if (!(piece instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe)) continue;
+            var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(com.celestialascent.ruins.RuinAudit.name(pe))).orElseThrow();
+            for (var info : template.palettes.get(0).blocks()) {
+                var wl = net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
+                if (!info.state().hasProperty(wl) || info.state().getValue(wl)) continue; // (the cistern's pickles are wet by design)
+                BlockPos at = net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(info.pos(),
+                        net.minecraft.world.level.block.Mirror.NONE, pe.getRotation(), BlockPos.ZERO).offset(pe.getPosition());
+                wetSpots.add(at);
+                level.setBlock(at, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            }
+        }
+        h.assertTrue(wetSpots.size() >= 10, "waterloggable blocks in the vault: " + wetSpots.size());
+        com.celestialascent.ruins.RuinPlacer.place(level, start);
+        java.util.List<String> logged = new java.util.ArrayList<>();
+        for (BlockPos q : wetSpots) {
+            var st = level.getBlockState(q);
+            if (!level.getFluidState(q).isEmpty() && !st.is(net.minecraft.world.level.block.Blocks.WATER) && !st.is(net.minecraft.world.level.block.Blocks.SEAGRASS)
+                    && logged.size() < 6) logged.add(q.toShortString() + " " + st);
+        }
+        CoreTests.eq(h, java.util.List.of(), logged, "vault blocks the sea waterlogged");
+        // Right after placing: no water anywhere in the vault but the cistern's still basin.
+        java.util.List<String> wet = new java.util.ArrayList<>();
+        for (var piece : start.getPieces().subList(1, start.getPieces().size())) {
+            String name = com.celestialascent.ruins.RuinAudit.name(piece);
+            boolean cistern = name.contains("vault_cistern");
+            var b = piece.getBoundingBox();
+            // inside its shell (a cap one block thick has no inside: an inverted range would walk off across the world)
+            if (b.getXSpan() < 3 || b.getYSpan() < 3 || b.getZSpan() < 3) continue;
+            for (BlockPos q : BlockPos.betweenClosed(b.minX() + 1, b.minY() + 1, b.minZ() + 1, b.maxX() - 1, b.maxY() - 1, b.maxZ() - 1)) {
+                var f = level.getFluidState(q);
+                if (f.isEmpty() || cistern && f.isSource()) continue;
+                if (wet.size() < 6) wet.add(name.replaceAll(".*/", "") + " " + q.toShortString() + " " + level.getBlockState(q));
+            }
+        }
+        CoreTests.eq(h, java.util.List.of(), wet, "water inside the vault built over the sea");
+        RuinChecks.restore(level, area);
+        h.succeed();
+    }
+
     /** Ticks of a boss's stage change (shared with the framework). */
     static final int TRANSITION = CelestialBoss.TRANSITION_TICKS;
 }

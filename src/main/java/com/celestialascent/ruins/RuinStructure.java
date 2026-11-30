@@ -55,6 +55,10 @@ import java.util.concurrent.ExecutionException;
  *       about 4 blocks and leaves banks; the skirt slopes over its margin and keeps the local surface blocks.</li>
  *   <li>{@code avoid} (optional, {@link Avoid}; R-2a): other structure sets to keep away from, besides the one exclusion
  *       zone a structure set has (the storm shrine's names the frost shrine, so it keeps off villages here).</li>
+ *   <li>{@code liquid_settings} (optional, as vanilla's jigsaw structures; R-2a): {@code apply_waterlogging} (default)
+ *       waterlogs a waterloggable template block placed where the world has water; {@code ignore_waterlogging} does not.
+ *       A ruin whose dry vault can lie in the sea needs the latter: a chest or a lantern placed where the sea was would
+ *       pour water into the sealed rooms (the tide shrine's vault flooded so).</li>
  * </ul>
  *
  * <p>The start's pieces: the core first ({@link #core}), then the skirt (if any), then the paths, buildings and vault in
@@ -109,7 +113,8 @@ public final class RuinStructure extends Structure {
             Codec.intRange(0, 32).optionalFieldOf("ground_level", 0).forGetter(s -> s.groundLevel),
             SiteRules.CODEC.optionalFieldOf("site", SiteRules.DEFAULT).forGetter(s -> s.site),
             SkirtRules.CODEC.optionalFieldOf("skirt").forGetter(s -> s.skirt),
-            Avoid.CODEC.listOf().optionalFieldOf("avoid", List.of()).forGetter(s -> s.avoid)
+            Avoid.CODEC.listOf().optionalFieldOf("avoid", List.of()).forGetter(s -> s.avoid),
+            LiquidSettings.CODEC.optionalFieldOf("liquid_settings", LiquidSettings.APPLY_WATERLOGGING).forGetter(s -> s.liquids)
     ).apply(i, RuinStructure::new)).validate(RuinStructure::verifyRange);
 
     private final Holder<StructureTemplatePool> startPool;
@@ -117,6 +122,7 @@ public final class RuinStructure extends Structure {
     private final SiteRules site;
     private final Optional<SkirtRules> skirt;
     private final List<Avoid> avoid;
+    private final LiquidSettings liquids;
     /** Site search results per generator (weak, by identity) and chunk: bounded, safe for world generation threads. */
     private final Cache<ChunkGenerator, Cache<Long, Optional<SiteSearch.Site>>> sites = CacheBuilder.newBuilder().weakKeys().build();
     /** Chunks per generator whose site search runs off the server thread now ({@link #prefetch}). */
@@ -127,13 +133,14 @@ public final class RuinStructure extends Structure {
 
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
                          SiteRules site, Optional<SkirtRules> skirt) {
-        this(settings, startPool, size, maxDistance, groundLevel, site, skirt, List.of());
+        this(settings, startPool, size, maxDistance, groundLevel, site, skirt, List.of(), LiquidSettings.APPLY_WATERLOGGING);
     }
 
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
-                         SiteRules site, Optional<SkirtRules> skirt, List<Avoid> avoid) {
+                         SiteRules site, Optional<SkirtRules> skirt, List<Avoid> avoid, LiquidSettings liquids) {
         super(settings);
         this.avoid = avoid;
+        this.liquids = liquids;
         this.startPool = startPool;
         this.size = size;
         this.maxDistance = maxDistance;
@@ -161,6 +168,11 @@ public final class RuinStructure extends Structure {
 
     public int groundLevel() {
         return groundLevel;
+    }
+
+    /** How template blocks placed where the world has water are waterlogged ({@code liquid_settings}). */
+    public LiquidSettings liquids() {
+        return liquids;
     }
 
     public int size() {
@@ -380,7 +392,7 @@ public final class RuinStructure extends Structure {
         // ground_level then lies at groundY, replacing the top ground block.
         BlockPos start = new BlockPos(x - mx, groundY + 1 - groundLevel, z - mz);
         return JigsawPlacement.addPieces(ctx, startPool, Optional.empty(), size, start, false, Optional.empty(), maxDistance,
-                PoolAliasLookup.EMPTY, DimensionPadding.ZERO, LiquidSettings.APPLY_WATERLOGGING);
+                PoolAliasLookup.EMPTY, DimensionPadding.ZERO, liquids);
     }
 
     /** The rotation the core gets in the context's chunk (the jigsaw's first draw), as {@link #assemble} predicts it. */

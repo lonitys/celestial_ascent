@@ -27,6 +27,10 @@
     "margin": 16,
     "building_margin": 12,
     "max_cut": 16,
-    "max_fill": 16
-  }
+    "max_fill": 16,
+    "no_shore": [
+      "ruins/tide/"
+    ]
+  },
+  "liquid_settings": "ignore_waterlogging"
 }

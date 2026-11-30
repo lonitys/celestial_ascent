@@ -176,12 +176,14 @@ def core(variant):
             if ux:
                 xg = round(C + ux * mid)
                 S.arch(t, C - 4, C + 4, xg - 1, y0, 3, BRICK, 'polished_blackstone_brick_stairs', depth=3, axis='z')
+                K.open_arch(t, C, 'z', xg - 1, y0, 0)
                 t.set(xg, y0 + 4, C, 'gilded_blackstone')
                 for k in (1, 2):
                     t.chain(xg, y0 + 3 - k, C)  # a chain from the keystone, over the avenue
             else:
                 zg = round(C + uz * mid)
                 S.arch(t, C - 4, C + 4, zg - 1, y0, 3, BRICK, 'polished_blackstone_brick_stairs', depth=3, axis='x')
+                K.open_arch(t, C, 'x', zg - 1, y0, 0)
                 t.set(C, y0 + 4, zg, 'gilded_blackstone')
                 for k in (1, 2):
                     t.chain(C, y0 + 3 - k, zg)
@@ -247,6 +249,7 @@ def core(variant):
             t.set(x, 0, z, S.mat(EDGE if d > r - EDGE_BAND else RING, x, 0, z))
     beams(t, rnd, edge)
     S.prune(t, 0, 0, W - 1, W - 1)
+    K.clear_above(t, C, RING_R, 0)  # hills higher than the walls are carved off them
     K.age(t, rnd, AGING)
     t.jigsaw(C, 0, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:polished_blackstone_bricks')
     t.jigsaw(C, 0, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:polished_blackstone_bricks')
@@ -648,9 +651,12 @@ def processors():
     bottom = D.weighted(('blackstone', 2), ('netherrack', 2), ('magma_block', 1))
     # Basalt stilts down through the lava to its bed: every 4 blocks, arches between; where the bed lies deeper than
     # max_depth only the top layer (a column never ends in the lava).
+    # The Nether's lava springs pour from the ceiling onto the floor (a lava puddle in the arena, seen at two of the first
+    # three finds): every spring over the core is sealed with netherrack (the ruin's step comes after the fluid springs).
     D.processor_list(P + 'core', [
         D.foundation(D.weighted(('blackstone', 3), ('polished_blackstone_bricks', 1)), fill, bottom, pillar, top_depth=1, max_depth=24,
-                     solid_depth=2, stilt_spacing=4)])
+                     solid_depth=2, stilt_spacing=4),
+        {'processor_type': NS + ':seal_springs', 'plug': D.simple('netherrack'), 'from': 2, 'to': 96}])
     D.processor_list(P + 'ruin', [
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.1), D.rule('blackstone', 'gilded_blackstone', 0.02)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
@@ -710,7 +716,7 @@ def main():
 
     # A ceiling dimension: no skirt (terrain 'none'), every piece rigid. The floor at the lava sea's top (fixed_y), the
     # site out on the open sea: the floor's height lava or air with air over it on most of the core and half the ring.
-    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', site={
+    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', step='top_layer_modification', site={
         'search_radius': 24, 'search_step': 12, 'core_radius': 30, 'sample_step': 6, 'outer_radius': 50, 'fixed_y': FIXED_Y,
         'biome_share': 0.7, 'water': 'any', 'open': {'above': 8, 'core_share': 0.85, 'outer_share': 0.5}})
     D.structure_set(SID, 24, 9, 715261004)

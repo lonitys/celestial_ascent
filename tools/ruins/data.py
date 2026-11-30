@@ -132,7 +132,7 @@ def steps(stairs, layer=0):
 
 # ---------------------------------------------------------------------- the structure
 def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, terrain='beard_thin', step='surface_structures',
-                   ground_level=0, skirt=None, avoid=None):
+                   ground_level=0, skirt=None, avoid=None, liquid_settings=None):
     """worldgen/structure/<sid>.json of type celestialascent:ruin (see ruins.RuinStructure, ruins.SiteRules). skirt: a dict
     {margin, building_margin, max_cut, max_fill} (ruins.RuinSkirtPiece), used with terrain 'none'."""
     STARTS.append(rl(start_pool))
@@ -143,6 +143,8 @@ def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, t
         obj['skirt'] = skirt
     if avoid:  # R-2a: other structure sets to keep away from, [(set id, chunks)] (ruins.RuinStructure.Avoid)
         obj['avoid'] = [{'set': k, 'chunks': n} for k, n in avoid]
+    if liquid_settings:  # R-2a: 'ignore_waterlogging' for a ruin whose dry rooms can lie in the sea
+        obj['liquid_settings'] = liquid_settings
     return dump('worldgen/structure/' + sid, obj)
 
 
