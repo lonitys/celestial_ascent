@@ -1512,9 +1512,11 @@ public final class NebulaLeviathanTests {
      * No pull carries a player off the island (the coordinator's rule: nothing of the leviathan's moves a player off solid
      * ground into the void). The leviathan hovers over the void 5 blocks past the island's east edge, a player stands on
      * that edge: the tide's pull waves (toward the ground under it, over the void) leave the player where it is, there
-     * being no ground a step ahead; its push waves (toward the island's middle) push as ever. In a batch of its own.
+     * being no ground a step ahead; its push waves (toward the island's middle) push as ever. In a batch of its own. The
+     * leviathan stands off the floor, in a chunk forced for the test: its entities can start ticking long after the test
+     * began (the clock waits for it; the timeout has room for that).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "leviathan_edge_tide", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 660, batch = "leviathan_edge_tide", skyAccess = true)
     public static void tidePullStopsAtTheEdge(GameTestHelper h) {
         forceAround(h);
         List<BlockPos> island = island(h, 7.5, false);
@@ -1554,9 +1556,11 @@ public final class NebulaLeviathanTests {
     /**
      * The devour's circle (and so its inhale's pull) stays on the island when the leviathan hovers past its edge: its maw
      * reaches out over the void, and the circle is drawn back toward its target until there is ground under it. In a
-     * batch of its own.
+     * batch of its own. The leviathan stands off the floor, in a chunk forced for the test: its entities can start ticking
+     * long after the test began (flake run 4 of phase 3 step B: no tick within 260; the clock waits, the timeout has
+     * room for that).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "leviathan_edge_devour", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = "leviathan_edge_devour", skyAccess = true)
     public static void devourCircleStaysOnTheIsland(GameTestHelper h) {
         forceAround(h);
         List<BlockPos> island = island(h, 7.5, false);
