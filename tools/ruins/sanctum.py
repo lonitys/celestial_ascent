@@ -110,16 +110,19 @@ def island_depth(edge, keel):
         # lumpy, not a bowl: two octaves of noise round the ellipsoid (deep lumps and shallow bays under the rim)
         lump = 0.9 + 0.24 * L.noise2(x, z, 7.0, 911) + 0.1 * L.noise2(x, z, 3.0, 913)
         body = D0 * math.sqrt(max(0.0, 1 - (d / 31.0) ** 3)) * lump
-        k = keel(x, z)
-        return max(1.0, min(max(body, k), 2 + 3 * (r - d)))
+        # the keel wins over the thinning edge (a deep lump under the vault), rounded off more steeply near the edge itself
+        return max(1.0, min(body, 2 + 3 * (r - d)), min(keel(x, z), 6 + 4 * (r - d)))
     return depth
 
 
+KEEL = (C, C - 16)  # the keel's middle: between the vault hall and the arena
+
+
 def keel(x, z):
-    """A keel of rock under the vault hall's stair (its shaft goes 16 down under the hall)."""
-    kx, kz = HALL[0] + 1, HALL[1]
-    d = math.hypot(x - kx, z - kz)
-    return 0.0 if d > 9 else 21.0 - (d / 9.0) ** 2 * 6.0
+    """A keel of rock under the vault: the hall's stair goes 16 down under the hall (north, 19 to 29 out), its antechamber
+    lies toward the middle and its chamber beyond it or beside it; within 20 of KEEL the island is 18 to 23 deep."""
+    d = math.hypot(x - KEEL[0], z - KEEL[1])
+    return 0.0 if d > 20 else 23.0 - (d / 20.0) ** 2 * 5.0
 
 
 def core(th, variant):
@@ -427,13 +430,6 @@ def ante(th, variant):
     return t
 
 
-def corridor(th, variant):
-    side = ('south', 'east')[variant]
-    t = L.room(5, 5, 7 if variant == 0 else 5, [(side, th.pool('vault_rooms'))], th.vault_floor, th.vault_wall, th.vault_ceiling)
-    t.set(2, 3, 3 if variant == 0 else 2, 'end_rod', facing='down')
-    return t
-
-
 def treasury(th):
     t = L.room(11, 7, 11, [], th.vault_floor, th.vault_wall, th.vault_ceiling)
     for (x, z) in ((3, 3), (7, 3), (3, 7), (7, 7)):
@@ -450,7 +446,7 @@ def treasury(th):
 
 def chamber(th):
     """The theme's second chamber (its look from the theme): a tablet about the boss, a chest, a guardian."""
-    t = L.room(13, 7, 11, [('east', th.pool('vault_corridors'))], th.vault_floor, th.vault_wall, th.vault_ceiling)
+    t = L.room(13, 7, 11, [], th.vault_floor, th.vault_wall, th.vault_ceiling)
     th.chamber_decor(t)
     t.tablet(6, 1, 9, 'north', th.lore('boss'))
     t.chest(2, 1, 9, 'north', th.loot)
@@ -489,7 +485,6 @@ def build(th):
         save(islet(th, v), 'islet_%s' % 'ab'[v])
         save(vault_hall(th, v), 'vault_hall_%s' % 'ab'[v])
         save(ante(th, v), 'vault_ante_%s' % 'ab'[v])
-        save(corridor(th, v), 'vault_corridor_%s' % 'ab'[v])
     save(stairs(th), 'vault_stairs')
     save(treasury(th), 'vault_treasury')
     save(chamber(th), 'vault_' + th.chamber_name)
@@ -510,8 +505,6 @@ def build(th):
     D.pool(P + 'vault_hall', [D.element(P + 'vault_hall_a', 1, ruin_p), D.element(P + 'vault_hall_b', 1, ruin_p)])
     D.pool(P + 'vault_stairs', [D.element(P + 'vault_stairs', 1, vault_p)])
     D.pool(P + 'vault_entry', [D.element(P + 'vault_ante_a', 1, vault_p), D.element(P + 'vault_ante_b', 1, vault_p)], fallback=P + 'vault_caps')
-    D.pool(P + 'vault_corridors', [D.element(P + 'vault_corridor_a', 1, vault_p), D.element(P + 'vault_corridor_b', 1, vault_p)],
-           fallback=P + 'vault_caps')
     D.pool(P + 'vault_rooms', [D.element(P + 'vault_treasury', 1, vault_p), D.element(P + 'vault_' + th.chamber_name, 1, vault_p)],
            fallback=P + 'vault_caps')
     D.pool(P + 'vault_caps', [D.element(P + 'vault_cap', 1, vault_p)])
