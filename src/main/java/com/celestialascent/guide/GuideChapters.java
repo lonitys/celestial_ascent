@@ -233,8 +233,8 @@ public final class GuideChapters {
                             st(Titans.CORES.get(Element.MAGMA), 1))
                     .h("find", "Finding the shrines", "Die Schreine finden")
                     .p("find.biomes",
-                            "Frost: snowy plains, groves, snowy slopes, ice spikes, frozen peaks.\n\nTide: oceans and deep oceans.\n\nStorm: mountain peaks, windswept hills, meadows.\n\nMagma: in the Nether, in basalt deltas and nether wastes.",
-                            "Frost: verschneite Ebenen, Haine, verschneite Hänge, Eiszapfentundra, gefrorene Gipfel.\n\nGezeiten: Ozeane und Tiefsee.\n\nSturm: Berggipfel, windgepeitschte Hügel, Wiesen.\n\nMagma: im Nether, in Basaltdeltas und Netherödnis.")
+                            "Frost: snowy plains, groves, snowy slopes, ice spikes, frozen peaks.\n\nTide: on warm and temperate sea coasts, half in the water.\n\nStorm: on high ground in the highlands: mountain peaks, windswept hills, forests and savannas, meadows, savanna plateaus, cherry groves.\n\nMagma: in the Nether, out on the lava sea of the nether wastes.",
+                            "Frost: verschneite Ebenen, Haine, verschneite Hänge, Eiszapfentundra, gefrorene Gipfel.\n\nGezeiten: an warmen und gemäßigten Meeresküsten, halb im Wasser.\n\nSturm: auf Anhöhen im Hochland: Berggipfel, windgepeitschte Hügel, Wälder und Savannen, Wiesen, Savannenhochebenen, Kirschhaine.\n\nMagma: im Nether, draußen auf dem Lavasee der Netherödnis.")
                     .p("find.rare",
                             "Shrines are rare: at most one in every 400 by 400 blocks, and only where the biome fits.",
                             "Schreine sind selten: höchstens einer pro 400 mal 400 Blöcke, und nur wo das Biom passt.")

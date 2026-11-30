@@ -59,8 +59,11 @@ public final class SiteSearch {
         }
     }
 
-    /** Why a candidate was refused; {@code CLOSED}: at its fixed height the land is rock, not open (the {@code open} rule). */
-    public enum Reject { STEEP, MOUNTAIN_FACE, CLIFF, WATER, HEIGHT, BIOME, VOID, CLOSED }
+    /**
+     * Why a candidate was refused; {@code CLOSED}: at its fixed height the land is rock, not open (the {@code open} rule);
+     * {@code LOW}: the core lies under the land round it (the {@code high_ground} rule).
+     */
+    public enum Reject { STEEP, MOUNTAIN_FACE, CLIFF, WATER, HEIGHT, BIOME, VOID, CLOSED, LOW }
 
     /** A chosen spot: the core's middle, the floor height and how it rated. */
     public record Site(int x, int z, int y, int spread, int rise, int drop, float water, float score) {}
@@ -247,7 +250,7 @@ public final class SiteSearch {
         }
         if (!r.water().accepts(water)) return new Rated(null, Reject.WATER);
         if (median < r.minY() || median > r.maxY()) return new Rated(null, Reject.HEIGHT);
-        int rise = 0, drop = 0;
+        int rise = 0, drop = 0, above = 0;
         // Coarser: only rises and drops matter here. Empty (no check) when the ring holds no sample (the codec refuses that).
         List<int[]> outer = r.outerRadius() > r.coreRadius() ? ring(step * 2, r.coreRadius(), r.outerRadius()) : List.of();
         if (!outer.isEmpty()) {
@@ -265,11 +268,13 @@ public final class SiteSearch {
                 drop = Math.max(0, median - pct(o, 0.1));
                 if (rise > r.maxOuterRise()) return new Rated(null, Reject.MOUNTAIN_FACE);
                 if (drop > r.maxOuterDrop()) return new Rated(null, Reject.CLIFF);
+                above = median - pct(o, 0.5); // the high ground rule: over (or under) the ring's median
+                if (-above > r.highGround().maxBelow()) return new Rated(null, Reject.LOW);
             }
         }
         if (biomeShare(t, r, cx, cz, median) < r.biomeShare()) return new Rated(null, Reject.BIOME);
         double dist = Math.hypot(cx - ox, cz - oz);
-        float score = (float) (spread * 4 + Math.max(0, rise - 4) + Math.max(0, drop - 4) + dist / 8);
+        float score = (float) (spread * 4 + Math.max(0, rise - 4) + Math.max(0, drop - 4) + dist / 8 - r.highGround().weight() * above);
         return new Rated(new Site(cx, cz, median, spread, rise, drop, water, score), null);
     }
 

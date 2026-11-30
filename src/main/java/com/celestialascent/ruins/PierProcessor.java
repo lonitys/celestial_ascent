@@ -34,6 +34,9 @@ import java.util.List;
  * deck. The choice goes by template position and the column's own blocks, so it is the same in any chunk order; only
  * columns inside the chunk being generated are built.
  *
+ * <p>A waterloggable path block (a step, a slab) placed where the world holds a water source is waterlogged (fix round:
+ * with the tide's {@code ignore_waterlogging} it stood dry in the sea, an air pocket at the water's top).
+ *
  * <pre>{"processor_type": "celestialascent:piers", "pillar": {...}, "deck": {...}, "max_depth": 24, "spacing": 4, "layer": 0}</pre>
  */
 public final class PierProcessor extends StructureProcessor {
@@ -80,9 +83,16 @@ public final class PierProcessor extends StructureProcessor {
         int half = spacing / 2;
         for (int k = 0; k < n; k++) {
             StructureBlockInfo o = originals.get(k), b = processed.get(k);
-            if (o.pos().getY() != layer || !FoundationProcessor.supports(b.state())) continue;
+            if (o.pos().getY() != layer) continue;
             BlockPos at = b.pos();
             if (box != null && !box.isInside(at)) continue;
+            boolean holds = FoundationProcessor.supports(b.state()); // (a waterlogged step holds water: judged as placed)
+            if (b.state().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+                    && level.getFluidState(at).is(net.minecraft.world.level.material.Fluids.WATER)) {
+                b = new StructureBlockInfo(at, b.state().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true), b.nbt());
+                out.set(k, b);
+            }
+            if (!holds) continue;
             p.set(at.getX(), at.getY() - 1, at.getZ());
             if (!wet(level.getBlockState(p))) continue; // on the ground: nothing to do
             int drop = 0;

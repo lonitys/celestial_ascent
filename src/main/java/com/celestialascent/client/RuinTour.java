@@ -133,14 +133,18 @@ final class RuinTour {
         var holder = RuinPlacer.structure(level, tour.structure()).orElse(null);
         if (holder == null) return;
         long t0 = System.nanoTime();
-        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(holder), new BlockPos(ox, 100, oz), 100, false);
+        // The ruin's structure tag when it has one (R-2a: the storm shrine's tag holds its compact fallback too, as the maps do)
+        HolderSet<net.minecraft.world.level.levelgen.structure.Structure> targets = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.STRUCTURE, holder.key().location()))
+                .<HolderSet<net.minecraft.world.level.levelgen.structure.Structure>>map(t -> t).orElse(HolderSet.direct(holder));
+        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, targets, new BlockPos(ox, 100, oz), 100, false);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         if (found == null) {
             LOG.warn("[showcase] no {} near {} {} ({} ms)", tour.structure(), ox, oz, ms);
             return;
         }
         BlockPos at = found.getFirst();
-        start = level.getChunk(at.getX() >> 4, at.getZ() >> 4, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(holder.value());
+        start = level.getChunk(at.getX() >> 4, at.getZ() >> 4, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(found.getSecond().value());
         if (start == null || start.getPieces().isEmpty()) return;
         BoundingBox core = start.getPieces().get(0).getBoundingBox();
         // Load the core's chunks now, so the altar can be found and the arena audited (the ruin generates with them).
@@ -152,7 +156,7 @@ final class RuinTour {
         var site = SiteSearch.find(SiteSearch.terrain(new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(),
                         level.getChunkSource().getGenerator(), level.getChunkSource().getGenerator().getBiomeSource(), level.getChunkSource().randomState(),
                         level.getStructureManager(), level.getSeed(), start.getChunkPos(), level, b -> true)),
-                ((com.celestialascent.ruins.RuinStructure) holder.value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
+                ((com.celestialascent.ruins.RuinStructure) found.getSecond().value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
         LOG.info("[showcase] its site: {}", site.map(Object::toString).orElse("?"));
         view(p, new Vec3(0, overhead(95), 0.1), Vec3.ZERO);
     }
@@ -188,11 +192,36 @@ final class RuinTour {
     }
 
     private static void lookFrom(ServerPlayer p, Vec3 from, Vec3 to) {
+        if (ceiling) from = clearEye(p, from, to);
         double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
         Showcase.cmd(p, String.format(java.util.Locale.ROOT, "execute in %s run tp @s %.2f %.2f %.2f %.1f %.1f",
                 tour.dimension(), from.x, from.y - 1.62, from.z, yaw, pitch));
+    }
+
+    /**
+     * Under a ceiling (R-2a fix round: overhead shots in the Nether's rock): the eye moved toward its target, a block at a
+     * time, until it and the blocks round it are air.
+     */
+    private static Vec3 clearEye(ServerPlayer p, Vec3 from, Vec3 to) {
+        ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
+        if (level == null) return from;
+        Vec3 d = to.subtract(from);
+        double len = d.length();
+        for (double t = 0; t < len - 4; t += 1) {
+            Vec3 e = from.add(d.scale(t / len));
+            boolean open = true;
+            for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(e).offset(-1, -2, -1), BlockPos.containing(e).offset(1, 1, 1))) {
+                if (!level.getBlockState(q).isAir()) {
+                    open = false;
+                    break;
+                }
+            }
+            if (open) return e;
+        }
+        return from;
     }
 
     private static StructurePiece first(String pattern) {

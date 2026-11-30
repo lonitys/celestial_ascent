@@ -385,7 +385,7 @@
   "guide.celestialascent.titans.fight.text": "%s 400, %s 450, %s 500 and %s 600 health. At two thirds and at one third of its health each titan evolves and unlocks new attacks, ending with an ultimate.",
   "guide.celestialascent.titans.fight.weak": "Weak to (1.5x damage):\n%s: Magma weapons, resists Frost\n%s: Storm weapons, resists Tide\n%s: Tide weapons, resists Storm\n%s: Frost weapons, resists Magma",
   "guide.celestialascent.titans.find": "Finding the shrines",
-  "guide.celestialascent.titans.find.biomes": "Frost: snowy plains, groves, snowy slopes, ice spikes, frozen peaks.\n\nTide: oceans and deep oceans.\n\nStorm: mountain peaks, windswept hills, meadows.\n\nMagma: in the Nether, in basalt deltas and nether wastes.",
+  "guide.celestialascent.titans.find.biomes": "Frost: snowy plains, groves, snowy slopes, ice spikes, frozen peaks.\n\nTide: on warm and temperate sea coasts, half in the water.\n\nStorm: on high ground in the highlands: mountain peaks, windswept hills, forests and savannas, meadows, savanna plateaus, cherry groves.\n\nMagma: in the Nether, out on the lava sea of the nether wastes.",
   "guide.celestialascent.titans.find.existing": "Installed the mod in a world you already played? Shrines are also built into land you explored before, at the same spots as in a new world. Where you built something, they move to a free spot nearby instead.",
   "guide.celestialascent.titans.find.maps": "The easy way: a Titansmith sells a map to the nearest shrine for 2 %s and a compass. Frost and Storm maps from level 3 (Journeyman), Tide and Magma maps from level 4 (Expert).",
   "guide.celestialascent.titans.find.rare": "Shrines are rare: at most one in every 400 by 400 blocks, and only where the biome fits.",

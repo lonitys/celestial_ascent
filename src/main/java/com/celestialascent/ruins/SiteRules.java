@@ -39,12 +39,25 @@ import java.util.Optional;
  *   <li>{@code open} ({@link OpenRule}, with {@code fixed_y}: the Nether's lava sea, R-2a): {@code {"above": 8,
  *       "core_share": 0.85, "outer_share": 0.5}} wants the generator's block at {@code fixed_y} to be a fluid or air with
  *       {@code above} blocks of air over it (the lava sea, not the netherrack round it) on at least {@code core_share} of
- *       the core's samples and {@code outer_share} of the ring's out to {@code outer_radius}. Off by default.</li>
+ *       the core's samples and {@code outer_share} of the ring's out to {@code outer_radius}. Off by default; only with
+ *       {@code fixed_y} (the codec refuses it without).</li>
+ *   <li>{@code high_ground} ({@link HighGround}, R-2a fix round: the storm shrine on a ridge or a shoulder):
+ *       {@code {"max_below": 1, "weight": 1.5}} refuses a site whose core's median ground lies more than {@code max_below}
+ *       under the median of the ring round it (out to {@code outer_radius}: in a hollow or at a slope's foot), and prefers
+ *       the higher candidates by {@code weight} per block of height over the ring's median. Off by default.</li>
  * </ul>
  */
 public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sampleStep, int maxSpread, int outerRadius,
                         int maxOuterRise, int maxOuterDrop, Water water, Level level, float biomeShare, int minY, int maxY,
-                        Optional<Integer> fixedY, VoidRule voids, OpenRule open) {
+                        Optional<Integer> fixedY, VoidRule voids, OpenRule open, HighGround highGround) {
+
+    /** The rules without a high ground rule. */
+    public SiteRules(int searchRadius, int searchStep, int coreRadius, int sampleStep, int maxSpread, int outerRadius, int maxOuterRise,
+                     int maxOuterDrop, Water water, Level level, float biomeShare, int minY, int maxY, Optional<Integer> fixedY, VoidRule voids,
+                     OpenRule open) {
+        this(searchRadius, searchStep, coreRadius, sampleStep, maxSpread, outerRadius, maxOuterRise, maxOuterDrop, water, level, biomeShare, minY,
+                maxY, fixedY, voids, open, HighGround.NONE);
+    }
 
     /** The rules without an open rule (no openness asked at a fixed height). */
     public SiteRules(int searchRadius, int searchStep, int coreRadius, int sampleStep, int maxSpread, int outerRadius, int maxOuterRise,
@@ -97,6 +110,24 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
         }
     }
 
+    /**
+     * High ground ({@code "high_ground"}): the core's median ground at most {@code maxBelow} under the median of the ring
+     * round it, and a candidate's score lowered by {@code weight} per block it stands over the ring's median (higher
+     * candidates first). {@link #NONE} asks nothing.
+     */
+    public record HighGround(int maxBelow, float weight) {
+        public static final HighGround NONE = new HighGround(Integer.MAX_VALUE / 4, 0f);
+
+        public static final Codec<HighGround> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.intRange(-64, 256).optionalFieldOf("max_below", 1).forGetter(HighGround::maxBelow),
+                Codec.floatRange(0, 16).optionalFieldOf("weight", 1f).forGetter(HighGround::weight)
+        ).apply(i, HighGround::new));
+
+        public boolean on() {
+            return maxBelow < NONE.maxBelow || weight > 0;
+        }
+    }
+
     public enum Water implements StringRepresentable {
         DRY("dry"), SHORE("shore"), SUBMERGED("submerged"), ANY("any");
 
@@ -140,7 +171,15 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
     }
 
     public static final SiteRules DEFAULT = new SiteRules(24, 12, 24, 6, 5, 40, 14, 12, Water.DRY, Level.GROUND, 0.7f,
-            -64, 320, Optional.empty(), VoidRule.DROP, OpenRule.NONE);
+            -64, 320, Optional.empty(), VoidRule.DROP, OpenRule.NONE, HighGround.NONE);
+
+    /** The open and high ground rules, read as one part of the codec (a codec group takes at most 16 fields). */
+    private record Extras(OpenRule open, HighGround highGround) {}
+
+    private static final com.mojang.serialization.MapCodec<Extras> EXTRAS = RecordCodecBuilder.mapCodec(i -> i.group(
+            OpenRule.CODEC.optionalFieldOf("open", OpenRule.NONE).forGetter(Extras::open),
+            HighGround.CODEC.optionalFieldOf("high_ground", HighGround.NONE).forGetter(Extras::highGround)
+    ).apply(i, Extras::new));
 
     public static final Codec<SiteRules> CODEC = RecordCodecBuilder.<SiteRules>create(i -> i.group(
             Codec.intRange(0, 48).optionalFieldOf("search_radius", DEFAULT.searchRadius).forGetter(SiteRules::searchRadius),
@@ -158,14 +197,18 @@ public record SiteRules(int searchRadius, int searchStep, int coreRadius, int sa
             Codec.INT.optionalFieldOf("max_y", DEFAULT.maxY).forGetter(SiteRules::maxY),
             Codec.INT.optionalFieldOf("fixed_y").forGetter(SiteRules::fixedY),
             VoidRule.CODEC.optionalFieldOf("void", VoidRule.DROP).forGetter(SiteRules::voids),
-            OpenRule.CODEC.optionalFieldOf("open", OpenRule.NONE).forGetter(SiteRules::open)
-    ).apply(i, SiteRules::new)).validate(SiteRules::check);
+            EXTRAS.forGetter(r -> new Extras(r.open(), r.highGround()))
+    ).apply(i, (sr, ss, cr, st, sp, or, ri, dr, wa, le, bs, mi, ma, fy, vo, ex) ->
+            new SiteRules(sr, ss, cr, st, sp, or, ri, dr, wa, le, bs, mi, ma, fy, vo, ex.open(), ex.highGround()))).validate(SiteRules::check);
 
     /**
      * Refuses rules the search cannot rate: an outer ring (outer_radius over core_radius) too narrow to hold one sample
      * of its grid (every other sample step) would have no heights to take percentiles of.
      */
     static com.mojang.serialization.DataResult<SiteRules> check(SiteRules r) {
+        if (r.open().on() && r.fixedY().isEmpty()) {
+            return com.mojang.serialization.DataResult.error(() -> "site: open needs fixed_y (it reads the land at that height)");
+        }
         if (r.outerRadius() > r.coreRadius() && SiteSearch.ring(r.sampleStep() * 2, r.coreRadius(), r.outerRadius()).isEmpty()) {
             return com.mojang.serialization.DataResult.error(() -> "site: outer_radius " + r.outerRadius() + " leaves no sample between core_radius "
                     + r.coreRadius() + " and it on a grid of " + r.sampleStep() * 2 + " (twice sample_step); widen it or set it to core_radius");

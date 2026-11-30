@@ -191,6 +191,26 @@ public final class RuinCommands {
      * The site search alone for ruin {@code id} at the potential chunk of every structure cell within {@code cells} cells
      * of (x, z) (the same chunks for every run: the seed decides them): time per check, accepted sites. Uncached.
      */
+    /** Whether vanilla's biome check passes at a site's core centre (its floor height): the structure's biomes there. */
+    private static boolean centreBiome(ServerLevel level, net.minecraft.world.level.chunk.ChunkGenerator gen, net.minecraft.world.level.levelgen.structure.Structure st,
+                                       SiteSearch.Site site) {
+        return st.biomes().contains(gen.getBiomeSource().getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(site.x()), net.minecraft.core.QuartPos.fromBlock(site.y()),
+                net.minecraft.core.QuartPos.fromBlock(site.z()), level.getChunkSource().randomState().sampler()));
+    }
+
+    /**
+     * The share of cells with a ruin and the mean distance to the nearest one it gives (a random spread of density
+     * share / (spacing x 16)^2: half the spacing over the root of the share); with a fallback in the set, the same for the set.
+     */
+    private static String distances(net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement p, int found, int all, int setFound) {
+        double cell = p.spacing() * 16.0;
+        String one = String.format(java.util.Locale.ROOT, "%.1f %% of cells, mean distance %s", 100.0 * found / all,
+                found == 0 ? "over " + Math.round(cell / 2 / Math.sqrt(1.0 / all)) : String.valueOf(Math.round(cell / 2 / Math.sqrt(found / (double) all))));
+        if (setFound < 0) return one;
+        return one + String.format(java.util.Locale.ROOT, "; the whole set: %d sites, %.1f %%, mean distance %s", setFound, 100.0 * setFound / all,
+                setFound == 0 ? "-" : String.valueOf(Math.round(cell / 2 / Math.sqrt(setFound / (double) all))));
+    }
+
     private static int siteBench(CommandSourceStack src, String id, int x, int z, int cells, float biomeShare) {
         return siteBench(src, id, x, z, cells, biomeShare, null);
     }
@@ -220,10 +240,13 @@ public final class RuinCommands {
         long seed = state.getLevelSeed();
         int sx = Math.floorDiv(x >> 4, p.spacing()), sz = Math.floorDiv(z >> 4, p.spacing());
         SiteSearch.Stats stats = new SiteSearch.Stats();
-        int excluded = 0, foundFree = 0, avoided = 0;
+        int excluded = 0, foundFree = 0, avoided = 0, offBiome = 0, setFree = 0;
+        // R-2a fix round: the other ruins of the same set (a fallback), each with its own rules; vanilla tries them in turn
+        java.util.List<RuinStructure> others = set.structures().stream().map(en -> en.structure().value())
+                .filter(st -> st != structure && st instanceof RuinStructure).map(st -> (RuinStructure) st).toList();
         if (biomeShare >= 0) { // what-if: the same rules with another biome share (find rate)
             r = new SiteRules(r.searchRadius(), r.searchStep(), r.coreRadius(), r.sampleStep(), r.maxSpread(), r.outerRadius(), r.maxOuterRise(),
-                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY(), r.voids(), r.open());
+                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY(), r.voids(), r.open(), r.highGround());
         }
         long t0 = System.nanoTime();
         for (int i = -cells; i <= cells; i++) {
@@ -233,20 +256,31 @@ public final class RuinCommands {
                 if (!free) excluded++; // another set's exclusion zone takes this cell
                 var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
                         level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, structure.biomes()::contains);
-                boolean site = SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats).isPresent();
+                var found = SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats);
+                // vanilla's own biome check at the core's centre (Structure.isValidBiome), which the site search does not make
+                boolean site = found.isPresent() && centreBiome(level, gen, structure, found.get());
+                if (found.isPresent() && !site) offBiome++;
                 // a ruin's own "avoid" sets (R-2a) take a site as another set's exclusion zone takes a cell
                 if (site && free && structure instanceof RuinStructure rs && rs.avoids(ctx)) {
                     avoided++;
                     free = false;
                 }
                 if (site && free) foundFree++;
+                boolean any = site && free;
+                for (RuinStructure o : any || !free ? java.util.List.<RuinStructure>of() : others) {
+                    var octx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
+                            level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, o.biomes()::contains);
+                    var of = SiteSearch.find(SiteSearch.terrain(octx), o.site(), c.getMiddleBlockX(), c.getMiddleBlockZ(), null);
+                    if (of.isPresent() && centreBiome(level, gen, o, of.get()) && !o.avoids(octx)) any = true;
+                }
+                if (any) setFree++;
             }
         }
         double ms = (System.nanoTime() - t0) / 1e6;
         int all = (2 * cells + 1) * (2 * cells + 1);
-        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set, %d sites in the others (%d more kept off an avoided set)",
+        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set, %d sites in the others (%d more kept off an avoided set, %d off biome at the centre); %s",
                 id, level.dimension().location(), r.biomeShare(), r.voids().ignore() ? "ignore" : "drop", rulesJson != null ? " with given rules" : "", ms, stats,
-                excluded, all, foundFree, avoided));
+                excluded, all, foundFree, avoided, offBiome, distances(p, foundFree, all, others.isEmpty() ? -1 : setFree)));
     }
 
     /**
