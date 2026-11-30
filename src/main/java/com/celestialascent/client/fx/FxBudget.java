@@ -14,9 +14,10 @@ import java.util.List;
  *   <li>the client's setting, or the spec's forced quality (the showcase's), which is never lowered;</li>
  *   <li>low past {@link #LOD_FAR} blocks, back only under {@link #LOD_NEAR} (one standing at 64 does not flip);</li>
  *   <li>the frame's budget ({@link FxQuality#budget}) over the effects seen last frame: more than {@link #OVER} of it and
- *       the farthest go low, then to a silhouette ({@link FxForm#SILHOUETTE}), until it fits; less than {@link #UNDER}
- *       and the nearest get back what they lost while it still fits. In between nothing changes, so effects near the cut
- *       keep their quality. Lowering for distance or a lower setting happens at once;</li>
+ *       the backdrop volumes go low, then to a silhouette ({@link FxForm#SILHOUETTE}), then the hero sheets, the
+ *       farthest first, until it fits; less than {@link #UNDER} and the heroes, then the backdrops, the nearest first, get
+ *       back what they lost while it still fits. In between nothing changes, so effects near the cut keep their quality.
+ *       Lowering for distance or a lower setting happens at once;</li>
  *   <li>a hard ceiling, {@link #CEILING} times the budget: silhouettes are never dropped by the budget, so a flood of
  *       effects (64 arena-wide pools) could still cost millions of vertices; past the ceiling the farthest are left out
  *       ({@link Item#dropped}), forced ones too, until the rest fits under it. Only then is anything left out.</li>
@@ -86,6 +87,14 @@ public final class FxBudget {
             return spec.quality() != 0;
         }
 
+        /**
+         * A backdrop: a volume (snow, rain, embers round the arena): lowered before any hero sheet, raised after them. A
+         * camera standing in one has it at distance 0, so by distance alone it was never the first to go.
+         */
+        public boolean backdrop() {
+            return spec.kind() == com.celestialascent.core.Fx2.Kind.VOLUME;
+        }
+
         /** Its cost now, each estimate worked out once. */
         int cost(Estimator est) {
             FxForm form = form();
@@ -136,19 +145,24 @@ public final class FxBudget {
         for (Item it : order) sum += it.cost(est);
         int budget = base.budget;
         if (sum > budget * OVER) {
-            for (int i = order.size() - 1; i >= 0 && sum > budget; i--) { // the farthest go low
-                Item it = order.get(i);
-                if (it.forced() || it.quality == FxQuality.LOW) continue;
-                sum -= it.cost(est);
-                it.quality = FxQuality.LOW;
-                sum += it.cost(est);
-            }
-            for (int i = order.size() - 1; i >= 0 && sum > budget; i--) { // then to a silhouette
-                Item it = order.get(i);
-                if (it.forced() || it.silhouette) continue;
-                sum -= it.cost(est);
-                it.silhouette = true;
-                sum += it.cost(est);
+            // the backdrop (volumes: the camera often stands in one, at distance 0) goes low, then to a silhouette, before
+            // any hero sheet; then the heroes, the farthest first, low and then silhouettes
+            for (int pass = 0; pass < 2; pass++) {
+                boolean backdrop = pass == 0;
+                for (int i = order.size() - 1; i >= 0 && sum > budget; i--) {
+                    Item it = order.get(i);
+                    if (it.backdrop() != backdrop || it.forced() || it.quality == FxQuality.LOW) continue;
+                    sum -= it.cost(est);
+                    it.quality = FxQuality.LOW;
+                    sum += it.cost(est);
+                }
+                for (int i = order.size() - 1; i >= 0 && sum > budget; i--) {
+                    Item it = order.get(i);
+                    if (it.backdrop() != backdrop || it.forced() || it.silhouette) continue;
+                    sum -= it.cost(est);
+                    it.silhouette = true;
+                    sum += it.cost(est);
+                }
             }
             for (int i = order.size() - 1; i >= 0 && sum > budget * CEILING; i--) { // past the ceiling: the farthest go
                 Item it = order.get(i);
@@ -158,16 +172,19 @@ public final class FxBudget {
             }
         } else if (sum < budget * UNDER) {
             raise:
-            for (int pass = 0; pass < 2; pass++) { // silhouettes back first, then qualities; the nearest first
+            for (int pass = 0; pass < 4; pass++) { // silhouettes back first, then qualities; the heroes first, the nearest first
                 for (Item it : order) {
-                    if (pass == 0 ? !it.silhouette : it.quality == it.wanted) continue;
+                    boolean backdropPass = pass == 1 || pass == 3;
+                    if (it.backdrop() != backdropPass) continue;
+                    boolean silhouettes = pass < 2;
+                    if (silhouettes ? !it.silhouette : it.quality == it.wanted) continue;
                     long before = it.cost(est);
                     FxQuality q = it.quality;
-                    if (pass == 0) it.silhouette = false;
+                    if (silhouettes) it.silhouette = false;
                     else it.quality = it.wanted;
                     long delta = it.cost(est) - before;
                     if (sum + delta > budget) { // the nearest that does not fit holds the rest back
-                        if (pass == 0) it.silhouette = true;
+                        if (silhouettes) it.silhouette = true;
                         else it.quality = q;
                         break raise;
                     }

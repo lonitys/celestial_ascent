@@ -99,13 +99,46 @@ final class SheetPainter {
 
     /**
      * The most vertices this painter draws for an effect at a quality and form, at any moment of its life (the frame's
-     * budget counts on it): per part its grid lines (even lines plus every tile crossing its tiling can make), times the
-     * quads a cell can get (water 5: body, depth, deep, foam base, foam; lava 7: body, depth, torn crust, crust, cracks,
-     * glow, hot band; ice 3; light 2; a silhouette its body and depth), and ice's sparkles.
+     * budget counts on it): per part its grid lines (even lines plus every tile crossing its tiling can make), times its
+     * body quads (body and depth; light no depth) and {@link #EXTRA_SHARE} of the extra quads a cell can get (water 3:
+     * deep, foam base, foam; lava 5: torn crust, crust, cracks, glow, hot band; ice, light, nebula, void 1: their band; a
+     * silhouette none), and ice's sparkles.
      */
     int estimate(Spec s, FxQuality quality, FxForm form) {
+        long[] split = estimateSplit(s, quality, form);
+        return (int) (split[0] + Math.ceil(split[1] * extraShare(s)) + split[2]);
+    }
+
+    /**
+     * The most of its cells' extra quads (the deep layer, foam, crust, cracks, glow and band: drawn only where the shape
+     * puts them) a sheet draws at once, by kind (wave, wall, funnel, whirlpool, tube, pool, dome), water's and the other
+     * materials': the most measured over Fx2PaintTests' shapes and the bosses' stage-3 effects at every quality and form,
+     * all through their lives and from five cameras (water 0.53, 0.53, 0.66, 0.63, 0.26, 0.23, 0.63; the others 0.57,
+     * 0.55, 0.83, 0.79, 0.44, 0.63, 0.43), a fifth over, never under 0.4. The painters' tests check the estimate against
+     * what is drawn.
+     */
+    private static final double[] WATER_EXTRA = {0.65, 0.65, 0.8, 0.75, 0.4, 0.4, 0.8}, OTHER_EXTRA = {0.7, 0.7, 1, 0.95, 0.55, 0.75, 0.55};
+
+    static double extraShare(Spec s) {
+        int k = switch (s.kind()) {
+            case WAVE -> 0;
+            case WALL -> 1;
+            case FUNNEL -> s.has(Fx2.VORTEX) ? 3 : 2;
+            case TUBE -> 4;
+            case POOL -> 5;
+            case DOME -> 6;
+            default -> -1;
+        };
+        if (k < 0) return 1;
+        return (s.material() == Fx2.Material.WATER ? WATER_EXTRA : OTHER_EXTRA)[k];
+    }
+
+    /**
+     * The estimate's parts (vertices): every cell's body (and its depth), every cell's extra quads at most, ice's glints.
+     */
+    long[] estimateSplit(Spec s, FxQuality quality, FxForm form) {
         boolean sil = form == FxForm.SILHOUETTE;
-        int total = 0;
+        long base = 0, extra = 0, glints = 0;
         for (int part = 0; part < Fx2Shapes.parts(s); part++) {
             boolean foamPart = s.kind() == Kind.WAVE && part == Fx2Shapes.WAVE_FOAM;
             if (foamPart && sil) continue; // a silhouette has no foam
@@ -113,23 +146,30 @@ final class SheetPainter {
             int ru = resU, rv = resV;
             bounds(s, part, tile(s.material(), flowing(s, part)));
             int lu = Math.min(MAX, ru + (int) Math.floor(boundU) + 1), lv = Math.min(MAX, rv + (int) Math.floor(boundV) + 1);
-            total += (lu - 1) * (lv - 1) * 4 * quadsPerCell(s, foamPart, form);
-            if (s.material() == Fx2.Material.ICE && !sil) total += sparkleCount(s, part, quality) * 4;
+            long cells = (long) (lu - 1) * (lv - 1) * 4;
+            base += cells * bodyQuads(s, foamPart);
+            extra += cells * extraQuads(s, foamPart, form);
+            if (s.material() == Fx2.Material.ICE && !sil) glints += sparkleCount(s, part, quality) * 4L;
         }
-        return total;
+        return new long[]{base, extra, glints};
     }
 
-    /** The most quads one grid cell of an effect gets. */
-    private static int quadsPerCell(Spec s, boolean foamPart, FxForm form) {
+    /** A grid cell's body quads: the body and its depth (light: no depth); none on a wave's foam part. */
+    private static int bodyQuads(Spec s, boolean foamPart) {
+        if (foamPart) return 0;
+        return s.material() == Fx2.Material.LIGHT ? 1 : 2;
+    }
+
+    /** The most extra quads one grid cell of an effect gets (where the shape puts them). */
+    private static int extraQuads(Spec s, boolean foamPart, FxForm form) {
         boolean band = !s.has(Fx2.NO_BAND);
         boolean water = s.material() == Fx2.Material.WATER;
         if (foamPart) return band ? water ? 2 : 1 : 0; // its band only (water: foam base and lace)
-        int n = s.material() == Fx2.Material.LIGHT ? 1 : 2; // body, and depth but for light
-        if (form == FxForm.SILHOUETTE) return n;
+        if (form == FxForm.SILHOUETTE) return 0;
         return switch (s.material()) {
-            case WATER -> n + 1 + (band ? 2 : 0); // deep; foam base, foam
-            case LAVA -> n + 4 + (band ? 1 : 0); // torn crust, crust, cracks, glow; hot band
-            default -> n + (band ? 1 : 0); // frost or glow band
+            case WATER -> 1 + (band ? 2 : 0); // deep; foam base, foam
+            case LAVA -> 4 + (band ? 1 : 0); // torn crust, crust, cracks, glow; hot band
+            default -> band ? 1 : 0; // frost or glow band
         };
     }
 
@@ -158,7 +198,7 @@ final class SheetPainter {
             }
             case FUNNEL -> {
                 if (vortex && part == 0) {
-                    double ut = Math.max(tile, 2 * Math.PI * w / MAX_TILES);
+                    double ut = Math.max(tile, 2 * Math.PI * w / VORTEX_TILES);
                     boundU = Math.max(1, Math.round(2 * Math.PI * w / ut));
                     boundV = w / ut;
                 } else if (vortex) {
@@ -369,7 +409,7 @@ final class SheetPainter {
             case FUNNEL -> {
                 if (s.has(Fx2.VORTEX) && part == 0) {
                     resU = quality.around * 3 / 2 + 1;
-                    resV = lines(w, cell * 0.45, 8);
+                    resV = lines(w, cell * 0.45 * Math.max(1, w / VORTEX_REACH), 8); // as many rings past it: linear cost
                 } else if (s.has(Fx2.VORTEX)) {
                     resU = Math.max(10, quality.around * 3 / 4) + 1;
                     resV = lines(s.from().distanceTo(s.to()), cell * 0.7, 5);
@@ -414,6 +454,14 @@ final class SheetPainter {
     private static double waveTile(Spec s, double tile) {
         return Math.max(tile, Math.max(2 * s.width(), waveArcBound(s, Fx2Shapes.WAVE_BODY)) / MAX_TILES);
     }
+
+    /**
+     * A whirlpool's bowl keeps as many rings from its lip to its eye past this radius (blocks): its rings spread out, so
+     * its cost grows with its radius (the turns of the texture round it), not with its area.
+     */
+    static final double VORTEX_REACH = 6;
+    /** Most texture repeats round a whirlpool's bowl (past a radius of about 10 its tiles grow: fewer lines round it). */
+    static final int VORTEX_TILES = 32;
 
     private static int lines(double extent, double cell, int min) {
         return (int) Math.max(min, Math.min(100, Math.ceil(extent / cell) + 1));
@@ -475,7 +523,7 @@ final class SheetPainter {
             }
             case FUNNEL -> {
                 if (vortex && part == 0) {
-                    double r = w, ut = Math.max(tile, 2 * Math.PI * r / MAX_TILES);
+                    double r = w, ut = Math.max(tile, 2 * Math.PI * r / VORTEX_TILES); // a big one's tiles grow a little
                     int around = (int) Math.max(1, Math.round(2 * Math.PI * r / ut));
                     aU = around;
                     bU = -Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * around; // the water turns

@@ -8,9 +8,10 @@ package com.celestialascent.client.fx;
  * the frame's budget the farthest go low, then to a silhouette (decided once per client tick, {@link FxRenderer}).
  */
 public enum FxQuality {
-    // the budgets count estimates (true upper bounds): a sheet's about twice what it draws, a volume's about what it draws
-    // (its cap). High's is set by the fx_perf gate: the stage-3 full load (sheets, volumes, beams, bolts, debris) within
-    // 2 ms at the 99th percentile; a single effect or a light mix stays well under every budget
+    // the budgets count estimates (upper bounds: a sheet's grid with the share of its extra layers it is measured to draw
+    // at most, a volume's flakes a camera in it can see, its slices and the cells it visits). High's is set by the fx_perf
+    // gate (the stage-3 full load within 2 ms at the 99th percentile, its GPU time too); every boss's stage-3 mix holds at
+    // high (Fx2PaintTests.bossStageThreeMixesHoldAtHigh), a single effect or a light mix stays well under every budget
     LOW(2.0, 6, 10, 3, 2, 40_000, 0.25f),
     MEDIUM(1.3, 10, 14, 4, 3, 56_000, 0.5f),
     HIGH(0.85, 14, 20, 5, 4, 70_000, 1f),

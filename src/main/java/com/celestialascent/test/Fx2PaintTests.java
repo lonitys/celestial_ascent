@@ -773,6 +773,95 @@ public final class Fx2PaintTests {
         h.succeed();
     }
 
+    /**
+     * Over the budget the backdrop volumes go low and then to a silhouette before any hero sheet, even with the camera
+     * standing in one (distance 0); with room again the heroes come back before them.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void budgetLowersBackdropsFirst(GameTestHelper h) {
+        // pretend costs: a hero a seventh of the budget at high (a twentieth low, a sixtieth a silhouette), the rain a third
+        FxBudget.Estimator cost = (spec, q, f) -> spec.kind() == Fx2.Kind.VOLUME
+                ? f == FxForm.SILHOUETTE ? B / 30 : q == FxQuality.LOW ? B / 10 : B / 3
+                : f == FxForm.SILHOUETTE ? B / 60 : q == FxQuality.LOW ? B / 20 : B / 7;
+        FxBudget budget = new FxBudget();
+        FxBudget.Item rain = new FxBudget.Item(Fx2.rain(O, 24, 16, 400).seed(5));
+        rain.distance = 0; // the camera stands in it
+        List<FxBudget.Item> l = items(6, 6, 4);
+        l.add(rain);
+        budget.decide(l, FxQuality.HIGH, cost); // 6/7 + 1/3 of the budget: over 1.1
+        check(h, rain.quality() == FxQuality.LOW && !rain.silhouette(), "the rain went low first: " + rain.quality());
+        for (int i = 0; i < 6; i++) CoreTests.eq(h, FxQuality.HIGH, l.get(i).quality(), "hero " + i + " kept high");
+        check(h, budget.total() <= FxQuality.HIGH.budget, "it fits: " + budget.total());
+        // eight heroes: the rain to a silhouette before any hero goes low, then the farthest heroes
+        List<FxBudget.Item> more = items(8, 6, 4);
+        more.add(rain);
+        budget.decide(more, FxQuality.HIGH, cost);
+        check(h, rain.silhouette(), "the rain is a silhouette");
+        check(h, more.getFirst().quality() == FxQuality.HIGH && more.get(6).quality() == FxQuality.LOW && more.get(7).quality() == FxQuality.LOW,
+                "then the two farthest heroes go low");
+        // the two nearest heroes end: with room the heroes come back to high before the rain gets its quality back
+        more.removeFirst();
+        more.removeFirst();
+        budget.decide(more, FxQuality.HIGH, cost);
+        check(h, more.get(4).quality() == FxQuality.HIGH && more.get(5).quality() == FxQuality.HIGH, "the far heroes are back at high");
+        check(h, !rain.silhouette() && rain.quality() == FxQuality.LOW, "the rain is no silhouette, still low: " + rain.quality()
+                + (rain.silhouette() ? " (silhouette)" : ""));
+        h.succeed();
+    }
+
+    /**
+     * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
+     * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
+     * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the eye wall, rain of 24, 4 bolts
+     * and 3 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
+        FxPainters painters = new FxPainters();
+        FxBudget.Estimator est = painters::estimate;
+        Vec3 o = O;
+        Spec arc = Fx2.arc(o.add(0, 2, 0), o.add(5, 3, 1), 20).seed(13);
+        Spec bolt = Fx2.bolt(o.add(3, 28, 0), o, 8).with(Fx2.FLASH).seed(12);
+        Spec laser = Fx2.beam(o.add(0, 3, 0), o.add(0, 0, 20), 0.42, 60).color(0xFF3A3A).with(Fx2.PULSE).seed(26);
+        Spec lance = Fx2.beam(o.add(0, 30, 0), o, 0.8, 30).seed(34);
+        Spec lavaPool = Fx2.pool(o, 4.5, 400).material(Material.LAVA).seed(19);
+        Map<String, List<Spec>> mixes = new java.util.LinkedHashMap<>();
+        mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26), 10.5, 6, 47).seed(1), Fx2.whirlpool(o, 14, 60).spout(5).seed(3),
+                Fx2.rain(o, 24, 16, 1200).seed(4)));
+        mixes.put("Frost", List.of(Fx2.blizzard(o, 14, 12, 400).seed(6), Fx2.pool(o, 14, 400).material(Material.ICE).seed(7),
+                Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.ICE_SHARD, 60).seed(8), Fx2.blizzard(o, 6, 4, 40).density(2).seed(9),
+                Fx2.wall(o.add(-8, 0, 6), o.add(8, 0, 6), 4, 200).material(Material.ICE).seed(10)));
+        mixes.put("Storm", List.of(Fx2.funnel(o, 15, 15, 400).inner(12.5).seed(11), Fx2.rain(o, 24, 16, 1200).seed(4), bolt, bolt.seed(14),
+                bolt.seed(15), bolt.seed(16), arc, arc.seed(17), arc.seed(18)));
+        mixes.put("Magma", List.of(lavaPool, lavaPool.seed(24), lavaPool.seed(25), Fx2.wave(o, o.add(0, 0, 18), 5, 3, 30).material(Material.LAVA).seed(20),
+                Fx2.embers(o, 20, 12, 1200).seed(21), Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.LAVA_BOMB, 60).seed(22),
+                Fx2.tube(o, o.add(0, 8, 0.1), 1.2, 40).material(Material.LAVA).seed(23)));
+        mixes.put("Sentinel", List.of(laser, laser.seed(27), laser.seed(28), laser.seed(29), arc, arc.seed(30), arc.seed(31),
+                Fx2.debris(o.add(0, 4, 0), o.add(0, 0, 8), 4, Fx2.Piece.ROCK, 60).seed(32), Fx2.debris(o.add(0, 4, 0), o.add(4, 0, 8), 4, Fx2.Piece.ARMOR, 60).seed(33)));
+        mixes.put("Seraph", List.of(lance, lance.seed(38), lance.seed(39), lance.seed(40), lance.seed(41), lance.seed(42),
+                Fx2.beam(o.add(0, 40, 0), o, 2.5, 80).seed(35), Fx2.pool(o.add(0, 6, 0), 6, 200).material(Material.LIGHT).seed(36),
+                Fx2.debris(o.add(0, 8, 0), o, 10, Fx2.Piece.FEATHER, 120).count(60).seed(37)));
+        mixes.put("Nebula", List.of(Fx2.stardust(o, 10, 6, 100).density(2).seed(43), Fx2.debris(o.add(0, 20, 0), o, 12, Fx2.Piece.STAR, 60).seed(44),
+                Fx2.wave(o, o.add(0, 0, 20), 6, 4, 30).material(Material.NEBULA).seed(45), Fx2.funnel(o, 8, 10, 60).material(Material.NEBULA).seed(46)));
+        for (var mix : mixes.entrySet()) {
+            FxBudget budget = new FxBudget();
+            List<FxBudget.Item> l = new ArrayList<>();
+            int k = 0;
+            for (Spec spec : mix.getValue()) {
+                FxBudget.Item it = new FxBudget.Item(spec);
+                it.distance = spec.kind() == Fx2.Kind.VOLUME ? 0 : 6 + 3 * k++;
+                l.add(it);
+            }
+            for (int tick = 0; tick < 3; tick++) budget.decide(l, FxQuality.HIGH, est);
+            for (FxBudget.Item it : l) {
+                check(h, it.quality() == FxQuality.HIGH && !it.silhouette(), mix.getKey() + " stage 3: " + it.spec.kind() + " "
+                        + it.spec.material() + " at " + it.quality() + (it.silhouette() ? " (silhouette)" : "") + ", the mix costs "
+                        + budget.total() + " of " + FxQuality.HIGH.budget);
+            }
+        }
+        h.succeed();
+    }
+
     /** Past 68 blocks an effect goes low, and comes back only under 60: one standing near 64 does not flip. */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void budgetDistanceHasABand(GameTestHelper h) {
