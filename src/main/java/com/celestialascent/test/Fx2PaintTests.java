@@ -838,9 +838,41 @@ public final class Fx2PaintTests {
                 Fx2.tube(o, o.add(0, 8, 0.1), 1.2, 40).material(Material.LAVA).seed(23)));
         mixes.put("Sentinel", List.of(laser, laser.seed(27), laser.seed(28), laser.seed(29), arc, arc.seed(30), arc.seed(31),
                 Fx2.debris(o.add(0, 4, 0), o.add(0, 0, 8), 4, Fx2.Piece.ROCK, 60).seed(32), Fx2.debris(o.add(0, 4, 0), o.add(4, 0, 8), 4, Fx2.Piece.ARMOR, 60).seed(33)));
-        mixes.put("Seraph", List.of(lance, lance.seed(38), lance.seed(39), lance.seed(40), lance.seed(41), lance.seed(42),
-                Fx2.beam(o.add(0, 40, 0), o, 2.5, 80).seed(35), Fx2.pool(o.add(0, 6, 0), 6, 200).material(Material.LIGHT).seed(36),
-                Fx2.debris(o.add(0, 8, 0), o, 10, Fx2.Piece.FEATHER, 120).count(60).seed(37)));
+        // The Astral Seraph's real stage-3 mixes (stage c), each with its choir standing (three glows, their heal pulses):
+        // the nova (its ring racing out over the whole arena, the light gathered under it) with its pillars' ward threads
+        // too; the lances on four players (each a pillar, its shards and flash) with the next wave aiming at three; the
+        // judgement beam (one strike landing, the next aiming) as a feather storm's last volley drifts. (At most 21 effects
+        // a mix: the test stands the 22nd past 68 blocks, where the distance alone lowers it.)
+        List<Spec> choirLight = new ArrayList<>();
+        for (int n = 0; n < 3; n++) {
+            double a = Math.PI * 2 * n / 3;
+            Vec3 c = o.add(Math.cos(a) * 9, 0, Math.sin(a) * 9);
+            choirLight.add(com.celestialascent.stars.AstralSeraph.choirGlowSpec(c).seed(100 + n));
+            choirLight.add(Fx2.beam(c.add(0, 1.5, 0), o.add(0, 7, 0), 0.32, 8).inner(0.11).with(Fx2.PULSE).seed(110 + n));
+        }
+        List<Spec> nova = new ArrayList<>(choirLight);
+        nova.add(com.celestialascent.stars.AstralSeraph.novaSpec(o).seed(36));
+        nova.add(Fx2.pool(o, 2.4, 23).material(Material.LIGHT).seed(37));
+        for (int n = 0; n < 3; n++) nova.add(Fx2.beam(o.add(8 * Math.cos(n * 2.1), 3.5, 8 * Math.sin(n * 2.1)), o.add(0, 7, 0), 0.14, 8).inner(0.05).seed(120 + n));
+        mixes.put("Seraph nova", nova);
+        List<Spec> lances = new ArrayList<>(choirLight);
+        for (int n = 0; n < 4; n++) {
+            Vec3 at = o.add(4 * n - 6, 0, 4), next = o.add(4 * n - 5, 0, -4);
+            lances.add(com.celestialascent.stars.AstralSeraph.lanceSpec(at).seed(140 + n));
+            lances.add(Fx2.debris(at.add(0, 0.4, 0), at, 2.2, Fx2.Piece.STAR, 26).count(8).height(1.3).inner(0.16).seed(150 + n));
+            lances.add(Fx2.pool(at, 1.8, 14).material(Material.LIGHT).seed(160 + n));
+            if (n < 3) lances.add(com.celestialascent.stars.AstralSeraph.guideSpec(next, 18, 14).seed(130 + n));
+        }
+        mixes.put("Seraph lances", lances);
+        List<Spec> judgement = new ArrayList<>(choirLight);
+        Vec3 struck = o.add(3, 0, 5), aimed = o.add(-2, 0, 7);
+        judgement.addAll(List.of(com.celestialascent.stars.AstralSeraph.judgementSpec(struck).seed(170),
+                Fx2.debris(struck.add(0, 0.4, 0), struck, 2, Fx2.Piece.STAR, 26).count(5).height(1.3).inner(0.16).seed(171),
+                Fx2.pool(struck, 1.6, 14).material(Material.LIGHT).seed(172), com.celestialascent.stars.AstralSeraph.guideSpec(aimed, 22, 16).seed(173)));
+        for (int n = -1; n <= 1; n++) {
+            judgement.add(Fx2.debris(o.add(0, 6, 0), o.add(4 * n, 0, 9), 2.4, Fx2.Piece.FEATHER, 20).count(8).height(0.4).color(0xFFD36B).seed(180 + n));
+        }
+        mixes.put("Seraph judgement", judgement);
         mixes.put("Nebula", List.of(Fx2.stardust(o, 10, 6, 100).density(2).seed(43), Fx2.debris(o.add(0, 20, 0), o, 12, Fx2.Piece.STAR, 60).seed(44),
                 Fx2.wave(o, o.add(0, 0, 20), 6, 4, 30).material(Material.NEBULA).seed(45), Fx2.funnel(o, 8, 10, 60).material(Material.NEBULA).seed(46)));
         for (var mix : mixes.entrySet()) {
@@ -853,6 +885,7 @@ public final class Fx2PaintTests {
                 l.add(it);
             }
             for (int tick = 0; tick < 3; tick++) budget.decide(l, FxQuality.HIGH, est);
+            com.mojang.logging.LogUtils.getLogger().info("[FxBudget] {} stage 3: {} of {} at high", mix.getKey(), budget.total(), FxQuality.HIGH.budget);
             for (FxBudget.Item it : l) {
                 check(h, it.quality() == FxQuality.HIGH && !it.silhouette(), mix.getKey() + " stage 3: " + it.spec.kind() + " "
                         + it.spec.material() + " at " + it.quality() + (it.silhouette() ? " (silhouette)" : "") + ", the mix costs "

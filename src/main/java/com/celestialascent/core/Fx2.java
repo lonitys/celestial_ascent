@@ -129,10 +129,18 @@ public final class Fx2 {
     public static final int PULSE = 1 << 5;
     /** A volume fills a box ({@code width} its half-size along x, {@code inner} along z) instead of a cylinder. */
     public static final int BOX = 1 << 6;
+    /**
+     * A pool or a dome spreads at constant speed over its whole life ({@link Fx2Hits#spreadShare}): from nothing at its
+     * start to its full radius at its end, then gone; a ring pool keeps its band ({@code width - inner}) as it spreads.
+     * It fades out over its last few ticks instead of shrinking or popping. For what races out at a steady speed: a
+     * nova's ring, a shockwave, an expanding shell of light (the hit reads {@code Fx2Hits.poolRadius},
+     * {@code poolInner} or {@code domeScale}, as the painters do).
+     */
+    public static final int SPREAD = 1 << 7;
     private static final int QUALITY_SHIFT = 8;
     private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -161,7 +169,10 @@ public final class Fx2 {
         ROCK,
         /** A molten lava bomb: glowing, crusting over, trailing embers. */
         LAVA_BOMB,
-        /** A white feather: light, swinging down slowly on the air. */
+        /**
+         * A white feather: light, swinging down slowly on the air. {@code .color} tints it and makes it glow (feathers of
+         * light, as the Astral Seraph's).
+         */
         FEATHER,
         /** A plate of armour (iron, tinted by the spec's colour), flat and spinning. */
         ARMOR,
@@ -202,7 +213,7 @@ public final class Fx2 {
      * @param mask   gaps of a wave or wall: bit i set means lane i (of {@link #LANES}) is filled; a volume's density in per
      *               cent ({@link #NO_GAPS}: 100); debris's {@link Piece} id (low 8 bits) and count (the 16 bits above)
      * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
-     *               {@link #PULSE}, {@link #BOX}
+     *               {@link #PULSE}, {@link #BOX}, {@link #SPREAD}
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {

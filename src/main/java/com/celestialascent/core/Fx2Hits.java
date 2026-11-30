@@ -336,32 +336,64 @@ public final class Fx2Hits {
         return 1 - (1 - x) * (1 - x);
     }
 
-    /** 1 while a pool holds, falling to 0 over its last ticks. */
+    /** 1 while a pool holds, falling to 0 over its last ticks ({@link Fx2#SPREAD}: over its last few, {@link #spreadFade}). */
     static double poolEnd(Spec s, double t) {
+        if (s.has(Fx2.SPREAD)) return 1 - Fx2Shapes.smooth(s.ticks() - spreadFade(s), s.ticks(), t);
         return 1 - Fx2Shapes.smooth(s.ticks() - Fx2Shapes.clamp(s.ticks() * 0.25, 3, 20), s.ticks(), t);
     }
 
-    /** The pool's radius now: it spreads (fast, then slowing) and shrinks to a third over its last ticks. */
+    /**
+     * The pool's radius now: it spreads (fast, then slowing) and shrinks to a third over its last ticks; with
+     * {@link Fx2#SPREAD} it spreads at constant speed over its whole life ({@link #spreadShare}) and never shrinks.
+     */
     public static double poolRadius(Spec s, double t) {
+        if (s.has(Fx2.SPREAD)) return s.width() * spreadShare(s, t);
         return s.width() * poolGrow(s, t) * (0.35 + 0.65 * poolEnd(s, t));
     }
 
-    /** A ring pool's inner radius now (0 for a plain pool): it spreads with the outer edge. */
+    /**
+     * A ring pool's inner radius now (0 for a plain pool): it spreads with the outer edge; with {@link Fx2#SPREAD} it
+     * trails the outer edge by the ring's band ({@code width - inner}), so the ring keeps its width as it races out.
+     */
     public static double poolInner(Spec s, double t) {
+        if (s.has(Fx2.SPREAD)) return s.inner() > 0 ? Math.max(0, poolRadius(s, t) - (s.width() - s.inner())) : 0;
         return Math.min(s.inner() * poolGrow(s, t) * (0.35 + 0.65 * poolEnd(s, t)), poolRadius(s, t) * 0.98);
+    }
+
+    // ================================================================== spread (pools and domes racing out)
+
+    /**
+     * How far a {@link Fx2#SPREAD} pool or dome has spread (0 to 1): at constant speed over its whole life, from nothing
+     * at its start to its full size at its end ({@code width / ticks} blocks a tick).
+     */
+    public static double spreadShare(Spec s, double t) {
+        return Fx2Shapes.clamp(t / s.ticks(), 0, 1);
+    }
+
+    /** Ticks a {@link Fx2#SPREAD} pool or dome fades out over at its end (an eighth of its life, 2 to 5). */
+    static double spreadFade(Spec s) {
+        return Fx2Shapes.clamp(s.ticks() * 0.12, 2, 5);
     }
 
     // ================================================================== dome
 
-    /** The dome's size now (share of its radii): grows with an overshoot, holds, swells a little as it pops. */
+    /**
+     * The dome's size now (share of its radii): grows with an overshoot, holds, swells a little as it pops; with
+     * {@link Fx2#SPREAD} it grows at constant speed over its whole life ({@link #spreadShare}), an expanding shell.
+     */
     public static double domeScale(Spec s, double t) {
+        if (s.has(Fx2.SPREAD)) return spreadShare(s, t);
         double x = Fx2Shapes.clamp(t / Fx2Shapes.clamp(s.ticks() * 0.15, 3, 8), 0, 1);
         double grow = (1 - Math.pow(1 - x, 3)) * (1 + 0.08 * Math.sin(x * Math.PI));
         return grow * (1 + 0.12 * domePop(s, t));
     }
 
-    /** How far the dome has popped (0 to 1) over its last ticks; it is gone at 1. */
+    /**
+     * How far the dome has popped (0 to 1) over its last ticks; it is gone at 1. With {@link Fx2#SPREAD}: how far it has
+     * faded out over its last few ({@link #spreadFade}).
+     */
     public static double domePop(Spec s, double t) {
+        if (s.has(Fx2.SPREAD)) return Fx2Shapes.smooth(s.ticks() - spreadFade(s), s.ticks(), t);
         return Fx2Shapes.smooth(s.ticks() - Fx2Shapes.clamp(s.ticks() * 0.12, 2, 6), s.ticks(), t);
     }
 

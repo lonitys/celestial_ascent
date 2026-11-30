@@ -303,6 +303,70 @@ Stage b:
 - **The key-frame sheet's frame** is centred on a standing model (`animkit.sheet.sheet(..., center=)`): the death's
   sheet is centred lower so its fall stays in view.
 
+### Effects (stage c)
+
+Fx 2.0 (LANE-GUIDE §3.10) in place of the seraph's particle clouds and block displays; particles stay as small accents
+(a few glints, the gust's clouds, crystal chips). Everything is gold (`GOLD` 0xFFD36B; the thin aims `PALE_GOLD`).
+Code: `stars/AstralSeraph.java`; tests `test/SeraphFxTests.java` (12) and the scene tests in `AstralSeraphTests` (now on
+the Fx feathers); showcase `seraphFxShots()` (`-PshowcaseOnly="boss2_astral_seraph_fx.*"`, 37 shots, mostly at night on
+the starstone island over the void).
+
+| Move / moment | What it draws |
+|---|---|
+| `light_lances` | while each circle fills, a thin pale aim from the sky (`guideSpec`); `PILLAR_LEAD` (2) ticks before the hit the lance, a pillar of gold light 18 high, shoots down onto the circle (`lanceSpec`); where it lands star shards burst over the circle (STAR debris), the ground flashes (a light pool), a few glints |
+| `wing_gust` | at the impact a fan of 7 rays of gold light from its chest down over the whole cone, three sprays of golden feathers of light blown down it, a few clouds |
+| `dive` | a streak of light along the skim at its chest's height, its head with the seraph (a tube's head comes in a quarter of its life: `4 x segments` ticks), fading back to front after |
+| `halo_disc` | the halo itself stays the gold sun disc (the thrown object, block displays, as before); a streak of light behind it out along the lane (head with the disc), a ring of light where it hangs, a streak back with it; each goes as the disc turns or is caught |
+| `radiant_nova` | light gathering in a pool under it through the windup; a ring of light racing out over the arena (`novaSpec`: a ring pool with the new `Fx2.SPREAD`, 0.9 a tick, band 1.8), started a tick before the impact |
+| `feather_storm` | each volley a fan of 5 rays down the cone and three sprays of golden feathers fanning over it |
+| `crystal_wardens` | star shards flung out low to its sides where the wardens appear |
+| `judgement_beam` | each strike: a thin aim while its circle fills, then a pulsing pillar of warm gold light 22 high (`judgementSpec`), a flash and shards where it lands |
+| `crystal_choir` | a column of light shoots up from each crystal as it lights; a glow round each pedestal for the choir's 300 ticks (`choirGlowSpec`, gone with its crystal); each heal a pulse of light from each crystal into the seraph; the burst a shell of light over each burst circle (its overshoot ends at the circle's edge) and shards |
+| pillars (stage 2) | a column of light up from each crystal as it lights; each ward's thread a thin pale beam from the crystal to the seraph every second |
+| radiant wells (no arena edits) | a pool of light over each well for its whole time (`wellSpec`); a short beam of light strikes up through whom it burns |
+| stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of light racing out under it as far as the shockwave pushes; on the clip's burst (phase2 16, phase3 20: `PHASE2_BURST`, `PHASE3_BEAT`) a shell of light swelling off it (a spreading bubble) and four sprays of feathers out to its sides and behind it; the harmless lances fall as pillars of light |
+| intro | the opening cocoon throws four sprays of feathers of light to its sides and behind it |
+| death | a glint of light on the blow; feathers falling from each wing pair as it fails; on the dissolve a burst of light (a bubble) from where its chest has fallen, five sprays of feathers round it, starlight falling |
+
+**Hits.** The pillars from the sky are the hits now (rule: what is drawn is what hits): a lance and a judgement strike
+strike whoever their beam touches as they land (`beamTargets`: `Fx2Hits.beamHits` on the entity's box), a beam whose hit
+radius (core and half the glow) is the circle's radius less a player's half width (`PLAYER_HALF` 0.3), so a player whose
+feet stand in the circle is struck and one outside it is not, a flier up the column is, a player in a pit 4 under its
+foot is not (as the circle's column test, `enemiesInColumn`, did; it struck within the circle from 3 below to 18 or 22
+above, the beam within its radius of the segment from the sky to the circle's middle). The nova's ring is its hit:
+each step strikes the band of the ring drawn (`novaBand`: `Fx2Hits.poolInner` to `poolRadius`, k + 1 ticks into it),
+exactly where the old steps' band was (0.9 either side of 0.9 k). Damage numbers and the hazard/blow classes are
+unchanged. The gust, the dive, the disc, the feathers and the choir keep their zones: their effects draw what the zone
+hits (the rays fill the cone, the streak follows the skim, the burst's shell ends at its circle).
+
+**Framework and shared files** (small, additive):
+- `core/Fx2.java`: the flag `SPREAD` (1 << 7): a pool or a dome spreads at constant speed over its whole life (a ring
+  pool keeps its band), fading over its last few ticks instead of shrinking or popping; FEATHER's javadoc (`.color`).
+- `core/Fx2Hits.java`: `poolRadius`, `poolInner`, `poolEnd`, `domeScale`, `domePop` follow `SPREAD` (`spreadShare`,
+  `spreadFade`); nothing changes without the flag (the golden tests hold).
+- `client/fx/DebrisPainter.java`: a feather with a colour is tinted and drawn full bright (feathers of light).
+- `boss/CelestialBoss.java`: `stageBurst` protected (the Titans lane makes the same one-word change), so a boss draws
+  its own stage-change burst; `attackEndedEarly()` for onEnd (whether the attack is cut short: its delayed hits dropped,
+  so its effects stop).
+- `client/Showcase.java`: `seraphFxShots()` and two helpers, one call from `seraphShots()`.
+- `test/Fx2PaintTests.java`: the Seraph's real stage-3 mixes in `bossStageThreeMixesHoldAtHigh` (and a log line of each
+  mix's cost).
+
+**Budget** (`bossStageThreeMixesHoldAtHigh`, every effect at high, the 70k budget): the nova with the choir's three
+glows and pulses and the pillars' threads 65 038; the lances on four players with the next wave aiming at three and the
+choir 19 456; the judgement beam with the choir and a feather volley 9 316. The nova's ring pool is the costly part: its
+grid covers its whole square (26 blocks out), though only its band is drawn (cells without body are skipped).
+
+**Known limits.**
+- No moving sheet kind exists, so the thrown halo stays its block-display disc; its light is the streaks and the ring.
+- Light is additive: by day the thin streaks (the dive's, the disc's) and the glows barely show against a bright sky;
+  at night everything glows (the fights are on sky islands at night).
+- The nova's zone (its fill front rides with the ring) dominates the ring by day from above; at eye height the ring's
+  glowing rim reads.
+- Feathers drift at the feather's own pace (they reach their landing in 6 to 10 ticks), so the gust's and the storm's
+  feathers arrive after their (instant) hits; the rays show the hit's moment.
+- The beams' glow ends show the renderer's soft polygon flare (as in the gallery).
+
 ## Nebula Leviathan
 
 Done: stage a (mechanics, minion, texts, tests) and its review fix round ("Fix round (stage a)" below), and stage b

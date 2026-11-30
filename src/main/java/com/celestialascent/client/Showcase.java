@@ -2002,10 +2002,139 @@ public final class Showcase {
         seraphSceneShots();
         seraphBlendShots();
         seraphLoopShots();
+        seraphFxShots(); // stage c: its real effects
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
         }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ the Astral Seraph's real effects (Bosses 2.0, stage c)
+
+    /**
+     * The seraph's real effects (Fx 2.0), mostly at night on a starstone island over the void (the leviathan's), where its
+     * light has to glow against the stars: each attack at its key moments (the aim, the pillar landing, the shatter; the
+     * nova's ring racing out; the gust's rays and feathers; the dive's and the disc's streaks; the choir's glows, pulses
+     * and burst), a few from a fighter's eyes and a few by day; the stage change's ring and burst; the radiant wells
+     * (arena edits refused); the death's dissolve. Every step is named boss2_astral_seraph_fx_*, so
+     * -PshowcaseOnly="boss2_astral_seraph_fx.*" runs exactly these.
+     */
+    private static void seraphFxShots() {
+        double[] wide = {-14, 204, -10, 0, 207, 4}, eye = {-4, 200, -3, 0, 203.5, 4}, above = {-22, 222, -14, 0, 199, 6};
+        double[] side = {-12, 203, -2, 0, 203, 3}, lane = {-14, 210, -8, 0, 201, 0};
+        seraphFxShot("lances_aim", "light_lances", 0, "stand", -4, true, wide);
+        seraphFxShot("lances_fall", "light_lances", 0, "stand", -1, true, wide);
+        seraphFxShot("lances_land", "light_lances", 0, "stand", 0, true, wide);
+        seraphFxShot("lances_shatter", "light_lances", 0, "stand", 4, true, wide);
+        seraphFxShot("lances_eye", "light_lances", 0, "stand", 0, true, eye);
+        seraphFxShot("lances_day", "light_lances", 0, "stand", 0, false, wide);
+        seraphFxShot("judgement_aim", "judgement_beam", 2, "stand", -5, true, wide);
+        seraphFxShot("judgement_strike", "judgement_beam", 2, "stand", 0, true, wide);
+        seraphFxShot("judgement_next", "judgement_beam", 2, "stand", 5, true, wide);
+        seraphFxShot("judgement_eye", "judgement_beam", 2, "stand", 0, true, eye);
+        seraphFxShot("judgement_day", "judgement_beam", 2, "stand", 0, false, wide);
+        seraphFxShot("nova_gather", "radiant_nova", 1, "stand", -6, true, above);
+        seraphFxShot("nova_t4", "radiant_nova", 1, "stand", 4, true, above);
+        seraphFxShot("nova_t12", "radiant_nova", 1, "stand", 12, true, above);
+        seraphFxShot("nova_t22", "radiant_nova", 1, "stand", 22, true, above);
+        seraphFxShot("nova_eye", "radiant_nova", 1, "stand", 7, true, eye);
+        seraphFxShot("nova_day", "radiant_nova", 1, "stand", 10, false, above);
+        seraphFxShot("gust_t1", "wing_gust", 0, "stand", 1, true, side);
+        seraphFxShot("gust_t6", "wing_gust", 0, "stand", 6, true, side);
+        seraphFxShot("feathers_t2", "feather_storm", 1, "stand", 2, true, side);
+        seraphFxShot("feathers_t14", "feather_storm", 1, "stand", 14, true, side);
+        seraphFxShot("feathers_day", "feather_storm", 1, "stand", 6, false, side);
+        seraphFxShot("dive_t3", "dive", 0, "stand_far", 3, true, lane);
+        seraphFxShot("dive_t9", "dive", 0, "stand_far", 9, true, lane);
+        seraphFxShot("disc_t4", "halo_disc", 0, "stand_far", 4, true, lane);
+        seraphFxShot("disc_t9", "halo_disc", 0, "stand_far", 9, true, lane);
+        seraphFxShot("disc_t15", "halo_disc", 0, "stand_far", 15, true, lane);
+        seraphFxShot("wardens_t2", "crystal_wardens", 1, "stand", 2, true, side);
+        seraphFxShot("choir_t3", "crystal_choir", 2, "stand", 3, true, above);
+        seraphFxShot("choir_t41", "crystal_choir", 2, "stand", 41, true, wide);
+        seraphFxShot("choir_burst", "crystal_choir", 2, "stand", com.celestialascent.stars.AstralSeraph.CHOIR_TICKS + 1, true, above);
+        // The stage change from in front and below (the card's camera), at night: the ring under it as it begins, then
+        // its burst on the clip's beat (phase2 16, phase3 20) with the harmless lances falling round the camera.
+        int[][] stages = {{1, 4}, {1, com.celestialascent.stars.AstralSeraph.PHASE2_BURST + 3}, {2, com.celestialascent.stars.AstralSeraph.PHASE3_BEAT + 3}};
+        for (int[] st : stages) {
+            int to = st[0], t = st[1];
+            String shot = "boss2_astral_seraph_fx_phase" + (to + 1) + "_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                seraphFxStage(p, true);
+                cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z
+                        + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + (to - 1) + "}");
+                look(p, -5, 201, -3, 0, 204.5, AS_Z);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:" + (to == 1 ? 600 : 300) + "f}");
+                cmd(p, "tick freeze");
+                var s = seraph(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        // Arena edits refused (mob griefing off): the stage change's pillars are radiant wells, pools of light.
+        step(30, "boss2_astral_seraph_fx_wells_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            seraphFxStage(p, true);
+            cmd(p, "gamerule mobGriefing false");
+            cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+            look(p, -20, 220, -12, 0, 199, 8);
+        });
+        step(60, "boss2_astral_seraph_fx_wells", 0, 0, "data merge entity @e[type=celestialascent:astral_seraph,limit=1] {Health:600f}");
+        step(5, null, 0, 0, "gamerule mobGriefing true");
+        // The death's dissolve at night, under its card (from below and in front), on the clip's dissolve and after.
+        for (int t : new int[]{com.celestialascent.stars.AstralSeraph.DEATH_DISSOLVE + 2, com.celestialascent.stars.AstralSeraph.DEATH_DISSOLVE + 10}) {
+            String shot = "boss2_astral_seraph_fx_death_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                seraphFxStage(p, true);
+                cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+                seraphCard(p);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = seraph(p);
+                cmd(p, "kill @e[type=celestialascent:astral_seraph]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "time set 6000");
+        });
+    }
+
+    /** The stage of the seraph's effect shots: the starstone island over the void, at night or by day. */
+    private static void seraphFxStage(ServerPlayer p, boolean night) {
+        leviathanIsland(p);
+        cmd(p, "kill @e[type=celestialascent:crystal_warden]");
+        cmd(p, "time set " + (night ? 18000 : 6000));
+    }
+
+    /**
+     * One seraph attack frozen {@code frame} ticks after its impact (negative: before it) on the island, at night or by
+     * day, seen from {@code cam} (the feet, then the point looked at); its target an armour stand ("stand": 7 blocks in
+     * front of it; "stand_far": 11).
+     */
+    private static void seraphFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam) {
+        String shot = "boss2_astral_seraph_fx_" + tag;
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            seraphFxStage(p, night);
+            cmd(p, "summon celestialascent:astral_seraph " + AS_X + " " + AS_Y + " " + AS_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            cmd(p, "summon armor_stand 0 200 " + (target.equals("stand_far") ? "-1" : "3") + " {Rotation:[0f,0f]}");
+            look(p, cam[0], cam[1], cam[2], cam[3], cam[4], cam[5]);
+        });
+        step(Math.max(25, AS_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = seraphForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** The seraph near the camera player, or null. */

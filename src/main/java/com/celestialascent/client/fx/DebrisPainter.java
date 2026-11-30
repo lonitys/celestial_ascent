@@ -70,7 +70,7 @@ final class DebrisPainter {
             double h = p[Fx2Shapes.P_HASH];
             float px = (float) (p[Fx2Shapes.PX] - cx), py = (float) (p[Fx2Shapes.PY] - cy), pz = (float) (p[Fx2Shapes.PZ] - cz);
             switch (piece) {
-                case FEATHER -> feather(be, px, py, pz, scale, light);
+                case FEATHER -> feather(be, px, py, pz, scale, tint != 0 ? FxBackend.FULL_BRIGHT : light, tint); // tinted: of light
                 case ROCK -> box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.38 + 0.08 * h), scale * (0.46 - 0.06 * h),
                         be.sprite(h < 0.55 ? FxSprites.COBBLESTONE : FxSprites.DEEPSLATE), h, 1, 1, 1, false, light);
                 case END_STONE -> box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.4 + 0.08 * h), scale * 0.45,
@@ -162,8 +162,11 @@ final class DebrisPainter {
     /** -x, +x, -y, +y, -z, +z: corner indices (bit 0 +x, bit 1 +y, bit 2 +z) around each face. */
     private static final int[][] FACES = {{0, 2, 6, 4}, {1, 5, 7, 3}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 6, 7, 5}};
 
-    /** A feather: one flat quad (both sides show) along its quill and across, the sprite's cutout. */
-    private void feather(FxBackend be, float px, float py, float pz, double scale, int light) {
+    /**
+     * A feather: one flat quad (both sides show) along its quill and across, the sprite's cutout; white, or tinted by the
+     * spec's colour ({@code tint}, then drawn full bright by the caller: a feather of light).
+     */
+    private void feather(FxBackend be, float px, float py, float pz, double scale, int light, int tint) {
         Sprite sprite = be.sprite(FxSprites.FEATHER);
         double hs = scale * 0.7;
         int ax = Fx2Shapes.P_AX, az = Fx2Shapes.P_AZ;
@@ -175,7 +178,9 @@ final class DebrisPainter {
             q[k * 5 + 3] = (k == 1 || k == 2) ? sprite.u1() : sprite.u0();
             q[k * 5 + 4] = k >= 2 ? sprite.v1() : sprite.v0();
         }
-        c[0] = c[1] = c[2] = c[3] = SheetPainter.argb(1, 0.96f, 0.96f, 0.97f);
+        float r = tint != 0 ? ((tint >> 16) & 255) / 255f : 0.96f, g = tint != 0 ? ((tint >> 8) & 255) / 255f : 0.96f,
+                b = tint != 0 ? (tint & 255) / 255f : 0.97f;
+        c[0] = c[1] = c[2] = c[3] = SheetPainter.argb(1, r, g, b);
         be.quad(Layer.SOLID, q, c, light);
     }
 
