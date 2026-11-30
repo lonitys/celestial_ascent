@@ -628,7 +628,7 @@ pieces); walls standing without crystals (after a reload) throw shards from thei
 
 | Move | What it draws |
 |---|---|
-| `blizzard` | a volume of driven snow over its whole reach (`blizzardSpec`: radius 14, `BLIZZARD_HEIGHT` 12, density 2 (the guide's most), on a wind of 11 blocks a second from a side of its own each cast, gusting), drawn from the windup (it fills in as the zone fills) to 10 ticks past the storm: a whiteout fog inside, a wall of haze seen from outside; a frost sheet (`BLIZZARD_FROST` 9) creeping out under it from the impact; the spikes under creatures are clusters of crystal ice (a short ice wall, 3.2 high) |
+| `blizzard` | a volume of driven snow over its whole reach (`blizzardSpec`: radius 14, `BLIZZARD_HEIGHT` 18, density 2 (the guide's most), on a wind of 11 blocks a second from a side of its own each cast, gusting), drawn from the windup (it fills in as the zone fills) to 10 ticks past the storm: a whiteout fog inside, a wall of haze seen from outside; a frost sheet (`BLIZZARD_FROST` 9) creeping out under it from the impact; the spikes under creatures are clusters of crystal ice (a short ice wall, 3.2 high) |
 | `frost_breath` | a jet of ice crystals (an ice tube, 0.3 at the mouth widening to 0.95 where it reaches the ground 8 blocks out; at 1.5 its rounded end read as a snowball from in front) leaving `BREATH_LEAD` (8) ticks before the impact so its head lands as the hits begin, in a mist of snow driven along the cone (a small blizzard, wind 9 along the aim) and a frost sheet under it |
 | `ice_spikes` | clusters of crystal ice racing out along the line: an ice wall (2.2 to 3.2 high) over each pair of segments, rising as its first segment bursts; 34 ticks before stage 3, `SPIKE_LINGER` (120) as frost in stage 3 |
 | `slam` | a frost sheet over its circle and ice shards flung out from its middle; the ring of spikes is clusters of crystals round it (`spikeRing`: half as many clusters as there were spikes, at least 5, each a short crystal wall across the ring) |
@@ -665,6 +665,23 @@ players' still rings 3.7k each and both encased 1.4k each, the walls and the spi
 77k); absolute zero with four players still and all the frost standing comes near it. A frost pool costs as much as its square (radius 14: 37k, 10: 27k; a ring as much as its
 disc), so the blizzard's sheet stops at 9, absolute zero's at 7, the wide ring wave draws no sheet, and the rings of
 spikes are crystal clusters (about 1k each), not ring pools (21k for the second wave's).
+
+**Fix round (the stage-c review).**
+- **The real mixes at four players** (`TitansFxMixTests`: the stage-3 change, then glacier walls, the stage-3 spike line,
+  absolute zero on all four, blizzard, triple slam, breath, avalanche, shatter; high, medium and low, each within that
+  quality's budget): worst 68.4k high (absolute zero with the walls and the spike line standing; 49.2k medium, 14.4k low),
+  the blizzard 62.2k, the glacier walls 61.2k, the stage change 46.3k; at most 32 effects of the clients' 64. What brought
+  absolute zero down (it was about 80k, 95k at the checks' overlap): the still zones' rings are three crystal clusters
+  each (short crystal walls, about 0.7k) living exactly until their check (no overlap with the next), and its frost
+  round the titan is 5 (was 7). `frostFx` is pruned of ended pieces as one is added (a long fight's frost list stays
+  short; `frostPieces()`).
+- **Looks**: the blizzard is 18 high (it towers over the titan from outside: from 36 out at 12 it was a compact puff);
+  the breath's snowflakes (they landed in the target's face) are gone; the stage changes leave a ring of frost round it
+  and the crystals at the frozen ground's edge standing 40 ticks past the scene, so players see them once the card goes.
+- **Ambient accents**: vanilla's snowflakes are gone; every 24 ticks outside scenes (not for a titan without AI) a few
+  ice shards break off its crown and fall round its feet (`crownAccent`); its death blow's snowflake puff is shards
+  springing off its chest.
+- **`attackEndedEarly()`**: copied verbatim from the Stars lane and used by `cutFx`.
 
 **Known limits.**
 - Volumes thin out over warning zones (the framework's readability rule): inside the blizzard's own zone its snow

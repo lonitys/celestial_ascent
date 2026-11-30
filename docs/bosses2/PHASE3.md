@@ -378,6 +378,13 @@ effects pass, through `CelestialBoss.fx(...)` and LANE-GUIDE §3.10.
   for the Fx 2.0 pass" (Herald), "Effects for Fx 2.0" (Void Sovereign). The other five bosses have no list of their own:
   take their effects from their moveset tables (the Sentinel and the Colossus: lasers, cannon fire, rifts, bullets,
   portals, the crystals' beams). The Herald's flare beam should start at the staff's sun (a model point).
+- [x] **Frost Titan** (stage c, `feature/bosses-2-titans`): FROST-PILOT-NOTES "Effects (stage c)". Accepted deviations
+  from the Fx spec §2: the ice spikes (the line, the slam rings, the blizzard's) are crystal walls (ice walls' crystal
+  clusters), not solid displays shattering into debris; absolute zero's frost lies only round the titan (radius 5, a frost
+  pool costs its square), not over the whole arena (diamond dust fills the arena instead).
+- [x] **Tide Titan** (stage c, `feature/bosses-2-titans`): LANE-NOTES-titans "Effects (stage c)". Accepted deviations
+  from the Fx spec §2: the whirlpool has no spout (the titan stands in its eye); the waves' foot is on the tide's bed (the
+  ground), their lower part hidden by the real water they rise out of.
 
 ### Docs
 

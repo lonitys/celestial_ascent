@@ -424,6 +424,12 @@ for (int k = 1; k <= STEPS; k++) {
 }
 ```
 
+**Hit with the spec as sent: `handle.spec()`.** `fx(spec)` sends a copy with its seed filled in (`BossFx.start`: a seed
+of 0 gets a random one), and the drawn shape depends on the seed (a wave's crest varies along it by about a quarter of
+its height either way), so the recipe's `spec` must be the handle's: `Fx2.Spec drawn = wave.spec(); if (drawn == null)
+drawn = spec;` (or seed the spec before sending it). An effect started late (`fxStartedAgo(spec, k)`, the Tide's
+pre-rolled tsunami) is hit at its own time: `waveHits(drawn, t0 + k, t1 + k, pos)`.
+
 `Fx2Hits.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
 fill front is the wave's foot: `fx_gallery_wave_zone_t*`). `waveSweep` reaches every point of the path once at any speed
 (`waveSweepHitsEveryPointOnce`); `waveBand(spec, t, depth)` is the band at one moment (kept, pinned). `waveHits(spec, t0,
@@ -442,6 +448,9 @@ drawn wave but the spray (`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCu
 any angle hits it (`beamHitsAreUnchanged`, `beamHitsAreExact`). Volumes and debris never hit: they are looks only (a blizzard's damage, if any, is its zone's). Which damage a hit deals is the phase-3 rule, not the effect's: a wave sent at the target or a beam aimed at a player is a blow (`strike`, as in the pattern above), a pool, a falling rain or anything from the sky a hazard (`strikeHazard`; §3.6 and `docs/bosses2/PHASE3.md`, "Hazards and blows"). `Fx2Shapes.waveSwell` is visual only
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
+A jet's hit (Tide stage c): `tubeHits(spec, t, box, margin)`, the box within the drawn radius (`tubeRadius`, per piece)
+plus `margin` of the water standing between its tail and its head, its arc followed in 8 pieces (exact segment-to-box
+distances); `tubeExtendTicks(spec)` is how long its head takes to land, to time the jet by.
 
 **Client.** `client/fx/FxRenderer` draws after the translucent blocks, with frustum culling. Its clock is
 `core/FxClock.CLIENT`, a tick count that only goes up (the level's game time jumps back with the server's time packet),
@@ -459,6 +468,11 @@ class.
   logged once. The estimates are true upper bounds (`Fx2PaintTests`).
 - **Details**: spray and crystals only in the full form (medium and up, within 64 blocks); a lower quality's details are
   exactly some of a higher one's, so nothing jumps when the quality changes.
+- **The head-on wave** (Tide stage c): `client/fx/WaveLipPainter` adds to every water wave, in the full form only, the
+  lip's curtain (falling water and foam hanging from the lip's tip in front of the hollow, facing a head-on camera) and
+  spray thrown forward off the pitching lip, from the wave's own drawn cross-section (no hit or golden moves). The curl
+  comes as a wave has come along its path: to have one curl when it reaches players, pre-roll it (start it part way
+  along a longer path, `fxStartedAgo`, and hit at its own time).
 - **Layers**, in order: debris (opaque, writing depth); the sheets with their foam, frost and crust, spray and crystals,
   and the volumes' flakes and veils (sorted back to front, no depth); the warning zones' lines on top of them; the
   sheets' depth (water only where it is at least 42 % opaque, so a beam or glow behind a thin lip or a bubble's clear face
@@ -493,6 +507,9 @@ class.
   whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
   silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
   the 70k budget, under the 77k where lowering starts; Frost 71k, Storm 50k, Magma 45k, the others under 20k).
+- **Stage c, the real mixes** (Frost and Tide: `TitansFxMixTests`, the titan's own running effects as its heaviest moves
+  play out after its stage-3 change, four players, decided at high, medium and low, each within that quality's budget):
+  Frost worst 68.2k at high (absolute zero; 49.8k medium, 14.4k low, at most 32 effects of the 64 a boss); Tide worst 67.3k at high (the undertow's five waves in the storm; 46.8k medium, 30.7k low, at most 9 effects).
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It
