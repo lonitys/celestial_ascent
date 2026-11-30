@@ -293,7 +293,9 @@ Over the void the generator's ground is the world's bottom: a column with no blo
 | star gate, cells the capital's zone leaves (85 of 243 taken, 35 %) | 58 (24 %) | 69 (28 %) |
 
   With `drop` the void samples make the core look steep and its median sink to the world's bottom ("height"); with `ignore` those sites are judged on their island, and only cores hanging too far over an island's edge are refused ("void"). Re-measure with your final rules.
-- **The Fallen Stars** have no terrain to search: the sanctums bring their islands. Use `fixed_y` (their old heights: 100 to 140) with the island cone under `ground_level`.
+- **The Fallen Stars** have no terrain to search: the sanctums bring their islands. Use `fixed_y` with the island under `ground_level`.
+  - R-2c measured the dimension: its noise is a starstone sponge about half solid from y 32 to 184, with a cratered plain on top at 184 to 193. The old heights (100 to 140) lie inside the sponge, so the sanctums float over the plain (fixed_y 222 to 234) and share one structure set (`fallen_sanctums`: three sets in one band of sky would overlap). See `docs/ruins/RUIN-NOTES-stars.md`.
+  - In the GameTests a `fixed_y` ruin floats at its height (`RuinChecks.floorY`), and its floating audit is skipped: its land is not the test world's.
 - **Keep the vault inside the main island** or on its own debris island: one hanging under an island over the void floats.
 - **The star gate** stays in the outer End (its biomes `end_highlands` and `end_midlands`, its id unchanged), 8 chunks from any ruined capital (see "Overlap and spacing").
 

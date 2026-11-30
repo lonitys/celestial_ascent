@@ -685,7 +685,7 @@ def main():
     # be solid (void: ignore, min_solid 1.0); the void beyond is no cliff. The skirt blends the island's end stone.
     D.ruin_structure(SID, P + 'core', size=8, max_distance=64, terrain='none', ground_level=GL, skirt={
         'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site={
-        'search_radius': 16, 'search_step': 8, 'core_radius': 36, 'sample_step': 6, 'max_spread': 7,
+        'search_radius': 20, 'search_step': 8, 'core_radius': 36, 'sample_step': 6, 'max_spread': 7,
         'outer_radius': 48, 'max_outer_rise': 10, 'max_outer_drop': 12, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
         'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}})
     D.structure_set(SID, 26, 10, 715263001, exclusion=make_star_structures.STAR_GATE_EXCLUSION)

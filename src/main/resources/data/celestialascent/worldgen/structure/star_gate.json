@@ -9,7 +9,7 @@
   "max_distance_from_center": 64,
   "ground_level": 2,
   "site": {
-    "search_radius": 16,
+    "search_radius": 20,
     "search_step": 8,
     "core_radius": 36,
     "sample_step": 6,
