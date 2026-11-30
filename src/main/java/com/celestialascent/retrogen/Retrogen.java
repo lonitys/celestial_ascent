@@ -237,6 +237,14 @@ public final class Retrogen {
                 return "already built nearby at " + BlockPos.of(moved).toShortString();
             }
         }
+        // R-2c: the sanctums' new set keeps off the old sanctums of worlds made before it (OldSanctums).
+        if (setKey.location().equals(OldSanctums.SET)) {
+            ChunkPos old = OldSanctums.near(level, level.getChunkSource().getGeneratorState().getLevelSeed(), origin);
+            if (old != null) {
+                data.finish(key, Status.NONE, null, null);
+                return "an old sanctum stands within a cell (chunk " + old.x + " " + old.z + ")";
+            }
+        }
         // A ruin's site search is costly: it runs off the server thread first, and the cell is decided once it is known.
         if (!sitesKnown(level, options, List.of(origin))) {
             data.defer(key, level.getGameTime() + 20);
