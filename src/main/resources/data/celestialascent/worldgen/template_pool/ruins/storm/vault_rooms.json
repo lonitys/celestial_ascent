@@ -1,0 +1,32 @@
+{
+  "fallback": "celestialascent:ruins/storm/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/vault_treasury",
+        "processors": "celestialascent:ruins/storm/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/vault_capacitor",
+        "processors": "celestialascent:ruins/storm/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/vault_crypt",
+        "processors": "celestialascent:ruins/storm/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}
