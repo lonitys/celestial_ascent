@@ -6,6 +6,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.ServerLevelData;
 
@@ -22,7 +23,9 @@ import java.util.UUID;
  *       it (clear, rain and thunder times; raining, thundering), a later one keeps that save.</li>
  *   <li>A titan whose fight ends lets go ({@link #end}: its death, a discard; never a chunk unload, which keeps the storm
  *       and the save for the fight to resume). The last one to let go puts the weather before back, while the storm still
- *       runs (less than {@link StormTitan#STORM_TICKS} since it last began, still thundering).</li>
+ *       runs (less than {@link StormTitan#STORM_TICKS} since it last began, still thundering). With the weather cycle
+ *       turned off since the storm began ({@code doWeatherCycle} false), a storm still thundering is put back whatever
+ *       its age: without the cycle it never ends by itself, and left alone it would thunder for ever.</li>
  *   <li>A storm over or changed (it ran out, a /weather command, a long unload) is the world's weather: the save, with
  *       its stale times, is dropped, and so are its holders (a titan unloaded for good holds nothing any more): the next
  *       storm starts afresh.</li>
@@ -65,12 +68,17 @@ public final class StormWeather extends SavedData {
         setDirty();
     }
 
-    /** The titan {@code titan}'s fight is over: it lets go; the last one puts the weather before back (a storm still running). */
+    /**
+     * The titan {@code titan}'s fight is over: it lets go; the last one puts the weather before back, if the storm still
+     * runs ({@link #stale}), or still thunders while the weather cycle is off (a storm the cycle can no longer end: its
+     * age says nothing then).
+     */
     void end(ServerLevel level, UUID titan) {
         if (!holders.remove(titan)) return;
         setDirty();
         if (!holders.isEmpty() || before == null) return;
-        if (!stale(level)) {
+        boolean cycleOff = !level.getGameRules().getBoolean(GameRules.RULE_WEATHER_CYCLE);
+        if (!stale(level) || (cycleOff && level.getLevelData().isThundering())) {
             ServerLevelData d = (ServerLevelData) level.getLevelData();
             d.setClearWeatherTime(before.getInt("ClearTime"));
             d.setRainTime(before.getInt("RainTime"));

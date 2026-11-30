@@ -2003,6 +2003,49 @@ public final class StormTitanTests {
         });
     }
 
+    @AfterBatch(batch = "storm_weather_cycle_off")
+    public static void afterWeatherCycleOff(ServerLevel level) {
+        restoreWeatherCycle(level);
+    }
+
+    /**
+     * The weather cycle turned off mid-fight ({@code doWeatherCycle} false): the storm can no longer end by itself, so its
+     * age says nothing. The titan's death puts the weather before back even with the storm older than its
+     * {@link StormTitan#STORM_TICKS} (here backdated so), as long as it still thunders: the rain before the fight, with
+     * its times. Without that the thunderstorm would have stayed for ever. In a batch of its own (the weather is the
+     * level's).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "storm_weather_cycle_off", skyAccess = true)
+    public static void weatherComesBackWithTheCycleTurnedOff(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ServerLevelData data = rainBefore(level);
+        StormTitan boss = titan(h, CENTRE_AT, 0);
+        boss.setSkyCalm(true);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        int kill = START + CelestialBoss.TRANSITION_TICKS + 8;
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + 10, () -> {
+            h.assertTrue(data.isRaining() && data.isThundering(), "a thunderstorm");
+            StormWeather weather = StormWeather.get(level);
+            h.assertTrue(weather.saved() && weather.holds(boss.getUUID()), "the level keeps the weather before, the titan holds the storm");
+            setWeatherCycle(level, false); // mid-fight
+            weather.backdate(level.getGameTime() - StormTitan.STORM_TICKS - 1); // older than its time: it would count as stale
+        });
+        h.runAfterDelay(kill, () -> boss.hurt(level.damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(kill + 3, () -> {
+            h.assertTrue(boss.isDeadOrDying(), "the titan died");
+            h.assertTrue(data.isRaining() && !data.isThundering(), "the rain before the fight is back, without thunder");
+            h.assertTrue(data.getRainTime() > 29_000 && data.getRainTime() <= 30_000, "its rain time is back, " + data.getRainTime());
+            h.assertFalse(StormWeather.get(level).saved(), "nothing saved any more");
+            boss.discard();
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
+            CoreTests.clearWeather(level);
+            restoreWeatherCycle(level);
+            h.succeed();
+        });
+    }
+
     @AfterBatch(batch = "storm_weather_two")
     public static void afterWeatherTwo(ServerLevel level) {
         restoreWeatherCycle(level);

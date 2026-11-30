@@ -1478,7 +1478,8 @@ public class StormTitan extends TitanBoss {
 
     /**
      * The fight is over (its death, or a removal that is no unload): it lets go of the storm, and the last titan to let
-     * go brings the weather before back while the storm still runs ({@link StormWeather#end}).
+     * go brings the weather before back while the storm still runs, or still thunders with the weather cycle turned off
+     * since it began ({@link StormWeather#end}).
      */
     private void restoreWeather() {
         if (level() instanceof ServerLevel s) StormWeather.get(s).end(s, getUUID());
