@@ -49,6 +49,8 @@ final class RuinTour {
 
     /** The site being photographed (server thread). */
     private static StructureStart start;
+    /** Whether the ruin being shown stands in a dimension with a ceiling (the Nether, the Abyss): see {@link #surfaceY}. */
+    private static boolean ceiling;
     private static BlockPos altar;
     private static Map<BlockPos, BlockState> arenaBefore;
 
@@ -123,9 +125,11 @@ final class RuinTour {
         Showcase.cmd(p, "gamemode spectator");
         start = null;
         altar = null;
+        ceiling = false;
         ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
         if (level == null) return;
+        ceiling = level.dimensionType().hasCeiling();
         var holder = RuinPlacer.structure(level, tour.structure()).orElse(null);
         if (holder == null) return;
         long t0 = System.nanoTime();
@@ -158,7 +162,22 @@ final class RuinTour {
 
     /** How high over the altar an overhead camera goes: {@code up}, but under the cloud layer (a high site's shot was fog). */
     private static double overhead(double up) {
+        if (ceiling) return Math.min(up, CEILING_UP); // under a roof (R-2a, the Nether): high up there is rock
         return altar == null ? up : Math.max(40, Math.min(up, CLOUDS - 6 - altar.getY()));
+    }
+
+    /** How high over the altar an overhead camera goes under a ceiling: in the open air over the Nether's lava sea. */
+    static final int CEILING_UP = 40;
+
+    /**
+     * The first free block over the ground (fluids count as ground) of a column: the heightmap under the sky; under a
+     * ceiling (whose heightmap is the roof) the first block with air over it, looked for downward from above the altar.
+     */
+    private static int surfaceY(ServerLevel level, int x, int z) {
+        if (!ceiling || altar == null) return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos(x, altar.getY() + 24, z);
+        while (q.getY() > altar.getY() - 32 && level.getBlockState(q).isAir()) q.move(0, -1, 0);
+        return q.getY() + 1;
     }
 
     /** Teleports to the altar plus {@code eye}, looking at the altar plus {@code look}. */
@@ -247,7 +266,7 @@ final class RuinTour {
         double ang = Math.toRadians(degrees);
         int x = (int) Math.round(a.x + Math.cos(ang) * r), z = (int) Math.round(a.z + Math.sin(ang) * r);
         level.getChunk(x >> 4, z >> 4);
-        return new Vec3(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 3, z + 0.5);
+        return new Vec3(x + 0.5, surfaceY(level, x, z) + 3, z + 0.5);
     }
 
     /**
@@ -310,7 +329,7 @@ final class RuinTour {
         Vec3 at = c.add(toCore.scale(back)).add(new Vec3(-toCore.z, 0, toCore.x).scale(right));
         int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
         level.getChunk(x >> 4, z >> 4);
-        lookFrom(p, new Vec3(at.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1.62, at.z), c);
+        lookFrom(p, new Vec3(at.x, surfaceY(level, x, z) + 1.62, at.z), c);
     }
 
     /**

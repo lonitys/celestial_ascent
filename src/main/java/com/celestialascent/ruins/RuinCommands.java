@@ -220,10 +220,10 @@ public final class RuinCommands {
         long seed = state.getLevelSeed();
         int sx = Math.floorDiv(x >> 4, p.spacing()), sz = Math.floorDiv(z >> 4, p.spacing());
         SiteSearch.Stats stats = new SiteSearch.Stats();
-        int excluded = 0, foundFree = 0;
+        int excluded = 0, foundFree = 0, avoided = 0;
         if (biomeShare >= 0) { // what-if: the same rules with another biome share (find rate)
             r = new SiteRules(r.searchRadius(), r.searchStep(), r.coreRadius(), r.sampleStep(), r.maxSpread(), r.outerRadius(), r.maxOuterRise(),
-                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY(), r.voids());
+                    r.maxOuterDrop(), r.water(), r.level(), biomeShare, r.minY(), r.maxY(), r.fixedY(), r.voids(), r.open());
         }
         long t0 = System.nanoTime();
         for (int i = -cells; i <= cells; i++) {
@@ -233,14 +233,20 @@ public final class RuinCommands {
                 if (!free) excluded++; // another set's exclusion zone takes this cell
                 var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
                         level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, structure.biomes()::contains);
-                if (SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats).isPresent() && free) foundFree++;
+                boolean site = SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats).isPresent();
+                // a ruin's own "avoid" sets (R-2a) take a site as another set's exclusion zone takes a cell
+                if (site && free && structure instanceof RuinStructure rs && rs.avoids(ctx)) {
+                    avoided++;
+                    free = false;
+                }
+                if (site && free) foundFree++;
             }
         }
         double ms = (System.nanoTime() - t0) / 1e6;
         int all = (2 * cells + 1) * (2 * cells + 1);
-        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set, %d sites in the others",
+        return say(src, String.format(java.util.Locale.ROOT, "sitebench %s in %s (biome share %.2f, void %s)%s: %.0f ms in all; %s; %d of %d cells excluded by another set, %d sites in the others (%d more kept off an avoided set)",
                 id, level.dimension().location(), r.biomeShare(), r.voids().ignore() ? "ignore" : "drop", rulesJson != null ? " with given rules" : "", ms, stats,
-                excluded, all, foundFree));
+                excluded, all, foundFree, avoided));
     }
 
     /**

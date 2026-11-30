@@ -49,9 +49,18 @@ public final class SiteSearch {
         default int bottom() {
             return Integer.MIN_VALUE / 2;
         }
+
+        /**
+         * Whether the generator's block at height {@code y} is a fluid or air and the {@code above} blocks over it are air
+         * (the {@code open} rule at a fixed height: the Nether's lava sea, not its rock). Open everywhere unless told.
+         */
+        default boolean open(int x, int y, int z, int above) {
+            return true;
+        }
     }
 
-    public enum Reject { STEEP, MOUNTAIN_FACE, CLIFF, WATER, HEIGHT, BIOME, VOID }
+    /** Why a candidate was refused; {@code CLOSED}: at its fixed height the land is rock, not open (the {@code open} rule). */
+    public enum Reject { STEEP, MOUNTAIN_FACE, CLIFF, WATER, HEIGHT, BIOME, VOID, CLOSED }
 
     /** A chosen spot: the core's middle, the floor height and how it rated. */
     public record Site(int x, int z, int y, int spread, int rise, int drop, float water, float score) {}
@@ -114,7 +123,29 @@ public final class SiteSearch {
             public int bottom() {
                 return ctx.heightAccessor().getMinBuildHeight();
             }
+
+            private final it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap open = new it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap();
+
+            @Override
+            public boolean open(int x, int y, int z, int above) {
+                return open.computeIfAbsent(ChunkPos.asLong(x, z), k -> {
+                    STATS.samples.incrementAndGet();
+                    var column = ctx.chunkGenerator().getBaseColumn(x, z, ctx.heightAccessor(), ctx.randomState());
+                    var at = column.getBlock(y);
+                    if (!at.isAir() && at.getFluidState().isEmpty()) return false;
+                    for (int dy = 1; dy <= above; dy++) if (!column.getBlock(y + dy).isAir()) return false;
+                    return true;
+                });
+            }
         };
+    }
+
+    /** The share of the given sample offsets round (cx, cz) that are open at height y ({@link Terrain#open}). */
+    static float openShare(Terrain t, SiteRules r, int cx, int cz, int y, List<int[]> offsets) {
+        if (offsets.isEmpty()) return 1;
+        int n = 0;
+        for (int[] o : offsets) if (t.open(cx + o[0], y, cz + o[1], r.open().above())) n++;
+        return n / (float) offsets.size();
     }
 
     /**
@@ -179,8 +210,15 @@ public final class SiteSearch {
         int step = r.sampleStep();
         if (r.fixedY().isPresent()) {
             int y = r.fixedY().get();
-            return biomeShare(t, r, cx, cz, y) < r.biomeShare() ? new Rated(null, Reject.BIOME)
-                    : new Rated(new Site(cx, cz, y, 0, 0, 0, 0, 0), null);
+            if (biomeShare(t, r, cx, cz, y) < r.biomeShare()) return new Rated(null, Reject.BIOME);
+            if (!r.open().on()) return new Rated(new Site(cx, cz, y, 0, 0, 0, 0, 0), null);
+            // The open rule (the lava sea): enough of the core open at the floor's height, and of the ring round it.
+            float core = openShare(t, r, cx, cz, y, ring(step, -1, r.coreRadius()));
+            if (core < r.open().coreShare()) return new Rated(null, Reject.CLOSED);
+            float outer = r.outerRadius() > r.coreRadius() ? openShare(t, r, cx, cz, y, ring(step * 2, r.coreRadius(), r.outerRadius())) : 1;
+            if (outer < r.open().outerShare()) return new Rated(null, Reject.CLOSED);
+            float score = (float) ((1 - core) * 20 + (1 - outer) * 8 + Math.hypot(cx - ox, cz - oz) / 8);
+            return new Rated(new Site(cx, cz, y, 0, 0, 0, 0, score), null);
         }
         List<int[]> core = ring(step, -1, r.coreRadius());
         int[] h = new int[core.size()];
@@ -269,6 +307,14 @@ public final class SiteSearch {
      * height or out of the biomes; else its rough score (lower is better). Lenient on purpose: the full rating decides.
      */
     static Rated coarse(Terrain t, SiteRules r, int cx, int cz, int ox, int oz) {
+        if (r.fixedY().isPresent() && r.open().on()) {
+            // The open rule's first look: 9 samples inside the core (leniently: the full rating decides).
+            int step = r.sampleStep() * 2, a = step * Math.max(1, Math.round(r.coreRadius() * 0.55f / step)), open = 0;
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (t.open(cx + i * a, r.fixedY().get(), cz + j * a, r.open().above())) open++;
+            if (open < Math.floor((r.open().coreShare() - 0.25f) * COARSE)) return new Rated(null, Reject.CLOSED);
+            if (biomeShare(t, r, cx, cz, r.fixedY().get()) < r.biomeShare()) return new Rated(null, Reject.BIOME);
+            return new Rated(new Site(cx, cz, r.fixedY().get(), 0, 0, 0, 0, (float) ((COARSE - open) * 2 + Math.hypot(cx - ox, cz - oz) / 8)), null);
+        }
         if (r.fixedY().isPresent()) return rate(t, r, cx, cz, ox, oz); // no terrain sampled anyway
         int step = r.sampleStep() * 2; // on the water grid too (every other sample)
         int a = step * Math.max(1, Math.round(r.coreRadius() * 0.55f / step));

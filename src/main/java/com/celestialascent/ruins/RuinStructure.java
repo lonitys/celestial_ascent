@@ -53,6 +53,8 @@ import java.util.concurrent.ExecutionException;
  *   <li>{@code skirt} (optional, {@link SkirtRules}): blends the land into the core and the outer buildings
  *       ({@link RuinSkirtPiece}). Use it with {@code "terrain_adaptation": "none"}: vanilla's beard falls off within
  *       about 4 blocks and leaves banks; the skirt slopes over its margin and keeps the local surface blocks.</li>
+ *   <li>{@code avoid} (optional, {@link Avoid}; R-2a): other structure sets to keep away from, besides the one exclusion
+ *       zone a structure set has (the storm shrine's names the frost shrine, so it keeps off villages here).</li>
  * </ul>
  *
  * <p>The start's pieces: the core first ({@link #core}), then the skirt (if any), then the paths, buildings and vault in
@@ -86,6 +88,19 @@ public final class RuinStructure extends Structure {
         }
     }
 
+    /**
+     * Keep away from another structure set ({@code "avoid": [{"set": "minecraft:villages", "chunks": 8}]}): no start
+     * where one of that set's random spread starts would lie within {@code chunks} chunks (Chebyshev, as vanilla's
+     * exclusion zone) and the biome at that start's middle lets one of its structures stand there (a village cell in
+     * the sea or on a peak does not count, unlike vanilla's zone, which takes every cell of the other grid).
+     */
+    public record Avoid(net.minecraft.resources.ResourceLocation set, int chunks) {
+        public static final Codec<Avoid> CODEC = RecordCodecBuilder.create(i -> i.group(
+                net.minecraft.resources.ResourceLocation.CODEC.fieldOf("set").forGetter(Avoid::set),
+                Codec.intRange(1, 16).fieldOf("chunks").forGetter(Avoid::chunks)
+        ).apply(i, Avoid::new));
+    }
+
     public static final MapCodec<RuinStructure> CODEC = RecordCodecBuilder.<RuinStructure>mapCodec(i -> i.group(
             settingsCodec(i),
             StructureTemplatePool.CODEC.fieldOf("start_pool").forGetter(s -> s.startPool),
@@ -93,13 +108,15 @@ public final class RuinStructure extends Structure {
             Codec.intRange(1, 128).fieldOf("max_distance_from_center").forGetter(s -> s.maxDistance),
             Codec.intRange(0, 32).optionalFieldOf("ground_level", 0).forGetter(s -> s.groundLevel),
             SiteRules.CODEC.optionalFieldOf("site", SiteRules.DEFAULT).forGetter(s -> s.site),
-            SkirtRules.CODEC.optionalFieldOf("skirt").forGetter(s -> s.skirt)
+            SkirtRules.CODEC.optionalFieldOf("skirt").forGetter(s -> s.skirt),
+            Avoid.CODEC.listOf().optionalFieldOf("avoid", List.of()).forGetter(s -> s.avoid)
     ).apply(i, RuinStructure::new)).validate(RuinStructure::verifyRange);
 
     private final Holder<StructureTemplatePool> startPool;
     private final int size, maxDistance, groundLevel;
     private final SiteRules site;
     private final Optional<SkirtRules> skirt;
+    private final List<Avoid> avoid;
     /** Site search results per generator (weak, by identity) and chunk: bounded, safe for world generation threads. */
     private final Cache<ChunkGenerator, Cache<Long, Optional<SiteSearch.Site>>> sites = CacheBuilder.newBuilder().weakKeys().build();
     /** Chunks per generator whose site search runs off the server thread now ({@link #prefetch}). */
@@ -110,7 +127,13 @@ public final class RuinStructure extends Structure {
 
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
                          SiteRules site, Optional<SkirtRules> skirt) {
+        this(settings, startPool, size, maxDistance, groundLevel, site, skirt, List.of());
+    }
+
+    public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
+                         SiteRules site, Optional<SkirtRules> skirt, List<Avoid> avoid) {
         super(settings);
+        this.avoid = avoid;
         this.startPool = startPool;
         this.size = size;
         this.maxDistance = maxDistance;
@@ -243,8 +266,38 @@ public final class RuinStructure extends Structure {
         return false;
     }
 
+    /**
+     * Whether a start in the context's chunk would come too near one of the {@link #avoid} sets' structures: one of their
+     * random spread starts within the set's chunks, where the biome at that start's middle (at the generator's surface)
+     * lets one of its structures stand. Costs a terrain sample per nearby cell of the other grid.
+     */
+    public boolean avoids(GenerationContext ctx) {
+        if (avoid.isEmpty()) return false;
+        var sets = ctx.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        ChunkPos at = ctx.chunkPos();
+        for (Avoid a : avoid) {
+            var set = sets.get(a.set());
+            if (set == null || !(set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement p)) continue;
+            int sp = p.spacing();
+            for (int gx = Math.floorDiv(at.x - a.chunks(), sp); gx <= Math.floorDiv(at.x + a.chunks(), sp); gx++) {
+                for (int gz = Math.floorDiv(at.z - a.chunks(), sp); gz <= Math.floorDiv(at.z + a.chunks(), sp); gz++) {
+                    ChunkPos c = p.getPotentialStructureChunk(ctx.seed(), gx * sp, gz * sp);
+                    if (Math.max(Math.abs(c.x - at.x), Math.abs(c.z - at.z)) > a.chunks()) continue;
+                    int mx = c.getMiddleBlockX(), mz = c.getMiddleBlockZ();
+                    int y = ctx.chunkGenerator().getFirstOccupiedHeight(mx, mz, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG,
+                            ctx.heightAccessor(), ctx.randomState());
+                    var biome = ctx.biomeSource().getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(mx), net.minecraft.core.QuartPos.fromBlock(y),
+                            net.minecraft.core.QuartPos.fromBlock(mz), ctx.randomState().sampler());
+                    if (set.structures().stream().anyMatch(e -> e.structure().value().biomes().contains(biome))) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext ctx) {
+        if (!avoid.isEmpty() && site(ctx).isPresent() && avoids(ctx)) return Optional.empty();
         return site(ctx).flatMap(s -> assemble(ctx, s.x(), s.z(), s.y()).map(stub -> new GenerationStub(stub.position(), b -> {
             for (StructurePiece piece : pieces(ctx, stub)) b.addPiece(piece);
         })));
