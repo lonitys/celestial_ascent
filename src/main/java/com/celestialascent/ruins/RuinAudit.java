@@ -90,9 +90,9 @@ public final class RuinAudit {
         int floating = 0, checked = 0, worstCount = 0;
         String worst = "";
         java.util.List<String> where = new java.util.ArrayList<>();
-        // A ruin at a fixed height with layers under its floor (a sky island over the Fallen Stars, R-2c) brings its own
-        // underside: the core's bottom layer hangs over the void by design, so it is not counted.
-        boolean skyCore = start.getStructure() instanceof RuinStructure r && r.site().fixedY().isPresent() && r.groundLevel() > 0;
+        // A sky island (its structure's sky_island flag; the sanctums over the Fallen Stars, R-2c) brings its own underside:
+        // the core's bottom layer hangs over the void by design, so it is not counted.
+        boolean skyCore = start.getStructure() instanceof RuinStructure r && r.skyIsland();
         for (StructurePiece p : start.getPieces()) {
             // Rigid pieces on the surface (the core and the buildings on its paths; any ruin, see RuinStructure.surfacePiece).
             if (!RuinStructure.surfacePiece(p, p == start.getPieces().get(0)) || !(p instanceof PoolElementStructurePiece pe)) continue;

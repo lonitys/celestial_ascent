@@ -17,5 +17,6 @@
     "water": "any",
     "biome_share": 0.5,
     "fixed_y": 234
-  }
+  },
+  "sky_island": true
 }

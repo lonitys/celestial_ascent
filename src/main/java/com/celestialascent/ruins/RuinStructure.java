@@ -49,6 +49,9 @@ import java.util.concurrent.ExecutionException;
  *       layer), also at {@code fixed_y}; the skirt's pad is that layer too. Layers under it are in the ground (a
  *       foundation), under the sky island or under the hall's floor. Keep it 0 on land unless the core needs a basement;
  *       sky islands and the Abyss hall need it above 0 (RUIN-GUIDE, "ground_level and fixed_y");</li>
+ *   <li>{@code sky_island} (default false; R-2c): the core is an island hanging in the air at {@code fixed_y} with its own
+ *       underside (the sanctums over the Fallen Stars): its bottom layer is not audited as floating ({@link RuinAudit}),
+ *       and the GameTests place it at its {@code fixed_y}, not at the test world's ground;</li>
  *   <li>{@code site}: the site rules ({@link SiteRules});</li>
  *   <li>{@code skirt} (optional, {@link SkirtRules}): blends the land into the core and the outer buildings
  *       ({@link RuinSkirtPiece}). Use it with {@code "terrain_adaptation": "none"}: vanilla's beard falls off within
@@ -92,12 +95,14 @@ public final class RuinStructure extends Structure {
             Codec.intRange(0, 20).fieldOf("size").forGetter(s -> s.size),
             Codec.intRange(1, 128).fieldOf("max_distance_from_center").forGetter(s -> s.maxDistance),
             Codec.intRange(0, 32).optionalFieldOf("ground_level", 0).forGetter(s -> s.groundLevel),
+            Codec.BOOL.optionalFieldOf("sky_island", false).forGetter(s -> s.skyIsland),
             SiteRules.CODEC.optionalFieldOf("site", SiteRules.DEFAULT).forGetter(s -> s.site),
             SkirtRules.CODEC.optionalFieldOf("skirt").forGetter(s -> s.skirt)
     ).apply(i, RuinStructure::new)).validate(RuinStructure::verifyRange);
 
     private final Holder<StructureTemplatePool> startPool;
     private final int size, maxDistance, groundLevel;
+    private final boolean skyIsland;
     private final SiteRules site;
     private final Optional<SkirtRules> skirt;
     /** Site search results per generator (weak, by identity) and chunk: bounded, safe for world generation threads. */
@@ -110,11 +115,17 @@ public final class RuinStructure extends Structure {
 
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
                          SiteRules site, Optional<SkirtRules> skirt) {
+        this(settings, startPool, size, maxDistance, groundLevel, false, site, skirt);
+    }
+
+    public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
+                         boolean skyIsland, SiteRules site, Optional<SkirtRules> skirt) {
         super(settings);
         this.startPool = startPool;
         this.size = size;
         this.maxDistance = maxDistance;
         this.groundLevel = groundLevel;
+        this.skyIsland = skyIsland;
         this.site = site;
         this.skirt = skirt;
     }
@@ -138,6 +149,11 @@ public final class RuinStructure extends Structure {
 
     public int groundLevel() {
         return groundLevel;
+    }
+
+    /** Whether the core is a sky island with its own underside ({@code sky_island}). */
+    public boolean skyIsland() {
+        return skyIsland;
     }
 
     public int size() {

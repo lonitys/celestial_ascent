@@ -40,6 +40,26 @@ public final class SeraphRuinTests {
         h.succeed();
     }
 
+    /**
+     * Only the three sanctums are sky islands ({@code sky_island}, R-2c): every other ruin keeps the base's audit of its
+     * core's bottom layer and its place at the test world's ground (the magma shrine and the Abyss citadel have a fixed_y
+     * and layers under their floor too).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void onlyTheSanctumsAreSkyIslands(GameTestHelper h) {
+        var registry = h.getLevel().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        java.util.Set<String> sky = new java.util.TreeSet<>();
+        int ruins = 0;
+        for (var e : registry.entrySet()) {
+            if (!(e.getValue() instanceof com.celestialascent.ruins.RuinStructure r)) continue;
+            ruins++;
+            if (r.skyIsland()) sky.add(e.getKey().location().getPath());
+        }
+        h.assertTrue(ruins >= 4, "the ruins are registered: " + ruins);
+        CoreTests.eq(h, java.util.Set.of("herald_sanctum", "leviathan_sanctum", "seraph_sanctum"), sky, "the sky islands");
+        h.succeed();
+    }
+
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void seraphVaultHasChambersChestsTabletsAndGuardians(GameTestHelper h) {
         RuinChecks.vault(h, SERAPH, VAULT_X, Z);

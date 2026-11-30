@@ -99,12 +99,13 @@ public final class RuinChecks {
     }
 
     /**
-     * Where a ruin's floor goes in the test world (R-2c): at its site's {@code fixed_y} if it has one (a sky island over the
-     * Fallen Stars, whose underside and vault hang 26 blocks under its floor: at the superflat ground they would lie under the
-     * world's bottom), else at the ground.
+     * Where a ruin's floor goes in the test world (R-2c): a sky island ({@code sky_island}: the sanctums over the Fallen Stars,
+     * whose underside and vault hang 26 blocks under the floor; at the superflat ground they would lie under the world's
+     * bottom) at its site's {@code fixed_y}, every other ruin at the ground.
      */
     static int floorY(ServerLevel level, Case c, int x, int z) {
-        return c.ruin(level).site().fixedY().orElseGet(() -> ground(level, x, z));
+        RuinStructure r = c.ruin(level);
+        return r.skyIsland() && r.site().fixedY().isPresent() ? r.site().fixedY().get() : ground(level, x, z);
     }
 
     /** The ruin's start with its core centred on (x, z), its floor at the ground there (or its fixed_y), its layout from {@code seed}. */
@@ -224,10 +225,10 @@ public final class RuinChecks {
         // Every arena the ruin declares: its ring clear, its floor whole with its headroom, its altar reachable on foot.
         CoreTests.eq(h, List.of(), arenaProblems(level, start, c.arenas()), "what is wrong with the arenas");
         var audit = RuinAudit.audit(level, start, c.arenas());
-        // A ruin at a fixed height (a sky island over the void, R-2c) hangs in the air here by design: its land is not the
-        // test world's, so only its rings are audited (its integration is checked in the tour's shots).
-        boolean fixed = c.ruin(level).site().fixedY().isPresent();
-        h.assertTrue((fixed || audit.checked() > 1000 && audit.floating() == 0) && audit.ringBlocked() == 0, "no surface piece floats, no ring blocked: " + audit);
+        // A sky island (R-2c) hangs in the air here by design: its land is not the test world's, so only its rings are
+        // audited (its integration is checked in the tour's shots).
+        boolean sky = c.ruin(level).skyIsland();
+        h.assertTrue((sky || audit.checked() > 1000 && audit.floating() == 0) && audit.ringBlocked() == 0, "no surface piece floats, no ring blocked: " + audit);
         restore(level, area);
     }
 
@@ -352,9 +353,9 @@ public final class RuinChecks {
         BoundingBox land = start.getBoundingBox();
         int ground = ground(level, x, z);
         List<ChunkPos> order = RuinPlacer.chunks(start.getBoundingBox());
-        // The hilly land and its trees test the skirt; a ruin without one (a sky island, R-2c) floats far over that land and
-        // never touches it (it would be left behind outside the area restored).
-        boolean skirt = c.ruin(level).skirt().isPresent();
+        // The hilly land and its trees test the skirt; a sky island (R-2c) floats far over that land and never touches it (it
+        // would be left behind outside the area restored).
+        boolean skirt = !c.ruin(level).skyIsland();
         restore(level, area);
         if (skirt) {
             sculpt(level, land, ground);
@@ -562,8 +563,10 @@ public final class RuinChecks {
         BlockPos altar = arenaOf.findAltar(level, start);
         h.assertTrue(altar != null, "the altar of the " + arenaOf.name() + " arena stands in its piece");
         int floor = arenaOf.floor(altar);
-        // From 20 under the floor (R-2c: the Nebula Leviathan's rim break takes island columns up to 16 deep) to 16 over it.
-        BoundingBox arena = new BoundingBox(altar.getX() - 33, floor - 20, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33);
+        // From 3 under the floor (a sky island: 20, R-2c: the Nebula Leviathan's rim break takes island columns up to 16 deep)
+        // to 16 over it.
+        int under = c.ruin(level).skyIsland() ? 20 : 3;
+        BoundingBox arena = new BoundingBox(altar.getX() - 33, floor - under, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33);
         int[] before = read(level, arena);
         CelestialBoss boss = spawn.apply(level, altar);
         var target = net.minecraft.world.entity.EntityType.PIG.create(level);

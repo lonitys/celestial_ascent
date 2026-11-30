@@ -472,13 +472,14 @@ final class RuinTour {
     }
 
     /**
-     * The arena's blocks: 33 blocks round the altar, from 20 under the floor (R-2c: the leviathan's rim break takes island
-     * columns up to 16 deep) to above the walls' reach.
+     * The arena's blocks: 33 blocks round the altar, from below the floor (a sky island: 20 under it, R-2c: the leviathan's
+     * rim break takes island columns up to 16 deep) to above the walls' reach.
      */
     private static Map<BlockPos, BlockState> snapshot(ServerLevel level) {
         Map<BlockPos, BlockState> out = new HashMap<>();
         int floor = tour.arenas().get(0).floor(altar);
-        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - 20, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
+        int under = RuinPlacer.structure(level, tour.structure()).map(h -> h.value() instanceof com.celestialascent.ruins.RuinStructure r && r.skyIsland()).orElse(false) ? 20 : 3;
+        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - under, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
             out.put(q.immutable(), level.getBlockState(q));
         }
         return out;

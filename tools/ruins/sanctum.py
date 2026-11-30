@@ -20,6 +20,7 @@ Layout (top view, the core 65 x 65 centred on the altar):
   * the vault: from the hall a stair winds 16 down into the island's keel, then an antechamber (chest, the tablet naming
     the stardust, a guardian) and one or two chambers under the arena, all inside the main island's rock.
 """
+import json
 import math
 import os
 import random
@@ -509,9 +510,15 @@ def build(th):
 
     # fixed_y over the plain (no terrain to sample, only the biome); no skirt (starstone is no skirt ground); the island and
     # its debris bring their own undersides (ground_level: the floor's layer, the underside under it).
-    D.ruin_structure(th.sid, P + 'core', size=9, max_distance=72, terrain='none', ground_level=GL, site={
+    path = D.ruin_structure(th.sid, P + 'core', size=9, max_distance=72, terrain='none', ground_level=GL, site={
         'search_radius': 0, 'search_step': 8, 'core_radius': 24, 'sample_step': 8, 'outer_radius': 24, 'water': 'any',
         'biome_share': 0.5, 'fixed_y': th.fixed_y})
+    # sky_island (ruins.RuinStructure): the core's underside hangs by design (RuinAudit leaves it out), and the GameTests
+    # place the sanctum at its fixed_y
+    with open(path, encoding='utf-8') as f:
+        obj = json.load(f)
+    obj['sky_island'] = True
+    D.dump('worldgen/structure/' + th.sid, obj)
     sanctum_set()
     D.tags(th.sid, ['%s:fallen_stars' % NS])
     print('%s ruin: %d templates, %d blocks' % (th.sid, len(counts), sum(counts.values())))
