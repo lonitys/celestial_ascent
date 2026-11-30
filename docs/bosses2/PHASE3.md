@@ -157,9 +157,11 @@ T Titans, S Stars, E Empire, G the lane guide.
   tour's `shadow_step_m5` (a tick after the step) shows it at its spot behind the target, its puff left behind.
   Step B (166b145): the distance rule snapped fast real moves too (a boss sends its position every 3 ticks, so the
   Storm dash came in 9-block steps and drew as hops). Now only an announced blink snaps: every boss teleport calls
-  `announceBlink()` (`CelestialBoss.teleportTo` does), which broadcasts `BLINK_EVENT`; the client snaps the next move
+  `announceBlink(to)` (`CelestialBoss.teleportTo` does), which broadcasts `BLINK_EVENT`; the client snaps the next move
   that event flags (`snapsOnLerp`) and glides everything else as vanilla does. The showcase's `boss2_motion_*` steps
-  log the client's moves tick by tick (`[MotionCheck]`).
+  log the client's moves tick by tick (`[MotionCheck]`). Step B review (ae08477): a teleport to where the boss stands
+  announces nothing (`blinkMoves`; its flag waited for a move that never came and snapped the next real one), and the
+  client's flag logic is the static `blinkLerp`, tested step by step (`blinkFlagIsUsedUpKeptOrDropped`).
 - [x] **The Magma Titan's `strike` override** (coordinator) left a refused hit's victim with no damage cooldown. Done in
   d0f002f: the cooldown and the burn's mark are put back (kept as the titan's own override).
 - [x] **The void-mode Collapse** (coordinator; Void Sovereign N1): one raised block called the cave-in off over the whole
@@ -187,7 +189,28 @@ T Titans, S Stars, E Empire, G the lane guide.
 - [x] **The Leviathan's burrow burst** (3a2dbc9) throws its victims out of its circle (`BURROW_THROW`, away from the
   middle), no longer straight up onto the Leviathan.
 - [x] **The Herald's kindling** (5baf8ce) waits through a stagger as long as it lasted (no catch-up on the first tick).
-- [x] **`TestBoss` is never saved; `LATE_START` only in development** (6e4c779).
+- [x] **`TestBoss` is never saved; `LATE_START` only in development** (6e4c779). Its doc corrected in the step B
+  review (5022d78): never saved also means never unloaded (vanilla stores and unloads only saved entities), so an
+  unload keeps it in memory in its section.
+
+**Step B review: the coordinator's review of step B** (all done; the suite, 847, passed after it):
+- [x] **The orphaned-tide watch never started on a real chunk unload** (cadd19b). Vanilla's chunk unload ends a
+  titan's tracking first (the chunk goes out of reach, `stopTracking`: `onRemovedFromLevel` with no removal reason yet)
+  and marks it `UNLOADED_TO_CHUNK` only as it stores it, when that removal ends no tracking; the hand-off waited for
+  that reason and only the tests, which set it on a tracked titan, ever saw it. It now hands off as the tracking ends
+  without a removal; a titan whose chunk comes back into reach before it unloads (no `onAddedToLevel` then) looks its
+  tide up again on its next tick, so no watch is left on its old water. Tested with the real paths: a far held chunk let
+  go (`tideOrphanedByARealChunkUnload`) and the entity manager out of reach and back in one tick
+  (`tideComesBackWithItsTitanBeforeTheUnload`); both failed without the fix. LANE-GUIDE §6 says why a test's
+  `setRemoved(UNLOADED_TO_CHUNK)` does not show what the hooks see.
+- [x] **`TestBoss`'s doc** (5022d78, above).
+- [x] **The blink flag** (ae08477, above). `isEnemy` has its javadoc back.
+- [x] **The Void stone's spare** (0b402e8) holds through short gaps without an enemy player target (`ARENA_GRACE`, 100
+  ticks); its set's doc no longer says "ticked lately".
+- [x] **`takeBackWater`'s rare case** documented (5022d78): a slab a player waterlogged with their own water where the
+  boss's water was is dried too.
+- [x] **`StormWeather` with the weather cycle turned off mid-fight** (338d245): the end puts the weather back whatever
+  the storm's age while it thunders (`weatherComesBackWithTheCycleTurnedOff`).
 
 ### Hazards and blows
 
@@ -239,12 +262,16 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   tides (`levelUnloadLetsGoOfItsOrphanedTides`). And 9ef9110: a titan unloaded with its tide standing hands it to
   `TideWatch` (`ORPHANS`), which drains it through the record when it opens; an early end makes the layers in unloaded
   chunks due at once (`ArenaEditData.expire`); a player's block that took the boss's water in gives it back as the
-  record ends (`takeBackWater`), with or without the titan.
+  record ends (`takeBackWater`), with or without the titan. Corrected in the step B review (cadd19b): the hand-off
+  happens as the titan's tracking ends (its chunk out of reach, no removal reason yet), not on `UNLOADED_TO_CHUNK`,
+  which a real unload never shows the hook; a titan whose chunk comes back before it unloads takes the tide back on its
+  next tick.
 - [x] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
   the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed. Done in 81f9f29 (the eye's pull
   through walkablePull, unchanged on land), 939c193 (`StormWeather`: the weather before the storm is the level's,
   reference-counted by the titans that hold the storm; the last to let go restores it) and 831011f (a sky strike due
-  within `STRIKE_GAP` 11 ticks of the rods' strike warns longer and falls after it).
+  within `STRIKE_GAP` 11 ticks of the rods' strike warns longer and falls after it). Step B review (338d245): with
+  `doWeatherCycle` turned off mid-fight the last to let go restores a storm still thundering whatever its age.
 - [ ] **Magma** (T): the obsidian shell as model parts instead of block displays moved at 20 Hz (with Fx 2.0).
 - [x] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
   (`NebulaLeviathan.java:692`) lead by `getDeltaMovement()`, which never holds a player's walking on the server: use
@@ -259,7 +286,8 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone. Done in bd73f58 and ac63bf9: spared
   (`AbyssalStoneBlock.sparedByAnArena`, `VoidSovereign.arenaHolds`: within `ArenaEdits.RADIUS` of the home of a
   Sovereign fighting a player, its AI on; an idle one spares nothing, nor do two tests' Sovereigns a grid step apart
-  spare each other's floor); a record would race the raw refill.
+  spare each other's floor); a record would race the raw refill. Step B review (0b402e8): "fighting" includes a gap of
+  up to `ARENA_GRACE` (100) ticks since its last enemy player target.
 - [ ] **Confirm in a real client** (E; test players have no physics): the black hole and the gravity well can be walked
   out of on land, packed ice, water and in the air (a sprint-jump).
 
