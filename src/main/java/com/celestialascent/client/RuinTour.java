@@ -471,11 +471,14 @@ final class RuinTour {
         });
     }
 
-    /** The arena's blocks: 33 blocks round the altar, from below the floor to above the walls' reach. */
+    /**
+     * The arena's blocks: 33 blocks round the altar, from 20 under the floor (R-2c: the leviathan's rim break takes island
+     * columns up to 16 deep) to above the walls' reach.
+     */
     private static Map<BlockPos, BlockState> snapshot(ServerLevel level) {
         Map<BlockPos, BlockState> out = new HashMap<>();
         int floor = tour.arenas().get(0).floor(altar);
-        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - 3, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
+        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - 20, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
             out.put(q.immutable(), level.getBlockState(q));
         }
         return out;
