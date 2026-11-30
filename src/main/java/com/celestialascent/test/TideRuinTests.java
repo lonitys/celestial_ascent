@@ -226,6 +226,87 @@ public final class TideRuinTests {
         h.succeed();
     }
 
+    /** Where the land side is checked ({@link #tideLandSideIsGradedWithoutLoneColumns}): the deterministic test's row, north. */
+    static final int LAND_X = 41000, LAND_Z = 12600;
+
+    /**
+     * The tide shrine's land side (fix round): on land rougher than its site rule lets through (hills up to 8 over the
+     * floor, trees at chunk borders where the skirt cuts), placed chunk by chunk, no column of natural ground stands 2 or
+     * more over all four neighbours (the lone dirt columns of the first tours), no two neighbouring columns of natural
+     * ground differ by 3 or more (a cut, not a slope), and no natural column stands 2 or more over the core's floor
+     * beside it (a bank round the disc).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void tideLandSideIsGradedWithoutLoneColumns(GameTestHelper h) {
+        CoreTests.eq(h, java.util.List.of(), roughLandAfterPlacing(h, TIDE, LAND_X, LAND_Z), "lone columns and cuts round the tide shrine");
+        h.succeed();
+    }
+
+    /**
+     * Places ruin {@code c} on {@link RuinChecks#sculpt sculpted} land with {@link RuinChecks#plantTrees trees}, chunk by
+     * chunk, and lists (at most 8) the columns of natural ground (dirt, sand, stone, gravel at the top) in its box that
+     * stand 2 or more over all four neighbours, the neighbouring natural columns 3 or more apart, and the natural columns
+     * 2 or more over a neighbouring column of the floor (built, its top at the floor's height). Puts the land back.
+     */
+    static java.util.List<String> roughLandAfterPlacing(GameTestHelper h, RuinChecks.Case c, int x, int z) {
+        net.minecraft.server.level.ServerLevel level = h.getLevel();
+        var start = RuinChecks.start(level, c, x, z);
+        h.assertTrue(start.isValid(), "the ruin assembles");
+        var area = RuinChecks.area(start);
+        var box = start.getBoundingBox();
+        int ground = RuinChecks.ground(level, x, z);
+        RuinChecks.restore(level, area);
+        RuinChecks.sculpt(level, box, ground);
+        RuinChecks.plantTrees(level, start, ground);
+        com.celestialascent.ruins.RuinPlacer.place(level, start, com.celestialascent.ruins.RuinPlacer.chunks(box));
+        // The columns the pieces build on (any block of their templates but air): the ruin's own stone (tuff, andesite and
+        // the like in walls and rubble) is not land, and the floor's columns are what a bank stands against.
+        java.util.Set<Long> built = new java.util.HashSet<>();
+        for (var piece : start.getPieces()) {
+            if (!(piece instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe)) continue;
+            var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(com.celestialascent.ruins.RuinAudit.name(pe))).orElse(null);
+            if (template == null || template.palettes.isEmpty()) continue;
+            for (var info : template.palettes.get(0).blocks()) {
+                if (info.state().isAir()) continue;
+                BlockPos at = net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(info.pos(),
+                        net.minecraft.world.level.block.Mirror.NONE, pe.getRotation(), BlockPos.ZERO).offset(pe.getPosition());
+                built.add(net.minecraft.world.level.ChunkPos.asLong(at.getX(), at.getZ()));
+            }
+        }
+        java.util.List<String> bad = new java.util.ArrayList<>();
+        var hm = net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int cx = box.minX() + 1; cx < box.maxX() && bad.size() < 8; cx++) {
+            for (int cz = box.minZ() + 1; cz < box.maxZ() && bad.size() < 8; cz++) {
+                int top = level.getHeight(hm, cx, cz);
+                if (built.contains(net.minecraft.world.level.ChunkPos.asLong(cx, cz)) || !natural(level.getBlockState(p.set(cx, top - 1, cz)))) continue;
+                int highest = Integer.MIN_VALUE;
+                for (int[] s : sides) {
+                    int n = level.getHeight(hm, cx + s[0], cz + s[1]);
+                    highest = Math.max(highest, n);
+                    boolean floor = built.contains(net.minecraft.world.level.ChunkPos.asLong(cx + s[0], cz + s[1]));
+                    boolean land = !floor && natural(level.getBlockState(p.set(cx + s[0], n - 1, cz + s[1])));
+                    if (s[0] + s[1] > 0 && Math.abs(n - top) >= 3 && land) bad.add("cut " + cx + " " + cz + ": " + top + " / " + n);
+                    if (floor && n == ground + 1 && top >= n + 2) bad.add("bank " + cx + " " + cz + ": " + top + " over the floor");
+                }
+                if (top >= highest + 2) {
+                    StringBuilder col = new StringBuilder();
+                    for (int y = top - 3; y <= top + 2; y++) col.append(' ').append(level.getBlockState(p.set(cx, y, cz)).getBlock().getDescriptionId().replace("block.minecraft.", ""));
+                    bad.add("lone " + cx + " " + cz + ": " + top + " over " + highest + " [" + col + "]");
+                }
+            }
+        }
+        RuinChecks.restore(level, area);
+        return bad;
+    }
+
+    /** Natural ground at a column's top: what the skirt cuts and fills (dirt and grass, sand, stone, gravel). */
+    private static boolean natural(net.minecraft.world.level.block.state.BlockState s) {
+        return s.is(net.minecraft.tags.BlockTags.DIRT) || s.is(net.minecraft.tags.BlockTags.SAND) || s.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD)
+                || s.is(net.minecraft.world.level.block.Blocks.GRAVEL);
+    }
+
     /** Ticks of a boss's stage change (shared with the framework). */
     static final int TRANSITION = CelestialBoss.TRANSITION_TICKS;
 }

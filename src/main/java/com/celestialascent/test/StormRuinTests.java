@@ -184,6 +184,17 @@ public final class StormRuinTests {
     }
 
     /**
+     * The storm shrine's land round its disc (fix round): on hilly land with trees, placed chunk by chunk, no lone columns,
+     * no cuts of 3 or more between natural columns and no bank of 2 or more over the core's floor (the cut ring of the
+     * first tour); the check is the tide's ({@link TideRuinTests#roughLandAfterPlacing}).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void stormLandRoundTheDiscIsSmooth(GameTestHelper h) {
+        CoreTests.eq(h, List.of(), TideRuinTests.roughLandAfterPlacing(h, STORM, RODS_X, COMPACT_Z), "lone columns, cuts and banks round the storm shrine");
+        h.succeed();
+    }
+
+    /**
      * The storm shrine's high ground rule (fix round): on a gentle hill the site goes to the top, not to its flank; in a
      * bowl (the same cone upside down) the core lies under the land round it and is refused (LOW); the rule is read from
      * the structure's JSON.
