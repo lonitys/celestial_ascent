@@ -142,7 +142,7 @@ final class VolumePainter {
     private static double most(Spec s) {
         return switch (s.material()) {
             case ICE -> CAP_FULL;
-            case WATER -> CAP_FULL * 0.75;
+            case WATER, CLOUD -> CAP_FULL * 0.75;
             default -> CAP_FULL * 0.5;
         };
     }
@@ -165,7 +165,12 @@ final class VolumePainter {
     }
 
     private static boolean snowOrRain(Spec s) {
-        return s.material() == Fx2.Material.ICE || s.material() == Fx2.Material.WATER;
+        return s.material() == Fx2.Material.ICE || rain(s.material());
+    }
+
+    /** Rain: water's, and the storm cloud's (rain under a dark sky, its own gloom: {@code Fx2Shapes.STORM_RAIN}). */
+    static boolean rain(Fx2.Material m) {
+        return m == Fx2.Material.WATER || m == Fx2.Material.CLOUD;
     }
 
     private static boolean veiled(Spec s, FxQuality quality, FxForm form) {
@@ -295,7 +300,7 @@ final class VolumePainter {
         double edgeW = Math.max(0.5, Math.min(2.5, 0.2 * Math.min(hx, hz))), topW = Math.max(0.5, Math.min(2.5, 0.25 * height));
         Fx2.Material mat = s.material();
         Sprite flake = be.sprite(FxSprites.FLAKE), glow = be.sprite(FxSprites.GLOW);
-        clumpSprite = mat == Fx2.Material.ICE ? be.sprite(FxSprites.SNOW_CLUMP) : mat == Fx2.Material.WATER ? be.sprite(FxSprites.RAIN_CLUMP) : null;
+        clumpSprite = mat == Fx2.Material.ICE ? be.sprite(FxSprites.SNOW_CLUMP) : rain(mat) ? be.sprite(FxSprites.RAIN_CLUMP) : null;
         int drawn = 0;
         long seed = s.seed();
         visit:
@@ -532,7 +537,7 @@ final class VolumePainter {
                 g = 0.975f;
                 b = 1f;
             }
-            case WATER -> { // rain: pale grey-blue lines
+            case WATER, CLOUD -> { // rain: pale grey-blue lines
                 a = (float) (0.42 + 0.25 * u01);
                 r = 0.86f;
                 g = 0.89f;
@@ -624,7 +629,7 @@ final class VolumePainter {
         }
         if (clumpSprite != null) {
             double sw = Fx2Shapes.smooth(CLUMP - SWAP_BAND, CLUMP + SWAP_BAND, d);
-            double wide = mat == Fx2.Material.WATER ? 3.2 : 2.6;
+            double wide = rain(mat) ? 3.2 : 2.6;
             return quad(be, sprite, a * (float) (1 - sw), r, g, b, size, len, ax, ay, az, px, py, pz, lit)
                     + quad(be, clumpSprite, Math.min(1, a * 1.1f) * (float) sw, r, g, b, size * wide, len, ax, ay, az, px, py, pz, lit);
         }
@@ -675,7 +680,7 @@ final class VolumePainter {
      */
     private void veils(FxBackend be, Spec s, VolumeStyle st, double t, double life, double cx, double cy, double cz, int light,
                        int limit, State state) {
-        boolean rain = s.material() == Fx2.Material.WATER;
+        boolean rain = rain(s.material());
         Sprite sprite = be.sprite(rain ? FxSprites.RAIN_VEIL : FxSprites.SNOW_VEIL);
         haze = be.sprite(FxSprites.GLOW);
         double cell = VEIL_CELL, fx = s.from().x, fy = s.from().y, fz = s.from().z;
@@ -806,7 +811,7 @@ final class VolumePainter {
         ex /= el;
         ez /= el;
         double lx = -ez, lz = ex; // across the view
-        boolean box = s.has(Fx2.BOX), rain = s.material() == Fx2.Material.WATER;
+        boolean box = s.has(Fx2.BOX), rain = rain(s.material());
         double hx = s.width(), hz = box ? s.inner() : s.width(), height = s.height(), inner = box ? 0 : s.inner();
         double reach = box ? hx * Math.abs(ex) + hz * Math.abs(ez) : hx; // the footprint's half depth along the view
         // seen steeply from above (or below) upright slices would show as bands: they give way to the flakes

@@ -142,6 +142,7 @@ final class BeamPainter {
             case ICE -> 0x9FE4FF;
             case WATER -> 0x4FB4FF;
             case NEBULA -> 0xE07AFF;
+            case CLOUD -> 0xB8C2CE;
         };
     }
 

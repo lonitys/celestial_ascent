@@ -71,6 +71,7 @@ final class FxShowcase {
         beams();
         debris();
         flashes();
+        cloudsAndChurn();
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 199 25 24 199 30 minecraft:air", "time set 6000");
@@ -536,6 +537,33 @@ final class FxShowcase {
         });
         Showcase.STEPS.add(new Showcase.Step(2, p -> Showcase.client(() -> FxClientConfig.FLASHES.set(true)), null, 0, 0,
                 CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Stage c's additions: the cloud material as a closing eye wall (day, night, from inside), a cloud dome; a churning
+     * jet ({@link Fx2#TURBULENT}) beside a smooth one in lava; bolts and arcs by day (the dark rim round their cores).
+     */
+    private static void cloudsAndChurn() {
+        Spec wall = Fx2.funnel(at(0, 16), 8.5, 7, 80).inner(7.5).material(Material.CLOUD).with(Fx2.COUNTER_CLOCKWISE).closing(0.5).seed(951);
+        shot("fx_gallery_cloud_wall", eyes(0, 204, -4, 0, 202, 16), 0, (p, a) -> a.fxStartedAgo(wall, 20));
+        shot("fx_gallery_cloud_wall_night", eyes(0, 204, -4, 0, 202, 16), 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(wall, 20);
+        });
+        shot("fx_gallery_cloud_wall_inside", eyes(1, 201.62, 15, 3, 203, 22), 0, (p, a) -> a.fxStartedAgo(wall, 20));
+        shot("fx_gallery_cloud_dome", "0 205 -6 0 14", 0, (p, a) -> a.fxStartedAgo(Fx2.dome(at(0, 12), 3.5, 200).material(Material.CLOUD).seed(952), 40));
+        shot("fx_gallery_tube_turbulent", "0 205 -2 0 10", 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.tube(at(-3, 12), new Vec3(-3, 205.5, 12.01), 0.85, 200).inner(0.47).material(Material.LAVA).seed(953), 30);
+            a.fxStartedAgo(Fx2.tube(at(3, 12), new Vec3(3, 205.5, 12.01), 0.85, 200).inner(0.47).material(Material.LAVA).with(Fx2.TURBULENT).seed(953), 30);
+        });
+        shot("fx_gallery_bolts_day", "0 204 -6 0 -12", 0, (p, a) -> {
+            int[] colors = {0x9FC4FF, 0xFFD36B, 0xB06BFF};
+            for (int i = 0; i < 3; i++) {
+                double x = -10 + 10 * i;
+                a.fxStartedAgo(Fx2.bolt(new Vec3(x + 3, 226, 16), at(x, 14), 8).color(colors[i]).seed(1000 + i), 0);
+            }
+            a.fxStartedAgo(Fx2.arc(new Vec3(-6, 201.5, 10), new Vec3(6, 202.2, 12), 40).width(0.75).inner(0.13).color(0x9FC4FF).seed(954), 3);
+        });
     }
 
     // ------------------------------------------------------------------ cost

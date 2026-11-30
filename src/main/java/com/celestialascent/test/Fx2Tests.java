@@ -1142,7 +1142,7 @@ public final class Fx2Tests {
         }
         CoreTests.eq(h, kinds.length, Kind.values().length, "every kind pinned here");
         Fx2.Material[] mats = {Fx2.Material.WATER, Fx2.Material.LAVA, Fx2.Material.ICE, Fx2.Material.LIGHT, Fx2.Material.NEBULA,
-                Fx2.Material.VOID};
+                Fx2.Material.VOID, Fx2.Material.CLOUD};
         for (int i = 0; i < mats.length; i++) {
             CoreTests.eq(h, i, mats[i].ordinal(), mats[i] + "'s id never moves");
             CoreTests.eq(h, mats[i], Fx2.Material.byId(i), "material id " + i);
@@ -1153,7 +1153,7 @@ public final class Fx2Tests {
         for (int i = 0; i < pieces.length; i++) CoreTests.eq(h, pieces[i], Fx2.Piece.byId(i), "piece id " + i);
         CoreTests.eq(h, pieces.length, Fx2.Piece.values().length, "every piece pinned here");
         for (int id : new int[]{-1, 11, 12, 127, 255}) check(h, Kind.byId(id) == null, "unknown kind id " + id);
-        for (int id : new int[]{-1, 6, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
+        for (int id : new int[]{-1, 7, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
         check(h, Fx2.Piece.byId(7) == null && Fx2.Piece.byId(255) == null, "unknown piece ids");
         h.succeed();
     }
@@ -1162,7 +1162,7 @@ public final class Fx2Tests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void unknownKindsAreDropped(GameTestHelper h) {
         Spec s = Fx2.pool(new Vec3(1, 64, 2), 3, 50).seed(5);
-        for (int[] patch : new int[][]{{4, 11}, {4, 200}, {5, 6}}) { // byte 4: the kind (11: the next one), 5: the material
+        for (int[] patch : new int[][]{{4, 11}, {4, 200}, {5, 7}}) { // byte 4: the kind (11: the next one), 5: the material (7: the next)
             ByteBuf buf = Unpooled.buffer();
             BossFxPayload.STREAM_CODEC.encode(buf, BossFxPayload.start(5, 1, s, 0)); // entity, op, id, elapsed: one byte each
             buf.setByte(patch[0], patch[1]);
@@ -1474,5 +1474,26 @@ public final class Fx2Tests {
 
     private static void check(GameTestHelper h, boolean ok, String what) {
         if (!ok) h.fail(what);
+    }
+
+    /**
+     * The flag bits are the coordinator's allocation (LANE-GUIDE §3.10): every flag constant one bit, all distinct, none
+     * in the forced quality's bits, every one kept by {@code sanitized}; flags travel as a VarInt (the high bits are safe).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void flagBitsAreDistinct(GameTestHelper h) {
+        int seen = 0;
+        for (int f : Fx2.FLAGS) {
+            CoreTests.eq(h, 1, Integer.bitCount(f), "one bit: " + Integer.toBinaryString(f));
+            CoreTests.eq(h, 0, f & seen, "distinct: " + Integer.toBinaryString(f));
+            CoreTests.eq(h, 0, f & Fx2.QUALITY_BITS, "outside the quality bits: " + Integer.toBinaryString(f));
+            seen |= f;
+        }
+        CoreTests.eq(h, 1 << 11, Fx2.CLOSING, "CLOSING on the Titans' bit 11");
+        CoreTests.eq(h, 1 << 12, Fx2.TURBULENT, "TURBULENT on the Titans' bit 12");
+        Spec s = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 40).closing(0.3).with(Fx2.TURBULENT).quality(3);
+        CoreTests.eq(h, s.flags(), s.sanitized().flags(), "every flag kept");
+        CoreTests.eq(h, 3, s.sanitized().quality(), "the quality beside them");
+        h.succeed();
     }
 }

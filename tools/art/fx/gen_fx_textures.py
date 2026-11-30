@@ -36,6 +36,8 @@ fx_snow_haze   haze of driving snow for the slices across a blizzard seen from o
                bands, fine slanted streaks along u (64x64, tiles)
 fx_rain_haze   haze of rain for the slices across a rainstorm seen from outside: a grey veil in soft sheets, thin streaks
                along v (64x64, tiles)
+fx_cloud       storm cloud: soft billows of slate grey, each lit from above (pale tops, dark undersides), dense and nearly
+               opaque, thinner only in the deep folds between billows; no glint, no lines (64x64, tiles)
 Deterministic: the same files every run. Soft edges throughout (no hard pixel blocks): the sprites are mipmapped in the
 block atlas and drawn over several blocks, so they still sit with the 16x textures around them.
 """
@@ -699,6 +701,29 @@ def rain_clump():
     return _clump(702, 3, 1.2, 8.0, 7)
 
 
+def cloud():
+    """Storm cloud: a height field of round billows (big ones and smaller ones on them), softened, shaded as if lit from
+    above (v 0 is up: the tops pale, the undersides dark), slate grey, dense and nearly opaque, a little thinner in the
+    deepest folds (tileable)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    wx = _np_fbm(xs * 4, ys * 4, 901, (4,), (1.0,))
+    wy = _np_fbm(xs * 4, ys * 4, 902, (4,), (1.0,))
+    u, v = (xs + 8 * (wx - 0.5)) % n, (ys + 8 * (wy - 0.5)) % n
+    big = np.abs(2 * _np_fbm(u * 4, v * 4, 903, (4, 8), (0.75, 0.25)) - 1) ** 0.6  # billows: round tops, creases
+    small = np.abs(2 * _np_fbm(u * 4, v * 4, 904, (8, 16), (0.7, 0.3)) - 1) ** 0.6
+    hh = 0.7 * big + 0.3 * small
+    for _ in range(2):  # soften (a tileable box blur)
+        hh = (hh + np.roll(hh, 1, 0) + np.roll(hh, -1, 0) + np.roll(hh, 1, 1) + np.roll(hh, -1, 1)) / 5
+    dy = (np.roll(hh, -1, axis=0) - np.roll(hh, 1, axis=0)) * 0.5
+    dx = (np.roll(hh, -1, axis=1) - np.roll(hh, 1, axis=1)) * 0.5
+    lit = np.clip(0.5 + 7.0 * dy - 1.5 * dx, 0, 1)
+    top = _np_smooth(0.3, 0.85, hh)
+    lum = 0.22 + 0.26 * lit + 0.26 * top
+    a = 0.88 + 0.1 * _np_smooth(0.25, 0.55, hh)
+    return _np_image(lum * 0.93, lum * 0.97, lum * 1.05, a)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, make in [('fx_foam', foam), ('fx_foam_puff', foam_puff), ('fx_spray', spray), ('fx_mist', mist),
@@ -708,7 +733,8 @@ def main():
                        ('fx_spark', spark), ('fx_ice', ice), ('fx_nebula', nebula), ('fx_void', void),
                        ('fx_flake', flake), ('fx_glow', glow), ('fx_beam', beam), ('fx_feather', feather),
                        ('fx_snow_veil', snow_veil), ('fx_rain_veil', rain_veil), ('fx_snow_clump', snow_clump),
-                       ('fx_rain_clump', rain_clump), ('fx_snow_haze', snow_haze), ('fx_rain_haze', rain_haze)]:
+                       ('fx_rain_clump', rain_clump), ('fx_snow_haze', snow_haze), ('fx_rain_haze', rain_haze),
+                       ('fx_cloud', cloud)]:
         path = os.path.join(OUT, name + '.png')
         make().save(path)
         print('wrote', os.path.normpath(path))

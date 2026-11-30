@@ -40,12 +40,16 @@ final class DebrisPainter {
         return (int) Math.ceil(Fx2Shapes.debrisCount(s) * share - 1e-9);
     }
 
-    /** The most vertices one piece draws: a box's six faces (a feather one quad), and its glow and trail or glint. */
-    private static int perPiece(Fx2.Piece piece, FxForm form) {
+    /**
+     * The most vertices one piece draws: a box's six faces (a feather one quad), and its glow and trail or glint; a big
+     * lava bomb ({@link #BOULDER} or more: a meteor, a glob) its crust's three lumps too and a longer trail.
+     */
+    private static int perPiece(Spec s, Fx2.Piece piece, FxForm form) {
         boolean sil = form == FxForm.SILHOUETTE;
         return switch (piece) {
             case FEATHER -> 4;
-            case LAVA_BOMB, STAR -> 24 + (sil ? 4 : 4 * (1 + TRAIL));
+            case LAVA_BOMB -> boulder(s) ? 24 * 4 + (sil ? 4 : 4 * (1 + TRAIL_LONG)) : 24 + (sil ? 4 : 4 * (1 + TRAIL));
+            case STAR -> 24 + (sil ? 4 : 4 * (1 + TRAIL));
             case ICE_SHARD -> 24 + (sil ? 0 : 4);
             default -> 24;
         };
@@ -53,8 +57,21 @@ final class DebrisPainter {
 
     static int estimate(Spec s, FxQuality quality, FxForm form) {
         Fx2.Piece piece = Fx2Shapes.debrisPiece(s);
-        return piece == null ? 0 : pieces(s, quality, form) * perPiece(piece, form);
+        return piece == null ? 0 : pieces(s, quality, form) * perPiece(s, piece, form);
     }
+
+    /** A lava bomb this big (its spec's size, blocks) or more is a molten boulder: crusted lumps round its glowing core. */
+    static final double BOULDER = 0.5;
+    /** A boulder's trail: twice as many embers, farther apart. */
+    static final int TRAIL_LONG = 12;
+
+    private static boolean boulder(Spec s) {
+        return s.inner() >= BOULDER;
+    }
+
+    /** A boulder's crust lumps: their offsets from its middle along its own axes, and their half sizes (shares of its scale). */
+    private static final double[][] LUMPS = {{0.2, 0.18, -0.06, 0.3, 0.26, 0.28}, {-0.22, -0.04, 0.17, 0.27, 0.3, 0.25},
+            {0.02, -0.2, -0.2, 0.29, 0.24, 0.3}};
 
     /** Draws the debris {@code t} ticks into it, faded by {@code fade} (pieces shrink away), in {@code light} (packed). */
     void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy, double cz, int light) {
@@ -100,8 +117,20 @@ final class DebrisPainter {
                 case LAVA_BOMB -> {
                     float heat = (float) p[Fx2Shapes.P_HEAT];
                     float r = 0.3f + 0.7f * heat, g = 0.16f + 0.84f * heat, b = 0.1f + 0.9f * heat;
-                    box(be, px, py, pz, scale * 0.42, scale * 0.4, scale * 0.44, be.sprite(FxSprites.LAVA_STILL), h, r, g, b, heat > 0.45f,
-                            heat > 0.45f ? FxBackend.FULL_BRIGHT : light);
+                    boolean big = boulder(s);
+                    double core = big ? 0.36 : 0.42;
+                    box(be, px, py, pz, scale * core, scale * (core - 0.02), scale * (core + 0.02), be.sprite(FxSprites.LAVA_STILL), h, r, g, b,
+                            heat > 0.45f, heat > 0.45f ? FxBackend.FULL_BRIGHT : light);
+                    if (big && !sil) { // molten rock: crusted lumps of basalt round its glowing core, the lava showing between them
+                        Sprite crust = be.sprite(FxSprites.DEEPSLATE);
+                        for (double[] l : LUMPS) {
+                            float ox = (float) (scale * (p[Fx2Shapes.P_AX] * l[0] + p[Fx2Shapes.P_AY] * l[1] + p[Fx2Shapes.P_AZ] * l[2]));
+                            float oy = (float) (scale * (p[Fx2Shapes.P_AX + 1] * l[0] + p[Fx2Shapes.P_AY + 1] * l[1] + p[Fx2Shapes.P_AZ + 1] * l[2]));
+                            float oz = (float) (scale * (p[Fx2Shapes.P_AX + 2] * l[0] + p[Fx2Shapes.P_AY + 2] * l[1] + p[Fx2Shapes.P_AZ + 2] * l[2]));
+                            box(be, px + ox, py + oy, pz + oz, scale * l[3], scale * l[4], scale * l[5], crust, h + l[0], 0.55f, 0.42f, 0.38f,
+                                    false, light);
+                        }
+                    }
                     glowAndTrail(be, s, i, t, glow, scale, heat, 1f, 0.5f, 0.14f, sil, cx, cy, cz, fade);
                 }
                 case STAR -> {
@@ -123,9 +152,12 @@ final class DebrisPainter {
         float a = 0.55f * heat * fade;
         if (a > 0.01f) flare(be, be.sprite(FxSprites.GLOW), px, py, pz, (float) (scale * 1.4), SheetPainter.argb(a, r, g, b));
         if (sil || p[Fx2Shapes.P_LANDED] > 0) return;
-        for (int k = 1; k <= TRAIL; k++) {
-            if (!Fx2Shapes.debris(s, i, t - k * 0.9, e) || e[Fx2Shapes.P_LANDED] > 0) break;
-            float fk = 1 - k / (TRAIL + 1f);
+        boolean big = Fx2Shapes.debrisPiece(s) == Fx2.Piece.LAVA_BOMB && boulder(s);
+        int trail = big ? TRAIL_LONG : TRAIL;
+        double gap = big ? 1.2 : 0.9;
+        for (int k = 1; k <= trail; k++) {
+            if (!Fx2Shapes.debris(s, i, t - k * gap, e) || e[Fx2Shapes.P_LANDED] > 0) break;
+            float fk = 1 - k / (trail + 1f);
             float ta = 0.5f * fk * heat * fade;
             if (ta < 0.01f) break;
             flare(be, sprite, (float) (e[Fx2Shapes.PX] - cx), (float) (e[Fx2Shapes.PY] - cy), (float) (e[Fx2Shapes.PZ] - cz),

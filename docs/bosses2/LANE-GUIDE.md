@@ -492,7 +492,9 @@ class.
   at most, `SheetPainter.extraShare`; a volume's flakes a camera in it can see, its slices and the cells it visits), a
   whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
   silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
-  the 70k budget, under the 77k where lowering starts; Frost 71k, Storm 50k, Magma 45k, the others under 20k).
+  the 70k budget, under the 77k where lowering starts; Frost 71k, the others less). The Storm and Magma Titans check their
+  real mixes (`StormTitanTests.holdsAtHigh`: the effects they run, at every quality, the whole mix at most the budget):
+  Storm 48k at high, 32k at medium, 21k at low; Magma's four-player worst case 64k, 44k, 35k.
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It
@@ -517,13 +519,40 @@ class.
 
 Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
 
+**Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most;
+`Fx2Tests.flagBitsAreDistinct` checks every flag constant, `Fx2.FLAGS`, is one bit, distinct and outside the quality):
+
+| Bits | Owner |
+|---|---|
+| 0-6 | the base: `NO_BAND`, `COUNTER_CLOCKWISE`, `SPHERE`, `FLASH`, `VORTEX`, `PULSE`, `BOX` |
+| 7 | Stars: `SPREAD` |
+| 8-10 | the forced quality (`Fx2.QUALITY_BITS`, `Spec.quality`) |
+| 11-12 | the Titans' effects lane (T2): `CLOSING` (11), `TURBULENT` (12) |
+| 13-14 | Empire |
+| 15-16 | Stars, further flags |
+| 17-18 | the Titans' lane T1 |
+
 **Added in stage c** (the Storm and Magma Titans' pass; additive, nothing existing changes):
-- `Spec.closing(endShare)` (flag `Fx2.CLOSING`, the share in the mask): a funnel that stands at its full radii on its first
-  tick (it fades in, does not open or rise) and shrinks at a steady rate to `endShare` of them by its end
+- `Spec.closing(endShare)` (flag `Fx2.CLOSING`, bit 11, the share in the mask): a funnel that stands at its full radii on
+  its first tick (it fades in, does not open or rise) and shrinks at a steady rate to `endShare` of them by its end
   (`Fx2Hits.funnelScale`, `funnelEnd`, `closes`): a closing eye wall whose foot is the hit ring
-  (`Fx2Hits.funnelRadius(spec, t, 0)`, `StormTitan.eyeWallSpec`). Not for a whirlpool.
-- `CelestialBoss.stageChangeFx(newPhase)`: the boss's own stage-change effect in place of the generic ground ring
-  (`stageBurst`); return true when it drew one. Keep it low, round the feet (the title card is under the body).
+  (`Fx2Hits.funnelRadius(spec, t, 0)`, `StormTitan.eyeWallSpec`). Its wobble stays within half a block (under the wall's
+  band). Not for a whirlpool.
+- `Fx2.TURBULENT` (bit 12): a tube churns: its radius swells and pinches along it and over time and its surface tears into
+  lumps (up to about a third more radius: `Fx2Shapes.bounds` allows for it). Looks only: `tubeRadius`, `tubeHead` and
+  `tubeTail` are unchanged. For geysers, fountains and flickering flames.
+- `Fx2.Material.CLOUD` (id 6, appended; sprite `fx_cloud`, made by `tools/art/fx/gen_fx_textures.py`): storm cloud, soft
+  nearly opaque slate billows lit from above, lit by the world, darker where a sheet is deep (a funnel's foot), no band,
+  no glint: never glass or water. A volume of it is storm rain (rain under a dark slate gloom: its fog colour
+  `0x3A414B`, strength 0.5; the rain's veils and haze slices as water's). In the gallery: `fx_gallery_*_cloud`,
+  `fx_gallery_cloud_*`.
+- Bolts by day: `BoltPainter.daylight` (the renderer sets it each frame from the level's sky light) widens a bolt's glow
+  and draws a dark rim round its core (blended, so the white core reads on a bright sky); at night it is as before.
+- The stage-change burst: override `CelestialBoss.stageBurst(ServerLevel)` (protected, as every lane does) for the boss's
+  own effect in place of the generic ground ring. Keep it low and round the feet (the title card is under the body).
+- `CelestialBoss.attackEndedEarly()` (as the Stars lane's): inside an attack's onEnd, whether it was cut short; stop the
+  effects that showed a hit that will not come then, and let a finished attack's run out (`endAttackFx` in the Storm and
+  Magma Titans: their `attackFx` handles).
 - `CelestialBoss.toggledBones()` / `boneShown(bone, partialTick)`: model parts the boss shows, hides and grows in by its
   own synced state, applied by `BossRenderer` after the stage parts (the Magma Titan's obsidian shell: bones `shell_*`,
   counted apart from the base cubes by `titans/validate.py`).
@@ -532,8 +561,11 @@ Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_galler
   `Fx2Hits.wallHeight(spec, t)`) and hit the column over the zone up to it (`enemiesInColumn(zone, up)`), started so it
   stands at full height on the impact (the Magma Titan's geysers and fissures).
 - Budget: an arena-wide sheet is not affordable (a pool of radius 30 estimates 167k vertices, over twice the budget); a
-  volume of radius 28 costs about 15k. Check a boss's real mix with the effects it actually runs
-  (`StormTitanTests.holdsAtHigh`: its `runningFx()` at their distances from a fighter, decided as the client would).
+  volume of radius 28 costs about 15k, a sunk stream tube 2-3k. Check a boss's real mix with the effects it actually
+  runs (`StormTitanTests.holdsAtHigh`: its `runningFx()` at their distances from a fighter, decided as the client would
+  at high, medium and low, the whole mix at most each budget), with as many players as a fight may have.
+- Volumes do not know roofs: rain or embers fall through a ceiling over the arena (no heightmap check in Fx 2.0; noted
+  for a later shared volume mode).
 
 ---
 

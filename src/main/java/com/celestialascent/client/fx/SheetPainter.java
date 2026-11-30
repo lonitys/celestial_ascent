@@ -74,6 +74,8 @@ final class SheetPainter {
         float baseDark = 0.22f;
         /** A wave: light through its thin upper water, its lower face a deep wall. */
         boolean wave;
+        /** Cloud: lit by the world, darker where it is deep (low on a funnel, the underside), paler on its tops. */
+        boolean cloud;
     }
 
     private final double[] us = new double[MAX], vs = new double[MAX], base = new double[MAX];
@@ -247,6 +249,7 @@ final class SheetPainter {
             case LIGHT -> 2;
             case NEBULA -> 4;
             case VOID -> 3;
+            case CLOUD -> 5; // big billows: one repeat over 5 blocks
         };
     }
 
@@ -256,7 +259,7 @@ final class SheetPainter {
      */
     static Mat mat(FxBackend be, Spec s, int waterColor, Mat m) {
         m.spark = m.deep = m.crust = m.broken = m.cracks = null;
-        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = false;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = m.cloud = false;
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
@@ -345,6 +348,15 @@ final class SheetPainter {
                 m.bandTint = 0xE58CFF;
                 m.bandAlpha = 0.42f;
                 m.bandLit = false;
+            }
+            case CLOUD -> { // storm cloud: soft, nearly opaque slate billows, lit by the world, no band, no glint
+                m.flow = m.still = be.sprite(FxSprites.CLOUD);
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : 0x9AA3AE;
+                m.alpha = 0.98f;
+                m.lit = true;
+                m.cloud = true;
+                m.band = null;
             }
             case VOID -> { // near-black violet with faint veins; a violet glow at its edge, nothing lights it
                 m.flow = m.still = be.sprite(FxSprites.VOID);
@@ -903,6 +915,7 @@ final class SheetPainter {
     private int bodyColor(Mat m, int k, float fade) {
         float dp = deep[k];
         float sh = (m.lit ? shade[k] : 1) * (m.deep != null ? 1 - 0.28f * dp : 1);
+        if (m.cloud) sh *= 1.12f - 0.6f * dp; // self-shadowed: dark where it is deep (its underside), paler tops
         float r = ch(m.tint, 16) * sh, g = ch(m.tint, 8) * sh, b = ch(m.tint, 0) * sh;
         if (m.crust != null) { // lava: white-hot where molten, a deep red glow under a cooled crust
             float cool = crust[k];

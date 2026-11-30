@@ -159,7 +159,16 @@
     "punch_fist": [-8.0, 0.0, -42.0],
     "death_knee": [-9.2, 1.0, 5.3],
     "death_fist": [-17.0, 1.0, -40.0],
-    "breath_mouth": [0.0, 42.0, -26.0]
+    "breath_mouth": [0.0, 42.0, -26.0],
+    "death_blow": [0.0, 44.0, -16.0],
+    "shell_chest": [0.0, 39.0, -12.0],
+    "shell_back": [0.0, 46.0, 13.0],
+    "shell_right_shoulder": [-21.0, 61.0, 1.0],
+    "shell_left_shoulder": [21.0, 61.0, 1.0],
+    "shell_right_thigh": [-8.0, 17.0, -7.0],
+    "shell_left_thigh": [8.0, 17.0, -7.0],
+    "shell_right_forearm": [-27.0, 22.0, 0.0],
+    "shell_left_forearm": [27.0, 22.0, 0.0]
   },
   "beats": {
     "attack.meteor": {

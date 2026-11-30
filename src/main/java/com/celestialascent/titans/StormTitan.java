@@ -37,10 +37,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LightningRodBlock;
-import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -134,8 +131,10 @@ public class StormTitan extends TitanBoss {
      */
     public static final int CHAIN_HOP = 15;
     public static final float CHAIN_DAMAGE = 10;
-    /** Ticks the chain's arc from one link to the next crackles. */
-    public static final int CHAIN_ARC = 12;
+    /** Ticks the chain's arc from one link to the next crackles (it stands until the next link is nearly due). */
+    public static final int CHAIN_ARC = 18;
+    /** The chain's arc: its glow's and its core's width (thicker than a plain arc: it must read by day). */
+    public static final double CHAIN_GLOW = 0.75, CHAIN_CORE = 0.13;
     // ---- static_field ----
     public static final int STATIC_FIELDS = 4, STATIC_TICKS = 200, STATIC_EVERY = 20;
     public static final double STATIC_RADIUS = 2.5;
@@ -330,7 +329,8 @@ public class StormTitan extends TitanBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimZone.origin());
                 })
-                .onImpact((b, t, i) -> throwSpear()));
+                .onImpact((b, t, i) -> throwSpear())
+                .onEnd((b, t, i) -> endAttackFx()));
 
         // Anti-air: lightning strikes a flying or perched target directly and grounds it.
         attacks.add(BossAttack.of("sky_bolt").antiAir().range(0, SKY_BOLT_RANGE).cooldown(100).weight(10)
@@ -423,7 +423,8 @@ public class StormTitan extends TitanBoss {
                     ringHits = new HashSet<>();
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     // The storm breaks over the ring: a downpour over all of it while it spreads.
-                    attackFx.add(fx(Fx2.rain(floor(aimFrom), TEMPEST_RAIN_RADIUS, 18, TEMPEST_TICKS + 6).wind(3, 0, 1.5).density(2)));
+                    attackFx.add(fx(Fx2.rain(floor(aimFrom), TEMPEST_RAIN_RADIUS, 18, TEMPEST_TICKS + 6).wind(3, 0, 1.5).density(2)
+                            .material(Fx2.Material.CLOUD)));
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) {
@@ -448,7 +449,7 @@ public class StormTitan extends TitanBoss {
                     // The storm gathers at its edge: its cloud wall spreads out to it and stands, turning, until it closes.
                     eyeWall = null;
                     eyeGather = fx(Fx2.funnel(aimZone.origin(), STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_GATHER_LIFE)
-                            .inner(STORM_RADIUS).color(CLOUD_COLOR).with(Fx2.COUNTER_CLOCKWISE));
+                            .inner(STORM_RADIUS).material(Fx2.Material.CLOUD).with(Fx2.COUNTER_CLOCKWISE));
                     attackFx.add(eyeGather);
                     playSound(SoundEvents.ELYTRA_FLYING, 3f, 0.5f);
                 })
@@ -486,8 +487,8 @@ public class StormTitan extends TitanBoss {
 
     /** Its lightning's colour (white-blue, spec §2). */
     public static final int BOLT_COLOR = 0x9FC4FF;
-    /** Its storm's cloud (the eye wall, the knot of the intro, the death's burst): water tinted slate grey. */
-    public static final int CLOUD_COLOR = 0x4E5866;
+    /** Its storm's cloud (the eye wall, the knot of the intro): the cloud material ({@code Fx2.Material.CLOUD}). */
+    private static final Fx2.Material CLOUD = Fx2.Material.CLOUD;
     /** Ticks a bolt flickers. */
     public static final int BOLT_TICKS = 8;
     /** How high above its strike a bolt comes down from (the cloud base), and how far off straight up at most. */
@@ -643,12 +644,13 @@ public class StormTitan extends TitanBoss {
         int lead = SPEAR_FLIGHT - SPEAR_REACH;
         Fx2.Spec lance = Fx2.beam(hand, to, 0.32, SPEAR_REACH * 6).color(BOLT_COLOR).with(Fx2.PULSE);
         Fx2.Handle[] drawn = {Fx2.Handle.NONE};
-        later(lead, () -> drawn[0] = fx(lance));
-        playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.6f);
-        later(SPEAR_FLIGHT, () -> {
-            for (Fx2.Handle d : drawn) d.stop();
-            spearBurst(zone);
+        later(lead, () -> {
+            drawn[0] = fx(lance);
+            attackFx.add(drawn[0]); // an attack cut before the burst stops it (onEnd)
         });
+        playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.6f);
+        later(SPEAR_FLIGHT, () -> spearBurst(zone));
+        laterUnlessDead(SPEAR_FLIGHT, () -> drawn[0].stop()); // gone as it bursts
     }
 
     /** Ticks the spear's lance takes to reach the ground (it shoots out over the last of the spear's flight). */
@@ -793,8 +795,10 @@ public class StormTitan extends TitanBoss {
         if (k > 0 && inScene()) return; // a stage change, the death scene: the chain breaks
         if (relay != null && !relay.isAlive()) return; // the wisp died: the chain breaks
         Vec3 to = relay != null ? relay.position().add(0, relay.getBbHeight() * 0.5, 0) : zone.origin().add(0, 0.15, 0);
-        // The bolt leaps as a crackling arc from the last link to this one (it lingers while the next one charges).
-        arc(from, to, CHAIN_ARC);
+        // The bolt leaps as a crackling arc from the last link to this one (it lingers while the next one charges), and
+        // lightning strikes where it lands.
+        if (from.distanceToSqr(to) > 1e-4) fx(Fx2.arc(from, to, CHAIN_ARC).width(CHAIN_GLOW).inner(CHAIN_CORE).color(BOLT_COLOR));
+        bolt(to.subtract(0, relay != null ? relay.getBbHeight() * 0.5 : 0.15, 0), false);
         if (zone != null) {
             for (LivingEntity e : enemiesIn(zone)) {
                 reached.add(e.getUUID());
@@ -937,10 +941,34 @@ public class StormTitan extends TitanBoss {
 
     /** Whether the tempest's ring has a gap at this angle (two gaps, opposite each other, about 50 degrees wide). */
     private boolean inTempestGap(double angle) {
-        for (double gap : new double[]{tempestAngle, tempestAngle + Math.PI}) {
+        return inTempestGap(tempestAngle, angle);
+    }
+
+    /** Whether the tempest's ring, its gaps at {@code gapAngle} and opposite, has a gap at {@code angle} (the hit's own test). */
+    public static boolean inTempestGap(double gapAngle, double angle) {
+        for (double gap : new double[]{gapAngle, gapAngle + Math.PI}) {
             if (Math.abs(Math.IEEEremainder(angle - gap, Math.PI * 2)) < TEMPEST_GAP) return true;
         }
         return false;
+    }
+
+    /** The longest arc of the tempest's drawn ring (blocks along it). */
+    public static final double TEMPEST_ARC_MAX = 5;
+
+    /**
+     * The tempest's drawn ring at radius {@code r}, its gaps at {@code gapAngle} and opposite: its two lit stretches, each
+     * from one gap's exact edge ({@code gap + TEMPEST_GAP}) to the next one's ({@code gap + PI - TEMPEST_GAP}), split into
+     * arcs of at most {@link #TEMPEST_ARC_MAX} blocks along the ring. Each arc as {a0, a1} (radians, a0 < a1, not wrapped):
+     * the arcs cover exactly the angles the ring hits ({@link #inTempestGap}).
+     */
+    public static List<double[]> tempestArcs(double gapAngle, double r) {
+        List<double[]> out = new ArrayList<>();
+        for (double gap : new double[]{gapAngle, gapAngle + Math.PI}) {
+            double a0 = gap + TEMPEST_GAP, a1 = gap + Math.PI - TEMPEST_GAP, len = (a1 - a0) * Math.max(r, 0.1);
+            int n = Math.max(1, (int) Math.ceil(len / TEMPEST_ARC_MAX - 1e-9));
+            for (int k = 0; k < n; k++) out.add(new double[]{a0 + (a1 - a0) * k / n, a0 + (a1 - a0) * (k + 1) / n});
+        }
+        return out;
     }
 
     /** How far the running (or last) dash goes (a GameTest hook). */
@@ -996,6 +1024,15 @@ public class StormTitan extends TitanBoss {
         attackFx.clear();
     }
 
+    /**
+     * An attack's end (its onEnd): cut short ({@link #attackEndedEarly}), its drawn effects stop with it (what they showed
+     * will not come); finished, they run out on their own. Either way the next attack starts with none of them.
+     */
+    private void endAttackFx() {
+        if (attackEndedEarly()) stopAttackFx();
+        else attackFx.clear();
+    }
+
     /** The running attack's drawn effects still running (a GameTest hook). */
     public List<Fx2.Handle> attackFx() {
         return attackFx.stream().filter(Fx2.Handle::running).toList();
@@ -1008,15 +1045,21 @@ public class StormTitan extends TitanBoss {
      */
     private void tempestRing(double r, int ticks, boolean gaps) {
         Vec3 c = aimFrom;
-        int n = (int) Mth.clamp(Math.round(r * 1.25), 6, 26);
-        double off = random.nextDouble() * Math.PI * 2 / n;
-        Vec3 last = null;
-        for (int s = 0; s <= n; s++) {
-            double a = off + Math.PI * 2 * s / n;
-            boolean open = gaps && (inTempestGap(a) || inTempestGap(a - Math.PI / n));
-            Vec3 q = ground(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y).add(0, 0.25 + random.nextDouble() * 0.5, 0);
-            if (last != null && !open) arc(last, q, ticks);
-            last = open ? null : q;
+        List<double[]> arcs;
+        if (gaps) {
+            // the gaps drift while the arcs stand: drawn where they are in the middle of the arcs' life (off by at most
+            // one tick's drift, 2 degrees, at either end of it)
+            arcs = tempestArcs(tempestAngle + TEMPEST_DRIFT * (ticks - 1) / 2.0, r);
+        } else { // the windup's ring: no gaps yet
+            arcs = new ArrayList<>();
+            int n = Math.max(3, (int) Math.ceil(2 * Math.PI * r / TEMPEST_ARC_MAX));
+            double off = random.nextDouble() * Math.PI * 2;
+            for (int k = 0; k < n; k++) arcs.add(new double[]{off + Math.PI * 2 * k / n, off + Math.PI * 2 * (k + 1) / n});
+        }
+        for (double[] a : arcs) {
+            Vec3 p = ground(c.x + Math.cos(a[0]) * r, c.z + Math.sin(a[0]) * r, c.y).add(0, 0.3 + random.nextDouble() * 0.4, 0);
+            Vec3 q = ground(c.x + Math.cos(a[1]) * r, c.z + Math.sin(a[1]) * r, c.y).add(0, 0.3 + random.nextDouble() * 0.4, 0);
+            arc(p, q, ticks);
         }
     }
 
@@ -1042,12 +1085,12 @@ public class StormTitan extends TitanBoss {
     private Fx2.Spec eyeWall;
 
     /**
-     * The eye's closing wall round {@code c}: a funnel of storm cloud (water tinted slate, turning) whose foot stands on
+     * The eye's closing wall round {@code c}: a funnel of storm cloud (the cloud material, turning) whose foot stands on
      * the storm's edge on the impact and closes at the wall's speed to the eye's rim by its end ({@link Fx2#CLOSING}), so
      * its foot is {@link #wallRadius} on every tick: {@code Fx2Hits.funnelRadius(spec, k, 0)}, which the wall's hits read.
      */
     public static Fx2.Spec eyeWallSpec(Vec3 c) {
-        return Fx2.funnel(c, STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_TICKS).inner(STORM_RADIUS).color(CLOUD_COLOR)
+        return Fx2.funnel(c, STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_TICKS).inner(STORM_RADIUS).material(CLOUD)
                 .with(Fx2.COUNTER_CLOCKWISE).closing(EYE_RADIUS / STORM_RADIUS);
     }
 
@@ -1151,7 +1194,7 @@ public class StormTitan extends TitanBoss {
         Vec3 base = (g != null ? g : c).subtract(0, 2, 0);
         if (fresh || stormRain == null || !stormRain.running()) {
             if (stormRain != null) stormRain.stop();
-            stormRain = fx(Fx2.rain(base, STORM_RAIN_RADIUS, STORM_RAIN_HEIGHT, STORM_FX_TICKS).wind(4, 0, 1.6)
+            stormRain = fx(Fx2.rain(base, STORM_RAIN_RADIUS, STORM_RAIN_HEIGHT, STORM_FX_TICKS).wind(4, 0, 1.6).material(CLOUD)
                     .density(phase() >= 2 ? 1.4 : 1.0));
         }
     }
@@ -1505,16 +1548,25 @@ public class StormTitan extends TitanBoss {
 
     /**
      * Its own stage-change burst (instead of the framework's ring of particles), as the shockwave goes out: a ring of its
-     * light racing over the ground to the shockwave's reach, and lightning thrown from its body down to the ground round
-     * it. Low, round its feet: the body stays in view above the title card.
+     * light racing over the ground to the shockwave's reach, lightning thrown from its body down to the ground round it,
+     * and {@link #BURST_BOLTS} bolts from the sky striking on the ring. Low and round it: the body stays in view above
+     * the title card.
      */
     @Override
-    protected boolean stageChangeFx(int newPhase) {
+    protected void stageBurst(ServerLevel sl) {
         Vec3 c = floor(position());
-        shockRing(c, CelestialBoss.SHOCKWAVE_RADIUS + getBbWidth() / 2, 14, position().add(0, getBbHeight() * 0.35, 0), 8);
+        double r = CelestialBoss.SHOCKWAVE_RADIUS + getBbWidth() / 2;
+        shockRing(c, r, 14, position().add(0, getBbHeight() * 0.35, 0), 8);
+        double a0 = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < BURST_BOLTS; k++) {
+            double a = a0 + Math.PI * 2 * k / BURST_BOLTS;
+            bolt(ground(c.x + Math.cos(a) * r * 0.85, c.z + Math.sin(a) * r * 0.85, c.y), k == 0);
+        }
         playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 2f, 0.8f);
-        return true;
     }
+
+    /** Bolts from the sky striking on its stage-change burst's ring. */
+    public static final int BURST_BOLTS = 5;
 
     /** A hidden target: the titan rides the lightning to it (a teleport, with a bolt where it left and where it lands). */
     @Override
@@ -1555,6 +1607,15 @@ public class StormTitan extends TitanBoss {
      * (model pixels, Bedrock axes: in front of it, at its right). Exported as points; the clips put the hand there.
      */
     public static final Vec3 SPEAR_HAND = new Vec3(-13.5, 64.5, -28), CHAIN_HAND = new Vec3(-12, 46.5, -31.5);
+    /**
+     * Where its effects meet the model in the scenes (model pixels; exported as points): the intro's bolt strikes its
+     * hunched back ({@code intro_strike}), its storm bursts out from its middle on the wake ({@code intro_wake}); in the
+     * death the sparks fly off before its chest on the blow ({@code death_blow}), the arcs leave its chest
+     * ({@code death_arcs}), the last bolt strikes its raised arms ({@code death_last}), its storm bursts out low
+     * ({@code death_burst}).
+     */
+    public static final Vec3 INTRO_STRIKE_AT = new Vec3(0, 40, 0), INTRO_WAKE_AT = new Vec3(0, 34, 0), DEATH_BLOW_AT = new Vec3(0, 46, -11),
+            DEATH_ARCS_AT = new Vec3(0, 44, 0), DEATH_LAST_AT = new Vec3(0, 58, 0), DEATH_BURST_AT = new Vec3(0, 22, 0);
     /** The intro's knot of storm round it: the whirl's radius at its foot and its height (blocks). */
     public static final double KNOT_RADIUS = 2.4, KNOT_HEIGHT = 5.5;
     /** Arcs its storm throws out as it bursts (the intro's wake, the death's burst), and the ticks of the burst. */
@@ -1595,14 +1656,14 @@ public class StormTitan extends TitanBoss {
         playSound(SoundEvents.ELYTRA_FLYING, 1.5f, 0.4f);
         // The knot of storm it sleeps in: a low whirl of cloud wrapped round it, turning, until it bursts out.
         Fx2.Handle knot = fx(Fx2.funnel(floor(position()), KNOT_RADIUS * 1.25, KNOT_HEIGHT, introWakeTick() + 16).inner(KNOT_RADIUS)
-                .color(CLOUD_COLOR).with(Fx2.COUNTER_CLOCKWISE));
+                .material(CLOUD).with(Fx2.COUNTER_CLOCKWISE));
         laterUnlessRemoved(introStrikeTick(), () -> {
-            lightningAt(modelPoint(new Vec3(0, 40, 0)));
+            lightningAt(modelPoint(INTRO_STRIKE_AT));
             playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 2.5f, 0.7f);
         });
         laterUnlessRemoved(introWakeTick(), () -> {
             knot.stop();
-            stormBurst(modelPoint(new Vec3(0, 34, 0)), 3.8, false);
+            stormBurst(modelPoint(INTRO_WAKE_AT), 3.8, false);
             playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 2f, 0.5f);
         });
         int clap = introClapTick();
@@ -1660,12 +1721,12 @@ public class StormTitan extends TitanBoss {
         if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
         DeathBeats beats = deathBeats;
         if (deathTime == beats.blow()) {
-            Vec3 p = modelPoint(new Vec3(0, 46, -11)); // just before its chest
+            Vec3 p = modelPoint(DEATH_BLOW_AT); // just before its chest
             sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 10, 0.4, 0.4, 0.4, 0.25);
         }
         if (deathTime == beats.arcs()) {
             // lightning arcs out of its chest into the ground beside and behind it
-            Vec3 chest = modelPoint(new Vec3(0, 44, 0));
+            Vec3 chest = modelPoint(DEATH_ARCS_AT);
             for (double a : new double[]{100, 180, 260}) {
                 Vec3 d = round(a);
                 Vec3 g = groundAt(getX() + d.x * DEATH_ARC_REACH, getZ() + d.z * DEATH_ARC_REACH, getY());
@@ -1674,11 +1735,11 @@ public class StormTitan extends TitanBoss {
             playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 2f, 0.7f);
         }
         if (deathTime == beats.last()) {
-            lightningAt(modelPoint(new Vec3(0, 58, 0))); // onto it, its arms flung up to the sky
+            lightningAt(modelPoint(DEATH_LAST_AT)); // onto it, its arms flung up to the sky
             playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 3f, 0.6f);
         }
         if (deathTime == beats.burst()) {
-            stormBurst(modelPoint(new Vec3(0, 22, 0)), 4.5, true);
+            stormBurst(modelPoint(DEATH_BURST_AT), 4.5, true);
             Vec3 c = position();
             sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 1.6, c.z, 14, 0.7, 0.9, 0.7, 0.3);
             playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 3f, 0.4f);
@@ -1731,6 +1792,13 @@ public class StormTitan extends TitanBoss {
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
         x.point("spear_hand", SPEAR_HAND);
         x.point("chain_hand", CHAIN_HAND);
+        x.point("clap_hands", CLAP_HANDS);
+        x.point("intro_strike", INTRO_STRIKE_AT);
+        x.point("intro_wake", INTRO_WAKE_AT);
+        x.point("death_blow", DEATH_BLOW_AT);
+        x.point("death_arcs", DEATH_ARCS_AT);
+        x.point("death_last", DEATH_LAST_AT);
+        x.point("death_burst", DEATH_BURST_AT);
         x.beat("attack.thunder_spear", "burst", attack("thunder_spear").impactTick() + SPEAR_FLIGHT);
         x.beat("attack.storm_dash", "dash_end", attack("storm_dash").impactTick() + DASH_TICKS - 1);
         BossAttack chain = attack("chain_lightning");

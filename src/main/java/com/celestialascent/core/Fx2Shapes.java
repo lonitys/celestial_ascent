@@ -281,7 +281,9 @@ public final class Fx2Shapes {
         // a tall wave's back slope is a little shorter, so it does not reach far behind its front
         double bk = hs > 1e-6 ? Math.min(1, (1.7 * hs + 3) / (2.6 * hs)) : 1;
         // lava: its nose bulges out in heavy lobes along it (a lumpy front, never a straight slab seen from ahead)
-        double lobe = lava ? 0.3 * noise(across * 0.42, tt * 0.015, 7.5, seed) + 0.12 * noise(across * 1.1, tt * 0.02, 8.5, seed) : 0;
+        // (scaled with its width: a small surge 2 wide shows three or four lobes too, as a big wave does over 14)
+        double lf = Math.max(0.42, 2.6 / Math.max(0.5, w));
+        double lobe = lava ? 0.3 * noise(across * lf, tt * 0.015, 7.5, seed) + 0.12 * noise(across * lf * 2.6, tt * 0.02, 8.5, seed) : 0;
         for (int i = 0; i < CHAIN; i++) {
             double sk = ka[2 * i] + (kb[2 * i] - ka[2 * i]) * f, yk = ka[2 * i + 1] + (kb[2 * i + 1] - ka[2 * i + 1]) * f;
             if (i < 5) sk *= bk + (1 - bk) * i / 5.0;
@@ -377,8 +379,9 @@ public final class Fx2Shapes {
                 // between them; they melt back in as it slumps
                 double onNose = smooth(TIP - 1.5, TIP + 0.5, x) * (1 - smooth(0.5, 1, b));
                 if (onNose > 0) {
-                    double torn = noise(across * 0.55, x * 0.5 - tt * 0.08, 17.5, seed)
-                            + 0.5 * noise(across * 1.3, x * 1.1 - tt * 0.12, 19.5, seed);
+                    double tf = Math.max(0.55, 3.4 / Math.max(0.5, w)); // plates sized to the wave
+                    double torn = noise(across * tf, x * 0.5 - tt * 0.08, 17.5, seed)
+                            + 0.5 * noise(across * tf * 2.4, x * 1.1 - tt * 0.12, 19.5, seed);
                     crust = Math.max(crust, 0.5 * smooth(-0.05, 0.22, torn) * onNose);
                 }
                 band = clamp((ink - 0.55) * 2.2, 0, 1) * fade;
@@ -475,7 +478,9 @@ public final class Fx2Shapes {
         long seed = s.seed();
         double a = 2 * Math.PI * u + FUNNEL_TWIST * v, spin = funnelSpin(s, t);
         double rise = closes(s) ? 1 : smooth(0, funnelGrow(s) * 0.7, t); // a closing wall stands from its first tick
-        double wob = 1 + 0.07 * noise(Math.cos(a - spin) * 1.6, Math.sin(a - spin) * 1.6, v * 2.2 - t * 0.04, seed);
+        // a closing wall's foot is its hit ring: its wobble stays within half a block (under the wall's band)
+        double wobAmp = closes(s) ? Math.min(0.07, 0.5 / Math.max(1, s.width())) : 0.07;
+        double wob = 1 + wobAmp * noise(Math.cos(a - spin) * 1.6, Math.sin(a - spin) * 1.6, v * 2.2 - t * 0.04, seed);
         double r = funnelRadius(s, t, v) * wob;
         double sway = 0.12 * s.width() * v;
         double s1 = sway * noise(t * 0.04, 1.3, 0.7, seed), s2 = sway * noise(t * 0.04, 7.1, 3.3, seed);
@@ -605,7 +610,12 @@ public final class Fx2Shapes {
         double capK = cap > 1e-6 ? Math.sqrt(clamp((head - f) * len / cap, 0, 1)) : 0;
         if (tail > 0 && cap > 1e-6) capK *= Math.sqrt(clamp((f - tail) * len / cap, 0, 1));
         double a = 2 * Math.PI * u;
-        double r = rad * capK * (1 + 0.12 * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed()));
+        double wob = 0.12 * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed());
+        if (s.has(Fx2.TURBULENT)) { // churning: swelling and pinching along it and over time, its surface torn into lumps
+            wob += 0.2 * noise(f * len * 0.9 - t * 0.55, 3.1, 0.5, s.seed() + 31)
+                    + 0.13 * noise(f * len * 2.2 - t * 0.9, Math.cos(a) * 2.4, Math.sin(a) * 2.4, s.seed() + 37);
+        }
+        double r = rad * capK * (1 + wob);
         double c1 = Math.cos(a) * r, c2 = Math.sin(a) * r;
         out[X] = c[0] + e[0] * c1 + e[3] * c2;
         out[Y] = c[1] + e[1] * c1 + e[4] * c2;
@@ -783,6 +793,8 @@ public final class Fx2Shapes {
     public static final VolumeStyle SNOW = new VolumeStyle(4, 84, -2.2, 0.3, 0.11, 0.4, 0.06, 0.14, 0.1, 1, 0xB9C3CD, 1f);
     /** Rain: long thin streaks falling fast. */
     public static final VolumeStyle RAIN = new VolumeStyle(4, 56, -24, 0, 0, 0.12, 0.028, 0.042, 0.055, 0.6, 0x6E7883, 0.42f);
+    /** Storm rain (a cloud volume): rain, a little heavier, wrapping a camera in it in a dark slate gloom (the storm's sky). */
+    public static final VolumeStyle STORM_RAIN = new VolumeStyle(4, 56, -24, 0, 0, 0.12, 0.028, 0.042, 0.055, 0.6, 0x3A414B, 0.5f);
     /** Embers and ash: rising slowly, swaying. */
     public static final VolumeStyle EMBERS = new VolumeStyle(4, 26, 1.5, 0.45, 0.07, 0.45, 0.08, 0.17, 0.035, 0.3, 0x55301C, 0.32f);
     /** Star dust: slow, drifting, soft. */
@@ -807,6 +819,7 @@ public final class Fx2Shapes {
             case NEBULA -> DUST;
             case VOID -> MOTES;
             case LIGHT -> GLINTS;
+            case CLOUD -> STORM_RAIN; // rain falling out of the storm cloud, under its gloom
         };
     }
 
@@ -1169,7 +1182,7 @@ public final class Fx2Shapes {
                 return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice);
             }
             case TUBE -> {
-                double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2 : 1.12) + 0.01;
+                double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2 : s.has(Fx2.TURBULENT) ? 1.46 : 1.12) + 0.01;
                 return new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
             }
             case POOL -> { // an ice pool grows crystals: up to 1.8 high, leaning out past its edge, their feet sunk

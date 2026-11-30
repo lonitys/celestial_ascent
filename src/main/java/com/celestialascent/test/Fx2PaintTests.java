@@ -812,8 +812,8 @@ public final class Fx2PaintTests {
     /**
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
      * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
-     * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the eye wall, rain of 24, 4 bolts
-     * and 6 arcs; Magma: 3 pools, 4 stream segments, embers of 16 and of its heat, 3 fissure walls, bombs and rock; the Sentinel, the Seraph and the Nebula's.
+     * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the closing eye wall (cloud), its storm's
+     * rain of 28, 4 bolts and 6 arcs; Magma: 3 pools, 4 stream segments, embers of 16 and of its heat, 3 fissure walls, bombs and rock; the Sentinel, the Seraph and the Nebula's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {

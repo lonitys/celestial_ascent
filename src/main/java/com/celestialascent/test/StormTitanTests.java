@@ -2535,9 +2535,10 @@ public final class StormTitanTests {
                 length[0] = boss.sceneLength();
                 every[0] = boss.growEvery(StormTitan.STAGE3_BOLTS);
             }
-            // Each bolt once (they overlap at 2 ticks apart: a count would miss one born as another goes).
+            // Each bolt once (they overlap at 2 ticks apart: a count would miss one born as another goes); the stage
+            // burst's bolts on its first tick are not the call's
             int fresh = newFx(boss, knownBolts, com.celestialascent.core.Fx2.Kind.BOLT);
-            if (fresh > 0) seen.add(new int[]{tick, fresh});
+            if (fresh > 0 && tick > 2) seen.add(new int[]{tick, fresh});
         });
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
         h.runAfterDelay(START + 2, () -> restoreScenes(h.getLevel()));
@@ -2583,8 +2584,9 @@ public final class StormTitanTests {
 
     /**
      * The drawn effects start and stop with their attack: the eye's gathering wall stands through its windup, the closing
-     * wall replaces it on the impact and a stagger stops it; the tempest's downpour and ring of arcs run with it and stop
-     * when its death cuts it; and once the titan is dead and gone none of its effects is left.
+     * wall replaces it on the impact and a stagger stops it; a spear cut in flight stops its lance; the tempest's downpour
+     * and ring of arcs run with it and stop when its death cuts it; and once the titan is dead and gone none of its effects
+     * is left.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 500, batch = "storm_fx_lifecycle", skyAccess = true)
     public static void effectsStartAndStopWithTheirAttacks(GameTestHelper h) {
@@ -2612,7 +2614,16 @@ public final class StormTitanTests {
             h.assertTrue(boss.isStaggered(), "staggered");
             CoreTests.eq(h, List.of(), boss.attackFx(), "the stagger stopped the wall");
         });
-        int t1 = t0 + eye.impactTick() + 10 + CelestialBoss.STAGGER_TICKS + 30;
+        BossAttack spear = boss.attack("thunder_spear");
+        int ts = t0 + eye.impactTick() + 10 + CelestialBoss.STAGGER_TICKS + 30;
+        h.runAfterDelay(ts, () -> boss.forceAttack(spear, p));
+        h.runAfterDelay(ts + spear.impactTick() + StormTitan.SPEAR_FLIGHT - StormTitan.SPEAR_REACH + 2, () -> {
+            h.assertTrue(boss.runningFx().stream().anyMatch(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.BEAM), "the lance flies");
+            boss.abortAttack();
+            h.assertFalse(boss.runningFx().stream().anyMatch(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.BEAM),
+                    "the cut stopped the lance (its burst will not come)");
+        });
+        int t1 = ts + spear.duration() + 10;
         h.runAfterDelay(t1, () -> boss.forceAttack(tempest, p));
         java.util.Set<Integer> ringArcs = new java.util.HashSet<>();
         h.onEachTick(() -> {
@@ -2695,10 +2706,11 @@ public final class StormTitanTests {
     }
 
     /**
-     * Its real stage-3 mix holds the effect budget at high (client.fx.FxBudget, the estimates FxPainters makes, which
-     * are true upper bounds): with its storm over the arena, through the tempest at its widest (its downpour and its
-     * ring of arcs, the bolts) and the eye's closing wall (its arcs and bolts), every effect it runs is drawn at high,
-     * none lowered or a silhouette, seen from a fighter 10 blocks off. The most it cost is in the message.
+     * Its real stage-3 mix holds the effect budget (client.fx.FxBudget, the estimates FxPainters makes, which are true
+     * upper bounds; {@link #holdsAtHigh}): with its storm over the arena and three strikes from the sky, through the
+     * tempest (4 moments, its downpour, its ring of arcs, its bolts) and the eye's closing wall (4 moments, its arcs and
+     * bolts), seen from its target's eyes (4 to 5 blocks from it), the mix costs no more than the budget at high, medium
+     * and low, and nothing is lowered. The most it cost at each is logged.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = "storm_fx_budget", skyAccess = true)
     public static void stageThreeMixHoldsAtHigh(GameTestHelper h) {
@@ -2710,7 +2722,7 @@ public final class StormTitanTests {
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
         holdInPlace(h, () -> boss);
-        long[] worst = {0};
+        long[] worst = {0, 0, 0};
         int[] samples = {0};
         BossAttack tempest = boss.attack("tempest"), eye = boss.attack("eye_of_storm");
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
@@ -2726,45 +2738,88 @@ public final class StormTitanTests {
         h.runAfterDelay(t1 + eye.duration() + 4, () -> {
             CoreTests.eq(h, 8, samples[0], "moments looked at");
             h.assertTrue(worst[0] > 0, "it cost something");
-            com.mojang.logging.LogUtils.getLogger().info("[StormFx] the Storm Titan's stage-3 mix cost at most {} of {} vertices at high",
-                    worst[0], com.celestialascent.client.fx.FxQuality.HIGH.budget);
+            com.mojang.logging.LogUtils.getLogger().info("[StormFx] the Storm Titan's stage-3 mix cost at most {} at high, {} at medium, {} at low",
+                    worst[0], worst[1], worst[2]);
             done(h, boss, p);
             h.succeed();
         });
     }
 
+    /** The qualities a boss's real mix is checked at ({@link #holdsAtHigh}), in the order of {@code worst}'s slots. */
+    static final com.celestialascent.client.fx.FxQuality[] MIX_QUALITIES = {com.celestialascent.client.fx.FxQuality.HIGH,
+            com.celestialascent.client.fx.FxQuality.MEDIUM, com.celestialascent.client.fx.FxQuality.LOW};
+
     /**
-     * The boss's effects running now, each at its distance from {@code cam} (to its box), decided at high as the client's
-     * budget would (three ticks): every one must stay at high and whole. Keeps the most the mix cost in {@code worst}.
+     * The boss's effects running now, each at its distance from {@code cam} (to its box), decided as the client's budget
+     * would (three ticks) at high, at medium and at low: at each, every effect must stay at that quality and whole, and the
+     * whole mix must cost no more than that quality's budget (70k, 56k, 40k: not merely under the 10 % the budget lets
+     * pass before it lowers). Keeps the most the mix cost at each in {@code worst} (high, medium, low).
      */
     static void holdsAtHigh(GameTestHelper h, CelestialBoss boss, Vec3 cam, String what, long[] worst, int[] samples) {
         com.celestialascent.client.fx.FxPainters painters = new com.celestialascent.client.fx.FxPainters();
-        com.celestialascent.client.fx.FxBudget budget = new com.celestialascent.client.fx.FxBudget();
-        List<com.celestialascent.client.fx.FxBudget.Item> items = new ArrayList<>();
-        for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
-            com.celestialascent.client.fx.FxBudget.Item it = new com.celestialascent.client.fx.FxBudget.Item(f.spec());
-            AABB b = com.celestialascent.core.Fx2Shapes.bounds(f.spec());
-            double dx = Math.max(0, Math.max(b.minX - cam.x, cam.x - b.maxX)), dy = Math.max(0, Math.max(b.minY - cam.y, cam.y - b.maxY)),
-                    dz = Math.max(0, Math.max(b.minZ - cam.z, cam.z - b.maxZ));
-            it.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            items.add(it);
-        }
-        for (int t = 0; t < 3; t++) budget.decide(items, com.celestialascent.client.fx.FxQuality.HIGH, painters::estimate);
-        worst[0] = Math.max(worst[0], budget.total());
         samples[0]++;
-        StringBuilder costs = new StringBuilder();
-        for (com.celestialascent.client.fx.FxBudget.Item it : items) {
-            costs.append(' ').append(it.spec.kind()).append('/').append(it.spec.material()).append('=')
-                    .append(painters.estimate(it.spec, com.celestialascent.client.fx.FxQuality.HIGH, com.celestialascent.client.fx.FxForm.FULL));
+        for (int qi = 0; qi < MIX_QUALITIES.length; qi++) {
+            com.celestialascent.client.fx.FxQuality q = MIX_QUALITIES[qi];
+            com.celestialascent.client.fx.FxBudget budget = new com.celestialascent.client.fx.FxBudget();
+            List<com.celestialascent.client.fx.FxBudget.Item> items = new ArrayList<>();
+            for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+                com.celestialascent.client.fx.FxBudget.Item it = new com.celestialascent.client.fx.FxBudget.Item(f.spec());
+                AABB b = com.celestialascent.core.Fx2Shapes.bounds(f.spec());
+                double dx = Math.max(0, Math.max(b.minX - cam.x, cam.x - b.maxX)), dy = Math.max(0, Math.max(b.minY - cam.y, cam.y - b.maxY)),
+                        dz = Math.max(0, Math.max(b.minZ - cam.z, cam.z - b.maxZ));
+                it.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                items.add(it);
+            }
+            for (int t = 0; t < 3; t++) budget.decide(items, q, painters::estimate);
+            worst[qi] = Math.max(worst[qi], budget.total());
+            StringBuilder costs = new StringBuilder();
+            for (com.celestialascent.client.fx.FxBudget.Item it : items) {
+                costs.append(' ').append(it.spec.kind()).append('/').append(it.spec.material()).append('=')
+                        .append(painters.estimate(it.spec, q, com.celestialascent.client.fx.FxForm.FULL));
+            }
+            for (com.celestialascent.client.fx.FxBudget.Item it : items) {
+                h.assertTrue(it.quality() == q && !it.silhouette(), what + " at " + q + ": " + it.spec.kind() + " " + it.spec.material() + " at "
+                        + it.quality() + (it.silhouette() ? " (silhouette)" : "") + ", " + items.size() + " effects cost " + budget.total()
+                        + " of " + q.budget + ":" + costs);
+            }
+            h.assertTrue(budget.total() <= q.budget, what + " at " + q + ": " + items.size() + " effects cost " + budget.total() + ", over its "
+                    + q.budget + ":" + costs);
+            if (qi == 0 && budget.total() == worst[0]) {
+                com.mojang.logging.LogUtils.getLogger().info("[BossFxMix] {} of {}: {} effects, {} vertices:{}", what, boss.bossId().getPath(),
+                        items.size(), budget.total(), costs);
+            }
         }
-        for (com.celestialascent.client.fx.FxBudget.Item it : items) {
-            h.assertTrue(it.quality() == com.celestialascent.client.fx.FxQuality.HIGH && !it.silhouette(), what + ": " + it.spec.kind() + " "
-                    + it.spec.material() + " at " + it.quality() + (it.silhouette() ? " (silhouette)" : "") + ", " + items.size()
-                    + " effects cost " + budget.total() + " of " + com.celestialascent.client.fx.FxQuality.HIGH.budget + ":" + costs);
+    }
+
+    /**
+     * The tempest's drawn ring is its hit ring (a golden check): at every radius it spreads through and every gap angle,
+     * every angle the ring hits ({@link StormTitan#inTempestGap} false) lies on a drawn arc and no angle in a gap does;
+     * no arc is longer than {@link StormTitan#TEMPEST_ARC_MAX} blocks.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "storm_fx_pure")
+    public static void tempestArcsAreItsHitRing(GameTestHelper h) {
+        for (double gap : new double[]{0, 0.7, 2.1, 3.3, 5.9}) {
+            for (double r : new double[]{StormTitan.TEMPEST_START, 8, 14, StormTitan.TEMPEST_START + (StormTitan.TEMPEST_TICKS - 1) * StormTitan.TEMPEST_SPEED}) {
+                List<double[]> arcs = StormTitan.tempestArcs(gap, r);
+                for (double[] a : arcs) {
+                    h.assertTrue((a[1] - a[0]) * r <= StormTitan.TEMPEST_ARC_MAX + 1e-9, "an arc " + (a[1] - a[0]) * r + " long at r " + r);
+                }
+                for (int k = 0; k < 3600; k++) {
+                    double ang = Math.PI * 2 * k / 3600;
+                    boolean drawn = false;
+                    for (double[] a : arcs) {
+                        double rel = ang - a[0];
+                        rel -= Math.floor(rel / (Math.PI * 2)) * Math.PI * 2; // into [0, 2 pi)
+                        drawn |= rel <= a[1] - a[0] + 1e-9;
+                    }
+                    boolean hits = !StormTitan.inTempestGap(gap, ang);
+                    // the gap's exact edge: both sides agree to a hair (the hit's test is strict)
+                    double edge = Math.min(Math.abs(Math.IEEEremainder(ang - gap, Math.PI)) - StormTitan.TEMPEST_GAP, 1);
+                    if (Math.abs(edge) < 1e-6) continue;
+                    CoreTests.eq(h, hits, drawn, "at " + Math.toDegrees(ang) + " degrees, gap " + gap + ", r " + r);
+                }
+            }
         }
-        if (samples[0] == 1 || budget.total() == worst[0]) {
-            com.mojang.logging.LogUtils.getLogger().info("[BossFxMix] {} of {}: {} effects, {} vertices:{}", what, boss.bossId().getPath(), items.size(),
-                    budget.total(), costs);
-        }
+        h.succeed();
     }
 }

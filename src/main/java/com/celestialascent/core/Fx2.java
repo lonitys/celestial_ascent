@@ -100,7 +100,13 @@ public final class Fx2 {
         /** Nebula: swirling violet, rose and teal gas with stars in it (the mod's own sprite), full bright, translucent. */
         NEBULA,
         /** Void: near-black violet, a faint glow at its edges, swallowing light (the mod's own sprite). */
-        VOID;
+        VOID,
+        /**
+         * Storm cloud (stage c, the Storm Titan): soft, nearly opaque billows of slate grey, lighter on their tops, darker
+         * underneath, lit by the world (dark at night), no glint and no band: never glass or water (the mod's own sprite,
+         * {@code fx_cloud}). A volume of it is rain under the cloud (as water).
+         */
+        CLOUD;
 
         private static final Material[] VALUES = values();
 
@@ -129,16 +135,31 @@ public final class Fx2 {
     public static final int PULSE = 1 << 5;
     /** A volume fills a box ({@code width} its half-size along x, {@code inner} along z) instead of a cylinder. */
     public static final int BOX = 1 << 6;
+    /*
+     * Flag bits (the coordinator's allocation for the lanes' additions, docs/bosses2/LANE-GUIDE.md §3.10): 0-6 the base's,
+     * 7 Stars (SPREAD), 8-10 the forced quality, 11-12 the Titans' effects lane (CLOSING, TURBULENT), 13-14 Empire, 15-16
+     * Stars, 17-18 the Titans' lane T1. Flags travel as a VarInt: the high bits cost a byte at most.
+     */
+    private static final int QUALITY_SHIFT = 8;
+    /** The forced quality's bits ({@link Spec#quality(int)}): no flag may use them. */
+    public static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
     /**
      * A funnel closes in ({@link Spec#closing}): it stands at its full radius from its first tick (it fades in, it does not
      * open or rise) and its radii shrink at a steady rate to a share of themselves by its end ({@code Fx2Hits.funnelScale}):
      * a storm's eye wall closing on the eye. Not for a whirlpool.
      */
-    public static final int CLOSING = 1 << 7;
-    private static final int QUALITY_SHIFT = 8;
-    private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
+    public static final int CLOSING = 1 << 11;
+    /**
+     * A tube churns ({@link #tube}): its radius swells and pinches along it and over time (noise, as a funnel's wobble,
+     * up to a third of it) and its surface is torn into lumps: a geyser's or a fountain's jet, not a smooth rod. Looks
+     * only ({@code Fx2Shapes}): {@code Fx2Hits.tubeRadius} and the jet's head and tail are unchanged.
+     */
+    public static final int TURBULENT = 1 << 12;
+    /** Every flag constant, for the allocation check ({@code Fx2Tests.flagBitsAreDistinct}). */
+    public static final int[] FLAGS = {1, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 11, 1 << 12};
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | CLOSING | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | CLOSING | TURBULENT
+            | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -208,7 +229,8 @@ public final class Fx2 {
      * @param mask   gaps of a wave or wall: bit i set means lane i (of {@link #LANES}) is filled; a volume's density in per
      *               cent ({@link #NO_GAPS}: 100); debris's {@link Piece} id (low 8 bits) and count (the 16 bits above)
      * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
-     *               {@link #PULSE}, {@link #BOX}
+     *               {@link #PULSE}, {@link #BOX}, {@link #CLOSING} (bit 11), {@link #TURBULENT} (bit 12); bits 8-10 hold
+     *               the forced quality
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {

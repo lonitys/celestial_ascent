@@ -967,19 +967,19 @@ accents (sparks, a few gust puffs).
 | Move / moment | What it draws |
 |---|---|
 | `lightning_call` | 8 ticks before the impact an arc crackles across each circle (the ground charges); on the impact a bolt on every circle |
-| `wind_gust` | 7 thin pale jets (water tinted 0xE4ECF4, widening) fanning over the cone it showed, 10 ticks; 3 vanilla gust puffs |
+| `wind_gust` | 7 thin pale streaks (a faint grey-blue light `0x7C8A9C`, additive, widening) fanning over the cone it showed, 10 ticks; 3 vanilla gust puffs |
 | `thunder_clap` | a shock ring of its light racing out over the circle (a light pool with a hollow middle, 12 ticks), 6 arcs from its hands (`CLAP_HANDS`) to the ground round it, chips of the ground flung up (rock debris) |
 | `thunder_spear` | the spear is a lance of light (`Fx2.beam`, pulsing, white-blue) shooting from `SPEAR_HAND` to the ground over the last 6 ticks of its flight (it lands on the burst), stopped as it bursts; the burst: a bolt, a shock ring of 3 and 4 arcs |
 | `sky_bolt` | a bolt from the sky onto the flier's body, and an arc on from it down to the ground under it (it is earthed) |
 | `storm_dash` | each step an arc from where it was to where it is (a crackling trail along its way) and one down to the ground beside it |
-| `chain_lightning` | each leap an arc from the last link to the next (12 ticks); where a player's circle is struck its ground flashes (a light pool) and crackles |
+| `chain_lightning` | each leap an arc from the last link to the next (18 ticks, glow 0.75, core 0.13: thick enough by day); a bolt from the sky where it lands; where a player's circle is struck its ground flashes (a light pool) and crackles |
 | `static_field` | each field a disc of its light (a light pool, its whole life) with 3 arcs crackling across it all the time; each pulse 4 zaps leap up off its rim to over its middle. Stopped with the field (a stage change takes them) |
-| `tempest` | in its windup arcs crackle round the ring's start; while it spreads a ring of arcs at its radius, re-made every 2 ticks (each lives 3), none across a gap, so the gaps read; a downpour over all of it (rain of 22, density 2); its bolts every 6 ticks; stopped with the attack |
-| `eye_of_storm` | in its windup its cloud wall spreads out to the storm's edge (a funnel of water tinted slate 0x4E5866, turning counter-clockwise, 10 high) and stands; on the impact the closing wall (`eyeWallSpec`: `Fx2.CLOSING`, its foot exactly `wallRadius(k)`) replaces it and closes to the eye's rim by its end; arcs crawl up the wall every 3 ticks, its bolts every 6; stopped with the attack |
+| `tempest` | in its windup arcs crackle round the ring's start; while it spreads its ring of arcs at its radius, split at the gaps' exact edges (`tempestArcs`: each lit stretch from `gap + TEMPEST_GAP` to the next gap's edge, arcs of at most 5 blocks; drawn where the drifting gaps stand in the middle of the arcs' 3-tick life), re-made every 2 ticks; a downpour (storm rain of 22, density 2); its bolts every 6 ticks; stopped with the attack |
+| `eye_of_storm` | in its windup its cloud wall (the CLOUD material, turning counter-clockwise, 10 high) spreads out to the storm's edge and stands; on the impact the closing wall (`eyeWallSpec`: `Fx2.CLOSING`, its foot exactly `wallRadius(k)`, its wobble within half a block) replaces it and closes to the eye's rim by its end; arcs crawl up the wall every 3 ticks, its bolts every 6; stopped with the attack |
 | sky strikes, rods | a bolt on each; during a rod's 20-tick warning an arc crackles up the rod (a storm point: across its circle); the rods' growth bolts and the stage-3 ring of bolts are bolts |
-| its storm (stage 2 on) | rain over its home (`STORM_RAIN_RADIUS` 28, 24 high, slanted, density 1, 1.4 in stage 3), always (the weather's thunderstorm still needs the cycle), made again when it ran out or after a reload (`passiveTick`, `storm`) |
-| stage change | its own burst (`stageChangeFx`, instead of the framework's ring of particles): a shock ring of light out to the shockwave's reach, 8 arcs thrown from its hips to the ground round it |
-| intro | the knot of storm it sleeps in is a low whirl of its cloud round it (a funnel opening from its first tick); the strike is a bolt onto it; on the wake the knot stops and its storm bursts out (`stormBurst`: a ring of its light racing out over the ground, 8 arcs flung to its sides and behind it); the clap's four bolts |
+| its storm (stage 2 on) | storm rain over its home (a CLOUD volume: rain under a dark slate gloom for a camera inside; `STORM_RAIN_RADIUS` 28, 24 high, slanted, density 1, 1.4 in stage 3), always (the weather's thunderstorm still needs the cycle), made again when it ran out or after a reload (`passiveTick`, `storm`) |
+| stage change | its own burst (an override of `stageBurst`, instead of the framework's ring of particles): a shock ring of light out to the shockwave's reach, 8 arcs thrown from its hips to the ground round it, 5 bolts from the sky striking on the ring |
+| intro | the knot of storm it sleeps in is a low whirl of cloud round it (a CLOUD funnel opening from its first tick); the strike is a bolt onto it; on the wake the knot stops and its storm bursts out (`stormBurst`: a ring of its light racing out over the ground, 8 arcs flung to its sides and behind it); the clap's four bolts |
 | death | the arcs beat: 3 arcs from its chest into the ground beside and behind it; the last bolt onto it; the burst: `stormBurst` every way |
 | hiding | a bolt where it leaves and where it lands |
 
@@ -1013,8 +1013,8 @@ looked at. Fixed from the shots: the gust's streaks read as water (now a faint l
 AI for the stage change, the death's and the wake's whirl of cloud wrapped the body like a glass bucket (now a ring of
 light on the ground; this last change is covered by the tests but was not shot again).
 
-**Known limits.** The cloud funnels (the intro's knot, the eye's wall) are water tinted slate: they read as a turning
-wall of grey water more than as cloud (no cloud material in Fx 2.0). No cloud ceiling (budget). Its bolts come from 26
+**Known limits.** No cloud ceiling (a sheet over the arena is over the budget): under the storm the sky's gloom is the
+storm rain's fog, for a camera inside it. Its bolts come from 26
 blocks over the strike, so a camera close under one sees only its lower part.
 
 **Shared files touched (stage c, Storm):**
@@ -1024,7 +1024,7 @@ blocks over the strike, so a camera close under one sees only its lower part.
 | `core/Fx2.java` | the flag `CLOSING` (appended, bit 7) and `Spec.closing(endShare)`; `problem`/`sanitized` check its share |
 | `core/Fx2Hits.java` | `closes`, `funnelEnd`; `funnelScale` of a closing funnel (every other funnel unchanged, the golden values too) |
 | `core/Fx2Shapes.java` | a closing funnel stands from its first tick (no rise) |
-| `boss/CelestialBoss.java` | the hook `stageChangeFx(newPhase)` (default false: the generic ring as before) |
+| `boss/CelestialBoss.java` | `stageBurst` protected (the one-word change every lane makes) and `attackEndedEarly()` (the Stars lane's, verbatim) |
 | `client/Showcase.java` | `stormFxShots()`, `stormFx(...)`, one call in `stormShots()` |
 | `test/Fx2PaintTests.java` | the Storm entry of `bossStageThreeMixesHoldAtHigh` is its own effects now |
 | `docs/bosses2/LANE-GUIDE.md` | §3.10 "Added in stage c" |
@@ -1533,20 +1533,20 @@ heap it wakes in, which jolts on the heaves).
 
 | Move / moment | What it draws |
 |---|---|
-| `meteor` | each meteor a molten boulder (lava-bomb debris, size 1.1, ember trail) thrown down on a slant from 5 off and about 10 up, landing on the tick its hit does (`lavaBomb`: the fall is closed form, its landing tick read off `Fx2Shapes.debris` and its start delayed to match); on landing a splash of lava over its circle (a lava pool spreading and crusting, 50 ticks) and 10 molten gobs flung out |
+| `meteor` | each meteor a molten boulder (a lava bomb of size 1.1: past `DebrisPainter.BOULDER` it draws three crusted basalt lumps round its glowing core and a trail of 12 embers) thrown down on a slant from 5 off and about 10 up, landing on the tick its hit does (`lavaBomb`: the fall is closed form, its landing tick read off `Fx2Shapes.debris` and its start delayed to match); on landing a splash of lava over its circle (32 ticks) and 10 molten gobs flung out |
 | `eruption` | a ring of lava surging out over its circle (a lava pool with a hollow middle), molten gobs and rock flung out, then rings of lava jets bursting up behind it 2, 4 and 6 blocks out, 3 ticks apart (3, 5, 7 tubes) |
-| `flame_breath` | 8 ticks before its impact a jet of flame shoots out of its maw (`BREATH_MOUTH`, exported as the point `breath_mouth`) down along the cone it showed: a white-hot core in an orange sheath (two light tubes widening to the cone's end), two thinner tongues fanning to its sides, embers and heat haze over the cone (density 2); it fills the cone as the first hit lands and stops with the attack |
+| `flame_breath` | 8 ticks before its impact heat and embers rise over the cone (density 3); from 3 ticks before, every 3 ticks, four short tongues of flame (turbulent tubes of dim orange light, 6 ticks each) lick out of its maw (`BREATH_MOUTH`, exported `breath_mouth`) to random points over the cone it showed, so the fire flickers; stopped if the breath is cut |
 | `magma_fist` | the punch: a splash of lava over the punch circle, molten gobs and rock flung; the crack line is a surge of lava (`crackSurge`: a lava wave 1.4 high, 1 each side, a block a tick) breaking out at the circle's rim and running along the line; embers rise off the line for its magma's 200 ticks |
-| `fire_geyser` | 8 ticks before, the ground under the flier bubbles (a small lava pool); on the impact a jet of lava from the ground under it to past it in 2.5 ticks, a sheath of fire round it, gobs falling back round its foot, a splash at its foot |
+| `fire_geyser` | 8 ticks before, the ground under the flier bubbles (a small lava pool); 3 ticks before the impact a churning jet of lava with a sheath of fire shoots up from the ground under it, its head at the flier on the impact; gobs fall back round its foot, a splash there; the pool and the jet stop if the attack is cut |
 | `lava_pool` | each pool its lava (a lava pool, molten under a drifting crust, shedding embers), drawn longer than its zone can stand (it never shrinks while it burns) and stopped with it |
 | `obsidian_shell` | parts of the model (below); as it rises the lava under its feet crusts over and embers rise; each plate that falls bursts into obsidian shards (rock debris tinted 0x2A1C3A) and a gob or two of lava; broken, a burst of shards and gobs off it |
-| `lava_geysers` | 9 ticks before, each circle bubbles (a small lava pool); 4 ticks before, a jet of lava shoots up out of each (5.5 high, full on the impact), gobs fall back round it, a splash at its foot |
-| `cataclysm` | while each set's warning fills, a glowing seam along each fissure (a lava wall 0.3 high); 5 ticks before each set erupts, a wall of lava rises along each of its fissures (3 high, `Fx2.wall`), standing at full height on the eruption, then falls; molten gobs flung up along each |
+| `lava_geysers` | 9 ticks before, each circle bubbles (a small lava pool); 5 ticks before (`GEYSER_LEAD`), a churning jet of lava (`TURBULENT`, 5.5 high, full on the impact) and a thinner one beside it shoot up out of each, spray thrown off their heads, a splash at their feet; they stand 7 ticks past the hit and drop; pools and jets stop if the attack is cut |
+| `cataclysm` | while each set's warning fills, a glowing seam along each fissure (a lava wall 0.3 high) until its wall rises; 5 ticks before each set erupts, a wall of lava rises along each of its fissures (3 high, `Fx2.wall`), standing at full height on the eruption and falling back within 9 ticks of it; molten gobs flung up along each; seams and walls stop if it is cut |
 | `molten_rain` | each glob a lava bomb (size 0.6, from about 7 up and 3 off) landing on its hit's tick; a splash in its circle (a pool of 1.35, 34 ticks) and 5 gobs |
 | stage 2 cracks | as the magma runs out, a low surge of lava runs along each crack line with it (a lava wave 0.8 high, the cracks' pace); then heat and embers rise over the cracked arena (an embers volume round their middle, as far out as they run, density 0.9), made again when it ran out or after a reload |
 | stage 3 streams | each segment a molten channel: a thick tube of lava (radius 0.95) half sunk in the ground (0.55), so a strip about the stream's width shows, its crust drifting; flowing out segment by segment from the inner end (each once the one before has filled, a block a tick, as the magma rows run); made again when gone |
-| the heat (stage 3) | each burn pulse an embers volume where it stands (its aura's radius, density 1.6, fading over the next one's start): embers and heat haze round it, the camera inside sees the air shimmer; the ring of flames thinned to an accent |
-| stage change | its own burst (`stageChangeFx`): a ring of lava surging out to the shockwave's reach, rock flung up; on the beat its fists strike (`fistsStrike`: a splash of lava and gobs at each) |
+| the heat (stage 3) | each burn pulse an embers volume where it stands (its aura's radius, density 1.6), the last pulse's stopped as it starts: embers and heat haze round it; the ring of flames thinned to an accent |
+| stage change | its own burst (an override of `stageBurst`): a ring of lava surging out to the shockwave's reach, rock flung up; on the beat its fists strike (`fistsStrike`: a splash of lava and gobs at each) |
 | intro | the crust stands (Fx displays, they jolt on the heaves); on the first heave lava wells up round its feet under the plates (a pool), and on each heave lava spits out through the cracks (thin lava tubes arcing out to its sides and behind it); on the burst the plates go and the crust flies apart as molten rock (rock and lava-bomb debris to its sides and a little back, clear of the card) and a ring of lava runs out round it; the slam: splashes at both fists and a ring of lava round them |
 | death | the knees: chips of the ground; the fists: a splash of lava at each; the crumble: a pool of lava it sinks into (`DEATH_POOL_RADIUS` 3.2, to the scene's end), rock and molten gobs flung out round it, embers rising (no spikes, no displays) |
 | hiding | a jet of lava bores along the opened line |
@@ -1594,8 +1594,8 @@ cracks' surge and heat, the streams flowing and standing, its heat from inside),
 and the AnimCheck (`[AnimCheck] PASS: 6850 frames watched`); every shot looked at. Fixed from the shots: the breath's light
 was a white screen for a camera inside the cone (dimmer colours), the geysers' eye shot stood inside a jet (moved).
 
-**Known limits.** The breath is still bright up close inside the cone (additive light, the core and sheath overlap); its
-flames are smooth light tubes, not flickering flame. The stream channels show their tube joints where segments bend. The
+**Known limits.** The breath's tongues are light tubes (no flame texture): they flicker and churn, but up close inside
+the cone they still glow over the view. The stream channels show their tube joints where segments bend. The
 meteors' trails are short (their fall is 16-20 ticks). The cracks' surge is low (0.8) and mostly hidden by the stage
 card in its scene.
 
@@ -1612,6 +1612,40 @@ card in its scene.
 | `tools/art/titans/validate.py` | `shell_*` bones counted apart from the base cubes (at most 40) |
 | stage textures | `gen_stages.py` re-run for the bigger atlas: only the Magma Titan's four stage PNGs changed |
 | `docs/bosses2/LANE-GUIDE.md` | §3.10 "Added in stage c" (the toggled bones, the tinted rock, jets and walls that hit up their drawn height, the budget note) |
+
+### Fix round (stage-c review)
+
+The review rated the lane ready after fixes. What changed, item by item, with its test:
+
+| Item | Change | Test |
+|---|---|---|
+| Flag bits | `CLOSING` moved to bit 11 (Stars holds 7 with `SPREAD`); `TURBULENT` on 12; `Fx2.FLAGS`, `QUALITY_BITS` public; the allocation table in LANE-GUIDE §3.10 | `Fx2Tests.flagBitsAreDistinct` |
+| Tempest gaps | the ring split at the gaps' exact edges (`tempestArcs`), arcs of at most 5 blocks | `tempestArcsAreItsHitRing` (3600 angles, 5 gap angles, 4 radii: drawn exactly where it hits) |
+| Early ends | `attackEndedEarly()` copied from the Stars lane verbatim; `endAttackFx` stops a cut attack's `attackFx` (the spear's lance, the geysers' pools and jets, the cataclysm's seams and walls, the fire geyser's pool and jet, the breath's flames), a finished one's run out | `cutAttacksStopTheirEffects` (Magma: a geyser cut, a cataclysm cut), the spear cut in Storm's `effectsStartAndStopWithTheirAttacks` |
+| Stage-burst hook | `stageChangeFx` gone; both titans override the protected `stageBurst`, as every lane does | (the stage tests) |
+| Unshot scenes | the intro, the death and the Storm burst of both bosses shot (below) | |
+| Magma budget | the heat's last volume stops at the next pulse; the seams stop as their walls rise; glob splashes 14 ticks, meteor splashes 32; stream tubes without the hot band; the cracks' heat at density 0.6 | `stageThreeMixHoldsAtHigh` with four players (4 pools, 4 aimed globs a volley, a second set of pools under the cataclysm): at most 63.8k at high, 44.4k at medium, 34.7k at low, each under its budget |
+| Lava particles | every vanilla `LAVA` particle gone from the Magma Titan (the checkered squares): `ambientParticle()` is `DRIPPING_LAVA`, the accents are its Fx lava | (shots) |
+| Cloud | `Fx2.Material.CLOUD` with its own sprite `fx_cloud` (billows lit from above, slate): the eye wall, the intro knot; a cloud volume is storm rain under a dark slate gloom (the storm, the tempest) | `kindAndMaterialIdsAreSafe` (id 6) |
+| Daylight bolts | `BoltPainter.daylight`: by day a wider glow and a dark rim round the core; the night look unchanged | (shots) |
+| Chain | glow 0.75, core 0.13, 18 ticks, a bolt where it lands | (shots) |
+| Storm stage burst | 5 bolts from the sky on the shockwave ring | `stageThreeBoltsFitThePlainScene` counts only the call's bolts |
+| Turbulent jets | `TURBULENT` in the tube's shape (looks only); the geysers two jets each with spray, the fire geyser | `shapesStayInsideTheirBounds` |
+| Flickering breath | short turbulent tongues every 3 ticks, denser embers | `effectsStartAndStopWithTheirAttacks` |
+| Small surge lobes | the lava wave's lobes and nose plates scale with its width (horizontal and crust only; every pinned hit value unchanged) | `Fx2Tests.hitFrontsAreUnchanged` |
+| Meteor | a molten boulder: crusted lumps round the glowing core, a longer trail | |
+| Minors | the fire geyser's jet 3 ticks before its impact; `GEYSER_LEAD` 5; jets and walls fall back 7-9 ticks after their hit; the eye wall's wobble under its band; `geyserJetsReachUpTheirColumn` at the head -0.3 and +0.6; docstrings; dead code; `validate.py`'s per-model `toggled` prefixes; the scene points exported (`clap_hands`, `intro_*`, `death_*`, the shell plates) | |
+
+Budget numbers (the real mixes, nothing lowered, each under its budget): Storm 47.8k at high, 32.0k at medium, 21.5k at
+low; Magma's four-player worst case 63.8k, 44.4k, 34.7k. Not done: a cloud ceiling (a coarse sheet is still over the
+budget), volumes that know roofs (noted in §3.10), a shared `attackFx` helper (left for the merge, beside Stars' own).
+
+Shared files in this round: `core/Fx2.java` (flags, CLOUD), `core/Fx2Shapes.java` (TURBULENT, the closing wobble, the
+lobes' scale, STORM_RAIN, CLOUD's volume style), `client/fx/SheetPainter.java`, `VolumePainter.java`, `BeamPainter.java`,
+`BoltPainter.java`, `DebrisPainter.java`, `FxSprites.java`, `FxRenderer.java` (one line: the daylight), `client/FxShowcase.java`
+(`cloudsAndChurn`), `boss/CelestialBoss.java` (`stageBurst` protected, `attackEndedEarly`, `stageChangeFx` gone),
+`test/Fx2Tests.java`, `test/Fx2PaintTests.java`, `tools/art/fx/gen_fx_textures.py` (`fx_cloud`; every other sprite
+byte-identical), `tools/art/titans/validate.py`, `docs/bosses2/LANE-GUIDE.md`.
 
 ## Open for phase 3 (the Titans lane)
 
