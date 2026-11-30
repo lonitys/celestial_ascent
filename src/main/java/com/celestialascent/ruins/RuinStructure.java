@@ -62,15 +62,28 @@ import java.util.concurrent.ExecutionException;
 public final class RuinStructure extends Structure {
     /**
      * The terrain skirt's settings: margins (blocks) around the core and around the outer buildings (the wider, the gentler
-     * a high rise blends; the largest counts toward the 128-block range), and how far it may cut or fill.
+     * a high rise blends; the largest counts toward the 128-block range), how far it may cut or fill, and the buildings that
+     * get no shore ({@code no_shore}: regular expressions found in their template names; a pier or a tower standing in the
+     * water by design). Every other building at the water's edge gets one ({@link RuinSkirtPiece#SHORE_BAND}).
      */
-    public record SkirtRules(int margin, int buildingMargin, int maxCut, int maxFill) {
+    public record SkirtRules(int margin, int buildingMargin, int maxCut, int maxFill, List<String> noShore) {
+        public SkirtRules(int margin, int buildingMargin, int maxCut, int maxFill) {
+            this(margin, buildingMargin, maxCut, maxFill, List.of());
+        }
+
         public static final Codec<SkirtRules> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.intRange(2, 24).optionalFieldOf("margin", 12).forGetter(SkirtRules::margin),
                 Codec.intRange(2, 24).optionalFieldOf("building_margin", 8).forGetter(SkirtRules::buildingMargin),
                 Codec.intRange(0, 32).optionalFieldOf("max_cut", 16).forGetter(SkirtRules::maxCut),
-                Codec.intRange(0, 32).optionalFieldOf("max_fill", 16).forGetter(SkirtRules::maxFill)
+                Codec.intRange(0, 32).optionalFieldOf("max_fill", 16).forGetter(SkirtRules::maxFill),
+                Codec.STRING.listOf().optionalFieldOf("no_shore", List.of()).forGetter(SkirtRules::noShore)
         ).apply(i, SkirtRules::new));
+
+        /** Whether a building (by its template name) gets a shore. */
+        public boolean shore(String piece) {
+            for (String p : noShore) if (java.util.regex.Pattern.compile(p).matcher(piece).find()) return false;
+            return true;
+        }
     }
 
     public static final MapCodec<RuinStructure> CODEC = RecordCodecBuilder.<RuinStructure>mapCodec(i -> i.group(
@@ -259,33 +272,15 @@ public final class RuinStructure extends Structure {
      */
     public static RuinSkirtPiece skirt(GenerationContext ctx, List<StructurePiece> pieces, SkirtRules rules, int groundLevel) {
         List<RuinSkirtPiece.Footprint> fps = new ArrayList<>();
-        SiteSearch.Terrain terrain = null;
         for (int k = 0; k < pieces.size(); k++) {
             if (!(pieces.get(k) instanceof PoolElementStructurePiece pe) || !surfacePiece(pe, k == 0)) continue;
             var f = RuinSkirtPiece.footprint(ctx.structureTemplateManager(), pe, k == 0 ? rules.margin() : rules.buildingMargin(), k == 0,
                     k == 0 ? groundLevel : 0);
-            if (f != null && k != 0) {
-                if (terrain == null) terrain = SiteSearch.terrain(ctx);
-                f = f.withShore(!inWater(terrain, f));
-            }
+            if (f != null && k != 0) f = f.withShore(rules.shore(RuinAudit.name(pe)));
             if (f != null) fps.add(f);
             else if (k == 0) return null;
         }
         return fps.isEmpty() ? null : new RuinSkirtPiece(fps, rules.maxCut(), rules.maxFill());
-    }
-
-    /**
-     * Whether a building stands in the water by design (a pier, a tower in a lake): four or all five of its footprint box's
-     * middle and inset corners are under water in the generator's terrain. Such a building gets no shore from the skirt;
-     * one at the water's edge does. From the generator, so every chunk of the start agrees.
-     */
-    static boolean inWater(SiteSearch.Terrain terrain, RuinSkirtPiece.Footprint f) {
-        int ix = Math.max(0, Math.min(2, f.sizeX() / 4)), iz = Math.max(0, Math.min(2, f.sizeZ() / 4));
-        int x0 = f.minX() + ix, x1 = f.minX() + f.sizeX() - 1 - ix, z0 = f.minZ() + iz, z1 = f.minZ() + f.sizeZ() - 1 - iz;
-        int[][] at = {{(x0 + x1) / 2, (z0 + z1) / 2}, {x0, z0}, {x1, z0}, {x0, z1}, {x1, z1}};
-        int wet = 0;
-        for (int[] a : at) if (terrain.surface(a[0], a[1]) > terrain.ground(a[0], a[1])) wet++;
-        return wet >= 4;
     }
 
     /**

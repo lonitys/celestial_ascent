@@ -78,11 +78,14 @@ A ruin's own registrations (vault loot, inscriptions, arenas, showcase tour) liv
 
 ## The skirt (`"skirt"`, `ruins/RuinSkirtPiece`)
 
-`{"margin": 16, "building_margin": 12, "max_cut": 16, "max_fill": 16}`, used with `"terrain_adaptation": "none"`.
+`{"margin": 16, "building_margin": 12, "max_cut": 16, "max_fill": 16}` (and optionally `"no_shore": [...]`, see Water), used with `"terrain_adaptation": "none"`.
+
+- **Steep hills:** on land rising more than about 0.7 blocks per block beyond a building's margin, some 2-block steps remain where the blend meets the hill (the land must climb what the pad and apron did not; a 1-D model of the pull shows it for every curve that keeps the land flat near the pad). Keep buildings off such slopes, or give the ruin a wider `building_margin`.
 
 - **Footprints:** each surface piece's footprint is the set of columns its floor layer fills (the core's `ground_level` layer, a building's bottom layer). The core's is irregular.
 - **How it blends:**
   - The land on a footprint is set to that piece's floor (its pad), also for a building inside the core's margin.
+  - **A level apron round buildings:** within 2 blocks of a building's footprint (`BUILDING_APRON`) the land stays at its pad; its blend starts beyond and still ends by the margin. Without it the land rose two blocks within three of the frost_1 vault hall's wall on its uphill side. The core has none (its irregular edge does that job).
   - Around it, the land is pulled toward the floor over a span that grows with the height to make up. The blend's own slope stays at 0.6 blocks per block or less, up to the margin.
   - Where several footprints reach, the floor the land moves toward is their mix, each weighted by its pull over its distance squared: next to a building its own floor counts, not the core's.
   - The span wanders by up to 20 % with the angle round each footprint (an unstretched span takes at most 88 % of the margin, so it can grow too), the distance is warped by up to 1.5 blocks in the middle of the band (a smooth noise, 10-block cells), and the height is dithered (0.4 of a block) before rounding. The slope's steps meander; they no longer run round the ruin in rings.
@@ -106,7 +109,7 @@ A ruin's own registrations (vault loot, inscriptions, arenas, showcase tour) liv
   - Columns under water are only ever filled above the water. Nothing is cut below sea level.
   - Inside the core, water over its floor stays (the tide pool needs it).
   - **Buildings never stand in water:** under a building's footprint and within 2.5 blocks of it (`SHORE_BAND`; a path's end touching the building lies in that band) the water is filled up to the building's pad with the local shore: sand in sandy biomes and on beaches, else grass over dirt, snowy under a snow layer where it is cold enough to snow. That happens even where the pad is the water's own height (a frozen lake's top), which the plain blend never fills. Open water farther out stays.
-  - Not for a building that stands in the water by design: one with four or five of its footprint's middle and inset corners under water in the generator's terrain (a pier, a tower in a lake: `RuinStructure.inWater`) gets no shore. Not either where the water's top lies more than a block above the pad, or the fill would be deeper than `max_fill`.
+  - Not for a building that stands in the water by design (a pier, a tower in a lake): name it in the skirt's `"no_shore"` (regular expressions found in template names, e.g. `["pier", "sea_tower"]`; frost names none, so its arrival gate on a frozen lake gets its shore). Not either where the water's top lies more than a block above the pad, or the fill would be deeper than `max_fill`.
 - **Ravines:** a fill reaches at most `max_fill` minus the distance to the nearest footprint, and never higher than the blend still reaches beyond the column. A ravine is plugged near the ruin and slopes down along itself, a block per block at most, never a free-standing plug.
 - **No snow blocks near walls:** within 6 blocks of a footprint no snow block stays on top, also where the land keeps its height: snowy grass with a snow layer instead (dirt below). In the `ice_spikes` biome the band is 12 blocks (`SNOW_FREE_ICE_SPIKES`): its big spikes are wider and lean, and one reached the frost_2 vault hall's wall from 7 blocks. Vanilla's ice spikes start on snow blocks and grew against the frost walls.
 - **Height cap:** nothing more than 6 blocks above the skirt's box changes (the retrogen's player-build scan reaches 6 over the start's box).

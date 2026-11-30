@@ -69,7 +69,8 @@ import java.util.Set;
  *   <li>Ice with water under it is water. Columns under water are only ever filled above the water; nothing is cut below
  *       sea level, so no dry pit opens beside water. Under a building and within {@link #SHORE_BAND} of it the water is
  *       filled up to its pad with the local shore, even where the pad is the water's own height (a building at a path's
- *       end never stands in a lake), unless the building stands in the water by design ({@link Footprint#shore}). The
+ *       end never stands in a lake), unless the building stands in the water by design ({@link Footprint#shore}: the
+ *       skirt's {@code no_shore} names it). The
  *       core's water stays (the tide shrine's pool needs it), and so does open water elsewhere.</li>
  *   <li>A fill reaches at most {@code max_fill} minus the distance to the nearest footprint above the old ground, and
  *       never higher than the blend still reaches beyond the column, so a ravine at the edge is plugged near the ruin and
@@ -113,7 +114,7 @@ public final class RuinSkirtPiece extends StructurePiece {
      * One rigid piece's footprint: the column box, the template's floor height, the blend margin, whether it is the core,
      * the footprint bits, (core only) the columns with template blocks above the floor layer, and (buildings) whether it
      * gets a shore: solid ground under and round it where it stands at the water's edge ({@link #SHORE_BAND}). A building
-     * standing in the water by design (a pier: most of it over water as the ruin is assembled) gets none.
+     * standing in the water by design (a pier, named in the skirt's {@code no_shore}) gets none.
      */
     public record Footprint(int minX, int minZ, int sizeX, int sizeZ, int floorY, int margin, boolean core, long[] mask, long[] built, boolean shore) {
         public Footprint(int minX, int minZ, int sizeX, int sizeZ, int floorY, int margin, boolean core, long[] mask, long[] built) {
@@ -344,6 +345,12 @@ public final class RuinSkirtPiece extends StructurePiece {
      * blend.
      */
     static final float STRETCH = 0.2f, BASE_CAP = 0.88f, STEEPEST = 0.9f;
+    /**
+     * How far (blocks) round a building's footprint the land stays at its pad (a level apron): the blend starts beyond it.
+     * Without it the land rose two blocks within three of a vault hall's wall on an uphill side (frost_1). The core has
+     * none: its irregular edge is its apron.
+     */
+    public static final int BUILDING_APRON = 2;
     /** The dither's height (blocks) before rounding, and its noise cell. */
     static final float DITHER = 0.4f;
     static final int DITHER_CELL = 5;
@@ -452,9 +459,11 @@ public final class RuinSkirtPiece extends StructurePiece {
             }
             int rise = h0 - (f.floorY() + 1);
             float stretch = noise ? stretch(k, x, z) : 1;
-            float w = pull(d, rise, f.margin(), stretch, noise);
+            // A building keeps a level apron at its pad; its blend starts beyond it and still ends by the margin.
+            int apron = f.core() ? 0 : BUILDING_APRON;
+            float w = d <= apron ? 1 : pull(d - apron, rise, f.margin() - apron, stretch, noise);
             if (w <= 0) continue;
-            reach = Math.max(reach, span(Math.abs(rise), f.margin(), stretch, noise) - d);
+            reach = Math.max(reach, apron + span(Math.abs(rise), f.margin() - apron, stretch, noise) - d);
             double share = w / (d * (double) d + 0.25);
             total += share;
             sum += share * (f.floorY() + 1);

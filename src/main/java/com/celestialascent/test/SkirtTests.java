@@ -216,6 +216,62 @@ public final class SkirtTests {
     }
 
     /**
+     * A building on land rising 6 blocks above its floor keeps a level apron: within 2 blocks of its footprint the land
+     * lies at its pad (it rose two blocks within three of a vault hall's wall on frost_1's uphill side), and the land still
+     * meets the hill by the margin. The core keeps its blend as it was (no apron).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void skirtKeepsALevelApronRoundBuildings(GameTestHelper h) {
+        var core = disc(0, 0, R, 70, MARGIN, true);
+        var hall = disc(40, 0, 4, 70, 12, false);
+        RuinSkirtPiece skirt = new RuinSkirtPiece(List.of(core, hall), MAX, MAX);
+        int pad = 71, hill = pad + 6;
+        List<String> high = new ArrayList<>();
+        int checked = 0;
+        for (int x = 40 - 8; x <= 40 + 8; x++) {
+            for (int z = -8; z <= 8; z++) {
+                double d = Math.hypot(x - 40, z) - 4;
+                if (d <= 0.5 || d > 2) continue;
+                checked++;
+                long t = Math.round(skirt.target(x, z, hill));
+                if (t != pad && high.size() < 6) high.add(x + " " + z + ": " + t);
+            }
+        }
+        h.assertTrue(checked > 20, "apron columns checked: " + checked);
+        CoreTests.eq(h, List.of(), high, "apron columns off the pad");
+        double far = skirt.target(40 + 4 + 12, 0, hill);
+        h.assertTrue(Double.isNaN(far) || Math.round(far) == hill, "the hill by the margin's end: " + far);
+        h.assertTrue(Math.round(skirt.target(R + 6, 0, hill)) > pad, "the core has no apron (its blend starts at its edge): " + skirt.target(R + 6, 0, hill));
+        h.succeed();
+    }
+
+    /**
+     * Which buildings get a shore: every one, unless its template name matches the skirt's {@code no_shore} patterns (a
+     * pier, a tower standing in a lake by design). The frost shrine names none, so its arrival gate gets one too (it stood
+     * on a frozen lake: frost_0_approach).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void skirtShoresEveryBuildingButTheOnesNamedOtherwise(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, RuinTests.FROST, LAYER_X, Z);
+        List<net.minecraft.world.level.levelgen.structure.StructurePiece> pieces = new ArrayList<>(start.getPieces());
+        pieces.removeIf(p -> p instanceof RuinSkirtPiece);
+        var gen = level.getChunkSource().getGenerator();
+        var ctx = new Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(), level.getChunkSource().randomState(),
+                level.getStructureManager(), level.getSeed(), start.getChunkPos(), level, b -> true);
+        RuinStructure frost = RuinTests.FROST.ruin(level);
+        var rules = frost.skirt().orElseThrow();
+        CoreTests.eq(h, List.of(), rules.noShore(), "the frost shrine names no building without a shore");
+        var all = RuinStructure.skirt(ctx, pieces, rules, 0).footprints();
+        h.assertTrue(!all.get(0).shore() && all.stream().skip(1).allMatch(RuinSkirtPiece.Footprint::shore), "every building has a shore, the core none");
+        var noGate = new RuinStructure.SkirtRules(rules.margin(), rules.buildingMargin(), rules.maxCut(), rules.maxFill(), List.of("approach_gate"));
+        var some = RuinStructure.skirt(ctx, pieces, noGate, 0).footprints();
+        long without = some.stream().skip(1).filter(f -> !f.shore()).count();
+        CoreTests.eq(h, 1L, without, "a building named in no_shore gets none (the arrival gate)");
+        h.succeed();
+    }
+
+    /**
      * The blend is not a set of concentric terraces: the span wanders with the angle and the height is dithered, so many
      * columns differ from the plain blend, by two blocks at most (the steps' edges wander), while the land right at the core
      * stays at its floor, and still no column stands two blocks above its neighbour.
