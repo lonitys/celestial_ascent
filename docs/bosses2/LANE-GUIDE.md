@@ -553,6 +553,13 @@ for (LivingEntity e : enemiesIn(box))
   player standing across a vortex on dry ground in: from 14 out they saw nothing but the bowl's inside. With `SHALLOW`
   the rim stays at most `Fx2Shapes.SHALLOW_RIM` (0.4): the Colossus's gravity well and the Sovereign's black hole.
   `Fx2ShallowTests`.
+- **Upright rifts** need no new kind: a funnel whose axis lies flat and is short (`EnderColossus.riftSheet`,
+  `VoidSovereign.riftSheet`: from and to 0.4 apart along the facing, `inner` a fifth of the radius) draws a swirling
+  disc standing up, a portal to step through.
+- The Empire lane's stage-3 mixes are in their own test, `EmpireFxBudgetTests` (so the lanes' edits to
+  `bossStageThreeMixesHoldAtHigh` merge cleanly): Sentinel 11k / 14k, Colossus 27k / 11k / 9k, Sovereign 68k (the
+  throne's open trenches in its darkness with a black hole) / 17k / 25k. A pool's estimate grows with its whole disc
+  (a ring pool 18 wide costs 34k at high, whatever its band), so draw one pool for several rings, never one a ring.
 
 ---
 

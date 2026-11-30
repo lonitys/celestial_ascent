@@ -98,6 +98,34 @@ public final class EmpireFxBudgetTests {
         List<Spec> inversion = new ArrayList<>(List.of(ambient, Fx2.motes(c, 16, 7, 64).density(2).wind(0, 1.8, 0).seed(440)));
         for (int n = 0; n < 4; n++) inversion.add(Fx2.pool(c.add(4 * n - 6, 0, 6), 1.4, 14).inner(0.9).material(Material.VOID).seed(441 + n));
         mixes.put("Colossus inversion", inversion);
+        // The Void Sovereign in stage 3: the abyssal throne with all six trenches open (each a ring of void, the motes rising
+        // out of them all) in its darkness, with a black hole pulling on the safe disk; the Unmaking's blast in the
+        // darkness; void_chains on three players. Its ambient motes and the darkness (two as one is made again where it
+        // stands and the old one fades) in each.
+        Vec3 v = o;
+        Spec vAmbient = Fx2.motes(v, 2.8, 5.0, 60).density(0.6).wind(0, 0.7, 0).seed(500);
+        List<Spec> dark = List.of(vAmbient, com.celestialascent.abyss.VoidSovereign.darknessSpec(v).seed(501),
+                com.celestialascent.abyss.VoidSovereign.darknessSpec(v.add(1, 0, 1)).seed(502));
+        List<Spec> throne = new ArrayList<>(dark);
+        throne.add(Fx2.pool(v.subtract(0, 0.97, 0), com.celestialascent.abyss.VoidSovereign.THRONE_OUTER, 300)
+                .inner(com.celestialascent.abyss.VoidSovereign.THRONE_INNER).height(0.06).material(Material.VOID).seed(510));
+        throne.add(Fx2.motes(v.subtract(0, 1, 0), com.celestialascent.abyss.VoidSovereign.THRONE_OUTER, 4.5, 300)
+                .inner(com.celestialascent.abyss.VoidSovereign.THRONE_INNER).density(0.9).wind(0, 1.4, 0).seed(520));
+        throne.add(com.celestialascent.abyss.VoidSovereign.holeSpec(v.add(2, 0, 2), 86).seed(530));
+        throne.add(Fx2.dome(v.add(2, 0.7, 2), 0.8, 62).with(Fx2.SPHERE).height(0.8).material(Material.VOID).seed(531));
+        mixes.put("Sovereign throne", throne);
+        List<Spec> unmaking = new ArrayList<>(dark);
+        unmaking.addAll(List.of(Fx2.dome(v.add(4, 0, 6), 5, 12).height(2.0).material(Material.VOID).with(Fx2.NO_BAND).seed(540),
+                Fx2.debris(v.add(4, 0.3, 6), v.add(4, 0, 6), 4.5, Fx2.Piece.ROCK, 30).count(14).height(1.8).inner(0.3).seed(541),
+                com.celestialascent.abyss.VoidSovereign.riftSheet(v.add(4, 2.2, 6), new Vec3(0, 0, -1), 2.2, 18).seed(542),
+                com.celestialascent.abyss.VoidSovereign.riftSheet(v.add(-3, 2.2, 1), new Vec3(1, 0, 1), 2.2, 18).seed(543)));
+        mixes.put("Sovereign unmaking", unmaking);
+        List<Spec> chains = new ArrayList<>(dark);
+        for (int n = 0; n < 3; n++) {
+            chains.add(com.celestialascent.abyss.VoidSovereign.tendril(v.add(0, 3.6, 0), v.add(5 * n - 5, 1, 10), 110).seed(550 + n));
+            chains.add(com.celestialascent.abyss.VoidSovereign.tendrilHalo(v.add(0, 3.6, 0), v.add(5 * n - 5, 1, 10), 110).seed(560 + n));
+        }
+        mixes.put("Sovereign chains", chains);
         return mixes;
     }
 

@@ -5528,6 +5528,7 @@ public final class Showcase {
         sovereignLoopShots();
         sovereignArenaShots();
         sovereignMinionShots();
+        sovereignFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -5541,6 +5542,139 @@ public final class Showcase {
         }, null, 0, 0, CameraType.FIRST_PERSON));
         // The animation check's summary once the tour is over: "[AnimCheck] PASS ..." covers every frame of the run.
         STEPS.add(new Step(5, p -> client(AnimCheck::end), "boss2_void_sovereign_anim_check_result", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Its real effects (Fx 2.0, stage c) in the dark (night on its abyssal stone; a few by day), at their key moments: each
+     * attack frozen {@code frame} ticks after its impact (negative: in the windup) from the side, from above or at a
+     * player's eye height ({@code boss2_void_sovereign_fx_<attack>_t<k>[_high|_eye][_day]}); its stage-3 darkness; the
+     * throne's trenches as void; the intro's rift, the stage change's burst and the death's implosion.
+     */
+    private static void sovereignFxShots() {
+        // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), day}
+        Object[][] shots = {
+                {"void_cleave", 0, "stand_near", 1, 0, false}, {"void_cleave", 0, "stand_near", 2, 2, false},
+                {"void_meteors", 0, "stand", 12, 1, false}, {"void_meteors", 0, "stand", 22, 0, false}, {"void_meteors", 0, "stand", 22, 0, true},
+                {"black_hole", 0, "husks", -4, 1, false}, {"black_hole", 0, "husks", 20, 1, false}, {"black_hole", 0, "husks", 20, 2, false},
+                {"black_hole", 0, "husks", 20, 1, true},
+                {"abyssal_rend", 0, "stand", 2, 0, false}, {"abyssal_rend", 0, "stand", 4, 2, false}, {"abyssal_rend", 0, "stand", 2, 1, true},
+                {"shadow_step", 0, "stand_far", -12, 0, false}, {"shadow_step", 0, "stand_far", -5, 0, false}, {"shadow_step", 0, "stand_far", 1, 2, false},
+                {"void_snare", 0, "flier", -3, 0, false}, {"void_snare", 0, "flier", 1, 0, false},
+                {"wraith_call", 1, "stand", 2, 0, false},
+                {"collapse", 1, "stand", 3, 1, false}, {"collapse", 1, "stand", 30, 2, false},
+                {"void_chains", 1, "stand_far", -6, 0, false}, {"void_chains", 1, "stand_far", 20, 0, false}, {"void_chains", 1, "stand_far", 20, 2, false},
+                {"void_chains", 1, "stand_far", 20, 0, true},
+                {"unmaking", 2, "stand", -8, 0, false}, {"unmaking", 2, "stand", 15, 1, false}, {"unmaking", 2, "stand", 15, 2, false},
+        };
+        for (Object[] a : shots) sovereignFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // the stage-3 darkness round it, from outside and from inside it
+        for (int inside = 0; inside < 2; inside++) {
+            boolean in = inside == 1;
+            String shot = "boss2_void_sovereign_fx_darkness" + (in ? "_inside" : "");
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                cmd(p, sovereignSummon(2, VS_Z, true));
+                cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+                if (in) look(p, 3, 200, 4, 0, 201.5, 10);
+                else look(p, -16, 205, -10, 0, 202, 9);
+            });
+            step(60, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss boss = sovereign(p);
+                if (boss == null) return;
+                for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            });
+        }
+        // the throne's trenches as void: two rings gone, from above and from the ground
+        step(40, "boss2_void_sovereign_fx_throne_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, "time set 18000");
+            cmd(p, sovereignSummon(2, VS_Z, true));
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            look(p, -24, 222, -14, 0, 199, 10);
+        });
+        step(31 + 40 + 72 + 10, "boss2_void_sovereign_fx_throne", 0, 0, CameraType.FIRST_PERSON, p -> sovereignForce(p, "abyssal_throne"));
+        step(12, "boss2_void_sovereign_fx_throne_ground", 0, 0, CameraType.FIRST_PERSON, p -> look(p, 2, 200, 3, 9, 199, 18));
+        // the intro's rift and its star kindling, the stage change's burst, the death's implosion
+        for (int t : new int[]{4, 18, 29}) {
+            String shot = "boss2_void_sovereign_fx_intro_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                // from above, looking down past it: the rift at its feet stands over the title card
+                look(p, 0, 207, 1, 0, 197, 8);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:void_sovereign " + VS_X + " " + VS_Y + " " + VS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{2, 24}) {
+            String shot = "boss2_void_sovereign_fx_stage2_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                look(p, -4, 200, 2, 0, 201.5, 12);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:void_sovereign,limit=1] {Health:1900f}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{32, 97, 113}) {
+            String shot = "boss2_void_sovereign_fx_death_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                look(p, -4, 200, 3, 0, 201.5, 12);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = sovereign(p);
+                cmd(p, "kill @e[type=celestialascent:void_sovereign]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, "tick unfreeze");
+    }
+
+    /** One effect frame ({@link #sovereignFxShots}): at night unless {@code day}. */
+    private static void sovereignFxShot(String id, int phase, String target, int frame, int camera, boolean day) {
+        String shot = "boss2_void_sovereign_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : "") + (day ? "_day" : "");
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            if (!day) cmd(p, "time set 18000");
+            cmd(p, sovereignSummon(phase, VS_Z, true));
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 1 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+                case "husks" -> {
+                    cmd(p, husk(-4.5, 4.5, 20, true));
+                    cmd(p, husk(4.5, 3.5, -20, true));
+                }
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (camera == 1) look(p, -18, 218, -8, 0, 200, 7);
+            else if (camera == 2) look(p, 2.5, 200, 0, 0, 201.8, 12); // where a player fighting it stands, eye height
+            else if (id.equals("void_snare")) look(p, -16, 206, -2, -1, 204, 8);
+            else look(p, -13, 205, -1, 0, 201.5, 8);
+        });
+        step(Math.max(25, VS_WAIT + frame), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereignForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** A clean stage for the Sovereign: abyssal stone on deepslate, without its leftovers (wraiths, husks, zones). */

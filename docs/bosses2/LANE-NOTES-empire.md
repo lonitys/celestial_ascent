@@ -1476,6 +1476,68 @@ it does the Colossus: framework-owned, for the effects pass.
   - `boss2_void_sovereign_anim_check_result`: `[AnimCheck] PASS: 30019 frames watched` (the re-shoot's: `PASS: 21466`),
     no `FAIL` line.
 
+### Effects (stage c)
+
+Fx 2.0 from the start (it never had a particle pass), in `abyss/VoidSovereign.java`; tests in `test/VoidFxTests.java`,
+the budget in `test/EmpireFxBudgetTests.java`, shots in `Showcase.sovereignFxShots()` (at night on its abyssal stone, a
+few by day: `-PshowcaseOnly='boss2_void_sovereign_fx_.*'`). Its look: void, deep violet-black with a bright violet rim
+(`VIOLET` `0xB06BFF` where a colour is set). Every particle cloud, cone and block-display chain is gone; particles stay
+as accents (smoke wisps, a few portal sparks, crack dust).
+
+| Move | What it draws |
+|---|---|
+| `void_cleave`, `shadow_step`'s cleave | a crescent of void: short sheets of it standing along an arc three quarters out across the cone, rising and falling in a flash |
+| `abyssal_rend` | the ground tearing open along its wedge: three low sheets of darkness (void walls, 1.5 and 1.0 high) out to its reach (its middle and either side), stone chunks thrown along it |
+| `shadow_step`, hiding, the Unmaking's blinks | a rift at both ends of every step (an upright swirling disc of void round its body, `riftSheet`); a pool of shadow round its feet where it comes out; smoke wisps kept |
+| `void_meteors` | the falling crying obsidian (displays, kept) trails smoke and portal sparks; each lands as a shell of void over exactly its 3 circle, crying-obsidian shards and stone chunks bursting out, one explosion puff |
+| `black_hole` | a shallow whirlpool of void (`Fx2.SHALLOW`) over the whole pull (14), its eye the core (2.2), open by the time it pulls and closing after; a sphere of void hanging over the eye while it pulls; a few portal sparks |
+| `void_snare` | a tendril of void (a tube, thick at its root) in a halo of violet light (a beam wider than it: a dark tendril did not read in the dark) from its chest following the flier, a thicker one swelling along it over the last 5 windup ticks, the strike a beam of void at its full reach at once |
+| `void_chains` | a tendril of void in its violet halo from its chest to each chained creature, lashing out over the windup, following its victim (re-aimed every tick) for the whole channel, drawing back at its end; a snap of void where a yank lands |
+| `wraith_call` | each wraith comes out of a small rift |
+| `collapse` | crack dust through the windup (kept); each circle caves in as a pit drawn as a fall into the void (a pool of void on its floor a block down while it is open), stone chunks thrown up; where nothing caves in (a throne runs) a flash of void |
+| `unmaking` | its windup: void motes rushing up through a column round it; each blink's rifts; each blast a shell of void over its 5 circle with stone chunks |
+| `abyssal_throne` | its windup: a ring of void spreading round its feet; the open trenches drawn as void: a ring of void a block down over all of them and void motes rising out of them, from the innermost open ring out to the edge, made again as the rings crumble and come back (one pool, not one a ring: see the budget); drawn again after a load |
+| stage-3 aura | its darkness as a volume of void motes round it (11 wide, 8 high, density 1.1), wrapping whoever stands in it in the renderer's capped void-dark fog; one volume, made again where it stands once it has moved 4 blocks off or runs low (the Darkness effect stays) |
+| ambient | no vanilla dust squares: every 40 ticks a puff of void motes drifting up round it |
+| stage change | its own burst (`stageBurst`): a low shell of void round its feet, stone chunks; the surge's ring of void (`SURGE_RING` 3.6) and motes rushing up on its clip beat |
+| intro | it forms out of the void: a whirlpool of void under it and void motes rising round it until it stands; its star kindles as a small sphere of violet light; the roar a ring of void (`ROAR_RING`) |
+| death | the blow a small sphere of void at its chest; the halo's shatter crying-obsidian shards and glowing star fragments falling round it; stone chunks as its knees land; the void drawn into its star (a sphere of void on it), then its implosion a flash of violet light and a ring of void flung out round its feet (`DEATH_RING`); the last of it void motes drifting up |
+
+**Hits from the drawn shapes.**
+- Every hit that reads an effect reads it as it was sent and last aimed: the handle's `spec()` (its seed filled in by
+  `BossFx.start`), never the local spec it was made from.
+- black_hole's pull reaches as far as its vortex is drawn (`holeRadius()`: `Fx2Hits.funnelRadius` at its rim). The
+  vortex opens over its first 12 ticks (by the impact, 14) and closes over the 12 after the pull, so the pull's reach is
+  its full 14 throughout, as before.
+- void_snare strikes through `Fx2Hits.beamHits` on the strike beam as drawn (still needing sight and reach).
+- The cleaves, the rend, the meteors, the collapse, the Unmaking's blasts and the throne stay zone hits (their effects
+  stand where the zones are; nothing moves through them). Damage numbers and the hazard/blow classes are unchanged.
+
+**Budget** (at high, 70k): the throne with all six trenches open in its darkness (two volumes as one is made again)
+with a black hole pulling on the safe disk 68.3k (under the 77k where lowering starts; one ring pool per trench cost
+115k, so the trenches are one pool); the Unmaking's blast in the darkness 17.3k; void_chains on three players (tendrils and halos) 24.6k.
+
+**Tests** (`VoidFxTests`): the chains are tendrils of void that follow their victim and go when cut; the black hole's
+vortex is as wide as the pull, open by the impact, its reach the drawn rim, a newcomer gets it at its age; shadow_step's
+rifts at both ends; a meteor's shell over its circle with shards; the stage-3 darkness volume where it stands; the stage
+change's own burst. `VoidSovereignTests`' intro, surge and death read the rings of void as Fx 2.0 effects (and nothing is
+left after the death).
+
+**Known limits.**
+- Its tendrils are void tubes with a light halo, not linked chain geometry; they run straight (a tube's arc only rises).
+- The meteors are still block displays falling (their trail is particles).
+- Its stage-3 darkness barely shows from outside (sparse dark motes); inside, its fog is capped, by design.
+- The crescent of the cleaves reads as a ring of void spikes rather than a blade's sweep.
+- No real-cloud or "starry" sky material: the trenches' "starry void" is the void material and motes.
+
+**Shots** (`run/screenshots/ca_boss2_void_sovereign_fx_*.png`, at night unless `_day`): `black_hole_t20_high` (the
+vortex over the pull), `black_hole_t20_eye`, `throne` (the open trenches as a ring of void with motes rising),
+`void_chains_t20_eye` (a tendril in its halo to the stand), `void_chains_t20_day`, `void_meteors_t22` (shells of void over
+the circles, crying obsidian falling with trails), `shadow_step_t-5` (a rift disc where it will come out),
+`abyssal_rend_t2`, `void_snare_t1`, `unmaking_t15_high`, `intro_s18` (it forms over a rift), `collapse_t30_eye`.
+Look verdict: the vortex, the throne's trenches, the meteors' shells and the rifts read well in the dark (dark bodies,
+bright violet rims); the chains read only since they got their halo; the darkness volume is subtle by design.
+
 ## Open for phase 3
 
 Everything the Empire and Abyss lane leaves for the integration pass, from its spec and quality reviews, in one place

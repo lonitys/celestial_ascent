@@ -1575,15 +1575,19 @@ public final class VoidSovereignTests {
         return n;
     }
 
-    /** The single dust particles in those packets {@code r} blocks (horizontally) from {@code c}, at its height: a ring's points. */
-    private static int ringPoints(List<Object> sent, Vec3 c, double r) {
-        int n = 0;
-        for (Object o : sent) {
-            if (o instanceof net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket pk
-                    && pk.getParticle().getType() == net.minecraft.core.particles.ParticleTypes.DUST && pk.getCount() == 1
-                    && Math.abs(Math.hypot(pk.getX() - c.x, pk.getZ() - c.z) - r) < 0.15 && Math.abs(pk.getY() - (c.y + 0.2)) < 0.1) n++;
+    /**
+     * The rings of void (Fx 2.0 ring pools of void round its feet) the boss started that the look has not seen yet: their
+     * radii (as floats), each once.
+     */
+    private static List<Double> newRings(CelestialBoss boss, java.util.Set<Integer> seen) {
+        List<Double> out = new ArrayList<>();
+        for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+            com.celestialascent.core.Fx2.Spec sp = f.spec();
+            if (sp.kind() != com.celestialascent.core.Fx2.Kind.POOL || sp.material() != com.celestialascent.core.Fx2.Material.VOID
+                    || sp.inner() <= 0 || Math.hypot(sp.from().x - boss.getX(), sp.from().z - boss.getZ()) > 0.5 || !seen.add(f.id())) continue;
+            out.add((double) sp.width());
         }
-        return n;
+        return out;
     }
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_intro")
@@ -1622,7 +1626,9 @@ public final class VoidSovereignTests {
         VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON); // no IntroDone: its first AI tick starts the intro
         BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
-        Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>(), ring = new HashMap<>();
+        Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>();
+        Map<Integer, Double> ring = new HashMap<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == com.celestialascent.boss.BossScene.INTRO) start[0] = boss.sceneStart();
             List<Object> sent = packetsSent(p);
@@ -1630,10 +1636,9 @@ public final class VoidSovereignTests {
             // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
             int tick = (int) (h.getLevel().getGameTime() - 1 - start[0]);
             int i = sounds(sent, net.minecraft.sounds.SoundEvents.BEACON_ACTIVATE, boss), r = sounds(sent, net.minecraft.sounds.SoundEvents.WARDEN_ROAR, boss);
-            int g = ringPoints(sent, boss.position(), 2.8);
             if (i > 0) ignite.merge(tick, i, Integer::sum);
             if (r > 0) roar.merge(tick, r, Integer::sum);
-            if (g > 0) ring.merge(tick, g, Integer::sum);
+            for (double g : newRings(boss, seen)) ring.put(tick, g);
         });
         clock.at(3, () -> {
             before.forEach((pl, old) -> {
@@ -1649,11 +1654,11 @@ public final class VoidSovereignTests {
             if (veteran) {
                 h.assertTrue(boss.introRoarTick() >= CelestialBoss.INTRO_TICKS_SEEN, "the roar comes after the veterans' intro");
                 CoreTests.eq(h, Map.of(), roar, "roars during or after the veterans' intro (INTRO tick -> roars)");
-                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> radius)");
             } else {
                 CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_ROAR, boss.introRoarTick(), "the roar's tick");
                 CoreTests.eq(h, Map.of(boss.introRoarTick(), 1), roar, "the roar (INTRO tick -> roars)");
-                CoreTests.eq(h, Map.of(boss.introRoarTick(), 28), ring, "the roar's ring of void (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(boss.introRoarTick(), (double) (float) VoidSovereign.ROAR_RING), ring, "the roar's ring of void (INTRO tick -> radius)");
             }
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
@@ -1700,24 +1705,24 @@ public final class VoidSovereignTests {
         CoreTests.eq(h, surgeAt, boss.surgeTick(1), "phase2's surge");
         long[] start = {-1};
         int[] length = {-1};
-        Map<Integer, Integer> ring = new HashMap<>(); // TRANSITION tick -> ring points round its feet the player was sent
+        Map<Integer, Double> ring = new HashMap<>(); // TRANSITION tick -> the ring of void round its feet it started
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == com.celestialascent.boss.BossScene.TRANSITION) {
                 start[0] = boss.sceneStart();
                 length[0] = boss.sceneLength();
                 restoreScenes(h.getLevel()); // the stage change keeps the length it began with
             }
-            List<Object> sent = packetsSent(p);
             if (start[0] < 0) return;
-            int n = ringPoints(sent, boss.position(), 3.0);
-            if (n > 0) ring.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+            // A scheduled effect runs at the end of the server tick, after the tests' look: it shows in the next one.
+            for (double g : newRings(boss, seen)) ring.put((int) (h.getLevel().getGameTime() - 1 - start[0]), g);
         });
         h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(5 + CelestialBoss.TRANSITION_TICKS + 5, () -> {
             h.assertTrue(start[0] >= 0, "its stage change ran");
             CoreTests.eq(h, plain ? CelestialBoss.TRANSITION_TICKS_PLAIN : CelestialBoss.TRANSITION_TICKS, length[0], "the stage change's length");
             CoreTests.eq(h, 1, boss.phase(), "in stage 2");
-            CoreTests.eq(h, Map.of(surgeAt, 30), ring, "the surge's ring (TRANSITION tick -> points)");
+            CoreTests.eq(h, Map.of(surgeAt, (double) (float) VoidSovereign.SURGE_RING), ring, "the surge's ring (TRANSITION tick -> radius)");
             done(h, boss, p);
             clearAround(h, 32);
             h.succeed();
@@ -1759,17 +1764,19 @@ public final class VoidSovereignTests {
         VoidSovereign boss = sovereign(h, AT, 0);
         target(h, boss, p);
         AiRuleTests.idle(boss);
-        Map<Integer, Integer> halo = new HashMap<>(), collapse = new HashMap<>(), ring = new HashMap<>();
+        Map<Integer, Integer> halo = new HashMap<>(), collapse = new HashMap<>();
+        Map<Integer, Double> ring = new HashMap<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             List<Object> sent = packetsSent(p);
-            if (!boss.isDeadOrDying()) return;
-            // A deathFx effect runs in the boss's own tick; its packets reach the test player's connection a tick later.
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            // A deathFx effect runs in the boss's own tick; its packets reach the test player's connection a tick later,
+            // its effects are there in this look already.
             int t = boss.deathTime - 1;
             int g = sounds(sent, net.minecraft.sounds.SoundEvents.GLASS_BREAK, boss), w = sounds(sent, net.minecraft.sounds.SoundEvents.WITHER_DEATH, boss);
-            int r = ringPoints(sent, boss.position(), 3.2);
             if (g > 0) halo.merge(t, g, Integer::sum);
             if (w > 0) collapse.merge(t, w, Integer::sum);
-            if (r > 0) ring.merge(t, r, Integer::sum);
+            for (double r : newRings(boss, seen)) ring.put(boss.deathTime, r);
         });
         h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(7, () -> {
@@ -1788,7 +1795,8 @@ public final class VoidSovereignTests {
             int haloAt = (int) Math.round(1 + (boss.mainBlendTicks() + VoidSovereign.DEATH_HALO) / speed);
             CoreTests.eq(h, Map.of(haloAt, 1), halo, "the halo's shatter (DEATH tick -> sounds)");
             CoreTests.eq(h, Map.of(boss.deathCollapseTick(), 1), collapse, "the implosion (DEATH tick -> sounds)");
-            CoreTests.eq(h, Map.of(boss.deathCollapseTick(), 32), ring, "the implosion's ring of void (DEATH tick -> points)");
+            CoreTests.eq(h, Map.of(boss.deathCollapseTick(), (double) (float) VoidSovereign.DEATH_RING), ring, "the implosion's ring of void (DEATH tick -> radius)");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects left once it is gone");
             clearAround(h, 16);
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);
