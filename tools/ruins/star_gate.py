@@ -40,17 +40,18 @@ LOOT = NS + ':chests/ruins/star_gate_vault'
 BIOMES = ['minecraft:end_highlands', 'minecraft:end_midlands']
 
 # ---------------------------------------------------------------------- materials
-BRICK = S.mix(('end_stone_bricks', 10), ('end_stone', 2), ('purpur_block', 1))
+# No bare end stone on any surface of the ruin: chorus (a feature placed after structures) grows on end stone, and grew
+# against the walls and out of the paths in the first tour. End stone only under the floor.
+BRICK = S.mix(('end_stone_bricks', 10), ('purpur_block', 2))
 PURPUR = S.mix(('purpur_block', 8), ('purpur_pillar', 1), ('end_stone_bricks', 2))
-PAVING = S.mix(('end_stone_bricks', 9), ('purpur_block', 2), ('end_stone', 3), ('obsidian', 1))
-RING = S.mix(('end_stone_bricks', 6), ('end_stone', 5), ('purpur_block', 1), (L.STAR_BRICKS, 1))
-EDGE = S.mix(('end_stone', 7), ('end_stone_bricks', 4), ('obsidian', 1), ('purpur_block', 1))
-RUBBLE = S.mix(('end_stone_bricks', 5), ('purpur_block', 2), ('end_stone', 3), ('obsidian', 1))
+PAVING = S.mix(('end_stone_bricks', 9), ('purpur_block', 2), ('purpur_pillar', 1), ('obsidian', 1))
+RING = S.mix(('end_stone_bricks', 8), ('purpur_block', 2), (L.STAR_BRICKS, 2), ('obsidian', 1), (L.STARSTONE, 1))
+EDGE = S.mix(('end_stone_bricks', 6), (L.STARSTONE, 2), ('obsidian', 2), ('purpur_block', 1), ('blackstone', 1))
+RUBBLE = S.mix(('end_stone_bricks', 6), ('purpur_block', 3), ('obsidian', 1))
 METAL = S.mix(('waxed_oxidized_cut_copper', 8), ('waxed_weathered_cut_copper', 3), ('waxed_oxidized_copper', 2))
-SCORCH = S.mix(('blackstone', 4), ('obsidian', 3), ('basalt', 2), ('end_stone', 2), (L.STARSTONE, 1))
+SCORCH = S.mix(('blackstone', 4), ('obsidian', 3), ('basalt', 2), (L.STARSTONE, 2))
 VAULT_FLOOR = S.mix(('purpur_block', 5), ('end_stone_bricks', 4), ('obsidian', 1))
 VAULT_WALL = S.mix(('end_stone_bricks', 8), ('purpur_block', 3), ('obsidian', 1), (L.STAR_BRICKS, 1))
-UNDER = S.mix(('end_stone', 1),)
 
 GATE, PATH, PATH_END, DOOR = L.GATE, L.PATH, L.PATH_END, L.DOOR
 DOWN, TOP, OUT, IN = L.DOWN, L.TOP, L.OUT, L.IN
@@ -236,8 +237,8 @@ def core(variant):
                 continue
             column_used = any(not t.empty(x, y, z) for y in range(GL + 1, t.h))
             if t.empty(x, GL, z):
-                if d > r - 3.5 and not column_used and rnd.random() > (r - d) / 3.5:
-                    pass  # a gap in the broken edge: the land shows through (the skirt levels it to the floor)
+                if d > r - 3.5 and d > WALL_OUT + 2 and not column_used and rnd.random() > (r - d) / 3.5:
+                    pass  # a gap in the broken edge: the land shows through (levelled by the skirt), never by the wall
                 else:
                     t.set(x, GL, z, S.mat(EDGE if d > r - 3.5 else RING, x, GL, z))
     # every floor block (the avenues out to the sockets too) has the island's end stone under it, down to the bottom layer
@@ -247,7 +248,7 @@ def core(variant):
                 for y in range(0, GL):
                     if t.get(x, y, z) is None:
                         t.set(x, y, z, 'end_stone')
-    L.age(t, rnd, {'minecraft:end_stone_bricks': ('minecraft:end_stone', 0.05), 'minecraft:purpur_block': ('minecraft:purpur_pillar', 0.03)})
+    L.age(t, rnd, {'minecraft:purpur_block': ('minecraft:purpur_pillar', 0.03)})
     t.jigsaw(C, GL, 0, 'north_up', GATE, PATH, pool_id('vault_wing'), 'minecraft:end_stone_bricks')
     t.jigsaw(C, GL, W - 1, 'south_up', GATE, PATH, pool_id('approach'), 'minecraft:end_stone_bricks')
     t.jigsaw(W - 1, GL, C, 'east_up', GATE, PATH, pool_id('wings'), 'minecraft:end_stone_bricks')
@@ -323,10 +324,11 @@ def path(seed, length, exit_pool, bend=0.0, markers=True, width=5):
         c = centre(z)
         for x in range(c - width // 2, c + width // 2 + 1):
             end = z < 2 or z > length - 3
-            if not end and rnd.random() < 0.1:
-                continue  # a missing slab: the island shows through
             edge = abs(x - c) == width // 2
-            t.set(x, 0, z, 'purpur_block' if edge and rnd.random() < 0.5 else S.mat(PAVING, x, 0, z))
+            if not end and rnd.random() < 0.1:
+                t.set(x, 0, z, 'blackstone' if rnd.random() < 0.5 else 'obsidian')  # a broken slab (no bare end stone: chorus)
+            else:
+                t.set(x, 0, z, 'purpur_block' if edge and rnd.random() < 0.5 else S.mat(PAVING, x, 0, z))
             t.set(x, 1, z, 'air')
             t.set(x, 2, z, 'air')
         if markers and 2 < z < length - 3 and z % 5 == 2:
@@ -503,8 +505,12 @@ def archive(variant):
         t.tablet(9, 1, 2, 'west', 'star_gate/beyond')
         t.set(10, 1, 2, 'purpur_block')
     S.rubble(t, 10, 8, 1, 2, RUBBLE, rnd, density=0.4, slabs='end_stone_brick_slab', keep=lambda x, z: 0 < x < 12 and 0 < z < 12 and z > 8)
-    entry(t)
-    return t
+    # a paved rim two blocks wide round its walls (its walls stood on the template's sides: chorus grew against them)
+    out = Tpl(17, 10, 17)
+    out.stamp(t, 2, 0, 2, keep_jigsaws=True)
+    apron(out, 0, 0, 16, 16)
+    entry(out)
+    return out
 
 
 def arrival(variant):
@@ -626,14 +632,14 @@ def processors():
     D.processor_list(P + 'core', [
         D.foundation(D.weighted(('end_stone_bricks', 3), ('end_stone', 2)), fill, fill, top_depth=1, max_depth=24, solid_depth=64)])
     D.processor_list(P + 'ruin', [
-        D.rules(D.rule('end_stone_bricks', 'end_stone', 0.06), D.rule('purpur_block', 'purpur_pillar', 0.03)),
+        D.rules(D.rule('purpur_block', 'purpur_pillar', 0.03)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
         D.foundation(D.weighted(('end_stone_bricks', 3), ('end_stone', 2)), fill, fill, D.weighted(('purpur_pillar', 2), ('obsidian', 1)),
                      top_depth=1, max_depth=24, solid_depth=5, stilt_spacing=4)])
     D.processor_list(P + 'path', [
         D.steps({'end_stone_bricks': 'end_stone_brick_stairs', 'purpur_block': 'purpur_stairs', 'end_stone': 'end_stone_brick_stairs',
                  'obsidian': 'end_stone_brick_stairs'}),
-        D.rules(D.rule('end_stone_bricks', 'end_stone', 0.1))])
+        D.rules(D.rule('end_stone_bricks', 'purpur_block', 0.06))])
     D.processor_list(P + 'vault', [
         D.rules(D.rule('end_stone_bricks', 'end_stone', 0.08), D.rule('purpur_block', 'purpur_pillar', 0.04))])
 
@@ -648,8 +654,8 @@ def main():
         save(core(v), 'core_%s' % 'abc'[v])
     save(path(71, 6, pool_id('buildings')), 'wing_path_a')
     save(path(72, 8, pool_id('buildings'), bend=1.0), 'wing_path_b')
-    save(path(73, 6, pool_id('vault_hall')), 'vault_path_a')
-    save(path(74, 7, pool_id('vault_hall'), bend=1.0), 'vault_path_b')
+    save(path(73, 4, pool_id('vault_hall')), 'vault_path_a')  # short: the archive is 17 deep (its paved rim)
+    save(path(74, 4, pool_id('vault_hall'), bend=0.5), 'vault_path_b')
     save(path(75, 9, pool_id('approach_end')), 'approach_a')
     save(path(76, 11, pool_id('approach_end'), bend=1.5), 'approach_b')
     for v in range(2):
@@ -685,8 +691,8 @@ def main():
     # be solid (void: ignore, min_solid 1.0); the void beyond is no cliff. The skirt blends the island's end stone.
     D.ruin_structure(SID, P + 'core', size=8, max_distance=64, terrain='none', ground_level=GL, skirt={
         'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site={
-        'search_radius': 20, 'search_step': 8, 'core_radius': 36, 'sample_step': 6, 'max_spread': 7,
-        'outer_radius': 48, 'max_outer_rise': 10, 'max_outer_drop': 12, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
+        'search_radius': 16, 'search_step': 8, 'core_radius': 36, 'sample_step': 6, 'max_spread': 6,
+        'outer_radius': 48, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
         'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}})
     D.structure_set(SID, 26, 10, 715263001, exclusion=make_star_structures.STAR_GATE_EXCLUSION)
     D.tags(SID, BIOMES)

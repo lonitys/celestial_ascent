@@ -6,19 +6,6 @@
         {
           "input_predicate": {
             "predicate_type": "minecraft:random_block_match",
-            "block": "minecraft:end_stone_bricks",
-            "probability": 0.06
-          },
-          "location_predicate": {
-            "predicate_type": "minecraft:always_true"
-          },
-          "output_state": {
-            "Name": "minecraft:end_stone"
-          }
-        },
-        {
-          "input_predicate": {
-            "predicate_type": "minecraft:random_block_match",
             "block": "minecraft:purpur_block",
             "probability": 0.03
           },
