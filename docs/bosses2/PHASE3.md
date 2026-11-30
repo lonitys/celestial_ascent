@@ -56,6 +56,49 @@ tests, and each is a mechanical change to `BossClock` when one flakes. `FailedTe
 failed twice in a row (its nested test had not started at tick 6: a GameTest starts only once its chunks tick entities)
 and now waits for its nested tests.
 
+## The Fx 2.0 merge
+
+`feature/bosses-2-fx` at d516982 (Fx 2.0 through FX-2b: the renderer, painters and backend in `client/fx`, `core/Fx2*`,
+`FxClock`, `FxStore`, `BossFx` and `BossFxPayload` (payload registrar "3"), `CelestialBoss.fx`, the client config
+`fx.*`, the `fx_*` textures and `tools/art/fx`, the `FxShowcase` gallery with its `fx_perf` gate, `Fx2Tests` and
+`Fx2PaintTests`, LANE-GUIDE §3.10) was merged into the base as 91071ca, on top of the step B review (ff807b0). The
+branch forked at 4167de6, before the phase-2 lanes; only five files had changed on both sides.
+
+| File | How it went |
+|---|---|
+| `boss/WarningZone.java` | conflict, the known one: the base's moving zones (388ce16: `DATA_MOVING`, the synced server tick `DATA_BORN`, `takesOverFrom`, `handedOver`) against fx's monotonic client age (21492f6: `age()` on the client reads `FxClock.CLIENT`). Both kept; fx's client field `born` is `clientBorn` now, so it no longer shadows the base's `born()`, the server game time that only a moving zone's handover compares. The clock decides a zone's age and fill on the client, the server ticks decide which step of a sweep is drawn: they never mix |
+| `client/Showcase.java` | conflict: every boss tour and `motionShots()` kept, then `FxShowcase.build()` |
+| `client/WarningZoneRenderer.java` | merged by itself: the base's handover return and fx's takeover split (base and fill in the entity pass, rim and front after the sheets, `renderOnTop`). Changed in the merge: `FxRenderer.takesOver` is asked only after the linger and handover returns, so a step of a sweep that was handed over never waits in the top pass |
+| `boss/CelestialBoss.java` | merged by itself: `fx(...)`, `fxStartedAgo`, `clearFx`, `runningFx`, `fxSent`, the prune every 20 ticks, the clear on death and removal, the late joiner's resend |
+| `docs/bosses2/LANE-GUIDE.md` | merged by itself, both sections kept. Where they now meet, §3.10 says: which damage an effect's hit deals is the phase-3 hazard/blow rule (a wave sent at the target or an aimed beam is a blow, `strike`; a pool, a rain or anything from the sky a hazard, `strikeHazard`); a moving zone's handover compares server ticks, not the fx clock; a moving zone takes part in the takeover while it is drawn and not once handed over |
+
+Not conflicting, though expected to: `core/Net.java` (the registrar "3" and `BossFxPayload`) and the client config in
+`CelestialAscent.java` changed on the fx side only; the access transformer only on the base (fx added no entry); fx
+added no lang or datagen, and `./gradlew runData` writes nothing after the merge.
+
+Checked after the merge:
+- GameTests: 912, all passing three times in a row (the base's 847 after the step B review plus fx's 65:
+  `Fx2Tests` 42, `Fx2PaintTests` 23).
+- `titans/validate.py`: 0 errors, 0 warnings; `bosses/validate.py`: 6 bosses, 5 minions, 44 files, 0 errors, 0 warnings;
+  `python -m unittest animkit.test_attacks animkit.test_euler animkit.test_rig` (from `tools/art`): 28 tests OK.
+- `tools/art/fx/gen_fx_textures.py` with the pinned numpy 2.5.4 and Pillow 13.0.0 (Python 3.14.7), written to a scratch
+  folder: all 25 `fx_*.png` byte-identical to the committed ones.
+- Showcase (`run/devworld` copied to `run/saves/devworld` before each run; every shot looked at):
+  - `-PshowcaseOnly="fx_gallery.*"`: 153 shots, every shape and material as on the fx branch; the zones under effects
+    still draw their lines on top (`fx_gallery_zone_on_lava`, `_zone_under_light`, `_depth_zone_behind_lava`), the line
+    zone's fill front still rides on the wave's foot (`fx_gallery_wave_zone_t8/t16/t24`), the flooded zone keeps all of
+    itself in the entity pass (`fx_gallery_zone_flooded`). The `fx_perf` gate: `[FxPerf] PASS at HIGH: fx renderer CPU
+    p99 1.437 ms (gate 2.0), GPU p99 0.241 ms (gate 2.0), whole frame p99 3.061 ms over the empty view's 1.150 (gate
+    +4.0); the Tide stage-3 mix stayed at high (CPU p99 2.287 ms)`. Low 1.171 / medium 1.202 / ultra 5.703 ms CPU p99.
+  - `-PshowcaseOnly="anim_check.*"`: `[AnimCheck] PASS: 6782 frames watched` (43 shots).
+  - `-PshowcaseOnly="boss2_frost_titan.*"` (the boss tour sanity): 177 shots; every zone (slam and triple slam circles,
+    the frost breath's cone, the ice spikes' and avalanche's lines with their fill fronts, the blizzard, the grasp, the
+    glacier walls' and shatter's zones) fills and pulses as before on the fx clock, the title cards and stage changes
+    unchanged. No boss uses `fx(...)` yet, so no takeover shows in a tour.
+
+The Effects TODO below stays open: the renderer is in the base now, the per-boss effects pass (each boss's particles and
+block displays to real effects, through `fx(...)`) comes next.
+
 ## The unified minion contract (`tools/art/bosses/validate.py`)
 
 The Stars and the Empire lane had each ported the titans' minion check into the bosses family with its own schema
@@ -326,6 +369,9 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   - a possible fifth Void Wraith for up to 20 ticks after an unload.
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
+
+The renderer is in the base since the Fx 2.0 merge (91071ca, "The Fx 2.0 merge" above); what is left is the per-boss
+effects pass, through `CelestialBoss.fx(...)` and LANE-GUIDE §3.10.
 
 - [ ] **All nine bosses** (T, S, E): their effects are still particles and block displays. The lists are in the lane
   notes: "Effects for stage c to replace (Fx 2.0)" (Storm), "Effects for the effects pass (Fx 2.0)" (Magma), "Effects
