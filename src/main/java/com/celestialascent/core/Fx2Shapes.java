@@ -491,10 +491,14 @@ public final class Fx2Shapes {
         return h < 0.5 ? 0 : h;
     }
 
-    /** How high the whirlpool's outer water stands above its eye (its bowl's depth). */
+    /** How high the whirlpool's outer water stands above its eye (its bowl's depth; {@link Fx2#SHALLOW}: at most {@link #SHALLOW_RIM}). */
     public static double vortexRim(Spec s) {
-        return clamp(0.13 * s.width() + 0.15, 0.25, 1.8);
+        double rim = clamp(0.13 * s.width() + 0.15, 0.25, 1.8);
+        return s.has(Fx2.SHALLOW) ? Math.min(rim, SHALLOW_RIM) : rim;
     }
+
+    /** Most a {@link Fx2#SHALLOW} whirlpool's outer water stands over its eye (blocks). */
+    public static final double SHALLOW_RIM = 0.4;
 
     /** Where (share of its radius) a whirlpool's raised lip runs round it. */
     static final double VORTEX_LIP = 0.8;

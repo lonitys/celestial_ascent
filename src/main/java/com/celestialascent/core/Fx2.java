@@ -121,6 +121,13 @@ public final class Fx2 {
     /** A bolt lights the sky near its strike (the hook is in FxRenderer; the flash itself comes with FX-2). */
     public static final int FLASH = 1 << 3;
     /**
+     * A whirlpool lies low ({@link #whirlpool}): its bowl's outer water stands at most {@code Fx2Shapes.SHALLOW_RIM} over its
+     * eye whatever its size (a deep bowl's rim reaches 1.8 blocks at 13 wide), so creatures standing across it stay above
+     * its surface: a vortex on dry ground (a gravity well, a black hole), not the Tide's whirlpool in its own water. Bit 13
+     * (the Empire lane's, stage c).
+     */
+    public static final int SHALLOW = 1 << 13;
+    /**
      * A funnel is a whirlpool ({@link #whirlpool}): a wide, shallow bowl on the ground sloping into a dark eye, spiral
      * foam arms turning on it, and a spout rising from the eye as high as its axis is long (none below half a block).
      */
@@ -132,7 +139,7 @@ public final class Fx2 {
     private static final int QUALITY_SHIFT = 8;
     private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | QUALITY_BITS | SHALLOW;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;

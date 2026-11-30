@@ -548,6 +548,11 @@ for (LivingEntity e : enemiesIn(box))
   (`beamHits`) is the beam as drawn. Give a beam that hits through a window a life of 10 more than the window, so its
   last-quarter thinning comes after the last hit, and stop it when the window ends.
 - Tests: `Fx2AimTests` (the payload, the store's ease and its box, trackers and newcomers, `beamSweepHits`).
+- **`Fx2.SHALLOW`** (flag bit 13): a whirlpool that lies low. A whirlpool's bowl deepens with its size (its rim
+  `Fx2Shapes.vortexRim` reaches 1.8 blocks at 13 wide), which suits the Tide's whirlpool in its own water but walls a
+  player standing across a vortex on dry ground in: from 14 out they saw nothing but the bowl's inside. With `SHALLOW`
+  the rim stays at most `Fx2Shapes.SHALLOW_RIM` (0.4): the Colossus's gravity well and the Sovereign's black hole.
+  `Fx2ShallowTests`.
 
 ---
 
