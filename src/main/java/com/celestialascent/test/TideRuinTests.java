@@ -175,6 +175,57 @@ public final class TideRuinTests {
         h.succeed();
     }
 
+    /** Where the path is laid over water ({@link #tidePathIsACausewayOverWater}): a row north of the others. */
+    static final int PIER_X = 40000, PIER_Z = 12600;
+
+    /**
+     * A tide path over the sea (piers, ruins.PierProcessor): the approach laid over a basin of water 5 deep on the
+     * superflat floor lies flush on the water's top, and under it stand piers down to the bed: pillars along its edges,
+     * a deck under every other column, no path block left lying on water.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void tidePathIsACausewayOverWater(GameTestHelper h) {
+        net.minecraft.server.level.ServerLevel level = h.getLevel();
+        var pool = com.celestialascent.ruins.RuinPlacer.pool(level, "ruins/tide/approach").orElseThrow();
+        int bed = RuinChecks.ground(level, PIER_X, PIER_Z), top = bed + 5;
+        var start = com.celestialascent.ruins.RuinPlacer.assemble(level, TIDE.holder(level), pool, new BlockPos(PIER_X, top, PIER_Z), 1, 80);
+        h.assertTrue(start.isValid(), "the approach assembles");
+        var path = start.getPieces().get(0).getBoundingBox();
+        var area = new net.minecraft.world.level.levelgen.structure.BoundingBox(path.minX() - 8, bed - 4, path.minZ() - 8, path.maxX() + 8, top + 12, path.maxZ() + 8);
+        RuinChecks.restore(level, area);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int x = area.minX(); x <= area.maxX(); x++)
+            for (int z = area.minZ(); z <= area.maxZ(); z++)
+                for (int y = bed + 1; y <= top; y++)
+                    level.setBlock(p.set(x, y, z), net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        // only the path itself (its child, the arrival gate, would stand on its own foundation)
+        var only = new net.minecraft.world.level.levelgen.structure.StructureStart(start.getStructure(), start.getChunkPos(), 0,
+                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(java.util.List.of(start.getPieces().get(0))));
+        com.celestialascent.ruins.RuinPlacer.place(level, only);
+        int laid = 0, decked = 0, pillars = 0;
+        java.util.List<String> afloat = new java.util.ArrayList<>();
+        for (int x = path.minX(); x <= path.maxX(); x++) {
+            for (int z = path.minZ(); z <= path.maxZ(); z++) {
+                if (level.getFluidState(p.set(x, top, z)).isEmpty() && level.getBlockState(p).isCollisionShapeFullBlock(level, p)) {
+                    laid++;
+                    if (!level.getFluidState(p.set(x, top - 1, z)).isEmpty()) {
+                        if (afloat.size() < 4) afloat.add(x + " " + z);
+                        continue;
+                    }
+                    decked++;
+                    boolean down = true;
+                    for (int y = top - 1; y > bed; y--) down &= level.getFluidState(p.set(x, y, z)).isEmpty();
+                    if (down) pillars++;
+                }
+            }
+        }
+        h.assertTrue(laid >= 60, "the path lies on the water's top: " + laid + " blocks");
+        CoreTests.eq(h, java.util.List.of(), afloat, "path blocks lying on water");
+        h.assertTrue(pillars >= 6 && pillars < decked, "pillars to the bed along its edges: " + pillars + " of " + decked + " columns");
+        RuinChecks.restore(level, area);
+        h.succeed();
+    }
+
     /** Ticks of a boss's stage change (shared with the framework). */
     static final int TRANSITION = CelestialBoss.TRANSITION_TICKS;
 }

@@ -631,6 +631,12 @@ def crucible():
 
 
 # ====================================================================== processors, pools, structure
+def seal(margin):
+    """celestialascent:seal_springs: the springs over a piece and ``margin`` blocks round it sealed with netherrack (fix round:
+    falls poured beside the outer buildings)."""
+    return {'processor_type': NS + ':seal_springs', 'plug': D.simple('netherrack'), 'from': 2, 'to': 96, 'margin': margin}
+
+
 def processors():
     pillar = D.simple('basalt', axis='y')
     fill = D.weighted(('blackstone', 4), ('basalt', 2), ('netherrack', 1))
@@ -642,15 +648,17 @@ def processors():
     K.write_lists(D, P, core=[
         D.foundation(D.weighted(('blackstone', 3), ('polished_blackstone_bricks', 1)), fill, bottom, pillar, top_depth=1, max_depth=24,
                      solid_depth=2, stilt_spacing=4),
-        {'processor_type': NS + ':seal_springs', 'plug': D.simple('netherrack'), 'from': 2, 'to': 96}])
+        seal(6)])
     K.write_lists(D, P, ruin=[
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.1), D.rule('blackstone', 'gilded_blackstone', 0.02)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
         D.foundation(D.weighted(('blackstone', 3), ('polished_blackstone_bricks', 1)), fill, bottom, pillar, top_depth=1, max_depth=24,
-                     solid_depth=2, stilt_spacing=4)])
+                     solid_depth=2, stilt_spacing=4),
+        seal(6)])
     K.write_lists(D, P, causeway=[
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.12)),
-        D.foundation(D.simple('blackstone'), fill, bottom, pillar, top_depth=1, max_depth=24, solid_depth=2, stilt_spacing=4)])
+        D.foundation(D.simple('blackstone'), fill, bottom, pillar, top_depth=1, max_depth=24, solid_depth=2, stilt_spacing=4),
+        seal(4)])
     K.write_lists(D, P, vault=[
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.2), D.rule('blackstone', 'gilded_blackstone', 0.02))])
 
@@ -707,8 +715,9 @@ def main():
     # (the causeways' buildings stand out to about 60: an outer building found in the netherrack shore at the first tour).
     D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', step='top_layer_modification', site={
         'search_radius': 24, 'search_step': 12, 'core_radius': 30, 'sample_step': 6, 'outer_radius': 64, 'fixed_y': FIXED_Y,
-        'biome_share': 0.7, 'water': 'any', 'open': {'above': 8, 'core_share': 0.85, 'outer_share': 0.6}})
-    D.structure_set(SID, 24, 9, 715261004)
+        'biome_share': 0.7, 'water': 'any', 'open': {'above': 8, 'core_share': 0.85, 'outer_share': 0.7}})
+    # Bastions and fortresses: the ruin is placed after every vanilla structure (its step), its air would slice through them.
+    D.structure_set(SID, 24, 9, 715261004, exclusion=('minecraft:nether_complexes', 6))
     D.tags(SID, BIOMES)
     print('magma shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():

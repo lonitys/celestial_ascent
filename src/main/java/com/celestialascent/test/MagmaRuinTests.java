@@ -158,6 +158,120 @@ public final class MagmaRuinTests {
     /** Where the spring test builds: in the magma band, a row north of the others (Z 12600). */
     static final int SPRING_X = 45000, SPRING_Z = 12600;
 
+    /**
+     * The magma shrine's set keeps 6 chunks from the bastions' and fortresses' (minecraft:nether_complexes): in the test
+     * server's real Nether, over a block of magma cells, some potential starts lie within the zone of a nether complex's
+     * start and are refused, and no magma start the placement allows has one within 6 chunks (Chebyshev).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void magmaKeepsClearOfNetherComplexes(GameTestHelper h) {
+        ServerLevel nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        h.assertTrue(nether != null, "the test server's Nether");
+        var sets = nether.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        var magma = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) sets.get(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "magma_shrine")).placement();
+        var complexes = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) sets.get(
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("nether_complexes")).placement();
+        var state = nether.getChunkSource().getGeneratorState();
+        long seed = state.getLevelSeed();
+        int refused = 0, allowed = 0;
+        List<String> bad = new ArrayList<>();
+        for (int i = -6; i <= 6; i++) {
+            for (int j = -6; j <= 6; j++) {
+                var c = magma.getPotentialStructureChunk(seed, i * magma.spacing(), j * magma.spacing());
+                if (!magma.isStructureChunk(state, c.x, c.z)) {
+                    refused++;
+                    continue;
+                }
+                allowed++;
+                for (int a = -1; a <= 1; a++) {
+                    for (int b = -1; b <= 1; b++) {
+                        var n = complexes.getPotentialStructureChunk(seed, Math.floorDiv(c.x, complexes.spacing()) * complexes.spacing() + a * complexes.spacing(),
+                                Math.floorDiv(c.z, complexes.spacing()) * complexes.spacing() + b * complexes.spacing());
+                        if (Math.max(Math.abs(n.x - c.x), Math.abs(n.z - c.z)) <= 6 && bad.size() < 4) bad.add(c + " near " + n);
+                    }
+                }
+            }
+        }
+        h.assertTrue(refused > 0 && allowed > 0, "where they meet, magma cells are refused: " + refused + " refused, " + allowed + " allowed");
+        CoreTests.eq(h, List.of(), bad, "allowed magma starts within 6 chunks of a nether complex's start");
+        h.succeed();
+    }
+
+    /**
+     * The magma core's template keeps the whole fight ring open to the arena's headroom (an overhang of the Nether's rock
+     * cannot reach in): on every variant, every ring cell from 2 to 15 over the floor is template air.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void magmaRingIsAirToItsHeadroom(GameTestHelper h) {
+        List<String> bad = new ArrayList<>();
+        for (String v : List.of("a", "b", "c")) {
+            var t = h.getLevel().getStructureManager().get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID,
+                    "ruins/magma/core_" + v)).orElseThrow();
+            java.util.Map<BlockPos, BlockState> blocks = new java.util.HashMap<>();
+            for (var info : t.palettes.get(0).blocks()) blocks.put(info.pos(), info.state());
+            int c = t.getSize().getX() / 2;
+            for (int x = 0; x < t.getSize().getX(); x++) {
+                for (int z = 0; z < t.getSize().getZ(); z++) {
+                    double d = Math.hypot(x - c, z - c);
+                    if (d <= MAGMA.main().fightFloor() || d > MAGMA.main().ringOuter()) continue;
+                    for (int y = 2; y <= 15; y++) {
+                        BlockState s = blocks.get(new BlockPos(x, y, z));
+                        if ((s == null || !s.isAir()) && bad.size() < 6) bad.add(v + " " + x + " " + y + " " + z + " " + (s == null ? "void" : s.getBlock()));
+                    }
+                }
+            }
+        }
+        CoreTests.eq(h, List.of(), bad, "ring cells that are not template air up to 15 over the floor");
+        h.succeed();
+    }
+
+    /**
+     * The open rule's real terrain (SiteSearch.terrain, the generator's own column) against the test server's real Nether:
+     * over a grid of columns, what it reads at 31 (lava or air with 8 of air over it) matches the generated blocks there on
+     * nearly every column, and the grid holds both (lava sea and rock).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void magmaOpenRuleReadsTheRealNether(GameTestHelper h) {
+        ServerLevel nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        var gen = nether.getChunkSource().getGenerator();
+        var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(nether.registryAccess(), gen, gen.getBiomeSource(),
+                nether.getChunkSource().randomState(), nether.getStructureManager(), nether.getSeed(), new net.minecraft.world.level.ChunkPos(0, 0), nether, b -> true);
+        var terrain = SiteSearch.terrain(ctx);
+        int open = 0, closed = 0, agree = 0, n = 0;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < 10; i++) {
+            for (int j = 0; j < 10; j++) {
+                int x = 6000 + i * 48 + 7, z = 6000 + j * 48 + 7;
+                boolean read = terrain.open(x, 31, z, 8);
+                nether.getChunk(x >> 4, z >> 4); // generated now (the Nether's own terrain)
+                BlockState at = nether.getBlockState(p.set(x, 31, z));
+                boolean real = at.isAir() || !at.getFluidState().isEmpty();
+                for (int dy = 1; dy <= 8 && real; dy++) {
+                    BlockState s = nether.getBlockState(p.set(x, 31 + dy, z));
+                    real = s.isAir() || s.canBeReplaced() && s.getFluidState().isEmpty(); // fire, fungi and roots count as open
+                }
+                n++;
+                if (read) open++;
+                else closed++;
+                if (read == real) agree++;
+            }
+        }
+        h.assertTrue(open > 0 && closed > 0, "the grid holds lava sea and rock: " + open + " open, " + closed + " closed");
+        h.assertTrue(agree >= n * 0.9, "the open rule reads the generated Nether: " + agree + " of " + n + " columns agree");
+        h.succeed();
+    }
+
+    /** The open rule needs fixed_y: the codec refuses it without (it reads the land at that height). */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void openRuleNeedsAFixedHeight(GameTestHelper h) {
+        var json = com.google.gson.JsonParser.parseString("{\"open\": {\"above\": 8, \"core_share\": 0.8}}");
+        h.assertTrue(SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, json).error().isPresent(), "open without fixed_y is refused");
+        var ok = com.google.gson.JsonParser.parseString("{\"fixed_y\": 31, \"open\": {\"above\": 8, \"core_share\": 0.8}}");
+        h.assertTrue(SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, ok).result().isPresent(), "with fixed_y it is read");
+        h.succeed();
+    }
+
     /** A synthetic Nether: the lava sea (open over its top) east of x = 40, netherrack west of it; the biome fits everywhere. */
     private static SiteSearch.Terrain lavaSea(int shore) {
         return new SiteSearch.Terrain() {

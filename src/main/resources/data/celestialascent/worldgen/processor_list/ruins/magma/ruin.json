@@ -117,6 +117,18 @@
           }
         }
       }
+    },
+    {
+      "processor_type": "celestialascent:seal_springs",
+      "plug": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:netherrack"
+        }
+      },
+      "from": 2,
+      "to": 96,
+      "margin": 6
     }
   ]
 }

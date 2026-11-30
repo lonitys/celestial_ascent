@@ -59,6 +59,7 @@ TERRACE = S.mix(('dark_prismarine', 5), ('prismarine_bricks', 3), ('prismarine',
 RUBBLE = S.mix(('prismarine', 4), ('prismarine_bricks', 3), ('dark_prismarine', 2), ('sandstone', 2), ('dead_horn_coral_block', 1))
 EDGE = S.mix(('sandstone', 4), ('smooth_sandstone', 3), ('prismarine', 3), ('mossy_cobblestone', 2), ('dead_fire_coral_block', 1),
              ('dead_bubble_coral_block', 1), ('prismarine_bricks', 2))
+GAPS = S.mix(('sand', 5), ('sandstone', 1))
 UNDER = S.mix(('prismarine_bricks', 5), ('prismarine', 4), ('dark_prismarine', 2), ('mossy_cobblestone', 1))
 SUNKEN = S.mix(('prismarine', 4), ('prismarine_bricks', 3), ('dark_prismarine', 2), ('sandstone', 2), ('mossy_cobblestone', 1))
 VAULT_FLOOR = S.mix(('dark_prismarine', 5), ('prismarine_bricks', 4), ('prismarine', 2))
@@ -225,6 +226,9 @@ def core(variant):
                 continue
             used = any(not t.empty(x, y, z) for y in range(G + 1, t.h))
             if d > r - EDGE_BAND and not used and rnd.random() > (r - d) / EDGE_BAND:
+                # sand in the broken edge's gaps, level with the floor (fix round): the skirt levels the whole disc as its
+                # pad, so no lumps of the land side's soil stand up between the paving
+                t.set(x, G, z, S.mat(GAPS, x, G, z))
                 continue
             t.set(x, G, z, S.mat(EDGE if d > r - EDGE_BAND else RING, x, G, z))
     arcade(t, edge)
@@ -720,12 +724,16 @@ def main():
     # The buildings stand in the water on their foundations where the sea reaches them (no shore: in an ocean biome the
     # shore would be grass, islets of it round each building). The vault can lie in the open sea: no template block is
     # waterlogged by the world's water (a chest or lantern placed where the sea was would pour it into the sealed rooms).
-    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', ground_level=G, liquid_settings='ignore_waterlogging', skirt={
-        'margin': 16, 'building_margin': 12, 'max_cut': 16, 'max_fill': 16, 'no_shore': ['ruins/tide/']}, site={
+    # The land side graded wide (fix round: a sheer bank behind the ring wall, a building in a terraced crater): margins of 24
+    # and 20, and the land round the core rising at most 6 within 50.
+    D.ruin_structure(SID, P + 'core', size=10, max_distance=80, terrain='none', ground_level=G, liquid_settings='ignore_waterlogging', skirt={
+        'margin': 24, 'building_margin': 20, 'max_cut': 16, 'max_fill': 16, 'no_shore': ['ruins/tide/']}, site={
         'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 5,
-        'outer_radius': 44, 'max_outer_rise': 8, 'max_outer_drop': 5, 'water': 'shore', 'level': 'surface', 'biome_share': 0.3,
-        'min_y': 61, 'max_y': 68})
-    D.structure_set(SID, 24, 9, 715261002, exclusion=('minecraft:villages', 8))
+        'outer_radius': 50, 'max_outer_rise': 6, 'max_outer_drop': 5, 'water': 'shore', 'level': 'surface', 'biome_share': 0.3,
+        'min_y': 61, 'max_y': 68}, avoid=[('minecraft:villages', 8)])
+    # Villages by the ruin's own 'avoid' (only village cells whose biome takes a village; vanilla's zone took 58 of 243 cells
+    # whatever their biome).
+    D.structure_set(SID, 24, 9, 715261002)
     D.tags(SID, BIOMES)
     print('tide shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
