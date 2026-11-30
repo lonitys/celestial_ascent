@@ -2564,7 +2564,7 @@ public final class StormTitanTests {
     @GameTest(template = CoreTests.FLOOR, batch = "storm_fx_pure")
     public static void eyeWallIsTheDrawnFunnel(GameTestHelper h) {
         Vec3 c = new Vec3(100.5, 64, 200.5);
-        com.celestialascent.core.Fx2.Spec wall = StormTitan.eyeWallSpec(c);
+        com.celestialascent.core.Fx2.Spec wall = StormTitan.eyeWallSpec(c).seed(4711); // a seed, as the sent one has
         h.assertTrue(wall.has(com.celestialascent.core.Fx2.CLOSING), "a closing funnel");
         CoreTests.eq(h, null, wall.problem(), "it can be drawn");
         for (int k = 0; k <= StormTitan.EYE_TICKS; k++) {
@@ -2821,5 +2821,29 @@ public final class StormTitanTests {
             }
         }
         h.succeed();
+    }
+
+    /** The eye's wall's hits read the wall as it was sent ({@code handle.spec()}, seeded), the spec of the effect it runs. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "storm_fx_sent", skyAccess = true)
+    public static void eyeWallHitsReadTheSpecAsSent(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        StormTitan boss = titan(h, CENTRE_ON, 2);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        AiRuleTests.idle(boss);
+        BossAttack eye = boss.attack("eye_of_storm");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(eye, p);
+        });
+        h.runAfterDelay(START + eye.impactTick() + 4, () -> {
+            com.celestialascent.core.Fx2.Spec s = boss.eyeWallHit();
+            h.assertTrue(s != null && s.seed() != 0, "the wall's hit spec is seeded: " + s);
+            h.assertTrue(boss.runningFx().stream().anyMatch(f -> f.spec().equals(s)), "the wall's hit spec is the one sent");
+            done(h, boss, p);
+            h.succeed();
+        });
     }
 }

@@ -2214,4 +2214,54 @@ public final class MagmaTitanTests {
             h.succeed();
         });
     }
+
+    /** The running effect of the boss whose spec is {@code spec} (the one sent), or null. */
+    private static com.celestialascent.core.Fx2.Handle sentAs(CelestialBoss boss, com.celestialascent.core.Fx2.Spec spec) {
+        return boss.runningFx().stream().filter(f -> f.spec().equals(spec)).findFirst().orElse(null);
+    }
+
+    /**
+     * Every hit that reads a drawn shape reads it as it was sent ({@code handle.spec()}: BossFx seeds a spec without a
+     * seed, and the crest's height varies with the seed): the crack surge, the geysers' jets and the cataclysm's walls
+     * are each the spec of an effect the boss runs, seeded.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "magma_fx_sent")
+    public static void hitsReadTheSpecsAsSent(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        MagmaTitan boss = titan(h, TITAN_ON, 2);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        hitLog(h, boss, p, START);
+        BossAttack fist = boss.attack("magma_fist"), geysers = boss.attack("lava_geysers"), cata = boss.attack("cataclysm");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(fist, p);
+        });
+        h.runAfterDelay(START + fist.impactTick() + MagmaTitan.FIST_SLIDE_TICKS + 2, () -> {
+            com.celestialascent.core.Fx2.Spec s = boss.surgeHit();
+            h.assertTrue(s != null && s.seed() != 0, "the surge's hit spec is seeded: " + s);
+            h.assertTrue(sentAs(boss, s) != null, "the surge's hit spec is the one sent");
+        });
+        int t1 = START + fist.duration() + 4;
+        h.runAfterDelay(t1, () -> boss.forceAttack(geysers, p));
+        h.runAfterDelay(t1 + geysers.impactTick(), () -> {
+            h.assertTrue(!boss.geyserJets().isEmpty(), "jets");
+            for (com.celestialascent.core.Fx2.Spec s : boss.geyserJets()) {
+                h.assertTrue(s.seed() != 0 && sentAs(boss, s) != null, "a jet's hit spec is the one sent: " + s);
+            }
+        });
+        int t2 = t1 + geysers.duration() + 4;
+        h.runAfterDelay(t2, () -> boss.forceAttack(cata, p));
+        h.runAfterDelay(t2 + cata.impactTick(), () -> {
+            h.assertTrue(!boss.fissureWalls().isEmpty(), "walls");
+            for (com.celestialascent.core.Fx2.Spec s : boss.fissureWalls()) {
+                h.assertTrue(s.seed() != 0 && sentAs(boss, s) != null, "a wall's hit spec is the one sent: " + s);
+            }
+        });
+        h.runAfterDelay(t2 + cata.impactTick() + 3, () -> {
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
 }

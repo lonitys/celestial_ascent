@@ -456,8 +456,10 @@ public class StormTitan extends TitanBoss {
                 .onImpact((b, t, i) -> {
                     ringHits = new HashSet<>();
                     // The wall closes in: the same funnel, now closing at the wall's speed (its hits read its radius).
-                    eyeWall = eyeWallSpec(aimZone.origin());
-                    attackFx.add(fx(eyeWall));
+                    Fx2.Spec wall = eyeWallSpec(aimZone.origin());
+                    Fx2.Handle drawn = fx(wall);
+                    attackFx.add(drawn);
+                    eyeWall = drawn.spec() != null ? drawn.spec() : wall; // the hit reads the wall as it was sent
                     if (eyeGather != null) eyeGather.stop();
                 })
                 .onTick((b, t, i) -> {
@@ -1092,6 +1094,11 @@ public class StormTitan extends TitanBoss {
     public static Fx2.Spec eyeWallSpec(Vec3 c) {
         return Fx2.funnel(c, STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_TICKS).inner(STORM_RADIUS).material(CLOUD)
                 .with(Fx2.COUNTER_CLOCKWISE).closing(EYE_RADIUS / STORM_RADIUS);
+    }
+
+    /** The running (or last) eye's wall as it was sent, the spec its hits read (a GameTest hook). */
+    public Fx2.Spec eyeWallHit() {
+        return eyeWall;
     }
 
     /** Where the running eye's drawn wall stands {@code k} ticks after its impact: its foot's radius (its hits' ring). */

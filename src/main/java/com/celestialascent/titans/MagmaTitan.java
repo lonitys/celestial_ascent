@@ -403,11 +403,12 @@ public class MagmaTitan extends TitanBoss {
                         List<Fx2.Spec> jets = new ArrayList<>();
                         for (Telegraph z : aimZones) {
                             Fx2.Spec jet = lavaJet(z.origin(), GEYSER_HEIGHT, 0.85, GEYSER_JET_TICKS);
-                            attackFx.add(fx(jet));
+                            Fx2.Handle drawn = fx(jet);
+                            attackFx.add(drawn);
                             // a second, thinner churning jet a little off it: the geyser is not one smooth rod
                             Vec3 o = z.origin().add((random.nextDouble() - 0.5) * 0.5, 0, (random.nextDouble() - 0.5) * 0.5);
                             attackFx.add(fx(lavaJet(o, GEYSER_HEIGHT * 0.8, 0.5, GEYSER_JET_TICKS)));
-                            jets.add(jet);
+                            jets.add(sent(drawn, jet)); // the hit reads the spec as it was sent
                         }
                         geyserJets = jets;
                     }
@@ -828,7 +829,9 @@ public class MagmaTitan extends TitanBoss {
             if (k == 0) r.run();
             else later(k, r);
         }
-        Fx2.Spec surge = crackSurge(line, dir);
+        // the hits read the surge as it was sent (BossFx seeds a spec without one, and the crest's height varies with the
+        // seed): seeded here, and the sent spec taken from its handle as it starts
+        Fx2.Spec[] surge = {crackSurge(line, dir).seed(random.nextLong() | 1L)};
         later(FIST_SLIDE_TICKS, () -> {
             Vec3 c = punch.origin();
             for (LivingEntity e : enemiesIn(punch)) {
@@ -841,7 +844,8 @@ public class MagmaTitan extends TitanBoss {
             // the ground at the circle's rim and runs on along the line (its front is the crack's hit).
             lavaSplash(c, PUNCH_RADIUS, 30, 8);
             fx(Fx2.debris(c.add(0, 0.5, 0), c, PUNCH_RADIUS + 0.5, Fx2.Piece.ROCK, 34).count(10).height(1.8).inner(0.3));
-            fx(surge);
+            surge[0] = sent(fx(surge[0]), surge[0]);
+            surgeHit = surge[0];
             sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.4, c.z, 6, 1.0, 0.3, 1.0, 0.03);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.5f);
             // The rest of the line keeps its warning while the cracks run along it.
@@ -856,8 +860,8 @@ public class MagmaTitan extends TitanBoss {
                 // The surge's front swept on since the last tick (its own function, Fx2Hits.waveHits): what it ran over,
                 // no higher than its crest drawn there, is hit once.
                 int at = seg + 1;
-                for (LivingEntity e : enemiesIn(Fx2Hits.waveSweepBox(surge, at - 1, at))) {
-                    if (struck.contains(e.getUUID()) || !Fx2Hits.waveHits(surge, at - 1, at, e.position()) || !strike(e, CRACK_DAMAGE)) continue;
+                for (LivingEntity e : enemiesIn(Fx2Hits.waveSweepBox(surge[0], at - 1, at))) {
+                    if (struck.contains(e.getUUID()) || !Fx2Hits.waveHits(surge[0], at - 1, at, e.position()) || !strike(e, CRACK_DAMAGE)) continue;
                     struck.add(e.getUUID());
                     throwSafely(e, new Vec3(0, 0.4, 0));
                 }
@@ -876,6 +880,31 @@ public class MagmaTitan extends TitanBoss {
                 }
             });
         }
+    }
+
+    /** The last crack surge as it was sent, the spec its hits read (a GameTest hook). */
+    private Fx2.Spec surgeHit;
+
+    public Fx2.Spec surgeHit() {
+        return surgeHit;
+    }
+
+    /** The running lava_geysers' jets as they were sent, the specs their hits read (a GameTest hook). */
+    public List<Fx2.Spec> geyserJets() {
+        return List.copyOf(geyserJets);
+    }
+
+    /** The cataclysm's last set of walls as they were sent, the specs its hits read (a GameTest hook). */
+    public List<Fx2.Spec> fissureWalls() {
+        return List.copyOf(fissureWalls);
+    }
+
+    /**
+     * The spec an effect was sent as (its handle's: {@code BossFx} gives a spec without a seed one, and shapes vary with
+     * the seed), or {@code local} where there is none (a client-side call): what a hit that reads the shape must use.
+     */
+    static Fx2.Spec sent(Fx2.Handle h, Fx2.Spec local) {
+        return h != null && h.spec() != null ? h.spec() : local;
     }
 
     /** The surge's crest height over the crack line (blocks). */
@@ -1228,8 +1257,9 @@ public class MagmaTitan extends TitanBoss {
         for (Telegraph z : fissures) {
             Vec3[] l = fissureLine(z);
             Fx2.Spec w = Fx2.wall(l[0], l[1], FISSURE_WALL_HEIGHT, FISSURE_WALL_TICKS).width(1.2).material(LAVA);
-            attackFx.add(fx(w));
-            out.add(w);
+            Fx2.Handle drawn = fx(w);
+            attackFx.add(drawn);
+            out.add(sent(drawn, w)); // the hit reads the spec as it was sent
         }
         return out;
     }

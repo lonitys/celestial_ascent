@@ -1634,11 +1634,15 @@ The review rated the lane ready after fixes. What changed, item by item, with it
 | Flickering breath | short turbulent tongues every 3 ticks, denser embers | `effectsStartAndStopWithTheirAttacks` |
 | Small surge lobes | the lava wave's lobes and nose plates scale with its width (horizontal and crust only; every pinned hit value unchanged) | `Fx2Tests.hitFrontsAreUnchanged` |
 | Meteor | a molten boulder: crusted lumps round the glowing core, a longer trail | |
+| Hit with the sent spec | every hit that reads a drawn shape reads the spec its handle returns (`BossFx` seeds a spec without a seed, and the crest, the wobble and the churn vary with it): the crack surge seeded before it is sent and taken from its handle, the geysers' jets, the cataclysm's walls, the eye's wall; the eye wall's golden test on a fixed seed; the rule beside the hit recipe in LANE-GUIDE §3.10 | `MagmaTitanTests.hitsReadTheSpecsAsSent`, `StormTitanTests.eyeWallHitsReadTheSpecAsSent` |
 | Minors | the fire geyser's jet 3 ticks before its impact; `GEYSER_LEAD` 5; jets and walls fall back 7-9 ticks after their hit; the eye wall's wobble under its band; `geyserJetsReachUpTheirColumn` at the head -0.3 and +0.6; docstrings; dead code; `validate.py`'s per-model `toggled` prefixes; the scene points exported (`clap_hands`, `intro_*`, `death_*`, the shell plates) | |
 
 Budget numbers (the real mixes, nothing lowered, each under its budget): Storm 47.8k at high, 32.0k at medium, 21.5k at
 low; Magma's four-player worst case 63.8k, 44.4k, 34.7k. Not done: a cloud ceiling (a coarse sheet is still over the
 budget), volumes that know roofs (noted in §3.10), a shared `attackFx` helper (left for the merge, beside Stars' own).
+Still weak on the fix round's shots: a cloud funnel's top is a hard rim, so the intro's knot and the eye wall seen
+from above read as a slate tub (from the ground, inside and outside, the wall reads as cloud); the crack surge seen head
+on is a smooth glowing wedge (its lobes show from the side only); the breath seen from in front of it is pale puffs.
 
 Shared files in this round: `core/Fx2.java` (flags, CLOUD), `core/Fx2Shapes.java` (TURBULENT, the closing wobble, the
 lobes' scale, STORM_RAIN, CLOUD's volume style), `client/fx/SheetPainter.java`, `VolumePainter.java`, `BeamPainter.java`,

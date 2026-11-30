@@ -424,6 +424,15 @@ for (int k = 1; k <= STEPS; k++) {
 }
 ```
 
+**Hit with `handle.spec()`, the spec as it was sent.** `BossFx.start` gives a spec whose seed is 0 a random seed, and
+shapes vary with the seed (a wave's crest height and where it breaks, a funnel's wobble, a turbulent tube), so a hit
+that reads a shape reads the spec the handle returns, never the local one it was built from: in the recipe above,
+`Fx2.Spec spec = wave.spec() != null ? wave.spec() : local` (the local spec only where the handle has none), or seed the
+spec before sending it (`.seed(random.nextLong() | 1L)`). The same for a jet's `tubeHead`, a wall's `wallHeight`, a
+funnel's `funnelRadius`. A golden test of a shape builds it with a fixed seed. Pinned by
+`MagmaTitanTests.hitsReadTheSpecsAsSent` and `StormTitanTests.eyeWallHitsReadTheSpecAsSent` (the hit's spec is the
+spec of an effect the boss runs, seeded).
+
 `Fx2Hits.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
 fill front is the wave's foot: `fx_gallery_wave_zone_t*`). `waveSweep` reaches every point of the path once at any speed
 (`waveSweepHitsEveryPointOnce`); `waveBand(spec, t, depth)` is the band at one moment (kept, pinned). `waveHits(spec, t0,
@@ -558,8 +567,9 @@ Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_galler
   counted apart from the base cubes by `titans/validate.py`).
 - Debris `ROCK` takes `.color`: deepslate in that colour (obsidian shards); without a colour it is as before.
 - A jet or wall whose drawn height is the hit: read the drawn height (`Fx2Hits.tubePoint(spec, tubeHead(spec, t))`,
-  `Fx2Hits.wallHeight(spec, t)`) and hit the column over the zone up to it (`enemiesInColumn(zone, up)`), started so it
-  stands at full height on the impact (the Magma Titan's geysers and fissures).
+  `Fx2Hits.wallHeight(spec, t)`, `spec` = the handle's `spec()`) and hit the column over the zone up to it
+  (`enemiesInColumn(zone, up)`), started so it stands at full height on the impact (the Magma Titan's geysers and
+  fissures).
 - Budget: an arena-wide sheet is not affordable (a pool of radius 30 estimates 167k vertices, over twice the budget); a
   volume of radius 28 costs about 15k, a sunk stream tube 2-3k. Check a boss's real mix with the effects it actually
   runs (`StormTitanTests.holdsAtHigh`: its `runningFx()` at their distances from a fighter, decided as the client would
