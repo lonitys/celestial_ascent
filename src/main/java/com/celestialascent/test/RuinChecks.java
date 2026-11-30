@@ -196,7 +196,10 @@ public final class RuinChecks {
      */
     static void generates(GameTestHelper h, Case c, int x, int z, Consumer<List<String>> pieces) {
         ServerLevel level = h.getLevel();
-        StructureStart start = start(level, c, x, z);
+        // A core with layers under its floor (ground_level: a hall's shell, an island's underside) is raised by them, so its
+        // bottom layer stands on the superflat ground (three blocks over the world's bottom: no room under it there).
+        int lift = c.ruin(level).groundLevel();
+        StructureStart start = c.ruin(level).startAt(level, c.holder(level), x, z, ground(level, x, z) + lift, level.getSeed());
         h.assertTrue(start.isValid(), "the ruin assembles");
         BoundingBox area = area(start);
         restore(level, area);
@@ -209,7 +212,7 @@ public final class RuinChecks {
         BlockPos altar = altar(level, start, c);
         h.assertTrue(altar != null, "the main arena's altar stands in its piece");
         if (c.main().onCore()) {
-            CoreTests.eq(h, ground(level, x, z), c.main().floor(altar), "the core's fight floor lies at the site's ground height");
+            CoreTests.eq(h, ground(level, x, z) + lift, c.main().floor(altar), "the core's fight floor lies at the site's ground height");
             CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
         }
         // Every arena the ruin declares: its ring clear, its floor whole with its headroom, its altar reachable on foot.
@@ -345,7 +348,10 @@ public final class RuinChecks {
         plantTrees(level, start, ground);
         int logs = countLogs(level, area);
         RuinPlacer.place(level, start, order);
-        h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
+        // (a ruin without a skirt, under a ceiling, takes no trees: its pieces' own blocks are all that is compared)
+        if (c.ruin(level).skirt().isPresent()) {
+            h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
+        }
         int[] first = read(level, area);
         restore(level, area);
         sculpt(level, land, ground);

@@ -1,0 +1,32 @@
+{
+  "fallback": "celestialascent:ruins/citadel/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/citadel/vault_ossuary",
+        "processors": "celestialascent:ruins/citadel/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/citadel/vault_chain_hall",
+        "processors": "celestialascent:ruins/citadel/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/citadel/vault_scriptorium",
+        "processors": "celestialascent:ruins/citadel/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}
