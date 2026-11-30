@@ -213,7 +213,7 @@ public class TideTitan extends TitanBoss {
     public static final int TIDE_SURFACE_TICKS = 60;
     /** The stage-3 sea storm: rain over the arena while the titan fights in stage 3, renewed when it runs out. */
     public static final int STORM_TICKS = 1200;
-    private static final double STORM_RADIUS = 24, STORM_HEIGHT = 16;
+    private static final double STORM_RADIUS = 30, STORM_HEIGHT = 16;
     /** How thick the sea storm's rain falls (its material's own times this): a squall the arena stays readable through. */
     public static final double STORM_DENSITY = 0.7;
 

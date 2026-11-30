@@ -474,7 +474,7 @@ water standing on it), never under it, where the real water would hide them.
 | `rising_tide` | the risen tide's surface: an animated pool on its water, as wide as the water reaches inside the reef wall (the nearest wall block of its layer bounds the disc, so it never laps over the wall), its foam lapping at the wall, for `TIDE_SURFACE_TICKS` (60) as the water comes in (the second layer's takes over the first's); a burst of water straight up where the trident's butt strikes and rings of churned water racing out (`surgeRing`, `surgeSheet`); the drain stops the surface |
 | `tsunami` | the wall of water (`tsunamiSpec`): as wide as its zone (half width 10.5), `TSUNAMI_HEIGHT` 6.5 over the water it starts on, its foot travelling the zone's 26.4 blocks in its 48 ticks, breaking at the zone's end |
 | `undertow` | `UNDERTOW_WAVES` (5) low waves (half width 4, 1.9 high) rolling in from the rim of its reach over the pull's 40 ticks, curling as they close in and breaking together round the titan on the crash; the crash a churned ring of water over its circle |
-| stage change | its own `stageBurst` (the framework's dust ring is not used): a ring of churned water racing out from just outside its body; the stage-3 change starts the **sea storm** (`seaStorm`: rain over the arena round its home, radius 24, 16 high, `STORM_DENSITY` 0.7 so the arena stays readable through it, 1200 ticks, renewed in `tick` while it fights on in stage 3) |
+| stage change | its own `stageBurst` (the framework's dust ring is not used): a ring of churned water racing out from just outside its body; the stage-3 change starts the **sea storm** (`seaStorm`: rain over the arena round its home, radius 30 (so a player in the arena stands inside it: from outside, its haze slices and a wave's quads sort against each other in blocky patches), 16 high, `STORM_DENSITY` 0.7 so the arena stays readable through it, 1200 ticks, renewed in `tick` while it fights on in stage 3) |
 | intro | a vortex of water round the crouched titan (a spinning funnel, counter-clockwise); on the surge it is gone and `WHIRL_ARCS` (8) arcs of water fly off it (tubes arcing to the ground, away from the side it faces) with a ring of water; the slam's burst and ring as at the stage changes |
 | death | water splashing out round each knee, the trident running off as a stream pouring to the ground, a splash where its hands land, and on the dissolve its body slumping into a mound of water that bursts (a dome), spreading as a sheet of water (`DEATH_POOL` 4.6, 46 ticks) that drains away, its edge racing out ahead |
 | hiding | the spout is a jet of water shooting up under the target |
@@ -529,6 +529,9 @@ band over the hollow, white water pouring down its face in columns (`boss2_tide_
 - The risen tide's surface is a disc over the tide's radius; where the tide's water is shaped round obstacles the disc
   does not follow it.
 - The whirlpool has no spout (the titan stands in its eye).
+- Seen from outside the sea storm (past 30 blocks from home), its haze slices and a sheet behind them sort quad by quad
+  (both are big translucent quads in one sorted layer), which shows as rectangular patches on a wave's face; inside the
+  rain (the arena) there are no slices.
 - After a reload the tide's water stands without its surface and the storm comes back on its next 20-tick check
   (effects are never saved).
 

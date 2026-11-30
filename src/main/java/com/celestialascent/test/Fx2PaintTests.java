@@ -829,7 +829,7 @@ public final class Fx2PaintTests {
         // The Tide Titan's real stage-3 mixes (stage c): the tsunami (6.5 over the stage-3 tide's 2 blocks of water), a
         // bubble still holding someone and the sea storm; the undertow's five waves and its crash in the storm; the
         // whirlpool (stage 2 and on) opening as the risen tide's surface settles
-        Spec tideSurface = Fx2.pool(o.add(0, 1.9, 0), 10.4, 60).height(0.22).seed(2), seaStorm = Fx2.rain(o, 24, 16, 1200).wind(3, 0, 1.2).density(0.7).seed(4);
+        Spec tideSurface = Fx2.pool(o.add(0, 1.9, 0), 10.4, 60).height(0.22).seed(2), seaStorm = Fx2.rain(o, 30, 16, 1200).wind(3, 0, 1.2).density(0.7).seed(4);
         mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26.4), 10.5, 8.4, 48).seed(1), seaStorm,
                 Fx2.dome(o.add(3, 2, 6), 0.88, 62).height(1.34).with(Fx2.SPHERE).seed(3)));
         mixes.put("Tide whirlpool", List.of(Fx2.whirlpool(o.add(0, 1.9, 0), 14, 58).inner(3.5).seed(6), tideSurface, seaStorm));
