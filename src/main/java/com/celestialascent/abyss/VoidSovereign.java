@@ -686,15 +686,29 @@ public class VoidSovereign extends CelestialBoss {
         return true;
     }
 
-    /** Sovereigns that ticked lately (server thread only; weakly held: an unloaded or removed one drops out). */
+    /**
+     * Sovereigns added to a level and not removed since (server thread only; weakly held). One that unloads (its chunk
+     * stored, {@code UNLOADED_TO_CHUNK}) or is removed for good drops out at the next look ({@link #arenaHolds}).
+     */
     private static final Set<VoidSovereign> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * Ticks a Sovereign's arena still holds after it last had an enemy player as its target ({@link #arenaHolds}). A
+     * fight has short gaps without one: its target died or turned creative and the next one is not picked yet, the
+     * target selector between two players, a home teleport that drops the target. The floor must not crack under the
+     * players fighting there in such a gap.
+     */
+    public static final int ARENA_GRACE = 100;
+    /** Game time it last had a living enemy player as its target (server; -1 for never). */
+    private long lastPlayerFight = -1;
 
     /**
      * Whether {@code pos} lies in a live Void Sovereign's arena in that level: within {@link ArenaEdits#RADIUS} of the
      * home (horizontally, and 16 blocks up or down) of a Sovereign that is loaded, alive and fighting a player (its AI on,
-     * its target a living enemy player). The Abyss's cracking stone holds there ({@link AbyssalStoneBlock#sparedByAnArena}).
-     * An idle Sovereign (no fight, or without AI) spares nothing: its throne room cracks as the Abyss does, and two
-     * GameTests' Sovereigns a grid step apart (well within each other's radius) do not spare each other's floor.
+     * its target a living enemy player now or within the last {@link #ARENA_GRACE} ticks). The Abyss's cracking stone
+     * holds there ({@link AbyssalStoneBlock#sparedByAnArena}). An idle Sovereign (no fight lately, or without AI) spares
+     * nothing: its throne room cracks as the Abyss does, and two GameTests' Sovereigns a grid step apart (well within
+     * each other's radius) do not spare each other's floor.
      */
     public static boolean arenaHolds(ServerLevel level, BlockPos pos) {
         if (LIVE.isEmpty()) return false;
@@ -710,9 +724,21 @@ public class VoidSovereign extends CelestialBoss {
         return false;
     }
 
-    /** Whether it fights a player now: alive, its AI on, its target a living enemy player ({@link #arenaHolds}). */
+    /**
+     * Whether it fights a player ({@link #arenaHolds}): alive, its AI on, and its target a living enemy player now or
+     * within the last {@link #ARENA_GRACE} ticks (a short gap mid-fight).
+     */
     private boolean fightsAPlayer() {
-        return isAlive() && !isNoAi() && getTarget() instanceof Player t && isEnemy(t);
+        if (!isAlive() || isNoAi()) return false;
+        if (getTarget() instanceof Player t && isEnemy(t)) return true;
+        return lastPlayerFight >= 0 && level().getGameTime() - lastPlayerFight <= ARENA_GRACE;
+    }
+
+    /** Notes each tick it has a living enemy player as its target ({@link #ARENA_GRACE}). */
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide && getTarget() instanceof Player t && isEnemy(t)) lastPlayerFight = level().getGameTime();
     }
 
     /** A Sovereign joining a level counts as live there ({@link #arenaHolds}) until it is removed. */

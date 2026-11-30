@@ -1917,13 +1917,15 @@ public final class VoidSovereignTests {
     /**
      * The Abyss's own cracking stone holds under a standing player inside a live Void Sovereign's arena (one fighting a
      * player): its floor is spared ({@code AbyssalStoneBlock.stepOn} schedules no crack), so the arena never changes
-     * outside its record. Outside the arena's reach it is not; an idle Sovereign (no target, or no AI) spares nothing
-     * (two tests' Sovereigns a grid step apart must not spare each other's floor); once the Sovereign is gone the stone
-     * cracks under a player as ever. Test players have no physics: the step is called as an entity's move calls it. In
-     * a batch of its own: a point beyond its arena's reach lies within another test's, whose Sovereign may be fighting
-     * (it failed once so in phase 3 step B).
+     * outside its record. Outside the arena's reach it is not; an idle Sovereign (one that never had a player as its
+     * target, or without AI) spares nothing (two tests' Sovereigns a grid step apart must not spare each other's floor).
+     * A short gap mid-fight without an enemy player as its target (here its player turns creative) keeps the spare for
+     * {@link VoidSovereign#ARENA_GRACE} ticks, and only that long. Once the Sovereign is gone the stone cracks under a
+     * player as ever. Test players have no physics: the step is called as an entity's move calls it. Timed by the
+     * Sovereign's own ticks (it can start ticking late). In a batch of its own: a point beyond its arena's reach lies
+     * within another test's, whose Sovereign may be fighting (it failed once so in phase 3 step B).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "sovereign_stone_arena")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "sovereign_stone_arena")
     public static void abyssalStoneHoldsInALiveArena(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         VoidSovereign boss = sovereign(h, AT, 0);
@@ -1933,28 +1935,60 @@ public final class VoidSovereignTests {
         BlockPos at = h.absolutePos(rel);
         net.minecraft.world.level.block.state.BlockState stone = h.getLevel().getBlockState(at);
         BlockPos far = at.offset(com.celestialascent.boss.ArenaEdits.RADIUS + 8, 0, 0);
-        h.runAfterDelay(2, () -> {
-            AiRuleTests.idle(boss); // it fights, but starts nothing in these ticks
-            boss.setNoAi(false);
-            boss.setTarget(p);
-            stone.getBlock().stepOn(h.getLevel(), at, stone, p);
-            h.assertFalse(h.getLevel().getBlockTicks().hasScheduledTick(at, stone.getBlock()), "the arena's stone holds under the player");
-            h.assertTrue(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "spared inside the live arena");
-            h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), far), "not beyond its reach");
-            boss.setTarget(null);
-            h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "an idle Sovereign spares nothing");
-            boss.setTarget(p);
-            boss.setNoAi(true);
-            h.assertFalse(com.celestialascent.abyss.AbyssalStoneBlock.sparedByAnArena(h.getLevel(), at), "nor one without AI");
-            done(h, boss);
-        });
-        h.runAfterDelay(4, () -> {
-            stone.getBlock().stepOn(h.getLevel(), at, stone, p);
-            h.assertTrue(h.getLevel().getBlockTicks().hasScheduledTick(at, stone.getBlock()), "without the Sovereign it cracks as ever");
-            h.getLevel().getServer().getPlayerList().remove(p);
-            h.setBlock(rel, Blocks.STONE);
-            h.getLevel().getBlockTicks().clearArea(new net.minecraft.world.level.levelgen.structure.BoundingBox(at));
-            h.succeed();
+        int[] step = {0}, mark = {0};
+        long[] gapFrom = {0};
+        h.onEachTick(() -> {
+            ServerLevel level = h.getLevel();
+            switch (step[0]) {
+                case 0 -> { // it fights p (its AI on, p its target), but has not ticked so yet
+                    if (h.getTick() < 2) return;
+                    AiRuleTests.idle(boss); // it fights, but starts nothing in these ticks
+                    boss.setNoAi(false);
+                    boss.setTarget(p);
+                    stone.getBlock().stepOn(level, at, stone, p);
+                    h.assertFalse(level.getBlockTicks().hasScheduledTick(at, stone.getBlock()), "the arena's stone holds under the player");
+                    h.assertTrue(AbyssalStoneBlock.sparedByAnArena(level, at), "spared inside the live arena");
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, far), "not beyond its reach");
+                    boss.setTarget(null);
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, at), "an idle Sovereign (never a player as its target) spares nothing");
+                    boss.setTarget(p);
+                    boss.setNoAi(true);
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, at), "nor one without AI");
+                    boss.setNoAi(false);
+                    mark[0] = boss.tickCount;
+                    step[0] = 1;
+                }
+                case 1 -> { // a few of its ticks fighting p; then p turns creative: no enemy player as its target
+                    if (boss.tickCount < mark[0] + 3) {
+                        if (h.getTick() > 200) h.fail("the Sovereign never ticked");
+                        return;
+                    }
+                    p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                    gapFrom[0] = level.getGameTime();
+                    h.assertTrue(AbyssalStoneBlock.sparedByAnArena(level, at), "a gap without an enemy player mid-fight keeps the spare");
+                    step[0] = 2;
+                }
+                case 2 -> { // well inside the grace, still spared
+                    if (level.getGameTime() - gapFrom[0] < VoidSovereign.ARENA_GRACE - 10) return;
+                    h.assertFalse(boss.getTarget() instanceof net.minecraft.world.entity.player.Player t && boss.isEnemy(t), "no enemy player as its target");
+                    h.assertTrue(AbyssalStoneBlock.sparedByAnArena(level, at), (VoidSovereign.ARENA_GRACE - 10) + " ticks into the gap: still spared");
+                    step[0] = 3;
+                }
+                case 3 -> { // the grace is over: no fight any more, nothing spared
+                    if (level.getGameTime() - gapFrom[0] < VoidSovereign.ARENA_GRACE + 2) return;
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, at), "past the grace the arena spares nothing");
+                    done(h, boss);
+                    p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                    stone.getBlock().stepOn(level, at, stone, p);
+                    h.assertTrue(level.getBlockTicks().hasScheduledTick(at, stone.getBlock()), "without the Sovereign it cracks as ever");
+                    level.getServer().getPlayerList().remove(p);
+                    h.setBlock(rel, Blocks.STONE);
+                    level.getBlockTicks().clearArea(new net.minecraft.world.level.levelgen.structure.BoundingBox(at));
+                    step[0] = 4;
+                    h.succeed();
+                }
+                default -> {}
+            }
         });
     }
 }
