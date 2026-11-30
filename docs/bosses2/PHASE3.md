@@ -135,8 +135,23 @@ T Titans, S Stars, E Empire, G the lane guide.
 - [x] **Tests timed by test ticks** (merge): check the boss-heavy tests for timing by the test's ticks where a late
   first boss tick would break them (see "The late-ticking boss"); time them by the boss's `tickCount`. Done in b0cd51a
   and ce562d9, see "The late-ticking boss" for what is left.
-- [ ] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
-  `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change").
+- [x] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
+  `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change"); Magma
+  `cataclysmEruptsTwoSets` ("fissure hits: expected 2 but was 1"). Watched in step B: none of the four failed in 15 full
+  runs (a first loop of 4 just before ac63bf9 and a second of 11 at cb11e03; 10 of the 11 passed all 839). What did fail
+  in those runs: `abyssalStoneAndThePits` and `orphanedGuardLeavesAfterAReload` (first loop; fixed in ac63bf9 and
+  cb11e03), `devourCircleStaysOnTheIsland` (second loop, run 4: the leviathan in a chunk forced for the test ticked late
+  past its timeout; it was on its clock already, the timeouts of it and `tidePullStopsAtTheEdge` got room, 14c7f6e). Two
+  more in the closing runs, both tests reaching into each other (5f5860b): `dashGoesPastItsTarget` (a static field of a
+  test beside it, whose circles go under every player within 24, gave its player a damage cooldown) and
+  `abyssalStoneHoldsInALiveArena` (its point beyond the arena's reach lay in another test's arena); the static field
+  tests and the stone test run in batches of their own now. And once, in the closing runs, the Leviathan's
+  `arenaChangesOffFallsBack` ("the rim became rifts": none four boss ticks after its health went below stage 3; on its
+  clock already, cause not found): its message now tells the phase, scene, health, ticks, lag, rim columns, home and
+  position (f3b2f7a). With `-Dcelestialascent.test.lateBoss=5` only the five known reload tests fail
+  (`guardsOutliveAnUnloadAndStayLinked`, `lateRodWarningAfterAReloadSkipsTheCycle`, `transitionSurvivesReload`,
+  `nextKindleSurvivesAReload`, `ringsDueAfterALoadComeOneAtATime`). After step B the suite (843) passed three times in a
+  row.
 - [x] **Blink teleports slide on the client** (coordinator): vanilla lerps a teleported mob over 3 client ticks. Done in
   36a390c: `CelestialBoss.lerpTo` snaps a move of more than `SNAP_DISTANCE` (4) blocks, old positions too. The Void
   tour's `shadow_step_m5` (a tick after the step) shows it at its spot behind the target, its puff left behind.
@@ -212,10 +227,19 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   chunks unloaded; a waterlogged slab keeps its water. Done in c7f65ae: the whirl's pull and spin each go through
   walkablePull; the land draw is 0.073, just under the cap (it settles at 0.088 against a walker's 0.098: still strong,
   a walker only just gets out), off land 0.9 of the victim's own push. The undertow keeps its own pull (its design draws
-  a walker in). And 9ef9110: a titan unloaded with its tide standing hands it to `TideWatch` (`ORPHANS`), which drains
-  it through the record when it opens; an early end makes the layers in unloaded chunks due at once
-  (`ArenaEditData.expire`); a player's block that took the boss's water in gives it back as the record ends
-  (`takeBackWater`), with or without the titan.
+  a walker in); step B, the coordinator's decision (fa4194d): it is "sprint out", not "walk out", in every medium. On
+  land it stays as it was (0.09, settling at 0.108 between a walker's 0.098 and a sprinter's 0.127); on ice, in water
+  and in the air it was unscaled (in water a tenth of it, which still settled at 0.081 against a sprint-swimmer's
+  0.0196) and now goes through `SafePush.sprintablePull`: walkablePull's formula with the victim's own push sprinting
+  there (`ownPush(victim, true)`: 1.3 times the walk on the ground, a player's 0.026 in the air, the swim's 0.02 in
+  water with the sprint-swimmer's 0.9 friction) and the same 0.9 cap. A sprinter gets away everywhere; on ice and in the
+  air the pull settles above a walker's push; in water a swim pushes the same sprinting or not, so a wader gets away too
+  (`sprintablePullOnLand`, `sprintablePullStaysSprintableInEveryMedium`, `sprintSwimmerEscapesTheUndertowInTheTide`,
+  `undertowCanBeSprintedOutOffLand`; `PULL_IN_WATER` is gone). And 6268ec5: a level's unload lets go of its orphaned
+  tides (`levelUnloadLetsGoOfItsOrphanedTides`). And 9ef9110: a titan unloaded with its tide standing hands it to
+  `TideWatch` (`ORPHANS`), which drains it through the record when it opens; an early end makes the layers in unloaded
+  chunks due at once (`ArenaEditData.expire`); a player's block that took the boss's water in gives it back as the
+  record ends (`takeBackWater`), with or without the titan.
 - [x] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
   the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed. Done in 81f9f29 (the eye's pull
   through walkablePull, unchanged on land), 939c193 (`StormWeather`: the weather before the storm is the level's,
@@ -232,9 +256,10 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   Leviathan's own). The supernova stays as accepted.
 - [x] **Void Sovereign** (E): the Abyss's own cracking stone sinks under a standing player inside a live arena, outside
   any record (refill by its raw 1200 ticks); only the pits and the holes beside them are spared
-  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone. Done in bd73f58: spared
-  (`AbyssalStoneBlock.sparedByAnArena`, `VoidSovereign.arenaHolds`: a live Sovereign's arena, `ArenaEdits.RADIUS` round
-  its home); a record would race the raw refill.
+  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone. Done in bd73f58 and ac63bf9: spared
+  (`AbyssalStoneBlock.sparedByAnArena`, `VoidSovereign.arenaHolds`: within `ArenaEdits.RADIUS` of the home of a
+  Sovereign fighting a player, its AI on; an idle one spares nothing, nor do two tests' Sovereigns a grid step apart
+  spare each other's floor); a record would race the raw refill.
 - [ ] **Confirm in a real client** (E; test players have no physics): the black hole and the gravity well can be walked
   out of on land, packed ice, water and in the air (a sprint-jump).
 

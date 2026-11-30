@@ -27,7 +27,7 @@ every attack plays its own clip; the stage-a borrowings (below) are history.
 | `bubble_prison` | 2-3 | 14/4/16 | 0-18 | 260 | 8 | 2 every 20 ticks for 60 ticks | circle 1.8 under the target; `TideBubble` |
 | `rising_tide` | 2-3 | 16/6/18 | 0-24 | 500 | 7 | none | `when(!hasTide())`; 1 block in stage 2, 2 in stage 3 |
 | `tsunami` (ult) | 3 | 16/49/14 | 0-22 | 360 | 9 | 12 (ultimate) | band 26.4 x 21 fills with the wave; air -100 |
-| `undertow` | 3 | 16/44/16 | 4-16 | 220 | 9 | crash 10 | pull 0.09 a tick (in water 0.009) for 40 ticks (2 s) within 16, then crash radius 4 |
+| `undertow` | 3 | 16/44/16 | 4-16 | 220 | 9 | crash 10 | pull 0.09 a tick (in water 0.009; phase 3: `SafePush.sprintablePull` of it) for 40 ticks (2 s) within 16, then crash radius 4 |
 
 Combo `riptide_rush`: trident_throw → riptide_lunge → whirlpool, phase 1 (stage 2), weight 10, cooldown 360, range
 6-20. No link skips its windup, so no `_chain` clips.
@@ -146,7 +146,9 @@ reach wider): see gotchas.
   "Pulls on land".) **These values come from vanilla's
   movement code, not from play: test players have no physics, so the tests move them by this model
   (`TideTitanTests.pulledTick`). Confirm them by hand in a real client.**
-- **Pulls in the tide: a tenth of their land strength on a target in water** (`PULL_IN_WATER` 0.1). At full strength
+- **Pulls in the tide: a tenth of their land strength on a target in water** (`PULL_IN_WATER` 0.1; replaced in phase 3:
+  the whirlpool goes through `SafePush.walkablePull`, the undertow through `SafePush.sprintablePull`, see PHASE3.md
+  under "Tide"). At full strength
   the tide's pulls settled near 0.44 (whirlpool) and 0.48 (undertow) blocks a tick against a wader's 0.0196: dragged
   in at once. At a tenth (0.009 a tick each, since the land values are 0.09) both settle at 0.036. Over the 2 s,
   standing still is drawn in about 1.3 blocks, wading against them about 0.5: wading slows the drag but does not

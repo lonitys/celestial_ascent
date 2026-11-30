@@ -679,7 +679,10 @@ before you judge a shot. Back up the shots you report.
   on ice, in water, in lava and in the air it is cut so the pull settles at 0.9 of the victim's own push there
   (`ownPush`, `pullFriction`: vanilla's travel; sprint-swimming keeps 0.9); a glider is not pulled, nor a passenger
   (pull its vehicle). Walkable is not safe: one who stands still still drifts to the centre, so a pull's centre must not
-  lie over lava or the void. `WalkablePullTests` runs the model.
+  lie over lava or the void. `WalkablePullTests` runs the model. A pull meant to be sprinted out of, not walked out of
+  (the Tide Titan's undertow), uses `SafePush.sprintablePull` instead (phase 3 step B): the same with the victim's
+  push sprinting (`ownPush(victim, true)`), so on land it keeps up to 0.0953 and off land it settles at 0.9 of a
+  sprinter's push there.
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - **A teleport is a blink only when announced** (phase 3 step B). The client snaps a boss to its next position only
   after a `BLINK_EVENT` (`CelestialBoss.snapsOnLerp`); every other move glides as vanilla's, however far (a boss sends
