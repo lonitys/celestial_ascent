@@ -197,7 +197,18 @@ overworld test level has no lava and no ceiling: those are checked in the shots.
 `ruins/site/{Tide,Storm,Magma}Site.java`; `test/{Tide,Storm,Magma}RuinTests.java`; `ruins/PierProcessor.java`,
 `ruins/SealSpringsProcessor.java`.
 
+**Tours.** Three tours ran, each at the same 3 sites per ruin (shots backed up in the session's scratchpad, `ra/shots1..3`):
+the first found what is fixed above; the second confirmed the fixes and showed dirt lumps in the storm ring wall's gaps and
+magma buildings half buried in the shore rock (`clear_disc`, `envelope`); the third, after those: all nine audits 0 floating
+bottom columns and 0 blocks in the fight rings, the three boss checks restored block for block. Best shots per ruin:
+`ca_ruin_tide_0_aerial`, `tide_2_aerial` (the shore, the sea side's causeways), `tide_0_vault_room` (dry, crawlers on
+watch), `tide_boss_stage` (the pool round the titan on the real floor); `storm_0_aerial`, `storm_1_arena`,
+`storm_boss_stage` (six rods); `magma_1_top`, `magma_0_arena`, `magma_boss_stage` (cracks), `magma_1_approach`.
+
 **Known limits.**
+- Magma: where a causeway runs into the netherrack shore, its building now stands in a carved niche, but the rock above
+  can still hang over it (the third tour's first site: the outer camera was in the rock); the vault of that site lies in
+  the shore as the spec wants. Not fixed: the site rule would have to refuse every shore within 64.
 - Tide: coasts are rare (about 4.5 % of cells in mixed land); a site's land side can rise up to 8 blocks over 44, and the
   skirt then cuts a broad apron. Paths over water lie flush on the water's top with piers under them; a path ending in
   deep water (over 24) gets only a deck.
