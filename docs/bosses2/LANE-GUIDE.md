@@ -456,7 +456,7 @@ class.
   and top and over warning zones, cross-fade at the swaps to their far quads and fade where they wrap in their cells:
   nothing pops. Snow and rain spread a few veils evenly over the volume and, **seen from outside, draw haze slices**:
   7 upright sheets across the line to the volume, through its depth, each its chord wide and the volume high, alpha
-  `1 - exp(-sigma ds)` (sigma 0.065 snow, 0.05 rain, per block times the density), a tiling haze texture drifting with
+  `1 - exp(-sigma ds)` (sigma 0.07 per block times the density, averaged over the texture), a tiling haze texture drifting with
   the wind, gusts and fall; they fade out over the depth the fog fades in over (-1 to 3 blocks), so walking in hands over
   to the fog (`fx_gallery_haze_*`). Embers, star dust, motes and glints stay sparse. Volumes thin to a quarter in the air
   up to 3 blocks over a warning zone (and a block round it) and on the line of sight from the camera to the zone, never a
