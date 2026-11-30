@@ -103,8 +103,9 @@ import java.util.function.Predicate;
  * floor, a wall beside it), the whole tide drains on the next tick, before water could flow out; with the titan unloaded
  * the level goes on watching it ({@link #ORPHANS}). Without arena edits a steady tide field slows instead (and the
  * attack's version stings too). A hidden target is dragged out of its cover by a water spout. The whirlpool's pull goes
- * through {@code SafePush.walkablePull} (walkable on land, ice, in water and in the air); in the tide the undertow's is
- * a tenth as strong, as water carries it four times as far ({@link #PULL_IN_WATER}).
+ * through {@code SafePush.walkablePull} (walkable on land, ice, in water and in the air), the undertow's through
+ * {@code SafePush.sprintablePull} (one to sprint out of: on land it draws a walker in and lets a sprinter go; on ice, in
+ * water and in the air it settles below a sprinter's push there).
  */
 public class TideTitan extends TitanBoss {
     // ---- the tide (arena) ----
@@ -143,27 +144,23 @@ public class TideTitan extends TitanBoss {
     /** Ticks of the pull (2 s); the water crashes around the titan on the last of them. */
     public static final int UNDERTOW_PULL = 40;
     /**
-     * How hard the undertow pulls each tick on land (blocks per tick added toward the titan). A pull settles at
-     * pull x f/(1 - f) (see {@link #PULL_IN_WATER}): 0.108 on land, clearly below a sprinting player's own 0.127 a tick
-     * (it gets away, about 0.9 blocks over the 2 s), above a walking one's 0.098 (drawn in slowly, about 0.3 blocks);
-     * standing still is drawn in about 4.2 blocks.
+     * How hard the undertow pulls each tick on land (blocks per tick added toward the titan), given to every victim
+     * through {@link SafePush#sprintablePull} (trap 10): it is one to sprint out of, not to walk out of. The server keeps
+     * its own copy of a player's velocity, which only the pull and friction change (it never hears the player's input),
+     * so a pull settles at pull x f/(1 - f) and the player's own push counts for one tick only. On land (f 0.546) it
+     * settles at 0.108: below a sprinting player's own 0.127 a tick (it gets away, about 0.9 blocks over the 2 s), above a
+     * walking one's 0.098 (drawn in slowly, about 0.3 blocks); standing still is drawn in about 4.2 blocks. On ice, in
+     * water and in the air sprintablePull cuts it so it settles at 0.9 of a sprinter's own push there (phase 3 step B;
+     * before, it was the land pull on ice and in the air, and a tenth of it in water, which still settled at 0.081
+     * against a sprint-swimmer's 0.0196): in the tide (0.0176 settled) a sprint-swimmer gets away (about 0.2 blocks), a
+     * wader too (a swim pushes 0.0196 sprinting or not), standing still is drawn in about 0.6; on packed ice (0.026
+     * against a sprint of 0.029 and a walk of 0.0225) and in the air (0.023 against 0.0255 and 0.0196) only the sprinter
+     * is sure to get away. (Worked out from vanilla's movement code: test players have no physics, so confirm by hand in
+     * a real client.)
      */
     public static final double UNDERTOW_SPEED = 0.09;
 
-    // ---- pulls and waves in the tide ----
-    /**
-     * Share of the undertow's pull a target in water feels (the whirlpool's goes through {@code SafePush.walkablePull}).
-     * The server keeps its own copy of a player's velocity, which only the pull and friction change (it never hears the
-     * player's input), and the motion packet each pulled tick replaces the client's velocity with it: the player's own
-     * push counts for one tick only. So a pull settles at pull x f/(1 - f), four times its size in water (f 0.8) and 1.2
-     * times on land (f 0.546), against a player's own push of 0.0196 a tick wading or swimming (0.098 walking, 0.127
-     * sprinting on land: speed 0.1 or 0.13 times the 0.98 input; on ground of friction 0.6 the input factor 0.216 / 0.6^3
-     * is 1). At full strength the undertow dragged everyone in at once. At this share (0.009 a tick) it settles at 0.036:
-     * standing still is drawn in about 1.3 blocks over 2 s, wading against it about 0.5. Wading slows the drag but does
-     * not escape it; from 6 blocks or more no one ends in its crash. (Worked out from vanilla's movement code: test
-     * players have no physics, so confirm by hand in a real client.)
-     */
-    public static final double PULL_IN_WATER = 0.1;
+    // ---- waves in the tide ----
     /**
      * Ticks a wave keeps trying a victim whose hit its damage cooldown swallowed (vanilla's 10): the crest passes a
      * standing player in 1 to 3 ticks, so it also tries the stretch it rolled over in the last this many ticks.
@@ -760,14 +757,9 @@ public class TideTitan extends TitanBoss {
         return Double.POSITIVE_INFINITY;
     }
 
-    /** The share of the undertow's pull a target feels: all on land, {@link #PULL_IN_WATER} in water. */
-    private static double pullShare(LivingEntity e) {
-        return inWater(e) ? PULL_IN_WATER : 1;
-    }
-
     /**
-     * One tick of the undertow's pull, {@code k} ticks after its impact: everything in its reach drawn toward it (less in
-     * water, {@link #PULL_IN_WATER}).
+     * One tick of the undertow's pull, {@code k} ticks after its impact: everything in its reach drawn toward it, each
+     * through {@link SafePush#sprintablePull} ({@link #UNDERTOW_SPEED}).
      */
     private void undertowPull(int k) {
         Vec3 c = aimFrom;
@@ -775,7 +767,7 @@ public class TideTitan extends TitanBoss {
             if (!(e instanceof Player) && !(e instanceof Mob)) continue; // not an armour stand
             Vec3 to = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
             if (to.lengthSqr() < 1.5 * 1.5) continue;
-            Vec3 v = to.normalize().scale(UNDERTOW_SPEED * pullShare(e));
+            Vec3 v = to.normalize().scale(SafePush.sprintablePull(e, UNDERTOW_SPEED));
             e.push(v.x, 0, v.z);
             e.hurtMarked = true;
         }

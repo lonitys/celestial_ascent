@@ -804,7 +804,8 @@ public final class TideTitanTests {
 
     /**
      * undertow: a player 8 blocks away is dragged toward the titan (its velocity points at it, growing), and at the end
-     * the water crashes round the titan: a player within its circle is hurt.
+     * the water crashes round the titan: a player within its circle is hurt. Both stand on the floor (test players never
+     * tick: {@code SafePush.sprintablePull} reads where they stand).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
     public static void undertowDragsAndCrashes(GameTestHelper h) {
@@ -817,7 +818,10 @@ public final class TideTitanTests {
         tracker(h, boss, far);
         BossAttack undertow = boss.attack("undertow");
         int impact = START + 1 + undertow.impactTick();
-        h.runAfterDelay(START, () -> boss.forceAttack(undertow, far));
+        h.runAfterDelay(START, () -> {
+            for (ServerPlayer q : List.of(far, near)) q.setOnGround(true);
+            boss.forceAttack(undertow, far);
+        });
         h.runAfterDelay(impact + 6, () -> {
             Vec3 v = far.getDeltaMovement();
             h.assertTrue(v.z > 0.3 && Math.abs(v.x) < 0.2, "dragged south toward the titan, velocity " + v);
@@ -899,6 +903,8 @@ public final class TideTitanTests {
      * tick (water's, land's 0.6 x 0.91).
      */
     private static final double WADE = 0.0196, WALK = 0.098, SPRINT = 0.127, WATER_FRICTION = 0.8, LAND_FRICTION = 0.546;
+    /** The friction a sprint-swimmer keeps per tick (vanilla's travel: 0.9 for the water's 0.8); its push is a wader's. */
+    private static final double SWIM_SPRINT_FRICTION = 0.9;
 
     /**
      * One tick of a player against a pull, as the game moves it (test players have no physics of their own). The server
@@ -921,6 +927,16 @@ public final class TideTitanTests {
      * the start and the two distances as the pull ends. In a batch of its own (the tide, or the wide pull).
      */
     private static void pullRun(GameTestHelper h, String id, boolean tide, double ownPush, double friction, double start, PullCheck check) {
+        pullRun(h, id, tide, false, ownPush, friction, friction, start, check);
+    }
+
+    /**
+     * {@link #pullRun(GameTestHelper, String, boolean, double, double, double, PullCheck)} with the mover sprinting
+     * ({@code sprint}: it sprints as the pull starts) at its own friction ({@code moverFriction}: a sprint-swimmer keeps
+     * 0.9), the one standing still at {@code standerFriction}.
+     */
+    private static void pullRun(GameTestHelper h, String id, boolean tide, boolean sprint, double ownPush, double moverFriction,
+                                double standerFriction, double start, PullCheck check) {
         Vec3 c = h.absoluteVec(Vec3.atBottomCenterOf(TITAN_AT));
         Vec3 rel = Vec3.atBottomCenterOf(TITAN_AT);
         ServerPlayer mover = Bosses2Tests.survivalPlayer(h, new Vec3(rel.x, 2, rel.z - start));
@@ -946,13 +962,14 @@ public final class TideTitanTests {
                 q.setOnGround(true);
                 q.setDeltaMovement(Vec3.ZERO);
             }
+            mover.setSprinting(sprint);
             boss[0].forceAttack(pull, mover);
         });
         for (int t = pullImpact; t <= pullEnd; t++) {
             int tick = t;
             h.runAfterDelay(t, () -> {
-                pulledTick(mover, c, ownPush, friction);
-                pulledTick(stander, c, 0, friction);
+                pulledTick(mover, c, ownPush, moverFriction);
+                pulledTick(stander, c, 0, standerFriction);
                 if (tick == pullEnd) {
                     end[0] = mover.position().subtract(c).horizontalDistance();
                     end[1] = stander.position().subtract(c).horizontalDistance();
@@ -972,16 +989,18 @@ public final class TideTitanTests {
     }
 
     /**
-     * The undertow in the tide: wading against it slows the drag (no escape: water carries the pull four times its size,
-     * and a wader's own push counts one tick), standing still is drawn in farther; from 7 blocks both stay out of its crash.
+     * The undertow in the tide: its pull goes through {@code SafePush.sprintablePull}, so in water it settles at 0.9 of a
+     * sprint-swimmer's own push (0.0196, as a wader's; the sprint keeps 0.9 of its speed for 0.8, which piled the pull
+     * up to 0.081 before): swimming out with the sprint gets away (about 0.2 blocks), standing still is drawn in (about
+     * 0.6); both stay out of its crash.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_undertow_tide")
-    public static void wadingSlowsTheUndertowInTheTide(GameTestHelper h) {
-        pullRun(h, "undertow", true, WADE, WATER_FRICTION, 7, (start, wader, stander) -> {
-            h.assertTrue(wader > stander, "the wader ends farther out than the one standing still: " + wader + " against " + stander);
-            h.assertTrue(stander < start - 1, "standing still is drawn in, from " + start + " to " + stander);
-            h.assertTrue(wader > TideTitan.UNDERTOW_CRASH && stander > TideTitan.UNDERTOW_CRASH,
-                    "from " + start + " blocks both stay out of the crash: " + wader + ", " + stander);
+    public static void sprintSwimmerEscapesTheUndertowInTheTide(GameTestHelper h) {
+        pullRun(h, "undertow", true, true, WADE, SWIM_SPRINT_FRICTION, WATER_FRICTION, 7, (start, swimmer, stander) -> {
+            h.assertTrue(swimmer > start + 0.1, "the sprint-swimmer got away, from " + start + " to " + swimmer);
+            h.assertTrue(stander < start - 0.3, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(swimmer > TideTitan.UNDERTOW_CRASH && stander > TideTitan.UNDERTOW_CRASH,
+                    "from " + start + " blocks both stay out of the crash: " + swimmer + ", " + stander);
         });
     }
 
@@ -1089,6 +1108,61 @@ public final class TideTitanTests {
             double settled = inward[0] * PullMedia.WATER;
             h.assertTrue(settled > 0.001 && settled < PullMedia.WATER_PUSH, "in water: the pig's pull settles below a swimmer's push "
                     + PullMedia.WATER_PUSH + ": " + settled);
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
+            h.succeed();
+        });
+    }
+
+    /**
+     * Away from plain land the undertow's pull is {@code SafePush.sprintablePull} of it, per victim (trap 10, modelled as
+     * {@link PullMedia} does): it settles at 0.9 of a sprinter's own push there, so a player sprinting out on packed ice
+     * and one in the air (a sprint-jump's flight, held), 6 blocks off its middle, are never drawn closer, while the pull
+     * they feel settles above a walker's push there (the undertow stays one to sprint out of). Before, the 0.09 land pull
+     * settled at 0.74 on ice and 0.91 in the air against their sprint of 0.029 and 0.0255. Timed by the titan's clock; in
+     * a batch of its own (the pull reaches 16 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_undertow_media")
+    public static void undertowCanBeSprintedOutOffLand(GameTestHelper h) {
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker onIce = media.iceSprinter(new Vec3(2.5, 2, 11.5), 1, 4, 10, 12);   // 6 west of the titan, on ice
+        PullMedia.Walker inAir = media.airSprinter(new Vec3(14.5, 3, 11.5));                 // 6 east of it, a jump up
+        TideTitan boss = titan(h, TITAN_AT, 2);
+        BossClock clock = BossClock.of(h, boss);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 13.5));
+        pig.setNoAi(true);
+        pig.setInvulnerable(true);
+        BossAttack a = boss.attack("undertow");
+        Map<PullMedia.Walker, Double> settled = new HashMap<>();
+        boolean[] running = {false};
+        Vec3[] centre = {null};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            media.tick(centre[0]);
+            for (PullMedia.Walker w : media.walkers) settled.merge(w, w.settled, Math::max);
+        });
+        clock.at(START, () -> {
+            boss.setNoAi(false);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
+            centre[0] = boss.position();
+            boss.setTarget(pig);
+            boss.forceAttack(a, pig);
+            running[0] = true;
+        });
+        clock.at(START + a.duration() + 2, () -> {
+            double[][] pushes = {{PullMedia.SPRINT_ICE, PullMedia.WALK_ICE}, {PullMedia.AIR_SPRINT, PullMedia.AIR_PUSH}};
+            List<PullMedia.Walker> sprinters = List.of(onIce, inAir);
+            for (int n = 0; n < 2; n++) {
+                PullMedia.Walker w = sprinters.get(n);
+                double u = settled.getOrDefault(w, 0.0), sprint = pushes[n][0], walk = pushes[n][1];
+                h.assertTrue(w.closest > 5.95, w.where + ": the sprinter is never drawn closer than it began (6): " + w.closest);
+                h.assertTrue(u < 0.9 * sprint + 1e-6, w.where + ": the pull settles at " + u + ", within 0.9 of the sprint's push " + sprint);
+                h.assertTrue(u > walk, w.where + ": and above a walker's push " + walk + ": " + u);
+            }
             pig.discard();
             AiRuleTests.unpin(boss);
             boss.discard();

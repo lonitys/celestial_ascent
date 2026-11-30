@@ -332,6 +332,10 @@ public final class SafePush {
     public static final double MIN_PULL_FRICTION = 0.01, MAX_PULL_FRICTION = 0.99;
     /** The sprint's modifier of the movement speed (vanilla's {@code LivingEntity.SPRINTING_MODIFIER_ID}). */
     private static final ResourceLocation SPRINTING = ResourceLocation.withDefaultNamespace("sprinting");
+    /** The sprint's share of the movement speed (vanilla's sprint modifier, multiplied on the total). */
+    public static final double SPRINT_SHARE = 0.3F;
+    /** A sprinting player's push a tick in the air before the input (vanilla's {@code Player.getFlyingSpeed}: 0.02 walking). */
+    private static final float SPRINT_AIR = 0.025999999F;
 
     /**
      * THE way to write a pull: the push to give {@code victim} toward the pull's centre this tick, for a pull tuned as
@@ -354,9 +358,31 @@ public final class SafePush {
      * {@link #MAX_PULL_FRICTION}.
      */
     public static double walkablePull(LivingEntity victim, double landPush) {
+        return pull(victim, landPush, false);
+    }
+
+    /**
+     * {@link #walkablePull} for a pull meant to be sprinted out of, not walked out of (the Tide Titan's undertow): the
+     * same formula with the victim's own push sprinting where it is ({@link #ownPush(LivingEntity, boolean)}), so it
+     * settles at what {@code landPush} settles at on land, at most {@link #PULL_SHARE} of a sprinter's push there:
+     * {@code min(landPush 0.546 / 0.454, 0.9 sprint) (1 - f) / f}, with the victim's friction as it is
+     * ({@link #pullFriction}: 0.9 sprint-swimming).
+     * <p>
+     * On most ground it is {@code landPush} itself up to 0.0953 (a player's sprint there is 0.127, its walk 0.098: a land
+     * pull settling between the two draws a walker in and lets a sprinter go). On packed ice a sprinter pushes 0.029, in
+     * the air 0.0255 (a sprint-jump), so there too it settles above a walker's push (0.0225, 0.0196) and below a
+     * sprinter's. In water a swimmer pushes 0.0196 sprinting or not (the sprint only keeps more of its speed, 0.9 for
+     * 0.8): it settles at 0.0176, and swimming out always gets away. A glider and a passenger are not pulled.
+     */
+    public static double sprintablePull(LivingEntity victim, double landPush) {
+        return pull(victim, landPush, true);
+    }
+
+    /** The pull of {@link #walkablePull} ({@code sprint} false) and {@link #sprintablePull} (true). */
+    private static double pull(LivingEntity victim, double landPush, boolean sprint) {
         if (victim.isPassenger()) return 0; // its vehicle is pulled
         double f = Mth.clamp(pullFriction(victim), MIN_PULL_FRICTION, MAX_PULL_FRICTION);
-        double settled = Math.min(landPush * LAND_FRICTION / (1 - LAND_FRICTION), PULL_SHARE * ownPush(victim));
+        double settled = Math.min(landPush * LAND_FRICTION / (1 - LAND_FRICTION), PULL_SHARE * ownPush(victim, sprint));
         return settled * (1 - f) / f;
     }
 
@@ -386,10 +412,21 @@ public final class SafePush {
      * movement speed without the sprint's share (Slowness and Speed count): the cap holds for one who only walks.
      */
     public static double ownPush(LivingEntity victim) {
+        return ownPush(victim, false);
+    }
+
+    /**
+     * {@link #ownPush(LivingEntity)} walking ({@code sprint} false) or sprinting, whether it sprints now or not: the
+     * sprint adds its share ({@link #SPRINT_SHARE}) to the walk on the ground (0.127 for a player on most blocks) and to
+     * Depth Strider's part of a swim; a player's push in the air is 0.026 for 0.02, twice its flying speed in creative
+     * flight (vanilla's {@code Player.getFlyingSpeed}); a plain swim, lava and gliding are the same.
+     */
+    public static double ownPush(LivingEntity victim, boolean sprint) {
         float input = 0.98F;
+        double speed = walk(victim) * (sprint ? 1 + SPRINT_SHARE : 1);
         if (victim.isInWater()) {
             float push = 0.02F, efficiency = waterEfficiency(victim);
-            if (efficiency > 0) push += (float) ((walk(victim) - push) * efficiency);
+            if (efficiency > 0) push += (float) ((speed - push) * efficiency);
             AttributeInstance swim = victim.getAttribute(NeoForgeMod.SWIM_SPEED);
             return push * (swim == null ? 1 : swim.getValue()) * input;
         }
@@ -397,9 +434,12 @@ public final class SafePush {
         if (victim.isFallFlying()) return 0;
         if (victim.onGround()) {
             float friction = blockFriction(victim);
-            return walk(victim) * (0.21600002F / (friction * friction * friction)) * input;
+            return speed * (0.21600002F / (friction * friction * friction)) * input;
         }
-        if (victim instanceof Player p && p.getAbilities().flying) return p.getAbilities().getFlyingSpeed() * input;
+        if (victim instanceof Player p) {
+            if (p.getAbilities().flying) return p.getAbilities().getFlyingSpeed() * (sprint ? 2 : 1) * input;
+            if (sprint) return SPRINT_AIR * input;
+        }
         return 0.02F * input;
     }
 

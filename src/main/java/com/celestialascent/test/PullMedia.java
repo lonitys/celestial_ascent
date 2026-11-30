@@ -30,6 +30,11 @@ final class PullMedia {
     /** A player's own push a tick walking forward: on land, on packed ice (0.216 / 0.98^3 of it), in the air, in water. */
     static final double WALK = 0.1 * 0.98F, WALK_ICE = 0.1 * 0.98F * (0.21600002F / (0.98F * 0.98F * 0.98F)), AIR_PUSH = 0.02F * 0.98F,
             WATER_PUSH = 0.02F * 0.98F;
+    /**
+     * A sprinting player's own push a tick: on packed ice (movement speed 0.13 for 0.1), in the air (vanilla's
+     * {@code Player.getFlyingSpeed}: 0.026 for 0.02, a sprint-jump's flight).
+     */
+    static final double SPRINT_ICE = WALK_ICE * 1.3F, AIR_SPRINT = 0.025999999F * 0.98F;
 
     private final GameTestHelper h;
     private final Map<BlockPos, BlockState> before = new LinkedHashMap<>();
@@ -90,6 +95,25 @@ final class PullMedia {
     /** A survival player walking out in the air (off the ground, as through a sprint-jump), its flight's push. */
     Walker airWalker(Vec3 rel) {
         return walker(rel, "in the air", AIR, AIR_PUSH, false);
+    }
+
+    /** {@link #iceWalker} sprinting out ({@link #SPRINT_ICE}), the player sprinting. */
+    Walker iceSprinter(Vec3 rel, int x0, int x1, int z0, int z1) {
+        return sprinter(iceWalker(rel, x0, x1, z0, z1), "sprinting on ice", SPRINT_ICE);
+    }
+
+    /** {@link #airWalker} sprinting out ({@link #AIR_SPRINT}: a sprint-jump), the player sprinting. */
+    Walker airSprinter(Vec3 rel) {
+        return sprinter(airWalker(rel), "sprinting in the air", AIR_SPRINT);
+    }
+
+    /** The walker {@code w} as a sprinter: the same player and drag, sprinting, with the sprint's own push. */
+    private Walker sprinter(Walker w, String where, double own) {
+        walkers.remove(w);
+        w.p.setSprinting(true);
+        Walker s = new Walker(w.p, where, w.drag, own, w.onGround);
+        walkers.add(s);
+        return s;
     }
 
     /** A survival player walking out on the floor (stone), or standing still there ({@code own} 0). */

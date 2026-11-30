@@ -32,7 +32,9 @@ import java.util.Map;
  * settled velocity is below its own push. The tests run that model with vanilla's numbers written out here, apart from
  * SafePush ({@code LivingEntity.travel}): f is the block's friction times 0.91 on the ground (0.546 on stone), 0.8 in
  * water, 0.5 in lava, 0.91 in the air; the own push is the walk's movement speed times the input's 0.98 times
- * 0.216 / friction^3 on the ground, 0.02 times 0.98 in water, lava and the air.
+ * 0.216 / friction^3 on the ground, 0.02 times 0.98 in water, lava and the air. {@link SafePush#sprintablePull}, a pull to
+ * sprint out of, is the same with a sprinter's own push: its movement speed with the sprint's 0.3 on the ground, a
+ * player's 0.026 in the air, the swim's 0.02 in water (the sprint-swimmer keeping 0.9 of its speed).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -49,6 +51,8 @@ public final class WalkablePullTests {
     private static final double WALK = 0.1 * 0.98F * (0.21600002F / (0.6F * 0.6F * 0.6F));
     /** Land's friction (stone: 0.6 times 0.91). */
     private static final double LAND = 0.6F * 0.91F;
+    /** A player's sprint on stone: movement speed 0.13 (0.1 and the sprint's 0.3), times the input's 0.98. */
+    private static final double SPRINT = WALK * 1.3F;
 
     /**
      * On stone a land pull is unchanged (all the bosses' pulls up to 0.072), walking or sprinting: the sprint is no
@@ -190,6 +194,75 @@ public final class WalkablePullTests {
         h.succeed();
     }
 
+    /**
+     * {@link SafePush#sprintablePull} on stone, a pull to sprint out of (the Tide Titan's undertow, 0.09): a land pull is
+     * unchanged up to 0.0953, walking or sprinting (its cap is the sprint's whether the victim sprints now or not), a
+     * stronger one is cut to that; 0.09 settles above the walk (0.098) and below the sprint (0.127).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH, skyAccess = true)
+    public static void sprintablePullOnLand(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.block(2, 2, Blocks.STONE);
+        ServerPlayer p = rig.player(new Vec3(2.5, TOP, 2.5), true);
+        try {
+            double cap = 0.9 * SPRINT * (1 - LAND) / LAND;
+            h.assertTrue(cap > 0.0953 && cap < 0.0954, "the largest land pull kept is 0.0953, " + cap);
+            for (boolean sprinting : new boolean[]{false, true}) {
+                p.setSprinting(sprinting);
+                for (double pull : new double[]{0.03, 0.072, 0.09}) {
+                    double got = SafePush.sprintablePull(p, pull);
+                    h.assertTrue(Math.abs(got - pull) < 1e-6 * pull, "on stone " + pull + " stays " + pull + " (sprinting " + sprinting + "), " + got);
+                }
+                double cut = SafePush.sprintablePull(p, 0.12);
+                h.assertTrue(Math.abs(cut - cap) < 1e-6, "0.12 is cut to it (sprinting " + sprinting + "), " + cut);
+            }
+            double settled = 0.09 * LAND / (1 - LAND);
+            h.assertTrue(settled > WALK && settled < SPRINT, "0.09 settles at " + settled + ", between the walk " + WALK + " and the sprint " + SPRINT);
+        } finally {
+            rig.cleanUp();
+        }
+        h.succeed();
+    }
+
+    /**
+     * {@link SafePush#sprintablePull} away from land: cut until it settles at 0.9 of a sprinter's own push there (on
+     * packed ice 1.3 times the walk's, in the air a player's 0.026 for 0.02, in water and lava the swim's 0.02, a
+     * sprint-swimmer keeping 0.9 of its speed for 0.8). On ice and in the air that is above a walker's push: a pull to
+     * sprint out of there too. A glider is not pulled.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH, skyAccess = true)
+    public static void sprintablePullStaysSprintableInEveryMedium(GameTestHelper h) {
+        Rig rig = new Rig(h);
+        rig.block(2, 2, Blocks.PACKED_ICE);
+        ServerPlayer onIce = rig.player(new Vec3(2.5, TOP, 2.5), true);
+        ServerPlayer inAir = rig.player(new Vec3(6.5, TOP + 3, 2.5), false);
+        ServerPlayer glider = rig.player(new Vec3(10.5, TOP + 3, 2.5), false);
+        Pig inWater = rig.pigIn(2, 8, Blocks.WATER), inLava = rig.pigIn(8, 8, Blocks.LAVA), sprintSwimming = rig.pigIn(8, 13, Blocks.WATER);
+        h.runAfterDelay(2, () -> {
+            try {
+                sprintSwimming.setSprinting(true);
+                glider.startFallFlying();
+                h.assertTrue(inWater.isInWater() && sprintSwimming.isInWater(), "the pigs swim in the water");
+                h.assertTrue(inLava.isInLava(), "the pig swims in the lava");
+                float ice = 0.98F;
+                double iceF = ice * 0.91F, walkIce = 0.1 * 0.98F * (0.21600002F / (ice * ice * ice)), airWalk = 0.02F * 0.98F;
+                rig.assertSprintable(onIce, "on ice", iceF, walkIce * 1.3F);
+                rig.assertSprintable(inAir, "in the air", 0.91F, 0.025999999F * 0.98F);
+                rig.assertSprintable(inWater, "in water", 0.8F, 0.02F * 0.98F);
+                rig.assertSprintable(sprintSwimming, "sprint-swimming", 0.9F, 0.02F * 0.98F);
+                rig.assertSprintable(inLava, "in lava", 0.5, 0.02F * 0.98F);
+                double iceSettled = SafePush.sprintablePull(onIce, 0.09) * iceF / (1 - iceF);
+                double airSettled = SafePush.sprintablePull(inAir, 0.09) * 0.91F / (1 - 0.91F);
+                h.assertTrue(iceSettled > walkIce, "on ice 0.09 settles at " + iceSettled + ", above the walk " + walkIce);
+                h.assertTrue(airSettled > airWalk, "in the air 0.09 settles at " + airSettled + ", above the walk " + airWalk);
+                CoreTests.eq(h, 0.0, SafePush.sprintablePull(glider, 0.09), "a glider is not pulled");
+            } finally {
+                rig.cleanUp();
+            }
+            h.succeed();
+        });
+    }
+
     private static final class Rig {
         private final GameTestHelper h;
         private final Map<BlockPos, BlockState> before = new LinkedHashMap<>();
@@ -246,6 +319,22 @@ public final class WalkablePullTests {
             }
             double naive = 0.072 * f / (1 - f);
             h.assertTrue(naive > own, where + ": as it is, 0.072 would settle at " + naive + ", above its push " + own);
+        }
+
+        /**
+         * {@link #assertWalkable} for {@link SafePush#sprintablePull}, with a sprinter's own push {@code sprint} where
+         * {@code v} is: for each land pull (the undertow's 0.09 and one past the land cap) it settles below the sprint's
+         * push (at most 0.9 of it), while 0.09 as it is would not.
+         */
+        void assertSprintable(LivingEntity v, String where, double f, double sprint) {
+            for (double land : new double[]{0.03, 0.06, 0.09, 0.12}) {
+                double p = SafePush.sprintablePull(v, land), u = 0;
+                h.assertTrue(p >= 0 && Double.isFinite(p), where + ": a pull, finite and toward the centre, " + p);
+                for (int t = 0; t < 400; t++) u = (u + p) * f;
+                h.assertTrue(u < sprint && u <= 0.9 * sprint * (1 + 1e-6), where + ": " + land + " (as " + p + ") settles at " + u + ", below the sprint " + sprint);
+            }
+            double naive = 0.09 * f / (1 - f);
+            h.assertTrue(naive > sprint, where + ": as it is, 0.09 would settle at " + naive + ", above the sprint " + sprint);
         }
 
         void cleanUp() {
