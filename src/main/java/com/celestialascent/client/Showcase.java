@@ -3356,6 +3356,7 @@ public final class Showcase {
         heraldMinionShots();
         // Stage b: the intro, the scenes, the death (cinematic and plain), the blends and the loops.
         heraldTour();
+        heraldFxShots(); // stage c: its real effects
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             cmd(p, "kill @e[type=minecraft:pig]");
@@ -3668,6 +3669,149 @@ public final class Showcase {
             if (extra != null) extra.accept(p);
         });
         // A long /tick step can run behind the client's count: a fifth of the frame more for frames long after the impact.
+        step(Math.max(25, HD_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss s = heraldForce(p, id);
+            if (s == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (s.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    // ------------------------------------------------------------------ the Sun Herald's real effects (Bosses 2.0, stage c)
+
+    /**
+     * The herald's real effects (Fx 2.0), at night on its island over the void (a few by day): each attack at its key
+     * moments (the flare's beam from its staff's sun; the sunburst's shell; the corona's ring racing out; the dawn
+     * blade's slashes; the spears of light; the eclipse's sky and pillars; the solar wind's front; the supernova's charge,
+     * shell and rays, with a wall for cover; the rise's rain and landing), a few from a fighter's eyes; the stage change
+     * (its ring, its sunburst, its patches and the heat over its arena); the death's burning out. Every step is named
+     * boss2_sun_herald_fx_*, so -PshowcaseOnly="boss2_sun_herald_fx.*" runs exactly these.
+     */
+    private static void heraldFxShots() {
+        double[] wide = {-13, 209, -5, 0, 201, 7}, eye = {-4, 200, 0, 0, 202, 8}, above = {-20, 222, -12, 0, 199, 6};
+        double[] low = {-9, 203, -1, 0, 202, 6}, flier = {-9, 207, -2, 0, 205.5, 6}, rise = {-18, 216, -10, 0, 203, 6};
+        heraldFxShot("flare_t0", "solar_flare", 0, "stand", 0, true, low);
+        heraldFxShot("flare_t12", "solar_flare", 0, "stand", 12, true, wide);
+        heraldFxShot("flare_eye", "solar_flare", 0, "stand", 4, true, eye);
+        heraldFxShot("flare_day", "solar_flare", 0, "stand", 4, false, low);
+        heraldFxShot("sunburst_t1", "sunburst", 0, "near", 1, true, wide);
+        heraldFxShot("sunburst_t3", "sunburst", 0, "near", 3, true, eye);
+        heraldFxShot("corona_t6", "corona_ring", 0, "stand", 6, true, above);
+        heraldFxShot("corona_t20", "corona_ring", 0, "stand", 20, true, above);
+        heraldFxShot("corona_eye", "corona_ring", 0, "stand", 8, true, eye);
+        heraldFxShot("dawn_t1", "dawn_blade", 0, "near", 1, true, wide);
+        heraldFxShot("dawn_t14", "dawn_blade", 0, "near", 14, true, wide);
+        heraldFxShot("sky_t3", "skyward_spears", 0, "flier", 3, true, flier);
+        heraldFxShot("sky_t7", "skyward_spears", 0, "flier", 7, true, flier);
+        heraldFxShot("eclipse_m4", "eclipse", 1, "stand", -4, true, above);
+        heraldFxShot("eclipse_t1", "eclipse", 1, "stand", 1, true, wide);
+        heraldFxShot("eclipse_eye", "eclipse", 1, "stand", 1, true, eye);
+        heraldFxShot("eclipse_day", "eclipse", 1, "stand", 1, false, wide);
+        heraldFxShot("spears_m2", "sunspear_volley", 1, "stand", -2, true, wide);
+        heraldFxShot("spears_t7", "sunspear_volley", 1, "stand", 7, true, wide);
+        heraldFxShot("wind_t2", "solar_wind", 1, "mob", 2, true, wide);
+        heraldFxShot("supernova_m30", "supernova", 2, "stand", -30, true, wide);
+        heraldFxShot("supernova_m4", "supernova", 2, "stand", -4, true, eye);
+        heraldFxShot("supernova_t2", "supernova", 2, "stand", 2, true, above);
+        heraldFxShot("supernova_t5", "supernova", 2, "stand", 5, true, above);
+        heraldFxShot("rise_t8", "heliacal_rise", 2, "stand", 8, true, rise);
+        heraldFxShot("rise_t16", "heliacal_rise", 2, "stand", 16, true, rise);
+        heraldFxShot("rise_land", "heliacal_rise", 2, "stand", com.celestialascent.stars.SunHerald.LAND_AT + 2, true, rise);
+        // The supernova's cover rule: a stand in the open (a ray of light reaches it) and one behind a wall (its ray stops
+        // on the wall), seen from the side.
+        for (int frame : new int[]{1, 4}) {
+            String shot = "boss2_sun_herald_fx_supernova_cover_t" + frame;
+            step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                heraldFxStage(p, true);
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2}");
+                cmd(p, "fill 2 200 2 6 203 2 minecraft:polished_deepslate");
+                cmd(p, "summon armor_stand 4 200 0 {Rotation:[0f,0f]}");
+                cmd(p, "summon armor_stand -5 200 2 {Rotation:[0f,0f]}");
+                look(p, -16, 205, -6, 1, 201.5, 5);
+            });
+            step(Math.max(25, HD_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss s = heraldForce(p, "supernova");
+                if (s == null) return;
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (s.attack("supernova").impactTick() + 1 + frame));
+            });
+        }
+        // The stage change at night: its ring as it begins, its sunburst on the clip's burst (from below, under the card),
+        // its patches kindling and the heat over its arena (from above).
+        int[][] stages = {{4, 1}, {com.celestialascent.stars.SunHerald.PHASE_BURST + 3, 1}, {com.celestialascent.stars.SunHerald.PATCH_DELAY + 10, 0}};
+        for (int[] st : stages) {
+            int t = st[0];
+            boolean card = st[1] == 1;
+            String shot = "boss2_sun_herald_fx_phase2_t" + t + (card ? "_card" : "");
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                heraldFxStage(p, true);
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:0}");
+                if (card) heraldCard(p);
+                else look(p, -20, 222, -12, 0, 199, 6);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:sun_herald,limit=1] {Health:600f}");
+                cmd(p, "tick freeze");
+                var s = herald(p);
+                if (s != null) cmd(p, "tick step " + (1 + s.sceneTickOf(com.celestialascent.boss.BossScene.TRANSITION, t)));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        // Its death burning out at night, under its card: its halo going out, its parts burning away into embers.
+        for (int t : new int[]{com.celestialascent.stars.SunHerald.DEATH_ECLIPSE + 3, com.celestialascent.stars.SunHerald.DEATH_BURNOUT.get(2) + 3,
+                com.celestialascent.stars.SunHerald.DEATH_BURNOUT.getLast() + 4}) {
+            String shot = "boss2_sun_herald_fx_death_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                heraldFxStage(p, true);
+                cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}");
+                heraldCard(p);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var s = herald(p);
+                cmd(p, "kill @e[type=celestialascent:sun_herald]");
+                cmd(p, "tick freeze");
+                if (s != null) cmd(p, "tick step " + s.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "time set 6000");
+        });
+    }
+
+    /** The stage of the herald's effect shots: its island over the void, at night or by day. */
+    private static void heraldFxStage(ServerPlayer p, boolean night) {
+        heraldIsland(p);
+        cmd(p, "kill @e[type=minecraft:pig]");
+        cmd(p, "time set " + (night ? 18000 : 6000));
+    }
+
+    /**
+     * One herald attack frozen {@code frame} ticks after its impact (negative: before it) on its island, at night or by
+     * day, seen from {@code cam} (the feet, then the point looked at); its target "stand" (7 blocks off), "near" (3),
+     * "mob" (a pig 3 off) or "flier" (a floating stand 8 up).
+     */
+    private static void heraldFxShot(String tag, String id, int phase, String target, int frame, boolean night, double[] cam) {
+        String shot = "boss2_sun_herald_fx_" + tag;
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            heraldFxStage(p, night);
+            cmd(p, "summon celestialascent:sun_herald " + HD_X + " " + HD_Y + " " + HD_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "near" -> cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f]}");
+                case "mob" -> cmd(p, "summon pig 0 200 7 {Silent:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+                case "flier" -> cmd(p, "summon armor_stand 0 208 3 {NoGravity:1b,ShowArms:1b,Rotation:[180f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                default -> cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+            }
+            look(p, cam[0], cam[1], cam[2], cam[3], cam[4], cam[5]);
+        });
         step(Math.max(25, HD_LATEST_IMPACT + 1 + frame + 10 + Math.max(0, frame) / 5), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss s = heraldForce(p, id);
             if (s == null) return;

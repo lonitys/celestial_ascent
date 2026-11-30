@@ -1394,7 +1394,7 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
 
 ### Effects for the Fx 2.0 pass
 
-Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the herald's effects stay at stage a's level
+(Done in stage c: see "Effects (stage c)" below; this was the list it worked from.) Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the herald's effects stay at stage a's level
 (particles and block displays), and stage b's scene effects are particles too. What Fx 2.0 should replace:
 - the flare: a real beam from the staff along its line (now flame particles), and burning ground under it;
 - the corona ring: a ring-shaped fire wave (now a flame-particle ring);
@@ -1414,6 +1414,59 @@ Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the her
   going out), each part's embers (glowing flakes drifting up as it burns away);
 - the flare's beam starts at `front(0.9, 0.78)`, a point in front of its head; the clip points the staff's sun down the
   beam lower and to its right: Fx 2.0's beam should start at the staff's sun (a model point, as the death's embers).
+
+### Effects (stage c)
+
+Fx 2.0 (LANE-GUIDE §3.10) in place of its flame clouds, its gold-block spears, its falling shroomlight and its shroomlight
+spike; particles stay as small accents (a few flames and sparks, ash and smoke in its death). White-gold sun fire:
+`SUN` 0xFFE9A8, whiter `SUN_HOT` for the cores and flashes, deeper `SUN_DEEP` for embers and the sun fire's glow. Code:
+`stars/SunHerald.java`; tests `test/HeraldFxTests.java` (8); showcase `heraldFxShots()`
+(`-PshowcaseOnly="boss2_sun_herald_fx.*"`, 35 shots, at night on its island over the void, a few by day).
+
+| Move / moment | What it draws |
+|---|---|
+| `solar_flare` | a pulsing beam of white-gold sunlight from its staff's sun (`FLARE_SUN`, a model point: the clip thrusts the staff forward, its sun 4 blocks out, 1.8 up) to the line's end, slanting down through anyone on the line, and a burning strip lying along the ground from the line's start to its end; both drawn whole at the impact and re-drawn at the beam's new angle as it turns after its target (every 2 ticks at most, once it has turned 0.75 degrees; each new pair already whole, the old one stopped); gone with the flare |
+| `sunburst` | a shell of sunlight bursting out over its circle in 6 ticks (a spreading dome), the ground flashing white-gold, heat and embers rising |
+| `corona_ring` | a ring of sunlight racing out over the arena (`coronaSpec`: a spreading ring pool, 0.6 a tick, band 1.8, started a tick before the impact); a few flames on it |
+| `dawn_blade` | each sweep, the instant it lands: a fan of 9 rays of sunlight over its whole wedge |
+| `skyward_spears` | three spears of sunlight flung up at the flier: beams whose heads (the spears) reach it as they strike, light trailing; a flash of light on it |
+| `eclipse` | its sun eclipsed high over it for the whole eclipse (22 up: a near-black moon of void inside a sphere of white light whose glowing rim is the corona) and the arena darkening (void motes, whose capped dark fog closes round whoever stands in them; vanilla's Darkness stays); each strike a thin aim from the sky while its circle fills, then a pulsing pillar of sunlight 24 high, a flash and molten drops where it lands |
+| `sunspear_volley` | each spear a beam of sunlight from its hand whose head reaches the line's end as it lands (4 ticks), a flash and sparks there |
+| `solar_wind` | a low front of wind and sunlight rolling out over its circle (a spreading dome 2.6 high, a ring under it), a few clouds |
+| `supernova` | the charge: a sphere of white-gold light round its core for the whole 60 ticks, popping as it bursts, embers rising round it; the burst: a low dome of golden light racing out over its whole reach in 8 ticks (a spreading dome 40 blocks out and 12 high, its foot glowing), a flash under it, heat and embers after; a ray of its light reaches the eyes of each it burns and stops on the cover of each it spares: the cover rule in one look |
+| `heliacal_rise` | as it lifts off, the ground flashes and a column of embers rises under it and stays while it hovers; each glob a streak of fire from where it hovers onto its circle, landing with the hit (its head the glob), splashing molten drops, a flash; the landing a ring of sunlight bursting out over its circle, the ground flashing, rock and embers thrown up |
+| sun fire | each patch a sheet of the sun fire's glow over its cells for its whole time (`patchSpec`, also a fallback patch's and a rain patch's); from stage 2, with each kindling, the heat over its arena: a volume of embers over home's ground out past its patches until the next kindling (`heatSpec`; its haze is the volume's own fog). Late joiners get both. The block's own animated texture and sparks stay |
+| stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of sunlight racing out under it as far as the shockwave pushes; on its burst (the clip's 16) twelve thin rays of sunlight round its halo (clear of its face: a first try's flare over its head hid it under the card) |
+| intro | dawn: eight rays from its halo; the staff's strike: a ring of sunlight running out over the ground from its foot, embers; the proclamation: twelve long rays round its halo |
+| death | a flash on the blow; the kneel's ring of ash (particles: dust); its halo's light going out in a last flare; each part burning out in a flash and glowing embers drifting up from it (a small embers volume), its body's the largest |
+| hidden target | it steps out of a dome of light beside the target |
+
+**Hits.** The flare burns what its two beams draw (`Fx2Hits.beamHits`: the beam from the staff's sun, or the burning
+strip, whose hit radius is the line's half width less a player's half width), each victim at most every 12 ticks as
+before; the line zone stays its warning. A player standing on the line is burned as before; one standing high over it
+far out is no longer (the beam runs low there; the old zone reached 2.5 blocks up). The corona's ring is its hit and
+its moving zone: step k is the band of the ring drawn k + 1 ticks in (`coronaBand`), 0.6 a tick and 1.8 wide like the
+old band, half a tick earlier (it trails the old one by 0.3 blocks: a spreading ring starts from nothing). The eclipse's
+pillars strike what they draw (`pillarTargets`, a beam as wide as the circle less a player's half width, the whole column
+under the sky, as the column test did). The supernova keeps its cover rule (the rays only show it). Damage numbers and
+the hazard/blow classes are unchanged.
+
+**Budget** (`bossStageThreeMixesHoldAtHigh`, at high, of 70 000, each over its arena's heat and six patches): the
+supernova (its 40-block dome, the flash, the heat after, rays to four players) 56 770; the eclipse with pillars on
+three players 30 458; the rise's rain on three players 19 716.
+
+**Shared files**: `client/Showcase.java` (`heraldFxShots()` and two helpers, one call from `heraldShots()`),
+`test/Fx2PaintTests.java` (its three mixes).
+
+**Known limits.**
+- A turning beam is re-drawn in steps (2 ticks, at least 0.75 degrees): as the old pair fades over a few ticks, a faint
+  ghost trails the new one. It uses `CelestialBoss.fxStartedAgo` (the late-start hook) so each new pair starts whole.
+- The supernova's dome is light (drawn through blocks: light hides nothing); the cover reads by its rays, not by a
+  shadow. A first try as a 40-block bubble read as a grey moon, and as grey fog from inside it.
+- The heat is one volume over the arena, renewed with each kindling (not per patch); a patch put out early (smothered,
+  blasted) keeps its sheet until its time ends.
+- The eclipsed sun stands where the herald was as the eclipse began (22 up), not over the arena's middle; the void
+  material shows faint violet veins even tinted dark.
 
 ### Gotchas
 

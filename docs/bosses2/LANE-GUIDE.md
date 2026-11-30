@@ -492,7 +492,7 @@ class.
   at most, `SheetPainter.extraShare`; a volume's flakes a camera in it can see, its slices and the cells it visits), a
   whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
   silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
-  the 70k budget, under the 77k where lowering starts; Frost 71k, Storm 50k, Magma 45k, the others under 20k).
+  the 70k budget, under the 77k where lowering starts; Frost 71k, Storm 50k, Magma 45k; the Stars lane's real mixes: Seraph 65k (the nova), Leviathan 54k (the devour beside a refused rim's rifts), Herald 41k (the supernova); the others under 20k).
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It

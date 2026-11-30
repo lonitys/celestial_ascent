@@ -904,6 +904,41 @@ public final class Fx2PaintTests {
             devour.add(com.celestialascent.stars.NebulaLeviathan.riftSpec(o.add(Math.cos(a) * 12, 0, Math.sin(a) * 12)).seed(100 + n));
         }
         mixes.put("Leviathan devour", devour);
+        // The Sun Herald's real stage-3 mixes (stage c), each over its arena's heat and six burning patches: the supernova
+        // (its shell racing out over its whole reach, the flash under it, the heat after, rays to four players); the
+        // heliacal rise's rain on three players (each glob's streak, splash and flash, the patches of two waves before,
+        // its column of embers); the eclipse with its pillars on three players (aims, pillars, flashes, embers)
+        List<Spec> arena = new ArrayList<>(List.of(Fx2.embers(o, 14, 9, 660).density(0.7).seed(200)));
+        for (int n = 0; n < 6; n++) {
+            double a = Math.PI * 2 * n / 6;
+            arena.add(com.celestialascent.stars.SunHerald.patchSpec(o.add(Math.cos(a) * 8, 0, Math.sin(a) * 8), 1.5, 500).seed(201 + n));
+        }
+        Vec3 core = o.add(0, 2, 0);
+        List<Spec> supernova = new ArrayList<>(arena);
+        supernova.addAll(List.of(com.celestialascent.stars.SunHerald.novaShell(o).seed(210), Fx2.pool(o, 9, 20).material(Material.LIGHT).seed(211),
+                Fx2.embers(o, 18, 10, 80).density(1.0).seed(212)));
+        for (int n = 0; n < 4; n++) supernova.add(Fx2.beam(core, o.add(6 * n - 9, 1.6, 12), 0.45, 14).inner(0.15).seed(213 + n));
+        mixes.put("Herald supernova", supernova);
+        List<Spec> rise = new ArrayList<>(arena);
+        rise.add(Fx2.embers(o, 2.2, 11, 130).density(1.6).seed(220));
+        for (int n = 0; n < 3; n++) {
+            Vec3 at = o.add(4 * n - 4, 0, 6);
+            rise.add(Fx2.beam(o.add(0, 11, 0), at, 0.5, 36).inner(0.2).seed(221 + n));
+            rise.add(Fx2.debris(at.add(0, 0.3, 0), at, 2, Fx2.Piece.LAVA_BOMB, 26).count(6).height(1.2).inner(0.18).seed(225 + n));
+            rise.add(Fx2.pool(at, 1.6, 12).material(Material.LIGHT).seed(229 + n));
+        }
+        mixes.put("Herald rise", rise);
+        List<Spec> eclipse = new ArrayList<>(arena);
+        Vec3 sky = o.add(0, 15, 0);
+        eclipse.addAll(List.of(Fx2.dome(sky.subtract(0, 3.9, 0), 3.9, 78).height(3.9).with(Fx2.SPHERE).material(Material.LIGHT).seed(240),
+                Fx2.dome(sky.subtract(0, 3.2, 0), 3.2, 78).height(3.2).with(Fx2.SPHERE).material(Material.VOID).seed(241),
+                Fx2.motes(o, 19.2, 14, 78).density(0.8).seed(242)));
+        for (int n = 0; n < 3; n++) {
+            Vec3 at = o.add(4 * n - 4, 0, 7);
+            eclipse.add(com.celestialascent.stars.SunHerald.eclipsePillar(at).seed(243 + n));
+            eclipse.add(Fx2.pool(at, 1.7, 14).material(Material.LIGHT).seed(247 + n));
+        }
+        mixes.put("Herald eclipse", eclipse);
         for (var mix : mixes.entrySet()) {
             FxBudget budget = new FxBudget();
             List<FxBudget.Item> l = new ArrayList<>();
