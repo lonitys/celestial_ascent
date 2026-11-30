@@ -13,12 +13,12 @@
     "search_step": 12,
     "core_radius": 26,
     "sample_step": 6,
-    "max_spread": 12,
+    "max_spread": 13,
     "outer_radius": 44,
     "max_outer_rise": 20,
     "max_outer_drop": 20,
     "water": "dry",
-    "biome_share": 0.25,
+    "biome_share": 0.2,
     "min_y": 70
   },
   "skirt": {

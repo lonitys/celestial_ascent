@@ -706,8 +706,8 @@ SITE = {'search_radius': 40, 'search_step': 12, 'core_radius': 26, 'sample_step'
         'max_outer_rise': 10, 'max_outer_drop': 14, 'water': 'dry', 'biome_share': 0.5, 'min_y': 78,
         'high_ground': {'max_below': 1, 'weight': 1.5}}
 COMPACT = 'storm_shrine_compact'
-COMPACT_SITE = {'search_radius': 40, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 12, 'outer_radius': 44,
-                'max_outer_rise': 20, 'max_outer_drop': 20, 'water': 'dry', 'biome_share': 0.25, 'min_y': 70}
+COMPACT_SITE = {'search_radius': 40, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 13, 'outer_radius': 44,
+                'max_outer_rise': 20, 'max_outer_drop': 20, 'water': 'dry', 'biome_share': 0.2, 'min_y': 70}
 AVOID = [(NS + ':frost_shrine', 6), ('minecraft:villages', 8)]
 
 if __name__ == '__main__':
