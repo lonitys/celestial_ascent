@@ -818,13 +818,13 @@ def main():
 
     # The whole complex (paths and buildings, up to 48 from the pedestal) must stand on the island: a terrain matching path
     # over the void would drop to the world's bottom (RUIN-GUIDE "The End and the void"), a building would hang over it. So
-    # every core sample out to 48 must be solid (void: ignore, min_solid 1.0; R-2c fix round: out to 36 left a tower over
+    # every core sample out to 52 must be solid (void: ignore, min_solid 1.0; R-2c fix round: out to 36 left a tower over
     # the void at some sites); the void beyond is no cliff. The skirt blends the island's end stone. Where this finds no
     # site, the set tries the compact gate.
     D.ruin_structure(SID, P + 'core', size=8, max_distance=64, terrain='none', ground_level=GL, skirt={
         'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site={
-        'search_radius': 16, 'search_step': 8, 'core_radius': 48, 'sample_step': 6, 'max_spread': 6,
-        'outer_radius': 56, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
+        'search_radius': 16, 'search_step': 8, 'core_radius': 52, 'sample_step': 6, 'max_spread': 6,
+        'outer_radius': 60, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
         'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}})
     # The compact gate (R-2c fix round): its whole surface within 19.2 of the pedestal, the island solid out to 20; it stands
     # where the main one finds no island big enough. Same biomes, same vault and loot.
