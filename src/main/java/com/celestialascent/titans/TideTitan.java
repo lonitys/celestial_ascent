@@ -59,6 +59,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -851,6 +852,12 @@ public class TideTitan extends TitanBoss {
                 else if (t.level() == level) t.tickTide();
             }
             tickOrphans(level);
+        }
+
+        /** A level that unloads (a world closed, the server stopping) takes its orphaned tides with it: no level is held. */
+        @SubscribeEvent
+        public static void onLevelUnload(LevelEvent.Unload e) {
+            if (e.getLevel() instanceof ServerLevel level) ORPHANS.values().removeIf(o -> o.level() == level);
         }
 
         /**

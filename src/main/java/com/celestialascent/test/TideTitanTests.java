@@ -1506,6 +1506,42 @@ public final class TideTitanTests {
     }
 
     /**
+     * A level that unloads (a world closed, the server stopping) lets go of the tides orphaned in it: the titan unloaded
+     * with its tide standing, the level's unload event (as the server sends it) leaves no tide of that level watched,
+     * so no level is held past its unload. The record still ends the tide (here at once, as an early end does). In a
+     * batch of its own: the event lets go of every orphaned tide of the level.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_orphan_unload")
+    public static void levelUnloadLetsGoOfItsOrphanedTides(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + 6, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            AiRuleTests.unpin(boss[0]);
+            boss[0].setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // the edits stay
+        });
+        h.runAfterDelay(impact + 8, () -> {
+            h.assertTrue(TideTitan.tideOrphaned(boss[0].getUUID()), "the tide is watched without its titan");
+            TideTitan.TideWatch.onLevelUnload(new net.neoforged.neoforge.event.level.LevelEvent.Unload(h.getLevel()));
+            h.assertFalse(TideTitan.tideOrphaned(boss[0].getUUID()), "the level's unload let go of its tide");
+            com.celestialascent.boss.ArenaEditData data = com.celestialascent.boss.ArenaEditData.get(h.getLevel());
+            data.expire(h.getLevel(), boss[0].getUUID(), TideTitan.TIDE_HIGH);
+            data.expire(h.getLevel(), boss[0].getUUID(), TideTitan.TIDE);
+        });
+        h.runAfterDelay(impact + 25, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the record ended the tide");
+            h.getLevel().getServer().getPlayerList().remove(p);
+            CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(h.getLevel()).count(boss[0].getUUID()), "records left");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
+            h.succeed();
+        });
+    }
+
+    /**
      * A creature where the reef wall would go keeps its place: no wall block goes into it (it would suffocate, or a crawler
      * die), the tide shrinks there instead. A player stands in the floor's north-west corner, in the cell where both
      * layers' wall would stand (the tide's round edge cuts the corner; the test's barrier walls close it elsewhere). In a
