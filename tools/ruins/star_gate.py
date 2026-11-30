@@ -273,6 +273,7 @@ CW = 41            # its core: 41 x 41, centred on the pedestal like the main on
 CC = CW // 2
 CRIM = 13.6        # its forecourt round the gate's centre, just past the old disc
 HUT = (C - 4, C + 8)  # the vault's hut (9 x 9, its door north to the plaza) in the main frame: its north-west corner
+KG = 19            # the compact core's floor layer: its vault and the rock round it lie in the 19 layers under it
 
 
 def vault_hut(variant):
@@ -359,7 +360,67 @@ def compact_core(variant):
     for (x, z) in ((0, 0), (CW - 1, 0), (0, CW - 1), (CW - 1, CW - 1)):
         assert out.get(x, 0, z) is None
     assert all(math.hypot(x - CC, z - CC) <= 19.25 for (x, y, z) in out.blocks), 'the compact gate reaches past 19.2'
-    return out
+    full = Tpl(CW, KG + out.h, CW)
+    full.stamp(out, 0, KG, 0)  # (the hut's stair socket becomes the open well)
+    compact_vault(full, rnd)
+    return full
+
+
+def compact_vault(t, rnd):
+    """The compact gate's vault, built into its core (R-2c fix round: the first tour saw a compact gate's vault, hung off
+    its hut by jigsaw, poke out of a thin island's underside and out of a ravine's wall): frost's spiral under the hut, the
+    antechamber west of it (the chest, the tablet naming the Imperial Seal, an enderman), the treasury north of that (two
+    chests, the keepers' tablet, an enderman and a shulker), all in a block of end stone down to the template's bottom (the
+    island's own rock round them; where the island is thinner, a lump of rock under it, never a room's wall)."""
+    sx, sz = HUT[0] - (C - CC) + 1, HUT[1] - (C - CC) + 1  # the spiral under the hut (hut x 1..7, z 1..7)
+    t.stamp(L.vault_stairs('minecraft:empty', VAULT_WALL, 'obsidian', 'purpur_block', 'purpur_stairs'), sx, KG - 17, sz)
+    y0, y1 = KG - 17, KG - 11  # the rooms' floor and ceiling
+
+    def room(x0, z0, x1, z1, doors):
+        for x in range(x0, x1 + 1):
+            for z in range(z0, z1 + 1):
+                for y in range(y0, y1 + 1):
+                    edge = x in (x0, x1) or z in (z0, z1)
+                    if y == y0:
+                        t.set(x, y, z, S.mat(VAULT_FLOOR, x, y, z))
+                    elif y == y1:
+                        t.set(x, y, z, S.mat(VAULT_WALL, x, y, z) if edge else 'end_stone_bricks')
+                    else:
+                        t.set(x, y, z, S.mat(VAULT_WALL, x, y, z) if edge else 'air')
+        for (x, z) in doors:
+            for y in range(y0 + 1, y0 + 4):
+                t.set(x, y, z, 'air')
+    ax0, ax1, az0, az1 = sx - 11, sx - 1, sz - 2, sz + 8  # the antechamber, west of the spiral (its door at the spiral's)
+    room(ax0, az0, ax1, az1, [(ax1, sz + 3 + k) for k in (-1, 0, 1)] + [(ax0 + 4 + k, az0) for k in (0, 1, 2)])
+    tz0, tz1 = az0 - 11, az0 - 1  # the treasury, north of it
+    room(ax0, tz0, ax1, tz1, [(ax0 + 4 + k, tz1) for k in (0, 1, 2)])
+    for (x, z) in ((ax0 + 2, az0 + 2), (ax1 - 2, az0 + 2), (ax0 + 2, az1 - 2), (ax1 - 2, az1 - 2)):
+        for y in range(y0 + 1, y1):
+            t.set(x, y, z, 'purpur_pillar' if y < y1 - 1 else 'purpur_block')
+    t.set(ax0 + 5, y1 - 1, az0 + 5, 'end_rod', facing='down')
+    t.tablet(ax0 + 1, y0 + 1, az0 + 5, 'east', 'star_gate/sigil')
+    t.chest(ax0 + 5, y0 + 1, az1 - 1, 'north', LOOT)
+    guard(t, ax0 + 5, y0 + 1, az0 + 6, 'enderman')
+    for (x, z) in ((ax0 + 3, tz0 + 3), (ax1 - 3, tz0 + 3), (ax0 + 3, tz1 - 3), (ax1 - 3, tz1 - 3)):
+        for y in range(y0 + 1, y1):
+            t.set(x, y, z, 'obsidian' if y < y1 - 1 else 'purpur_block')
+    t.set(ax0 + 5, y1 - 1, tz0 + 5, 'end_rod', facing='down')
+    t.chest(ax0 + 5, y0 + 1, tz0 + 1, 'south', LOOT)
+    t.chest(ax0 + 1, y0 + 1, tz0 + 5, 'east', LOOT)
+    t.tablet(ax1 - 1, y0 + 1, tz0 + 5, 'west', 'star_gate/keepers')
+    guard(t, ax0 + 4, y0 + 1, tz0 + 5, 'enderman')
+    guard(t, ax0 + 5, y1 - 1, tz0 + 2, 'shulker')
+    # the rock: end stone round all of it, 2 wide, down to the bottom layer; a ragged ring beyond, shallower
+    # (under the floor up to it; elsewhere up to 4 over the rooms' ceilings, so the land round the gate covers it)
+    bx0, bx1, bz0, bz1 = ax0 - 2, sx + 6 + 2, tz0 - 2, max(az1, sz + 6) + 2
+    for x in range(bx0 - 2, bx1 + 3):
+        for z in range(bz0 - 2, bz1 + 3):
+            inner = bx0 <= x <= bx1 and bz0 <= z <= bz1
+            bottom = 0 if inner else 4 + int(L.hash01(x, 0, z, 6151) * 6)
+            top = KG if not t.empty(x, KG, z) else y1 + 5
+            for y in range(bottom, top):
+                if t.get(x, y, z) is None:
+                    t.set(x, y, z, 'end_stone')
 
 
 def telescope_fallen(t, x0, z0, rnd):
@@ -827,8 +888,8 @@ def main():
         'outer_radius': 60, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
         'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}})
     # The compact gate (R-2c fix round): its whole surface within 19.2 of the pedestal, the island solid out to 20; it stands
-    # where the main one finds no island big enough. Same biomes, same vault and loot.
-    D.ruin_structure(COMPACT_SID, P + 'compact_core', size=6, max_distance=56, terrain='none', ground_level=0,
+    # where the main one finds no island big enough. Same biomes, the main gate's vault rooms and loot, built into its core.
+    D.ruin_structure(COMPACT_SID, P + 'compact_core', size=1, max_distance=56, terrain='none', ground_level=KG,
                      biomes_tag='#%s:has_structure/%s' % (NS, SID), skirt={'margin': 16, 'building_margin': 8, 'max_cut': 16, 'max_fill': 16},
                      site=COMPACT_SITE)
     # One set, both gates (vanilla draws one by weight and tries the other when it finds no site: ChunkGenerator

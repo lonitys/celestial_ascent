@@ -5,9 +5,9 @@
   "spawn_overrides": {},
   "terrain_adaptation": "none",
   "start_pool": "celestialascent:ruins/star_gate/compact_core",
-  "size": 6,
+  "size": 1,
   "max_distance_from_center": 56,
-  "ground_level": 0,
+  "ground_level": 19,
   "site": {
     "search_radius": 24,
     "search_step": 8,

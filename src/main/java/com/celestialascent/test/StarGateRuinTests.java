@@ -55,14 +55,16 @@ public final class StarGateRuinTests {
     static final int COMPACT_Z = 12500;
 
     /**
-     * The compact gate generates in full on flat land (R-2c fix round): its core first and its skirt right after it, the
-     * pedestal in the core's middle at the ground's height, the plaza open, the pedestal reachable, nothing of it floating
-     * (its vault: compactGateStartsAlwaysHaveTheirVault, at a real height).
+     * The compact gate generates in full on a block of land (R-2c fix round; stone 24 high over the superflat ground: its
+     * vault and rock lie 19 under its floor): its core first and its skirt right after it, the pedestal in the core's middle
+     * at the ground's height, the plaza open, the pedestal reachable, nothing of it floating, its vault's rooms open with
+     * their chests and tablets.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void compactGateGeneratesWithItsVault(GameTestHelper h) {
         ServerLevel level = h.getLevel();
-        StructureStart start = RuinChecks.start(level, COMPACT, GEN_X, COMPACT_Z);
+        int ground = RuinChecks.ground(level, GEN_X, COMPACT_Z) + 24;
+        StructureStart start = COMPACT.ruin(level).startAt(level, COMPACT.holder(level), GEN_X, COMPACT_Z, ground, level.getSeed());
         h.assertTrue(start.isValid(), "the compact gate assembles");
         var names = start.getPieces().stream().map(com.celestialascent.ruins.RuinAudit::name).toList();
         h.assertTrue(names.get(0).contains("compact_core_"), "its core first: " + names);
@@ -70,12 +72,24 @@ public final class StarGateRuinTests {
         var area = RuinChecks.area(start);
         RuinChecks.restore(level, area);
         try {
+            int base = RuinChecks.ground(level, GEN_X, COMPACT_Z);
+            for (BlockPos q : BlockPos.betweenClosed(area.minX(), base + 1, area.minZ(), area.maxX(), ground, area.maxZ())) {
+                level.setBlock(q, Blocks.END_STONE.defaultBlockState(), 2 | 16);
+            }
             RuinPlacer.place(level, start);
             BlockPos pedestal = COMPACT.main().findAltar(level, start);
             h.assertTrue(pedestal != null, "the pedestal stands in the core");
             var core = RuinStructure.core(start).getBoundingBox();
             CoreTests.eq(h, (core.minX() + core.maxX()) / 2, pedestal.getX(), "the pedestal in the core's middle (x)");
-            CoreTests.eq(h, RuinChecks.ground(level, GEN_X, COMPACT_Z), COMPACT.main().floor(pedestal), "the plaza at the ground's height");
+            CoreTests.eq(h, ground, COMPACT.main().floor(pedestal), "the plaza at the ground's height");
+            int chests = 0, sigils = 0, open = 0;
+            for (BlockPos q : BlockPos.betweenClosed(core.minX(), ground - 18, core.minZ(), core.maxX(), ground - 2, core.maxZ())) {
+                var st = level.getBlockState(q);
+                if (st.is(Blocks.CHEST)) chests++;
+                if (st.isAir()) open++;
+                if (level.getBlockEntity(q) instanceof com.celestialascent.ruins.LoreTabletBlockEntity) sigils++;
+            }
+            h.assertTrue(chests >= 3 && sigils >= 2 && open > 500, "the vault under the floor: " + chests + " chests, " + sigils + " tablets, " + open + " open blocks");
             CoreTests.eq(h, List.of(), RuinChecks.arenaProblems(level, start, COMPACT.arenas()), "what is wrong with the plaza");
             var audit = com.celestialascent.ruins.RuinAudit.audit(level, start, COMPACT.arenas());
             h.assertTrue(audit.checked() > 500 && audit.floating() == 0, "nothing of it floats: " + audit);
@@ -122,9 +136,27 @@ public final class StarGateRuinTests {
         h.succeed();
     }
 
+    /**
+     * Over 64 seeds every compact gate has its vault (it is built into each of its 3 cores): the sigil tablet, the keepers'
+     * tablet and 3 chests rolling the star gate's table in every core a start can draw.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void compactGateStartsAlwaysHaveTheirVault(GameTestHelper h) {
-        RuinChecks.manyStarts(h, COMPACT, GEN_X + 200, COMPACT_Z + 200, 64);
+        ServerLevel level = h.getLevel();
+        var cores = new java.util.TreeSet<String>();
+        for (long seed = 0; seed < 64; seed++) cores.add(com.celestialascent.ruins.RuinAudit.name(RuinStructure.core(RuinChecks.start(level, COMPACT, GEN_X + 200, COMPACT_Z + 200, seed))));
+        CoreTests.eq(h, 3, cores.size(), "the starts draw all 3 cores: " + cores);
+        for (String name : cores) {
+            var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(name)).orElseThrow();
+            int chests = 0;
+            java.util.Set<String> lore = new java.util.TreeSet<>();
+            for (var info : template.palettes.get(0).blocks()) {
+                if (info.nbt() == null) continue;
+                if (info.state().is(Blocks.CHEST) && COMPACT.loot().location().toString().equals(info.nbt().getString("LootTable"))) chests++;
+                if (info.nbt().contains("Lore")) lore.add(info.nbt().getString("Lore"));
+            }
+            h.assertTrue(chests == 3 && lore.contains("star_gate/sigil") && lore.contains("star_gate/keepers"), name + ": " + chests + " chests, tablets " + lore);
+        }
         h.succeed();
     }
 
