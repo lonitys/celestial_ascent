@@ -517,6 +517,17 @@ class.
 
 Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
 
+**Added in stage c** (the Storm Titan's pass; additive, nothing existing changes):
+- `Spec.closing(endShare)` (flag `Fx2.CLOSING`, the share in the mask): a funnel that stands at its full radii on its first
+  tick (it fades in, does not open or rise) and shrinks at a steady rate to `endShare` of them by its end
+  (`Fx2Hits.funnelScale`, `funnelEnd`, `closes`): a closing eye wall whose foot is the hit ring
+  (`Fx2Hits.funnelRadius(spec, t, 0)`, `StormTitan.eyeWallSpec`). Not for a whirlpool.
+- `CelestialBoss.stageChangeFx(newPhase)`: the boss's own stage-change effect in place of the generic ground ring
+  (`stageBurst`); return true when it drew one. Keep it low, round the feet (the title card is under the body).
+- Budget: an arena-wide sheet is not affordable (a pool of radius 30 estimates 167k vertices, over twice the budget); a
+  volume of radius 28 costs about 15k. Check a boss's real mix with the effects it actually runs
+  (`StormTitanTests.holdsAtHigh`: its `runningFx()` at their distances from a fighter, decided as the client would).
+
 ---
 
 ## 4. Hard rules

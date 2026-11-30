@@ -274,10 +274,24 @@ public final class Fx2Hits {
         return Fx2Shapes.clamp(s.ticks() * 0.2, 3, 12);
     }
 
-    /** How far the funnel has opened (0 to 1): it widens over its first ticks and closes over its last. */
+    /**
+     * How far the funnel has opened (0 to 1): it widens over its first ticks and closes over its last. A closing funnel
+     * ({@link Fx2#CLOSING}) stands at 1 on its first tick and shrinks at a steady rate to {@link #funnelEnd} on its last.
+     */
     public static double funnelScale(Spec s, double t) {
+        if (closes(s)) return 1 - (1 - funnelEnd(s)) * Fx2Shapes.clamp(t / s.ticks(), 0, 1);
         double g = funnelGrow(s);
         return Fx2Shapes.smooth(0, g, t) * (1 - Fx2Shapes.smooth(s.ticks() - g, s.ticks(), t));
+    }
+
+    /** Whether a funnel closes in ({@link Fx2#CLOSING}; a whirlpool never does). */
+    public static boolean closes(Spec s) {
+        return s.kind() == Kind.FUNNEL && s.has(Fx2.CLOSING) && !s.has(Fx2.VORTEX);
+    }
+
+    /** A closing funnel's share of its radii on its last tick ({@link Fx2.Spec#closing}); 1 for any other. */
+    public static double funnelEnd(Spec s) {
+        return closes(s) && s.mask() != Fx2.NO_GAPS ? Fx2Shapes.clamp(s.mask() / 1000.0, 0, 1) : 1;
     }
 
     /** The funnel's radius at height {@code v} (0 bottom, 1 top) now, without its wobble. */

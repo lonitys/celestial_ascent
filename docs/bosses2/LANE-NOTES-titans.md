@@ -955,6 +955,69 @@ One commit after the final review ("ready"), at the coordinator's request:
 Shared files: `boss/CelestialBoss.java` (the record's axis, additive: the old constructor and accessors stay),
 `client/HeadLookModel.java` (the axis switch), `test/AnimationTests.java` (one generic test and its helper).
 
+### Effects (stage c)
+
+Fx 2.0 for the Storm Titan (worktree `bosses2-fx`, branch `feature/bosses-2-fx`, after the base's 46277b0). Its lightning
+is drawn, never an entity: `lightningAt` is a real branching bolt (`Fx2.bolt`, white-blue `BOLT_COLOR` 0x9FC4FF, 26 blocks
+down from the storm, up to 4 off straight up, 8 ticks, `FLASH`) with its thunder and impact sounds played by the server.
+The vanilla visual bolt is gone, so nothing in the world reacts any more (no rod powered, no copper cleaned: the old
+`BOLT_LIFT` dodge for its own bolts is moot; `RodGuard` still lifts natural bolts off its rods). Particles stay as
+accents (sparks, a few gust puffs).
+
+| Move / moment | What it draws |
+|---|---|
+| `lightning_call` | 8 ticks before the impact an arc crackles across each circle (the ground charges); on the impact a bolt on every circle |
+| `wind_gust` | 7 thin pale jets (water tinted 0xE4ECF4, widening) fanning over the cone it showed, 10 ticks; 3 vanilla gust puffs |
+| `thunder_clap` | a shock ring of its light racing out over the circle (a light pool with a hollow middle, 12 ticks), 6 arcs from its hands (`CLAP_HANDS`) to the ground round it, chips of the ground flung up (rock debris) |
+| `thunder_spear` | the spear is a lance of light (`Fx2.beam`, pulsing, white-blue) shooting from `SPEAR_HAND` to the ground over the last 6 ticks of its flight (it lands on the burst), stopped as it bursts; the burst: a bolt, a shock ring of 3 and 4 arcs |
+| `sky_bolt` | a bolt from the sky onto the flier's body, and an arc on from it down to the ground under it (it is earthed) |
+| `storm_dash` | each step an arc from where it was to where it is (a crackling trail along its way) and one down to the ground beside it |
+| `chain_lightning` | each leap an arc from the last link to the next (12 ticks); where a player's circle is struck its ground flashes (a light pool) and crackles |
+| `static_field` | each field a disc of its light (a light pool, its whole life) with 3 arcs crackling across it all the time; each pulse 4 zaps leap up off its rim to over its middle. Stopped with the field (a stage change takes them) |
+| `tempest` | in its windup arcs crackle round the ring's start; while it spreads a ring of arcs at its radius, re-made every 2 ticks (each lives 3), none across a gap, so the gaps read; a downpour over all of it (rain of 22, density 2); its bolts every 6 ticks; stopped with the attack |
+| `eye_of_storm` | in its windup its cloud wall spreads out to the storm's edge (a funnel of water tinted slate 0x4E5866, turning counter-clockwise, 10 high) and stands; on the impact the closing wall (`eyeWallSpec`: `Fx2.CLOSING`, its foot exactly `wallRadius(k)`) replaces it and closes to the eye's rim by its end; arcs crawl up the wall every 3 ticks, its bolts every 6; stopped with the attack |
+| sky strikes, rods | a bolt on each; during a rod's 20-tick warning an arc crackles up the rod (a storm point: across its circle); the rods' growth bolts and the stage-3 ring of bolts are bolts |
+| its storm (stage 2 on) | rain over its home (`STORM_RAIN_RADIUS` 28, 24 high, slanted, density 1, 1.4 in stage 3), always (the weather's thunderstorm still needs the cycle), made again when it ran out or after a reload (`passiveTick`, `storm`) |
+| stage change | its own burst (`stageChangeFx`, instead of the framework's ring of particles): a shock ring of light out to the shockwave's reach, 8 arcs thrown from its hips to the ground round it |
+| intro | the knot of storm it sleeps in is a low whirl of its cloud round it (a funnel opening from its first tick); the strike is a bolt onto it; on the wake the knot stops and its storm bursts out (`stormBurst`: a whirl thrown wide, 8 arcs flung to its sides and behind it); the clap's four bolts |
+| death | the arcs beat: 3 arcs from its chest into the ground beside and behind it; the last bolt onto it; the burst: `stormBurst` every way |
+| hiding | a bolt where it leaves and where it lands |
+
+**Hits.** The eye's wall is the one moving shape that hits: `eyeTick` reads the drawn wall's foot,
+`Fx2Hits.funnelRadius(eyeWall, k, 0)`, for its moving zone and its band (`drawnWall`), which equals `wallRadius(k)` on
+every tick (`eyeWallIsTheDrawnFunnel`), so the numbers and the zones are unchanged. Every other hit stays its zone's (the
+bolts fall on circles; the tempest's ring band and gaps are its own math, drawn by the arcs). Damage numbers and the
+hazard/blow classes unchanged.
+
+**Tests added** (StormTitanTests): `eyeWallIsTheDrawnFunnel` (the closing funnel's foot is `wallRadius` to 1e-6 on every
+tick, it stands from its first tick, a plain funnel still opens, the flag survives the client's `sanitized`),
+`effectsStartAndStopWithTheirAttacks` (the eye's gathering wall in its windup, the closing wall after the impact, a
+stagger stops it; the tempest's downpour and ring of arcs, its death stops them; nothing left once it is gone),
+`stormOverTheArenaReachesLateJoiners` (no storm in stage 1, rain from stage 2, a late joiner gets it at its age, made again
+when gone; the static fields' discs and arcs go with the fields at a stage change), `stageThreeMixHoldsAtHigh` (its real
+stage-3 mix, budget below). Changed: `lightningChangesNothing` (four drawn bolts, white-blue, with the flash, no bolt
+entity, the world untouched), the intro and death beat tests (they count the drawn bolts, arcs and funnels by handle:
+the strike's bolt, the knot from the start and its burst on the wake, the clap's four bolts; the death's three arcs, one
+last bolt, the burst's funnel and arcs), `stageThreeBoltsFitThePlainScene` (drawn bolts).
+
+**Budget.** The real stage-3 mix (`stageThreeMixHoldsAtHigh`: the boss's `runningFx()` at 8 moments of the tempest and
+the eye, each at its distance from a fighter 10 blocks off, decided at high as the client would) costs at most 47k of
+the 70k at high, nothing lowered. The shared `bossStageThreeMixesHoldAtHigh` Storm entry is now its own effects (the
+closing wall, rain of 28 at 1.4, 4 bolts, 6 arcs). No cloud ceiling: a pool sheet 30 wide estimates 167k vertices (over
+twice the budget), so the "storm-cloud ceiling" of the spec is the rain's gloom and haze only.
+
+**Shared files touched (stage c, Storm):**
+
+| File | Change |
+|---|---|
+| `core/Fx2.java` | the flag `CLOSING` (appended, bit 7) and `Spec.closing(endShare)`; `problem`/`sanitized` check its share |
+| `core/Fx2Hits.java` | `closes`, `funnelEnd`; `funnelScale` of a closing funnel (every other funnel unchanged, the golden values too) |
+| `core/Fx2Shapes.java` | a closing funnel stands from its first tick (no rise) |
+| `boss/CelestialBoss.java` | the hook `stageChangeFx(newPhase)` (default false: the generic ring as before) |
+| `client/Showcase.java` | `stormFxShots()`, `stormFx(...)`, one call in `stormShots()` |
+| `test/Fx2PaintTests.java` | the Storm entry of `bossStageThreeMixesHoldAtHigh` is its own effects now |
+| `docs/bosses2/LANE-GUIDE.md` | §3.10 "Added in stage c" |
+
 ## Magma Titan
 
 Stage a (mechanics, minion, texts, tests): commits `94ebf21` (mechanics, Magma Brood, texts, tests) and the showcase and

@@ -464,7 +464,7 @@ public final class Fx2Shapes {
         double[] e = frame(ax, ay, az, k.e);
         long seed = s.seed();
         double a = 2 * Math.PI * u + FUNNEL_TWIST * v, spin = funnelSpin(s, t);
-        double rise = smooth(0, funnelGrow(s) * 0.7, t);
+        double rise = closes(s) ? 1 : smooth(0, funnelGrow(s) * 0.7, t); // a closing wall stands from its first tick
         double wob = 1 + 0.07 * noise(Math.cos(a - spin) * 1.6, Math.sin(a - spin) * 1.6, v * 2.2 - t * 0.04, seed);
         double r = funnelRadius(s, t, v) * wob;
         double sway = 0.12 * s.width() * v;

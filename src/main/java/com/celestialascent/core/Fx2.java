@@ -129,10 +129,16 @@ public final class Fx2 {
     public static final int PULSE = 1 << 5;
     /** A volume fills a box ({@code width} its half-size along x, {@code inner} along z) instead of a cylinder. */
     public static final int BOX = 1 << 6;
+    /**
+     * A funnel closes in ({@link Spec#closing}): it stands at its full radius from its first tick (it fades in, it does not
+     * open or rise) and its radii shrink at a steady rate to a share of themselves by its end ({@code Fx2Hits.funnelScale}):
+     * a storm's eye wall closing on the eye. Not for a whirlpool.
+     */
+    public static final int CLOSING = 1 << 7;
     private static final int QUALITY_SHIFT = 8;
     private static final int QUALITY_BITS = 7 << QUALITY_SHIFT;
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | QUALITY_BITS;
+    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | CLOSING | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -271,6 +277,15 @@ public final class Fx2 {
             return new Spec(kind, material, from, to, width, height, inner, ticks, color, seed, mask, flags | flag);
         }
 
+        /**
+         * A funnel that closes in ({@link #CLOSING}): its radii shrink at a steady rate from their full size on its first
+         * tick to {@code endShare} of it on its last (0 to 1, in steps of a thousandth; kept in the mask).
+         */
+        public Spec closing(double endShare) {
+            int pm = (int) Math.round(Math.max(0, Math.min(1, endShare)) * 1000);
+            return new Spec(kind, material, from, to, width, height, inner, ticks, color, seed, pm, flags | CLOSING);
+        }
+
         public boolean has(int flag) {
             return (flags & flag) != 0;
         }
@@ -319,6 +334,9 @@ public final class Fx2 {
                 }
                 case FUNNEL, TUBE, BOLT, ARC, BEAM -> {
                     if (from.distanceToSqr(to) < 1e-6 && !(kind == Kind.FUNNEL && has(VORTEX))) return "no direction";
+                    if (kind == Kind.FUNNEL && has(CLOSING) && mask != NO_GAPS && (mask < 0 || mask > 1000)) {
+                        return "a closing share outside 0..1";
+                    }
                 }
                 case VOLUME -> {
                     if (mask != NO_GAPS && (mask < 0 || mask > MAX_DENSITY * 100)) return "a density outside 0.." + MAX_DENSITY;
@@ -358,6 +376,7 @@ public final class Fx2 {
             int m = mask;
             if (kind == Kind.VOLUME && m != NO_GAPS) m = (int) Math.max(0, Math.min(MAX_DENSITY * 100, m));
             if (kind == Kind.DEBRIS && m != NO_GAPS) m = (m & 0xFF) | (Math.min(MAX_PIECES, m >>> 8 & 0xFFFF) << 8);
+            if (kind == Kind.FUNNEL && (flags & CLOSING) != 0 && m != NO_GAPS) m = Math.max(0, Math.min(1000, m));
             return new Spec(kind, material, from, end, clampSize(width), clampSize(height), clampSize(inner),
                     Math.max(1, Math.min(MAX_TICKS, ticks)), color & 0xFFFFFF, seed, m, flags & KNOWN_FLAGS);
         }

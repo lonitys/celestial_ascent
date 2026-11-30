@@ -6433,6 +6433,7 @@ public final class Showcase {
         stormBlendShots();
         stormLoopShots();
         stormArenaShots();
+        stormFxShots();
         stormMinionShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
@@ -6562,6 +6563,145 @@ public final class Showcase {
         });
         step(26, "boss2_storm_titan_stage3", 0, 0, "data merge entity @e[type=celestialascent:storm_titan,limit=1] {Health:150f}");
         step(60, "boss2_storm_titan_stage3_end", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "weather clear"));
+    }
+
+    // ------------------------------------------------------------------ the Storm Titan's effects (stage c, Fx 2.0)
+
+    /**
+     * Its drawn lightning (stage c): every attack's effect at its key moments (the windup, the impact, the peak), from
+     * above and from a player's eyes, by day and by night where the light matters; the sky's strikes, the rods charging
+     * and struck, its storm over the arena (the rain, from outside and inside), the stage-change
+     * burst. Named boss2_storm_titan_fx_*: {@code -PshowcaseOnly="boss2_storm_titan_fx.*"} runs exactly these.
+     */
+    private static void stormFxShots() {
+        double z = ST_Z;
+        Consumer<ServerPlayer> wide = p -> look(p, -15, 216, z - 17, 0, 200, z - 4);
+        Consumer<ServerPlayer> huge = p -> look(p, -20, 226, z - 24, 0, 199, z);
+        Consumer<ServerPlayer> eye = p -> look(p, -6, 200, z - 10, 0, 202.5, z - 3);           // a fighter's eyes
+        Consumer<ServerPlayer> close = p -> look(p, -4.6, 200, z - 6.2, 0, 202.4, z);
+        stormFx("lightning_call_windup", "lightning_call", 0, "stand", -4, false, wide);
+        stormFx("lightning_call", "lightning_call", 0, "stand", 1, false, wide);
+        stormFx("lightning_call_night", "lightning_call", 0, "stand", 1, true, wide);
+        stormFx("lightning_call_eye", "lightning_call", 0, "stand", 1, false, eye);
+        stormFx("wind_gust", "wind_gust", 0, "stand", 1, false, p -> look(p, -9, 205, z - 9, 0, 201, z - 6));
+        stormFx("wind_gust_t4", "wind_gust", 0, "stand", 4, false, p -> look(p, -9, 205, z - 9, 0, 201, z - 6));
+        stormFx("wind_gust_eye", "wind_gust", 0, "stand", 2, false, p -> look(p, 1.5, 200, z - 13, 0, 202, z));
+        stormFx("thunder_clap", "thunder_clap", 0, "stand_near", 1, false, p -> look(p, -10, 206, z - 10, 0, 200, z));
+        stormFx("thunder_clap_t4", "thunder_clap", 0, "stand_near", 4, false, p -> look(p, -10, 206, z - 10, 0, 200, z));
+        stormFx("thunder_clap_night", "thunder_clap", 0, "stand_near", 2, true, close);
+        stormFx("thunder_spear_burst", "thunder_spear", 0, "stand_far", 8, false, wide);
+        stormFx("thunder_spear_burst_night", "thunder_spear", 0, "stand_far", 9, true, eye);
+        stormFx("sky_bolt", "sky_bolt", 0, "flier", 1, false, p -> look(p, -12, 205, z - 10, -1, 203, z - 4));
+        stormFx("sky_bolt_night", "sky_bolt", 0, "flier", 1, true, p -> look(p, -12, 205, z - 10, -1, 203, z - 4));
+        stormFx("storm_dash_t2", "storm_dash", 1, "stand_far", 2, false, wide);
+        stormFx("storm_dash_t5", "storm_dash", 1, "stand_far", 5, true, eye);
+        stormFx("chain_lightning", "chain_lightning", 1, "pigs", 1, false, wide);
+        stormFx("chain_lightning_t16", "chain_lightning", 1, "pigs", 16, true, wide);
+        stormFx("chain_lightning_t31_eye", "chain_lightning", 1, "pigs", 31, true, p -> look(p, -8, 200, z - 3, 4, 201, z - 10));
+        stormFx("static_field", "static_field", 1, "stand", 2, false, wide);
+        stormFx("static_field_pulse", "static_field", 1, "stand", 20, false, close);
+        stormFx("static_field_night", "static_field", 1, "stand", 41, true, wide);
+        stormFx("tempest_windup", "tempest", 2, "stand_far", -4, true, huge);
+        stormFx("tempest_t6", "tempest", 2, "stand_far", 6, false, huge);
+        stormFx("tempest_t24", "tempest", 2, "stand_far", 24, false, huge);
+        stormFx("tempest_t44_night", "tempest", 2, "stand_far", 44, true, huge);
+        stormFx("tempest_t20_eye", "tempest", 2, "stand_far", 20, false, p -> look(p, 0, 200, z - 14, 0, 201.5, z));
+        stormFx("eye_of_storm_windup", "eye_of_storm", 2, "stand_far", -5, false, huge);
+        stormFx("eye_of_storm_t2", "eye_of_storm", 2, "stand_far", 2, false, huge);
+        stormFx("eye_of_storm_t20", "eye_of_storm", 2, "stand_far", 20, false, huge);
+        stormFx("eye_of_storm_t40_night", "eye_of_storm", 2, "stand_far", 40, true, huge);
+        stormFx("eye_of_storm_t14_outside", "eye_of_storm", 2, "stand_far", 14, false, p -> look(p, -2, 200, z - 19, 0, 203, z));
+        stormFx("eye_of_storm_t30_inside", "eye_of_storm", 2, "stand_far", 30, false, p -> look(p, -2.5, 200, z - 2.5, 4, 203, z - 10));
+        // The sky's strike and the rods: stage 2, a strike called at a spot, then a rods' cycle (warning: charging; struck).
+        for (boolean night : new boolean[]{false, true}) {
+            String sfx = night ? "_night" : "";
+            step(60, "boss2_storm_titan_fx_rods" + sfx + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                stormStage(p, night ? 18000 : 6000);
+                cmd(p, stormSummon(0, true));
+                look(p, -14, 210, z - 16, 0, 200, z);
+            });
+            step(70, null, 0, 0, "data merge entity @e[type=celestialascent:storm_titan,limit=1] {Health:320f}");
+            step(4, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "kill @e[type=celestialascent:storm_wisp]");
+                var titan = stormTitan(p);
+                if (titan == null) return;
+                for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+                titan.setSkyCalm(true);
+                titan.strikeRodsIn(ST_ROD_WARN + 12);
+                titan.skyStrikeAt(new Vec3(-4.5, 200, z - 7.5));
+            });
+            // From the call: the rods warn on tick 12 (charging), the sky's strike falls on 20, the rods strike on 32.
+            step(12, "boss2_storm_titan_fx_rods_charging" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {});
+            step(5, "boss2_storm_titan_fx_sky_strike" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {});
+            step(12, "boss2_storm_titan_fx_rods_struck" + sfx, 0, 0, CameraType.FIRST_PERSON, p -> {});
+        }
+        // Its storm over the arena from stage 2: from outside, from a fighter's eyes inside, by day and night.
+        step(40, "boss2_storm_titan_fx_storm_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            stormStage(p, 6000);
+            cmd(p, stormSummon(0, true)); // with its AI (a stage change runs in its AI tick), its moves held
+            look(p, 0, 202, z - 15, 0, 202, z);
+        });
+        step(3, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            var titan = stormTitan(p);
+            if (titan == null) return;
+            for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+            titan.setSkyCalm(true);
+        });
+        step(3, "boss2_storm_titan_fx_stage2_burst_t2", 0, 0, "data merge entity @e[type=celestialascent:storm_titan,limit=1] {Health:320f}");
+        step(4, "boss2_storm_titan_fx_stage2_burst_t6", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(80, null, 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "kill @e[type=celestialascent:storm_wisp]"));
+        step(25, "boss2_storm_titan_fx_storm_inside", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -5, 200, z - 8, 0, 203, z));
+        step(25, "boss2_storm_titan_fx_storm_outside", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -2, 203, z - 48, 0, 206, z));
+        step(25, "boss2_storm_titan_fx_storm_high", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -30, 232, z - 40, 0, 205, z));
+        step(25, "boss2_storm_titan_fx_storm_inside_night", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "time set 18000");
+            look(p, -5, 200, z - 8, 0, 203, z);
+        });
+        step(25, "boss2_storm_titan_fx_storm_outside_night", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -2, 203, z - 48, 0, 206, z));
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        });
+    }
+
+    /** The rods' warning (StormTitan.ROD_WARN), for the rods' frames above. */
+    private static final int ST_ROD_WARN = com.celestialascent.titans.StormTitan.ROD_WARN;
+
+    /**
+     * One frame of an attack's effect: a fresh stage (by night with {@code night}), the titan in {@code phase} and its
+     * target, the camera, then the attack forced and frozen {@code frame} ticks after its impact (negative: before it).
+     */
+    private static void stormFx(String name, String id, int phase, String target, int frame, boolean night, Consumer<ServerPlayer> cam) {
+        String shot = "boss2_storm_titan_fx_" + name;
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            stormStage(p, night ? 18000 : 6000);
+            cmd(p, stormSummon(phase, true));
+            double z = ST_Z;
+            switch (target) {
+                case "pigs" -> {
+                    cmd(p, "summon pig 0 200 " + (z - 6) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f]}");
+                    cmd(p, "summon pig 5 200 " + (z - 9) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[30f,0f]}");
+                    cmd(p, "summon pig 9 200 " + (z - 13) + " {NoAI:1b,PersistenceRequired:1b,Rotation:[60f,0f]}");
+                }
+                case "flier" -> cmd(p, "summon armor_stand -3 207 " + (z - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 " + (z - 10) + " {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 " + (z - 4) + " {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 " + (z - 6) + " {Rotation:[0f,0f]}");
+            }
+            cam.accept(p);
+        });
+        step(Math.max(25, ST_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = stormForce(p, id);
+            if (titan == null) return;
+            if (titan instanceof com.celestialascent.titans.StormTitan st) st.setSkyCalm(true);
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     // ------------------------------------------------------------------ the Storm Titan's stage-b tour

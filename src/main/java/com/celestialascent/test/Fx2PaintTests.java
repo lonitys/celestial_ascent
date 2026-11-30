@@ -813,7 +813,7 @@ public final class Fx2PaintTests {
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
      * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
      * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the eye wall, rain of 24, 4 bolts
-     * and 3 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
+     * and 6 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
@@ -831,8 +831,10 @@ public final class Fx2PaintTests {
         mixes.put("Frost", List.of(Fx2.blizzard(o, 14, 12, 400).seed(6), Fx2.pool(o, 14, 400).material(Material.ICE).seed(7),
                 Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.ICE_SHARD, 60).seed(8), Fx2.blizzard(o, 6, 4, 40).density(2).seed(9),
                 Fx2.wall(o.add(-8, 0, 6), o.add(8, 0, 6), 4, 200).material(Material.ICE).seed(10)));
-        mixes.put("Storm", List.of(Fx2.funnel(o, 15, 15, 400).inner(12.5).seed(11), Fx2.rain(o, 24, 16, 1200).seed(4), bolt, bolt.seed(14),
-                bolt.seed(15), bolt.seed(16), arc, arc.seed(17), arc.seed(18)));
+        // Storm (stage c, its own effects): its storm over the arena (rain of 28 at 1.4), the eye's closing wall and its
+        // arcs, bolts from the sky (StormTitanTests.stageThreeMixHoldsAtHigh checks its whole real mix)
+        mixes.put("Storm", List.of(com.celestialascent.titans.StormTitan.eyeWallSpec(o).seed(11), Fx2.rain(o, 28, 24, 6000).density(1.4).seed(4),
+                bolt, bolt.seed(14), bolt.seed(15), bolt.seed(16), arc, arc.seed(17), arc.seed(18), arc.seed(39), arc.seed(40), arc.seed(41)));
         mixes.put("Magma", List.of(lavaPool, lavaPool.seed(24), lavaPool.seed(25), Fx2.wave(o, o.add(0, 0, 18), 5, 3, 30).material(Material.LAVA).seed(20),
                 Fx2.embers(o, 20, 12, 1200).seed(21), Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.LAVA_BOMB, 60).seed(22),
                 Fx2.tube(o, o.add(0, 8, 0.1), 1.2, 40).material(Material.LAVA).seed(23)));

@@ -316,6 +316,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     protected void onPhaseChange(int newPhase) {}
 
     /**
+     * The boss's own stage-change effect (Fx 2.0, {@link #fx}) in place of the framework's generic ground ring of
+     * particles, as its TRANSITION begins, before {@link #onPhaseChange}: low and round its feet, never over the body (the
+     * title card is under it, rule 4.6). Return true when it drew one; the default draws nothing and returns false, so the
+     * generic ring comes.
+     */
+    protected boolean stageChangeFx(int newPhase) {
+        return false;
+    }
+
+    /**
      * Called as the boss's INTRO scene begins ({@link #introTicks}: {@link #INTRO_TICKS}, or {@link #INTRO_TICKS_SEEN}
      * when every player around has defeated it before), right after the scene started: the place for what the "intro"
      * animation needs around the boss (a shell it breaks out of). Not called when there is no intro (no cinematic
@@ -1816,7 +1826,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         clearPoise();
         startScene(BossScene.TRANSITION, scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN);
         playSound(SoundEvents.WITHER_SPAWN, 2.0f, 0.6f + 0.1f * newPhase);
-        if (level() instanceof ServerLevel sl) stageBurst(sl);
+        if (level() instanceof ServerLevel sl && !stageChangeFx(newPhase)) stageBurst(sl);
         shockwave(SHOCKWAVE_RADIUS + getBbWidth() / 2, SHOCKWAVE_KNOCKBACK);
         onPhaseChange(newPhase);
         if (minionsOnStageChange()) summonMinions(STAGE_MINIONS[Math.min(newPhase, STAGE_MINIONS.length - 1)]);
