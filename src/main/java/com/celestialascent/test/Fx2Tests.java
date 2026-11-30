@@ -738,6 +738,44 @@ public final class Fx2Tests {
         h.succeed();
     }
 
+    /**
+     * {@link Fx2Hits#waveSweepBox} holds everything {@link Fx2Hits#waveHits} can hit: on waves in every direction, size,
+     * slope and speed, for every tick of their life, positions sampled in and around the box that the wave hits always
+     * put a player standing there (0.6 wide, 1.8 high) inside the box, so looking for entities in it never misses one.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
+    public static void waveSweepBoxHoldsEveryHit(GameTestHelper h) {
+        java.util.Random r = new java.util.Random(7);
+        int[] next = {0}, hits = {0};
+        h.onEachTick(() -> { // ten waves a tick (the watchdog)
+            for (int n = 0; n < 10 && next[0] < 60; n++) {
+                int w = next[0]++;
+                Vec3 from = new Vec3(r.nextDouble() * 40 - 20, 64 + r.nextDouble() * 6, r.nextDouble() * 40 - 20);
+                double ang = r.nextDouble() * Math.PI * 2, len = 6 + r.nextDouble() * 30;
+                Vec3 to = from.add(Math.cos(ang) * len, r.nextDouble() * 8 - 4, Math.sin(ang) * len);
+                Spec s = Fx2.wave(from, to, 1 + r.nextDouble() * 10, 1 + r.nextDouble() * 7, 10 + r.nextInt(50)).seed(w + 1);
+                for (int k = 1; k <= Fx2Hits.life(s); k++) {
+                    AABB box = Fx2Hits.waveSweepBox(s, k - 1, k);
+                    for (int i = 0; i < 120; i++) {
+                        Vec3 p = new Vec3(box.minX - 3 + r.nextDouble() * (box.getXsize() + 6), box.minY - 3 + r.nextDouble() * (box.getYsize() + 6),
+                                box.minZ - 3 + r.nextDouble() * (box.getZsize() + 6));
+                        if (!Fx2Hits.waveHits(s, k - 1, k, p)) continue;
+                        hits[0]++;
+                        AABB player = new AABB(p.x - 0.3, p.y, p.z - 0.3, p.x + 0.3, p.y + 1.8, p.z + 0.3);
+                        if (!player.intersects(box)) {
+                            h.fail("wave " + w + " at tick " + k + ": a hit at " + p + " outside its sweep box " + box);
+                            return;
+                        }
+                    }
+                }
+            }
+            if (next[0] >= 60) {
+                check(h, hits[0] > 1000, "enough hits to judge: " + hits[0]);
+                h.succeed();
+            }
+        });
+    }
+
     /** The crest top bounds the drawn wave at its lane (body and face, all through its life, lava too): waveHits never misses what shows. */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
     public static void waveCrestTopBoundsTheDrawnColumn(GameTestHelper h) {
