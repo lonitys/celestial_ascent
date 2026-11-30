@@ -216,6 +216,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private boolean diesWithParent;
     /** Players who have the running scene's payload; newcomers within range get the rest of it. */
     private final java.util.Set<UUID> sceneViewers = new java.util.HashSet<>();
+    /** The boss's real effects (Fx 2.0): sent to the players tracking it, long ones again to newcomers ({@link #fx}). */
+    private final BossFx fx = new BossFx(this);
     /** A forced attack refused inside an ending attack's onEnd, reported when that end is done ({@link #refuseWhileEnding}). */
     private String refusedStart;
     /**
@@ -1068,6 +1070,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
             // The level counts tickCount up before it ticks the entity: 1 on the first tick.
             if (tickCount % ArenaEdits.HEARTBEAT == 1) arena().heartbeat();
+            if (tickCount % 20 == 0) fx.prune();
         }
         super.tick();
         if (level().isClientSide) {
@@ -2513,6 +2516,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
             discardTelegraphs(null);
+            fx.clear(); // its clients drop them with the entity anyway; nothing of them is saved
             if (reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
                 arena().restoreForGood();
                 for (BossMinion m : minions(true)) m.discard();
@@ -2597,6 +2601,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (level().isClientSide || wasDead || !dead) return; // an event may cancel the death
         bossEvent.setProgress(0); // the AI step that updates the bar does not run while dying
         discardTelegraphs(null);
+        fx.clear(); // the fight's effects end; the DEATH scene may start its own (deathFx)
         for (BossMinion m : minions()) m.dieWithBoss();
         lootRecipients = diesWithParent ? new ArrayList<>() : eligibleIds(); // dying with its parent: nobody's kill
         firstKills.clear();
@@ -2860,12 +2865,53 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         bossEvent.addPlayer(player);
         sendStage(player, false);
         sendScene(player); // arriving during a scene: the rest of it
+        fx.startSeenBy(player); // and the long effects running, each at the point it has reached
     }
 
     @Override
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
         bossEvent.removePlayer(player);
+        fx.stopSeenBy(player);
+    }
+
+    // ---- real effects (Fx 2.0) -------------------------------------------------------------------
+
+    /**
+     * Starts a real effect ({@link com.celestialascent.core.Fx2}): every player tracking the boss draws it, a player who
+     * starts tracking it later gets it at the point it has reached (effects longer than {@link BossFx#LONG} ticks), and
+     * it ends on its own after its life, with {@link com.celestialascent.core.Fx2.Handle#stop}, or when the boss dies or
+     * is removed. Server only (a client-side call does nothing). A spec that cannot be drawn throws in development and is
+     * fixed and logged in production. Effects only show what happens: hits stay zone based, and a hit front that follows
+     * an effect reads the same {@link com.celestialascent.core.Fx2Shapes} function the effect is drawn with.
+     *
+     * @return the running effect, or {@link com.celestialascent.core.Fx2.Handle#NONE} on the client
+     */
+    public com.celestialascent.core.Fx2.Handle fx(com.celestialascent.core.Fx2.Spec spec) {
+        return fx.start(spec, 0);
+    }
+
+    /**
+     * Test and showcase hook: an effect as if it had started {@code elapsed} ticks ago (a lifetime strip of the same
+     * effect at several ages in one frame). Bosses use {@link #fx}.
+     */
+    public com.celestialascent.core.Fx2.Handle fxStartedAgo(com.celestialascent.core.Fx2.Spec spec, int elapsed) {
+        return fx.start(spec, elapsed);
+    }
+
+    /** Ends every running effect of the boss on every client (they fade out); for scenes and resets. */
+    public void clearFx() {
+        fx.clear();
+    }
+
+    /** The boss's effects still running, oldest first (server). */
+    public List<com.celestialascent.core.Fx2.Handle> runningFx() {
+        return fx.running();
+    }
+
+    /** Test hook (development runs): the last effect payloads the boss sent, oldest first, with whom they went to. */
+    public List<BossFx.Sent> fxSent() {
+        return fx.sent();
     }
 
     @Override

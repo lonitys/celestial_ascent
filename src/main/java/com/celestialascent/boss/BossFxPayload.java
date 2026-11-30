@@ -1,0 +1,106 @@
+package com.celestialascent.boss;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.core.Fx2;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.VarInt;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+/**
+ * Server to client: a boss's real effect (Fx 2.0) starts, stops, or all of them end ({@link BossFx}). Sent to the
+ * players tracking the boss; a long effect is sent again, with the ticks it has already run, to a player who starts
+ * tracking the boss while it runs. The client draws it (client.fx.FxRenderer) until its life is over, it is stopped, or
+ * the boss's entity is gone on that client.
+ *
+ * <p>Layout (registrar version in {@code core.Net}; bump it whenever this changes): entity, op, then for STOP and START the
+ * effect's id, then for START the elapsed ticks and the spec, its kind and material as their ids (append-only ordinals,
+ * {@link Fx2.Kind}); a kind or material this version does not know decodes as null and the client drops the effect.
+ *
+ * @param entity  the boss's entity id: its effects go with it
+ * @param op      {@link #START}, {@link #STOP} or {@link #CLEAR}
+ * @param id      the effect's number within the boss (START, STOP)
+ * @param spec    what to draw (START only, else null)
+ * @param elapsed ticks the effect has already run (START: 0, or more for a late joiner)
+ */
+public record BossFxPayload(int entity, int op, int id, Fx2.Spec spec, int elapsed) implements CustomPacketPayload {
+    public static final int START = 0, STOP = 1, CLEAR = 2;
+
+    public static final Type<BossFxPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "boss_fx"));
+    public static final StreamCodec<ByteBuf, BossFxPayload> STREAM_CODEC = StreamCodec.of(BossFxPayload::write, BossFxPayload::read);
+
+    public static BossFxPayload start(int entity, int id, Fx2.Spec spec, int elapsed) {
+        return new BossFxPayload(entity, START, id, spec, Math.max(0, elapsed));
+    }
+
+    public static BossFxPayload stop(int entity, int id) {
+        return new BossFxPayload(entity, STOP, id, null, 0);
+    }
+
+    public static BossFxPayload clear(int entity) {
+        return new BossFxPayload(entity, CLEAR, 0, null, 0);
+    }
+
+    private static void write(ByteBuf buf, BossFxPayload msg) {
+        VarInt.write(buf, msg.entity);
+        buf.writeByte(msg.op);
+        if (msg.op == CLEAR) return;
+        VarInt.write(buf, msg.id);
+        if (msg.op != START) return;
+        VarInt.write(buf, msg.elapsed);
+        Fx2.Spec s = msg.spec;
+        buf.writeByte(s.kind().ordinal());
+        buf.writeByte(s.material().ordinal());
+        writeVec(buf, s.from());
+        writeVec(buf, s.to());
+        buf.writeFloat(s.width());
+        buf.writeFloat(s.height());
+        buf.writeFloat(s.inner());
+        VarInt.write(buf, s.ticks());
+        buf.writeInt(s.color());
+        buf.writeLong(s.seed());
+        buf.writeInt(s.mask());
+        VarInt.write(buf, s.flags());
+    }
+
+    private static BossFxPayload read(ByteBuf buf) {
+        int entity = VarInt.read(buf);
+        int op = buf.readByte();
+        if (op == CLEAR) return clear(entity);
+        int id = VarInt.read(buf);
+        if (op != START) return stop(entity, id);
+        int elapsed = VarInt.read(buf);
+        Fx2.Kind kind = Fx2.Kind.byId(buf.readUnsignedByte()); // null for an id this version does not know: dropped
+        Fx2.Material material = Fx2.Material.byId(buf.readUnsignedByte());
+        Vec3 from = readVec(buf), to = readVec(buf);
+        float width = buf.readFloat(), height = buf.readFloat(), inner = buf.readFloat();
+        int ticks = VarInt.read(buf);
+        int color = buf.readInt();
+        long seed = buf.readLong();
+        int mask = buf.readInt();
+        int flags = VarInt.read(buf);
+        return start(entity, id, new Fx2.Spec(kind, material, from, to, width, height, inner, ticks, color, seed, mask, flags), elapsed);
+    }
+
+    private static void writeVec(ByteBuf buf, Vec3 v) {
+        buf.writeDouble(v.x);
+        buf.writeDouble(v.y);
+        buf.writeDouble(v.z);
+    }
+
+    private static Vec3 readVec(ByteBuf buf) {
+        return new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
+    public static void handle(BossFxPayload msg, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> com.celestialascent.client.fx.FxRenderer.accept(msg)); // only ever runs on the client
+    }
+}

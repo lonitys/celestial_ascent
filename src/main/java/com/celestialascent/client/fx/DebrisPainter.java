@@ -1,0 +1,215 @@
+package com.celestialascent.client.fx;
+
+import com.celestialascent.client.fx.FxBackend.Layer;
+import com.celestialascent.client.fx.FxBackend.Sprite;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2.Spec;
+import com.celestialascent.core.Fx2Shapes;
+
+/**
+ * Draws debris ({@link Fx2.Kind#DEBRIS}): each piece where {@link Fx2Shapes#debris} puts it (a closed-form arc, bounces
+ * and slide, tumbling), as an opaque box in {@link Layer#SOLID} (depth written, drawn before the sheets) with a piece of a
+ * block texture at a block's texel size and its faces shaded by how they face the light, or a feather as a flat
+ * cutout. A lava bomb glows and crusts over after it lands, trailing embers while it flies; a star fragment glows with a
+ * sparkling trail; an ice shard glints. The trails and glows are additive ({@link Layer#GLOW}), at the arc's own earlier
+ * points. Each quality draws a share of the pieces, the lower qualities' exactly some of the higher ones'. Version
+ * independent; one instance per thread.
+ */
+final class DebrisPainter {
+    /** Share of the spec's pieces each quality draws (nested): low, medium, high, ultra. */
+    private static final float[] SHARE = {0.35f, 0.6f, 1f, 1.5f};
+    /** Earlier points of a trail. */
+    static final int TRAIL = 6;
+    private static final float LX, LY, LZ;
+
+    static {
+        float l = (float) Math.sqrt(0.3 * 0.3 + 1 + 0.45 * 0.45);
+        LX = 0.3f / l;
+        LY = 1 / l;
+        LZ = 0.45f / l;
+    }
+
+    private final double[] p = new double[Fx2Shapes.PIECE], e = new double[Fx2Shapes.PIECE];
+    private final float[] corners = new float[24];
+    private final float[] q = new float[20];
+    private final int[] c = new int[4];
+
+    /** How many pieces a quality draws. */
+    static int pieces(Spec s, FxQuality quality, FxForm form) {
+        double share = form == FxForm.SILHOUETTE ? 0.25 : SHARE[quality.ordinal()];
+        return (int) Math.ceil(Fx2Shapes.debrisCount(s) * share - 1e-9);
+    }
+
+    /** The most vertices one piece draws: a box's six faces (a feather one quad), and its glow and trail or glint. */
+    private static int perPiece(Fx2.Piece piece, FxForm form) {
+        boolean sil = form == FxForm.SILHOUETTE;
+        return switch (piece) {
+            case FEATHER -> 4;
+            case LAVA_BOMB, STAR -> 24 + (sil ? 4 : 4 * (1 + TRAIL));
+            case ICE_SHARD -> 24 + (sil ? 0 : 4);
+            default -> 24;
+        };
+    }
+
+    static int estimate(Spec s, FxQuality quality, FxForm form) {
+        Fx2.Piece piece = Fx2Shapes.debrisPiece(s);
+        return piece == null ? 0 : pieces(s, quality, form) * perPiece(piece, form);
+    }
+
+    /** Draws the debris {@code t} ticks into it, faded by {@code fade} (pieces shrink away), in {@code light} (packed). */
+    void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, double cx, double cy, double cz, int light) {
+        Fx2.Piece piece = Fx2Shapes.debrisPiece(s);
+        if (piece == null || fade <= 0.01f) return;
+        boolean sil = form == FxForm.SILHOUETTE;
+        int n = pieces(s, quality, form);
+        Sprite glow = be.sprite(FxSprites.GLOW), spark = be.sprite(FxSprites.SPARK);
+        int tint = s.color();
+        for (int i = 0; i < n; i++) {
+            if (!Fx2Shapes.debris(s, i, t, p)) continue;
+            double scale = p[Fx2Shapes.P_SCALE] * (0.35 + 0.65 * fade);
+            double h = p[Fx2Shapes.P_HASH];
+            float px = (float) (p[Fx2Shapes.PX] - cx), py = (float) (p[Fx2Shapes.PY] - cy), pz = (float) (p[Fx2Shapes.PZ] - cz);
+            switch (piece) {
+                case FEATHER -> feather(be, px, py, pz, scale, light);
+                case ROCK -> box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.38 + 0.08 * h), scale * (0.46 - 0.06 * h),
+                        be.sprite(h < 0.55 ? FxSprites.COBBLESTONE : FxSprites.DEEPSLATE), h, 1, 1, 1, false, light);
+                case END_STONE -> box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.4 + 0.08 * h), scale * 0.45,
+                        be.sprite(FxSprites.END_STONE), h, 1, 1, 1, false, light);
+                case ARMOR -> {
+                    float r = tint != 0 ? ((tint >> 16) & 255) / 255f : 1, g = tint != 0 ? ((tint >> 8) & 255) / 255f : 1,
+                            b = tint != 0 ? (tint & 255) / 255f : 1;
+                    box(be, px, py, pz, scale * 0.5, scale * 0.09, scale * 0.38, be.sprite(FxSprites.IRON_BLOCK), h, r, g, b, false, light);
+                }
+                case ICE_SHARD -> {
+                    box(be, px, py, pz, scale * 0.13, scale * 0.13, scale * 0.55, be.sprite(FxSprites.PACKED_ICE), h, 0.9f, 0.96f, 1f,
+                            false, light);
+                    if (!sil) { // now and then a glint off a face
+                        double tw = Math.pow(Math.max(0, Math.sin(t * 0.7 + 11 * h)), 8);
+                        if (tw > 0.02) flare(be, spark, px, py, pz, (float) (scale * 0.55), SheetPainter.argb((float) (0.85 * tw * fade), 1, 1, 1));
+                    }
+                }
+                case LAVA_BOMB -> {
+                    float heat = (float) p[Fx2Shapes.P_HEAT];
+                    float r = 0.3f + 0.7f * heat, g = 0.16f + 0.84f * heat, b = 0.1f + 0.9f * heat;
+                    box(be, px, py, pz, scale * 0.42, scale * 0.4, scale * 0.44, be.sprite(FxSprites.LAVA_STILL), h, r, g, b, heat > 0.45f,
+                            heat > 0.45f ? FxBackend.FULL_BRIGHT : light);
+                    glowAndTrail(be, s, i, t, glow, scale, heat, 1f, 0.5f, 0.14f, sil, cx, cy, cz, fade);
+                }
+                case STAR -> {
+                    box(be, px, py, pz, scale * 0.32, scale * 0.32, scale * 0.32, be.sprite(FxSprites.WHITE), h, 1f, 0.96f, 0.82f, true,
+                            FxBackend.FULL_BRIGHT);
+                    glowAndTrail(be, s, i, t, sil ? glow : spark, scale, 1, 1f, 0.92f, 0.7f, sil, cx, cy, cz, fade);
+                }
+            }
+        }
+    }
+
+    /**
+     * A glow round a hot piece, and while it flies a trail at its arc's earlier points (each smaller and fainter),
+     * additive.
+     */
+    private void glowAndTrail(FxBackend be, Spec s, int i, double t, Sprite sprite, double scale, float heat, float r, float g, float b,
+                              boolean sil, double cx, double cy, double cz, float fade) {
+        float px = (float) (p[Fx2Shapes.PX] - cx), py = (float) (p[Fx2Shapes.PY] - cy), pz = (float) (p[Fx2Shapes.PZ] - cz);
+        float a = 0.55f * heat * fade;
+        if (a > 0.01f) flare(be, be.sprite(FxSprites.GLOW), px, py, pz, (float) (scale * 1.4), SheetPainter.argb(a, r, g, b));
+        if (sil || p[Fx2Shapes.P_LANDED] > 0) return;
+        for (int k = 1; k <= TRAIL; k++) {
+            if (!Fx2Shapes.debris(s, i, t - k * 0.9, e) || e[Fx2Shapes.P_LANDED] > 0) break;
+            float fk = 1 - k / (TRAIL + 1f);
+            float ta = 0.5f * fk * heat * fade;
+            if (ta < 0.01f) break;
+            flare(be, sprite, (float) (e[Fx2Shapes.PX] - cx), (float) (e[Fx2Shapes.PY] - cy), (float) (e[Fx2Shapes.PZ] - cz),
+                    (float) (scale * (0.25 + 0.4 * fk)), SheetPainter.argb(ta, r, g * (0.75f + 0.25f * fk), b));
+        }
+    }
+
+    /**
+     * A box of half-sizes (sx, sy, sz) along the piece's axes, a piece of {@code sprite} on each face at a block's texel
+     * size (picked by the piece's number), its faces shaded by how they face the light (unless it glows).
+     */
+    private void box(FxBackend be, float px, float py, float pz, double sx, double sy, double sz, Sprite sprite, double h, float r,
+                     float g, float b, boolean glows, int light) {
+        double[] a = p;
+        int ax = Fx2Shapes.P_AX, ay = Fx2Shapes.P_AY, az = Fx2Shapes.P_AZ;
+        for (int k = 0; k < 8; k++) {
+            double fx = (k & 1) == 0 ? -sx : sx, fy = (k & 2) == 0 ? -sy : sy, fz = (k & 4) == 0 ? -sz : sz;
+            corners[k * 3] = (float) (px + a[ax] * fx + a[ay] * fy + a[az] * fz);
+            corners[k * 3 + 1] = (float) (py + a[ax + 1] * fx + a[ay + 1] * fy + a[az + 1] * fz);
+            corners[k * 3 + 2] = (float) (pz + a[ax + 2] * fx + a[ay + 2] * fy + a[az + 2] * fz);
+        }
+        // each face: its corners, its normal (an axis, signed), the two sizes across it
+        for (int face = 0; face < 6; face++) {
+            int[] fc = FACES[face];
+            int axis = face / 2 == 0 ? ax : face / 2 == 1 ? ay : az;
+            float sign = face % 2 == 0 ? -1 : 1;
+            float nx = (float) a[axis] * sign, ny = (float) a[axis + 1] * sign, nz = (float) a[axis + 2] * sign;
+            float shade = glows ? 1 : 0.5f + 0.5f * Math.max(0, nx * LX + ny * LY + nz * LZ);
+            double w1 = face / 2 == 0 ? sy : sx, w2 = face / 2 == 2 ? sy : sz;
+            float fu = (float) Math.min(1, 2 * w1), fv = (float) Math.min(1, 2 * w2);
+            float ou = (float) ((1 - fu) * Fx2Shapes.hash(Double.doubleToLongBits(h), face, 1)),
+                    ov = (float) ((1 - fv) * Fx2Shapes.hash(Double.doubleToLongBits(h), face, 2));
+            float u0 = sprite.u(ou), u1 = sprite.u(ou + fu), v0 = sprite.v(ov), v1 = sprite.v(ov + fv);
+            set(0, fc[0], u0, v0);
+            set(1, fc[1], u1, v0);
+            set(2, fc[2], u1, v1);
+            set(3, fc[3], u0, v1);
+            c[0] = c[1] = c[2] = c[3] = SheetPainter.argb(1, r * shade, g * shade, b * shade);
+            be.quad(Layer.SOLID, q, c, light);
+        }
+    }
+
+    /** -x, +x, -y, +y, -z, +z: corner indices (bit 0 +x, bit 1 +y, bit 2 +z) around each face. */
+    private static final int[][] FACES = {{0, 2, 6, 4}, {1, 5, 7, 3}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 6, 7, 5}};
+
+    /** A feather: one flat quad (both sides show) along its quill and across, the sprite's cutout. */
+    private void feather(FxBackend be, float px, float py, float pz, double scale, int light) {
+        Sprite sprite = be.sprite(FxSprites.FEATHER);
+        double hs = scale * 0.7;
+        int ax = Fx2Shapes.P_AX, az = Fx2Shapes.P_AZ;
+        for (int k = 0; k < 4; k++) {
+            double fa = (k == 1 || k == 2) ? hs : -hs, fb = (k >= 2) ? hs : -hs;
+            q[k * 5] = (float) (px + p[ax] * fa + p[az] * fb);
+            q[k * 5 + 1] = (float) (py + p[ax + 1] * fa + p[az + 1] * fb);
+            q[k * 5 + 2] = (float) (pz + p[ax + 2] * fa + p[az + 2] * fb);
+            q[k * 5 + 3] = (k == 1 || k == 2) ? sprite.u1() : sprite.u0();
+            q[k * 5 + 4] = k >= 2 ? sprite.v1() : sprite.v0();
+        }
+        c[0] = c[1] = c[2] = c[3] = SheetPainter.argb(1, 0.96f, 0.96f, 0.97f);
+        be.quad(Layer.SOLID, q, c, light);
+    }
+
+    /** A soft glow or sparkle facing the camera at a point (camera relative). */
+    private void flare(FxBackend be, Sprite sprite, float x, float y, float z, float radius, int argb) {
+        float l = (float) Math.sqrt(x * x + y * y + z * z);
+        if (l < 0.2f || radius < 0.005f) return;
+        float vx = x / l, vy = y / l, vz = z / l;
+        float rx = -vz, rz = vx, rl = (float) Math.sqrt(rx * rx + rz * rz);
+        if (rl < 1e-4f) {
+            rx = 1;
+            rz = 0;
+            rl = 1;
+        }
+        rx /= rl;
+        rz /= rl;
+        float ux = -rz * vy, uy = rz * vx - rx * vz, uz = rx * vy;
+        put(0, x - rx * radius - ux * radius, y - uy * radius, z - rz * radius - uz * radius, sprite.u0(), sprite.v0());
+        put(1, x + rx * radius - ux * radius, y - uy * radius, z + rz * radius - uz * radius, sprite.u1(), sprite.v0());
+        put(2, x + rx * radius + ux * radius, y + uy * radius, z + rz * radius + uz * radius, sprite.u1(), sprite.v1());
+        put(3, x - rx * radius + ux * radius, y + uy * radius, z - rz * radius + uz * radius, sprite.u0(), sprite.v1());
+        c[0] = c[1] = c[2] = c[3] = argb;
+        be.quad(Layer.GLOW, q, c, FxBackend.FULL_BRIGHT);
+    }
+
+    private void set(int k, int corner, float u, float v) {
+        put(k, corners[corner * 3], corners[corner * 3 + 1], corners[corner * 3 + 2], u, v);
+    }
+
+    private void put(int k, float x, float y, float z, float u, float v) {
+        q[k * 5] = x;
+        q[k * 5 + 1] = y;
+        q[k * 5 + 2] = z;
+        q[k * 5 + 3] = u;
+        q[k * 5 + 4] = v;
+    }
+}

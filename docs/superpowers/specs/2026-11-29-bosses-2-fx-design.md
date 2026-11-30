@@ -101,10 +101,12 @@
 
 ### Tide Titan
 - **tidal_wave and tsunami:** real wave crests travelling along their zone.
-  - They rise, curl and break into foam.
+  - They rise with a gentle back and a steep concave face, curl into a thin lip over a barrel, and break (peeling along
+    the crest) into rolling white water and spray, leaving foam on the draining water.
   - The crest position equals the server's hit front.
   - The tsunami's wave is wall-high, and its gaps are drawn as gaps.
-- **whirlpool:** a spinning water funnel.
+- **whirlpool:** a whirlpool (`Fx2.whirlpool`): a wide, shallow bowl on the ground sloping into a dark eye, spiral foam
+  arms turning on it, a narrow spout rising from the eye.
 - **water_jet:** a water tube from the trident to the target point.
 - **undertow:** ground water flowing inward toward the titan.
 - **rising tide:** splash sheets where the water rises (the pool itself is real water blocks).
