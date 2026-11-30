@@ -404,22 +404,22 @@ public final class GuideChapters {
             chapter("stars", Stars.STAR_CORE, "The Fallen Stars", "Gefallene Sterne")
                     .anchor("celestials")
                     .p("intro",
-                            "A dimension of floating starstone islands above an endless void, under a sky full of nebulae.",
-                            "Eine Dimension aus schwebenden Sternsteininseln über einer endlosen Leere, unter einem Himmel voller Nebel.")
+                            "A cratered plain of starstone over an endless void, pierced here and there by chasms that fall into it, under a sky full of nebulae.",
+                            "Eine zerkraterte Ebene aus Sternstein über einer endlosen Leere, hier und da von Schlünden durchbohrt, die in sie hinabstürzen, unter einem Himmel voller Nebel.")
                     .tip("danger",
-                            "Don't fall! Until you have defeated the %s, the void below kills you.",
-                            "Fall nicht hinunter! Bis du den %s besiegt hast, tötet dich die Leere darunter.",
+                            "Mind your step: the sanctums float high over the plain, and a fall from them is a long fall to the plain. Each has a stair of floating stepping stones down to it. The chasms in the plain open into the void: until you have defeated the %s, it kills you.",
+                            "Pass auf, wohin du trittst: Die Heiligtümer schweben hoch über der Ebene, und von ihnen fällt man tief bis auf die Ebene. Jedes hat eine Treppe aus schwebenden Trittsteinen zu ihr hinab. Die Schlünde in der Ebene öffnen sich in die Leere: Bis du den %s besiegt hast, tötet sie dich.",
                             e(Stars.HERALD))
                     .h("stardust", "Stardust", "Sternenstaub")
                     .p("stardust.text",
-                            "Mine %s on the islands to get %s. You need 16 to summon each Celestial.",
-                            "Bau %s auf den Inseln ab, um %s zu bekommen. Du brauchst 16 für jede Beschwörung.",
+                            "Mine %s in the starstone to get %s. You need 16 to summon each Celestial.",
+                            "Bau %s im Sternstein ab, um %s zu bekommen. Du brauchst 16 für jede Beschwörung.",
                             i(Stars.STARDUST_ORE), i(Stars.STARDUST))
                     .items(st(Stars.STARDUST_ORE, 1), st(Stars.STARDUST, 16))
                     .h("celestials", "The Celestials", "Die Himmlischen")
                     .p("celestials.text",
-                            "Three sanctums float among the islands, each with an altar. Use 16 Stardust on an altar to summon its Celestial:\n\n%s: 1,200 health\n%s: 1,400 health\n%s: 1,600 health, only after the other two.",
-                            "Zwischen den Inseln schweben drei Heiligtümer mit je einem Altar. Benutze 16 Sternenstaub an einem Altar, um seinen Himmlischen zu beschwören:\n\n%s: 1.200 Lebenspunkte\n%s: 1.400 Lebenspunkte\n%s: 1.600 Lebenspunkte, erst nach den anderen beiden.",
+                            "Three sanctums float high over the plain, each with an altar; climb up their stairs of stepping stones. Use 16 Stardust on an altar to summon its Celestial:\n\n%s: 1,200 health\n%s: 1,400 health\n%s: 1,600 health, only after the other two.",
+                            "Hoch über der Ebene schweben drei Heiligtümer mit je einem Altar; ihre Treppen aus Trittsteinen führen hinauf. Benutze 16 Sternenstaub an einem Altar, um seinen Himmlischen zu beschwören:\n\n%s: 1.200 Lebenspunkte\n%s: 1.400 Lebenspunkte\n%s: 1.600 Lebenspunkte, erst nach den anderen beiden.",
                             e(Stars.SERAPH), e(Stars.LEVIATHAN), e(Stars.HERALD))
                     .anchor("herald")
                     .p("celestials.loot",
@@ -454,8 +454,8 @@ public final class GuideChapters {
             chapter("abyss", Abyss.VOID_ESSENCE, "The Abyss", "Der Abgrund")
                     .anchor("abyss")
                     .p("enter",
-                            "Once you have defeated the Sun Herald, jump off any island in the Fallen Stars. Instead of dying, you fall into the Abyss.",
-                            "Sobald du den Sonnenherold besiegt hast, spring von einer beliebigen Insel der Gefallenen Sterne. Statt zu sterben, fällst du in den Abgrund.")
+                            "Once you have defeated the Sun Herald, leap into one of the chasms that pierce the plain of the Fallen Stars down to the void. Instead of dying, you fall into the Abyss.",
+                            "Sobald du den Sonnenherold besiegt hast, spring in einen der Schlünde, die die Ebene der Gefallenen Sterne bis in die Leere durchbohren. Statt zu sterben, fällst du in den Abgrund.")
                     .tip("prepare",
                             "Bring Ender Pearls and Stardust. Together with Void Essence they make Ascension Pearls, which take you back to your spawn point from anywhere.",
                             "Nimm Enderperlen und Sternenstaub mit. Zusammen mit Leerenessenz ergeben sie Aufstiegsperlen, die dich von überall zu deinem Spawnpunkt zurückbringen.")
