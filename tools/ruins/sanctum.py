@@ -44,7 +44,7 @@ H = GL + 21
 FIGHT = 13.5    # the old sanctum's floor (radius 13): the fight floor
 RING_R = 17.5   # the fight ring: nothing over 1 block high inside this
 D0 = 25         # the island's depth under the arena
-HALL = (C, C - 24)  # the vault hall's centre (north, outside the ring), its stair's keel under it
+HALL = (C, C - 23)  # the vault hall's socket (north; the hall reaches from 18 to 28 out, outside the ring), its keel under it
 AXES = {'east': 0, 'south': 90, 'west': 180}
 SOCKET_HALF = 9.0  # degrees either side of a socket's axis kept open in the outer ring
 
@@ -110,8 +110,9 @@ def island_depth(edge, keel):
         # lumpy, not a bowl: two octaves of noise round the ellipsoid (deep lumps and shallow bays under the rim)
         lump = 0.9 + 0.24 * L.noise2(x, z, 7.0, 911) + 0.1 * L.noise2(x, z, 3.0, 913)
         body = D0 * math.sqrt(max(0.0, 1 - (d / 31.0) ** 3)) * lump
-        # the keel wins over the thinning edge (a deep lump under the vault), rounded off more steeply near the edge itself
-        return max(1.0, min(body, 2 + 3 * (r - d)), min(keel(x, z), 6 + 4 * (r - d)))
+        # the keel wins over the thinning edge (a deep lump under the vault), rounded off only right at the edge: the first
+        # tour showed the stair's outer wall through the underside where the keel thinned with the edge
+        return max(1.0, min(body, 2 + 3 * (r - d)), min(keel(x, z), 12 + 4 * (r - d)))
     return depth
 
 
