@@ -2,16 +2,14 @@ package com.celestialascent.empire;
 
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
-import com.celestialascent.core.Fx;
+import com.celestialascent.core.Fx2;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -22,7 +20,6 @@ import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -53,14 +50,16 @@ public class ShieldDrone extends BossMinion {
     public static final double GUARD_STEP = 0.4;
     /** Least angle (degrees) between two linked drones' spots: each starts at its own spawn angle, pushed apart to this. */
     public static final float MIN_GAP = 120f;
-    /** Thickness of the tether (blocks), and its block. */
-    private static final float TETHER_WIDTH = 0.1f;
-    private static final BlockState TETHER = Blocks.MAGENTA_STAINED_GLASS.defaultBlockState();
+    /** The tether's glow and core (blocks): a crackling violet arc (Fx 2.0) from the drone to the Construct's chest. */
+    private static final double TETHER_GLOW = 0.26, TETHER_CORE = 0.05;
 
     /** Where on its orbit a linked drone stands at game time 0 (degrees); saved with the link. */
     private float orbitPhase;
-    /** Its tether to the Construct while linked (server), or null. */
-    private Display.BlockDisplay tether;
+    /**
+     * Its tether to the Construct while linked (server): an arc that is its Construct's effect (it goes with the Construct
+     * too), re-aimed every tick as the drone orbits; {@link Fx2.Handle#NONE} while there is none.
+     */
+    private Fx2.Handle tether = Fx2.Handle.NONE;
 
     public ShieldDrone(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -163,16 +162,22 @@ public class ShieldDrone extends BossMinion {
             return;
         }
         Vec3 from = position().add(0, getBbHeight() / 2, 0), to = chest(b);
-        if (tether == null || tether.isRemoved()) {
-            tether = Fx.beam((ServerLevel) level(), from, to, TETHER, TETHER_WIDTH, SentinelConstruct.SHIELD_MAX + 40);
+        if (!tether.running()) {
+            tether = b.fx(Fx2.arc(from, to, SentinelConstruct.SHIELD_MAX + 40).color(SentinelConstruct.VIOLET).width(TETHER_GLOW)
+                    .inner(TETHER_CORE));
         } else {
-            Fx.aimBeam(tether, from, to, TETHER_WIDTH, 1);
+            tether.aim(from, to);
         }
     }
 
+    /** Its tether, while it holds one (a GameTest hook). */
+    public Fx2.Handle tether() {
+        return tether;
+    }
+
     private void dropTether() {
-        if (tether != null) tether.discard();
-        tether = null;
+        tether.stop();
+        tether = Fx2.Handle.NONE;
     }
 
     @Override

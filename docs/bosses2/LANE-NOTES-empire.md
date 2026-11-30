@@ -266,6 +266,73 @@ blend, no turn.
   with its own 96-tick clip it no longer shows one. Another unconverted boss (the Void Sovereign, now that the Colossus is
   converted too) would do until every boss is converted.
 
+### Effects (stage c)
+
+Fx 2.0 effects in `empire/SentinelConstruct.java` (and the tether in `empire/ShieldDrone.java`); tests in
+`test/SentinelFxTests.java`, the budget in `test/EmpireFxBudgetTests.java`, shots in `Showcase.sentinelFxShots()`
+(`-PshowcaseOnly='boss2_sentinel_construct_fx_.*'`). Its colour: violet `0xB06BFF` (`VIOLET`); the mending beams a paler
+`0xC9B8FF` (`MEND`). Every block-display beam is gone; its lasers, low beams, tethers and mending beams are Fx 2.0 beams
+and arcs **re-aimed every tick** (`Fx2.Handle.aim`, added in this stage, see the guide's 3.10 "Added in stage c").
+
+| Move | What it draws |
+|---|---|
+| `laser` | a thin violet sight line (`SIGHT_GLOW` 0.07) shooting out from its eye along the aim and following it freely; over the last 4 windup ticks a wider flare beam (0.24) swells along it as the line fades; on the impact the firing laser (glow 0.34, core 0.06: a thin white core in a wide violet glow, pulsing) stands at its full reach at once (`INSTANT`: started 6 ticks in the past) and turns after its target at 2.5 degrees a tick; a spark accent where it strikes |
+| `tracking_laser` | the same sight line and flare on the flier; the strike a wider beam (0.4) at once |
+| `sweep_laser`, `overload` | the low beam: a pulsing violet beam along the ground from its pivot (its centre at `BEAM_HEIGHT`) to its reach or the first block, and a drop from its eye onto it 2.2 blocks out (looks only), both re-aimed to the turn every tick (the clients ease them round between ticks); it dies down on the last ACTIVE tick. The overload's windup: arcs crackling up from the ground round its feet into its core, more and from farther out as the burst comes; its burst a low shell of light at its feet |
+| `stomp` | a low shell of violet light swelling over the 4.5 circle and popping, a ring of light along its edge, chunks of ground thrown out, sparks |
+| `mortar_salvo` | the shells (crying obsidian displays, kept) leave a smoke trail with sparks (particles along their flight); each lands as a low violet shell over exactly its 2.5 circle, ground chunks and shell shards (armour pieces tinted crying obsidian) bursting out, sparks (no vanilla explosion puff: up close it was a white square) |
+| `shield_drones` | a bubble of violet light round it as the shield comes up, and again (shorter) when a hit glances off; each linked drone's tether a crackling violet arc from the drone to its chest, the Construct's effect, re-aimed as the drone orbits, stopped as the drone dies |
+| `self_repair` | two pale pulsing mending beams from the plates' rune circles into its core, re-aimed as it turns |
+| pylons | a crackle over a pylon's end rod while its warning circle fills; the zap a violet arc to each one struck; as a pylon stands (risen at stage 2, rebuilt at stage 3) an arc from its core to the rod |
+| hidden target | the burn: an instant beam from its eye to the cover, sparks there |
+| ambient | no vanilla portal squares (`ambientParticle` null): every 37 ticks a short violet arc jumps across its frame |
+| stage change | its own burst (`stageBurst`, the framework's ground ring replaced): a low shell of light round its feet, ground chunks thrown out low, arcs from its shoulders to its core and from its core to the ground; nothing over its body (it stands clear above the card) |
+| intro | each power surge an arc across its chest, shoulder to shoulder through the core; online: a ring of light running out round its feet and a low shell popping |
+| death | each short circuit an arc from the part breaking loose into its core (sparks and smoke kept as accents); the overload a bubble of violet light bursting from its core and its armour plates (debris tinted purpur, obsidian, crying obsidian) flying off and clattering down round it |
+
+**Hits from the drawn shapes.**
+- Every hit that reads an effect reads it as it was sent and last aimed: the handle's `spec()` (its seed filled in by
+  `BossFx.start`), never the local spec it was made from.
+- The low beams hit through `Fx2Hits.beamSweepHits` between the ground beam's spec the tick before and now, so the hit
+  is what the ease the clients draw crossed (a fast sweep never jumps a player between two ticks). The zone gate
+  (`zone.contains`) and the cover ray from the pivot stay; the hand-rolled yaw slice and the box-height check are gone
+  (the drawn beam's radius, 0.2 round `BEAM_HEIGHT` as before, is the height check: feet above 0.9 clear it). The drop from the
+  eye does not hit (it is over the heads it passes), so a player hugging the Construct is still struck by the ground
+  beam under the drop. `SentinelFxTests.sweepHitsWhatItIsDrawnCrossing`: two players are each struck on the tick the
+  drawn beam crosses them, never before.
+- The laser's three hits and the tracking strike read `Fx2Hits.beamHits` on the beam as drawn that tick (radius 0.2,
+  the 1.x laser's; stopped at the first block).
+- The zaps, the stomp and the shells stay zone hits (the arcs and shells show them). Damage numbers and the
+  hazard/blow classes are unchanged.
+
+**Budget** (`EmpireFxBudgetTests.empireStageThreeMixesHoldAtHigh`, at high, budget 70k): the overload with the four
+pylons charging and zapping, two tethers and a crackle 11.1k; the six-shell salvo all bursting at once with the same
+arena 13.9k.
+
+**Tests** (`SentinelFxTests`): the laser's sight, flare and firing beam (full reach on its first tick, re-aimed after a
+player who steps aside, gone when cut); the sweep's hits on the tick the drawn beam crosses each player, its step a tick;
+the overload all the way round, a newcomer gets its low beam as aimed now; the sweep's hits read the handle's spec, seeded, as drawn (`lowHitSpec`); a staggered sweep stops both beams; the shells'
+shells over their circles with debris; the tethers follow the drones and go with a broken one; the stage change's own
+burst low at its feet; nothing left after the death. `SentinelConstructTests`' mending-beam, intro-ring and death checks
+read the Fx 2.0 effects now.
+
+**Known limits.**
+- The mortar shells are still block displays (a debris piece's flight time cannot be set, and a shell must land on its
+  tick); their trail is particles.
+- The low beam's ground part starts at its pivot inside its legs: from the side a short stretch shows between its feet
+  under the drop.
+- A beam re-aimed every tick costs one small packet a tick to each tracking player while it runs.
+
+**Shots** (`run/screenshots/ca_boss2_sentinel_construct_fx_*.png`; the look checked on each): `laser_t3_eye` (the firing
+laser from the target's side), `laser_t3_night`, `sweep_laser_t9_eye` (the low beam crossing toward the player),
+`sweep_laser_t9_high_night`, `overload_t-6_eye` (arcs gathering), `overload_t1_high` (the burst and the turn),
+`mortar_salvo_t9_high` (trails), `mortar_salvo_t23_high` (bursts over their circles), `shield_drones_t30_eye_night`
+(tethers), `tracking_laser_t1`, `stomp_t5_eye`, `stage2_s5` (its own burst, the body above the card), `zap_t18` (the
+rods charging). Look verdict: the beams read crisply as violet energy (thin white core, wide violet glow) by day and by
+night, the tethers and arcs as crackling violet electricity, the shells' blasts as shells of light over exactly their
+circles; the stomp's and the stage burst's light shells read as translucent lenses with a glowing rim more than as a
+blast (the weakest effect of the three bosses' Sentinel set).
+
 ## Ender Colossus
 
 Stage a (mechanics, minion, texts, tests) with its review fix round, and stage b (the full animation set, the strict

@@ -3684,6 +3684,7 @@ public final class Showcase {
         sentinelLoopShots();
         sentinelArenaShots();
         sentinelMinionShots();
+        sentinelFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -4095,6 +4096,107 @@ public final class Showcase {
         step(80, "boss2_sentinel_construct_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
         step(30, "boss2_sentinel_construct_stage3", 0, 0,
                 "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {Health:80f}");
+    }
+
+    /**
+     * Its real effects (Fx 2.0, stage c) at their key moments, beyond the tour's attack frames: each attack frozen
+     * {@code frame} ticks after its impact (negative: in the windup) from the side, from above or at a player's eye height
+     * in front of it, by day and by night ({@code boss2_sentinel_construct_fx_<attack>_t<k>[_eye|_high][_night]}); the
+     * stage change's own burst early in its scene; a pylon's charge and zap on a stand beside it.
+     */
+    private static void sentinelFxShots() {
+        // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), night}
+        Object[][] shots = {
+                {"laser", 0, "stand", -2, 0, false}, {"laser", 0, "stand", 3, 0, false}, {"laser", 0, "stand", 3, 0, true},
+                {"laser", 0, "stand", 3, 2, false},
+                {"stomp", 0, "stand_near", 2, 0, false}, {"stomp", 0, "stand_near", 5, 2, false},
+                {"sweep_laser", 0, "stand", 4, 1, false}, {"sweep_laser", 0, "stand", 9, 2, false}, {"sweep_laser", 0, "stand", 9, 1, true},
+                {"sweep_laser", 0, "stand", 15, 0, false},
+                {"mortar_salvo", 0, "stand_far", 9, 1, false}, {"mortar_salvo", 0, "stand_far", 23, 1, false},
+                {"mortar_salvo", 0, "stand_far", 25, 2, true}, {"mortar_salvo", 0, "stand_far", 30, 0, false},
+                {"tracking_laser", 0, "flier", 1, 0, false}, {"tracking_laser", 0, "flier", 1, 0, true},
+                {"charge", 1, "stand_far", 2, 0, false},
+                {"shield_drones", 1, "stand", 2, 0, false}, {"shield_drones", 1, "stand", 30, 2, true}, {"shield_drones", 1, "stand", 30, 0, false},
+                {"overload", 2, "stand", -6, 2, false}, {"overload", 2, "stand", -2, 0, true}, {"overload", 2, "stand", 1, 1, false},
+                {"overload", 2, "stand", 20, 1, false}, {"overload", 2, "stand", 25, 1, true}, {"overload", 2, "stand", 25, 2, false},
+                {"self_repair", 2, "stand", 25, 2, true}, {"self_repair", 2, "stand", 25, 0, false},
+        };
+        for (Object[] a : shots) sentinelFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // The stage change's own burst: early in the scene, from the card's camera (it must stand clear above the card).
+        for (int t : new int[]{2, 5, 9}) {
+            String shot = "boss2_sentinel_construct_fx_stage2_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                cmd(p, sentinelSummon(0, true));
+                sentinelCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {Health:180f}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        // A pylon's charge (a crackle over its end rod while its warning fills) and its zap (an arc to the stand beside it):
+        // the stage-2 scene, then the pylons' first cycle, frozen every 3 ticks through its warning and zap.
+        step(40, "boss2_sentinel_construct_fx_zap_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 18000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, sentinelSummon(0, true));
+            cmd(p, husk(5, 15, 225, false)); // it stands by a pylon (invulnerable: the zaps show, it stays)
+            look(p, -1, 201, 8, 6.5, 201.5, 16.5);
+        });
+        step(150, "boss2_sentinel_construct_fx_zap_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                for (com.celestialascent.boss.BossAttack a : b.moveset()) b.setCooldown(a, 10_000); // it stands, the pylons work
+            }
+            cmd(p, "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {Health:180f}");
+            cmd(p, "tick freeze");
+            cmd(p, "tick step 128");
+        });
+        for (int k = 1; k <= 10; k++) step(12, "boss2_sentinel_construct_fx_zap_t" + 3 * k, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:shield_drone]"); // its stage-change drones would draw the husk off
+            cmd(p, "tp @e[type=minecraft:husk] 5 200 15"); // back by its pylon (the stage change's shockwave pushed it off)
+            cmd(p, "tick step 3");
+        });
+        step(5, null, 0, 0, "tick unfreeze");
+        step(5, null, 0, 0, "kill @e[type=minecraft:husk]");
+    }
+
+    /** One effect frame ({@link #sentinelFxShots}). */
+    private static void sentinelFxShot(String id, int phase, String target, int frame, int camera, boolean night) {
+        String shot = "boss2_sentinel_construct_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : "")
+                + (night ? "_night" : "");
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", night ? 18000 : 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:shield_drone]");
+            cmd(p, "summon celestialascent:sentinel_construct " + SC_X + " " + SC_Y + " " + SC_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -3 207 3 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (camera == 1) look(p, -15, 216, -7, 0, 200, 7);
+            else if (camera == 2) look(p, 2.2, 200, 1.0, 0, 201.2, 10); // where a player fighting it stands, eye height
+            else if (id.equals("tracking_laser")) look(p, -12, 205, 0, -1, 203, 6);
+            else look(p, -11, 204, 1, 0, 201, 7);
+        });
+        step(Math.max(25, SC_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sentinelForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** A Sentinel Construct without AI (no intro, it stands) for drones to belong to. */
