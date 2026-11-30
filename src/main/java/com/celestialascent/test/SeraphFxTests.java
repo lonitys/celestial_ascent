@@ -268,8 +268,9 @@ public final class SeraphFxTests {
     }
 
     /**
-     * The nova runs its ring of light (started a tick before the impact, a spreading ring pool as {@code novaSpec}), and
-     * it strikes the player standing 9.5 blocks out once; a player 1.5 blocks up (jumping) is not struck.
+     * The nova runs its ring of light (started a tick before the impact, a spreading ring pool as {@code novaSpec}), its
+     * steps reading the ring as it was sent (the handle's spec, its seed filled in), and it strikes the player standing 9.5
+     * blocks out once; a player 1.5 blocks up (jumping) is not struck.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_fx_nova")
     public static void novaRingRacesOutAndStrikesOnce(GameTestHelper h) {
@@ -288,6 +289,7 @@ public final class SeraphFxTests {
             near(h, want.inner(), s.inner(), "its band");
             CoreTests.eq(h, want.ticks(), s.ticks(), "its life");
             check(h, Math.abs(rings.getFirst().age() - 2) <= 1, "it began a tick before the impact: " + rings.getFirst().age());
+            check(h, s.seed() != 0 && s.equals(boss.novaRing()), "its steps strike with the ring as it was sent (seed " + s.seed() + ")");
             dealt[0] = jumped[0] = 0;
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {

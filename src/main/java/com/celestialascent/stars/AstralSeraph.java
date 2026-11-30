@@ -290,8 +290,13 @@ public class AstralSeraph extends FlyingBoss {
     private final List<WarningZone> choirWarnings = new ArrayList<>();
     /** The running attack's effects: stopped if it is cut short ({@link #endRunFx}), else left to run out. */
     private final List<Fx2.Handle> runFx = new ArrayList<>();
-    /** The nova's ring of light while its attack runs (it starts a tick before the impact), or null. */
+    /** The nova's ring of light while its attack runs (it starts a tick before the impact), as it was sent, or null. */
     private Fx2.Spec novaRing;
+
+    /** The nova's ring as it was sent (what its steps strike with), or null outside the nova: a GameTest hook. */
+    public Fx2.Spec novaRing() {
+        return novaRing;
+    }
     /** The choir's glow round each of its crystals, stopped as the crystal breaks or bursts; its wells' glows (no crystal). */
     private final java.util.Map<BlockPos, Fx2.Handle> choirGlow = new java.util.HashMap<>();
     private final List<Fx2.Handle> wellGlow = new ArrayList<>();
@@ -397,8 +402,8 @@ public class AstralSeraph extends FlyingBoss {
                     // impact, so on the impact it covers what the first step strikes (nova).
                     if (i == 0) runFx(Fx2.pool(novaCentre, 2.4, impact + 3).material(Fx2.Material.LIGHT).color(GOLD));
                     if (i == impact - 1) {
-                        novaRing = novaSpec(novaCentre);
-                        runFx(novaRing);
+                        Fx2.Spec ring = novaSpec(novaCentre);
+                        novaRing = StarFx.drawn(runFx(ring), ring); // as sent (its seed filled in): what its steps strike with
                         runFx(novaWall(novaCentre));
                     }
                 })

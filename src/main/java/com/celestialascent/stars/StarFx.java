@@ -29,6 +29,16 @@ public final class StarFx {
     public static final int STAGE_RING_TICKS = 10;
 
     /**
+     * The spec an effect was sent with ({@code handle.spec()}: its seed filled in when it had none, a fixed-up spec as
+     * fixed), or {@code local} when it was not sent: what a hit read from a drawn effect reads, so it hits with what the
+     * players see. (The seed changes no hit function the Stars bosses read today: beams, spreading pools and domes.)
+     */
+    public static Fx2.Spec drawn(Fx2.Handle handle, Fx2.Spec local) {
+        Fx2.Spec sent = handle.spec();
+        return sent != null ? sent : local;
+    }
+
+    /**
      * Whether a boss's ambient accent is due this tick: on the server, alive and still there, every {@link #AMBIENT_EVERY}
      * ticks, and never in its intro (the cocoon, the rift, the eclipse it kneels in show nothing of it).
      */

@@ -187,6 +187,35 @@ public final class HeraldFxTests {
     }
 
     /**
+     * The corona's steps strike with its ring as it was sent: the ring running is the handle's spec (its seed filled in by
+     * the framework) and the one its steps read ({@code SunHerald.coronaRing}); a ring's band (its hit) is the same for any
+     * seed, so a local spec and the drawn one never disagree.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_corona")
+    public static void coronaStrikesWithTheRingAsSent(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        SunHerald boss = herald(h, ON, 0, p);
+        AstralSeraphTests.tracker(h, boss, p);
+        BossAttack a = boss.attack("corona_ring");
+        int impact = START + 1 + a.impactTick();
+        force(h, boss, a, p);
+        h.runAfterDelay(impact + 1, () -> {
+            List<Fx2.Handle> rings = of(boss.runFx(), Kind.POOL).stream().filter(f -> f.running() && f.spec().has(Fx2.SPREAD)).toList();
+            CoreTests.eq(h, 1, rings.size(), "the corona's ring of sunlight");
+            Spec sent = rings.getFirst().spec();
+            check(h, sent.seed() != 0 && sent.equals(boss.coronaRing()), "its steps strike with the ring as sent (seed " + sent.seed() + ")");
+            Spec local = SunHerald.coronaSpec(sent.from());
+            for (int k = 0; k <= SunHerald.CORONA_TICKS; k++) {
+                Telegraph drawn = SunHerald.coronaBand(sent, k), plain = SunHerald.coronaBand(local, k);
+                near(h, plain.size(), drawn.size(), "step " + k + "'s outer edge, seeded or not");
+                near(h, plain.length(), drawn.length(), "step " + k + "'s inner edge, seeded or not");
+            }
+            AstralSeraphTests.done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
      * An eclipse pillar lights what it strikes: a modest beam (no slab as wide as its circle) come down onto its circle's
      * middle and standing full on its strike, and a pool of light exactly its circle's size there (the impact); its hit is
      * the column over the circle (the framework's, as its circle shows it: {@code SunHeraldTests}' eclipse strikes on

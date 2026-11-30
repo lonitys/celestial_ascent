@@ -1565,6 +1565,16 @@ flares, the daylight ribbon), `client/fx/FxPainters.java` and `FxRenderer.java` 
 values in `hitFrontsAreUnchanged`), `test/Fx2PaintTests.java` (the Stars' hand-built mixes out), `test/Bosses2Tests.java`
 (one test), `boss/AttackEndProbe.java` (new).
 
+**Hits with the spec as it was sent** (the Tide review's cross-lane find: `BossFx.start` gives a seed-0 spec a random
+seed on the copy it sends, and shapes may vary with it). Checked every hit of the three that reads a drawn effect: the
+beams (`beamHits`, `beamRadius`, `beamReach`, `beamHead`), the spreading rings and domes (`poolRadius`, `poolInner`,
+`domeScale`, `domePop` with `SPREAD`) read no seed; the flare already hits with its handles' specs; the pillars, the
+stars and the eclipse strike columns, the supernova clips rays. Even so the nova and the corona keep the ring as sent
+(`StarFx.drawn(handle, local)`: the handle's spec, the local one if it was not sent) and their steps read that
+(`SeraphFxTests.novaRingRacesOutAndStrikesOnce`, `HeraldFxTests.coronaStrikesWithTheRingAsSent`: the running ring is
+the spec the steps read, its seed not 0, and its band the same as a seed-0 copy's). The SPREAD golden values run with
+two fixed seeds (`Fx2Tests.hitFrontsAreUnchanged`).
+
 **For the merge** (notes only, nothing done here):
 - `SPREAD` (bit 7) and `RIM` (bit 15) join T2's `Fx2.FLAGS` and its `flagBitsAreDistinct` test.
 - `client/fx/DebrisPainter.java`: take both sides (the coloured feather here, the others' changes there).

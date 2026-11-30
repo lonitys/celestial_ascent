@@ -276,8 +276,13 @@ public class SunHerald extends CelestialBoss {
     /** solar_flare: its two beams now (stopped as the flare ends), and the yaw they were drawn at. */
     private Fx2.Handle flareBeam = Fx2.Handle.NONE, flareStrip = Fx2.Handle.NONE;
     private float flareDrawnYaw;
-    /** corona_ring: its ring of light while the attack runs (it starts a tick before the impact), or null. */
+    /** corona_ring: its ring of light while the attack runs (it starts a tick before the impact), as it was sent, or null. */
     private Fx2.Spec coronaRing;
+
+    /** The corona's ring as it was sent (what its steps strike with), or null outside the corona: a GameTest hook. */
+    public Spec coronaRing() {
+        return coronaRing;
+    }
     /** The heat over its arena from stage 2 on: a volume of embers renewed with each kindling. */
     private Fx2.Handle heat = Fx2.Handle.NONE;
 
@@ -350,8 +355,8 @@ public class SunHerald extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     // its ring of light starts a tick before the impact: on the impact it is where the first step strikes
                     if (i == b.currentAttack().impactTick() - 1) {
-                        coronaRing = coronaSpec(aimZone.origin());
-                        runFx(coronaRing);
+                        Spec ring = coronaSpec(aimZone.origin());
+                        coronaRing = StarFx.drawn(runFx(ring), ring); // as sent (its seed filled in): what its steps strike with
                     }
                 })
                 .onImpact((b, t, i) -> corona(aimZone.origin()))
