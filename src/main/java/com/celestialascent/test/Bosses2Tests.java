@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.boss.AttackEndProbe;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
 import com.celestialascent.boss.BossCombo;
@@ -892,6 +893,71 @@ public final class Bosses2Tests {
             CoreTests.cleanUp(h, boss, p[0]);
             h.succeed();
         });
+    }
+
+    /**
+     * {@code attackEndedEarly()} (what a boss's onEnd reads to stop the effects of hits still to come; here through
+     * {@link AttackEndProbe}) is false outside an onEnd (in onStart, in onTick, between attacks) and on a normal end, a
+     * combo's link chaining into the next one too; true on every early end: another attack forced over it, its target
+     * lost, a stagger, a scene (a stage change).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_ended_early")
+    public static void attackEndedEarlyOnlyOnAnEarlyEnd(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
+        boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+        Pig[] target = {endTarget(h, boss)};
+        List<String> ends = new ArrayList<>(), problems = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (target[0].isAlive()) {
+                target[0].setHealth(target[0].getMaxHealth());
+                if (boss.isAlive()) boss.setTarget(target[0]);
+            }
+            if (AttackEndProbe.endedEarly(boss)) problems.add("true between attacks' callbacks at " + h.getTick());
+        });
+        java.util.function.BiFunction<String, Integer, BossAttack> probe = (id, windup) -> BossAttack.of(id).windup(windup).active(2)
+                .noAnimation()
+                .onStart((b, t, i) -> {
+                    if (AttackEndProbe.endedEarly(b)) problems.add(id + ": true in onStart");
+                })
+                .onTick((b, t, i) -> {
+                    if (AttackEndProbe.endedEarly(b)) problems.add(id + ": true in onTick " + i);
+                })
+                .onEnd((b, t, i) -> ends.add(id + " " + AttackEndProbe.endedEarly(b)));
+        h.runAfterDelay(2, () -> boss.forceAttack(probe.apply("normal", 3), target[0]));
+        h.runAfterDelay(10, () -> boss.forceCombo(BossCombo.ofAttacks("test_ended_early_combo", probe.apply("link_a", 3),
+                probe.apply("link_b", 3)), target[0]));
+        h.runAfterDelay(25, () -> boss.forceAttack(probe.apply("forced_over", 20), target[0]));
+        h.runAfterDelay(28, () -> boss.forceAttack(probe.apply("after", 2), target[0]));
+        h.runAfterDelay(36, () -> boss.forceAttack(probe.apply("target_lost", 20), target[0]));
+        h.runAfterDelay(39, () -> target[0].discard());
+        h.runAfterDelay(42, () -> target[0] = endTarget(h, boss));
+        h.runAfterDelay(46, () -> boss.forceAttack(probe.apply("stagger", 20), target[0]));
+        h.runAfterDelay(48, () -> hitShare(boss, boss.damageSources().mobAttack(target[0]), 0.08f));
+        h.runAfterDelay(50, () -> h.assertTrue(boss.isStaggered(), "8% within 3 s staggered it"));
+        h.runAfterDelay(52, () -> boss.forceAttack(probe.apply("scene", 30), target[0]));
+        h.runAfterDelay(54, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(60, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change");
+            CoreTests.eq(h, List.of("normal false", "link_a false", "link_b false", "forced_over true", "after false", "target_lost true",
+                    "stagger true", "scene true"), ends, "attackEndedEarly() in each onEnd");
+            CoreTests.eq(h, List.of(), problems, "attackEndedEarly() outside an onEnd");
+            AiRuleTests.unpin(boss);
+            target[0].discard();
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /** A still pig in front of the boss, its only target. */
+    private static Pig endTarget(GameTestHelper h, CelestialBoss boss) {
+        Pig p = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
+        p.setNoAi(true);
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        return p;
     }
 
     // ------------------------------------------------------------------ scenes
