@@ -1214,8 +1214,9 @@ public final class NebulaLeviathanTests {
     /**
      * As stage 3 begins, the island's rim breaks away: the columns at its edge are air within the stage change, the
      * island inside stays, a bridge one block thick stays (too thin to be the island), and so does the rim under and
-     * around a player standing on it. Once the leviathan has died, the island is exactly as before. In a batch of its
-     * own: the island reaches past the floor.
+     * around a player standing on it; its rock tumbles down within the clients' cap of effects a boss (at most three a
+     * batch). Once the leviathan has died, the island is exactly as before. In a batch of its own: the island reaches past
+     * the floor.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "leviathan_rim", skyAccess = true)
     public static void rimBreaksAwayAndIsRestored(GameTestHelper h) {
@@ -1255,6 +1256,12 @@ public final class NebulaLeviathanTests {
                     && f.spec().has(com.celestialascent.core.Fx2.SPREAD) && Math.abs(f.spec().width() - ring) < 1e-4
                     && f.spec().material() == com.celestialascent.core.Fx2.Material.NEBULA)) ringSeen[0] = true;
         });
+        int[] most = {0, 0}; // the most effects it ran at once as its rim broke, and of them the rim's falling rock
+        h.onEachTick(() -> {
+            most[0] = Math.max(most[0], boss.runningFx().size());
+            most[1] = Math.max(most[1], (int) boss.runningFx().stream().filter(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                    && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.ROCK).count());
+        });
         clock.at(START + NebulaLeviathan.RIM_START, () -> h.assertTrue(ringSeen[0],
                 "its own ring of nebula raced out as the stage change began (no framework ground ring)"));
         clock.at(START + NebulaLeviathan.RIM_START + 3, () -> h.assertTrue(boss.runningFx().stream().anyMatch(f ->
@@ -1270,6 +1277,8 @@ public final class NebulaLeviathanTests {
             h.assertFalse(h.getLevel().getBlockState(spared).isAir(), "the rim under the player on it stays");
             h.assertTrue(boss.arena().count() > 0, "the rim's edits are recorded");
             h.assertTrue(boss.riftSpots().isEmpty(), "no rifts: the arena took every column");
+            h.assertTrue(most[1] <= NebulaLeviathan.RIM_ROCK_GROUPS * NebulaLeviathan.RIM_BATCHES && most[0] < com.celestialascent.core.FxStore.MAX_PER_ENTITY,
+                    "its rim's rock within the clients' cap of effects a boss: " + most[1] + " rock of " + most[0] + " effects at once");
         });
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 10, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 14 + CelestialBoss.DEATH_TICKS, () -> {

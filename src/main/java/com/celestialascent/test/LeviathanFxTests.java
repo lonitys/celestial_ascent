@@ -71,17 +71,19 @@ public final class LeviathanFxTests {
     // ------------------------------------------------------------------ the stars
 
     /**
-     * A falling star's streak lands with its hit: it shoots down over {@code STAR_STREAK} ticks, its head (the star) on its
-     * circle's middle as the hit comes and not a tick before, from {@code STAR_HEIGHT} up and {@code STAR_SLANT} to the side
-     * the shower comes from.
+     * A falling star lands with its hit: a thin streak of light (a beam, no standing slab) whose head (the star) falls over
+     * {@code STAR_STREAK} ticks onto its circle's middle as the hit comes and not a tick before, from {@code STAR_HEIGHT} up
+     * and {@code STAR_SLANT} to the side the shower comes from (its going out after it: {@link #starsStreakDownAndStopWhenCut}).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "leviathan_fx_core")
     public static void starStreakLandsWithItsHit(GameTestHelper h) {
         Vec3 at = new Vec3(4.5, 64, 4.5), slant = new Vec3(0.6, 0, 0.8);
         Spec s = NebulaLeviathan.starStreak(at, slant, true);
+        check(h, s.kind() == Kind.BEAM && s.width() <= 0.4, "a thin streak: " + s.kind() + " " + s.width());
         near(h, 1, Fx2Hits.beamReach(s, NebulaLeviathan.STAR_STREAK), "its head down on the hit");
         check(h, Fx2Hits.beamReach(s, NebulaLeviathan.STAR_STREAK - 1) < 1, "not a tick before");
         check(h, Fx2Hits.beamHead(s, NebulaLeviathan.STAR_STREAK).distanceTo(at) < 1e-6, "on its circle's middle");
+        check(h, Fx2Hits.beamReach(s, 1) < 0.25, "falling from the sky, not standing at once");
         near(h, NebulaLeviathan.STAR_HEIGHT, s.from().y - at.y, "from the sky");
         near(h, NebulaLeviathan.STAR_SLANT, Math.hypot(s.from().x - at.x, s.from().z - at.z), "slanting in");
         check(h, s.color() == NebulaLeviathan.VIOLET && NebulaLeviathan.starStreak(at, slant, false).color() == NebulaLeviathan.TEAL,
@@ -91,8 +93,9 @@ public final class LeviathanFxTests {
 
     /**
      * The star rain: each star's streak comes down onto its circle (it ends on a star circle's middle), where it lands star
-     * fragments burst and the ground flashes, and the player standing still is struck; cut while the second wave falls,
-     * the shower stops its streaks at once and no star comes down after.
+     * fragments burst and the ground flashes, and the player standing still is struck; its streaks go out
+     * {@code STAR_STREAK_HOLD} ticks after; cut while the second wave falls, the shower stops its streaks at once and no star
+     * comes down after.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "leviathan_fx_stars")
     public static void starsStreakDownAndStopWhenCut(GameTestHelper h) {
@@ -117,6 +120,8 @@ public final class LeviathanFxTests {
             check(h, of(boss.runningFx(), Kind.POOL).stream().anyMatch(f -> f.spec().material() == Fx2.Material.NEBULA), "the ground flashed");
         });
         h.runAfterDelay(impact + 2, () -> check(h, dealt[0] > 0, "the aimed star struck the player"));
+        h.runAfterDelay(impact + NebulaLeviathan.STAR_STREAK_HOLD + 1, () -> check(h, of(boss.runningFx(), Kind.BEAM).stream()
+                .noneMatch(f -> f.age() > NebulaLeviathan.STAR_STREAK + NebulaLeviathan.STAR_STREAK_HOLD), "the first wave's streaks went out"));
         List<Fx2.Handle> before = new ArrayList<>();
         h.runAfterDelay(impact + NebulaLeviathan.STAR_STEP - 3, () -> {
             before.addAll(boss.runFx());
@@ -274,7 +279,7 @@ public final class LeviathanFxTests {
             CoreTests.eq(h, Fx2.Material.NEBULA, s.material(), "of nebula");
             check(h, s.inner() < s.width() / 4, "narrow at its maw, wide out over the circle: " + s.inner() + " to " + s.width());
             Vec3 axis = s.to().subtract(s.from());
-            check(h, Math.abs(axis.y) < 0.3 * axis.length(), "lying on its side: " + axis);
+            check(h, axis.y > 0 && axis.y < 0.4 * axis.length(), "lying on its side, tilted up: " + axis);
             boss.abortAttack();
             check(h, !vortex.getFirst().running(), "the cut devour stopped its vortex");
             AstralSeraphTests.done(h, boss, p);

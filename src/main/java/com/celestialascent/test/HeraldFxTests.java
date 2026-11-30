@@ -10,6 +10,7 @@ import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2.Kind;
 import com.celestialascent.core.Fx2.Spec;
 import com.celestialascent.core.Fx2Hits;
+import com.celestialascent.stars.StarFx;
 import com.celestialascent.stars.SunHerald;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -93,7 +94,7 @@ public final class HeraldFxTests {
             Vec3 sun = boss.modelPoint(SunHerald.FLARE_SUN);
             check(h, first[0].spec().from().distanceTo(sun) < 0.05, "the beam starts at the staff's sun: " + first[0].spec().from() + ", the sun " + sun);
             Spec strip = boss.flareStrip().spec();
-            near(h, SunHerald.FLARE_HALF - SunHerald.PLAYER_HALF, Fx2Hits.beamRadius(strip, boss.flareStrip().age()), "the strip burns as wide as the line");
+            near(h, SunHerald.FLARE_HALF - StarFx.PLAYER_HALF, Fx2Hits.beamRadius(strip, boss.flareStrip().age()), "the strip burns as wide as the line");
             check(h, first[0].spec().to().distanceTo(strip.to().add(0, SunHerald.FLARE_LOW - SunHerald.FLARE_STRIP, 0)) < 1e-3,
                     "the beam ends over the strip's end");
             p.teleportTo(p.getX() + 6, p.getY(), p.getZ()); // it walks off sideways
@@ -106,6 +107,40 @@ public final class HeraldFxTests {
         h.runAfterDelay(START + a.duration() + 2, () -> {
             check(h, !boss.flareBeam().running() && !boss.flareStrip().running(), "the beam went out with the flare");
             AstralSeraphTests.done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The flare as it burns touches nobody outside its line ({@code SunHerald.flareTouches}: its strip, and its beam from
+     * the staff's sun, which lies off the line's axis, its hit radius narrowed by that): along the whole line, a player
+     * whose feet stand 0.25 outside it on either side is never touched, one 0.1 inside it on either side is.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_flare_line")
+    public static void flareTouchesNobodyOutsideItsLine(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 1.5));
+        SunHerald boss = herald(h, ON, 0, p);
+        BossAttack a = boss.attack("solar_flare");
+        int impact = START + 1 + a.impactTick();
+        force(h, boss, a, p);
+        h.runAfterDelay(impact + 1, () -> {
+            Spec strip = boss.flareStrip().spec();
+            Vec3 from = strip.from().subtract(0, SunHerald.FLARE_STRIP, 0), along = strip.to().subtract(strip.from());
+            Vec3 side = new Vec3(-along.z, 0, along.x).normalize();
+            check(h, boss.flareTouches(p), "the flare touches the player standing in its line");
+            for (double f : new double[]{0.02, 0.1, 0.25, 0.5, 0.75, 0.95}) {
+                for (int s : new int[]{-1, 1}) {
+                    Vec3 on = from.add(along.scale(f));
+                    Vec3 out = on.add(side.scale(s * (SunHerald.FLARE_HALF + 0.25))), in = on.add(side.scale(s * (SunHerald.FLARE_HALF - 0.1)));
+                    q.setPos(out.x, out.y, out.z);
+                    check(h, !boss.flareTouches(q), "a player 0.25 outside the line (" + f + " along it, side " + s + ") is touched");
+                    q.setPos(in.x, in.y, in.z);
+                    check(h, boss.flareTouches(q), "a player 0.1 inside the line (" + f + " along it, side " + s + ") is not touched");
+                }
+            }
+            q.setPos(h.absoluteVec(new Vec3(1.5, 2, 1.5)).x, h.absoluteVec(new Vec3(1.5, 2, 1.5)).y, h.absoluteVec(new Vec3(1.5, 2, 1.5)).z);
+            AstralSeraphTests.done(h, boss, p, q);
             h.succeed();
         });
     }
@@ -152,28 +187,25 @@ public final class HeraldFxTests {
     }
 
     /**
-     * An eclipse pillar strikes what it draws: on its strike it has come down and stands full, its hit radius its circle's
-     * less a player's half width; a player 0.1 inside the circle is struck, one 0.25 outside is not, one up a ladder 10
-     * blocks over it is.
+     * An eclipse pillar lights what it strikes: a modest beam (no slab as wide as its circle) come down onto its circle's
+     * middle and standing full on its strike, and a pool of light exactly its circle's size there (the impact); its hit is
+     * the column over the circle (the framework's, as its circle shows it: {@code SunHeraldTests}' eclipse strikes on
+     * doors, ladders and still players).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "herald_fx_core")
-    public static void eclipsePillarStrikesWhatItDraws(GameTestHelper h) {
-        Vec3 at = h.absoluteVec(new Vec3(7.5, 2, 7.5));
+    @GameTest(template = CoreTests.FLOOR, batch = "herald_fx_core")
+    public static void eclipsePillarLightsWhatItStrikes(GameTestHelper h) {
+        Vec3 at = new Vec3(7.5, 64, 7.5);
         Spec pillar = SunHerald.eclipsePillar(at);
         near(h, 1, Fx2Hits.beamReach(pillar, SunHerald.PILLAR_LEAD), "down on its strike");
-        near(h, SunHerald.ECLIPSE_RADIUS - SunHerald.PLAYER_HALF, Fx2Hits.beamRadius(pillar, SunHerald.PILLAR_LEAD), "its hit radius");
-        ServerPlayer in = Bosses2Tests.survivalPlayer(h, new Vec3(7.5 + SunHerald.ECLIPSE_RADIUS - 0.1, 2, 7.5));
-        ServerPlayer out = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 2, 7.5 - SunHerald.ECLIPSE_RADIUS - 0.25));
-        ServerPlayer up = Bosses2Tests.survivalPlayer(h, new Vec3(7.4, 12, 7.6));
-        SunHerald boss = SunHeraldTests.herald(h, new BlockPos(14, 2, 14), 1);
-        boss.setNoAi(true);
-        h.runAfterDelay(2, () -> {
-            List<LivingEntity> hit = boss.pillarTargets(pillar, SunHerald.PILLAR_LEAD);
-            check(h, hit.contains(in) && hit.contains(up), "the players in its column are struck");
-            check(h, !hit.contains(out), "the player outside its circle is not");
-            AstralSeraphTests.done(h, boss, in, out, up);
-            h.succeed();
-        });
+        near(h, 1, Fx2Hits.beamScale(pillar, SunHerald.PILLAR_LEAD), "and standing full");
+        check(h, Fx2Hits.beamHead(pillar, SunHerald.PILLAR_LEAD).distanceTo(at) < 1e-6, "on its circle's middle");
+        check(h, pillar.width() <= 1.25 && pillar.inner() <= 0.6, "a modest beam: " + pillar.width() + " / " + pillar.inner());
+        near(h, SunHerald.ECLIPSE_HEIGHT, pillar.from().y - pillar.to().y, "from the sky");
+        Spec pool = SunHerald.eclipseImpact(at);
+        near(h, SunHerald.ECLIPSE_RADIUS, pool.width(), "its impact as big as its circle");
+        near(h, SunHerald.ECLIPSE_RADIUS, Fx2Hits.poolRadius(pool, 6), "spread over it as it lands");
+        check(h, pool.from().distanceTo(at) < 1e-6 && pool.material() == Fx2.Material.LIGHT, "a pool of light on the circle");
+        h.succeed();
     }
 
     /**
@@ -191,10 +223,15 @@ public final class HeraldFxTests {
         force(h, boss, a, p);
         h.runAfterDelay(impact + 2, () -> {
             List<Fx2.Handle> fx = boss.runFx();
-            check(h, of(fx, Kind.DOME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.VOID && f.spec().has(Fx2.SPHERE)), "the moon's dark disc");
-            check(h, of(fx, Kind.DOME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.LIGHT && f.spec().has(Fx2.SPHERE)), "the corona round it");
-            check(h, of(fx, Kind.VOLUME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.VOID), "the darkening");
-            check(h, of(fx, Kind.BEAM).stream().anyMatch(f -> f.spec().width() > 1), "the first strike's pillar of sunlight");
+            check(h, of(fx, Kind.DOME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.VOID && f.spec().has(Fx2.SPHERE)
+                    && Math.abs(f.spec().width() - SunHerald.ECLIPSE_MOON_R) < 1e-4), "the moon's dark disc");
+            check(h, of(fx, Kind.DOME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.LIGHT && f.spec().has(Fx2.SPHERE)
+                    && f.spec().has(Fx2.RIM) && Math.abs(f.spec().width() - SunHerald.ECLIPSE_CORONA) < 1e-4), "the corona round it: a rim of light");
+            Vec3 feet = boss.position();
+            check(h, of(fx, Kind.VOLUME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.VOID && f.spec().width() >= 24
+                    && Math.hypot(f.spec().from().x - p.getX(), f.spec().from().z - p.getZ()) < f.spec().width() - 4
+                    && f.spec().from().y < feet.y && f.spec().from().y + f.spec().height() > feet.y + 12), "the darkening over the whole arena, round its player");
+            check(h, of(fx, Kind.BEAM).stream().anyMatch(f -> Math.abs(f.spec().width() - SunHerald.PILLAR_WIDTH) < 1e-4), "the first strike's pillar of sunlight");
         });
         h.runAfterDelay(impact + 8, () -> {
             List<Fx2.Handle> before = boss.runFx();
@@ -208,8 +245,11 @@ public final class HeraldFxTests {
     // ------------------------------------------------------------------ the supernova
 
     /**
-     * The supernova: a dome of light races out over its whole reach (a spreading dome, its foot glowing); a ray of its light
-     * reaches the eyes of the player in the open (burned) and stops on the wall in front of the player behind it (spared).
+     * The supernova: in its charge's last ticks, a thin aim of its light reaches from its core to the eyes of the player in
+     * the open and none to the player behind the wall (its cover tell); its sphere of light is a rim of light; as it bursts a
+     * low shell of white-hot light (a rim of light) races out over its whole reach, a bright ring at its foot; a ray of its
+     * light reaches the eyes of the player in the open (burned) and stops on the wall in front of the player behind it
+     * (spared).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_nova")
     public static void supernovaRaysShowTheCover(GameTestHelper h) {
@@ -224,10 +264,22 @@ public final class HeraldFxTests {
         BossAttack a = boss.attack("supernova");
         int impact = START + 1 + a.impactTick();
         force(h, boss, a, open);
+        h.runAfterDelay(impact - SunHerald.NOVA_TELL - 4, () -> check(h, of(boss.runFx(), Kind.BEAM).isEmpty(), "no aim before its tell"));
+        h.runAfterDelay(impact - 6, () -> {
+            List<Fx2.Handle> aims = of(boss.runFx(), Kind.BEAM).stream().filter(Fx2.Handle::running).toList();
+            check(h, aims.stream().anyMatch(f -> f.spec().to().distanceTo(open.getEyePosition()) < 0.3 && f.spec().width() < 0.3),
+                    "a thin aim reaches the player in the open: " + aims.stream().map(f -> f.spec().to()).toList());
+            check(h, aims.stream().noneMatch(f -> f.spec().to().distanceTo(hidden.getEyePosition()) < 1.5), "none reaches the player in cover");
+            check(h, of(boss.runFx(), Kind.DOME).stream().anyMatch(f -> f.running() && f.spec().has(Fx2.SPHERE) && f.spec().has(Fx2.RIM)),
+                    "its sphere of light, a rim of light");
+        });
         h.runAfterDelay(impact + 1, () -> {
             List<Fx2.Handle> fx = boss.runningFx();
-            check(h, of(fx, Kind.DOME).stream().anyMatch(f -> f.spec().has(Fx2.SPREAD) && Math.abs(f.spec().width() - SunHerald.NOVA_REACH) < 1e-3),
-                    "a shell of light racing out over its reach");
+            check(h, of(fx, Kind.DOME).stream().anyMatch(f -> f.spec().has(Fx2.SPREAD) && f.spec().has(Fx2.RIM)
+                            && Math.abs(f.spec().width() - SunHerald.NOVA_REACH) < 1e-3 && f.spec().height() <= 8),
+                    "a low shell of light racing out over its reach, a rim of light");
+            check(h, of(fx, Kind.POOL).stream().anyMatch(f -> f.spec().has(Fx2.SPREAD) && Math.abs(f.spec().width() - SunHerald.NOVA_REACH) < 1e-3
+                    && f.spec().inner() > 0), "a bright ring at its foot");
             List<Fx2.Handle> rays = of(fx, Kind.BEAM);
             check(h, rays.stream().anyMatch(f -> f.spec().to().distanceTo(open.getEyePosition()) < 0.3), "a ray reaches the player in the open");
             Vec3 eyes = hidden.getEyePosition();

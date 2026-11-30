@@ -12,6 +12,7 @@ import com.celestialascent.core.Fx2.Spec;
 import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.StarFx;
 import com.celestialascent.stars.SunHerald;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -85,7 +86,7 @@ public final class SeraphFxTests {
         com.celestialascent.stars.NebulaLeviathan leviathan = NebulaLeviathanTests.leviathan(h, new BlockPos(12, 2, 4), 0);
         SunHerald herald = SunHeraldTests.herald(h, new BlockPos(8, 2, 12), 0);
         for (CelestialBoss b : List.of(seraph, leviathan, herald)) b.setNoAi(true);
-        h.runAfterDelay(2 * AstralSeraph.AMBIENT_EVERY + 2, () -> {
+        h.runAfterDelay(2 * StarFx.AMBIENT_EVERY + 2, () -> {
             check(h, has(seraph, Fx2.Piece.FEATHER, 1), "the seraph shed a feather of light");
             check(h, has(leviathan, Fx2.Piece.STAR, 2), "the leviathan shed star shards");
             check(h, has(herald, Fx2.Piece.LAVA_BOMB, 2), "the herald's halo threw off sparks");
@@ -131,46 +132,66 @@ public final class SeraphFxTests {
     // ------------------------------------------------------------------ pillars of light from the sky
 
     /**
-     * A lance's pillar of light strikes what it draws ({@code AstralSeraph.beamTargets}, {@code Fx2Hits.beamHits}): on its
-     * hit it has reached the ground and stands full, its hit radius its circle's less a player's half width, its glow wider
-     * than its circle; a player whose feet stand 0.1 inside the circle is struck, one 0.25 outside it is not, a flier 12
-     * blocks up in its column is, a player 4 blocks under its foot is not; before it has come down it strikes nobody.
+     * A lance's pillar of light lights what it strikes: a modest beam (no slab as wide as its circle) that has reached its
+     * circle's middle and stands full on its hit, and a pool of light exactly the circle's size there (the impact), whose
+     * hit is the column over the circle (the framework's, as the circle shows it); its pillar's flares stay within the
+     * renderer's caps (no cap the size of a house over its top, no plate over its foot).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "seraph_fx_pillar_lance")
-    public static void lancePillarStrikesWhatItDraws(GameTestHelper h) {
-        pillarStrikesWhatItDraws(h, true);
+    @GameTest(template = CoreTests.FLOOR, batch = "seraph_fx_core")
+    public static void lancePillarLightsWhatItStrikes(GameTestHelper h) {
+        pillarLightsWhatItStrikes(h, true);
     }
 
-    /** {@link #lancePillarStrikesWhatItDraws} for a judgement strike's pillar (22 blocks high, pulsing). */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "seraph_fx_pillar_beam")
-    public static void judgementPillarStrikesWhatItDraws(GameTestHelper h) {
-        pillarStrikesWhatItDraws(h, false);
+    /** {@link #lancePillarLightsWhatItStrikes} for a judgement strike's pillar (22 blocks high, pulsing). */
+    @GameTest(template = CoreTests.FLOOR, batch = "seraph_fx_core")
+    public static void judgementPillarLightsWhatItStrikes(GameTestHelper h) {
+        pillarLightsWhatItStrikes(h, false);
     }
 
-    private static void pillarStrikesWhatItDraws(GameTestHelper h, boolean lance) {
+    private static void pillarLightsWhatItStrikes(GameTestHelper h, boolean lance) {
         double r = lance ? AstralSeraph.LANCE_RADIUS : AstralSeraph.BEAM_RADIUS;
-        Vec3 at = h.absoluteVec(new Vec3(7.5, 2, 7.5));
+        Vec3 at = new Vec3(7.5, 64, 7.5);
         Spec pillar = lance ? AstralSeraph.lanceSpec(at) : AstralSeraph.judgementSpec(at);
         int lead = AstralSeraph.PILLAR_LEAD;
         near(h, 1, Fx2Hits.beamReach(pillar, lead), "the pillar reached the ground on its hit");
         near(h, 1, Fx2Hits.beamScale(pillar, lead), "and stands full");
-        near(h, r - AstralSeraph.PLAYER_HALF, Fx2Hits.beamRadius(pillar, lead), "its hit radius");
-        check(h, pillar.width() > r, "its glow reaches past its circle: " + pillar.width());
+        check(h, Fx2Hits.beamHead(pillar, lead).distanceTo(at) < 1e-6, "on its circle's middle");
+        check(h, pillar.width() <= 1.25 && pillar.inner() <= 0.6, "a modest beam: " + pillar.width() + " / " + pillar.inner());
         near(h, lance ? AstralSeraph.LANCE_HEIGHT : AstralSeraph.BEAM_HEIGHT, pillar.from().y - pillar.to().y, "from the sky");
-        ServerPlayer in = Bosses2Tests.survivalPlayer(h, new Vec3(7.5 + r - 0.1, 2, 7.5));
-        ServerPlayer out = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 2, 7.5 - r - 0.25));
-        ServerPlayer high = Bosses2Tests.survivalPlayer(h, new Vec3(7.2, 14, 7.6));
-        ServerPlayer under = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, -2, 7.5));
-        AstralSeraph boss = AstralSeraphTests.seraph(h, new BlockPos(14, 2, 14), 2);
-        boss.setNoAi(true);
-        h.runAfterDelay(2, () -> {
-            List<LivingEntity> hit = boss.beamTargets(pillar, lead);
-            check(h, hit.contains(in), "the player 0.1 inside the circle is struck");
-            check(h, !hit.contains(out), "the player 0.25 outside it is not");
-            check(h, hit.contains(high), "the flier 12 blocks up in its column is struck");
-            check(h, !hit.contains(under), "the player 4 blocks under its foot is not");
-            check(h, boss.beamTargets(pillar, 0).isEmpty(), "before it has come down it strikes nobody");
-            AstralSeraphTests.done(h, boss, in, out, high, under);
+        Spec pool = AstralSeraph.impactSpec(at, r);
+        near(h, r, pool.width(), "its impact as big as its circle");
+        near(h, r, Fx2Hits.poolRadius(pool, 6), "and spread over it when it lands");
+        check(h, pool.from().distanceTo(at) < 1e-6 && pool.material() == Fx2.Material.LIGHT, "a pool of light on the circle");
+        h.succeed();
+    }
+
+    /**
+     * A judgement strike's column is its circle's: the player whose feet stand 0.1 inside the circle (round its target) is
+     * struck, the one 0.25 outside it is not (the circle, and its pool of light, end there).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_fx_pillar_beam")
+    public static void judgementStrikesItsCircleOnly(GameTestHelper h) {
+        Vec3 c = new Vec3(8.5, 2, 6.5);
+        ServerPlayer target = Bosses2Tests.survivalPlayer(h, c);
+        ServerPlayer in = Bosses2Tests.survivalPlayer(h, c.add(AstralSeraph.BEAM_RADIUS - 0.1, 0, 0));
+        ServerPlayer out = Bosses2Tests.survivalPlayer(h, c.add(-AstralSeraph.BEAM_RADIUS - 0.25, 0, 0));
+        AstralSeraph boss = seraph(h, SERAPH_ON, 2, target);
+        float[] onIn = AstralSeraphTests.tracker(h, boss, in), onOut = AstralSeraphTests.tracker(h, boss, out);
+        AstralSeraphTests.tracker(h, boss, target);
+        for (ServerPlayer p : List.of(target, in, out)) {
+            Vec3 at = h.absoluteVec(p == target ? c : p == in ? c.add(AstralSeraph.BEAM_RADIUS - 0.1, 0, 0) : c.add(-AstralSeraph.BEAM_RADIUS - 0.25, 0, 0));
+            h.onEachTick(() -> {
+                p.teleportTo(at.x, at.y, at.z);
+                p.setDeltaMovement(Vec3.ZERO);
+            });
+        }
+        BossAttack a = boss.attack("judgement_beam");
+        force(h, boss, a, target);
+        h.runAfterDelay(START + 1, () -> onIn[0] = onOut[0] = 0);
+        h.runAfterDelay(START + a.duration() + 2, () -> {
+            check(h, onIn[0] > 0, "the player 0.1 inside the circle was struck");
+            CoreTests.eq(h, 0f, onOut[0], "damage to the player 0.25 outside it");
+            AstralSeraphTests.done(h, boss, target, in, out);
             h.succeed();
         });
     }
@@ -195,7 +216,7 @@ public final class SeraphFxTests {
             dealt[0] = 0;
         });
         h.runAfterDelay(impact + 1, () -> {
-            List<Fx2.Handle> pillars = of(boss.runFx(), Kind.BEAM).stream().filter(f -> f.spec().width() > 1).toList();
+            List<Fx2.Handle> pillars = of(boss.runFx(), Kind.BEAM).stream().filter(f -> f.spec().width() >= AstralSeraph.PILLAR_WIDTH - 1e-4).toList();
             CoreTests.eq(h, 1, pillars.size(), "the first lance's pillar");
             Spec s = pillars.getFirst().spec();
             Spec want = AstralSeraph.lanceSpec(s.to());

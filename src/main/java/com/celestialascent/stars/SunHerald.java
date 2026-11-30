@@ -211,18 +211,27 @@ public class SunHerald extends CelestialBoss {
      * and re-drawn at the beam's new angle once it has turned {@link #FLARE_REDRAW_TURN} degrees (every
      * {@link #FLARE_REDRAW} ticks at most); they live {@link #FLARE_BEAM_TICKS} (stopped as the flare ends).
      */
-    public static final double FLARE_LOW = 0.45, FLARE_STRIP = 0.2, FLARE_REDRAW_TURN = 0.75, PLAYER_HALF = 0.3;
+    public static final double FLARE_LOW = 0.45, FLARE_STRIP = 0.2, FLARE_REDRAW_TURN = 0.75;
     public static final int FLARE_REDRAW = 2, FLARE_BEAM_TICKS = 60;
     /** The corona's ring of light: it starts a tick before the impact and races out a tick past its last step. */
     public static final int CORONA_FX_TICKS = CORONA_TICKS + 3;
-    /** Life of a pillar of sunlight (the eclipse's), and how many ticks before its strike it starts (it shoots down in 2). */
+    /**
+     * Life of a pillar of sunlight (the eclipse's), and how many ticks before its strike it starts (it shoots down in 2);
+     * its glow and core: a modest beam, the circle-sized impact being the pool of light it lands in. Its hit is its
+     * circle's column.
+     */
     public static final int PILLAR_TICKS = 12, PILLAR_LEAD = 2;
+    public static final double PILLAR_WIDTH = 1.1, PILLAR_CORE = 0.5;
     /** A streak of fire or a spear of light shooting out (a beam of this life reaches its end in a sixth of it). */
     public static final int STREAK_LIFE = 36, STREAK = 6;
     /** The supernova's shell: how many ticks it takes to race out to its reach. */
     public static final int NOVA_SHELL_TICKS = 8;
-    /** Life of the ring of light racing out under it as a stage change begins (as far as the shockwave pushes). */
-    public static final int STAGE_RING_TICKS = 10;
+    /**
+     * The supernova's cover tell: over the last {@link #NOVA_TELL} ticks of its charge, a thin aim of its light from its
+     * core to each player it will burn (one whose eyes its core sees), none to one in cover, re-aimed every
+     * {@link #NOVA_TELL_EVERY} ticks (a player stepping into cover loses its aim).
+     */
+    public static final int NOVA_TELL = 20, NOVA_TELL_EVERY = 4;
 
     public SunHerald(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -445,6 +454,8 @@ public class SunHerald extends CelestialBoss {
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.WINDUP) return;
+                    int tell = b.currentAttack().impactTick() - NOVA_TELL;
+                    if (i >= tell && (i - tell) % NOVA_TELL_EVERY == 0) novaTell();
                     if (i % 4 == 0) Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, getBbHeight() / 2, 0), 6 - i * 0.09, 10, 0);
                     if (i % 20 == 0) playSound(SoundEvents.BEACON_POWER_SELECT, 3f, 0.5f + i / 60f);
                 })
@@ -480,18 +491,15 @@ public class SunHerald extends CelestialBoss {
                 }));
     }
 
-    /** Ticks between the sparks of sun fire its halo throws off while it lives (its ambient accent, Fx 2.0). */
-    public static final int AMBIENT_EVERY = 24;
-
     /**
-     * Its ambient accent in place of vanilla's flames round it: every {@link #AMBIENT_EVERY} ticks its halo throws off two
-     * small sparks of sun fire (glowing debris with ember trails) that fall round its feet (too short to be stored for
-     * late joiners).
+     * Its ambient accent in place of vanilla's flames round it: every {@link StarFx#AMBIENT_EVERY} ticks (never in its
+     * intro, kneeling in its eclipse) its halo throws off two small sparks of sun fire (glowing debris with ember trails)
+     * that fall round its feet (too short to be stored for late joiners).
      */
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide || !isAlive() || isRemoved() || tickCount % AMBIENT_EVERY != 0) return;
+        if (!StarFx.ambientDue(this)) return;
         Vec3 h = modelPoint(HALO_AT);
         fx(Fx2.debris(h, position(), 1.8, Fx2.Piece.LAVA_BOMB, 30).count(2).height(0.8).inner(0.12));
     }
@@ -598,7 +606,7 @@ public class SunHerald extends CelestialBoss {
         for (LivingEntity e : enemiesIn(flareBox(beam, strip))) {
             Long last = flareStruck.get(e.getUUID());
             if (last != null && now - last < HIT_GAP) continue;
-            if (!flareHits(e, flareBeam.age(), flareStrip.age())) continue;
+            if (!flareTouches(e)) continue;
             if (strike(e, FLARE_DAMAGE)) flareStruck.put(e.getUUID(), now);
         }
     }
@@ -613,10 +621,19 @@ public class SunHerald extends CelestialBoss {
         if (k != 0 && flareBeam.running() && !(turned && k % FLARE_REDRAW == 0)) return;
         flareBeam.stop();
         flareStrip.stop();
-        flareBeam = wholeBeam(flareSpec(modelPoint(FLARE_SUN), line));
+        Vec3 sun = modelPoint(FLARE_SUN);
+        flareBeam = wholeBeam(flareSpec(sun, line));
         flareStrip = wholeBeam(flareStripSpec(line));
         flareDrawnYaw = flareYaw;
+        Vec3 dir = Vec3.directionFromRotation(0, line.yaw());
+        flareOffset = Math.abs(-dir.z * (sun.x - line.origin().x) + dir.x * (sun.z - line.origin().z));
     }
+
+    /**
+     * How far the beam's start (the staff's sun) lies off the line's axis (blocks, sideways): its hit radius is narrowed
+     * by this, so it never reaches past the line on that side ({@link #flareTouches}).
+     */
+    private double flareOffset;
 
     /**
      * The flare's beam: a pulsing beam of white-gold sunlight from the staff's sun ({@link #FLARE_SUN}) to the line's end,
@@ -634,13 +651,23 @@ public class SunHerald extends CelestialBoss {
     public static Spec flareStripSpec(Telegraph line) {
         Vec3 dir = Vec3.directionFromRotation(0, line.yaw());
         Vec3 a = line.origin().add(0, FLARE_STRIP, 0), b = a.add(dir.scale(line.length()));
-        double hit = FLARE_HALF - PLAYER_HALF, core = 0.25;
+        double hit = FLARE_HALF - StarFx.PLAYER_HALF, core = 0.25;
         return Fx2.beam(a, b, 2 * hit - core, FLARE_BEAM_TICKS).inner(core).color(SUN_DEEP);
     }
 
-    /** Whether the flare touches a creature now: its beam or its burning strip ({@code Fx2Hits.beamHits}), as drawn. */
-    private boolean flareHits(LivingEntity e, int beamAge, int stripAge) {
-        return Fx2Hits.beamHits(flareBeam.spec(), beamAge, e.getBoundingBox()) || Fx2Hits.beamHits(flareStrip.spec(), stripAge, e.getBoundingBox());
+    /**
+     * Whether the flare touches a creature now: its burning strip ({@code Fx2Hits.beamHits}: the line's width), or its
+     * beam, by the exact distance to the beam drawn ({@code Fx2Hits.segmentBoxDistanceSq}) against its hit radius less how
+     * far its start lies off the line ({@link #flareOffset}): within the drawn beam, and never past the line. A GameTest
+     * hook too.
+     */
+    public boolean flareTouches(LivingEntity e) {
+        Spec beam = flareBeam.spec(), strip = flareStrip.spec();
+        if (beam == null || strip == null) return false;
+        AABB box = e.getBoundingBox();
+        if (Fx2Hits.beamHits(strip, flareStrip.age(), box)) return true;
+        double r = Fx2Hits.beamRadius(beam, flareBeam.age()) - flareOffset;
+        return r > 0 && Fx2Hits.segmentBoxDistanceSq(beam.from(), Fx2Hits.beamHead(beam, flareBeam.age()), box) <= r * r;
     }
 
     /** The box to look for whom the flare's beams may touch. */
@@ -658,13 +685,11 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * A beam already whole: started as if it had shot out already (its reach full after a sixth of its life, its glow
-     * after 2 ticks: {@code Fx2Hits.beamReach}, {@code beamScale}), so a turning beam re-drawn at its new angle never
-     * shoots out again.
+     * A beam already whole: started as if it had shot out already ({@code Fx2Hits.beamExtend}, its glow full after 2
+     * ticks: {@code beamScale}), so a turning beam re-drawn at its new angle never shoots out again.
      */
     private Fx2.Handle wholeBeam(Spec beam) {
-        int whole = (int) Math.ceil(Math.max(2, Math.min(6, Math.max(1, beam.ticks() / 6.0))));
-        return fxStartedAgo(beam, whole);
+        return fxStartedAgo(beam, (int) Math.ceil(Math.max(2, Fx2Hits.beamExtend(beam))));
     }
 
     // ------------------------------------------------------------------ sunburst
@@ -677,7 +702,8 @@ public class SunHerald extends CelestialBoss {
         Vec3 c = position();
         // a shell of sunlight bursting out over its circle, the ground flashing white-gold, heat and embers rising
         Vec3 g = aimZone.origin();
-        fx(Fx2.dome(g, SUNBURST_RADIUS, 6).height(SUNBURST_RADIUS * 0.5).material(Fx2.Material.LIGHT).color(SUN).with(Fx2.SPREAD));
+        fx(Fx2.dome(g, SUNBURST_RADIUS, 6).height(SUNBURST_RADIUS * 0.5).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD)
+                .with(Fx2.RIM));
         fx(Fx2.pool(g, SUNBURST_RADIUS, 14).material(Fx2.Material.LIGHT).color(SUN));
         fx(Fx2.embers(g, 4, 5, 30).density(1.2));
         sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 1, c.z, 20, 3, 1, 3, 0.2);
@@ -880,7 +906,7 @@ public class SunHerald extends CelestialBoss {
             if (!t.isAlive() || t.level() != level() || !isEnemy(t) || distanceTo(t) > SKY_RANGE || !hasLineOfSight(t)) return;
             strike(t, SKY_DAMAGE);
             BossAi.groundTarget(this, t);
-            fx(Fx2.dome(t.position(), 0.9, 8).height(0.9).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN)); // a flash on it
+            fx(StarFx.bubble(t.position().add(0, 0.9, 0), 0.9, 8, SUN_HOT)); // a flash of light on it
             sl().sendParticles(ParticleTypes.FLAME, t.getX(), t.getY() + 1, t.getZ(), 8, 0.4, 0.6, 0.4, 0.05);
             playSound(SoundEvents.FIRECHARGE_USE, 1.5f, 1.2f);
         });
@@ -904,11 +930,11 @@ public class SunHerald extends CelestialBoss {
             runFx(Fx2.beam(at.add(0, ECLIPSE_HEIGHT, 0), at, 0.16, ECLIPSE_FALL).inner(0.05).color(SUN_HOT).with(Fx2.PULSE)); // its aim
             later(ECLIPSE_FALL - PILLAR_LEAD, () -> runFx(pillar));
             later(ECLIPSE_FALL, () -> {
-                // where the pillar of sunlight strikes: the ground flashes, embers fly
-                fx(Fx2.pool(at, ECLIPSE_RADIUS + 0.2, 14).material(Fx2.Material.LIGHT).color(SUN));
+                // where the pillar of sunlight strikes: its whole circle lights up (what it strikes), embers fly
+                fx(eclipseImpact(at));
                 fx(Fx2.debris(at.add(0, 0.3, 0), at, ECLIPSE_RADIUS + 0.6, Fx2.Piece.LAVA_BOMB, 24).count(5).height(1.4).inner(0.16));
                 sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.5, at.z, 6, 0.6, 1.2, 0.6, 0.02);
-                for (LivingEntity hit : pillarTargets(pillar, PILLAR_LEAD)) strikeHazard(hit, ECLIPSE_DAMAGE);
+                for (LivingEntity hit : enemiesInColumn(zone, ECLIPSE_HEIGHT)) strikeHazard(hit, ECLIPSE_DAMAGE);
                 playSound(SoundEvents.FIRECHARGE_USE, 1.2f, 0.7f);
             });
         }
@@ -921,30 +947,31 @@ public class SunHerald extends CelestialBoss {
      */
     private void eclipseSky(int ticks) {
         Vec3 sky = position().add(0, ECLIPSE_SUN_UP, 0);
-        runFx(Fx2.dome(sky.subtract(0, 5.4, 0), 5.4, ticks).height(5.4).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN_HOT));
-        runFx(Fx2.dome(sky.subtract(0, 4.0, 0), 4.0, ticks).height(4.0).with(Fx2.SPHERE).material(Fx2.Material.VOID).color(ECLIPSE_MOON));
-        runFx(Fx2.motes(base(position()), ECLIPSE_REACH * 0.6, 14, ticks).density(1.2));
+        runFx(StarFx.bubble(sky, ECLIPSE_CORONA, ticks, SUN_HOT));
+        runFx(Fx2.dome(sky.subtract(0, ECLIPSE_MOON_R, 0), ECLIPSE_MOON_R, ticks).height(ECLIPSE_MOON_R).with(Fx2.SPHERE)
+                .material(Fx2.Material.VOID).color(ECLIPSE_MOON));
+        runFx(Fx2.motes(base(position()).subtract(0, 2, 0), ECLIPSE_DARK_R, ECLIPSE_DARK_H, ticks).density(1.0));
     }
+
+    /**
+     * The eclipse's sizes: its corona (a bubble of light, a rim of light round its moon), its moon, and the darkening (void
+     * motes over the whole arena, round whoever stands in it: their void-dark fog and tint closes in on a player inside,
+     * by day too).
+     */
+    public static final double ECLIPSE_CORONA = 5.4, ECLIPSE_MOON_R = 4.0, ECLIPSE_DARK_R = 30, ECLIPSE_DARK_H = 20;
 
     /** How high over it the eclipsed sun stands (blocks), and its moon's tint (the void material darkened to near black). */
     public static final double ECLIPSE_SUN_UP = 22;
     public static final int ECLIPSE_MOON = 0x2A2234;
 
-    /**
-     * An eclipse strike's pillar of sunlight: from {@link #ECLIPSE_HEIGHT} up straight down onto {@code at}, its hit
-     * radius ({@code Fx2Hits.beamRadius}) its circle's less a player's half width, so it strikes a player whose feet stand
-     * in the circle (the whole column under the sky) and nobody outside it.
-     */
+    /** An eclipse strike's pillar of sunlight: from {@link #ECLIPSE_HEIGHT} up straight down onto {@code at}, pulsing. */
     public static Spec eclipsePillar(Vec3 at) {
-        double hit = ECLIPSE_RADIUS - PLAYER_HALF, core = 0.6;
-        return Fx2.beam(at.add(0, ECLIPSE_HEIGHT, 0), at, 2 * hit - core, PILLAR_TICKS).inner(core).color(SUN).with(Fx2.PULSE);
+        return Fx2.beam(at.add(0, ECLIPSE_HEIGHT, 0), at, PILLAR_WIDTH, PILLAR_TICKS).inner(PILLAR_CORE).color(SUN).with(Fx2.PULSE);
     }
 
-    /** The enemies a beam touches {@code age} ticks into it ({@code Fx2Hits.beamHits}): what it strikes is what it draws. */
-    public List<LivingEntity> pillarTargets(Spec beam, double age) {
-        List<LivingEntity> out = enemiesIn(new AABB(beam.from(), beam.to()).inflate(beam.width() + 0.5));
-        out.removeIf(e -> !Fx2Hits.beamHits(beam, age, e.getBoundingBox()));
-        return out;
+    /** Where an eclipse strike lands: a pool of light exactly its circle's size (what it strikes), a moment long. */
+    public static Spec eclipseImpact(Vec3 at) {
+        return Fx2.pool(at, ECLIPSE_RADIUS, 14).height(0.2).material(Fx2.Material.LIGHT).color(SUN_HOT);
     }
 
     // ------------------------------------------------------------------ sunspear_volley
@@ -1011,7 +1038,7 @@ public class SunHerald extends CelestialBoss {
         for (LivingEntity e : enemiesIn(zone)) throwFrom(e, c, WIND_SPEED, WIND_LIFT);
         // a low front of wind and sunlight rolling out over its circle (a spreading shell, a ring under it)
         Vec3 g = zone.origin();
-        fx(Fx2.dome(g, WIND_RADIUS, 7).height(2.6).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD));
+        fx(Fx2.dome(g, WIND_RADIUS, 7).height(2.6).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD).with(Fx2.RIM));
         fx(Fx2.pool(g, WIND_RADIUS, 7).inner(WIND_RADIUS - 2).material(Fx2.Material.LIGHT).color(SUN).with(Fx2.SPREAD));
         playSound(SoundEvents.WIND_CHARGE_BURST.value(), 2.5f, 0.6f);
     }
@@ -1030,48 +1057,76 @@ public class SunHerald extends CelestialBoss {
         // a shell of white-gold light races out from its core over its whole reach, heat and embers after it; a ray of
         // its light reaches each whom it burns (in the open) and stops on the cover of each whom it spares
         fx(novaShell(o));
+        fx(novaFront(o));
         fx(Fx2.pool(o, 9, 20).material(Fx2.Material.LIGHT).color(SUN_HOT));
         fx(Fx2.embers(o, 18, 10, 80).density(1.0));
         sl().sendParticles(ParticleTypes.FLAME, core.x, core.y, core.z, 40, 6, 3, 6, 0.3);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 4f, 0.4f);
         List<LivingEntity> burnt = new ArrayList<>();
-        for (LivingEntity e : enemiesIn(core, NOVA_REACH)) {
-            if (Math.hypot(e.getX() - o.x, e.getZ() - o.z) > NOVA_REACH) continue;
-            Vec3 eyes = e.getEyePosition();
-            HitResult cover = level().clip(new ClipContext(core, eyes, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        for (LivingEntity e : novaReach(core, o)) {
+            HitResult cover = coverBetween(core, e);
             boolean open = cover.getType() == HitResult.Type.MISS;
             if (open) burnt.add(e);
-            fx(Fx2.beam(core, open ? eyes : cover.getLocation(), 0.45, 14).inner(0.15).color(SUN_HOT));
+            fx(Fx2.beam(core, open ? e.getEyePosition() : cover.getLocation(), 0.45, 14).inner(0.15).color(SUN_HOT));
         }
         strikeOnce(burnt, NOVA_DAMAGE, ticks - 1, null, true); // a hazard: it burns from wherever one stands in the open
     }
 
+    /** Whom the supernova reaches: within its reach of its core and inside its circle round {@code o}, seen from above. */
+    private List<LivingEntity> novaReach(Vec3 core, Vec3 o) {
+        List<LivingEntity> out = enemiesIn(core, NOVA_REACH);
+        out.removeIf(e -> Math.hypot(e.getX() - o.x, e.getZ() - o.z) > NOVA_REACH);
+        return out;
+    }
+
     /**
-     * The supernova's shell: a low dome of golden light on the ground under its core, spreading at constant speed out to
-     * its reach ({@link #NOVA_SHELL_HEIGHT} high at its middle), its foot glowing (the dome's band).
+     * What stands between the supernova's core and a creature's eyes: a miss when nothing does (it burns), else where the
+     * cover is (it is spared). The rule, the rays of the burst and the tell all read this.
+     */
+    public HitResult coverBetween(Vec3 core, LivingEntity e) {
+        return level().clip(new ClipContext(core, e.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+    }
+
+    /**
+     * The supernova's cover tell (its charge's last {@link #NOVA_TELL} ticks, every {@link #NOVA_TELL_EVERY}): a thin aim
+     * of its light from its core to the eyes of each player it would burn now, none to one in cover, so who is exposed
+     * reads before the burst.
+     */
+    private void novaTell() {
+        Vec3 core = position().add(0, getBbHeight() / 2, 0);
+        for (LivingEntity e : novaReach(core, base(position()))) {
+            if (e instanceof Player && coverBetween(core, e).getType() == HitResult.Type.MISS) {
+                runFx(Fx2.beam(core, e.getEyePosition(), 0.14, NOVA_TELL_EVERY + 1).inner(0.05).color(SUN_HOT).with(Fx2.PULSE));
+            }
+        }
+    }
+
+    /**
+     * The supernova's shell: a low dome of white-hot light drawn as a rim of light ({@code Fx2.RIM}: clear over the arena,
+     * bright where it is seen edge-on), spreading at constant speed out to its reach ({@link #NOVA_SHELL_HEIGHT} high).
      */
     public static Spec novaShell(Vec3 ground) {
-        return Fx2.dome(ground, NOVA_REACH, NOVA_SHELL_TICKS).height(NOVA_SHELL_HEIGHT).with(Fx2.SPREAD)
-                .material(Fx2.Material.LIGHT).color(SUN_DEEP);
+        return Fx2.dome(ground, NOVA_REACH, NOVA_SHELL_TICKS).height(NOVA_SHELL_HEIGHT).with(Fx2.SPREAD).with(Fx2.RIM)
+                .material(Fx2.Material.LIGHT).color(SUN_HOT);
+    }
+
+    /** The bright ring at the shell's foot, its leading edge: a ring pool spreading with it ({@code Fx2.SPREAD}). */
+    public static Spec novaFront(Vec3 ground) {
+        return Fx2.pool(ground, NOVA_REACH, NOVA_SHELL_TICKS).inner(NOVA_REACH - 2.5).height(0.3).material(Fx2.Material.LIGHT)
+                .color(SUN_HOT).with(Fx2.SPREAD);
     }
 
     /** How high the supernova's shell stands over its middle (blocks). */
-    public static final double NOVA_SHELL_HEIGHT = 12;
+    public static final double NOVA_SHELL_HEIGHT = 7;
 
     /**
-     * The supernova's charge: a sphere of white-gold light swelling round its core for the whole charge, popping as it
-     * bursts, embers and heat rising round it.
+     * The supernova's charge: a sphere of white-hot light swelling round its core for the whole charge (a rim of light),
+     * popping as it bursts, embers and heat rising round it.
      */
     private void novaCharge(int ticks) {
         Vec3 core = position().add(0, getBbHeight() / 2, 0);
-        runFx(Fx2.dome(core.subtract(0, 2.4, 0), 2.4, ticks + 1).height(2.4).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN_HOT));
+        runFx(StarFx.bubble(core, 2.4, ticks + 1, SUN_HOT));
         runFx(Fx2.embers(base(position()), 7, 7, ticks).density(1.6));
-    }
-
-    /** Whether the supernova's core sees a creature's eyes: no block (with collision) between them. */
-    public boolean exposed(LivingEntity e, Vec3 core) {
-        return level().clip(new ClipContext(core, e.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this))
-                .getType() == HitResult.Type.MISS;
     }
 
     // ------------------------------------------------------------------ heliacal_rise
@@ -1173,11 +1228,12 @@ public class SunHerald extends CelestialBoss {
         later(RAIN_FALL + 3, () -> streak[0].stop());
         later(RAIN_FALL, () -> {
             // its splash: molten drops, a flash on the ground
+            // (no flash, no sheet over its little patch: a glob is two effects, so five waves on five players stay within
+            // the clients' cap of effects a boss; its sun fire glows by itself)
             fx(Fx2.debris(at.add(0, 0.3, 0), at, RAIN_RADIUS + 0.4, Fx2.Piece.LAVA_BOMB, 26).count(6).height(1.2).inner(0.18));
-            fx(Fx2.pool(at, RAIN_RADIUS, 12).material(Fx2.Material.LIGHT).color(SUN));
             sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.3, at.z, 6, 0.7, 0.3, 0.7, 0.08);
             for (LivingEntity e : enemiesIn(zone)) strikeHazard(e, RAIN_DAMAGE);
-            ignitePatch(at, RAIN_FIRE_RADIUS, RAIN_FIRE_TICKS, false);
+            ignitePatch(at, RAIN_FIRE_RADIUS, RAIN_FIRE_TICKS, false, false);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.6f, 1.5f);
         });
     }
@@ -1278,7 +1334,7 @@ public class SunHerald extends CelestialBoss {
      *
      * @return how many cells burn (0 for a fallback patch)
      */
-    private int ignitePatch(Vec3 centre, double radius, int ticks, boolean spareStanding) {
+    private int ignitePatch(Vec3 centre, double radius, int ticks, boolean spareStanding, boolean glow) {
         long until = level().getGameTime() + ticks;
         ArenaEdits.Group fire = arena().group(SUN_FIRE, until);
         int lit = 0, tried = 0;
@@ -1297,7 +1353,7 @@ public class SunHerald extends CelestialBoss {
             Telegraph area = Telegraph.circle(centre, radius).steady();
             fallbackPatches.add(new FallbackPatch(area, until, telegraph(area, stageColor(), ticks)));
         }
-        if (lit > 0 || tried > 0) fx(patchSpec(centre, radius, ticks)); // its sun fire's glow on the ground (late joiners get it)
+        if (glow && (lit > 0 || tried > 0)) fx(patchSpec(centre, radius, ticks)); // its sun fire's glow on the ground (late joiners get it)
         return lit;
     }
 
@@ -1357,13 +1413,13 @@ public class SunHerald extends CelestialBoss {
             hint("sun_fire"); // once a stage: the patches are no news after that
         }
         if (warn <= 0) {
-            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, true);
+            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, true, true);
             return;
         }
         for (Vec3 s : spots) telegraph(Telegraph.circle(s, PATCH_RADIUS).steady(), stageColor(), warn + 2);
         playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.5f);
         laterUnlessDead(warn, () -> {
-            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, false);
+            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, false, true);
             playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.6f);
         });
     }
@@ -1478,7 +1534,7 @@ public class SunHerald extends CelestialBoss {
      * @return how many cells burn (0 for a fallback patch)
      */
     public int ignite(Vec3 centre, double radius, int ticks) {
-        return ignitePatch(centre, radius, ticks, false);
+        return ignitePatch(centre, radius, ticks, false, true);
     }
 
     /** The ground its zones under a creature use ({@link #groundUnder}, 16 blocks deep), or null. A GameTest hook. */
@@ -1665,9 +1721,7 @@ public class SunHerald extends CelestialBoss {
      */
     @Override
     protected void stageBurst(ServerLevel sl) {
-        Vec3 c = base(position());
-        double r = SHOCKWAVE_RADIUS + getBbWidth() / 2;
-        fx(Fx2.pool(c, r, STAGE_RING_TICKS).inner(r - 1.8).material(Fx2.Material.LIGHT).color(SUN).with(Fx2.SPREAD));
+        fx(StarFx.stageRing(base(position()), SHOCKWAVE_RADIUS + getBbWidth() / 2, 1.8, Fx2.Material.LIGHT, SUN));
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.4f, 0.8f);
     }
 
@@ -1720,7 +1774,7 @@ public class SunHerald extends CelestialBoss {
         DeathBeats beats = deathBeats;
         if (deathTime == beats.blow()) {
             Vec3 c = modelPoint(new Vec3(0, 38, -6));
-            fx(Fx2.dome(c.subtract(0, 0.8, 0), 0.8, 8).height(0.8).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN)); // a flash on it
+            fx(StarFx.bubble(c, 0.8, 8, SUN_HOT)); // a flash on it
             sl.sendParticles(ParticleTypes.FLAME, c.x, c.y, c.z, 4, 0.3, 0.3, 0.3, 0.06);
             playSound(SoundEvents.BLAZE_HURT, 2f, 0.5f);
         }
@@ -1731,7 +1785,7 @@ public class SunHerald extends CelestialBoss {
         if (deathTime == beats.eclipse()) {
             // its halo's light going out as the moon covers it: a last flare of light round it, popping
             Vec3 h = modelPoint(HALO_AT);
-            fx(Fx2.dome(h.subtract(0, 1.5, 0), 1.5, 14).height(1.5).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN_DEEP));
+            fx(StarFx.bubble(h, 1.5, 14, SUN));
             playSound(SoundEvents.BEACON_DEACTIVATE, 3f, 0.6f);
         }
         for (int k = 0; k < beats.burnout().length; k++) {
@@ -1749,7 +1803,7 @@ public class SunHerald extends CelestialBoss {
      * it) with its ash.
      */
     private void emberBurst(Vec3 p, int size) {
-        fx(Fx2.dome(p.subtract(0, 0.6 * size, 0), 0.6 * size, 10).height(0.6 * size).with(Fx2.SPHERE).material(Fx2.Material.LIGHT).color(SUN_DEEP));
+        fx(StarFx.bubble(p, 0.6 * size, 10, SUN));
         fx(Fx2.embers(p.subtract(0, 0.5, 0), 0.9 * size, 2.5 * size, 40).density(1.6));
     }
 
@@ -1783,7 +1837,7 @@ public class SunHerald extends CelestialBoss {
     @Override
     protected boolean onTargetHidden(LivingEntity target) {
         if (!teleportNear(target)) return false;
-        fx(Fx2.dome(position(), 1.6, 10).height(3.2).material(Fx2.Material.LIGHT).color(SUN)); // it steps out of the light
+        fx(Fx2.dome(position(), 1.6, 10).height(3.2).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.RIM)); // it steps out of the light
         sl().sendParticles(ParticleTypes.FLAME, getX(), getY() + 1.5, getZ(), 8, 0.6, 1.2, 0.6, 0.05);
         BossAttack blade = attack("dawn_blade");
         if (blade != null && canStart(blade, target)) startAttackInternal(blade, target);
