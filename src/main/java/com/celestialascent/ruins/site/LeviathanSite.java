@@ -82,7 +82,7 @@ public final class LeviathanSite implements RuinSite {
     @Override
     public Tour tour() {
         return new Tour("celestialascent:fallen_stars", new int[][]{{1000, 1000}, {-3000, 2000}, {4000, -5000}},
-                new TourPieces("isle_ribs|isle_telescope", "vault_hall", "vault_ante", "vault_treasury|vault_orrery", "approach_bridge", "approach_bridge", "vault_stairs"),
+                new TourPieces("/stair_", "vault_hall", "vault_ante", "vault_treasury|vault_orrery", "approach_bridge", "approach_bridge", "vault_stairs"),
                 new BossCheck("celestialascent:nebula_leviathan", 0.3f, "star_rain"));
     }
 }

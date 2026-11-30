@@ -254,10 +254,17 @@ final class RuinTour {
         return new Vec3(x + 0.5, groundOrFloor(level, x, z) + 3, z + 0.5);
     }
 
-    /** The land's height at a column (no leaves), or the main arena's floor over the void (no block in the column). */
+    /**
+     * The land's height at a column (no leaves), or the main arena's floor over the void (no block in the column). Beside a
+     * sky island (R-2c fix round: the plain's hills under it hid the island) 9 under its floor: the eye looks at its side.
+     */
     private static int groundOrFloor(ServerLevel level, int x, int z) {
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-        return top <= level.getMinBuildHeight() && altar != null ? tour.arenas().get(0).floor(altar) + 1 : top;
+        if (altar == null) return top;
+        int floor = tour.arenas().get(0).floor(altar);
+        boolean sky = RuinPlacer.structure(level, tour.structure()).map(h -> h.value() instanceof com.celestialascent.ruins.RuinStructure r && r.skyIsland()).orElse(false);
+        if (sky && top < floor - 6) return floor - 9;
+        return top <= level.getMinBuildHeight() ? floor + 1 : top;
     }
 
     /**
@@ -302,7 +309,16 @@ final class RuinTour {
         Vec3 a = Vec3.atBottomCenterOf(altar);
         Vec3 toCore = new Vec3(a.x - c.x, 0, a.z - c.z).normalize();
         Vec3 side = new Vec3(-toCore.z, 0, toCore.x);
-        lookFrom(p, c.add(toCore.scale(9 + back)).add(side.scale(right)).add(0, up, 0), c);
+        Vec3 eye = c.add(toCore.scale(9 + back)).add(side.scale(right)).add(0, up, 0);
+        // Nothing of another piece in front of the camera (R-2c fix round: a dome rib filled a hall shot): up 3 at a time.
+        ServerLevel level = p.serverLevel();
+        for (int k = 0; k < 6; k++) {
+            var hit = level.clip(new net.minecraft.world.level.ClipContext(eye, c, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || b.isInside(hit.getBlockPos()) || hit.getLocation().distanceTo(c) < 3) break;
+            eye = eye.add(0, 3, 0);
+        }
+        lookFrom(p, eye, c);
     }
 
     /**
