@@ -619,7 +619,7 @@ What the pilot taught, made correct by construction for every boss before the la
 ## Effects (stage c)
 
 The Frost Titan's moves draw real geometry (Fx 2.0, LANE-GUIDE §3.10) instead of snowflake clouds and block displays;
-particles stay as accents (a few flakes off the breath, ice bits at a slam and a crack). The solid icicles of the volley
+particles stay as accents (a few flakes off the breath and at a crack; the blue-ice and packed-ice block crumbs it threw at a slam, a crack, the shell's burst and the death were dull squares and are gone, the Fx 2.0 ice shards stand for them; its ambient snowflakes stay). The solid icicles of the volley
 and the avalanche stay displays (they are thrown things, timed to their hits). An attack's effects go in `runFx`:
 `cutFx` in every `onEnd` stops them when the attack is cut short and lets them run out after a normal end. The frost
 shatter can burst (the stage-3 spikes and rings, the glacier walls' crystals, the frost lines) goes in `frostFx`, each

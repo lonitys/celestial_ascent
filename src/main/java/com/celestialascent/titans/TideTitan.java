@@ -226,7 +226,8 @@ public class TideTitan extends TitanBoss {
 
     @Override public Element element() { return Element.TIDE; }
     @Override public double baseMaxHealth() { return 450; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.DRIPPING_WATER; }
+    /** No ambient particles: vanilla's drips hung round its body as loose pixels; its water is drawn (Fx 2.0) where it acts. */
+    @Override protected ParticleOptions ambientParticle() { return null; }
     @Override protected EntityType<? extends BossMinion> minionType() { return Titans.BRINE_CRAWLER.get(); }
 
     /** A creature of the deep: it never drowns. */

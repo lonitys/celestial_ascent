@@ -457,7 +457,7 @@ minions, the six bosses) rebuilds byte-identical, and so do the Tide Titan's geo
 ### Effects (stage c)
 
 Every move draws real geometry (Fx 2.0, LANE-GUIDE §3.10) instead of particle clouds and glass displays; particles are
-left as accents (a few droplets at a wave's foot, bubbles in the whirlpool's eye, spray where the jet lands). An
+left as accents (a few droplets at a wave's foot, bubbles in the whirlpool's eye, spray where the jet lands). Its ambient drips (vanilla's `DRIPPING_WATER`, hanging round its body as loose pixels) are gone: `ambientParticle()` is null. An
 attack's effects go in `runFx`: `cutFx` in every `onEnd` stops them when the attack is cut short (`tick < duration()`:
 a stagger, a scene, its target lost, another forced) and leaves them to run out after a normal end (a wave breaks in the
 recovery, the whirlpool closes). Sheets on the tide lie on its water (`waterTop`: a ground point lifted to the top of the

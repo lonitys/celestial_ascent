@@ -17,7 +17,6 @@ import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -70,7 +69,6 @@ import java.util.UUID;
  * each as long as its attack, its hardest pose on the impact tick (tools/art/titans/frost_titan_anims.py).
  */
 public class FrostTitan extends TitanBoss {
-    private static final BlockParticleOption ICE_BITS = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLUE_ICE.defaultBlockState());
     private static final BlockState PACKED_ICE = Blocks.PACKED_ICE.defaultBlockState();
     private static final BlockState BLUE_ICE = Blocks.BLUE_ICE.defaultBlockState();
     private static final BlockState SNOW = Blocks.SNOW.defaultBlockState();
@@ -474,7 +472,6 @@ public class FrostTitan extends TitanBoss {
             e.hurtMarked = true;
         }
         frostBurst(floor(c), zone.reach(), 24);
-        sl().sendParticles(ICE_BITS, c.x, c.y + 0.2, c.z, 8, 2.5, 0.2, 2.5, 0.3);
         playSound(SoundEvents.GLASS_BREAK, 2f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
     }
@@ -1085,8 +1082,6 @@ public class FrostTitan extends TitanBoss {
         Vec3 at = c.add(side.scale(SHELL_RADIUS * 0.8)).add(0, SHELL_HEIGHT * 0.6, 0);
         fx(Fx2.debris(at, c.add(side.scale(SHELL_RADIUS + 1.5)), 1.0, Fx2.Piece.ICE_SHARD, 16).count(5).height(0.6));
         playSound(SoundEvents.GLASS_HIT, 2f, 0.5f);
-        Vec3 p = position();
-        sl().sendParticles(ICE_BITS, p.x, p.y + 1.5, p.z, 4, 1.0, 1.0, 1.0, 0.05);
     }
 
     /**
@@ -1104,7 +1099,6 @@ public class FrostTitan extends TitanBoss {
                     .count(SHELL_SHARDS / 2).height(1.4));
         }
         fx(Fx2.blizzard(c, 3.6, 4.5, 24).inner(1.2).wind(-front.x * 3, 1.5, -front.z * 3).density(2));
-        s.sendParticles(ICE_BITS, c.x, c.y + 1.5, c.z, 10, 1.4, 1.2, 1.4, 0.25);
         playSound(SoundEvents.GLASS_BREAK, 3f, 0.45f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.3f);
     }
@@ -1120,7 +1114,6 @@ public class FrostTitan extends TitanBoss {
     /** Where each piece comes off on the kneeling titan (model pixels): right shoulder, left shoulder, head, chest, arm. */
     private static final List<Vec3> DEATH_CRACK_AT = List.of(new Vec3(-22, 34, -6), new Vec3(22, 34, -6), new Vec3(0, 40, -16),
             new Vec3(0, 28, -14), new Vec3(-20, 22, -12));
-    private static final BlockParticleOption PACKED_BITS = new BlockParticleOption(ParticleTypes.BLOCK, PACKED_ICE);
 
     /**
      * The death, in step with its clip (instead of the default smoke, which hid the body): a puff of snow as the blow
@@ -1143,7 +1136,7 @@ public class FrostTitan extends TitanBoss {
             Vec3 out = new Vec3(p.x - c.x, 0, p.z - c.z);
             out = out.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : out.normalize();
             fx(Fx2.debris(p, floor(p.add(out.scale(1.4))), 0.9, Fx2.Piece.ICE_SHARD, 18).count(6).height(0.5));
-            sl.sendParticles(PACKED_BITS, p.x, p.y, p.z, 6, 0.25, 0.25, 0.25, 0.15);
+            sl.sendParticles(ParticleTypes.SNOWFLAKE, p.x, p.y, p.z, 3, 0.2, 0.2, 0.2, 0.04);
             playSound(SoundEvents.GLASS_BREAK, 1.2f, 0.7f + 0.1f * k);
         }
         if (deathTime == beats.shatter()) {
@@ -1152,7 +1145,6 @@ public class FrostTitan extends TitanBoss {
             fx(Fx2.debris(g.add(0, 1.4, 0), g, 4.2, Fx2.Piece.ICE_SHARD, 34).count(DEATH_SHARDS).height(1.8).inner(0.42));
             fx(Fx2.blizzard(g, 4, 4, 30).inner(0.8).wind(1.5, 1.2, 0.5).density(2));
             fx(Fx2.pool(g, 3.6, 40).material(Fx2.Material.ICE).height(0.05));
-            sl.sendParticles(PACKED_BITS, c.x, c.y + 1, c.z, 16, 1.0, 0.6, 1.0, 0.25);
             playSound(SoundEvents.GLASS_BREAK, 3f, 0.4f);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.5f);
         }
