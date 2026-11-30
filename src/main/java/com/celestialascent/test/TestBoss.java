@@ -14,7 +14,11 @@ import net.minecraft.world.level.Level;
  * attributes, its size), so no registry, renderer, lang, guide, timings or animation check ever sees it, and the tests
  * that walk the registered bosses never meet it. Made with {@code new TestBoss(level)} and added to the level by the
  * test, which discards it at its end. It is never saved ({@link #shouldBeSaved}): loaded again it would come back as a
- * Frost Titan, so a chunk unload or a test that fails before its discard simply drops it. Never reload it.
+ * Frost Titan. That does not make an unload drop it: vanilla stores and unloads only the entities that are saved
+ * ({@code PersistentEntitySectionManager.storeChunkSections}), so on a chunk unload it stays in memory in its section,
+ * neither tracked nor ticking (and out of reach of every entity search), and is back as the chunk comes into reach
+ * again. A test that fails before its discard leaves it to {@link FailedTestCleanup}'s sweep, while its chunk is still
+ * loaded. Never reload it.
  * <ul>
  * <li>No anti-air move, no gap closer: the AI rules fall back to the framework's own answers (the grounding pulse for a
  *     flier).</li>

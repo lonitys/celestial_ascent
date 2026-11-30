@@ -463,6 +463,12 @@ public final class ArenaEditData extends SavedData {
      * into it takes the water in): it keeps its block and loses the water, which was the boss's (left in, it would pour
      * out for ever once the boss's water around it is gone). Its neighbours' fluids are woken, so what it fed dries up.
      * Works from the record alone: also when the boss is unloaded or gone as its water ends.
+     * <p>
+     * The record cannot tell whose water a waterlogged block holds. In one rare case it is the player's own: a player
+     * scoops the boss's water up with a bucket (the place is free, still the boss's), puts a slab there and waterlogs it
+     * with other water (a bucket of their own). The expiry or restore dries that slab too; the player keeps the slab and
+     * loses one bucket of water. Accepted: water is renewable, and a waterlogged block left where the boss's water was
+     * could otherwise keep the boss's water for ever.
      */
     static void takeBackWater(ServerLevel level, BlockPos pos, BlockState now, BlockState placed) {
         if (!placed.is(Blocks.WATER) || !now.hasProperty(BlockStateProperties.WATERLOGGED)

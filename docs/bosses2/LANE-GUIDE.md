@@ -415,7 +415,8 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     callback needs is copied into a local first; per-run sets ("hit once") are locals made in `onImpact`.** A later run
     of the attack must not change what an earlier `later()` sees.
 17. **Restore in `remove()`, never on chunk unload.** A chunk unload goes through `setRemoved(UNLOADED_TO_CHUNK)` and
-    must keep the edits for when the boss comes back. A boss's own extra cleanup goes in its `remove()` override (Frost:
+    must keep the edits for when the boss comes back. Before that it ends the boss's tracking (`onRemovedFromLevel` and
+    `EntityLeaveLevelEvent` with no removal reason yet; section 6, "Simulating a reload"). A boss's own extra cleanup goes in its `remove()` override (Frost:
     the intro shell, `FrostTitan.java:940`).
 18. **New attacks keep a stand-in `.animation(...)` until their own clip exists**, and the boss keeps
     `fullAnimationSet()` false until every clip is there.
@@ -562,7 +563,18 @@ Rules for writing them:
 - **Keep what a test watches on its floor**; tests that reach past the 16x16 floor (arena edits, big zones) get their
   own batch.
 - **Simulating a reload:** boss NBT saved, `setRemoved(UNLOADED_TO_CHUNK)`, new instance loaded; arena data saved and
-  loaded into the level's data storage.
+  loaded into the level's data storage. **It does not reproduce what `onRemovedFromLevel` and `EntityLeaveLevelEvent`
+  see on a real unload** (phase 3, step B review). Vanilla ends the tracking first, as the chunk goes out of reach
+  (`PersistentEntitySectionManager.updateChunkStatus` to HIDDEN, `stopTracking`), while `getRemovalReason()` is still
+  null; it marks the entity `UNLOADED_TO_CHUNK` only later, as it stores it (`processChunkUnload`), when the section is
+  out of reach and that removal ends no tracking: the hooks never see that reason. `setRemoved(UNLOADED_TO_CHUNK)` on a
+  tracked entity calls them with it, which the game never does (the Tide Titan's orphaned-tide watch passed its tests so
+  and never started in the game). And a chunk that comes back into reach before it unloads tracks the same instance
+  again without any `onAddedToLevel`. For anything that hooks the end of a tracking, test with a real unload: a far
+  chunk forced, the mob in it, the chunk let go (`setChunkForced(false)`), held with `holdGround` meanwhile
+  (`TideTitanTests.tideOrphanedByARealChunkUnload`, `FailedTestCleanupTests.heldGroundKeepsItsReloadedMob`); for the way
+  back before an unload, the level's entity manager both ways in one tick (`entityManager.updateChunkStatus`,
+  `tideComesBackWithItsTitanBeforeTheUnload`).
 - **Clean up**: `CoreTests.cleanUp(h, boss, player)` (discards the boss, removes the mock player, clears the Storm
   Titan's thunderstorm).
 - **A failed test cleans up after itself** (`test/FailedTestCleanup`, for every test, nothing to opt into). A test that
@@ -687,9 +699,12 @@ before you judge a shot. Back up the shots you report.
 - **A teleport is a blink only when announced** (phase 3 step B). The client snaps a boss to its next position only
   after a `BLINK_EVENT` (`CelestialBoss.snapsOnLerp`); every other move glides as vanilla's, however far (a boss sends
   its position every 3 ticks, so a dash of 3 blocks a tick arrives in 9-block steps that must still slide).
-  `CelestialBoss.teleportTo` announces it (`announceBlink()`), so a boss teleport through it needs nothing more; one by
-  `setPos` or `moveTo` calls `announceBlink()` first (the Leviathan's set-down at home). A dash, a lunge or a fall moves
-  by `move()` and never does. The showcase's `boss2_motion_*` steps log the client's moves (`[MotionCheck]`).
+  `CelestialBoss.teleportTo` announces it (`announceBlink(to)`), so a boss teleport through it needs nothing more; one by
+  `setPos` or `moveTo` calls `announceBlink(to)` first (the Leviathan's set-down at home). A dash, a lunge or a fall moves
+  by `move()` and never does. A teleport that goes nowhere announces nothing (`blinkMoves`: no move packet would come for
+  the flag, which would then snap the next real move within `BLINK_WAIT`). The client's flag logic is
+  `CelestialBoss.blinkLerp` (used up by the move it announced, kept on a packet with only a turn, dropped after
+  `BLINK_WAIT` ticks). The showcase's `boss2_motion_*` steps log the client's moves (`[MotionCheck]`).
 - The home teleport (beyond `HOME_LEASH` 48 blocks) waits for the running attack (at most 60 ticks); a gap closer that
   slides must stay within `HOME_LEASH - 4` of home.
 - The unreachable teleport counts only time without an attack.
