@@ -172,3 +172,38 @@ gave 24, 16 blocks of air over the floor 24, 24 blocks 14.
 rule (a synthetic Nether: found on the open sea, refused in rock, moved off a shore), and the arena round trip: the stage
 change cracks at least 20 cells of the real core into magma, and once the titan is gone the arena is as before. The flat
 overworld test level has no lava and no ceiling: those are checked in the shots.
+
+## What the merge must know
+
+**Shared files touched** (all additive, each in its own hunk):
+- `ruins/Ruins.java`: two processor registrations, `piers` (`PierProcessor`) and `seal_springs` (`SealSpringsProcessor`).
+- `ruins/SiteRules.java`: a new optional component `open` (`OpenRule`, default `NONE`); the old 15-argument constructor
+  stays, so every `new SiteRules(...)` elsewhere compiles unchanged. `ruins/SiteSearch.java`: `Terrain.open` (a default
+  method), `Reject.CLOSED`, the open rule in `rate` and `coarse` (only when `fixed_y` and `open` are set).
+- `ruins/RuinStructure.java`: optional `avoid` (`Avoid`) and `liquid_settings`; the old 7-argument constructor stays;
+  `avoids(ctx)`, `liquids()`; `findGenerationPoint` checks `avoid` first. `ruins/RuinPlacer.assemble` uses the owner's
+  liquid settings. `ruins/RuinCommands.java`: `sitebench` passes the open rule through and counts the sites `avoid` keeps
+  off (a longer line).
+- `client/RuinTour.java`: cameras under a ceiling (`ceiling`, `CEILING_UP`, `surfaceY`); nothing changes under the sky.
+- `test/FailedTestCleanupTests.java`: the running nested test stands 24 blocks above the failing one, not one grid step
+  east (with 863+ tests the cleanup test lands at the grid's east edge, where the neighbour's chunks did not tick and it
+  never started: the suite failed there every run). The other lanes hit it too.
+- `tools/ruins/data.py`: `ruin_structure(..., avoid=, liquid_settings=)`. `tools/ruins/preview.py`: the titan shrines'
+  colours. `tools/make_shrines.py`: `MIGRATED = {'frost', 'tide', 'storm', 'magma'}`.
+- `docs/ruins/RUIN-GUIDE.md`: piers, the open rule, sealed springs, the tour under a ceiling, `avoid`, liquid settings.
+- `src/generated` lang files: regenerated on the unchanged base 115bf28; run `runData` again after the merge.
+
+**Own files:** `tools/ruins/{tide,storm,magma,titan_kit}.py` and their data under `ruins/{tide,storm,magma}/`;
+`ruins/site/{Tide,Storm,Magma}Site.java`; `test/{Tide,Storm,Magma}RuinTests.java`; `ruins/PierProcessor.java`,
+`ruins/SealSpringsProcessor.java`.
+
+**Known limits.**
+- Tide: coasts are rare (about 4.5 % of cells in mixed land); a site's land side can rise up to 8 blocks over 44, and the
+  skirt then cuts a broad apron. Paths over water lie flush on the water's top with piers under them; a path ending in
+  deep water (over 24) gets only a deck.
+- Storm: few cells (the storm biomes are few; frost's zone takes 42 % of them). The rods' ring is kept by the old floor.
+- Magma: lava falls landing just outside the core's columns can still reach the outer floor; lava sea under a causeway
+  deeper than 24 gets only the deck under it. The GameTests cannot see the Nether: its lava, ceiling and springs are checked
+  in the shots (and by the synthetic site and spring tests).
+- The vault tests build in the superflat test world's air; a scan over a vault piece one block thick must not use an
+  inverted range (it walked off across the world and hung the batch: `tideVaultStaysDryInTheSea` guards it).
