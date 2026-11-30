@@ -250,6 +250,7 @@ def core(variant):
     beams(t, rnd, edge)
     S.prune(t, 0, 0, W - 1, W - 1)
     K.clear_above(t, C, RING_R, 0)  # hills higher than the walls are carved off them
+    K.clear_disc(t, C, edge, RING_R, 0)  # and the land inside the disc down to its floor
     K.age(t, rnd, AGING)
     t.jigsaw(C, 0, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:polished_blackstone_bricks')
     t.jigsaw(C, 0, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:polished_blackstone_bricks')
@@ -683,11 +684,13 @@ def main():
     save(causeway(322, 12, pool_id('vault_hall'), bend=1.5), 'vault_causeway_b')
     save(causeway(331, 22, pool_id('approach_end')), 'approach_a')
     save(causeway(332, 24, pool_id('approach_end'), bend=2.0), 'approach_b')
+    # The buildings in carved niches: where a causeway reaches the netherrack shore they stand in the rock's hollow, not
+    # half buried in it (seen at the first and second tours); over the lava sea the envelope is air for air.
     for v in range(2):
-        save(forge_tower(v), 'forge_tower_%s' % 'ab'[v])
-        save(forge_shrine(v), 'forge_shrine_%s' % 'ab'[v])
-        save(crucible_hall(v), 'crucible_hall_%s' % 'ab'[v])
-        save(magma_gate(v), 'magma_gate_%s' % 'ab'[v])
+        save(K.envelope(forge_tower(v)), 'forge_tower_%s' % 'ab'[v])
+        save(K.envelope(forge_shrine(v)), 'forge_shrine_%s' % 'ab'[v])
+        save(K.envelope(crucible_hall(v)), 'crucible_hall_%s' % 'ab'[v])
+        save(K.envelope(magma_gate(v)), 'magma_gate_%s' % 'ab'[v])
         save(ante(v), 'vault_ante_%s' % 'ab'[v])
     save(K.vault_stairs(VAULT_WALL, 'basalt', 'polished_blackstone', 'polished_blackstone_brick_stairs', lantern_niche, pool_id('vault_entry')),
          'vault_stairs')

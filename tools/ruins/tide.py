@@ -244,6 +244,7 @@ def core(variant):
     sunken_terrace(t, rnd, edge)
     S.prune(t, 0, 0, W - 1, W - 1)  # what the towers' doorways left hanging over them (a wall cap)
     K.clear_above(t, C, RING_R, G)  # hills higher than the walls are carved off them
+    K.clear_disc(t, C, edge, RING_R, G)  # and the land inside the disc down to its floor
     K.age(t, rnd, AGING)
     t.jigsaw(C, G, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:prismarine_bricks')
     t.jigsaw(C, G, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:prismarine_bricks')

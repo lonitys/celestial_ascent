@@ -125,6 +125,41 @@ def clear_above(t, c, ring_r, floor, up=16):
                 t.set(x, y, z, 'air')
 
 
+def clear_disc(t, c, edge, ring_r, floor, up=8):
+    """Template air over the whole floor disc beyond the fight ring (every column within edge(x, z), the broken edge's gaps
+    too), from the floor up to ``up`` over it, where nothing is set: on a hillside the land inside the ruin is carved down
+    to its floor (the second tour still showed lumps of a hill's dirt standing in the ring wall's gaps)."""
+    for x in range(t.w):
+        for z in range(t.d):
+            d = math.hypot(x - c, z - c)
+            if d <= ring_r or d > edge(x, z):
+                continue
+            for y in range(floor + 1, min(t.h, floor + up + 1)):
+                if t.get(x, y, z) is None:
+                    t.set(x, y, z, 'air')
+
+
+def envelope(t, margin=2, up=3, floor=0):
+    """The building t in a carved niche: a copy widened by ``margin`` on both sides and at the back (not the front: its door
+    socket stays on the front face, where the path or causeway meets it), with template air in every unset cell from over
+    the floor up to ``up`` over its top. On open ground or over the lava sea it is air for air; where a building of a rigid
+    ruin lands in rock (the magma shrine's netherrack shore) it stands in a niche instead of half buried."""
+    n = Tpl(t.w + 2 * margin, t.h + up, t.d + margin)
+    for (x, y, z), b in t.blocks.items():
+        n.put(x + margin, y, z, b)
+    for (x, y, z, tag) in t.entities:
+        n.entities.append((x + margin, y, z, tag))
+    n.floating_ok = {(x + margin, y, z) for (x, y, z) in t.floating_ok}
+    n.open_water, n.over_void = t.open_water, t.over_void
+    top = max(y for (x, y, z), b in t.blocks.items() if b[0] != 'minecraft:air')
+    for x in range(n.w):
+        for z in range(n.d):
+            for y in range(floor + 1, min(n.h, top + up + 1)):
+                if n.get(x, y, z) is None:
+                    n.set(x, y, z, 'air')
+    return n
+
+
 def entry(t, final='minecraft:air'):
     """A building's door socket: front middle, y = 1."""
     t.jigsaw(t.w // 2, 1, 0, 'north_up', DOOR, PATH_END, 'minecraft:empty', final)

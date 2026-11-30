@@ -246,6 +246,7 @@ def core(variant):
     S.prune(t, 0, 0, W - 1, W - 1)
     K.age(t, rnd, AGING)
     K.clear_above(t, C, RING_R, 0)  # hills higher than the walls are carved off them
+    K.clear_disc(t, C, edge, RING_R, 0)  # and the land inside the disc down to its floor
     t.jigsaw(C, 0, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:tuff_bricks')
     t.jigsaw(C, 0, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:tuff_bricks')
     t.jigsaw(W - 1, 0, C, 'east_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:tuff_bricks')
