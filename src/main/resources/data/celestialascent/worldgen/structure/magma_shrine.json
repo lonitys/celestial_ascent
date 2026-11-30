@@ -13,14 +13,14 @@
     "search_step": 12,
     "core_radius": 30,
     "sample_step": 6,
-    "outer_radius": 50,
+    "outer_radius": 64,
     "fixed_y": 31,
     "biome_share": 0.7,
     "water": "any",
     "open": {
       "above": 8,
       "core_share": 0.85,
-      "outer_share": 0.5
+      "outer_share": 0.6
     }
   }
 }

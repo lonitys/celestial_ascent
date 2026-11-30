@@ -715,10 +715,11 @@ def main():
     D.pool(P + 'vault_caps', [D.element(P + 'vault_cap', 1, vault_p)])
 
     # A ceiling dimension: no skirt (terrain 'none'), every piece rigid. The floor at the lava sea's top (fixed_y), the
-    # site out on the open sea: the floor's height lava or air with air over it on most of the core and half the ring.
+    # site out on the open sea: the floor's height lava or air with air over it on most of the core and of the ring out to 64
+    # (the causeways' buildings stand out to about 60: an outer building found in the netherrack shore at the first tour).
     D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', step='top_layer_modification', site={
-        'search_radius': 24, 'search_step': 12, 'core_radius': 30, 'sample_step': 6, 'outer_radius': 50, 'fixed_y': FIXED_Y,
-        'biome_share': 0.7, 'water': 'any', 'open': {'above': 8, 'core_share': 0.85, 'outer_share': 0.5}})
+        'search_radius': 24, 'search_step': 12, 'core_radius': 30, 'sample_step': 6, 'outer_radius': 64, 'fixed_y': FIXED_Y,
+        'biome_share': 0.7, 'water': 'any', 'open': {'above': 8, 'core_share': 0.85, 'outer_share': 0.6}})
     D.structure_set(SID, 24, 9, 715261004)
     D.tags(SID, BIOMES)
     print('magma shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')

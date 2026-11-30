@@ -40,11 +40,21 @@ it). Tablets: `tidecallers` (sea shrine, cistern), `sigil` (antechamber), `sleep
   processor, `celestialascent:piers` (`ruins/PierProcessor`, registered in `Ruins`, right after `terrain_steps`), builds piers
   under a path wherever it lies on water: pillars along its edges every 4 blocks to the bed, arches between, a deck under
   the middle. The path lies flush on the water's top as a causeway; on land nothing changes.
-- **Buildings at the water's edge keep the skirt's shore** (sand up to their pad, 2.5 blocks round them); no `no_shore`.
+- **Buildings stand in the water on their foundations** (`no_shore: ["ruins/tide/"]`): with the skirt's shore the first tour
+  showed grass islets round them (an ocean biome's shore is grass).
+- **No waterlogging from the sea** (`liquid_settings: ignore_waterlogging`, a new structure option): the first tour found the
+  vault flooded at a deep coast, where the jigsaw had put part of it in the open sea and every chest, lantern and slab placed
+  where the water was came out waterlogged, pouring it into the sealed rooms. `tideVaultStaysDryInTheSea` builds the vault
+  with water at every waterloggable block's place and finds none waterlogged and no water in it but the cistern's.
 - **Biomes:** warm and temperate coasts only (`beach`, `ocean`, `lukewarm_ocean`, `warm_ocean`, `deep_ocean`,
   `deep_lukewarm_ocean`). A cold coast's land is snowy, and the titan's tide refuses to rise where it would freeze.
 - **Exclusion:** villages, 8 chunks (frost's), as a village's houses can reach a beach.
 - **Loot:** R-1's scaffolding kept (it already follows the rule; the derived loot test passes).
+
+**Shots** (first tour, three sites: (-19824, 28032), (29680, 19696), (-38368, -22064); audits 0 floating bottom columns of
+1584 to 1714, 0 blocks in the fight rings; the boss check: the tide rose round the titan on the real floor, filled its
+circle, and the arena came back block for block). Fixed after it: the flooded vault, the grass islets, the gate arches full
+of dirt on the land side (`titan_kit.open_arch`), the land left on the walls' stumps (`clear_above`).
 
 **Find rate** (`sitebench tide_shrine`, dev world seed 1448277976, 3 areas of 81 cells round (3000, 3000), (-6000, 2000),
 (2000, -7000)): as first written (biome share 0.4) 9 of 243 cells (3.7 %; refused mostly `biome`, 209: no coast in
@@ -60,3 +70,105 @@ Five finds far out (-20000 30000, 30000 20000, -40000 -20000, 24000 -36000, -520
 **Tests** (`TideRuinTests`): generates, vault, deterministic, altar where predicted, 64 starts, and the arena round trip:
 the Tide Titan's stage change raises its tide on the real core (at least 220 water blocks, no flowing water, the reef
 standing), and once it is gone the arena is as before.
+
+## Storm shrine
+
+**What it is.** A wind-scoured mountaintop sanctum (core 71 x 71, three variants, floor at the template's bottom layer as
+frost's): the old storm shrine's fight floor block for block (calcite and copper, pillars at 12 with their rods and amethyst,
+dais and altar); scorched paving in the fight ring (star-shaped splashes of basalt and blackstone where the sky struck,
+broken rods lying on the ground, a copper bulb sunk in the floor here and there); a broken wall of tuff bricks banded with
+oxidised copper, four gates with rods on their pillars and wind-torn banners on their outer faces, arches over some; rod
+towers on the diagonals, one struck down to a stump with its top scattered black; storm-caller statues (polished tuff, a
+copper head, a staff) at the north and south gates. Outer pieces: rod towers and weather chapels (copper roofs) on the wings,
+the conductor hall (copper grates in its floor) over the vault, a long stair up the slope (approach 24 or 27 blocks, the
+steps processor turns climbs into stairs) to an arrival gate. Vault of tuff and copper: antechamber (sigil tablet),
+corridors, treasury, the capacitor hall (rows of lit copper bulbs, budding amethyst), the callers' crypt; storm wisps on watch
+(`Guardian`), two per chamber. Tablets: `rodkeepers` (chapel, capacitor), `sigil`, `sleeper` (crypt), `keepers` (treasury).
+
+**Decisions.**
+- **The rods' ring.** The Storm Titan drives six rods into the floor 7 blocks round where it stands (nudged up to 2 blocks
+  and 0.24 rad), only into air or low plants. The old floor already keeps the ring at 7 from the altar open (its amethyst
+  stands at 8 to 12); nothing was moved. `stormRodRingIsOpenOnTheCore` checks every cell of the ring on six seeds (all three
+  core variants): a full floor block, two blocks of air over it.
+- **Guardians:** storm wisps only (no vexes: they fly through walls and out of the vault; no charged creepers).
+- **Exclusion:** frost, 6 chunks (`D.structure_set(..., exclusion=('celestialascent:frost_shrine', 6))`), as the guide says.
+- **Villages:** a find on a meadow lay on a village: its dirt paths floated 4 to 7 blocks over the arena, where the skirt
+  had cut the land after the village's paths were laid on it. The set's one exclusion zone is frost's, so ruins got a new
+  option, `"avoid": [{"set": "minecraft:villages", "chunks": 8}]` (`RuinStructure.Avoid`, see the guide): no start within 8
+  chunks of a village cell whose biome takes a village. `stormKeepsOffVillages` checks both sides.
+- **Loot:** R-1's scaffolding kept.
+
+**Shots** (first tour, three sites in meadows and windswept hills, floors at 122 to 130; audits 0 floating, 0 in the rings;
+the boss check: six rods round the titan, the arena restored block for block). Fixed after it: grass caps on the ring
+wall's stumps where the hill rose higher than the wall (the skirt never cuts into a build, so its cut stopped a block
+above the stumps): `clear_above` carves the land off everything standing beyond the fight ring; dirt under the gate arches
+(`open_arch`); fresh orange copper keystones (now weathered), a busy black-and-white ring (now tuff and andesite), the
+conductor hall's copper grates showing the dirt under them (now cut copper).
+
+**Find rate** (`sitebench storm_shrine`, 3 areas of 81 cells): in the guide's mixed lowland areas ((3000, 3000),
+(-6000, 2000), (2000, -7000)) 0 of 243 (no storm biome in reach: refused 235 `biome`, 8 `steep`). In mountain country
+(round the three finds, (-27936, 40352), (29184, 16592), (-40976, -24928)) 8 of 243 accepted as shipped (spread 6, rise
+and drop 10, biome share 0.8, min_y 85), 5 of them outside frost's zone, which takes 102 of 243 cells (42 %). Looser rules
+(spread 7, rise and drop 12, biome share 0.7, min_y 80) found the same 8; stricter (spread 5, rise and drop 8) 5. The
+biomes, not the rules, set the rate: the storm biomes are few, and flat ground among them fewer.
+
+**Tests** (`StormRuinTests`): generates, vault, deterministic, altar where predicted, 64 starts, the rods' ring, the village
+rule, and the arena round trip: the stage change grows at least 5 of the 6 rods on the real core, and once the titan is
+gone the arena is as before.
+
+## Magma shrine
+
+**What it is.** A sunken forge-temple out on the Nether's lava sea (core 71 x 71, three variants). The old magma shrine's
+fight floor block for block (polished blackstone, its bricks, gilded blackstone, magma rings; basalt and crying obsidian
+pillars at 12 with lava cauldrons and shroomlights; dais and altar). Outer ring: a broken wall of blackstone bricks with
+gilded traces and magma veins, gate pillars crowned with lava cauldrons, chains from the arches' keystones, forge towers (a
+hearth and an anvil inside), titan statues with magma heads, and broken crane beams reaching out past the floor's edge with
+chains hanging over the lava. Rigid causeways (5 wide, their edges broken, never their middle, lanterns on posts, three
+blocks of air over them) lead to forge towers, forge shrines, the crucible hall and an arrival gate. Vault of polished
+blackstone: antechamber (sigil tablet, a magma brood on watch), corridors, treasury (magma cubes), forge hall (anvils,
+hearths, a brood and a blaze), the crucible (a lava basin two deep sunk into the floor, magma cubes in it). Tablets:
+`smiths` (forge shrine, crucible), `sigil`, `sleeper` (forge hall), `keepers` (treasury).
+
+**Decisions.**
+- **A ceiling dimension:** no skirt, no terrain matching pieces, no terrain steps; every piece rigid, joined jigsaw to
+  jigsaw (the buildings' door sockets at y = 0, so their floors line up with the causeways'; frost's y = 1 suits a building
+  on a terrain matching path only). `fixed_y` 31: the floor replaces the lava's top.
+- **Foundations on purpose:** basalt stilts every 4 blocks down through the lava to its bed with arches between (core,
+  buildings, causeways: `solid_depth` 2, `max_depth` 24); where the bed lies deeper only the top layer is built.
+- **Finding the lava sea:** with `fixed_y` nothing was sampled, so the core could land in the netherrack and carve its arena
+  out of rock. New site rule `open` (see the guide): the generator's block at 31 lava or air with 8 of air over it on 85 %
+  of the core's samples (radius 30) and 60 % of the ring's (to 64).
+- **The fight ring open to its headroom:** two finds had netherrack overhangs in the ring (303 and 824 blocks over 1 high
+  between 7 and 14 over the floor); the template now keeps the whole ring air to 15 over the floor (the rest of the disc
+  to 8): on the open sea it is air for air.
+- **Nether wastes only:** a find in the basalt deltas had 4144 blocks in its ring: the biome's own basalt columns, placed
+  after the structures. The old shrine stood in both.
+- **The floor the titan needs:** within 16 of home its stage-2 cracks take its shrine's own stone (polished blackstone, its
+  bricks, gilded blackstone) or natural ground, beyond only natural ground: the terrace is shrine stone to 16, the ring
+  beyond blackstone, basalt, netherrack and magma; the avenues inside the ring natural blackstone. The fist charge stops
+  before lava and drops: the floor is solid to the disc's edge (31 to 37). `magmaFightFloorCracksAndHoldsTheCharge`
+  checks both on six seeds.
+- **No lava in the core** (only lava cauldrons): no fire, nothing to be knocked into inside the arena.
+- **The Nether's lava springs sealed:** the first tour found lava falls from the ceiling pouring onto the fight floor in two
+  of three arenas (springs are placed after surface structures). New processor `celestialascent:seal_springs` in the core's
+  list turns every lava source with air beside or under it over the core's columns (2 to 96 blocks over the floor) into
+  netherrack; the ruin's step is `top_layer_modification`, after the springs. `magmaSealsTheSpringsOverItsFloor`.
+  Springs outside the core's 71 x 71 columns are not sealed: a fall landing just beyond the disc's edge can still spread
+  onto the outer floor.
+- **Loot:** R-1's scaffolding kept.
+
+**Shots** (first tour, three sites: (-2688, 4608), (4032, 2832), (-5632, -3728); audits 0 floating, 0 in the rings after
+the headroom fix; the boss check: cracks on the real floor, the arena restored). Fixed after it: the lava falls (above), an
+outer building in the netherrack shore (the open ring widened to 64), overhangs and basalt columns in the ring (headroom,
+nether wastes only).
+
+**Find rate** (`execute in minecraft:the_nether run celestialascent ruins sitebench magma_shrine`, 3 areas of 81 cells
+round (400, 400), (-800, 300), (300, -900)): before the open rule (biome share 0.7 only, basalt deltas still in) 141 of 243
+(58 %); open 8 / 0.85 / 0.5 within 50: 51 (21 %) with the deltas, 39 (16 %) in the wastes alone; as shipped (open 8 /
+0.85 / 0.6 within 64) 32 of 243 (13 %, refused about 80 `closed`, 140 `biome`). Stricter rings cost more: 0.7 within 64
+gave 24, 16 blocks of air over the floor 24, 24 blocks 14.
+
+**Tests** (`MagmaRuinTests`): generates, vault, deterministic, altar where predicted, 64 starts, the fight floor, the site
+rule (a synthetic Nether: found on the open sea, refused in rock, moved off a shore), and the arena round trip: the stage
+change cracks at least 20 cells of the real core into magma, and once the titan is gone the arena is as before. The flat
+overworld test level has no lava and no ceiling: those are checked in the shots.
