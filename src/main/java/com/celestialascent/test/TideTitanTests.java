@@ -35,10 +35,12 @@ import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.entity.Visibility;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -50,6 +52,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 
 /**
@@ -1612,6 +1615,180 @@ public final class TideTitanTests {
             CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(h.getLevel()).count(boss[0].getUUID()), "records left");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
             h.succeed();
+        });
+    }
+
+    /**
+     * The hand-off on a real chunk unload, not a simulated one. Vanilla ends a titan's tracking as its chunk goes out of
+     * reach ({@code onRemovedFromLevel} and the {@code EntityLeaveLevelEvent}, with no removal reason yet) and marks it
+     * {@code UNLOADED_TO_CHUNK} only as it stores it, when that removal no longer ends a tracking; a test's
+     * {@code setRemoved(UNLOADED_TO_CHUNK)} on a tracked titan (the two tests above) is not what the game does, and the
+     * hand-off never happened in the game while it waited for that reason. Here the titan raises its tide on the floor
+     * and is then carried into a far chunk this test holds (forced, then let go, as {@code heldGroundKeepsItsReloadedMob}
+     * does): that chunk unloads with it, the tide is watched without it, and with a slab put into its water, the reef
+     * wall broken drains it on the next tick and dries the slab. The far chunk loaded again brings the titan back from
+     * disk with no tide left to watch. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1500, batch = "tide_orphan_real")
+    public static void tideOrphanedByARealChunkUnload(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(h);
+        BlockPos slab = new BlockPos(5, 2, 5);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        AiRuleTests.pin(boss[0], p);
+        boss[0].setTarget(p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        UUID id = boss[0].getUUID();
+        BlockPos farAt = h.absolutePos(new BlockPos(8, 2, 8)).offset(300, 40, -700);
+        ChunkPos chunk = new ChunkPos(farAt);
+        Vec3 far = new Vec3(chunk.getMiddleBlockX() + 0.5, farAt.getY(), chunk.getMiddleBlockZ() + 0.5);
+        FailedTestCleanup.holdGround(h, new AABB(far, far).inflate(24, 400, 24));
+        int[] step = {0}, ticked = {0};
+        long[] wait = {0}, until = {0};
+        BlockPos[] gap = {null};
+        h.onEachTick(() -> {
+            long now = level.getGameTime();
+            switch (step[0]) {
+                case 0 -> { // the tide stands: a slab into its water, then the titan carried to the far chunk
+                    if (!boss[0].hasTide()) {
+                        if (h.getTick() > impact + 200) h.fail("the tide did not rise");
+                        return;
+                    }
+                    until[0] = now - 1 + TideTitan.TIDE_TICKS; // it rose on an earlier tick: its time is up before this
+                    h.assertTrue(level.getFluidState(h.absolutePos(slab)).isSource(), "the slab's place is tide water");
+                    level.setBlock(h.absolutePos(slab), Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), Block.UPDATE_ALL);
+                    gap[0] = boss[0].tideReef().get(0);
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    level.getChunk(chunk.x, chunk.z);
+                    AiRuleTests.unpin(boss[0]);
+                    boss[0].setTarget(null);
+                    boss[0].setNoAi(true);
+                    boss[0].setNoGravity(true);
+                    boss[0].setHome(BlockPos.containing(far));
+                    boss[0].teleportTo(far.x, far.y, far.z);
+                    ticked[0] = boss[0].tickCount;
+                    wait[0] = now + 300;
+                    step[0] = 1;
+                }
+                case 1 -> { // it ticks in the far chunk, still watching its own tide; then the chunk is let go
+                    if (!level.isPositionEntityTicking(boss[0].blockPosition()) || boss[0].tickCount <= ticked[0] + 1) {
+                        if (now > wait[0]) h.fail("the titan never ticked in the far chunk");
+                        return;
+                    }
+                    h.assertFalse(TideTitan.tideOrphaned(id), "a titan in a ticking chunk watches its tide itself");
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    wait[0] = now + 600;
+                    step[0] = 2;
+                }
+                case 2 -> { // the far chunk unloads, the titan with it: the tide is watched without it
+                    if (!boss[0].isRemoved()) {
+                        if (now > wait[0]) h.fail("the far chunk did not unload");
+                        return;
+                    }
+                    h.assertTrue(now < until[0], "the far chunk unloaded before the tide's time was up");
+                    CoreTests.eq(h, net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK, boss[0].getRemovalReason(), "how the titan went");
+                    h.assertTrue(level.getEntity(id) == null, "the titan is not in the level");
+                    h.assertTrue(TideTitan.tideOrphaned(id), "the tide is watched without its titan");
+                    h.assertFalse(water(h, false).isEmpty(), "the tide's water stands");
+                    CoreTests.eq(h, List.of(slab), soaked(h, List.of(slab)), "the slab is waterlogged");
+                    level.destroyBlock(gap[0], false); // as a player breaks it: neighbours woken
+                    step[0] = 3;
+                }
+                case 3 -> { // the next tick: drained through the record, before any water flowed
+                    CoreTests.eq(h, List.of(), water(h, false), "water right after the gap");
+                    CoreTests.eq(h, List.of(), soaked(h, List.of(slab)), "the slab after the drain");
+                    h.assertFalse(TideTitan.tideOrphaned(id), "the drained tide is let go");
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    wait[0] = now + 600;
+                    step[0] = 4;
+                }
+                case 4 -> { // the far chunk loaded again: the titan comes back from disk, with no tide to watch
+                    if (!(level.getEntity(id) instanceof TideTitan back) || back.tickCount < 2) {
+                        if (now > wait[0]) h.fail("the titan did not come back from disk");
+                        return;
+                    }
+                    h.assertFalse(back.hasTide(), "the titan back from disk has no tide");
+                    h.assertFalse(TideTitan.tideOrphaned(id), "and no tide is watched for it");
+                    back.discard();
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    level.getServer().getPlayerList().remove(p);
+                    quietly(h, Blocks.AIR.defaultBlockState(), List.of(slab));
+                    CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+                    CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(level).count(id), "records left");
+                    CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
+                    step[0] = 5;
+                    h.succeed();
+                }
+                default -> {}
+            }
+        });
+    }
+
+    /**
+     * A titan whose chunk goes out of reach and comes back into reach before it unloads (vanilla's chunk status change,
+     * both ways in one tick, through the level's entity manager): the tide goes to the watch as the titan's tracking
+     * ends, and the same titan takes it back on its next tick (vanilla calls no {@code onAddedToLevel} for a tracking
+     * that starts again), so no watch is left on its water: one left there would drain a later tide of the titan by its
+     * tags. The titan alone watches it again: the reef wall broken drains it on the next tick. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "tide_orphan_back")
+    public static void tideComesBackWithItsTitanBeforeTheUnload(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        UUID id = boss[0].getUUID();
+        int[] step = {0}, ticked = {0}, at = {0};
+        h.onEachTick(() -> {
+            switch (step[0]) {
+                case 0 -> { // the tide stands: the titan's chunk out of reach and back in one tick
+                    if (!boss[0].hasTide()) {
+                        if (h.getTick() > impact + 200) h.fail("the tide did not rise");
+                        return;
+                    }
+                    ChunkPos c = new ChunkPos(boss[0].blockPosition());
+                    Visibility was = level.isPositionEntityTicking(boss[0].blockPosition()) ? Visibility.TICKING : Visibility.TRACKED;
+                    level.entityManager.updateChunkStatus(c, Visibility.HIDDEN);
+                    h.assertTrue(level.getEntity(id) == null, "its tracking ended");
+                    h.assertFalse(boss[0].isRemoved(), "not removed: its chunk has not unloaded");
+                    h.assertTrue(TideTitan.tideOrphaned(id), "the tide is watched without its titan");
+                    level.entityManager.updateChunkStatus(c, was);
+                    h.assertTrue(level.getEntity(id) == boss[0], "the same titan is tracked again");
+                    ticked[0] = boss[0].tickCount;
+                    at[0] = (int) h.getTick();
+                    step[0] = 1;
+                }
+                case 1 -> { // its next tick takes the tide back
+                    if (boss[0].tickCount == ticked[0]) {
+                        if (h.getTick() > at[0] + 100) h.fail("the titan never ticked again");
+                        return;
+                    }
+                    h.assertFalse(TideTitan.tideOrphaned(id), "its next tick took the tide back from the watch");
+                    h.assertTrue(boss[0].hasTide(), "its tide stands");
+                    level.destroyBlock(boss[0].tideReef().get(0), false);
+                    step[0] = 2;
+                }
+                case 2 -> { // the next tick: the titan's own watch drained it
+                    h.assertFalse(boss[0].hasTide(), "the reef gap drained the tide");
+                    CoreTests.eq(h, List.of(), water(h, false), "water right after the gap");
+                    at[0] = (int) h.getTick();
+                    step[0] = 3;
+                }
+                case 3 -> {
+                    if (h.getTick() < at[0] + 15) return;
+                    CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+                    done(h, boss[0], p);
+                    CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+                    step[0] = 4;
+                    h.succeed();
+                }
+                default -> {}
+            }
         });
     }
 

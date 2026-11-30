@@ -100,8 +100,9 @@ import java.util.function.Predicate;
  * block counts as open: {@link #sideTight}); so no flowing water and no new water source ever forms outside the record.
  * The whole layer is placed in one tick or not at all; not near lava, not where it would freeze, and never a wall
  * block into a creature. The titan watches the tide every tick: when something it rests on goes (its reef wall, the
- * floor, a wall beside it), the whole tide drains on the next tick, before water could flow out; with the titan unloaded
- * the level goes on watching it ({@link #ORPHANS}). Without arena edits a steady tide field slows instead (and the
+ * floor, a wall beside it), the whole tide drains on the next tick, before water could flow out; with the titan away
+ * (its chunk out of reach, on its way to unloading) the level goes on watching it ({@link #ORPHANS}). Without arena
+ * edits a steady tide field slows instead (and the
  * attack's version stings too). A hidden target is dragged out of its cover by a water spout. The whirlpool's pull goes
  * through {@code SafePush.walkablePull} (walkable on land, ice, in water and in the air), the undertow's through
  * {@code SafePush.sprintablePull} (one to sprint out of: on land it draws a walker in and lets a sprinter go; on ice, in
@@ -818,13 +819,15 @@ public class TideTitan extends TitanBoss {
     private static final Set<TideTitan> WATCHED = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
-     * Tides whose titan was unloaded while they stood (a chunk unload; by the titan's UUID; server thread only). The
+     * Tides whose titan went away while they stood (its tracking ended as its chunk went out of reach, on its way to
+     * unloading, or a player left with it: {@link #onRemovedFromLevel}; by the titan's UUID; server thread only). The
      * record ends them at their time, the titan or no titan, but their closure is the titan's to watch: a player
      * breaking the reef wall beside the titan's unloaded chunk let the water pour out, its flow free to make new sources
      * outside the record. So {@link TideWatch} goes on checking each one as the titan would ({@link #tideClosed(Level,
      * Set)}) and drains it through the record as soon as it opens; it lets go once its time is up or the titan is back
-     * (its {@link #scanTide} takes its tide over again). Not saved: a server restart forgets them (the record still ends
-     * them at their time).
+     * (its {@link #scanTide} takes its tide over again: a titan loaded again, or one whose chunk came back into reach
+     * before it unloaded, {@link #tick}). Not saved: a server restart forgets them (the record still ends them at their
+     * time).
      */
     private static final Map<UUID, OrphanTide> ORPHANS = new HashMap<>();
 
@@ -883,19 +886,38 @@ public class TideTitan extends TitanBoss {
     }
 
     /**
-     * An unload (its chunk, or a player's leaving) with its tide standing hands the tide to {@link TideWatch}
-     * ({@link #ORPHANS}): its closure is still watched while the titan is away. A removal for good drains it instead
-     * ({@code remove}, the arena's restore).
+     * Its tracking ends with its tide standing and no removal for good: the tide goes to {@link TideWatch}
+     * ({@link #ORPHANS}), its closure still watched while the titan is away, and the titan stops watching it itself.
+     * <p>
+     * A real chunk unload ends the tracking <em>before</em> it marks the titan unloaded: the chunk goes out of reach
+     * first ({@code PersistentEntitySectionManager.updateChunkStatus} to HIDDEN, {@code stopTracking}), which calls this
+     * with no removal reason yet; only later is the titan stored and marked {@code UNLOADED_TO_CHUNK}
+     * ({@code processChunkUnload}), when its section is out of reach and that removal no longer ends a tracking. So no
+     * reason means its chunk left tracking (or it moved into one that had): it unloads next, or its chunk comes back into
+     * reach before that and the titan takes its tide back on its next tick ({@link #tideHandedOff}). A player leaving
+     * with it ({@code UNLOADED_WITH_PLAYER}) and a test's simulated unload ({@code setRemoved(UNLOADED_TO_CHUNK)} on a
+     * tracked titan) hand it off too. A removal for good drains it instead ({@code remove}, the arena's restore).
      */
     @Override
     public void onRemovedFromLevel() {
         RemovalReason reason = getRemovalReason();
-        if (level() instanceof ServerLevel sl && (reason == RemovalReason.UNLOADED_TO_CHUNK || reason == RemovalReason.UNLOADED_WITH_PLAYER)
+        if (level() instanceof ServerLevel sl && (reason == null || reason == RemovalReason.UNLOADED_TO_CHUNK || reason == RemovalReason.UNLOADED_WITH_PLAYER)
                 && !tideWater.isEmpty()) {
             ORPHANS.put(getUUID(), new OrphanTide(sl, Set.copyOf(tideWater), tideUntil));
+            WATCHED.remove(this);
+            tideHandedOff = true;
         }
         super.onRemovedFromLevel();
     }
+
+    /**
+     * Whether this titan handed its tide to {@link TideWatch} as its tracking ended ({@link #onRemovedFromLevel}). If it
+     * ticks again (its chunk came back into reach before it unloaded: vanilla calls no {@code onAddedToLevel} then, the
+     * same instance just tracks and ticks again), it looks its tide up again from the record ({@link #scanTide}, which
+     * takes it back from the watch): the watch may have drained it meanwhile, and a watch left on its old water would
+     * later drain a new tide by the titan's tags.
+     */
+    private boolean tideHandedOff;
 
     /** The standing tide's water, both layers (kept in memory, read from the saved record after a reload). */
     private final Set<BlockPos> tideWater = new HashSet<>();
@@ -1165,6 +1187,7 @@ public class TideTitan extends TitanBoss {
      */
     private void drainTide() {
         if (!(level() instanceof ServerLevel)) return;
+        if (!tideScanned) scanTide(); // its water and the players' blocks it soaked, after a reload or a hand-off
         List<BlockPos> soaked = new ArrayList<>();
         for (BlockPos p : tideWater) {
             if (level().isLoaded(p) && waterlogged(level().getBlockState(p))) soaked.add(p);
@@ -1320,9 +1343,17 @@ public class TideTitan extends TitanBoss {
         playSound(SoundEvents.GENERIC_SPLASH, 3f, 0.6f);
     }
 
-    /** Finds a standing tide again after a reload; from then on {@link TideWatch} checks it as each level tick begins. */
+    /**
+     * Finds a standing tide again after a reload, or after its chunk came back into reach before it unloaded
+     * ({@link #tideHandedOff}: first thing, so nothing it does this tick sees the tide it handed off); from then on
+     * {@link TideWatch} checks it as each level tick begins.
+     */
     @Override
     public void tick() {
+        if (tideHandedOff && !level().isClientSide && !isRemoved()) {
+            tideHandedOff = false;
+            tideScanned = false;
+        }
         super.tick();
         if (!level().isClientSide && !isRemoved() && !tideScanned) scanTide();
     }
