@@ -11,10 +11,10 @@
   "site": {
     "search_radius": 16,
     "search_step": 8,
-    "core_radius": 36,
+    "core_radius": 48,
     "sample_step": 6,
     "max_spread": 6,
-    "outer_radius": 48,
+    "outer_radius": 56,
     "max_outer_rise": 8,
     "max_outer_drop": 7,
     "water": "any",

@@ -7,6 +7,7 @@ import com.celestialascent.ruins.RuinPlacer;
 import com.celestialascent.ruins.RuinStructure;
 import com.celestialascent.ruins.site.StarGateSite;
 import com.celestialascent.stars.StarGatePedestalBlock;
+import com.celestialascent.stars.StarCompassItem;
 import com.celestialascent.stars.StarPortalBlock;
 import com.celestialascent.stars.StarPortalBlock.Arrival;
 import com.celestialascent.stars.Stars;
@@ -48,6 +49,101 @@ public final class StarGateRuinTests {
     static final int GEN_X = 60000, VAULT_X = 60500, DET_X = 61000, Z = 12000;
 
     static final RuinChecks.Case GATE = RuinChecks.Case.of(StarGateSite.SITE, "ruins/star_gate/vault_hall", "star_gate/sigil");
+    /** The compact gate (R-2c fix round): the main gate's vault table, inscriptions and plaza. */
+    static final RuinChecks.Case COMPACT = new RuinChecks.Case(StarGateSite.COMPACT.structure(), "ruins/star_gate/vault_hall", "star_gate/sigil",
+            StarGateSite.SITE.vault().table(), StarGateSite.SITE.arenas());
+    static final int COMPACT_Z = 12500;
+
+    /**
+     * The compact gate generates in full on flat land (R-2c fix round): its core first and its skirt right after it, the
+     * pedestal in the core's middle at the ground's height, the plaza open, the pedestal reachable, nothing of it floating
+     * (its vault: compactGateStartsAlwaysHaveTheirVault, at a real height).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void compactGateGeneratesWithItsVault(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, COMPACT, GEN_X, COMPACT_Z);
+        h.assertTrue(start.isValid(), "the compact gate assembles");
+        var names = start.getPieces().stream().map(com.celestialascent.ruins.RuinAudit::name).toList();
+        h.assertTrue(names.get(0).contains("compact_core_"), "its core first: " + names);
+        h.assertTrue(start.getPieces().get(1) instanceof com.celestialascent.ruins.RuinSkirtPiece, "its skirt right after the core");
+        var area = RuinChecks.area(start);
+        RuinChecks.restore(level, area);
+        try {
+            RuinPlacer.place(level, start);
+            BlockPos pedestal = COMPACT.main().findAltar(level, start);
+            h.assertTrue(pedestal != null, "the pedestal stands in the core");
+            var core = RuinStructure.core(start).getBoundingBox();
+            CoreTests.eq(h, (core.minX() + core.maxX()) / 2, pedestal.getX(), "the pedestal in the core's middle (x)");
+            CoreTests.eq(h, RuinChecks.ground(level, GEN_X, COMPACT_Z), COMPACT.main().floor(pedestal), "the plaza at the ground's height");
+            CoreTests.eq(h, List.of(), RuinChecks.arenaProblems(level, start, COMPACT.arenas()), "what is wrong with the plaza");
+            var audit = com.celestialascent.ruins.RuinAudit.audit(level, start, COMPACT.arenas());
+            h.assertTrue(audit.checked() > 500 && audit.floating() == 0, "nothing of it floats: " + audit);
+        } finally {
+            RuinChecks.restore(level, area);
+        }
+        h.succeed();
+    }
+
+    /**
+     * The compact gate comes out the same in either chunk order (west to east, then east to west, each from a fresh start),
+     * and another seed gives another layout. (The shared check's trees stand beyond its smaller skirt's reach.)
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void compactGateIsTheSameInAnyChunkOrder(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, COMPACT, DET_X, COMPACT_Z);
+        var area = RuinChecks.area(start);
+        var order = RuinPlacer.chunks(start.getBoundingBox());
+        try {
+            RuinChecks.restore(level, area);
+            RuinPlacer.place(level, start, order);
+            List<BlockState> first = read(level, area);
+            RuinChecks.restore(level, area);
+            var reversed = new java.util.ArrayList<>(order);
+            java.util.Collections.reverse(reversed);
+            RuinPlacer.place(level, RuinChecks.start(level, COMPACT, DET_X, COMPACT_Z), reversed);
+            h.assertTrue(first.equals(read(level, area)), "the same blocks in either chunk order");
+        } finally {
+            RuinChecks.restore(level, area);
+        }
+        var names = new java.util.HashSet<String>();
+        for (long seed = 0; seed < 8; seed++) {
+            var core = RuinStructure.core(RuinChecks.start(level, COMPACT, DET_X, COMPACT_Z, seed));
+            names.add(com.celestialascent.ruins.RuinAudit.name(core) + " " + core.getRotation());
+        }
+        h.assertTrue(names.size() > 1, "other seeds, other layouts: " + names);
+        h.succeed();
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void compactGatePedestalLandsWherePredicted(GameTestHelper h) {
+        RuinChecks.altarWherePredicted(h, COMPACT, GEN_X + 160, COMPACT_Z + 160);
+        h.succeed();
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void compactGateStartsAlwaysHaveTheirVault(GameTestHelper h) {
+        RuinChecks.manyStarts(h, COMPACT, GEN_X + 200, COMPACT_Z + 200, 64);
+        h.succeed();
+    }
+
+    /**
+     * Both gates share the star gate's set (main weight 9, compact 1: vanilla tries the other when the drawn one finds no
+     * site) and its structure tag (the star compass finds both).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void bothGatesShareTheSetAndTheCompassTag(GameTestHelper h) {
+        var access = h.getLevel().registryAccess();
+        var set = access.registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET)
+                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "star_gate"));
+        h.assertTrue(set != null, "the star gate's set");
+        var ids = set.structures().stream().map(e -> e.structure().unwrapKey().orElseThrow().location().getPath() + ":" + e.weight()).toList();
+        CoreTests.eq(h, List.of("star_gate:9", "star_gate_compact:1"), ids, "the set's structures and weights");
+        var tag = access.registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getTag(StarCompassItem.STAR_GATE).orElseThrow();
+        CoreTests.eq(h, 2, tag.size(), "the compass's tag holds both gates");
+        h.succeed();
+    }
 
     /** The star gate generates in full: core, skirt, four paths, two outlying buildings, the archive and the arrival arch. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
@@ -97,13 +193,14 @@ public final class StarGateRuinTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void starGateOpensOnTheRuin(GameTestHelper h) {
         ServerLevel level = h.getLevel();
+        for (RuinChecks.Case gate : List.of(GATE, COMPACT)) // the main gate, then the compact one: the same gate, opened the same way
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 5, 8}) {
-            StructureStart start = RuinChecks.start(level, GATE, GEN_X + 500, Z, seed);
+            StructureStart start = RuinChecks.start(level, gate, GEN_X + 500, Z, seed);
             var area = RuinChecks.area(start);
             RuinChecks.restore(level, area);
             RuinPlacer.place(level, start);
-            BlockPos pedestal = GATE.main().findAltar(level, start);
-            h.assertTrue(pedestal != null, "the pedestal stands in the core (seed " + seed + ")");
+            BlockPos pedestal = gate.main().findAltar(level, start);
+            h.assertTrue(pedestal != null, "the pedestal stands in the core (seed " + seed + ", " + gate.structure() + ")");
             var state = level.getBlockState(pedestal);
             h.assertFalse(state.getValue(StarGatePedestalBlock.HEAD), "no head on it yet");
             BlockPos centre = StarGatePedestalBlock.gateCenter(pedestal, state);

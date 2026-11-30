@@ -18,6 +18,7 @@ public final class RuinSites {
             CapitalSite.SITE,     // R-2b: the ruined capital, two arenas (Sentinel on the core, Colossus in the throne hall)
             CitadelSite.SITE,     // R-2b: the Abyss citadel
             StarGateSite.SITE,    // R-2c
+            StarGateSite.COMPACT, // R-2c fix round: the compact gate, in the star gate's set
             SeraphSite.SITE,      // R-2c
             LeviathanSite.SITE,   // R-2c
             HeraldSite.SITE);     // R-2c

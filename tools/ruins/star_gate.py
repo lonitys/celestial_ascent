@@ -51,6 +51,7 @@ PAVING = S.mix(('end_stone_bricks', 9), ('purpur_block', 2), ('purpur_pillar', 1
 RING = S.mix(('end_stone_bricks', 8), ('purpur_block', 2), (L.STAR_BRICKS, 2), ('obsidian', 1), (L.STARSTONE, 1))
 EDGE = S.mix(('end_stone_bricks', 6), (L.STARSTONE, 2), ('obsidian', 2), ('purpur_block', 1), ('blackstone', 1))
 RUBBLE = S.mix(('end_stone_bricks', 6), ('purpur_block', 3), ('obsidian', 1))
+BORDER = S.mix(('end_stone_bricks', 7), ('purpur_block', 1), ('obsidian', 1))  # the worn band round paths and buildings
 METAL = S.mix(('waxed_oxidized_cut_copper', 8), ('waxed_weathered_cut_copper', 3), ('waxed_oxidized_copper', 2))
 SCORCH = S.mix(('blackstone', 4), ('obsidian', 3), ('basalt', 2), (L.STARSTONE, 2))
 VAULT_FLOOR = S.mix(('purpur_block', 5), ('end_stone_bricks', 4), ('obsidian', 1))
@@ -58,6 +59,13 @@ VAULT_WALL = S.mix(('end_stone_bricks', 8), ('purpur_block', 3), ('obsidian', 1)
 
 GATE, PATH, PATH_END, DOOR = L.GATE, L.PATH, L.PATH_END, L.DOOR
 DOWN, TOP, OUT, IN = L.DOWN, L.TOP, L.OUT, L.IN
+
+
+# The compact gate's site (R-2c fix round, measured: docs/ruins/RUIN-NOTES-stars.md): the island solid under its whole
+# footprint (20 round the pedestal, min_solid 1.0: nothing hangs over the void), searched 24 round the cell's middle.
+COMPACT_SITE = {'search_radius': 24, 'search_step': 8, 'core_radius': 20, 'sample_step': 4, 'max_spread': 7, 'outer_radius': 28,
+                'max_outer_rise': 9, 'max_outer_drop': 8, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
+                'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}}
 
 
 def pool_id(name):
@@ -259,6 +267,101 @@ def core(variant):
     return t
 
 
+# ====================================================================== the compact gate (the fix round's fallback)
+COMPACT_SID = 'star_gate_compact'
+CW = 41            # its core: 41 x 41, centred on the pedestal like the main one's (the gate's disc reaches 17.4 north of it)
+CC = CW // 2
+CRIM = 13.6        # its forecourt round the gate's centre, just past the old disc
+HUT = (C - 4, C + 8)  # the vault's hut (9 x 9, its door north to the plaza) in the main frame: its north-west corner
+
+
+def vault_hut(variant):
+    """The hut over the compact gate's vault, 9 x 9: low broken walls of end stone brick and purpur, a doorway north, the
+    stairwell over the spiral (the stair winds down under the hut's floor, frost's spiral as under the archive)."""
+    rnd = random.Random(64500 + variant)
+    t = Tpl(9, 7, 9)
+    for x in range(9):
+        for z in range(9):
+            t.set(x, 0, z, S.mat(PAVING if variant == 0 else VAULT_FLOOR, x, 0, z))
+            for y in range(1, 6):
+                t.set(x, y, z, 'air')
+    hn = S.Noise1D(rnd.randrange(1 << 30), scale=2.0)
+    for x in range(9):
+        for z in range(9):
+            if x in (0, 8) or z in (0, 8):
+                corner = x in (0, 8) and z in (0, 8)
+                h = 4 if corner else max(1, int(1 + hn(x + z * 1.3) * 3))
+                for y in range(1, h + 1):
+                    t.set(x, y, z, 'purpur_pillar' if corner else S.mat(BRICK, x, y, z))
+                if corner:
+                    t.set(x, h + 1, z, 'end_rod', facing='up')
+    for y in range(1, 4):  # the doorway
+        for x in (3, 4, 5):
+            t.set(x, y, 0, 'air')
+    # the stairwell: open over the spiral's first steps (the shaft lies under x 1..7, z 1..7), a low rail round it
+    for x in (2, 3, 4):
+        t.set(x, 0, 2, 'air')
+    for x in range(1, 6):
+        t.set(x, 1, 3, 'end_stone_brick_wall')
+    for (x, z) in ((5, 2), (5, 1)):
+        t.set(x, 1, z, 'end_stone_brick_wall')
+    t.set(1, 1, 3, 'purpur_pillar')
+    t.set(1, 2, 3, 'end_rod', facing='up')
+    t.jigsaw(3, 0, 2, 'down_north', DOWN, TOP, pool_id('vault_stairs'), 'minecraft:air')
+    if variant == 1:
+        t.tablet(7, 1, 6, 'west', 'star_gate/beyond')
+    t.lantern(7, 1, 1, soul=False)
+    S.prune(t, 0, 0, 8, 8)
+    return t
+
+
+def compact_core(variant):
+    """The compact star gate (R-2c fix round): where no island holds the whole complex, a smaller one stands in the same
+    grid cell. The old gate's disc, gate, frame, pedestal and pillars block for block (the portal opens exactly as on the
+    main one), a paved forecourt round it with broken pillar stumps, the great arc east to west over the gate, two fragments,
+    and south of the plaza the hut over the same vault as the archive's. Its floor is its bottom layer (ground_level 0): it
+    lies on the island like the main gate's paths; every block of it within 19 of the pedestal (the site wants the island
+    solid out to 18). Built in the main core's frame, then cut out round the pedestal."""
+    rnd = random.Random(61500 + variant)
+    t = Tpl(W, H, W)
+    hx, hz = HUT
+    hut = lambda x, z: hx - 2 <= x <= hx + 10 and hz - 1 <= z <= hz + 10  # noqa: E731 (the hut and its paved rim)
+    stub = lambda x, z: abs(z - C) <= 1 and 0 < abs(x - C) <= CC - 1  # noqa: E731 (broken walks east and west to the edge)
+    rim = S.Noise1D(rnd.randrange(1 << 30), scale=1.0, period=24)
+    edge = lambda x, z: CRIM - 0.4 + 0.8 * rim((math.degrees(math.atan2(z - GZ, x - GX)) % 360) / 15.0)  # noqa: E731
+    old_gate(t)
+    for x in range(W):  # the forecourt round the disc (any cell the old disc leaves empty too), the hut's rim
+        for z in range(W):
+            if not t.empty(x, GL, z) or not (dgate(x, z) <= edge(x, z) or hut(x, z) or stub(x, z)):
+                continue
+            t.set(x, GL, z, S.mat(PAVING, x, GL, z))
+            for y in range(GL + 1, GL + 4):
+                if t.get(x, y, z) is None:
+                    t.set(x, y, z, 'air')
+    for k in range(10):  # broken pillar stumps round the forecourt (none in front of the hut's door)
+        a = k * 36 + (18 if variant == 1 else 0) + rnd.uniform(-6, 6)
+        if 60 < a % 360 < 120:
+            continue
+        x, z = round(GX + math.cos(math.radians(a)) * (CRIM - 0.6)), round(GZ + math.sin(math.radians(a)) * (CRIM - 0.6))
+        if t.empty(x, GL + 1, z) and not t.empty(x, GL, z):
+            for y in range(GL + 1, GL + 1 + rnd.randint(1, 3)):
+                t.set(x, y, z, 'purpur_pillar')
+    arc(t, 'x', 12, 16, rnd, broken=None if variant != 1 else 7)
+    t.stamp(vault_hut(variant), hx, GL, hz, keep_jigsaws=True)
+    L.age(t, rnd, {'minecraft:purpur_block': ('minecraft:purpur_pillar', 0.03)})
+    out = Tpl(CW, H - GL, CW)
+    off = C - CC
+    for (x, y, z), b in t.blocks.items():
+        if y >= GL:
+            out.put(x - off, y - GL, z - off, b)
+    for s_ in (-1, 1):  # fragments on the forecourt (placed in the cut template: its floor is layer 0)
+        L.fragment(out, GX + 12 * s_ - off, GZ + 5 - off, 1, rnd, size=1)
+    for (x, z) in ((0, 0), (CW - 1, 0), (0, CW - 1), (CW - 1, CW - 1)):
+        assert out.get(x, 0, z) is None
+    assert all(math.hypot(x - CC, z - CC) <= 19.25 for (x, y, z) in out.blocks), 'the compact gate reaches past 19.2'
+    return out
+
+
 def telescope_fallen(t, x0, z0, rnd):
     """A great telescope fallen from its mount: a copper tube 3 x 3 lying east to west on the ground, its lens (tinted glass)
     cracked, the broken mount beside it."""
@@ -315,7 +418,9 @@ def telescope_mount(t, cx, cz, rnd):
 
 # ====================================================================== paths (terrain matching)
 def path(seed, length, exit_pool, bend=0.0, markers=True, width=5):
-    """A paved path running north from its entry (south end) to its exit; it follows the land block by block."""
+    """A paved path running north from its entry (south end) to its exit; it follows the land block by block. A worn band
+    of brick 3 wide runs along each side (chorus, a feature placed after the ruin, grows only on end stone: it hung into
+    the paths)."""
     rnd = random.Random(seed)
     w = width + 6
     t = Tpl(w, 4, length)
@@ -325,6 +430,8 @@ def path(seed, length, exit_pool, bend=0.0, markers=True, width=5):
         return mid + round(bend * math.sin(2 * math.pi * (length - 1 - z) / max(1, length - 1)))
     for z in range(length):
         c = centre(z)
+        for x in list(range(c - width // 2 - 3, c - width // 2)) + list(range(c + width // 2 + 1, c + width // 2 + 4)):
+            t.set(x, 0, z, S.mat(BORDER, x, 0, z))  # a worn band 3 wide each side: no chorus grows against the path
         for x in range(c - width // 2, c + width // 2 + 1):
             end = z < 2 or z > length - 3
             edge = abs(x - c) == width // 2
@@ -349,6 +456,15 @@ def path(seed, length, exit_pool, bend=0.0, markers=True, width=5):
 # ====================================================================== buildings (rigid, front to the north)
 def entry(t):
     t.jigsaw(t.w // 2, 1, 0, 'north_up', DOOR, PATH_END, 'minecraft:empty', 'minecraft:air')
+
+
+def rimmed(t, k=2):
+    """A building with a worn band k wide round its sides and back (its door, at the front, stays on the template's edge):
+    no chorus grows against its walls."""
+    out = Tpl(t.w + 2 * k, t.h, t.d + k)
+    out.stamp(t, k, 0, 0, keep_jigsaws=True)
+    apron(out, 0, 0, out.w - 1, out.d - 1, BORDER)
+    return out
 
 
 def apron(t, x0, z0, x1, z1, mat=PAVING):
@@ -395,7 +511,7 @@ def tower(variant):
     apron(t, 1, 2, 11, 12)
     S.crumble(t, 2, 3, 10, 11, 3, rnd, chance=0.2, depth=2)
     entry(t)
-    return t
+    return rimmed(t)
 
 
 def chart_house(variant):
@@ -460,11 +576,12 @@ def chart_house(variant):
     S.crumble(t, x0, z0, x1, z1, 2, rnd, chance=0.2 if variant == 0 else 0.4, depth=2, y_max=wall_top)
     apron(t, 0, 2, 12, 11)
     entry(t)
-    return t
+    return rimmed(t)
 
 
-def archive(variant):
-    """The archive over the vault: a ruined hall with the stairwell at its back (the vault's stair winds down under it)."""
+def archive_hall(variant):
+    """The archive's hall over the vault, 13 x 13: a ruined hall with the stairwell at its back (the vault's stair winds down
+    under it), its door in the north wall."""
     rnd = random.Random(64000 + variant)
     t = Tpl(13, 10, 13)
     for x in range(13):
@@ -508,10 +625,15 @@ def archive(variant):
         t.tablet(9, 1, 2, 'west', 'star_gate/beyond')
         t.set(10, 1, 2, 'purpur_block')
     S.rubble(t, 10, 8, 1, 2, RUBBLE, rnd, density=0.4, slabs='end_stone_brick_slab', keep=lambda x, z: 0 < x < 12 and 0 < z < 12 and z > 8)
-    # a paved rim two blocks wide round its walls (its walls stood on the template's sides: chorus grew against them)
-    out = Tpl(17, 10, 17)
-    out.stamp(t, 2, 0, 2, keep_jigsaws=True)
-    apron(out, 0, 0, 16, 16)
+    return t
+
+
+def archive(variant):
+    """The archive over the vault, with a paved rim round its walls, 3 wide at its sides and back, 2 in front (its walls
+    stood on the template's sides: chorus grew against them)."""
+    out = Tpl(19, 10, 18)
+    out.stamp(archive_hall(variant), 3, 0, 2, keep_jigsaws=True)
+    apron(out, 0, 0, 18, 17)
     entry(out)
     return out
 
@@ -519,7 +641,7 @@ def archive(variant):
 def arrival(variant):
     """The arrival: a copper arch over the path's start (a), or two obsidian obelisks with a fragment beside them (b)."""
     rnd = random.Random(65000 + variant)
-    t = Tpl(13, 12, 7)
+    t = Tpl(13, 12, 10)
     for x in range(3, 10):
         for z in range(7):
             t.set(x, 0, z, S.mat(PAVING, x, 0, z))
@@ -553,6 +675,7 @@ def arrival(variant):
             t.set(x, 0, z, S.mat(SCORCH, x, 0, z))
         L.fragment(t, 11, 5, 1, rnd, size=1)
     apron(t, 0, 0, 12, 6, EDGE)
+    apron(t, 0, 7, 12, 9, BORDER)  # behind the arch: no chorus hangs into the way out
     entry(t)
     return t
 
@@ -655,10 +778,13 @@ def main():
 
     for v in range(3):
         save(core(v), 'core_%s' % 'abc'[v])
-    save(path(71, 6, pool_id('buildings')), 'wing_path_a')
-    save(path(72, 8, pool_id('buildings'), bend=1.0), 'wing_path_b')
-    save(path(73, 4, pool_id('vault_hall')), 'vault_path_a')  # short: the archive is 17 deep (its paved rim)
-    save(path(74, 4, pool_id('vault_hall'), bend=0.5), 'vault_path_b')
+        save(compact_core(v), 'compact_core_%s' % 'abc'[v])
+    # Short paths: with the buildings' worn bands every piece stays within 48 of the pedestal (the capital's zone: 144 - 24
+    # - 16 = 104 = 56 + 48)
+    save(path(71, 4, pool_id('buildings')), 'wing_path_a')
+    save(path(72, 6, pool_id('buildings'), bend=1.0), 'wing_path_b')
+    save(path(73, 3, pool_id('vault_hall')), 'vault_path_a')  # short: the archive is 18 deep (its paved rim)
+    save(path(74, 3, pool_id('vault_hall'), bend=0.5), 'vault_path_b')
     save(path(75, 9, pool_id('approach_end')), 'approach_a')
     save(path(76, 11, pool_id('approach_end'), bend=1.5), 'approach_b')
     for v in range(2):
@@ -676,6 +802,7 @@ def main():
     processors()
     core_p, ruin_p, path_p, vault_p = P + 'core', P + 'ruin', P + 'path', P + 'vault'
     D.pool(P + 'core', [D.element(P + 'core_' + v, 1, core_p) for v in 'abc'])
+    D.pool(P + 'compact_core', [D.element(P + 'compact_core_' + v, 1, core_p) for v in 'abc'])
     D.pool(P + 'wings', [D.element(P + 'wing_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'wing_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'vault_wing', [D.element(P + 'vault_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'vault_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'approach', [D.element(P + 'approach_a', 1, path_p, 'terrain_matching'), D.element(P + 'approach_b', 1, path_p, 'terrain_matching')])
@@ -689,16 +816,30 @@ def main():
     D.pool(P + 'vault_rooms', [D.element(P + n, 1, vault_p) for n in ('vault_treasury', 'vault_archive')], fallback=P + 'vault_caps')
     D.pool(P + 'vault_caps', [D.element(P + 'vault_cap', 1, vault_p)])
 
-    # The whole complex (paths and buildings, about 44 from the pedestal) must stand on the island: a terrain matching path
-    # over the void would drop to the world's bottom (RUIN-GUIDE "The End and the void"). So every core sample out to 36 must
-    # be solid (void: ignore, min_solid 1.0); the void beyond is no cliff. The skirt blends the island's end stone.
+    # The whole complex (paths and buildings, up to 48 from the pedestal) must stand on the island: a terrain matching path
+    # over the void would drop to the world's bottom (RUIN-GUIDE "The End and the void"), a building would hang over it. So
+    # every core sample out to 48 must be solid (void: ignore, min_solid 1.0; R-2c fix round: out to 36 left a tower over
+    # the void at some sites); the void beyond is no cliff. The skirt blends the island's end stone. Where this finds no
+    # site, the set tries the compact gate.
     D.ruin_structure(SID, P + 'core', size=8, max_distance=64, terrain='none', ground_level=GL, skirt={
         'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site={
-        'search_radius': 16, 'search_step': 8, 'core_radius': 36, 'sample_step': 6, 'max_spread': 6,
-        'outer_radius': 48, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
+        'search_radius': 16, 'search_step': 8, 'core_radius': 48, 'sample_step': 6, 'max_spread': 6,
+        'outer_radius': 56, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
         'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}})
-    D.structure_set(SID, 26, 10, 715263001, exclusion=make_star_structures.STAR_GATE_EXCLUSION)
+    # The compact gate (R-2c fix round): its whole surface within 19.2 of the pedestal, the island solid out to 20; it stands
+    # where the main one finds no island big enough. Same biomes, same vault and loot.
+    D.ruin_structure(COMPACT_SID, P + 'compact_core', size=6, max_distance=56, terrain='none', ground_level=0,
+                     biomes_tag='#%s:has_structure/%s' % (NS, SID), skirt={'margin': 16, 'building_margin': 8, 'max_cut': 16, 'max_fill': 16},
+                     site=COMPACT_SITE)
+    # One set, both gates (vanilla draws one by weight and tries the other when it finds no site: ChunkGenerator
+    # .createStructures): the main gate nine times in ten first.
+    set_obj = {'structures': [{'structure': NS + ':' + SID, 'weight': 9}, {'structure': NS + ':' + COMPACT_SID, 'weight': 1}],
+               'placement': {'type': 'minecraft:random_spread', 'spacing': 26, 'separation': 10, 'salt': 715263001,
+                             'exclusion_zone': {'other_set': make_star_structures.STAR_GATE_EXCLUSION[0],
+                                                'chunk_count': make_star_structures.STAR_GATE_EXCLUSION[1]}}}
+    D.dump('worldgen/structure_set/' + SID, set_obj)
     D.tags(SID, BIOMES)
+    D.dump('tags/worldgen/structure/' + SID, {'values': [NS + ':' + SID, NS + ':' + COMPACT_SID]})  # the star compass finds both
     print('star gate ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
         print('  %-22s %6d' % (k, v))

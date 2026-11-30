@@ -23,6 +23,35 @@ import static com.celestialascent.ruins.RuinLoot.registered;
 public final class StarGateSite implements RuinSite {
     public static final StarGateSite SITE = new StarGateSite();
 
+    /**
+     * The compact gate (R-2c fix round; tools/ruins/star_gate.py compact_core): the same old gate, a forecourt and the hut
+     * over the same vault, in the star gate's own grid cells where no island holds the whole complex (the set draws the main
+     * gate nine times in ten first and tries the other when it finds no site). Its vault loot and inscriptions are the main
+     * gate's (the same templates); its arena the same plaza.
+     */
+    public static final RuinSite COMPACT = new RuinSite() {
+        @Override
+        public String key() {
+            return "star_gate_compact";
+        }
+
+        @Override
+        public String structure() {
+            return "star_gate_compact";
+        }
+
+        @Override
+        public List<RuinArena> arenas() {
+            return SITE.arenas();
+        }
+
+        @Override
+        public Tour tour() {
+            return new Tour("minecraft:the_end", new int[][]{{3000, 3000}, {-6000, 2000}},
+                    new TourPieces(null, null, "vault_ante", "vault_treasury|vault_archive", null, null, "vault_stairs"), null);
+        }
+    };
+
     private StarGateSite() {}
 
     @Override
