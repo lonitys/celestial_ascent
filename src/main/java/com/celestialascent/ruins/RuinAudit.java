@@ -90,9 +90,13 @@ public final class RuinAudit {
         int floating = 0, checked = 0, worstCount = 0;
         String worst = "";
         java.util.List<String> where = new java.util.ArrayList<>();
+        // A ruin at a fixed height with layers under its floor (a sky island over the Fallen Stars, R-2c) brings its own
+        // underside: the core's bottom layer hangs over the void by design, so it is not counted.
+        boolean skyCore = start.getStructure() instanceof RuinStructure r && r.site().fixedY().isPresent() && r.groundLevel() > 0;
         for (StructurePiece p : start.getPieces()) {
             // Rigid pieces on the surface (the core and the buildings on its paths; any ruin, see RuinStructure.surfacePiece).
             if (!RuinStructure.surfacePiece(p, p == start.getPieces().get(0)) || !(p instanceof PoolElementStructurePiece pe)) continue;
+            if (skyCore && p == start.getPieces().get(0)) continue;
             // The piece's own bottom layer (its template's y = 0 blocks that need support), not the land in its box.
             var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(name(p))).orElse(null);
             if (template == null || template.palettes.isEmpty()) continue;
