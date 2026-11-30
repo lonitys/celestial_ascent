@@ -44,6 +44,10 @@ public final class Ruins {
     public static final DeferredHolder<StructureProcessorType<?>, StructureProcessorType<StepsProcessor>> STEPS =
             CAReg.STRUCTURE_PROCESSORS.register("terrain_steps", () -> () -> StepsProcessor.CODEC);
 
+    /** R-2a (tide): piers under a terrain matching path where it crosses water ({@link PierProcessor}). */
+    public static final DeferredHolder<StructureProcessorType<?>, StructureProcessorType<PierProcessor>> PIERS =
+            CAReg.STRUCTURE_PROCESSORS.register("piers", () -> () -> PierProcessor.CODEC);
+
     /** What a ruin's decay (vanilla block_rot in the processor lists) may take away: walls (rails), bars, chains, panes. Never stairs or slabs. */
     public static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> FRAGILE = net.minecraft.tags.TagKey.create(
             net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "ruin_fragile"));
