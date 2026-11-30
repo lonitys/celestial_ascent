@@ -734,8 +734,10 @@ public final class StormTitanTests {
     /**
      * Every pulse of the static field lands on a player standing in it: 9 pulses in its 10 s (one every 20 ticks, none in
      * the damage cooldown, which nothing here resets), and the field outlives its attack cut short just after the impact.
+     * In a batch of its own: its circles go under every player within 24 blocks, the tests' beside it too (a pulse gave
+     * {@code dashGoesPastItsTarget}'s player a damage cooldown that took 3 off the dash's hit, phase 3 step B).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = "storm_static_pulses")
     public static void staticFieldEveryPulseLandsAndOutlivesItsAttack(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         StormTitan boss = titan(h, TITAN_AT, 1);
@@ -771,9 +773,10 @@ public final class StormTitanTests {
 
     /**
      * The tempest and the eye of the storm wait while a static field stands (trap 7: a field in one of the tempest's
-     * gaps or in the calm eye would take its safety away); once the fields are gone either may start.
+     * gaps or in the calm eye would take its safety away); once the fields are gone either may start. In a batch of its
+     * own: the fields go under the players of the tests beside it too.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "storm_static_wait")
     public static void stormMovesWaitForTheStaticFields(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         StormTitan boss = titan(h, TITAN_AT, 2);

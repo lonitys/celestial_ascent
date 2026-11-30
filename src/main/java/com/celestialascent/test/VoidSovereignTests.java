@@ -1919,9 +1919,11 @@ public final class VoidSovereignTests {
      * player): its floor is spared ({@code AbyssalStoneBlock.stepOn} schedules no crack), so the arena never changes
      * outside its record. Outside the arena's reach it is not; an idle Sovereign (no target, or no AI) spares nothing
      * (two tests' Sovereigns a grid step apart must not spare each other's floor); once the Sovereign is gone the stone
-     * cracks under a player as ever. Test players have no physics: the step is called as an entity's move calls it.
+     * cracks under a player as ever. Test players have no physics: the step is called as an entity's move calls it. In
+     * a batch of its own: a point beyond its arena's reach lies within another test's, whose Sovereign may be fighting
+     * (it failed once so in phase 3 step B).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "sovereign_stone_arena")
     public static void abyssalStoneHoldsInALiveArena(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         VoidSovereign boss = sovereign(h, AT, 0);
