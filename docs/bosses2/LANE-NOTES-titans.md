@@ -1514,6 +1514,83 @@ and left; a model change (smaller boulders, or the boulders on the chest) is for
   it), and the new titan's scene start is put back as long ago as it has run, so beat checks against `sceneStart()`
   still hold after a reload.
 
+### Effects (stage c)
+
+Fx 2.0 for the Magma Titan, after the Storm Titan's (same worktree and branch). Its lava is drawn; particles stay as
+accents (a few lava pops and smoke puffs), every block display of stage a/b is gone but the intro's standing crust (the
+heap it wakes in, which jolts on the heaves).
+
+| Move / moment | What it draws |
+|---|---|
+| `meteor` | each meteor a molten boulder (lava-bomb debris, size 1.1, ember trail) thrown down on a slant from 5 off and about 10 up, landing on the tick its hit does (`lavaBomb`: the fall is closed form, its landing tick read off `Fx2Shapes.debris` and its start delayed to match); on landing a splash of lava over its circle (a lava pool spreading and crusting, 50 ticks) and 10 molten gobs flung out |
+| `eruption` | a ring of lava surging out over its circle (a lava pool with a hollow middle), molten gobs and rock flung out, then rings of lava jets bursting up behind it 2, 4 and 6 blocks out, 3 ticks apart (3, 5, 7 tubes) |
+| `flame_breath` | 8 ticks before its impact a jet of flame shoots out of its maw (`BREATH_MOUTH`, exported as the point `breath_mouth`) down along the cone it showed: a white-hot core in an orange sheath (two light tubes widening to the cone's end), two thinner tongues fanning to its sides, embers and heat haze over the cone (density 2); it fills the cone as the first hit lands and stops with the attack |
+| `magma_fist` | the punch: a splash of lava over the punch circle, molten gobs and rock flung; the crack line is a surge of lava (`crackSurge`: a lava wave 1.4 high, 1 each side, a block a tick) breaking out at the circle's rim and running along the line; embers rise off the line for its magma's 200 ticks |
+| `fire_geyser` | 8 ticks before, the ground under the flier bubbles (a small lava pool); on the impact a jet of lava from the ground under it to past it in 2.5 ticks, a sheath of fire round it, gobs falling back round its foot, a splash at its foot |
+| `lava_pool` | each pool its lava (a lava pool, molten under a drifting crust, shedding embers), drawn longer than its zone can stand (it never shrinks while it burns) and stopped with it |
+| `obsidian_shell` | parts of the model (below); as it rises the lava under its feet crusts over and embers rise; each plate that falls bursts into obsidian shards (rock debris tinted 0x2A1C3A) and a gob or two of lava; broken, a burst of shards and gobs off it |
+| `lava_geysers` | 9 ticks before, each circle bubbles (a small lava pool); 4 ticks before, a jet of lava shoots up out of each (5.5 high, full on the impact), gobs fall back round it, a splash at its foot |
+| `cataclysm` | while each set's warning fills, a glowing seam along each fissure (a lava wall 0.3 high); 5 ticks before each set erupts, a wall of lava rises along each of its fissures (3 high, `Fx2.wall`), standing at full height on the eruption, then falls; molten gobs flung up along each |
+| `molten_rain` | each glob a lava bomb (size 0.6, from about 7 up and 3 off) landing on its hit's tick; a splash in its circle (a pool of 1.35, 34 ticks) and 5 gobs |
+| stage 2 cracks | as the magma runs out, a low surge of lava runs along each crack line with it (a lava wave 0.8 high, the cracks' pace); then heat and embers rise over the cracked arena (an embers volume round their middle, as far out as they run, density 0.9), made again when it ran out or after a reload |
+| stage 3 streams | each segment a molten channel: a thick tube of lava (radius 0.95) half sunk in the ground (0.55), so a strip about the stream's width shows, its crust drifting; flowing out segment by segment from the inner end (each once the one before has filled, a block a tick, as the magma rows run); made again when gone |
+| the heat (stage 3) | each burn pulse an embers volume where it stands (its aura's radius, density 1.6, fading over the next one's start): embers and heat haze round it, the camera inside sees the air shimmer; the ring of flames thinned to an accent |
+| stage change | its own burst (`stageChangeFx`): a ring of lava surging out to the shockwave's reach, rock flung up; on the beat its fists strike (`fistsStrike`: a splash of lava and gobs at each) |
+| intro | the crust stands (Fx displays, they jolt on the heaves); on the first heave lava wells up round its feet under the plates (a pool), and on each heave lava spits out through the cracks (thin lava tubes arcing out to its sides and behind it); on the burst the plates go and the crust flies apart as molten rock (rock and lava-bomb debris to its sides and a little back, clear of the card) and a ring of lava runs out round it; the slam: splashes at both fists and a ring of lava round them |
+| death | the knees: chips of the ground; the fists: a splash of lava at each; the crumble: a pool of lava it sinks into (`DEATH_POOL_RADIUS` 3.2, to the scene's end), rock and molten gobs flung out round it, embers rising (no spikes, no displays) |
+| hiding | a jet of lava bores along the opened line |
+
+**The lava wave seen from ahead** (shared look, `Fx2Shapes.wave`, lava only): its nose now bulges in heavy lobes along it
+(two noise octaves, stronger: a lumpy front, not a straight slab) and its crust breaks up at the nose: plates of crust
+carried over the front and rolled down its face, torn apart, the molten core glowing between them, melting back in as
+it slumps. Horizontal only: `waveCrestTop` (the hit's vertical reach) and every pinned hit value are unchanged.
+
+**The obsidian shell as parts of the model.** `tools/art/titans/magma_titan.py` builds eight `shell_*` bones after every
+base bone (a breastplate and a back shield on the chest, pauldrons over the shoulder boulders, tassets over the thighs,
+vambraces over the forearms; crying-obsidian shader `shell`: big glassy facets, violet tears, lava in a few cracks),
+kept out of the base cubes' baked AO like the stage parts (the model looks as before with them hidden). The texture grew
+to 512x256 (png 1024x512); the stage textures were regenerated (`gen_stages.py`: only the Magma Titan's changed); the
+animation file is byte-identical (no clip keys the shell). The titan syncs how many plates stand and when they rose
+(`SHELL_SHOWN`, `SHELL_ROSE`); `CelestialBoss.toggledBones()`/`boneShown` (new, shared) let `BossRenderer` show that many,
+growing in over 8 ticks, the last falling first. They turn with the body, so the shoulder plates dropped in stage a are
+back. A reload shows the plates the shell has left at once. `titans/validate.py` counts `shell_*` cubes apart from the base
+cubes (at most 40; 26 now).
+
+**Hits.** The crack line's hit is the surge's own front (`Fx2Hits.waveSweepBox` + `waveHits`, the guide's recipe; the
+hand-rolled "stretch so far" line is gone): each tick what the front swept since the last, no higher than its crest drawn
+there. The geysers hit up the column of their drawn jet (`Fx2Hits.tubePoint(jet, tubeHead(jet, GEYSER_LEAD))`, 5.5 on the
+impact; `enemiesInColumn`) and the fissures up their drawn wall (`Fx2Hits.wallHeight`, 3 on the eruption): a player
+hovering or on a pillar over them, under the drawn lava, is hit now (a zone alone reached 2.5). Damage numbers and the
+hazard/blow classes unchanged.
+
+**Tests added** (MagmaTitanTests): `crackSurgeHitsFollowTheSurge` (a block a tick; hit as the front sweeps over, not
+before or after; a block up hit, 3 up not; nobody beyond its end or beside it), `geyserJetsReachUpTheirColumn` (a flier 4
+up hit, 8 up not; the jets shoot up before the impact), `fissureWallsReachUpTheirWall` (2.7 up hit, 4 up not),
+`effectsStartAndStopWithTheirAttacks` (the flames before the impact, stopped by a stagger; each pool's lava, gone with the
+pools at a stage change; nothing left once it is gone), `shellIsPartOfTheModel` (hidden, grown in, a plate hidden per
+eighth lost, all gone when broken), `longEffectsReachLateJoiners` (the streams' lava reaches a late joiner at its age),
+`stageThreeMixHoldsAtHigh` (budget below). Changed: `introCrustBurstsAndClears` (the burst throws rock debris),
+`deathCrumblesInStepInBothModes` (the pool and the flung rock on the crumble's tick, nothing left after).
+
+**Budget.** The real stage-3 mix (`stageThreeMixHoldsAtHigh`: streams, the cracks' heat, its heat, pools standing while
+the molten rain falls, then the cataclysm; 8 moments, a fighter 8 blocks off) costs at most 74k of the 70k at high, under
+the 77k where the budget starts lowering: nothing lowered (the cataclysm's 12 walls and seams with the 12 stream tubes are
+the peak). The shared `bossStageThreeMixesHoldAtHigh` Magma entry is now its own effects.
+
+**Shared files touched (stage c, Magma):**
+
+| File | Change |
+|---|---|
+| `boss/CelestialBoss.java` | the hooks `toggledBones()` (default none) and `boneShown(bone, partialTick)` (default 1) |
+| `client/BossRenderer.java` | `preRender` shows, hides and grows a boss's toggled bones after the stage parts (a no-op for every other boss) |
+| `client/fx/DebrisPainter.java` | a `ROCK` piece with a colour is deepslate in that colour (without one as before) |
+| `core/Fx2Shapes.java` | the lava wave's lobes along its nose and its crust breaking at the nose (horizontal and crust only; `waveCrestTop` and every pinned hit value unchanged) |
+| `client/Showcase.java` | `magmaFxShots()`, `magmaFx(...)`, one call in `magmaShots()` |
+| `test/Fx2PaintTests.java` | the Magma entry of `bossStageThreeMixesHoldAtHigh` is its own effects now |
+| `tools/art/titans/validate.py` | `shell_*` bones counted apart from the base cubes (at most 40) |
+| stage textures | `gen_stages.py` re-run for the bigger atlas: only the Magma Titan's four stage PNGs changed |
+| `docs/bosses2/LANE-GUIDE.md` | §3.10 "Added in stage c" (the toggled bones, the tinted rock, jets and walls that hit up their drawn height, the budget note) |
+
 ## Open for phase 3 (the Titans lane)
 
 The reviewer's list at the lane's end (after the Magma Titan's stage-b review), with what this lane left open itself:

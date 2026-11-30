@@ -2139,6 +2139,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return 1f;
     }
 
+    /**
+     * Bones of its model the boss shows and hides by its own state (client.BossRenderer, after the stage parts): parts
+     * that come and go in a fight, such as the Magma Titan's obsidian shell. Default none.
+     */
+    public List<String> toggledBones() {
+        return List.of();
+    }
+
+    /**
+     * Client: how far one of {@link #toggledBones()} shows now, 0 hidden, up to 1 at its full size (it grows in about its
+     * pivot). Read once per render, from synced state.
+     */
+    public float boneShown(String bone, float partialTick) {
+        return 1f;
+    }
+
     private static final List<String> DEFAULT_FLINCH_BONES = List.of("body", "head");
 
     /** The flinch's lean backwards (-1 to 1; forwards when hit from behind), fixed when it starts. */

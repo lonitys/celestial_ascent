@@ -1787,8 +1787,8 @@ public final class MagmaTitanTests {
     /**
      * The intro's crust of cooled rock ({@link MagmaTitan#onIntro}): as the intro starts the titan crouches under it, Fx
      * displays round it (every piece, tagged); it bursts on {@link MagmaTitan#crustBurst()} (the clip's
-     * {@link MagmaTitan#INTRO_BURST}, shown the clip's lag later) and no piece is left {@link MagmaTitan#CRUST_FLIGHT}
-     * ticks after that.
+     * {@link MagmaTitan#INTRO_BURST}, shown the clip's lag later): the plates go and molten rock is flung out (drawn
+     * debris, Fx 2.0), and no piece is left {@link MagmaTitan#CRUST_FLIGHT} ticks after that.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "magma_intro_crust")
     public static void introCrustBurstsAndClears(GameTestHelper h) {
@@ -1803,6 +1803,8 @@ public final class MagmaTitanTests {
             CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, boss.crustPieces(), "the titan keeps them");
         });
         clock.at(boss.crustBurst() - 1, () -> before[0] = fx(h, around));
+        clock.at(boss.crustBurst() + 2, () -> h.assertTrue(boss.runningFx().stream().anyMatch(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.ROCK), "the crust flew apart as rock"));
         clock.at(boss.crustBurst() + MagmaTitan.CRUST_FLIGHT + 4, () -> {
             CoreTests.eq(h, MagmaTitan.CRUST_SLABS + MagmaTitan.CRUST_CAPS, before[0], "the crust stood until the burst");
             CoreTests.eq(h, 0, fx(h, around), "pieces of the crust left after the burst");
@@ -1843,7 +1845,8 @@ public final class MagmaTitanTests {
      * The death's effects in step with its clip in both scene modes ({@link MagmaTitan#deathFx}): with cinematic scenes
      * the titan crumbles on the clip's {@link MagmaTitan#DEATH_CRUMBLE}, shown its lag later; without them the 80-tick
      * death plays the 140-tick clip at 1.75 and it crumbles on the tick the faster clip shows that, well before the
-     * titan is removed: the magma spikes and the flung rock (Fx displays) come on exactly that tick. In a batch of its own
+     * titan is removed: the pool of lava it sinks into and its flung rock (drawn, Fx 2.0) come on exactly that tick, and
+     * once it is gone none of its effects is left. In a batch of its own
      * (the config is global); the config goes back once the death has begun (it keeps the length it began with).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "magma_plain_death")
@@ -1853,10 +1856,17 @@ public final class MagmaTitanTests {
         h.assertTrue(boss.deathCrumbleTick() < CelestialBoss.DEATH_TICKS - 20, "cinematic: it crumbles before the end");
         scenesBefore = ModConfig.CINEMATIC_SCENES.get();
         ModConfig.CINEMATIC_SCENES.set(false);
-        AABB around = new AABB(boss.blockPosition()).inflate(8);
         int[] rocksAt = {-1}, crumble = {-1};
         h.onEachTick(() -> {
-            if (rocksAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && fx(h, around) >= 10) rocksAt[0] = boss.deathTime;
+            if (rocksAt[0] >= 0 || !boss.isDeadOrDying() || boss.isRemoved()) return;
+            boolean pool = false, rock = false;
+            for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+                com.celestialascent.core.Fx2.Spec sp = f.spec();
+                pool |= sp.kind() == com.celestialascent.core.Fx2.Kind.POOL && sp.width() == (float) MagmaTitan.DEATH_POOL_RADIUS;
+                rock |= sp.kind() == com.celestialascent.core.Fx2.Kind.DEBRIS && com.celestialascent.core.Fx2Shapes.debrisPiece(sp) == com.celestialascent.core.Fx2.Piece.ROCK
+                        && com.celestialascent.core.Fx2Shapes.debrisCount(sp) >= 10;
+            }
+            if (pool && rock) rocksAt[0] = boss.deathTime;
         });
         h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(4, () -> {
@@ -1869,7 +1879,8 @@ public final class MagmaTitanTests {
         });
         h.runAfterDelay(100, () -> {
             h.assertTrue(boss.isRemoved(), "removed after the plain death");
-            CoreTests.eq(h, crumble[0], rocksAt[0], "the rock flew and the spikes rose on the crumble's tick");
+            CoreTests.eq(h, crumble[0], rocksAt[0], "the rock flew and its lava spread on the crumble's tick");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "no effect left once it is gone");
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
             h.succeed();
         });
@@ -1898,6 +1909,255 @@ public final class MagmaTitanTests {
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 4, () -> {
             CoreTests.eq(h, MagmaTitan.PHASE_BEAT + boss.clipLag(), boss.beatTick(), "the beat: the clip's, shown its lag later");
             h.assertTrue(Math.abs(firstAt[0] - boss.beatTick() - 1) <= 1, "the first crack on the beat: " + firstAt[0] + ", beat " + boss.beatTick());
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ its drawn lava (stage c, Fx 2.0)
+
+    /**
+     * magma_fist's crack line is a surge of lava ({@link MagmaTitan#crackSurge}) and its hit is the surge's own front
+     * ({@code Fx2Hits.waveHits}): the front runs a block a tick (the crack's pace), a point is hit on the tick the front
+     * sweeps over it and not before or after, nobody beyond the line's end or beside it is, and the vertical reach is the
+     * crest drawn there (a player a block up is hit, one on a 3-block pillar is not: the surge is 1.4 high).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "magma_fx_pure")
+    public static void crackSurgeHitsFollowTheSurge(GameTestHelper h) {
+        Vec3 o = new Vec3(100.5, 64, 200.5), dir = new Vec3(0, 0, 1);
+        Telegraph line = Telegraph.line(o, o.add(dir.scale(MagmaTitan.CRACK_LENGTH)), MagmaTitan.CRACK_HALF_WIDTH);
+        com.celestialascent.core.Fx2.Spec surge = MagmaTitan.crackSurge(line, dir).seed(7);
+        CoreTests.eq(h, com.celestialascent.core.Fx2.Material.LAVA, surge.material(), "a surge of lava");
+        for (int k = 0; k <= MagmaTitan.CRACK_LENGTH; k++) {
+            h.assertTrue(Math.abs(com.celestialascent.core.Fx2Hits.waveFront(surge, k) - k) < 1e-9, "a block a tick, at " + k);
+        }
+        Vec3 at = o.add(0, 0, 4.5);
+        h.assertFalse(com.celestialascent.core.Fx2Hits.waveHits(surge, 2, 3, at), "not before the front gets there");
+        h.assertTrue(com.celestialascent.core.Fx2Hits.waveHits(surge, 4, 5, at), "hit as the front sweeps over it");
+        h.assertFalse(com.celestialascent.core.Fx2Hits.waveHits(surge, 6, 7, at), "not after it has passed");
+        h.assertTrue(com.celestialascent.core.Fx2Hits.waveHits(surge, 4, 5, at.add(0, 1, 0)), "a block up: under the crest");
+        h.assertFalse(com.celestialascent.core.Fx2Hits.waveHits(surge, 4, 5, at.add(0, 3, 0)), "on a 3-block pillar: over it");
+        for (int k = 1; k <= MagmaTitan.CRACK_LENGTH + 20; k++) {
+            h.assertFalse(com.celestialascent.core.Fx2Hits.waveHits(surge, k - 1, k, o.add(0, 0, MagmaTitan.CRACK_LENGTH + 1.2)), "beyond its end, " + k);
+            h.assertFalse(com.celestialascent.core.Fx2Hits.waveHits(surge, k - 1, k, o.add(1.3, 0, 5)), "beside it, " + k);
+        }
+        h.succeed();
+    }
+
+    /**
+     * The lava geysers hit up the whole jet they draw ({@code Fx2Hits.tubeHead}, full on the impact): a flier hovering 4
+     * blocks over its circle (above a zone's own reach) is hit and thrown up; one 8 blocks up, over the jet's head, is not.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_geyser_column")
+    public static void geyserJetsReachUpTheirColumn(GameTestHelper h) {
+        ServerPlayer low = flyer(h, new Vec3(8.5, 6, 6.5));
+        ServerPlayer high = flyer(h, new Vec3(3.5, 10, 8.5));
+        MagmaTitan boss = titan(h, TITAN_ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, low);
+        AiRuleTests.idle(boss);
+        List<float[]> lowHits = hitLog(h, boss, low, START), highHits = hitLog(h, boss, high, START);
+        BossAttack a = boss.attack("lava_geysers");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, low);
+        });
+        h.runAfterDelay(START + a.impactTick() - MagmaTitan.GEYSER_LEAD + 1, () -> h.assertTrue(boss.runningFx().stream().anyMatch(f ->
+                f.spec().kind() == com.celestialascent.core.Fx2.Kind.TUBE && f.spec().material() == com.celestialascent.core.Fx2.Material.LAVA),
+                "the jets shoot up before the impact"));
+        h.runAfterDelay(START + a.impactTick() + 2, () -> {
+            CoreTests.eq(h, 1, lowHits.size(), "the flier 4 up, in the jet: " + describe(lowHits));
+            CoreTests.eq(h, 0, highHits.size(), "the flier 8 up, over the jet's head: " + describe(highHits));
+            done(h, boss, low, high);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The cataclysm's fissures hit up the wall of lava they draw ({@code Fx2Hits.wallHeight}, full as each set erupts): a
+     * player hovering 2.7 blocks over a fissure (over a zone's own reach) is hit; one 4 blocks up, over the wall, is not.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_wall_column")
+    public static void fissureWallsReachUpTheirWall(GameTestHelper h) {
+        ServerPlayer low = flyer(h, NEAR), high = flyer(h, NEAR);
+        MagmaTitan boss = titan(h, CENTRE_ON, 2);
+        boss.setNoAi(true);
+        target(h, boss, low);
+        AiRuleTests.idle(boss);
+        List<float[]> lowHits = hitLog(h, boss, low, START), highHits = hitLog(h, boss, high, START);
+        BossAttack a = boss.attack("cataclysm");
+        h.onEachTick(() -> { // hold the two fliers over the first set's fissure (no physics: they stay where put)
+            if (h.getTick() < START) return;
+            double ang = boss.fissureAngle(), y = boss.getY();
+            low.teleportTo(boss.getX() + Math.cos(ang) * 8, y + 2.7, boss.getZ() + Math.sin(ang) * 8);
+            high.teleportTo(boss.getX() + Math.cos(ang) * 10, y + 4, boss.getZ() + Math.sin(ang) * 10);
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, low);
+        });
+        h.runAfterDelay(START + a.impactTick() + 3, () -> {
+            CoreTests.eq(h, 1, lowHits.size(), "2.7 up over a fissure, in its wall: " + describe(lowHits));
+            CoreTests.eq(h, 0, highHits.size(), "4 up, over the wall: " + describe(highHits));
+            done(h, boss, low, high);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The drawn effects start and stop with their attack and their hazards: the breath's flames shoot out before its
+     * impact and stop when a stagger cuts it; a lava pool's lava is drawn while the pool stands and goes with it at the
+     * stage change; and once the titan is dead and gone none of its effects is left.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "magma_fx_lifecycle")
+    public static void effectsStartAndStopWithTheirAttacks(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = titan(h, TITAN_ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        hitLog(h, boss, p, START);
+        BossAttack breath = boss.attack("flame_breath"), pool = boss.attack("lava_pool");
+        int t0 = START;
+        h.runAfterDelay(t0, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(breath, p);
+        });
+        h.runAfterDelay(t0 + breath.impactTick() + 1, () -> {
+            h.assertTrue(boss.attackFx().size() >= 4, "the flames fill the cone on the impact: " + boss.attackFx().size());
+            boss.invulnerableTime = 0;
+            boss.hurt(boss.damageSources().indirectMagic(p, p), (float) (0.07 * boss.effectiveMaxHealth()));
+        });
+        h.runAfterDelay(t0 + breath.impactTick() + 3, () -> {
+            h.assertTrue(boss.isStaggered(), "staggered");
+            CoreTests.eq(h, List.of(), boss.attackFx(), "the stagger stopped the flames");
+        });
+        int t1 = t0 + breath.impactTick() + 3 + CelestialBoss.STAGGER_TICKS + 4;
+        h.runAfterDelay(t1, () -> boss.forceAttack(pool, p));
+        h.runAfterDelay(t1 + pool.impactTick() + 2, () -> {
+            h.assertTrue(!boss.pools().isEmpty() && boss.poolFx().size() == boss.pools().size(), "each pool's lava drawn: "
+                    + boss.poolFx().size() + " of " + boss.pools().size());
+            boss.setHealth(boss.getMaxHealth() * 0.3f); // stage 3: the pools go
+        });
+        h.runAfterDelay(t1 + pool.impactTick() + 5, () -> CoreTests.eq(h, List.of(), boss.poolFx(), "the pools' lava went with them"));
+        h.runAfterDelay(t1 + pool.impactTick() + 8, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
+        h.runAfterDelay(t1 + pool.impactTick() + 10 + CelestialBoss.DEATH_TICKS, () -> {
+            h.assertTrue(boss.isRemoved(), "dead and gone");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "no effect left");
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The obsidian shell is part of the model ({@link MagmaTitan#SHELL_BONES}, shown by the renderer through
+     * {@code CelestialBoss.toggledBones}): hidden without a shell, all eight grown in after it rises (synced: the client
+     * reads the same), a plate hidden for each eighth lost, all hidden once it breaks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_shell_parts")
+    public static void shellIsPartOfTheModel(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = titan(h, TITAN_ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        CoreTests.eq(h, MagmaTitan.SHELL_BONES, boss.toggledBones(), "the shell's parts");
+        CoreTests.eq(h, MagmaTitan.SHELL_PLATES, MagmaTitan.SHELL_BONES.size(), "a part per plate");
+        BossAttack a = boss.attack("obsidian_shell");
+        h.runAfterDelay(START, () -> {
+            for (String b : MagmaTitan.SHELL_BONES) CoreTests.eq(h, 0f, boss.boneShown(b, 0), b + " hidden without a shell");
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.impactTick() + MagmaTitan.SHELL_GROW + 2, () -> {
+            h.assertTrue(boss.shellHolds(), "the shell holds");
+            for (String b : MagmaTitan.SHELL_BONES) CoreTests.eq(h, 1f, boss.boneShown(b, 0), b + " grown in");
+            boss.invulnerableTime = 0;
+            boss.hurt(boss.damageSources().indirectMagic(p, p), boss.shellHealth() * 0.5f + 1);
+        });
+        h.runAfterDelay(START + a.impactTick() + MagmaTitan.SHELL_GROW + 3, () -> {
+            int left = boss.shellPlates();
+            h.assertTrue(left < MagmaTitan.SHELL_PLATES && left > 0, "plates fell off: " + left);
+            for (int k = 0; k < MagmaTitan.SHELL_PLATES; k++) {
+                float shown = boss.boneShown(MagmaTitan.SHELL_BONES.get(k), 0);
+                h.assertTrue(k < left ? shown > 0 : shown == 0, MagmaTitan.SHELL_BONES.get(k) + " shown " + shown + " with " + left + " left");
+            }
+            boss.invulnerableTime = 0;
+            boss.hurt(boss.damageSources().indirectMagic(p, p), boss.shellHealth() * 3 + 10);
+        });
+        h.runAfterDelay(START + a.impactTick() + MagmaTitan.SHELL_GROW + 5, () -> {
+            h.assertFalse(boss.shellHolds(), "broken");
+            for (String b : MagmaTitan.SHELL_BONES) CoreTests.eq(h, 0f, boss.boneShown(b, 0), b + " gone with the shell");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Its long effects reach a player who starts watching it late, at the point they have reached (BossFx's resend): the
+     * stage-3 streams' lava and the heat over the cracks, each sent with the ticks it has run.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "magma_fx_late_joiner", skyAccess = true)
+    public static void longEffectsReachLateJoiners(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        MagmaTitan boss = titan(h, CENTRE_AT, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 30, () -> {
+            h.assertTrue(!boss.streamFx().isEmpty(), "the streams' lava is drawn");
+            ServerPlayer late = h.makeMockServerPlayerInLevel();
+            int mark = boss.fxSent().size();
+            boss.startSeenByPlayer(late);
+            List<com.celestialascent.boss.BossFxPayload> got = new ArrayList<>();
+            List<com.celestialascent.boss.BossFx.Sent> all = boss.fxSent();
+            for (int i = mark; i < all.size(); i++) if (all.get(i).player().equals(late.getUUID())) got.add(all.get(i).payload());
+            for (com.celestialascent.core.Fx2.Handle f : boss.streamFx()) {
+                h.assertTrue(got.stream().anyMatch(m -> m.op() == com.celestialascent.boss.BossFxPayload.START && m.id() == f.id()
+                        && m.elapsed() == f.age() && m.elapsed() > 0), "the late joiner gets stream lava " + f.id() + " at its age " + f.age());
+            }
+            h.getLevel().getServer().getPlayerList().remove(late);
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Its real stage-3 mix holds the effect budget at high (StormTitanTests.holdsAtHigh: the client's budget over the
+     * effects it runs, each at its distance from a fighter 8 blocks off): its cracked arena's heat and its streams' lava,
+     * its heat round it, lava pools standing while the molten rain falls (bombs, splashes, their pools), then the
+     * cataclysm's walls and seams with its rock flung up. Every effect at high, none lowered or a silhouette.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 800, batch = "magma_fx_budget", skyAccess = true)
+    public static void stageThreeMixHoldsAtHigh(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 0.5));
+        MagmaTitan boss = titan(h, CENTRE_AT, 0);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
+        hitLog(h, boss, p, 0);
+        long[] worst = {0};
+        int[] samples = {0};
+        BossAttack pool = boss.attack("lava_pool"), rain = boss.attack("molten_rain"), cata = boss.attack("cataclysm");
+        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 20, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        int t0 = START + 2 * CelestialBoss.TRANSITION_TICKS + 50;
+        h.runAfterDelay(t0, () -> boss.forceAttack(pool, p));
+        int t1 = t0 + pool.duration() + 1;
+        h.runAfterDelay(t1, () -> boss.forceAttack(rain, p));
+        for (int k : new int[]{2, 17, 31, 60}) h.runAfterDelay(t1 + rain.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the molten rain", worst, samples));
+        int t2 = t1 + rain.duration() + 2;
+        h.runAfterDelay(t2, () -> boss.forceAttack(cata, p));
+        for (int k : new int[]{-6, 1, 14, 31}) h.runAfterDelay(t2 + cata.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the cataclysm", worst, samples));
+        h.runAfterDelay(t2 + cata.duration() + 4, () -> {
+            CoreTests.eq(h, 8, samples[0], "moments looked at");
+            h.assertTrue(!boss.streamFx().isEmpty(), "the streams' lava was drawn");
+            com.mojang.logging.LogUtils.getLogger().info("[MagmaFx] the Magma Titan's stage-3 mix cost at most {} of {} vertices at high",
+                    worst[0], com.celestialascent.client.fx.FxQuality.HIGH.budget);
             done(h, boss, p);
             h.succeed();
         });

@@ -158,7 +158,8 @@
     "slam_fist": [-15.0, 0.0, -38.0],
     "punch_fist": [-8.0, 0.0, -42.0],
     "death_knee": [-9.2, 1.0, 5.3],
-    "death_fist": [-17.0, 1.0, -40.0]
+    "death_fist": [-17.0, 1.0, -40.0],
+    "breath_mouth": [0.0, 42.0, -26.0]
   },
   "beats": {
     "attack.meteor": {

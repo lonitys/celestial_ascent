@@ -71,8 +71,17 @@ final class DebrisPainter {
             float px = (float) (p[Fx2Shapes.PX] - cx), py = (float) (p[Fx2Shapes.PY] - cy), pz = (float) (p[Fx2Shapes.PZ] - cz);
             switch (piece) {
                 case FEATHER -> feather(be, px, py, pz, scale, light);
-                case ROCK -> box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.38 + 0.08 * h), scale * (0.46 - 0.06 * h),
-                        be.sprite(h < 0.55 ? FxSprites.COBBLESTONE : FxSprites.DEEPSLATE), h, 1, 1, 1, false, light);
+                case ROCK -> {
+                    if (tint == 0) {
+                        box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.38 + 0.08 * h), scale * (0.46 - 0.06 * h),
+                                be.sprite(h < 0.55 ? FxSprites.COBBLESTONE : FxSprites.DEEPSLATE), h, 1, 1, 1, false, light);
+                    } else { // a tinted rock (the Magma Titan's obsidian shards): deepslate in its colour, a little brighter
+                        float r = Math.min(1, ((tint >> 16) & 255) / 255f * 1.6f), g = Math.min(1, ((tint >> 8) & 255) / 255f * 1.6f),
+                                b = Math.min(1, (tint & 255) / 255f * 1.6f);
+                        box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.38 + 0.08 * h), scale * (0.46 - 0.06 * h),
+                                be.sprite(FxSprites.DEEPSLATE), h, r, g, b, false, light);
+                    }
+                }
                 case END_STONE -> box(be, px, py, pz, scale * (0.5 + 0.1 * h), scale * (0.4 + 0.08 * h), scale * 0.45,
                         be.sprite(FxSprites.END_STONE), h, 1, 1, 1, false, light);
                 case ARMOR -> {

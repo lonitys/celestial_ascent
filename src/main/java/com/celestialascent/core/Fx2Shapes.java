@@ -280,7 +280,8 @@ public final class Fx2Shapes {
         double[] ka = keys[i0], kb = keys[i0 + 1];
         // a tall wave's back slope is a little shorter, so it does not reach far behind its front
         double bk = hs > 1e-6 ? Math.min(1, (1.7 * hs + 3) / (2.6 * hs)) : 1;
-        double lobe = lava ? 0.24 * noise(across * 0.25, tt * 0.012, 7.5, seed) : 0;
+        // lava: its nose bulges out in heavy lobes along it (a lumpy front, never a straight slab seen from ahead)
+        double lobe = lava ? 0.3 * noise(across * 0.42, tt * 0.015, 7.5, seed) + 0.12 * noise(across * 1.1, tt * 0.02, 8.5, seed) : 0;
         for (int i = 0; i < CHAIN; i++) {
             double sk = ka[2 * i] + (kb[2 * i] - ka[2 * i]) * f, yk = ka[2 * i + 1] + (kb[2 * i + 1] - ka[2 * i + 1]) * f;
             if (i < 5) sk *= bk + (1 - bk) * i / 5.0;
@@ -371,6 +372,15 @@ public final class Fx2Shapes {
                 // the plates, brightest at the front; it cools over again as the wave slumps (unevenly: slow patches)
                 double cool = clamp(1.12 - ink + 0.35 * smooth(0, 0.8, b), 0, 1);
                 crust = clamp(cool + 0.24 * noise(across * 0.3, x * 0.45 - tt * 0.01, 13.5, seed), 0, 1);
+                // the crust breaking up at its nose: plates of it carried over the front and rolled down its face (the
+                // surface moves forward over the nose, as a heavy flow's does), torn apart with the molten core glowing
+                // between them; they melt back in as it slumps
+                double onNose = smooth(TIP - 1.5, TIP + 0.5, x) * (1 - smooth(0.5, 1, b));
+                if (onNose > 0) {
+                    double torn = noise(across * 0.55, x * 0.5 - tt * 0.08, 17.5, seed)
+                            + 0.5 * noise(across * 1.3, x * 1.1 - tt * 0.12, 19.5, seed);
+                    crust = Math.max(crust, 0.5 * smooth(-0.05, 0.22, torn) * onNose);
+                }
                 band = clamp((ink - 0.55) * 2.2, 0, 1) * fade;
                 deep = 0.6;
             } else {

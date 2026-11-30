@@ -7120,6 +7120,7 @@ public final class Showcase {
         magmaBlendShots();
         magmaLoopShots();
         magmaArenaShots();
+        magmaFxShots();
         magmaMinionShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
@@ -7169,6 +7170,136 @@ public final class Showcase {
             else if (huge) look(p, -20, 226, z - 24, 0, 199, z - 3);
             else if (high) look(p, -15, 216, z - 17, 0, 200, z - 4);
             else look(p, -11, 207, z - 11, 0, 200, z - 4);
+        });
+        step(Math.max(25, MG_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = magmaForce(p, id);
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /**
+     * Its drawn lava (stage c): every attack's effect at its key moments (the windup, the impact, the peak), from above
+     * and from a player's eyes, by day and by night where the glow matters; the obsidian shell (its plates as parts of the
+     * model, rising, a plate knocked off, broken), the arena's cracks and streams with their heat, its heat aura, the
+     * stage-change burst. Named boss2_magma_titan_fx_*: {@code -PshowcaseOnly="boss2_magma_titan_fx.*"} runs exactly these.
+     */
+    private static void magmaFxShots() {
+        double z = MG_Z;
+        Consumer<ServerPlayer> wide = p -> look(p, -15, 216, z - 17, 0, 200, z - 4);
+        Consumer<ServerPlayer> huge = p -> look(p, -20, 226, z - 24, 0, 199, z - 3);
+        Consumer<ServerPlayer> eye = p -> look(p, -6, 200, z - 10, 0, 201.5, z - 3);
+        Consumer<ServerPlayer> close = p -> look(p, -4.6, 200, z - 6.2, 0, 201.3, z);
+        magmaFx("meteor_falling", "meteor", 0, "stand", -8, false, eye);
+        magmaFx("meteor_impact", "meteor", 0, "stand", 1, false, p -> look(p, -7, 203, z - 13, 0, 200.5, z - 6));
+        magmaFx("meteor_night", "meteor", 0, "stand", 3, true, wide);
+        magmaFx("eruption", "eruption", 0, "stand_near", 2, false, p -> look(p, -10, 206, z - 10, 0, 200, z));
+        magmaFx("eruption_t7", "eruption", 0, "stand_near", 7, false, p -> look(p, -10, 206, z - 10, 0, 200, z));
+        magmaFx("eruption_night", "eruption", 0, "stand_near", 9, true, eye);
+        magmaFx("flame_breath", "flame_breath", 0, "stand", 1, false, p -> look(p, -8, 204, z - 8, 0, 201, z - 5));
+        magmaFx("flame_breath_night", "flame_breath", 0, "stand", 12, true, p -> look(p, -8, 204, z - 8, 0, 201, z - 5));
+        magmaFx("flame_breath_eye", "flame_breath", 0, "stand", 6, false, p -> look(p, 2, 200, z - 12, 0, 201.5, z));
+        magmaFx("magma_fist_punch", "magma_fist", 0, "stand_far", 7, false, wide);
+        magmaFx("magma_fist_surge_t11", "magma_fist", 0, "stand_far", 11, false, p -> look(p, -7, 202, z - 8, 0, 200.5, z - 15));
+        magmaFx("magma_fist_surge_head_on", "magma_fist", 0, "stand_far", 12, false, p -> look(p, 0.5, 200, z - 23, 0, 201, z - 10));
+        magmaFx("magma_fist_surge_night", "magma_fist", 0, "stand_far", 14, true, p -> look(p, -7, 202, z - 8, 0, 200.5, z - 15));
+        magmaFx("magma_fist_embers_t40", "magma_fist", 0, "stand_far", 40, true, wide);
+        magmaFx("fire_geyser_tell", "fire_geyser", 0, "flier", -4, false, p -> look(p, -12, 205, z - 10, -1, 203, z - 4));
+        magmaFx("fire_geyser", "fire_geyser", 0, "flier", 1, false, p -> look(p, -12, 205, z - 10, -1, 203, z - 4));
+        magmaFx("fire_geyser_night", "fire_geyser", 0, "flier", 2, true, p -> look(p, -12, 205, z - 10, -1, 203, z - 4));
+        magmaFx("lava_pool", "lava_pool", 1, "stand", 4, false, wide);
+        magmaFx("lava_pool_t40", "lava_pool", 1, "stand", 40, false, p -> look(p, -4, 203.5, z - 11, 0, 200, z - 6));
+        magmaFx("lava_pool_night", "lava_pool", 1, "stand", 60, true, p -> look(p, -4, 203.5, z - 11, 0, 200, z - 6));
+        magmaFx("obsidian_shell_rising", "obsidian_shell", 1, "stand", 3, false, close);
+        magmaFx("obsidian_shell", "obsidian_shell", 1, "stand", 14, false, close);
+        magmaFx("obsidian_shell_back", "obsidian_shell", 1, "stand", 14, false, p -> look(p, 4, 201, z + 6, 0, 202, z));
+        magmaFx("lava_geysers_bubble", "lava_geysers", 1, "stand", -6, false, wide);
+        magmaFx("lava_geysers", "lava_geysers", 1, "stand", 1, false, wide);
+        magmaFx("lava_geysers_eye", "lava_geysers", 1, "stand", 2, true, p -> look(p, -10, 200, z - 15, 0, 202.5, z - 4));
+        magmaFx("cataclysm_seams", "cataclysm", 2, "stand_far", -8, true, huge);
+        magmaFx("cataclysm_walls", "cataclysm", 2, "stand_far", 1, false, huge);
+        magmaFx("cataclysm_walls_eye", "cataclysm", 2, "stand_far", 2, false, p -> look(p, -3, 200, z - 18, 0, 201.5, z));
+        magmaFx("cataclysm_second_night", "cataclysm", 2, "stand_far", 31, true, huge);
+        magmaFx("molten_rain_t8", "molten_rain", 2, "stand_far", 8, false, huge);
+        magmaFx("molten_rain_t17", "molten_rain", 2, "stand_far", 17, false, p -> look(p, -8, 200, z - 15, 0, 202.5, z - 4));
+        magmaFx("molten_rain_night", "molten_rain", 2, "stand_far", 33, true, huge);
+        // The shell knocked about: a plate falls off, then it breaks (the titan staggers).
+        step(40, "boss2_magma_titan_fx_shell_hit_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            magmaStage(p, 6000);
+            cmd(p, magmaSummon(1, true));
+            cmd(p, "summon armor_stand 0 200 " + (z - 6) + " {Rotation:[0f,0f]}");
+            close.accept(p);
+        });
+        step(30, null, 0, 0, CameraType.FIRST_PERSON, p -> magmaForce(p, "obsidian_shell"));
+        step(3, "boss2_magma_titan_fx_shell_plate_off", 0, 0, CameraType.FIRST_PERSON, p -> {
+            var t = magmaTitan(p);
+            if (t != null) t.hurt(t.damageSources().indirectMagic(p, p), t.shellHealth() * 0.3f + 1);
+        });
+        step(3, "boss2_magma_titan_fx_shell_broken", 0, 0, CameraType.FIRST_PERSON, p -> {
+            var t = magmaTitan(p);
+            if (t != null) t.hurt(t.damageSources().indirectMagic(p, p), t.shellHealth() * 3 + 10);
+        });
+        step(6, "boss2_magma_titan_fx_shell_broken_t9", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        // The arena: stage 2's cracks running out (the surges, then the heat over them), stage 3's streams flowing, the heat.
+        step(40, "boss2_magma_titan_fx_arena_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            magmaStage(p, 6000);
+            cmd(p, magmaSummon(0, true));
+            look(p, -16, 214, z - 18, 0, 199, z);
+        });
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            var titan = magmaTitan(p);
+            if (titan != null) for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+        });
+        step(3, "boss2_magma_titan_fx_stage2_burst_t2", 0, 0, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:380f}");
+        step(23, "boss2_magma_titan_fx_cracks_surge", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(70, "boss2_magma_titan_fx_cracks_heat", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:magma_brood]");
+            var titan = magmaTitan(p);
+            if (titan != null) for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+        });
+        step(40, "boss2_magma_titan_fx_cracks_heat_night", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "time set 18000"));
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "time set 6000"));
+        step(30, "boss2_magma_titan_fx_streams_flowing", 0, 0, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:170f}");
+        step(70, "boss2_magma_titan_fx_streams", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:magma_brood]");
+            var titan = magmaTitan(p);
+            if (titan != null) for (var a : titan.moveset()) titan.setCooldown(a, 10_000);
+        });
+        step(25, "boss2_magma_titan_fx_streams_eye", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -9, 200, z - 9, 0, 200.5, z));
+        step(25, "boss2_magma_titan_fx_heat_inside", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -2.5, 200, z - 2.5, 3, 201.5, z - 8));
+        step(25, "boss2_magma_titan_fx_streams_night", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "time set 18000");
+            look(p, -16, 214, z - 18, 0, 199, z);
+        });
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "time set 6000");
+            discardBosses(p);
+        });
+    }
+
+    /**
+     * One frame of a Magma Titan attack's effect: a fresh stage (by night with {@code night}), the titan in {@code phase}
+     * and its target, the camera, then the attack forced and frozen {@code frame} ticks after its impact (negative: before).
+     */
+    private static void magmaFx(String name, String id, int phase, String target, int frame, boolean night, Consumer<ServerPlayer> cam) {
+        String shot = "boss2_magma_titan_fx_" + name;
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            magmaStage(p, night ? 18000 : 6000);
+            cmd(p, magmaSummon(phase, true));
+            double z = MG_Z;
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -3 207 " + (z - 7) + " {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 " + (z - 10) + " {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 " + (z - 4) + " {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 " + (z - 6) + " {Rotation:[0f,0f]}");
+            }
+            cam.accept(p);
         });
         step(Math.max(25, MG_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss titan = magmaForce(p, id);

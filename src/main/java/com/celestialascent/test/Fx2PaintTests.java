@@ -813,7 +813,7 @@ public final class Fx2PaintTests {
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
      * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
      * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the eye wall, rain of 24, 4 bolts
-     * and 6 arcs; Magma: 3 pools, a lava wave, embers of 20, bombs and a fountain; the Sentinel, the Seraph and the Nebula's.
+     * and 6 arcs; Magma: 3 pools, 4 stream segments, embers of 16 and of its heat, 3 fissure walls, bombs and rock; the Sentinel, the Seraph and the Nebula's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
@@ -835,9 +835,14 @@ public final class Fx2PaintTests {
         // arcs, bolts from the sky (StormTitanTests.stageThreeMixHoldsAtHigh checks its whole real mix)
         mixes.put("Storm", List.of(com.celestialascent.titans.StormTitan.eyeWallSpec(o).seed(11), Fx2.rain(o, 28, 24, 6000).density(1.4).seed(4),
                 bolt, bolt.seed(14), bolt.seed(15), bolt.seed(16), arc, arc.seed(17), arc.seed(18), arc.seed(39), arc.seed(40), arc.seed(41)));
-        mixes.put("Magma", List.of(lavaPool, lavaPool.seed(24), lavaPool.seed(25), Fx2.wave(o, o.add(0, 0, 18), 5, 3, 30).material(Material.LAVA).seed(20),
-                Fx2.embers(o, 20, 12, 1200).seed(21), Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.LAVA_BOMB, 60).seed(22),
-                Fx2.tube(o, o.add(0, 8, 0.1), 1.2, 40).material(Material.LAVA).seed(23)));
+        // Magma (stage c, its own effects): its streams' lava, the heat over its cracks and round it, pools standing, the
+        // cataclysm's walls and rock, a molten bomb's splash (MagmaTitanTests.stageThreeMixHoldsAtHigh: its whole real mix)
+        Spec stream = Fx2.tube(o.add(3, -0.55, 0), o.add(5.8, -0.55, 0.4), 0.95, 6000).material(Material.LAVA).seed(23);
+        Spec fissure = Fx2.wall(o.add(2, 0, 0), o.add(16, 0, 0), 3, 24).width(1.2).material(Material.LAVA).seed(20);
+        mixes.put("Magma", List.of(lavaPool, lavaPool.seed(24), lavaPool.seed(25), stream, stream.seed(42), stream.seed(43), stream.seed(44),
+                Fx2.embers(o, 16, 4.5, 6000).density(0.9).seed(21), Fx2.embers(o, 4.5, 3.8, 32).density(1.6).seed(45),
+                fissure, fissure.seed(46), fissure.seed(47), Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.LAVA_BOMB, 60).count(6).seed(22),
+                Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.ROCK, 44).count(14).seed(48)));
         mixes.put("Sentinel", List.of(laser, laser.seed(27), laser.seed(28), laser.seed(29), arc, arc.seed(30), arc.seed(31),
                 Fx2.debris(o.add(0, 4, 0), o.add(0, 0, 8), 4, Fx2.Piece.ROCK, 60).seed(32), Fx2.debris(o.add(0, 4, 0), o.add(4, 0, 8), 4, Fx2.Piece.ARMOR, 60).seed(33)));
         mixes.put("Seraph", List.of(lance, lance.seed(38), lance.seed(39), lance.seed(40), lance.seed(41), lance.seed(42),
