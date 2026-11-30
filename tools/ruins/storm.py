@@ -39,23 +39,29 @@ import make_shrines  # noqa: E402
 SID = 'storm_shrine'
 P = 'ruins/storm/'
 LOOT = NS + ':chests/ruins/storm_vault'
+# The highlands (fix round: the shrines were too rare, and the Storm Titan is summoned only here): the peaks and windswept
+# lands, meadows, savanna plateaus and cherry groves; frost's snowy peaks, slopes and groves are left to frost.
 BIOMES = ['minecraft:jagged_peaks', 'minecraft:stony_peaks', 'minecraft:windswept_hills', 'minecraft:windswept_gravelly_hills',
-          'minecraft:windswept_savanna', 'minecraft:meadow']
+          'minecraft:windswept_forest', 'minecraft:windswept_savanna', 'minecraft:savanna_plateau', 'minecraft:meadow',
+          'minecraft:cherry_grove']
 
 # ---------------------------------------------------------------------- materials
 TUFF = S.mix(('tuff_bricks', 8), ('polished_tuff', 4), ('tuff', 2), ('cobbled_deepslate', 1))
-COPPER = S.mix(('oxidized_cut_copper', 6), ('weathered_cut_copper', 3), ('oxidized_copper', 2))
+COPPER = S.mix(('waxed_oxidized_cut_copper', 6), ('waxed_weathered_cut_copper', 3), ('waxed_oxidized_copper', 2))
 WALL = S.mix(('tuff_bricks', 8), ('polished_tuff', 3), ('cracked_deepslate_bricks', 2), ('calcite', 1))
 DARK = S.mix(('polished_deepslate', 4), ('deepslate_tiles', 3), ('cracked_deepslate_tiles', 2))
-PAVING = S.mix(('tuff_bricks', 6), ('polished_tuff', 3), ('deepslate_tiles', 3), ('cobbled_deepslate', 2), ('calcite', 2))
-RING = S.mix(('tuff', 6), ('andesite', 4), ('polished_tuff', 3), ('stone', 3), ('calcite', 2), ('cobbled_deepslate', 2),
-             ('deepslate_tiles', 1))
-TERRACE = S.mix(('deepslate_tiles', 4), ('polished_deepslate', 3), ('cracked_deepslate_tiles', 3), ('calcite', 1))
+PAVING = S.mix(('tuff_bricks', 12), ('polished_tuff', 1), ('cobbled_deepslate', 1))
+# The fight ring, calm (fix round): tuff bricks with a few polished ones (variants under 8 %), the terrace polished
+# deepslate with a few tiles; a ring of weathered copper accents at 21 (ring()).
+RING = S.mix(('tuff_bricks', 60), ('polished_tuff', 1))
+TERRACE = S.mix(('polished_deepslate', 24), ('deepslate_tiles', 1))
+# Natural ground in the broken edge's gaps (they are part of the floor, so the skirt levels them with it).
+GAPS = S.mix(('grass_block', 6), ('coarse_dirt', 2), ('stone', 2), ('andesite', 1))
 SCORCH = S.mix(('smooth_basalt', 4), ('blackstone', 3), ('basalt', 2), ('cobbled_deepslate', 2))
-RUBBLE = S.mix(('tuff', 4), ('tuff_bricks', 3), ('cobbled_deepslate', 3), ('calcite', 1), ('oxidized_cut_copper', 1))
+RUBBLE = S.mix(('tuff', 4), ('tuff_bricks', 3), ('cobbled_deepslate', 3), ('calcite', 1), ('waxed_oxidized_cut_copper', 1))
 EDGE = S.mix(('stone', 5), ('andesite', 4), ('tuff', 3), ('calcite', 2), ('cobblestone', 3), ('gravel', 1), ('cobbled_deepslate', 2))
 VAULT_FLOOR = S.mix(('polished_deepslate', 5), ('deepslate_tiles', 4), ('cracked_deepslate_tiles', 2), ('polished_tuff', 2))
-VAULT_WALL = S.mix(('tuff_bricks', 7), ('polished_tuff', 3), ('deepslate_bricks', 2), ('oxidized_cut_copper', 1))
+VAULT_WALL = S.mix(('tuff_bricks', 7), ('polished_tuff', 3), ('deepslate_bricks', 2), ('waxed_oxidized_cut_copper', 1))
 BANNERS = ('cyan_wall_banner', 'light_gray_wall_banner', 'white_wall_banner', 'gray_wall_banner')
 
 
@@ -89,34 +95,47 @@ def broken_rod(t, x, y, z, rnd):
     t.set(x, y, z, 'lightning_rod', facing=rnd.choice(('north', 'south', 'east', 'west')), powered='false', waterlogged='false')
 
 
-def core(variant):
+def ring_floor(x, z, d):
+    """The fight ring's floor: the terrace to 17.5, tuff bricks beyond, a copper accent every 20 degrees on the circle at 21."""
+    if d <= 17.5:
+        return S.mat(TERRACE, x, 0, z)
+    if 20.5 < d <= 21.5 and round(math.degrees(math.atan2(z - C, x - C))) % 20 == 0:
+        return 'waxed_weathered_cut_copper'
+    return S.mat(RING, x, 0, z)
+
+
+def core(variant, compact=False):
+    """A core variant; compact: the fallback shrine's (fix round): no wings and no approach, the vault wing alone."""
     rnd = random.Random(1200 + variant)
     t = Tpl(W, 26, W)
     for x in range(W):
         for z in range(W):
             d = dist(x, z)
             if FIGHT < d <= RING_R:
-                t.set(x, 0, z, S.mat(TERRACE if d <= 17.5 else RING, x, 0, z))
-                for y in range(1, 7):
+                t.set(x, 0, z, ring_floor(x, z, d))
+                # open to the arena's headroom (14) and one more: on a high, rough site no land is left in the ring
+                for y in range(1, 16):
                     t.set(x, y, z, 'air')
     for x in range(W):
         for z in range(W):
             if not on_avenue(x, z):
                 continue
+            if compact and dist(x, z) > 30.5 and not (abs(x - C) <= 2 and z < C):
+                continue  # the compact shrine: no wing or approach, its avenues end in the disc (the north one leads to the vault)
             t.set(x, 0, z, 'polished_deepslate' if lateral(x, z) == 2 and rnd.random() < 0.8 else S.mat(PAVING, x, 0, z))
             if dist(x, z) > RING_R:
                 for y in range(1, 5):
                     t.set(x, y, z, 'air')
     # scorch marks: where the sky struck the ring, black stone in star-shaped splashes
-    for i in range(7):
+    for i in range(3):
         a = rnd.uniform(0, 360)
         r = rnd.uniform(18, 23.5)
         cx, cz = C + math.cos(math.radians(a)) * r, C + math.sin(math.radians(a)) * r
         for x in range(int(cx) - 3, int(cx) + 4):
             for z in range(int(cz) - 3, int(cz) + 4):
                 dd = math.hypot(x - cx, z - cz)
-                ray = abs(math.sin(math.atan2(z - cz, x - cx) * 3 + i)) * 1.6
-                if dd <= 1.3 + ray and FIGHT < dist(x, z) <= RING_R and not on_avenue(x, z, 2):
+                ray = abs(math.sin(math.atan2(z - cz, x - cx) * 3 + i)) * 1.1
+                if dd <= 0.9 + ray and FIGHT < dist(x, z) <= RING_R and not on_avenue(x, z, 2):
                     t.set(x, 0, z, S.mat(SCORCH, x, 0, z))
     old_arena(t)
     # -- the ring wall, broken by the wind, banded with copper, four gates
@@ -164,12 +183,12 @@ def core(variant):
                 xg = round(C + ux * mid)
                 S.arch(t, C - 4, C + 4, xg - 1, y0, 3, TUFF, 'tuff_brick_stairs', depth=3, axis='z')
                 K.open_arch(t, C, 'z', xg - 1, y0, 0)
-                t.set(xg, y0 + 4, C, 'weathered_chiseled_copper')
+                t.set(xg, y0 + 4, C, 'waxed_weathered_chiseled_copper')
             else:
                 zg = round(C + uz * mid)
                 S.arch(t, C - 4, C + 4, zg - 1, y0, 3, TUFF, 'tuff_brick_stairs', depth=3, axis='x')
                 K.open_arch(t, C, 'x', zg - 1, y0, 0)
-                t.set(C, y0 + 4, zg, 'weathered_chiseled_copper')
+                t.set(C, y0 + 4, zg, 'waxed_weathered_chiseled_copper')
         else:
             S.rubble(t, round(C + ux * 30), round(C + uz * 30), 1, 3, RUBBLE, rnd, density=0.45, slabs='tuff_slab',
                      stairs='tuff_stairs', keep=lambda xx, zz: dist(xx, zz) > RING_R + 0.5 and not on_avenue(xx, zz, 2))
@@ -180,7 +199,7 @@ def core(variant):
         for s in (-1, 1):
             sx, sz = round(C + ux * 30 + rx * 9 * s), round(C + uz * 30 + rz * 9 * s)
             st = style if s < 0 else ('priest' if style != 'priest' else 'knight')
-            K.statue(t, sx, sz, 0, side, 'polished_tuff', 'polished_deepslate', 'oxidized_copper', st, 'tuff_brick_slab', 'tuff_brick_wall')
+            K.statue(t, sx, sz, 0, side, 'polished_tuff', 'polished_deepslate', 'waxed_oxidized_copper', st, 'tuff_brick_slab', 'tuff_brick_wall')
     # -- rod towers on the diagonals: hollow towers of tuff with a copper crown and a rod; one struck down to a stump
     heights = [15, 10, 13, 5]
     rnd.shuffle(heights)
@@ -209,13 +228,13 @@ def core(variant):
         elif kind < 0.55:
             broken_rod(t, x, 1, z, rnd)
         elif kind < 0.7:
-            t.set(x, 1, z, rnd.choice(('chiseled_tuff', 'oxidized_copper', 'polished_deepslate')))
+            t.set(x, 1, z, rnd.choice(('chiseled_tuff', 'waxed_oxidized_copper', 'polished_deepslate')))
         elif kind < 0.9:
             ta = math.radians(a + 90)
             for k in (-1, 0, 1):
                 xx, zz = round(x + math.cos(ta) * k), round(z + math.sin(ta) * k)
                 if FIGHT + 1 < dist(xx, zz) <= RING_R and t.empty(xx, 1, zz) and not on_avenue(xx, zz, 2):
-                    t.set(xx, 1, zz, 'calcite' if k else 'oxidized_cut_copper')
+                    t.set(xx, 1, zz, 'calcite' if k else 'waxed_oxidized_cut_copper')
         else:
             t.set(x, 0, z, 'waxed_copper_bulb', lit='true', powered='false')  # a lamp sunk in the floor, still glowing
     edge = K.footprint(t, rnd, C, RING_R, lambda x, z: on_avenue(x, z, 2), base=30.5)
@@ -228,6 +247,7 @@ def core(variant):
                 continue
             used = any(not t.empty(x, y, z) for y in range(1, t.h))
             if d > r - EDGE_BAND and not used and rnd.random() > (r - d) / EDGE_BAND:
+                t.set(x, 0, z, S.mat(GAPS, x, 0, z))  # the land shows through, level with the floor (fix round)
                 continue
             t.set(x, 0, z, S.mat(EDGE if d > r - EDGE_BAND else RING, x, 0, z))
     S.prune(t, 0, 0, W - 1, W - 1)
@@ -235,14 +255,15 @@ def core(variant):
     K.clear_above(t, C, RING_R, 0)  # hills higher than the walls are carved off them
     K.clear_disc(t, C, edge, RING_R, 0)  # and the land inside the disc down to its floor
     t.jigsaw(C, 0, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:tuff_bricks')
-    t.jigsaw(C, 0, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:tuff_bricks')
-    t.jigsaw(W - 1, 0, C, 'east_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:tuff_bricks')
-    t.jigsaw(0, 0, C, 'west_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:tuff_bricks')
+    if not compact:
+        t.jigsaw(C, 0, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:tuff_bricks')
+        t.jigsaw(W - 1, 0, C, 'east_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:tuff_bricks')
+        t.jigsaw(0, 0, C, 'west_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:tuff_bricks')
     return t
 
 
-AGING = {'minecraft:tuff_bricks': ('minecraft:polished_tuff', 0.08), 'minecraft:deepslate_tiles': ('minecraft:cracked_deepslate_tiles', 0.15),
-         'minecraft:polished_deepslate': ('minecraft:cobbled_deepslate', 0.06), 'minecraft:calcite': ('minecraft:diorite', 0.04)}
+AGING = {'minecraft:tuff_bricks': ('minecraft:polished_tuff', 0.02), 'minecraft:deepslate_tiles': ('minecraft:cracked_deepslate_tiles', 0.15),
+         'minecraft:polished_deepslate': ('minecraft:cobbled_deepslate', 0.02), 'minecraft:calcite': ('minecraft:diorite', 0.04)}
 
 
 # ====================================================================== paths (terrain matching)
@@ -284,7 +305,7 @@ def rod_tower(variant):
         t.lantern(5, 8, 5)
         # the copper crown on its corners and the rod on its tallest corner
         for x, z in ((2, 3), (8, 3), (2, 9), (8, 9)):
-            t.set(x, height, z, 'oxidized_cut_copper')
+            t.set(x, height, z, 'waxed_oxidized_cut_copper')
         t.set(2, height + 1, 3, 'lightning_rod', facing='up', powered='false', waterlogged='false')
     else:
         for y in range(2, 8):
@@ -323,7 +344,7 @@ def weather_chapel(variant):
     for x in (3, 9):
         h = 5 if variant == 0 or x == 3 else 2
         for y in range(1, h + 1):
-            t.set(x, y, 1, 'polished_tuff' if y < h else 'weathered_chiseled_copper')
+            t.set(x, y, 1, 'polished_tuff' if y < h else 'waxed_weathered_chiseled_copper')
     for x in range(x0, x1 + 1):
         for z in range(z0, z1 + 1):
             t.set(x, 0, z, 'polished_deepslate' if (x + z) % 3 == 0 else S.mat(PAVING, x, 0, z))
@@ -350,21 +371,21 @@ def weather_chapel(variant):
             for side, x, f in ((0, x0 + k, 'east'), (1, x1 - k, 'west')):
                 end = rnd.randint(z0 + 4, z1 + 1) if k else z1 + 1
                 for z in range(z0 - 1, end + 1):
-                    t.stairs(x, y, z, 'oxidized_cut_copper_stairs', f)
+                    t.stairs(x, y, z, 'waxed_oxidized_cut_copper_stairs', f)
         for z in range(z0 - 1, z0 + 4):
-            t.slab(6, wall_top + 5, z, 'oxidized_cut_copper_slab')
+            t.slab(6, wall_top + 5, z, 'waxed_oxidized_cut_copper_slab')
         for x in range(x0 + 1, x1):
             for k in range(4):
                 if abs(x - 6) <= 4 - k:
                     t.set(x, wall_top + 1 + k, z0, 'tuff_bricks')
-        t.set(6, wall_top + 2, z0, 'weathered_chiseled_copper')
+        t.set(6, wall_top + 2, z0, 'waxed_weathered_chiseled_copper')
     # inside: a figure raising a rod to the sky, the inscription before it
     t.set(6, 1, 9, 'polished_deepslate')
     t.set(6, 2, 9, 'polished_tuff')
     t.set(6, 3, 9, 'polished_tuff')
     t.set(5, 3, 9, 'polished_tuff')
     t.set(7, 3, 9, 'polished_tuff')
-    t.set(6, 4, 9, 'oxidized_copper')
+    t.set(6, 4, 9, 'waxed_oxidized_copper')
     t.set(7, 4, 9, 'polished_tuff')
     t.set(7, 5, 9, 'lightning_rod', facing='up', powered='false', waterlogged='false')
     t.tablet(6, 1, 7, 'north', 'storm_shrine/rodkeepers')
@@ -388,7 +409,7 @@ def conductor_hall(variant):
             for y in range(1, 9):
                 t.set(x, y, z, 'air')
     for (x, z) in ((2, 2), (10, 2), (2, 10), (10, 10), (6, 2), (2, 6), (10, 6)):
-        t.set(x, 0, z, 'oxidized_cut_copper')
+        t.set(x, 0, z, 'waxed_oxidized_cut_copper')
     hn = S.Noise1D(rnd.randrange(1 << 30), scale=2.0)
     for x in range(13):
         for z in range(13):
@@ -403,15 +424,15 @@ def conductor_hall(variant):
     for (x, z) in ((3, 3), (9, 3), (3, 9), (9, 9)):
         h = 5 if (x, z) != (9, 3) else 1
         for y in range(1, h + 1):
-            t.set(x, y, z, 'calcite' if y < h else 'weathered_chiseled_copper')
+            t.set(x, y, z, 'calcite' if y < h else 'waxed_weathered_chiseled_copper')
     for x in range(4, 9) if variant == 0 else ():
         t.set(x, 1, 4, 'calcite')
     if variant == 1:
         for z in (4, 6):
             for x in (1, 2):
                 t.set(x, 1, z, 'deepslate_tiles')
-            t.slab(1, 2, z, 'oxidized_cut_copper_slab')
-            t.slab(2, 2, z, 'oxidized_cut_copper_slab')
+            t.slab(1, 2, z, 'waxed_oxidized_cut_copper_slab')
+            t.slab(2, 2, z, 'waxed_oxidized_cut_copper_slab')
         for x in range(1, 12):
             for y in range(1, 8):
                 if t.empty(x, y, 0) and not (5 <= x <= 7 and y <= 3):
@@ -451,8 +472,8 @@ def storm_gate(variant):
                     for y in range(0, 8):
                         t.set(x, y, z, 'polished_deepslate' if y == 0 else S.mat(TUFF, x, y, z))
         S.arch(t, 1, 11, 2, 5, 3, TUFF, 'tuff_brick_stairs', depth=2, axis='x')
-        t.set(6, 9, 2, 'weathered_chiseled_copper')
-        t.set(6, 9, 3, 'weathered_chiseled_copper')
+        t.set(6, 9, 2, 'waxed_weathered_chiseled_copper')
+        t.set(6, 9, 3, 'waxed_weathered_chiseled_copper')
         for x in range(8, 12):
             if rnd.random() < 0.5:
                 t.clear(x, 9, 2)
@@ -467,7 +488,7 @@ def storm_gate(variant):
             h = 8 if x0 == 1 else 5
             xo = x0 if x0 == 1 else x0 + 1
             for y in range(2, h):
-                t.set(xo, y, 2, 'oxidized_copper' if y % 3 == 0 else 'tuff_bricks')
+                t.set(xo, y, 2, 'waxed_oxidized_copper' if y % 3 == 0 else 'tuff_bricks')
             t.set(xo, h, 2, 'lightning_rod', facing='up', powered='false', waterlogged='false')
         t.set(1, 5, 1, BANNERS[1], facing='north')
         for (x, z) in ((11, 5), (12, 5), (11, 6), (10, 5), (12, 6)):
@@ -486,7 +507,7 @@ lantern_niche = K.niche('waxed_copper_bulb', lit='true', powered='false')
 vroom = K.vault_room(VAULT_FLOOR, VAULT_WALL, 'tuff_bricks')
 
 
-VEINS = ('oxidized_copper', 'weathered_copper', 'amethyst_block', 'smooth_basalt')
+VEINS = ('waxed_oxidized_copper', 'waxed_weathered_copper', 'amethyst_block', 'smooth_basalt')
 
 
 def wisp(t, x, y, z):
@@ -499,21 +520,21 @@ def ante(variant):
     t = vroom(11, 7, 11, exits)
     for (x, z) in ((2, 2), (8, 2), (2, 8), (8, 8)):
         for y in range(1, 6):
-            t.set(x, y, z, 'polished_deepslate' if y in (1, 5) else ('oxidized_copper' if y == 3 else 'calcite'))
+            t.set(x, y, z, 'polished_deepslate' if y in (1, 5) else ('waxed_oxidized_copper' if y == 3 else 'calcite'))
     t.lantern(5, 5, 5, hanging=True)
     if variant == 0:
         t.tablet(9, 1, 5, 'west', 'storm_shrine/sigil')
         t.chest(1, 1, 5, 'east', LOOT)
         wisp(t, 5, 2, 7)
         t.set(5, 1, 8, 'polished_deepslate')
-        t.slab(5, 2, 8, 'oxidized_cut_copper_slab')
+        t.slab(5, 2, 8, 'waxed_oxidized_cut_copper_slab')
     else:
         t.tablet(5, 1, 9, 'north', 'storm_shrine/sigil')
         t.chest(1, 1, 8, 'east', LOOT)
         wisp(t, 3, 2, 5)
         for x in (1, 2):
             t.set(x, 1, 2, 'deepslate_tiles')
-            t.slab(x, 2, 2, 'oxidized_cut_copper_slab')
+            t.slab(x, 2, 2, 'waxed_oxidized_cut_copper_slab')
     K.veins(t, rnd, VEINS)
     return t
 
@@ -536,7 +557,7 @@ def treasury():
     t = vroom(11, 7, 11, [])
     for (x, z) in ((3, 3), (7, 3), (3, 7), (7, 7)):
         for y in range(1, 6):
-            t.set(x, y, z, 'polished_deepslate' if y < 5 else 'weathered_chiseled_copper')
+            t.set(x, y, z, 'polished_deepslate' if y < 5 else 'waxed_weathered_chiseled_copper')
     t.chest(5, 1, 9, 'north', LOOT)
     t.chest(1, 1, 5, 'east', LOOT)
     t.tablet(9, 1, 5, 'west', 'storm_shrine/keepers')
@@ -555,7 +576,7 @@ def capacitor():
         for z in (2, 8):
             t.set(x, 1, z, 'polished_deepslate')
             t.set(x, 2, z, 'waxed_copper_bulb', lit='true', powered='false')
-            t.set(x, 3, z, 'oxidized_cut_copper_slab', type='bottom', waterlogged='false')
+            t.set(x, 3, z, 'waxed_oxidized_cut_copper_slab', type='bottom', waterlogged='false')
     t.set(5, 1, 5, 'amethyst_block')
     t.set(5, 2, 5, 'amethyst_cluster', facing='up', waterlogged='false')
     t.set(3, 1, 5, 'budding_amethyst')
@@ -574,7 +595,7 @@ def crypt():
     for x in (2, 4, 8, 10):
         for z in (2, 6):
             t.set(x, 1, z, 'deepslate_tiles')
-            t.slab(x, 2, z, 'oxidized_cut_copper_slab')
+            t.slab(x, 2, z, 'waxed_oxidized_cut_copper_slab')
     t.tablet(6, 1, 2, 'south', 'storm_shrine/sleeper')
     t.chest(11, 1, 4, 'west', LOOT)
     wisp(t, 3, 2, 4)
@@ -595,7 +616,7 @@ def processors():
                      top_depth=1, max_depth=24, solid_depth=64)])
     K.write_lists(D, P, ruin=[
         D.rules(D.rule('tuff_bricks', 'polished_tuff', 0.08), D.rule('deepslate_tiles', 'cracked_deepslate_tiles', 0.15),
-                D.rule('oxidized_cut_copper', 'weathered_cut_copper', 0.15)),
+                D.rule('waxed_oxidized_cut_copper', 'waxed_weathered_cut_copper', 0.15)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
         D.foundation(D.weighted(('tuff_bricks', 3), ('cobbled_deepslate', 2)), stone_fill, rubble_bottom,
                      D.weighted(('tuff_bricks', 3), ('polished_deepslate', 1)), top_depth=1, max_depth=32, solid_depth=5,
@@ -617,6 +638,8 @@ def main():
 
     for v in range(3):
         save(core(v), 'core_%s' % 'abc'[v])
+    for v in range(3):
+        save(core(v, compact=True), 'compact_core_%s' % 'abc'[v])
     save(path(211, 9, pool_id('buildings')), 'wing_path_a')
     save(path(212, 11, pool_id('buildings'), bend=1.5), 'wing_path_b')
     save(path(221, 10, pool_id('vault_hall')), 'vault_path_a')
@@ -636,11 +659,12 @@ def main():
     save(treasury(), 'vault_treasury')
     save(capacitor(), 'vault_capacitor')
     save(crypt(), 'vault_crypt')
-    save(K.cap(('tuff_bricks', 'cobbled_deepslate', 'oxidized_copper'), 'minecraft:tuff_bricks'), 'vault_cap')
+    save(K.cap(('tuff_bricks', 'cobbled_deepslate', 'waxed_oxidized_copper'), 'minecraft:tuff_bricks'), 'vault_cap')
 
     processors()
     core_p, ruin_p, path_p, vault_p = P + 'core', P + 'ruin', P + 'path', P + 'vault'
     D.pool(P + 'core', [D.element(P + 'core_' + v, 1, core_p) for v in 'abc'])
+    D.pool(P + 'compact_core', [D.element(P + 'compact_core_' + v, 1, core_p) for v in 'abc'])
     D.pool(P + 'wings', [D.element(P + 'wing_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'wing_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'vault_wing', [D.element(P + 'vault_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'vault_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'approach', [D.element(P + 'approach_a', 1, path_p, 'terrain_matching'), D.element(P + 'approach_b', 1, path_p, 'terrain_matching')])
@@ -654,22 +678,37 @@ def main():
     D.pool(P + 'vault_rooms', [D.element(P + n, 1, vault_p) for n in ('vault_treasury', 'vault_capacitor', 'vault_crypt')], fallback=P + 'vault_caps')
     D.pool(P + 'vault_caps', [D.element(P + 'vault_cap', 1, vault_p)])
 
-    # Meadows and windswept hills hold villages: the set's one exclusion zone goes to frost (below), so the ruin keeps off
-    # villages with its own 'avoid' (ruins.RuinStructure.Avoid: only village cells whose biome takes a village count).
-    D.ruin_structure(SID, P + 'core', size=10, max_distance=88, terrain='none', skirt={
-        'margin': 16, 'building_margin': 12, 'max_cut': 16, 'max_fill': 16}, site=SITE, avoid=[('minecraft:villages', 8)])
-    # Frost and storm meet on the peaks: frost's one exclusion zone is taken by villages, so storm names frost (only one side
-    # of two sets may name the other, RUIN-GUIDE "Overlap and spacing").
-    D.structure_set(SID, 24, 9, 715261003, exclusion=(NS + ':frost_shrine', 6))
-    D.tags(SID, BIOMES)
+    # The set's frost and village zones are the ruin's own 'avoid' (ruins.RuinStructure.Avoid: only cells whose biome takes
+    # a frost shrine or a village count; vanilla's exclusion zone took 102 of 243 mountain cells whatever their biome).
+    skirt = {'margin': 16, 'building_margin': 16, 'max_cut': 16, 'max_fill': 16}
+    # a wider search (40) finds the storm biomes' patches; the 128-block range: 72 + 40 + 16 (the vault needs the 72)
+    D.ruin_structure(SID, P + 'core', size=10, max_distance=72, terrain='none', skirt=skirt, site=SITE, avoid=AVOID)
+    # The compact fallback (fix round): the same core without its wings and approach, its vault wing alone, on rougher land.
+    # Vanilla tries the set's structures in turn (by weight, ChunkGenerator.createStructures), so where the full shrine
+    # finds no site the compact one gets its chance.
+    D.ruin_structure(COMPACT, P + 'compact_core', size=10, max_distance=72, terrain='none', skirt=skirt, site=COMPACT_SITE, avoid=AVOID)
+    D.dump('worldgen/structure_set/' + SID, {
+        'structures': [{'structure': NS + ':' + SID, 'weight': 4}, {'structure': NS + ':' + COMPACT, 'weight': 1}],
+        'placement': {'type': 'minecraft:random_spread', 'spacing': 24, 'separation': 9, 'salt': 715261003}})
+    D.dump('tags/worldgen/biome/has_structure/' + SID, {'values': BIOMES})
+    D.dump('tags/worldgen/biome/has_structure/' + COMPACT, {'values': BIOMES})
+    # The maps and the compass find either (ShrineMaps and StructureSurvey look the tag up).
+    D.dump('tags/worldgen/structure/' + SID, {'values': [NS + ':' + SID, NS + ':' + COMPACT]})
     print('storm shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
         print('  %-22s %6d' % (k, v))
     checks.run()
 
 
-SITE = {'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 6, 'outer_radius': 44,
-        'max_outer_rise': 10, 'max_outer_drop': 10, 'water': 'dry', 'biome_share': 0.8, 'min_y': 85}
+# On high ground (fix round: all three first sites were rolling meadows): the core at most a block under the median of the
+# land round it, the higher candidates first; the land may fall away round it (a ridge, a shoulder), the approach climbs.
+SITE = {'search_radius': 40, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 6, 'outer_radius': 44,
+        'max_outer_rise': 10, 'max_outer_drop': 14, 'water': 'dry', 'biome_share': 0.5, 'min_y': 78,
+        'high_ground': {'max_below': 1, 'weight': 1.5}}
+COMPACT = 'storm_shrine_compact'
+COMPACT_SITE = {'search_radius': 40, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 12, 'outer_radius': 44,
+                'max_outer_rise': 20, 'max_outer_drop': 20, 'water': 'dry', 'biome_share': 0.25, 'min_y': 70}
+AVOID = [(NS + ':frost_shrine', 6), ('minecraft:villages', 8)]
 
 if __name__ == '__main__':
     main()

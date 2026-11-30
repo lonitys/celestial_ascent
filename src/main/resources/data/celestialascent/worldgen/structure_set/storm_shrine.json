@@ -2,6 +2,10 @@
   "structures": [
     {
       "structure": "celestialascent:storm_shrine",
+      "weight": 4
+    },
+    {
+      "structure": "celestialascent:storm_shrine_compact",
       "weight": 1
     }
   ],
@@ -9,10 +13,6 @@
     "type": "minecraft:random_spread",
     "spacing": 24,
     "separation": 9,
-    "salt": 715261003,
-    "exclusion_zone": {
-      "other_set": "celestialascent:frost_shrine",
-      "chunk_count": 6
-    }
+    "salt": 715261003
   }
 }

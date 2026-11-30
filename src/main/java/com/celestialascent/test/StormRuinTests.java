@@ -107,7 +107,8 @@ public final class StormRuinTests {
     /**
      * The storm shrine keeps off villages (its own {@code avoid}: its set's one exclusion zone names the frost shrine): a
      * chunk 3 chunks from a village start whose biome takes a village (the flat test world is plains) gets no storm shrine,
-     * the chunk of a village cell farthest from every village start round it is free.
+     * the chunk of a village cell farthest from every village start round it is free; and the biome counts: with the land
+     * an ocean (no village stands there), the same chunk near the village start is free.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void stormKeepsOffVillages(GameTestHelper h) {
@@ -124,7 +125,11 @@ public final class StormRuinTests {
         var biome = level.getBiome(new BlockPos(village.getMiddleBlockX(), RuinChecks.ground(level, village.getMiddleBlockX(), village.getMiddleBlockZ()),
                 village.getMiddleBlockZ()));
         h.assertTrue(set.structures().stream().anyMatch(e -> e.structure().value().biomes().contains(biome)), "a village could stand in the test world: " + biome);
-        h.assertTrue(ruin.avoids(context(level, new net.minecraft.world.level.ChunkPos(village.x + 3, village.z - 2))), "3 chunks from a village start: kept off");
+        var close = new net.minecraft.world.level.ChunkPos(village.x + 3, village.z - 2);
+        h.assertTrue(ruin.avoids(context(level, close)), "3 chunks from a village start: kept off");
+        var ocean = new net.minecraft.world.level.biome.FixedBiomeSource(level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
+                .getHolderOrThrow(net.minecraft.world.level.biome.Biomes.OCEAN));
+        h.assertFalse(ruin.avoids(context(level, close, ocean)), "the same chunk where the land is an ocean (no village there): free");
         net.minecraft.world.level.ChunkPos far = null;
         int best = -1;
         for (int dx = 0; dx < sp; dx++) {
@@ -148,9 +153,148 @@ public final class StormRuinTests {
     }
 
     private static net.minecraft.world.level.levelgen.structure.Structure.GenerationContext context(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+        return context(level, chunk, level.getChunkSource().getGenerator().getBiomeSource());
+    }
+
+    private static net.minecraft.world.level.levelgen.structure.Structure.GenerationContext context(ServerLevel level, net.minecraft.world.level.ChunkPos chunk,
+                                                                                                  net.minecraft.world.level.biome.BiomeSource biomes) {
         var gen = level.getChunkSource().getGenerator();
-        return new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
+        return new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, biomes,
                 level.getChunkSource().randomState(), level.getStructureManager(), level.getSeed(), chunk, level, b -> true);
+    }
+
+    /** Land for the high ground rule: a cone round (cx, cz), height 100 at its top falling a block per {@code per} blocks. */
+    private static com.celestialascent.ruins.SiteSearch.Terrain hill(int cx, int cz, double per) {
+        return new com.celestialascent.ruins.SiteSearch.Terrain() {
+            @Override
+            public int ground(int x, int z) {
+                return 100 - (int) (Math.hypot(x - cx, z - cz) / per);
+            }
+
+            @Override
+            public int surface(int x, int z) {
+                return ground(x, z);
+            }
+
+            @Override
+            public boolean biome(int x, int y, int z) {
+                return true;
+            }
+        };
+    }
+
+    /**
+     * The storm shrine's high ground rule (fix round): on a gentle hill the site goes to the top, not to its flank; in a
+     * bowl (the same cone upside down) the core lies under the land round it and is refused (LOW); the rule is read from
+     * the structure's JSON.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void stormStandsOnHighGround(GameTestHelper h) {
+        var r = STORM.ruin(h.getLevel()).site();
+        h.assertTrue(r.highGround().on() && r.highGround().maxBelow() <= 1, "the storm shrine asks for high ground: " + r.highGround());
+        // the hill's top 20 blocks east of the chunk's middle: the search moves there
+        var top = com.celestialascent.ruins.SiteSearch.find(hill(20, 0, 8), r, 0, 0, null);
+        h.assertTrue(top.isPresent() && top.get().x() >= 12, "the site goes up the hill: " + top);
+        // a flat-bottomed bowl, 48 across, its rim rising gently (0.4 a block: no mountain face)
+        var bowl = new com.celestialascent.ruins.SiteSearch.Terrain() {
+            @Override
+            public int ground(int x, int z) {
+                double d = Math.hypot(x, z);
+                return 100 + (int) Math.max(0, (d - 24) * 0.4);
+            }
+
+            @Override
+            public int surface(int x, int z) {
+                return ground(x, z);
+            }
+
+            @Override
+            public boolean biome(int x, int y, int z) {
+                return true;
+            }
+        };
+        var plain = new com.celestialascent.ruins.SiteRules(r.searchRadius(), r.searchStep(), r.coreRadius(), r.sampleStep(), r.maxSpread(),
+                r.outerRadius(), r.maxOuterRise(), r.maxOuterDrop(), r.water(), r.level(), r.biomeShare(), r.minY(), r.maxY(), r.fixedY(), r.voids(), r.open());
+        h.assertTrue(com.celestialascent.ruins.SiteSearch.find(bowl, plain, 0, 0, null).isPresent(), "without the rule the bowl's floor is a site");
+        h.assertTrue(com.celestialascent.ruins.SiteSearch.find(bowl, r, 0, 0, null).isEmpty(), "a bowl is refused: the core lies under its rim");
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------ the compact fallback (fix round)
+
+    /** The compact storm shrine: the same core without wings and approach, the vault wing alone (its own spots, Z 12600). */
+    static final RuinChecks.Case COMPACT = new RuinChecks.Case("storm_shrine_compact", "ruins/storm/vault_hall", "storm_shrine/sigil",
+            StormSite.SITE.vault().table(), StormSite.SITE.arenas());
+    static final int COMPACT_Z = 12600;
+
+    /**
+     * The storm set holds the full shrine and its compact fallback (weights 4 and 1: vanilla's ChunkGenerator draws one by
+     * weight and tries the other where the first finds no site), both in the storm_shrine structure tag the maps and the
+     * compass look up, both with the storm's biomes, both keeping off frost shrines and villages, the set itself with no
+     * exclusion zone of vanilla's (it took cells whatever their biome).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void stormSetHoldsItsCompactFallback(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var sets = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        var set = sets.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "storm_shrine"));
+        h.assertTrue(set != null, "the storm set");
+        var names = set.structures().stream().map(e -> e.structure().unwrapKey().orElseThrow().location().getPath() + ":" + e.weight()).toList();
+        CoreTests.eq(h, List.of("storm_shrine:4", "storm_shrine_compact:1"), names, "the set's structures and weights");
+        var placement = net.minecraft.world.level.levelgen.structure.placement.StructurePlacement.CODEC
+                .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, set.placement()).getOrThrow().getAsJsonObject();
+        h.assertFalse(placement.has("exclusion_zone"), "no vanilla exclusion zone (frost and villages by avoid): " + placement);
+        var tag = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.STRUCTURE,
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "storm_shrine"))).orElseThrow();
+        CoreTests.eq(h, 2, tag.size(), "the storm_shrine tag holds both");
+        var full = STORM.ruin(level);
+        var compact = COMPACT.ruin(level);
+        CoreTests.eq(h, full.biomes().size(), compact.biomes().size(), "the compact one stands in the same biomes");
+        h.assertTrue(compact.site().maxSpread() > full.site().maxSpread() && !compact.site().highGround().on(), "its slope rules are relaxed");
+        var near = new net.minecraft.world.level.ChunkPos((RODS_X >> 4) + 1, Z >> 4);
+        CoreTests.eq(h, full.avoids(context(level, near)), compact.avoids(context(level, near)), "they keep off the same sets");
+        h.succeed();
+    }
+
+    /** The compact storm shrine generates: core, skirt, the vault wing and its hall; no outer building, no approach. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void stormCompactGenerates(GameTestHelper h) {
+        RuinChecks.generates(h, COMPACT, GEN_X, COMPACT_Z, names -> {
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("compact_core_")), "a compact core: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("vault_path_")) && names.stream().anyMatch(n -> n.contains("conductor_hall_")),
+                    "the vault wing and its hall: " + names);
+            h.assertTrue(names.stream().noneMatch(n -> n.contains("rod_tower") || n.contains("weather_chapel") || n.contains("storm_gate")
+                    || n.contains("approach_") || n.contains("wing_path")), "no wings and no approach: " + names);
+        });
+        h.succeed();
+    }
+
+    /** The compact storm shrine comes out the same in any chunk order; another seed, another layout. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void stormCompactIsTheSameInAnyChunkOrder(GameTestHelper h) {
+        RuinChecks.deterministic(h, COMPACT, DET_X, COMPACT_Z);
+        h.succeed();
+    }
+
+    /** The compact core turns as predicted, its altar on the site's middle. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void stormCompactAltarLandsWherePredicted(GameTestHelper h) {
+        RuinChecks.altarWherePredicted(h, COMPACT, GEN_X + 160, COMPACT_Z + 160);
+        h.succeed();
+    }
+
+    /** Over many seeds every compact storm shrine has its vault, the sigil tablet and its chests. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void stormCompactStartsAlwaysHaveTheirVault(GameTestHelper h) {
+        RuinChecks.manyStarts(h, COMPACT, GEN_X + 200, COMPACT_Z + 200, 64);
+        h.succeed();
+    }
+
+    /** The Storm Titan's rods on the compact core, and its arena restored losslessly. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = ARENA_BATCH)
+    public static void stormCompactArenaRestoresOnTheRuin(GameTestHelper h) {
+        arena(h, COMPACT, ARENA_X, COMPACT_Z);
     }
 
     /**
@@ -159,8 +303,12 @@ public final class StormRuinTests {
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = ARENA_BATCH)
     public static void stormArenaRestoresOnTheRuin(GameTestHelper h) {
+        arena(h, STORM, ARENA_X, Z);
+    }
+
+    private static void arena(GameTestHelper h, RuinChecks.Case c, int x, int z) {
         int settle = 2 + com.celestialascent.boss.CelestialBoss.TRANSITION_TICKS + 30;
-        RuinChecks.arenaRoundTrip(h, STORM, ARENA_X, Z, (level, altar) -> {
+        RuinChecks.arenaRoundTrip(h, c, x, z, (level, altar) -> {
             level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
             StormTitan titan = Titans.STORM_TITAN.get().create(level);
             CompoundTag tag = new CompoundTag();

@@ -81,6 +81,10 @@ public final class StormSite implements RuinSite {
                 new BossCheck("celestialascent:storm_titan", 0.6f, "thunder_clap"));
     }
 
-    /** Storm shrines found from these (dev world seed 1448277976, fresh highlands; /celestialascent ruins find storm_shrine x z). */
-    static final int[][] TOUR_ORIGINS = {{-20000, 30000}, {30000, 20000}, {-40000, -20000}};
+    /**
+     * Storm shrines found from these (dev world seed 1448277976, fresh highlands; /celestialascent ruins find): three full
+     * shrines, then the compact fallback (the tour finds through the storm_shrine tag, which holds both; the boss check runs
+     * on the last site, the compact one).
+     */
+    static final int[][] TOUR_ORIGINS = {{-24048, 30800}, {30112, 19408}, {-27936, 40352}, {-40128, -19904}};
 }

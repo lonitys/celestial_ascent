@@ -32,14 +32,14 @@
         {
           "input_predicate": {
             "predicate_type": "minecraft:random_block_match",
-            "block": "minecraft:oxidized_cut_copper",
+            "block": "minecraft:waxed_oxidized_cut_copper",
             "probability": 0.15
           },
           "location_predicate": {
             "predicate_type": "minecraft:always_true"
           },
           "output_state": {
-            "Name": "minecraft:weathered_cut_copper"
+            "Name": "minecraft:waxed_weathered_cut_copper"
           }
         }
       ]
