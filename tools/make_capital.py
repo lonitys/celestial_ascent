@@ -24,7 +24,7 @@ R = 27
 
 # Rebuilt as a ruin complex by tools/ruins (Ruins 2.0, R-2)? Put 'ruined_capital' here: only its old one-piece template and
 # pool are still written (old worlds finish their starts with them); tools/ruins writes the structure, set and tags.
-MIGRATED = set()
+MIGRATED = {'ruined_capital'}
 
 # The legacy pool (and template) this script always writes, migrated or not. The ruin complex must never write this id: its
 # new starts get new pool ids under ruins/capital/ (tools/ruins/checks.py refuses a legacy id). Old starts keep their

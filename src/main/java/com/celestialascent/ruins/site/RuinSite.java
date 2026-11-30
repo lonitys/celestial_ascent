@@ -50,7 +50,19 @@ public interface RuinSite {
      * search takes the nearest ruin, found with {@code /celestialascent ruins find}), the pieces the camera visits, and the
      * boss check on the last site (or null).
      */
-    record Tour(String dimension, int[][] origins, TourPieces pieces, BossCheck boss) {}
+    record Tour(String dimension, int[][] origins, TourPieces pieces, BossCheck boss, List<BossCheck> moreBosses) {
+        public Tour(String dimension, int[][] origins, TourPieces pieces, BossCheck boss) {
+            this(dimension, origins, pieces, boss, List.of());
+        }
+
+        /** Every boss check of the tour: the main arena's first, then those of the other arenas (the ruined capital's throne hall). */
+        public List<BossCheck> bosses() {
+            List<BossCheck> out = new java.util.ArrayList<>();
+            if (boss != null) out.add(boss);
+            out.addAll(moreBosses);
+            return out;
+        }
+    }
 
     /**
      * The pieces the tour photographs, as regular expressions on their template names: an outer building, the vault hall
@@ -60,9 +72,15 @@ public interface RuinSite {
     record TourPieces(String outer, String hall, String vaultEntry, String vaultRooms, String approachEnd, String approachPaths, String shaft) {}
 
     /**
-     * The boss on the real ruin: its entity id, summoned at the main arena's altar (intro done, home at the altar), then
-     * brought to {@code stage2Health} of its health (its stage change), then made to use {@code attack}; after its death
-     * the arena must be as before.
+     * The boss on the real ruin: its entity id, summoned at the altar of the site's arena number {@code arena} (0: the main
+     * arena; intro done, home at the altar; 7 blocks before an altar that faces somewhere, such as the Empty Throne, else 7
+     * south of it), then brought to {@code stage2Health} of its health (its stage change), then made to use
+     * {@code attack}; after its death the arena must be as before.
      */
-    record BossCheck(String entity, float stage2Health, String attack) {}
+    record BossCheck(String entity, float stage2Health, String attack, int arena) {
+        /** The boss check on the main arena (the site's first). */
+        public BossCheck(String entity, float stage2Health, String attack) {
+            this(entity, stage2Health, attack, 0);
+        }
+    }
 }

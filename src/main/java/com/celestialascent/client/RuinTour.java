@@ -75,7 +75,8 @@ final class RuinTour {
     static void add() {
         for (Tour t : TOURS) {
             addTour(t);
-            if (t.plan().boss() != null) bossCheck(t);
+            List<RuinSite.BossCheck> bosses = t.plan().bosses();
+            for (int k = 0; k < bosses.size(); k++) bossCheck(t, bosses.get(k), k == 0 ? "_boss" : "_boss" + k);
         }
         Showcase.step(20, "ruin_stats", 0, 0, CameraType.FIRST_PERSON, p -> LOG.info("[ruins] site checks this session: {}", SiteSearch.STATS));
     }
@@ -93,6 +94,12 @@ final class RuinTour {
             Showcase.step(250, s + "_aerial", 0, 0, CameraType.FIRST_PERSON, p -> view(p, new Vec3(52, 44, 52), new Vec3(0, -4, 0)));
             Showcase.step(250, s + "_approach", 0, 0, CameraType.FIRST_PERSON, RuinTour::approach);
             Showcase.step(200, s + "_arena", 0, 0, CameraType.FIRST_PERSON, RuinTour::arena);
+            for (int a = 1; a < t.arenas().size(); a++) {
+                // the ruin's other arenas (the capital's throne hall): from inside at its ring's edge, and from above
+                int arena = a;
+                Showcase.step(200, s + "_arena" + a, 0, 0, CameraType.FIRST_PERSON, p -> otherArena(p, arena, false));
+                Showcase.step(200, s + "_arena" + a + "_top", 0, 0, CameraType.FIRST_PERSON, p -> otherArena(p, arena, true));
+            }
             Showcase.step(200, s + "_edge", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 20));
             Showcase.step(200, s + "_edge2", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 200));
             if (pieces.outer() != null) Showcase.step(200, s + "_outer", 0, 0, CameraType.FIRST_PERSON, p -> piece(p, pieces.outer(), 5, 12, 4));
@@ -169,11 +176,37 @@ final class RuinTour {
     }
 
     private static void lookFrom(ServerPlayer p, Vec3 from, Vec3 to) {
+        from = clearEye(p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(tour.dimension()))), from, to);
         double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
         Showcase.cmd(p, String.format(java.util.Locale.ROOT, "execute in %s run tp @s %.2f %.2f %.2f %.1f %.1f",
                 tour.dimension(), from.x, from.y - 1.62, from.z, yaw, pitch));
+    }
+
+    /**
+     * A camera that would stand inside the rock (a ruin under a ceiling, the Abyss citadel's hall: its overhead and outside
+     * cameras land in the stone round it) comes in along its line of sight to the open space round what it looks at: as
+     * far out from the target as that space reaches, a block and a half short of the rock. A camera in the open stays.
+     */
+    private static Vec3 clearEye(ServerLevel level, Vec3 eye, Vec3 target) {
+        if (level == null || open(level, BlockPos.containing(eye))) return eye;
+        Vec3 d = eye.subtract(target);
+        double len = d.length();
+        if (len < 2) return eye;
+        d = d.scale(1 / len);
+        double reach = -1;
+        for (double t = 1; t < len; t += 0.5) {
+            if (!open(level, BlockPos.containing(target.add(d.scale(t))))) break;
+            reach = t;
+        }
+        return reach < 3 ? eye : target.add(d.scale(reach - 1.5));
+    }
+
+    private static boolean open(ServerLevel level, BlockPos p) {
+        BlockState s = level.getBlockState(p);
+        return s.isAir() || s.getCollisionShape(level, p).isEmpty();
     }
 
     private static StructurePiece first(String pattern) {
@@ -196,6 +229,24 @@ final class RuinTour {
         lookFrom(p, g.add(away.scale(8)).add(0, 6, 0), a.add(0, 4, 0));
     }
 
+    /**
+     * Into another arena of the ruin (number {@code k} of its arenas): from its ring's edge on the side toward the main
+     * altar, at eye height, at its altar; or ({@code top}) from high over that side, looking down at the altar.
+     */
+    private static void otherArena(ServerPlayer p, int k, boolean top) {
+        if (start == null || altar == null) return;
+        RuinArena a = tour.arenas().get(k);
+        BlockPos other = a.findAltar(p.serverLevel(), start);
+        if (other == null) return;
+        Vec3 o = Vec3.atBottomCenterOf(other), m = Vec3.atBottomCenterOf(altar);
+        Vec3 dir = new Vec3(m.x - o.x, 0, m.z - o.z);
+        dir = dir.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : dir.normalize();
+        double floor = a.floor(other);
+        if (top) lookFrom(p, new Vec3(o.x + dir.x * 6, floor + 30, o.z + dir.z * 6), new Vec3(o.x, floor, o.z));
+        else lookFrom(p, new Vec3(o.x + dir.x * (a.ringOuter() - 1), floor + 1 + 1.62, o.z + dir.z * (a.ringOuter() - 1)),
+                new Vec3(o.x, floor + 1.5, o.z));
+    }
+
     /** From the fight ring's edge on the approach avenue, at eye height, into the arena. */
     private static void arena(ServerPlayer p) {
         if (altar == null) return;
@@ -216,11 +267,27 @@ final class RuinTour {
         if (altar == null) return;
         ServerLevel level = p.serverLevel();
         Vec3 a = Vec3.atBottomCenterOf(altar), look = a.add(0, -1, 0);
+        if (level.dimensionType().hasCeiling()) {
+            // Under a ceiling (the Abyss citadel's carved hall) the land's height is the roof: from the hall's own edge
+            // instead, out along that bearing until the rock, a little up, looking back at the altar.
+            double ang = Math.toRadians(degrees);
+            Vec3 dir = new Vec3(Math.cos(ang), 0, Math.sin(ang));
+            Vec3 from = a.add(0, 4, 0);
+            double reach = 0;
+            for (double t = 1; t < 64; t += 0.5) {
+                if (!open(level, BlockPos.containing(from.add(dir.scale(t))))) break;
+                reach = t;
+            }
+            lookFrom(p, from.add(dir.scale(Math.max(2, reach - 1.5))), look);
+            return;
+        }
         int[] turns = {0, 10, -10, 20, -20, 30, -30, 45, -45};
         int[] radii = {54, 48, 60, 42};
         for (int r : radii) {
             for (int turn : turns) {
                 Vec3 eye = groundEye(level, a, degrees + turn, r);
+                // not down in the void or on a lower island (the End): from there the camera sees an island's underside
+                if (eye.y < a.y - 14) continue;
                 if (usable(level, eye, look)) {
                     lookFrom(p, eye, look);
                     return;
@@ -310,7 +377,9 @@ final class RuinTour {
         Vec3 at = c.add(toCore.scale(back)).add(new Vec3(-toCore.z, 0, toCore.x).scale(right));
         int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
         level.getChunk(x >> 4, z >> 4);
-        lookFrom(p, new Vec3(at.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1.62, at.z), c);
+        // under a ceiling the heightmap is the roof: at the piece's own floor instead (inside its carved space)
+        double ground = level.dimensionType().hasCeiling() ? b.minY() + 1 : level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        lookFrom(p, new Vec3(at.x, ground + 1.62, at.z), c);
     }
 
     /**
@@ -388,27 +457,36 @@ final class RuinTour {
 
     // ------------------------------------------------------------------ the boss on the real ruin
 
-    /** The boss of the ruin being shown, summoned by its boss check (server thread). */
+    /** The boss of the ruin being shown, summoned by its boss check (server thread), and the altar of its arena. */
     private static com.celestialascent.boss.CelestialBoss boss;
+    private static BlockPos bossAltar;
 
     /**
-     * On the ruin's last site: its boss summoned at the main arena's altar (home: the altar), a pig as its target; its stage
-     * change (the Frost Titan's freeze), its forced attack (glacier walls), then its death, after which the arena must be
-     * as before (logged: blocks that differ). Steps named ruin_KEY_boss_*.
+     * On the ruin's last site: a boss summoned at its arena's altar (home: the altar; 7 blocks before an altar that faces
+     * somewhere, such as the Empty Throne, else 7 south of it), a pig as its target; its stage change (the Frost Titan's
+     * freeze), its forced attack (glacier walls), then its death, after which its arena must be as before (logged: blocks
+     * that differ). Steps named ruin_KEY_boss_* (the main arena's boss), ruin_KEY_boss1_* (the next one's).
      */
-    private static void bossCheck(Tour t) {
-        RuinSite.BossCheck check = t.plan().boss();
-        String s = "ruin_" + t.key() + "_boss";
+    private static void bossCheck(Tour t, RuinSite.BossCheck check, String suffix) {
+        String s = "ruin_" + t.key() + suffix;
+        RuinArena arenaOf = t.arenas().get(Math.min(check.arena(), t.arenas().size() - 1));
         Showcase.step(80, s + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             boss = null;
-            if (altar == null) return;
+            bossAltar = null;
+            if (altar == null || start == null) return;
             ServerLevel level = p.serverLevel();
+            bossAltar = check.arena() == 0 ? altar : arenaOf.findAltar(level, start);
+            if (bossAltar == null) return;
             Showcase.cmd(p, "effect clear @s");
-            arenaBefore = snapshot(level);
-            int above = tour.arenas().get(0).altarAbove();
-            BlockPos spawn = altar.offset(0, -above + 1, 7);
+            arenaBefore = snapshot(level, arenaOf, bossAltar);
+            int above = arenaOf.altarAbove();
+            BlockState altarState = level.getBlockState(bossAltar);
+            var facingProp = net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING;
+            net.minecraft.core.Direction front = altarState.hasProperty(facingProp) ? altarState.getValue(facingProp) : net.minecraft.core.Direction.SOUTH;
+            BlockPos spawn = bossAltar.relative(front, 7).below(above - 1);
+            BlockPos pigAt = bossAltar.relative(front, -8).below(above - 1);
             var pig = EntityType.PIG.create(level);
-            pig.moveTo(altar.getX() + 0.5, altar.getY() - above + 1, altar.getZ() - 8.5);
+            pig.moveTo(pigAt.getX() + 0.5, pigAt.getY(), pigAt.getZ() + 0.5);
             pig.setNoAi(true);
             pig.setPersistenceRequired();
             level.addFreshEntity(pig);
@@ -417,8 +495,8 @@ final class RuinTour {
                 LOG.warn("[showcase] no boss {}", check.entity());
                 return;
             }
-            b.moveTo(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 180, 0);
-            b.setHome(altar);
+            b.moveTo(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, front.toYRot() + 180, 0);
+            b.setHome(bossAltar);
             var tag = new net.minecraft.nbt.CompoundTag();
             b.saveWithoutId(tag);
             tag.putBoolean("IntroDone", true);
@@ -426,11 +504,11 @@ final class RuinTour {
             b.load(tag);
             level.addFreshEntity(b);
             boss = b;
-            view(p, new Vec3(-16, 14, -22), new Vec3(0, -2, 2));
+            bossView(p, check, new Vec3(-16, 14, -22), new Vec3(0, -2, 2));
         });
         Showcase.step(140, s + "_stage", 0, 0, CameraType.FIRST_PERSON, p -> {
             if (boss != null) boss.setHealth(boss.getMaxHealth() * check.stage2Health());
-            view(p, new Vec3(-16, 18, -22), new Vec3(0, -2, 4));
+            bossView(p, check, new Vec3(-16, 18, -22), new Vec3(0, -2, 4));
         });
         Showcase.step(60, s + "_attack", 0, 0, CameraType.FIRST_PERSON, p -> {
             var pig = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Pig.class, p.getBoundingBox().inflate(64)).stream().findFirst().orElse(null);
@@ -438,16 +516,16 @@ final class RuinTour {
                 boss.setTarget(pig);
                 boss.forceAttack(check.attack(), pig);
             }
-            view(p, new Vec3(-18, 16, -20), new Vec3(0, -2, 5));
+            bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5));
         });
         Showcase.step(320, s + "_dying", 0, 0, CameraType.FIRST_PERSON, p -> {
             if (boss != null) boss.kill();
             Showcase.cmd(p, "kill @e[type=minecraft:pig]");
         });
         Showcase.step(80, s + "_restored", 0, 0, CameraType.FIRST_PERSON, p -> {
-            if (altar == null || arenaBefore == null) return;
+            if (bossAltar == null || arenaBefore == null) return;
             ServerLevel level = p.serverLevel();
-            Map<BlockPos, BlockState> after = snapshot(level);
+            Map<BlockPos, BlockState> after = snapshot(level, arenaOf, bossAltar);
             int diff = 0;
             StringBuilder sb = new StringBuilder();
             for (var e : arenaBefore.entrySet()) {
@@ -456,16 +534,33 @@ final class RuinTour {
                     if (diff++ < 8) sb.append(' ').append(e.getKey().toShortString()).append(' ').append(e.getValue().getBlock()).append("->").append(now.getBlock());
                 }
             }
-            LOG.info("[showcase] arena restore check on the real ruin: {} blocks differ from before the fight{}", diff, sb);
-            view(p, new Vec3(-16, 18, -22), new Vec3(0, -2, 4));
+            LOG.info("[showcase] arena restore check on the real ruin ({}): {} blocks differ from before the fight{}", arenaOf.name(), diff, sb);
+            bossView(p, check, new Vec3(-16, 18, -22), new Vec3(0, -2, 4));
         });
     }
 
-    /** The arena's blocks: 33 blocks round the altar, from below the floor to above the walls' reach. */
-    private static Map<BlockPos, BlockState> snapshot(ServerLevel level) {
+    /**
+     * A boss check's camera: on the main arena from the offsets given (from its altar, as the frost tour's); in another
+     * arena (a hall with walls round it) from high over its ring on the main arena's side, looking down at the boss.
+     */
+    private static void bossView(ServerPlayer p, RuinSite.BossCheck check, Vec3 eye, Vec3 look) {
+        if (bossAltar == null) return;
+        if (check.arena() == 0) {
+            view(p, eye, look);
+            return;
+        }
+        Vec3 o = Vec3.atBottomCenterOf(bossAltar), m = Vec3.atBottomCenterOf(altar);
+        Vec3 dir = new Vec3(m.x - o.x, 0, m.z - o.z);
+        dir = dir.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : dir.normalize();
+        Vec3 side = new Vec3(-dir.z, 0, dir.x);
+        lookFrom(p, o.add(dir.scale(10)).add(side.scale(5)).add(0, eye.y + 2, 0), o.add(dir.scale(4)).add(0, -1, 0));
+    }
+
+    /** An arena's blocks: 33 blocks round its altar, from below the floor to above the walls' reach. */
+    private static Map<BlockPos, BlockState> snapshot(ServerLevel level, RuinArena arena, BlockPos at) {
         Map<BlockPos, BlockState> out = new HashMap<>();
-        int floor = tour.arenas().get(0).floor(altar);
-        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - 3, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
+        int floor = arena.floor(at);
+        for (BlockPos q : BlockPos.betweenClosed(at.getX() - 33, floor - 3, at.getZ() - 33, at.getX() + 33, floor + 16, at.getZ() + 33)) {
             out.put(q.immutable(), level.getBlockState(q));
         }
         return out;
