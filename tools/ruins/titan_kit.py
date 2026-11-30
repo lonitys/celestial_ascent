@@ -313,3 +313,66 @@ def statue(t, x, z, y0, facing, body, trim, accent, style, slab, staff):
             at(3, 0, top, accent)
         at(-2, 0, 7, body)
         at(-2, 0, 8, body)
+
+
+# ---------------------------------------------------------------------- the core's geometry, shared by the three scripts
+def pool_id(prefix, name):
+    """A pool id of a ruin: celestialascent:<prefix><name> (prefix 'ruins/<key>/')."""
+    return 'celestialascent:' + prefix + name
+
+
+class Disc:
+    """The core's round layout about its centre (c, c): distances, the fight floor's radius, the four avenues."""
+
+    def __init__(self, c, fight):
+        self.c, self.fight = c, fight
+
+    def dist(self, x, z):
+        return math.hypot(x - self.c, z - self.c)
+
+    def on_avenue(self, x, z, half=2):
+        """In one of the four paved avenues from the fight floor out through the gates."""
+        return self.dist(x, z) > self.fight and (abs(x - self.c) <= half or abs(z - self.c) <= half)
+
+    def lateral(self, x, z):
+        """Distance from the middle of the avenue a cell lies on."""
+        c = self.c
+        return abs(x - c) if abs(x - c) <= abs(z - c) else abs(z - c)
+
+
+def old_arena(t, built, old_c, c, floor):
+    """An old one-piece shrine's arena (make_shrines: built = (builder, its floor layer), old_c its centre) block for block,
+    its floor layer at template layer ``floor``, centred on (c, c); the layers under its floor are left out."""
+    b, fy = built
+    for (x, y, z), idx in b.blocks.items():
+        if y < fy:
+            continue
+        e = b.palette[idx]
+        t.set(x + c - old_c, y - fy + floor, z + c - old_c, e['Name'], **e.get('Properties', {}))
+
+
+def niche(block, **props):
+    """A light set into the stair shaft's pillar (vault_stairs' lantern argument): one block."""
+    def put(t, x, y, z):
+        t.set(x, y, z, block, **props)
+    return put
+
+
+def vault_room(floor, wall, ceiling):
+    """room() with a ruin's vault materials: vroom(w, h, d, exits, base=0)."""
+    def vroom(w, h, d, exits, base=0):
+        return room(w, h, d, exits, floor, wall, ceiling, base=base)
+    return vroom
+
+
+# ---------------------------------------------------------------------- processor lists
+def piers(pillar, deck, max_depth=24, spacing=4, layer=0):
+    """celestialascent:piers (ruins.PierProcessor): piers under a terrain matching path where it crosses water."""
+    return {'processor_type': 'celestialascent:piers', 'pillar': pillar, 'deck': deck, 'max_depth': max_depth, 'spacing': spacing,
+            'layer': layer}
+
+
+def write_lists(D, prefix, **lists):
+    """Writes a ruin's processor lists (core, ruin, path or causeway, vault, ...) as worldgen/processor_list/<prefix><name>."""
+    for name, procs in lists.items():
+        D.processor_list(prefix + name, procs)

@@ -60,7 +60,7 @@ BANNERS = ('cyan_wall_banner', 'light_gray_wall_banner', 'white_wall_banner', 'g
 
 
 def pool_id(name):
-    return NS + ':' + P + name
+    return K.pool_id(P, name)
 
 
 # ====================================================================== the core
@@ -74,27 +74,14 @@ EDGE_BAND = 3.5
 ROD_RING = 7    # the Storm Titan's rods (StormTitan.ROD_RING): this ring, two blocks either way, stays open floor
 
 
-def dist(x, z):
-    return math.hypot(x - C, z - C)
-
-
-def on_avenue(x, z, half=2):
-    return dist(x, z) > FIGHT and (abs(x - C) <= half or abs(z - C) <= half)
-
-
-def lateral(x, z):
-    return abs(x - C) if abs(x - C) <= abs(z - C) else abs(z - C)
+DISC = K.Disc(C, FIGHT)
+dist, on_avenue, lateral = DISC.dist, DISC.on_avenue, DISC.lateral
 
 
 def old_arena(t):
     """The old storm shrine's fight floor, pillars (with their rods and amethyst), dais and altar, block for block (its
     floor layer to y = 0; its foundation layers: the foundation processor builds what is needed)."""
-    b, fy = make_shrines.storm()
-    for (x, y, z), idx in b.blocks.items():
-        if y < fy:
-            continue
-        e = b.palette[idx]
-        t.set(x + C - make_shrines.C, y - fy, z + C - make_shrines.C, e['Name'], **e.get('Properties', {}))
+    K.old_arena(t, make_shrines.storm(), make_shrines.C, C, 0)
 
 
 def broken_rod(t, x, y, z, rnd):
@@ -493,12 +480,10 @@ def storm_gate(variant):
 
 
 # ====================================================================== the vault
-def lantern_niche(t, x, y, z):
-    t.set(x, y, z, 'waxed_copper_bulb', lit='true', powered='false')
+lantern_niche = K.niche('waxed_copper_bulb', lit='true', powered='false')
 
 
-def vroom(w, h, d, exits):
-    return K.room(w, h, d, exits, VAULT_FLOOR, VAULT_WALL, 'tuff_bricks')
+vroom = K.vault_room(VAULT_FLOOR, VAULT_WALL, 'tuff_bricks')
 
 
 VEINS = ('oxidized_copper', 'weathered_copper', 'amethyst_block', 'smooth_basalt')
@@ -605,21 +590,21 @@ def crypt():
 def processors():
     stone_fill = D.weighted(('cobblestone', 5), ('stone', 4), ('andesite', 1))
     rubble_bottom = D.weighted(('cobblestone', 3), ('cobbled_deepslate', 2), ('tuff', 1))
-    D.processor_list(P + 'core', [
+    K.write_lists(D, P, core=[
         D.foundation(D.weighted(('tuff_bricks', 3), ('cobbled_deepslate', 2), ('polished_tuff', 1)), stone_fill, rubble_bottom,
                      top_depth=1, max_depth=24, solid_depth=64)])
-    D.processor_list(P + 'ruin', [
+    K.write_lists(D, P, ruin=[
         D.rules(D.rule('tuff_bricks', 'polished_tuff', 0.08), D.rule('deepslate_tiles', 'cracked_deepslate_tiles', 0.15),
                 D.rule('oxidized_cut_copper', 'weathered_cut_copper', 0.15)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
         D.foundation(D.weighted(('tuff_bricks', 3), ('cobbled_deepslate', 2)), stone_fill, rubble_bottom,
                      D.weighted(('tuff_bricks', 3), ('polished_deepslate', 1)), top_depth=1, max_depth=32, solid_depth=5,
                      stilt_spacing=4)])
-    D.processor_list(P + 'path', [
+    K.write_lists(D, P, path=[
         D.steps({'tuff_bricks': 'tuff_brick_stairs', 'polished_tuff': 'polished_tuff_stairs', 'deepslate_tiles': 'deepslate_tile_stairs',
                  'cobbled_deepslate': 'cobbled_deepslate_stairs', 'calcite': 'diorite_stairs', 'polished_deepslate': 'polished_deepslate_stairs'}),
         D.rules(D.rule('tuff_bricks', 'cobbled_deepslate', 0.1), D.rule('deepslate_tiles', 'cracked_deepslate_tiles', 0.12))])
-    D.processor_list(P + 'vault', [
+    K.write_lists(D, P, vault=[
         D.rules(D.rule('tuff_bricks', 'polished_tuff', 0.15), D.rule('deepslate_tiles', 'cracked_deepslate_tiles', 0.2),
                 D.rule('deepslate_bricks', 'cracked_deepslate_bricks', 0.2))])
 

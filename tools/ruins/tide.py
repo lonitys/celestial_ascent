@@ -67,7 +67,7 @@ CORALS = ('brain', 'tube', 'horn', 'fire', 'bubble')
 
 
 def pool_id(name):
-    return NS + ':' + P + name
+    return K.pool_id(P, name)
 
 
 # ====================================================================== the core
@@ -83,27 +83,14 @@ EDGE_BAND = 3.5
 SPAN = 5        # the arcade's piers every SPAN blocks
 
 
-def dist(x, z):
-    return math.hypot(x - C, z - C)
-
-
-def on_avenue(x, z, half=2):
-    return dist(x, z) > FIGHT and (abs(x - C) <= half or abs(z - C) <= half)
-
-
-def lateral(x, z):
-    return abs(x - C) if abs(x - C) <= abs(z - C) else abs(z - C)
+DISC = K.Disc(C, FIGHT)
+dist, on_avenue, lateral = DISC.dist, DISC.on_avenue, DISC.lateral
 
 
 def old_arena(t):
     """The old tide shrine's fight floor, pillars, dais and altar, block for block (its floor layer to y = G). Its legs and
     foundation under the floor are left out: the arcade and the foundation processor carry the floor now."""
-    b, fy = make_shrines.tide()
-    for (x, y, z), idx in b.blocks.items():
-        if y < fy:
-            continue
-        e = b.palette[idx]
-        t.set(x + C - make_shrines.C, y - fy + G, z + C - make_shrines.C, e['Name'], **e.get('Properties', {}))
+    K.old_arena(t, make_shrines.tide(), make_shrines.C, C, G)
 
 
 def coral(rnd, kind='block'):
@@ -545,12 +532,10 @@ def tide_gate(variant):
 
 
 # ====================================================================== the vault (rigid, underground, sealed)
-def lantern_niche(t, x, y, z):
-    t.set(x, y, z, 'sea_lantern')
+lantern_niche = K.niche('sea_lantern')
 
 
-def vroom(w, h, d, exits, base=0):
-    return K.room(w, h, d, exits, VAULT_FLOOR, VAULT_WALL, 'prismarine_bricks', base=base)
+vroom = K.vault_room(VAULT_FLOOR, VAULT_WALL, 'prismarine_bricks')
 
 
 VEINS = ('wet_sponge', 'dark_prismarine', 'prismarine', 'sea_lantern')
@@ -659,19 +644,14 @@ def cistern():
 
 
 # ====================================================================== processors, pools, structure
-def piers(pillar, deck, max_depth=24, spacing=4, layer=0):
-    """celestialascent:piers (ruins.PierProcessor): piers under a terrain matching path where it crosses water."""
-    return {'processor_type': NS + ':piers', 'pillar': pillar, 'deck': deck, 'max_depth': max_depth, 'spacing': spacing, 'layer': layer}
-
-
 def processors():
     sea = D.weighted(('seagrass', 6), (D.state('sea_pickle', pickles=2), 1), ('kelp', 2))
     under_fill = D.weighted(('prismarine_bricks', 4), ('prismarine', 3), ('dark_prismarine', 1))
     rubble_bottom = D.weighted(('prismarine', 2), ('mossy_cobblestone', 2), ('sandstone', 1))
-    D.processor_list(P + 'core', [  # the core's weathering is baked into its templates (K.age)
+    K.write_lists(D, P, core=[  # the core's weathering is baked into its templates (K.age)
         D.foundation(D.simple('dark_prismarine'), under_fill, rubble_bottom, top_depth=1, max_depth=40, solid_depth=64),
         D.cover(sea, 0.35, medium='water')])
-    D.processor_list(P + 'ruin', [
+    K.write_lists(D, P, ruin=[
         D.rules(D.rule('prismarine_bricks', 'prismarine', 0.08), D.rule('smooth_sandstone', 'sandstone', 0.12),
                 D.rule('dark_prismarine', 'prismarine_bricks', 0.04)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
@@ -679,12 +659,12 @@ def processors():
                      D.weighted(('dark_prismarine', 3), ('prismarine_bricks', 1)), top_depth=1, max_depth=32, solid_depth=5,
                      stilt_spacing=4),
         D.cover(sea, 0.4, medium='water')])
-    D.processor_list(P + 'path', [  # terrain_steps first (checks.run), then the piers (they pair blocks by index too)
+    K.write_lists(D, P, path=[  # terrain_steps first (checks.run), then the piers (they pair blocks by index too)
         D.steps({'prismarine_bricks': 'prismarine_brick_stairs', 'prismarine': 'prismarine_stairs', 'dark_prismarine': 'dark_prismarine_stairs',
                  'smooth_sandstone': 'smooth_sandstone_stairs', 'cut_sandstone': 'sandstone_stairs', 'sandstone': 'sandstone_stairs'}),
-        piers(D.weighted(('dark_prismarine', 3), ('prismarine_bricks', 1)), D.weighted(('prismarine_bricks', 3), ('prismarine', 2))),
+        K.piers(D.weighted(('dark_prismarine', 3), ('prismarine_bricks', 1)), D.weighted(('prismarine_bricks', 3), ('prismarine', 2))),
         D.rules(D.rule('prismarine_bricks', 'prismarine', 0.1), D.rule('smooth_sandstone', 'sandstone', 0.12))])
-    D.processor_list(P + 'vault', [
+    K.write_lists(D, P, vault=[
         D.rules(D.rule('prismarine_bricks', 'prismarine', 0.15), D.rule('prismarine_bricks', 'mossy_stone_bricks', 0.03),
                 D.rule('dark_prismarine', 'prismarine_bricks', 0.06))])
 

@@ -67,7 +67,7 @@ VAULT_WALL = S.mix(('polished_blackstone_bricks', 7), ('cracked_polished_blackst
 
 
 def pool_id(name):
-    return NS + ':' + P + name
+    return K.pool_id(P, name)
 
 
 # ====================================================================== the core
@@ -82,27 +82,14 @@ EDGE_BAND = 3.5
 HEADROOM = 14   # RuinArena.core's headroom: the fight ring is clear up to here
 
 
-def dist(x, z):
-    return math.hypot(x - C, z - C)
-
-
-def on_avenue(x, z, half=2):
-    return dist(x, z) > FIGHT and (abs(x - C) <= half or abs(z - C) <= half)
-
-
-def lateral(x, z):
-    return abs(x - C) if abs(x - C) <= abs(z - C) else abs(z - C)
+DISC = K.Disc(C, FIGHT)
+dist, on_avenue, lateral = DISC.dist, DISC.on_avenue, DISC.lateral
 
 
 def old_arena(t):
     """The old magma shrine's fight floor, pillars (with their lava cauldrons and shroomlights), dais and altar, block for
     block (its floor layer to y = 0; its basalt foundation under the floor: the stilts carry the floor now)."""
-    b, fy = make_shrines.magma()
-    for (x, y, z), idx in b.blocks.items():
-        if y < fy:
-            continue
-        e = b.palette[idx]
-        t.set(x + C - make_shrines.C, y - fy, z + C - make_shrines.C, e['Name'], **e.get('Properties', {}))
+    K.old_arena(t, make_shrines.magma(), make_shrines.C, C, 0)
 
 
 def core(variant):
@@ -526,12 +513,10 @@ def magma_gate(variant):
 
 
 # ====================================================================== the vault (sealed: no structure void in its shell)
-def lantern_niche(t, x, y, z):
-    t.set(x, y, z, 'shroomlight')
+lantern_niche = K.niche('shroomlight')
 
 
-def vroom(w, h, d, exits, base=0):
-    return K.room(w, h, d, exits, VAULT_FLOOR, VAULT_WALL, 'polished_blackstone_bricks', base=base)
+vroom = K.vault_room(VAULT_FLOOR, VAULT_WALL, 'polished_blackstone_bricks')
 
 
 VEINS = ('magma_block', 'gilded_blackstone', 'crying_obsidian', 'basalt')
@@ -654,19 +639,19 @@ def processors():
     # max_depth only the top layer (a column never ends in the lava).
     # The Nether's lava springs pour from the ceiling onto the floor (a lava puddle in the arena, seen at two of the first
     # three finds): every spring over the core is sealed with netherrack (the ruin's step comes after the fluid springs).
-    D.processor_list(P + 'core', [
+    K.write_lists(D, P, core=[
         D.foundation(D.weighted(('blackstone', 3), ('polished_blackstone_bricks', 1)), fill, bottom, pillar, top_depth=1, max_depth=24,
                      solid_depth=2, stilt_spacing=4),
         {'processor_type': NS + ':seal_springs', 'plug': D.simple('netherrack'), 'from': 2, 'to': 96}])
-    D.processor_list(P + 'ruin', [
+    K.write_lists(D, P, ruin=[
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.1), D.rule('blackstone', 'gilded_blackstone', 0.02)),
         D.block_rot(0.9, '#' + NS + ':ruin_fragile'),
         D.foundation(D.weighted(('blackstone', 3), ('polished_blackstone_bricks', 1)), fill, bottom, pillar, top_depth=1, max_depth=24,
                      solid_depth=2, stilt_spacing=4)])
-    D.processor_list(P + 'causeway', [
+    K.write_lists(D, P, causeway=[
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.12)),
         D.foundation(D.simple('blackstone'), fill, bottom, pillar, top_depth=1, max_depth=24, solid_depth=2, stilt_spacing=4)])
-    D.processor_list(P + 'vault', [
+    K.write_lists(D, P, vault=[
         D.rules(D.rule('polished_blackstone_bricks', 'cracked_polished_blackstone_bricks', 0.2), D.rule('blackstone', 'gilded_blackstone', 0.02))])
 
 
