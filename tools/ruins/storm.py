@@ -55,8 +55,9 @@ PAVING = S.mix(('tuff_bricks', 12), ('polished_tuff', 1), ('cobbled_deepslate', 
 # deepslate with a few tiles; a ring of weathered copper accents at 21 (ring()).
 RING = S.mix(('tuff_bricks', 60), ('polished_tuff', 1))
 TERRACE = S.mix(('polished_deepslate', 24), ('deepslate_tiles', 1))
-# Natural ground in the broken edge's gaps (they are part of the floor, so the skirt levels them with it).
-GAPS = S.mix(('grass_block', 6), ('coarse_dirt', 2), ('stone', 2), ('andesite', 1))
+# Bare rock in the broken edge's gaps (part of the floor, so the skirt levels them with it; no soil, so no tree grows
+# there: a cherry tree in a gap reached into the fight ring, seen in the fix round's re-tour).
+GAPS = S.mix(('stone', 5), ('andesite', 3), ('gravel', 2), ('tuff', 1))
 SCORCH = S.mix(('smooth_basalt', 4), ('blackstone', 3), ('basalt', 2), ('cobbled_deepslate', 2))
 RUBBLE = S.mix(('tuff', 4), ('tuff_bricks', 3), ('cobbled_deepslate', 3), ('calcite', 1), ('waxed_oxidized_cut_copper', 1))
 EDGE = S.mix(('stone', 5), ('andesite', 4), ('tuff', 3), ('calcite', 2), ('cobblestone', 3), ('gravel', 1), ('cobbled_deepslate', 2))
@@ -247,7 +248,7 @@ def core(variant, compact=False):
                 continue
             used = any(not t.empty(x, y, z) for y in range(1, t.h))
             if d > r - EDGE_BAND and not used and rnd.random() > (r - d) / EDGE_BAND:
-                t.set(x, 0, z, S.mat(GAPS, x, 0, z))  # the land shows through, level with the floor (fix round)
+                t.set(x, 0, z, S.mat(GAPS, x, 0, z))  # bare rock in the gaps, level with the floor (fix round)
                 continue
             t.set(x, 0, z, S.mat(EDGE if d > r - EDGE_BAND else RING, x, 0, z))
     S.prune(t, 0, 0, W - 1, W - 1)
