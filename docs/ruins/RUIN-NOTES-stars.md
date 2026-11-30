@@ -58,11 +58,15 @@ Leviathan and Herald sanctums over the Fallen Stars. Updated after the review's 
   it, the compact one in most other cells with an island, and the compact one first in 1 cell of 10 that would hold both.
   The retrogen tries them in the set's order (main first). `#celestialascent:star_gate` holds both: the star compass finds
   both.
-- **What it is** (41 x 41, `ground_level` 0: its floor is its bottom layer, it lies on the island like the main gate's
-  paths): the old gate block for block (the same portal), a paved forecourt round the disc with purpur stumps and walks east
-  and west, the great arc over the gate (broken in variant b), two small fragments, and south of the plaza a hut (9 x 9)
-  over the same vault as the archive's (the spiral under the hut's floor, `vault_hut`). Every block within 19.2 of the
-  pedestal. Its vault and inscriptions are the main gate's (the same templates and loot table).
+- **What it is** (41 x 41, `ground_level` 19): the old gate block for block (the same portal), a paved forecourt round the
+  disc with purpur stumps and walks east and west, the great arc over the gate (broken in variant b), two small fragments,
+  and south of the plaza a hut (9 x 9, `vault_hut`) over its vault, **built into the core** (`compact_vault`): frost's
+  spiral under the hut, the antechamber (chest, the seal tablet, an enderman) and the treasury (two chests, the keepers'
+  tablet, an enderman, a shulker), all in a block of end stone down to the template's bottom (up to the floor under the
+  paving, else 4 over the rooms' ceilings, so the land round it covers it) with a ragged shallower ring. (Its first version
+  hung the main gate's vault pieces off the hut by jigsaw: the re-tour showed them poking out of a thin island's underside
+  and out of a ravine's wall.) Every surface block within 19.2 of the pedestal; the main gate's loot table and
+  inscriptions.
 - **Site**: search 24, core 20 (step 4), spread 7, outer 28 (rise 9, drop 8), `min_solid` 1.0: the island solid under the
   whole footprint. Skirt margin 16 (the shared determinism check's trees stand at the core's box edge), cut and fill 16.
   Range 56 + 24 + 16 = 96. Reach about 20, so against the capital: 20 + 24 = 44 <= 64, a margin of 20.
@@ -211,8 +215,9 @@ stardust at 5 %. Stardust is in `RuinTests.VAULT_ALLOWED`.
 
 ## Tests
 - Star gate: generates, vault, determinism, pedestal where predicted, 64 starts, the gate opening on both gates (six seeds
-  each), the arrival (above), the Abyss fall (above); the compact gate's own generates, determinism, pedestal and 64 starts;
-  the set and the tag.
+  each), the arrival (above), the Abyss fall (above); the compact gate's own generates (on a block of land 24 high: its
+  rooms, 3 chests and 2 tablets under the floor), determinism, pedestal where predicted, all 3 cores with their vault; the
+  set and the tag.
 - Each sanctum: generates (its own pieces), vault, determinism, altar where predicted, 64 starts, its arena geometry in all
   3 x 4 core variants and turns (core alone), **the stair walked stone by stone** in 4 starts (`SanctumChecks.stairWalk`:
   head beside the landing's floor, foot at 184 or under, every stone reached from the foot: one up with at most one block
@@ -270,4 +275,29 @@ stardust at 5 %. Stardust is in `RuinTests.VAULT_ALLOWED`.
   same machine meanwhile).
 
 ## Tours
-TOUR-RESULTS
+One tour of all four ruins and the compact gate (`-PshowcaseOnly=ruin_(star_gate|seraph|leviathan|herald).*`, a fresh dev
+world, 211 shots, all looked at), then the compact gate again after its vault moved into its core.
+- **Star gate**: 3 sites, 13 to 15 pieces, 0 of 2954 to 2976 bottom columns over open space. The worn bands keep chorus off
+  the paths and away from the walls (`ca_ruin_star_gate_2_approach`: the path behind the arrival arch clear; chorus only
+  on the island beyond). Best: `ca_ruin_star_gate_2_aerial`, `ca_ruin_star_gate_0_approach`, `ca_ruin_star_gate_1_arena`.
+- **Compact gate**: 2 sites, 0 of 707 to 714 bottom columns over open space; the first version's vault showed through a
+  thin island (`ca_ruin_star_gate_compact_1_arena`) and a ravine (`_0_edge2`): fixed (above). Re-toured (`fix2`, 14 shots): the ravine at site 0 shows no vault wall any more (`ca_ruin_star_gate_compact_0_edge2`),
+  both sites audit 0 of 572 bottom columns over open space. A probe on the dev server (`casealed`: the air from the vault's
+  chests flooded, 6-connected, under the floor) found the vault closed at all 5 compact gates in 5 areas: exactly 904 air
+  cells each (the spiral and the two rooms), 0 cells reaching outside the core's box. The two `_arena` shots still show the
+  rooms: that camera stands 24 south of the pedestal at the floor's height (the tour has no approach piece for the compact
+  gate), inside the land past its 19-block forecourt, and the renderer shows the cavities through the rock.
+- **Seraph**: 3 sites; the quatrefoil, the gold capitals and courses (gold, not orange), the stair winding down to the plain
+  (`ca_ruin_seraph_0_day`, `ca_ruin_seraph_2_aerial`, `ca_ruin_seraph_1_outer`); the edge cameras now look at the island's
+  side from beside it (`ca_ruin_seraph_1_edge`), no longer from inside the plain's hills. Boss check: its pillars rise, 0
+  blocks differ after the fight.
+- **Leviathan**: 3 sites; the round arena island with four bridges off its edge, the observatory, the torn dome and the
+  telescope on their own islands, purpur and copper (`ca_ruin_leviathan_0_aerial`, `ca_ruin_leviathan_2_aerial`,
+  `ca_ruin_leviathan_0_approach`). Boss check: the rim breaks **all the way round** the island
+  (`ca_ruin_leviathan_boss_dying`), 0 blocks differ after the fight. The hall camera has no rib in front of it any more.
+- **Herald**: 3 sites; the sun with its rays, the sun road of pylon islands, the stepped underside clear of the plain, the
+  long sun chamber (`ca_ruin_herald_0_aerial`, `ca_ruin_herald_0_approach`, `ca_ruin_herald_0_vault_room`,
+  `ca_ruin_herald_1_edge2`). Boss check: its sun fire on the ring (`ca_ruin_herald_boss_stage`), 0 blocks differ after.
+- Left as they are (cameras only): the compact gate's `_arena` camera stands inside the land (above);
+  `ca_ruin_seraph_1_vault_room` has a crystal in front of the lens; the vault cameras show
+  the antechamber and the treasury more often than the themed chambers (the tour takes the first room piece it finds).
