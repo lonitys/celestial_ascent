@@ -89,7 +89,7 @@ final class RuinTour {
                 tour = t;
                 find(p, o[0], o[1]);
             });
-            Showcase.step(450, s + "_top", 0, 90, CameraType.FIRST_PERSON, p -> view(p, new Vec3(0, 105, 0.1), Vec3.ZERO));
+            Showcase.step(450, s + "_top", 0, 90, CameraType.FIRST_PERSON, p -> view(p, new Vec3(0, overhead(105), 0.1), Vec3.ZERO));
             Showcase.step(250, s + "_aerial", 0, 0, CameraType.FIRST_PERSON, p -> view(p, new Vec3(52, 44, 52), new Vec3(0, -4, 0)));
             Showcase.step(250, s + "_approach", 0, 0, CameraType.FIRST_PERSON, RuinTour::approach);
             Showcase.step(200, s + "_arena", 0, 0, CameraType.FIRST_PERSON, RuinTour::arena);
@@ -150,7 +150,15 @@ final class RuinTour {
                         level.getStructureManager(), level.getSeed(), start.getChunkPos(), level, b -> true)),
                 ((com.celestialascent.ruins.RuinStructure) holder.value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
         LOG.info("[showcase] its site: {}", site.map(Object::toString).orElse("?"));
-        view(p, new Vec3(0, 95, 0.1), Vec3.ZERO);
+        view(p, new Vec3(0, overhead(95), 0.1), Vec3.ZERO);
+    }
+
+    /** The overworld's cloud layer (y 192): a camera over it sees the ruin through the clouds. */
+    static final int CLOUDS = 192;
+
+    /** How high over the altar an overhead camera goes: {@code up}, but under the cloud layer (a high site's shot was fog). */
+    private static double overhead(double up) {
+        return altar == null ? up : Math.max(40, Math.min(up, CLOUDS - 6 - altar.getY()));
     }
 
     /** Teleports to the altar plus {@code eye}, looking at the altar plus {@code look}. */
@@ -242,11 +250,18 @@ final class RuinTour {
         return new Vec3(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 3, z + 0.5);
     }
 
-    /** A usable camera spot: a clear view toward the target, and no ice over the eye (under a spike's overhang). */
+    /**
+     * A usable camera spot: a clear view toward the target, no ice over the eye (under a spike's overhang), and no leaves,
+     * logs or ice within 2 blocks round it (a crown beside the eye fills half the wide shot though the view line is free).
+     */
     private static boolean usable(ServerLevel level, Vec3 eye, Vec3 target) {
         if (!clearView(level, eye, target, 24)) return false;
         BlockPos e = BlockPos.containing(eye);
         for (int up = 0; up <= 16; up++) if (level.getBlockState(e.above(up)).is(net.minecraft.tags.BlockTags.ICE)) return false;
+        for (BlockPos q : BlockPos.betweenClosed(e.offset(-2, -1, -2), e.offset(2, 2, 2))) {
+            BlockState s = level.getBlockState(q);
+            if (s.is(net.minecraft.tags.BlockTags.LEAVES) || s.is(net.minecraft.tags.BlockTags.LOGS) || s.is(net.minecraft.tags.BlockTags.ICE)) return false;
+        }
         return true;
     }
 
@@ -298,13 +313,36 @@ final class RuinTour {
         lookFrom(p, new Vec3(at.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1.62, at.z), c);
     }
 
-    /** Down the vault's spiral shaft, from over one corner step to the bottom of the opposite corner. */
+    /**
+     * Down the vault's spiral shaft: from the open spot in its top layers with the deepest drop of air under it (the well
+     * the stair winds round; a fixed corner put the eye inside a step or the wall on some rotations) to the shaft's
+     * bottom on the other side.
+     */
     private static void shaft(ServerPlayer p) {
         StructurePiece shaft = first(tour.pieces().shaft());
         if (shaft == null) return;
+        ServerLevel level = p.serverLevel();
         BoundingBox b = shaft.getBoundingBox();
+        BlockPos best = null;
+        int deepest = -1;
+        for (int y = b.maxY(); y >= b.maxY() - 6 && y > b.minY() + 2; y--) {
+            for (int x = b.minX() + 1; x < b.maxX(); x++) {
+                for (int z = b.minZ() + 1; z < b.maxZ(); z++) {
+                    BlockPos q = new BlockPos(x, y, z);
+                    if (!level.getBlockState(q).isAir() || !level.getBlockState(q.above()).isAir()) continue;
+                    int drop = 0;
+                    while (drop < b.getYSpan() && level.getBlockState(q.below(drop + 1)).isAir()) drop++;
+                    if (drop > deepest) {
+                        deepest = drop;
+                        best = q;
+                    }
+                }
+            }
+        }
         Showcase.cmd(p, "effect give @s night_vision 999 0 true");
-        lookFrom(p, new Vec3(b.minX() + 1.5, b.maxY() - 0.5, b.minZ() + 1.5), new Vec3(b.maxX() - 1.5, b.minY() + 1, b.maxZ() - 1.5));
+        Vec3 eye = best == null ? new Vec3(b.minX() + 1.5, b.maxY() - 0.5, b.minZ() + 1.5) : Vec3.atCenterOf(best).add(0, 0.6, 0);
+        double tx = eye.x < (b.minX() + b.maxX() + 1) / 2.0 ? b.maxX() - 1.5 : b.minX() + 1.5, tz = eye.z < (b.minZ() + b.maxZ() + 1) / 2.0 ? b.maxZ() - 1.5 : b.minZ() + 1.5;
+        lookFrom(p, eye, new Vec3(tx, b.minY() + 1, tz));
     }
 
     /** Inside a vault chamber (night vision on), looking at its lore tablet or chest. */
