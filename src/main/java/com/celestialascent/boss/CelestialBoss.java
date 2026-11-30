@@ -536,10 +536,6 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Whether a boss attack may act on this entity directly: the test {@link #enemiesIn} applies (alive, no ally, no
-     * boss, no spectator or creative player). For moves aimed at one entity (a grab, a volley at its target).
-     */
-    /**
      * The enemies in the column over a zone, up to {@code up} blocks above it (and the zone's usual reach below): what a
      * hit that comes down from the sky through the zone (a falling lance or star, a beam or pillar from the sky) or rises
      * up through it strikes, a player climbing a ladder or flying over the zone too, where {@link #enemiesIn(Telegraph)}
@@ -553,6 +549,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return out;
     }
 
+    /**
+     * Whether a boss attack may act on this entity directly: the test {@link #enemiesIn} applies (alive, no ally, no
+     * boss, no spectator or creative player). For moves aimed at one entity (a grab, a volley at its target).
+     */
     public boolean isEnemy(LivingEntity e) {
         return e.isAlive() && !isAlly(e) && !(e instanceof CelestialBoss) && !e.isSpectator()
                 && !(e instanceof Player p && p.isCreative());
@@ -1097,21 +1097,38 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Tells the clients tracking this boss that its next move is a blink, so they put it there at once. Every teleport
-     * of a boss calls it before moving ({@link #teleportTo} does): the hiding and home teleports, the anti-cheese blink,
-     * the Void Sovereign's shadow step and Unmaking, the Ender Colossus's rifts. A move by walking, a dash or a fall
-     * never does: those glide as vanilla's, however fast.
+     * Tells the clients tracking this boss that its next move, to {@code to}, is a blink, so they put it there at once.
+     * Every teleport of a boss calls it before moving ({@link #teleportTo} does): the hiding and home teleports, the
+     * anti-cheese blink, the Void Sovereign's shadow step and Unmaking, the Ender Colossus's rifts; one by
+     * {@code setPos} or {@code moveTo} calls it itself (the Leviathan's set-down at home). A move by walking, a dash or a
+     * fall never does: those glide as vanilla's, however fast. A teleport that goes nowhere announces nothing
+     * ({@link #blinkMoves}).
      */
-    protected void announceBlink() {
-        if (level().isClientSide) return;
+    protected void announceBlink(Vec3 to) {
+        if (level().isClientSide || !blinkMoves(position(), to)) return;
         blinks++;
         level().broadcastEntityEvent(this, BLINK_EVENT);
     }
 
-    /** A boss's every teleport is a blink ({@link #announceBlink}). */
+    /**
+     * Below this squared distance a teleport goes nowhere: vanilla's smallest move it sends to the clients
+     * ({@code ServerEntity}'s position tolerance, about 0.003 blocks).
+     */
+    public static final double BLINK_MIN_MOVE_SQR = 7.6293945E-6F;
+
+    /**
+     * Whether a teleport from {@code from} to {@code to} is a blink worth announcing: it goes somewhere the clients will
+     * hear of ({@link #BLINK_MIN_MOVE_SQR}). One to where the boss already is sends no move, so its flag would wait its
+     * {@link #BLINK_WAIT} ticks for none and snap the next real move instead (a dash or a lunge right after it).
+     */
+    public static boolean blinkMoves(Vec3 from, Vec3 to) {
+        return from.distanceToSqr(to) >= BLINK_MIN_MOVE_SQR;
+    }
+
+    /** A boss's every teleport is a blink ({@link #announceBlink}), unless it goes nowhere. */
     @Override
     public void teleportTo(double x, double y, double z) {
-        announceBlink();
+        announceBlink(new Vec3(x, y, z));
         super.teleportTo(x, y, z);
     }
 
@@ -1126,6 +1143,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return blinking && to.distanceToSqr(target) > 1e-8;
     }
 
+    /** What a lerp does with the client's blink flag ({@link #blinkLerp}): whether it snaps, and the flag after it. */
+    public record BlinkLerp(boolean snaps, int blinkAt) {}
+
+    /**
+     * The client's blink flag at a lerp toward {@code to}, the boss gliding to {@code target} so far. The flag
+     * ({@code blinkAt}: the client tick a {@link #BLINK_EVENT} came, -1 for none) holds for {@link #BLINK_WAIT} ticks
+     * ({@code now - blinkAt <= BLINK_WAIT}). The move it announced uses it up: that move snaps ({@link #snapsOnLerp}) and
+     * the flag is -1. A packet with only a new turn keeps it for the move still to come. Once it is older than its wait,
+     * the next lerp drops it and glides.
+     */
+    public static BlinkLerp blinkLerp(int blinkAt, int now, Vec3 target, Vec3 to) {
+        boolean blinking = blinkAt >= 0 && now - blinkAt <= BLINK_WAIT;
+        if (snapsOnLerp(blinking, target, to)) return new BlinkLerp(true, -1);
+        return new BlinkLerp(false, blinking ? blinkAt : -1);
+    }
+
     /**
      * The client's move toward a position the server sent. Vanilla glides a mob there over {@code steps} ticks (3 for a
      * teleport), so a boss that blinks 10 to 30 blocks streaks across the arena. A move announced as a blink
@@ -1135,16 +1168,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
         if (level().isClientSide) {
-            boolean blinking = blinkAt >= 0 && tickCount - blinkAt <= BLINK_WAIT;
-            if (snapsOnLerp(blinking, new Vec3(lerpTargetX(), lerpTargetY(), lerpTargetZ()), new Vec3(x, y, z))) {
+            BlinkLerp b = blinkLerp(blinkAt, tickCount, new Vec3(lerpTargetX(), lerpTargetY(), lerpTargetZ()), new Vec3(x, y, z));
+            blinkAt = b.blinkAt();
+            if (b.snaps()) {
                 setPos(x, y, z);
                 xo = xOld = x;
                 yo = yOld = y;
                 zo = zOld = z;
                 steps = 1;
-                blinkAt = -1;
-            } else if (!blinking) {
-                blinkAt = -1;
             }
         }
         super.lerpTo(x, y, z, yRot, xRot, steps);

@@ -1796,8 +1796,42 @@ public final class Bosses2Tests {
         Vec3 back = h.absoluteVec(new Vec3(8.5, 2, 12.5));
         boss.teleportTo(back.x, back.y, back.z);
         CoreTests.eq(h, 2, boss.blinkCount(), "blinks after a plain teleport");
+        boss.teleportTo(boss.getX(), boss.getY(), boss.getZ());
+        CoreTests.eq(h, 2, boss.blinkCount(), "blinks after a teleport to where it stands (none: no move would come)");
         boss.discard();
         pig.discard();
+        h.succeed();
+    }
+
+    /**
+     * The client's blink flag, step by step ({@code CelestialBoss.blinkLerp}, what {@code lerpTo} does with it): the move
+     * it announced uses it up (snaps, flag gone), a packet with only a new turn keeps it for the move to come, and it
+     * holds for {@code BLINK_WAIT} ticks: a lerp after that drops it and glides. Without a flag nothing snaps. And the
+     * server announces only a teleport that goes somewhere ({@code blinkMoves}): one to where the boss stands would send
+     * no move, and its flag would snap the next real move instead.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_snap")
+    public static void blinkFlagIsUsedUpKeptOrDropped(GameTestHelper h) {
+        Vec3 at = new Vec3(100, 64, -40), there = at.add(12, 0, 0);
+        int came = 500, wait = CelestialBoss.BLINK_WAIT;
+        CelestialBoss.BlinkLerp none = CelestialBoss.blinkLerp(-1, came, at, there);
+        h.assertTrue(!none.snaps() && none.blinkAt() == -1, "no flag: the move glides, " + none);
+        CelestialBoss.BlinkLerp move = CelestialBoss.blinkLerp(came, came + 2, at, there);
+        h.assertTrue(move.snaps() && move.blinkAt() == -1, "the announced move snaps and uses the flag up, " + move);
+        CelestialBoss.BlinkLerp turn = CelestialBoss.blinkLerp(came, came + 1, at, at);
+        h.assertTrue(!turn.snaps() && turn.blinkAt() == came, "a packet with only a turn keeps the flag, " + turn);
+        CelestialBoss.BlinkLerp after = CelestialBoss.blinkLerp(turn.blinkAt(), came + 3, at, there);
+        h.assertTrue(after.snaps() && after.blinkAt() == -1, "the move after the turn snaps, " + after);
+        CelestialBoss.BlinkLerp last = CelestialBoss.blinkLerp(came, came + wait, at, there);
+        h.assertTrue(last.snaps(), "the flag still holds " + wait + " ticks on, " + last);
+        CelestialBoss.BlinkLerp late = CelestialBoss.blinkLerp(came, came + wait + 1, at, there);
+        h.assertTrue(!late.snaps() && late.blinkAt() == -1, "past its wait the flag is dropped and the move glides, " + late);
+        CelestialBoss.BlinkLerp lateTurn = CelestialBoss.blinkLerp(came, came + wait + 1, at, at);
+        h.assertTrue(!lateTurn.snaps() && lateTurn.blinkAt() == -1, "a turn past its wait drops it too, " + lateTurn);
+        h.assertFalse(CelestialBoss.blinkMoves(at, at), "a teleport to where it stands is no blink");
+        h.assertFalse(CelestialBoss.blinkMoves(at, at.add(0.002, 0, 0)), "nor one by less than vanilla's smallest sent move");
+        h.assertTrue(CelestialBoss.blinkMoves(at, at.add(0.01, 0, 0)), "a short real move is one");
+        h.assertTrue(CelestialBoss.blinkMoves(at, there), "a long one is");
         h.succeed();
     }
 
