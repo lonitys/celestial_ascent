@@ -1,0 +1,22 @@
+{
+  "structures": [
+    {
+      "structure": "celestialascent:seraph_sanctum",
+      "weight": 1
+    },
+    {
+      "structure": "celestialascent:leviathan_sanctum",
+      "weight": 1
+    },
+    {
+      "structure": "celestialascent:herald_sanctum",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 11,
+    "separation": 7,
+    "salt": 715263104
+  }
+}

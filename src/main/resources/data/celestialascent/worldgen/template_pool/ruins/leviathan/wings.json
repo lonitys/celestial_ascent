@@ -1,0 +1,32 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/leviathan/bridge_a",
+        "processors": "celestialascent:ruins/leviathan/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/leviathan/bridge_b",
+        "processors": "celestialascent:ruins/leviathan/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/leviathan/bridge_c",
+        "processors": "celestialascent:ruins/leviathan/ruin",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

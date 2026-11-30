@@ -1,0 +1,32 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/herald/bridge_a",
+        "processors": "celestialascent:ruins/herald/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/herald/bridge_b",
+        "processors": "celestialascent:ruins/herald/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/herald/bridge_c",
+        "processors": "celestialascent:ruins/herald/ruin",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

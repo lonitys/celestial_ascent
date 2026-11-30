@@ -1,0 +1,23 @@
+{
+  "fallback": "celestialascent:ruins/herald/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/herald/vault_corridor_a",
+        "processors": "celestialascent:ruins/herald/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/herald/vault_corridor_b",
+        "processors": "celestialascent:ruins/herald/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

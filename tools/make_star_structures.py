@@ -23,7 +23,7 @@ def write(b, size, path):
 # Rebuilt as ruin complexes by tools/ruins (Ruins 2.0, R-2)? Put their names here ('star_gate', 'seraph_sanctum', ...): only
 # their old one-piece templates and pools are still written (old worlds finish their starts with them); tools/ruins writes
 # the structures, sets and tags.
-MIGRATED = {'star_gate'}
+MIGRATED = {'star_gate', 'seraph_sanctum', 'leviathan_sanctum', 'herald_sanctum'}
 
 # The legacy pools (and templates) this script always writes, migrated or not. A ruin complex must never write these ids:
 # its new starts get new pool ids under ruins/<key>/ (tools/ruins/checks.py refuses a legacy id). Old starts saved before
