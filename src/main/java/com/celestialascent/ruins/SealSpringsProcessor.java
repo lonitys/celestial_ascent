@@ -3,6 +3,8 @@ package com.celestialascent.ruins;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,6 +32,11 @@ import java.util.List;
  * {@code from} to {@code to} blocks above the piece's bottom, a lava source with air beside or under it (a spring: the
  * lava sea's top has air only above it) becomes {@code plug}, and lava already flowing there becomes air. The margin also
  * takes the falls beside an outer building or a causeway (the fix round: falls poured just outside them).
+ *
+ * <p>The piece's own blocks count as they will stand (the fix round's re-tour: a ring cut into an overhang opened the
+ * lava closed in the rock above it, and two falls poured onto the fight floor; a plug set where the template puts air
+ * stood in the fight ring): a source beside or over a block the template makes air is a spring too, and where the
+ * template sets a block of its own (air included) nothing is plugged.
  *
  * <p>The springs must exist when the piece is placed: give the ruin a structure step after the fluid springs
  * ({@code "step": "top_layer_modification"}). The choice goes by position, so it is the same in any chunk order.
@@ -59,7 +66,19 @@ public final class SealSpringsProcessor extends StructureProcessor {
 
     /** Whether a lava source here would run out: air beside or under it. */
     static boolean spring(ServerLevelAccessor level, BlockPos p) {
-        for (Direction d : OPEN_SIDES) if (level.getBlockState(p.relative(d)).isAir()) return true;
+        return spring(level, p, new Long2ObjectOpenHashMap<>());
+    }
+
+    /**
+     * Whether a lava source here would run out once the piece stands: air beside or under it, where {@code piece} (its
+     * blocks by position) has a block, the piece's block, else the world's.
+     */
+    static boolean spring(ServerLevelAccessor level, BlockPos p, Long2ObjectMap<BlockState> piece) {
+        for (Direction d : OPEN_SIDES) {
+            BlockPos q = p.relative(d);
+            BlockState s = piece.get(q.asLong());
+            if ((s != null ? s : level.getBlockState(q)).isAir()) return true;
+        }
         return false;
     }
 
@@ -89,6 +108,9 @@ public final class SealSpringsProcessor extends StructureProcessor {
             }
         }
         if (columns.isEmpty()) return processed;
+        // the piece's blocks as they will stand (the last one at a position wins, as when they are placed)
+        Long2ObjectMap<BlockState> piece = new Long2ObjectOpenHashMap<>(processed.size());
+        for (StructureBlockInfo b : processed) piece.put(b.pos().asLong(), b.state());
         List<StructureBlockInfo> out = new ArrayList<>(processed);
         int y0 = offset.getY() + from, y1 = Math.min(level.getMaxBuildHeight() - 1, offset.getY() + to);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
@@ -96,11 +118,11 @@ public final class SealSpringsProcessor extends StructureProcessor {
             int x = ChunkPos.getX(c), z = ChunkPos.getZ(c);
             for (int y = y0; y <= y1; y++) {
                 BlockState s = level.getBlockState(p.set(x, y, z));
-                if (!s.getFluidState().is(FluidTags.LAVA)) continue;
+                if (!s.getFluidState().is(FluidTags.LAVA) || piece.containsKey(p.asLong())) continue; // the template decides there
                 BlockPos at = p.immutable();
                 if (!s.getFluidState().isSource()) {
                     out.add(new StructureBlockInfo(at, Blocks.AIR.defaultBlockState(), null));
-                } else if (spring(level, at)) {
+                } else if (spring(level, at, piece)) {
                     RandomSource rnd = RandomSource.create(Mth.getSeed(at) ^ SALT);
                     out.add(new StructureBlockInfo(at, plug.getState(rnd, at), null));
                 }

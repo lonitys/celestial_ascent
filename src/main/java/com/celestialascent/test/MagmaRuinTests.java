@@ -155,6 +155,52 @@ public final class MagmaRuinTests {
         h.succeed();
     }
 
+    /**
+     * Lava the core's own cut opens is sealed too (the fix round's re-tour: the ring's air, cut into an overhang, opened
+     * lava closed in the rock just over it, and two falls poured onto the fight floor; a plug set where the template puts
+     * air stood in the fight ring): a source closed in stone right over the ring's template air (its underside open only
+     * once the core stands) becomes netherrack; a source at a height the template clears becomes air, not a plug; no lava
+     * and no netherrack is left in the ring.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void magmaSealsTheLavaItsOwnCutOpens(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, MAGMA, CUT_X, SPRING_Z);
+        var area = RuinChecks.area(start);
+        RuinChecks.restore(level, area);
+        var core = (net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece) start.getPieces().get(0);
+        var t = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(com.celestialascent.ruins.RuinAudit.name(core))).orElseThrow();
+        java.util.Map<BlockPos, BlockState> blocks = new java.util.HashMap<>();
+        for (var info : t.palettes.get(0).blocks()) blocks.put(info.pos(), info.state());
+        // a ring cell (20 east of the middle) whose template air ends under a cell the template leaves to the world
+        int c = t.getSize().getX() / 2, top = 1;
+        while (blocks.get(new BlockPos(c + 20, top + 1, c)) != null && blocks.get(new BlockPos(c + 20, top + 1, c)).isAir()) top++;
+        h.assertTrue(top >= 15 && blocks.get(new BlockPos(c + 20, top + 1, c)) == null, "the ring cell's air ends under the world's cell: top " + top);
+        java.util.function.Function<BlockPos, BlockPos> world = l -> net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(l,
+                net.minecraft.world.level.block.Mirror.NONE, core.getRotation(), BlockPos.ZERO).offset(core.getPosition());
+        BlockPos closed = world.apply(new BlockPos(c + 20, top + 1, c)), cleared = world.apply(new BlockPos(c + 20, top - 4, c));
+        for (BlockPos q : BlockPos.betweenClosed(closed.offset(-2, -6, -2), closed.offset(2, 1, 2)))
+            level.setBlock(q, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(closed, Blocks.LAVA.defaultBlockState(), Block.UPDATE_CLIENTS); // closed in stone: opened by the cut under it
+        level.setBlock(cleared, Blocks.LAVA.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(cleared.east(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS); // open beside: a spring the template clears
+        RuinPlacer.place(level, start);
+        h.assertTrue(level.getBlockState(closed).is(Blocks.NETHERRACK), "the lava the cut opens is sealed: " + level.getBlockState(closed));
+        h.assertTrue(level.getBlockState(cleared).isAir(), "where the template clears, its air stands, not a plug: " + level.getBlockState(cleared));
+        int floor = RuinChecks.ground(level, CUT_X, SPRING_Z);
+        List<String> left = new ArrayList<>();
+        for (BlockPos q : BlockPos.betweenClosed(closed.offset(-3, 0, -3).atY(floor + 2), closed.offset(3, 0, 3).atY(closed.getY() - 1))) {
+            BlockState s = level.getBlockState(q);
+            if ((s.is(Blocks.NETHERRACK) || !level.getFluidState(q).isEmpty()) && left.size() < 6) left.add(q.toShortString() + " " + s);
+        }
+        CoreTests.eq(h, List.of(), left, "lava or netherrack in the ring under the cut");
+        RuinChecks.restore(level, area);
+        h.succeed();
+    }
+
+    /** Where the cut test builds: beside the spring test, in the magma band's north row. */
+    static final int CUT_X = 46000;
+
     /** Where the spring test builds: in the magma band, a row north of the others (Z 12600). */
     static final int SPRING_X = 45000, SPRING_Z = 12600;
 
