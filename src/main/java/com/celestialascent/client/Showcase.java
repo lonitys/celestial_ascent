@@ -859,6 +859,7 @@ public final class Showcase {
         frostBlendShots();
         frostLoopShots();
         frostArenaShots();
+        frostFxShots();
         animCheckShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
@@ -1117,6 +1118,91 @@ public final class Showcase {
             step(48, shot + "_setup_walls", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "glacier_wall"));
             step(56, shot + "_setup_spikes", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "ice_spikes"));
         }
+        step(Math.max(25, FT_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss titan = frostForce(p, id);
+            if (titan == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (titan.attack(id).impactTick() + 1 + frame));
+        });
+    }
+
+    /**
+     * The Frost Titan's real effects (Bosses 2.0 stage c, Fx 2.0), shot where players meet them: the blizzard as a wall of
+     * snow from outside (by day and by night), from inside (the whiteout), and from above; the frost breath's jet of ice
+     * from the side and from in front; the ice spikes' crystals racing out; the glacier walls' crystal ice up close; the
+     * avalanche landing; absolute zero's diamond dust and the crystals closing in on a still zone, the frozen encased;
+     * shatter bursting the frost into shards; the slam's frost and shards; the triple slam's rings of crystals; the volley's
+     * frost trails; the grasp's shards. Every step is named boss2_frost_titan_fx_*, so
+     * -PshowcaseOnly="boss2_frost_titan_fx.*" runs exactly these (the scenes: the tour's own scene shots).
+     */
+    private static void frostFxShots() {
+        frostFxShot("blizzard_outside_t20", "blizzard", 1, "pig", 20, 6000, p -> look(p, -4, 200, -26, 0, 205, FT_Z));
+        frostFxShot("blizzard_outside_night_t20", "blizzard", 1, "pig", 20, 18000, p -> look(p, -4, 200, -26, 0, 205, FT_Z));
+        frostFxShot("blizzard_inside_t24", "blizzard", 1, "pig", 24, 6000, p -> look(p, -3, 200, 3, 0, 201.5, FT_Z));
+        frostFxShot("blizzard_high_t30", "blizzard", 1, "pig", 30, 6000, p -> look(p, -18, 218, -12, 0, 200, FT_Z));
+        frostFxShot("blizzard_windup_m6", "blizzard", 1, "pig", -6, 6000, p -> look(p, -4, 200, -24, 0, 205, FT_Z));
+        frostFxShot("frost_breath_side_t10", "frost_breath", 0, "stand", 10, 6000, p -> look(p, -10, 202, 6, 0, 201, 6));
+        frostFxShot("frost_breath_eye_t14", "frost_breath", 0, "stand", 14, 6000, p -> look(p, 2.5, 200, -2, 0, 202.5, FT_Z));
+        frostFxShot("frost_breath_lead_m3", "frost_breath", 0, "stand", -3, 6000, p -> look(p, -10, 202, 6, 0, 201, 6));
+        for (int f : new int[]{4, 12, 22}) {
+            frostFxShot("ice_spikes_t" + f, "ice_spikes", 0, "stand_far", f, 6000, p -> look(p, -9, 204, -4, 0, 200.5, 4));
+        }
+        frostFxShot("ice_spikes_eye_t14", "ice_spikes", 2, "stand_far", 14, 6000, p -> look(p, 1.5, 200, -6, 0, 201.5, FT_Z));
+        frostFxShot("glacier_wall_t8", "glacier_wall", 1, "stand_far", 8, 6000, p -> look(p, -15, 214, -7, 0, 200, 8));
+        frostFxShot("glacier_wall_close_t12", "glacier_wall", 1, "stand_far", 12, 6000, p -> look(p, -6, 201, -1, 0, 201.5, 6));
+        frostFxShot("avalanche_t1", "avalanche", 1, "stand_far", 1, 6000, p -> look(p, -12, 206, -6, 0, 200, 2));
+        frostFxShot("avalanche_t8", "avalanche", 1, "stand_far", 8, 6000, p -> look(p, -12, 206, -6, 0, 200, 2));
+        for (int f : new int[]{-8, 2, 24}) {
+            frostFxShot("absolute_zero_" + (f < 0 ? "m" + (-f) : "t" + f), "absolute_zero", 2, "stand", f, 6000,
+                    p -> look(p, -12, 205, -6, 0, 200.5, 6));
+        }
+        frostFxShot("absolute_zero_eye_t10", "absolute_zero", 2, "stand", 10, 6000, p -> look(p, -3, 200, -3, 0, 202, FT_Z));
+        frostFxShot("slam_t2", "slam", 0, "stand", 2, 6000, p -> look(p, -8, 203, 0, 0, 200.5, FT_Z));
+        frostFxShot("slam_triple_t14", "slam_triple", 2, "stand", 14, 6000, p -> look(p, -11, 208, -2, 0, 200, FT_Z));
+        frostFxShot("slam_triple_t28", "slam_triple", 2, "stand", 28, 6000, p -> look(p, -11, 208, -2, 0, 200, FT_Z));
+        frostFxShot("icicle_volley_t3", "icicle_volley", 0, "flier", 3, 6000, p -> look(p, -12, 205, 0, -1, 203, 6));
+        frostFxShot("frozen_grasp_t2", "frozen_grasp", 0, "pig_live", 2, 6000, p -> look(p, -8, 202.3, 3.5, 0, 201.5, 3.5));
+        // shatter: walls and a stage-3 spike line first, then the burst
+        for (int f : new int[]{-2, 1, 6}) {
+            String shot = "boss2_frost_titan_fx_shatter_" + (f < 0 ? "m" + (-f) : "t" + f);
+            frostFxSetup(shot, 2, "stand_far", 6000, p -> look(p, -14, 210, -6, 0, 200, 6));
+            step(48, shot + "_setup_walls", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "glacier_wall"));
+            step(56, shot + "_setup_spikes", 0, 0, CameraType.FIRST_PERSON, p -> frostForce(p, "ice_spikes"));
+            step(Math.max(25, FT_LATEST_IMPACT + 1 + f + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss titan = frostForce(p, "shatter");
+                if (titan == null) return;
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (titan.attack("shatter").impactTick() + 1 + f));
+            });
+        }
+    }
+
+    /** The setup step of a Frost Titan effect shot: a fresh grass stage, the titan in {@code phase}, its target, the camera. */
+    private static void frostFxSetup(String shot, int phase, String target, int time, Consumer<ServerPlayer> camera) {
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", time);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=minecraft:pig]");
+            cmd(p, "summon celestialascent:frost_titan " + FT_X + " " + FT_Y + " " + FT_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "pig" -> cmd(p, "summon pig 0 200 1 {NoAI:1b,PersistenceRequired:1b}");
+                case "pig_live" -> cmd(p, "summon pig 0 200 1 {PersistenceRequired:1b,attributes:[{id:\"minecraft:generic.movement_speed\",base:0.0d}]}");
+                case "flier" -> cmd(p, "summon armor_stand -3 207 3 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            camera.accept(p);
+        });
+    }
+
+    /** One frozen effect shot of the Frost Titan: {@link #frostFxSetup}, then the attack forced and frozen {@code frame} ticks after its impact. */
+    private static void frostFxShot(String name, String id, int phase, String target, int frame, int time, Consumer<ServerPlayer> camera) {
+        String shot = "boss2_frost_titan_fx_" + name;
+        frostFxSetup(shot, phase, target, time, camera);
         step(Math.max(25, FT_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss titan = frostForce(p, id);
             if (titan == null) return;
