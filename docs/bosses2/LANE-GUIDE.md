@@ -378,7 +378,7 @@ wave.stop();                                                            // ends 
 | `Fx2.beam(from, to, radius, ticks)` | a beam: a scrolling hot core in a coloured glow, soft tapered ends, flares where it starts and ends (capped: never past 1.8 and 2.4 blocks, nor far past its core; a big flare gets 16 wedges, so a wide pillar has no cap the size of a house over it; beams 0.3 to 0.8 wide look as before) | glow `width`, core `inner` (a third); shoots out over a sixth of its life, never under 1 or over 6 ticks (`beamReach`, `beamExtend`), thins over its last quarter (`beamScale`); `PULSE`; light (default; `.color` for lasers and repair beams) or void (a dark core). A pillar onto a circle: a modest beam (about 1 wide, core 0.5) and a pool of light the circle's size where it lands, its hit the circle's column; a beam the circle's width reads as a slab |
 | `Fx2.debris(from, landing, spread, piece, ticks)` | pieces thrown from `from` on arcs, landing within `spread` of `landing` (its height is the floor), bouncing and sliding to a stop, sinking away at the end | `Fx2.Piece`: `ICE_SHARD`, `ROCK`, `LAVA_BOMB` (glowing, crusting, ember trail), `FEATHER` (swings down; `.color` tints it and draws it full bright: feathers of light), `ARMOR` (`.color` tints it), `STAR` (glowing, sparkling trail), `END_STONE`; `.count(n)`, `.height(h)`: each arc tops out 0.55 to 1.15 times `h` above the higher end, `.inner(s)` the size |
 
-Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID)` (water by default, its biome's water colour pulled toward a clear
+Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID | CLOUD)` (water by default, its biome's water colour pulled toward a clear
 ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; nebula is violet, rose and teal gas with stars in it, glowing faintly, a rose edge; void is near-black violet with faint veins of light and a violet edge), `.with(Fx2.SPREAD)` (a pool or a dome spreads at constant speed over its whole life, `width / ticks` blocks a tick, a ring pool keeping its band, and fades over its last few ticks: a nova's ring, a shockwave, an expanding shell; its hit reads `poolRadius` / `poolInner` / `domeScale`, as the Seraph's nova and the Herald's corona do; a ring pool with it runs its grid round and across its band,
 `Fx2Shapes.ringGrid`, so an arena-wide ring costs its band, not its area), `.with(Fx2.RIM)` (light only, looks only: a
 dome or bubble drawn as a rim of light, clear where it is seen face-on and bright edge-on, so a big shell over the arena
@@ -390,7 +390,8 @@ material picks what fills it: ice snow, water rain, lava embers and ash, nebula 
 **Ids are append-only.** A kind and a material go over the wire as their ordinals (`BossFxPayload`): FX-2 appends new
 kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never reorders or removes one. A client that
 gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
-kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Bump the payload
+kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Every id is
+pinned by `Fx2Tests.kindAndMaterialIdsAreSafe` (stage c appended one material, `CLOUD`, id 6). Bump the payload
 registrar version (`core/Net.java`, now `"3"`) whenever a payload's layout or decoding changes.
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
@@ -556,18 +557,24 @@ class.
 
 Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
 
-**Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most;
-`Fx2Tests.flagBitsAreDistinct` checks every flag constant, `Fx2.FLAGS`, is one bit, distinct and outside the quality):
+**Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most).
+`Fx2.FLAGS` names every flag constant and `KNOWN_FLAGS` is their OR with `QUALITY_BITS` (`Spec.sanitized` drops any other
+bit); `Fx2Tests.flagBitsAreDistinct` checks each is one bit, distinct, outside the quality, on its own bit below, that
+`FLAGS` misses no flag constant of `Fx2`, and that the reserved bits are still free. A new flag: take your lane's next
+reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 
-| Bits | Owner |
-|---|---|
-| 0-6 | the base: `NO_BAND`, `COUNTER_CLOCKWISE`, `SPHERE`, `FLASH`, `VORTEX`, `PULSE`, `BOX` |
-| 7 | Stars: `SPREAD` |
-| 8-10 | the forced quality (`Fx2.QUALITY_BITS`, `Spec.quality`) |
-| 11-12 | the Titans' effects lane (T2): `CLOSING` (11), `TURBULENT` (12) |
-| 13-14 | Empire |
-| 15-16 | Stars, further flags |
-| 17-18 | the Titans' lane T1 |
+| Bits | Owner | Flag |
+|---|---|---|
+| 0-6 | the base | `NO_BAND`, `COUNTER_CLOCKWISE`, `SPHERE`, `FLASH`, `VORTEX`, `PULSE`, `BOX` |
+| 7 | Stars | `SPREAD` |
+| 8-10 | (quality) | `QUALITY_BITS` (public): the forced quality, `Spec.quality` |
+| 11 | Titans T2 | `CLOSING` |
+| 12 | Titans T2 | `TURBULENT` |
+| 13 | Empire | `SHALLOW` (comes with the Empire lane's merge) |
+| 14 | Empire | (reserved) |
+| 15 | Stars | `RIM` |
+| 16 | Stars | (reserved) |
+| 17-18 | Titans T1 | (reserved: T1 added none) |
 
 **Added in stage c** (the Storm and Magma Titans' pass; additive, nothing existing changes):
 - `Spec.closing(endShare)` (flag `Fx2.CLOSING`, bit 11, the share in the mask): a funnel that stands at its full radii on
