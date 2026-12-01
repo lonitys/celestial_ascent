@@ -22,10 +22,20 @@ import com.celestialascent.core.Fx2Shapes;
  *   <li><b>Spray thrown forward.</b> The pitching lip flings big soft puffs of spray out ahead of the wave, toward whoever
  *   it rolls at, rising a little and falling, growing and thinning.</li>
  * </ul>
+ * A lava wave (the polish pass: the Magma Titan's crack surge) gets its own: seen head on its bulging nose was a smooth
+ * glowing wedge, so
+ * <ul>
+ *   <li><b>the molten curtain</b>: lava draping over the nose and sliding down its face in strands (the flowing-lava
+ *   sprite, white-hot along their middles and glowing), the nose's crust breaking into dark plates along their tops
+ *   that tear apart as the nose pushes on, gone as it slumps;</li>
+ *   <li><b>embers thrown forward</b> off the nose instead of spray: glowing sparks and a few molten gobs flung ahead on
+ *   short arcs, falling and cooling.</li>
+ * </ul>
  * Pure functions of the spec, the strand's index and the time, from the wave's own drawn cross-section
  * ({@code Fx2Shapes.waveColumn}, the lip's tip on the body's top edge), so every client draws the same and it never
- * leaves the wave's culling box ({@code Fx2Shapes.bounds}). Water waves only, the full form only (a detail); the
- * qualities' strands and puffs nest (medium keeps a hashed share of high's, ultra adds more), as the spray's do.
+ * leaves the wave's culling box ({@code Fx2Shapes.bounds}). Water and lava waves, the full form only (a detail); the
+ * qualities' strands and puffs nest (medium keeps a hashed share of high's, ultra adds more), as the spray's do. No hit
+ * reads it.
  */
 final class WaveLipPainter {
     private final double[] out = new double[Fx2Shapes.OUT];
@@ -39,8 +49,19 @@ final class WaveLipPainter {
     /** Quads a strand draws at most: two halves per band of water, and the foam over its top band's two halves. */
     static final int STRAND_QUADS = 2 * (CURTAIN_ROWS - 1) + 2;
 
+    /** A lava strand: two halves per band, each molten and glowing, and the crust over its top band's two halves. */
+    static final int LAVA_STRAND_QUADS = 4 * (CURTAIN_ROWS - 1) + 2;
+
     static boolean draws(Spec s) {
-        return s.kind() == Kind.WAVE && s.material() == Fx2.Material.WATER;
+        return s.kind() == Kind.WAVE && (s.material() == Fx2.Material.WATER || s.material() == Fx2.Material.LAVA);
+    }
+
+    private static boolean lava(Spec s) {
+        return s.material() == Fx2.Material.LAVA;
+    }
+
+    private static int embers(Spec s, FxQuality q) {
+        return (int) clamp(Math.round(2 * s.width() * 2.2 * Math.max(0.35, q.sparkle)), 6, 80);
     }
 
     private static int strands(Spec s, FxQuality q) {
@@ -55,6 +76,10 @@ final class WaveLipPainter {
     int estimate(Spec s, FxQuality quality, FxForm form) {
         if (form != FxForm.FULL || !draws(s)) return 0;
         long seed = s.seed();
+        if (lava(s)) {
+            return (nested(seed, 941, strands(s, quality), strands(s, FxQuality.HIGH)) * LAVA_STRAND_QUADS
+                    + nested(seed, 961, embers(s, quality), embers(s, FxQuality.HIGH))) * 4;
+        }
         int n = nested(seed, 901, strands(s, quality), strands(s, FxQuality.HIGH)) * STRAND_QUADS
                 + nested(seed, 931, puffs(s, quality), puffs(s, FxQuality.HIGH));
         return n * 4;
@@ -65,6 +90,11 @@ final class WaveLipPainter {
         if (fade <= 0.01f || form != FxForm.FULL || !draws(s)) return;
         double dl = Math.max(1e-6, Math.hypot(s.to().x - s.from().x, s.to().z - s.from().z));
         double dirX = (s.to().x - s.from().x) / dl, dirZ = (s.to().z - s.from().z) / dl;
+        if (lava(s)) {
+            moltenCurtain(be, s, t, fade, quality, be.sprite(FxSprites.LAVA_FLOW), be.sprite(FxSprites.LAVA_BROKEN), dirX, dirZ, cx, cy, cz, light);
+            embersForward(be, s, t, fade, quality, be.sprite(FxSprites.EMBER), dirX, dirZ, cx, cy, cz);
+            return;
+        }
         curtain(be, s, t, fade, quality, be.sprite(FxSprites.WATER_FLOW), be.sprite(FxSprites.FOAM), dirX, dirZ, cx, cy, cz, light);
         forwardSpray(be, s, t, fade, quality, be.sprite(FxSprites.MIST), dirX, dirZ, cx, cy, cz, light);
     }
@@ -130,6 +160,12 @@ final class WaveLipPainter {
     private void band(FxBackend be, Sprite sp, double ax, double ay, double az, double fa, double bx, double by, double bz, double fb,
                       double sideX, double sideZ, double hw, int topMid, int botMid, int topEdge, int botEdge,
                       double cx, double cy, double cz, int light) {
+        band(be, Layer.SHEET, sp, ax, ay, az, fa, bx, by, bz, fb, sideX, sideZ, hw, topMid, botMid, topEdge, botEdge, cx, cy, cz, light);
+    }
+
+    private void band(FxBackend be, Layer layer, Sprite sp, double ax, double ay, double az, double fa, double bx, double by, double bz,
+                      double fb, double sideX, double sideZ, double hw, int topMid, int botMid, int topEdge, int botEdge,
+                      double cx, double cy, double cz, int light) {
         float va = sp.v((float) fa), vb = sp.v((float) fb);
         for (int h = -1; h <= 1; h += 2) {
             double ex = sideX * hw * h, ez = sideZ * hw * h;
@@ -142,8 +178,123 @@ final class WaveLipPainter {
             c[1] = topEdge;
             c[2] = botEdge;
             c[3] = botMid;
-            be.quad(Layer.SHEET, q, c, light);
+            be.quad(layer, q, c, light);
         }
+    }
+
+    // ------------------------------------------------------------------ lava: the molten curtain
+
+    /**
+     * Lava draping over the nose: per strand, a band of molten lava from the nose's tip down its face (bulging a little
+     * forward, as a heavy flow rolls over), white-hot along its middle and fading to its sides, drawn once in the sheet
+     * layer (the flowing-lava sprite) and once as glow; over its top band the nose's crust in dark torn plates (the
+     * broken-crust sprite, lit by the world), torn apart as the nose pushes on. On from the bulging nose (phase 0.45) and
+     * gone as it slumps (2.3).
+     */
+    private void moltenCurtain(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite molten, Sprite crust,
+                               double dirX, double dirZ, double cx, double cy, double cz, int light) {
+        int n = strands(s, quality), n0 = strands(s, FxQuality.HIGH);
+        long seed = s.seed();
+        double sideX = -dirZ, sideZ = dirX;
+        double frontY = Fx2Hits.waveFrontPoint(s, t).y;
+        double half = s.width() / n0 * 1.2;
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 941, j, n, n0)) continue;
+            double u = spread(seed, 942, j, n0, 0.6, Fx2Shapes.hash(seed, 943, j));
+            Fx2Shapes.waveColumn(s, t, u, col);
+            double phi = col[Fx2Shapes.COL_PHASE], hu = col[Fx2Shapes.COL_H], k = col[Fx2Shapes.COL_K];
+            double on = Fx2Shapes.smooth(0.45, 0.9, phi) * (1 - Fx2Shapes.smooth(1.8, 2.3, phi));
+            if (on < 0.03 || hu < 0.25 || k < 0.15) continue;
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, t, u, 1, out); // the nose's tip
+            double tx = out[0], ty = out[1], tz = out[2];
+            double tipH = ty - frontY;
+            if (tipH < 0.2) continue;
+            // each strand slides down and is fed again: its length breathes, so the curtain never stands still
+            double slide = 0.5 + 0.5 * Math.sin(t * 0.21 + Fx2Shapes.hash(seed, 944, j) * 6.283);
+            double len = Math.min(tipH - 0.03, tipH * (0.55 + 0.35 * slide) * (0.85 + 0.25 * Fx2Shapes.hash(seed, 945, j)));
+            double bulge = hu * 0.07; // rolls a little out over the face below the nose
+            double side = (1 - Math.abs(2 * u - 1)) * s.width();
+            double hw = Math.min(side, half * (0.8 + 0.4 * Fx2Shapes.hash(seed, 946, j)) * Math.min(1, 0.45 + k));
+            float a = (float) (fade * on * (0.78 + 0.2 * Fx2Shapes.hash(seed, 947, j)) * Math.sqrt(k));
+            if (a < 0.02f) continue;
+            float heat = (float) (0.75 + 0.25 * Math.sin(t * 0.35 + j * 1.7)); // the glow flickers
+            double prevX = tx, prevY = ty, prevZ = tz, prevF = 0;
+            for (int r = 1; r < CURTAIN_ROWS; r++) {
+                double f = r / (double) (CURTAIN_ROWS - 1);
+                double fwd = bulge * Math.sin(Math.PI * Math.min(1, f * 1.4));
+                double x = tx + dirX * fwd, y = ty - len * f, z = tz + dirZ * fwd;
+                float at = a * (float) (1 - 0.15 * prevF), ab = a * (float) (1 - 0.15 * f) * (float) (1 - 0.7 * f * f);
+                int topMid = SheetPainter.argb(at, 1f, 0.7f, 0.28f), botMid = SheetPainter.argb(ab, 1f, 0.52f, 0.12f);
+                band(be, Layer.SHEET, molten, prevX, prevY, prevZ, prevF, x, y, z, f, sideX, sideZ, hw, topMid, botMid,
+                        topMid & 0xFFFFFF, botMid & 0xFFFFFF, cx, cy, cz, FxBackend.FULL_BRIGHT);
+                int gt = SheetPainter.argb(at * 0.42f * heat, 1f, 0.6f, 0.2f), gb = SheetPainter.argb(ab * 0.3f * heat, 1f, 0.42f, 0.1f);
+                band(be, Layer.GLOW, molten, prevX, prevY, prevZ, prevF, x, y, z, f, sideX, sideZ, hw * 0.8, gt, gb,
+                        gt & 0xFFFFFF, gb & 0xFFFFFF, cx, cy, cz, FxBackend.FULL_BRIGHT);
+                if (r == 1) { // the nose's crust breaking: dark torn plates over the top, fewer as the nose tears open
+                    float torn = (float) (0.55 + 0.45 * Fx2Shapes.hash(seed, 948 + (long) Math.floor(t / 9), j));
+                    int ct = SheetPainter.argb(a * 0.95f * torn, 0.9f, 0.86f, 0.84f), cb = SheetPainter.argb(0, 0.9f, 0.86f, 0.84f);
+                    double mx = prevX + (x - prevX) * 0.7, my = prevY + (y - prevY) * 0.7, mz = prevZ + (z - prevZ) * 0.7;
+                    band(be, Layer.SHEET, crust, prevX, prevY + 0.04, prevZ, prevF, mx, my, mz, f * 0.7, sideX, sideZ, hw * 0.95, ct, cb,
+                            ct, cb, cx, cy, cz, light);
+                }
+                prevX = x;
+                prevY = y;
+                prevZ = z;
+                prevF = f;
+            }
+        }
+    }
+
+    /**
+     * Embers thrown forward off the pitching nose (phase 0.6 to 2.2), as the water's lip throws spray: glowing sparks
+     * (and every fifth a bigger molten gob) flung ahead on short arcs from a place along the crest, falling and cooling,
+     * carried on with the wave; never more than its height ahead of the nose.
+     */
+    private void embersForward(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite ember, double dirX,
+                               double dirZ, double cx, double cy, double cz) {
+        int n = embers(s, quality), n0 = embers(s, FxQuality.HIGH);
+        long seed = s.seed();
+        double period = 9;
+        double ground = Fx2Hits.waveFrontPoint(s, t).y;
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 961, j, n, n0)) continue;
+            double phase = Fx2Shapes.hash(seed, 962, j) * period;
+            double cyc = Math.floor((t + phase) / period), age = t + phase - cyc * period, at = t - age;
+            if (at < 0) continue;
+            double u = spread(seed, 963 + (long) cyc * 13, j, n0, 0.9, Fx2Shapes.hash(seed, 964 + (long) cyc * 13, j));
+            Fx2Shapes.waveColumn(s, at, u, col);
+            double phi = col[Fx2Shapes.COL_PHASE], hu = col[Fx2Shapes.COL_H];
+            double on = Fx2Shapes.smooth(0.6, 1.0, phi) * (1 - Fx2Shapes.smooth(1.8, 2.2, phi));
+            if (on < 0.04 || hu < 0.25 || col[Fx2Shapes.COL_K] < 0.2) continue;
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_BODY, at, u, 1, out);
+            double scale = Math.sqrt(Math.max(0.3, hu));
+            double fwd = (0.07 + 0.09 * Fx2Shapes.hash(seed, 965, j)) * scale, up = (0.08 + 0.1 * Fx2Shapes.hash(seed, 966, j)) * scale;
+            double adv = Fx2Hits.waveFront(s, t) - Fx2Hits.waveFront(s, at);
+            double ahead = Math.min(fwd * age, 0.9 * s.height());
+            double side = (Fx2Shapes.hash(seed, 967, j) - 0.5) * 0.025 * age;
+            double x = out[0] + dirX * (adv + ahead) - dirZ * side, z = out[2] + dirZ * (adv + ahead) + dirX * side;
+            double y = out[1] + up * age - 0.03 * age * age;
+            if (y < ground + 0.05) continue; // landed
+            boolean gob = j % 5 == 0;
+            double f = age / period;
+            float size = (float) ((gob ? 0.13 : 0.055) * (0.8 + 0.4 * Fx2Shapes.hash(seed, 968, j)) * (1 - 0.35 * f));
+            float a = (float) (on * (1 - f * f) * fade * (0.75 + 0.25 * Math.sin(t * 1.1 + j)));
+            if (a < 0.03f) continue;
+            float g = (float) ((gob ? 0.55 : 0.5 + 0.3 * Fx2Shapes.hash(seed, 969, j)) * (1 - 0.4 * f));
+            spark(be, ember, (float) (x - cx), (float) (y - cy), (float) (z - cz), size, SheetPainter.argb(a, 1f, g, 0.12f));
+        }
+    }
+
+    /** A small glowing square facing the camera (an ember), additive. */
+    private void spark(FxBackend be, Sprite sp, float x, float y, float z, float size, int argb) {
+        if (!axes(x, y, z)) return;
+        float ax = rx * size, az = rz * size, bx = ux * size, by = uy * size, bz = uz * size;
+        put(0, x - ax - bx, y - by, z - az - bz, sp.u(0), sp.v(1));
+        put(1, x + ax - bx, y - by, z + az - bz, sp.u(1), sp.v(1));
+        put(2, x + ax + bx, y + by, z + az + bz, sp.u(1), sp.v(0));
+        put(3, x - ax + bx, y + by, z - az + bz, sp.u(0), sp.v(0));
+        c[0] = c[1] = c[2] = c[3] = argb;
+        be.quad(Layer.GLOW, q, c, FxBackend.FULL_BRIGHT);
     }
 
     // ------------------------------------------------------------------ spray thrown forward
