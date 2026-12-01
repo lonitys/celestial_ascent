@@ -379,7 +379,10 @@ public final class StormRuinTests {
             helper.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f)); // stage 2: the rods rise
             helper.runAfterDelay(settle - 4, () -> {
                 int rods = boss.arena().positions(StormTitan.RODS).size();
-                helper.assertTrue(rods >= 2 * 5, "the rods grew on the ruin's floor: " + rods / 2 + " of " + StormTitan.ROD_COUNT);
+                // At least 4 of 6: the ring starts at a random angle round the titan, 7.5 in front of the altar, and the
+                // dais and an old pillar can each take an angle (a storm point strikes there instead; one run in about
+                // fifteen grew 4, R-2a second fix round).
+                helper.assertTrue(rods >= 2 * 4, "the rods grew on the ruin's floor: " + rods / 2 + " of " + StormTitan.ROD_COUNT);
             });
         }, settle, 10);
     }
