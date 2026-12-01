@@ -49,6 +49,9 @@ final class WaveLipPainter {
     /** Quads a strand draws at most: two halves per band of water, and the foam over its top band's two halves. */
     static final int STRAND_QUADS = 2 * (CURTAIN_ROWS - 1) + 2;
 
+    /** How far in front of the nose's face the molten curtain hangs (blocks): over it, never inside it. */
+    static final double LAVA_DRAPE = 0.08;
+
     /** A lava strand: two halves per band, each molten and glowing, and the crust over its top band's two halves. */
     static final int LAVA_STRAND_QUADS = 4 * (CURTAIN_ROWS - 1) + 2;
 
@@ -218,11 +221,19 @@ final class WaveLipPainter {
             float a = (float) (fade * on * (0.78 + 0.2 * Fx2Shapes.hash(seed, 947, j)) * Math.sqrt(k));
             if (a < 0.02f) continue;
             float heat = (float) (0.75 + 0.25 * Math.sin(t * 0.35 + j * 1.7)); // the glow flickers
-            double prevX = tx, prevY = ty, prevZ = tz, prevF = 0;
+            // draped over the nose's own face (its points from the lip down, a little in front of it): the bulging nose
+            // stands in front of its tip, so strands hung straight down from the tip were inside it, seen only at its ends
+            double drop = Math.min(0.95, len / Math.max(0.2, tipH));
+            Fx2Shapes.surface(s, Fx2Shapes.WAVE_FACE, t, u, 1, out);
+            double prevX = out[0] + dirX * (LAVA_DRAPE + bulge * 0.3), prevY = out[1] + 0.03, prevZ = out[2] + dirZ * (LAVA_DRAPE + bulge * 0.3), prevF = 0;
+            tx = prevX;
+            ty = prevY;
+            tz = prevZ;
             for (int r = 1; r < CURTAIN_ROWS; r++) {
                 double f = r / (double) (CURTAIN_ROWS - 1);
-                double fwd = bulge * Math.sin(Math.PI * Math.min(1, f * 1.4));
-                double x = tx + dirX * fwd, y = ty - len * f, z = tz + dirZ * fwd;
+                Fx2Shapes.surface(s, Fx2Shapes.WAVE_FACE, t, u, 1 - drop * f, out);
+                double fwd = LAVA_DRAPE + bulge * Math.sin(Math.PI * Math.min(1, f * 1.4));
+                double x = out[0] + dirX * fwd, y = out[1], z = out[2] + dirZ * fwd;
                 float at = a * (float) (1 - 0.15 * prevF), ab = a * (float) (1 - 0.15 * f) * (float) (1 - 0.7 * f * f);
                 int topMid = SheetPainter.argb(at, 1f, 0.7f, 0.28f), botMid = SheetPainter.argb(ab, 1f, 0.52f, 0.12f);
                 band(be, Layer.SHEET, molten, prevX, prevY, prevZ, prevF, x, y, z, f, sideX, sideZ, hw, topMid, botMid,
