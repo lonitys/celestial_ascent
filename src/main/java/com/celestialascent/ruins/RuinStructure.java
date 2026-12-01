@@ -157,7 +157,7 @@ public final class RuinStructure extends Structure {
     private final LiquidSettings liquids;
     private final List<Zone> solidZones;
     /** Site search results per generator (weak, by identity) and chunk: bounded, safe for world generation threads. */
-    private final Cache<ChunkGenerator, Cache<Long, Optional<SiteSearch.Site>>> sites = CacheBuilder.newBuilder().weakKeys().build();
+    private final Cache<ChunkGenerator, Cache<Long, Found>> sites = CacheBuilder.newBuilder().weakKeys().build();
     /** Chunks per generator whose site search runs off the server thread now ({@link #prefetch}). */
     private final Cache<ChunkGenerator, java.util.Set<Long>> pending = CacheBuilder.newBuilder().weakKeys().build();
 
@@ -322,7 +322,7 @@ public final class RuinStructure extends Structure {
 
     // ------------------------------------------------------------------ sites
 
-    private Cache<Long, Optional<SiteSearch.Site>> sitesFor(ChunkGenerator gen) {
+    private Cache<Long, Found> sitesFor(ChunkGenerator gen) {
         try {
             return sites.get(gen, () -> CacheBuilder.newBuilder().maximumSize(SITE_CACHE).build());
         } catch (ExecutionException e) {
@@ -330,18 +330,52 @@ public final class RuinStructure extends Structure {
         }
     }
 
+    /**
+     * What a chunk's search found: its site, and whether a {@code box_margin} avoid set refuses a start there (the ruin
+     * assembled at that site, its box against the set's starts: {@link #avoidsBox}). Both are worked out together in
+     * {@link #found}, so a prefetch ({@link #prefetch}) does the costly part off the server thread too.
+     */
+    record Found(Optional<SiteSearch.Site> site, boolean boxRefused) {
+        static final Found NONE = new Found(Optional.empty(), false);
+    }
+
     /** The site for the context's chunk, searched once per chunk and generator (any thread). */
     public Optional<SiteSearch.Site> site(GenerationContext ctx) {
+        return found(ctx).site();
+    }
+
+    /**
+     * The chunk's site and box verdict, worked out once per chunk and generator (any thread; {@link #prefetch} runs it on
+     * the background executor). The verdict assembles the ruin with a fresh context: the jigsaw draws from the context's
+     * random, which the caller's own assembly must find untouched.
+     */
+    Found found(GenerationContext ctx) {
         ChunkPos c = ctx.chunkPos();
         try {
             return sitesFor(ctx.chunkGenerator()).get(c.toLong(),
                     () -> {
                         SiteSearch.Terrain t = SiteSearch.terrain(ctx);
-                        return SiteSearch.find(t, site, c.getMiddleBlockX(), c.getMiddleBlockZ(), SiteSearch.STATS, zoneTest(t, ctx.seed(), c));
+                        Optional<SiteSearch.Site> s = SiteSearch.find(t, site, c.getMiddleBlockX(), c.getMiddleBlockZ(), SiteSearch.STATS,
+                                zoneTest(t, ctx.seed(), c));
+                        return new Found(s, s.isPresent() && avoidsByBox() && boxRefused(fresh(ctx), s.get()));
                     });
         } catch (ExecutionException e) {
             throw new IllegalStateException(e.getCause());
         }
+    }
+
+    /** A context like {@code ctx} with its random as new (the jigsaw's draws start over). */
+    static GenerationContext fresh(GenerationContext ctx) {
+        return new GenerationContext(ctx.registryAccess(), ctx.chunkGenerator(), ctx.biomeSource(), ctx.randomState(), ctx.structureTemplateManager(),
+                ctx.seed(), ctx.chunkPos(), ctx.heightAccessor(), ctx.validBiome());
+    }
+
+    /** Whether the ruin assembled at {@code s} (pieces and skirt) comes too near a {@code box_margin} avoid set's start. */
+    private boolean boxRefused(GenerationContext ctx, SiteSearch.Site s) {
+        var stub = assemble(ctx, s.x(), s.z(), s.y());
+        if (stub.isEmpty()) return false;
+        List<StructurePiece> pieces = pieces(ctx, stub.get());
+        return !pieces.isEmpty() && avoidsBox(ctx, box(pieces));
     }
 
     /** Whether the site of a chunk is known already (its search is done), so asking for it costs nothing. */
@@ -367,10 +401,10 @@ public final class RuinStructure extends Structure {
                 level.getStructureManager(), level.getChunkSource().getGeneratorState().getLevelSeed(), chunk, level, biomes()::contains);
         net.minecraft.Util.backgroundExecutor().execute(() -> {
             try {
-                site(ctx);
+                found(ctx);
             } catch (RuntimeException e) {
                 com.mojang.logging.LogUtils.getLogger().error("Ruin site search failed at {}", chunk, e);
-                sitesFor(gen).put(chunk.toLong(), Optional.empty());
+                sitesFor(gen).put(chunk.toLong(), Found.NONE);
             } finally {
                 running.remove(chunk.toLong());
             }
@@ -457,8 +491,10 @@ public final class RuinStructure extends Structure {
     public boolean avoidsAt(GenerationContext ctx, SiteSearch.Site s) {
         if (avoids(ctx)) return true;
         if (!avoidsByBox()) return false;
-        var stub = assemble(ctx, s.x(), s.z(), s.y());
-        return stub.isPresent() && avoidsBox(ctx, box(pieces(ctx, stub.get())));
+        Found f = found(ctx);
+        // the chunk's own site: its cached verdict (the one world generation uses); another site (sitebench with given
+        // rules): worked out for that site
+        return f.site().equals(Optional.of(s)) ? f.boxRefused() : boxRefused(fresh(ctx), s);
     }
 
     /** The box round every piece (the skirt's included). */
@@ -469,15 +505,11 @@ public final class RuinStructure extends Structure {
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext ctx) {
         if (!avoid.isEmpty() && site(ctx).isPresent() && avoids(ctx)) return Optional.empty();
-        if (avoidsByBox()) {
-            // the pieces are built now (once), so their box can be measured against the avoided set's starts
-            return site(ctx).flatMap(s -> assemble(ctx, s.x(), s.z(), s.y())).flatMap(stub -> {
-                List<StructurePiece> pieces = pieces(ctx, stub);
-                if (pieces.isEmpty() || avoidsBox(ctx, box(pieces))) return Optional.empty();
-                return Optional.of(new GenerationStub(stub.position(), b -> pieces.forEach(b::addPiece)));
-            });
-        }
-        return site(ctx).flatMap(s -> assemble(ctx, s.x(), s.z(), s.y()).map(stub -> new GenerationStub(stub.position(), b -> {
+        // the box verdict comes with the site (found: cached, prefetched off the server thread); the jigsaw stays lazy, so
+        // a structure check (/locate, maps, the Star Compass) builds no pieces
+        Found f = found(ctx);
+        if (f.boxRefused()) return Optional.empty();
+        return f.site().flatMap(s -> assemble(ctx, s.x(), s.z(), s.y()).map(stub -> new GenerationStub(stub.position(), b -> {
             for (StructurePiece piece : pieces(ctx, stub)) b.addPiece(piece);
         })));
     }

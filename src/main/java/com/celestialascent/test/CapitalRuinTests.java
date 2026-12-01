@@ -352,7 +352,10 @@ public final class CapitalRuinTests {
     /**
      * The capital keeps its box off end cities (the merge: {@code avoid} by {@code box_margin}): in the test server's End, the
      * first end city start found from (1000, 1000) on, generated as vanilla does; a box 8 blocks off its east side is kept off
-     * by the capital's own avoid (margin 16), and free for a margin of 4 (so the boxes, not the start chunks, decide).
+     * by the capital's own avoid (margin 16), and free for a margin of 4 (so the boxes, not the start chunks, decide). And
+     * the verdict world generation uses (worked out with the cached site search, cleanup item 2) is the one a fresh
+     * assembly gives, and the structure check follows it: for the capital cells round that end city, {@code avoidsAt}
+     * equals the box test on a capital assembled anew, and a refused cell has no generation point.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void capitalKeepsItsBoxOffEndCities(GameTestHelper h) {
@@ -381,6 +384,30 @@ public final class CapitalRuinTests {
         h.assertTrue(ruin.avoidsBox(ctx, beside), "8 blocks off an end city's box (" + b + "): kept off");
         var loose = List.of(new RuinStructure.Avoid(net.minecraft.resources.ResourceLocation.withDefaultNamespace("end_cities"), 12, java.util.Optional.of(4)));
         h.assertFalse(RuinStructure.avoidsBox(ctx, loose, beside), "the same box with a margin of 4: free");
+        var capitals = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) sets.get(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ruined_capital")).placement();
+        var at = new net.minecraft.world.level.ChunkPos(b.getCenter());
+        int gx0 = Math.floorDiv(at.x, capitals.spacing()), gz0 = Math.floorDiv(at.z, capitals.spacing()), sites = 0, refused = 0;
+        for (int gx = gx0 - 1; gx <= gx0 + 1; gx++) {
+            for (int gz = gz0 - 1; gz <= gz0 + 1; gz++) {
+                var cell = capitals.getPotentialStructureChunk(end.getSeed(), gx * capitals.spacing(), gz * capitals.spacing());
+                java.util.function.Supplier<net.minecraft.world.level.levelgen.structure.Structure.GenerationContext> fresh = () ->
+                        new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(end.registryAccess(), gen, gen.getBiomeSource(),
+                                end.getChunkSource().randomState(), end.getStructureManager(), end.getSeed(), cell, end, ruin.biomes()::contains);
+                var site = ruin.site(fresh.get());
+                if (site.isEmpty()) continue;
+                sites++;
+                boolean verdict = ruin.avoidsAt(fresh.get(), site.get());
+                var anew = fresh.get();
+                StructureStart built = ruin.startWith(anew, CAPITAL.holder(h.getLevel()), site.get().x(), site.get().z(), site.get().y());
+                CoreTests.eq(h, ruin.avoidsBox(anew, built.getBoundingBox()), verdict, "the cached box verdict at " + cell + " is a fresh assembly's");
+                if (verdict) {
+                    refused++;
+                    h.assertTrue(ruin.findValidGenerationPoint(fresh.get()).isEmpty(), "a refused cell has no generation point: " + cell);
+                }
+            }
+        }
+        com.mojang.logging.LogUtils.getLogger().info("capitalKeepsItsBoxOffEndCities: {} capital sites round the end city, {} refused by box", sites, refused);
         h.succeed();
     }
 
