@@ -424,6 +424,15 @@ for (int k = 1; k <= STEPS; k++) {
 }
 ```
 
+**Hit with `handle.spec()`, the spec as it was sent.** `BossFx.start` gives a spec whose seed is 0 a random seed, and
+shapes vary with the seed (a wave's crest height and where it breaks, a funnel's wobble, a turbulent tube), so a hit
+that reads a shape reads the spec the handle returns, never the local one it was built from: in the recipe above,
+`Fx2.Spec spec = wave.spec() != null ? wave.spec() : local` (the local spec only where the handle has none), or seed the
+spec before sending it (`.seed(random.nextLong() | 1L)`). The same for a jet's `tubeHead`, a wall's `wallHeight`, a
+funnel's `funnelRadius`. A golden test of a shape builds it with a fixed seed. Pinned by
+`MagmaTitanTests.hitsReadTheSpecsAsSent` and `StormTitanTests.eyeWallHitsReadTheSpecAsSent` (the hit's spec is the
+spec of an effect the boss runs, seeded).
+
 `Fx2Hits.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
 fill front is the wave's foot: `fx_gallery_wave_zone_t*`). `waveSweep` reaches every point of the path once at any speed
 (`waveSweepHitsEveryPointOnce`); `waveBand(spec, t, depth)` is the band at one moment (kept, pinned). `waveHits(spec, t0,
@@ -492,7 +501,13 @@ class.
   at most, `SheetPainter.extraShare`; a volume's flakes a camera in it can see, its slices and the cells it visits), a
   whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
   silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
-  the 70k budget, under the 77k where lowering starts; Frost 71k, Storm 50k, Magma 45k, the others under 20k).
+  the 70k budget, under the 77k where lowering starts; Frost 71k, the others less). The Storm and Magma Titans check their
+  real mixes (`StormTitanTests.holdsAtHigh`: the effects they run, at every quality, the whole mix at most the budget,
+  and no more effects at once than `FxStore.MAX_PER_ENTITY`, which a client keeps of one boss; the tests want 8 fewer),
+  each attack's and stage change's random draws seeded as it starts (runs still spread a few thousand with tick timing).
+  Measured maxima over 8 runs: Storm 60.2k at high, 38.5k at medium, 25.1k at low (the tempest: its storm, its downpour,
+  two sets of ring arcs, bolts), 37 effects at once; Magma's four-player worst case 60.4k, 44.0k, 35.5k (the cataclysm,
+  the meteors), 44 effects at once.
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It
@@ -516,6 +531,59 @@ class.
   pass reimplements `VanillaFxBackend` per Minecraft version.
 
 Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_gallery_depth_*`: glow behind nearer sheets).
+
+**Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most;
+`Fx2Tests.flagBitsAreDistinct` checks every flag constant, `Fx2.FLAGS`, is one bit, distinct and outside the quality):
+
+| Bits | Owner |
+|---|---|
+| 0-6 | the base: `NO_BAND`, `COUNTER_CLOCKWISE`, `SPHERE`, `FLASH`, `VORTEX`, `PULSE`, `BOX` |
+| 7 | Stars: `SPREAD` |
+| 8-10 | the forced quality (`Fx2.QUALITY_BITS`, `Spec.quality`) |
+| 11-12 | the Titans' effects lane (T2): `CLOSING` (11), `TURBULENT` (12) |
+| 13-14 | Empire |
+| 15-16 | Stars, further flags |
+| 17-18 | the Titans' lane T1 |
+
+**Added in stage c** (the Storm and Magma Titans' pass; additive, nothing existing changes):
+- `Spec.closing(endShare)` (flag `Fx2.CLOSING`, bit 11, the share in the mask): a funnel that stands at its full radii on
+  its first tick (it fades in, does not open or rise) and shrinks at a steady rate to `endShare` of them by its end
+  (`Fx2Hits.funnelScale`, `funnelEnd`, `closes`): a closing eye wall whose foot is the hit ring
+  (`Fx2Hits.funnelRadius(spec, t, 0)`, `StormTitan.eyeWallSpec`). Its wobble stays within half a block (under the wall's
+  band). Not for a whirlpool.
+- `Fx2.TURBULENT` (bit 12): a tube churns: its radius swells and pinches along it and over time and its surface tears into
+  lumps (up to about 0.7 more radius: `Fx2Shapes.TURBULENT_SWELL`, `TURBULENT_LUMPS`, and `Fx2Shapes.bounds` allows for
+  it), on a finer grid (round as a funnel, rows at 0.6 of a cell). Looks only: `tubeRadius`, `tubeHead` and `tubeTail`
+  are unchanged. For geysers, fountains and flickering flames.
+- `Fx2.Material.CLOUD` (id 6, appended; sprite `fx_cloud`, made by `tools/art/fx/gen_fx_textures.py`): storm cloud, soft
+  nearly opaque slate billows lit from above, lit by the world, darker where a sheet is deep (a funnel's foot), no band,
+  no glint: never glass or water. A volume of it is storm rain (rain under a dark slate gloom: its fog colour
+  `0x3A414B`, strength 0.5; the rain's veils and haze slices as water's). A funnel of it frays at its top (the top
+  quarter to third thins out raggedly, its foot whole: `Fx2Shapes.funnel`, pinned by
+  `Fx2PaintTests.cloudFunnelFraysAtItsTop`) and dissolves by its erosion (the band) instead of fading evenly, thinner
+  seen edge-on, writing depth only where fairly opaque, with square 5-block billows that shrink with a closing wall (at
+  most to half). In the gallery: `fx_gallery_*_cloud`, `fx_gallery_cloud_*`.
+- Bolts by day: `BoltPainter.daylight` (the renderer sets it each frame from the level's sky light) widens a bolt's glow
+  and draws a dark rim round its core (blended, so the white core reads on a bright sky); at night it is as before.
+- The stage-change burst: override `CelestialBoss.stageBurst(ServerLevel)` (protected, as every lane does) for the boss's
+  own effect in place of the generic ground ring. Keep it low and round the feet (the title card is under the body).
+- `CelestialBoss.attackEndedEarly()` (as the Stars lane's): inside an attack's onEnd, whether it was cut short; stop the
+  effects that showed a hit that will not come then, and let a finished attack's run out (`endAttackFx` in the Storm and
+  Magma Titans: their `attackFx` handles).
+- `CelestialBoss.toggledBones()` / `boneShown(bone, partialTick)`: model parts the boss shows, hides and grows in by its
+  own synced state, applied by `BossRenderer` after the stage parts (the Magma Titan's obsidian shell: bones `shell_*`,
+  counted apart from the base cubes by `titans/validate.py`).
+- Debris `ROCK` takes `.color`: deepslate in that colour (obsidian shards); without a colour it is as before.
+- A jet or wall whose drawn height is the hit: read the drawn height (`Fx2Hits.tubePoint(spec, tubeHead(spec, t))`,
+  `Fx2Hits.wallHeight(spec, t)`, `spec` = the handle's `spec()`) and hit the column over the zone up to it
+  (`enemiesInColumn(zone, up)`), started so it stands at full height on the impact (the Magma Titan's geysers and
+  fissures).
+- Budget: an arena-wide sheet is not affordable (a pool of radius 30 estimates 167k vertices, over twice the budget); a
+  volume of radius 28 costs about 15k, a sunk stream tube 2-3k. Check a boss's real mix with the effects it actually
+  runs (`StormTitanTests.holdsAtHigh`: its `runningFx()` at their distances from a fighter, decided as the client would
+  at high, medium and low, the whole mix at most each budget), with as many players as a fight may have.
+- Volumes do not know roofs: rain or embers fall through a ceiling over the arena (no heightmap check in Fx 2.0; noted
+  for a later shared volume mode).
 
 ---
 

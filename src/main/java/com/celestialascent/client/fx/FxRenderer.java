@@ -477,6 +477,8 @@ public final class FxRenderer {
             VIEW.plane(i, PLANE.x, PLANE.y, PLANE.z, PLANE.w);
         }
         PAINTERS.view(VIEW);
+        // how bright the sky is (bolts by day: a wider glow and a dark rim, BoltPainter.daylight); 0.2 at night, 1 by day
+        BoltPainter.daylight = (float) Fx2Shapes.clamp((level.getSkyDarken(pt) - 0.35) / 0.55, 0, 1);
         double now = FxClock.CLIENT.now(pt);
         int effects = 0;
         be.begin();

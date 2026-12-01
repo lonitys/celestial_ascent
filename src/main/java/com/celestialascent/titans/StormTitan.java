@@ -13,6 +13,8 @@ import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -20,6 +22,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -34,10 +37,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LightningRodBlock;
-import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -79,11 +79,12 @@ import java.util.UUID;
  * restored; the ground under it, and the plants the rods stood in, come back after the fight. Without arena edits (or
  * where a rod is refused) a storm point strikes in its place for {@link #ROD_FALLBACK_STRIKES} strikes.
  *
- * <p>Its lightning is the vanilla bolt, visual only: no fire, no damage of its own, no charged creepers, no pig
- * turned piglin, no witch; the damage comes from the zones. A visual bolt still powers a lightning rod and cleans copper
- * of its weathering where it strikes, so it never strikes weathering copper or a lightning rod, its own rods included:
- * such a bolt strikes just above the block ({@link #BOLT_LIFT}, {@link #lightningAt}). A natural bolt that one of its
- * rods draws is made visual and lifted the same way ({@link RodGuard}). Its stage changes start a thunderstorm when the
+ * <p>Its lightning is drawn, never an entity (Fx 2.0, {@link #lightningAt}): real branching bolts from the storm above,
+ * crackling arcs where its lightning leaps (the chain, the dash, the static fields, the tempest's ring), a cloud wall
+ * closing in on the eye, rain over its arena from stage 2. Nothing in the world reacts to it (no fire, no charged
+ * creepers, no rods powered, no copper cleaned); the damage comes from the zones, and where a drawn shape moves (the
+ * eye's wall) its hit reads the shape's own function ({@code Fx2Hits.funnelRadius}). A natural bolt that one of its
+ * rods draws is made visual and lifted {@link #BOLT_LIFT} above the rod ({@link RodGuard}). Its stage changes start a thunderstorm when the
  * world has a weather cycle, and the weather before it comes back when the fight ends. A hidden target: the titan rides
  * the lightning to it (it teleports, a bolt where it left and where it lands).
  *
@@ -98,6 +99,8 @@ public class StormTitan extends TitanBoss {
     public static final double LIGHTNING_RADIUS = 1.6;
     public static final float LIGHTNING_DAMAGE = 15;
     private static final int CALL_WINDUP = 25;
+    /** Ticks before lightning_call's impact the ground under its circles starts to crackle (an arc across each). */
+    public static final int CALL_CRACKLE = 8;
     // ---- wind_gust ----
     public static final double GUST_HALF_ANGLE = 35, GUST_REACH = 13;
     /** The gust's throw (blocks a tick along it, and up), the 1.x values, shortened only over the void ({@link SafePush}). */
@@ -112,7 +115,6 @@ public class StormTitan extends TitanBoss {
     public static final int SPEAR_FLIGHT = 8;
     public static final float SPEAR_DAMAGE = 12;
     private static final int SPEAR_WINDUP = 14;
-    private static final BlockState SPEAR = Blocks.OCHRE_FROGLIGHT.defaultBlockState();
     // ---- storm_dash ----
     /** The dash: to the target and {@link #DASH_OVERSHOOT} past it, at most {@link #DASH_MAX}; shorter before a wall or a drop. */
     public static final double DASH_MAX = 18, DASH_OVERSHOOT = 2, DASH_HALF_WIDTH = 1.5, DASH_REACH = 1.5;
@@ -129,6 +131,10 @@ public class StormTitan extends TitanBoss {
      */
     public static final int CHAIN_HOP = 15;
     public static final float CHAIN_DAMAGE = 10;
+    /** Ticks the chain's arc from one link to the next crackles (it stands until the next link is nearly due). */
+    public static final int CHAIN_ARC = 18;
+    /** The chain's arc: its glow's and its core's width (thicker than a plain arc: it must read by day). */
+    public static final double CHAIN_GLOW = 0.75, CHAIN_CORE = 0.13;
     // ---- static_field ----
     public static final int STATIC_FIELDS = 4, STATIC_TICKS = 200, STATIC_EVERY = 20;
     public static final double STATIC_RADIUS = 2.5;
@@ -191,8 +197,9 @@ public class StormTitan extends TitanBoss {
     /** Ticks the thunderstorm of a stage change lasts (the 1.x value), with the weather cycle on. */
     public static final int STORM_TICKS = 6000;
     /**
-     * How far above a block (blocks) a bolt is put that would strike it: it then strikes the air over it, which nothing
-     * reacts to (a struck lightning rod powers its neighbours, struck copper is cleaned), and it looks the same.
+     * How far above a rod (blocks) a natural bolt is put that would strike one of its rods ({@link RodGuard}): it then
+     * strikes the air over it, which nothing reacts to (a struck lightning rod powers its neighbours), and looks the same.
+     * Its own (drawn) bolts come down on the rods' tips this far up too.
      */
     public static final double BOLT_LIFT = 0.01;
 
@@ -268,11 +275,15 @@ public class StormTitan extends TitanBoss {
                     aimZones = zones;
                     playSound(SoundEvents.BEACON_ACTIVATE, 2f, 1.8f);
                 })
+                .onTick((b, t, i) -> {
+                    // The ground under each circle charges before the bolts fall: an arc crackles across it.
+                    if (i == b.currentAttack().impactTick() - CALL_CRACKLE) for (Telegraph z : aimZones) groundCrackle(z, LIGHTNING_RADIUS, CALL_CRACKLE + 1);
+                })
                 .onImpact((b, t, i) -> {
                     Set<UUID> hit = new HashSet<>();
                     for (Telegraph z : aimZones) {
                         lightningAt(z.origin());
-                        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, z.origin().x, z.origin().y + 0.4, z.origin().z, 16, 0.6, 0.3, 0.6, 0.3);
+                        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, z.origin().x, z.origin().y + 0.4, z.origin().z, 6, 0.6, 0.3, 0.6, 0.3);
                         for (LivingEntity e : enemiesIn(z)) {
                             if (!hit.contains(e.getUUID()) && strikeHazard(e, LIGHTNING_DAMAGE)) hit.add(e.getUUID());
                         }
@@ -318,7 +329,8 @@ public class StormTitan extends TitanBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimZone.origin());
                 })
-                .onImpact((b, t, i) -> throwSpear()));
+                .onImpact((b, t, i) -> throwSpear())
+                .onEnd((b, t, i) -> endAttackFx()));
 
         // Anti-air: lightning strikes a flying or perched target directly and grounds it.
         attacks.add(BossAttack.of("sky_bolt").antiAir().range(0, SKY_BOLT_RANGE).cooldown(100).weight(10)
@@ -410,14 +422,19 @@ public class StormTitan extends TitanBoss {
                 .onImpact((b, t, i) -> {
                     ringHits = new HashSet<>();
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
+                    // The storm breaks over the ring: a downpour over all of it while it spreads.
+                    attackFx.add(fx(Fx2.rain(floor(aimFrom), TEMPEST_RAIN_RADIUS, 18, TEMPEST_TICKS + 6).wind(3, 0, 1.5).density(2)
+                            .material(Fx2.Material.CLOUD)));
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) {
-                        if (i % 2 == 0) Fx.ring(sl(), ParticleTypes.ELECTRIC_SPARK, aimZone.origin().add(0, 0.3, 0), TEMPEST_START, 24, 0);
+                        // the charge gathering round it: arcs crackling round the ring's start
+                        if (i % 4 == 0) tempestRing(TEMPEST_START, 5, false);
                         return;
                     }
                     if (b.currentWindow() == BossAttack.Window.ACTIVE) tempestTick(i - b.currentAttack().impactTick());
-                }));
+                })
+                .onEnd((b, t, i) -> stopAttackFx()));
 
         // A wall of lightning closes in on the calm eye round the titan; the storm draws everyone toward the eye. It
         // persists (trap 13: its wall and pull work through its zones round the centre onStart kept).
@@ -429,47 +446,103 @@ public class StormTitan extends TitanBoss {
                     aimFrom = position();
                     aimZone = Telegraph.ring(floor(aimFrom), EYE_RADIUS, STORM_RADIUS + WALL_BAND);
                     telegraph(aimZone);
+                    // The storm gathers at its edge: its cloud wall spreads out to it and stands, turning, until it closes.
+                    eyeWall = null;
+                    eyeGather = fx(Fx2.funnel(aimZone.origin(), STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_GATHER_LIFE)
+                            .inner(STORM_RADIUS).material(Fx2.Material.CLOUD).with(Fx2.COUNTER_CLOCKWISE));
+                    attackFx.add(eyeGather);
                     playSound(SoundEvents.ELYTRA_FLYING, 3f, 0.5f);
                 })
-                .onImpact((b, t, i) -> ringHits = new HashSet<>())
+                .onImpact((b, t, i) -> {
+                    ringHits = new HashSet<>();
+                    // The wall closes in: the same funnel, now closing at the wall's speed (its hits read its radius).
+                    Fx2.Spec wall = eyeWallSpec(aimZone.origin());
+                    Fx2.Handle drawn = fx(wall);
+                    attackFx.add(drawn);
+                    eyeWall = drawn.spec() != null ? drawn.spec() : wall; // the hit reads the wall as it was sent
+                    if (eyeGather != null) eyeGather.stop();
+                })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
                     if (k < EYE_TICKS) eyeTick(k);
-                }));
+                })
+                .onEnd((b, t, i) -> stopAttackFx()));
     }
 
     // ------------------------------------------------------------------ lightning
 
     /**
-     * A bolt of lightning seen striking {@code at}: the vanilla bolt, visual only (no fire, no damage, no creature
-     * charged or turned). A visual bolt still powers a lightning rod where it strikes (the rod then gives redstone power
-     * to every neighbour: a player's door, piston or TNT beside it would fire) and cleans weathering copper (the block it
-     * strikes, or the block a rod there stands on). So where it would strike weathering copper or a lightning rod (the
-     * titan's own too), it is put {@link #BOLT_LIFT} above that block instead: it strikes the air over it and looks the
-     * same (up to 4 blocks up; else no bolt at all). Its hits come from the zones.
+     * A bolt of lightning seen striking {@code at}: a real branching bolt (Fx 2.0, {@link #bolt}) from the storm above,
+     * white-blue, with the sky flash and its thunder. It is drawn only: no entity, so nothing in the world reacts to it
+     * (no fire, no creature charged or turned, no lightning rod powered, no copper cleaned: the vanilla visual bolt did
+     * the last two). Its hits come from the zones.
+     *
+     * @return the bolt (a GameTest hook), or {@link Fx2.Handle#NONE} on the client
      */
-    public void lightningAt(Vec3 at) {
-        if (!(level() instanceof ServerLevel s)) return;
-        Vec3 p = at;
-        for (int k = 0; k < 4 && !boltSafe(level(), strikeBlock(p)); k++) p = new Vec3(p.x, strikeBlock(p).getY() + 1 + BOLT_LIFT, p.z);
-        if (!boltSafe(level(), strikeBlock(p))) return;
-        LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(s);
-        if (bolt == null) return;
-        bolt.moveTo(p.x, p.y, p.z);
-        bolt.setVisualOnly(true);
-        s.addFreshEntity(bolt);
+    public Fx2.Handle lightningAt(Vec3 at) {
+        if (!(level() instanceof ServerLevel)) return Fx2.Handle.NONE;
+        return bolt(at, true);
+    }
+
+    // ------------------------------------------------------------------ its lightning, drawn (Fx 2.0)
+
+    /** Its lightning's colour (white-blue, spec §2). */
+    public static final int BOLT_COLOR = 0x9FC4FF;
+    /** Its storm's cloud (the eye wall, the knot of the intro): the cloud material ({@code Fx2.Material.CLOUD}). */
+    private static final Fx2.Material CLOUD = Fx2.Material.CLOUD;
+    /** Ticks a bolt flickers. */
+    public static final int BOLT_TICKS = 8;
+    /** How high above its strike a bolt comes down from (the cloud base), and how far off straight up at most. */
+    public static final double BOLT_SKY = 26, BOLT_SLANT = 4;
+
+    /**
+     * A branching bolt from the storm {@link #BOLT_SKY} above {@code strike} (a little off straight up) down to it,
+     * flickering {@link #BOLT_TICKS} ticks; {@code flash}: it lights the sky near its strike (the renderer asks vanilla's
+     * flash only for a strong strike, at most once per 36 ticks, and players can turn flashes off). With its thunder.
+     */
+    private Fx2.Handle bolt(Vec3 strike, boolean flash) {
+        double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * BOLT_SLANT;
+        Fx2.Spec s = Fx2.bolt(strike.add(Math.cos(a) * d, BOLT_SKY, Math.sin(a) * d), strike, BOLT_TICKS).color(BOLT_COLOR);
+        Fx2.Handle h = fx(flash ? s.with(Fx2.FLASH) : s);
+        level().playSound(null, strike.x, strike.y, strike.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.WEATHER, 4f,
+                0.8f + random.nextFloat() * 0.2f);
+        level().playSound(null, strike.x, strike.y, strike.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.WEATHER, 2f,
+                0.5f + random.nextFloat() * 0.2f);
+        return h;
+    }
+
+    /** A crackling arc of its lightning from {@code a} to {@code b} for {@code ticks} (it re-forms every 2 ticks). */
+    private Fx2.Handle arc(Vec3 a, Vec3 b, int ticks) {
+        if (a.distanceToSqr(b) < 1e-4) return Fx2.Handle.NONE;
+        return fx(Fx2.arc(a, b, ticks).color(BOLT_COLOR));
+    }
+
+    /** A thin arc of charge crackling across a circle on the ground ({@code zone}), just over it: the ground charges. */
+    private Fx2.Handle groundCrackle(Telegraph zone, double radius, int ticks) {
+        Vec3 c = zone.origin().add(0, 0.15, 0);
+        double a = random.nextDouble() * Math.PI * 2, b = a + Math.PI + (random.nextDouble() - 0.5) * 1.2, r = radius * 0.85;
+        return arc(c.add(Math.cos(a) * r, 0, Math.sin(a) * r), c.add(Math.cos(b) * r, 0.1, Math.sin(b) * r), ticks);
+    }
+
+    /**
+     * A shock ring of its light spreading over the ground round {@code c} to {@code radius} (a light pool with a hollow
+     * middle, white-blue): where a clap, a burst or a stage change hits. With {@code arcs} arcs of lightning thrown out
+     * from {@code from} to points on the ring.
+     */
+    private void shockRing(Vec3 c, double radius, int ticks, Vec3 from, int arcs) {
+        fx(Fx2.pool(c, radius, ticks).inner(Math.max(0, radius - 1.4)).height(0.05).material(Fx2.Material.LIGHT).color(BOLT_COLOR));
+        double a0 = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < arcs; k++) {
+            double a = a0 + Math.PI * 2 * k / arcs + (random.nextDouble() - 0.5) * 0.5, r = radius * (0.7 + 0.3 * random.nextDouble());
+            Vec3 g = ground(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y);
+            arc(from, g.add(0, 0.1, 0), 6);
+        }
     }
 
     /** The block a bolt at {@code p} strikes (vanilla's strike position: the block just under it). */
     static BlockPos strikeBlock(Vec3 p) {
         return BlockPos.containing(p.x, p.y - 1.0E-6, p.z);
-    }
-
-    /** Whether a bolt striking this block changes nothing: it is neither weathering copper nor a lightning rod. */
-    static boolean boltSafe(Level level, BlockPos strike) {
-        Block b = level.getBlockState(strike).getBlock();
-        return !(b instanceof WeatheringCopper) && !(b instanceof LightningRodBlock);
     }
 
     /** The ground (top of the block one can stand on) under a point, looked for from {@code fromY}; null where there is none. */
@@ -502,13 +575,35 @@ public class StormTitan extends TitanBoss {
     private void gust() {
         Vec3 dir = aimDir;
         Vec3 origin = front(1, 0.6);
-        Fx.cone(sl(), ParticleTypes.CLOUD, origin, dir, GUST_REACH - 1, 4, 40);
-        Fx.cone(sl(), ParticleTypes.GUST, origin, dir, GUST_REACH - 3, 3, 4);
+        windStreaks(dir);
+        Fx.cone(sl(), ParticleTypes.GUST, origin, dir, GUST_REACH - 3, 3, 3);
         for (LivingEntity e : enemiesIn(aimZone)) {
             hitTarget(e, GUST_DAMAGE);
             throwSafely(e, new Vec3(dir.x * GUST_PUSH, GUST_LIFT, dir.z * GUST_PUSH));
         }
         playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 2f, 0.6f);
+    }
+
+    /** Wind streaks of the gust: thin, pale jets fanning out along the cone it showed, from its hands to its end. */
+    public static final int GUST_STREAKS = 7, GUST_STREAK_TICKS = 10;
+    /** The wind's streaks: a faint grey-blue light (additive, so a dim colour reads as pale air, not as water). */
+    public static final int WIND_COLOR = 0x7C8A9C;
+
+    /**
+     * The gust's wind, drawn: {@link #GUST_STREAKS} thin pale streaks (a faint light, widening as they go) fanning
+     * over the cone it showed, at a few heights, each shooting out from before its hands to the cone's end.
+     */
+    private void windStreaks(Vec3 dir) {
+        Vec3 g = floor(aimFrom);
+        for (int k = 0; k < GUST_STREAKS; k++) {
+            double share = GUST_STREAKS == 1 ? 0 : 2.0 * k / (GUST_STREAKS - 1) - 1;
+            double a = Math.toRadians(share * (GUST_HALF_ANGLE - 6) + (random.nextDouble() - 0.5) * 6);
+            Vec3 d = new Vec3(dir.x * Math.cos(a) - dir.z * Math.sin(a), 0, dir.z * Math.cos(a) + dir.x * Math.sin(a));
+            double y0 = 1.2 + random.nextDouble() * 2.2, y1 = 0.4 + random.nextDouble() * 1.6;
+            Vec3 from = g.add(d.scale(1.6)).add(0, y0, 0), to = g.add(d.scale(GUST_REACH - 0.8 - random.nextDouble())).add(0, y1, 0);
+            fx(Fx2.tube(from, to, 0.05, GUST_STREAK_TICKS).inner(0.24).height(0.3 + random.nextDouble() * 0.5)
+                    .material(Fx2.Material.LIGHT).color(WIND_COLOR).with(Fx2.NO_BAND));
+        }
     }
 
     /** Sets a throw on {@code e}, made safe ({@link SafePush#of}: never off the ground into the void). */
@@ -529,20 +624,39 @@ public class StormTitan extends TitanBoss {
             e.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 80, 0), this);
         }
         Vec3 g = aimZone.origin();
-        Fx.ring(sl(), ParticleTypes.ELECTRIC_SPARK, g.add(0, 0.3, 0), CLAP_RADIUS - 0.5, 40, 0);
-        Fx.ring(sl(), ParticleTypes.CLOUD, g.add(0, 0.3, 0), 3, 20, 0);
+        // The clap's shock: a ring of light racing out over its circle, lightning thrown from its hands to the ground
+        // round it, and the ground's dust and chips flung up.
+        shockRing(g, CLAP_RADIUS, CLAP_FX_TICKS, modelPoint(CLAP_HANDS), 6);
+        fx(Fx2.debris(g.add(0, 0.2, 0), g, CLAP_RADIUS - 0.5, Fx2.Piece.ROCK, 30).count(16).height(1.4).inner(0.18));
+        Fx.ring(sl(), ParticleTypes.ELECTRIC_SPARK, g.add(0, 0.3, 0), CLAP_RADIUS - 0.5, 16, 0);
         playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 2f, 1.2f);
     }
+
+    /** Ticks the clap's shock ring shows; where its hands meet as they clap (model pixels, before its chest). */
+    public static final int CLAP_FX_TICKS = 12;
+    public static final Vec3 CLAP_HANDS = new Vec3(0, 46, -26);
 
     /** The spear leaves its hand for the zone's middle and bursts there {@link #SPEAR_FLIGHT} ticks later. */
     private void throwSpear() {
         Telegraph zone = aimZone;
         Vec3 hand = modelPoint(SPEAR_HAND); // where the clip's right hand lets it go
         Vec3 to = zone.origin().add(0, 0.4, 0);
-        Fx.fly(sl(), hand, to, SPEAR, 0.22f, 2.8f, SPEAR_FLIGHT);
+        // The spear, drawn: a lance of its lightning shooting from its hand to the ground it bursts on (its head lands on
+        // the burst: a beam reaches its end in a sixth of its life, at most 6 ticks), gone as it bursts.
+        int lead = SPEAR_FLIGHT - SPEAR_REACH;
+        Fx2.Spec lance = Fx2.beam(hand, to, 0.32, SPEAR_REACH * 6).color(BOLT_COLOR).with(Fx2.PULSE);
+        Fx2.Handle[] drawn = {Fx2.Handle.NONE};
+        later(lead, () -> {
+            drawn[0] = fx(lance);
+            attackFx.add(drawn[0]); // an attack cut before the burst stops it (onEnd)
+        });
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.6f);
         later(SPEAR_FLIGHT, () -> spearBurst(zone));
+        laterUnlessDead(SPEAR_FLIGHT, () -> drawn[0].stop()); // gone as it bursts
     }
+
+    /** Ticks the spear's lance takes to reach the ground (it shoots out over the last of the spear's flight). */
+    public static final int SPEAR_REACH = 6;
 
     /** The spear bursts: a bolt where it landed, and everyone in its circle is hit and knocked out of it. */
     private void spearBurst(Telegraph zone) {
@@ -554,7 +668,8 @@ public class StormTitan extends TitanBoss {
             away = away.lengthSqr() < 1e-6 ? Vec3.ZERO : away.normalize();
             throwSafely(e, new Vec3(away.x * 0.7, 0.35, away.z * 0.7));
         }
-        Fx.ring(sl(), ParticleTypes.ELECTRIC_SPARK, c.add(0, 0.3, 0), SPEAR_RADIUS - 0.3, 30, 0);
+        shockRing(c, SPEAR_RADIUS, 10, c.add(0, 0.6, 0), 4);
+        Fx.ring(sl(), ParticleTypes.ELECTRIC_SPARK, c.add(0, 0.3, 0), SPEAR_RADIUS - 0.3, 12, 0);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.6f);
     }
 
@@ -583,11 +698,18 @@ public class StormTitan extends TitanBoss {
      */
     private void skyBolt(LivingEntity t) {
         if (!t.isAlive() || t.level() != level() || !isEnemy(t) || distanceTo(t) > SKY_BOLT_RANGE || !hasLineOfSight(t)) return;
-        lightningAt(t.position());
+        Vec3 body = t.position().add(0, t.getBbHeight() * 0.5, 0);
+        lightningAt(body);
+        // It is earthed: an arc runs on from the flier down to the ground under it (where the grounding pulls it).
+        Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
+        if (g != null && body.y - g.y > 1) arc(body, g.add(0, 0.1, 0), SKY_BOLT_EARTH);
         if (stillAirborne(t)) strikeHazard(t, SKY_BOLT_DAMAGE);
         BossAi.groundTarget(this, t);
-        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, t.getX(), t.getY() + t.getBbHeight() * 0.5, t.getZ(), 24, 0.4, 0.6, 0.4, 0.3);
+        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, body.x, body.y, body.z, 10, 0.4, 0.6, 0.4, 0.3);
     }
+
+    /** Ticks the sky bolt's arc from the flier down to the ground crackles. */
+    public static final int SKY_BOLT_EARTH = 10;
 
     /**
      * How far the dash goes along {@link #aimDir}: to the target and {@link #DASH_OVERSHOOT} past it, at most
@@ -631,8 +753,12 @@ public class StormTitan extends TitanBoss {
     }
 
     private void dashStep(Vec3 dir, double step, Telegraph zone, Vec3 from, Set<UUID> hit) {
+        Vec3 was = position();
         if (step > 0) move(MoverType.SELF, new Vec3(dir.x * step, 0, dir.z * step));
         Vec3 now = position();
+        // Its lightning crackles on along the way it tore down (each step an arc from where it was), and down to the ground.
+        arc(was.add(0, 1.4, 0), now.add(0, 1.4, 0).add(dir.scale(0.6)), DASH_TRAIL);
+        arc(now.add(0, 1.6, 0), floor(now).add(-dir.z * 0.9, 0.1, dir.x * 0.9), DASH_TRAIL - 2);
         Vec3 b = floor(now).add(dir.scale(DASH_REACH));
         Telegraph swept = Telegraph.line(from, new Vec3(b.x, from.y, b.z), DASH_HALF_WIDTH);
         Vec3 side = new Vec3(-dir.z, 0, dir.x);
@@ -642,8 +768,11 @@ public class StormTitan extends TitanBoss {
             double s = e.position().subtract(now).dot(side) >= 0 ? 1 : -1;
             throwSafely(e, new Vec3(side.x * s * 1.0 + dir.x * 0.5, 0.45, side.z * s * 1.0 + dir.z * 0.5));
         }
-        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, now.x, now.y + 2, now.z, 8, 0.8, 1.2, 0.8, 0.2);
+        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, now.x, now.y + 2, now.z, 4, 0.8, 1.2, 0.8, 0.2);
     }
+
+    /** Ticks each arc of the dash's trail crackles. */
+    public static final int DASH_TRAIL = 10;
 
     /**
      * The chain: a bolt from its hands to the first circle (under its target), then on, every {@link #CHAIN_HOP} ticks,
@@ -668,13 +797,19 @@ public class StormTitan extends TitanBoss {
         if (k > 0 && inScene()) return; // a stage change, the death scene: the chain breaks
         if (relay != null && !relay.isAlive()) return; // the wisp died: the chain breaks
         Vec3 to = relay != null ? relay.position().add(0, relay.getBbHeight() * 0.5, 0) : zone.origin().add(0, 0.15, 0);
-        Fx.bolt(sl(), from, to, stageColor(), 6);
+        // The bolt leaps as a crackling arc from the last link to this one (it lingers while the next one charges), and
+        // lightning strikes where it lands.
+        if (from.distanceToSqr(to) > 1e-4) fx(Fx2.arc(from, to, CHAIN_ARC).width(CHAIN_GLOW).inner(CHAIN_CORE).color(BOLT_COLOR));
+        bolt(to.subtract(0, relay != null ? relay.getBbHeight() * 0.5 : 0.15, 0), false);
         if (zone != null) {
             for (LivingEntity e : enemiesIn(zone)) {
                 reached.add(e.getUUID());
                 if (!hit.contains(e.getUUID()) && strike(e, CHAIN_DAMAGE)) hit.add(e.getUUID());
             }
-            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, to.x, to.y + 0.3, to.z, 14, 0.4, 0.3, 0.4, 0.3);
+            // where it lands: the ground of the circle flashes and crackles
+            fx(Fx2.pool(zone.origin(), CHAIN_ZONE, 10).height(0.05).material(Fx2.Material.LIGHT).color(BOLT_COLOR));
+            groundCrackle(zone, CHAIN_ZONE, 8);
+            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, to.x, to.y + 0.3, to.z, 6, 0.4, 0.3, 0.4, 0.3);
         }
         if (k + 1 >= CHAIN_LINKS) return;
         Vec3 at = relay != null ? relay.position() : zone.origin();
@@ -754,12 +889,44 @@ public class StormTitan extends TitanBoss {
         staticFields.removeIf(Hazard::gone);
         staticFields.add(h);
         Vec3 c = zone.origin();
+        // The charged ground, drawn for the field's life: a disc of its light, arcs crackling across it all the time.
+        List<Fx2.Handle> drawn = new ArrayList<>();
+        drawn.add(fx(Fx2.pool(c, STATIC_RADIUS, STATIC_TICKS).height(0.04).material(Fx2.Material.LIGHT).color(BOLT_COLOR)));
+        for (int k = 0; k < STATIC_ARCS; k++) drawn.add(groundCrackle(zone, STATIC_RADIUS, STATIC_TICKS));
+        staticFx.keySet().removeIf(Hazard::gone);
+        staticFx.put(h, drawn);
         for (int k = STATIC_EVERY; k < STATIC_TICKS; k += STATIC_EVERY) {
             laterUnlessDead(k, () -> {
-                if (h.gone()) return;
-                sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 0.2, c.z, 10, STATIC_RADIUS * 0.45, 0.1, STATIC_RADIUS * 0.45, 0.15);
+                if (h.gone()) {
+                    for (Fx2.Handle d : drawn) d.stop();
+                    return;
+                }
+                staticPulse(c);
             });
         }
+    }
+
+    /** Arcs that crackle across a static field for its whole life. */
+    public static final int STATIC_ARCS = 3;
+    /** Each static field's drawn effects (its disc and arcs), stopped with it (a stage change takes the fields). */
+    private final Map<Hazard, List<Fx2.Handle>> staticFx = new HashMap<>();
+
+    /** A static field's pulse (its sting): zaps leap up off its rim to over its middle, sparks fly. */
+    private void staticPulse(Vec3 c) {
+        Vec3 top = c.add(0, 1.3, 0);
+        double a0 = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < 4; k++) {
+            double a = a0 + Math.PI / 2 * k;
+            arc(c.add(Math.cos(a) * STATIC_RADIUS * 0.9, 0.1, Math.sin(a) * STATIC_RADIUS * 0.9), top, 4);
+        }
+        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 0.2, c.z, 6, STATIC_RADIUS * 0.45, 0.1, STATIC_RADIUS * 0.45, 0.15);
+    }
+
+    /** The static fields' drawn effects still running (a GameTest hook). */
+    public List<Fx2.Handle> staticFieldFx() {
+        List<Fx2.Handle> out = new ArrayList<>();
+        for (List<Fx2.Handle> l : staticFx.values()) for (Fx2.Handle d : l) if (d.running()) out.add(d);
+        return out;
     }
 
     /** Whether a static field stands (eye_of_storm waits for it to go). */
@@ -776,15 +943,44 @@ public class StormTitan extends TitanBoss {
 
     /** Whether the tempest's ring has a gap at this angle (two gaps, opposite each other, about 50 degrees wide). */
     private boolean inTempestGap(double angle) {
-        for (double gap : new double[]{tempestAngle, tempestAngle + Math.PI}) {
+        return inTempestGap(tempestAngle, angle);
+    }
+
+    /** Whether the tempest's ring, its gaps at {@code gapAngle} and opposite, has a gap at {@code angle} (the hit's own test). */
+    public static boolean inTempestGap(double gapAngle, double angle) {
+        for (double gap : new double[]{gapAngle, gapAngle + Math.PI}) {
             if (Math.abs(Math.IEEEremainder(angle - gap, Math.PI * 2)) < TEMPEST_GAP) return true;
         }
         return false;
     }
 
+    /** The longest arc of the tempest's drawn ring (blocks along it). */
+    public static final double TEMPEST_ARC_MAX = 5;
+
+    /**
+     * The tempest's drawn ring at radius {@code r}, its gaps at {@code gapAngle} and opposite: its two lit stretches, each
+     * from one gap's exact edge ({@code gap + TEMPEST_GAP}) to the next one's ({@code gap + PI - TEMPEST_GAP}), split into
+     * arcs of at most {@link #TEMPEST_ARC_MAX} blocks along the ring. Each arc as {a0, a1} (radians, a0 < a1, not wrapped):
+     * the arcs cover exactly the angles the ring hits ({@link #inTempestGap}).
+     */
+    public static List<double[]> tempestArcs(double gapAngle, double r) {
+        List<double[]> out = new ArrayList<>();
+        for (double gap : new double[]{gapAngle, gapAngle + Math.PI}) {
+            double a0 = gap + TEMPEST_GAP, a1 = gap + Math.PI - TEMPEST_GAP, len = (a1 - a0) * Math.max(r, 0.1);
+            int n = Math.max(1, (int) Math.ceil(len / TEMPEST_ARC_MAX - 1e-9));
+            for (int k = 0; k < n; k++) out.add(new double[]{a0 + (a1 - a0) * k / n, a0 + (a1 - a0) * (k + 1) / n});
+        }
+        return out;
+    }
+
     /** How far the running (or last) dash goes (a GameTest hook). */
     public double dashLength() {
         return dashLength;
+    }
+
+    /** The running (or last) tempest's centre, its ring's (a GameTest hook). */
+    public Vec3 tempestCentre() {
+        return aimFrom;
     }
 
     /** The tempest's gaps' angle now (a GameTest hook: where a player is safe). */
@@ -802,13 +998,8 @@ public class StormTitan extends TitanBoss {
         Vec3 c = aimFrom;
         double r = TEMPEST_START + k * TEMPEST_SPEED;
         tempestAngle += TEMPEST_DRIFT;
-        int n = 48;
-        for (int s = 0; s < n; s++) {
-            double a = Math.PI * 2 * s / n;
-            if (inTempestGap(a)) continue;
-            Vec3 q = ground(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y);
-            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, q.x, q.y + 0.4, q.z, 1, 0.05, 0.3, 0.05, 0.02);
-        }
+        // The ring, drawn: arcs of lightning round it at its radius now, none across a gap (they re-form as it spreads).
+        if (k % TEMPEST_RING_EVERY == 0) tempestRing(r, TEMPEST_ARC_TICKS, true);
         if (k % 6 == 0) {
             for (int s = 0; s < 3; s++) {
                 double a = random.nextDouble() * Math.PI * 2;
@@ -824,7 +1015,61 @@ public class StormTitan extends TitanBoss {
             if (!strikeHazard(e, TEMPEST_DAMAGE)) continue;
             ringHits.add(e.getUUID());
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1), this);
-            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
+            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 8, 0.4, 0.8, 0.4, 0.3);
+        }
+    }
+
+    /**
+     * Ticks between two draws of the tempest's ring of arcs, and how long each set lives (two ticks longer: more of the
+     * ring bright at once; drawn at the gaps' angle in the middle of its life, off by at most 1.5 ticks' drift, 3 degrees).
+     */
+    public static final int TEMPEST_RING_EVERY = 2, TEMPEST_ARC_TICKS = TEMPEST_RING_EVERY + 2;
+    /** The tempest's downpour's radius: over the whole ring at its widest. */
+    public static final double TEMPEST_RAIN_RADIUS = 22;
+    /** The running attack's drawn effects that end with it (the tempest's rain, the eye's walls): stopped in its onEnd. */
+    private final List<Fx2.Handle> attackFx = new ArrayList<>();
+
+    private void stopAttackFx() {
+        for (Fx2.Handle h : attackFx) h.stop();
+        attackFx.clear();
+    }
+
+    /**
+     * An attack's end (its onEnd): cut short ({@link #attackEndedEarly}), its drawn effects stop with it (what they showed
+     * will not come); finished, they run out on their own. Either way the next attack starts with none of them.
+     */
+    private void endAttackFx() {
+        if (attackEndedEarly()) stopAttackFx();
+        else attackFx.clear();
+    }
+
+    /** The running attack's drawn effects still running (a GameTest hook). */
+    public List<Fx2.Handle> attackFx() {
+        return attackFx.stream().filter(Fx2.Handle::running).toList();
+    }
+
+    /**
+     * The tempest's ring drawn at radius {@code r} for {@code ticks}: arcs of lightning round it, a block or so over the
+     * ground, from point to point of it (about 5 blocks each), none across a gap ({@code gaps}: the ring's two drifting
+     * gaps; the windup's ring has none yet).
+     */
+    private void tempestRing(double r, int ticks, boolean gaps) {
+        Vec3 c = aimFrom;
+        List<double[]> arcs;
+        if (gaps) {
+            // the gaps drift while the arcs stand: drawn where they are in the middle of the arcs' life (off by at most
+            // one tick's drift, 2 degrees, at either end of it)
+            arcs = tempestArcs(tempestAngle + TEMPEST_DRIFT * (ticks - 1) / 2.0, r);
+        } else { // the windup's ring: no gaps yet
+            arcs = new ArrayList<>();
+            int n = Math.max(3, (int) Math.ceil(2 * Math.PI * r / TEMPEST_ARC_MAX));
+            double off = random.nextDouble() * Math.PI * 2;
+            for (int k = 0; k < n; k++) arcs.add(new double[]{off + Math.PI * 2 * k / n, off + Math.PI * 2 * (k + 1) / n});
+        }
+        for (double[] a : arcs) {
+            Vec3 p = ground(c.x + Math.cos(a[0]) * r, c.z + Math.sin(a[0]) * r, c.y).add(0, 0.3 + random.nextDouble() * 0.4, 0);
+            Vec3 q = ground(c.x + Math.cos(a[1]) * r, c.z + Math.sin(a[1]) * r, c.y).add(0, 0.3 + random.nextDouble() * 0.4, 0);
+            arc(p, q, ticks);
         }
     }
 
@@ -836,9 +1081,37 @@ public class StormTitan extends TitanBoss {
     /** The zone of the wall's stretch now (eye_of_storm): its hits lie inside it. */
     private Telegraph wallZone;
 
-    /** The radius of the eye's wall {@code k} ticks after its impact. */
+    /** The radius of the eye's wall {@code k} ticks after its impact (the drawn wall's foot: {@link #eyeWallSpec}). */
     public static double wallRadius(int k) {
         return STORM_RADIUS - k * WALL_SPEED;
+    }
+
+    /** The eye's cloud wall: how much wider its top is than its foot, how high it stands. */
+    public static final double WALL_FLARE = 1.12, WALL_HEIGHT = 10;
+    /** Ticks the gathering wall of the windup lives at most (it is stopped as the wall starts closing). */
+    public static final int EYE_GATHER_LIFE = 30;
+    /** The running eye's gathering wall and its closing wall (null: none yet). */
+    private Fx2.Handle eyeGather;
+    private Fx2.Spec eyeWall;
+
+    /**
+     * The eye's closing wall round {@code c}: a funnel of storm cloud (the cloud material, turning) whose foot stands on
+     * the storm's edge on the impact and closes at the wall's speed to the eye's rim by its end ({@link Fx2#CLOSING}), so
+     * its foot is {@link #wallRadius} on every tick: {@code Fx2Hits.funnelRadius(spec, k, 0)}, which the wall's hits read.
+     */
+    public static Fx2.Spec eyeWallSpec(Vec3 c) {
+        return Fx2.funnel(c, STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_TICKS).inner(STORM_RADIUS).material(CLOUD)
+                .with(Fx2.COUNTER_CLOCKWISE).closing(EYE_RADIUS / STORM_RADIUS);
+    }
+
+    /** The running (or last) eye's wall as it was sent, the spec its hits read (a GameTest hook). */
+    public Fx2.Spec eyeWallHit() {
+        return eyeWall;
+    }
+
+    /** Where the running eye's drawn wall stands {@code k} ticks after its impact: its foot's radius (its hits' ring). */
+    private double drawnWall(int k) {
+        return eyeWall != null ? Fx2Hits.funnelRadius(eyeWall, k, 0) : wallRadius(k);
     }
 
     /**
@@ -853,18 +1126,20 @@ public class StormTitan extends TitanBoss {
      */
     private void eyeTick(int k) {
         Vec3 c = aimFrom;
-        double r = wallRadius(k);
+        double r = drawnWall(k);
         if (k % WALL_ZONE_TICKS == 0) {
-            double inner = Math.max(EYE_RADIUS, wallRadius(k + WALL_ZONE_TICKS - 1) - WALL_BAND);
+            double inner = Math.max(EYE_RADIUS, drawnWall(k + WALL_ZONE_TICKS - 1) - WALL_BAND);
             wallZone = Telegraph.ring(aimZone.origin(), inner, r + WALL_BAND).moving();
             telegraph(wallZone, stageColor(), WALL_ZONE_TICKS + 1);
         }
-        int n = Math.max(16, (int) (r * 4));
-        for (int s = 0; s < n; s++) {
-            double a = Math.PI * 2 * s / n + k * 0.05;
-            Vec3 q = ground(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y);
-            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, q.x, q.y + 0.5, q.z, 1, 0.05, 0.4, 0.05, 0.02);
-            if (s % 4 == 0) sl().sendParticles(ParticleTypes.CLOUD, q.x, q.y + 1.2, q.z, 1, 0.2, 0.3, 0.2, 0.01);
+        // Lightning crawls up the closing wall: arcs from its foot up into the cloud.
+        if (k % 3 == 0) {
+            for (int s = 0; s < 3; s++) {
+                double a = random.nextDouble() * Math.PI * 2, rr = drawnWall(k + 2);
+                Vec3 foot = ground(c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.y);
+                double up = 3 + random.nextDouble() * 4, a2 = a + (random.nextDouble() - 0.5) * 0.25;
+                arc(foot.add(0, 0.2, 0), new Vec3(c.x + Math.cos(a2) * rr * 1.04, foot.y + up, c.z + Math.sin(a2) * rr * 1.04), 4);
+            }
         }
         if (k % 6 == 0) {
             for (int s = 0; s < 3; s++) {
@@ -877,7 +1152,7 @@ public class StormTitan extends TitanBoss {
             double d = Math.hypot(c.x - e.getX(), c.z - e.getZ());
             if (d <= EYE_RADIUS || Math.abs(d - r) > WALL_BAND || ringHits.contains(e.getUUID()) || !strikeHazard(e, WALL_DAMAGE)) continue;
             ringHits.add(e.getUUID());
-            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 20, 0.4, 0.8, 0.4, 0.3);
+            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, e.getX(), e.getY() + 1, e.getZ(), 8, 0.4, 0.8, 0.4, 0.3);
         }
         // The pull: everyone in the storm, until it is a block inside the eye (where it stops: the eye is calm), so one it
         // carries in never ends on the rim, where the wall's last stretch still reaches.
@@ -902,12 +1177,46 @@ public class StormTitan extends TitanBoss {
 
     // ------------------------------------------------------------------ the sky's strikes and the rods
 
-    /** Its rods and storm points (placed in the arena): they strike on their own clock, also while it is staggered. */
+    /**
+     * Its rods and storm points (placed in the arena): they strike on their own clock, also while it is staggered. And
+     * its storm over the arena from stage 2 ({@link #storm}): started again when it ran out or after a reload.
+     */
     @Override
     protected void passiveTick(LivingEntity target) {
         if (!(level() instanceof ServerLevel)) return;
         if (tickCount % 10 == 0) refreshRods();
         tickRods();
+        if (tickCount % 20 == 0) storm(false);
+    }
+
+    /** Its storm over the arena (stage 2 on): the rain. Not saved (re-made). */
+    private Fx2.Handle stormRain;
+    /** The storm's rain: radius (within the volumes' size limit), height, and its life before it is made again. */
+    public static final double STORM_RAIN_RADIUS = 28, STORM_RAIN_HEIGHT = 24;
+    public static final int STORM_FX_TICKS = 6000;
+
+    /**
+     * From stage 2 its storm hangs over the arena (always: the weather's thunderstorm needs the weather cycle): rain
+     * falling over its home ({@link #STORM_RAIN_RADIUS}, slanted by the wind, heavier in stage 3; from outside its haze,
+     * inside the storm's gloom). Started as a stage begins ({@code fresh}: a stage change makes it again), and again
+     * whenever it is not running (its life ran out; a reload drops every effect). Death ends it with the boss's other
+     * effects. (No cloud ceiling: a sheet as wide as the arena costs over twice the whole effects budget.)
+     */
+    private void storm(boolean fresh) {
+        if (phase() < 1 || isDeadOrDying()) return;
+        Vec3 c = Vec3.atBottomCenterOf(home());
+        Vec3 g = groundAt(c.x, c.z, c.y + 2);
+        Vec3 base = (g != null ? g : c).subtract(0, 2, 0);
+        if (fresh || stormRain == null || !stormRain.running()) {
+            if (stormRain != null) stormRain.stop();
+            stormRain = fx(Fx2.rain(base, STORM_RAIN_RADIUS, STORM_RAIN_HEIGHT, STORM_FX_TICKS).wind(4, 0, 1.6).material(CLOUD)
+                    .density(phase() >= 2 ? 1.4 : 1.0));
+        }
+    }
+
+    /** Its storm's effects over the arena still running (the rain; a GameTest hook). */
+    public List<Fx2.Handle> stormFx() {
+        return stormRain != null && stormRain.running() ? List.of(stormRain) : List.of();
     }
 
     /**
@@ -1082,6 +1391,9 @@ public class StormTitan extends TitanBoss {
         Telegraph z = Telegraph.circle(new Vec3(base.getX() + 0.5, base.getY(), base.getZ() + 0.5), ROD_REACH).steady();
         telegraph(z, stageColor(), ROD_WARN);
         rodWarned.add(new RodStrike(spot.immutable(), rod, z));
+        // The rod charges: an arc crackles up it (a storm point: across its circle) until the strike.
+        if (rod) arc(Vec3.atBottomCenterOf(base).add(0, 0.05, 0), Vec3.atBottomCenterOf(spot.above()), ROD_WARN);
+        else groundCrackle(z, ROD_REACH * 0.6, ROD_WARN);
     }
 
     /** Ticks between two rods growing (and between the stage-3 change's bolts), where the scene leaves room for it. */
@@ -1230,7 +1542,10 @@ public class StormTitan extends TitanBoss {
         if (!(level() instanceof ServerLevel s)) return;
         for (Hazard h : staticFields) h.discard();
         staticFields.clear();
+        for (List<Fx2.Handle> l : staticFx.values()) for (Fx2.Handle d : l) d.stop();
+        staticFx.clear();
         rodWarned.clear();
+        storm(true);
         if (phase == 1) {
             growRods();
         } else {
@@ -1245,6 +1560,28 @@ public class StormTitan extends TitanBoss {
         if (rodNextStrike > 0) rodNextStrike = level().getGameTime() + sceneTicksLeft() + ROD_EVERY;
         startStorm(s);
     }
+
+    /**
+     * Its own stage-change burst (instead of the framework's ring of particles), as the shockwave goes out: a ring of its
+     * light racing over the ground to the shockwave's reach, lightning thrown from its body down to the ground round it,
+     * and {@link #BURST_BOLTS} bolts from the sky striking on the ring. Low and round it: the body stays in view above
+     * the title card.
+     */
+    @Override
+    protected void stageBurst(ServerLevel sl) {
+        Vec3 c = floor(position());
+        double r = CelestialBoss.SHOCKWAVE_RADIUS + getBbWidth() / 2;
+        shockRing(c, r, 14, position().add(0, getBbHeight() * 0.35, 0), 8);
+        double a0 = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < BURST_BOLTS; k++) {
+            double a = a0 + Math.PI * 2 * k / BURST_BOLTS;
+            bolt(ground(c.x + Math.cos(a) * r * 0.85, c.z + Math.sin(a) * r * 0.85, c.y), k == 0);
+        }
+        playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 2f, 0.8f);
+    }
+
+    /** Bolts from the sky striking on its stage-change burst's ring. */
+    public static final int BURST_BOLTS = 5;
 
     /** A hidden target: the titan rides the lightning to it (a teleport, with a bolt where it left and where it lands). */
     @Override
@@ -1277,16 +1614,31 @@ public class StormTitan extends TitanBoss {
      * ({@link #DEATH_LAST}), its vortex blows apart and the body scatters ({@link #DEATH_BURST}; gone 16 ticks later).
      */
     public static final int DEATH_ARCS = 24, DEATH_LAST = 80, DEATH_BURST = 96;
+    /** How far out the death's arcs reach the ground, and the ticks they crackle. */
+    public static final double DEATH_ARC_REACH = 3.5;
+    public static final int DEATH_ARC_TICKS = 10;
     /**
      * Where its right hand lets the thunder spear go on the impact, and where it is as the chain lightning leaves it
      * (model pixels, Bedrock axes: in front of it, at its right). Exported as points; the clips put the hand there.
      */
     public static final Vec3 SPEAR_HAND = new Vec3(-13.5, 64.5, -28), CHAIN_HAND = new Vec3(-12, 46.5, -31.5);
-    /** The cloud of the intro's knot and of the death's burst: puffs that fly out (Fx displays) and vanish. */
-    private static final BlockState PUFF = Blocks.WHITE_CONCRETE_POWDER.defaultBlockState(),
-            PUFF_DARK = Blocks.LIGHT_GRAY_CONCRETE_POWDER.defaultBlockState();
-    /** Puffs of the intro's knot and of the death's burst, and the ticks they fly. */
-    public static final int PUFFS = 10, PUFF_FLIGHT = 10;
+    /**
+     * Where its effects meet the model in the scenes (model pixels; exported as points): the intro's bolt strikes its
+     * hunched back ({@code intro_strike}), its storm bursts out from its middle on the wake ({@code intro_wake}); in the
+     * death the sparks fly off before its chest on the blow ({@code death_blow}), the arcs leave its chest
+     * ({@code death_arcs}), the last bolt strikes its raised arms ({@code death_last}), its storm bursts out low
+     * ({@code death_burst}).
+     */
+    public static final Vec3 INTRO_STRIKE_AT = new Vec3(0, 40, 0), INTRO_WAKE_AT = new Vec3(0, 34, 0), DEATH_BLOW_AT = new Vec3(0, 46, -11),
+            DEATH_ARCS_AT = new Vec3(0, 44, 0), DEATH_LAST_AT = new Vec3(0, 58, 0), DEATH_BURST_AT = new Vec3(0, 22, 0);
+    /**
+     * The intro's knot of storm round it: three whirls of its cloud, a little off each other, turning against each other:
+     * their radii at the top, their heights and their centres' offsets from it (x, z, blocks).
+     */
+    public static final double[] KNOT_RADII = {3.0, 2.6, 2.1}, KNOT_HEIGHTS = {5.5, 4.3, 3.2};
+    private static final double[][] KNOT_OFFSETS = {{0.4, 0.1}, {-0.35, 0.4}, {-0.1, -0.5}};
+    /** Arcs its storm throws out as it bursts (the intro's wake, the death's burst), and the ticks of the burst. */
+    public static final int BURST_ARCS = 8, BURST_TICKS = 12;
 
     /** The TRANSITION scene tick on which the clip calls the lightning down ({@link #PHASE_CALL}), in either scene mode. */
     public int callTick() {
@@ -1310,8 +1662,9 @@ public class StormTitan extends TitanBoss {
 
     /**
      * The intro: it wakes in a knot of its storm (the clip: hunched, arms wrapped round itself, the vortex drawn in).
-     * Lightning strikes it ({@link #introStrikeTick()}), it bursts up and the cloud flies apart round it
-     * ({@link #introWakeTick()}: puffs flung out to its sides and behind it, clear of the players and the title card).
+     * The knot is drawn as three low whirls of its cloud wrapped round it from the first tick. Lightning strikes it
+     * ({@link #introStrikeTick()}), it bursts up and the knot flies apart round it ({@link #introWakeTick()}: the whirl
+     * bursts out wide and fades, arcs thrown out to its sides and behind it, clear of the players and the title card).
      * In the full intro it claps its hands over its head ({@link #introClapTick()}): bolts strike round it, at its sides
      * and behind it. All on the ticks the clip shows them ({@link #sceneTickOf}); through {@link #laterUnlessRemoved}, so
      * one killed mid-intro still wakes. Without cinematic scenes there is no intro.
@@ -1320,12 +1673,20 @@ public class StormTitan extends TitanBoss {
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
         playSound(SoundEvents.ELYTRA_FLYING, 1.5f, 0.4f);
+        // The knot of storm it sleeps in: three low whirls of cloud wrapped round it, a little off each other and turning
+        // against each other (each its own seed), until it bursts out: they dissolve as it wakes (their last ticks).
+        Vec3 feet = floor(position());
+        for (int k = 0; k < KNOT_RADII.length; k++) {
+            Fx2.Spec whirl = Fx2.funnel(feet.add(KNOT_OFFSETS[k][0], 0, KNOT_OFFSETS[k][1]), KNOT_RADII[k], KNOT_HEIGHTS[k],
+                    introWakeTick() + 3).inner(KNOT_RADII[k] * 0.78).material(CLOUD);
+            fx(k % 2 == 0 ? whirl.with(Fx2.COUNTER_CLOCKWISE) : whirl);
+        }
         laterUnlessRemoved(introStrikeTick(), () -> {
-            lightningAt(position());
+            lightningAt(modelPoint(INTRO_STRIKE_AT));
             playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 2.5f, 0.7f);
         });
         laterUnlessRemoved(introWakeTick(), () -> {
-            puffs(s, modelPoint(new Vec3(0, 34, 0)), 1.0, 3.8);
+            stormBurst(modelPoint(INTRO_WAKE_AT), 3.8, false);
             playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 2f, 0.5f);
         });
         int clap = introClapTick();
@@ -1338,17 +1699,20 @@ public class StormTitan extends TitanBoss {
     }
 
     /**
-     * {@link #PUFFS} puffs of cloud flung out from {@code from}, up to {@code reach} blocks, to its sides and behind it
-     * (never toward where it faces: the players, and the title card under it), a little up or down, over
-     * {@link #PUFF_FLIGHT} ticks; {@code size} scales them.
+     * Its storm bursts out round it: a ring of its light racing out over the ground from its feet ({@code reach}, gone in
+     * {@link #BURST_TICKS}) and {@link #BURST_ARCS} arcs of lightning flung from {@code from} out to its sides
+     * and behind it (never toward where it faces: the players, and the title card under it), a little up or down;
+     * {@code death}: every way, as it blows apart.
      */
-    private void puffs(ServerLevel s, Vec3 from, double size, double reach) {
-        for (int k = 0; k < PUFFS; k++) {
-            double deg = 60 + 240.0 * k / (PUFFS - 1) + random.nextDouble() * 12 - 6; // 60..300 degrees off its front
-            double r = reach * (0.75 + random.nextDouble() * 0.25);
-            Vec3 to = from.add(round(deg).scale(r)).add(0, (random.nextDouble() - 0.4) * 1.6, 0);
-            float w = (float) (size * (0.45 + random.nextDouble() * 0.25));
-            Fx.fly(s, from, to, k % 3 == 0 ? PUFF_DARK : PUFF, w, w * 1.3f, PUFF_FLIGHT);
+    private void stormBurst(Vec3 from, double reach, boolean death) {
+        Vec3 feet = floor(position());
+        // a ring of its light racing out over the ground (a whirl of cloud round the body read as a glass bucket)
+        fx(Fx2.pool(feet, reach * 1.2, BURST_TICKS).inner(reach * 0.8).height(0.05).material(Fx2.Material.LIGHT).color(BOLT_COLOR));
+        for (int k = 0; k < BURST_ARCS; k++) {
+            double deg = death ? 360.0 * k / BURST_ARCS + random.nextDouble() * 20 : 60 + 240.0 * k / (BURST_ARCS - 1) + random.nextDouble() * 12 - 6;
+            double r = reach * (0.8 + random.nextDouble() * 0.4);
+            Vec3 to = from.add(round(deg).scale(r)).add(0, (random.nextDouble() - 0.6) * 2.2, 0);
+            arc(from, to, 6 + random.nextInt(3));
         }
     }
 
@@ -1368,8 +1732,9 @@ public class StormTitan extends TitanBoss {
 
     /**
      * The death, in step with its clip (instead of the default smoke): sparks off its chest as the blow rocks it,
-     * lightning arcing out of it into the ground beside and behind it ({@link #DEATH_ARCS}), a last bolt striking it
-     * ({@link #DEATH_LAST}), and as its vortex blows apart ({@link #DEATH_BURST}) its cloud flies off in puffs. Each fires
+     * lightning arcing out of it into the ground beside and behind it ({@link #DEATH_ARCS}: three arcs), a last bolt
+     * striking it ({@link #DEATH_LAST}), and as its vortex blows apart ({@link #DEATH_BURST}) its storm bursts out round it
+     * ({@link #stormBurst}: a whirl of its cloud thrown wide, arcs flung every way). Each fires
      * on the tick the clip shows its beat ({@link #sceneTickOf}), in the plain 80-tick death too. Small and off the body
      * until it scatters (the bolts are the one white flash it is allowed: its own lightning).
      */
@@ -1379,21 +1744,27 @@ public class StormTitan extends TitanBoss {
         if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
         DeathBeats beats = deathBeats;
         if (deathTime == beats.blow()) {
-            Vec3 p = modelPoint(new Vec3(0, 46, -11)); // just before its chest
-            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 14, 0.4, 0.4, 0.4, 0.25);
+            Vec3 p = modelPoint(DEATH_BLOW_AT); // just before its chest
+            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 10, 0.4, 0.4, 0.4, 0.25);
         }
         if (deathTime == beats.arcs()) {
-            for (double a : new double[]{100, 180, 260}) boltBeside(a, 3.5);
+            // lightning arcs out of its chest into the ground beside and behind it
+            Vec3 chest = modelPoint(DEATH_ARCS_AT);
+            for (double a : new double[]{100, 180, 260}) {
+                Vec3 d = round(a);
+                Vec3 g = groundAt(getX() + d.x * DEATH_ARC_REACH, getZ() + d.z * DEATH_ARC_REACH, getY());
+                if (g != null) arc(chest, g.add(0, 0.1, 0), DEATH_ARC_TICKS);
+            }
             playSound(SoundEvents.LIGHTNING_BOLT_IMPACT, 2f, 0.7f);
         }
         if (deathTime == beats.last()) {
-            lightningAt(position());
+            lightningAt(modelPoint(DEATH_LAST_AT)); // onto it, its arms flung up to the sky
             playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 3f, 0.6f);
         }
         if (deathTime == beats.burst()) {
-            puffs(sl, modelPoint(new Vec3(0, 22, 0)), 1.2, 4.5);
+            stormBurst(modelPoint(DEATH_BURST_AT), 4.5, true);
             Vec3 c = position();
-            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 1.6, c.z, 24, 0.7, 0.9, 0.7, 0.3);
+            sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 1.6, c.z, 14, 0.7, 0.9, 0.7, 0.3);
             playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 3f, 0.4f);
         }
     }
@@ -1444,6 +1815,13 @@ public class StormTitan extends TitanBoss {
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
         x.point("spear_hand", SPEAR_HAND);
         x.point("chain_hand", CHAIN_HAND);
+        x.point("clap_hands", CLAP_HANDS);
+        x.point("intro_strike", INTRO_STRIKE_AT);
+        x.point("intro_wake", INTRO_WAKE_AT);
+        x.point("death_blow", DEATH_BLOW_AT);
+        x.point("death_arcs", DEATH_ARCS_AT);
+        x.point("death_last", DEATH_LAST_AT);
+        x.point("death_burst", DEATH_BURST_AT);
         x.beat("attack.thunder_spear", "burst", attack("thunder_spear").impactTick() + SPEAR_FLIGHT);
         x.beat("attack.storm_dash", "dash_end", attack("storm_dash").impactTick() + DASH_TICKS - 1);
         BossAttack chain = attack("chain_lightning");

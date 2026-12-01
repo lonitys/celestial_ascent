@@ -1417,6 +1417,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * Inside an attack's onEnd: whether it ends early (aborted by a stagger or a scene, its target lost, another attack
+     * forced over it), so its delayed hits ({@link #later}) are dropped; an effect that showed them stops with it, while
+     * a finished attack's effects run out on their own. False outside an onEnd.
+     */
+    protected boolean attackEndedEarly() {
+        return endingAttack && run != null && run.endedEarly;
+    }
+
+    /**
      * Ends the running attack, early if it has not reached its last tick (target lost and the attack does not
      * {@link BossAttack#persists()}, another attack forced over it).
      */
@@ -1829,7 +1838,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * Dust of the ground it stands on, kicked out along the ground, a ring of its stage colour, and the boom. A stand-in
      * until Fx 2.0 gives it real geometry.
      */
-    private void stageBurst(ServerLevel sl) {
+    protected void stageBurst(ServerLevel sl) {
         Vec3 c = position();
         double r = getBbWidth() / 2 + 0.8;
         net.minecraft.world.level.block.state.BlockState ground = sl.getBlockState(BlockPos.containing(c.x, c.y - 0.2, c.z));
@@ -2126,6 +2135,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * or flies). Changes ease in (client.HeadLookModel), so a stage may simply spin faster.
      */
     public float spinSpeed(boolean moving) {
+        return 1f;
+    }
+
+    /**
+     * Bones of its model the boss shows and hides by its own state (client.BossRenderer, after the stage parts): parts
+     * that come and go in a fight, such as the Magma Titan's obsidian shell. Default none.
+     */
+    public List<String> toggledBones() {
+        return List.of();
+    }
+
+    /**
+     * Client: how far one of {@link #toggledBones()} shows now, 0 hidden, up to 1 at its full size (it grows in about its
+     * pivot). Read once per render, from synced state.
+     */
+    public float boneShown(String bone, float partialTick) {
         return 1f;
     }
 

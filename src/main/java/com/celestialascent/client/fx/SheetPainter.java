@@ -74,6 +74,8 @@ final class SheetPainter {
         float baseDark = 0.22f;
         /** A wave: light through its thin upper water, its lower face a deep wall. */
         boolean wave;
+        /** Cloud: lit by the world, darker where it is deep (low on a funnel, the underside), paler on its tops. */
+        boolean cloud, cloudFunnel;
     }
 
     private final double[] us = new double[MAX], vs = new double[MAX], base = new double[MAX];
@@ -206,6 +208,10 @@ final class SheetPainter {
                     double ut = Math.max(tile * 0.5, Math.max(2 * Math.PI * r, len) / MAX_TILES);
                     boundU = Math.max(1, Math.round(2 * Math.PI * r / ut));
                     boundV = len / ut;
+                } else if (s.material() == Fx2.Material.CLOUD) {
+                    double ut = cloudTile(s, tile);
+                    boundU = cloudAround(s, ut);
+                    boundV = s.from().distanceTo(s.to()) / (ut * Math.max(CLOUD_SHRINK, Fx2Hits.funnelEnd(s)));
                 } else {
                     double r = Math.max(w, s.inner()), len = Math.hypot(s.from().distanceTo(s.to()), w - s.inner());
                     double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
@@ -247,6 +253,7 @@ final class SheetPainter {
             case LIGHT -> 2;
             case NEBULA -> 4;
             case VOID -> 3;
+            case CLOUD -> 5; // big billows: one repeat over 5 blocks
         };
     }
 
@@ -256,7 +263,7 @@ final class SheetPainter {
      */
     static Mat mat(FxBackend be, Spec s, int waterColor, Mat m) {
         m.spark = m.deep = m.crust = m.broken = m.cracks = null;
-        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = false;
+        m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.water = m.facets = m.wave = m.cloud = m.cloudFunnel = false;
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
@@ -346,6 +353,16 @@ final class SheetPainter {
                 m.bandAlpha = 0.42f;
                 m.bandLit = false;
             }
+            case CLOUD -> { // storm cloud: soft, nearly opaque slate billows, lit by the world, no band, no glint
+                m.flow = m.still = be.sprite(FxSprites.CLOUD);
+                m.bodyLayer = Layer.SHEET;
+                m.tint = s.color() != 0 ? s.color() : 0x9AA3AE;
+                m.alpha = 0.98f;
+                m.lit = true;
+                m.cloud = true;
+                m.cloudFunnel = s.kind() == Kind.FUNNEL; // dissolves by its frayed top's erosion
+                m.band = null;
+            }
             case VOID -> { // near-black violet with faint veins; a violet glow at its edge, nothing lights it
                 m.flow = m.still = be.sprite(FxSprites.VOID);
                 m.bodyLayer = Layer.SHEET;
@@ -419,8 +436,13 @@ final class SheetPainter {
                 }
             }
             case TUBE -> {
-                resU = Math.max(6, quality.around * 2 / 3) + 1;
-                resV = lines(s.from().distanceTo(s.to()), cell, 3);
+                if (s.has(Fx2.TURBULENT)) { // churning: round enough for its lumps, rows close enough for its swelling
+                    resU = quality.around + 1;
+                    resV = lines(s.from().distanceTo(s.to()), cell * 0.6, 4);
+                } else {
+                    resU = Math.max(6, quality.around * 2 / 3) + 1;
+                    resV = lines(s.from().distanceTo(s.to()), cell, 3);
+                }
             }
             case POOL -> resU = resV = lines(2 * w, Math.min(cell, w / 3), 3); // at least 7 lines: its round edge stays round
             case DOME -> {
@@ -449,6 +471,22 @@ final class SheetPainter {
      * face, the +1 included, over Fx2PaintTests' shapes).
      */
     private static final double WAVE_ARC = 4.5, WAVE_ARC_FACE = 2.4;
+
+    /** A cloud funnel's tile (blocks per repeat, the same round it and up it): its material's, at most MAX_TILES round it. */
+    private static double cloudTile(Spec s, double tile) {
+        return Math.max(tile, 2 * Math.PI * 0.5 * (s.width() + s.inner()) / MAX_TILES);
+    }
+
+    /**
+     * The most a closing cloud funnel's tiles shrink up it with its radius (its rows, and its cost, grow as they do; past
+     * this they are a little narrower than tall).
+     */
+    private static final double CLOUD_SHRINK = 0.5;
+
+    /** A cloud funnel's whole repeats round its middle radius (its start's: they shrink with a closing wall). */
+    private static int cloudAround(Spec s, double ut) {
+        return (int) Math.max(1, Math.round(2 * Math.PI * 0.5 * (s.width() + s.inner()) / ut));
+    }
 
     /** A wave's tile size (blocks per repeat): never more than {@link #MAX_TILES} across it or up its profile. */
     private static double waveTile(Spec s, double tile) {
@@ -536,6 +574,15 @@ final class SheetPainter {
                     bU = -3 * Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * aU;
                     aV = len / ut;
                     bV = -t * 0.3; // spun up out of the eye
+                } else if (m.cloud) {
+                    // cloud: square billows of one tile (5 blocks) round its middle and up its height, shrinking with a
+                    // closing wall as its radius does (no stretched streaks), turning with it, drifting up slowly
+                    double ut = cloudTile(s, tile);
+                    int around = cloudAround(s, ut);
+                    aU = around;
+                    bU = -Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * around;
+                    aV = s.from().distanceTo(s.to()) / (ut * Math.max(CLOUD_SHRINK, Fx2Hits.closes(s) ? Fx2Hits.funnelScale(s, t) : 1));
+                    bV = -t * 0.02;
                 } else {
                     double r = Math.max(w, s.inner()), len = Math.hypot(s.from().distanceTo(s.to()), w - s.inner());
                     double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
@@ -657,7 +704,7 @@ final class SheetPainter {
                     else colors(bodyCol, a, b, c, d);
                     be.quad(m.bodyLayer, q, col, bodyLight);
                     if (m.depth) {
-                        if (m.water) waterDepth(); // water: depth only where it is fairly opaque
+                        if (m.water || m.cloud) waterDepth(); // water, cloud: depth only where it is fairly opaque
                         be.quad(Layer.DEPTH, q, col, bodyLight);
                     }
                     if (deepOn && max4(deep, a, b, c, d) > 0.02f) {
@@ -903,6 +950,7 @@ final class SheetPainter {
     private int bodyColor(Mat m, int k, float fade) {
         float dp = deep[k];
         float sh = (m.lit ? shade[k] : 1) * (m.deep != null ? 1 - 0.28f * dp : 1);
+        if (m.cloud) sh *= 0.78f + 0.5f * (1 - dp); // self-shadowed: dark where it is deep (its underside), lighter tops
         float r = ch(m.tint, 16) * sh, g = ch(m.tint, 8) * sh, b = ch(m.tint, 0) * sh;
         if (m.crust != null) { // lava: white-hot where molten, a deep red glow under a cooled crust
             float cool = crust[k];
@@ -917,6 +965,12 @@ final class SheetPainter {
         float a = m.alpha * body[k] * fade * (m.fresnel ? 0.8f + 0.2f * dp + 0.2f * fres[k] : 1);
         if (m.rimGlow) a *= 0.18f + 0.82f * (float) Math.sqrt(fres[k]);
         if (m.rim > 0) a *= 1 - m.rim + m.rim * (0.4f + 0.8f * (float) Math.sqrt(fres[k]));
+        if (m.cloudFunnel) {
+            // a cloud funnel dissolves by its erosion (the band) instead of fading evenly: whole where its body is, ragged as it
+            // thins (its frayed top, its coming and going); thinner seen edge-on, so its outline is soft
+            float thr = 1.15f - 1.3f * body[k] * fade;
+            a = m.alpha * smoothf(thr - 0.15f, thr + 0.15f, band[k]) * (1 - 0.7f * fres[k]);
+        }
         return argb(Math.min(1, a), r, g, b);
     }
 

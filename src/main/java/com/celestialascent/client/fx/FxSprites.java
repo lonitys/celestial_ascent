@@ -31,4 +31,6 @@ public final class FxSprites {
     public static final String COBBLESTONE = "minecraft:block/cobblestone", DEEPSLATE = "minecraft:block/deepslate";
     public static final String PACKED_ICE = "minecraft:block/packed_ice", END_STONE = "minecraft:block/end_stone";
     public static final String IRON_BLOCK = "minecraft:block/iron_block";
+    /** Stage c (the Storm Titan): the cloud material's billows. */
+    public static final String CLOUD = CelestialAscent.MODID + ":block/fx_cloud";
 }

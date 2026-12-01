@@ -62,6 +62,15 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
         float t = animatable.stageGrowth(partialTick);
         float grow2 = animatable.stageBefore() < 1 ? t : 1, grow3 = animatable.stageBefore() < 2 ? t : 1;
         StageBones.apply(model, stage, grow2, grow3);
+        // parts the boss shows and hides by its own state (none for most bosses)
+        for (String name : animatable.toggledBones()) {
+            float shown = animatable.boneShown(name, partialTick);
+            model.getBone(name).ifPresent(b -> {
+                b.setHidden(shown <= 0);
+                b.setChildrenHidden(shown <= 0);
+                if (shown > 0) b.updateScale(shown, shown, shown);
+            });
+        }
     }
 
     /** Bosses grow a little with every stage. */

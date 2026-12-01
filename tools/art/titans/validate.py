@@ -49,6 +49,8 @@ TITANS = {
     "magma_titan": {
         # the 2.0 set (magma_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.4, 4.6), "legs": True,
+        # bones shown and hidden in the fight (MagmaTitan.SHELL_BONES), counted apart from the base cubes
+        "toggled": ("shell_",),
         "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.25, "walk_p2": 1.35, "walk_p3": 1.15,
                    "phase": 2.0},
         "anims": {},
@@ -176,14 +178,33 @@ def check_titan(name, spec, R):
             guard += 1
         return False
 
+    toggle_prefixes = tuple(spec.get("toggled", ()))
+
+    def in_toggled(bone):
+        """True for parts a boss shows and hides in a fight (CelestialBoss.toggledBones): the bone or one of its parents
+        starts with one of its spec's "toggled" prefixes (the Magma Titan's "shell_": its obsidian shell)."""
+        if not toggle_prefixes:
+            return False
+        cur, guard = bone, 0
+        while cur is not None and guard < 64:
+            if cur["name"].startswith(toggle_prefixes):
+                return True
+            cur = bmap.get(cur.get("parent"))
+            guard += 1
+        return False
+
     ncubes = 0
     nstage = 0
+    ntoggled = 0
     occupancy = np.zeros((th, tw), dtype=np.int16)
     for b in bones:
         staged = in_stage(b)
+        toggled = in_toggled(b)
         for c in b.get("cubes", []):
             if staged:
                 nstage += 1
+            elif toggled:
+                ntoggled += 1
             else:
                 ncubes += 1
             if not (is_vec3(c.get("origin")) and is_vec3(c.get("size"))):
@@ -207,6 +228,8 @@ def check_titan(name, spec, R):
         R.err(f"{name}: {ncubes} base cubes (want {lo_c}-{hi_c})")
     if nstage > 70:
         R.err(f"{name}: {nstage} stage cubes (want at most 70)")
+    if ntoggled > 40:
+        R.err(f"{name}: {ntoggled} toggled cubes (want at most 40)")
     head = bmap.get("head")
     if head and head.get("rotation") and any(head["rotation"]):
         R.warn(f"{name}: head bone has a rest rotation {head['rotation']} (look-at code may overwrite it)")
