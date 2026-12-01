@@ -756,6 +756,7 @@ final class SheetPainter {
                 deep[k] = (float) out[Fx2Shapes.DEEP];
                 crust[k] = lava ? terrace((float) out[Fx2Shapes.CRUST]) : (float) out[Fx2Shapes.CRUST];
                 dark[k] = (float) out[Fx2Shapes.SHADE];
+                nearA[k] = 1;
                 if (discNear) { // a rift right at the camera fades out instead of filling the view with its texture's pixels
                     float near = smoothf(DISC_NEAR_GONE, DISC_NEAR_FULL, (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]));
                     body[k] *= near;
@@ -763,6 +764,7 @@ final class SheetPainter {
                     deep[k] *= near;
                 } else if (nearSheet) { // a funnel, dome or jet right at the camera thins to clear: no wall of texture
                     float near = smoothf(NEAR_GONE, NEAR_FULL, (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]));
+                    nearA[k] = near; // (a fire's smoke thins to clear right at the camera: no glassy shell round a camera in it)
                     if (m.fire) near = FIRE_NEAR_FLOOR + (1 - FIRE_NEAR_FLOOR) * near; // standing in the fire: still in it
                     body[k] *= near;
                     band[k] *= near;
@@ -1258,7 +1260,7 @@ final class SheetPainter {
     // ------------------------------------------------------------------ fire
 
     /** Per grid point of a fire sheet: how far along its jet (0 its source, 1 its far end), and its ramp's colour. */
-    private final float[] ramp = new float[MAX * MAX];
+    private final float[] ramp = new float[MAX * MAX], nearA = new float[MAX * MAX];
     private final int[] bodyRamp = new int[MAX * MAX];
     private double fireT;
     /** How much of a fire sheet still shows right at the camera (standing in a breath, one is still in the fire). */
@@ -1287,7 +1289,7 @@ final class SheetPainter {
                 int k = j * nu + i;
                 ramp[k] = f;
                 bodyRamp[k] = c;
-                band[k] = smoke * body[k] * (0.55f + 0.45f * (1 - fres[k]));
+                band[k] = smoke * nearA[k] * Math.min(1, body[k] * 3) * (0.55f + 0.45f * (1 - fres[k]));
             }
         }
     }
