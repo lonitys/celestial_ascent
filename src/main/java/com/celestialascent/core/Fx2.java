@@ -152,7 +152,8 @@ public final class Fx2 {
     /*
      * Flag bits (the coordinator's allocation, docs/bosses2/LANE-GUIDE.md §3.10): 0-6 the base's, 7 Stars (SPREAD), 8-10
      * the forced quality, 11-12 the Titans' effects lane T2 (CLOSING, TURBULENT), 13 Empire (SHALLOW), 14 the polish pass
-     * (RING, from the Empire's reserve), 15 Stars (RIM), 16 Stars (reserved), 17-18 the Titans' lane T1 (reserved). Flags travel
+     * (RING, from the Empire's reserve), 15 Stars (RIM), 16 Stars (reserved), 17 the polish pass (FADE_IN, from T1's
+     * reserve), 18 T1 (reserved). Flags travel
      * as a VarInt: the high bits cost a byte at most.
      */
     private static final int QUALITY_SHIFT = 8;
