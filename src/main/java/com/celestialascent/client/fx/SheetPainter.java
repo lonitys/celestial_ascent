@@ -564,6 +564,8 @@ final class SheetPainter {
                int light) {
         discNear = uprightDisc(s);
         if (discNear) s = facingCamera(s, cx, cy, cz);
+        nearSheet = !discNear && !m.nearFade && nearFades(s);
+        if (nearSheet && s.kind() == Kind.DOME) fade *= insideDome(s, t, cx, cy, cz);
         double ground = s.kind() == Kind.WAVE ? Fx2Hits.waveFrontPoint(s, t).y : s.from().y;
         groundY = (float) (ground - cy);
         heightScale = (float) Math.max(1, s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? Fx2Shapes.vortexRim(s)
@@ -724,6 +726,11 @@ final class SheetPainter {
                 dark[k] = (float) out[Fx2Shapes.SHADE];
                 if (discNear) { // a rift right at the camera fades out instead of filling the view with its texture's pixels
                     float near = smoothf(DISC_NEAR_GONE, DISC_NEAR_FULL, (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]));
+                    body[k] *= near;
+                    band[k] *= near;
+                    deep[k] *= near;
+                } else if (nearSheet) { // a funnel, dome or jet right at the camera thins to clear: no wall of texture
+                    float near = smoothf(NEAR_GONE, NEAR_FULL, (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]));
                     body[k] *= near;
                     band[k] *= near;
                     deep[k] *= near;
@@ -1202,6 +1209,50 @@ final class SheetPainter {
         float sh = m.bandLit ? 0.8f + 0.2f * shade[k] : 1;
         float r = ch(m.bandTint, 16) * sh, g = ch(m.bandTint, 8) * sh, b = ch(m.bandTint, 0) * sh;
         return argb(m.bandAlpha * band[k] * fade * (m.nearFade ? near(k) : 1), r, g, b);
+    }
+
+    // ------------------------------------------------------------------ near the camera (funnels, domes, jets)
+
+    /** The sheet being drawn thins to clear near the camera ({@link #nearFades}). */
+    private boolean nearSheet;
+    /** A funnel, dome or jet is gone this near the camera (blocks) and whole from this far on (the nebula's own near fade). */
+    static final float NEAR_GONE = 1.5f, NEAR_FULL = 5f;
+    /** How much of a dome shows to a camera deep inside it (it thins toward this as the camera goes in). */
+    static final float INSIDE_DOME = 0.3f;
+
+    /**
+     * Whether a sheet thins to clear within a few blocks of the camera ({@link #NEAR_GONE} to {@link #NEAR_FULL}): a funnel
+     * (not a whirlpool: one stands in its bowl) or a dome at least {@link #NEAR_SIZE} wide, or a jet, so a camera in a
+     * breath, beside a vortex or inside a shell sees out of it instead of a wall of texture (a small thing, a thrown disc
+     * or a bubble round one creature, stays whole: it never fills the view). Waves, walls and pools stay whole (one stands
+     * on a pool; a wave's face is the thing to read). Nebula has its own (the same distances). Looks only.
+     */
+    static boolean nearFades(Spec s) {
+        return switch (s.kind()) {
+            case FUNNEL -> !s.has(Fx2.VORTEX) && Math.max(s.width(), s.inner()) >= NEAR_SIZE;
+            case DOME -> s.width() >= NEAR_SIZE;
+            case TUBE -> true;
+            default -> false;
+        };
+    }
+
+    /** The least radius of a funnel or dome that thins near the camera (blocks). */
+    static final double NEAR_SIZE = 1.5;
+
+    /**
+     * How much of a dome shows to a camera at {@code (cx, cy, cz)}: all from outside, thinning to {@link #INSIDE_DOME} as
+     * the camera goes inside its shell (over the outer fifth of its radius), so a camera inside a blast sees through it.
+     */
+    static float insideDome(Spec s, double t, double cx, double cy, double cz) {
+        double sc = Fx2Hits.domeScale(s, t);
+        if (!(sc > 1e-4)) return 1;
+        boolean sphere = s.has(Fx2.SPHERE);
+        double oy = s.from().y + (sphere ? s.height() : 0);
+        double dy = cy - oy;
+        if (!sphere && dy < -0.5) return 1; // under a dome's foot: outside it
+        double rw = Math.max(0.1, s.width() * sc), rh = Math.max(0.1, s.height() * sc);
+        double rho = Math.sqrt(sq((cx - s.from().x) / rw) + sq(Math.max(0, sphere ? Math.abs(dy) : dy) / rh) + sq((cz - s.from().z) / rw));
+        return 1 - (1 - INSIDE_DOME) * (1 - smoothf(0.8f, 1f, (float) rho));
     }
 
     /** How much of a nebula sheet shows at grid point k: none within 1.5 blocks of the camera, all from 5 blocks out. */
