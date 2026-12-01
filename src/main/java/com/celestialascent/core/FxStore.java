@@ -31,6 +31,13 @@ import java.util.function.IntPredicate;
 public final class FxStore {
     /** Ticks a stopped effect takes to fade out. */
     public static final int FADE_TICKS = 6;
+    /**
+     * Ticks a sheet or volume that arrives already part run ({@code fxStartedAgo}, a late joiner's re-send) takes to fade
+     * in on this client, whatever its age: without it a pre-rolled effect pops in at full size (the Tide's tsunami
+     * appearing behind the titan as a swell). One that starts at age 0 grows in by its own shape and does not fade in;
+     * beams, bolts, arcs and debris never do (an instant laser stands at full strength on its first tick, as its hit).
+     */
+    public static final int FADE_IN_TICKS = 6;
     /** Client ticks an effect waits for its boss's entity before it is dropped (payload and entity in either order). */
     public static final int GONE_GRACE = 10;
     /** Most effects kept per boss, and in all; the one that ends soonest drops first. */
@@ -59,6 +66,11 @@ public final class FxStore {
         double aimedAt = Double.NaN, earlierAt = Double.NaN;
         /** Clock tick it was stopped on, or {@link Long#MIN_VALUE}. */
         long stoppedAt = Long.MIN_VALUE;
+        /** Clock tick it first arrived on this client (kept when it is sent again), and whether it fades in from there. */
+        long arrived;
+        boolean fadesIn;
+        /** Client ticks it has been shown (they run on while the game is frozen, the clock does not), and when it stopped. */
+        int shown, shownAtStop;
         int missing;
         /** The renderer's own data for this effect (looks sampled once, its quality), or null. */
         public Object cache;
@@ -91,10 +103,27 @@ public final class FxStore {
             return now - start;
         }
 
-        /** 1 while it runs, falling to 0 over {@link #FADE_TICKS} once stopped. */
+        /**
+         * 1 while it runs, falling to 0 over {@link #FADE_TICKS} once stopped; a sheet or volume that arrived part run rises
+         * from 0 over its first {@link #FADE_IN_TICKS} ticks on this client ({@link #fadesIn}).
+         */
         public double fade(double now) {
-            if (stoppedAt == Long.MIN_VALUE) return 1;
-            return Fx2Shapes.clamp(1 - (now - stoppedAt) / FADE_TICKS, 0, 1);
+            if (stoppedAt == Long.MIN_VALUE) return ramp(now, shown);
+            // stopped: from the level it had reached (one stopped while it faded in goes on from there, never brighter)
+            return ramp(stoppedAt, shownAtStop) * Fx2Shapes.clamp(1 - (now - stoppedAt) / FADE_TICKS, 0, 1);
+        }
+
+        /** Its fade-in at clock time {@code now} with {@code shownTicks} client ticks shown (1 when it does not fade in). */
+        private double ramp(double now, int shownTicks) {
+            if (!fadesIn) return 1;
+            // over its first shown ticks: by the clock, or by client ticks where the game stands frozen
+            double f = Fx2Shapes.clamp(Math.max(now - arrived, shownTicks) / FADE_IN_TICKS, 0, 1);
+            return f * f * (3 - 2 * f);
+        }
+
+        /** Whether it fades in on this client (a sheet or volume that arrived part run: {@link #FADE_IN_TICKS}). */
+        public boolean fadesIn() {
+            return fadesIn;
         }
 
         public boolean stopped() {
@@ -150,8 +179,13 @@ public final class FxStore {
                 Fx2.Spec spec = msg.spec().problem() == null ? msg.spec() : msg.spec().sanitized();
                 if (spec == null) return;
                 long key = key(msg.entity(), msg.id());
-                remove(entries.get(key)); // sent again (a re-track): replaces, never doubles
+                Entry old = entries.get(key);
+                remove(old); // sent again (a re-track): replaces, never doubles
                 Entry e = new Entry(msg.entity(), msg.id(), spec, now - Math.max(0, msg.elapsed()));
+                // a pre-rolled sheet or volume fades in from where it first came (a re-send does not fade it in again)
+                e.arrived = old != null ? old.arrived : now;
+                e.shown = old != null ? old.shown : 0;
+                e.fadesIn = old != null ? old.fadesIn : msg.elapsed() > 0 && (spec.kind().isSheet() || spec.kind() == Fx2.Kind.VOLUME);
                 entries.put(key, e);
                 int n = perEntity.merge(e.entity, 1, Integer::sum);
                 if (n > MAX_PER_ENTITY) remove(endingSoonest(e.entity));
@@ -159,10 +193,18 @@ public final class FxStore {
             }
             case BossFxPayload.STOP -> {
                 Entry e = entries.get(key(msg.entity(), msg.id()));
-                if (e != null && !e.stopped()) e.stoppedAt = now;
+                if (e != null && !e.stopped()) {
+                    e.stoppedAt = now;
+                    e.shownAtStop = e.shown;
+                }
             }
             case BossFxPayload.CLEAR -> {
-                for (Entry e : entries.values()) if (e.entity == msg.entity() && !e.stopped()) e.stoppedAt = now;
+                for (Entry e : entries.values()) {
+                    if (e.entity == msg.entity() && !e.stopped()) {
+                        e.stoppedAt = now;
+                        e.shownAtStop = e.shown;
+                    }
+                }
             }
             case BossFxPayload.AIM -> {
                 Entry e = entries.get(key(msg.entity(), msg.id()));
@@ -212,6 +254,7 @@ public final class FxStore {
             else if (e.stopped() && now - e.stoppedAt >= FADE_TICKS) gone = true;
             else if (present.test(e.entity)) {
                 e.missing = 0;
+                e.shown++;
                 gone = false;
             } else {
                 gone = ++e.missing > GONE_GRACE;
