@@ -21,11 +21,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.List;
 
 /**
- * The Void Sovereign's real effects (Bosses 2.0 stage c, Fx 2.0): its chains and snare are tendrils of void that follow
- * their victims (re-aimed every tick) and its snare strikes as a beam of void; black_hole is a whirlpool of void whose drawn
- * rim is the pull's reach; its shadow steps open rifts at both ends; its meteors burst under a shell of void over their
- * circles; its stage-3 darkness is a volume of void motes with their dark fog; each starts and stops with its attack, the
- * long ones reach a player who comes along later, the stage change has its own burst.
+ * The Void Sovereign's real effects (Bosses 2.0 stage c, Fx 2.0): its chains and snare are beams of void with a violet arc
+ * along them that follow their victims (re-aimed every tick) and its snare strikes as a beam of void; black_hole is a
+ * whirlpool of void whose drawn rim is the pull's reach; its shadow steps open rifts at both ends; its cleave is a blade of
+ * void sweeping its cone; its meteors fall as balls of void trailing a beam of void and burst under a shell of void over
+ * their circles; the throne's trenches are void motes and a ring of void along their edge (no pool); its stage-3 darkness
+ * is a volume of void motes with their dark fog; each starts and stops with its attack, the long ones reach a player who
+ * comes along later, the stage change has its own burst.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -62,31 +64,47 @@ public final class VoidFxTests {
         return boss.runningFx().stream().filter(f -> f.spec().kind() == kind && f.spec().material() == material).toList();
     }
 
+    /** Its chains running now: the beams of void ({@link VoidSovereign#CHAIN_GLOW}) and the violet arcs along them. */
+    private static List<Fx2.Handle> chainBeams(CelestialBoss boss) {
+        return running(boss, Kind.BEAM, Material.VOID).stream().filter(f -> Math.abs(f.spec().width() - VoidSovereign.CHAIN_GLOW) < 1e-4).toList();
+    }
+
+    private static List<Fx2.Handle> chainArcs(CelestialBoss boss) {
+        return boss.runningFx().stream().filter(f -> f.spec().kind() == Kind.ARC && f.spec().color() == VoidSovereign.VIOLET
+                && Math.abs(f.spec().width() - VoidSovereign.CHAIN_ARC) < 1e-4).toList();
+    }
+
     /**
-     * void_chains: a tendril of void from its chest to each chained creature, following it as it moves (re-aimed every
-     * tick), for the whole channel; cut short, they go.
+     * void_chains: a chain of void from its chest to each chained creature (a pulsing beam of void and a violet arc
+     * crackling along it, so it reads by day and in the dark), following it as it moves (re-aimed every tick), for the
+     * whole channel; cut short, they go.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "sovereign_fx_chains")
-    public static void chainsAreTendrilsThatFollow(GameTestHelper h) {
+    public static void chainsAreBeamsOfVoidThatFollow(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         VoidSovereign boss = setUp(h, AT, 1, p);
         BossAttack a = boss.attack("void_chains");
         Vec3[] tip = {null};
         h.runAfterDelay(START, () -> boss.forceAttack(a, p));
         h.runAfterDelay(START + 2 + a.impactTick() + 5, () -> {
-            List<Fx2.Handle> t = running(boss, Kind.TUBE, Material.VOID);
-            CoreTests.eq(h, 1, t.size(), "a tendril of void to the one chained");
+            List<Fx2.Handle> t = chainBeams(boss), arcs = chainArcs(boss);
+            CoreTests.eq(h, 1, t.size(), "a beam of void to the one chained");
+            CoreTests.eq(h, 1, arcs.size(), "a violet arc along it");
+            check(h, t.getFirst().spec().has(Fx2.PULSE), "pulsing");
             Vec3 mid = p.position().add(0, p.getBbHeight() * 0.55, 0);
             check(h, t.getFirst().spec().to().distanceTo(mid) < 0.4, "to it: " + t.getFirst().spec().to() + " vs " + mid);
-            check(h, Fx2Hits.life(t.getFirst().spec()) >= a.duration(), "for the whole channel");
+            check(h, arcs.getFirst().spec().to().distanceTo(t.getFirst().spec().to()) < 1e-6
+                    && arcs.getFirst().spec().from().distanceTo(t.getFirst().spec().from()) < 1e-6, "the arc along the beam");
+            check(h, Fx2Hits.life(t.getFirst().spec()) >= a.duration() && Fx2Hits.life(arcs.getFirst().spec()) >= a.duration(), "for the whole channel");
             tip[0] = t.getFirst().spec().to();
             p.teleportTo(p.getX() + 1.5, p.getY(), p.getZ());
         });
         h.runAfterDelay(START + 2 + a.impactTick() + 8, () -> {
-            Fx2.Handle t = running(boss, Kind.TUBE, Material.VOID).getFirst();
+            Fx2.Handle t = chainBeams(boss).getFirst(), arc = chainArcs(boss).getFirst();
             check(h, t.spec().to().distanceTo(tip[0]) > 1, "it follows the one chained: " + t.spec().to());
+            check(h, arc.spec().to().distanceTo(t.spec().to()) < 1e-6, "its arc with it");
             boss.abortAttack();
-            check(h, !t.running(), "cut short, the chain goes");
+            check(h, !t.running() && !arc.running(), "cut short, the chain goes");
             done(h, boss, p);
             h.succeed();
         });
@@ -100,8 +118,20 @@ public final class VoidFxTests {
     public static void blackHolePullsAsFarAsItIsDrawn(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         VoidSovereign boss = setUp(h, AT, 0, p);
+        Vec3 c = h.absoluteVec(MID);
+        ServerPlayer inside = ColossusFxTests.rimPlayer(h, c, VoidSovereign.HOLE_PULL_RADIUS - 0.6),
+                outside = ColossusFxTests.rimPlayer(h, c, VoidSovereign.HOLE_PULL_RADIUS + 0.6);
+        double[] pulled = ColossusFxTests.rimWatch(h, inside, outside);
+        h.onEachTick(() -> p.teleportTo(c.x, c.y, c.z)); // its target stays on the vortex's middle
         BossAttack a = boss.attack("black_hole");
-        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.runAfterDelay(START, () -> {
+            pulled[0] = pulled[1] = 0;
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + 2 + a.impactTick() + 4, () -> {
+            check(h, pulled[0] > 1e-4, "one just inside the drawn rim is pulled: " + pulled[0]);
+            CoreTests.eq(h, 0.0, pulled[1], "the pull on one just outside the drawn rim");
+        });
         h.runAfterDelay(START + 3, () -> {
             List<Fx2.Handle> w = running(boss, Kind.FUNNEL, Material.VOID).stream().filter(f -> f.spec().has(Fx2.VORTEX)).toList();
             CoreTests.eq(h, 1, w.size(), "a vortex of void from the windup on");
@@ -124,6 +154,46 @@ public final class VoidFxTests {
             }
             check(h, got, "a newcomer gets the vortex at its age");
             h.getLevel().getServer().getPlayerList().remove(late);
+            CoreTests.eq(h, 0.0, pulled[1], "the pull on one just outside the drawn rim, all through");
+            done(h, boss, p, inside, outside);
+            h.succeed();
+        });
+    }
+
+    /**
+     * void_cleave's blade: a beam of void sweeping its cone over {@link VoidSovereign#BLADE_SWEEP} ticks from its impact
+     * (re-aimed as it turns), the crescent's sheets of void rising behind it; it goes once it has swept.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_fx_cleave")
+    public static void cleaveSweepsABladeOfVoid(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
+        VoidSovereign boss = setUp(h, AT, 0, p);
+        BossAttack a = boss.attack("void_cleave");
+        double[] first = {Double.NaN};
+        Fx2.Handle[] blade = {null};
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.onEachTick(() -> {
+            if (blade[0] != null) return;
+            List<Fx2.Handle> b = running(boss, Kind.BEAM, Material.VOID).stream()
+                    .filter(f -> Math.abs(f.spec().width() - VoidSovereign.BLADE_GLOW) < 1e-4).toList();
+            if (b.isEmpty()) return;
+            blade[0] = b.getFirst();
+            first[0] = Math.toDegrees(Math.atan2(blade[0].spec().to().z - blade[0].spec().from().z, blade[0].spec().to().x - blade[0].spec().from().x));
+        });
+        h.runAfterDelay(START + 2 + a.impactTick() + VoidSovereign.BLADE_SWEEP - 1, () -> {
+            check(h, blade[0] != null, "a blade of void from the impact on");
+            Fx2.Spec s = blade[0].spec();
+            double now = Math.toDegrees(Math.atan2(s.to().z - s.from().z, s.to().x - s.from().x));
+            double turned = Math.abs(((now - first[0]) % 360 + 540) % 360 - 180);
+            // first seen already turned toward the target (each aim is sent ahead of the clients' ease), it ends at the far edge
+            check(h, turned > VoidSovereign.CLEAVE_HALF_ANGLE * 0.8, "it sweeps across the cone: " + turned + " degrees");
+            double toTarget = Math.toDegrees(Math.atan2(p.getZ() - boss.getZ(), p.getX() - boss.getX()));
+            double off = Math.abs(((now - toTarget) % 360 + 540) % 360 - 180);
+            check(h, Math.abs(off - VoidSovereign.CLEAVE_HALF_ANGLE * 0.9) < 8, "out to the cone's far edge: " + off + " degrees off its aim");
+            check(h, running(boss, Kind.WALL, Material.VOID).size() >= 3, "the crescent's sheets of void rising behind it");
+        });
+        h.runAfterDelay(START + 2 + a.impactTick() + VoidSovereign.BLADE_SWEEP + 2, () -> {
+            check(h, !blade[0].running(), "it goes once it has swept");
             done(h, boss, p);
             h.succeed();
         });
@@ -154,20 +224,84 @@ public final class VoidFxTests {
         });
     }
 
-    /** A meteor bursts where it lands: a shell of void over exactly its circle, shards of crying obsidian, chunks of the ground. */
+    /**
+     * A meteor falls as a ball of void with a beam of void streaking behind it (re-aimed as it falls), reaches the ground on
+     * the tick it lands and goes; it bursts where it lands: a shell of void over exactly its circle, shards of crying
+     * obsidian, chunks of the ground.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_fx_meteors")
     public static void meteorsBurstOverTheirCircles(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         VoidSovereign boss = setUp(h, AT, 0, p);
         BossAttack a = boss.attack("void_meteors");
+        Fx2.Handle[] body = {null};
+        double[] high = {0};
         h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.runAfterDelay(START + 2 + a.impactTick() + 3, () -> {
+            List<Fx2.Handle> bodies = running(boss, Kind.DOME, Material.VOID).stream()
+                    .filter(d -> d.spec().has(Fx2.SPHERE) && Math.abs(d.spec().width() - VoidSovereign.METEOR_BODY) < 1e-4).toList();
+            CoreTests.eq(h, 1, bodies.size(), "the first meteor falls as a ball of void");
+            body[0] = bodies.getFirst();
+            high[0] = body[0].spec().from().y - p.getY();
+            check(h, high[0] > 8, "high above the ground: " + high[0]);
+            check(h, running(boss, Kind.BEAM, Material.VOID).stream().anyMatch(b -> Math.abs(b.spec().width() - VoidSovereign.METEOR_TRAIL_GLOW) < 1e-4
+                    && b.spec().to().distanceTo(body[0].spec().from().add(0, VoidSovereign.METEOR_BODY, 0)) < 1e-6), "a beam of void streaking behind it");
+        });
+        double[] last = {Double.NaN};
+        h.onEachTick(() -> {
+            if (body[0] != null && body[0].running()) last[0] = body[0].spec().from().y - p.getY();
+        });
         h.runAfterDelay(START + 2 + a.impactTick() + VoidSovereign.METEOR_FALL + 1, () -> {
+            check(h, !body[0].running(), "landed, its ball of void goes");
+            check(h, Math.abs(last[0]) < 0.3, "drawn reaching the ground by the tick it lands: " + last[0]);
             check(h, running(boss, Kind.DOME, Material.VOID).stream().anyMatch(d -> Math.abs(d.spec().width() - VoidSovereign.METEOR_RADIUS) < 1e-4
                     && Math.hypot(d.spec().from().x - p.getX(), d.spec().from().z - p.getZ()) < 6), "a shell of void over the first circle");
             check(h, boss.runningFx().stream().anyMatch(f -> f.spec().kind() == Kind.DEBRIS && Fx2Shapes.debrisPiece(f.spec()) == Fx2.Piece.ARMOR),
                     "shards of crying obsidian");
             done(h, boss, p);
             h.succeed();
+        });
+    }
+
+    /**
+     * The throne's open trenches are drawn without a pool over them: void motes rising out of them from the innermost open
+     * ring out to the edge (their dark fog), and a ring of void along their inner edge ({@link VoidSovereign#RIM_SEGMENTS}
+     * beams of void), re-aimed onto the new edge as the next ring crumbles (the same beams, still running).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "sovereign_fx_throne")
+    public static void throneTrenchesAreMotesAndARim(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        VoidSovereign boss = setUp(h, AT, 2, p);
+        BossAttack a = boss.attack("abyssal_throne");
+        List<Fx2.Handle> rim = new java.util.ArrayList<>();
+        int[] seen = {0};
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.onEachTick(() -> {
+            if (!boss.throneRunning() || seen[0] >= 2) return;
+            long now = h.getLevel().getGameTime();
+            int ring = seen[0];
+            if (now != boss.ringCrumbleAt(ring) + 2) return;
+            seen[0]++;
+            Vec3 mid = Vec3.atBottomCenterOf(boss.throneCentre());
+            double inner = VoidSovereign.ringRadii(ring)[0];
+            check(h, running(boss, Kind.POOL, Material.VOID).stream().noneMatch(f -> f.spec().width() >= VoidSovereign.THRONE_OUTER - 1e-4),
+                    "no pool over the trenches");
+            check(h, running(boss, Kind.VOLUME, Material.VOID).stream().anyMatch(f -> Math.abs(f.spec().width() - VoidSovereign.THRONE_OUTER) < 1e-4
+                    && Math.abs(f.spec().inner() - inner) < 1e-4), "void motes rising out of the trenches from ring " + ring + " out");
+            List<Fx2.Handle> r = running(boss, Kind.BEAM, Material.VOID).stream()
+                    .filter(f -> Math.abs(f.spec().width() - VoidSovereign.RIM_GLOW) < 1e-4).toList();
+            CoreTests.eq(h, VoidSovereign.RIM_SEGMENTS, r.size(), "a ring of void along their inner edge");
+            for (Fx2.Handle f : r) {
+                for (Vec3 e : new Vec3[]{f.spec().from(), f.spec().to()}) {
+                    check(h, Math.abs(Math.hypot(e.x - mid.x, e.z - mid.z) - inner) < 1e-3, "on the edge (" + inner + "): " + e);
+                }
+            }
+            if (ring == 0) rim.addAll(r);
+            else check(h, rim.stream().allMatch(Fx2.Handle::running) && r.containsAll(rim), "the same beams, re-aimed onto the new edge");
+            if (seen[0] == 2) {
+                done(h, boss, p);
+                h.succeed();
+            }
         });
     }
 
