@@ -98,11 +98,13 @@ public final class LeviathanRuinTests {
 
     /**
      * On the whole sanctum no other piece hangs on the arena's island (R-2c): no rim column lies under another piece, and the
-     * bridges start a block or two off the island's edge (a jump; the break takes nothing they rest on).
+     * bridges start a block or two off the island's edge (a jump; the break takes nothing they rest on); in every core
+     * variant and turn (3 x 4 whole starts).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 900, batch = BATCH)
     public static void leviathanBridgesHangOnNoRimColumn(GameTestHelper h) {
-        SanctumChecks.placed(h, LEVIATHAN, GEN_X + 500, Z, (start, altar) -> {
+        for (long seed : SanctumChecks.everyCoreAndTurn(h.getLevel(), LEVIATHAN, GEN_X + 500, Z))
+        SanctumChecks.placedStart(h, LEVIATHAN, RuinChecks.start(h.getLevel(), LEVIATHAN, GEN_X + 500, Z, seed), (start, altar) -> {
             var level = h.getLevel();
             NebulaLeviathan boss = SanctumChecks.boss(level, Stars.LEVIATHAN.get(), altar, 2, 3);
             boss.setNoAi(true);

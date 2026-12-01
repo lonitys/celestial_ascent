@@ -67,10 +67,14 @@ public class StarPortalBlock extends Block {
     /** How far from the gate's column {@link #arrival} looks for a clear spot (blocks). */
     public static final int ARRIVAL_SEARCH = 48;
 
+    /** Where the fallback platform goes over the void with no ground near: over the plain (184 to 193), not in the sponge. */
+    public static final int FALLBACK_Y = 196;
+
     /**
      * Takes an arrival from the gate at (x, z) to the Fallen Stars: finds its spot ({@link #arrival}), turns the natural
-     * starstone there into the return portal, and returns where the traveller stands. Over the void with no ground near (no
-     * spot found) a small platform of starstone bricks at y 110 carries both, as before.
+     * starstone there into the return portal (or reuses the one an earlier trip from the same gate made), and returns where
+     * the traveller stands. Over the void with no ground near (no spot found) a small platform of starstone bricks at
+     * {@link #FALLBACK_Y} carries both.
      */
     public static BlockPos arrive(ServerLevel stars, int x, int z) {
         return arrive(stars, x, z, arrival(stars, x, z));
@@ -79,11 +83,13 @@ public class StarPortalBlock extends Block {
     /** {@link #arrive(ServerLevel, int, int)} with the arrival found already (null: the platform). */
     public static BlockPos arrive(ServerLevel stars, int x, int z, Arrival a) {
         if (a == null) {
-            BlockPos stand = Travel.platform(stars, new BlockPos(x, 110, z), Stars.STARSTONE_BRICKS.get().defaultBlockState(), 3);
-            stars.setBlockAndUpdate(new BlockPos(x + 3, 110, z), Stars.STAR_PORTAL.get().defaultBlockState());
+            BlockPos stand = Travel.platform(stars, new BlockPos(x, FALLBACK_Y, z), Stars.STARSTONE_BRICKS.get().defaultBlockState(), 3);
+            stars.setBlockAndUpdate(new BlockPos(x + 3, FALLBACK_Y, z), Stars.STAR_PORTAL.get().defaultBlockState());
             return stand;
         }
-        stars.setBlockAndUpdate(a.portal(), Stars.STAR_PORTAL.get().defaultBlockState());
+        if (!stars.getBlockState(a.portal()).is(Stars.STAR_PORTAL.get())) {
+            stars.setBlockAndUpdate(a.portal(), Stars.STAR_PORTAL.get().defaultBlockState());
+        }
         return a.stand();
     }
 
@@ -119,7 +125,9 @@ public class StarPortalBlock extends Block {
     private static Arrival arrivalAt(ServerLevel level, int x, int z, java.util.function.Predicate<BlockState> natural) {
         BlockPos ground = naturalGround(level, x, z, natural);
         if (ground == null) return null;
-        BlockPos portal = naturalGround(level, x + 3, z, natural);
+        // the portal's column: natural ground, or the return portal an earlier trip from this column made (reused: repeated
+        // trips do not scatter portals)
+        BlockPos portal = naturalGround(level, x + 3, z, natural.or(st -> st.is(Stars.STAR_PORTAL.get())));
         if (portal == null || Math.abs(portal.getY() - ground.getY()) > 2) return null;
         return new Arrival(ground.above(), portal);
     }

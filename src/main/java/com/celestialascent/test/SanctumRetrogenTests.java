@@ -60,6 +60,52 @@ public final class SanctumRetrogenTests {
         h.succeed();
     }
 
+    /**
+     * The same through the retrogen itself ({@code Retrogen.process}): a fallen_sanctums cell whose spot lies within a cell of
+     * a synthetic old seraph sanctum is decided "none" with that reason, before any site search (removing the hook leaves it
+     * waiting for its site search instead).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "retrogen")
+    public static void retrogenSkipsNewSanctumCellsNearOldOnes(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        long seed = level.getSeed();
+        OldSanctums.Old old = OldSanctums.OLD.get(0);
+        int s = old.placement().spacing();
+        ChunkPos o = old.placement().getPotentialStructureChunk(seed, Math.floorDiv(66000 >> 4, s) * s, Math.floorDiv(14000 >> 4, s) * s);
+        var set = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET).get(OldSanctums.SET);
+        h.assertTrue(set != null, "the sanctums' set");
+        var p = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) set.placement();
+        int n = p.spacing();
+        String key = null;
+        ChunkPos origin = null;
+        for (int cx = Math.floorDiv(o.x, n) - 1; cx <= Math.floorDiv(o.x, n) + 1 && key == null; cx++) {
+            for (int cz = Math.floorDiv(o.z, n) - 1; cz <= Math.floorDiv(o.z, n) + 1 && key == null; cz++) {
+                ChunkPos c = p.getPotentialStructureChunk(seed, cx * n, cz * n);
+                if (Math.max(Math.abs(c.x - o.x), Math.abs(c.z - o.z)) <= OldSanctums.CHUNKS && !c.equals(o)) {
+                    key = OldSanctums.SET + "|" + cx + "|" + cz;
+                    origin = c;
+                }
+            }
+        }
+        h.assertTrue(key != null, "a new cell within a cell of the old sanctum");
+        Structure seraph = RuinPlacer.structure(level, old.structure()).orElseThrow().value();
+        LevelChunk chunk = level.getChunk(o.x, o.z);
+        level.getChunk(origin.x, origin.z); // the new cell's spot exists in full (explored land)
+        var before = new HashMap<>(chunk.getAllStarts());
+        var data = com.celestialascent.retrogen.RetrogenData.get(level);
+        data.cells().remove(key);
+        try {
+            chunk.setStartForStructure(seraph, start(level, seraph, o, "celestialascent:stars/seraph_sanctum"));
+            String result = com.celestialascent.retrogen.Retrogen.process(level, key, true);
+            h.assertTrue(result.contains("old sanctum"), "the cell is skipped for the old sanctum: " + result);
+            CoreTests.eq(h, com.celestialascent.retrogen.RetrogenData.Status.NONE, data.entry(key).status, "the cell's status");
+        } finally {
+            chunk.setAllStarts(before);
+            data.cells().remove(key);
+        }
+        h.succeed();
+    }
+
     private static StructureStart start(ServerLevel level, Structure structure, ChunkPos at, String template) {
         StructurePoolElement element = StructurePoolElement.single(template).apply(StructureTemplatePool.Projection.RIGID);
         BlockPos pos = at.getWorldPosition().atY(120);
