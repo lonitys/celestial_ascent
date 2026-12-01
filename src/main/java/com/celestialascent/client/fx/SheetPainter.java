@@ -388,11 +388,11 @@ final class SheetPainter {
                 m.bandAlpha = 0.42f;
                 m.bandLit = false;
             }
-            case CLOUD -> { // storm cloud: soft, nearly opaque slate billows, lit by the world, no band, no glint
+            case CLOUD -> { // storm cloud: soft slate billows, lit by the world, no band, no glint
                 m.flow = m.still = be.sprite(FxSprites.CLOUD);
                 m.bodyLayer = Layer.SHEET;
-                m.tint = s.color() != 0 ? s.color() : 0x9AA3AE;
-                m.alpha = 0.98f;
+                m.tint = s.color() != 0 ? s.color() : 0xB0B8C2; // a light slate (it read heavy, a darker 0x9AA3AE)
+                m.alpha = 0.9f;
                 m.lit = true;
                 m.cloud = true;
                 m.cloudFunnel = s.kind() == Kind.FUNNEL; // dissolves by its frayed top's erosion
@@ -1039,7 +1039,7 @@ final class SheetPainter {
     private int bodyColor(Mat m, int k, float fade) {
         float dp = deep[k];
         float sh = (m.lit ? shade[k] : 1) * (m.deep != null ? 1 - 0.28f * dp : 1);
-        if (m.cloud) sh *= 0.78f + 0.5f * (1 - dp); // self-shadowed: dark where it is deep (its underside), lighter tops
+        if (m.cloud) sh *= 0.84f + 0.42f * (1 - dp); // self-shadowed: dark where it is deep (its underside), lighter tops
         float r = ch(m.tint, 16) * sh, g = ch(m.tint, 8) * sh, b = ch(m.tint, 0) * sh;
         if (m.crust != null) { // lava: white-hot where molten, a deep red glow under a cooled crust
             float cool = crust[k];
@@ -1068,8 +1068,9 @@ final class SheetPainter {
         if (m.cloudFunnel) {
             // a cloud funnel dissolves by its erosion (the band) instead of fading evenly: whole where its body is, ragged as it
             // thins (its frayed top, its coming and going); thinner seen edge-on, so its outline is soft
-            float thr = 1.15f - 1.3f * body[k] * fade;
-            a = m.alpha * smoothf(thr - 0.15f, thr + 0.15f, band[k]) * (1 - 0.7f * fres[k]);
+            // (a wide dissolving edge, so its crowns are soft, not spiky; eroded more where seen edge-on, at its silhouette)
+            float thr = 1.15f - 1.3f * body[k] * fade + 0.3f * fres[k];
+            a = m.alpha * smoothf(thr - 0.3f, thr + 0.3f, band[k]) * (1 - 0.55f * fres[k]);
         }
         if (m.nearFade) a *= near(k);
         return argb(Math.min(1, a), r, g, b);

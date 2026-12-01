@@ -496,9 +496,14 @@ public final class Fx2Shapes {
         double wobAmp = closes(s) ? Math.min(0.07, 0.5 / Math.max(1, s.width())) : 0.07;
         double wob = 1 + wobAmp * noise(Math.cos(a - spin) * 1.6, Math.sin(a - spin) * 1.6, v * 2.2 - t * 0.04, seed);
         double r = funnelRadius(s, t, v) * wob;
+        boolean cloud = s.material() == Fx2.Material.CLOUD;
+        double cap = cloud ? smooth(CLOUD_CAP_FROM, 1, v) : 0;
+        // cloud: its top spreads out and bends over (a soft cap, as a storm's cloud tops spread): from above the wall shows
+        // the cap's upper side, not its thin edge (it read as a faint ring of haze from high up)
+        if (cap > 0) r *= 1 + cloudFlare(s) * Math.pow(cap, 1.6);
         double sway = 0.12 * s.width() * v;
         double s1 = sway * noise(t * 0.04, 1.3, 0.7, seed), s2 = sway * noise(t * 0.04, 7.1, 3.3, seed);
-        double c1 = Math.cos(a) * r + s1, c2 = Math.sin(a) * r + s2, h = v * rise;
+        double c1 = Math.cos(a) * r + s1, c2 = Math.sin(a) * r + s2, h = (v - CLOUD_CAP_DROP * cap * cap) * rise;
         out[X] = from.x + ax * h + e[0] * c1 + e[3] * c2;
         out[Y] = from.y + ay * h + e[1] * c1 + e[4] * c2;
         out[Z] = from.z + az * h + e[2] * c1 + e[5] * c2;
@@ -516,9 +521,23 @@ public final class Fx2Shapes {
             // cloud: its top quarter to third thins out raggedly (no hard rim: a storm's cloud, not a tub); the foot (a
             // closing wall's hit ring) stays whole. The band is its erosion, which the painter dissolves it by.
             double fray = noise(Math.cos(a - spin) * 2.2, Math.sin(a - spin) * 2.2, v * 3 - t * 0.05, seed + 29);
-            out[BODY] = body * (1 - smooth(0.62 + 0.16 * fray, 0.97, v));
+            out[BODY] = body * (1 - smooth(0.74 + 0.12 * fray, 1.0, v));
             out[BAND] = clamp(0.5 + 0.5 * fray, 0, 1);
+            out[DEEP] = Math.min(out[DEEP], 0.15 + 0.7 * (1 - v) * (1 - cap)); // the cap's top lit like the tops of clouds
         }
+    }
+
+    /** A cloud funnel's cap: from this far up it spreads out and bends over ({@link #funnel}). */
+    static final double CLOUD_CAP_FROM = 0.55;
+    /** How far (a share of its height) a cloud funnel's top bends down as its cap spreads out. */
+    static final double CLOUD_CAP_DROP = 0.16;
+
+    /**
+     * How far a cloud funnel's cap spreads out at its top, a share of its radius: up to 0.3, at most half its height
+     * across (a low whirl's cap stays small).
+     */
+    static double cloudFlare(Spec s) {
+        return Math.min(0.3, 0.5 * s.from().distanceTo(s.to()) / Math.max(0.5, Math.max(s.width(), s.inner())));
     }
 
     /** A {@link Fx2#TURBULENT} tube's swelling and pinching along it, and its lumps (shares of its radius, looks only). */
@@ -1214,9 +1233,10 @@ public final class Fx2Shapes {
                 return new AABB(Math.min(from.x, to.x) - side, Math.min(from.y, to.y) - down, Math.min(from.z, to.z) - side,
                         Math.max(from.x, to.x) + side, Math.max(from.y, to.y) + (ice ? 1.45 : 1.1) * h + 0.01, Math.max(from.z, to.z) + side);
             }
-            case FUNNEL -> { // wobble, sway; an ice funnel's crystals round its rim
+            case FUNNEL -> { // wobble, sway; an ice funnel's crystals round its rim; a cloud's cap spreading out
                 double ice = s.material() == Fx2.Material.ICE ? 0.4 * w : 0;
-                return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice);
+                double cap = s.material() == Fx2.Material.CLOUD ? cloudFlare(s) * Math.max(w, s.inner()) * 1.07 : 0;
+                return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice + cap);
             }
             case TUBE -> {
                 double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2
