@@ -382,6 +382,14 @@ public final class SiteSearch {
      * are counted only for checks that find no site at all: the reason of the nearest candidate).
      */
     public static Optional<Site> find(Terrain t, SiteRules r, int ox, int oz, Stats stats) {
+        return find(t, r, ox, oz, stats, s -> true);
+    }
+
+    /**
+     * {@link #find(Terrain, SiteRules, int, int, Stats)} with one more test of a rated site ({@code also}: the ruin's solid
+     * zones, {@link RuinStructure#zonesSolid}): a site it refuses counts as refused for the void.
+     */
+    public static Optional<Site> find(Terrain t, SiteRules r, int ox, int oz, Stats stats, java.util.function.Predicate<Site> also) {
         long t0 = System.nanoTime();
         Site best = null;
         Reject first = null;
@@ -405,6 +413,7 @@ public final class SiteSearch {
             if (best != null && tried >= MAX_FULL) break;
             tried++;
             Rated rated = rate(t, r, c.x(), c.z(), ox, oz);
+            if (rated.site() != null && !also.test(rated.site())) rated = new Rated(null, Reject.VOID);
             if (rated.site() == null) {
                 if (first == null) first = rated.reject();
                 continue;

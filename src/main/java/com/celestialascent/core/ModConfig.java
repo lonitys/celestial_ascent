@@ -68,7 +68,9 @@ public final class ModConfig {
         b.pop();
         b.push("existingWorlds");
         RETROGEN = b.comment("Build shrines, cities, the Ruined Capital and the Star Gate into land generated before this mod was installed.",
-                "Spots with player builds, other structures or unusable ground are skipped and a free spot nearby is used instead.")
+                "Spots with player builds, other structures or unusable ground are skipped and a free spot nearby is used instead.",
+                "The Abyss Citadel (2.0) is carved into the Abyss's rock at height 16: in an existing world it can cut through caves",
+                "players have explored there (never through their builds); turn this off to keep explored Abyss land as it is.")
                 .define("buildIntoExploredLand", true);
         RETROGEN_RADIUS = b.comment("Around each player who logs in, check this many chunks for structures to build").defineInRange("checkRadiusChunks", 40, 8, 128);
         RETROGEN_AVOID_MINUTES = b.comment("Never build in chunks where players have spent more than this many minutes (bases). 0 turns the check off")

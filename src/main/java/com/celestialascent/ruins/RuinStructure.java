@@ -108,6 +108,19 @@ public final class RuinStructure extends Structure {
         ).apply(i, Avoid::new));
     }
 
+    /**
+     * A part of the core that must stand on ground ({@code "solid_zones"}): a rectangle in the core's frame (x east, z
+     * south of the core's middle, as the template is authored), turned with the core. Every site sample in it must find
+     * ground no deeper than the void rule's depth under the site's height (the ruined capital's throne hall, which reaches
+     * beyond the core's sampled radius).
+     */
+    public record Zone(int x0, int z0, int x1, int z1) {
+        public static final Codec<Zone> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.INT.fieldOf("x0").forGetter(Zone::x0), Codec.INT.fieldOf("z0").forGetter(Zone::z0),
+                Codec.INT.fieldOf("x1").forGetter(Zone::x1), Codec.INT.fieldOf("z1").forGetter(Zone::z1)
+        ).apply(i, Zone::new));
+    }
+
     public static final MapCodec<RuinStructure> CODEC = RecordCodecBuilder.<RuinStructure>mapCodec(i -> i.group(
             settingsCodec(i),
             StructureTemplatePool.CODEC.fieldOf("start_pool").forGetter(s -> s.startPool),
@@ -118,7 +131,8 @@ public final class RuinStructure extends Structure {
             SiteRules.CODEC.optionalFieldOf("site", SiteRules.DEFAULT).forGetter(s -> s.site),
             SkirtRules.CODEC.optionalFieldOf("skirt").forGetter(s -> s.skirt),
             Avoid.CODEC.listOf().optionalFieldOf("avoid", List.of()).forGetter(s -> s.avoid),
-            LiquidSettings.CODEC.optionalFieldOf("liquid_settings", LiquidSettings.APPLY_WATERLOGGING).forGetter(s -> s.liquids)
+            LiquidSettings.CODEC.optionalFieldOf("liquid_settings", LiquidSettings.APPLY_WATERLOGGING).forGetter(s -> s.liquids),
+            Zone.CODEC.listOf().optionalFieldOf("solid_zones", List.of()).forGetter(s -> s.solidZones)
     ).apply(i, RuinStructure::new)).validate(RuinStructure::verifyRange);
 
     private final Holder<StructureTemplatePool> startPool;
@@ -128,6 +142,7 @@ public final class RuinStructure extends Structure {
     private final Optional<SkirtRules> skirt;
     private final List<Avoid> avoid;
     private final LiquidSettings liquids;
+    private final List<Zone> solidZones;
     /** Site search results per generator (weak, by identity) and chunk: bounded, safe for world generation threads. */
     private final Cache<ChunkGenerator, Cache<Long, Optional<SiteSearch.Site>>> sites = CacheBuilder.newBuilder().weakKeys().build();
     /** Chunks per generator whose site search runs off the server thread now ({@link #prefetch}). */
@@ -138,27 +153,35 @@ public final class RuinStructure extends Structure {
 
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
                          SiteRules site, Optional<SkirtRules> skirt) {
-        this(settings, startPool, size, maxDistance, groundLevel, false, site, skirt, List.of(), LiquidSettings.APPLY_WATERLOGGING);
+        this(settings, startPool, size, maxDistance, groundLevel, false, site, skirt, List.of(), LiquidSettings.APPLY_WATERLOGGING, List.of());
     }
 
     /** R-2c's constructor (with {@code sky_island}). */
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
                          boolean skyIsland, SiteRules site, Optional<SkirtRules> skirt) {
-        this(settings, startPool, size, maxDistance, groundLevel, skyIsland, site, skirt, List.of(), LiquidSettings.APPLY_WATERLOGGING);
+        this(settings, startPool, size, maxDistance, groundLevel, skyIsland, site, skirt, List.of(), LiquidSettings.APPLY_WATERLOGGING, List.of());
     }
 
     /** R-2a's constructor (with {@code avoid} and {@code liquid_settings}). */
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
                          SiteRules site, Optional<SkirtRules> skirt, List<Avoid> avoid, LiquidSettings liquids) {
-        this(settings, startPool, size, maxDistance, groundLevel, false, site, skirt, avoid, liquids);
+        this(settings, startPool, size, maxDistance, groundLevel, false, site, skirt, avoid, liquids, List.of());
+    }
+
+    /** R-2b's constructor (with {@code solid_zones}). */
+    public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
+                         SiteRules site, Optional<SkirtRules> skirt, List<Zone> solidZones) {
+        this(settings, startPool, size, maxDistance, groundLevel, false, site, skirt, List.of(), LiquidSettings.APPLY_WATERLOGGING, solidZones);
     }
 
     /** The canonical constructor, in the codec's order. */
     public RuinStructure(StructureSettings settings, Holder<StructureTemplatePool> startPool, int size, int maxDistance, int groundLevel,
-                         boolean skyIsland, SiteRules site, Optional<SkirtRules> skirt, List<Avoid> avoid, LiquidSettings liquids) {
+                         boolean skyIsland, SiteRules site, Optional<SkirtRules> skirt, List<Avoid> avoid, LiquidSettings liquids,
+                         List<Zone> solidZones) {
         super(settings);
         this.avoid = avoid;
         this.liquids = liquids;
+        this.solidZones = List.copyOf(solidZones);
         this.startPool = startPool;
         this.size = size;
         this.maxDistance = maxDistance;
@@ -197,6 +220,43 @@ public final class RuinStructure extends Structure {
     /** How template blocks placed where the world has water are waterlogged ({@code liquid_settings}). */
     public LiquidSettings liquids() {
         return liquids;
+    }
+
+    public List<Zone> solidZones() {
+        return solidZones;
+    }
+
+    /**
+     * Whether every sample of the solid zones has ground under it for a core of this rotation at this site: on the site
+     * rules' sample grid, ground over the world's bottom and at most the void rule's depth under the site's height.
+     */
+    public static boolean zonesSolid(SiteSearch.Terrain t, SiteRules r, List<Zone> zones, SiteSearch.Site s, Rotation rot) {
+        int step = r.sampleStep(), depth = r.voids().depth();
+        for (Zone z : zones) {
+            for (int dx = z.x0(); dx <= z.x1(); dx = dx == z.x1() ? dx + 1 : Math.min(z.x1(), dx + step)) {
+                for (int dz = z.z0(); dz <= z.z1(); dz = dz == z.z1() ? dz + 1 : Math.min(z.z1(), dz + step)) {
+                    BlockPos o = StructureTemplateTransform.turn(dx, dz, rot);
+                    int g = t.ground(s.x() + o.getX(), s.z() + o.getZ());
+                    if (g <= t.bottom() || g < s.y() - depth) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The search's extra test for this ruin in a chunk: its solid zones, turned as the core will be there. */
+    public java.util.function.Predicate<SiteSearch.Site> zoneTest(SiteSearch.Terrain t, long seed, ChunkPos chunk) {
+        if (solidZones.isEmpty()) return s -> true;
+        Rotation rot = predictedRotation(seed, chunk);
+        return s -> zonesSolid(t, site, solidZones, s, rot);
+    }
+
+    /** Offsets in the core's frame turned as {@code StructureTemplate.transform} turns a template position. */
+    static final class StructureTemplateTransform {
+        static BlockPos turn(int dx, int dz, Rotation rot) {
+            return net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(new BlockPos(dx, 0, dz),
+                    net.minecraft.world.level.block.Mirror.NONE, rot, BlockPos.ZERO);
+        }
     }
 
     public int size() {
@@ -262,7 +322,10 @@ public final class RuinStructure extends Structure {
         ChunkPos c = ctx.chunkPos();
         try {
             return sitesFor(ctx.chunkGenerator()).get(c.toLong(),
-                    () -> SiteSearch.find(SiteSearch.terrain(ctx), site, c.getMiddleBlockX(), c.getMiddleBlockZ(), SiteSearch.STATS));
+                    () -> {
+                        SiteSearch.Terrain t = SiteSearch.terrain(ctx);
+                        return SiteSearch.find(t, site, c.getMiddleBlockX(), c.getMiddleBlockZ(), SiteSearch.STATS, zoneTest(t, ctx.seed(), c));
+                    });
         } catch (ExecutionException e) {
             throw new IllegalStateException(e.getCause());
         }

@@ -30,6 +30,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
@@ -165,12 +166,47 @@ public final class Empire {
         if (set == SetId.IMPERIAL || set == SetId.ASCENDANT) e.setCanceled(true);
     }
 
+    /** The ruined capital's structure tag (the map's survey looks for it). */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.level.levelgen.structure.Structure> CAPITAL_TAG = net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.STRUCTURE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "ruined_capital"));
+    private static final int CAPITAL_MAP_GOLD = 6;
+
+    /**
+     * Trade: a map to the nearest ruined capital in The End, from the trader's x and z (as the shrine maps: handed out at
+     * once, charted when its survey has found the capital, {@link com.celestialascent.titans.ShrineMaps}).
+     */
+    public static net.minecraft.world.entity.npc.VillagerTrades.ItemListing capitalMap() {
+        return (trader, random) -> {
+            if (!(trader.level() instanceof net.minecraft.server.level.ServerLevel here)) return null;
+            net.minecraft.server.level.ServerLevel end = here.getServer().getLevel(net.minecraft.world.level.Level.END);
+            if (end == null) return null;
+            net.minecraft.core.BlockPos origin = new net.minecraft.core.BlockPos(trader.getBlockX(), 64, trader.getBlockZ());
+            net.minecraft.world.item.ItemStack map = com.celestialascent.titans.ShrineMaps.offer(end, CAPITAL_TAG, origin,
+                    net.minecraft.network.chat.Component.translatable("filled_map.celestialascent.ruined_capital"));
+            if (map == null) return null;
+            return new net.minecraft.world.item.trading.MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Professions.coin(CoinTier.GOLD), CAPITAL_MAP_GOLD),
+                    java.util.Optional.of(new net.minecraft.world.item.trading.ItemCost(Items.COMPASS)), map, 1, 20, 0.2f);
+        };
+    }
+
+    /** What the capital map trade shows in recipe viewers. */
+    private static Professions.TradeDisplay capitalMapDisplay() {
+        return new Professions.TradeDisplay(5, () -> new net.minecraft.world.item.ItemStack(Professions.coin(CoinTier.GOLD), CAPITAL_MAP_GOLD),
+                () -> new net.minecraft.world.item.ItemStack(Items.COMPASS), () -> {
+                    net.minecraft.world.item.ItemStack map = new net.minecraft.world.item.ItemStack(Items.FILLED_MAP);
+                    map.set(net.minecraft.core.component.DataComponents.ITEM_NAME, net.minecraft.network.chat.Component.translatable("filled_map.celestialascent.ruined_capital"));
+                    return map;
+                });
+    }
+
     public static void init() {
         ArmorSets.ability(SetId.IMPERIAL, new ImperialAbilities());
         ArmorSets.bonus(SetId.IMPERIAL, Attributes.ENTITY_INTERACTION_RANGE, "reach", 1.0, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.IMPERIAL, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 1.0, AttributeModifier.Operation.ADD_VALUE);
 
         Professions.trade(Professions.RELIC_DEALER, 4, Professions.coin(CoinTier.ENDER), 1, IMPERIAL_PLATING, 2, 6, 25);
+        // The capital is rare (Ruins 2.0: it needs a whole island under it): a master Titansmith charts the nearest one.
+        Professions.trade(Professions.TITANSMITH, 5, capitalMap(), capitalMapDisplay());
         Professions.trade(Professions.RELIC_DEALER, 5, DRAGON_HEART, 1, Professions.coin(CoinTier.ENDER), 4, 2, 40);
 
         // Boss drops only: armor and the forge take their EMC from the recipe (see Emc).

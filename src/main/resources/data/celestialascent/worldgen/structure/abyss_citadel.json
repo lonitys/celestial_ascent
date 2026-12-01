@@ -1,0 +1,20 @@
+{
+  "type": "celestialascent:ruin",
+  "biomes": "#celestialascent:has_structure/abyss_citadel",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none",
+  "start_pool": "celestialascent:ruins/citadel/core",
+  "size": 9,
+  "max_distance_from_center": 80,
+  "ground_level": 8,
+  "site": {
+    "search_radius": 0,
+    "search_step": 8,
+    "fixed_y": 16,
+    "water": "any",
+    "biome_share": 0.9,
+    "core_radius": 24,
+    "outer_radius": 0
+  }
+}

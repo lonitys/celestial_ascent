@@ -231,6 +231,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.compass_nothing", "No Star Gate answers the compass");
         add("message.celestialascent.compass_searching", "The compass needle wavers, still searching...");
         add("filled_map.celestialascent.uncharted", "Still being charted...");
+        add("filled_map.celestialascent.ruined_capital", "Ruined Capital Map");
         add("filled_map.celestialascent.nothing", "No shrine within reach");
         add("message.celestialascent.compass_points", "A Star Gate lies %s, %s blocks away");
         add("direction.celestialascent.north", "north");
@@ -423,11 +424,11 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.exhaustion", "Exhaustion: 6%% of its health in 3 s or an ultimate → reels 2.5 s, +25%% damage");
         add("jei.celestialascent.where.shrine", "Use its Elemental Sigil on the altar in the middle of its shrine. Frost, Tide and Storm shrines are in the Overworld, the Magma shrine is in the Nether.");
         add("jei.celestialascent.where.end", "Defeat it in the End: every player within 200 blocks receives a Dragon Heart. Four End Crystals on the exit portal call it again.");
-        add("jei.celestialascent.where.capital", "Guards the pylons of the Ruined Capital on the outer End islands. It appears when you come close to a pylon that is not restored yet.");
+        add("jei.celestialascent.where.capital", "Guards the pylons of the Ruined Capital on the outer End islands, near a pylon not yet restored. Master Titansmiths sell maps to it.");
         add("jei.celestialascent.where.throne", "Use a Dragon Heart on the empty throne in the throne hall of the Ruined Capital.");
         add("jei.celestialascent.where.fallen_stars", "Offer 16 Stardust at its altar in a sanctum of the Fallen Stars.");
         add("jei.celestialascent.where.herald", "Offer 16 Stardust at its altar in the Fallen Stars, once you have defeated the Astral Seraph and the Nebula Leviathan.");
-        add("jei.celestialascent.where.abyss", "Use the Abyssal Beacon below height 40 in the Abyss.");
+        add("jei.celestialascent.where.abyss", "Use the Abyssal Beacon below height 40 in the Abyss. The Abyss Citadel's throne floor, in a hall carved into the rock at about height 16, is made for the fight.");
         add("jei.celestialascent.info.coins", "Aster coins come in seven tiers, each worth ten of the tier below. Bankers exchange emeralds for coins, and bosses and Quest Boards pay in coins.\n\nPut a coin in the crafting grid to split it into ten of the tier below. To combine small coins, deposit them at a Bank Counter and withdraw bigger ones.");
         add("jei.celestialascent.info.dragon_heart", "When the Ender Dragon dies, every player within 200 blocks receives a Dragon Heart. Respawn the dragon with four End Crystals for more.\n\nYou need hearts for the Star Compass, to wake the Ender Colossus and for the last evolution of Ascendant armor.");
         add("jei.celestialascent.info.dormant_star_core", "Dropped by the Celestials of the Fallen Stars. Charge it in a Sky Altar in the Overworld, at night under open sky, to get a Star Core.");

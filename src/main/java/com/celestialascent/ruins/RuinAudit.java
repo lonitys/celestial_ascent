@@ -97,12 +97,24 @@ public final class RuinAudit {
             // Rigid pieces on the surface (the core and the buildings on its paths; any ruin, see RuinStructure.surfacePiece).
             if (!RuinStructure.surfacePiece(p, p == start.getPieces().get(0)) || !(p instanceof PoolElementStructurePiece pe)) continue;
             if (skyCore && p == start.getPieces().get(0)) continue;
-            // The piece's own bottom layer (its template's y = 0 blocks that need support), not the land in its box.
+            // The piece's own bottom layer (its template's y = 0 blocks that need support), not the land in its box. A core
+            // at a fixed height that is no sky island (R-2b: a hall carved into the rock; a sky island's core is left out
+            // above) is judged by its floor layer (ground_level): what lies under that is its own shell, over whatever the
+            // rock holds there by design. Every other piece and ruin: layer 0, as before.
             var template = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(name(p))).orElse(null);
             if (template == null || template.palettes.isEmpty()) continue;
+            int layer = p == start.getPieces().get(0) && start.getStructure() instanceof RuinStructure ruin && ruin.site().fixedY().isPresent()
+                    ? ruin.groundLevel() : 0;
+            // (over that floor only what the template leaves to the world counts: its own air under a bridge is by design)
+            java.util.Set<BlockPos> own = new java.util.HashSet<>();
+            if (layer > 0) for (var info : template.palettes.get(0).blocks()) own.add(info.pos());
             int here = 0;
             for (var info : template.palettes.get(0).blocks()) {
-                if (info.pos().getY() != 0 || !FoundationProcessor.supports(info.state()) || info.state().is(net.minecraft.world.level.block.Blocks.JIGSAW)) continue;
+                if (info.pos().getY() != layer || !FoundationProcessor.supports(info.state()) || info.state().is(net.minecraft.world.level.block.Blocks.JIGSAW)) continue;
+                if (own.contains(info.pos().below())) {
+                    checked++; // over its own block or air: as built
+                    continue;
+                }
                 BlockPos at = net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(info.pos(),
                         net.minecraft.world.level.block.Mirror.NONE, pe.getRotation(), BlockPos.ZERO).offset(pe.getPosition());
                 BlockPos below = at.below();

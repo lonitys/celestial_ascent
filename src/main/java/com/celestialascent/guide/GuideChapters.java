@@ -327,6 +327,9 @@ public final class GuideChapters {
                     .p("intro",
                             "On the outer End islands (End highlands and midlands, past the gateway) lies the Ruined Capital, a broken city of purpur.",
                             "Auf den äußeren Endinseln (End-Hochland und -Mittelland, hinter dem Transitportal) liegt die verfallene Hauptstadt, eine zerbrochene Stadt aus Purpur.")
+                    .p("capital.map",
+                            "Capitals are rare: a master Titansmith sells a map to the nearest one. Its throne hall stands north of the plaza with the Pylon of the Throne; the vault lies beneath the treasury.",
+                            "Hauptstädte sind selten: Ein Titanenschmied auf Meisterstufe verkauft eine Karte zur nächsten. Ihre Thronhalle steht nördlich des Platzes mit dem Pylon des Throns; das Gewölbe liegt unter der Schatzkammer.")
                     .h("sentinels", "Sentinel Constructs", "Wächterkonstrukte")
                     .p("sentinels.text",
                             "Every %s guarding the city has 300 health. Defeat them for %s and %s.",
@@ -473,6 +476,9 @@ public final class GuideChapters {
                     .items(st(Abyss.VOID_ESSENCE_ORE, 1), st(Abyss.VOID_ESSENCE, 1))
                     .anchor("sovereign")
                     .h("sovereign", "The Void Sovereign", "Der Leerenherrscher")
+                    .p("sovereign.citadel",
+                            "Somewhere in the Abyss, in a hall carved into the deep rock at about height 16, stands the Abyss Citadel. Its throne floor is the best place to fight the Sovereign: wide, solid and far from any edge. The beacon works anywhere below height 40, so the citadel is a choice, not a must.",
+                            "Irgendwo im Abgrund, in einer Halle tief im Gestein auf etwa Höhe 16, steht die Abgrundzitadelle. Ihr Thronboden ist der beste Ort für den Kampf gegen den Herrscher: weit, fest und fern jeder Kante. Das Leuchtfeuer wirkt überall unterhalb von Höhe 40, die Zitadelle ist also eine Wahl, kein Muss.")
                     .p("sovereign.text",
                             "Craft an %s and use it below height 40 to call the %s. It has 3,000 health and four phases, calls wraiths and makes the ground collapse under you.",
                             "Stell ein %s her und benutze es unterhalb von Höhe 40, um den %s zu rufen. Er hat 3.000 Lebenspunkte und vier Phasen, ruft Geister herbei und lässt den Boden unter dir einstürzen.",

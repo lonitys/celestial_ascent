@@ -715,8 +715,9 @@ public final class RuinTests {
     static final Set<net.minecraft.world.item.Item> VAULT_ALLOWED = Set.of(
             // the titans' everyday coin: a vault gives one to three, the titan four to nine (and its titan coins, never in a vault)
             com.celestialascent.economy.Economy.COINS.get(com.celestialascent.economy.CoinTier.GOLD).get(),
-            // R-2c: the star bosses' offering (16 at their altars) and one of their drops (8 to 16); a vault of the stars gives
-            // a single grain now and then, and the Fallen Stars' ore gives more
+            // the Fallen Stars' common material: the star bosses' offering (16 at their altars) and one of their drops (8 to
+            // 16); a vault of the stars (R-2c) gives a single grain now and then, the Abyss citadel's (R-2b) a little, a tier
+            // below its Sovereign, and the Fallen Stars' ore gives more
             com.celestialascent.stars.Stars.STARDUST.get());
 
     /**

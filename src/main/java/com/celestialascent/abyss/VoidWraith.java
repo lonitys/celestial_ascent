@@ -31,6 +31,10 @@ import java.util.UUID;
  * around where the Sovereign was have their entities loaded, else on the {@link #MAX_MISSED}th miss in a row (a chunk
  * unload does not remove the Sovereign through {@code remove()}: trap 11). Wraiths of the Abyss's own spawning have no
  * Sovereign and are as before.
+ *
+ * <p>A ruin vault's guardian ({@code "Guardian": 1b} in the Abyss citadel's structure NBT, Ruins 2.0) has no Sovereign
+ * either: it keeps watch where it was placed (its post, saved), drifting at most {@link #GUARD_LEASH} blocks from it
+ * before it turns back, until it has someone to fight.
  */
 public class VoidWraith extends Vex implements BossKnockback.Ally {
     /** How often a Sovereign's wraith looks for its Sovereign, and how many misses in a row it waits while the Sovereign's chunks load. */
@@ -42,6 +46,12 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     private BlockPos sovereignPos;
     private int missed;
     private boolean diesWithSovereign;
+    /** A ruin vault's guardian: no Sovereign, it keeps watch at its post (where it was placed). */
+    private boolean guardian;
+    @Nullable
+    private BlockPos post;
+    /** How far a guardian drifts from its post before it turns back (blocks), while it has no target. */
+    public static final double GUARD_LEASH = 4;
 
     public VoidWraith(EntityType<? extends Vex> type, Level level) {
         super(type, level);
@@ -118,6 +128,26 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     public void tick() {
         super.tick();
         if (!level().isClientSide && sovereign != null && !isDeadOrDying() && !isRemoved() && tickCount % CHECK_TICKS == 0) checkSovereign();
+        // A guardian with no one to fight drifts back to its post (a vex wanders through walls otherwise): beyond its leash it
+        // flies straight back at a steady pace, so it never strays far past it.
+        if (!level().isClientSide && guardian && post != null && getTarget() == null) {
+            net.minecraft.world.phys.Vec3 home = net.minecraft.world.phys.Vec3.atCenterOf(post), to = home.subtract(position());
+            if (to.lengthSqr() > GUARD_LEASH * GUARD_LEASH) {
+                getMoveControl().setWantedPosition(home.x, home.y, home.z, 0.6);
+                setDeltaMovement(to.normalize().scale(0.3));
+            }
+        }
+    }
+
+    /** Whether it is a ruin vault's guardian (it keeps watch at its post, no Sovereign). */
+    public boolean isGuardian() {
+        return guardian;
+    }
+
+    /** Its post as a guardian, or null. */
+    @Nullable
+    public BlockPos post() {
+        return post;
     }
 
     private void checkSovereign() {
@@ -162,6 +192,10 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         super.addAdditionalSaveData(tag);
         if (sovereign != null) tag.putUUID("Sovereign", sovereign);
         if (sovereignPos != null) tag.put("SovereignPos", NbtUtils.writeBlockPos(sovereignPos));
+        if (guardian) {
+            tag.putBoolean("Guardian", true);
+            if (post != null) tag.put("GuardPos", NbtUtils.writeBlockPos(post));
+        }
     }
 
     @Override
@@ -169,5 +203,11 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         super.readAdditionalSaveData(tag);
         sovereign = tag.hasUUID("Sovereign") ? tag.getUUID("Sovereign") : null;
         sovereignPos = NbtUtils.readBlockPos(tag, "SovereignPos").orElse(null);
+        guardian = tag.getBoolean("Guardian");
+        if (guardian) {
+            // Placed by a structure, its position is set before this runs: its post is where it stands now.
+            post = NbtUtils.readBlockPos(tag, "GuardPos").orElse(blockPosition());
+            setBoundOrigin(post);
+        }
     }
 }

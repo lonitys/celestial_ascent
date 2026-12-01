@@ -132,9 +132,10 @@ def steps(stairs, layer=0):
 
 # ---------------------------------------------------------------------- the structure
 def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, terrain='beard_thin', step='surface_structures',
-                   ground_level=0, skirt=None, avoid=None, liquid_settings=None):
+                   ground_level=0, skirt=None, avoid=None, liquid_settings=None, solid_zones=None):
     """worldgen/structure/<sid>.json of type celestialascent:ruin (see ruins.RuinStructure, ruins.SiteRules). skirt: a dict
-    {margin, building_margin, max_cut, max_fill} (ruins.RuinSkirtPiece), used with terrain 'none'."""
+    {margin, building_margin, max_cut, max_fill} (ruins.RuinSkirtPiece), used with terrain 'none'. solid_zones: rectangles
+    [{x0, z0, x1, z1}] in the core's frame (offsets from its middle) that must stand on ground (RuinStructure.Zone)."""
     STARTS.append(rl(start_pool))
     obj = {'type': NS + ':ruin', 'biomes': biomes_tag or '#%s:has_structure/%s' % (NS, sid), 'step': step, 'spawn_overrides': {},
            'terrain_adaptation': terrain, 'start_pool': rl(start_pool), 'size': size, 'max_distance_from_center': max_distance,
@@ -145,6 +146,8 @@ def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, t
         obj['avoid'] = [{'set': k, 'chunks': n} for k, n in avoid]
     if liquid_settings:  # R-2a: 'ignore_waterlogging' for a ruin whose dry rooms can lie in the sea
         obj['liquid_settings'] = liquid_settings
+    if solid_zones:
+        obj['solid_zones'] = solid_zones
     return dump('worldgen/structure/' + sid, obj)
 
 

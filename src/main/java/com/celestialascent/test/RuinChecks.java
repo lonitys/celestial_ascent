@@ -99,16 +99,20 @@ public final class RuinChecks {
     }
 
     /**
-     * Where a ruin's floor goes in the test world (R-2c): a sky island ({@code sky_island}: the sanctums over the Fallen Stars,
-     * whose underside and vault hang 26 blocks under the floor; at the superflat ground they would lie under the world's
-     * bottom) at its site's {@code fixed_y}, every other ruin at the ground.
+     * Where the tests put a ruin's floor: a sky island ({@code sky_island}, R-2c: the sanctums over the Fallen Stars, whose
+     * underside and vault hang 26 blocks under the floor; at the superflat ground they would lie under the world's bottom)
+     * at its site's {@code fixed_y}; another core at a fixed height (R-2b: the Abyss citadel's hall) at the ground raised by
+     * its layers under its floor ({@code ground_level}: its shell), so its bottom layer stands on the superflat ground
+     * (three blocks over the world's bottom: no room under it there); every other ruin at the ground, whatever its
+     * {@code ground_level} (the tide's and the star gate's layers under the floor go into the ground, as in the world).
      */
     static int floorY(ServerLevel level, Case c, int x, int z) {
         RuinStructure r = c.ruin(level);
-        return r.skyIsland() && r.site().fixedY().isPresent() ? r.site().fixedY().get() : ground(level, x, z);
+        var fixedY = r.site().fixedY();
+        return r.skyIsland() && fixedY.isPresent() ? fixedY.get() : ground(level, x, z) + (fixedY.isPresent() ? r.groundLevel() : 0);
     }
 
-    /** The ruin's start with its core centred on (x, z), its floor at the ground there (or its fixed_y), its layout from {@code seed}. */
+    /** The ruin's start with its core centred on (x, z), its floor at {@link #floorY}, its layout from {@code seed}. */
     static StructureStart start(ServerLevel level, Case c, int x, int z, long seed) {
         return c.ruin(level).startAt(level, c.holder(level), x, z, floorY(level, c, x, z), seed);
     }
@@ -206,7 +210,7 @@ public final class RuinChecks {
      */
     static void generates(GameTestHelper h, Case c, int x, int z, Consumer<List<String>> pieces) {
         ServerLevel level = h.getLevel();
-        StructureStart start = start(level, c, x, z);
+        StructureStart start = start(level, c, x, z); // raised by the core's layers under its floor (floorY)
         h.assertTrue(start.isValid(), "the ruin assembles");
         BoundingBox area = area(start);
         restore(level, area);
@@ -354,19 +358,23 @@ public final class RuinChecks {
         int ground = ground(level, x, z);
         List<ChunkPos> order = RuinPlacer.chunks(start.getBoundingBox());
         // The hilly land and its trees test the skirt; a sky island (R-2c) floats far over that land and never touches it (it
-        // would be left behind outside the area restored).
-        boolean skirt = !c.ruin(level).skyIsland();
+        // would be left behind outside the area restored): the land is shaped only for a ruin that is no sky island.
+        boolean shape = !c.ruin(level).skyIsland();
         restore(level, area);
-        if (skirt) {
+        if (shape) {
             sculpt(level, land, ground);
             plantTrees(level, start, ground);
         }
         int logs = countLogs(level, area);
         RuinPlacer.place(level, start, order);
-        if (skirt) h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
+        // (a ruin without a skirt takes no trees: under a ceiling, or a sky island over no land; its pieces' own blocks are
+        // all that is compared)
+        if (shape && c.ruin(level).skirt().isPresent()) {
+            h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
+        }
         int[] first = read(level, area);
         restore(level, area);
-        if (skirt) {
+        if (shape) {
             sculpt(level, land, ground);
             plantTrees(level, start, ground);
         }
@@ -554,12 +562,22 @@ public final class RuinChecks {
     /** {@link #arenaRoundTrip(GameTestHelper, Case, int, int, BiFunction, ArenaFight, int, int)} on one of the ruin's arenas (a throne hall). */
     static void arenaRoundTrip(GameTestHelper h, Case c, RuinArena arenaOf, int x, int z, BiFunction<ServerLevel, BlockPos, CelestialBoss> spawn,
                                ArenaFight fight, int settle, int minEdits) {
+        arenaRoundTrip(h, c, arenaOf, x, z, (level, start) -> {}, spawn, fight, settle, minEdits);
+    }
+
+    /**
+     * {@link #arenaRoundTrip(GameTestHelper, Case, RuinArena, int, int, BiFunction, ArenaFight, int, int)} with the placed
+     * ruin first brought into the state the fight finds it in ({@code prepare}: the capital's barrier cleared by its pylon).
+     */
+    static void arenaRoundTrip(GameTestHelper h, Case c, RuinArena arenaOf, int x, int z, java.util.function.BiConsumer<ServerLevel, StructureStart> prepare,
+                               BiFunction<ServerLevel, BlockPos, CelestialBoss> spawn, ArenaFight fight, int settle, int minEdits) {
         ServerLevel level = h.getLevel();
         StructureStart start = start(level, c, x, z);
         BoundingBox area = area(start);
         restore(level, area);
         RuinPlacer.place(level, start);
         keepLoaded(level, area);
+        prepare.accept(level, start);
         BlockPos altar = arenaOf.findAltar(level, start);
         h.assertTrue(altar != null, "the altar of the " + arenaOf.name() + " arena stands in its piece");
         int floor = arenaOf.floor(altar);

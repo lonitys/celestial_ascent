@@ -1,0 +1,32 @@
+{
+  "fallback": "celestialascent:ruins/citadel/vault_caps",
+  "elements": [
+    {
+      "weight": 2,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/citadel/vault_corridor_a",
+        "processors": "celestialascent:ruins/citadel/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/citadel/vault_corridor_b",
+        "processors": "celestialascent:ruins/citadel/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/citadel/vault_corridor_c",
+        "processors": "celestialascent:ruins/citadel/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}
