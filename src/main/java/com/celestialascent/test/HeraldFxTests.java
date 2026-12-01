@@ -77,7 +77,8 @@ public final class HeraldFxTests {
     /**
      * The flare's beam starts at its staff's sun (the model point {@code FLARE_SUN} as the herald stands now) and ends on
      * its line's end; its burning strip lies along the line; the player standing in the line is burned. As its target
-     * walks off sideways the beam turns after it and is re-drawn at its new angle (new beams, the old ones stopped).
+     * walks off sideways the beam turns after it, re-aimed (the same beam and strip, their ends moved onto the new line:
+     * {@code Fx2.Handle.aim}, no new beam whose old one would fade behind it as a ghost).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_flare")
     public static void flareStartsAtTheStaffsSunAndTurns(GameTestHelper h) {
@@ -100,15 +101,63 @@ public final class HeraldFxTests {
             p.teleportTo(p.getX() + 6, p.getY(), p.getZ()); // it walks off sideways
         });
         h.runAfterDelay(impact + 3, () -> check(h, dealt[0] > 0, "the flare burned the player standing in its line"));
+        Vec3[] end0 = {null};
+        h.runAfterDelay(impact + 2, () -> end0[0] = boss.flareBeam().spec().to());
         h.runAfterDelay(impact + 9, () -> {
-            check(h, !first[0].running(), "the first beam was stopped as the flare turned");
-            check(h, boss.flareBeam().running() && boss.flareBeam().id() != first[0].id(), "a new beam at its new angle");
+            check(h, first[0].running() && boss.flareBeam().id() == first[0].id(), "the same beam burns on, re-aimed as the flare turns");
+            check(h, boss.flareBeam().spec().to().distanceTo(end0[0]) > 0.5, "its end moved round after the target: "
+                    + end0[0] + " to " + boss.flareBeam().spec().to());
+            Spec strip = boss.flareStrip().spec(), beam = boss.flareBeam().spec();
+            check(h, beam.to().distanceTo(strip.to().add(0, SunHerald.FLARE_LOW - SunHerald.FLARE_STRIP, 0)) < 1e-3,
+                    "the strip turned with it");
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {
             check(h, !boss.flareBeam().running() && !boss.flareStrip().running(), "the beam went out with the flare");
             AstralSeraphTests.done(h, boss, p);
             h.succeed();
         });
+    }
+
+    /**
+     * The turning flare's hit ({@code SunHerald.flareSweptTouches}, what the boss strikes with): a player 0.25 outside its
+     * line on the side of the staff's sun, anywhere along it, the flare turning away from them, is never touched (the
+     * beam's radius narrowed by its start's offset from the line: without it the beam reaches them near the herald); a
+     * player standing between where the line was the tick before and where it is now, raised over the strip's reach, is
+     * touched (the sweep along the ease: neither end's beam reaches them).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "herald_fx_core")
+    public static void turningFlareBurnsWhatItSweeps(GameTestHelper h) {
+        Vec3 o = new Vec3(100.5, 64, 100.5);
+        double a0 = Math.toRadians(20);
+        Vec3 dir0 = new Vec3(Math.sin(a0), 0, Math.cos(a0)), side = new Vec3(dir0.z, 0, -dir0.x); // the sun's side
+        Vec3 sun = o.add(dir0.scale(4)).add(side.scale(0.34)).add(0, 1.8, 0);
+        double off = 0.34, age = 10;
+        for (double turn : new double[]{1.5, 8}) {
+            double a1 = a0 - Math.toRadians(turn);
+            Vec3 dir1 = new Vec3(Math.sin(a1), 0, Math.cos(a1));
+            if (dir1.dot(side) > dir0.dot(side)) { // turn away from the sun's side
+                a1 = a0 + Math.toRadians(turn);
+                dir1 = new Vec3(Math.sin(a1), 0, Math.cos(a1));
+            }
+            Telegraph l0 = Telegraph.line(o, o.add(dir0.scale(20)), SunHerald.FLARE_HALF), l1 = Telegraph.line(o, o.add(dir1.scale(20)), SunHerald.FLARE_HALF);
+            // the staff's sun turns with the herald (its model point, the same offset from each line)
+            Vec3 sun1 = o.add(dir1.scale(4)).add(new Vec3(dir1.z, 0, -dir1.x).scale(0.34)).add(0, 1.8, 0);
+            Spec b0 = SunHerald.flareSpec(sun, l0), b1 = SunHerald.flareSpec(sun1, l1), s0 = SunHerald.flareStripSpec(l0), s1 = SunHerald.flareStripSpec(l1);
+            for (double f : new double[]{0.02, 0.1, 0.25, 0.5, 0.75, 0.95, 1.0}) {
+                Vec3 feet = o.add(dir0.scale(20 * f)).add(side.scale(SunHerald.FLARE_HALF + 0.25));
+                AABB box = new AABB(feet.x - 0.3, feet.y, feet.z - 0.3, feet.x + 0.3, feet.y + 1.8, feet.z + 0.3);
+                check(h, !SunHerald.flareSweptTouches(b0, b1, age, s0, s1, age, off, box),
+                        "turning " + turn + " degrees away: a player 0.25 outside the line on the sun's side, " + f + " along it, is touched");
+            }
+            if (turn < 5) continue;
+            Vec3 mid = new Vec3(Math.sin((a0 + a1) / 2), 0, Math.cos((a0 + a1) / 2));
+            Vec3 feet = o.add(mid.scale(12)).add(0, 0.85, 0); // between the two lines, over the strip's reach
+            AABB box = new AABB(feet.x - 0.3, feet.y, feet.z - 0.3, feet.x + 0.3, feet.y + 1.8, feet.z + 0.3);
+            check(h, !SunHerald.flareSweptTouches(b0, b0, age, s0, s0, age, off, box) && !SunHerald.flareSweptTouches(b1, b1, age, s1, s1, age, off, box),
+                    "the player between the lines is touched by neither end's beam alone");
+            check(h, SunHerald.flareSweptTouches(b0, b1, age, s0, s1, age, off, box), "the sweep burns the player the flare was drawn crossing");
+        }
+        h.succeed();
     }
 
     /**
@@ -227,7 +276,11 @@ public final class HeraldFxTests {
         Spec pillar = SunHerald.eclipsePillar(at);
         near(h, 1, Fx2Hits.beamReach(pillar, SunHerald.PILLAR_LEAD), "down on its strike");
         near(h, 1, Fx2Hits.beamScale(pillar, SunHerald.PILLAR_LEAD), "and standing full");
-        check(h, Fx2Hits.beamHead(pillar, SunHerald.PILLAR_LEAD).distanceTo(at) < 1e-6, "on its circle's middle");
+        check(h, Fx2Hits.beamHead(pillar, SunHerald.PILLAR_LEAD).distanceTo(at.subtract(0, SunHerald.PILLAR_SINK, 0)) < 1e-6,
+                "on its circle's middle (its end sunk into the ground there, half its flare hidden)");
+        Spec rim = SunHerald.eclipseRim(at);
+        check(h, rim.has(Fx2.RING) && Math.abs(rim.width() - SunHerald.ECLIPSE_RADIUS) < 1e-4 && rim.material() == Fx2.Material.LIGHT,
+                "a bright rim of light round the circle's edge");
         check(h, pillar.width() <= 1.25 && pillar.inner() <= 0.6, "a modest beam: " + pillar.width() + " / " + pillar.inner());
         near(h, SunHerald.ECLIPSE_HEIGHT, pillar.from().y - pillar.to().y, "from the sky");
         Spec pool = SunHerald.eclipseImpact(at);

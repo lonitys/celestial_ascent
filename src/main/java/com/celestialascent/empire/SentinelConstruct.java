@@ -138,6 +138,11 @@ public class SentinelConstruct extends CelestialBoss {
      */
     public static final int SHELLS = 6, SHELL_GAP = 4, SHELL_FLIGHT = 20, SHELL_HITS_MAX = 2, SHELL_HIT_GAP = 11;
     public static final double SHELL_RADIUS = 2.5, SHELL_SCATTER = 3.5;
+    /**
+     * How high the stomp's and a shell's blasts rise (blocks): tall enough to read as shells of light, not flat lenses
+     * (no rim: a rim of light seen from a player's eyes is edge-on nearly all over and read as a white bubble).
+     */
+    public static final double STOMP_SHELL = 2.6, SHELL_BLAST = 2.1;
     public static final float SHELL_DAMAGE = 10;
 
     // ---- charge ----
@@ -528,8 +533,7 @@ public class SentinelConstruct extends CelestialBoss {
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     // It bursts open: a low shell of its light swells round its feet as the beam starts its turn.
-                    fx(Fx2.dome(floor(position()), 3.2 * stageSize(), 12).height(1.3).material(Fx2.Material.LIGHT).color(VIOLET)
-                            .with(Fx2.NO_BAND));
+                    EmpireFx.blast(this, floor(position()), 3.2 * stageSize(), 1.3, 12, Fx2.Material.LIGHT, VIOLET, false);
                 })
                 .onEnd((b, t, i) -> dropBeams()));
 
@@ -646,8 +650,9 @@ public class SentinelConstruct extends CelestialBoss {
      * along the circle's edge, chunks of the ground thrown out round its foot, a crackle of sparks.
      */
     private void stompFx(Vec3 c) {
-        fx(Fx2.dome(c, 4.5, 11).height(1.1).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
-        fx(Fx2.pool(c, 4.6, 12).inner(3.7).material(Fx2.Material.LIGHT).color(VIOLET)); // its rim of light on the ground
+        // a tall shell of its violet light over the circle (not a flat lens) and its ring racing out at its foot; no rim: a
+        // rim of light seen from a player's eyes was a white bubble
+        EmpireFx.blast(this, c, 4.5, STOMP_SHELL, 11, Fx2.Material.LIGHT, VIOLET, false);
         fx(Fx2.debris(c.add(0, 0.2, 0), c, 4.0, Fx2.Piece.ROCK, 30).count(18).height(1.7).inner(0.3));
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 0.3, c.z, 10, 1.2, 0.1, 1.2, 0.1);
     }
@@ -964,7 +969,7 @@ public class SentinelConstruct extends CelestialBoss {
      * the ground and shards of the shell burst out, a crackle of sparks.
      */
     private void shellBurst(Vec3 spot) {
-        fx(Fx2.dome(spot, SHELL_RADIUS, 8).height(1.5).material(Fx2.Material.LIGHT).color(SHELL_FLASH).with(Fx2.NO_BAND));
+        EmpireFx.blast(this, spot, SHELL_RADIUS, SHELL_BLAST, 8, Fx2.Material.LIGHT, SHELL_FLASH, false);
         fx(Fx2.debris(spot.add(0, 0.3, 0), spot, SHELL_RADIUS * 0.9, Fx2.Piece.ROCK, 28).count(9).height(1.6).inner(0.22));
         fx(Fx2.debris(spot.add(0, 0.4, 0), spot, SHELL_RADIUS * 1.2, Fx2.Piece.ARMOR, 24).count(5).height(2.0).inner(0.2).color(SHELL_TINT));
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, spot.x, spot.y + 0.4, spot.z, 8, 0.6, 0.2, 0.6, 0.12);
@@ -1082,7 +1087,7 @@ public class SentinelConstruct extends CelestialBoss {
     protected void stageBurst(ServerLevel s) {
         Vec3 feet = floor(position()), core = modelPoint(REPAIR_CORE);
         double r = getBbWidth() / 2 + 2.6;
-        fx(Fx2.dome(feet, r, 14).height(1.1).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
+        EmpireFx.blast(this, feet, r, 1.1, 14, Fx2.Material.LIGHT, VIOLET, false); // low, round its feet (the card is under its body)
         fx(Fx2.debris(feet.add(0, 0.2, 0), feet, r + 0.6, Fx2.Piece.ROCK, 34).count(14).height(0.9).inner(0.26));
         fx(Fx2.arc(modelPoint(new Vec3(14, 34, 0)), core, 10).color(VIOLET));
         fx(Fx2.arc(modelPoint(new Vec3(-14, 34, 0)), core, 10).color(VIOLET));

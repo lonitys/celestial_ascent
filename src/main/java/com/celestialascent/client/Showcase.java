@@ -1748,6 +1748,7 @@ public final class Showcase {
         tideFxShot("water_jet_eye_t10", "water_jet", 1, tz, false, 10, 6000, p -> look(p, 3.5, 200, tz - 16, 0, 201.5, tz - 4));
         // the lunge's riptide, the volley's trails, the bubble round its pig
         tideFxShot("riptide_lunge_t3", "riptide_lunge", 0, tz, false, 3, 6000, p -> look(p, -12, 204, tz - 8, 0, 200.5, tz - 7));
+        tideFxShot("riptide_lunge_t8", "riptide_lunge", 0, tz, false, 8, 6000, p -> look(p, -12, 204, tz - 8, 0, 200.5, tz - 7));
         tideFxShot("trident_volley_t2", "trident_volley", 0, tz, false, 2, 6000, p -> look(p, -12, 205, tz - 10, -1, 203, tz - 4));
         tideFxShot("bubble_prison_t6", "bubble_prison", 1, tz, false, 6, 6000, p -> look(p, -3.5, 200.5, tz - 9.5, 0, 201, tz - 6));
         // the risen tide: its surface spreading and the surge racing out, then settled
@@ -8322,7 +8323,7 @@ public final class Showcase {
         Consumer<ServerPlayer> huge = p -> look(p, -20, 226, z - 24, 0, 199, z - 3);
         Consumer<ServerPlayer> eye = p -> look(p, -6, 200, z - 10, 0, 201.5, z - 3);
         Consumer<ServerPlayer> close = p -> look(p, -4.6, 200, z - 6.2, 0, 201.3, z);
-        magmaFx("meteor_falling", "meteor", 0, "stand", -8, false, eye);
+        magmaFx("meteor_falling", "meteor", 0, "stand", -8, false, p -> look(p, -9, 201, z - 18, 0, 207, z - 6)); // its trail in view
         magmaFx("meteor_impact", "meteor", 0, "stand", 1, false, p -> look(p, -7, 203, z - 13, 0, 200.5, z - 6));
         magmaFx("meteor_night", "meteor", 0, "stand", 3, true, wide);
         magmaFx("eruption", "eruption", 0, "stand_near", 2, false, p -> look(p, -10, 206, z - 10, 0, 200, z));
@@ -8386,6 +8387,9 @@ public final class Showcase {
         });
         step(3, "boss2_magma_titan_fx_stage2_burst_t2", 0, 0, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:380f}");
         step(23, "boss2_magma_titan_fx_cracks_surge", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        // the same surges framed clear of the stage card (the titan and its cracks in the screen's upper left, over the card)
+        step(2, "boss2_magma_titan_fx_cracks_surge_framed", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -14, 230, z - 30, -6, 199, z - 14));
+        step(1, null, 0, 0, CameraType.FIRST_PERSON, p -> look(p, -16, 214, z - 18, 0, 199, z));
         step(70, "boss2_magma_titan_fx_cracks_heat", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "kill @e[type=celestialascent:magma_brood]");
             var titan = magmaTitan(p);

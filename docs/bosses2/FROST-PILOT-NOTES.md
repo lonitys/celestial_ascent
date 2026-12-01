@@ -691,3 +691,9 @@ spikes are crystal clusters (about 1k each), not ring pools (21k for the second 
   is thinner within 3 blocks of the ground than above.
 - The grasp's victim is not encased (a dome would not follow the hand).
 - The volley's and the avalanche's icicles stay block displays (thrown things timed to their hits).
+
+**Effects polish pass.** The crown accent was easy to miss: five shards of 0.3 (were three of 0.2), tossed up over the
+crown first (height 1.2, so they show against the sky, not against its own ice), spread 2.6, 26 ticks
+(`boss2_frost_titan_fx_accent`, `_accent_2`). `FrostTitan.accent` tells them apart by count and size as before. Second
+round (look B4): they are pale cyan-white ice in their own light with a soft glow (`ACCENT_ICE`, a tinted ice shard:
+`DebrisPainter`), no longer dark grey slabs against the sky.

@@ -237,6 +237,13 @@ public interface FxBackend {
     default void flash(float strength) {}
 
     /**
+     * This frame's storm gloom over the sky (0 none, at most {@code FxRenderer.SKY_MOST}): while the camera stands in a
+     * storm cloud's rain (the Storm Titan's storm, its downpour), the sky fogs over toward the local fog's slate colour, so
+     * it no longer stays bright blue over a storm; the ground's fog is the fog's own (the arena stays readable).
+     */
+    default void sky(float strength) {}
+
+    /**
      * A strong strike near the camera asks for the game's own lightning sky flash (vanilla's lights the whole world for
      * its two ticks); the renderer asks at most once per {@link FxFlash#SKY_GAP} ticks ({@link FxFlash}), and the backend
      * leaves it out where its fog is skipped (in a fluid, blind or in darkness).

@@ -484,7 +484,8 @@ public class TideTitan extends TitanBoss {
                     // The wave starts now, pre-rolled so that its foot reaches the titan on the impact: TSUNAMI_PREROLL ticks
                     // into its path then (onStart runs a tick before onTick(0), the impact impactTick ticks after that).
                     int ago = TSUNAMI_PREROLL - b.currentAttack().impactTick() - 1;
-                    tsunamiFx = fxStartedAgo(tsunamiSpec(aimZone.origin(), aimDir), Math.max(0, ago));
+                    // pre-rolled for its timing only: it fades in (FADE_IN) instead of popping in behind the titan as a swell
+                    tsunamiFx = fxStartedAgo(tsunamiSpec(aimZone.origin(), aimDir).with(Fx2.FADE_IN), Math.max(0, ago));
                     attackFx(tsunamiFx);
                 })
                 .onTick((b, t, i) -> {
@@ -724,8 +725,12 @@ public class TideTitan extends TitanBoss {
         // Its riptide: a jet of water along the way, its head going with the titan (it shoots out in LUNGE_TICKS), then
         // its tail following; thinner toward where it ends.
         if (lungeLength > 1) {
-            Vec3 a = waterTop(from).add(0, 1.3, 0), b = waterTop(floor(from.add(dir.scale(lungeLength)))).add(0, 1.3, 0);
-            attackFx(Fx2.tube(a, b, 0.22, 4 * LUNGE_TICKS).inner(0.45));
+            // a churning stream thrown along the way (not a pipe): it swells and tears into lumps, bows a little, and
+            // splashes down where the lunge ends
+            Vec3 a = waterTop(from).add(0, 1.3, 0), b = waterTop(floor(from.add(dir.scale(lungeLength)))).add(0, 1.0, 0);
+            attackFx(Fx2.tube(a, b, 0.22, 4 * LUNGE_TICKS).inner(0.45).height(LUNGE_ARC).with(Fx2.TURBULENT));
+            Vec3 land = waterTop(floor(from.add(dir.scale(lungeLength))));
+            later(LUNGE_TICKS, () -> fx(Fx2.pool(land, 2.2, 16).inner(1.3).height(0.4)));
         }
         for (int k = 0; k < LUNGE_TICKS; k++) {
             Runnable r = () -> lungeStep(dir, step, zone, from, hit);
@@ -830,8 +835,12 @@ public class TideTitan extends TitanBoss {
     private Fx2.Spec jetSpec(int active) {
         Vec3 from = position().add(aimDir.scale(1.5)).add(0, getBbHeight() * 0.7, 0);
         Vec3 end = waterTop(floor(aimZone.origin().add(aimDir.scale(aimZone.length())))).add(0, 1.0, 0);
-        return Fx2.tube(from, end, JET_RADIUS, 2 * JET_LEAD + active).inner(JET_END_RADIUS).height(JET_ARC);
+        // churning water thrown (TURBULENT: it swells and tears into lumps; looks only, its hit radius is the tube's)
+        return Fx2.tube(from, end, JET_RADIUS, 2 * JET_LEAD + active).inner(JET_END_RADIUS).height(JET_ARC).with(Fx2.TURBULENT);
     }
+
+    /** How far the riptide's stream bows over its line (blocks): a stream thrown, not a pipe. */
+    public static final double LUNGE_ARC = 0.35;
 
     /**
      * Ticks the jet's head takes to land (its spec's own extend, rounded up): it leaves the trident that long before the
@@ -1621,6 +1630,11 @@ public class TideTitan extends TitanBoss {
         Vec3 g = waterTop(floor(position()));
         double r = getBbWidth() / 2 * stageSize() + 3.2;
         fx(Fx2.pool(g, r, 16).inner(r - 1.8).height(0.45));
+        // and the swell it threw racing on out over the water, from late in the scene to well after the card (40 ticks past
+        // the scene's 70), so the stage change still reads once the card is gone (a SPREAD ring: its band's cost; started
+        // after its first ring and the surge's, which with it put the stage change over the low budget)
+        laterUnlessDead(BURST_SWELL_AFTER, () -> fx(Fx2.pool(waterTop(floor(position())), BURST_SWELL, BURST_SWELL_TICKS)
+                .inner(BURST_SWELL - 1.5).height(0.55).with(Fx2.SPREAD)));
         sl.sendParticles(ParticleTypes.SPLASH, g.x, g.y + 0.3, g.z, 20, r * 0.5, 0.1, r * 0.5, 0.2);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
     }
@@ -1640,7 +1654,7 @@ public class TideTitan extends TitanBoss {
         stormFx.stop();
         stormAt = here;
         Fx2.Spec rain = seaStormSpec(here);
-        stormFx = running ? fxStartedAgo(rain, STORM_FULL) : fx(rain);
+        stormFx = running ? fxStartedAgo(rain.with(Fx2.FADE_IN), STORM_FULL) : fx(rain); // re-centred: it fades in over the old
     }
 
     /** The sea storm's rain round {@code here} (its floor): also what the {@code fx_perf} gate's Tide scene draws. */
@@ -1667,6 +1681,10 @@ public class TideTitan extends TitanBoss {
         fx(Fx2.tube(from, land, DRIP_RADIUS, 12).inner(0.09));
         fx(Fx2.pool(land, DRIP_SPLASH, 12).inner(0.3).height(0.15));
     }
+
+    /** How far the stage burst's swell races out (blocks) and in how many ticks (most of it after the title card). */
+    public static final double BURST_SWELL = 17;
+    public static final int BURST_SWELL_TICKS = 64, BURST_SWELL_AFTER = 44;
 
     /** The drip accent's stream radius and its splash ring's (what tells an accent from an attack's effect). */
     private static final float DRIP_RADIUS = 0.05f, DRIP_SPLASH = 0.7f;

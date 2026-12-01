@@ -54,11 +54,12 @@ public final class Fx2Shapes {
 
     /**
      * Whether a pool's grid runs round its middle and across its band (u round, v from its inner edge out to its outer)
-     * instead of a square over its whole disc: a {@link Fx2#SPREAD} ring (its band racing out), so a ring over a whole
-     * arena costs its band and its round, not its area. Looks only: its hit is {@code Fx2Hits.poolRadius}/{@code poolInner}.
+     * instead of a square over its whole disc: a {@link Fx2#SPREAD} ring (its band racing out) or a {@link Fx2#RING} one
+     * (a standing ring), so a ring over a whole arena costs its band and its round, not its area. Looks only: its hit is
+     * {@code Fx2Hits.poolRadius}/{@code poolInner}.
      */
     public static boolean ringGrid(Spec s) {
-        return s.kind() == Kind.POOL && s.has(Fx2.SPREAD) && s.inner() > 0;
+        return s.kind() == Kind.POOL && (s.has(Fx2.SPREAD) || s.has(Fx2.RING)) && s.inner() > 0;
     }
 
     /**
@@ -489,19 +490,29 @@ public final class Fx2Shapes {
         Scratch k = SCRATCH.get();
         double[] e = frame(ax, ay, az, k.e);
         long seed = s.seed();
-        double a = 2 * Math.PI * u + FUNNEL_TWIST * v, spin = funnelSpin(s, t);
+        boolean spiral = s.has(Fx2.SPIRAL);
+        double a = 2 * Math.PI * u + FUNNEL_TWIST * (spiral ? SPIRAL_TWIST : 1) * v, spin = funnelSpin(s, t);
         double rise = closes(s) ? 1 : smooth(0, funnelGrow(s) * 0.7, t); // a closing wall stands from its first tick
         // a closing wall's foot is its hit ring: its wobble stays within half a block (under the wall's band)
         double wobAmp = closes(s) ? Math.min(0.07, 0.5 / Math.max(1, s.width())) : 0.07;
         double wob = 1 + wobAmp * noise(Math.cos(a - spin) * 1.6, Math.sin(a - spin) * 1.6, v * 2.2 - t * 0.04, seed);
         double r = funnelRadius(s, t, v) * wob;
+        boolean cloud = s.material() == Fx2.Material.CLOUD;
+        double cap = cloud ? smooth(CLOUD_CAP_FROM, 1, v) : 0;
+        // cloud: its top spreads out and bends over (a soft cap, as a storm's cloud tops spread): from above the wall shows
+        // the cap's upper side, not its thin edge (it read as a faint ring of haze from high up)
+        if (cap > 0) r *= 1 + cloudFlare(s) * Math.pow(cap, 1.6);
         double sway = 0.12 * s.width() * v;
         double s1 = sway * noise(t * 0.04, 1.3, 0.7, seed), s2 = sway * noise(t * 0.04, 7.1, 3.3, seed);
-        double c1 = Math.cos(a) * r + s1, c2 = Math.sin(a) * r + s2, h = v * rise;
+        double c1 = Math.cos(a) * r + s1, c2 = Math.sin(a) * r + s2, h = (v - CLOUD_CAP_DROP * cap * cap) * rise;
         out[X] = from.x + ax * h + e[0] * c1 + e[3] * c2;
         out[Y] = from.y + ay * h + e[1] * c1 + e[4] * c2;
         out[Z] = from.z + az * h + e[2] * c1 + e[5] * c2;
         double body = smooth(0, 3, t) * (1 - smooth(s.ticks() - 3, s.ticks(), t));
+        if (spiral) { // its wide rim breaks into ragged spiral arms (winding with the twist), whole toward its throat
+            double arms = Math.cos(SPIRAL_ARMS * (a - spin * 1.4)) + 0.6 * noise(Math.cos(a) * 2.4, Math.sin(a) * 2.4, v * 3 - t * 0.06, seed + 43);
+            body *= 1 - smooth(0.45, 1, v) * (1 - smooth(-0.35, 0.45, arms));
+        }
         out[BODY] = body;
         // a broken rim, and streaks spiralling up with the spin (it reads as turning water, not a glass cone)
         double broken = clamp(0.55 + 0.6 * noise(Math.cos(a - spin) * 2, Math.sin(a - spin) * 2, 5.5, seed), 0, 1);
@@ -515,13 +526,49 @@ public final class Fx2Shapes {
             // cloud: its top quarter to third thins out raggedly (no hard rim: a storm's cloud, not a tub); the foot (a
             // closing wall's hit ring) stays whole. The band is its erosion, which the painter dissolves it by.
             double fray = noise(Math.cos(a - spin) * 2.2, Math.sin(a - spin) * 2.2, v * 3 - t * 0.05, seed + 29);
-            out[BODY] = body * (1 - smooth(0.62 + 0.16 * fray, 0.97, v));
+            out[BODY] = body * (1 - smooth(0.68 + 0.14 * fray, 1.0, v));
             out[BAND] = clamp(0.5 + 0.5 * fray, 0, 1);
+            out[DEEP] = Math.min(out[DEEP], 0.15 + 0.7 * (1 - v) * (1 - cap)); // the cap's top lit like the tops of clouds
         }
     }
 
+    /** A cloud funnel's cap: from this far up it spreads out and bends over ({@link #funnel}). */
+    static final double CLOUD_CAP_FROM = 0.6;
+    /** How far (a share of its height) a cloud funnel's top bends down as its cap spreads out. */
+    static final double CLOUD_CAP_DROP = 0.2;
+
+    /**
+     * How far a cloud funnel's cap spreads out at its top, a share of its radius: up to 0.18, at most a third of its height
+     * across (a low whirl's cap stays small; a wider one read as a hat's brim from the side).
+     */
+    static double cloudFlare(Spec s) {
+        return Math.min(0.18, 0.33 * s.from().distanceTo(s.to()) / Math.max(0.5, Math.max(s.width(), s.inner())));
+    }
+
+    /** A {@link Fx2#SPIRAL} funnel: how many times harder it twists along its length, and how many arms its rim breaks into. */
+    static final double SPIRAL_TWIST = 4.5;
+    static final int SPIRAL_ARMS = 3;
+
     /** A {@link Fx2#TURBULENT} tube's swelling and pinching along it, and its lumps (shares of its radius, looks only). */
     static final double TURBULENT_SWELL = 0.36, TURBULENT_LUMPS = 0.22;
+    /** Every tube's slow wobble (a share of its radius), on top of a turbulent one's swelling and lumps. */
+    static final double TUBE_WOBBLE = 0.12;
+
+    /**
+     * The most a tube's drawn radius reaches over {@code Fx2Hits.tubeRadius} (a share: its wobble, and a turbulent one's
+     * swelling and lumps, all at their peak): the drawn tube never reaches past {@code tubeRadius} times this from its path.
+     */
+    public static double tubeSwellMost(Spec s) {
+        return 1 + TUBE_WOBBLE + (s.has(Fx2.TURBULENT) ? TURBULENT_SWELL + TURBULENT_LUMPS : 0);
+    }
+
+    /**
+     * A {@link Fx2#SHALLOW} tube: how tall its cross-section is (a share of its width; level from side to side), and how
+     * long its rounded ends are (a share of its radius; a round tube's are {@link #TUBE_CAP}).
+     */
+    public static final double TUBE_FLAT = 0.42, TUBE_FLAT_CAP = 0.5;
+    /** A round tube's rounded ends: their length, a share of its radius. */
+    static final double TUBE_CAP = 1.2;
 
     /** A whirlpool's spout height (its axis length; 0 below half a block: no spout). */
     static double vortexSpout(Spec s) {
@@ -633,23 +680,40 @@ public final class Fx2Shapes {
         double[] e = frame(tx, ty, tz, k.e);
         double len = Math.max(1e-3, s.from().distanceTo(s.to()));
         double rad = tubeRadius(s, f);
-        double cap = Math.min(rad * 1.2, (head - tail) * len * 0.5);
+        boolean flat = s.has(Fx2.SHALLOW);
+        double cap = Math.min(rad * (flat ? TUBE_FLAT_CAP : TUBE_CAP), (head - tail) * len * 0.5);
         double capK = cap > 1e-6 ? Math.sqrt(clamp((head - f) * len / cap, 0, 1)) : 0;
         if (tail > 0 && cap > 1e-6) capK *= Math.sqrt(clamp((f - tail) * len / cap, 0, 1));
         double a = 2 * Math.PI * u;
-        double wob = 0.12 * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed());
+        double wob = TUBE_WOBBLE * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed());
         if (s.has(Fx2.TURBULENT)) { // churning: swelling and pinching along it and over time, its surface torn into lumps
             wob += TURBULENT_SWELL * noise(f * len * 0.9 - t * 0.55, 3.1, 0.5, s.seed() + 31)
                     + TURBULENT_LUMPS * noise(f * len * 2.2 - t * 0.9, Math.cos(a) * 2.4, Math.sin(a) * 2.4, s.seed() + 37);
         }
         double r = rad * capK * (1 + wob);
         double c1 = Math.cos(a) * r, c2 = Math.sin(a) * r;
+        double side = Math.hypot(tx, tz);
+        if (flat && side > 1e-6) { // lying flat: across it level (its axis crossed with up), up it squashed
+            double tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+            e[0] = -tz / side;
+            e[1] = 0;
+            e[2] = tx / side;
+            e[3] = (e[1] * tz - e[2] * ty) / tl; // across x axis: the axis's own up
+            e[4] = (e[2] * tx - e[0] * tz) / tl;
+            e[5] = (e[0] * ty - e[1] * tx) / tl;
+            c2 *= TUBE_FLAT;
+        }
         out[X] = c[0] + e[0] * c1 + e[3] * c2;
         out[Y] = c[1] + e[1] * c1 + e[4] * c2;
         out[Z] = c[2] + e[2] * c1 + e[5] * c2;
         double body = smooth(0, 1.5, t) * (head - tail > 1e-4 ? 1 : 0);
         out[BODY] = body;
         out[BAND] = smooth(head - Math.min(1, 1.2 / len), head, f) * body;
+        if (s.has(Fx2.TURBULENT) && s.material() == Fx2.Material.WATER) {
+            // churning water: white-water streaks running along it with the flow (the foam band), not a smooth pipe
+            double streak = noise(f * len * 0.6 - t * 0.5, Math.cos(a) * 2.2, Math.sin(a) * 2.2, s.seed() + 41);
+            out[BAND] = Math.max(out[BAND], smooth(0.25, 0.6, streak) * 0.85 * body);
+        }
         out[DEEP] = 0.6;
         out[CRUST] = s.material() == Fx2.Material.LAVA
                 ? 0.8 * smooth(0, 0.4, noise(f * len * 0.5 - t * 0.15, Math.cos(a) * 1.2, Math.sin(a) * 1.2, s.seed() + 13)) : 0;
@@ -856,6 +920,7 @@ public final class Fx2Shapes {
             case VOID -> MOTES;
             case LIGHT -> GLINTS;
             case CLOUD -> STORM_RAIN; // rain falling out of the storm cloud, under its gloom
+            case FIRE -> EMBERS;
         };
     }
 
@@ -1177,6 +1242,9 @@ public final class Fx2Shapes {
         return b;
     }
 
+    /** How far a churning water jet's spray reaches past its sides and head, and how far its droplets fall below it. */
+    static final double JET_SPRAY_REACH = 2.2, JET_DROP_FALL = 2.8;
+
     /** How far above a lava sheet its embers can rise (0.075 a tick for 35 ticks, and their size). */
     static final double EMBER_RISE = 3;
     /** How high above a whirlpool's centre its eye spray and lip spray can reach. */
@@ -1213,14 +1281,18 @@ public final class Fx2Shapes {
                 return new AABB(Math.min(from.x, to.x) - side, Math.min(from.y, to.y) - down, Math.min(from.z, to.z) - side,
                         Math.max(from.x, to.x) + side, Math.max(from.y, to.y) + (ice ? 1.45 : 1.1) * h + 0.01, Math.max(from.z, to.z) + side);
             }
-            case FUNNEL -> { // wobble, sway; an ice funnel's crystals round its rim
+            case FUNNEL -> { // wobble, sway; an ice funnel's crystals round its rim; a cloud's cap spreading out
                 double ice = s.material() == Fx2.Material.ICE ? 0.4 * w : 0;
-                return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice);
+                double cap = s.material() == Fx2.Material.CLOUD ? cloudFlare(s) * Math.max(w, s.inner()) * 1.07 : 0;
+                return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice + cap);
             }
             case TUBE -> {
                 double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2
-                        : s.has(Fx2.TURBULENT) ? 1.13 + TURBULENT_SWELL + TURBULENT_LUMPS : 1.12) + 0.01;
-                return new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
+                        : s.has(Fx2.TURBULENT) ? tubeSwellMost(s) + 0.01 : 1.12) + 0.01;
+                AABB b = new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
+                // a churning jet of water throws spray off its sides and round its head, droplets fall from it
+                if (s.has(Fx2.TURBULENT) && s.material() == Fx2.Material.WATER) b = b.inflate(JET_SPRAY_REACH).expandTowards(0, -JET_DROP_FALL, 0);
+                return b;
             }
             case POOL -> { // an ice pool grows crystals: up to 1.8 high, leaning out past its edge, their feet sunk
                 boolean ice = s.material() == Fx2.Material.ICE;

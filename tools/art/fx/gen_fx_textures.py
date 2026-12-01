@@ -38,6 +38,8 @@ fx_rain_haze   haze of rain for the slices across a rainstorm seen from outside:
                along v (64x64, tiles)
 fx_cloud       storm cloud: soft billows of slate grey, each lit from above (pale tops, dark undersides), dense and nearly
                opaque, thinner only in the deep folds between billows; no glint, no lines (64x64, tiles)
+fx_fire        fire for the FIRE material: white flame tongues streaming along v, torn into licks and holes by a warped
+               noise, bright in their cores and soft at their edges; its colour ramp is the painter's (64x64, tiles)
 Deterministic: the same files every run. Soft edges throughout (no hard pixel blocks): the sprites are mipmapped in the
 block atlas and drawn over several blocks, so they still sit with the 16x textures around them.
 """
@@ -724,6 +726,38 @@ def cloud():
     return _np_image(lum * 0.93, lum * 0.97, lum * 1.05, a)
 
 
+def _np_value_noise2(xs, ys, cu, cv, seed):
+    """Tileable value noise in [0, 1] over a 64-pixel square with cu cells across (u) and cv along (v)."""
+    rng = np.random.default_rng(seed)
+    grid = rng.random((cv, cu))
+    gx, gy = xs / 64 * cu, ys / 64 * cv
+    x0, y0 = np.floor(gx).astype(int), np.floor(gy).astype(int)
+    fx, fy = gx - x0, gy - y0
+    wx, wy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    x0, y0 = x0 % cu, y0 % cv
+    x1, y1 = (x0 + 1) % cu, (y0 + 1) % cv
+    a = grid[y0, x0] + (grid[y0, x1] - grid[y0, x0]) * wx
+    b = grid[y1, x0] + (grid[y1, x1] - grid[y1, x0]) * wx
+    return a + (b - a) * wy
+
+
+def fire():
+    """Fire: flame tongues streaming along v (the flow), finer across (u) than along, warped sideways so they lick and
+    curl, thresholded into tongues with holes between them; white, brightest in their cores (the painter's ramp gives the
+    colour), alpha soft at their edges (tileable)."""
+    n = 64
+    ys, xs = np.mgrid[0:n, 0:n].astype(float) + 0.5
+    warp = _np_value_noise2(xs, ys, 4, 2, 921) + 0.5 * _np_value_noise2(xs, ys, 8, 4, 922)
+    u = (xs + 9 * (warp - 0.75)) % n
+    base = (0.55 * _np_value_noise2(u, ys, 8, 3, 923) + 0.3 * _np_value_noise2(u, ys, 16, 6, 924)
+            + 0.15 * _np_value_noise2(u, ys, 32, 12, 925))
+    tongues = _np_smooth(0.36, 0.7, base)
+    core = _np_smooth(0.55, 0.85, base)
+    lum = 0.55 + 0.45 * core
+    a = 0.08 + 0.92 * tongues
+    return _np_image(lum, lum * 0.96, lum * 0.9, a)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, make in [('fx_foam', foam), ('fx_foam_puff', foam_puff), ('fx_spray', spray), ('fx_mist', mist),
@@ -734,7 +768,7 @@ def main():
                        ('fx_flake', flake), ('fx_glow', glow), ('fx_beam', beam), ('fx_feather', feather),
                        ('fx_snow_veil', snow_veil), ('fx_rain_veil', rain_veil), ('fx_snow_clump', snow_clump),
                        ('fx_rain_clump', rain_clump), ('fx_snow_haze', snow_haze), ('fx_rain_haze', rain_haze),
-                       ('fx_cloud', cloud)]:
+                       ('fx_cloud', cloud), ('fx_fire', fire)]:
         path = os.path.join(OUT, name + '.png')
         make().save(path)
         print('wrote', os.path.normpath(path))

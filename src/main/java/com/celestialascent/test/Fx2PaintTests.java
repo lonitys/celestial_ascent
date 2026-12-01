@@ -138,6 +138,10 @@ public final class Fx2PaintTests {
         l.add(Fx2.beam(O.add(0, 3, 0), O.add(1, 0, 2), 2, 12).material(Material.LAVA).seed(54));
         for (Fx2.Piece piece : Fx2.Piece.values()) l.add(Fx2.debris(O.add(0, 4, 0), O.add(2, 0, 3), 4, piece, 70).seed(60 + piece.ordinal()));
         l.add(Fx2.debris(O.add(0, 8, 0), O, 9, Fx2.Piece.ROCK, 60).count(60).height(5).seed(69));
+        // a boulder in flight (its streak, smoke and embers: the Magma Titan's meteor) and tinted shards (its own light, a glow)
+        l.add(Fx2.debris(O.add(-6, 14, 2), O.add(3, 0, -1), 0.01, Fx2.Piece.LAVA_BOMB, 50).count(1).height(0).inner(1.2).seed(70));
+        l.add(Fx2.debris(O.add(0, 4, 0), O.add(2, 0, 3), 2.6, Fx2.Piece.ICE_SHARD, 26).count(5).height(1.2).inner(0.3)
+                .color(0xD4F2FF).seed(71));
         return l;
     }
 
@@ -155,20 +159,26 @@ public final class Fx2PaintTests {
         check(h, specs, 0);
     }
 
-    /** {@link #check(GameTestHelper, List)} with the painters drawing by {@code daylight} (0 night, 1 full day). */
-    private static void check(GameTestHelper h, List<Spec> specs, float daylight) {
+    /**
+     * {@link #check(GameTestHelper, List)} with the painters drawing by each of {@code daylights} in turn (0 night, 1 full
+     * day): every spec, quality and daylight.
+     */
+    private static void check(GameTestHelper h, List<Spec> specs, float... daylights) {
         FxPainters painters = new FxPainters();
-        painters.daylight(daylight);
         Recorder r = new Recorder();
         FxQuality[] qualities = FxQuality.values();
+        int n = specs.size() * qualities.length * daylights.length;
         int[] next = {0};
         h.onEachTick(() -> {
             int k = next[0];
-            if (k >= specs.size() * qualities.length) return;
+            if (k >= n) return;
             next[0]++;
-            String problem = checkOne(painters, r, specs.get(k / qualities.length), qualities[k % qualities.length]);
-            if (problem != null) h.fail(problem);
-            else if (next[0] == specs.size() * qualities.length) h.succeed();
+            float day = daylights[k % daylights.length];
+            int sq = k / daylights.length;
+            painters.daylight(day);
+            String problem = checkOne(painters, r, specs.get(sq / qualities.length), qualities[sq % qualities.length]);
+            if (problem != null) h.fail((day > 0 ? "by day " + day + ": " : "") + problem);
+            else if (next[0] == n) h.succeed();
         });
     }
 
@@ -218,6 +228,29 @@ public final class Fx2PaintTests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
     public static void lightEstimatesHoldAndStayInBounds(GameTestHelper h) {
         check(h, specs(Material.LIGHT));
+    }
+
+    /**
+     * Fire, by night and by day (its daylight band under the glow): every kind's shapes in the fire material, a fire
+     * volume (embers), churning ({@link Fx2#TURBULENT}) jets of fire and water, round and flat ({@link Fx2#SHALLOW}), and
+     * the Magma Titan's breath at its stage-1 and stage-3 size for three seeds: the estimate holds what is drawn (a fire
+     * sheet draws no band: its body and its daylight band are all) and every vertex stays in the bounds.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 600)
+    public static void fireEstimatesHoldAndStayInBounds(GameTestHelper h) {
+        List<Spec> l = new ArrayList<>(specs(Material.FIRE));
+        l.add(Fx2.volume(O, 5, 4, 80).material(Material.FIRE).seed(80));
+        l.add(Fx2.tube(O.add(0, 3, 0), O.add(10, 1.1, 2), 0.3, 40).inner(4.25).height(0.35).material(Material.FIRE).with(Fx2.TURBULENT).seed(81));
+        l.add(Fx2.tube(O.add(0, 3, 0), O.add(10, 0.5, 2), 0.3, 40).inner(3.3).material(Material.FIRE).with(Fx2.TURBULENT).with(Fx2.SHALLOW).seed(82));
+        l.add(Fx2.tube(O, O.add(14, -6, 3), 0.7, 40).inner(2.5).height(1.2).material(Material.WATER).with(Fx2.TURBULENT).seed(83));
+        l.add(Fx2.tube(O, O.add(14, -2, 3), 0.7, 40).inner(3).material(Material.WATER).with(Fx2.TURBULENT).with(Fx2.SHALLOW).seed(84));
+        for (double size : new double[]{1, 1.16}) {
+            Vec3 mouth = O.add(26 * size / 16, 42 * size / 16, 0);
+            for (long seed : new long[]{85, 86, 87}) {
+                l.addAll(com.celestialascent.titans.MagmaTitan.breathFire(mouth, O.add(0.8, 0, 0), new Vec3(1, 0, 0), 40, seed));
+            }
+        }
+        check(h, l, 0, 1);
     }
 
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
@@ -285,6 +318,10 @@ public final class Fx2PaintTests {
             check(h, blended(painters, r, spec, 0).isEmpty(), name + ": nothing blended at night");
             check(h, !blended(painters, r, spec, 1).isEmpty(), name + ": its daylight band by day");
         }
+        Spec blast = Fx2.dome(O, 2.6, 30).height(2.1).material(Material.LIGHT).color(0xB06BFF).seed(37); // the Sentinel's blast
+        Spec sunburst = Fx2.dome(O, 6, 12).height(3).material(Material.LIGHT).color(0xFFD36B).with(Fx2.SPREAD).seed(38); // the Herald's
+        check(h, !blended(painters, r, blast, 1).isEmpty(), "the Sentinel's blast dome: its daylight band by day");
+        check(h, blended(painters, r, sunburst, 1).isEmpty(), "the Herald's spreading sunburst: no daylight band (its own look)");
         float[] blue = firstColour(blended(painters, r, bolt, 1));
         check(h, Math.abs(blue[0] - 0.1f) < 0.03f && Math.abs(blue[1] - 0.13f) < 0.03f && Math.abs(blue[2] - 0.24f) < 0.03f,
                 "the Storm's rim stays its deep storm blue: " + Arrays.toString(blue));

@@ -208,11 +208,11 @@ public class SunHerald extends CelestialBoss {
      * The flare's two beams: from the staff's sun to the line's end ({@link #FLARE_LOW} over the ground there), and its
      * burning strip along the ground ({@link #FLARE_STRIP} up) from the line's start to its end; the strip's hit radius is
      * the line's half width less a player's half width, so it burns where the line's own test did. Both are drawn whole
-     * and re-drawn at the beam's new angle once it has turned {@link #FLARE_REDRAW_TURN} degrees (every
-     * {@link #FLARE_REDRAW} ticks at most); they live {@link #FLARE_BEAM_TICKS} (stopped as the flare ends).
+     * on the impact and re-aimed onto the line every tick as it turns ({@code Fx2.Handle.aim}; their hits along the ease,
+     * {@link #flareSwept}); they live {@link #FLARE_BEAM_TICKS} (stopped as the flare ends).
      */
-    public static final double FLARE_LOW = 0.45, FLARE_STRIP = 0.2, FLARE_REDRAW_TURN = 0.75;
-    public static final int FLARE_REDRAW = 2, FLARE_BEAM_TICKS = 60;
+    public static final double FLARE_LOW = 0.45, FLARE_STRIP = 0.2;
+    public static final int FLARE_BEAM_TICKS = 60;
     /** The corona's ring of light: it starts a tick before the impact and races out a tick past its last step. */
     public static final int CORONA_FX_TICKS = CORONA_TICKS + 3;
     /**
@@ -271,9 +271,8 @@ public class SunHerald extends CelestialBoss {
     private Vec3 riseTop, landSpot;
     private Telegraph landZone;
 
-    /** solar_flare: its two beams now (stopped as the flare ends), and the yaw they were drawn at. */
+    /** solar_flare: its two beams now (stopped as the flare ends). */
     private Fx2.Handle flareBeam = Fx2.Handle.NONE, flareStrip = Fx2.Handle.NONE;
-    private float flareDrawnYaw;
     /** corona_ring: its ring of light while the attack runs (it starts a tick before the impact), as it was sent, or null. */
     private Fx2.Spec coronaRing;
 
@@ -327,6 +326,7 @@ public class SunHerald extends CelestialBoss {
                     flareBeam.stop(); // however it ends: the beam goes out with the flare
                     flareStrip.stop();
                     flareBeam = flareStrip = Fx2.Handle.NONE;
+                    flareBeamBefore = flareStripBefore = null;
                 }));
 
         // A blast of sunlight round it: everyone in the circle is hurt and thrown back (never off the island).
@@ -596,30 +596,73 @@ public class SunHerald extends CelestialBoss {
         long now = level().getGameTime();
         Spec beam = flareBeam.spec(), strip = flareStrip.spec();
         if (beam == null || strip == null) return;
-        for (LivingEntity e : enemiesIn(flareBox(beam, strip))) {
+        // what the beams swept since the last tick, along the ease the clients draw (Fx2Hits.beamSweepHits)
+        Spec beam0 = flareBeamBefore != null ? flareBeamBefore : beam, strip0 = flareStripBefore != null ? flareStripBefore : strip;
+        for (LivingEntity e : enemiesIn(flareBox(beam0, strip0).minmax(flareBox(beam, strip)))) {
             Long last = flareStruck.get(e.getUUID());
             if (last != null && now - last < HIT_GAP) continue;
-            if (!flareTouches(e)) continue;
+            if (!flareSwept(e, beam0, strip0)) continue;
             if (strike(e, FLARE_DAMAGE)) flareStruck.put(e.getUUID(), now);
         }
     }
 
+    /** The flare's beams as they were drawn the tick before (null on the impact): what its sweep starts from. */
+    private Spec flareBeamBefore, flareStripBefore;
+
     /**
      * The flare's beams for its line now: drawn whole on the impact (the beam of sunlight fires at once, as its line
-     * burns at once), and again at the beam's new angle once it has turned {@link #FLARE_REDRAW_TURN} degrees, every
-     * {@link #FLARE_REDRAW} ticks at most (each already whole: {@link #wholeBeam}), the old ones stopped.
+     * burns at once, {@link #wholeBeam}), then re-aimed onto its line every tick as it turns ({@code Fx2.Handle.aim}: the
+     * clients ease them round between ticks, so no ghost of an old beam fades behind it), as the Empire bosses' beams.
      */
     private void flareDraw(Telegraph line, int k) {
-        boolean turned = Math.abs(Mth.wrapDegrees(flareYaw - flareDrawnYaw)) >= FLARE_REDRAW_TURN;
-        if (k != 0 && flareBeam.running() && !(turned && k % FLARE_REDRAW == 0)) return;
-        flareBeam.stop();
-        flareStrip.stop();
         Vec3 sun = modelPoint(FLARE_SUN);
-        flareBeam = wholeBeam(flareSpec(sun, line));
-        flareStrip = wholeBeam(flareStripSpec(line));
-        flareDrawnYaw = flareYaw;
+        Spec beamNow = flareSpec(sun, line), stripNow = flareStripSpec(line);
+        if (k == 0 || !flareBeam.running() || !flareStrip.running()) {
+            flareBeam.stop();
+            flareStrip.stop();
+            flareBeam = wholeBeam(beamNow);
+            flareStrip = wholeBeam(stripNow);
+            flareBeamBefore = flareStripBefore = null;
+        } else {
+            flareBeamBefore = flareBeam.spec();
+            flareStripBefore = flareStrip.spec();
+            flareBeam.aim(beamNow.from(), beamNow.to());
+            flareStrip.aim(stripNow.from(), stripNow.to());
+        }
         Vec3 dir = Vec3.directionFromRotation(0, line.yaw());
         flareOffset = Math.abs(-dir.z * (sun.x - line.origin().x) + dir.x * (sun.z - line.origin().z));
+    }
+
+    /**
+     * Whether the flare touched a creature since the last tick: its burning strip along the ease from where it was drawn
+     * then to now ({@code Fx2Hits.beamSweepHits}), or its beam along the same ease (steps of at most
+     * {@code Fx2Hits.BEAM_SWEEP_STEP} at each end), each step's drawn beam by the exact distance against its hit radius
+     * less how far its start lies off the line ({@link #flareOffset}): a turning flare burns whoever it was drawn crossing,
+     * and never past its line.
+     */
+    private boolean flareSwept(LivingEntity e, Spec beam0, Spec strip0) {
+        return flareSweptTouches(beam0, flareBeam.spec(), flareBeam.age(), strip0, flareStrip.spec(), flareStrip.age(), flareOffset,
+                e.getBoundingBox());
+    }
+
+    /**
+     * {@link #flareSwept} as a pure function (a GameTest hook): whether the flare drawn from {@code beam0} and
+     * {@code strip0} the tick before to {@code beam} and {@code strip} now (at ages {@code beamAge}, {@code stripAge})
+     * touched {@code box} along the ease: the strip through {@code Fx2Hits.beamSweepHits}, the beam along the same ease
+     * against its radius less {@code offset} (how far its start lies off the line).
+     */
+    public static boolean flareSweptTouches(Spec beam0, Spec beam, double beamAge, Spec strip0, Spec strip, double stripAge, double offset,
+                                            AABB box) {
+        if (Fx2Hits.beamSweepHits(strip0, strip, stripAge, box)) return true;
+        double move = Math.max(beam0.from().distanceTo(beam.from()), beam0.to().distanceTo(beam.to()));
+        int n = Math.max(1, (int) Math.ceil(move / Fx2Hits.BEAM_SWEEP_STEP));
+        for (int i = n; i >= 1; i--) {
+            double f = (double) i / n;
+            Spec s = i == n ? beam : beam.ends(beam0.from().lerp(beam.from(), f), beam0.to().lerp(beam.to(), f));
+            double at = Math.max(0, beamAge - 1 + f), r = Fx2Hits.beamRadius(s, at) - offset;
+            if (r > 0 && Fx2Hits.segmentBoxDistanceSq(s.from(), Fx2Hits.beamHead(s, at), box) <= r * r) return true;
+        }
+        return false;
     }
 
     /**
@@ -908,6 +951,7 @@ public class SunHerald extends CelestialBoss {
             later(ECLIPSE_FALL, () -> {
                 // where the pillar of sunlight strikes: its whole circle lights up (what it strikes), embers fly
                 fx(eclipseImpact(at));
+                fx(eclipseRim(at));
                 fx(Fx2.debris(at.add(0, 0.3, 0), at, ECLIPSE_RADIUS + 0.6, Fx2.Piece.LAVA_BOMB, 24).count(5).height(1.4).inner(0.16));
                 sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.5, at.z, 6, 0.6, 1.2, 0.6, 0.02);
                 for (LivingEntity hit : enemiesInColumn(zone, ECLIPSE_HEIGHT)) strikeHazard(hit, ECLIPSE_DAMAGE);
@@ -942,7 +986,21 @@ public class SunHerald extends CelestialBoss {
 
     /** An eclipse strike's pillar of sunlight: from {@link #ECLIPSE_HEIGHT} up straight down onto {@code at}, pulsing. */
     public static Spec eclipsePillar(Vec3 at) {
-        return Fx2.beam(at.add(0, ECLIPSE_HEIGHT, 0), at, PILLAR_WIDTH, PILLAR_TICKS).inner(PILLAR_CORE).color(SUN).with(Fx2.PULSE);
+        // its end (the beam's flare) sunk into the ground: at night the flare flattened the pool of light round its foot
+        return Fx2.beam(at.add(0, ECLIPSE_HEIGHT - PILLAR_SINK, 0), at.add(0, -PILLAR_SINK, 0), PILLAR_WIDTH, PILLAR_TICKS)
+                .inner(PILLAR_CORE).color(SUN).with(Fx2.PULSE);
+    }
+
+    /** How far an eclipse pillar's end lies under its circle's ground (blocks): the ground hides half its flare. */
+    public static final double PILLAR_SINK = 0.7;
+
+    /**
+     * The bright rim of an eclipse strike's pool of light: a ring of white-hot light round the circle's edge (on its ring
+     * grid: its band's cost), so its circle reads round the pillar's glow at night.
+     */
+    public static Spec eclipseRim(Vec3 at) {
+        return Fx2.pool(at.add(0, 0.03, 0), ECLIPSE_RADIUS, 16).inner(ECLIPSE_RADIUS - 0.55).height(0.1)
+                .material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.RING);
     }
 
     /** Where an eclipse strike lands: a pool of light exactly its circle's size (what it strikes), a moment long. */

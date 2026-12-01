@@ -513,7 +513,7 @@ public class NebulaLeviathan extends FlyingBoss {
                     if (b.currentWindow() != BossAttack.Window.WINDUP) return;
                     holdFacing(position().add(aimDir.scale(4)));
                     if (i < DEVOUR_SINK) moveToward(devourAt, DEVOUR_SINK - i);
-                    if (i == DEVOUR_PULL_FROM) attackFx(devourVortex(b.currentAttack().impactTick() - DEVOUR_PULL_FROM + 6));
+                    if (i == DEVOUR_PULL_FROM) devourWhirl(b.currentAttack().impactTick() - DEVOUR_PULL_FROM + 6);
                     if (i >= DEVOUR_PULL_FROM) inhale(i);
                 })
                 .onImpact((b, t, i) -> swallow(b.currentAttack().activeTicks())));
@@ -945,11 +945,38 @@ public class NebulaLeviathan extends FlyingBoss {
     private Fx2.Spec devourVortex(int ticks) {
         Vec3 mouth = maw(aimDir);
         Vec3 out = mouth.add(aimDir.scale(DEVOUR_VORTEX_REACH)).add(0, DEVOUR_VORTEX_LIFT, 0);
-        return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.7).material(Fx2.Material.NEBULA);
+        return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.6).material(Fx2.Material.NEBULA).with(Fx2.SPIRAL);
     }
 
-    /** The devour's vortex: how far out its wide end reaches, how much higher than its maw it lies, how wide it opens. */
-    public static final double DEVOUR_VORTEX_REACH = 8, DEVOUR_VORTEX_LIFT = 2.4, DEVOUR_VORTEX_RADIUS = 4.4;
+    /**
+     * The devour as a whirlpool of the nebula (the polish pass: one sheet read as a flag): the vortex ({@link #devourVortex})
+     * and inside it a second spiral band of nebula, narrower and shorter, turning the other way (and faster: a funnel turns
+     * faster the narrower it is), a glowing throat of violet light at its maw, and star dust streaming in along it toward the
+     * maw. Looks only: the pull and the swallow are the circle's (unchanged).
+     */
+    private void devourWhirl(int ticks) {
+        attackFx(devourVortex(ticks));
+        Vec3 mouth = maw(aimDir), axis = aimDir.scale(DEVOUR_VORTEX_REACH).add(0, DEVOUR_VORTEX_LIFT, 0);
+        attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.72)), DEVOUR_VORTEX_RADIUS * 0.58, ticks).inner(0.35)
+                .material(Fx2.Material.NEBULA).with(Fx2.COUNTER_CLOCKWISE).with(Fx2.SPIRAL));
+        attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.45)), DEVOUR_VORTEX_RADIUS * 0.3, ticks).inner(0.12)
+                .material(Fx2.Material.NEBULA).with(Fx2.SPIRAL)); // a third, tightest band turning fastest, the first way
+        attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.16)), 1.1, ticks).inner(0.12).material(Fx2.Material.LIGHT)
+                .color(DEVOUR_THROAT));
+        Vec3 pull = axis.normalize().scale(-DEVOUR_STREAM); // toward the maw, blocks a second
+        attackFx(Fx2.stardust(mouth.add(axis.scale(0.55)).subtract(0, DEVOUR_VORTEX_RADIUS * 0.7, 0), DEVOUR_VORTEX_RADIUS * 0.8,
+                DEVOUR_VORTEX_RADIUS * 1.4, ticks).density(2.6).color(VIOLET).wind(pull.x, pull.y, pull.z));
+    }
+
+    /** The devour's glowing throat (light at its maw) and how fast its star dust streams in (blocks a second). */
+    public static final int DEVOUR_THROAT = 0xE2C4FF;
+    public static final double DEVOUR_STREAM = 7;
+
+    /**
+     * The devour's vortex: how far out its wide end reaches, how much higher than its maw it lies, how wide it opens (a
+     * mouth 4.4 wide filled the view of a player standing in the circle at eye level; nebula thins near the camera too).
+     */
+    public static final double DEVOUR_VORTEX_REACH = 6.5, DEVOUR_VORTEX_LIFT = 2.0, DEVOUR_VORTEX_RADIUS = 2.8;
 
     /**
      * The swallow: everyone in the circle before its maw is hurt (ultimate damage: the running ultimate's active ticks),
@@ -1210,9 +1237,14 @@ public class NebulaLeviathan extends FlyingBoss {
     }
 
     /** How far below the rim its falling rock's floor lies (out of sight in the void: the rock fades as it falls). */
-    public static final double RIM_FALL = 60;
-    /** How long the rim's rock falls before it has faded (it fades from a little after 30 ticks, still falling). */
-    public static final int RIM_ROCK_TICKS = 44;
+    public static final double RIM_FALL = 90;
+    /**
+     * How long the rim's rock tumbles before it has faded: tossed up over the rim first ({@link #RIM_TOSS}), it falls
+     * past the island's foot as the title card goes (it fell under the card, 44 ticks, from 16 to 28 ticks in).
+     */
+    public static final int RIM_ROCK_TICKS = 66;
+    /** How high the rim's rock is tossed up as it breaks away (each piece's arc tops out 0.55 to 1.15 times this). */
+    public static final double RIM_TOSS = 3;
 
     /**
      * The rock of one batch's broken columns breaking away and tumbling down into the void: the batch (round home, in
@@ -1234,8 +1266,8 @@ public class NebulaLeviathan extends FlyingBoss {
             Vec3 mid = new Vec3(x / part.size(), y / part.size(), z / part.size());
             double spread = 1;
             for (BlockPos p : part) spread = Math.max(spread, Math.hypot(p.getX() + 0.5 - mid.x, p.getZ() + 0.5 - mid.z));
-            fx(Fx2.debris(mid.add(0, 0.5, 0), mid.subtract(0, RIM_FALL, 0), spread + 0.5, Fx2.Piece.ROCK, RIM_ROCK_TICKS)
-                    .count(Math.min(40, 4 * part.size())).height(0.5).inner(0.45));
+            fx(Fx2.debris(mid.add(0, 0.5, 0), mid.subtract(0, RIM_FALL, 0), spread + 2.5, Fx2.Piece.ROCK, RIM_ROCK_TICKS)
+                    .count(Math.min(40, 4 * part.size())).height(RIM_TOSS).inner(0.45));
         }
     }
 

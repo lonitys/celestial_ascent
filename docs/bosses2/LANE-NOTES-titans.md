@@ -583,6 +583,25 @@ band over the hollow, white water pouring down its face in columns (`boss2_tide_
 - After a reload the tide's water stands without its surface and the storm comes back on its next 20-tick check
   (effects are never saved).
 
+### Effects polish pass (after the four lanes' merge)
+
+LANE-GUIDE §3.10, "Added in the polish pass", for the shared primitives. For the Tide Titan:
+- **The jet and the riptide throw spray** (second round, look B3: `SprayPainter.jetDetails`: white-water streaks along
+  them, a mist skin peeling off, droplets falling, spray off the head, a crown of spray where they land; the jet's mix
+  28.2k, the Tide's worst cases unchanged).
+- **The jet and the riptide churn** (`Fx2.TURBULENT`; looks only, the jet's `tubeHits` reads the tube's own radius):
+  the jet keeps its 0.8 arc and splash ring; the riptide bows 0.35 over its line (`LUNGE_ARC`) and splashes down where
+  the lunge ends (a ring of churned water, 16 ticks). Shots: `water_jet_side_t4`, `water_jet_eye_t10`,
+  `riptide_lunge_t3`, `riptide_lunge_t8` (new).
+- **The stage burst lasts**: as the burst's ring and the surge's have gone, a swell races out from the titan 17 blocks
+  over 64 ticks (`BURST_SWELL`, `BURST_SWELL_AFTER` 44: from late in the scene to 40 ticks past its 70, a `SPREAD` ring:
+  its band's cost). Started earlier (16) it put the stage change over the low budget with four players
+  (`tideStageThreeHolds`). The small rings stay on the square grid (on the ring grid they cost more at low quality).
+- **The pre-rolled tsunami fades in** over its first 6 ticks on each client (`Fx2.FADE_IN`, second round: the fade-in is
+  opt-in), instead of popping in behind the titan as a swell; so does a re-centred sea storm.
+- **The sea storm by day**: rain's streaks darker and fuller and its curtain denser by day (shared, `VolumePainter`).
+- Budget (`TitansFxMixTests`, four players): see LANE-GUIDE §3.10's table.
+
 ## Storm Titan
 
 Stage a (mechanics, minion, texts, tests): commits `6dbafcb` (mechanics, Storm Wisp, texts, tests), `4916524` (the
@@ -1145,6 +1164,14 @@ light on the ground; this last change is covered by the tests but was not shot a
 **Known limits.** No cloud ceiling (a sheet over the arena is over the budget): under the storm the sky's gloom is the
 storm rain's fog, for a camera inside it. Its bolts come from 26
 blocks over the strike, so a camera close under one sees only its lower part.
+
+**Effects polish pass.** The sky no longer stays bright blue under the storm: while the camera stands in its storm or
+its downpour (a `CLOUD` volume) the sky fogs over toward the slate gloom (`FxBackend.sky`, at most
+`FxRenderer.SKY_MOST` 0.85, moving with the fog; the ground's fog is the fog's own, so the arena stays readable). The
+eye wall and the intro's knot are the lighter, softer `CLOUD` with a soft cap: from high above (`eye_of_storm_t20`) the
+wall now reads as a dark ring of cloud with a soft spreading edge, not a faint ring of haze; from the side its top
+spreads out (`eye_of_storm_t14_outside`). Bolts inside and outside the rain by day keep the one daylight (inside, the
+gloom takes the day look away as designed: `storm_inside`, `tempest_t20_eye`).
 
 **Shared files touched (stage c, Storm):**
 
@@ -1799,6 +1826,37 @@ The re-review rated the lane ready after small fixes, all inside it. What change
 Measured, the most over 8 runs (seeded; runs still spread a few thousand with tick timing): Storm 60.2k at high, 38.5k
 at medium, 25.1k at low, 37 effects at once (the tempest's two sets of arcs cost most of the 10k more than before); Magma
 60.4k, 44.0k, 35.5k, 44 effects at once.
+
+### Effects polish pass (after the four lanes' merge)
+
+- **The crack surge head on** (shared: `WaveLipPainter` for lava): a molten curtain drapes over the surge's nose, its
+  crust breaks into dark plates along the top, embers fly forward (`magma_fist_surge_head_on`: no longer a smooth glowing
+  wedge). The stage-2 cracks' surges have it too; their scene shot is framed clear of the stage card
+  (`cracks_surge_framed`: the surges run under the card in the scene, by design, the cracks being the scene's).
+- **The breath is a torrent of fire** (second polish round, review A1 and look B1; the first round's 20 re-spawned
+  light tongues cost 81-88k at high in stage 3 with four pools standing, and no mix test saw it): two wide layers of the
+  new `FIRE` material (`breathTorrent`: a churning outer torrent widening to `BREATH_SPREAD` of the cone's width, a hot
+  core along `BREATH_CORE_REACH` of it), leaving the maw `BREATH_LEAD` before the impact so the head reaches the cone's end
+  on it, standing through the breath; its detail is the material's (flame noise rushing along it, white-yellow at the maw
+  through orange to red); embers at density 2.5 (`BREATH_EMBERS`); a camera standing in the cone is still in the fire
+  (35 %). Its smoke: the fire's own smoke band was a glassy hull round a camera in the cone and a glassy blob from the
+  side by day; the third round's soft `CLOUD` funnel over the far end read as a flat black fin from the side by day and
+  a dark slab with a hard lower edge from inside. Since the fourth round it is one vanilla campfire puff every
+  3 ticks over the far end and the upper edge of the fire (`breathSmoke`, `BREATH_PUFF_*`: from 0.6 of the reach on, 2.4
+  or more over the floor, drifting up and fading; the level's random, not the boss's), and the fire's ramp ends in a dark
+  ember going out (no hard end). Fourth round, review I1: the breath's drawn fire lies flat inside its cone
+  (`breathFire`, `Fx2.SHALLOW` tubes: the outer torrent leaves `BREATH_JAW` under the maw and runs to the cone's reach,
+  `BREATH_SPREAD` 0.62 of its width there; the core `BREATH_CORE_SPREAD`): past the titan's front its top stays at most
+  3.0 over the floor and its lumps at most half a block past the cone's sides (`breathFireStaysInItsCone`, stage 1 and 3);
+  the hit is unchanged. `stageThreeMixHoldsAtHigh` casts it over four standing pools: see LANE-GUIDE §3.10's table (red
+  on the tongues).
+- **Meteors with long trails**: each starts 10 ticks into a longer fall from higher up (`METEOR_PREROLL`, started in its
+  past), already falling fast as it shows; its trail is a continuous tapered fire streak fading to smoke with its embers
+  in it (second round, `DebrisPainter.streak`: it was a row of dots); it still lands on its hit's tick.
+- **Streams without pinches**: each tube reaches 1.1 past its joints into its neighbours (`STREAM_JOINT`), down to a
+  third at a sharp bend (second round: a rounded end poked out of the channel there).
+- **The crack surge's curtain** drapes over the whole nose (second round: it hung from the tip, inside the bulge).
+- Budget (`MagmaTitanTests.stageThreeMixHoldsAtHigh`, four players): see LANE-GUIDE §3.10's table.
 
 ## Open for phase 3 (the Titans lane)
 

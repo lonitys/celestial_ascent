@@ -378,12 +378,15 @@ wave.stop();                                                            // ends 
 | `Fx2.beam(from, to, radius, ticks)` | a beam: a scrolling hot core in a coloured glow, soft tapered ends, flares where it starts and ends (capped: never past 1.8 and 2.4 blocks, nor far past its core; a big flare gets 16 wedges, so a wide pillar has no cap the size of a house over it; beams 0.3 to 0.8 wide look as before) | glow `width`, core `inner` (a third); shoots out over a sixth of its life, never under 1 or over 6 ticks (`beamReach`, `beamExtend`), thins over its last quarter (`beamScale`); `PULSE`; light (default; `.color` for lasers and repair beams) or void (a dark core). A pillar onto a circle: a modest beam (about 1 wide, core 0.5) and a pool of light the circle's size where it lands, its hit the circle's column; a beam the circle's width reads as a slab |
 | `Fx2.debris(from, landing, spread, piece, ticks)` | pieces thrown from `from` on arcs, landing within `spread` of `landing` (its height is the floor), bouncing and sliding to a stop, sinking away at the end | `Fx2.Piece`: `ICE_SHARD`, `ROCK`, `LAVA_BOMB` (glowing, crusting, ember trail), `FEATHER` (swings down; `.color` tints it and draws it full bright: feathers of light), `ARMOR` (`.color` tints it), `STAR` (glowing, sparkling trail), `END_STONE`; `.count(n)`, `.height(h)`: each arc tops out 0.55 to 1.15 times `h` above the higher end, `.inner(s)` the size |
 
-Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID | CLOUD)` (water by default, its biome's water colour pulled toward a clear
+Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID | CLOUD | FIRE)` (water by default, its biome's water colour pulled toward a clear
 ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; nebula is violet, rose and teal gas with stars in it, glowing faintly, a rose edge; void is near-black violet with faint veins of light and a violet edge), `.with(Fx2.SPREAD)` (a pool or a dome spreads at constant speed over its whole life, `width / ticks` blocks a tick, a ring pool keeping its band, and fades over its last few ticks: a nova's ring, a shockwave, an expanding shell; its hit reads `poolRadius` / `poolInner` / `domeScale`, as the Seraph's nova and the Herald's corona do; a ring pool with it runs its grid round and across its band,
-`Fx2Shapes.ringGrid`, so an arena-wide ring costs its band, not its area), `.with(Fx2.RIM)` (light only, looks only: a
-dome or bubble drawn as a rim of light, clear where it is seen face-on and bright edge-on, so a big shell over the arena
-reads as a shell, not a grey moon or fog: the Herald's supernova and corona, the Seraph's bubbles; not for a
-low dome a player looks across from eye height, which is edge-on all over and turns white), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
+`Fx2Shapes.ringGrid`, so an arena-wide ring costs its band, not its area), `.with(Fx2.RIM)` (looks only: a
+light dome or bubble drawn as a rim of light, clear where it is seen face-on and bright edge-on, so a big shell over the arena
+reads as a shell, not a grey moon or fog: the Herald's supernova and corona, the Seraph's bubbles; a void dome (the polish
+pass) clear face-on, dark edge-on with a violet glow laid along its silhouette: the Empire bosses' blasts; not for a
+low dome a player looks across from eye height, which is edge-on all over and turns white, or solid dark for void),
+`.with(Fx2.RING)` (a standing ring pool on its ring grid, as a `SPREAD` one: its cost follows its band, see the polish
+pass below), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
 Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band). A volume's
 material picks what fills it: ice snow, water rain, lava embers and ash, nebula star dust, void motes, light glints.
 
@@ -392,7 +395,7 @@ kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never
 gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
 kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Every id is
 pinned by `Fx2Tests.kindAndMaterialIdsAreSafe` (stage c appended one material, `CLOUD`, id 6). Bump the payload
-registrar version (`core/Net.java`, now `"3"`) whenever a payload's layout or decoding changes.
+registrar version (`core/Net.java`, now `"6"` after the second boss base merge into the ruins) whenever a payload's layout or decoding changes.
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
 `BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a
@@ -528,25 +531,25 @@ class.
   client would at high, medium and low: nothing lowered, nothing a silhouette, the mix within each quality's budget, and
   no more effects at once than `FxStore.MAX_PER_ENTITY` (64, what a client keeps of one boss; the Storm and Magma tests
   want 8 fewer). Each attack's and stage change's random draws are seeded as it starts (runs still spread a few
-  thousand with tick timing). The measured worst cases, in vertices, the most over the lanes' own runs and the merged
-  suite's (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`, `[EmpireFxMix]`):
+  thousand with tick timing). The measured worst cases, in vertices, the most over the polish pass's final suite runs
+  (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`, `[EmpireFxMix]`):
 
   | Boss | Measured by | Players | High (70k) | Medium (56k) | Low (40k) | Heaviest | Effects at once |
   |---|---|---|---|---|---|---|---|
-  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.8k | 50.9k | 14.6k | absolute zero | 32 |
-  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.5k | 47.0k | 31.9k | the undertow's five waves in the sea storm (low: the rising tide) | 9 |
+  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.7k | 50.6k | 14.6k | absolute zero | 32 |
+  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.9k | 47.7k | 36.4k | the rising tide right after the stage change, its swell still racing out (the undertow 67.3k) | 9 |
   | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 4 | 61.5k | 38.9k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts, a sky strike on each player (the lightning call 60.3k) | 37 |
-  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 60.4k | 44.0k | 35.5k | the cataclysm, the meteors | 44 |
+  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 62.4k | 43.6k | 35.1k | the cataclysm (the flame breath over four standing pools 46.4k / 31.7k / 21.8k, 15 effects) | 44 |
   | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.9k | 23.2k | 19.3k | the light lances, with the choir | 32 |
   | Leviathan | `StarsFxMixTests.leviathanStageThreeHolds` | 4 | 31.6k | 26.5k | 22.8k | the star rain | 34 + 12 rifts |
-  | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 49.4k | 38.7k | 29.9k | the supernova (medium, low: the eclipse) | 32 |
-  | Sentinel | `EmpireFxMixTests.sentinelStageThreeHolds` | 4 | 15.9k | 9.9k | 6.5k | the mortar salvo on all four | 19 |
-  | Colossus | `EmpireFxMixTests.colossusStageThreeHolds` | 4 | 29.8k | 19.8k | 13.7k | the gravity well with the rift storm's rifts still out | 13 |
-  | Void Sovereign | `EmpireFxMixTests.sovereignStageThreeHolds` | 4 | 46.1k | 31.6k | 21.9k | the meteors on all four, the trenches open (medium, low: the black hole) | 33 |
+  | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 53.3k | 42.7k | 33.9k | the eclipse's four strikes with their rims (the supernova 49.4k) | 36 |
+  | Sentinel | `EmpireFxMixTests.sentinelStageThreeHolds` | 4 | 17.9k | 11.6k | 8.1k | the mortar salvo on all four | 20 |
+  | Colossus | `EmpireFxMixTests.colossusStageThreeHolds` | 4 | 33.4k | 22.8k | 16.5k | the gravity well with the rift storm's rifts still out | 14 |
+  | Void Sovereign | `EmpireFxMixTests.sovereignStageThreeHolds` | 4 | 48.8k | 33.3k | 22.9k | the meteors on all four, the trenches open | 34 |
 
   The Storm's test plays the lightning call (a circle under each player), the chain lightning and the tempest and the eye,
   each with a sky strike on every player, since those add a strike per player. A ring pool's estimate follows its whole
-  disc, not its band (unless it spreads, `SPREAD`, which runs a ring grid): no lane draws a wide ring pool that stands.
+  disc, not its band, unless it runs on its ring grid: it spreads (`SPREAD`) or stands with `RING` (the polish pass).
 - **Daylight**: additive light barely shows against a bright sky, so the painters have a day look, all driven by one
   number. `FxRenderer` works it out once a frame, `FxPainters.skyDaylight`: `(skyDarken - 0.2) / 0.8` of the level's
   `getSkyDarken` (0.2 at night, 1 at a clear noon, less in rain and thunder), **0 where the dimension has no sky light**
@@ -563,7 +566,9 @@ class.
   `fx_gallery_daylight_*` (day, night, a roof, inside and outside the storm's rain, the End), and
   `daylightEstimatesHoldAndStayInBounds` (the estimates hold by day).
 - **Near fade**: a nebula sheet fades out within 5 blocks of the camera (gone by 1.5), so a breath's cloud at eye level
-  never fills the screen.
+  never fills the screen. Since the polish pass every funnel (not a whirlpool) and dome at least 1.5 wide and every jet
+  do too (`SheetPainter.nearFades`, the same distances), and a dome thins to 30 % for a camera deep inside it
+  (`insideDome`): see "Added in the polish pass".
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It
@@ -591,7 +596,7 @@ Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_galler
 **Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most).
 `Fx2.FLAGS` names every flag constant and `KNOWN_FLAGS` is their OR with `QUALITY_BITS` (`Spec.sanitized` drops any other
 bit); `Fx2Tests.flagBitsAreDistinct` checks each is one bit, distinct, outside the quality, on its own bit below, that
-`FLAGS` misses no flag constant of `Fx2`, and that the reserved bits (14, 16, 17-18) are still free. A new flag: take your lane's next
+`FLAGS` misses no flag constant of `Fx2`, and that the reserved bit (18) is still free. A new flag: take your lane's next
 reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 
 | Bits | Owner | Flag |
@@ -601,11 +606,12 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 | 8-10 | (quality) | `QUALITY_BITS` (public): the forced quality, `Spec.quality` |
 | 11 | Titans T2 | `CLOSING` |
 | 12 | Titans T2 | `TURBULENT` |
-| 13 | Empire | `SHALLOW` |
-| 14 | Empire | (reserved) |
+| 13 | Empire (tubes: the polish pass) | `SHALLOW` |
+| 14 | the polish pass (Empire's reserve) | `RING` |
 | 15 | Stars | `RIM` |
-| 16 | Stars | (reserved) |
-| 17-18 | Titans T1 | (reserved: T1 added none) |
+| 16 | Stars (the polish pass) | `SPIRAL` |
+| 17 | the polish pass (T1's reserve) | `FADE_IN` |
+| 18 | Titans T1 | (reserved) |
 
 **Added in stage c** (the Storm and Magma Titans' pass; additive, nothing existing changes):
 - `Spec.closing(endShare)` (flag `Fx2.CLOSING`, bit 11, the share in the mask): a funnel that stands at its full radii on
@@ -621,10 +627,11 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
   nearly opaque slate billows lit from above, lit by the world, darker where a sheet is deep (a funnel's foot), no band,
   no glint: never glass or water. A volume of it is storm rain (rain under a dark slate gloom: its fog colour
   `0x3A414B`, strength 0.5; the rain's veils and haze slices as water's). A funnel of it frays at its top (the top
-  quarter to third thins out raggedly, its foot whole: `Fx2Shapes.funnel`, pinned by
+  quarter thins out raggedly, its foot whole: `Fx2Shapes.funnel`, pinned by
   `Fx2PaintTests.cloudFunnelFraysAtItsTop`) and dissolves by its erosion (the band) instead of fading evenly, thinner
   seen edge-on, writing depth only where fairly opaque, with square 5-block billows that shrink with a closing wall (at
-  most to half). In the gallery: `fx_gallery_*_cloud`, `fx_gallery_cloud_*`.
+  most to half). In the gallery: `fx_gallery_*_cloud`, `fx_gallery_cloud_*`. The polish pass made it lighter and softer
+  and gave a funnel a soft cap (see "Added in the polish pass").
 - The stage-change burst: override `CelestialBoss.stageBurst(ServerLevel)` (protected, as every lane does) for the boss's
   own effect in place of the generic ground ring. Keep it low and round the feet (the title card is under the body).
 - `CelestialBoss.attackEndedEarly()` (as the Stars lane's): inside an attack's onEnd, whether it was cut short. The
@@ -687,7 +694,7 @@ for (LivingEntity e : enemiesIn(box))
   `Fx2Shapes.vortexRim` reaches 1.8 blocks at 13 wide), which suits the Tide's whirlpool in its own water but walls a
   player standing across a vortex on dry ground in: from 14 out they saw nothing but the bowl's inside. With `SHALLOW`
   the rim stays at most `Fx2Shapes.SHALLOW_RIM` (0.4): the Colossus's gravity well and the Sovereign's black hole.
-  `Fx2ShallowTests`.
+  `Fx2ShallowTests`. A tube with it lies flat (the polish pass: see "Added in the polish pass").
 - **Upright rifts** need no new kind: a funnel whose axis lies flat and is short (`EmpireFx.riftSheet`: from and to 0.4
   apart along the facing, `inner` a fifth of the radius) draws a swirling disc standing up, a portal to step through.
   The clients turn such a disc (`SheetPainter.uprightDisc`: a funnel, no whirlpool, its axis flat and shorter than half
@@ -704,7 +711,112 @@ for (LivingEntity e : enemiesIn(box))
   pattern of `StarsFxMixTests`): every move under the 64-effect cap and within high, medium and low with nothing
   lowered. A pool's estimate grows with its whole disc (a ring pool 18 wide costs 34.5k at high, whatever its band),
   so no pool over a wide ring: the throne's trenches are motes, fog and a rim of beams. A ring pool whose cost follows
-  its band is a missing shared primitive.
+  its band is a missing shared primitive (built in the polish pass: `Fx2.RING`).
+
+#### Added in the polish pass (the shared primitives after the four lanes' merge)
+
+All looks only: no hit, damage or golden value moved (`Fx2Tests.hitFrontsAreUnchanged`, `hitTimingsAreUnchanged`);
+pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
+
+- **Fade-in** (`FxStore.FADE_IN_TICKS`, 6): a sheet or volume re-sent to a late joiner (`BossFxPayload.late`, set by
+  `BossFx.startSeenBy`; registrar `"5"`) or started part run with `Fx2.FADE_IN` (bit 17: the Tide's pre-rolled tsunami,
+  its re-centred storm) rises from nothing over its first 6 ticks on that client, whatever its age, instead of popping in
+  at full size. A deliberate pre-roll without the flag stands whole from its first tick (a gravity well open as it
+  pulls, a projectile's body, the Seraph's thrown disc: they hit from that tick), and so does anything started at age 0;
+  beams, bolts, arcs and debris never fade in. It counts the clock, or the client ticks it is shown where the game stands
+  frozen (the showcase's frozen shots show it whole), keeps its start when it is sent again, and a stop while it fades in
+  fades out from where it was. It is the entry's `fade`, so every painter, the fog and the budget see it.
+- **Near fade for big sheets** (`SheetPainter.nearFades`, `NEAR_GONE` 1.5, `NEAR_FULL` 5, `NEAR_SIZE` 1.5): a funnel
+  (not a whirlpool: one stands in its bowl) or dome at least 1.5 wide, and a jet coming down from higher than its end (a
+  breath, a water jet: a sunk stream or a geyser rising under a flier stays whole), thin to clear within 5 blocks of the
+  camera and are gone by 1.5 (the nebula's own near fade, made general; fire keeps `FIRE_NEAR_FLOOR`, 35 %, so a camera
+  standing in a breath is still in its fire): a camera in a breath, beside a vortex or inside
+  a shell sees out of it, not a wall of texture. A dome also thins to `INSIDE_DOME` (30 %) for a camera deep inside it
+  (`insideDome`, over the outer fifth of its radius). Waves, walls and pools stay whole (one stands on a pool; a wave's
+  face is the thing to read), so do small sheets (a thrown disc, a bubble round one creature).
+- **The lava wave head on** (`WaveLipPainter`, lava): seen head on its bulging nose was a smooth glowing wedge. A lava
+  wave now gets a **molten curtain** (strands of the flowing-lava sprite draping over the nose and sliding down its face,
+  white-hot along their middles and glowing, breathing in length so it never stands still), the nose's **crust breaking**
+  into dark torn plates along their tops (the broken-crust sprite, lit by the world), and **embers thrown forward** off
+  the nose instead of spray (sparks and every fifth a molten gob on short arcs). On from the bulging nose (phase 0.45) to
+  the slump (2.3), the full form only, nested across qualities, within the wave's box and its estimate
+  (`LAVA_STRAND_QUADS`). The Magma Titan's crack surges and stage-2 crack surges have it.
+- **CLOUD** (`SheetPainter.mat`, `Fx2Shapes.funnel`): lighter and softer from outside (alpha 0.9, a light slate
+  `0xB0B8C2`, a lighter underside), eroded more at its silhouette and with a wide dissolving edge (no spiky crowns); and a
+  funnel of it has a **soft cap**: from 0.6 of its height its top spreads out (up to 0.18 of its radius, at most a third
+  of its height across: `cloudFlare`; 0.3 read as a hat's brim from the side) and bends over (`CLOUD_CAP_DROP` 0.2), its
+  cap's top lit like the tops of clouds, its fray from 0.68 up. From high above the eye wall shows the cap's upper side instead of a thin ring of haze. The hit ring
+  (the foot, `funnelRadius(spec, t, 0)`) is any funnel's; `Fx2Shapes.bounds` allows for the cap.
+- **`Fx2.RING`** (flag bit 14, from the Empire's reserve): a standing ring pool runs its grid round its middle and across
+  its band (`Fx2Shapes.ringGrid`, as a `SPREAD` one does), so its cost follows its band, not its disc (a ring 18 wide on
+  the square grid cost 34.5k; on its ring grid a few thousand). Its rows across the band are as fine as a spreading
+  ring's (0.3) and it keeps 32 texture repeats round it whatever the quality, so keep the band narrow (a few blocks) and
+  use it for a wide ring or a thin band a square grid would alias: a small ring (radius under about 7) costs more on its
+  ring grid than on the square one at low quality (the Tide's surge rings went over its low budget with it). Used by the
+  Herald's eclipse rims (a 0.55 band) and the Colossus's inversion ring (radius 8).
+- **RIM on void** (`SheetPainter`, `Mat.voidRim`): a void dome with `RIM` is drawn as a shell of void: clear face-on, dark
+  edge-on, its band (violet glow) laid along its silhouette (its estimate counts every cell's band); it writes depth only
+  where it is at least 42 % opaque, as water and cloud do (writing it where the shell is clear cut out the glow behind
+  it). Not for a low dome seen from eye height (edge-on all over: a solid dark band). A light rim keeps more of a
+  saturated colour (`Mat.rimWhite`: its whitening times 1 - 0.55 of its tint's saturation): the Herald's `SUN_HOT`
+  whitens 7.5 % less, the Seraph's `NOVA_GOLD` 13 % less (their shots look as before or warmer). A rim of light a few blocks high seen from eye height still reads as a white
+  bubble (the Sentinel's blasts were tried with it): its blasts are tall plain light domes.
+- **Blasts** (`EmpireFx.blast`): a shell over a circle swelling to its size in its first ticks (as before: it stands over
+  the circle the hit struck; a `SPREAD` shell lagged far behind the hit), drawn as a rim where it is tall enough to read
+  as one from a player's eyes (`rim`), and a `SPREAD` ring racing out at its foot to its edge in about half the shell's
+  life (band `FOOT_BAND` 1.1): the
+  Sentinel's stomp, shells and bursts (light, no rim), the Colossus's slam, crush and stage burst, the Sovereign's
+  meteors, Unmaking blasts and stage burst (void, a rim where tall). The stage bursts stay low and round the feet,
+  without a rim.
+- **The storm's sky** (`FxBackend.sky`, `FxRenderer.SKY_MOST` 0.85): while the camera stands in a storm cloud's rain (a
+  `CLOUD` volume: the Storm Titan's storm and downpour), the sky disc fogs over toward the local fog's slate colour (the
+  sky's fog ends at 6 blocks at full gloom, so its zenith keeps a little of the day's blue at 0.85), moving in and out
+  with the fog (stepping by `FOG_STEP` over the storm's fog strength, so both reach nothing together); the ground's fog
+  is the fog's own, so the arena stays readable. `fx.fog` scales it.
+- **Rain by day** (`VolumePainter.daylight`, from `FxPainters.daylight`): rain's streaks a darker grey and up to 60 %
+  fuller by day, its curtain seen from outside up to 70 % denser (`RAIN_DAY_ALPHA`, `RAIN_DAY_HAZE`): pale grey lines
+  vanished into a bright sky (the Tide's sea storm was faint by day). At night nothing changes.
+- **FIRE** (`Fx2.Material.FIRE`, id 7, appended; sprite `fx_fire` from `gen_fx_textures.py`, every other sprite
+  byte-identical): flame tongues of noise streaming along the jet (scrolling fast), additive, coloured by a ramp along the
+  jet's whole path (`SheetPainter.FIRE_RAMP`: white-yellow at its source, yellow-orange, orange, a deep red, a dark ember),
+  soft at its silhouette, flickering in patches, its end going out: its opacity falls to nothing over the last
+  `FIRE_END` (16 %) of its path back from its head, at its far end and at its head as it shoots out, so it never ends in
+  a hard rim; by day a band of its ramp's colour under it. It has no band and no smoke of its own (a smooth band round the
+  jet read as a glass hull from inside it; a `CLOUD` funnel of smoke over the breath's far end read as a flat dark fin
+  by day): a caller adds smoke as particles. Its detail is the material's, not more tubes: the Magma Titan's breath is two
+  wide flat layers of it (`breathFire`) where 20 light tongues stood (46.4k with four pools standing, 81-88k before),
+  inside the cone it hits (below), and one vanilla campfire puff every 3 ticks over its far end and the upper
+  edge of its fire, 2.4 or more over the floor (`breathSmoke`: no smoke at a standing player's eye height). A volume of
+  it is embers (lava's, `VolumePainter`).
+- **`SHALLOW` on a tube** (flag bit 13, the Empire's, read by tubes since the polish pass; looks only): the tube lies
+  flat: its cross-section is level from side to side and `Fx2Shapes.TUBE_FLAT` (0.42) as tall as it is wide, its rounded
+  ends blunter (`TUBE_FLAT_CAP`, 0.5 of its radius; a round tube's are 1.2), so a wide jet stays low over the ground it
+  pours along. `Fx2Hits.tubeRadius` (and any hit reading it) still reads it round, a bound over it.
+  `Fx2Shapes.tubeSwellMost` is the most a tube's drawn radius reaches over `tubeRadius` (its wobble, and a `TURBULENT`
+  one's swelling and lumps at their peak: 1.12, 1.70). The Magma Titan's breath uses it so its drawn fire stays inside
+  what it hits (review I1: its round torrent topped out near 6.8 over the floor and its lumps reached 1.2 past the
+  cone's sides, so a player on a 3-high rock the cone misses was drawn engulfed): past the titan's front its top is at
+  most `Telegraph.REACH_UP` + 0.5 over the floor, its sides at most half a block past the cone's
+  (`MagmaTitanTests.breathFireStaysInItsCone`, at the stage-1 and stage-3 size, by the bound and by every point drawn).
+  Keep any effect drawn where a hit reads: inside that hit's volume.
+- **A churning jet of water** (`SprayPainter.jetDetails`: a `TURBULENT` water tube): white-water streaks along it with the
+  flow (its band, `extraShare` 0.75), a mist skin peeling off its sides, droplets breaking off and falling, spray off its
+  head while it shoots out and a crown of spray round its end once it has landed; its box allows for them
+  (`Fx2Shapes.JET_SPRAY_REACH`, `JET_DROP_FALL`). The Tide's water jet and riptide.
+- **Debris**: a tinted `ICE_SHARD` is drawn in its own light with a soft glow (pale ice that reads against a bright sky
+  and at night: the Frost Titan's crown shards); a boulder in flight (`LAVA_BOMB` of `BOULDER` size or more: meteors,
+  globs) draws a continuous tapered streak through its arc's earlier points, white-hot at the rock through orange and red,
+  dark smoke over its back half, its embers dotted along it (`DebrisPainter.streak`).
+- **The lava curtain** (`WaveLipPainter`) drapes over the nose's own face from the lip down, `LAVA_DRAPE` (0.25) in front
+  of it, along the whole width (hung straight down from the tip it was inside the bulging nose and showed only at the
+  ends).
+- **`Fx2.SPIRAL`** (bit 16, the Stars lane's reserve; looks only): a funnel that winds visibly into its narrow end: its
+  texture twists 4.5 times harder along it (`Fx2Shapes.SPIRAL_TWIST`) and scrolls fast into the throat, and its wide rim
+  breaks into 3 ragged spiral arms (`SPIRAL_ARMS`) instead of a clean lip. Its radii are any funnel's. The Nebula
+  Leviathan's devour.
+- **Plain light domes by day** (`SheetPainter.dayBand`): a dome of light that stands where it swelled (without `RIM`,
+  `SPHERE` or `SPREAD`) lays a band of its colour under its glow by day, as a light tube does: the Sentinel's blasts read
+  violet, not as pale glass. The Herald's spreading sunburst and wind fronts keep their own look.
 
 ---
 

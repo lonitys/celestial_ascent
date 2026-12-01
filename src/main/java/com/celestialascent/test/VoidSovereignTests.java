@@ -1584,7 +1584,7 @@ public final class VoidSovereignTests {
         for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
             com.celestialascent.core.Fx2.Spec sp = f.spec();
             if (sp.kind() != com.celestialascent.core.Fx2.Kind.POOL || sp.material() != com.celestialascent.core.Fx2.Material.VOID
-                    || sp.inner() <= 0 || Math.hypot(sp.from().x - boss.getX(), sp.from().z - boss.getZ()) > 0.5 || !seen.add(f.id())) continue;
+                    || sp.inner() <= 0 || sp.has(com.celestialascent.core.Fx2.SPREAD) || Math.hypot(sp.from().x - boss.getX(), sp.from().z - boss.getZ()) > 0.5 || !seen.add(f.id())) continue;
             out.add((double) sp.width());
         }
         return out;

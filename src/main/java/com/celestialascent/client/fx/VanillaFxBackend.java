@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -203,7 +204,7 @@ final class VanillaFxBackend implements FxBackend {
 
     /** This frame's local fog (colour, strength) and sky flash, as the renderer set them; read by the fog events. */
     private static int fogRgb;
-    private static float fogStrength, flashStrength;
+    private static float fogStrength, flashStrength, skyStrength;
     /** Whether the fog events are listened to (once per game, whatever backend instance comes first). */
     private static boolean listening;
 
@@ -221,6 +222,14 @@ final class VanillaFxBackend implements FxBackend {
     public void flash(float strength) {
         flashStrength = Math.max(0, Math.min(1, strength));
     }
+
+    @Override
+    public void sky(float strength) {
+        skyStrength = Math.max(0, Math.min(1, strength));
+    }
+
+    /** How near the sky's fog ends at the storm's full gloom (blocks): the sky disc's zenith is 16 up, its rim far out. */
+    private static final float SKY_FOG_END = 6;
 
     /**
      * Vanilla's own lightning sky flash: two ticks of a brighter sky and full sky light in the lightmap (vanilla caps the
@@ -254,8 +263,13 @@ final class VanillaFxBackend implements FxBackend {
      */
     private static void renderFog(ViewportEvent.RenderFog e) {
         float k = fogStrength;
-        if (k <= 0.001f || e.getType() != FogType.NONE || !applies(e.getCamera())) return;
+        if ((k <= 0.001f && skyStrength <= 0.001f) || e.getType() != FogType.NONE || !applies(e.getCamera())) return;
         FxFog.distances(e.getNearPlaneDistance(), e.getFarPlaneDistance(), k, FOG);
+        if (e.getMode() == FogRenderer.FogMode.FOG_SKY && skyStrength > 0.001f) {
+            // the storm's gloom: the sky disc fogs over toward the fog's slate colour (its zenith keeps a little blue)
+            FOG[1] += (SKY_FOG_END - FOG[1]) * skyStrength;
+            FOG[0] = Math.min(FOG[0], 0);
+        }
         e.setFarPlaneDistance(FOG[1]);
         e.setNearPlaneDistance(FOG[0]);
         e.setCanceled(true); // NeoForge applies the new distances only for a cancelled event
