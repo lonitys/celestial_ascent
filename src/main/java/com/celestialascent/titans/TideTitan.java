@@ -729,7 +729,7 @@ public class TideTitan extends TitanBoss {
             Vec3 a = waterTop(from).add(0, 1.3, 0), b = waterTop(floor(from.add(dir.scale(lungeLength)))).add(0, 1.0, 0);
             attackFx(Fx2.tube(a, b, 0.22, 4 * LUNGE_TICKS).inner(0.45).height(LUNGE_ARC).with(Fx2.TURBULENT));
             Vec3 land = waterTop(floor(from.add(dir.scale(lungeLength))));
-            later(LUNGE_TICKS, () -> fx(Fx2.pool(land, 2.2, 16).inner(1.3).height(0.4).with(Fx2.RING)));
+            later(LUNGE_TICKS, () -> fx(Fx2.pool(land, 2.2, 16).inner(1.3).height(0.4)));
         }
         for (int k = 0; k < LUNGE_TICKS; k++) {
             Runnable r = () -> lungeStep(dir, step, zone, from, hit);
@@ -1628,13 +1628,12 @@ public class TideTitan extends TitanBoss {
     protected void stageBurst(ServerLevel sl) {
         Vec3 g = waterTop(floor(position()));
         double r = getBbWidth() / 2 * stageSize() + 3.2;
-        fx(Fx2.pool(g, r, 16).inner(r - 1.8).height(0.45).with(Fx2.RING));
-        // and the swell it threw racing on out over the water long after the card (a ring on its ring grid: its band's
-        // cost, not its disc's), so the stage change still reads once the card is gone
-        // (started as its first ring has gone: with it, the risen tide's surge and the storm it put the stage change over the
-        // low budget with four players)
+        fx(Fx2.pool(g, r, 16).inner(r - 1.8).height(0.45));
+        // and the swell it threw racing on out over the water, from late in the scene to well after the card (40 ticks past
+        // the scene's 70), so the stage change still reads once the card is gone (a SPREAD ring: its band's cost; started
+        // after its first ring and the surge's, which with it put the stage change over the low budget)
         laterUnlessDead(BURST_SWELL_AFTER, () -> fx(Fx2.pool(waterTop(floor(position())), BURST_SWELL, BURST_SWELL_TICKS)
-                .inner(BURST_SWELL - 2.0).height(0.55).with(Fx2.SPREAD)));
+                .inner(BURST_SWELL - 1.8).height(0.55).with(Fx2.SPREAD)));
         sl.sendParticles(ParticleTypes.SPLASH, g.x, g.y + 0.3, g.z, 20, r * 0.5, 0.1, r * 0.5, 0.2);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
     }
@@ -1683,8 +1682,8 @@ public class TideTitan extends TitanBoss {
     }
 
     /** How far the stage burst's swell races out (blocks) and in how many ticks (most of it after the title card). */
-    public static final double BURST_SWELL = 22;
-    public static final int BURST_SWELL_TICKS = 50, BURST_SWELL_AFTER = 16;
+    public static final double BURST_SWELL = 20;
+    public static final int BURST_SWELL_TICKS = 64, BURST_SWELL_AFTER = 44;
 
     /** The drip accent's stream radius and its splash ring's (what tells an accent from an attack's effect). */
     private static final float DRIP_RADIUS = 0.05f, DRIP_SPLASH = 0.7f;
@@ -1727,7 +1726,7 @@ public class TideTitan extends TitanBoss {
      */
     private void surgeSheet(Vec3 g, int size) {
         double r = 4.5 + 2 * (Math.max(1, size) - 1);
-        fx(Fx2.pool(waterTop(ground(g.x, g.z, g.y + 0.5)), r, 18).inner(r * 0.7).height(0.4).with(Fx2.RING)); // its band's cost
+        fx(Fx2.pool(waterTop(ground(g.x, g.z, g.y + 0.5)), r, 18).inner(r * 0.7).height(0.4));
     }
 
     /**
