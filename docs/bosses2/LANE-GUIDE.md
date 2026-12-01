@@ -539,7 +539,7 @@ class.
   | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.7k | 50.6k | 14.6k | absolute zero | 32 |
   | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.9k | 47.7k | 36.4k | the rising tide right after the stage change, its swell still racing out (the undertow 67.3k) | 9 |
   | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 4 | 61.5k | 38.9k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts, a sky strike on each player (the lightning call 60.3k) | 37 |
-  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 62.4k | 43.6k | 35.1k | the cataclysm (the flame breath over four standing pools 46.4k / 31.7k / 21.8k, 15 effects) | 44 |
+  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 62.7k | 45.9k | 37.3k | the cataclysm (the flame breath over four standing pools 46.7k / 31.6k / 21.8k, 15 effects) | 43 |
   | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.9k | 23.2k | 19.3k | the light lances, with the choir | 32 |
   | Leviathan | `StarsFxMixTests.leviathanStageThreeHolds` | 4 | 31.6k | 26.5k | 22.8k | the star rain | 34 + 12 rifts |
   | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 53.3k | 42.7k | 33.9k | the eclipse's four strikes with their rims (the supernova 49.4k) | 36 |
