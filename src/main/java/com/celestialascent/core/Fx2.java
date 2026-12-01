@@ -152,8 +152,8 @@ public final class Fx2 {
     /*
      * Flag bits (the coordinator's allocation, docs/bosses2/LANE-GUIDE.md §3.10): 0-6 the base's, 7 Stars (SPREAD), 8-10
      * the forced quality, 11-12 the Titans' effects lane T2 (CLOSING, TURBULENT), 13 Empire (SHALLOW), 14 the polish pass
-     * (RING, from the Empire's reserve), 15 Stars (RIM), 16 Stars (reserved), 17 the polish pass (FADE_IN, from T1's
-     * reserve), 18 T1 (reserved). Flags travel
+     * (RING, from the Empire's reserve), 15 Stars (RIM), 16 Stars (SPIRAL, the polish pass), 17 the polish pass (FADE_IN,
+     * from T1's reserve), 18 T1 (reserved). Flags travel
      * as a VarInt: the high bits cost a byte at most.
      */
     private static final int QUALITY_SHIFT = 8;
@@ -201,12 +201,18 @@ public final class Fx2 {
      * disc) leaves it out. Bit 17 (the polish pass, from the Titans' lane T1's reserve).
      */
     public static final int FADE_IN = 1 << 17;
+    /**
+     * A funnel drawn as a whirl winding into its narrow end (looks only): its texture twists hard along it and scrolls
+     * fast into the throat, and its wide rim breaks into a few ragged spiral arms instead of a clean round lip (the Nebula
+     * Leviathan's devour). Its radii (and any hit reading them) are any funnel's. Bit 16 (the Stars lane's reserve).
+     */
+    public static final int SPIRAL = 1 << 16;
     /** Every flag constant, for the allocation check ({@code Fx2Tests.flagBitsAreDistinct}). */
     public static final int[] FLAGS = {NO_BAND, COUNTER_CLOCKWISE, SPHERE, FLASH, VORTEX, PULSE, BOX, SPREAD, CLOSING, TURBULENT, SHALLOW,
-            RING, RIM, FADE_IN};
+            RING, RIM, SPIRAL, FADE_IN};
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}): {@link #FLAGS} and the quality. */
     public static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | CLOSING
-            | TURBULENT | SHALLOW | RING | RIM | FADE_IN | QUALITY_BITS;
+            | TURBULENT | SHALLOW | RING | RIM | SPIRAL | FADE_IN | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -281,8 +287,8 @@ public final class Fx2 {
      * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
      *               {@link #PULSE}, {@link #BOX} (bits 0-6), {@link #SPREAD} (bit 7), {@link #CLOSING} (bit 11),
      *               {@link #TURBULENT} (bit 12), {@link #SHALLOW} (bit 13), {@link #RING} (bit 14), {@link #RIM} (bit 15),
-     *               {@link #FADE_IN} (bit 17); bits 8-10 hold the forced quality; 16 and 18 are reserved for the lanes
-     *               (LANE-GUIDE §3.10)
+     *               {@link #SPIRAL} (bit 16), {@link #FADE_IN} (bit 17); bits 8-10 hold the forced quality; 18 is
+     *               reserved (LANE-GUIDE §3.10)
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {

@@ -930,7 +930,9 @@ choir burst uses it too). Damage, zones and hazard/blow classes are unchanged.
 
 - **The devour's vortex** opens 2.8 wide, 6.5 out and 2 up (`DEVOUR_VORTEX_*`; 4.4 filled the view of a player standing in
   the circle at eye level), on top of the nebula's own near fade (`devour_eye`). Second round (look B2): a whirlpool of the
-  nebula (`devourWhirl`): two spiral bands inside it (the middle one turning the other way, the tightest fastest), a glowing throat of violet light at the maw
+  nebula (`devourWhirl`): two spiral bands inside it (the middle one turning the other way, the tightest fastest), all
+  three `Fx2.SPIRAL` (third round: the texture winds hard into the throat and scrolls into it, the wide rims break into
+  ragged spiral arms; it was a plain open cone), a glowing throat of violet light at the maw
   (`DEVOUR_THROAT`), star dust streaming in toward the maw (`DEVOUR_STREAM`). Its hit is the circle (unchanged).
 - **The rim's rock** is tossed up over the rim as it breaks away (`RIM_TOSS` 3: each piece's arc tops out 1.7 to 3.5
   over the rim) and falls 90 over 66 ticks (`RIM_FALL`, `RIM_ROCK_TICKS`), so it is seen over the stage card and its

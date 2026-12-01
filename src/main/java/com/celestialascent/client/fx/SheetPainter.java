@@ -671,9 +671,10 @@ final class SheetPainter {
                     double ut = Math.max(tile, Math.max(2 * Math.PI * r, len) / MAX_TILES);
                     int around = (int) Math.max(1, Math.round(2 * Math.PI * r / ut));
                     aU = around;
-                    bU = -Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * around; // the texture turns with the funnel
+                    // the texture turns with the funnel (a spiral whirl faster, winding into its throat)
+                    bU = -Fx2Hits.funnelSpin(s, t) / (2 * Math.PI) * around * (s.has(Fx2.SPIRAL) ? 2.2 : 1);
                     aV = len / ut;
-                    bV = t * 0.08; // drawn down into its eye
+                    bV = t * (s.has(Fx2.SPIRAL) ? 0.3 : 0.08); // drawn down into its eye
                 }
             }
             case TUBE -> {

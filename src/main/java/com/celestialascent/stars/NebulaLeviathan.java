@@ -945,7 +945,7 @@ public class NebulaLeviathan extends FlyingBoss {
     private Fx2.Spec devourVortex(int ticks) {
         Vec3 mouth = maw(aimDir);
         Vec3 out = mouth.add(aimDir.scale(DEVOUR_VORTEX_REACH)).add(0, DEVOUR_VORTEX_LIFT, 0);
-        return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.6).material(Fx2.Material.NEBULA);
+        return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.6).material(Fx2.Material.NEBULA).with(Fx2.SPIRAL);
     }
 
     /**
@@ -958,9 +958,9 @@ public class NebulaLeviathan extends FlyingBoss {
         attackFx(devourVortex(ticks));
         Vec3 mouth = maw(aimDir), axis = aimDir.scale(DEVOUR_VORTEX_REACH).add(0, DEVOUR_VORTEX_LIFT, 0);
         attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.72)), DEVOUR_VORTEX_RADIUS * 0.58, ticks).inner(0.35)
-                .material(Fx2.Material.NEBULA).with(Fx2.COUNTER_CLOCKWISE));
+                .material(Fx2.Material.NEBULA).with(Fx2.COUNTER_CLOCKWISE).with(Fx2.SPIRAL));
         attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.45)), DEVOUR_VORTEX_RADIUS * 0.3, ticks).inner(0.12)
-                .material(Fx2.Material.NEBULA)); // a third, tightest band turning fastest, the first way
+                .material(Fx2.Material.NEBULA).with(Fx2.SPIRAL)); // a third, tightest band turning fastest, the first way
         attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.16)), 1.1, ticks).inner(0.12).material(Fx2.Material.LIGHT)
                 .color(DEVOUR_THROAT));
         Vec3 pull = axis.normalize().scale(-DEVOUR_STREAM); // toward the maw, blocks a second

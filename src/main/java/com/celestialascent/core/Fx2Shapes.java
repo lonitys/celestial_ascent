@@ -490,7 +490,8 @@ public final class Fx2Shapes {
         Scratch k = SCRATCH.get();
         double[] e = frame(ax, ay, az, k.e);
         long seed = s.seed();
-        double a = 2 * Math.PI * u + FUNNEL_TWIST * v, spin = funnelSpin(s, t);
+        boolean spiral = s.has(Fx2.SPIRAL);
+        double a = 2 * Math.PI * u + FUNNEL_TWIST * (spiral ? SPIRAL_TWIST : 1) * v, spin = funnelSpin(s, t);
         double rise = closes(s) ? 1 : smooth(0, funnelGrow(s) * 0.7, t); // a closing wall stands from its first tick
         // a closing wall's foot is its hit ring: its wobble stays within half a block (under the wall's band)
         double wobAmp = closes(s) ? Math.min(0.07, 0.5 / Math.max(1, s.width())) : 0.07;
@@ -508,6 +509,10 @@ public final class Fx2Shapes {
         out[Y] = from.y + ay * h + e[1] * c1 + e[4] * c2;
         out[Z] = from.z + az * h + e[2] * c1 + e[5] * c2;
         double body = smooth(0, 3, t) * (1 - smooth(s.ticks() - 3, s.ticks(), t));
+        if (spiral) { // its wide rim breaks into ragged spiral arms (winding with the twist), whole toward its throat
+            double arms = Math.cos(SPIRAL_ARMS * (a - spin * 1.4)) + 0.6 * noise(Math.cos(a) * 2.4, Math.sin(a) * 2.4, v * 3 - t * 0.06, seed + 43);
+            body *= 1 - smooth(0.45, 1, v) * (1 - smooth(-0.35, 0.45, arms));
+        }
         out[BODY] = body;
         // a broken rim, and streaks spiralling up with the spin (it reads as turning water, not a glass cone)
         double broken = clamp(0.55 + 0.6 * noise(Math.cos(a - spin) * 2, Math.sin(a - spin) * 2, 5.5, seed), 0, 1);
@@ -539,6 +544,10 @@ public final class Fx2Shapes {
     static double cloudFlare(Spec s) {
         return Math.min(0.18, 0.33 * s.from().distanceTo(s.to()) / Math.max(0.5, Math.max(s.width(), s.inner())));
     }
+
+    /** A {@link Fx2#SPIRAL} funnel: how many times harder it twists along its length, and how many arms its rim breaks into. */
+    static final double SPIRAL_TWIST = 4.5;
+    static final int SPIRAL_ARMS = 3;
 
     /** A {@link Fx2#TURBULENT} tube's swelling and pinching along it, and its lumps (shares of its radius, looks only). */
     static final double TURBULENT_SWELL = 0.36, TURBULENT_LUMPS = 0.22;
