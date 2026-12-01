@@ -345,12 +345,13 @@ body where it is before the frame (`_moving` is the frame as frozen: a client la
 
 ### Effects polish pass (after the four lanes' merge)
 
-Its shells of light are blasts now, not lenses: `EmpireFx.blast` (the polish pass): a shell over the circle swelling to its size in its first ticks, drawn as a rim
+Its shells of light are blasts now, not lenses (plain tall domes of its violet light, no rim; by day a band of their
+colour under them, `SheetPainter.dayBand`, so they read violet, not as pale glass): `EmpireFx.blast` (the polish pass): a shell over the circle swelling to its size in its first ticks, drawn as a rim
 (`Fx2.RIM`) where it is tall enough to read as one from a player's eyes, and a `SPREAD` ring racing out at its foot to
 its edge in about half the shell's life (band `FOOT_BAND` 1.1, on its ring grid). A first try spread the shell itself at
 a steady speed: it lagged far behind the hit (a tiny shell on the tick the whole circle was struck). Looks only: every
 blast's hit is its zone, unchanged.
-- the stomp: a shell of violet light 2.6 high (`STOMP_SHELL`: a dome, not a flat lens), its ring racing out (its old
+- the stomp: a shell of violet light 2.6 high (`STOMP_SHELL`: a dome, not a flat lens; `stompIsABlastWithAFootRing`), its ring racing out (its old
   standing rim pool is gone: the blast's foot ring takes its place); no rim: drawn as a rim of light it read as a white
   bubble from a player's eyes (`stomp_t5_eye`, the second showcase run), even with the light rim's colour kept;
 - each mortar shell's burst: 2.1 high (`SHELL_BLAST`), its ring, no rim;
@@ -1606,7 +1607,8 @@ its edge in about half the shell's life (band `FOOT_BAND` 1.1, on its ring grid)
 a steady speed: it lagged far behind the hit (a tiny shell on the tick the whole circle was struck). Looks only: every
 blast's hit is its zone, unchanged.
 - a meteor's burst: 2.5 high (`METEOR_SHELL`), a rim of void, its ring; an Unmaking blast: 3.2 (`UNMAKING_SHELL`), the
-  same; the stage burst low (1.2), plain, with its ring.
+  same; the stage burst low (1.2), plain, with its ring. A rim of void writes depth only where it is fairly opaque (the
+  second polish round: it cut out the glow behind it, the far half of its foot ring, other meteors' flashes).
 - **Inside a shell** (`unmaking_t15_eye`): the shared near fade (funnels, domes and jets thin to clear within 5 blocks
   of the camera, gone by 1.5) and a dome's thinning to 30 % for a camera deep inside it: the camera sees out of the
   blast, not its texture's pixels.

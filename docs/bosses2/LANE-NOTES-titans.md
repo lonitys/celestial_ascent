@@ -586,6 +586,9 @@ band over the hollow, white water pouring down its face in columns (`boss2_tide_
 ### Effects polish pass (after the four lanes' merge)
 
 LANE-GUIDE §3.10, "Added in the polish pass", for the shared primitives. For the Tide Titan:
+- **The jet and the riptide throw spray** (second round, look B3: `SprayPainter.jetDetails`: white-water streaks along
+  them, a mist skin peeling off, droplets falling, spray off the head, a crown of spray where they land; the jet's mix
+  28.2k, the Tide's worst cases unchanged).
 - **The jet and the riptide churn** (`Fx2.TURBULENT`; looks only, the jet's `tubeHits` reads the tube's own radius):
   the jet keeps its 0.8 arc and splash ring; the riptide bows 0.35 over its line (`LUNGE_ARC`) and splashes down where
   the lunge ends (a ring of churned water, 16 ticks). Shots: `water_jet_side_t4`, `water_jet_eye_t10`,
@@ -594,8 +597,8 @@ LANE-GUIDE §3.10, "Added in the polish pass", for the shared primitives. For th
   over 64 ticks (`BURST_SWELL`, `BURST_SWELL_AFTER` 44: from late in the scene to 40 ticks past its 70, a `SPREAD` ring:
   its band's cost). Started earlier (16) it put the stage change over the low budget with four players
   (`tideStageThreeHolds`). The small rings stay on the square grid (on the ring grid they cost more at low quality).
-- **The pre-rolled tsunami fades in** over its first 6 ticks on each client (shared fade-in), instead of popping in
-  behind the titan as a swell.
+- **The pre-rolled tsunami fades in** over its first 6 ticks on each client (`Fx2.FADE_IN`, second round: the fade-in is
+  opt-in), instead of popping in behind the titan as a swell; so does a re-centred sea storm.
 - **The sea storm by day**: rain's streaks darker and fuller and its curtain denser by day (shared, `VolumePainter`).
 - Budget (`TitansFxMixTests`, four players): see LANE-GUIDE §3.10's table.
 
@@ -1830,13 +1833,20 @@ at medium, 25.1k at low, 37 effects at once (the tempest's two sets of arcs cost
   crust breaks into dark plates along the top, embers fly forward (`magma_fist_surge_head_on`: no longer a smooth glowing
   wedge). The stage-2 cracks' surges have it too; their scene shot is framed clear of the stage card
   (`cracks_surge_framed`: the surges run under the card in the scene, by design, the cracks being the scene's).
-- **The breath flickers**: five thin tongues of deep red to orange light every 2 ticks (`BREATH_FLICKER`, 4 ticks each,
-  short and long), each with a thin yellow-white core (`BREATH_CORE`: a light tube glows at its edges, so a tongue alone
-  read hollow), embers at density 4; a camera in the cone sees them thin out round it (the shared near fade), no
-  white-out (`flame_breath_eye`).
+- **The breath is a torrent of fire** (second polish round, review A1 and look B1; the first round's 20 re-spawned
+  light tongues cost 81-88k at high in stage 3 with four pools standing, and no mix test saw it): two wide layers of the
+  new `FIRE` material (`breathTorrent`: a churning outer torrent widening to `BREATH_SPREAD` of the cone's width, a hot
+  core along `BREATH_CORE_REACH` of it), leaving the maw `BREATH_LEAD` before the impact so the head reaches the cone's end
+  on it, standing through the breath; its detail is the material's (flame noise rushing along it, white-yellow at the maw
+  through orange to red, smoke curling off its far end); embers at density 2.5 (`BREATH_EMBERS`); a camera standing in
+  the cone is still in the fire (35 %). `stageThreeMixHoldsAtHigh` casts it over four standing pools: 48.2k / 32.7k /
+  22.6k, 15 effects (red on the tongues).
 - **Meteors with long trails**: each starts 10 ticks into a longer fall from higher up (`METEOR_PREROLL`, started in its
-  past), already falling fast as it shows, so its ember trail is long; it still lands on its hit's tick.
-- **Streams without pinches**: each tube reaches 1.1 past its joints into its neighbours (`STREAM_JOINT`).
+  past), already falling fast as it shows; its trail is a continuous tapered fire streak fading to smoke with its embers
+  in it (second round, `DebrisPainter.streak`: it was a row of dots); it still lands on its hit's tick.
+- **Streams without pinches**: each tube reaches 1.1 past its joints into its neighbours (`STREAM_JOINT`), down to a
+  third at a sharp bend (second round: a rounded end poked out of the channel there).
+- **The crack surge's curtain** drapes over the whole nose (second round: it hung from the tip, inside the bulge).
 - Budget (`MagmaTitanTests.stageThreeMixHoldsAtHigh`, four players): see LANE-GUIDE §3.10's table.
 
 ## Open for phase 3 (the Titans lane)

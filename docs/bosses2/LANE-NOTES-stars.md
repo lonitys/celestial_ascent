@@ -394,7 +394,8 @@ The review rated the lane "ready after fixes". What changed for the seraph (test
   golden light back to back (`discSheet`: a lens with a bright rim, `DISC_GOLD` 0xFFB52E, deeper than its own gold since
   a light sheet pales edge-on), already open as it leaves the hand (started 10 ticks in its past; it fades in over 6, the
   shared fade-in), re-aimed every tick onto where the disc will be two ticks on (`Fx2.Handle.aim`, as the Empire's
-  shots), stopped as it is caught or cut. Its hit is still the circle round it on the lane (unchanged). The block-display
+  shots), stopped as it is caught or cut; it does not fade in (second round: the fade-in is opt-in), it stands whole as it
+  hits from its first step. Its hit is still the circle round it on the lane (unchanged). The block-display
   plates are gone. In a frozen shot the disc shows two ticks ahead of its streak's head (the lead is for live play).
 - **By day** after the daylight unification: the lances, the judgement pillars and the feathers read as before
   (`lances_day`, `judgement_day`, `feathers_day`, `nova_day`); nothing changed for them.
@@ -927,8 +928,10 @@ choir burst uses it too). Damage, zones and hazard/blow classes are unchanged.
 
 ### Effects polish pass (after the four lanes' merge)
 
-- **The devour's vortex** opens 3.2 wide, 7 out and 2 up (`DEVOUR_VORTEX_*`; 4.4 filled the view of a player standing in
-  the circle at eye level), on top of the nebula's own near fade (`devour_eye`). Its hit is the circle (unchanged).
+- **The devour's vortex** opens 2.8 wide, 6.5 out and 2 up (`DEVOUR_VORTEX_*`; 4.4 filled the view of a player standing in
+  the circle at eye level), on top of the nebula's own near fade (`devour_eye`). Second round (look B2): a whirlpool of the
+  nebula (`devourWhirl`): two spiral bands inside it (the middle one turning the other way, the tightest fastest), a glowing throat of violet light at the maw
+  (`DEVOUR_THROAT`), star dust streaming in toward the maw (`DEVOUR_STREAM`). Its hit is the circle (unchanged).
 - **The rim's rock** is tossed up over the rim as it breaks away (`RIM_TOSS` 3: each piece's arc tops out 1.7 to 3.5
   over the rim) and falls 90 over 66 ticks (`RIM_FALL`, `RIM_ROCK_TICKS`), so it is seen over the stage card and its
   fall past the island's foot comes as the card goes (`phase3_t22`, `_t28`). The columns still break within the scene
@@ -1553,6 +1556,8 @@ supernova mix of stage c cost 40 972 at high, not the 56 770 written here before
 
 ### Effects polish pass (after the four lanes' merge)
 
+- **The turning flare's hit is tested** (second round, review A3): `flareSweptTouches` (pure) and
+  `turningFlareBurnsWhatItSweeps`, checked by mutation (without the offset and without the sweep it fails).
 - **The flare re-aimed** (the known limit "a turning beam is re-drawn in steps ... a faint ghost trails"): its beam and
   burning strip are drawn whole on the impact and re-aimed onto its line every tick (`Fx2.Handle.aim`; the clients ease
   them round), so no old beam fades behind the new one. It burns what the ease swept since the last tick
