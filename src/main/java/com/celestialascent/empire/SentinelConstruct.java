@@ -13,7 +13,6 @@ import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
-import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2Hits;
 import net.minecraft.core.BlockPos;
@@ -140,8 +139,6 @@ public class SentinelConstruct extends CelestialBoss {
     public static final int SHELLS = 6, SHELL_GAP = 4, SHELL_FLIGHT = 20, SHELL_HITS_MAX = 2, SHELL_HIT_GAP = 11;
     public static final double SHELL_RADIUS = 2.5, SHELL_SCATTER = 3.5;
     public static final float SHELL_DAMAGE = 10;
-    /** The last ticks of a shell's flight, in which it is seen falling onto its circle. */
-    private static final int SHELL_FALL = 10;
 
     // ---- charge ----
     /** charge: blocks per tick of the dash, its longest dash, how far past the target it runs, its damage. */
@@ -189,8 +186,6 @@ public class SentinelConstruct extends CelestialBoss {
     private static final int OVERLOAD_WINDUP = 20, OVERLOAD_ACTIVE = 60, REPAIR_WINDUP = 10, REPAIR_ACTIVE = 80;
     private static final int CHARGE_WINDUP = 10, CHARGE_ACTIVE = 14, TRACK_WINDUP = 12, TRACK_ACTIVE = 6;
 
-    private static final BlockState SHELL = Blocks.CRYING_OBSIDIAN.defaultBlockState();
-
     // ---- real effects (Fx 2.0, stage c) ----
     /** Its violet light: every beam's glow, its arcs, its shock shells (the guide's Sentinel colour). */
     public static final int VIOLET = 0xB06BFF;
@@ -211,9 +206,20 @@ public class SentinelConstruct extends CelestialBoss {
      * {@code Fx2Hits.beamReach}) and its swell (2), so a laser stands at its full reach and width on its first tick, as its
      * hit does.
      */
-    public static final int INSTANT = 6;
+    public static final int INSTANT = EmpireFx.INSTANT;
     /** How far out the low beam's drop from the eye meets the ground beam (blocks, grown with its stage). */
     private static final double LOW_KNEE = 2.2;
+    /**
+     * mortar_salvo's shells as drawn: a ball of its violet light (radius) riding an arc out of its back onto the circle,
+     * {@code SHELL_ARC} blocks over the straight line (more for a far one, {@code SHELL_ARC_GAIN} a block), a dark violet
+     * trail behind it ({@code SHELL_TAIL} ticks of its path, its glow and core).
+     */
+    public static final double SHELL_BODY = 0.32, SHELL_ARC = 6, SHELL_ARC_GAIN = 0.25, SHELL_TRAIL_GLOW = 0.17, SHELL_TRAIL_CORE = 0.05;
+    public static final int SHELL_TAIL = 4;
+    /** The shells' trail and their bursts: a darker violet (overlapping bursts of the bright one added up to white). */
+    public static final int SHELL_TRAIL = 0x6A30B8, SHELL_FLASH = 0x7A44C4;
+    /** charge: the streak of its light behind it (its height up its body as a share of its size, glow, core, most length). */
+    public static final double STREAK_HEIGHT = 1.5, STREAK_GLOW = 0.55, STREAK_CORE = 0.1, STREAK_LENGTH = 7;
 
     public SentinelConstruct(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -242,8 +248,11 @@ public class SentinelConstruct extends CelestialBoss {
     private Vec3 aimDir;
     private Telegraph aimZone;
     private float beamYaw, beamPitch;
-    /** The running attack's effects, stopped on every end path (onEnd: a cut attack's beams go at once). */
-    private final List<Fx2.Handle> runFx = new ArrayList<>();
+    /** The running attack's effects: a cut attack's go at once ({@link #dropBeams}), a finished one's run out. */
+    private final EmpireFx.Run run = new EmpireFx.Run(this);
+    /** charge: the streak of its light behind it (re-aimed as it rams), and where the ram began. */
+    private Fx2.Handle streak = Fx2.Handle.NONE;
+    private Vec3 streakFrom;
     /** The laser's and the tracking laser's sight line, its flare and the firing beam (re-aimed every tick). */
     private Fx2.Handle sight = Fx2.Handle.NONE, flare = Fx2.Handle.NONE, firing = Fx2.Handle.NONE;
     /**
@@ -320,17 +329,18 @@ public class SentinelConstruct extends CelestialBoss {
                     int k = i - impact;
                     if (k == 0) {
                         sight.stop();
-                        firing = instant(beamSpec(eye, end, LASER_GLOW, LASER_CORE, b.currentAttack().activeTicks() + 10).with(Fx2.PULSE));
+                        firing = run.instant(beamSpec(eye, end, LASER_GLOW, LASER_CORE, b.currentAttack().activeTicks() + 10).with(Fx2.PULSE));
                     } else {
                         firing.aim(eye, end);
                     }
                     if (k % LASER_EVERY == 0) {
                         // What it strikes is the beam as drawn now (Fx2Hits.beamHits): stopped at the first block.
                         for (LivingEntity e : enemiesIn(new AABB(eye, end).inflate(1))) {
-                            if (touches(firing, e)) strike(e, LASER_DAMAGE);
+                            if (EmpireFx.touches(firing, e)) strike(e, LASER_DAMAGE);
                         }
                         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, 4, 0.1, 0.1, 0.1, 0.06);
                     }
+                    if (k == b.currentAttack().activeTicks() - 1) firing.stop(); // its window is over: it dies down, never frozen
                     if (k % 8 == 0) playSound(SoundEvents.BEACON_AMBIENT, 1.5f, 1.8f);
                 })
                 .onEnd((b, t, i) -> dropBeams()));
@@ -371,9 +381,9 @@ public class SentinelConstruct extends CelestialBoss {
                         return;
                     }
                     int k = i - b.currentAttack().impactTick();
-                    float from = sweepYaw(k - 1), to = sweepYaw(k);
+                    float to = sweepYaw(k);
                     lowBeam(to, SWEEP_REACH, b.currentAttack().activeTicks());
-                    lowBeamHits(aimZone, k == 0 ? to : from, to, SWEEP_DAMAGE, 0.6);
+                    lowBeamHits(aimZone, to, SWEEP_DAMAGE, 0.6);
                     if (k == b.currentAttack().activeTicks() - 1) endLowBeam(); // its sweep is over: it dies down
                     if (k % 5 == 0) playSound(SoundEvents.BEACON_AMBIENT, 2f, 2f);
                 })
@@ -393,7 +403,8 @@ public class SentinelConstruct extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(t.position());
                 })
-                .onImpact((b, t, i) -> salvo(t)));
+                .onImpact((b, t, i) -> salvo(t))
+                .onEnd((b, t, i) -> dropBeams())); // cut short: the shells in flight go with it
 
         // Anti-air: the eye locks on to a flier (its sight follows), then the beam strikes and pulls it down.
         attacks.add(BossAttack.of("tracking_laser").antiAir().range(0, TRACK_RANGE).cooldown(120).weight(10)
@@ -420,15 +431,16 @@ public class SentinelConstruct extends CelestialBoss {
                     }
                     if (i == impact) {
                         sight.stop();
-                        firing = instant(beamSpec(eye, end, TRACK_GLOW, TRACK_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE));
+                        firing = run.instant(beamSpec(eye, end, TRACK_GLOW, TRACK_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE));
                     } else {
                         firing.aim(eye, end);
                     }
+                    if (i == impact + b.currentAttack().activeTicks() - 1) firing.stop(); // its window is over: it dies down
                     // It strikes on the first ACTIVE tick that finds the flier in reach and in sight (it may duck behind
                     // something for the impact tick, not for all of them), once: the beam as drawn on it (stopped at the
                     // first block). The grounding is the move's point: it holds even when the flier's damage immunity
                     // swallows the damage.
-                    if (trackStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > TRACK_RANGE || !hasLineOfSight(t) || !touches(firing, t)) return;
+                    if (trackStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > TRACK_RANGE || !hasLineOfSight(t) || !EmpireFx.touches(firing, t)) return;
                     trackStruck = true;
                     strike(t, TRACK_DAMAGE);
                     BossAi.groundTarget(this, t);
@@ -458,6 +470,7 @@ public class SentinelConstruct extends CelestialBoss {
                     Vec3 left = chargeTo.subtract(position());
                     double go = Math.min(CHARGE_STEP, Math.sqrt(left.x * left.x + left.z * left.z));
                     if (go > 1e-3) move(MoverType.SELF, aimDir.scale(go));
+                    chargeFx(i - b.currentAttack().impactTick(), b.currentAttack().activeTicks());
                     for (LivingEntity e : enemiesIn(getBoundingBox().inflate(0.6, 0.2, 0.6))) {
                         // Only on the line it showed (sliding along a wall can carry it off), each enemy once it lands.
                         if (struck.contains(e.getUUID()) || !aimZone.contains(e.position())) continue;
@@ -474,7 +487,10 @@ public class SentinelConstruct extends CelestialBoss {
                 })
                 .onImpact((b, t, i) -> playSound(SoundEvents.RAVAGER_STEP, 2f, 0.6f))
                 // Plants its feet: no momentum into the recovery, however it ends.
-                .onEnd((b, t, i) -> setDeltaMovement(0, getDeltaMovement().y, 0)));
+                .onEnd((b, t, i) -> {
+                    setDeltaMovement(0, getDeltaMovement().y, 0);
+                    dropBeams();
+                }));
 
         // Two drones rise from its back and tether to it: while one lives it is immune.
         attacks.add(BossAttack.of("shield_drones").phase(1).range(0, 24).cooldown(700).weight(8)
@@ -504,10 +520,10 @@ public class SentinelConstruct extends CelestialBoss {
                     }
                     int k = i - b.currentAttack().impactTick();
                     float step = 360f / OVERLOAD_ACTIVE;
-                    float from = beamYaw + step * (k - 1), to = beamYaw + step * k;
+                    float to = beamYaw + step * k;
                     holdFacing(position().add(flat(to)));
                     lowBeam(to, OVERLOAD_REACH, b.currentAttack().activeTicks());
-                    lowBeamHits(aimZone, k == 0 ? to : from, to, OVERLOAD_DAMAGE, 0.8);
+                    lowBeamHits(aimZone, to, OVERLOAD_DAMAGE, 0.8);
                     if (k == b.currentAttack().activeTicks() - 1) endLowBeam();
                     if (k % 10 == 0) playSound(SoundEvents.BEACON_AMBIENT, 2f, 2f);
                 })
@@ -539,7 +555,7 @@ public class SentinelConstruct extends CelestialBoss {
                     for (Vec3 plate : new Vec3[]{REPAIR_RIGHT, REPAIR_LEFT}) {
                         Fx2.Handle h = fx(Fx2.beam(modelPoint(plate), modelPoint(REPAIR_CORE), MEND_GLOW, life).inner(MEND_CORE)
                                 .color(MEND).with(Fx2.PULSE));
-                        runFx.add(h);
+                        run.add(h);
                         mending.add(h);
                     }
                     playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.8f);
@@ -567,35 +583,13 @@ public class SentinelConstruct extends CelestialBoss {
         return Fx2.beam(from, to, glow, ticks).inner(core).color(VIOLET);
     }
 
-    /** Starts an effect of the running attack: stopped with it on every end path ({@link #dropBeams}). */
-    private Fx2.Handle runFx(Fx2.Spec spec) {
-        Fx2.Handle h = fx(spec);
-        runFx.add(h);
-        return h;
-    }
-
-    /**
-     * Starts a beam of the running attack as an instant one: {@link #INSTANT} ticks in the past, so it stands at its full
-     * reach and width from its first tick (a laser has no flight), for {@code spec.ticks()} ticks from now.
-     */
-    private Fx2.Handle instant(Fx2.Spec spec) {
-        Fx2.Handle h = fxStartedAgo(spec.ticks(spec.ticks() + INSTANT), INSTANT);
-        runFx.add(h);
-        return h;
-    }
-
-    /** Whether a creature's box touches a running beam as it is drawn now ({@code Fx2Hits.beamHits}). */
-    private static boolean touches(Fx2.Handle beam, LivingEntity e) {
-        return beam.running() && beam.spec() != null && Fx2Hits.beamHits(beam.spec(), beam.age(), e.getBoundingBox());
-    }
-
     /**
      * The laser's and the tracking laser's sight line: a thin beam from the eye that shoots out along the aim as the
      * windup begins and follows it freely ({@link #sightTick}), until the impact.
      */
     private void startSight(double reach, int impact) {
         Vec3 eye = eye();
-        sight = runFx(beamSpec(eye, beamEnd(eye, reach), SIGHT_GLOW, SIGHT_CORE, impact + 1));
+        sight = run.start(beamSpec(eye, beamEnd(eye, reach), SIGHT_GLOW, SIGHT_CORE, impact + 1));
         flare = Fx2.Handle.NONE;
         firing = Fx2.Handle.NONE;
     }
@@ -608,10 +602,33 @@ public class SentinelConstruct extends CelestialBoss {
     private void sightTick(int i, int impact, Vec3 eye, Vec3 end) {
         sight.aim(eye, end);
         if (impact - i == SIGHT_FLARE) {
-            flare = runFx(beamSpec(eye, end, FLARE_GLOW, FLARE_CORE, SIGHT_FLARE + 2));
+            flare = run.start(beamSpec(eye, end, FLARE_GLOW, FLARE_CORE, SIGHT_FLARE + 2));
             playSound(SoundEvents.BEACON_POWER_SELECT, 1.5f, 2f);
         } else {
             flare.aim(eye, end);
+        }
+    }
+
+    /**
+     * The charge on its {@code k}-th ACTIVE tick (of {@code active}): a streak of its violet light trailing it at chest
+     * height, from where the ram began (at most {@link #STREAK_LENGTH} behind), re-aimed as it goes and dying down as the
+     * ram ends; its feet scrape the ground every other tick, chunks of it and sparks kicked out behind.
+     */
+    private void chargeFx(int k, int active) {
+        Vec3 chest = position().add(0, STREAK_HEIGHT * stageSize(), 0);
+        if (!streak.running()) {
+            streakFrom = chest;
+            streak = run.instant(beamSpec(chest.subtract(aimDir.scale(0.2)), chest, STREAK_GLOW, STREAK_CORE, active + 4).with(Fx2.PULSE));
+        } else {
+            double back = Math.max(0.2, Math.min(STREAK_LENGTH, Math.hypot(chest.x - streakFrom.x, chest.z - streakFrom.z)));
+            streak.aim(chest.subtract(aimDir.scale(back)), chest);
+        }
+        if (k == active - 1) streak.stop();
+        if (k % 2 == 0) {
+            Vec3 feet = floor(position());
+            run.start(Fx2.debris(feet.add(0, 0.2, 0), feet.subtract(aimDir.scale(1.8 * stageSize())), 1.0 * stageSize(), Fx2.Piece.ROCK, 18)
+                    .count(4).height(0.6).inner(0.2));
+            sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, feet.x, feet.y + 0.2, feet.z, 4, 0.5, 0.05, 0.5, 0.1);
         }
     }
 
@@ -717,10 +734,9 @@ public class SentinelConstruct extends CelestialBoss {
      * clients); a finished attack's run out on their own.
      */
     private void dropBeams() {
-        if (attackEndedEarly()) for (Fx2.Handle h : runFx) h.stop();
-        runFx.clear();
+        run.drop(attackEndedEarly());
         mending.clear();
-        sight = flare = firing = lowGround = lowDrop = Fx2.Handle.NONE;
+        sight = flare = firing = lowGround = lowDrop = streak = Fx2.Handle.NONE;
         lowBefore = null;
     }
 
@@ -750,8 +766,8 @@ public class SentinelConstruct extends CelestialBoss {
         Vec3 knee = pivot.add(dir.scale(Math.max(0.1, Math.min(LOW_KNEE * stageSize(), end.distanceTo(pivot)))));
         Vec3 eye = position().add(0, 41 * s, 0).add(dir.scale(9.5 * s));
         if (!lowGround.running()) {
-            lowGround = instant(beamSpec(pivot, end, LOW_GLOW, LOW_CORE, life + 10).with(Fx2.PULSE));
-            lowDrop = instant(beamSpec(eye, knee, LOW_GLOW * 0.8, LOW_CORE * 0.8, life + 10));
+            lowGround = run.instant(beamSpec(pivot, end, LOW_GLOW, LOW_CORE, life + 10).with(Fx2.PULSE));
+            lowDrop = run.instant(beamSpec(eye, knee, LOW_GLOW * 0.8, LOW_CORE * 0.8, life + 10));
             lowBefore = lowGround.spec();
             return;
         }
@@ -775,13 +791,13 @@ public class SentinelConstruct extends CelestialBoss {
     }
 
     /**
-     * A low beam's hits as it turns from {@code yawFrom} to {@code yawTo}: every enemy inside the zone the attack showed
-     * ({@code zone}) that the ground beam touched on its way since the last tick as it is drawn
+     * A low beam's hits as it turns on to {@code yaw} (its sweeps always turn toward higher yaws): every enemy inside the
+     * zone the attack showed ({@code zone}) that the ground beam touched on its way since the last tick as it is drawn
      * ({@code Fx2Hits.beamSweepHits}: one whose feet are above it jumped it), with no block between the beam's pivot and it
      * (cover), pushed along the sweep. Each is hit once per run ({@link #struck}), counted once the hit has landed: one
      * swallowed by its damage immunity (another hit just before) is tried again while the beam is still on it.
      */
-    private void lowBeamHits(Telegraph zone, float yawFrom, float yawTo, float damage, double push) {
+    private void lowBeamHits(Telegraph zone, float yaw, float damage, double push) {
         if (!lowGround.running() || lowBefore == null) return;
         // The spec as it was sent and aimed (the handle's, its seed filled in): what every client draws.
         Fx2.Spec now = lowGround.spec();
@@ -795,22 +811,11 @@ public class SentinelConstruct extends CelestialBoss {
             if (clipBlocks(pivot, new Vec3(e.getX(), y, e.getZ())).distanceToSqr(pivot) < dx * dx + dz * dz - 0.01) continue; // cover
             if (!strike(e, damage)) continue;
             struck.add(e.getUUID());
-            Vec3 along = flat(yawTo + (yawTo >= yawFrom ? 90 : -90)).scale(push);
+            Vec3 along = flat(yaw + 90).scale(push);
             e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(along.x, 0.4, along.z)));
             e.hasImpulse = true;
             e.hurtMarked = true;
         }
-    }
-
-    /** Whether yaw {@code a} lies in the slice a beam swept from {@code from} to {@code to}, give or take {@code margin}. */
-    static boolean swept(float a, float from, float to, float margin) {
-        float span = to - from;
-        float rel = Mth.wrapDegrees(a - from);
-        if (span < 0) {
-            span = -span;
-            rel = -rel;
-        }
-        return rel >= -margin && rel <= span + margin;
     }
 
     /**
@@ -907,10 +912,19 @@ public class SentinelConstruct extends CelestialBoss {
         telegraph(circle, stageColor(), SHELL_FLIGHT);
         double s = stageSize() / 16.0;
         Vec3 from = position().add(0, 44 * s, 0).add(flat(getYRot()).scale(-6 * s));
-        Fx.fly(sl(), from, from.add(0, 9, 0), SHELL, 0.4f, 0.7f, SHELL_FLIGHT - SHELL_FALL);
-        later(SHELL_FLIGHT - SHELL_FALL, () -> Fx.fall(sl(), spot, SHELL, 0.45f, 11f, SHELL_FALL));
-        shellTrail(from, spot);
+        EmpireFx.Shot shot = shell(from, spot);
+        for (int k = 1; k < SHELL_FLIGHT; k++) {
+            int n = k;
+            later(k, () -> {
+                shot.tick(n);
+                if (n % 3 == 0) {
+                    Vec3 p = shot.at(n);
+                    sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.02);
+                }
+            });
+        }
         later(SHELL_FLIGHT, () -> {
+            shot.land();
             long now = level().getGameTime();
             for (LivingEntity e : enemiesIn(circle)) {
                 long[] c = caught.computeIfAbsent(e.getUUID(), u -> new long[]{0, Long.MIN_VALUE / 2});
@@ -927,20 +941,25 @@ public class SentinelConstruct extends CelestialBoss {
     }
 
     /**
-     * A shell's smoke trail: a puff of smoke where the shell is each tick of its flight (up out of its back over the first
-     * {@code SHELL_FLIGHT - SHELL_FALL} ticks, as {@code Fx.fly} carries it, then down onto its circle, as {@code Fx.fall}),
-     * a spark in it now and then. Dropped with the salvo ({@link #later}).
+     * A shell in flight, from {@code from} (its back) onto {@code spot}: a ball of its violet light on an arc
+     * ({@link #shellPath}) with a dark violet trail behind it, re-aimed every tick of its flight by the salvo's later()s
+     * (a cut salvo's shells go with its effects) and landing on {@link #SHELL_FLIGHT}.
      */
-    private void shellTrail(Vec3 from, Vec3 spot) {
-        int up = SHELL_FLIGHT - SHELL_FALL;
-        for (int k = 1; k < SHELL_FLIGHT; k++) {
-            int n = k;
-            later(k, () -> {
-                Vec3 at = n < up ? from.add(0, 9.0 * n / up, 0) : spot.add(0, 11.0 * (1 - (n - up) / (double) SHELL_FALL), 0);
-                sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 1, 0.04, 0.04, 0.04, 0.005);
-                if (n % 3 == 0) sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 1, 0.05, 0.05, 0.05, 0.02);
-            });
-        }
+    private EmpireFx.Shot shell(Vec3 from, Vec3 spot) {
+        return new EmpireFx.Shot(this, run, n -> shellPath(from, spot, n), SHELL_FLIGHT, SHELL_TAIL, SHELL_BODY,
+                EmpireFx.sphere(from, SHELL_BODY, SHELL_FLIGHT).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND),
+                Fx2.beam(from, spot, SHELL_TRAIL_GLOW, SHELL_FLIGHT).inner(SHELL_TRAIL_CORE).color(SHELL_TRAIL));
+    }
+
+    /**
+     * Where a shell launched from {@code from} onto {@code spot} is on tick {@code n} of its flight: on a mortar's arc,
+     * across at a steady pace, {@link #SHELL_ARC} (plus {@link #SHELL_ARC_GAIN} a block across) over the straight line at
+     * its top, landing on the spot on {@link #SHELL_FLIGHT}.
+     */
+    public static Vec3 shellPath(Vec3 from, Vec3 spot, int n) {
+        double u = Mth.clamp(n / (double) SHELL_FLIGHT, 0, 1);
+        double across = Math.hypot(spot.x - from.x, spot.z - from.z);
+        return from.lerp(spot, u).add(0, (SHELL_ARC + SHELL_ARC_GAIN * across) * 4 * u * (1 - u), 0);
     }
 
     /**
@@ -948,7 +967,7 @@ public class SentinelConstruct extends CelestialBoss {
      * the ground and shards of the shell burst out, a crackle of sparks.
      */
     private void shellBurst(Vec3 spot) {
-        fx(Fx2.dome(spot, SHELL_RADIUS, 9).height(1.5).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
+        fx(Fx2.dome(spot, SHELL_RADIUS, 8).height(1.5).material(Fx2.Material.LIGHT).color(SHELL_FLASH).with(Fx2.NO_BAND));
         fx(Fx2.debris(spot.add(0, 0.3, 0), spot, SHELL_RADIUS * 0.9, Fx2.Piece.ROCK, 28).count(9).height(1.6).inner(0.22));
         fx(Fx2.debris(spot.add(0, 0.4, 0), spot, SHELL_RADIUS * 1.2, Fx2.Piece.ARMOR, 24).count(5).height(2.0).inner(0.2).color(SHELL_TINT));
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, spot.x, spot.y + 0.4, spot.z, 8, 0.6, 0.2, 0.6, 0.12);
@@ -1044,7 +1063,9 @@ public class SentinelConstruct extends CelestialBoss {
     private void breakRepair() {
         playSound(SoundEvents.ANVIL_LAND, 1.5f, 0.6f);
         Vec3 c = position().add(0, 2.0 * stageSize(), 0);
-        sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y, c.z, 12, 0.6, 0.6, 0.6, 0.05);
+        // the mending breaks off: a burst of dark motes out of its core, sparks
+        fx(Fx2.motes(c.subtract(0, 1.2 * stageSize(), 0), 1.4 * stageSize(), 2.8 * stageSize(), 22).density(1.8).wind(0, 1.6, 0));
+        sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y, c.z, 10, 0.4, 0.4, 0.4, 0.12);
         abortAttack();
         staggerNow();
     }
@@ -1286,7 +1307,7 @@ public class SentinelConstruct extends CelestialBoss {
         beamYaw = Telegraph.yawOf(target.position().subtract(position()));
         if (Float.isNaN(beamYaw)) beamYaw = getYRot();
         Vec3 eye = eye(), cover = clipBlocks(eye, chest(target));
-        fxStartedAgo(beamSpec(eye, cover, LASER_GLOW * 1.2, LASER_CORE * 1.2, 8 + INSTANT), INSTANT);
+        EmpireFx.instant(this, beamSpec(eye, cover, LASER_GLOW * 1.2, LASER_CORE * 1.2, 8));
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, cover.x, cover.y, cover.z, 8, 0.2, 0.2, 0.2, 0.1);
         playSound(SoundEvents.BEACON_ACTIVATE, 2f, 1.8f);
         return breakCover(target);
@@ -1504,7 +1525,6 @@ public class SentinelConstruct extends CelestialBoss {
             // The short: an arc crackling from the part that breaks loose down into the body.
             fx(Fx2.arc(p, modelPoint(REPAIR_CORE), 6).color(VIOLET));
             sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 10, 0.2, 0.2, 0.2, 0.12);
-            sl.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 3, 0.1, 0.1, 0.1, 0.02);
             playSound(SoundEvents.FIRE_EXTINGUISH, 0.8f, 1.4f + 0.1f * k);
             playSound(SoundEvents.BEACON_DEACTIVATE, 0.8f, 1.6f - 0.15f * k);
         }

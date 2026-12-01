@@ -28,8 +28,9 @@ import java.util.List;
 /**
  * The Sentinel Construct's real effects (Bosses 2.0 stage c, Fx 2.0): its lasers are beams of violet light that follow
  * their aim (re-aimed every tick) and stand at full reach the tick they fire; the low beam of the sweep and the overload
- * is a beam along the ground turning round it, and what it hits is what it was drawn crossing; mortar shells burst as
- * debris under a shell of light over their circles; the drones' tethers are arcs that follow them; each effect starts and
+ * is a beam along the ground turning round it, and what it hits is what it was drawn crossing; mortar shells fly as balls
+ * of light trailing a dark violet beam and burst as debris under a shell of light over their circles; the charge trails a
+ * streak of light and scrapes the ground; the drones' tethers are arcs that follow them; each effect starts and
  * stops with its attack (a cut attack's go at once), the long ones reach a player who comes along later, the stage change
  * has its own burst and the death leaves nothing behind.
  */
@@ -112,6 +113,30 @@ public final class SentinelFxTests {
             check(h, f.spec().to().distanceTo(end[0]) > 0.5, "re-aimed after the player: " + f.spec().to() + " from " + end[0]);
             boss.abortAttack();
             check(h, boss.runningFx().stream().noneMatch(x -> x.spec().kind() == Kind.BEAM), "the cut laser's beams stopped");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The laser and the tracking laser die down as their windows end (stopped, fading on the clients), never left standing
+     * frozen and unaimed through the recovery.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sentinel_fx_laser_end")
+    public static void lasersDieDownAsTheirWindowsEnd(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = setUp(h, AT, 0, p);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        BossAttack a = boss.attack("laser");
+        Fx2.Handle[] fire = {null};
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.onEachTick(() -> {
+            if (fire[0] == null && !beams(boss, SentinelConstruct.LASER_GLOW).isEmpty()) fire[0] = beams(boss, SentinelConstruct.LASER_GLOW).getFirst();
+        });
+        h.runAfterDelay(START + 1 + a.impactTick() + a.activeTicks() - 2, () -> check(h, fire[0] != null && fire[0].running(), "firing through its window"));
+        h.runAfterDelay(START + 2 + a.impactTick() + a.activeTicks(), () -> {
+            check(h, !fire[0].running(), "its window over, it died down");
+            check(h, boss.currentAttack() == a, "while the laser's recovery goes on");
             done(h, boss, p);
             h.succeed();
         });
@@ -282,6 +307,96 @@ public final class SentinelFxTests {
                     "chunks of the ground");
             check(h, boss.runningFx().stream().anyMatch(f -> f.spec().kind() == Kind.DEBRIS && Fx2Shapes.debrisPiece(f.spec()) == Fx2.Piece.ARMOR),
                     "shards of the shell");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * A mortar shell flies as a ball of its violet light trailing a dark violet beam, on an arc out of its back
+     * ({@link SentinelConstruct#shellPath}), re-aimed every tick: drawn reaching its spot by the tick it lands (the first
+     * one right on the player), then gone.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sentinel_fx_shells")
+    public static void shellsFlyAsBallsOfLight(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        SentinelConstruct boss = setUp(h, AT, 0, p);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        BossAttack a = boss.attack("mortar_salvo");
+        Fx2.Handle[] body = {null};
+        double[] last = {Double.NaN, Double.NaN}, top = {0};
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.onEachTick(() -> {
+            if (body[0] == null) {
+                List<Fx2.Handle> b = running(boss, Kind.DOME, Material.LIGHT).stream()
+                        .filter(d -> d.spec().has(Fx2.SPHERE) && Math.abs(d.spec().width() - SentinelConstruct.SHELL_BODY) < 1e-4).toList();
+                if (!b.isEmpty()) body[0] = b.getFirst();
+            }
+            if (body[0] != null && body[0].running()) {
+                Vec3 c = body[0].spec().from().add(0, SentinelConstruct.SHELL_BODY, 0); // the ball's middle
+                last[0] = c.y - p.getY();
+                last[1] = Math.hypot(c.x - p.getX(), c.z - p.getZ());
+                top[0] = Math.max(top[0], last[0]);
+            }
+        });
+        h.runAfterDelay(START + 1 + a.impactTick() + 4, () -> {
+            check(h, body[0] != null && body[0].spec().color() == SentinelConstruct.VIOLET, "a ball of its violet light in flight");
+            Vec3 c = body[0].spec().from().add(0, SentinelConstruct.SHELL_BODY, 0);
+            check(h, boss.runningFx().stream().anyMatch(f -> f.spec().kind() == Kind.BEAM && f.spec().color() == SentinelConstruct.SHELL_TRAIL
+                    && f.spec().to().distanceTo(c) < 1e-6), "a dark violet trail behind it");
+        });
+        h.runAfterDelay(START + 2 + a.impactTick() + SentinelConstruct.SHELL_FLIGHT + 1, () -> {
+            check(h, top[0] > 6, "on an arc high over the ground: " + top[0]);
+            check(h, !body[0].running(), "landed, it goes");
+            check(h, Math.abs(last[0]) < 0.05 && last[1] < 0.3, "drawn reaching its spot by the tick it lands: " + last[0] + " up, " + last[1] + " off");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The charge trails a streak of its violet light at chest height from where the ram began (re-aimed as it rams),
+     * scrapes the ground (chunks of it kicked out), and the streak dies down as the ram ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sentinel_fx_charge")
+    public static void chargeTrailsAStreak(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 0.5));
+        SentinelConstruct boss = setUp(h, ON, 1, p);
+        boss.setNoAi(true); // it waits where it stands (on the floor: it walks), then rams the whole way
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        BossAttack a = boss.attack("charge");
+        Fx2.Handle[] streak = {null};
+        double[] length = {0};
+        Vec3[] from = {null};
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        h.onEachTick(() -> {
+            List<Fx2.Handle> s = beams(boss, SentinelConstruct.STREAK_GLOW);
+            if (streak[0] == null && !s.isEmpty()) {
+                streak[0] = s.getFirst();
+                from[0] = boss.position();
+            }
+            if (streak[0] != null && streak[0].running()) {
+                Spec sp = streak[0].spec();
+                length[0] = Math.max(length[0], sp.from().distanceTo(sp.to()));
+            }
+        });
+        h.runAfterDelay(START + 1 + a.impactTick() + 6, () -> {
+            check(h, streak[0] != null && streak[0].spec().color() == SentinelConstruct.VIOLET, "a streak of violet light from the ram on");
+            Vec3 chest = boss.position().add(0, SentinelConstruct.STREAK_HEIGHT * boss.stageSize(), 0);
+            check(h, streak[0].spec().to().distanceTo(chest) < SentinelConstruct.CHARGE_STEP + 0.1, "ending at its chest as it rams: "
+                    + streak[0].spec().to() + " vs " + chest);
+            check(h, boss.runningFx().stream().anyMatch(f -> f.spec().kind() == Kind.DEBRIS && Fx2Shapes.debrisPiece(f.spec()) == Fx2.Piece.ROCK),
+                    "its feet scrape the ground");
+        });
+        h.runAfterDelay(START + 2 + a.impactTick() + a.activeTicks(), () -> {
+            double moved = Math.hypot(boss.getX() - from[0].x, boss.getZ() - from[0].z);
+            check(h, moved > 3, "it rammed: " + moved + " from " + from[0] + " to " + boss.position());
+            check(h, length[0] > Math.min(SentinelConstruct.STREAK_LENGTH, moved) - SentinelConstruct.CHARGE_STEP - 0.3,
+                    "trailing it from where the ram began: " + length[0] + " of " + moved);
+            check(h, !streak[0].running(), "the ram over, the streak died down");
             done(h, boss, p);
             h.succeed();
         });
