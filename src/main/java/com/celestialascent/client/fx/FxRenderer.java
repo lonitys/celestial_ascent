@@ -161,7 +161,7 @@ public final class FxRenderer {
     /** Per effect: what is sampled once (water colour), the bolt's lines, and its quality and form as decided. */
     private static final class Cache {
         int waterColor = -1;
-        /** Its budget item, made again when the effect is re-aimed (its estimate follows its ends). */
+        /** Its budget item, carried over onto the new ends when the effect is re-aimed (its estimate follows its ends). */
         FxBudget.Item item;
         final FxPainters.Memo memo = new FxPainters.Memo();
 
@@ -556,7 +556,7 @@ public final class FxRenderer {
     private static Cache cache(FxStore.Entry entry) {
         if (!(entry.cache instanceof Cache)) entry.cache = new Cache(entry.spec);
         Cache c = (Cache) entry.cache;
-        if (c.item.spec != entry.spec) c.item = new FxBudget.Item(entry.spec); // re-aimed: its quality is decided again
+        if (c.item.spec != entry.spec) c.item = c.item.reaimed(entry.spec); // re-aimed: its decided quality kept, its cost anew
         return c;
     }
 

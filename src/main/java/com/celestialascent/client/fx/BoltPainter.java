@@ -23,11 +23,58 @@ final class BoltPainter {
     private final float[] q = new float[20];
     private final int[] c = new int[4];
 
-    /** The lines of the stroke last drawn for an effect, kept in its cache entry. */
+    /**
+     * The lines of the stroke last drawn for an effect, kept in its cache entry, and the effect's {@code to - from} they
+     * were made for (a re-aimed arc is drawn with them turned and stretched onto its ends now: {@link #onto}).
+     */
     static final class Cached {
         int strike = -1, depth = -1, branches = -1;
         float[][] lines;
         int flashed = -1;
+        double dx, dy, dz;
+    }
+
+    /**
+     * The turn and stretch taking the stroke's lines from the ends they were made for onto the ends now (row-major 3x3,
+     * relative to {@code from}): the identity while the ends keep their offset, so a re-aimed arc (a drone's tether, a
+     * chain) follows and eases with its ends and keeps its crackle until its next stroke.
+     */
+    private final double[] onto = new double[9];
+
+    /** {@link #onto} for a stroke made for {@code (ax, ay, az)} drawn between ends {@code (bx, by, bz)} apart; false: the identity. */
+    private boolean onto(double ax, double ay, double az, double bx, double by, double bz) {
+        double la = Math.sqrt(ax * ax + ay * ay + az * az), lb = Math.sqrt(bx * bx + by * by + bz * bz);
+        if (la < 1e-6 || lb < 1e-6 || (Math.abs(ax - bx) < 1e-5 && Math.abs(ay - by) < 1e-5 && Math.abs(az - bz) < 1e-5)) return false;
+        double k = lb / la;
+        ax /= la;
+        ay /= la;
+        az /= la;
+        bx /= lb;
+        by /= lb;
+        bz /= lb;
+        double c = ax * bx + ay * by + az * bz;
+        double vx = ay * bz - az * by, vy = az * bx - ax * bz, vz = ax * by - ay * bx;
+        if (c < -1 + 1e-6) { // turned right round: half a turn about an axis across it
+            double px = Math.abs(ax) < 0.9 ? 1 : 0, py = Math.abs(ax) < 0.9 ? 0 : 1;
+            double qx = py * az, qy = -px * az, qz = px * ay - py * ax, ql = Math.sqrt(qx * qx + qy * qy + qz * qz);
+            qx /= ql;
+            qy /= ql;
+            qz /= ql;
+            double[] r = {2 * qx * qx - 1, 2 * qx * qy, 2 * qx * qz, 2 * qy * qx, 2 * qy * qy - 1, 2 * qy * qz, 2 * qz * qx, 2 * qz * qy, 2 * qz * qz - 1};
+            for (int i = 0; i < 9; i++) onto[i] = r[i] * k;
+            return true;
+        }
+        double f = 1 / (1 + c); // Rodrigues: I + [v] + [v]^2 / (1 + c)
+        onto[0] = k * (1 + f * (-vy * vy - vz * vz));
+        onto[1] = k * (-vz + f * vx * vy);
+        onto[2] = k * (vy + f * vx * vz);
+        onto[3] = k * (vz + f * vx * vy);
+        onto[4] = k * (1 + f * (-vx * vx - vz * vz));
+        onto[5] = k * (-vx + f * vy * vz);
+        onto[6] = k * (-vy + f * vx * vz);
+        onto[7] = k * (vx + f * vy * vz);
+        onto[8] = k * (1 + f * (-vx * vx - vy * vy));
+        return true;
     }
 
     /**
@@ -42,12 +89,17 @@ final class BoltPainter {
         int depth = depth(s, quality);
         boolean sil = form == FxForm.SILHOUETTE;
         int branches = sil ? 0 : quality.branches;
+        double dx = s.to().x - s.from().x, dy = s.to().y - s.from().y, dz = s.to().z - s.from().z;
         if (cache.lines == null || cache.strike != strike || cache.depth != depth || cache.branches != branches) {
             cache.lines = Fx2Shapes.bolt(s, strike, depth, branches);
             cache.strike = strike;
             cache.depth = depth;
             cache.branches = branches;
+            cache.dx = dx;
+            cache.dy = dy;
+            cache.dz = dz;
         }
+        boolean turn = onto(cache.dx, cache.dy, cache.dz, dx, dy, dz);
         Sprite white = be.sprite(FxSprites.WHITE);
         int glowRgb = s.color() != 0 ? s.color() : DEFAULT_GLOW;
         float gr = ((glowRgb >> 16) & 255) / 255f, gg = ((glowRgb >> 8) & 255) / 255f, gb = (glowRgb & 255) / 255f;
@@ -62,9 +114,16 @@ final class BoltPainter {
                 widths = new float[n];
             }
             for (int i = 0; i < n; i++) {
-                pts[i * 3] = (float) (line[i * 3] + ox);
-                pts[i * 3 + 1] = (float) (line[i * 3 + 1] + oy);
-                pts[i * 3 + 2] = (float) (line[i * 3 + 2] + oz);
+                double x = line[i * 3], y = line[i * 3 + 1], z = line[i * 3 + 2];
+                if (turn) {
+                    double tx = onto[0] * x + onto[1] * y + onto[2] * z, ty = onto[3] * x + onto[4] * y + onto[5] * z;
+                    z = onto[6] * x + onto[7] * y + onto[8] * z;
+                    x = tx;
+                    y = ty;
+                }
+                pts[i * 3] = (float) (x + ox);
+                pts[i * 3 + 1] = (float) (y + oy);
+                pts[i * 3 + 2] = (float) (z + oz);
             }
             boolean branch = l > 0;
             float scale = branch ? 0.55f : 1f;
@@ -87,9 +146,20 @@ final class BoltPainter {
         // where it strikes (a bolt) or both ends (an arc): a soft glow
         float[] main = cache.lines[0];
         int last = main.length / 3 - 1;
-        glow(be, white, main[last * 3] + ox, main[last * 3 + 1] + oy, main[last * 3 + 2] + oz,
-                s.width() * (s.kind() == Kind.BOLT ? 3.2f : 1.4f), 0.5f * b, gr, gg, gb);
-        if (s.kind() == Kind.ARC) glow(be, white, main[0] + ox, main[1] + oy, main[2] + oz, s.width() * 1.4f, 0.5f * b, gr, gg, gb);
+        double ex = main[last * 3], ey = main[last * 3 + 1], ez = main[last * 3 + 2], sx = main[0], sy = main[1], sz = main[2];
+        if (turn) {
+            double tx = onto[0] * ex + onto[1] * ey + onto[2] * ez, ty = onto[3] * ex + onto[4] * ey + onto[5] * ez;
+            ez = onto[6] * ex + onto[7] * ey + onto[8] * ez;
+            ex = tx;
+            ey = ty;
+            tx = onto[0] * sx + onto[1] * sy + onto[2] * sz;
+            ty = onto[3] * sx + onto[4] * sy + onto[5] * sz;
+            sz = onto[6] * sx + onto[7] * sy + onto[8] * sz;
+            sx = tx;
+            sy = ty;
+        }
+        glow(be, white, ex + ox, ey + oy, ez + oz, s.width() * (s.kind() == Kind.BOLT ? 3.2f : 1.4f), 0.5f * b, gr, gg, gb);
+        if (s.kind() == Kind.ARC) glow(be, white, sx + ox, sy + oy, sz + oz, s.width() * 1.4f, 0.5f * b, gr, gg, gb);
         return strike;
     }
 

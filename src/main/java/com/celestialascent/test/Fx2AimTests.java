@@ -133,15 +133,20 @@ public final class Fx2AimTests {
             Vec3 o = boss.position().add(0, 2, 0);
             beam[0] = boss.fx(Fx2.beam(o, o.add(8, 0, 0), 0.3, 200));
             end[0] = o.add(0, 0, 8);
-            int mark = boss.fxSent().size();
+            int mark = boss.fxAimed().size(), sentMark = boss.fxSent().size();
             beam[0].aim(o, end[0]);
-            List<BossFxPayload> got = sentTo(boss, watching, mark);
+            List<BossFxPayload> got = aimedTo(boss, watching, mark);
             check(h, got.size() == 1 && got.getFirst().op() == BossFxPayload.AIM && got.getFirst().id() == beam[0].id(),
                     "the aim goes to the tracking player: " + got);
             near(h, end[0], got.getFirst().spec().to(), "with the new end");
             near(h, end[0], beam[0].spec().to(), "the handle holds it");
             beam[0].aim(o, end[0]);
-            CoreTests.eq(h, 1, sentTo(boss, watching, mark).size(), "the same ends again send nothing");
+            CoreTests.eq(h, 1, aimedTo(boss, watching, mark).size(), "the same ends again send nothing");
+            // A beam re-aimed every tick never pushes the starts and stops out of the tests' log: its aims log apart.
+            for (int k = 0; k < 300; k++) beam[0].aim(o, o.add(8 * Math.cos(k * 0.05), 0, 8 * Math.sin(k * 0.05)));
+            CoreTests.eq(h, sentMark, boss.fxSent().size(), "re-aims are not in the payload log");
+            check(h, boss.fxAimed().size() <= 64, "the re-aims' log keeps the last ones: " + boss.fxAimed().size());
+            beam[0].aim(o, end[0]);
         });
         h.runAfterDelay(12, () -> {
             ServerPlayer late = h.makeMockServerPlayerInLevel();
@@ -152,9 +157,9 @@ public final class Fx2AimTests {
             near(h, end[0], got.getFirst().spec().to(), "as it is aimed now");
             CoreTests.eq(h, 10, got.getFirst().elapsed(), "with the ticks it has run");
             beam[0].stop();
-            int mark2 = boss.fxSent().size();
+            List<BossFx.Sent> before = boss.fxAimed();
             beam[0].aim(beam[0].spec().from(), end[0].add(0, 3, 0));
-            CoreTests.eq(h, mark2, boss.fxSent().size(), "a stopped beam is not re-aimed");
+            check(h, boss.fxAimed().equals(before), "a stopped beam is not re-aimed");
             CoreTests.cleanUp(h, boss, watching);
             h.getLevel().getServer().getPlayerList().remove(late);
             h.succeed();
@@ -210,6 +215,13 @@ public final class Fx2AimTests {
         boss.setNoAi(true);
         for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
         return boss;
+    }
+
+    private static List<BossFxPayload> aimedTo(CelestialBoss boss, ServerPlayer p, int mark) {
+        List<BossFx.Sent> all = boss.fxAimed();
+        List<BossFxPayload> out = new ArrayList<>();
+        for (int i = mark; i < all.size(); i++) if (all.get(i).player().equals(p.getUUID())) out.add(all.get(i).payload());
+        return out;
     }
 
     private static List<BossFxPayload> sentTo(CelestialBoss boss, ServerPlayer p, int mark) {
