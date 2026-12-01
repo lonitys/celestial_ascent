@@ -201,15 +201,21 @@ final class RuinTour {
     }
 
     /**
-     * The eye moved toward its target, a block at a time, until it and the blocks round it are air and it is in the open:
-     * under the sky over every crown (the heightmap with leaves), under a ceiling with 6 blocks of air over it (R-2a fix
-     * rounds: overhead shots in the Nether's rock, an approach shot from inside a tree, inside a gate, inside a hill).
-     * Where no such spot lies on the way (a ground-level or indoor shot), the eye stays.
+     * Where the eye is buried, the eye moved toward its target, a block at a time, to the first spot where it and the
+     * blocks round it are air (under a ceiling also with 6 blocks of air over it); where none lies on the way, it stays.
+     * Under a ceiling every eye is checked (R-2a fix round: overhead shots in the Nether's rock); under the sky only an eye
+     * in a solid block, leaves or a log moves (second fix round: an approach shot from inside a tree, one from inside a
+     * hill), so an edge camera standing in grass keeps its spot.
      */
     private static Vec3 clearEye(ServerPlayer p, Vec3 from, Vec3 to) {
         ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
         if (level == null) return from;
+        if (!ceiling) {
+            BlockState at = level.getBlockState(BlockPos.containing(from));
+            boolean buried = at.is(net.minecraft.tags.BlockTags.LEAVES) || at.is(net.minecraft.tags.BlockTags.LOGS) || !at.isAir() && !at.canBeReplaced();
+            if (!buried) return from;
+        }
         Vec3 d = to.subtract(from);
         double len = d.length();
         for (double t = 0; t < len - 4; t += 1) {
@@ -223,7 +229,6 @@ final class RuinTour {
             }
             BlockPos c = BlockPos.containing(e);
             if (open && ceiling) for (int up = 2; up <= 8 && open; up++) open = level.getBlockState(c.above(up)).isAir();
-            if (open && !ceiling) open = c.getY() >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, c.getX(), c.getZ());
             if (open) return e;
         }
         return from;
