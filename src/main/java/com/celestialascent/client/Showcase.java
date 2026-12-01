@@ -4114,14 +4114,40 @@ public final class Showcase {
                 {"sweep_laser", 0, "stand", 15, 0, false},
                 {"mortar_salvo", 0, "stand_far", 9, 1, false}, {"mortar_salvo", 0, "stand_far", 23, 1, false},
                 {"mortar_salvo", 0, "stand_far", 25, 2, true}, {"mortar_salvo", 0, "stand_far", 30, 0, false},
+                {"mortar_salvo", 0, "stand_far", 12, 0, false}, {"mortar_salvo", 0, "stand_far", 12, 0, true},
                 {"tracking_laser", 0, "flier", 1, 0, false}, {"tracking_laser", 0, "flier", 1, 0, true},
-                {"charge", 1, "stand_far", 2, 0, false},
+                {"charge", 1, "stand_far", 2, 0, false}, {"charge", 1, "stand_far", 6, 0, false}, {"charge", 1, "stand_far", 6, 1, false},
                 {"shield_drones", 1, "stand", 2, 0, false}, {"shield_drones", 1, "stand", 30, 2, true}, {"shield_drones", 1, "stand", 30, 0, false},
                 {"overload", 2, "stand", -6, 2, false}, {"overload", 2, "stand", -2, 0, true}, {"overload", 2, "stand", 1, 1, false},
                 {"overload", 2, "stand", 20, 1, false}, {"overload", 2, "stand", 25, 1, true}, {"overload", 2, "stand", 25, 2, false},
                 {"self_repair", 2, "stand", 25, 2, true}, {"self_repair", 2, "stand", 25, 0, false},
         };
         for (Object[] a : shots) sentinelFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // self_repair broken off: enough damage in its channel, the burst of dark motes out of its core (3 ticks after).
+        String broken = "boss2_sentinel_construct_fx_self_repair_break";
+        step(40, broken + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:shield_drone]");
+            cmd(p, "summon celestialascent:sentinel_construct " + SC_X + " " + SC_Y + " " + SC_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2,Health:180f}");
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            look(p, -9, 203, 3, 0, 202, 10);
+        });
+        step(Math.max(25, SC_LATEST_IMPACT + 1 + 6 + 10), broken + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sentinelForce(p, "self_repair");
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack("self_repair").impactTick() + 1 + 6));
+        });
+        step(14, broken + "_t3", 0, 0, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss boss : p.serverLevel().getEntitiesOfClass(com.celestialascent.empire.SentinelConstruct.class,
+                    p.getBoundingBox().inflate(48))) {
+                boss.hurt(p.serverLevel().damageSources().fellOutOfWorld(), boss.getMaxHealth() * 0.2f);
+            }
+            cmd(p, "tick step 3");
+        });
         // The stage change's own burst: early in the scene, from the card's camera (it must stand clear above the card).
         for (int t : new int[]{2, 5, 9}) {
             String shot = "boss2_sentinel_construct_fx_stage2_s" + t;
@@ -4740,11 +4766,14 @@ public final class Showcase {
         Object[][] shots = {
                 {"void_slam", 0, "stand_near", 2, 0, false}, {"void_slam", 0, "stand_near", 4, 2, true},
                 {"ender_beam", 0, "stand", 4, 1, false}, {"ender_beam", 0, "stand", 14, 2, false}, {"ender_beam", 0, "stand", 14, 1, true},
+                {"ender_beam", 0, "stand", 10, 0, false}, {"ender_beam", 0, "stand", 10, 0, true},
                 {"rift_blink", 0, "stand_far", -14, 0, false}, {"rift_blink", 0, "stand_far", -4, 0, false}, {"rift_blink", 0, "stand_far", -4, 2, true},
+                {"rift_blink", 0, "stand_far", -12, 3, false}, {"rift_blink", 0, "stand_far", -12, 4, false},
                 {"rift_blink", 0, "stand_far", 2, 0, false},
                 {"portal_ambush", 0, "husk_far", -20, 1, false}, {"portal_ambush", 0, "husk_far", -12, 0, false},
                 {"sky_inversion", 0, "flier", -3, 0, false}, {"sky_inversion", 0, "flier", 1, 0, true},
                 {"inversion", 1, "husks", 10, 1, false}, {"inversion", 1, "husks", 20, 2, true}, {"inversion", 1, "husks", 41, 0, false},
+                {"inversion", 1, "husks", 20, 2, false},
                 {"gravity_well", 2, "husks", -36, 1, false}, {"gravity_well", 2, "husks", -12, 1, false}, {"gravity_well", 2, "husks", -12, 2, true},
                 {"gravity_well", 2, "husks", 1, 1, false}, {"gravity_well", 2, "husks", 2, 2, false},
                 {"rift_storm", 2, "stand_far", 6, 1, false}, {"rift_storm", 2, "stand_far", 30, 2, true}, {"rift_storm", 2, "stand_far", 30, 0, false},
@@ -4802,7 +4831,8 @@ public final class Showcase {
 
     /** One effect frame ({@link #colossusFxShots}). */
     private static void colossusFxShot(String id, int phase, String target, int frame, int camera, boolean night) {
-        String shot = "boss2_ender_colossus_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : "") + (night ? "_night" : "");
+        String shot = "boss2_ender_colossus_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : camera == 3 ? "_edge"
+                : camera == 4 ? "_near" : "") + (night ? "_night" : "");
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             colossusStage(p);
             if (night) cmd(p, "time set 18000");
@@ -4822,6 +4852,8 @@ public final class Showcase {
             }
             if (camera == 1) look(p, -20, 220, -10, 0, 200, 10);
             else if (camera == 2) look(p, 2.5, 200, -1.5, 0, 202, 12); // where a player fighting it stands, eye height
+            else if (camera == 3) look(p, -7, 200.2, -3.2, 0, 201.8, -3.0); // edge-on to the rift behind its target
+            else if (camera == 4) look(p, 0.4, 200.2, -1.7, 0, 201.8, -3.0); // right at the rift behind its target
             else if (id.equals("sky_inversion")) look(p, -16, 206, -2, -1, 204, 8);
             else look(p, -14, 205, -2, 0, 202, 9);
         });
@@ -5554,17 +5586,21 @@ public final class Showcase {
         // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), day}
         Object[][] shots = {
                 {"void_cleave", 0, "stand_near", 1, 0, false}, {"void_cleave", 0, "stand_near", 2, 2, false},
+                {"void_cleave", 0, "stand_near", 0, 0, false}, {"void_cleave", 0, "stand_near", 2, 1, false}, {"void_cleave", 0, "stand_near", 1, 0, true},
                 {"void_meteors", 0, "stand", 12, 1, false}, {"void_meteors", 0, "stand", 22, 0, false}, {"void_meteors", 0, "stand", 22, 0, true},
+                {"void_meteors", 0, "stand", 8, 0, false}, {"void_meteors", 0, "stand", 8, 0, true},
                 {"black_hole", 0, "husks", -4, 1, false}, {"black_hole", 0, "husks", 20, 1, false}, {"black_hole", 0, "husks", 20, 2, false},
                 {"black_hole", 0, "husks", 20, 1, true},
                 {"abyssal_rend", 0, "stand", 2, 0, false}, {"abyssal_rend", 0, "stand", 4, 2, false}, {"abyssal_rend", 0, "stand", 2, 1, true},
                 {"shadow_step", 0, "stand_far", -12, 0, false}, {"shadow_step", 0, "stand_far", -5, 0, false}, {"shadow_step", 0, "stand_far", 1, 2, false},
+                {"shadow_step", 0, "stand_far", -12, 3, false},
                 {"void_snare", 0, "flier", -3, 0, false}, {"void_snare", 0, "flier", 1, 0, false},
                 {"wraith_call", 1, "stand", 2, 0, false},
                 {"collapse", 1, "stand", 3, 1, false}, {"collapse", 1, "stand", 30, 2, false},
                 {"void_chains", 1, "stand_far", -6, 0, false}, {"void_chains", 1, "stand_far", 20, 0, false}, {"void_chains", 1, "stand_far", 20, 2, false},
-                {"void_chains", 1, "stand_far", 20, 0, true},
+                {"void_chains", 1, "stand_far", 20, 0, true}, {"void_chains", 1, "stand_far", 20, 2, true},
                 {"unmaking", 2, "stand", -8, 0, false}, {"unmaking", 2, "stand", 15, 1, false}, {"unmaking", 2, "stand", 15, 2, false},
+                {"unmaking", 2, "stand", -8, 0, true},
         };
         for (Object[] a : shots) sovereignFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
         // the stage-3 darkness round it, from outside and from inside it
@@ -5647,7 +5683,8 @@ public final class Showcase {
 
     /** One effect frame ({@link #sovereignFxShots}): at night unless {@code day}. */
     private static void sovereignFxShot(String id, int phase, String target, int frame, int camera, boolean day) {
-        String shot = "boss2_void_sovereign_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : "") + (day ? "_day" : "");
+        String shot = "boss2_void_sovereign_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : camera == 3 ? "_edge" : "")
+                + (day ? "_day" : "");
         step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             sovereignStage(p);
             if (!day) cmd(p, "time set 18000");
@@ -5666,6 +5703,7 @@ public final class Showcase {
             }
             if (camera == 1) look(p, -18, 218, -8, 0, 200, 7);
             else if (camera == 2) look(p, 2.5, 200, 0, 0, 201.8, 12); // where a player fighting it stands, eye height
+            else if (camera == 3) look(p, -7, 200.2, -1.7, 0, 201.7, -1.5); // edge-on to the rift behind its target
             else if (id.equals("void_snare")) look(p, -16, 206, -2, -1, 204, 8);
             else look(p, -13, 205, -1, 0, 201.5, 8);
         });

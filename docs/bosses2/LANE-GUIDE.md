@@ -538,7 +538,14 @@ for (LivingEntity e : enemiesIn(box))
 - **The client eases** the drawn ends from where they were to the new ones over the tick after the next tick boundary
   (`FxStore.Entry#drawn`, read by the renderer for the paint and the sheets' footprints): a beam re-aimed every tick
   turns smoothly at any frame rate. The ease moves each end on a straight line, so it is a chord of a sweep's circle:
-  re-aim a turning beam every tick (10 degrees a tick at 13 blocks bows in by 0.05).
+  re-aim a turning beam every tick (10 degrees a tick at 13 blocks bows in by 0.05). A re-aimed effect keeps the
+  quality and form the budget gave it (`FxBudget.Item#reaimed`; only its cost is worked out again), and a re-aimed arc
+  keeps its crackle, its lines turned and stretched onto its ends until its next stroke (`BoltPainter`).
+- **Each re-aim reaches the screen about two ticks after it was sent** (the ease starts at the next boundary and takes
+  a tick). A projectile drawn by re-aims (a body and a trail riding its path) aims each tick where its path will be two
+  ticks on (`EmpireFx.Shot.LEAD`), so it is drawn reaching its spot on the tick it lands.
+- In development the re-aims log apart from the other payloads (`CelestialBoss#fxAimed`; `fxSent` holds starts, stops
+  and clears, the last 256): a beam re-aimed every tick never pushes what a test reads out of the log.
 - **`Fx2Hits.beamSweepHits(before, after, t, box)`**: whether the beam touched the box along that same ease between its
   spec the tick before and now (steps of at most `BEAM_SWEEP_STEP`, a quarter block, at each end), ending at age `t`.
   A sweeping beam hits whatever it was drawn crossing, at any speed (a single `beamHits` per tick would let a fast sweep
@@ -553,13 +560,20 @@ for (LivingEntity e : enemiesIn(box))
   player standing across a vortex on dry ground in: from 14 out they saw nothing but the bowl's inside. With `SHALLOW`
   the rim stays at most `Fx2Shapes.SHALLOW_RIM` (0.4): the Colossus's gravity well and the Sovereign's black hole.
   `Fx2ShallowTests`.
-- **Upright rifts** need no new kind: a funnel whose axis lies flat and is short (`EnderColossus.riftSheet`,
-  `VoidSovereign.riftSheet`: from and to 0.4 apart along the facing, `inner` a fifth of the radius) draws a swirling
-  disc standing up, a portal to step through.
-- The Empire lane's stage-3 mixes are in their own test, `EmpireFxBudgetTests` (so the lanes' edits to
-  `bossStageThreeMixesHoldAtHigh` merge cleanly): Sentinel 11k / 14k, Colossus 27k / 11k / 9k, Sovereign 68k (the
-  throne's open trenches in its darkness with a black hole) / 17k / 25k. A pool's estimate grows with its whole disc
-  (a ring pool 18 wide costs 34k at high, whatever its band), so draw one pool for several rings, never one a ring.
+- **Upright rifts** need no new kind: a funnel whose axis lies flat and is short (`EmpireFx.riftSheet`: from and to 0.4
+  apart along the facing, `inner` a fifth of the radius) draws a swirling disc standing up, a portal to step through.
+  The clients turn such a disc (`SheetPainter.uprightDisc`: a funnel, no whirlpool, its axis flat and shorter than half
+  its radius) toward the camera just enough that it never faces it at less than 25 degrees (edge-on it read as a
+  spike) and fade it out within 2.6 blocks of the camera (right at it, its texture's pixels filled the view). Looks
+  only.
+- `Fx2Hits.funnelGrow` and `Fx2Hits.wallRise` are public: a funnel or wall started that many ticks in the past
+  (`fxStartedAgo`) is open, or risen, from its first tick (the gravity well's pull reads the drawn rim from the pull's
+  first tick).
+- The Empire lane's stage-3 mixes are the bosses' real running effects with four players (`EmpireFxMixTests`, the
+  pattern of `StarsFxMixTests`): every move under the 64-effect cap and within high, medium and low with nothing
+  lowered. A pool's estimate grows with its whole disc (a ring pool 18 wide costs 34.5k at high, whatever its band),
+  so no pool over a wide ring: the throne's trenches are motes, fog and a rim of beams. A ring pool whose cost follows
+  its band is a missing shared primitive.
 
 ---
 
