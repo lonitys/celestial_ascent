@@ -74,8 +74,8 @@ final class FxShowcase {
         flashes();
         cloudsAndChurn();
         empireLooks();
+        polishLooks(); // before the daylight set: its End trip leaves a "defeated" card on screen for a few seconds
         daylight();
-        polishLooks();
         // the animation check's summary over every frame so far (the gallery's End trip included), before the perf gate
         Showcase.STEPS.add(new Showcase.Step(5, p -> Showcase.client(Showcase::animCheckEnd), "fx_gallery_anim_check_result", 0, 0,
                 CameraType.FIRST_PERSON));
@@ -657,7 +657,7 @@ final class FxShowcase {
      */
     private static void polishLooks() {
         for (int k : new int[]{6, 10, 13}) {
-            shot("fx_gallery_polish_lava_lip_t" + k, "0 201.62 2 0 -3", 0,
+            shot("fx_gallery_polish_lava_lip_t" + k, "0 201.62 5 0 -3", 0,
                     (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 22), at(0, 8), 2.5, 1.8, 16).material(Material.LAVA).seed(1301), k));
         }
         shot("fx_gallery_polish_lava_lip_side", eyes(-7, 201.8, 13, 0, 201, 13), 0,
@@ -696,9 +696,9 @@ final class FxShowcase {
         int violet = com.celestialascent.empire.SentinelConstruct.VIOLET;
         for (int k : new int[]{3, 7}) {
             shot("fx_gallery_polish_blast_t" + k, eyes(0, 201.62, 2, 0, 201, 14), k, (p, a) -> {
-                a.fx(Fx2.dome(at(0, 14), 4.5, 11).height(2.6).material(Material.LIGHT).color(violet).with(Fx2.SPREAD).with(Fx2.RIM)
+                a.fx(Fx2.dome(at(0, 14), 4.5, 11).height(2.6).material(Material.LIGHT).color(violet).with(Fx2.RIM)
                         .with(Fx2.NO_BAND).seed(1307));
-                a.fx(Fx2.pool(new Vec3(0, 200.03, 14), 4.8, 13).inner(3.7).height(0.12).material(Material.LIGHT).color(violet)
+                a.fx(Fx2.pool(new Vec3(0, 200.03, 14), 4.8, 6).inner(3.7).height(0.12).material(Material.LIGHT).color(violet)
                         .with(Fx2.SPREAD).seed(1308));
             });
         }
