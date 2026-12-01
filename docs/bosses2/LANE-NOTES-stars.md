@@ -1541,7 +1541,7 @@ player's eyes: nothing lowered, within each budget; the most at once and the wor
 | Boss | Move (four players) | Effects at most | High (70k) | Medium (56k) | Low (40k) |
 |---|---|---|---|---|---|
 | Seraph | light lances (with the choir) | 32 | 27 844 | 23 076 | 19 188 |
-| Seraph | radiant nova | 10 | 22 895 | 18 437 | 15 580 |
+| Seraph | radiant nova | 10 | 13 867 | 11 059 | 9 051 |
 | Seraph | feather storm / judgement | 22 / 14 | 15 504 / 13 500 | 12 836 / 11 372 | 10 808 / 9 724 |
 | Leviathan | star rain (+ 12 rifts of a refused rim) | 34 + 12 | 31 568 | 26 512 | 22 824 |
 | Leviathan | devour / gravity tide | 11 / 9 (+ 12) | 14 712 / 14 085 | 10 568 / 9 082 | 7 996 / 5 910 |
