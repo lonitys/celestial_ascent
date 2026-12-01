@@ -1927,8 +1927,9 @@ public final class EnderColossusTests {
     private static void newRings(GameTestHelper h, CelestialBoss boss, long sceneStart, java.util.Set<Integer> seen, Map<Integer, Double> out) {
         for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
             com.celestialascent.core.Fx2.Spec sp = f.spec();
+            // (a blast's ring racing out at its foot, SPREAD, is not one: EmpireFx.blast)
             if (sp.kind() != com.celestialascent.core.Fx2.Kind.POOL || sp.material() != com.celestialascent.core.Fx2.Material.VOID
-                    || sp.inner() <= 0 || !seen.add(f.id())) continue;
+                    || sp.inner() <= 0 || sp.has(com.celestialascent.core.Fx2.SPREAD) || !seen.add(f.id())) continue;
             out.put((int) (h.getLevel().getGameTime() - 1 - sceneStart), (double) sp.width());
         }
     }

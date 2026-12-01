@@ -105,6 +105,11 @@ import java.util.UUID;
 public class EnderColossus extends CelestialBoss {
     // ---- void_slam ----
     public static final double SLAM_RADIUS = 6.5;
+    /**
+     * How high the void slam's and the crush's shells rise (blocks), and the least height a shell of void is drawn as a rim
+     * from (lower, from a player's eyes it is edge-on all over).
+     */
+    public static final double SLAM_SHELL = 3.0, CRUSH_SHELL = 3.2, RIM_FROM = 2.4;
     public static final float SLAM_DAMAGE = 18;
     private static final int SLAM_WINDUP = 18;
 
@@ -379,7 +384,7 @@ public class EnderColossus extends CelestialBoss {
                         Fx.spike(sl(), new Vec3(x, gy, z), (k % 2 == 0 ? Blocks.OBSIDIAN : Blocks.PURPUR_PILLAR).defaultBlockState(),
                                 0.7f, 1.8f + random.nextFloat(), 20, 3, 26, false);
                     }
-                    shock(floor(c), SLAM_RADIUS, 1.4, 16);
+                    shock(floor(c), SLAM_RADIUS, SLAM_SHELL, 16);
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.5f);
                 }));
 
@@ -584,6 +589,10 @@ public class EnderColossus extends CelestialBoss {
                     // enough to read by day, where dark void motes did not).
                     attackFx(Fx2.stardust(floor(position()), INVERSION_RADIUS, INVERSION_MOTES_HEIGHT, b.currentAttack().impactTick() + INVERSION_HOLD + 4)
                             .density(INVERSION_DUST).color(ENDER).wind(0, 1.8, 0));
+                    // and a ring of its light round the circle on the ground (on its ring grid: its band's cost), so the
+                    // turned gravity reads from above by day too, where the dust's motes are specks
+                    attackFx(Fx2.pool(floor(position()).add(0, 0.03, 0), INVERSION_RADIUS, b.currentAttack().impactTick() + INVERSION_HOLD + 4)
+                            .inner(INVERSION_RADIUS - 1.3).height(0.15).material(Fx2.Material.LIGHT).color(ENDER).with(Fx2.RING));
                     playSound(SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.5f);
                 })
                 .onImpact((b, t, i) -> {
@@ -644,7 +653,7 @@ public class EnderColossus extends CelestialBoss {
                     }
                     // The crush: a shell of void slams down over the circle, end stone bursts up out of it.
                     Vec3 f = floor(c);
-                    fx(Fx2.dome(f, WELL_RADIUS, 10).height(2.2).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+                    EmpireFx.blast(this, f, WELL_RADIUS, CRUSH_SHELL, 10, Fx2.Material.VOID, 0, true);
                     fx(Fx2.debris(f.add(0, 0.3, 0), f, WELL_RADIUS * 0.9, Fx2.Piece.END_STONE, 34).count(22).height(2.4).inner(0.34));
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.6f);
                 })
@@ -854,7 +863,9 @@ public class EnderColossus extends CelestialBoss {
      * chunks of end stone are thrown out.
      */
     private void shock(Vec3 c, double radius, double height, int pieces) {
-        fx(Fx2.dome(c, radius, 11).height(height).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        // a shell of void racing out over the circle (a rim of dark void with its violet edge once it is tall enough to
+        // read as a shell from a player's eyes), its ring at its foot
+        EmpireFx.blast(this, c, radius, height, 11, Fx2.Material.VOID, 0, height >= RIM_FROM);
         fx(Fx2.debris(c.add(0, 0.2, 0), c, radius * 0.85, Fx2.Piece.END_STONE, 30).count(pieces).height(1.4).inner(0.28));
     }
 
@@ -1392,7 +1403,7 @@ public class EnderColossus extends CelestialBoss {
     protected void stageBurst(ServerLevel sl) {
         Vec3 feet = floor(position());
         double r = getBbWidth() / 2 + 2.4;
-        fx(Fx2.dome(feet, r, 14).height(1.2).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        EmpireFx.blast(this, feet, r, 1.2, 14, Fx2.Material.VOID, 0, false); // low, round its feet (the card is under its body)
         fx(Fx2.debris(feet.add(0, 0.2, 0), feet, r + 0.8, Fx2.Piece.END_STONE, 34).count(16).height(1.0).inner(0.3));
         fx(Fx2.motes(feet, r + 1, 6, 50).density(1.2).wind(0, 1.5, 0));
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.6f);
@@ -2023,7 +2034,7 @@ public class EnderColossus extends CelestialBoss {
             // It collapses into the void: a shell of void folds in over it, fragments of its end stone and purpur shell fly
             // apart and clatter down round the void, void motes rush up.
             Vec3 mid = position().add(0, 1.4, 0), feet = floor(position());
-            fx(Fx2.dome(feet, 3.2, 12).height(3.4).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+            fx(Fx2.dome(feet, 3.2, 12).height(3.4).material(Fx2.Material.VOID).with(Fx2.RIM)); // a shell of void, its edge glowing
             fx(Fx2.debris(mid, feet, 5.0, Fx2.Piece.END_STONE, 70).count(12).height(2.2).inner(0.45).seed(0xC0111AL));
             fx(Fx2.debris(mid, feet, 5.0, Fx2.Piece.ARMOR, 70).count(5).height(2.6).inner(0.5).color(PURPUR_TINT).seed(0xC0111BL));
             fx(Fx2.debris(mid, feet, 4.0, Fx2.Piece.ARMOR, 70).count(3).height(2.0).inner(0.45).color(OBSIDIAN_TINT).seed(0xC0111CL));
