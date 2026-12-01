@@ -801,7 +801,7 @@ public class FrostTitan extends TitanBoss {
      */
     private void crownAccent() {
         Vec3 crown = modelPoint(CROWN.add(random.nextGaussian() * 3, 0, random.nextGaussian() * 2));
-        fx(Fx2.debris(crown, floor(crown), 2.0, Fx2.Piece.ICE_SHARD, 24).count(ACCENT_SHARDS).height(0.5).inner(ACCENT_SIZE));
+        fx(Fx2.debris(crown, floor(crown), 2.6, Fx2.Piece.ICE_SHARD, 26).count(ACCENT_SHARDS).height(1.2).inner(ACCENT_SIZE)); // tossed up over the crown first: against the sky, not its own ice
     }
 
     /**
