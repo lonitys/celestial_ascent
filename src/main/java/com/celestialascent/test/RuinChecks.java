@@ -112,8 +112,9 @@ public final class RuinChecks {
         var fixedY = r.site().fixedY();
         if (r.skyIsland() && fixedY.isPresent()) return fixedY.get();
         int ground = ground(level, x, z);
-        // the core's bottom layer lies at ground + 1 - ground_level: it must stand over the world's bottom
-        boolean lift = fixedY.isPresent() || r.groundLevel() > ground - level.getMinBuildHeight();
+        // the core's bottom layer lies at ground - ground_level (RuinStructure.assemble starts the piece one over it), and
+        // the block under it must be in the world, or the audit reads the column as floating
+        boolean lift = fixedY.isPresent() || ground - r.groundLevel() - 1 < level.getMinBuildHeight();
         return ground + (lift ? r.groundLevel() : 0);
     }
 
