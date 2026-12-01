@@ -793,11 +793,14 @@ final class FxShowcase {
             // as the titan casts them
             Vec3 titan = at(-4, 30), toward = new Vec3(0, 0, -1);
             a.fx(com.celestialascent.titans.TideTitan.seaStormSpec(titan).ticks(2000).seed(822));
-            a.fx(com.celestialascent.titans.TideTitan.tideSurfaceSpec(titan.add(0, 0.9, 0), com.celestialascent.titans.TideTitan.TIDE_RADIUS + 0.4,
-                    com.celestialascent.titans.TideTitan.TIDE_SURFACE_TICKS).seed(821));
+            // the surface still stands when the tsunami begins, and is stopped then, as the titan's settleTide does (a
+            // stopped effect fades out on the clients and no longer counts in their budget)
+            Fx2.Handle surface = a.fx(com.celestialascent.titans.TideTitan.tideSurfaceSpec(titan.add(0, 0.9, 0),
+                    com.celestialascent.titans.TideTitan.TIDE_RADIUS + 0.4, com.celestialascent.titans.TideTitan.TIDE_SURFACE_TICKS + 20).seed(821));
             for (int k = com.celestialascent.titans.TideTitan.TIDE_SURFACE_TICKS; k < 200 + WARMUP_TICKS; k += 90) {
                 int tick = k;
                 Scheduler.later(p.serverLevel(), tick, () -> {
+                    surface.stop();
                     CelestialBoss b = anchor(p);
                     // started as the titan starts it: TSUNAMI_PREROLL less its windup (16) and a tick into its path
                     if (b != null) b.fxStartedAgo(com.celestialascent.titans.TideTitan.tsunamiSpec(titan, toward, 2).seed(823 + tick),
