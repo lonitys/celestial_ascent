@@ -299,6 +299,8 @@ public class MagmaTitan extends TitanBoss {
                         breathHeat(b.currentAttack().activeTicks());
                         breathTorrent(b.currentAttack().activeTicks());
                     }
+                    // smoke rises off its far end from just before its head gets there, while it breathes
+                    if (f >= BREATH_LEAD - 2 && f < BREATH_LEAD + b.currentAttack().activeTicks() && f % BREATH_PUFF_EVERY == 0) breathSmoke();
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
                     breathTick(k);
@@ -776,6 +778,28 @@ public class MagmaTitan extends TitanBoss {
     public Telegraph aimZone() {
         return aimZone;
     }
+
+    /**
+     * Smoke off the breath, every {@link #BREATH_PUFF_EVERY} ticks once its fire nears the cone's end: one soft vanilla
+     * campfire puff over the far end and the upper edge of its fire ({@link #BREATH_PUFF_FROM} of the reach on, the middle
+     * of the cone's width), {@link #BREATH_PUFF_LIFT} or more over the floor (over a standing player's head: nothing at
+     * eye height), drifting up and on and fading: about ten over a breath. A few particles where a cloud of geometry stood
+     * (it read as a dark fin by day; two puffs a time crowded a camera at the cone's end); looks only.
+     */
+    private void breathSmoke() {
+        net.minecraft.util.RandomSource r = level().getRandom(); // not the boss's own: the attack's choices stay as they were
+        Vec3 apex = aimZone.origin();
+        double d = BREATH_REACH * (BREATH_PUFF_FROM + (1 - BREATH_PUFF_FROM) * r.nextDouble());
+        double side = (r.nextDouble() * 2 - 1) * 0.6 * d * Math.tan(Math.toRadians(BREATH_HALF_ANGLE));
+        double x = apex.x + aimDir.x * d - aimDir.z * side, z = apex.z + aimDir.z * d + aimDir.x * side;
+        double y = apex.y + BREATH_PUFF_LIFT + 0.6 * r.nextDouble();
+        sl().sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y, z, 0, aimDir.x * 0.3, 1, aimDir.z * 0.3,
+                0.025 + 0.012 * r.nextDouble());
+    }
+
+    /** The breath's smoke puffs: every how many ticks, from how far along the cone (a share of its reach), how high. */
+    public static final int BREATH_PUFF_EVERY = 3;
+    public static final double BREATH_PUFF_FROM = 0.6, BREATH_PUFF_LIFT = 2.4;
 
     /** How dense the breath's embers and heat are (a volume's density). */
     public static final double BREATH_EMBERS = 2.5;
