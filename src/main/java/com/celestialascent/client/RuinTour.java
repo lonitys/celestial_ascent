@@ -141,10 +141,15 @@ final class RuinTour {
         var holder = RuinPlacer.structure(level, tour.structure()).orElse(null);
         if (holder == null) return;
         long t0 = System.nanoTime();
-        // The ruin's structure tag when it has one (R-2a: the storm shrine's tag holds its compact fallback too, as the maps do)
+        // The ruin's structure tag when it has one (R-2a: the storm shrine's tag holds its compact fallback too, as the maps do),
+        // less the structures that have a tour of their own (the merge: the star gate's tag holds the medium and compact gates,
+        // which R-2c tours on their own; the main gate's tour would mostly find those)
+        java.util.Set<String> ownTours = TOURS.stream().map(Tour::structure).filter(s -> !s.equals(tour.structure())).collect(java.util.stream.Collectors.toSet());
         HolderSet<net.minecraft.world.level.levelgen.structure.Structure> targets = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
                 .getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.STRUCTURE, holder.key().location()))
-                .<HolderSet<net.minecraft.world.level.levelgen.structure.Structure>>map(t -> t).orElse(HolderSet.direct(holder));
+                .<HolderSet<net.minecraft.world.level.levelgen.structure.Structure>>map(t -> HolderSet.direct(t.stream()
+                        .filter(h -> h.unwrapKey().map(k -> !ownTours.contains(k.location().getPath())).orElse(true)).toList()))
+                .orElse(HolderSet.direct(holder));
         var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, targets, new BlockPos(ox, 100, oz), 100, false);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         if (found == null) {
