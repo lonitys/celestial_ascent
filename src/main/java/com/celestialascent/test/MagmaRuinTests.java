@@ -198,6 +198,50 @@ public final class MagmaRuinTests {
         h.succeed();
     }
 
+    /**
+     * A spring seal's margin reaches chunks the piece itself does not (R-2a second fix round): the core's box is widened
+     * by its margin (6), so the core is placed in the chunk off its north-west corner, which only the margin reaches (no
+     * piece's own blocks touch it; the spot is chosen so the core's corner lies 2 blocks inside a chunk), and a spring
+     * hanging there 20 over the floor is sealed. Before, that chunk got no piece and the spring stayed.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    public static void magmaSealsItsMarginInChunksNoPieceReaches(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, MAGMA, GAP_X, GAP_Z);
+        var area = RuinChecks.area(start);
+        RuinChecks.restore(level, area);
+        var core = start.getPieces().get(0);
+        int m = com.celestialascent.ruins.SealSpringsProcessor.margin(core);
+        CoreTests.eq(h, 6, m, "the core's seal margin");
+        var box = core.getBoundingBox();
+        CoreTests.eq(h, 71 + 2 * m, box.getXSpan(), "the core's box widened by its margin (x)");
+        int ownX = box.minX() + m, ownZ = box.minZ() + m; // the template's own corner
+        h.assertTrue((ownX & 15) == 2 && (ownZ & 15) == 2, "the core's corner 2 blocks inside a chunk: " + ownX + " " + ownZ);
+        int sx = ownX - 4, sz = ownZ - 4; // in the chunk off the corner, inside the margin
+        var gap = new net.minecraft.world.level.ChunkPos(sx >> 4, sz >> 4);
+        for (var piece : start.getPieces()) {
+            int pm = com.celestialascent.ruins.SealSpringsProcessor.margin(piece);
+            var b = piece.getBoundingBox();
+            boolean touches = b.minX() + pm <= gap.getMaxBlockX() && b.maxX() - pm >= gap.getMinBlockX() && b.minZ() + pm <= gap.getMaxBlockZ()
+                    && b.maxZ() - pm >= gap.getMinBlockZ();
+            h.assertFalse(touches, "no piece's own blocks reach the corner chunk: " + com.celestialascent.ruins.RuinAudit.name(piece));
+        }
+        int floor = RuinChecks.ground(level, GAP_X, GAP_Z);
+        BlockPos spring = new BlockPos(sx, floor + 20, sz);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++)
+            level.setBlock(spring.offset(dx, dy, dz), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(spring, Blocks.LAVA.defaultBlockState(), Block.UPDATE_CLIENTS); // its underside open: a spring
+        RuinPlacer.place(level, start);
+        h.assertTrue(level.getBlockState(spring).is(Blocks.NETHERRACK), "the spring in the margin's own chunk is sealed: " + level.getBlockState(spring));
+        RuinChecks.restore(level, area);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++)
+            level.setBlock(spring.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        h.succeed();
+    }
+
+    /** Where the margin test builds: the core's corner (35 from its middle) 2 blocks into a chunk, in the north row. */
+    static final int GAP_X = 46501, GAP_Z = 12597;
+
     /** Where the cut test builds: beside the spring test, in the magma band's north row. */
     static final int CUT_X = 46000;
 
@@ -205,9 +249,9 @@ public final class MagmaRuinTests {
     static final int SPRING_X = 45000, SPRING_Z = 12600;
 
     /**
-     * The magma shrine's set keeps 6 chunks from the bastions' and fortresses' (minecraft:nether_complexes): in the test
+     * The magma shrine's set keeps 8 chunks from the bastions' and fortresses' (minecraft:nether_complexes): in the test
      * server's real Nether, over a block of magma cells, some potential starts lie within the zone of a nether complex's
-     * start and are refused, and no magma start the placement allows has one within 6 chunks (Chebyshev).
+     * start and are refused, and no magma start the placement allows has one within 8 chunks (Chebyshev).
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void magmaKeepsClearOfNetherComplexes(GameTestHelper h) {
@@ -234,13 +278,121 @@ public final class MagmaRuinTests {
                     for (int b = -1; b <= 1; b++) {
                         var n = complexes.getPotentialStructureChunk(seed, Math.floorDiv(c.x, complexes.spacing()) * complexes.spacing() + a * complexes.spacing(),
                                 Math.floorDiv(c.z, complexes.spacing()) * complexes.spacing() + b * complexes.spacing());
-                        if (Math.max(Math.abs(n.x - c.x), Math.abs(n.z - c.z)) <= 6 && bad.size() < 4) bad.add(c + " near " + n);
+                        if (Math.max(Math.abs(n.x - c.x), Math.abs(n.z - c.z)) <= 8 && bad.size() < 4) bad.add(c + " near " + n);
                     }
                 }
             }
         }
         h.assertTrue(refused > 0 && allowed > 0, "where they meet, magma cells are refused: " + refused + " refused, " + allowed + " allowed");
-        CoreTests.eq(h, List.of(), bad, "allowed magma starts within 6 chunks of a nether complex's start");
+        CoreTests.eq(h, List.of(), bad, "allowed magma starts within 8 chunks of a nether complex's start");
+        h.succeed();
+    }
+
+    /**
+     * The start a structure set places in a chunk, as vanilla's ChunkGenerator.createStructures draws it (by weight, the
+     * next one where the drawn one gives no start), or null; the chunk must be one of the set's (isStructureChunk).
+     */
+    static StructureStart setStart(ServerLevel level, net.minecraft.world.level.levelgen.structure.StructureSet set, net.minecraft.world.level.ChunkPos c) {
+        var gen = level.getChunkSource().getGenerator();
+        long seed = level.getChunkSource().getGeneratorState().getLevelSeed();
+        var entries = new ArrayList<>(set.structures());
+        var random = new net.minecraft.world.level.levelgen.WorldgenRandom(new net.minecraft.world.level.levelgen.LegacyRandomSource(0L));
+        random.setLargeFeatureSeed(seed, c.x, c.z);
+        int total = entries.stream().mapToInt(net.minecraft.world.level.levelgen.structure.StructureSet.StructureSelectionEntry::weight).sum();
+        while (!entries.isEmpty()) {
+            int j = entries.size() == set.structures().size() && entries.size() == 1 ? 0 : random.nextInt(total), k = 0;
+            for (var e : entries) {
+                j -= e.weight();
+                if (j < 0) break;
+                k++;
+            }
+            var structure = entries.get(k).structure().value();
+            StructureStart start = structure.generate(level.registryAccess(), gen, gen.getBiomeSource(), level.getChunkSource().randomState(),
+                    level.getStructureManager(), seed, c, 0, level, structure.biomes()::contains);
+            if (start.isValid()) return start;
+            total -= entries.get(k).weight();
+            entries.remove(k);
+        }
+        return null;
+    }
+
+    /**
+     * The magma shrine keeps clear of the nether complexes' pieces, not only of their starts (R-2a second fix round): in
+     * the test server's real Nether (841 magma cells), every magma start the placement allows next to a fortress or
+     * bastion start (up to 12 chunks off) is generated, and the complex there as vanilla draws it; no block the magma
+     * ruin places (its templates' blocks, the air it carves included, every piece) lies in a piece of the complex. With a
+     * zone of 6 chunks two fortresses' bridges crossed a core's box at 7 chunks; with 8 one fortress bridge still crosses
+     * a core's box (at 9 chunks), but 17 blocks over the floor, in the box's empty corner beyond the disc: no block of
+     * the ruin goes there (the box overlaps are logged with the nearest one).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = BATCH)
+    public static void magmaCoreTouchesNoNetherComplexPiece(GameTestHelper h) {
+        ServerLevel nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        var sets = nether.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        var magmaSet = sets.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "magma_shrine"));
+        var complexSet = sets.get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("nether_complexes"));
+        var magma = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) magmaSet.placement();
+        var complexes = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) complexSet.placement();
+        var state = nether.getChunkSource().getGeneratorState();
+        long seed = state.getLevelSeed();
+        java.util.Map<Long, StructureStart> complexStarts = new java.util.HashMap<>();
+        int pairs = 0, sites = 0, nearest = Integer.MAX_VALUE, boxOverlaps = 0;
+        List<String> bad = new ArrayList<>();
+        for (int i = -14; i <= 14; i++) {
+            for (int j = -14; j <= 14; j++) {
+                var c = magma.getPotentialStructureChunk(seed, i * magma.spacing(), j * magma.spacing());
+                if (!magma.isStructureChunk(state, c.x, c.z)) continue;
+                List<StructureStart> near = new ArrayList<>();
+                for (int a = -1; a <= 1; a++) {
+                    for (int b = -1; b <= 1; b++) {
+                        var n = complexes.getPotentialStructureChunk(seed, Math.floorDiv(c.x, complexes.spacing()) * complexes.spacing() + a * complexes.spacing(),
+                                Math.floorDiv(c.z, complexes.spacing()) * complexes.spacing() + b * complexes.spacing());
+                        if (Math.max(Math.abs(n.x - c.x), Math.abs(n.z - c.z)) > 12 || !complexes.isStructureChunk(state, n.x, n.z)) continue;
+                        var start = complexStarts.computeIfAbsent(n.toLong(), k -> setStart(nether, complexSet, n));
+                        if (start != null) near.add(start);
+                    }
+                }
+                if (near.isEmpty()) continue;
+                StructureStart m = setStart(nether, magmaSet, c);
+                if (m == null) continue;
+                sites++;
+                var core = m.getPieces().get(0);
+                int margin = com.celestialascent.ruins.SealSpringsProcessor.margin(core);
+                var cb = core.getBoundingBox();
+                var own = new net.minecraft.world.level.levelgen.structure.BoundingBox(cb.minX() + margin, cb.minY(), cb.minZ() + margin, cb.maxX() - margin, cb.maxY(), cb.maxZ() - margin);
+                for (StructureStart complex : near) {
+                    pairs++;
+                    for (var piece : complex.getPieces()) {
+                        var pb = piece.getBoundingBox();
+                        int gapX = Math.max(0, Math.max(pb.minX() - own.maxX(), own.minX() - pb.maxX()));
+                        int gapZ = Math.max(0, Math.max(pb.minZ() - own.maxZ(), own.minZ() - pb.maxZ()));
+                        nearest = Math.min(nearest, Math.max(gapX, gapZ));
+                        if (pb.intersects(own)) boxOverlaps++;
+                    }
+                    // the blocks the ruin places, against the complex's pieces
+                    for (var mp : m.getPieces()) {
+                        if (!(mp instanceof net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece pe)) continue;
+                        var hit = complex.getPieces().stream().filter(q -> q.getBoundingBox().intersects(pe.getBoundingBox())).toList();
+                        if (hit.isEmpty()) continue;
+                        var t = nether.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(com.celestialascent.ruins.RuinAudit.name(pe))).orElseThrow();
+                        for (var info : t.palettes.get(0).blocks()) {
+                            BlockPos at = net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(info.pos(),
+                                    net.minecraft.world.level.block.Mirror.NONE, pe.getRotation(), BlockPos.ZERO).offset(pe.getPosition());
+                            var q = hit.stream().filter(x -> x.getBoundingBox().isInside(at)).findFirst();
+                            if (q.isPresent() && bad.size() < 4) {
+                                bad.add(c + " " + com.celestialascent.ruins.RuinAudit.name(pe) + " " + at.toShortString() + " " + info.state().getBlock() + " in "
+                                        + complex.getStructure().getClass().getSimpleName() + " at " + complex.getChunkPos() + " " + q.get().getBoundingBox());
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        com.mojang.logging.LogUtils.getLogger().info("[ruins] magma beside nether complexes: {} magma sites next to a complex, {} pairs, nearest piece {} blocks off a core, {} piece boxes overlapping a core's box",
+                sites, pairs, nearest, boxOverlaps);
+        h.assertTrue(pairs > 0, "magma sites next to a nether complex to compare: " + sites + " sites, " + pairs + " pairs");
+        CoreTests.eq(h, List.of(), bad, "blocks of a magma ruin in a nether complex's piece");
         h.succeed();
     }
 

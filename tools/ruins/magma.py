@@ -59,7 +59,8 @@ PAVING = S.mix(('polished_blackstone_bricks', 6), ('blackstone', 3), ('polished_
 # Within 16 blocks of the altar the Magma Titan cracks its shrine's floor: polished blackstone, its bricks, gilded blackstone.
 TERRACE = S.mix(('polished_blackstone_bricks', 5), ('polished_blackstone', 3), ('cracked_polished_blackstone_bricks', 2), ('gilded_blackstone', 1))
 # Beyond 16 only natural ground cracks (#minecraft:base_stone_nether: netherrack, basalt, blackstone) and magma counts as done.
-RING = S.mix(('blackstone', 6), ('basalt', 3), ('netherrack', 2), ('magma_block', 1))
+# Magma blocks burn whoever stands on them: about 2 % in the fight ring (second fix round; 8 % before), 8 % beyond (EDGE).
+RING = S.mix(('blackstone', 30), ('basalt', 15), ('netherrack', 10), ('magma_block', 1))
 RUBBLE = S.mix(('blackstone', 4), ('polished_blackstone_bricks', 3), ('basalt', 2), ('cracked_polished_blackstone_bricks', 2), ('gilded_blackstone', 1))
 EDGE = S.mix(('blackstone', 5), ('basalt', 3), ('netherrack', 3), ('magma_block', 1), ('cracked_polished_blackstone_bricks', 2))
 VAULT_FLOOR = S.mix(('polished_blackstone', 5), ('polished_blackstone_bricks', 4), ('cracked_polished_blackstone_bricks', 2), ('polished_basalt', 1))
@@ -717,7 +718,8 @@ def main():
         'search_radius': 24, 'search_step': 12, 'core_radius': 30, 'sample_step': 6, 'outer_radius': 64, 'fixed_y': FIXED_Y,
         'biome_share': 0.7, 'water': 'any', 'open': {'above': 8, 'core_share': 0.85, 'outer_share': 0.7}})
     # Bastions and fortresses: the ruin is placed after every vanilla structure (its step), its air would slice through them.
-    D.structure_set(SID, 24, 9, 715261004, exclusion=('minecraft:nether_complexes', 6))
+    # 8 chunks (second fix round): at 7 a fortress's bridge still crossed a core's box (the pieces, not only the starts).
+    D.structure_set(SID, 24, 9, 715261004, exclusion=('minecraft:nether_complexes', 8))
     D.tags(SID, BIOMES)
     print('magma shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
