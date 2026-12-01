@@ -107,8 +107,15 @@ final class DebrisPainter {
                     box(be, px, py, pz, scale * 0.5, scale * 0.09, scale * 0.38, be.sprite(FxSprites.IRON_BLOCK), h, r, g, b, false, light);
                 }
                 case ICE_SHARD -> {
-                    box(be, px, py, pz, scale * 0.13, scale * 0.13, scale * 0.55, be.sprite(FxSprites.PACKED_ICE), h, 0.9f, 0.96f, 1f,
-                            false, light);
+                    if (tint != 0) { // tinted: pale ice in its own light, a soft glow round it (it reads light by day and night)
+                        float r = ((tint >> 16) & 255) / 255f, g = ((tint >> 8) & 255) / 255f, b = (tint & 255) / 255f;
+                        box(be, px, py, pz, scale * 0.13, scale * 0.13, scale * 0.55, be.sprite(FxSprites.PACKED_ICE), h, r, g, b, true,
+                                FxBackend.FULL_BRIGHT);
+                        if (!sil) flare(be, glow, px, py, pz, (float) (scale * 0.9), SheetPainter.argb(0.45f * fade, r * 0.8f, g * 0.9f, b));
+                    } else {
+                        box(be, px, py, pz, scale * 0.13, scale * 0.13, scale * 0.55, be.sprite(FxSprites.PACKED_ICE), h, 0.9f, 0.96f, 1f,
+                                false, light);
+                    }
                     if (!sil) { // now and then a glint off a face
                         double tw = Math.pow(Math.max(0, Math.sin(t * 0.7 + 11 * h)), 8);
                         if (tw > 0.02) flare(be, spark, px, py, pz, (float) (scale * 0.55), SheetPainter.argb((float) (0.85 * tw * fade), 1, 1, 1));

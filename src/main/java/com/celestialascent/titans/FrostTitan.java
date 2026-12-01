@@ -801,7 +801,8 @@ public class FrostTitan extends TitanBoss {
      */
     private void crownAccent() {
         Vec3 crown = modelPoint(CROWN.add(random.nextGaussian() * 3, 0, random.nextGaussian() * 2));
-        fx(Fx2.debris(crown, floor(crown), 2.6, Fx2.Piece.ICE_SHARD, 26).count(ACCENT_SHARDS).height(1.2).inner(ACCENT_SIZE)); // tossed up over the crown first: against the sky, not its own ice
+        fx(Fx2.debris(crown, floor(crown), 2.6, Fx2.Piece.ICE_SHARD, 26).count(ACCENT_SHARDS).height(1.2).inner(ACCENT_SIZE)
+                .color(ACCENT_ICE)); // pale glinting ice of its own light: grey slabs against the sky before // tossed up over the crown first: against the sky, not its own ice
     }
 
     /**
@@ -810,6 +811,8 @@ public class FrostTitan extends TitanBoss {
      */
     private static final int ACCENT_SHARDS = 5;
     private static final float ACCENT_SIZE = 0.3f;
+    /** The crown shards' ice: pale cyan-white, drawn in its own light (a tinted ice shard: DebrisPainter). */
+    public static final int ACCENT_ICE = 0xD4F2FF;
 
     /** Whether a spec is its ambient accent (shards off its crown), not an attack's effect: a GameTest hook. */
     public static boolean accent(Fx2.Spec s) {
