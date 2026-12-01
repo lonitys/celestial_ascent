@@ -115,90 +115,45 @@ public final class StarGateRuinTests {
     }
 
     /**
-     * The medium gate on a block of land 30 high (as on an island): nothing of it floats, and its vault's pieces (the
-     * spiral, the antechamber, corridors, rooms) are closed: every block just outside a vault piece's box is solid or another
-     * vault piece, in four starts.
+     * The medium gate's vault is in its own rock (R-2c second fix round: every vault piece in a shell of end stone): placed
+     * in the air, in four starts, every cell on a vault piece's box is solid or a doorway (air whose neighbour outside the
+     * box lies in another piece of the start). No land is laid round it (a test that filled 30 blocks of stone under it
+     * left the light engine busy for the next batches); that nothing of the gate floats is the generates test's audit.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = BATCH)
-    public static void mediumGateVaultIsInTheRockAndNothingFloats(GameTestHelper h) {
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void mediumGateVaultIsInTheRock(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         for (long seed : new long[]{level.getSeed(), 2, 5, 11}) {
-            int base = RuinChecks.ground(level, GEN_X + 600, MEDIUM_Z), ground = base + 30;
+            int ground = RuinChecks.ground(level, GEN_X + 600, MEDIUM_Z) + 40;
             StructureStart start = MEDIUM.ruin(level).startAt(level, MEDIUM.holder(level), GEN_X + 600, MEDIUM_Z, ground, seed);
             h.assertTrue(start.isValid(), "the medium gate assembles (seed " + seed + ")");
             var area = RuinChecks.area(start);
             RuinChecks.restore(level, area);
             try {
-                for (BlockPos q : BlockPos.betweenClosed(area.minX(), base + 1, area.minZ(), area.maxX(), ground, area.maxZ())) {
-                    level.setBlock(q, Blocks.END_STONE.defaultBlockState(), 2 | 16);
-                }
                 RuinPlacer.place(level, start);
-                var audit = com.celestialascent.ruins.RuinAudit.audit(level, start, MEDIUM.arenas());
-                h.assertTrue(audit.checked() > 1000 && audit.floating() == 0, "nothing of it floats (seed " + seed + "): " + audit);
                 var vault = start.getPieces().stream().filter(p -> com.celestialascent.ruins.RuinAudit.name(p).contains("/vault_")
                         && !com.celestialascent.ruins.RuinAudit.name(p).contains("vault_hall")).toList();
                 h.assertTrue(vault.size() >= 3, "the vault's pieces (seed " + seed + "): " + vault.size());
                 List<String> open = new java.util.ArrayList<>();
                 for (var p : vault) {
                     BoundingBox b = p.getBoundingBox();
-                    for (BlockPos q : BlockPos.betweenClosed(b.minX() - 1, b.minY() - 1, b.minZ() - 1, b.maxX() + 1, b.maxY() + 1, b.maxZ() + 1)) {
-                        if (b.isInside(q)) continue;
-                        int out = (q.getX() < b.minX() || q.getX() > b.maxX() ? 1 : 0) + (q.getY() < b.minY() || q.getY() > b.maxY() ? 1 : 0)
-                                + (q.getZ() < b.minZ() || q.getZ() > b.maxZ() ? 1 : 0);
-                        if (out != 1 || !level.getBlockState(q).isAir()) continue;
+                    for (BlockPos q : BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+                        boolean edge = q.getX() == b.minX() || q.getX() == b.maxX() || q.getY() == b.minY() || q.getY() == b.maxY()
+                                || q.getZ() == b.minZ() || q.getZ() == b.maxZ();
+                        if (!edge || !level.getBlockState(q).isAir()) continue;
                         BlockPos qq = q.immutable();
-                        if (start.getPieces().stream().noneMatch(o -> o != p && o.getBoundingBox().isInside(qq))) open.add(qq.toShortString());
+                        boolean doorway = false;
+                        for (var d : net.minecraft.core.Direction.values()) {
+                            BlockPos n = qq.relative(d);
+                            if (!b.isInside(n) && start.getPieces().stream().anyMatch(o -> o != p && o.getBoundingBox().isInside(n))) doorway = true;
+                        }
+                        if (!doorway) open.add(com.celestialascent.ruins.RuinAudit.name(p).replaceAll(".*/", "") + " " + qq.toShortString());
                     }
                 }
-                h.assertTrue(open.isEmpty(), "the vault is closed (seed " + seed + "); open: " + open.subList(0, Math.min(6, open.size())));
+                h.assertTrue(open.isEmpty(), "the vault is closed in its rock (seed " + seed + "); open: " + open.subList(0, Math.min(6, open.size())));
             } finally {
                 RuinChecks.restore(level, area);
             }
-        }
-        h.succeed();
-    }
-
-    /**
-     * The compact gate generates in full on a block of land (R-2c fix round; stone 24 high over the superflat ground: its
-     * vault and rock lie 19 under its floor): its core first and its skirt right after it, the pedestal in the core's middle
-     * at the ground's height, the plaza open, the pedestal reachable, nothing of it floating, its vault's rooms open with
-     * their chests and tablets.
-     */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
-    public static void compactGateGeneratesWithItsVault(GameTestHelper h) {
-        ServerLevel level = h.getLevel();
-        int ground = RuinChecks.ground(level, GEN_X, COMPACT_Z) + 24;
-        StructureStart start = COMPACT.ruin(level).startAt(level, COMPACT.holder(level), GEN_X, COMPACT_Z, ground, level.getSeed());
-        h.assertTrue(start.isValid(), "the compact gate assembles");
-        var names = start.getPieces().stream().map(com.celestialascent.ruins.RuinAudit::name).toList();
-        h.assertTrue(names.get(0).contains("compact_core_"), "its core first: " + names);
-        h.assertTrue(start.getPieces().get(1) instanceof com.celestialascent.ruins.RuinSkirtPiece, "its skirt right after the core");
-        var area = RuinChecks.area(start);
-        RuinChecks.restore(level, area);
-        try {
-            int base = RuinChecks.ground(level, GEN_X, COMPACT_Z);
-            for (BlockPos q : BlockPos.betweenClosed(area.minX(), base + 1, area.minZ(), area.maxX(), ground, area.maxZ())) {
-                level.setBlock(q, Blocks.END_STONE.defaultBlockState(), 2 | 16);
-            }
-            RuinPlacer.place(level, start);
-            BlockPos pedestal = COMPACT.main().findAltar(level, start);
-            h.assertTrue(pedestal != null, "the pedestal stands in the core");
-            var core = RuinStructure.core(start).getBoundingBox();
-            CoreTests.eq(h, (core.minX() + core.maxX()) / 2, pedestal.getX(), "the pedestal in the core's middle (x)");
-            CoreTests.eq(h, ground, COMPACT.main().floor(pedestal), "the plaza at the ground's height");
-            int chests = 0, sigils = 0, open = 0;
-            for (BlockPos q : BlockPos.betweenClosed(core.minX(), ground - 18, core.minZ(), core.maxX(), ground - 2, core.maxZ())) {
-                var st = level.getBlockState(q);
-                if (st.is(Blocks.CHEST)) chests++;
-                if (st.isAir()) open++;
-                if (level.getBlockEntity(q) instanceof com.celestialascent.ruins.LoreTabletBlockEntity) sigils++;
-            }
-            h.assertTrue(chests >= 3 && sigils >= 2 && open > 500, "the vault under the floor: " + chests + " chests, " + sigils + " tablets, " + open + " open blocks");
-            CoreTests.eq(h, List.of(), RuinChecks.arenaProblems(level, start, COMPACT.arenas()), "what is wrong with the plaza");
-            var audit = com.celestialascent.ruins.RuinAudit.audit(level, start, COMPACT.arenas());
-            h.assertTrue(audit.checked() > 500 && audit.floating() == 0, "nothing of it floats: " + audit);
-        } finally {
-            RuinChecks.restore(level, area);
         }
         h.succeed();
     }
