@@ -395,6 +395,16 @@ final class RuinTour {
         Vec3 t = target == null ? c : Vec3.atCenterOf(target);
         Vec3 dir = new Vec3(c.x - t.x, 0, c.z - t.z);
         Vec3 eye = (dir.lengthSqr() < 0.1 ? c.add(2, 0, 2) : c.add(dir.normalize().scale(3.5))).add(0, 1.4, 0);
+        // the room's floor under the eye (R-2c: a room in a rock shell has its floor above its box's bottom)
+        int ex = (int) Math.floor(eye.x), ez = (int) Math.floor(eye.z);
+        for (int y = b.minY(); y <= b.maxY() - 2; y++) {
+            BlockPos f = new BlockPos(ex, y, ez);
+            if (!level.getBlockState(f).getCollisionShape(level, f).isEmpty() && level.getBlockState(f.above()).getCollisionShape(level, f.above()).isEmpty()
+                    && level.getBlockState(f.above(2)).getCollisionShape(level, f.above(2)).isEmpty()) {
+                eye = new Vec3(eye.x, y + 2.4, eye.z);
+                break;
+            }
+        }
         Showcase.cmd(p, "effect give @s night_vision 999 0 true");
         lookFrom(p, eye, t);
     }
