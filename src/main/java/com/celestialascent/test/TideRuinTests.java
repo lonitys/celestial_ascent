@@ -75,9 +75,14 @@ public final class TideRuinTests {
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = ARENA_BATCH)
     public static void tideArenaRestoresOnTheRuin(GameTestHelper h) {
+        arena(h, TIDE, ARENA_X, Z);
+    }
+
+    /** The Tide Titan's pool on a core ({@link #tideArenaRestoresOnTheRuin}), for the full and the compact shrine. */
+    private static void arena(GameTestHelper h, RuinChecks.Case c, int x, int z) {
         TideTitan[] titan = {null};
         int surge = 2 + Titans.TIDE_TITAN.get().create(h.getLevel()).tideSurgeTick();
-        RuinChecks.arenaRoundTrip(h, TIDE, ARENA_X, Z, (level, altar) -> {
+        RuinChecks.arenaRoundTrip(h, c, x, z, (level, altar) -> {
             level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
             TideTitan t = Titans.TIDE_TITAN.get().create(level);
             CompoundTag tag = new CompoundTag();
@@ -112,6 +117,85 @@ public final class TideRuinTests {
                 helper.assertTrue(t.tideWater().stream().allMatch(q -> helper.getLevel().getFluidState(q).is(Fluids.WATER)), "its water stands");
             });
         }, surge + 40, 100);
+    }
+
+    // ------------------------------------------------------------------ the compact fallback (second fix round)
+
+    /** The compact tide shrine: the same core without wings and approach, its cistern hall at the north gate (Z 13200). */
+    static final RuinChecks.Case COMPACT = new RuinChecks.Case("tide_shrine_compact", "ruins/tide/vault_hall", "tide_shrine/sigil",
+            TideSite.SITE.vault().table(), TideSite.SITE.arenas());
+    static final int COMPACT_Z = 13200;
+
+    /**
+     * The tide set holds the full shrine and its compact fallback (weights 19 and 1: vanilla's ChunkGenerator draws one by
+     * weight and tries the other where the first finds no site), both in the tide_shrine structure tag the maps and the
+     * compass look up, the compact one with the tide's site (its arena, vault, inscriptions), the same biomes and avoid
+     * list, more reach (search radius 40) and the whole ruin within 64 of its altar (so within 128 blocks of its chunk).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void tideSetHoldsItsCompactFallback(GameTestHelper h) {
+        net.minecraft.server.level.ServerLevel level = h.getLevel();
+        var set = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET)
+                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "tide_shrine"));
+        h.assertTrue(set != null, "the tide set");
+        var names = set.structures().stream().map(e -> e.structure().unwrapKey().orElseThrow().location().getPath() + ":" + e.weight()).toList();
+        CoreTests.eq(h, java.util.List.of("tide_shrine:19", "tide_shrine_compact:1"), names, "the set's structures and weights");
+        var tag = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.STRUCTURE,
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "tide_shrine"))).orElseThrow();
+        CoreTests.eq(h, 2, tag.size(), "the tide_shrine tag holds both");
+        h.assertTrue(com.celestialascent.ruins.site.RuinSites.byStructure("tide_shrine_compact").orElse(null) == TideSite.SITE, "the compact one has the tide's site");
+        var full = TIDE.ruin(level);
+        var compact = COMPACT.ruin(level);
+        var ops = net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, level.registryAccess());
+        java.util.function.Function<net.minecraft.world.level.levelgen.structure.Structure, com.google.gson.JsonObject> json =
+                st -> net.minecraft.world.level.levelgen.structure.Structure.DIRECT_CODEC.encodeStart(ops, st).getOrThrow().getAsJsonObject();
+        CoreTests.eq(h, full.biomes().stream().map(b -> b.unwrapKey().orElseThrow().location().toString()).sorted().toList(),
+                compact.biomes().stream().map(b -> b.unwrapKey().orElseThrow().location().toString()).sorted().toList(), "the same biomes");
+        CoreTests.eq(h, String.valueOf(json.apply(full).get("avoid")), String.valueOf(json.apply(compact).get("avoid")), "the same avoid list");
+        h.assertTrue(compact.site().searchRadius() >= 40 && compact.site().searchRadius() > full.site().searchRadius(), "more reach: " + compact.site().searchRadius());
+        int maxDistance = json.apply(compact).get("max_distance_from_center").getAsInt();
+        h.assertTrue(maxDistance <= 64 && compact.site().searchRadius() + maxDistance + 8 <= 128, "within 128 blocks of its chunk: " + maxDistance);
+        h.succeed();
+    }
+
+    /** The compact tide shrine generates: core, skirt, its cistern hall at the north gate; no path, no outer building. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void tideCompactGenerates(GameTestHelper h) {
+        RuinChecks.generates(h, COMPACT, GEN_X, COMPACT_Z, names -> {
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("compact_core_")), "a compact core: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("cistern_hall_")), "the cistern hall: " + names);
+            h.assertTrue(names.stream().noneMatch(n -> n.contains("_path_") || n.contains("approach_") || n.contains("lighthouse")
+                    || n.contains("sea_shrine") || n.contains("tide_gate")), "no paths, wings or approach: " + names);
+        });
+        h.succeed();
+    }
+
+    /** The compact tide shrine comes out the same in any chunk order; another seed, another layout. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void tideCompactIsTheSameInAnyChunkOrder(GameTestHelper h) {
+        RuinChecks.deterministic(h, COMPACT, DET_X, COMPACT_Z);
+        h.succeed();
+    }
+
+    /** The compact core turns as predicted, its altar on the site's middle. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void tideCompactAltarLandsWherePredicted(GameTestHelper h) {
+        RuinChecks.altarWherePredicted(h, COMPACT, GEN_X + 160, COMPACT_Z + 160);
+        h.succeed();
+    }
+
+    /** Over many seeds every compact tide shrine has its vault (within 64 of the altar), the sigil tablet and its chests. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void tideCompactStartsAlwaysHaveTheirVault(GameTestHelper h) {
+        RuinChecks.manyStarts(h, COMPACT, GEN_X + 200, COMPACT_Z + 200, 64);
+        h.succeed();
+    }
+
+    /** The Tide Titan's pool on the compact core (at least 220 water, none flowing), its arena restored losslessly. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = ARENA_BATCH)
+    public static void tideCompactArenaRestoresOnTheRuin(GameTestHelper h) {
+        arena(h, COMPACT, ARENA_X, COMPACT_Z);
     }
 
     /** Where the vault is built over water ({@link #tideVaultStaysDryInTheSea}): the band's last spot. */
@@ -299,6 +383,50 @@ public final class TideRuinTests {
         }
         RuinChecks.restore(level, area);
         return bad;
+    }
+
+    /** Where the skirt's leaf test builds: the tide band's north row. */
+    static final int LEAF_X = 41500, LEAF_Z = 12600;
+
+    /**
+     * The skirt's tree check on columns with leaves lying on the ground (RuinSkirtPiece.clearTreeAt; R-2a second fix
+     * round), beside a small oak (a log 4 high, a leaf at distance 1 on the ground east of it, persistent leaves west):
+     * - world generation (the branch a live world never takes): the natural leaf on the ground goes and its column may be
+     *   cut, although a log holds it; the log stays (its own column keeps its trunk); the persistent leaves stay and keep
+     *   their column; the trunk's column is kept;
+     * - a live world: the natural tree goes whole (log and leaf) from its leaf's column.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void skirtClearsLeavesLyingOnTheGround(GameTestHelper h) {
+        net.minecraft.server.level.ServerLevel level = h.getLevel();
+        int g = RuinChecks.ground(level, LEAF_X, LEAF_Z);
+        var area = new net.minecraft.world.level.levelgen.structure.BoundingBox(LEAF_X - 8, g - 2, LEAF_Z - 8, LEAF_X + 8, g + 12, LEAF_Z + 8);
+        RuinChecks.restore(level, area);
+        var oak = net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState();
+        var leaf = net.minecraft.world.level.block.Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 1);
+        int flags = net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE;
+        Runnable plant = () -> {
+            for (int y = 1; y <= 4; y++) level.setBlock(new BlockPos(LEAF_X, g + y, LEAF_Z), oak, flags);
+            level.setBlock(new BlockPos(LEAF_X + 1, g + 1, LEAF_Z), leaf, flags);
+            level.setBlock(new BlockPos(LEAF_X - 1, g + 1, LEAF_Z), leaf.setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true), flags);
+        };
+        int cap = g + 20;
+        plant.run();
+        h.assertTrue(com.celestialascent.ruins.RuinSkirtPiece.clearTreeAt(level, LEAF_X + 1, LEAF_Z, cap, area, true), "world generation: the leaf on the ground's column may move");
+        h.assertTrue(level.getBlockState(new BlockPos(LEAF_X + 1, g + 1, LEAF_Z)).isAir(), "world generation: the natural leaf lying there is gone");
+        h.assertTrue(level.getBlockState(new BlockPos(LEAF_X, g + 1, LEAF_Z)).is(net.minecraft.world.level.block.Blocks.OAK_LOG), "world generation: the log stays");
+        h.assertFalse(com.celestialascent.ruins.RuinSkirtPiece.clearTreeAt(level, LEAF_X - 1, LEAF_Z, cap, area, true), "world generation: persistent leaves keep their column");
+        h.assertTrue(level.getBlockState(new BlockPos(LEAF_X - 1, g + 1, LEAF_Z)).getBlock() instanceof net.minecraft.world.level.block.LeavesBlock, "the persistent leaves stay");
+        h.assertFalse(com.celestialascent.ruins.RuinSkirtPiece.clearTreeAt(level, LEAF_X, LEAF_Z, cap, area, true), "world generation: the trunk keeps its column");
+        RuinChecks.restore(level, area);
+        level.setBlock(new BlockPos(LEAF_X - 1, g + 1, LEAF_Z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), flags);
+        for (int y = 1; y <= 4; y++) level.setBlock(new BlockPos(LEAF_X, g + y, LEAF_Z), oak, flags);
+        level.setBlock(new BlockPos(LEAF_X + 1, g + 1, LEAF_Z), leaf, flags);
+        h.assertTrue(com.celestialascent.ruins.RuinSkirtPiece.clearTreeAt(level, LEAF_X + 1, LEAF_Z, cap, area, false), "a live world: the leaf's column may move");
+        h.assertTrue(level.getBlockState(new BlockPos(LEAF_X, g + 1, LEAF_Z)).isAir() && level.getBlockState(new BlockPos(LEAF_X + 1, g + 1, LEAF_Z)).isAir(),
+                "a live world: the natural tree goes whole");
+        RuinChecks.restore(level, area);
+        h.succeed();
     }
 
     /** Natural ground at a column's top: what the skirt cuts and fills (dirt and grass, sand, stone, gravel). */

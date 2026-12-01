@@ -52,10 +52,12 @@ BIOMES = ['minecraft:beach', 'minecraft:ocean', 'minecraft:lukewarm_ocean', 'min
 # ---------------------------------------------------------------------- materials
 BRICK = S.mix(('prismarine_bricks', 8), ('prismarine', 4), ('dark_prismarine', 2))
 DARK = S.mix(('dark_prismarine', 6), ('prismarine_bricks', 2))
-PAVING = S.mix(('prismarine_bricks', 7), ('prismarine', 4), ('smooth_sandstone', 3), ('cut_sandstone', 2), ('dark_prismarine', 1))
-RING = S.mix(('prismarine', 5), ('prismarine_bricks', 4), ('smooth_sandstone', 4), ('sandstone', 2), ('dead_brain_coral_block', 1),
-             ('dead_tube_coral_block', 1))
-TERRACE = S.mix(('dark_prismarine', 5), ('prismarine_bricks', 3), ('prismarine', 2))
+# The fight ring and the paving calm (second fix round: the old mixes were 74 % off their base, salt and pepper): about 8 %
+# variants, no coral and no sandstone in the paving (coral stays in the rubble beyond FULL_R); a ring of sea lanterns on
+# the circle at 21 (ring_floor()).
+PAVING = S.mix(('prismarine_bricks', 12), ('prismarine', 1), ('dark_prismarine', 1))
+RING = S.mix(('prismarine_bricks', 46), ('prismarine', 2), ('dark_prismarine', 1), ('smooth_sandstone', 1))
+TERRACE = S.mix(('dark_prismarine', 24), ('prismarine_bricks', 1))
 RUBBLE = S.mix(('prismarine', 4), ('prismarine_bricks', 3), ('dark_prismarine', 2), ('sandstone', 2), ('dead_horn_coral_block', 1))
 EDGE = S.mix(('sandstone', 4), ('smooth_sandstone', 3), ('prismarine', 3), ('mossy_cobblestone', 2), ('dead_fire_coral_block', 1),
              ('dead_bubble_coral_block', 1), ('prismarine_bricks', 2))
@@ -101,7 +103,24 @@ def coral(rnd, kind='block'):
     return 'dead_' + c + ('_coral_block' if kind == 'block' else '_coral_fan')
 
 
-def core(variant):
+# The cells of the ring's accents: every 20 degrees on the circle at 21 (the two on the east and west avenues give way to
+# their paving).
+ACCENTS = {(round(C + math.cos(math.radians(a)) * 21), round(C + math.sin(math.radians(a)) * 21)) for a in range(10, 360, 20)}
+
+
+def ring_floor(x, z, d):
+    """The fight ring's floor: the dark terrace to 17.5, prismarine bricks beyond, a sea lantern every 20 degrees on the
+    circle at 21 (second fix round, like the storm ring's copper)."""
+    if d <= 17.5:
+        return S.mat(TERRACE, x, G, z)
+    if (x, z) in ACCENTS:
+        return 'sea_lantern'
+    return S.mat(RING, x, G, z)
+
+
+def core(variant, compact=False):
+    """A core variant; compact: the fallback shrine's (second fix round): no wings and no approach, its cistern hall right
+    at the north gate (no path: the whole ruin within 64 of the altar), its vault under the hall."""
     rnd = random.Random(1100 + variant)
     t = Tpl(W, G + 26, W)
     # -- the fight ring: a dark terrace round the floor, then paving; air above (the land's bumps)
@@ -109,7 +128,7 @@ def core(variant):
         for z in range(W):
             d = dist(x, z)
             if FIGHT < d <= RING_R:
-                t.set(x, G, z, S.mat(TERRACE if d <= 17.5 else RING, x, G, z))
+                t.set(x, G, z, ring_floor(x, z, d))
                 for y in range(G + 1, G + 7):
                     t.set(x, y, z, 'air')
     # -- the avenues: paving from the floor's rim out to the template edge, edged with dark prismarine
@@ -117,6 +136,8 @@ def core(variant):
         for z in range(W):
             if not on_avenue(x, z):
                 continue
+            if compact and dist(x, z) > 30.5 and not (abs(x - C) <= 2 and z < C):
+                continue  # the compact shrine: its avenues end in the disc, the north one leads to the hall
             t.set(x, G, z, 'dark_prismarine' if lateral(x, z) == 2 and rnd.random() < 0.8 else S.mat(PAVING, x, G, z))
             if dist(x, z) > RING_R:
                 for y in range(G + 1, G + 5):
@@ -206,7 +227,9 @@ def core(variant):
                      stairs=None if full_only else 'prismarine_brick_stairs',
                      keep=lambda xx, zz: FIGHT + 1 < dist(xx, zz) <= RING_R and not on_avenue(xx, zz, 2))
         elif kind < 0.55:
-            t.set(x, G + 1, z, rnd.choice(('dark_prismarine', 'sea_lantern', 'dead_brain_coral_block', 'prismarine_bricks')))
+            # (coral only beyond FULL_R: the paving near the tide's pool stays prismarine)
+            t.set(x, G + 1, z, rnd.choice(('dark_prismarine', 'sea_lantern', 'prismarine' if full_only else 'dead_brain_coral_block',
+                                           'prismarine_bricks')))
         elif kind < 0.85:
             ta = math.radians(a + 90)  # a fallen drum along the ring
             for k in (-1, 0, 1):
@@ -237,6 +260,10 @@ def core(variant):
     K.clear_above(t, C, RING_R, G)  # hills higher than the walls are carved off them
     K.clear_disc(t, C, edge, RING_R, G)  # and the land inside the disc down to its floor
     K.age(t, rnd, AGING)
+    if compact:
+        # the hall's door straight onto the north gate (as a path's end would meet it)
+        t.jigsaw(C, G, 0, 'north_up', K.PATH_END, K.DOOR, pool_id('vault_hall'), 'minecraft:prismarine_bricks')
+        return t
     t.jigsaw(C, G, 0, 'north_up', K.GATE, K.PATH, pool_id('vault_wing'), 'minecraft:prismarine_bricks')
     t.jigsaw(C, G, W - 1, 'south_up', K.GATE, K.PATH, pool_id('approach'), 'minecraft:prismarine_bricks')
     t.jigsaw(W - 1, G, C, 'east_up', K.GATE, K.PATH, pool_id('wings'), 'minecraft:prismarine_bricks')
@@ -244,7 +271,7 @@ def core(variant):
     return t
 
 
-AGING = {'minecraft:prismarine_bricks': ('minecraft:prismarine', 0.08), 'minecraft:smooth_sandstone': ('minecraft:sandstone', 0.12),
+AGING = {'minecraft:prismarine_bricks': ('minecraft:prismarine', 0.02), 'minecraft:smooth_sandstone': ('minecraft:sandstone', 0.12),
          'minecraft:cut_sandstone': ('minecraft:sandstone', 0.1)}
 
 
@@ -681,6 +708,7 @@ def main():
 
     for v in range(3):
         save(core(v), 'core_%s' % 'abc'[v])
+        save(core(v, compact=True), 'compact_core_%s' % 'abc'[v])
     save(path(111, 9, pool_id('buildings')), 'wing_path_a')
     save(path(112, 11, pool_id('buildings'), bend=1.5), 'wing_path_b')
     save(path(121, 10, pool_id('vault_hall')), 'vault_path_a')
@@ -705,6 +733,7 @@ def main():
     processors()
     core_p, ruin_p, path_p, vault_p = P + 'core', P + 'ruin', P + 'path', P + 'vault'
     D.pool(P + 'core', [D.element(P + 'core_' + v, 1, core_p) for v in 'abc'])
+    D.pool(P + 'compact_core', [D.element(P + 'compact_core_' + v, 1, core_p) for v in 'abc'])
     D.pool(P + 'wings', [D.element(P + 'wing_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'wing_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'vault_wing', [D.element(P + 'vault_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'vault_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'approach', [D.element(P + 'approach_a', 1, path_p, 'terrain_matching'), D.element(P + 'approach_b', 1, path_p, 'terrain_matching')])
@@ -726,20 +755,35 @@ def main():
     # waterlogged by the world's water (a chest or lantern placed where the sea was would pour it into the sealed rooms).
     # The land side graded wide (fix round: a sheer bank behind the ring wall, a building in a terraced crater): margins of 24
     # and 20, and the land round the core rising at most 6 within 50.
-    D.ruin_structure(SID, P + 'core', size=10, max_distance=80, terrain='none', ground_level=G, liquid_settings='ignore_waterlogging', skirt={
-        'margin': 24, 'building_margin': 20, 'max_cut': 16, 'max_fill': 16, 'no_shore': ['ruins/tide/']}, site={
-        'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 5,
-        'outer_radius': 50, 'max_outer_rise': 6, 'max_outer_drop': 5, 'water': 'shore', 'level': 'surface', 'biome_share': 0.3,
-        'min_y': 61, 'max_y': 68}, avoid=[('minecraft:villages', 8)])
+    skirt = {'margin': 24, 'building_margin': 20, 'max_cut': 16, 'max_fill': 16, 'no_shore': ['ruins/tide/']}
+    D.ruin_structure(SID, P + 'core', size=10, max_distance=80, terrain='none', ground_level=G, liquid_settings='ignore_waterlogging',
+                     skirt=skirt, site=SITE, avoid=AVOID)
+    # The compact fallback (second fix round: the tide was the rarest titan, about 3 % of cells): the same core without its
+    # wings and approach, its cistern hall at the north gate; the same rules with more reach (the main refusal is no coast
+    # within reach), the whole ruin within 64 of the altar, so it stays within 128 blocks of its chunk (40 + 64 + 8).
+    D.ruin_structure(COMPACT, P + 'compact_core', size=10, max_distance=64, terrain='none', ground_level=G,
+                     liquid_settings='ignore_waterlogging', skirt=skirt, site=dict(SITE, search_radius=40), avoid=AVOID)
     # Villages by the ruin's own 'avoid' (only village cells whose biome takes a village; vanilla's zone took 58 of 243 cells
-    # whatever their biome).
-    D.structure_set(SID, 24, 9, 715261002)
-    D.tags(SID, BIOMES)
+    # whatever their biome). 19 to 1: vanilla draws by weight and tries the other when the drawn one finds no site, so the
+    # compact is a fallback only; a cell where both fit gets the full shrine 19 times in 20.
+    D.dump('worldgen/structure_set/' + SID, {
+        'structures': [{'structure': NS + ':' + SID, 'weight': 19}, {'structure': NS + ':' + COMPACT, 'weight': 1}],
+        'placement': {'type': 'minecraft:random_spread', 'spacing': 24, 'separation': 9, 'salt': 715261002}})
+    D.dump('tags/worldgen/biome/has_structure/' + SID, {'values': BIOMES})
+    D.dump('tags/worldgen/biome/has_structure/' + COMPACT, {'values': BIOMES})
+    # The maps and the compass find either (ShrineMaps and StructureSurvey look the tag up).
+    D.dump('tags/worldgen/structure/' + SID, {'values': [NS + ':' + SID, NS + ':' + COMPACT]})
     print('tide shrine ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
         print('  %-22s %6d' % (k, v))
     checks.run()
 
+
+SITE = {'search_radius': 24, 'search_step': 12, 'core_radius': 26, 'sample_step': 6, 'max_spread': 5,
+        'outer_radius': 50, 'max_outer_rise': 6, 'max_outer_drop': 5, 'water': 'shore', 'level': 'surface', 'biome_share': 0.3,
+        'min_y': 61, 'max_y': 68}
+COMPACT = 'tide_shrine_compact'
+AVOID = [('minecraft:villages', 8)]
 
 if __name__ == '__main__':
     main()

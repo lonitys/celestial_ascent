@@ -34,6 +34,12 @@ public final class TideSite implements RuinSite {
         return "tide_shrine";
     }
 
+    /** The compact fallback in the tide set (second fix round): the same vault, inscriptions and arena. */
+    @Override
+    public List<String> fallbacks() {
+        return List.of("tide_shrine_compact");
+    }
+
     /** R-1's scaffolding, kept: the tide's building blocks, sea food, a tier under the titan (diamonds, scrap, a shell). */
     @Override
     public RuinLoot.Vault vault() {
@@ -82,5 +88,6 @@ public final class TideSite implements RuinSite {
     }
 
     /** Tide shrines found from these (dev world seed 1448277976, fresh coasts; /celestialascent ruins find tide_shrine x z). */
-    static final int[][] TOUR_ORIGINS = {{-20000, 30000}, {30000, 20000}, {-40000, -20000}};
+    static final int[][] TOUR_ORIGINS = {{-20000, 30000}, {30000, 20000}, {-40000, -20000},
+            {-39760, -19040}}; // the compact fallback (second fix round): the nearest of the tide_shrine tag there
 }
