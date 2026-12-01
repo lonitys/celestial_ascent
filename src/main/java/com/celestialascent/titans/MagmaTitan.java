@@ -757,9 +757,10 @@ public class MagmaTitan extends TitanBoss {
      * of the fire material (its detail is the material's: flame noise rushing along the jet, a colour ramp from white-yellow
      * at the maw through orange and red to a dark ember fading out at its end). A churning outer torrent leaves under the
      * maw ({@link #BREATH_JAW}) and runs out to the cone's reach, widening to {@link #BREATH_SPREAD} of the cone's width at
-     * its end; a hot core runs along {@link #BREATH_CORE_REACH} of it. Both lie flat ({@link Fx2#SHALLOW}): the drawn fire
+     * its end; a hot core leaves from the same point and runs along {@link #BREATH_CORE_REACH} of it (from the maw itself it
+     * stood over the hits' reach just in front of the titan, at stage 3 up to 3.1 over the floor 1.1 out). Both lie flat ({@link Fx2#SHALLOW}): the drawn fire
      * stays inside what the breath hits, its lumps included, so nobody it misses is drawn in it (its top at most
-     * {@link Telegraph#REACH_UP} + 0.5 over the floor past the titan's front, its sides at most half a block past the cone's:
+     * {@link Telegraph#REACH_UP} + 0.5 over the floor, by the titan too, its sides at most half a block past the cone's:
      * {@code MagmaTitanTests.breathFireStaysInItsCone}). A camera standing in the cone is still in the fire (the fire's
      * near floor). {@code life} ticks; {@code seed} picks their noise.
      */
@@ -770,7 +771,7 @@ public class MagmaTitan extends TitanBoss {
         return List.of(
                 Fx2.tube(mouth.subtract(0, BREATH_JAW, 0), end, BREATH_MAW, life).inner(wide * BREATH_SPREAD)
                         .material(Fx2.Material.FIRE).with(Fx2.TURBULENT).with(Fx2.SHALLOW).seed(seed | 1L),
-                Fx2.tube(mouth, core, BREATH_MAW * 0.5, life).inner(wide * BREATH_CORE_SPREAD)
+                Fx2.tube(mouth.subtract(0, BREATH_JAW, 0), core, BREATH_MAW * 0.5, life).inner(wide * BREATH_CORE_SPREAD)
                         .material(Fx2.Material.FIRE).color(0xFFF6E0).with(Fx2.SHALLOW).seed(seed * 0x9E3779B97F4A7C15L | 1L));
     }
 
