@@ -88,7 +88,7 @@ final class VolumePainter {
      */
     float daylight;
     /** By full day: how much fuller rain's streaks are, and how much denser its curtain (haze slices). */
-    static final float RAIN_DAY_ALPHA = 0.35f, RAIN_DAY_HAZE = 0.7f;
+    static final float RAIN_DAY_ALPHA = 0.6f, RAIN_DAY_HAZE = 0.7f;
 
     /** Star dust's colours (by a flake's own number). */
     private static final float[][] DUST = {{0.72f, 0.52f, 1f}, {1f, 0.6f, 0.84f}, {0.55f, 0.92f, 1f}, {1f, 0.97f, 0.92f}};
@@ -550,9 +550,9 @@ final class VolumePainter {
             }
             case WATER, CLOUD -> { // rain: pale grey-blue lines (by day darker and fuller: pale lines vanish into a bright sky)
                 a = (float) (0.42 + 0.25 * u01) * (1 + RAIN_DAY_ALPHA * daylight);
-                r = 0.86f - 0.3f * daylight;
-                g = 0.89f - 0.28f * daylight;
-                b = 0.94f - 0.25f * daylight;
+                r = 0.86f - 0.4f * daylight;
+                g = 0.89f - 0.38f * daylight;
+                b = 0.94f - 0.34f * daylight;
             }
             case LAVA -> {
                 if (u01 < 0.28) { // ash: grey flecks, lit by the world
