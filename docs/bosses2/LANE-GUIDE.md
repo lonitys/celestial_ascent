@@ -529,21 +529,24 @@ class.
   no more effects at once than `FxStore.MAX_PER_ENTITY` (64, what a client keeps of one boss; the Storm and Magma tests
   want 8 fewer). Each attack's and stage change's random draws are seeded as it starts (runs still spread a few
   thousand with tick timing). The measured worst cases, in vertices, the most over the lanes' own runs and the merged
-  suite's (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`):
+  suite's (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`, `[EmpireFxMix]`):
 
   | Boss | Measured by | Players | High (70k) | Medium (56k) | Low (40k) | Heaviest | Effects at once |
   |---|---|---|---|---|---|---|---|
   | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.8k | 50.9k | 14.5k | absolute zero | 32 |
   | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.3k | 47.0k | 31.9k | the undertow's five waves in the sea storm (low: the rising tide) | 9 |
-  | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 1 (+ 3 sky strikes) | 60.2k | 38.5k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts | 37 |
+  | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 4 | 61.5k | 38.9k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts, a sky strike on each player (the lightning call 60.3k) | 37 |
   | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 60.4k | 44.0k | 35.5k | the cataclysm, the meteors | 44 |
   | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.9k | 23.2k | 19.3k | the light lances, with the choir | 32 |
   | Leviathan | `StarsFxMixTests.leviathanStageThreeHolds` | 4 | 31.6k | 26.5k | 22.8k | the star rain | 34 + 12 rifts |
   | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 49.4k | 38.7k | 29.9k | the supernova (medium, low: the eclipse) | 32 |
+  | Sentinel | `EmpireFxMixTests.sentinelStageThreeHolds` | 4 | 15.9k | 9.9k | 6.5k | the mortar salvo on all four | 19 |
+  | Colossus | `EmpireFxMixTests.colossusStageThreeHolds` | 4 | 29.8k | 19.8k | 13.7k | the gravity well with the rift storm's rifts still out | 13 |
+  | Void Sovereign | `EmpireFxMixTests.sovereignStageThreeHolds` | 4 | 46.1k | 31.6k | 21.9k | the meteors on all four, the trenches open (medium, low: the black hole) | 33 |
 
-  The Storm's row has one player and three forced sky strikes: its lightning call and its sky strikes add a strike per
-  player, so its four-player worst case comes with the shared budget re-runs. The Empire bosses' rows (the Sentinel,
-  the Colossus, the Void Sovereign: `EmpireFxBudgetTests`) come with the Empire lane's merge.
+  The Storm's test plays the lightning call (a circle under each player), the chain lightning and the tempest and the eye,
+  each with a sky strike on every player, since those add a strike per player. A ring pool's estimate follows its whole
+  disc, not its band (unless it spreads, `SPREAD`, which runs a ring grid): no lane draws a wide ring pool that stands.
 - **Daylight**: additive light barely shows against a bright sky, so the painters have a day look, all driven by one
   number. `FxRenderer` works it out once a frame, `FxPainters.skyDaylight`: `(skyDarken - 0.2) / 0.8` of the level's
   `getSkyDarken` (0.2 at night, 1 at a clear noon, less in rain and thunder), **0 where the dimension has no sky light**
