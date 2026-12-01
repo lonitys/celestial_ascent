@@ -106,6 +106,10 @@ public final class FxRenderer {
     /** The local fog: its colour, its strength last tick and this tick (faded toward the volume's), for the frames between. */
     private static int fogRgb;
     private static float fogBefore, fogNow;
+    /** The storm's gloom over the sky ({@link FxBackend#sky}), last tick and this tick, moving as the fog does. */
+    private static float skyBefore, skyNow;
+    /** The most the storm's gloom fogs the sky over (1 would hide it all: its zenith keeps a little of the day's blue). */
+    public static final float SKY_MOST = 0.85f;
     /** How far the fog may move in one tick (it fades in and out over five). */
     static final float FOG_STEP = 0.2f;
     /** The warning zones near the camera, which volumes thin out around (filled once per client tick). */
@@ -211,6 +215,7 @@ public final class FxRenderer {
         STORE.clear();
         lastLevel = null;
         fogBefore = fogNow = 0;
+        skyBefore = skyNow = 0;
         flashPower = 0;
         FLASH.reset();
     }
@@ -222,12 +227,14 @@ public final class FxRenderer {
             if (backend != null) {
                 backend.fog(fogRgb, 0);
                 backend.flash(0);
+                backend.sky(0);
             }
             return;
         }
         float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
         FxBackend be = backend();
         be.fog(fogRgb, fogBefore + (fogNow - fogBefore) * pt);
+        be.sky(skyBefore + (skyNow - skyBefore) * pt);
         double now = FxClock.CLIENT.now(pt);
         double flash = flashPower * Math.max(0, 1 - (now - flashAt) / FLASH_TICKS);
         if (flash <= 0 && now - flashAt > FLASH_TICKS) flashPower = 0;
@@ -247,7 +254,7 @@ public final class FxRenderer {
     private static void fogTick(Minecraft mc) {
         Camera camera = mc.gameRenderer.getMainCamera();
         Vec3 cam = camera.isInitialized() ? camera.getPosition() : mc.player != null ? mc.player.getEyePosition() : null;
-        float want = 0;
+        float want = 0, sky = 0;
         if (cam != null) {
             double now = FxClock.CLIENT.ticks();
             for (FxStore.Entry entry : STORE.entries()) {
@@ -264,12 +271,18 @@ public final class FxRenderer {
                     want = k;
                     fogRgb = st.fogRgb();
                 }
+                // a storm cloud's rain fogs the sky over too (it stayed bright blue over the storm), up to SKY_MOST
+                if (st == Fx2Shapes.STORM_RAIN) sky = Math.max(sky, Math.min(SKY_MOST, k / st.fog()));
             }
         }
         want *= FxClientConfig.fogShare();
+        sky *= FxClientConfig.fogShare();
         fogBefore = fogNow;
         fogNow += Math.max(-FOG_STEP, Math.min(FOG_STEP, want - fogNow));
         if (fogNow < 0.002f) fogNow = 0;
+        skyBefore = skyNow;
+        skyNow += Math.max(-FOG_STEP, Math.min(FOG_STEP, sky - skyNow));
+        if (skyNow < 0.002f) skyNow = 0;
     }
 
     /** Once per client tick: the warning zones near the camera, for the volumes to thin out around. */
