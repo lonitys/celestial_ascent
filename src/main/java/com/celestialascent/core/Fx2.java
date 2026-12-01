@@ -145,8 +145,8 @@ public final class Fx2 {
     public static final int SPREAD = 1 << 7;
     /*
      * Flag bits (the coordinator's allocation, docs/bosses2/LANE-GUIDE.md §3.10): 0-6 the base's, 7 Stars (SPREAD), 8-10
-     * the forced quality, 11-12 the Titans' effects lane T2 (CLOSING, TURBULENT), 13 Empire (SHALLOW), 14 Empire
-     * (reserved), 15 Stars (RIM), 16 Stars (reserved), 17-18 the Titans' lane T1 (reserved). Flags travel
+     * the forced quality, 11-12 the Titans' effects lane T2 (CLOSING, TURBULENT), 13 Empire (SHALLOW), 14 the polish pass
+     * (RING, from the Empire's reserve), 15 Stars (RIM), 16 Stars (reserved), 17-18 the Titans' lane T1 (reserved). Flags travel
      * as a VarInt: the high bits cost a byte at most.
      */
     private static final int QUALITY_SHIFT = 8;
@@ -168,21 +168,30 @@ public final class Fx2 {
      * A whirlpool lies low ({@link #whirlpool}): its bowl's outer water stands at most {@code Fx2Shapes.SHALLOW_RIM} over its
      * eye whatever its size (a deep bowl's rim reaches 1.8 blocks at 13 wide), so creatures standing across it stay above
      * its surface: a vortex on dry ground (a gravity well, a black hole), not the Tide's whirlpool in its own water. Bit 13
-     * (the Empire lane's, stage c); bit 14 is reserved for it.
+     * (the Empire lane's, stage c).
      */
     public static final int SHALLOW = 1 << 13;
     /**
-     * A light sheet drawn as a rim of light ({@link Material#LIGHT} only; looks only): clear where it is seen face-on and
-     * white-bright where it is seen edge-on (a fresnel alpha), untextured, so a big shell of light (a dome, a bubble, a
-     * nova's wall) reads as light against any sky instead of a tinted glassy skin. Bit 16 is reserved for the Stars lane.
+     * A ring pool ({@link #pool} with an {@code inner}) runs its grid round its middle and across its band, as a
+     * {@link #SPREAD} ring does ({@code Fx2Shapes.ringGrid}), so a standing ring over a wide circle costs its band, not its
+     * whole disc (a ring pool 18 wide cost 34.5k vertices on the square grid). Looks and cost only: its hit is still
+     * {@code Fx2Hits.poolRadius} / {@code poolInner}. Bit 14 (the polish pass, from the Empire lane's reserve).
+     */
+    public static final int RING = 1 << 14;
+    /**
+     * A sheet drawn as a rim (looks only): light ({@link Material#LIGHT}) clear where it is seen face-on and white-bright
+     * where it is seen edge-on (a fresnel alpha), untextured, so a big shell of light (a dome, a bubble, a nova's wall)
+     * reads as light against any sky instead of a tinted glassy skin; a dome of void ({@link Material#VOID}, the polish
+     * pass) clear face-on and dark edge-on with a violet glow along its silhouette, a shell of void instead of a tinted lens.
+     * Any other material ignores it. Bit 16 is reserved for the Stars lane.
      */
     public static final int RIM = 1 << 15;
     /** Every flag constant, for the allocation check ({@code Fx2Tests.flagBitsAreDistinct}). */
     public static final int[] FLAGS = {NO_BAND, COUNTER_CLOCKWISE, SPHERE, FLASH, VORTEX, PULSE, BOX, SPREAD, CLOSING, TURBULENT, SHALLOW,
-            RIM};
+            RING, RIM};
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}): {@link #FLAGS} and the quality. */
     public static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | CLOSING
-            | TURBULENT | SHALLOW | RIM | QUALITY_BITS;
+            | TURBULENT | SHALLOW | RING | RIM | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;

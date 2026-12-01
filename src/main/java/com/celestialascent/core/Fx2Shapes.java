@@ -54,11 +54,12 @@ public final class Fx2Shapes {
 
     /**
      * Whether a pool's grid runs round its middle and across its band (u round, v from its inner edge out to its outer)
-     * instead of a square over its whole disc: a {@link Fx2#SPREAD} ring (its band racing out), so a ring over a whole
-     * arena costs its band and its round, not its area. Looks only: its hit is {@code Fx2Hits.poolRadius}/{@code poolInner}.
+     * instead of a square over its whole disc: a {@link Fx2#SPREAD} ring (its band racing out) or a {@link Fx2#RING} one
+     * (a standing ring), so a ring over a whole arena costs its band and its round, not its area. Looks only: its hit is
+     * {@code Fx2Hits.poolRadius}/{@code poolInner}.
      */
     public static boolean ringGrid(Spec s) {
-        return s.kind() == Kind.POOL && s.has(Fx2.SPREAD) && s.inner() > 0;
+        return s.kind() == Kind.POOL && (s.has(Fx2.SPREAD) || s.has(Fx2.RING)) && s.inner() > 0;
     }
 
     /**

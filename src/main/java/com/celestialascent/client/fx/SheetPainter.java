@@ -60,6 +60,11 @@ final class SheetPainter {
         boolean rimMode;
         /** Nebula: thins to clear within a few blocks of the camera (standing in a breath, one sees out of it). */
         boolean nearFade;
+        /**
+         * Void with {@link Fx2#RIM}: a shell of void clear face-on and dark edge-on, its silhouette glowing violet (the
+         * band laid along it): a blast of void reads as a shell, not a tinted lens.
+         */
+        boolean voidRim;
         /** Water: its colours by thickness (0xRRGGBB): thin (turquoise), body (ocean), deep (dark teal). */
         boolean water;
         int thin, body, dark;
@@ -134,6 +139,7 @@ final class SheetPainter {
     private static final double[] WATER_EXTRA = {0.65, 0.65, 0.8, 0.75, 0.4, 0.4, 0.8}, OTHER_EXTRA = {0.7, 0.7, 1, 0.95, 0.55, 0.75, 0.55};
 
     static double extraShare(Spec s) {
+        if (s.kind() == Kind.DOME && s.material() == Fx2.Material.VOID && s.has(Fx2.RIM)) return 1; // its band follows its silhouette
         int k = switch (s.kind()) {
             case WAVE -> 0;
             case WALL -> 1;
@@ -290,7 +296,7 @@ final class SheetPainter {
     static Mat mat(FxBackend be, Spec s, int waterColor, Mat m) {
         m.spark = m.deep = m.crust = m.broken = m.cracks = null;
         m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.rimMode = m.nearFade = m.water = m.facets = m.wave = m.cloud
-                = m.cloudFunnel = false;
+                = m.cloudFunnel = m.voidRim = false;
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
@@ -393,6 +399,7 @@ final class SheetPainter {
                 m.band = null;
             }
             case VOID -> { // near-black violet with faint veins; a violet glow at its edge, nothing lights it
+                m.voidRim = s.has(Fx2.RIM) && s.kind() == Kind.DOME;
                 m.flow = m.still = be.sprite(FxSprites.VOID);
                 m.bodyLayer = Layer.SHEET;
                 m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
@@ -724,6 +731,12 @@ final class SheetPainter {
             }
         }
         shadeGrid(closed);
+        if (m.voidRim) { // the shell's silhouette glows violet: its band laid along where it is seen edge-on
+            for (int k = 0; k < nu * nv; k++) {
+                float edge = (float) Math.sqrt(fres[k]);
+                band[k] = Math.max(band[k], body[k] * (float) Math.pow(edge, 2.2) * 0.85f);
+            }
+        }
         // ---- draw
         boolean bodyOn = !waveFoam;
         boolean bandOn = m.band != null && !s.has(Fx2.NO_BAND) && !sil;
@@ -1026,6 +1039,10 @@ final class SheetPainter {
             r *= 1 - 0.32f * cool;
             g *= 1 - 0.72f * cool;
             b *= 1 - 0.85f * cool;
+        }
+        if (m.voidRim) { // a shell of void: clear face-on, dark edge-on (its band glows violet along the silhouette)
+            float edge = (float) Math.sqrt(fres[k]);
+            return argb(Math.min(1, m.alpha * body[k] * fade * (0.06f + 1.15f * (float) Math.pow(edge, 1.6))), r, g, b);
         }
         if (m.rimMode) { // clear face-on, white-bright edge-on
             float edge = (float) Math.sqrt(fres[k]), white = 0.35f + 0.65f * edge;
