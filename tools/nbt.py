@@ -56,11 +56,13 @@ def _payload(v, out):
 
 
 def write(path, root):
+    """Writes the gzipped NBT reproducibly: no timestamp and no file name in the gzip header, so a template whose
+    content did not change comes out byte-identical when its generator runs again."""
     out = bytearray()
     out += struct.pack('>bH', TAG_COMPOUND, 0)
     _payload(root, out)
-    with gzip.open(path, 'wb') as f:
-        f.write(bytes(out))
+    with open(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0, filename='') as g:
+        g.write(bytes(out))
 
 
 def structure(size, palette, blocks, data_version=3955, entities=None):

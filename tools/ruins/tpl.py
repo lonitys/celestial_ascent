@@ -229,14 +229,9 @@ class Tpl:
 
 
 def write_nbt(path, root):
-    """nbt.write, but reproducible: no timestamp in the gzip header, so unchanged templates stay byte-identical."""
-    import gzip
-    import struct
-    out = bytearray()
-    out += struct.pack('>bH', nbt.TAG_COMPOUND, 0)
-    nbt._payload(root, out)
-    with open(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0, filename='') as g:
-        g.write(bytes(out))
+    """nbt.write (reproducible since the cleanup: no timestamp in the gzip header, so unchanged templates stay
+    byte-identical)."""
+    nbt.write(path, root)
 
 
 # ---------------------------------------------------------------------- connections
