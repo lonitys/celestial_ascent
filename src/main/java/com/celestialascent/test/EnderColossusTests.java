@@ -169,6 +169,8 @@ public final class EnderColossusTests {
                 forced.add(c);
             }
         }
+        // Forced is not ticking yet: a crystal there stayed "ticking false age 0" and never left. They tick first.
+        CoreTests.untilTheyTick(level, mid.x, mid.z, radius);
         return () -> {
             for (net.minecraft.world.level.ChunkPos c : forced) level.setChunkForced(c.x, c.z, false);
         };
