@@ -263,7 +263,7 @@ final class VanillaFxBackend implements FxBackend {
      */
     private static void renderFog(ViewportEvent.RenderFog e) {
         float k = fogStrength;
-        if (k <= 0.001f || e.getType() != FogType.NONE || !applies(e.getCamera())) return;
+        if ((k <= 0.001f && skyStrength <= 0.001f) || e.getType() != FogType.NONE || !applies(e.getCamera())) return;
         FxFog.distances(e.getNearPlaneDistance(), e.getFarPlaneDistance(), k, FOG);
         if (e.getMode() == FogRenderer.FogMode.FOG_SKY && skyStrength > 0.001f) {
             // the storm's gloom: the sky disc fogs over toward the fog's slate colour (its zenith keeps a little blue)

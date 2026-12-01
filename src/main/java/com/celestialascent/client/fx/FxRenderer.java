@@ -223,7 +223,7 @@ public final class FxRenderer {
     /** The start of a frame, before the level's fog is set up: this frame's local fog and sky flash to the backend. */
     @SubscribeEvent
     public static void frame(RenderFrameEvent.Pre e) {
-        if (fogNow <= 0 && fogBefore <= 0 && flashPower <= 0) {
+        if (fogNow <= 0 && fogBefore <= 0 && flashPower <= 0 && skyNow <= 0 && skyBefore <= 0) {
             if (backend != null) {
                 backend.fog(fogRgb, 0);
                 backend.flash(0);
@@ -281,7 +281,9 @@ public final class FxRenderer {
         fogNow += Math.max(-FOG_STEP, Math.min(FOG_STEP, want - fogNow));
         if (fogNow < 0.002f) fogNow = 0;
         skyBefore = skyNow;
-        skyNow += Math.max(-FOG_STEP, Math.min(FOG_STEP, sky - skyNow));
+        // (as fast as the fog, over its own range: the storm's fog goes to 0.5, the sky's gloom to 0.85; they reach 0 together)
+        float skyStep = FOG_STEP / Fx2Shapes.STORM_RAIN.fog();
+        skyNow += Math.max(-skyStep, Math.min(skyStep, sky - skyNow));
         if (skyNow < 0.002f) skyNow = 0;
     }
 
