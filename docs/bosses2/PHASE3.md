@@ -99,6 +99,46 @@ Checked after the merge:
 The Effects TODO below stays open: the renderer is in the base now, the per-boss effects pass (each boss's particles and
 block displays to real effects, through `fx(...)`) comes next.
 
+## The stage-c effects merge
+
+The four reviewed stage-c effect lanes were merged into the base on top of the flake fixes (b221908), one `--no-ff`
+merge each, in this order: T2 Storm + Magma (`feature/bosses-2-fx` 0a1a300, ca4ac30), T1 Frost + Tide
+(`feature/bosses-2-titans` 33f506d, c545f6f), Stars Seraph + Leviathan + Herald (`feature/bosses-2-stars` ed9a68a,
+03c067d), Empire Sentinel + Colossus + Void (`feature/bosses-2-empire` fc1fdbb, 7489f3e). The suite ran after each
+merge (931, 955, 990, 1028 tests, all passing).
+
+| Where | How it went |
+|---|---|
+| `core/Fx2.java` flags | the union on the coordinator's allocation: `SPREAD` 7, `QUALITY_BITS` 8-10 (public), `CLOSING` 11, `TURBULENT` 12, `SHALLOW` 13, `RIM` 15; 14, 16 and 17-18 reserved. `Fx2.FLAGS` lists every flag, `KNOWN_FLAGS` is their OR and the quality; `Fx2Tests.flagBitsAreDistinct` checks the bits, finds every flag constant by reflection and pins each on its bit. Materials: only `CLOUD` (id 6) was appended |
+| Daylight | two mechanisms (T2's static `BoltPainter.daylight`, the Stars' `FxPainters.daylight`) made one: see LANE-GUIDE §3.10, Daylight. One curve, worked out once a frame (`FxPainters.skyDaylight`), 0 in a dimension without sky light (the End reads noon under its black sky), scaled by the camera's sky light and a dark fog's gloom; the bolt rim tinted from each bolt's colour |
+| `SheetPainter` | the `Mat` reset takes every lane's per-material flag (`rimMode`, `nearFade`, `cloud`, `cloudFunnel`); Empire's upright discs (`uprightDisc`) apply to any short flat funnel, the Nebula Leviathan's intro rift included |
+| `DebrisPainter` | the Stars' tinted feathers and T2's tinted rock, one `tint` |
+| `Fx2PaintTests`, `Fx2Tests` | T1's Tide/Frost and T2's Storm/Magma hand-written mixes, the Stars' and Empire's moved to their real-mix tests; T1's jet and the Stars' `SPREAD` goldens both kept |
+| `BoltPainter`, `FxRenderer` | Empire's re-aimed arcs and drawn ends beside the one daylight: the Sentinel's and the Void's violet arcs get a violet rim |
+| `Net` | registrar "4" (Empire's AIM op), higher than every earlier one |
+| `CelestialBoss` | one `attackEndedEarly()`, one protected `stageBurst` (every lane made the same change); `FailedTestCleanupTests` has one `farFromEveryTest` |
+| LANE-GUIDE §3.10 | every lane's additions kept; one "hit with `handle.spec()`" rule, one Daylight bullet, one budget table (every boss at four players), the flag table bit by bit |
+
+Shared follow-ups done after the merge:
+- `CelestialBoss.attackFx(spec)` / `attackFx(handle)` / `stopAttackFx()` / `attackFx()`: the running attack's effects,
+  kept on its run and stopped after onEnd when it ends early. Every lane's copy moved onto it (the Stars' `runFx`, T2's
+  `attackFx`, T1's `runFx`/`cutFx`, Empire's `EmpireFx.Run`); every lane's start/stop test passes unchanged, and
+  `Bosses2Tests.attackFxStopsOnlyWithAnEarlyEnd` pins the helper.
+- The Storm's real-mix test plays four players (the lightning call, the chain lightning, the tempest and the eye, a sky
+  strike on each player): 61.5k / 38.9k / 25.1k.
+- The `fx_perf` gate's Tide scene is the Tide Titan's own stage 3 (its sea storm of radius 32, the risen tide's surface,
+  its pre-rolled tsunami with the lip curtain).
+- New gallery shots: `fx_gallery_daylight_*` (day, night, a roof, the storm's rain inside and out, the End),
+  `fx_gallery_whirlpool_shallow`, `fx_gallery_reaim_t4/_t14`.
+
+Checked: the suite 1029 of 1029 three times after the follow-ups; `titans/validate.py` and `bosses/validate.py` 0 errors;
+one showcase run (`anim_check.*|boss2_.*_fx.*|fx_gallery.*`, about 1000 shots): every boss's fx tour matches the lanes'
+own shots (the Sentinel's violet laser by day now has its violet band, the violet arcs a violet rim), the gallery renders
+(CLOUD, TURBULENT, RIM, SHALLOW, the re-aims, the daylight set), `[AnimCheck] PASS: 24515 frames` at its checkpoint;
+the `fx_perf` gate at HIGH passed its CPU (p99 1.47 ms), GPU (0.25 ms) and frame (+1.83 ms) clauses and failed only on
+the new Tide scene (two tsunamis overlapping over a standing surface), fixed in 2fe5f48 with an AnimCheck false alarm
+after the End trip; the re-run of `anim_check.*` and the gallery's perf is still to do.
+
 ## The unified minion contract (`tools/art/bosses/validate.py`)
 
 The Stars and the Empire lane had each ported the titans' minion check into the bosses family with its own schema
@@ -370,14 +410,12 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 
-The renderer is in the base since the Fx 2.0 merge (91071ca, "The Fx 2.0 merge" above); what is left is the per-boss
-effects pass, through `CelestialBoss.fx(...)` and LANE-GUIDE §3.10.
+The renderer is in the base since the Fx 2.0 merge (91071ca, "The Fx 2.0 merge" above); the per-boss effects pass
+(stage c) is merged too, through `CelestialBoss.fx(...)` / `attackFx(...)` and LANE-GUIDE §3.10.
 
-- [ ] **All nine bosses** (T, S, E): their effects are still particles and block displays. The lists are in the lane
-  notes: "Effects for stage c to replace (Fx 2.0)" (Storm), "Effects for the effects pass (Fx 2.0)" (Magma), "Effects
-  for the Fx 2.0 pass" (Herald), "Effects for Fx 2.0" (Void Sovereign). The other five bosses have no list of their own:
-  take their effects from their moveset tables (the Sentinel and the Colossus: lasers, cannon fire, rifts, bullets,
-  portals, the crystals' beams). The Herald's flare beam should start at the staff's sun (a model point).
+- [x] **All ten bosses** (stage c, merged into the base: "The stage-c effects merge" above): the Storm and Magma Titans
+  (T2), the Frost and Tide Titans (T1), the Astral Seraph, the Nebula Leviathan and the Sun Herald (Stars), the Sentinel
+  Construct, the Ender Colossus and the Void Sovereign (Empire), each lane's notes "Effects (stage c)".
 - [x] **Frost Titan** (stage c, `feature/bosses-2-titans`): FROST-PILOT-NOTES "Effects (stage c)". Accepted deviations
   from the Fx spec §2: the ice spikes (the line, the slam rings, the blizzard's) are crystal walls (ice walls' crystal
   clusters), not solid displays shattering into debris; absolute zero's frost lies only round the titan (radius 5, a frost

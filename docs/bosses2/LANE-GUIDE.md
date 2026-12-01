@@ -551,14 +551,16 @@ class.
   number. `FxRenderer` works it out once a frame, `FxPainters.skyDaylight`: `(skyDarken - 0.2) / 0.8` of the level's
   `getSkyDarken` (0.2 at night, 1 at a clear noon, less in rain and thunder), **0 where the dimension has no sky light**
   (the End's fixed time reads noon under its black sky: without the gate its bosses would get the day look in the dark),
-  times the camera's sky light over 15 (under a roof the night look stays) and times one minus the local fog's gloom (a
+  times the camera's sky light over 15 (under a roof the night look stays: right for a dark hall, though effects seen from
+  under a roof against the bright sky outside wash out a little, `fx_gallery_daylight_roof`) and times one minus the local fog's gloom (a
   dark fog, the storm's slate rain or void motes, takes the day look away as it thickens to strength 0.5; a white one, a
   blizzard's whiteout, keeps it). It reaches every painter through the single entry point `FxPainters.daylight(float)`;
   each keeps its own response, blended, by day only: a bolt or arc a wider glow and a dark rim round its core in a deep
   shade of its own colour (each channel 0.24 times its square, the brightest as 1: the Storm's a deep storm blue, the
   Sentinel's violet arcs a deep violet, the Seraph's gold a dark amber); a light beam a band of its colour under its
   glow and a fuller core; a light tube a band under its own. At night nothing changes. Pinned by
-  `Fx2PaintTests.daylightIsOneCurveForEveryPainter` (the curve, each response, the rims' colours) and
+  `Fx2PaintTests.daylightIsOneCurveForEveryPainter` (the curve, each response, the rims' colours) and the gallery's
+  `fx_gallery_daylight_*` (day, night, a roof, inside and outside the storm's rain, the End), and
   `daylightEstimatesHoldAndStayInBounds` (the estimates hold by day).
 - **Near fade**: a nebula sheet fades out within 5 blocks of the camera (gone by 1.5), so a breath's cloud at eye level
   never fills the screen.
