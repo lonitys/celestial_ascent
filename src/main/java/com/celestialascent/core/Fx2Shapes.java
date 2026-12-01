@@ -521,23 +521,23 @@ public final class Fx2Shapes {
             // cloud: its top quarter to third thins out raggedly (no hard rim: a storm's cloud, not a tub); the foot (a
             // closing wall's hit ring) stays whole. The band is its erosion, which the painter dissolves it by.
             double fray = noise(Math.cos(a - spin) * 2.2, Math.sin(a - spin) * 2.2, v * 3 - t * 0.05, seed + 29);
-            out[BODY] = body * (1 - smooth(0.74 + 0.12 * fray, 1.0, v));
+            out[BODY] = body * (1 - smooth(0.68 + 0.14 * fray, 1.0, v));
             out[BAND] = clamp(0.5 + 0.5 * fray, 0, 1);
             out[DEEP] = Math.min(out[DEEP], 0.15 + 0.7 * (1 - v) * (1 - cap)); // the cap's top lit like the tops of clouds
         }
     }
 
     /** A cloud funnel's cap: from this far up it spreads out and bends over ({@link #funnel}). */
-    static final double CLOUD_CAP_FROM = 0.55;
+    static final double CLOUD_CAP_FROM = 0.6;
     /** How far (a share of its height) a cloud funnel's top bends down as its cap spreads out. */
-    static final double CLOUD_CAP_DROP = 0.16;
+    static final double CLOUD_CAP_DROP = 0.2;
 
     /**
-     * How far a cloud funnel's cap spreads out at its top, a share of its radius: up to 0.3, at most half its height
-     * across (a low whirl's cap stays small).
+     * How far a cloud funnel's cap spreads out at its top, a share of its radius: up to 0.18, at most a third of its height
+     * across (a low whirl's cap stays small; a wider one read as a hat's brim from the side).
      */
     static double cloudFlare(Spec s) {
-        return Math.min(0.3, 0.5 * s.from().distanceTo(s.to()) / Math.max(0.5, Math.max(s.width(), s.inner())));
+        return Math.min(0.18, 0.33 * s.from().distanceTo(s.to()) / Math.max(0.5, Math.max(s.width(), s.inner())));
     }
 
     /** A {@link Fx2#TURBULENT} tube's swelling and pinching along it, and its lumps (shares of its radius, looks only). */
