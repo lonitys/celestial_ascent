@@ -617,6 +617,8 @@ public final class RuinChecks {
                     + ", allowed " + boss.arena().allowed() + ", home " + boss.home().toShortString() + ", at " + boss.blockPosition().toShortString() + ")");
             boss.discard(); // a boss that goes restores its edits right away
             target.discard();
+            // every edit it recorded is restored, also one outside the box compared below (an edit is kept until restored)
+            CoreTests.eq(h, 0, boss.arena().count(), "edits of the boss not restored once it is gone");
             int[] after = read(level, arena);
             int diff = 0;
             for (int i = 0; i < before.length; i++) if (before[i] != after[i]) diff++;
