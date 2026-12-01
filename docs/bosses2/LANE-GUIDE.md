@@ -514,20 +514,28 @@ class.
 - **Budget**: the estimates are upper bounds (a sheet's grid with the share of its extra layers it is measured to draw
   at most, `SheetPainter.extraShare`; a volume's flakes a camera in it can see, its slices and the cells it visits), a
   whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
-  silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
-  the 70k budget, under the 77k where lowering starts; Frost 71k, the others less). The Storm and Magma Titans check their
-  real mixes (`StormTitanTests.holdsAtHigh`: the effects they run, at every quality, the whole mix at most the budget,
-  and no more effects at once than `FxStore.MAX_PER_ENTITY`, which a client keeps of one boss; the tests want 8 fewer),
-  each attack's and stage change's random draws seeded as it starts (runs still spread a few thousand with tick timing).
-  Measured maxima over 8 runs: Storm 60.2k at high, 38.5k at medium, 25.1k at low (the tempest: its storm, its downpour,
-  two sets of ring arcs, bolts), 37 effects at once; Magma's four-player worst case 60.4k, 44.0k, 35.5k (the cataclysm,
-  the meteors), 44 effects at once.
-- **Stage c, the real mixes** (Frost and Tide: `TitansFxMixTests`, the titan's own running effects as its heaviest moves
-  play out after its stage-3 change, four players, decided at high, medium and low, each within that quality's budget):
-  Frost worst 68.2k at high (absolute zero; 49.8k medium, 14.4k low, at most 32 effects of the 64 a boss); Tide worst 67.3k at high (the undertow's five waves in the storm; 46.8k medium, 30.7k low, at most 9 effects).
-- **The Stars bosses' real mixes** (`StarsFxMixTests`: four players, every tick under the 64 effects a boss, the mix
-  at high, medium and low within each budget): Seraph 28k (the lances), Leviathan 32k (the star rain), Herald 49k (the
-  supernova, the eclipse).
+  silhouette before any hero sheet. `Fx2PaintTests.bossStageThreeMixesHoldAtHigh` checks hand-written stage-3 mixes
+  (Tide, Frost, Storm, Magma, the Sentinel's) at high. Every boss's **real** stage-3 mix is checked too: the effects it
+  actually runs as its heaviest moves play out, each at its distance from the target player's eyes, decided as the
+  client would at high, medium and low: nothing lowered, nothing a silhouette, the mix within each quality's budget, and
+  no more effects at once than `FxStore.MAX_PER_ENTITY` (64, what a client keeps of one boss; the Storm and Magma tests
+  want 8 fewer). Each attack's and stage change's random draws are seeded as it starts (runs still spread a few
+  thousand with tick timing). The measured worst cases, in vertices, the most over the lanes' own runs and the merged
+  suite's (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`):
+
+  | Boss | Measured by | Players | High (70k) | Medium (56k) | Low (40k) | Heaviest | Effects at once |
+  |---|---|---|---|---|---|---|---|
+  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.8k | 50.9k | 14.5k | absolute zero | 32 |
+  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.3k | 47.0k | 31.9k | the undertow's five waves in the sea storm (low: the rising tide) | 9 |
+  | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 1 (+ 3 sky strikes) | 60.2k | 38.5k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts | 37 |
+  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 60.4k | 44.0k | 35.5k | the cataclysm, the meteors | 44 |
+  | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.9k | 23.2k | 19.3k | the light lances, with the choir | 32 |
+  | Leviathan | `StarsFxMixTests.leviathanStageThreeHolds` | 4 | 31.6k | 26.5k | 22.8k | the star rain | 34 + 12 rifts |
+  | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 49.4k | 38.7k | 29.9k | the supernova (medium, low: the eclipse) | 32 |
+
+  The Storm's row has one player and three forced sky strikes: its lightning call and its sky strikes add a strike per
+  player, so its four-player worst case comes with the shared budget re-runs. The Empire bosses' rows (the Sentinel,
+  the Colossus, the Void Sovereign: `EmpireFxBudgetTests`) come with the Empire lane's merge.
 - **Daylight**: additive light barely shows against a bright sky, so the painters have a day look, all driven by one
   number. `FxRenderer` works it out once a frame, `FxPainters.skyDaylight`: `(skyDarken - 0.2) / 0.8` of the level's
   `getSkyDarken` (0.2 at night, 1 at a clear noon, less in rain and thunder), **0 where the dimension has no sky light**
