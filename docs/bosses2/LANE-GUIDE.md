@@ -566,6 +566,9 @@ for (LivingEntity e : enemiesIn(box))
   its radius) toward the camera just enough that it never faces it at less than 25 degrees (edge-on it read as a
   spike) and fade it out within 2.6 blocks of the camera (right at it, its texture's pixels filled the view). Looks
   only.
+- **Star dust takes its spec's colour** (`Fx2.stardust(...).color(c)`, `VolumePainter`): its motes in that colour, a
+  quarter of them white-hot (no colour: the nebula colours, as before). Bright motes that read by day, where void motes
+  are dark specks: the Colossus's inversion, the Sovereign's unmaking windup.
 - `Fx2Hits.funnelGrow` and `Fx2Hits.wallRise` are public: a funnel or wall started that many ticks in the past
   (`fxStartedAgo`) is open, or risen, from its first tick (the gravity well's pull reads the drawn rim from the pull's
   first tick).
