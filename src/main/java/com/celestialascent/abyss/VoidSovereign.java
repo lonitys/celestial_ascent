@@ -606,7 +606,12 @@ public class VoidSovereign extends CelestialBoss {
                     if (k > 0 && k % UNMAKING_EVERY == 0 && k / UNMAKING_EVERY < UNMAKING_BLINKS) unmakingBlink(t, k / UNMAKING_EVERY);
                     if (b.currentWindow() == BossAttack.Window.WINDUP && i == 1) {
                         // the dark gathers round it: star dust rushing up through a column about it (it reads by day too)
-                        run.start(Fx2.stardust(floor(position()), 3.5, 6, b.currentAttack().impactTick() + 2).density(2).wind(0, 4, 0));
+                        run.start(Fx2.stardust(floor(position()), 3.5, 6, b.currentAttack().impactTick() + 2).density(2).color(VIOLET).wind(0, 4, 0));
+                    }
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 3 == 0) {
+                        // and violet arcs crackling up out of the ground round it into its chest, closer as the blink comes
+                        double a = random.nextDouble() * Math.PI * 2, r = 3.4 - 1.6 * i / (double) b.currentAttack().impactTick();
+                        run.start(Fx2.arc(floor(position()).add(Math.cos(a) * r, 0.1, Math.sin(a) * r), chest(), 4).color(VIOLET));
                     }
                 })
                 .onEnd((b, t, i) -> dropBeams()));
