@@ -797,6 +797,9 @@ final class SheetPainter {
                 if (bodyOn) bodyCol[k] = m.water ? waterColor(m, k, fade, yGrad) : bodyColor(m, k, fade);
                 if (dayOn) dayCol[k] = m.fire ? argb(day * 0.5f * body[k] * fade * (1 - ramp[k]), ch(bodyRamp[k], 16) * 0.9f,
                         ch(bodyRamp[k], 8) * 0.7f, ch(bodyRamp[k], 0) * 0.5f)
+                        : s.kind() == Kind.DOME // a dome of light: its own colour, clear face-on and fuller toward its rim (energy, not glass)
+                        ? argb(day * (0.1f + 0.42f * (float) Math.sqrt(fres[k])) * body[k] * fade, ch(m.tint, 16) * 0.8f, ch(m.tint, 8) * 0.7f,
+                        ch(m.tint, 0) * 0.9f)
                         : argb(day * 0.6f * body[k] * fade, ch(m.tint, 16) * 0.75f + 0.12f, ch(m.tint, 8) * 0.62f + 0.08f,
                         ch(m.tint, 0) * 0.4f);
                 if (bandOn) bandCol[k] = bandColor(m, k, fade);
