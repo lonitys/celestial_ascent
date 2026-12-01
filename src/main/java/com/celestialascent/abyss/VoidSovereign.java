@@ -128,6 +128,8 @@ public class VoidSovereign extends CelestialBoss {
     // ---- void_meteors ----
     /** void_meteors: each meteor's circle and damage, how many fall, how often they are launched and how long they fall. */
     public static final double METEOR_RADIUS = 3;
+    /** How high a meteor's and an Unmaking blast's shells of void rise (blocks): tall enough to read as rims of void. */
+    public static final double METEOR_SHELL = 2.5, UNMAKING_SHELL = 3.2;
     public static final float METEOR_DAMAGE = 18;
     public static final int METEOR_COUNT = 7, METEOR_EVERY = 6, METEOR_FALL = 20;
     /** Least ticks between two meteors that land on one creature in a run: each one that lands lands in full (trap 1). */
@@ -262,7 +264,7 @@ public class VoidSovereign extends CelestialBoss {
      * edge, and the innermost ring they were made for; its stage-3 darkness (one volume, made again where it stands now once
      * it has moved off or runs low).
      */
-    private Fx2.Handle trenchMotes = Fx2.Handle.NONE, darkFx = Fx2.Handle.NONE;
+    private Fx2.Handle trenchMotes = Fx2.Handle.NONE, trenchStars = Fx2.Handle.NONE, darkFx = Fx2.Handle.NONE;
     private final List<Fx2.Handle> trenchRim = new ArrayList<>();
     private int trenchFor = -1;
 
@@ -940,7 +942,9 @@ public class VoidSovereign extends CelestialBoss {
      * and chunks of the ground burst out, a flash of violet light at its heart.
      */
     private void meteorBurst(Vec3 at) {
-        fx(Fx2.dome(at, METEOR_RADIUS, 10).height(1.8).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        // a shell of void racing out over its circle, drawn as a rim (dark edge-on, its silhouette glowing violet), its
+        // ring at its foot
+        EmpireFx.blast(this, at, METEOR_RADIUS, METEOR_SHELL, 10, Fx2.Material.VOID, 0, true);
         fx(Fx2.debris(at.add(0, 0.4, 0), at, METEOR_RADIUS * 1.1, Fx2.Piece.ARMOR, 30).count(7).height(2.0).inner(0.32).color(CRYING));
         fx(Fx2.debris(at.add(0, 0.3, 0), at, METEOR_RADIUS * 0.9, Fx2.Piece.ROCK, 28).count(8).height(1.5).inner(0.26));
         fx(EmpireFx.sphere(at.add(0, 0.6, 0), 1.0, 6).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
@@ -1172,7 +1176,7 @@ public class VoidSovereign extends CelestialBoss {
                 away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
                 safePush(e, new Vec3(away.x * 1.6, 0.45, away.z * 1.6));
             }
-            fx(Fx2.dome(spot, UNMAKING_RADIUS, 12).height(2.0).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+            EmpireFx.blast(this, spot, UNMAKING_RADIUS, UNMAKING_SHELL, 12, Fx2.Material.VOID, 0, true);
             fx(Fx2.debris(spot.add(0, 0.3, 0), spot, UNMAKING_RADIUS * 0.9, Fx2.Piece.ROCK, 30).count(14).height(1.8).inner(0.3));
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.4f);
         }));
@@ -1359,6 +1363,8 @@ public class VoidSovereign extends CelestialBoss {
         if (deepest == trenchFor && trenchMotes.running()) return;
         trenchMotes.stop();
         trenchMotes = Fx2.Handle.NONE;
+        trenchStars.stop();
+        trenchStars = Fx2.Handle.NONE;
         trenchFor = deepest;
         if (deepest < 0) {
             for (Fx2.Handle h : trenchRim) h.stop();
@@ -1368,6 +1374,9 @@ public class VoidSovereign extends CelestialBoss {
         int life = (int) Math.max(1, throneEnd() - now);
         double inner = ringRadii(deepest)[0];
         trenchMotes = fx(Fx2.motes(mid.subtract(0, 1, 0), THRONE_OUTER, 4.5, life).inner(inner).density(0.9).wind(0, 1.4, 0));
+        // and violet star dust rising out of them: bright motes that read from above (the dark motes were specks there)
+        trenchStars = fx(Fx2.stardust(mid.subtract(0, 1.5, 0), THRONE_OUTER, 3.5, life).inner(inner).density(TRENCH_STARS)
+                .color(VIOLET).wind(0, 1.1, 0));
         boolean aim = trenchRim.size() == RIM_SEGMENTS && trenchRim.stream().allMatch(Fx2.Handle::running);
         if (!aim) {
             for (Fx2.Handle h : trenchRim) h.stop();
@@ -1379,6 +1388,9 @@ public class VoidSovereign extends CelestialBoss {
             else trenchRim.add(EmpireFx.instant(this, EmpireFx.voidBeam(a, b, RIM_GLOW, RIM_CORE, life).with(Fx2.PULSE)));
         }
     }
+
+    /** How dense the violet star dust rising out of the open trenches is (sparse: the dark motes are their gloom). */
+    public static final double TRENCH_STARS = 0.6;
 
     /** Corner {@code k} of the trenches' rim ring of radius {@code r} round {@code mid}, a little over the ground. */
     private static Vec3 rimPoint(Vec3 mid, double r, int k) {
@@ -1398,6 +1410,8 @@ public class VoidSovereign extends CelestialBoss {
     private void dropTrenches() {
         trenchMotes.stop();
         trenchMotes = Fx2.Handle.NONE;
+        trenchStars.stop();
+        trenchStars = Fx2.Handle.NONE;
         for (Fx2.Handle h : trenchRim) h.stop();
         trenchRim.clear();
         trenchFor = -1;
@@ -1554,7 +1568,7 @@ public class VoidSovereign extends CelestialBoss {
     protected void stageBurst(ServerLevel sl) {
         Vec3 feet = floor(position());
         double r = getBbWidth() / 2 + 2.6;
-        fx(Fx2.dome(feet, r, 14).height(1.2).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        EmpireFx.blast(this, feet, r, 1.2, 14, Fx2.Material.VOID, 0, false); // low, round its feet (the card is under its body)
         fx(Fx2.debris(feet.add(0, 0.2, 0), feet, r + 0.6, Fx2.Piece.ROCK, 30).count(12).height(0.9).inner(0.26));
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.5f);
     }
