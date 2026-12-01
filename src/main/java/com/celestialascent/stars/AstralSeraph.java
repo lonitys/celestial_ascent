@@ -18,7 +18,6 @@ import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2Hits;
-import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -27,13 +26,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
-import net.minecraft.util.Brightness;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
@@ -42,7 +39,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -50,8 +46,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -268,7 +262,7 @@ public class AstralSeraph extends FlyingBoss {
     private Vec3 diveStart, diveEnd;
     /** halo_disc: the lane's ends, and the disc while it flies. */
     private Vec3 discFrom, discTo;
-    private List<Display.BlockDisplay> disc = List.of();
+    private List<Fx2.Handle> disc = List.of();
     /** radiant_nova: the ring's centre. */
     private Vec3 novaCentre;
     /** crystal_choir: where its crystals will rise. */
@@ -372,7 +366,7 @@ public class AstralSeraph extends FlyingBoss {
                     throwDisc();
                 })
                 .onEnd((b, t, i) -> {
-                    for (Display.BlockDisplay d : disc) d.discard();
+                    for (Fx2.Handle d : disc) d.stop(); // a cut throw's disc goes with it (attackFx stops it too)
                     disc = List.of();
                 }));
     }
@@ -756,8 +750,9 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * The halo leaves its hand: a flat golden sun disc (three thin plates turned 30 degrees apart, a twelve-pointed star
-     * with a glowing rim) that flies along the lane ({@link #DISC_OUT} ticks), hangs at its end,
+     * The halo leaves its hand: a spinning golden sun disc of light (two flat spinning cones of light back to back, a lens
+     * with a bright rim: {@link #discSheet}, re-aimed onto the disc every tick, {@code Fx2.Handle.aim}) that flies along the
+     * lane ({@link #DISC_OUT} ticks), hangs at its end,
      * spinning ({@link #DISC_HANG}; its last tick there is the turn, so the far end gets its return hit too), and flies
      * back ({@link #DISC_BACK}). Each tick it hits whoever is within reach of it on the lane, once on the way out and once
      * on the way back; a victim of its outward hit loses that hit's immunity before the return hit, which may come
@@ -768,18 +763,13 @@ public class AstralSeraph extends FlyingBoss {
         Vec3 from = discFrom, to = discTo;
         Telegraph lane = aimZone;
         Set<UUID> out = new HashSet<>(), back = new HashSet<>();
-        List<Display.BlockDisplay> plates = new ArrayList<>();
-        for (int k = 0; k < 3; k++) {
-            Display.BlockDisplay d = Fx.block(sl(), from.add(0, DISC_HEIGHT, 0), Blocks.GOLD_BLOCK.defaultBlockState(),
-                    discShape(Vec3.ZERO, k * Mth.PI / 6), DISC_OUT + DISC_HANG + DISC_BACK + 4);
-            d.setBrightnessOverride(new Brightness(15, 15));
-            d.setGlowingTag(true);
-            d.setGlowColorOverride(stageColor());
-            plates.add(d);
-        }
-        disc = plates;
-        playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 1.4f);
         int total = DISC_OUT + DISC_HANG + DISC_BACK;
+        Vec3 c0 = from.add(0, DISC_HEIGHT, 0);
+        // the disc: a sheet of light re-aimed every tick, already open as it leaves the hand (started in its past)
+        List<Fx2.Handle> sheets = List.of(attackFx(fxStartedAgo(discSheet(c0, 1, total), DISC_OPEN)),
+                attackFx(fxStartedAgo(discSheet(c0, -1, total), DISC_OPEN)));
+        disc = sheets;
+        playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 1.4f);
         // Its light: a streak behind it on its way out (a tube's head comes in a quarter of its life: with the disc), a
         // ring of light where it hangs, and a streak back with it; each goes as the disc turns or is caught.
         Vec3 lift = new Vec3(0, DISC_HEIGHT, 0);
@@ -793,10 +783,11 @@ public class AstralSeraph extends FlyingBoss {
                 if (step == DISC_OUT + DISC_HANG) trail[0] = attackFx(discTrail(to.add(lift), from.add(lift), DISC_BACK));
                 if (step == total) trail[0].stop();
                 boolean outward = step < DISC_OUT + DISC_HANG;
-                double u = step <= DISC_OUT ? step / (double) DISC_OUT
-                        : outward ? 1 : 1 - (step - DISC_OUT - DISC_HANG) / (double) DISC_BACK;
-                Vec3 at = from.add(to.subtract(from).scale(u));
-                for (int n = 0; n < plates.size(); n++) Fx.reshape(plates.get(n), discShape(at.subtract(from), step * 0.7f + n * Mth.PI / 6), 1);
+                Vec3 at = discAt(from, to, step);
+                // the drawn disc is aimed where the disc will be two ticks on (a re-aim reaches the screen two ticks
+                // after it is sent), so it is drawn where it hits
+                Vec3 shown = discAt(from, to, Math.min(total, step + DISC_LEAD)).add(0, DISC_HEIGHT, 0);
+                for (int n = 0; n < sheets.size(); n++) sheets.get(n).aim(shown.add(0, n == 0 ? DISC_LENS : -DISC_LENS, 0), shown);
                 Set<UUID> seen = outward ? out : back;
                 for (LivingEntity e : enemiesIn(Telegraph.circle(at, DISC_HIT))) {
                     if (!lane.contains(e.position()) || seen.contains(e.getUUID())) continue;
@@ -805,7 +796,7 @@ public class AstralSeraph extends FlyingBoss {
                     seen.add(e.getUUID());
                     playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 1.4f);
                 }
-                if (step == total) plates.forEach(Display.BlockDisplay::discard);
+                if (step == total) sheets.forEach(Fx2.Handle::stop);
             };
             if (step == 0) fly.run();
             else later(step, fly);
@@ -817,12 +808,28 @@ public class AstralSeraph extends FlyingBoss {
         return Fx2.tube(a, b, 0.2, 4 * ticks).material(Fx2.Material.LIGHT).color(GOLD);
     }
 
-    /** One plate of the disc: a flat golden square spun {@code spin} radians, {@code offset} from where it appeared. */
-    private static Transformation discShape(Vec3 offset, float spin) {
-        Quaternionf rot = new Quaternionf().rotateY(spin);
-        float w = 1.3f, h = 0.1f;
-        Vector3f t = new Vector3f(-w / 2f, -h / 2f, -w / 2f).rotate(rot).add((float) offset.x, (float) offset.y, (float) offset.z);
-        return new Transformation(t, rot, new Vector3f(w, h, w), new Quaternionf());
+    /** Where the disc is (on the ground of its lane) {@code step} ticks into its throw: out, hanging, back. */
+    private static Vec3 discAt(Vec3 from, Vec3 to, int step) {
+        boolean outward = step < DISC_OUT + DISC_HANG;
+        double u = step <= DISC_OUT ? step / (double) DISC_OUT
+                : outward ? 1 : 1 - (step - DISC_OUT - DISC_HANG) / (double) DISC_BACK;
+        return from.add(to.subtract(from).scale(u));
+    }
+
+    /** The disc's radius, and how far each of its two cones of light stands off its middle (a lens, thicker at its hub). */
+    public static final double DISC_RADIUS = 0.85, DISC_LENS = 0.16;
+    /** Ticks into its own life a disc sheet starts (it is open as it leaves the hand); ticks its re-aims lead the disc. */
+    private static final int DISC_OPEN = 10, DISC_LEAD = 2;
+
+    /**
+     * One half of the thrown disc at {@code centre}: a flat spinning cone of golden light, its narrow hub
+     * {@link #DISC_LENS} above ({@code side} 1) or below (-1) the middle and its wide rim in the middle plane, so the two
+     * make a spinning lens of light with a bright rim (a funnel's band), re-aimed onto the disc every tick. Looks only:
+     * the disc's hit is the circle round it.
+     */
+    static Fx2.Spec discSheet(Vec3 centre, int side, int total) {
+        return Fx2.funnelAlong(centre.add(0, side * DISC_LENS, 0), centre, DISC_RADIUS, DISC_OPEN + total + 4).inner(0.1)
+                .material(Fx2.Material.LIGHT).color(GOLD);
     }
 
     /**
