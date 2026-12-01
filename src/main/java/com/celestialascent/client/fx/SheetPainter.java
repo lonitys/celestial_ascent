@@ -65,6 +65,8 @@ final class SheetPainter {
          * band laid along it): a blast of void reads as a shell, not a tinted lens.
          */
         boolean voidRim;
+        /** Light with {@link Fx2#RIM}: how far its rim whitens (1 for white or pale light, less the more saturated its tint). */
+        float rimWhite = 1;
         /** Water: its colours by thickness (0xRRGGBB): thin (turquoise), body (ocean), deep (dark teal). */
         boolean water;
         int thin, body, dark;
@@ -362,6 +364,7 @@ final class SheetPainter {
             }
             case LIGHT -> {
                 m.rimMode = s.has(Fx2.RIM);
+                m.rimWhite = 1 - 0.55f * saturation(s.color() != 0 ? s.color() : 0xFFC24A);
                 m.flow = m.still = be.sprite(m.rimMode ? FxSprites.WHITE : FxSprites.LIGHT);
                 m.bodyLayer = Layer.GLOW;
                 m.tint = s.color() != 0 ? s.color() : 0xFFC24A;
@@ -425,6 +428,13 @@ final class SheetPainter {
         m.body = rgb(r, g, b);
         m.thin = rgb(r + (0.5f - r) * 0.65f, g + (1f - g) * 0.65f, b + (0.93f - b) * 0.65f);
         m.dark = rgb(r * 0.22f, g * 0.6f, b * 0.6f); // dark teal, not navy
+    }
+
+    /** A colour's saturation (0 grey or white, 1 a pure hue): how much of it a rim of light keeps. */
+    static float saturation(int rgb) {
+        float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, b = (rgb & 255) / 255f;
+        float hi = Math.max(r, Math.max(g, b)), lo = Math.min(r, Math.min(g, b));
+        return hi <= 1e-4f ? 0 : (hi - lo) / hi;
     }
 
     private static int rgb(float r, float g, float b) {
@@ -1051,8 +1061,8 @@ final class SheetPainter {
             float edge = (float) Math.sqrt(fres[k]);
             return argb(Math.min(1, m.alpha * body[k] * fade * (0.06f + 1.15f * (float) Math.pow(edge, 1.6))), r, g, b);
         }
-        if (m.rimMode) { // clear face-on, white-bright edge-on
-            float edge = (float) Math.sqrt(fres[k]), white = 0.35f + 0.65f * edge;
+        if (m.rimMode) { // clear face-on, white-bright edge-on (a strongly coloured light keeps more of its colour)
+            float edge = (float) Math.sqrt(fres[k]), white = (0.35f + 0.65f * edge) * m.rimWhite;
             r += (1 - r) * white;
             g += (1 - g) * white;
             b += (1 - b) * white;
