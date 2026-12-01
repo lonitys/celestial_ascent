@@ -75,6 +75,7 @@ final class FxShowcase {
         cloudsAndChurn();
         empireLooks();
         daylight();
+        polishLooks();
         // the animation check's summary over every frame so far (the gallery's End trip included), before the perf gate
         Showcase.STEPS.add(new Showcase.Step(5, p -> Showcase.client(Showcase::animCheckEnd), "fx_gallery_anim_check_result", 0, 0,
                 CameraType.FIRST_PERSON));
@@ -647,6 +648,64 @@ final class FxShowcase {
      * the Storm's slate rain (its gloom: next to the night look) and outside it (the day look), and in the End (its clock
      * reads noon under a black sky: never the day look).
      */
+    /**
+     * The polish pass's primitives: a lava wave head on (its molten curtain and embers thrown forward), a cloud wall from
+     * high above (its soft cap) and beside it, a camera inside a dome of void and inside a breath's jet (the near fade), a
+     * standing ring pool on its ring grid ({@link Fx2#RING}), domes of void drawn as rims ({@link Fx2#RIM}) by night and
+     * day and from a player's eyes, a blast (a {@code SPREAD} shell of light drawn as a rim and its ring at its foot), and
+     * rain by day from outside.
+     */
+    private static void polishLooks() {
+        for (int k : new int[]{6, 10, 13}) {
+            shot("fx_gallery_polish_lava_lip_t" + k, "0 201.62 2 0 -3", 0,
+                    (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 22), at(0, 8), 2.5, 1.8, 16).material(Material.LAVA).seed(1301), k));
+        }
+        shot("fx_gallery_polish_lava_lip_side", eyes(-7, 201.8, 13, 0, 201, 13), 0,
+                (p, a) -> a.fxStartedAgo(Fx2.wave(at(0, 22), at(0, 8), 2.5, 1.8, 16).material(Material.LAVA).seed(1301), 10));
+        Spec wall = Fx2.funnel(at(0, 16), 8.5, 7, 80).inner(7.5).material(Material.CLOUD).with(Fx2.COUNTER_CLOCKWISE).closing(0.5).seed(951);
+        shot("fx_gallery_polish_cloud_top", eyes(0, 228, 0, 0, 202, 16), 0, (p, a) -> a.fxStartedAgo(wall, 20));
+        shot("fx_gallery_polish_cloud_side", eyes(-14, 203, 2, 0, 204, 16), 0, (p, a) -> a.fxStartedAgo(wall, 20));
+        shot("fx_gallery_polish_near_dome", eyes(0, 201.62, 12, 0, 202, 20), 0, // inside a shell of void
+                (p, a) -> a.fxStartedAgo(Fx2.dome(at(0, 12.5), 5, 200).height(3.2).material(Material.VOID).with(Fx2.NO_BAND).seed(1302), 6));
+        shot("fx_gallery_polish_near_jet", eyes(0, 201.62, 6, 0, 201.6, 14), 0, (p, a) -> { // standing in a breath's tongues
+            for (int i = 0; i < 5; i++) {
+                double side = -2 + i;
+                a.fxStartedAgo(Fx2.tube(new Vec3(0, 203.5, 16), new Vec3(side, 201 + 0.3 * i, 4), 0.1, 200).inner(0.4).height(0.3)
+                        .material(Material.LIGHT).color(0xC24810).with(Fx2.TURBULENT).seed(1303 + i), 30);
+            }
+        });
+        shot("fx_gallery_polish_ring", eyes(0, 222, -8, 0, 200, 14), 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.pool(at(-8, 14), 7, 400).inner(5.6).material(Material.VOID).with(Fx2.RING).seed(1304), 40);
+            a.fxStartedAgo(Fx2.pool(at(8, 14), 7, 400).inner(5.8).height(0.15).material(Material.LIGHT).color(0xA64DFF).with(Fx2.RING).seed(1305), 40);
+        });
+        Spec rim = Fx2.dome(at(-6, 14), 3, 200).height(2.5).material(Material.VOID).with(Fx2.RIM).seed(1306);
+        Spec plain = Fx2.dome(at(6, 14), 3, 200).height(2.5).material(Material.VOID).with(Fx2.NO_BAND).seed(1306);
+        shot("fx_gallery_polish_rim_void_night", eyes(0, 205, 2, 0, 201.5, 14), 0, (p, a) -> {
+            night(p);
+            a.fxStartedAgo(rim, 6);
+            a.fxStartedAgo(plain, 6);
+        });
+        shot("fx_gallery_polish_rim_void_day", eyes(0, 205, 2, 0, 201.5, 14), 0, (p, a) -> {
+            a.fxStartedAgo(rim, 6);
+            a.fxStartedAgo(plain, 6);
+        });
+        shot("fx_gallery_polish_rim_void_eye", eyes(0, 201.62, 4, 0, 201.5, 14), 0, (p, a) -> {
+            a.fxStartedAgo(rim, 6);
+            a.fxStartedAgo(plain, 6);
+        });
+        int violet = com.celestialascent.empire.SentinelConstruct.VIOLET;
+        for (int k : new int[]{3, 7}) {
+            shot("fx_gallery_polish_blast_t" + k, eyes(0, 201.62, 2, 0, 201, 14), k, (p, a) -> {
+                a.fx(Fx2.dome(at(0, 14), 4.5, 11).height(2.6).material(Material.LIGHT).color(violet).with(Fx2.SPREAD).with(Fx2.RIM)
+                        .with(Fx2.NO_BAND).seed(1307));
+                a.fx(Fx2.pool(new Vec3(0, 200.03, 14), 4.8, 13).inner(3.7).height(0.12).material(Material.LIGHT).color(violet)
+                        .with(Fx2.SPREAD).seed(1308));
+            });
+        }
+        shot("fx_gallery_polish_rain_day", "0 206 -40 0 -4", 0,
+                (p, a) -> a.fxStartedAgo(Fx2.rain(at(0, 10), 20, 16, 400).density(0.5).seed(1309), 60));
+    }
+
     private static void daylight() {
         String cam = "0 204 -6 0 -8";
         BiConsumer<ServerPlayer, CelestialBoss> mix = (p, a) -> daylightMix(a, Vec3.ZERO);
