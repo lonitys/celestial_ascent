@@ -295,9 +295,9 @@ public class MagmaTitan extends TitanBoss {
                     holdFacing(aimFrom.add(aimDir));
                     // the flames shoot out of its maw so they fill the cone as the breath's first hit lands
                     int f = i - (b.currentAttack().impactTick() - BREATH_LEAD);
-                    if (f == 0) breathHeat(b.currentAttack().activeTicks());
-                    if (f >= BREATH_LEAD - 3 && (f - BREATH_LEAD + 3) % BREATH_FLICKER == 0 && f < BREATH_LEAD + b.currentAttack().activeTicks() - 2) {
-                        breathFlames(); // from 3 ticks before the impact: its tongues reach the cone's end in 2
+                    if (f == 0) { // its torrent leaves the maw BREATH_LEAD before the impact: its head reaches the cone's end on it
+                        breathHeat(b.currentAttack().activeTicks());
+                        breathTorrent(b.currentAttack().activeTicks());
                     }
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
@@ -717,45 +717,42 @@ public class MagmaTitan extends TitanBoss {
      * flames leave it. Exported as the point "breath_mouth".
      */
     public static final Vec3 BREATH_MOUTH = new Vec3(0, 42, -26);
-    /** Ticks between two bursts of the breath's flames; how long each burst's tongues of flame live; tongues a burst. */
-    public static final int BREATH_FLICKER = 2, BREATH_TONGUE = 4, BREATH_TONGUES = 5;
-    /** The colour of a breath tongue's hot core. */
-    public static final int BREATH_CORE = 0xFFC860;
+    /**
+     * The breath's torrent: how wide its fire is at the cone's end (a share of the cone's half width there) and at its
+     * maw (blocks), and how far along the cone its hot core reaches (a share of the reach).
+     */
+    public static final double BREATH_SPREAD = 0.8, BREATH_MAW = 0.3, BREATH_CORE_REACH = 0.62;
 
     /** The heat over the breath's cone for its whole length: embers and haze rising (a camera in it sees the air shimmer). */
     private void breathHeat(int active) {
         double wide = Math.tan(Math.toRadians(BREATH_HALF_ANGLE)) * BREATH_REACH;
         attackFx(Fx2.embers(aimZone.origin().add(aimDir.scale(BREATH_REACH * 0.55)), wide * 0.75, 3.5, BREATH_LEAD + active + 4)
-                .density(4));
+                .density(BREATH_EMBERS));
     }
 
     /**
-     * One burst of the breath's fire (every {@link #BREATH_FLICKER} ticks from 3 ticks before its impact):
-     * {@link #BREATH_TONGUES} short, thin tongues of flame (churning tubes of deep red to orange light, thin at its maw,
-     * flaring a little) licking out of its maw to random points over the cone it showed, short and long, each gone in
-     * {@link #BREATH_TONGUE} ticks, so the fire flickers and licks instead of standing as smooth horns (a camera in the
-     * cone sees them thin out round it: the sheets' near fade); the long ones reach the cone's end just before its first
-     * hit lands.
+     * The breath's fire: a torrent pouring out of its maw ({@link #BREATH_MOUTH}) over the cone it showed, two wide layers
+     * of the fire material (its detail is the material's: flame noise rushing along the jet, a colour ramp from white-yellow
+     * at the maw through orange to red, dark smoke curling off its far end): a churning outer torrent widening to
+     * {@link #BREATH_SPREAD} of the cone's width at its end, and a hot core along {@link #BREATH_CORE_REACH} of it. They
+     * leave {@link #BREATH_LEAD} ticks before the impact (a tube's head comes in its first 8), stand through the breath and
+     * pull back after it; a cut breath stops them. A camera standing in the cone is still in the fire (the fire's near
+     * floor). Two effects where 20 tongues stood; looks only (the cone is the hit).
      */
-    private void breathFlames() {
+    private void breathTorrent(int active) {
         Vec3 mouth = modelPoint(BREATH_MOUTH), apex = aimZone.origin();
-        int[] colors = {0xB0300A, 0xC24810, 0xD8661A, 0x9A2206, 0xE08A30};
-        for (int k = 0; k < BREATH_TONGUES; k++) {
-            double a = Math.toRadians((random.nextDouble() * 2 - 1) * (BREATH_HALF_ANGLE - 6));
-            Vec3 d = new Vec3(aimDir.x * Math.cos(a) - aimDir.z * Math.sin(a), 0, aimDir.z * Math.cos(a) + aimDir.x * Math.sin(a));
-            double reach = BREATH_REACH * (k < 2 ? 0.7 + 0.28 * random.nextDouble() : 0.35 + 0.4 * random.nextDouble());
-            Vec3 e = apex.add(d.scale(reach)).add(0, 0.2 + random.nextDouble() * 1.0, 0);
-            double flare = 0.22 + 0.33 * random.nextDouble();
-            double arc = 0.15 + 0.45 * random.nextDouble();
-            attackFx(Fx2.tube(mouth, e, 0.07 + 0.08 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(arc)
-                    .material(Fx2.Material.LIGHT).color(colors[k]).with(Fx2.TURBULENT));
-            // its hot core: a thin yellow-white tongue inside it along most of its way (a light sheet glows at its edges, so
-            // a tube alone read hollow, a horn of light; fire is brightest in its middle)
-            Vec3 core = mouth.add(e.subtract(mouth).scale(0.75));
-            attackFx(Fx2.tube(mouth, core, 0.03, BREATH_TONGUE).inner(flare * 0.3).height(arc * 0.75)
-                    .material(Fx2.Material.LIGHT).color(BREATH_CORE));
-        }
+        double wide = Math.tan(Math.toRadians(BREATH_HALF_ANGLE)) * BREATH_REACH;
+        int life = BREATH_LEAD + active + 6;
+        Vec3 end = apex.add(aimDir.scale(BREATH_REACH * 0.95)).add(0, 1.1, 0);
+        attackFx(Fx2.tube(mouth, end, BREATH_MAW, life).inner(wide * BREATH_SPREAD).height(0.35)
+                .material(Fx2.Material.FIRE).with(Fx2.TURBULENT).seed(random.nextLong() | 1L));
+        Vec3 core = apex.add(aimDir.scale(BREATH_REACH * BREATH_CORE_REACH)).add(0, 0.7, 0);
+        attackFx(Fx2.tube(mouth, core, BREATH_MAW * 0.5, life).inner(wide * 0.32).height(0.2)
+                .material(Fx2.Material.FIRE).color(0xFFF6E0).seed(random.nextLong() | 1L));
     }
+
+    /** How dense the breath's embers and heat are (a volume's density). */
+    public static final double BREATH_EMBERS = 2.5;
 
     /**
      * How far magma_fist charges along {@link #aimDir}: to {@link #FIST_STOP} short of the target's centre, at most

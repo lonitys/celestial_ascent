@@ -1188,7 +1188,7 @@ public final class Fx2Tests {
         }
         CoreTests.eq(h, kinds.length, Kind.values().length, "every kind pinned here");
         Fx2.Material[] mats = {Fx2.Material.WATER, Fx2.Material.LAVA, Fx2.Material.ICE, Fx2.Material.LIGHT, Fx2.Material.NEBULA,
-                Fx2.Material.VOID, Fx2.Material.CLOUD};
+                Fx2.Material.VOID, Fx2.Material.CLOUD, Fx2.Material.FIRE};
         for (int i = 0; i < mats.length; i++) {
             CoreTests.eq(h, i, mats[i].ordinal(), mats[i] + "'s id never moves");
             CoreTests.eq(h, mats[i], Fx2.Material.byId(i), "material id " + i);
@@ -1199,7 +1199,7 @@ public final class Fx2Tests {
         for (int i = 0; i < pieces.length; i++) CoreTests.eq(h, pieces[i], Fx2.Piece.byId(i), "piece id " + i);
         CoreTests.eq(h, pieces.length, Fx2.Piece.values().length, "every piece pinned here");
         for (int id : new int[]{-1, 11, 12, 127, 255}) check(h, Kind.byId(id) == null, "unknown kind id " + id);
-        for (int id : new int[]{-1, 7, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
+        for (int id : new int[]{-1, 8, 200}) check(h, Fx2.Material.byId(id) == null, "unknown material id " + id);
         check(h, Fx2.Piece.byId(7) == null && Fx2.Piece.byId(255) == null, "unknown piece ids");
         h.succeed();
     }

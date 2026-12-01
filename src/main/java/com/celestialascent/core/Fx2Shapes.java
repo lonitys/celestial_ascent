@@ -876,6 +876,7 @@ public final class Fx2Shapes {
             case VOID -> MOTES;
             case LIGHT -> GLINTS;
             case CLOUD -> STORM_RAIN; // rain falling out of the storm cloud, under its gloom
+            case FIRE -> EMBERS;
         };
     }
 

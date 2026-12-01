@@ -33,4 +33,6 @@ public final class FxSprites {
     public static final String IRON_BLOCK = "minecraft:block/iron_block";
     /** Stage c (the Storm Titan): the cloud material's billows. */
     public static final String CLOUD = CelestialAscent.MODID + ":block/fx_cloud";
+    /** The polish pass (the Magma Titan's breath): the fire material's flame tongues. */
+    public static final String FIRE = CelestialAscent.MODID + ":block/fx_fire";
 }

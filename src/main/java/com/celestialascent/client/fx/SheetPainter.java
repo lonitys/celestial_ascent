@@ -67,6 +67,8 @@ final class SheetPainter {
         boolean voidRim;
         /** Light with {@link Fx2#RIM}: how far its rim whitens (1 for white or pale light, less the more saturated its tint). */
         float rimWhite = 1;
+        /** Fire: additive flame noise, its colour a ramp along a jet, smoke (the band) off its far end. */
+        boolean fire;
         /** Water: its colours by thickness (0xRRGGBB): thin (turquoise), body (ocean), deep (dark teal). */
         boolean water;
         int thin, body, dark;
@@ -182,12 +184,16 @@ final class SheetPainter {
      */
     private static int bodyQuads(Spec s, boolean foamPart) {
         if (foamPart) return 0;
-        return s.material() == Fx2.Material.LIGHT ? (dayBand(s) ? 2 : 1) : 2;
+        return s.material() == Fx2.Material.LIGHT || s.material() == Fx2.Material.FIRE ? (dayBand(s) ? 2 : 1) : 2;
     }
 
-    /** Whether the sheet lays a daylight band under its glow by day: a streak of light (a light tube). */
+    /**
+     * Whether the sheet lays a daylight band under its glow by day: a streak of light or a jet of fire (a light or fire
+     * tube), or a plain dome of light (the Sentinel's blasts: additive light alone read as pale glass against a bright sky).
+     */
     private static boolean dayBand(Spec s) {
-        return s.material() == Fx2.Material.LIGHT && s.kind() == Kind.TUBE;
+        return (s.material() == Fx2.Material.LIGHT || s.material() == Fx2.Material.FIRE) && s.kind() == Kind.TUBE
+                || s.material() == Fx2.Material.LIGHT && s.kind() == Kind.DOME && !s.has(Fx2.RIM) && !s.has(Fx2.SPHERE);
     }
 
     /** The most extra quads one grid cell of an effect gets (where the shape puts them). */
@@ -288,6 +294,7 @@ final class SheetPainter {
             case NEBULA -> 4;
             case VOID -> 3;
             case CLOUD -> 5; // big billows: one repeat over 5 blocks
+            case FIRE -> 3;
         };
     }
 
@@ -298,7 +305,7 @@ final class SheetPainter {
     static Mat mat(FxBackend be, Spec s, int waterColor, Mat m) {
         m.spark = m.deep = m.crust = m.broken = m.cracks = null;
         m.pulse = m.sparkle = m.fresnel = m.rimGlow = m.rimMode = m.nearFade = m.water = m.facets = m.wave = m.cloud
-                = m.cloudFunnel = m.voidRim = false;
+                = m.cloudFunnel = m.voidRim = m.fire = false;
         m.depth = true;
         m.bandTiles = m.crustTiles = 1;
         boolean still = s.kind() == Kind.POOL || s.kind() == Kind.DOME;
@@ -400,6 +407,20 @@ final class SheetPainter {
                 m.cloud = true;
                 m.cloudFunnel = s.kind() == Kind.FUNNEL; // dissolves by its frayed top's erosion
                 m.band = null;
+            }
+            case FIRE -> { // flame noise, additive, a colour ramp along a jet; dark smoke (the band) off its far end
+                m.fire = true;
+                m.flow = m.still = be.sprite(FxSprites.FIRE);
+                m.bodyLayer = Layer.GLOW;
+                m.tint = s.color() != 0 ? s.color() : 0xFFFFFF;
+                m.alpha = 0.95f;
+                m.lit = false;
+                m.depth = false; // fire hides nothing behind it
+                m.band = be.sprite(FxSprites.CLOUD);
+                m.bandLayer = Layer.SHEET;
+                m.bandTint = 0x2E2724;
+                m.bandAlpha = 0.62f;
+                m.bandLit = true;
             }
             case VOID -> { // near-black violet with faint veins; a violet glow at its edge, nothing lights it
                 m.voidRim = s.has(Fx2.RIM) && s.kind() == Kind.DOME;
@@ -664,7 +685,7 @@ final class SheetPainter {
                 aU = Math.max(1, Math.round(2 * Math.PI * r / ut));
                 double head = Fx2Hits.tubeHead(s, t), tail = Fx2Hits.tubeTail(s, t);
                 aV = (head - tail) * len / ut;
-                bV = tail * len / ut - t * (lava ? 0.12 : 0.35); // rushing toward the head
+                bV = tail * len / ut - t * (lava ? 0.12 : m.fire ? 0.6 : 0.35); // rushing toward the head (fire roars)
             }
             case POOL -> {
                 if (Fx2Shapes.ringGrid(s)) { // a whole number of repeats round it: no seam
@@ -741,6 +762,7 @@ final class SheetPainter {
                     deep[k] *= near;
                 } else if (nearSheet) { // a funnel, dome or jet right at the camera thins to clear: no wall of texture
                     float near = smoothf(NEAR_GONE, NEAR_FULL, (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]));
+                    if (m.fire) near = FIRE_NEAR_FLOOR + (1 - FIRE_NEAR_FLOOR) * near; // standing in the fire: still in it
                     body[k] *= near;
                     band[k] *= near;
                     deep[k] *= near;
@@ -748,6 +770,7 @@ final class SheetPainter {
             }
         }
         shadeGrid(closed);
+        if (m.fire) fireRamp(s, t, m, fade);
         if (m.voidRim) { // the shell's silhouette glows violet: its band laid along where it is seen edge-on
             for (int k = 0; k < nu * nv; k++) {
                 float edge = (float) Math.sqrt(fres[k]);
@@ -769,7 +792,9 @@ final class SheetPainter {
             for (int i = 0; i < nu; i++) {
                 int k = j * nu + i;
                 if (bodyOn) bodyCol[k] = m.water ? waterColor(m, k, fade, yGrad) : bodyColor(m, k, fade);
-                if (dayOn) dayCol[k] = argb(day * 0.6f * body[k] * fade, ch(m.tint, 16) * 0.75f + 0.12f, ch(m.tint, 8) * 0.62f + 0.08f,
+                if (dayOn) dayCol[k] = m.fire ? argb(day * 0.5f * body[k] * fade * (1 - ramp[k]), ch(bodyRamp[k], 16) * 0.9f,
+                        ch(bodyRamp[k], 8) * 0.7f, ch(bodyRamp[k], 0) * 0.5f)
+                        : argb(day * 0.6f * body[k] * fade, ch(m.tint, 16) * 0.75f + 0.12f, ch(m.tint, 8) * 0.62f + 0.08f,
                         ch(m.tint, 0) * 0.4f);
                 if (bandOn) bandCol[k] = bandColor(m, k, fade);
                 if (bandOn && m.water) foamCol[k] = foamBase(m, k, fade);
@@ -1057,6 +1082,11 @@ final class SheetPainter {
             g *= 1 - 0.72f * cool;
             b *= 1 - 0.85f * cool;
         }
+        if (m.fire) { // fire: its ramp's colour, soft at its silhouette, flickering in patches, thinning into smoke
+            float flick = 0.72f + 0.28f * (float) Math.sin(fireT * 0.9 + px[k] * 1.7 + pz[k] * 1.3 + py[k] * 2.1);
+            return argb(Math.min(1, m.alpha * body[k] * fade * (1 - 0.55f * fres[k]) * flick * (1 - 0.75f * ramp[k] * ramp[k])),
+                    ch(bodyRamp[k], 16), ch(bodyRamp[k], 8), ch(bodyRamp[k], 0));
+        }
         if (m.voidRim) { // a shell of void: clear face-on, dark edge-on (its band glows violet along the silhouette)
             float edge = (float) Math.sqrt(fres[k]);
             return argb(Math.min(1, m.alpha * body[k] * fade * (0.06f + 1.15f * (float) Math.pow(edge, 1.6))), r, g, b);
@@ -1220,6 +1250,43 @@ final class SheetPainter {
         float sh = m.bandLit ? 0.8f + 0.2f * shade[k] : 1;
         float r = ch(m.bandTint, 16) * sh, g = ch(m.bandTint, 8) * sh, b = ch(m.bandTint, 0) * sh;
         return argb(m.bandAlpha * band[k] * fade * (m.nearFade ? near(k) : 1), r, g, b);
+    }
+
+    // ------------------------------------------------------------------ fire
+
+    /** Per grid point of a fire sheet: how far along its jet (0 its source, 1 its far end), and its ramp's colour. */
+    private final float[] ramp = new float[MAX * MAX];
+    private final int[] bodyRamp = new int[MAX * MAX];
+    private double fireT;
+    /** How much of a fire sheet still shows right at the camera (standing in a breath, one is still in the fire). */
+    static final float FIRE_NEAR_FLOOR = 0.35f;
+    /** The fire's colour ramp along its jet: white-yellow, yellow-orange, orange, red, a dark red going to smoke. */
+    private static final float[][] FIRE_RAMP = {{0, 1f, 0.97f, 0.78f}, {0.22f, 1f, 0.74f, 0.3f}, {0.48f, 1f, 0.46f, 0.1f},
+            {0.78f, 0.78f, 0.17f, 0.04f}, {1f, 0.36f, 0.08f, 0.03f}};
+
+    /**
+     * A fire sheet's ramp: per grid point how far along its jet it lies (a tube's point along its whole path, so the
+     * colour stays where it is as the head shoots out; any other kind its v), its colour on {@link #FIRE_RAMP} times the
+     * tint, and its smoke (the band) rising over its last stretch.
+     */
+    private void fireRamp(Spec s, double t, Mat m, float fade) {
+        fireT = t;
+        double head = s.kind() == Kind.TUBE ? Fx2Hits.tubeHead(s, t) : 1, tail = s.kind() == Kind.TUBE ? Fx2Hits.tubeTail(s, t) : 0;
+        for (int j = 0; j < nv; j++) {
+            float f = (float) (tail + (head - tail) * vs[j]);
+            int seg = 0;
+            while (seg + 2 < FIRE_RAMP.length && f > FIRE_RAMP[seg + 1][0]) seg++;
+            float[] a = FIRE_RAMP[seg], b = FIRE_RAMP[seg + 1];
+            float w = clamp01((f - a[0]) / (b[0] - a[0]));
+            int c = rgb(mix(a[1], b[1], w) * ch(m.tint, 16), mix(a[2], b[2], w) * ch(m.tint, 8), mix(a[3], b[3], w) * ch(m.tint, 0));
+            float smoke = smoothf(0.6f, 0.95f, f);
+            for (int i = 0; i < nu; i++) {
+                int k = j * nu + i;
+                ramp[k] = f;
+                bodyRamp[k] = c;
+                band[k] = smoke * body[k] * (0.55f + 0.45f * (1 - fres[k]));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ near the camera (funnels, domes, jets)

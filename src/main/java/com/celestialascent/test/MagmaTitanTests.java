@@ -2027,7 +2027,10 @@ public final class MagmaTitanTests {
             boss.forceAttack(breath, p);
         });
         h.runAfterDelay(t0 + breath.impactTick() + 1, () -> {
-            h.assertTrue(boss.attackFx().size() >= 4, "the flames fill the cone on the impact: " + boss.attackFx().size());
+            h.assertTrue(boss.attackFx().size() >= 3, "the flames fill the cone on the impact: " + boss.attackFx().size());
+            h.assertTrue(boss.attackFx().stream().filter(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.TUBE
+                    && f.spec().material() == com.celestialascent.core.Fx2.Material.FIRE).count() == 2,
+                    "a torrent of fire: two wide layers of the fire material, its head at the cone's end on the impact");
             boss.invulnerableTime = 0;
             boss.hurt(boss.damageSources().indirectMagic(p, p), (float) (0.07 * boss.effectiveMaxHealth()));
         });
@@ -2134,11 +2137,12 @@ public final class MagmaTitanTests {
      * costs no more than that quality's budget, nothing lowered): four players, so four lava pools and four aimed globs a
      * volley; its streams' lava and its heat; the pools standing while the molten rain falls (bombs, splashes), then the
      * cataclysm's seams, walls and rock (a second pool cast first); the pools again, then the meteors (three volleys of
-     * four landing 12 ticks apart, their splashes standing together). 12 moments; the most at each quality and the most
+     * four landing 12 ticks apart, their splashes standing together); the pools again, then the flame breath cast with the
+     * four pools still standing (the polish review's case: the breath has no stage gate). 17 moments; the most at each quality and the most
      * effects at once (at most StormTitanTests.MIX_MAX_EFFECTS) are logged. Its random draws are seeded: the same numbers
      * every run.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1200, batch = "magma_fx_budget", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1700, batch = "magma_fx_budget", skyAccess = true)
     public static void stageThreeMixHoldsAtHigh(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 0.5));
         ServerPlayer[] others = {Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 5.5)), Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 5.5)),
@@ -2174,8 +2178,19 @@ public final class MagmaTitanTests {
         h.runAfterDelay(t3, () -> seeded(boss, 6).forceAttack(meteor, p));
         // from the third volley's landing on (k 24) three volleys' splashes stand together
         for (int k : new int[]{24, 26, 28, 31}) h.runAfterDelay(t3 + meteor.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the meteors", worst, samples));
-        h.runAfterDelay(t3 + meteor.impactTick() + 34, () -> {
-            CoreTests.eq(h, 12, samples[0], "moments looked at");
+        // the pools once more, then the flame breath over them while they still stand (the breath has no stage gate)
+        BossAttack breath = boss.attack("flame_breath");
+        int tr = t3 + meteor.duration() + 2;
+        h.runAfterDelay(tr, () -> seeded(boss, 9).forceAttack(pool, p));
+        int t4 = tr + pool.duration() + 1;
+        h.runAfterDelay(t4, () -> seeded(boss, 10).forceAttack(breath, p));
+        long[] breathWorst = {0, 0, 0, 0};
+        for (int k : new int[]{-3, 1, 6, 13, 20}) h.runAfterDelay(t4 + breath.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the flame breath over the pools", breathWorst, samples));
+        h.runAfterDelay(t4 + breath.impactTick() + 23, () -> {
+            com.mojang.logging.LogUtils.getLogger().info("[MagmaFx] the flame breath over four standing pools cost at most {} at high, {} at medium, {} at low;"
+                    + " at most {} effects at once", breathWorst[0], breathWorst[1], breathWorst[2], breathWorst[3]);
+            for (int q = 0; q < 4; q++) worst[q] = Math.max(worst[q], breathWorst[q]);
+            CoreTests.eq(h, 17, samples[0], "moments looked at");
             h.assertTrue(!boss.streamFx().isEmpty(), "the streams' lava was drawn");
             h.assertTrue(worst[3] <= StormTitanTests.MIX_MAX_EFFECTS, "at most " + StormTitanTests.MIX_MAX_EFFECTS + " effects at once: " + worst[3]);
             com.mojang.logging.LogUtils.getLogger().info("[MagmaFx] the Magma Titan's 4-player stage-3 worst case cost at most {} at high, {} at medium, {} at low;"

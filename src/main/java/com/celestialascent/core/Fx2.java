@@ -106,7 +106,13 @@ public final class Fx2 {
          * underneath, lit by the world (dark at night), no glint and no band: never glass or water (the mod's own sprite,
          * {@code fx_cloud}). A volume of it is rain under the cloud (as water).
          */
-        CLOUD;
+        CLOUD,
+        /**
+         * Fire (the polish pass, id 7, appended): a scrolling flame noise ({@code fx_fire}), additive, its colour a ramp
+         * along a jet (white-yellow at its source, orange, red), dark smoke curling off its far end: the Magma Titan's
+         * breath. A volume of it is embers.
+         */
+        FIRE;
 
         private static final Material[] VALUES = values();
 
