@@ -335,6 +335,10 @@ The arena round-trip test (`arenaRoundTrip`) only checks that the edits happen a
 
 - The base's `FailedTestCleanup.dropLeftovers` drops mod mobs loaded from disk outside a running test's ground in the GameTest server, and a failed test's cleanup sweeps mod mobs round it by place. Ruin tests place guardians and bosses thousands of blocks from their grid spots.
 - Merged (feature/bosses-2 at bd90da42): the base keeps no exemption for guardians; instead every ruin test that places a ruin or spawns a mob far from its grid spot holds that ground (`RuinChecks.hold`, in the shared checks that place a start, `SanctumChecks`, and the lane tests that place or spawn themselves). A new ruin test does the same. Suite after the merge: 1204 of 1204, three runs in a row.
+- Network: both branches register payloads in `core/Net.java`; the merged registrar version is above both sides' (5 after the first merge: the ruins' `Lore.Sync` with the bosses' `BossFxPayload`).
+- The tour after the first merge (`-PshowcaseOnly=ruin_.*`, every ruin): every audit 0 floating, every fight ring clear, all ten boss checks restoring 0 blocks. Since then one ruin per dimension (frost, magma, the capital, the herald, the citadel) also shoots the bosses' effects in its boss check (`_fx_stage_t20`, `_fx_attack_t12`, `_fx_attack_t28`; `RuinTour.FX_RUINS`); a filter that leaves those out still runs the stage change and the attack (`RuinTour.framesAfter`).
+- The tour finds a ruin by its structure tag (the storm and tide shrines' tags hold their compact fallbacks), less every structure that has a tour of its own (the star gate's tag holds the medium and compact gates, which R-2c tours on their own).
+- Second merge (feature/bosses-2 at 09520620, the four effect polish rounds: f80c419d): the only conflict was `Net.java`, registrar version 6. runData stayed clean; suite 1216 of 1216, three runs in a row.
 
 ## Every shot
 
