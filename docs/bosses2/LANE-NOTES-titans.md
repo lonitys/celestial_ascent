@@ -1838,8 +1838,10 @@ at medium, 25.1k at low, 37 effects at once (the tempest's two sets of arcs cost
   new `FIRE` material (`breathTorrent`: a churning outer torrent widening to `BREATH_SPREAD` of the cone's width, a hot
   core along `BREATH_CORE_REACH` of it), leaving the maw `BREATH_LEAD` before the impact so the head reaches the cone's end
   on it, standing through the breath; its detail is the material's (flame noise rushing along it, white-yellow at the maw
-  through orange to red, smoke curling off its far end); embers at density 2.5 (`BREATH_EMBERS`); a camera standing in
-  the cone is still in the fire (35 %). `stageThreeMixHoldsAtHigh` casts it over four standing pools: 48.2k / 32.7k /
+  through orange to red); embers at density 2.5 (`BREATH_EMBERS`); a camera standing in the cone is still in the fire
+  (35 %). Its smoke (third round) is a soft, eroded cloud curling up off the far end above head height (a `CLOUD` funnel
+  in a dark warm grey, `BREATH_SMOKE`): the fire's own smoke band was a glassy hull round a camera in the cone and a
+  glassy blob from the side by day. `stageThreeMixHoldsAtHigh` casts it over four standing pools: 48.2k / 32.7k /
   22.6k, 15 effects (red on the tongues).
 - **Meteors with long trails**: each starts 10 ticks into a longer fall from higher up (`METEOR_PREROLL`, started in its
   past), already falling fast as it shows; its trail is a continuous tapered fire streak fading to smoke with its embers

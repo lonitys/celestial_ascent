@@ -749,7 +749,16 @@ public class MagmaTitan extends TitanBoss {
         Vec3 core = apex.add(aimDir.scale(BREATH_REACH * BREATH_CORE_REACH)).add(0, 0.7, 0);
         attackFx(Fx2.tube(mouth, core, BREATH_MAW * 0.5, life).inner(wide * 0.32).height(0.2)
                 .material(Fx2.Material.FIRE).color(0xFFF6E0).seed(random.nextLong() | 1L));
+        // its smoke: a soft, eroded cloud curling up off the far end, over it (the cloud material: frayed, dissolving at its
+        // edges, no facets), above head height, so a camera in the cone sees fire round it and smoke over it, never a shell
+        Vec3 base = apex.add(aimDir.scale(BREATH_REACH * 0.82)).add(0, BREATH_SMOKE_LIFT, 0);
+        attackFx(Fx2.funnelAlong(base, base.add(aimDir.scale(1.6)).add(0, BREATH_SMOKE_RISE, 0), wide * 0.55, life)
+                .inner(wide * 0.3).material(Fx2.Material.CLOUD).color(BREATH_SMOKE).seed(random.nextLong() | 1L));
     }
+
+    /** The breath's smoke: its colour (a dark warm grey), how high over the ground it starts and how far it rises. */
+    public static final int BREATH_SMOKE = 0x4A423C;
+    public static final double BREATH_SMOKE_LIFT = 2.6, BREATH_SMOKE_RISE = 3.2;
 
     /** How dense the breath's embers and heat are (a volume's density). */
     public static final double BREATH_EMBERS = 2.5;

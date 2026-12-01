@@ -202,7 +202,7 @@ final class SheetPainter {
         boolean band = !s.has(Fx2.NO_BAND);
         boolean water = s.material() == Fx2.Material.WATER;
         if (foamPart) return band ? water ? 2 : 1 : 0; // its band only (water: foam base and lace)
-        if (form == FxForm.SILHOUETTE) return 0;
+        if (form == FxForm.SILHOUETTE || s.material() == Fx2.Material.FIRE) return 0; // fire: no band (its smoke is a cloud)
         return switch (s.material()) {
             case WATER -> 1 + (band ? 2 : 0); // deep; foam base, foam
             case LAVA -> 4 + (band ? 1 : 0); // torn crust, crust, cracks, glow; hot band
@@ -417,11 +417,7 @@ final class SheetPainter {
                 m.alpha = 0.95f;
                 m.lit = false;
                 m.depth = false; // fire hides nothing behind it
-                m.band = be.sprite(FxSprites.CLOUD);
-                m.bandLayer = Layer.SHEET;
-                m.bandTint = 0x2E2724;
-                m.bandAlpha = 0.62f;
-                m.bandLit = true;
+                m.band = null; // its smoke is a soft cloud of its own (a smooth band round the jet read as a glass hull)
             }
             case VOID -> { // near-black violet with faint veins; a violet glow at its edge, nothing lights it
                 m.voidRim = s.has(Fx2.RIM) && s.kind() == Kind.DOME;
@@ -1287,12 +1283,10 @@ final class SheetPainter {
             float[] a = FIRE_RAMP[seg], b = FIRE_RAMP[seg + 1];
             float w = clamp01((f - a[0]) / (b[0] - a[0]));
             int c = rgb(mix(a[1], b[1], w) * ch(m.tint, 16), mix(a[2], b[2], w) * ch(m.tint, 8), mix(a[3], b[3], w) * ch(m.tint, 0));
-            float smoke = smoothf(0.6f, 0.95f, f);
             for (int i = 0; i < nu; i++) {
                 int k = j * nu + i;
                 ramp[k] = f;
                 bodyRamp[k] = c;
-                band[k] = smoke * nearA[k] * Math.min(1, body[k] * 3) * (0.55f + 0.45f * (1 - fres[k]));
             }
         }
     }
