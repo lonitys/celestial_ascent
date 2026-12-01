@@ -203,7 +203,14 @@ final class RuinTour {
         Vec3 a = Vec3.atBottomCenterOf(altar);
         Vec3 dir = gate == null ? new Vec3(0, 0, 1) : new Vec3(gate.getBoundingBox().getCenter().getX() - a.x, 0, gate.getBoundingBox().getCenter().getZ() - a.z).normalize();
         Vec3 dirSnap = Math.abs(dir.x) > Math.abs(dir.z) ? new Vec3(Math.signum(dir.x), 0, 0) : new Vec3(0, 0, Math.signum(dir.z));
-        lookFrom(p, a.add(dirSnap.scale(24)).add(0, -1, 0).add(0, 1.62, 0), a.add(0, -0.5, 0));
+        Vec3 eye = a.add(dirSnap.scale(24)).add(0, -1, 0).add(0, 1.62, 0);
+        // (R-2c: past a small ruin's edge the land can stand over the floor: the eye goes onto it, not into it)
+        BlockPos e = BlockPos.containing(eye);
+        ServerLevel level = p.serverLevel();
+        if (!level.getBlockState(e).getCollisionShape(level, e).isEmpty() || !level.getBlockState(e.above()).getCollisionShape(level, e.above()).isEmpty()) {
+            eye = new Vec3(eye.x, groundOrFloor(level, e.getX(), e.getZ()) + 1.62, eye.z);
+        }
+        lookFrom(p, eye, a.add(0, -0.5, 0));
     }
 
     /**

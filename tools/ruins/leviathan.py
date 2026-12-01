@@ -288,8 +288,8 @@ def hall_decor(t, rnd, variant):
 
 
 def chamber(th):
-    """The orrery: a tall round room (13 across, 12 high), a starlit orb on a purpur column in its middle, copper rings
-    round it at three heights, nebula glass in its floor; the boss's tablet, a chest, a starling."""
+    """The orrery: a tall round room (13 across, 12 high), a starlit orb on a column of purple glass in its middle, copper
+    rings round it at three heights, nebula glass in its floor; the boss's tablet, two chests, two starlings."""
     t = L.room(13, 12, 13, [], th.vault_floor, th.vault_wall, th.vault_ceiling)
     cx = cz = 6
     for x in range(13):
@@ -301,8 +301,9 @@ def chamber(th):
                     t.set(x, y, z, S.mat(th.vault_wall, x, y, z))
             if 2.5 < d < 4.5 and (x + z) % 2 == 0:
                 t.set(x, 0, z, 'purple_stained_glass' if (x * z) % 3 else 'amethyst_block')
-    for y in range(1, 5):
-        t.set(cx, y, cz, 'purpur_pillar')
+    t.set(cx, 1, cz, 'purpur_pillar')
+    for y in range(2, 5):
+        t.set(cx, y, cz, 'purple_stained_glass')
     for (dx, dy, dz) in ((0, 5, 0), (1, 5, 0), (-1, 5, 0), (0, 5, 1), (0, 5, -1), (0, 6, 0), (0, 4, 1), (0, 4, -1), (1, 4, 0), (-1, 4, 0)):
         if (dx, dy, dz) != (0, 4, 0):
             t.set(cx + dx, dy, cz + dz, L.STARLIT)
@@ -318,7 +319,9 @@ def chamber(th):
                 t.chain(x, y, z)
     t.tablet(cx, 1, 10, 'north', th.lore('boss'))
     t.chest(cx + 2, 1, 10, 'north', th.loot)
+    t.chest(cx - 2, 1, 10, 'north', th.loot)
     t.guardian(cx - 2, 1, 8, th.guardian)
+    t.guardian(cx + 2, 1, 8, th.guardian)
     S.prune(t, 0, 0, 12, 12)
     return t
 

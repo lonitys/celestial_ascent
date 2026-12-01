@@ -228,7 +228,8 @@ def hall_decor(t, rnd, variant):
 
 def chamber(th):
     """The crystal choir: a round domed room (13 across, 11 high), tiers of quartz seats round its wall, six crystals on
-    starlit pedestals round a pillar of light; the boss's tablet, a chest, a warden."""
+    starlit pedestals round a pillar of light (white glass over chiseled quartz, glowstone and gold at the dome); the boss's
+    tablet, two chests, two wardens."""
     t = L.room(13, 11, 13, [], th.vault_floor, th.vault_wall, th.vault_ceiling)
     cx = cz = 6
     for x in range(13):
@@ -243,17 +244,20 @@ def chamber(th):
                 fx, fz = cx - x, cz - z
                 facing = ('east' if fx > 0 else 'west') if abs(fx) >= abs(fz) else ('south' if fz > 0 else 'north')
                 t.stairs(x, 1, z, 'quartz_stairs', facing)
-    for k in range(6):
-        a = math.radians(k * 60 + 30)
+    for k in range(6):  # (off the room's north-south axis: the tour's camera looks along it)
+        a = math.radians(k * 60)
         x, z = round(cx + 3.2 * math.cos(a)), round(cz + 3.2 * math.sin(a))
         t.set(x, 1, z, L.STARLIT)
         L.crystal(t, x, 2, z)
-    for y in range(1, 9):
-        t.set(cx, y, cz, 'quartz_pillar' if y < 8 else 'glowstone')
+    t.set(cx, 1, cz, 'chiseled_quartz_block')
+    for y in range(2, 9):
+        t.set(cx, y, cz, 'white_stained_glass' if y < 8 else 'glowstone')
     t.set(cx, 9, cz, 'gold_block')
     t.tablet(cx, 1, 10, 'north', th.lore('boss'))
     t.chest(cx - 2, 1, 10, 'north', th.loot)
+    t.chest(cx + 2, 1, 10, 'north', th.loot)
     t.guardian(cx + 2, 1, 8, th.guardian)
+    t.guardian(cx - 2, 1, 8, th.guardian)
     return t
 
 

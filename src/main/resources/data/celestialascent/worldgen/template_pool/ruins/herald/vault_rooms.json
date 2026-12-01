@@ -5,15 +5,6 @@
       "weight": 1,
       "element": {
         "element_type": "minecraft:single_pool_element",
-        "location": "celestialascent:ruins/herald/vault_treasury",
-        "processors": "celestialascent:ruins/herald/vault",
-        "projection": "rigid"
-      }
-    },
-    {
-      "weight": 1,
-      "element": {
-        "element_type": "minecraft:single_pool_element",
         "location": "celestialascent:ruins/herald/vault_sun_chamber",
         "processors": "celestialascent:ruins/herald/vault",
         "projection": "rigid"

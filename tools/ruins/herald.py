@@ -254,7 +254,7 @@ def hall_decor(t, rnd, variant):
 
 def chamber(th):
     """The sun chamber: a long vaulted hall (9 wide, 19 long), sandstone columns along its sides, a sun of gold and
-    shroomlight on its far wall, rays of copper in its floor; the boss's tablet, a chest, an acolyte."""
+    shroomlight on its far wall, rays of copper in its floor; the boss's tablet, two chests, two acolytes."""
     w, h, d = 9, 9, 19
     t = L.room(w, h, d, [], th.vault_floor, th.vault_wall, th.vault_ceiling)
     for z in range(1, d - 1):  # the vault: the ceiling steps down toward the walls
@@ -280,7 +280,9 @@ def chamber(th):
     t.set(w // 2, 1, cz - 1, 'chiseled_sandstone')
     t.tablet(w // 2, 1, cz - 2, 'north', th.lore('boss'))
     t.chest(1, 1, cz - 1, 'east', th.loot)
+    t.chest(w - 2, 1, cz - 1, 'west', th.loot)
     t.guardian(w // 2 + 2, 1, 8, th.guardian)
+    t.guardian(w // 2 - 2, 1, 6, th.guardian)
     for (x, z) in ((2, 1), (w - 3, 1)):
         t.lantern(x, 1, z, soul=False)
     return t

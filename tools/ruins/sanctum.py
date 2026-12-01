@@ -498,7 +498,8 @@ def stairs(th):
 
 
 def ante(th, variant):
-    """The antechamber: chest, the tablet naming the stardust, a guardian; its exit on the theme's side (``vault_exit``)."""
+    """The antechamber: chest, the tablet naming the stardust, the keepers' tablet, a guardian; its exit on the theme's side
+    (``vault_exit``) to the theme's chamber."""
     t = L.room(11, 7, 11, [(th.vault_exit, th.pool('vault_rooms'))], th.vault_floor, th.vault_wall, th.vault_ceiling)
     for (x, z) in ((2, 2), (8, 2), (2, 8), (8, 8)):
         for y in range(1, 6):
@@ -506,26 +507,14 @@ def ante(th, variant):
     t.set(5, 5, 5, 'end_rod', facing='down')
     if th.vault_exit == 'south':
         t.tablet(9, 1, 5 + (variant * 2 - 1), 'west', th.lore('sigil'))
+        t.tablet(1, 1, 7, 'east', th.lore('keepers'))
         t.chest(1, 1, 5, 'east', th.loot)
         t.guardian(5, 1, 7 - variant * 4, th.guardian)
     else:
         t.tablet(5 - variant, 1, 9, 'north', th.lore('sigil'))
+        t.tablet(7, 1, 1 if variant else 9, 'south' if variant else 'north', th.lore('keepers'))
         t.chest(1, 1, 8 - variant * 5, 'east', th.loot)
         t.guardian(3, 1, 5, th.guardian)
-    return t
-
-
-def treasury(th):
-    t = L.room(11, 7, 11, [], th.vault_floor, th.vault_wall, th.vault_ceiling)
-    for (x, z) in ((3, 3), (7, 3), (3, 7), (7, 7)):
-        for y in range(1, 6):
-            t.set(x, y, z, th.vault_column if y < 5 else th.vault_ceiling_block)
-    t.chest(5, 1, 9, 'north', th.loot)
-    t.chest(1, 1, 5, 'east', th.loot)
-    t.tablet(9, 1, 5, 'west', th.lore('keepers'))
-    t.set(5, 5, 5, 'end_rod', facing='down')
-    t.guardian(4, 1, 5, th.guardian)
-    t.guardian(6, 1, 6, th.guardian)
     return t
 
 
@@ -569,7 +558,6 @@ def build(th):
     stair_h = th.fixed_y - STAIR_FOOT + 1
     save(stair(th, stair_h), 'stair_a')
     save(stairs(th), 'vault_stairs')
-    save(treasury(th), 'vault_treasury')
     save(th.chamber(th), 'vault_' + th.chamber_name)
     save(vault_cap(th), 'vault_cap')
     pool('arrival', [('isle_arrival_a', 1, 'island'), ('isle_arrival_b', 1, 'island')])
@@ -577,7 +565,9 @@ def build(th):
     pool('vault_hall', [('vault_hall_a', 1, 'ruin'), ('vault_hall_b', 1, 'ruin')])
     pool('vault_stairs', [('vault_stairs', 1, 'vault')])
     pool('vault_entry', [('vault_ante_a', 1, 'vault'), ('vault_ante_b', 1, 'vault')], fallback='vault_caps')
-    pool('vault_rooms', [('vault_treasury', 1, 'vault'), ('vault_' + th.chamber_name, 1, 'vault')], fallback='vault_caps')
+    # (R-2c second fix round: every vault has its theme's chamber, which holds the treasury's loot: two chests, two
+    # guardians; the keepers' tablet is in the antechamber)
+    pool('vault_rooms', [('vault_' + th.chamber_name, 1, 'vault')], fallback='vault_caps')
     pool('vault_caps', [('vault_cap', 1, 'vault')])
 
     # fixed_y over the plain (no terrain to sample, only the biome); no skirt (starstone is no skirt ground). The pieces reach
