@@ -263,14 +263,19 @@ public final class Fx2Hits {
 
     /** The wall's height now: it rises over its first ticks, stands, and falls back over its last. */
     public static double wallHeight(Spec s, double t) {
-        double rise = Fx2Shapes.clamp(s.ticks() * 0.2, 2, 8), fall = Fx2Shapes.clamp(s.ticks() * 0.25, 3, 10);
+        double rise = wallRise(s), fall = Fx2Shapes.clamp(s.ticks() * 0.25, 3, 10);
         return s.height() * Fx2Shapes.smooth(0, rise, t) * (1 - Fx2Shapes.smooth(s.ticks() - fall, s.ticks(), t));
+    }
+
+    /** Ticks a wall takes to rise (a fifth of its life, 2 to 8): a wall started that long ago stands its full height. */
+    public static double wallRise(Spec s) {
+        return Fx2Shapes.clamp(s.ticks() * 0.2, 2, 8);
     }
 
     // ================================================================== funnel
 
-    /** Ticks a funnel takes to open (and to close). */
-    static double funnelGrow(Spec s) {
+    /** Ticks a funnel takes to open (and to close): a funnel started that long ago is open. */
+    public static double funnelGrow(Spec s) {
         return Fx2Shapes.clamp(s.ticks() * 0.2, 3, 12);
     }
 

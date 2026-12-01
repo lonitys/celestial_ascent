@@ -473,6 +473,8 @@ final class SheetPainter {
      */
     void paint(FxBackend be, Spec s, double t, float fade, FxQuality quality, FxForm form, Mat m, double cx, double cy, double cz,
                int light) {
+        discNear = uprightDisc(s);
+        if (discNear) s = facingCamera(s, cx, cy, cz);
         double ground = s.kind() == Kind.WAVE ? Fx2Hits.waveFrontPoint(s, t).y : s.from().y;
         groundY = (float) (ground - cy);
         heightScale = (float) Math.max(1, s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) ? Fx2Shapes.vortexRim(s)
@@ -616,6 +618,12 @@ final class SheetPainter {
                 deep[k] = (float) out[Fx2Shapes.DEEP];
                 crust[k] = lava ? terrace((float) out[Fx2Shapes.CRUST]) : (float) out[Fx2Shapes.CRUST];
                 dark[k] = (float) out[Fx2Shapes.SHADE];
+                if (discNear) { // a rift right at the camera fades out instead of filling the view with its texture's pixels
+                    float near = smoothf(DISC_NEAR_GONE, DISC_NEAR_FULL, (float) Math.sqrt(px[k] * px[k] + py[k] * py[k] + pz[k] * pz[k]));
+                    body[k] *= near;
+                    band[k] *= near;
+                    deep[k] *= near;
+                }
             }
         }
         shadeGrid(closed);
@@ -987,6 +995,62 @@ final class SheetPainter {
         float sh = 0.72f + 0.28f * shade[k]; // its shaded side a little grey-blue
         float a = 0.6f * smoothf(0.55f, 1f, band[k]) * fade;
         return argb(a, 0.9f * sh, 0.95f * sh, 1f * sh);
+    }
+
+    // ------------------------------------------------------------------ upright discs (rifts)
+
+    /** The sheet being drawn is an {@link #uprightDisc}: it fades out right at the camera. */
+    private boolean discNear;
+    /**
+     * The least an upright disc turns toward the camera (the sine of its angle to the view: its narrowest apparent width
+     * is this share of its height, about 0.42): seen edge-on, a rift would read as a spike.
+     */
+    static final double DISC_MIN_FACING = Math.sin(Math.toRadians(25));
+    /** An upright disc is gone this near the camera (blocks) and whole from this far on. */
+    static final float DISC_NEAR_GONE = 0.7f, DISC_NEAR_FULL = 2.6f;
+
+    /**
+     * Whether a sheet is an upright disc: a funnel (no whirlpool) whose axis is shorter than half its radius and lies
+     * mostly flat, a rift standing upright ({@code Fx2.funnelAlong}, the Empire lane's rift sheets). Looks only.
+     */
+    static boolean uprightDisc(Spec s) {
+        if (s.kind() != Kind.FUNNEL || s.has(Fx2.VORTEX)) return false;
+        double ax = s.to().x - s.from().x, ay = s.to().y - s.from().y, az = s.to().z - s.from().z;
+        double len = Math.sqrt(ax * ax + ay * ay + az * az);
+        return len > 1e-6 && len < 0.5 * s.width() && Math.abs(ay) < 0.5 * len;
+    }
+
+    /**
+     * An upright disc as drawn for a camera at {@code (cx, cy, cz)}: turned about its middle toward the camera just enough
+     * that it never faces it at less than {@link #DISC_MIN_FACING} (seen face-on it is as it was; edge-on it opens into an
+     * ellipse instead of a spike). Looks only: hits never read it.
+     */
+    static Spec facingCamera(Spec s, double cx, double cy, double cz) {
+        double mx = (s.from().x + s.to().x) * 0.5, my = (s.from().y + s.to().y) * 0.5, mz = (s.from().z + s.to().z) * 0.5;
+        double ax = s.to().x - s.from().x, ay = s.to().y - s.from().y, az = s.to().z - s.from().z;
+        double half = Math.sqrt(ax * ax + ay * ay + az * az) * 0.5;
+        double wx = cx - mx, wy = cy - my, wz = cz - mz, wl = Math.sqrt(wx * wx + wy * wy + wz * wz);
+        if (half < 1e-6 || wl < 1e-6) return s;
+        ax /= 2 * half;
+        ay /= 2 * half;
+        az /= 2 * half;
+        wx /= wl;
+        wy /= wl;
+        wz /= wl;
+        double dot = ax * wx + ay * wy + az * wz;
+        if (Math.abs(dot) >= DISC_MIN_FACING) return s;
+        if (dot < 0) { // toward the nearer of its faces
+            wx = -wx;
+            wy = -wy;
+            wz = -wz;
+            dot = -dot;
+        }
+        double px = ax - dot * wx, py = ay - dot * wy, pz = az - dot * wz, pl = Math.sqrt(px * px + py * py + pz * pz);
+        if (pl < 1e-6) return s;
+        double side = Math.sqrt(1 - DISC_MIN_FACING * DISC_MIN_FACING) / pl;
+        double nx = (DISC_MIN_FACING * wx + side * px) * half, ny = (DISC_MIN_FACING * wy + side * py) * half,
+                nz = (DISC_MIN_FACING * wz + side * pz) * half;
+        return s.ends(new net.minecraft.world.phys.Vec3(mx - nx, my - ny, mz - nz), new net.minecraft.world.phys.Vec3(mx + nx, my + ny, mz + nz));
     }
 
     private static float smoothf(float e0, float e1, float x) {
