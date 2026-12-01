@@ -1,0 +1,14 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/herald/vault_cap",
+        "processors": "celestialascent:ruins/herald/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

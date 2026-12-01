@@ -2,6 +2,14 @@
   "structures": [
     {
       "structure": "celestialascent:star_gate",
+      "weight": 90
+    },
+    {
+      "structure": "celestialascent:star_gate_medium",
+      "weight": 9
+    },
+    {
+      "structure": "celestialascent:star_gate_compact",
       "weight": 1
     }
   ],

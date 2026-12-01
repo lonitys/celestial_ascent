@@ -339,10 +339,22 @@ public final class Showcase {
         step(30, "constellations_2", 200, -50, "tp @s 0 200 0 200 -50");
         step(30, "constellations_3", 300, -70, "tp @s 0 200 0 300 -70");
         // Dimensions and structures, seen as a spectator from above
+        // (R-2c: over every sanctum's ruins, which reach 250; the sanctums float over the plain since Ruins 2.0)
         step(200, "fallen_stars", 0, 15, "gamemode spectator", "time set 6000",
-                "execute in celestialascent:fallen_stars run tp @s 0 235 0 0 15");
-        step(40, "fallen_stars_sky", 0, -35, "execute in celestialascent:fallen_stars run tp @s 0 235 0 135 -35");
-        step(200, "sanctum", 0, 30, "execute in celestialascent:fallen_stars run tp @s -303 140 5 0 30");
+                "execute in celestialascent:fallen_stars run tp @s 0 253 0 0 15");
+        step(40, "fallen_stars_sky", 0, -35, "execute in celestialascent:fallen_stars run tp @s 0 253 0 135 -35");
+        STEPS.add(new Step(200, p -> {
+            // The nearest sanctum from the middle of the dimension, seen from 44 out and 20 over its floor.
+            var stars = p.server.getLevel(com.celestialascent.core.Travel.FALLEN_STARS);
+            var registry = stars.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+            var sanctums = net.minecraft.core.HolderSet.direct(java.util.stream.Stream.of("seraph_sanctum", "leviathan_sanctum", "herald_sanctum")
+                    .map(id -> registry.getHolderOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.STRUCTURE,
+                            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id)))).toList());
+            var found = stars.getChunkSource().getGenerator().findNearestMapStructure(stars, sanctums, BlockPos.ZERO, 50, false);
+            BlockPos at = found == null ? new BlockPos(0, 228, 0) : found.getFirst();
+            int floor = found == null ? 228 : ((com.celestialascent.ruins.RuinStructure) found.getSecond().value()).site().fixedY().orElse(228);
+            cmd(p, "execute in celestialascent:fallen_stars run tp @s " + at.getX() + " " + (floor + 20) + " " + (at.getZ() - 44) + " 0 22");
+        }, "sanctum", 0, 22, CameraType.FIRST_PERSON));
         STEPS.add(new Step(200, p -> {
             var abyss = p.server.getLevel(com.celestialascent.core.Travel.ABYSS);
             BlockPos at = com.celestialascent.abyss.Abyss.cavePos(abyss, 0, 0);

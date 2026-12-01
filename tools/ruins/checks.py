@@ -101,8 +101,8 @@ def supports_of(name, props):
         if face == 'ceiling':
             return [H['up']]
         return [H[OPPOSITE[facing]]] if facing else None
-    if n.endswith('amethyst_cluster') or n.endswith('amethyst_bud'):
-        return [H[OPPOSITE[facing]]] if facing else None
+    if n.endswith('amethyst_cluster') or n.endswith('amethyst_bud') or n == 'star_crystal':
+        return [H[OPPOSITE[facing]]] if facing else None  # the Fallen Stars' star crystal is an amethyst cluster block
     if n in ('vine', 'glow_lichen'):
         faces = [d for d in ('north', 'south', 'east', 'west', 'up', 'down') if props.get(d) == 'true']
         return ('any', [H[d] for d in faces]) if faces else None

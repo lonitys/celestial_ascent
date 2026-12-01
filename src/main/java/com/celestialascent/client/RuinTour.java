@@ -174,14 +174,29 @@ final class RuinTour {
     static final int CEILING_UP = 40;
 
     /**
-     * The first free block over the ground (fluids count as ground) of a column: the heightmap under the sky; under a
-     * ceiling (whose heightmap is the roof) the first block with air over it, looked for downward from above the altar.
+     * The first free block over the ground (fluids count as ground) of a column: the heightmap under the sky (no leaves
+     * counted); under a ceiling (whose heightmap is the roof) the first block with air over it, looked for downward from
+     * above the altar. Under the sky, over the void (beyond an End island's edge: no block in the column) the main arena's
+     * floor instead, and beside a sky island (R-2c fix round: the plain's hills under it hid the island) 9 under its floor:
+     * the eye looks at its side.
      */
     private static int surfaceY(ServerLevel level, int x, int z) {
-        if (!ceiling || altar == null) return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        if (!ceiling || altar == null) {
+            int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            if (altar == null) return top;
+            int floor = tour.arenas().get(0).floor(altar);
+            if (skyIsland(level) && top < floor - 6) return floor - 9;
+            return top <= level.getMinBuildHeight() ? floor + 1 : top;
+        }
         BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos(x, altar.getY() + 24, z);
         while (q.getY() > altar.getY() - 32 && level.getBlockState(q).isAir()) q.move(0, -1, 0);
         return q.getY() + 1;
+    }
+
+    /** Whether the ruin being shown is a sky island ({@code sky_island}: the sanctums over the Fallen Stars). */
+    private static boolean skyIsland(ServerLevel level) {
+        if (start != null && start.getStructure() instanceof com.celestialascent.ruins.RuinStructure r) return r.skyIsland();
+        return RuinPlacer.structure(level, tour.structure()).map(h -> h.value() instanceof com.celestialascent.ruins.RuinStructure r && r.skyIsland()).orElse(false);
     }
 
     /** Teleports to the altar plus {@code eye}, looking at the altar plus {@code look}. */
@@ -265,7 +280,14 @@ final class RuinTour {
         Vec3 a = Vec3.atBottomCenterOf(altar);
         Vec3 dir = gate == null ? new Vec3(0, 0, 1) : new Vec3(gate.getBoundingBox().getCenter().getX() - a.x, 0, gate.getBoundingBox().getCenter().getZ() - a.z).normalize();
         Vec3 dirSnap = Math.abs(dir.x) > Math.abs(dir.z) ? new Vec3(Math.signum(dir.x), 0, 0) : new Vec3(0, 0, Math.signum(dir.z));
-        lookFrom(p, a.add(dirSnap.scale(24)).add(0, -1, 0).add(0, 1.62, 0), a.add(0, -0.5, 0));
+        Vec3 eye = a.add(dirSnap.scale(24)).add(0, -1, 0).add(0, 1.62, 0);
+        // (R-2c: past a small ruin's edge the land can stand over the floor: the eye goes onto it, not into it)
+        BlockPos e = BlockPos.containing(eye);
+        ServerLevel level = p.serverLevel();
+        if (!level.getBlockState(e).getCollisionShape(level, e).isEmpty() || !level.getBlockState(e.above()).getCollisionShape(level, e.above()).isEmpty()) {
+            eye = new Vec3(eye.x, surfaceY(level, e.getX(), e.getZ()) + 1.62, eye.z);
+        }
+        lookFrom(p, eye, a.add(0, -0.5, 0));
     }
 
     /**
@@ -304,7 +326,11 @@ final class RuinTour {
         lookFrom(p, high, look);
     }
 
-    /** The spot {@code r} blocks from the altar at {@code degrees}, 3 blocks over the ground (no leaves counted). */
+    /**
+     * The spot {@code r} blocks from the altar at {@code degrees}, 3 blocks over the ground (no leaves counted). Over the void
+     * (beyond an End island's edge: no block in the column) 3 blocks over the main arena's floor instead, beside the island
+     * (R-2c: the camera stood at the world's bottom and looked up at the island's underside).
+     */
     private static Vec3 groundEye(ServerLevel level, Vec3 a, double degrees, int r) {
         double ang = Math.toRadians(degrees);
         int x = (int) Math.round(a.x + Math.cos(ang) * r), z = (int) Math.round(a.z + Math.sin(ang) * r);
@@ -355,7 +381,16 @@ final class RuinTour {
         Vec3 a = Vec3.atBottomCenterOf(altar);
         Vec3 toCore = new Vec3(a.x - c.x, 0, a.z - c.z).normalize();
         Vec3 side = new Vec3(-toCore.z, 0, toCore.x);
-        lookFrom(p, c.add(toCore.scale(9 + back)).add(side.scale(right)).add(0, up, 0), c);
+        Vec3 eye = c.add(toCore.scale(9 + back)).add(side.scale(right)).add(0, up, 0);
+        // Nothing of another piece in front of the camera (R-2c fix round: a dome rib filled a hall shot): up 3 at a time.
+        ServerLevel level = p.serverLevel();
+        for (int k = 0; k < 6; k++) {
+            var hit = level.clip(new net.minecraft.world.level.ClipContext(eye, c, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || b.isInside(hit.getBlockPos()) || hit.getLocation().distanceTo(c) < 3) break;
+            eye = eye.add(0, 3, 0);
+        }
+        lookFrom(p, eye, c);
     }
 
     /**
@@ -425,6 +460,16 @@ final class RuinTour {
         Vec3 t = target == null ? c : Vec3.atCenterOf(target);
         Vec3 dir = new Vec3(c.x - t.x, 0, c.z - t.z);
         Vec3 eye = (dir.lengthSqr() < 0.1 ? c.add(2, 0, 2) : c.add(dir.normalize().scale(3.5))).add(0, 1.4, 0);
+        // the room's floor under the eye (R-2c: a room in a rock shell has its floor above its box's bottom)
+        int ex = (int) Math.floor(eye.x), ez = (int) Math.floor(eye.z);
+        for (int y = b.minY(); y <= b.maxY() - 2; y++) {
+            BlockPos f = new BlockPos(ex, y, ez);
+            if (!level.getBlockState(f).getCollisionShape(level, f).isEmpty() && level.getBlockState(f.above()).getCollisionShape(level, f.above()).isEmpty()
+                    && level.getBlockState(f.above(2)).getCollisionShape(level, f.above(2)).isEmpty()) {
+                eye = new Vec3(eye.x, y + 2.4, eye.z);
+                break;
+            }
+        }
         Showcase.cmd(p, "effect give @s night_vision 999 0 true");
         lookFrom(p, eye, t);
     }
@@ -524,11 +569,15 @@ final class RuinTour {
         });
     }
 
-    /** The arena's blocks: 33 blocks round the altar, from below the floor to above the walls' reach. */
+    /**
+     * The arena's blocks: 33 blocks round the altar, from below the floor (a sky island: 20 under it, R-2c: the leviathan's
+     * rim break takes island columns up to 16 deep) to above the walls' reach.
+     */
     private static Map<BlockPos, BlockState> snapshot(ServerLevel level) {
         Map<BlockPos, BlockState> out = new HashMap<>();
         int floor = tour.arenas().get(0).floor(altar);
-        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - 3, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
+        int under = skyIsland(level) ? 20 : 3;
+        for (BlockPos q : BlockPos.betweenClosed(altar.getX() - 33, floor - under, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33)) {
             out.put(q.immutable(), level.getBlockState(q));
         }
         return out;

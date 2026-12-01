@@ -1,0 +1,23 @@
+{
+  "fallback": "celestialascent:ruins/star_gate/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/vault_treasury",
+        "processors": "celestialascent:ruins/star_gate/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/vault_archive",
+        "processors": "celestialascent:ruins/star_gate/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

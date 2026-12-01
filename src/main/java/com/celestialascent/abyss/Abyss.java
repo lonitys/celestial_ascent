@@ -139,15 +139,23 @@ public final class Abyss {
     @SubscribeEvent
     public static void fallIntoAbyss(PlayerTickEvent.Post e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || p.level().dimension() != Travel.FALLEN_STARS || p.getY() > -24) return;
+        ServerLevel abyss = p.server.getLevel(Travel.ABYSS);
+        if (abyss != null) fallInto(p, abyss);
+    }
+
+    /**
+     * A player falling out of the Fallen Stars: rejected (stays, a message) until they have beaten the Sun Herald, else
+     * taken to {@code abyss}'s ground below them, the fall forgotten ({@link Travel#teleport}). Whether they went.
+     */
+    public static boolean fallInto(ServerPlayer p, ServerLevel abyss) {
         if (!Progress.has(p, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald"))) {
             if (p.tickCount % 20 == 0) p.displayClientMessage(Component.translatable("message.celestialascent.abyss_rejects"), true);
-            return;
+            return false;
         }
-        ServerLevel abyss = p.server.getLevel(Travel.ABYSS);
-        if (abyss == null) return;
         BlockPos stand = cavePos(abyss, p.getBlockX(), p.getBlockZ());
         Travel.teleport(p, abyss, Vec3.atBottomCenterOf(stand));
         p.displayClientMessage(Component.translatable("message.celestialascent.abyss_enter").withColor(0xB45CFF), false);
+        return true;
     }
 
     /** First open pocket (solid floor, two air blocks) scanning down from the upper Abyss, else a platform. */

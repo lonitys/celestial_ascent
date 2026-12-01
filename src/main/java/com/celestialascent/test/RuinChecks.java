@@ -98,9 +98,19 @@ public final class RuinChecks {
         return level.getChunkSource().getGenerator().getFirstOccupiedHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
     }
 
-    /** The ruin's start with its core centred on (x, z), its floor at the ground there, its layout from {@code seed}. */
+    /**
+     * Where a ruin's floor goes in the test world (R-2c): a sky island ({@code sky_island}: the sanctums over the Fallen Stars,
+     * whose underside and vault hang 26 blocks under the floor; at the superflat ground they would lie under the world's
+     * bottom) at its site's {@code fixed_y}, every other ruin at the ground.
+     */
+    static int floorY(ServerLevel level, Case c, int x, int z) {
+        RuinStructure r = c.ruin(level);
+        return r.skyIsland() && r.site().fixedY().isPresent() ? r.site().fixedY().get() : ground(level, x, z);
+    }
+
+    /** The ruin's start with its core centred on (x, z), its floor at the ground there (or its fixed_y), its layout from {@code seed}. */
     static StructureStart start(ServerLevel level, Case c, int x, int z, long seed) {
-        return c.ruin(level).startAt(level, c.holder(level), x, z, ground(level, x, z), seed);
+        return c.ruin(level).startAt(level, c.holder(level), x, z, floorY(level, c, x, z), seed);
     }
 
     static StructureStart start(ServerLevel level, Case c, int x, int z) {
@@ -209,13 +219,16 @@ public final class RuinChecks {
         BlockPos altar = altar(level, start, c);
         h.assertTrue(altar != null, "the main arena's altar stands in its piece");
         if (c.main().onCore()) {
-            CoreTests.eq(h, ground(level, x, z), c.main().floor(altar), "the core's fight floor lies at the site's ground height");
+            CoreTests.eq(h, floorY(level, c, x, z), c.main().floor(altar), "the core's fight floor lies at the site's ground height");
             CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
         }
         // Every arena the ruin declares: its ring clear, its floor whole with its headroom, its altar reachable on foot.
         CoreTests.eq(h, List.of(), arenaProblems(level, start, c.arenas()), "what is wrong with the arenas");
         var audit = RuinAudit.audit(level, start, c.arenas());
-        h.assertTrue(audit.checked() > 1000 && audit.floating() == 0 && audit.ringBlocked() == 0, "no surface piece floats, no ring blocked: " + audit);
+        // A sky island (R-2c) hangs in the air here by design: its land is not the test world's, so only its rings are
+        // audited (its integration is checked in the tour's shots).
+        boolean sky = c.ruin(level).skyIsland();
+        h.assertTrue((sky || audit.checked() > 1000 && audit.floating() == 0) && audit.ringBlocked() == 0, "no surface piece floats, no ring blocked: " + audit);
         restore(level, area);
     }
 
@@ -340,16 +353,23 @@ public final class RuinChecks {
         BoundingBox land = start.getBoundingBox();
         int ground = ground(level, x, z);
         List<ChunkPos> order = RuinPlacer.chunks(start.getBoundingBox());
+        // The hilly land and its trees test the skirt; a sky island (R-2c) floats far over that land and never touches it (it
+        // would be left behind outside the area restored).
+        boolean skirt = !c.ruin(level).skyIsland();
         restore(level, area);
-        sculpt(level, land, ground);
-        plantTrees(level, start, ground);
+        if (skirt) {
+            sculpt(level, land, ground);
+            plantTrees(level, start, ground);
+        }
         int logs = countLogs(level, area);
         RuinPlacer.place(level, start, order);
-        h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
+        if (skirt) h.assertTrue(countLogs(level, area) < logs, "the skirt took some of the trees (else they show nothing): " + logs + " logs before");
         int[] first = read(level, area);
         restore(level, area);
-        sculpt(level, land, ground);
-        plantTrees(level, start, ground);
+        if (skirt) {
+            sculpt(level, land, ground);
+            plantTrees(level, start, ground);
+        }
         List<ChunkPos> reversed = new ArrayList<>(order);
         java.util.Collections.reverse(reversed);
         RuinPlacer.place(level, start(level, c, x, z), reversed); // a fresh start: the same layout, nothing carried over
@@ -389,7 +409,7 @@ public final class RuinChecks {
      */
     static void altarWherePredicted(GameTestHelper h, Case c, int x, int z) {
         ServerLevel level = h.getLevel();
-        int ground = ground(level, x, z);
+        int ground = floorY(level, c, x, z);
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 77, 1448277976L}) {
             StructureStart start = start(level, c, x, z, seed);
             PoolElementStructurePiece core = RuinStructure.core(start);
@@ -543,7 +563,10 @@ public final class RuinChecks {
         BlockPos altar = arenaOf.findAltar(level, start);
         h.assertTrue(altar != null, "the altar of the " + arenaOf.name() + " arena stands in its piece");
         int floor = arenaOf.floor(altar);
-        BoundingBox arena = new BoundingBox(altar.getX() - 33, floor - 3, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33);
+        // From 3 under the floor (a sky island: 20, R-2c: the Nebula Leviathan's rim break takes island columns up to 16 deep)
+        // to 16 over it.
+        int under = c.ruin(level).skyIsland() ? 20 : 3;
+        BoundingBox arena = new BoundingBox(altar.getX() - 33, floor - under, altar.getZ() - 33, altar.getX() + 33, floor + 16, altar.getZ() + 33);
         int[] before = read(level, arena);
         CelestialBoss boss = spawn.apply(level, altar);
         var target = net.minecraft.world.entity.EntityType.PIG.create(level);

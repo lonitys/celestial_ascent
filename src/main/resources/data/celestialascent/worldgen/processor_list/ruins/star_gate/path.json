@@ -1,0 +1,32 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:terrain_steps",
+      "layer": 0,
+      "stairs": {
+        "minecraft:end_stone_bricks": "minecraft:end_stone_brick_stairs",
+        "minecraft:purpur_block": "minecraft:purpur_stairs",
+        "minecraft:end_stone": "minecraft:end_stone_brick_stairs",
+        "minecraft:obsidian": "minecraft:end_stone_brick_stairs"
+      }
+    },
+    {
+      "processor_type": "minecraft:rule",
+      "rules": [
+        {
+          "input_predicate": {
+            "predicate_type": "minecraft:random_block_match",
+            "block": "minecraft:end_stone_bricks",
+            "probability": 0.02
+          },
+          "location_predicate": {
+            "predicate_type": "minecraft:always_true"
+          },
+          "output_state": {
+            "Name": "minecraft:purpur_block"
+          }
+        }
+      ]
+    }
+  ]
+}
