@@ -1007,7 +1007,7 @@ final class SheetPainter {
      */
     static final double DISC_MIN_FACING = Math.sin(Math.toRadians(25));
     /** An upright disc is gone this near the camera (blocks) and whole from this far on. */
-    static final float DISC_NEAR_GONE = 0.7f, DISC_NEAR_FULL = 2.6f;
+    static final float DISC_NEAR_GONE = 1.4f, DISC_NEAR_FULL = 4.2f;
 
     /**
      * Whether a sheet is an upright disc: a funnel (no whirlpool) whose axis is shorter than half its radius and lies
