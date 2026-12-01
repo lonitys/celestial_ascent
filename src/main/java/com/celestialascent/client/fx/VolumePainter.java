@@ -532,7 +532,7 @@ final class VolumePainter {
         double vx = f[Fx2Shapes.FVX], vy = f[Fx2Shapes.FVY], vz = f[Fx2Shapes.FVZ];
         double speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
         // a far flake grows (both ways) as it thins out, so the far field keeps its share of the view
-        boolean glowing = mat == Fx2.Material.LAVA || mat == Fx2.Material.NEBULA || mat == Fx2.Material.LIGHT;
+        boolean glowing = mat == Fx2.Material.LAVA || mat == Fx2.Material.FIRE || mat == Fx2.Material.NEBULA || mat == Fx2.Material.LIGHT;
         double grow = d > nearR ? Math.min(glowing ? 3.5 : 3, d / nearR) : 1;
         double size = f[Fx2Shapes.FSIZE] * grow;
         double len = st.exposure() > 0 ? Fx2Shapes.clamp(speed * st.exposure() * grow, size, Fx2Shapes.STREAK_MAX) : size;
@@ -554,7 +554,7 @@ final class VolumePainter {
                 g = 0.89f - 0.38f * daylight;
                 b = 0.94f - 0.34f * daylight;
             }
-            case LAVA -> {
+            case LAVA, FIRE -> { // embers and ash (a fire's volume is lava's)
                 if (u01 < 0.28) { // ash: grey flecks, lit by the world
                     a = 0.5f;
                     r = 0.3f;
