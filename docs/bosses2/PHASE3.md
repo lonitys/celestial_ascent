@@ -136,8 +136,12 @@ one showcase run (`anim_check.*|boss2_.*_fx.*|fx_gallery.*`, about 1000 shots): 
 own shots (the Sentinel's violet laser by day now has its violet band, the violet arcs a violet rim), the gallery renders
 (CLOUD, TURBULENT, RIM, SHALLOW, the re-aims, the daylight set), `[AnimCheck] PASS: 24515 frames` at its checkpoint;
 the `fx_perf` gate at HIGH passed its CPU (p99 1.47 ms), GPU (0.25 ms) and frame (+1.83 ms) clauses and failed only on
-the new Tide scene (two tsunamis overlapping over a standing surface), fixed in 2fe5f48 with an AnimCheck false alarm
-after the End trip; the re-run of `anim_check.*` and the gallery's perf is still to do.
+the new Tide scene (two tsunamis overlapping over a standing surface), fixed in 2fe5f48 and 5aadcd3 (the surface stopped
+as the tsunami begins, as `settleTide` does) with an AnimCheck false alarm after the End trip. The re-run
+(`anim_check.*|fx_gallery_(setup|daylight.*|anim_check_result|perf.*)`): `[AnimCheck] PASS: 28810 frames watched` (no
+FAIL), `[FxPerf] PASS at HIGH: fx renderer CPU p99 1.851 ms (gate 2.0), GPU p99 0.356 ms (gate 2.0), whole frame p99
+3.983 ms over the empty view's 1.245 (gate +4.0); the Tide stage-3 mix stayed at high (CPU p99 1.284 ms)`; CPU p99 low
+1.143, medium 1.318, ultra 6.435 ms. The Nebula Leviathan's intro rift looks as on the Stars lane.
 
 ## The unified minion contract (`tools/art/bosses/validate.py`)
 
