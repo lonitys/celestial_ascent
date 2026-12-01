@@ -208,11 +208,17 @@ public final class SiteSearch {
     /** One rated candidate: the site, or why it was refused. */
     record Rated(Site site, Reject reject) {}
 
-    /** Rates the candidate whose core is centred on (cx, cz). */
+    /**
+     * Rates the candidate whose core is centred on (cx, cz). A candidate whose middle is off the structure's biomes is
+     * refused (BIOME) as soon as its floor height is known: vanilla checks the biome there (Structure.isValidBiome at the
+     * start's position) and would drop the whole cell; refused here, the search moves on to its next candidate (R-2a,
+     * second fix round).
+     */
     static Rated rate(Terrain t, SiteRules r, int cx, int cz, int ox, int oz) {
         int step = r.sampleStep();
         if (r.fixedY().isPresent()) {
             int y = r.fixedY().get();
+            if (r.biomeShare() > 0 && !t.biome(cx, y, cz)) return new Rated(null, Reject.BIOME);
             if (biomeShare(t, r, cx, cz, y) < r.biomeShare()) return new Rated(null, Reject.BIOME);
             if (!r.open().on()) return new Rated(new Site(cx, cz, y, 0, 0, 0, 0, 0), null);
             // The open rule (the lava sea): enough of the core open at the floor's height, and of the ring round it.
@@ -250,6 +256,7 @@ public final class SiteSearch {
         }
         if (!r.water().accepts(water)) return new Rated(null, Reject.WATER);
         if (median < r.minY() || median > r.maxY()) return new Rated(null, Reject.HEIGHT);
+        if (r.biomeShare() > 0 && !t.biome(cx, median, cz)) return new Rated(null, Reject.BIOME);
         int rise = 0, drop = 0, above = 0;
         // Coarser: only rises and drops matter here. Empty (no check) when the ring holds no sample (the codec refuses that).
         List<int[]> outer = r.outerRadius() > r.coreRadius() ? ring(step * 2, r.coreRadius(), r.outerRadius()) : List.of();

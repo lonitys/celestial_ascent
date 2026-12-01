@@ -24,6 +24,11 @@ public interface RuinSite {
     /** The structure id ({@code frost_shrine}), also the id of its group of inscriptions. */
     String structure();
 
+    /** Other structures of this ruin (a compact fallback in its set: {@code storm_shrine_compact}), with its site's data. */
+    default List<String> fallbacks() {
+        return List.of();
+    }
+
     /** Its vault chests' loot, or null while it has none (datagen writes no table then). */
     default RuinLoot.Vault vault() {
         return null;

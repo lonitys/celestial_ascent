@@ -17,6 +17,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
@@ -41,6 +44,10 @@ import java.util.List;
  * <p>The springs must exist when the piece is placed: give the ruin a structure step after the fluid springs
  * ({@code "step": "top_layer_modification"}). The choice goes by position, so it is the same in any chunk order.
  *
+ * <p>A piece is placed only in the chunks its box touches, so a ruin widens the box of every piece that seals with a
+ * margin by that margin ({@link #widen}, R-2a second fix round): the margin's columns in a chunk the piece itself does
+ * not reach were never sealed before.
+ *
  * <pre>{"processor_type": "celestialascent:seal_springs", "plug": {...}, "from": 2, "to": 100, "margin": 0}</pre>
  */
 public final class SealSpringsProcessor extends StructureProcessor {
@@ -62,6 +69,30 @@ public final class SealSpringsProcessor extends StructureProcessor {
         this.from = from;
         this.to = to;
         this.margin = margin;
+    }
+
+    /** The widest seal_springs margin of a piece's processors (0: none, or not a single pool element). */
+    public static int margin(StructurePiece p) {
+        if (!(p instanceof PoolElementStructurePiece pe) || !(pe.getElement() instanceof SinglePoolElement se)) return 0;
+        int m = 0;
+        for (StructureProcessor proc : se.processors.value().list()) if (proc instanceof SealSpringsProcessor s) m = Math.max(m, s.margin);
+        return m;
+    }
+
+    /**
+     * Widens (x and z) the box of every piece that seals springs with a margin by that margin, so the piece is placed (and
+     * seals) in every chunk its margin reaches. Placement goes by the piece's position, not its box: its blocks stay
+     * where they are. Call it on a start's pieces before the start is made.
+     */
+    @SuppressWarnings("deprecation") // BoundingBox.encapsulate: the in-place widening is the point
+    public static void widen(List<StructurePiece> pieces) {
+        for (StructurePiece p : pieces) {
+            int m = margin(p);
+            if (m <= 0) continue;
+            BoundingBox b = p.getBoundingBox();
+            b.encapsulate(new BlockPos(b.minX() - m, b.minY(), b.minZ() - m));
+            b.encapsulate(new BlockPos(b.maxX() + m, b.maxY(), b.maxZ() + m));
+        }
     }
 
     /** Whether a lava source here would run out: air beside or under it. */

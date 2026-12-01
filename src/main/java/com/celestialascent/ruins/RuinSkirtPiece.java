@@ -80,10 +80,11 @@ import java.util.Set;
  *       without leaves of their own, stripped logs, bark blocks or a player's leaves beside them are a build and stay with
  *       their column, as does a tree touching a block entity or a player-made block, reaching over the scanned height or
  *       beyond the skirt's box plus the player-build scan's reach, or touching a chunk that is not loaded. World
- *       generation places trees after structures, so it rarely meets one; it leaves a trunk's column as it is. Leaves
- *       lying on the ground that no log holds (live world) or that a neighbouring chunk's bush put there (world
- *       generation) go, and the column is cut (R-2a: such a column stood as a lone 1 x 1 column once the land round it
- *       was cut; {@link #clearTree}). Leaves overhanging a column stay: their tree still holds them.</li>
+ *       generation places trees after structures, so it rarely meets one; it leaves a trunk's column as it is. Natural
+ *       leaves lying on the ground go and the column is cut: in a live world those no log holds, in world generation any
+ *       (whatever put them there: a neighbouring chunk's bush, a tree's crown; R-2a: such a column stood as a lone 1 x 1
+ *       column once the land round it was cut; {@link #clearTree}). Leaves overhanging a column stay: their tree still
+ *       holds them.</li>
  *   <li>Within {@link #SNOW_FREE} blocks of a footprint ({@link #SNOW_FREE_ICE_SPIKES} in the ice_spikes biome) no snow
  *       block is left on top, also where the land keeps its height (vanilla's ice spikes start on snow blocks and would
  *       grow against the walls): snowy grass with a snow layer instead.</li>
@@ -856,10 +857,11 @@ public final class RuinSkirtPiece extends StructurePiece {
     /**
      * Whether the skirt may move a column with a tree part on its ground, clearing what stands there: in a live world the
      * natural tree goes whole ({@link #removeTree}), or the leaves lying there go when no log holds them (their tree is
-     * gone; every chunk within their reach loaded); in world generation the leaves lying there go (a neighbouring chunk's
-     * bush: cleared, the column comes out the same whichever chunk was decorated first). A trunk, a player's leaves and the
-     * leaves of a tree that stays keep their column (R-2a fix round: a leaf column left alone stood 2 over the land cut
-     * round it, a lone 1 x 1 column).
+     * gone; every chunk within their reach loaded); in world generation any natural leaves lying there go (up to 3 high),
+     * whether a log holds them or not (a neighbouring chunk's bush, a tree's crown: cleared, the column comes out the same
+     * whichever chunk was decorated first; the log, on its own column, stays). A trunk and a player's leaves keep their
+     * column, and so do, in a live world, the leaves of a tree that stays (R-2a fix round: a leaf column left alone stood
+     * 2 over the land cut round it, a lone 1 x 1 column).
      */
     private static boolean clearTree(WorldGenLevel level, BlockPos.MutableBlockPos p, int x, int z, Column c, int cap, BoundingBox box, boolean worldgen) {
         BlockPos base = new BlockPos(x, c.ground(), z);
@@ -874,6 +876,15 @@ public final class RuinSkirtPiece extends StructurePiece {
             level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
         }
         return true;
+    }
+
+    /**
+     * {@link #clearTree} on the column at (x, z) as the skirt sees it (tests: its world generation branch, which a live
+     * world never takes, run on a live level): false when the column holds no tree part on its ground or must keep it.
+     */
+    public static boolean clearTreeAt(WorldGenLevel level, int x, int z, int cap, BoundingBox box, boolean worldgen) {
+        Column c = column(level, x, z, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z), level.getMinBuildHeight());
+        return c != null && c.tree() && clearTree(level, new BlockPos.MutableBlockPos(), x, z, c, cap, box, worldgen);
     }
 
     /**

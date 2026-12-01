@@ -324,6 +324,7 @@ public final class RuinStructure extends Structure {
         List<StructurePiece> pieces = new ArrayList<>(stub.getPiecesBuilder().build().pieces());
         SiteSearch.STATS.assembleNanos.addAndGet(System.nanoTime() - t0);
         SiteSearch.STATS.assembled.incrementAndGet();
+        SealSpringsProcessor.widen(pieces); // placed in every chunk a spring seal's margin reaches (R-2a)
         if (skirt.isPresent() && !pieces.isEmpty()) {
             RuinSkirtPiece s = skirt(ctx, pieces, skirt.get(), groundLevel);
             if (s != null) pieces.add(1, s);

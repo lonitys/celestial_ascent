@@ -192,7 +192,7 @@ final class RuinTour {
     }
 
     private static void lookFrom(ServerPlayer p, Vec3 from, Vec3 to) {
-        if (ceiling) from = clearEye(p, from, to);
+        from = clearEye(p, from, to);
         double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
@@ -201,8 +201,10 @@ final class RuinTour {
     }
 
     /**
-     * Under a ceiling (R-2a fix round: overhead shots in the Nether's rock): the eye moved toward its target, a block at a
-     * time, until it and the blocks round it are air.
+     * The eye moved toward its target, a block at a time, until it and the blocks round it are air and it is in the open:
+     * under the sky over every crown (the heightmap with leaves), under a ceiling with 6 blocks of air over it (R-2a fix
+     * rounds: overhead shots in the Nether's rock, an approach shot from inside a tree, inside a gate, inside a hill).
+     * Where no such spot lies on the way (a ground-level or indoor shot), the eye stays.
      */
     private static Vec3 clearEye(ServerPlayer p, Vec3 from, Vec3 to) {
         ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
@@ -219,6 +221,9 @@ final class RuinTour {
                     break;
                 }
             }
+            BlockPos c = BlockPos.containing(e);
+            if (open && ceiling) for (int up = 2; up <= 8 && open; up++) open = level.getBlockState(c.above(up)).isAir();
+            if (open && !ceiling) open = c.getY() >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, c.getX(), c.getZ());
             if (open) return e;
         }
         return from;
@@ -305,6 +310,7 @@ final class RuinTour {
     private static boolean usable(ServerLevel level, Vec3 eye, Vec3 target) {
         if (!clearView(level, eye, target, 24)) return false;
         BlockPos e = BlockPos.containing(eye);
+        if (ceiling) for (int up = 1; up <= 8; up++) if (!level.getBlockState(e.above(up)).isAir()) return false; // not under an overhang
         for (int up = 0; up <= 16; up++) if (level.getBlockState(e.above(up)).is(net.minecraft.tags.BlockTags.ICE)) return false;
         for (BlockPos q : BlockPos.betweenClosed(e.offset(-2, -1, -2), e.offset(2, 2, 2))) {
             BlockState s = level.getBlockState(q);
