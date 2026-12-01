@@ -382,7 +382,8 @@ Every spec: `.material(WATER | LAVA | ICE | LIGHT | NEBULA | VOID)` (water by de
 ocean teal; lava cools in steps, molten, torn crust, closed crust of plates of very different sizes with glowing cracks, hottest at a wave's nose and a pool's middle, and sheds embers; ice is faceted crystal, its shards, visual only, standing above a wall's low slab, out of domes, on frost pools; nebula is violet, rose and teal gas with stars in it, glowing faintly, a rose edge; void is near-black violet with faint veins of light and a violet edge), `.with(Fx2.SPREAD)` (a pool or a dome spreads at constant speed over its whole life, `width / ticks` blocks a tick, a ring pool keeping its band, and fades over its last few ticks: a nova's ring, a shockwave, an expanding shell; its hit reads `poolRadius` / `poolInner` / `domeScale`, as the Seraph's nova and the Herald's corona do; a ring pool with it runs its grid round and across its band,
 `Fx2Shapes.ringGrid`, so an arena-wide ring costs its band, not its area), `.with(Fx2.RIM)` (light only, looks only: a
 dome or bubble drawn as a rim of light, clear where it is seen face-on and bright edge-on, so a big shell over the arena
-reads as a shell, not a grey moon or fog: the Herald's supernova and corona, the Seraph's bubbles), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
+reads as a shell, not a grey moon or fog: the Herald's supernova and corona, the Seraph's bubbles; not for a
+low dome a player looks across from eye height, which is edge-on all over and turns white), `.color(rgb)` (0: the material's own; bolts default white-blue: Storm `0x9FC4FF`, Seraph `0xFFD36B`,
 Sentinel and Void `0xB06BFF`), `.seed(s)` (0: the boss picks one), `.with(Fx2.NO_BAND)` (no foam or glow band). A volume's
 material picks what fills it: ice snow, water rain, lava embers and ash, nebula star dust, void motes, light glints.
 

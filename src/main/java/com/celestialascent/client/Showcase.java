@@ -1350,6 +1350,10 @@ public final class Showcase {
      */
     static void fxWorld(ServerPlayer p, boolean fallen) {
         if ((p.level().dimension() == com.celestialascent.core.Travel.FALLEN_STARS) == fallen) return;
+        if (!fallen) { // leaving: its bosses and stands go, so none waits there for the next Fallen Stars shot
+            discardBosses(p);
+            cmd(p, "kill @e[type=minecraft:armor_stand,distance=..48]");
+        }
         cmd(p, "execute in " + (fallen ? "celestialascent:fallen_stars" : "minecraft:overworld") + " run tp @s 0 206 -12");
         if (!fallen) return;
         cmd(p, "fill -30 213 -22 0 226 26 minecraft:air");

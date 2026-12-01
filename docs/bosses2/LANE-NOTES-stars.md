@@ -373,7 +373,8 @@ The review rated the lane "ready after fixes". What changed for the seraph (test
   `judgementPillarLightsWhatItStrikes`, `judgementStrikesItsCircleOnly`: 0.1 inside struck, 0.25 outside not). The
   renderer caps a beam's flares now (LANE-GUIDE §3.10), so no pillar grows a cap over its top.
 - **Hotter light**: the nova, its wall and the shells are `NOVA_GOLD` 0xFFF0C4 (the old gold read brown in the ring);
-  the nova's ring starts a tick before the zone fills (it leads), its wall (`novaWall`) a rim of light (`Fx2.RIM`).
+  the nova's ring starts a tick before the zone fills (it leads). (A low wall of light riding on the ring, a rim
+  dome 1.4 high, was tried and dropped: seen from eye height its whole top is edge-on and read as a white disc.)
 - **Rim shells** (`StarFx.bubble`: a sphere of light drawn as a rim, clear face-on): the death's dissolve
   (`_death_t98`), the stage-3 burst (`_phase3_t23`), the choir's burst and the stage burst's feathers' shell.
 - **Feathers fly over the cone**: the gust and the feather storm throw their feathers up and out over the cone
@@ -1522,8 +1523,9 @@ supernova mix of stage c cost 40 972 at high, not the 56 770 written here before
   by that offset (`flareOffset`), so the flare reaches nobody 0.25 outside its line on either side, all along it
   (`flareTouchesNobodyOutsideItsLine`, through the whole hit, `flareTouches`); 0.1 inside is burned. Whole beams through
   `Fx2Hits.beamExtend` (`wholeBeam`).
-- **Rim shells**: the flash on the flier (`_sky_t7`), the sunburst, the solar wind's front, the hidden target's dome and
-  the death's flashes.
+- **Rim shells**: the flash on the flier (`_sky_t7`), the hidden target's dome and the death's flashes. The low ground
+  domes (the sunburst's, the solar wind's front) stay plain light: a rim dome a few blocks high is edge-on from eye
+  height and turns white all over.
 - **Cap**: a rain glob is its streak and its splash only (no flash, no sheet over its little patch: its sun fire glows by
   itself), so five waves on four players stay within the clients' 64 effects.
 - Showcase: the flare aimed east (`"east"`: its line clear of the dais that hid it) from the south-west and from beside

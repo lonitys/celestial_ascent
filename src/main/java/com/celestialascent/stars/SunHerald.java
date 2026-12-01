@@ -707,8 +707,7 @@ public class SunHerald extends CelestialBoss {
         Vec3 c = position();
         // a shell of sunlight bursting out over its circle, the ground flashing white-gold, heat and embers rising
         Vec3 g = aimZone.origin();
-        fx(Fx2.dome(g, SUNBURST_RADIUS, 6).height(SUNBURST_RADIUS * 0.5).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD)
-                .with(Fx2.RIM));
+        fx(Fx2.dome(g, SUNBURST_RADIUS, 6).height(SUNBURST_RADIUS * 0.5).material(Fx2.Material.LIGHT).color(SUN).with(Fx2.SPREAD));
         fx(Fx2.pool(g, SUNBURST_RADIUS, 14).material(Fx2.Material.LIGHT).color(SUN));
         fx(Fx2.embers(g, 4, 5, 30).density(1.2));
         sl().sendParticles(ParticleTypes.FLAME, c.x, c.y + 1, c.z, 20, 3, 1, 3, 0.2);
@@ -1043,7 +1042,7 @@ public class SunHerald extends CelestialBoss {
         for (LivingEntity e : enemiesIn(zone)) throwFrom(e, c, WIND_SPEED, WIND_LIFT);
         // a low front of wind and sunlight rolling out over its circle (a spreading shell, a ring under it)
         Vec3 g = zone.origin();
-        fx(Fx2.dome(g, WIND_RADIUS, 7).height(2.6).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD).with(Fx2.RIM));
+        fx(Fx2.dome(g, WIND_RADIUS, 7).height(2.6).material(Fx2.Material.LIGHT).color(SUN_HOT).with(Fx2.SPREAD));
         fx(Fx2.pool(g, WIND_RADIUS, 7).inner(WIND_RADIUS - 2).material(Fx2.Material.LIGHT).color(SUN).with(Fx2.SPREAD));
         playSound(SoundEvents.WIND_CHARGE_BURST.value(), 2.5f, 0.6f);
     }

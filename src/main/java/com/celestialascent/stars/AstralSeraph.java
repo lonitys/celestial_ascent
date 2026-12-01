@@ -227,8 +227,6 @@ public class AstralSeraph extends FlyingBoss {
     public static final double PILLAR_WIDTH = 1.0, PILLAR_CORE = 0.45, JUDGEMENT_WIDTH = 1.2, JUDGEMENT_CORE = 0.55;
     /** Life of the nova's ring of light: it starts a tick before the impact and races out a tick past the last step. */
     public static final int NOVA_FX_TICKS = NOVA_TICKS + 2;
-    /** How high the low wall of light riding on the nova's ring stands (blocks): it leads the ring, seen from anywhere. */
-    public static final double NOVA_WALL = 1.4;
     /** Clip ticks of the stage changes' bursts (phase2 bursts open on 16, phase3's great beat on 20). */
     public static final int PHASE2_BURST = 16, PHASE3_BEAT = 20;
     /** Sprays of feathers the intro's opening cocoon, a stage change's burst and the death's dissolve throw off. */
@@ -404,7 +402,6 @@ public class AstralSeraph extends FlyingBoss {
                     if (i == impact - 1) {
                         Fx2.Spec ring = novaSpec(novaCentre);
                         novaRing = StarFx.drawn(runFx(ring), ring); // as sent (its seed filled in): what its steps strike with
-                        runFx(novaWall(novaCentre));
                     }
                 })
                 .onImpact((b, t, i) -> nova())
@@ -891,17 +888,6 @@ public class AstralSeraph extends FlyingBoss {
         double r = NOVA_SPEED * NOVA_FX_TICKS;
         return Fx2.pool(c, r, NOVA_FX_TICKS).inner(r - 2 * NOVA_BAND).height(0.3).material(Fx2.Material.LIGHT).color(NOVA_GOLD)
                 .with(Fx2.SPREAD);
-    }
-
-    /**
-     * The low wall of light riding on the nova's ring: a dome {@link #NOVA_WALL} high spreading exactly as the ring does
-     * (same reach, same life: its foot is the ring's outer edge at every tick), drawn as a rim of light ({@code Fx2.RIM}):
-     * clear over the arena, a bright line at the ring, so the ring leads whatever its zone's fill shows.
-     */
-    public static Fx2.Spec novaWall(Vec3 c) {
-        double r = NOVA_SPEED * NOVA_FX_TICKS;
-        return Fx2.dome(c, r, NOVA_FX_TICKS).height(NOVA_WALL).material(Fx2.Material.LIGHT).color(NOVA_GOLD).with(Fx2.SPREAD)
-                .with(Fx2.RIM);
     }
 
     /** What the nova's step {@code k} strikes: the band of its ring drawn now, k + 1 ticks into it. A GameTest hook too. */
