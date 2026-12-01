@@ -945,7 +945,7 @@ public class NebulaLeviathan extends FlyingBoss {
     private Fx2.Spec devourVortex(int ticks) {
         Vec3 mouth = maw(aimDir);
         Vec3 out = mouth.add(aimDir.scale(DEVOUR_VORTEX_REACH)).add(0, DEVOUR_VORTEX_LIFT, 0);
-        return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.7).material(Fx2.Material.NEBULA);
+        return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.6).material(Fx2.Material.NEBULA);
     }
 
     /**
@@ -959,11 +959,13 @@ public class NebulaLeviathan extends FlyingBoss {
         Vec3 mouth = maw(aimDir), axis = aimDir.scale(DEVOUR_VORTEX_REACH).add(0, DEVOUR_VORTEX_LIFT, 0);
         attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.72)), DEVOUR_VORTEX_RADIUS * 0.58, ticks).inner(0.35)
                 .material(Fx2.Material.NEBULA).with(Fx2.COUNTER_CLOCKWISE));
+        attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.45)), DEVOUR_VORTEX_RADIUS * 0.3, ticks).inner(0.12)
+                .material(Fx2.Material.NEBULA)); // a third, tightest band turning fastest, the first way
         attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.16)), 1.1, ticks).inner(0.12).material(Fx2.Material.LIGHT)
                 .color(DEVOUR_THROAT));
         Vec3 pull = axis.normalize().scale(-DEVOUR_STREAM); // toward the maw, blocks a second
         attackFx(Fx2.stardust(mouth.add(axis.scale(0.55)).subtract(0, DEVOUR_VORTEX_RADIUS * 0.7, 0), DEVOUR_VORTEX_RADIUS * 0.8,
-                DEVOUR_VORTEX_RADIUS * 1.4, ticks).density(1.6).color(VIOLET).wind(pull.x, pull.y, pull.z));
+                DEVOUR_VORTEX_RADIUS * 1.4, ticks).density(2.6).color(VIOLET).wind(pull.x, pull.y, pull.z));
     }
 
     /** The devour's glowing throat (light at its maw) and how fast its star dust streams in (blocks a second). */
@@ -974,7 +976,7 @@ public class NebulaLeviathan extends FlyingBoss {
      * The devour's vortex: how far out its wide end reaches, how much higher than its maw it lies, how wide it opens (a
      * mouth 4.4 wide filled the view of a player standing in the circle at eye level; nebula thins near the camera too).
      */
-    public static final double DEVOUR_VORTEX_REACH = 7, DEVOUR_VORTEX_LIFT = 2.0, DEVOUR_VORTEX_RADIUS = 3.2;
+    public static final double DEVOUR_VORTEX_REACH = 6.5, DEVOUR_VORTEX_LIFT = 2.0, DEVOUR_VORTEX_RADIUS = 2.8;
 
     /**
      * The swallow: everyone in the circle before its maw is hurt (ultimate damage: the running ultimate's active ticks),

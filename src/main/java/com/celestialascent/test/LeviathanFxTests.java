@@ -274,11 +274,11 @@ public final class LeviathanFxTests {
         force(h, boss, a, p);
         h.runAfterDelay(START + 2 + NebulaLeviathan.DEVOUR_PULL_FROM + 2, () -> {
             List<Fx2.Handle> vortex = new ArrayList<>(of(boss.runFx(), Kind.FUNNEL));
-            CoreTests.eq(h, 3, vortex.size(), "the devour's whirlpool: its vortex, a second spiral band inside it, its throat");
+            CoreTests.eq(h, 4, vortex.size(), "the devour's whirlpool: its vortex, two spiral bands inside it, its throat");
             vortex.sort(java.util.Comparator.comparingDouble(f -> -f.spec().width()));
             check(h, vortex.get(1).spec().has(Fx2.COUNTER_CLOCKWISE) != vortex.get(0).spec().has(Fx2.COUNTER_CLOCKWISE),
                     "its inner band turns the other way");
-            check(h, vortex.get(2).spec().material() == Fx2.Material.LIGHT, "a glowing throat at its maw");
+            check(h, vortex.stream().anyMatch(f -> f.spec().material() == Fx2.Material.LIGHT), "a glowing throat at its maw");
             check(h, of(boss.runFx(), Kind.VOLUME).stream().anyMatch(f -> f.spec().material() == Fx2.Material.NEBULA),
                     "star dust streaming in");
             Spec s = vortex.getFirst().spec();
