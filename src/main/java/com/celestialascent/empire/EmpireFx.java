@@ -59,23 +59,25 @@ public final class EmpireFx {
     public static final double FOOT_BAND = 1.1;
 
     /**
-     * A blast over a circle (the polish pass: these shells read as translucent lenses): a shell racing out over it at a
-     * steady speed ({@link Fx2#SPREAD}) to {@code radius}, {@code height} high, and a ring racing out at its foot with it
-     * (a {@code SPREAD} ring pool on its ring grid, {@link #FOOT_BAND} wide: the blast's leading edge on the ground, as the
-     * Herald's supernova has). With {@code rim} the shell is drawn as a rim ({@link Fx2#RIM}: light white-bright edge-on
+     * A blast over a circle (the polish pass: these shells read as translucent lenses): a shell over it, {@code radius}
+     * wide and {@code height} high, swelling to its size in its first ticks as before (it stands over the circle the hit
+     * struck), and a ring racing out at its foot (a {@link Fx2#SPREAD} ring pool on its ring grid, {@link #FOOT_BAND}
+     * wide, out to its edge in about half the shell's life: the blast's leading edge on the ground, as the Herald's
+     * supernova has; a shell that spread at a steady speed lagged far behind the hit). With {@code rim} the shell is
+     * drawn as a rim ({@link Fx2#RIM}: light white-bright edge-on
      * and clear face-on, void dark edge-on with a violet glow along its silhouette) — only for a shell tall enough to be
      * seen as one from a player's eyes (a low one is edge-on all over and would turn to a solid band). {@code colour} 0:
      * the material's own. Looks only: the move's hit is its zone. Returns the shell.
      */
     public static Fx2.Handle blast(CelestialBoss boss, Vec3 c, double radius, double height, int ticks, Fx2.Material m, int colour,
                                    boolean rim) {
-        Fx2.Spec shell = Fx2.dome(c, radius, ticks).height(height).material(m).with(Fx2.SPREAD);
+        Fx2.Spec shell = Fx2.dome(c, radius, ticks).height(height).material(m);
         if (!rim || m != Fx2.Material.VOID) shell = shell.with(Fx2.NO_BAND); // a void rim lays its band along its silhouette
         if (rim) shell = shell.with(Fx2.RIM);
         if (colour != 0) shell = shell.color(colour);
         Fx2.Handle h = boss.fx(shell);
         double r = radius + 0.3;
-        Fx2.Spec foot = Fx2.pool(c.add(0, 0.03, 0), r, ticks + 2).inner(Math.max(0.2, r - FOOT_BAND)).height(0.12)
+        Fx2.Spec foot = Fx2.pool(c.add(0, 0.03, 0), r, Math.max(5, ticks / 2 + 1)).inner(Math.max(0.2, r - FOOT_BAND)).height(0.12)
                 .material(m == Fx2.Material.VOID ? Fx2.Material.VOID : Fx2.Material.LIGHT).with(Fx2.SPREAD);
         if (colour != 0) foot = foot.color(colour);
         boss.fx(foot);
