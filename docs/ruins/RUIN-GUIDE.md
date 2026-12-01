@@ -160,7 +160,7 @@ Add a `RuinChecks.Case` (`Case.of(<Name>Site.SITE, vaultPool, sigil)` takes the 
   - Spawn the boss at its altar, then drive its arena edits: stage changes and forced attacks.
   - The edits must happen, and the arena must be identical once the boss is gone.
   - Give it its own batch.
-- **Spots:** every test that places blocks uses its own spot, 500 blocks apart, inside your ruin's coordinate band ("Parallel lanes"). It calls `RuinChecks.restore` before and after, and `keepLoaded` (an expiring ticket) instead of forcing chunks.
+- **Spots:** every test that places blocks uses its own spot, 500 blocks apart, inside your ruin's coordinate band ("Parallel lanes"). It calls `RuinChecks.restore` before and after, `keepLoaded` (an expiring ticket) instead of forcing chunks, and `RuinChecks.hold(h, area)` (the base's `FailedTestCleanup.holdGround`) for the area it places a ruin or spawns a mob in, so the base's cleanup keeps its guardians and bosses as its own (see "Merging the Bosses 2.0 base").
 - **Batches:** `ruins_<key>` and `ruins_<key>_arena` (each boss's arena round trip in its own batch), never another ruin's.
 
 ## More than one arena (the ruined capital)
@@ -331,10 +331,10 @@ Over the void the generator's ground is the world's bottom: a column with no blo
 
 The arena round-trip test (`arenaRoundTrip`) only checks that the edits happen and are restored, not the geometry. Keep the geometry by design (copy the old arena block for block, `old_arena`) and check it in the shots.
 
-## Merging the Bosses 2.0 base later
+## Merging the Bosses 2.0 base
 
-- The base's `FailedTestCleanup.dropLeftovers` drops mod mobs loaded from disk outside a running test's ground in the GameTest server. Ruin tests that place guardian minions far from the test grid and wait across chunk reloads (the vault checks: "guardians keep watch", "a guardian stays") could lose their guardians.
-- The base will exempt guardians (being fixed there). After the next base merge, run the ruin tests and check the vault tests by name, not only the total.
+- The base's `FailedTestCleanup.dropLeftovers` drops mod mobs loaded from disk outside a running test's ground in the GameTest server, and a failed test's cleanup sweeps mod mobs round it by place. Ruin tests place guardians and bosses thousands of blocks from their grid spots.
+- Merged (feature/bosses-2 at bd90da42): the base keeps no exemption for guardians; instead every ruin test that places a ruin or spawns a mob far from its grid spot holds that ground (`RuinChecks.hold`, in the shared checks that place a start, `SanctumChecks`, and the lane tests that place or spawn themselves). A new ruin test does the same. Suite after the merge: 1204 of 1204, three runs in a row.
 
 ## Every shot
 
