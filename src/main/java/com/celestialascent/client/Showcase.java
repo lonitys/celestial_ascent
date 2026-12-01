@@ -1732,6 +1732,7 @@ public final class Showcase {
         tideFxShot("water_jet_eye_t10", "water_jet", 1, tz, false, 10, 6000, p -> look(p, 3.5, 200, tz - 16, 0, 201.5, tz - 4));
         // the lunge's riptide, the volley's trails, the bubble round its pig
         tideFxShot("riptide_lunge_t3", "riptide_lunge", 0, tz, false, 3, 6000, p -> look(p, -12, 204, tz - 8, 0, 200.5, tz - 7));
+        tideFxShot("riptide_lunge_t8", "riptide_lunge", 0, tz, false, 8, 6000, p -> look(p, -12, 204, tz - 8, 0, 200.5, tz - 7));
         tideFxShot("trident_volley_t2", "trident_volley", 0, tz, false, 2, 6000, p -> look(p, -12, 205, tz - 10, -1, 203, tz - 4));
         tideFxShot("bubble_prison_t6", "bubble_prison", 1, tz, false, 6, 6000, p -> look(p, -3.5, 200.5, tz - 9.5, 0, 201, tz - 6));
         // the risen tide: its surface spreading and the surge racing out, then settled
