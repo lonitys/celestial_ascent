@@ -329,8 +329,7 @@ public class StormTitan extends TitanBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimZone.origin());
                 })
-                .onImpact((b, t, i) -> throwSpear())
-                .onEnd((b, t, i) -> endAttackFx()));
+                .onImpact((b, t, i) -> throwSpear()));
 
         // Anti-air: lightning strikes a flying or perched target directly and grounds it.
         attacks.add(BossAttack.of("sky_bolt").antiAir().range(0, SKY_BOLT_RANGE).cooldown(100).weight(10)
@@ -423,8 +422,8 @@ public class StormTitan extends TitanBoss {
                     ringHits = new HashSet<>();
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     // The storm breaks over the ring: a downpour over all of it while it spreads.
-                    attackFx.add(fx(Fx2.rain(floor(aimFrom), TEMPEST_RAIN_RADIUS, 18, TEMPEST_TICKS + 6).wind(3, 0, 1.5).density(2)
-                            .material(Fx2.Material.CLOUD)));
+                    attackFx(Fx2.rain(floor(aimFrom), TEMPEST_RAIN_RADIUS, 18, TEMPEST_TICKS + 6).wind(3, 0, 1.5).density(2)
+                            .material(Fx2.Material.CLOUD));
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) {
@@ -450,7 +449,7 @@ public class StormTitan extends TitanBoss {
                     eyeWall = null;
                     eyeGather = fx(Fx2.funnel(aimZone.origin(), STORM_RADIUS * WALL_FLARE, WALL_HEIGHT, EYE_GATHER_LIFE)
                             .inner(STORM_RADIUS).material(Fx2.Material.CLOUD).with(Fx2.COUNTER_CLOCKWISE));
-                    attackFx.add(eyeGather);
+                    attackFx(eyeGather);
                     playSound(SoundEvents.ELYTRA_FLYING, 3f, 0.5f);
                 })
                 .onImpact((b, t, i) -> {
@@ -458,7 +457,7 @@ public class StormTitan extends TitanBoss {
                     // The wall closes in: the same funnel, now closing at the wall's speed (its hits read its radius).
                     Fx2.Spec wall = eyeWallSpec(aimZone.origin());
                     Fx2.Handle drawn = fx(wall);
-                    attackFx.add(drawn);
+                    attackFx(drawn);
                     eyeWall = drawn.spec() != null ? drawn.spec() : wall; // the hit reads the wall as it was sent
                     if (eyeGather != null) eyeGather.stop();
                 })
@@ -648,7 +647,7 @@ public class StormTitan extends TitanBoss {
         Fx2.Handle[] drawn = {Fx2.Handle.NONE};
         later(lead, () -> {
             drawn[0] = fx(lance);
-            attackFx.add(drawn[0]); // an attack cut before the burst stops it (onEnd)
+            attackFx(drawn[0]); // an attack cut before the burst stops it (onEnd)
         });
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.6f);
         later(SPEAR_FLIGHT, () -> spearBurst(zone));
@@ -1026,28 +1025,6 @@ public class StormTitan extends TitanBoss {
     public static final int TEMPEST_RING_EVERY = 2, TEMPEST_ARC_TICKS = TEMPEST_RING_EVERY + 2;
     /** The tempest's downpour's radius: over the whole ring at its widest. */
     public static final double TEMPEST_RAIN_RADIUS = 22;
-    /** The running attack's drawn effects that end with it (the tempest's rain, the eye's walls): stopped in its onEnd. */
-    private final List<Fx2.Handle> attackFx = new ArrayList<>();
-
-    private void stopAttackFx() {
-        for (Fx2.Handle h : attackFx) h.stop();
-        attackFx.clear();
-    }
-
-    /**
-     * An attack's end (its onEnd): cut short ({@link #attackEndedEarly}), its drawn effects stop with it (what they showed
-     * will not come); finished, they run out on their own. Either way the next attack starts with none of them.
-     */
-    private void endAttackFx() {
-        if (attackEndedEarly()) stopAttackFx();
-        else attackFx.clear();
-    }
-
-    /** The running attack's drawn effects still running (a GameTest hook). */
-    public List<Fx2.Handle> attackFx() {
-        return attackFx.stream().filter(Fx2.Handle::running).toList();
-    }
-
     /**
      * The tempest's ring drawn at radius {@code r} for {@code ticks}: arcs of lightning round it, a block or so over the
      * ground, from point to point of it (about 5 blocks each), none across a gap ({@code gaps}: the ring's two drifting

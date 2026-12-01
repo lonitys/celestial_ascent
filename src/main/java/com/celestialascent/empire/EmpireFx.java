@@ -6,14 +6,13 @@ import com.celestialascent.core.Fx2Hits;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.IntFunction;
 
 /**
  * What the Empire lane's three bosses' real effects (Fx 2.0, stage c: the Sentinel Construct, the Ender Colossus, the Void
- * Sovereign) share: a running attack's effects and how they end, instant beams, hits read from a drawn beam, beams of void,
- * rifts, and projectiles drawn as a glowing body with a trail (a mortar shell, a meteor).
+ * Sovereign) share: instant beams, hits read from a drawn beam, beams of void, rifts, and projectiles drawn as a glowing
+ * body with a trail (a mortar shell, a meteor). A running attack's effects and how they end are the framework's
+ * ({@code CelestialBoss.attackFx}).
  */
 public final class EmpireFx {
     private EmpireFx() {}
@@ -23,44 +22,6 @@ public final class EmpireFx {
      * stands at its full reach and width from its first tick. (Take {@code Fx2Hits.beamExtend} once it is public.)
      */
     public static final int INSTANT = 6;
-
-    /**
-     * A running attack's effects: started through it, they all stop at once when the attack is cut short (a stagger, a
-     * scene, its target lost: {@link #drop}), while a finished attack's run out on their own.
-     */
-    public static final class Run {
-        private final CelestialBoss boss;
-        private final List<Fx2.Handle> fx = new ArrayList<>();
-
-        public Run(CelestialBoss boss) {
-            this.boss = boss;
-        }
-
-        /** Starts an effect of the running attack. */
-        public Fx2.Handle start(Fx2.Spec spec) {
-            return add(boss.fx(spec));
-        }
-
-        /**
-         * Starts a beam of the running attack as an instant one: {@link #INSTANT} ticks in the past, so it stands at its
-         * full reach and width from its first tick (a laser, a strike: no flight), for {@code spec.ticks()} ticks from now.
-         */
-        public Fx2.Handle instant(Fx2.Spec spec) {
-            return add(EmpireFx.instant(boss, spec));
-        }
-
-        /** Counts an effect started elsewhere as the running attack's. */
-        public Fx2.Handle add(Fx2.Handle h) {
-            fx.add(h);
-            return h;
-        }
-
-        /** The attack ends: cut short ({@code early}), its effects stop at once (fading on the clients); else they run out. */
-        public void drop(boolean early) {
-            if (early) for (Fx2.Handle h : fx) h.stop();
-            fx.clear();
-        }
-    }
 
     /** A beam started {@link #INSTANT} ticks in the past (whole from its first tick), for {@code spec.ticks()} ticks from now. */
     public static Fx2.Handle instant(CelestialBoss boss, Fx2.Spec spec) {
@@ -120,17 +81,18 @@ public final class EmpireFx {
         /**
          * A shot along {@code path} (where it is on each tick from 0 at its launch to {@code flight}, where it lands): its
          * body {@code body} (a sphere spec of radius {@code radius}, any centre: it is moved onto the path) and its trail
-         * {@code trail} (a beam spec, any ends), both started now as instant ones, counted in {@code run}.
+         * {@code trail} (a beam spec, any ends), both started now as instant ones, counted as the running attack's
+         * ({@code CelestialBoss.attackFx}: a cut attack's shots go with it).
          */
-        public Shot(CelestialBoss boss, Run run, IntFunction<Vec3> path, int flight, int tail, double radius, Fx2.Spec body, Fx2.Spec trail) {
+        public Shot(CelestialBoss boss, IntFunction<Vec3> path, int flight, int tail, double radius, Fx2.Spec body, Fx2.Spec trail) {
             this.path = path;
             this.flight = flight;
             this.tail = tail;
             this.radius = radius;
             int life = flight + 4;
             Vec3 c = at(1);
-            this.body = run.add(boss.fxStartedAgo(body.ends(c.subtract(0, radius, 0), c.subtract(0, radius, 0)).ticks(life + SWELL), SWELL));
-            this.trail = run.add(EmpireFx.instant(boss, trail.ends(at(0), c).ticks(life)));
+            this.body = boss.attackFx(boss.fxStartedAgo(body.ends(c.subtract(0, radius, 0), c.subtract(0, radius, 0)).ticks(life + SWELL), SWELL));
+            this.trail = boss.attackFx(EmpireFx.instant(boss, trail.ends(at(0), c).ticks(life)));
             tick(0);
         }
 

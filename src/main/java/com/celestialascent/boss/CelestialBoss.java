@@ -177,9 +177,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Warning zones spawned through {@link #telegraph}, while they live. */
     private final List<OwnedZone> telegraphs = new ArrayList<>();
 
-    /** One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped. */
+    /**
+     * One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped, and the
+     * effects started for it ({@link #attackFx}), stopped then.
+     */
     private static final class AttackRun {
         boolean endedEarly;
+        final List<com.celestialascent.core.Fx2.Handle> effects = new ArrayList<>();
     }
 
     /**
@@ -1464,6 +1468,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             ended.onEnd.run(this, target, attackTick);
         } finally {
             endingAttack = false;
+            // its effects (attackFx): cut short, they stop now (what they showed will not come); finished, they run out
+            if (early) for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
+            run.effects.clear();
         }
         cooldowns.put(ended.baseId(), ended.cooldown);
         current = null;
@@ -2922,6 +2929,41 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     public com.celestialascent.core.Fx2.Handle fxStartedAgo(com.celestialascent.core.Fx2.Spec spec, int elapsed) {
         return fx.start(spec, elapsed);
+    }
+
+    /**
+     * Starts an effect of the running attack ({@link #fx}), kept on the attack's run: if the attack ends early (a stagger,
+     * a scene, its target lost, another attack forced over it: its delayed hits are dropped, so what the effect showed
+     * will not come) it stops then, fading out on the clients, after the attack's onEnd; a finished attack's effects run
+     * out on their own. Started while no attack runs (between two, or by a delayed hit of one that finished) it is an
+     * ordinary effect, tied to none. Server only.
+     */
+    public com.celestialascent.core.Fx2.Handle attackFx(com.celestialascent.core.Fx2.Spec spec) {
+        return attackFx(fx(spec));
+    }
+
+    /**
+     * Counts an effect started some other way (an instant beam started in the past, {@link #fxStartedAgo}) as the running
+     * attack's, as {@link #attackFx(com.celestialascent.core.Fx2.Spec)} would have; returns it.
+     */
+    public com.celestialascent.core.Fx2.Handle attackFx(com.celestialascent.core.Fx2.Handle handle) {
+        if (run != null && handle != null && handle != com.celestialascent.core.Fx2.Handle.NONE) run.effects.add(handle);
+        return handle;
+    }
+
+    /**
+     * Stops the running attack's effects ({@link #attackFx}) now, however the attack ends: for an attack whose effects
+     * must never outlive it (a downpour, a closing wall), called in its onEnd.
+     */
+    protected void stopAttackFx() {
+        if (run == null) return;
+        for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
+        run.effects.clear();
+    }
+
+    /** The running attack's effects ({@link #attackFx}) still running, oldest first; none between attacks (a GameTest hook). */
+    public List<com.celestialascent.core.Fx2.Handle> attackFx() {
+        return run == null ? List.of() : run.effects.stream().filter(com.celestialascent.core.Fx2.Handle::running).toList();
     }
 
     /** Ends every running effect of the boss on every client (they fade out); for scenes and resets. */

@@ -271,8 +271,6 @@ public class SunHerald extends CelestialBoss {
     private Vec3 riseTop, landSpot;
     private Telegraph landZone;
 
-    /** The running attack's effects: stopped if it is cut short ({@link #endRunFx}), else left to run out. */
-    private final List<Fx2.Handle> runFx = new ArrayList<>();
     /** solar_flare: its two beams now (stopped as the flare ends), and the yaw they were drawn at. */
     private Fx2.Handle flareBeam = Fx2.Handle.NONE, flareStrip = Fx2.Handle.NONE;
     private float flareDrawnYaw;
@@ -329,7 +327,6 @@ public class SunHerald extends CelestialBoss {
                     flareBeam.stop(); // however it ends: the beam goes out with the flare
                     flareStrip.stop();
                     flareBeam = flareStrip = Fx2.Handle.NONE;
-                    endRunFx();
                 }));
 
         // A blast of sunlight round it: everyone in the circle is hurt and thrown back (never off the island).
@@ -340,8 +337,7 @@ public class SunHerald extends CelestialBoss {
                     telegraph(aimZone);
                     playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.6f);
                 })
-                .onImpact((b, t, i) -> sunburst(b.currentAttack().activeTicks()))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> sunburst(b.currentAttack().activeTicks())));
 
         // A ring of fire races out from under it over the arena: jump over it.
         attacks.add(BossAttack.of("corona_ring").range(0, CORONA_RADIUS).cooldown(120).weight(10).persists()
@@ -356,13 +352,12 @@ public class SunHerald extends CelestialBoss {
                     // its ring of light starts a tick before the impact: on the impact it is where the first step strikes
                     if (i == b.currentAttack().impactTick() - 1) {
                         Spec ring = coronaSpec(aimZone.origin());
-                        coronaRing = StarFx.drawn(runFx(ring), ring); // as sent (its seed filled in): what its steps strike with
+                        coronaRing = StarFx.drawn(attackFx(ring), ring); // as sent (its seed filled in): what its steps strike with
                     }
                 })
                 .onImpact((b, t, i) -> corona(aimZone.origin()))
                 .onEnd((b, t, i) -> {
                     coronaRing = null;
-                    endRunFx();
                 }));
 
         // Three sweeps of its staff in front of it, each aimed where its target is as the last one lands: back away.
@@ -376,8 +371,7 @@ public class SunHerald extends CelestialBoss {
                     playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.5f, 0.6f);
                 })
                 .onTick((b, t, i) -> holdFacing(dawnAim))
-                .onImpact((b, t, i) -> sweep(0))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> sweep(0)));
 
         // Anti-air: sunspears flung at a flying or perched target, which pull it down (grounded).
         attacks.add(BossAttack.of("skyward_spears").antiAir().range(0, SKY_RANGE).cooldown(120).weight(10)
@@ -393,8 +387,7 @@ public class SunHerald extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(t.position());
                 })
-                .onImpact((b, t, i) -> skySpears(t))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> skySpears(t)));
     }
 
     private void registerStageTwo() {
@@ -407,7 +400,6 @@ public class SunHerald extends CelestialBoss {
                     eclipseSky(b.currentAttack().duration());
                     playSound(SoundEvents.WARDEN_SONIC_CHARGE, 3f, 0.5f);
                 })
-                .onEnd((b, t, i) -> endRunFx())
                 // The sky darkens as the first strike falls, for about as long as the strikes come.
                 .onImpact((b, t, i) -> {
                     for (LivingEntity e : enemiesIn(position(), ECLIPSE_REACH + 8)) {
@@ -431,8 +423,7 @@ public class SunHerald extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP && !spearLines.isEmpty()) holdFacing(position().add(aimDir));
                 })
-                .onImpact((b, t, i) -> volley())
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> volley()));
 
         // Gap breaker: a blast of solar wind throws everyone near it about 8 blocks away (never off the island).
         attacks.add(BossAttack.of("solar_wind").phase(1).range(0, WIND_TRIGGER).cooldown(160).weight(12).persists()
@@ -443,8 +434,7 @@ public class SunHerald extends CelestialBoss {
                     telegraph(aimZone);
                     playSound(SoundEvents.ELYTRA_FLYING, 2f, 1.4f);
                 })
-                .onImpact((b, t, i) -> solarWind(aimZone))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> solarWind(aimZone)));
     }
 
     private void registerStageThree() {
@@ -464,8 +454,7 @@ public class SunHerald extends CelestialBoss {
                     if (i % 4 == 0) Fx.ring(sl(), ParticleTypes.FLAME, position().add(0, getBbHeight() / 2, 0), 6 - i * 0.09, 10, 0);
                     if (i % 20 == 0) playSound(SoundEvents.BEACON_POWER_SELECT, 3f, 0.5f + i / 60f);
                 })
-                .onImpact((b, t, i) -> supernova(aimZone, b.currentAttack().activeTicks()))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> supernova(aimZone, b.currentAttack().activeTicks())));
 
         // Gap closer: it rises 8 blocks, rains fire round its target for 5 s, and comes down on it.
         attacks.add(BossAttack.of("heliacal_rise").gapCloser().phase(2).range(0, 30).cooldown(300).weight(8).persists()
@@ -492,7 +481,6 @@ public class SunHerald extends CelestialBoss {
                 .onEnd((b, t, i) -> {
                     setNoGravity(false);
                     landSpot = null;
-                    endRunFx();
                 }));
     }
 
@@ -810,25 +798,9 @@ public class SunHerald extends CelestialBoss {
         return Telegraph.ring(ring.from(), Fx2Hits.poolInner(ring, k + 1), Fx2Hits.poolRadius(ring, k + 1));
     }
 
-    /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
-    private Fx2.Handle runFx(Spec spec) {
-        Fx2.Handle h = fx(spec);
-        runFx.add(h);
-        return h;
-    }
-
-    /**
-     * The running attack ends: cut short (a stagger, a scene, its target lost, another forced over it; its delayed hits
-     * are dropped), its effects stop now and fade out; finished, they run out on their own.
-     */
-    private void endRunFx() {
-        if (attackEndedEarly()) runFx.forEach(Fx2.Handle::stop);
-        runFx.clear();
-    }
-
     /** The running attack's effects still running: a GameTest hook. */
     public List<Fx2.Handle> runFx() {
-        return runFx.stream().filter(Fx2.Handle::running).toList();
+        return attackFx();
     }
 
     /** Rays of sunlight from {@code o} to each of {@code ends}, for a moment ({@code ticks}): a slash, a burst, a dawn. */
@@ -902,7 +874,7 @@ public class SunHerald extends CelestialBoss {
         List<Fx2.Handle> spears = new ArrayList<>();
         for (int k = 0; k < 3; k++) {
             Vec3 jitter = new Vec3(random.nextGaussian() * 0.5, random.nextGaussian() * 0.3, random.nextGaussian() * 0.5);
-            spears.add(runFx(Fx2.beam(from.add(jitter.scale(0.4)), to.add(jitter), 0.3, 6 * SKY_FLIGHT).inner(0.1).color(SUN)));
+            spears.add(attackFx(Fx2.beam(from.add(jitter.scale(0.4)), to.add(jitter), 0.3, 6 * SKY_FLIGHT).inner(0.1).color(SUN)));
         }
         later(SKY_FLIGHT + 3, () -> spears.forEach(Fx2.Handle::stop));
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.8f);
@@ -931,8 +903,8 @@ public class SunHerald extends CelestialBoss {
             Telegraph zone = Telegraph.circle(at, ECLIPSE_RADIUS);
             telegraph(zone, stageColor(), ECLIPSE_FALL);
             Spec pillar = eclipsePillar(at);
-            runFx(Fx2.beam(at.add(0, ECLIPSE_HEIGHT, 0), at, 0.16, ECLIPSE_FALL).inner(0.05).color(SUN_HOT).with(Fx2.PULSE)); // its aim
-            later(ECLIPSE_FALL - PILLAR_LEAD, () -> runFx(pillar));
+            attackFx(Fx2.beam(at.add(0, ECLIPSE_HEIGHT, 0), at, 0.16, ECLIPSE_FALL).inner(0.05).color(SUN_HOT).with(Fx2.PULSE)); // its aim
+            later(ECLIPSE_FALL - PILLAR_LEAD, () -> attackFx(pillar));
             later(ECLIPSE_FALL, () -> {
                 // where the pillar of sunlight strikes: its whole circle lights up (what it strikes), embers fly
                 fx(eclipseImpact(at));
@@ -951,10 +923,10 @@ public class SunHerald extends CelestialBoss {
      */
     private void eclipseSky(int ticks) {
         Vec3 sky = position().add(0, ECLIPSE_SUN_UP, 0);
-        runFx(StarFx.bubble(sky, ECLIPSE_CORONA, ticks, SUN_HOT));
-        runFx(Fx2.dome(sky.subtract(0, ECLIPSE_MOON_R, 0), ECLIPSE_MOON_R, ticks).height(ECLIPSE_MOON_R).with(Fx2.SPHERE)
+        attackFx(StarFx.bubble(sky, ECLIPSE_CORONA, ticks, SUN_HOT));
+        attackFx(Fx2.dome(sky.subtract(0, ECLIPSE_MOON_R, 0), ECLIPSE_MOON_R, ticks).height(ECLIPSE_MOON_R).with(Fx2.SPHERE)
                 .material(Fx2.Material.VOID).color(ECLIPSE_MOON));
-        runFx(Fx2.motes(base(position()).subtract(0, 2, 0), ECLIPSE_DARK_R, ECLIPSE_DARK_H, ticks).density(1.0));
+        attackFx(Fx2.motes(base(position()).subtract(0, 2, 0), ECLIPSE_DARK_R, ECLIPSE_DARK_H, ticks).density(1.0));
     }
 
     /**
@@ -999,7 +971,7 @@ public class SunHerald extends CelestialBoss {
             Vec3 end = line.origin().add(d.scale(line.length())).add(0, 0.4, 0);
             // a spear of sunlight: a beam whose head (the spear) reaches the line's end as it lands, its light trailing
             Fx2.Handle[] spear = {Fx2.Handle.NONE};
-            later(toHit - SPEAR_FLIGHT, () -> spear[0] = runFx(Fx2.beam(front(0.6, 0.8), end, 0.32, 6 * SPEAR_FLIGHT).inner(0.1).color(SUN)));
+            later(toHit - SPEAR_FLIGHT, () -> spear[0] = attackFx(Fx2.beam(front(0.6, 0.8), end, 0.32, 6 * SPEAR_FLIGHT).inner(0.1).color(SUN)));
             later(toHit + 3, () -> spear[0].stop());
         }
         spearLines = lines;
@@ -1100,7 +1072,7 @@ public class SunHerald extends CelestialBoss {
         Vec3 core = position().add(0, getBbHeight() / 2, 0);
         for (LivingEntity e : novaReach(core, base(position()))) {
             if ((e instanceof Player || e == getTarget()) && coverBetween(core, e).getType() == HitResult.Type.MISS) {
-                runFx(Fx2.beam(core, e.getEyePosition(), 0.14, NOVA_TELL_EVERY + 1).inner(0.05).color(SUN_HOT).with(Fx2.PULSE));
+                attackFx(Fx2.beam(core, e.getEyePosition(), 0.14, NOVA_TELL_EVERY + 1).inner(0.05).color(SUN_HOT).with(Fx2.PULSE));
             }
         }
     }
@@ -1129,8 +1101,8 @@ public class SunHerald extends CelestialBoss {
      */
     private void novaCharge(int ticks) {
         Vec3 core = position().add(0, getBbHeight() / 2, 0);
-        runFx(StarFx.bubble(core, 2.4, ticks + 1, SUN_HOT));
-        runFx(Fx2.embers(base(position()), 7, 7, ticks).density(1.6));
+        attackFx(StarFx.bubble(core, 2.4, ticks + 1, SUN_HOT));
+        attackFx(Fx2.embers(base(position()), 7, 7, ticks).density(1.6));
     }
 
     // ------------------------------------------------------------------ heliacal_rise
@@ -1156,7 +1128,7 @@ public class SunHerald extends CelestialBoss {
             // it lifts off: the ground under it flashes, a column of embers rises with it and stays under it while it hovers
             Vec3 g = base(position());
             fx(Fx2.pool(g, 2.4, 24).material(Fx2.Material.LIGHT).color(SUN));
-            runFx(Fx2.embers(g, 2.2, RISE_HEIGHT + 3, impact - RISE_CROUCH + LAND_AT).density(1.6));
+            attackFx(Fx2.embers(g, 2.2, RISE_HEIGHT + 3, impact - RISE_CROUCH + LAND_AT).density(1.6));
         }
         if (i < RISE_CROUCH) {
             setDeltaMovement(Vec3.ZERO);
@@ -1227,7 +1199,7 @@ public class SunHerald extends CelestialBoss {
         telegraph(zone, stageColor(), RAIN_FALL);
         // a ball of fire flung down from where it hovers: a streak whose head (the glob) lands with the hit
         Fx2.Handle[] streak = {Fx2.Handle.NONE};
-        later(RAIN_FALL - STREAK, () -> streak[0] = runFx(Fx2.beam(position().add(0, getBbHeight() * 0.6, 0), at, 0.5, STREAK_LIFE)
+        later(RAIN_FALL - STREAK, () -> streak[0] = attackFx(Fx2.beam(position().add(0, getBbHeight() * 0.6, 0), at, 0.5, STREAK_LIFE)
                 .inner(0.2).color(SUN_DEEP)));
         later(RAIN_FALL + 3, () -> streak[0].stop());
         later(RAIN_FALL, () -> {
@@ -1901,8 +1873,7 @@ public class SunHerald extends CelestialBoss {
         super.die(src);
         if (level().isClientSide || !dead) return;
         fallbackPatches.clear();
-        nextKindle = -1;
-        runFx.clear(); // its effects all ended with the death (CelestialBoss.die)
+        nextKindle = -1; // its effects all ended with the death (CelestialBoss.die)
         flareBeam = flareStrip = heat = Fx2.Handle.NONE;
     }
 

@@ -283,8 +283,6 @@ public class TideTitan extends TitanBoss {
     private final List<TideBubble> bubbles = new ArrayList<>();
     /** Its tridents in flight or stuck in the ground (discarded after 80 ticks, or with the titan). */
     private final List<ThrownTrident> tridents = new ArrayList<>();
-    /** The running attack's effects: stopped when it is cut short (a stagger, a scene, its target lost), else left to end. */
-    private final List<Fx2.Handle> runFx = new ArrayList<>();
     /** The running water_jet's tube (its hits follow it), or null. */
     private Fx2.Handle jetFx;
     /** The running tsunami's wave (started in its windup, pre-rolled), or {@link Fx2.Handle#NONE}. */
@@ -322,7 +320,6 @@ public class TideTitan extends TitanBoss {
         attacks.add(BossAttack.of("tidal_wave").range(0, 14).cooldown(90).weight(12)
                 .windup(16).active(WAVE_STEPS + 1).recovery(12)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimFrom = position();
                     aimDir = flatDirTo(t);
                     Vec3 from = floor(aimFrom);
@@ -333,24 +330,23 @@ public class TideTitan extends TitanBoss {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimFrom.add(aimDir));
                 })
                 .onImpact((b, t, i) -> tidalWave())
-                .onEnd((b, t, i) -> cutFx()));
+                .onEnd((b, t, i) -> forgetRunFx()));
 
         // A whirlpool around it: everything within its reach is drawn round and in, and its eye stings. Both are channels.
         // The whirlpool itself opens through the windup, its eye as wide as the eye that stings.
         attacks.add(BossAttack.of("whirlpool").range(0, 16).cooldown(160).weight(9)
                 .windup(10).active(40).recovery(14)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimFrom = position();
                     aimZone = Telegraph.circle(floor(aimFrom), WHIRL_RADIUS);
                     telegraph(aimZone);
                     playSound(SoundEvents.BUBBLE_COLUMN_WHIRLPOOL_AMBIENT, 2f, 0.6f);
                     BossAttack a = b.currentAttack();
                     settleTide();
-                    runFx(Fx2.whirlpool(waterTop(aimZone.origin()), whirlRadius(aimZone.origin()), a.impactTick() + a.activeTicks() + WHIRL_CLOSE)
+                    attackFx(Fx2.whirlpool(waterTop(aimZone.origin()), whirlRadius(aimZone.origin()), a.impactTick() + a.activeTicks() + WHIRL_CLOSE)
                             .inner(WHIRL_EYE));
                 })
-                .onEnd((b, t, i) -> cutFx())
+                .onEnd((b, t, i) -> forgetRunFx())
                 .onImpact((b, t, i) -> {
                     int active = b.currentAttack().activeTicks();
                     telegraphChannel(aimZone, active);
@@ -366,9 +362,8 @@ public class TideTitan extends TitanBoss {
         attacks.add(BossAttack.of("riptide_lunge").gapCloser().range(4, 20).cooldown(180).weight(8)
                 .windup(LUNGE_WINDUP).active(LUNGE_TICKS + 1).recovery(16)
                 .when((b, t) -> isEnemy(t)) // never lunges at a target it could not hurt (creative)
-                .onEnd((b, t, i) -> cutFx())
+                .onEnd((b, t, i) -> forgetRunFx())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("riptide_lunge");
                     aimFrom = position();
                     aimDir = flatDirTo(t);
@@ -385,9 +380,8 @@ public class TideTitan extends TitanBoss {
         attacks.add(BossAttack.of("trident_volley").antiAir().range(0, VOLLEY_RANGE).cooldown(120).weight(10)
                 .windup(15).active(VOLLEY_FLIGHT + 2).recovery(12)
                 .when((b, t) -> airborne(t))
-                .onEnd((b, t, i) -> cutFx())
+                .onEnd((b, t, i) -> forgetRunFx())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     playSound(SoundEvents.TRIDENT_RETURN, 2.5f, 0.6f);
                     // The warning goes to the one it is aimed at, not to everyone on the ground.
                     if (t instanceof Player p) {
@@ -408,7 +402,6 @@ public class TideTitan extends TitanBoss {
         attacks.add(BossAttack.of("water_jet").phase(1).range(2, 20).cooldown(100).weight(10)
                 .windup(12).active(24).recovery(12)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     jetFx = null;
                     aimFrom = position();
                     aimDir = flatDirTo(t);
@@ -420,14 +413,14 @@ public class TideTitan extends TitanBoss {
                     Fx2.Spec jet = jetSpec(a.activeTicks());
                     int lead = jetLead(jet);
                     // onStart runs a tick before onTick(0): this starts it `lead` ticks before the impact
-                    later(1 + a.impactTick() - lead, () -> jetFx = runFx(jet));
+                    later(1 + a.impactTick() - lead, () -> jetFx = attackFx(jet));
                 })
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     Vec3 end = waterTop(floor(aimZone.origin().add(aimDir.scale(aimZone.length()))));
-                    runFx(Fx2.pool(end, 1.7, b.currentAttack().activeTicks() + 6).height(0.35));
+                    attackFx(Fx2.pool(end, 1.7, b.currentAttack().activeTicks() + 6).height(0.35));
                 })
-                .onEnd((b, t, i) -> cutFx())
+                .onEnd((b, t, i) -> forgetRunFx())
                 .onTick((b, t, i) -> {
                     holdFacing(position().add(aimDir));
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
@@ -440,7 +433,6 @@ public class TideTitan extends TitanBoss {
                 .windup(14).active(4).recovery(16)
                 .when((b, t) -> isEnemy(t) && (t instanceof Player || t instanceof Mob))
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("bubble_prison");
                     aimZone = Telegraph.circle(groundUnder(t), BUBBLE_ZONE);
                     telegraph(aimZone);
@@ -464,7 +456,6 @@ public class TideTitan extends TitanBoss {
                 .windup(16).active(6).recovery(18)
                 .when((b, t) -> !hasTide())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("rising_tide");
                     aimZone = Telegraph.circle(floor(position()), TIDE_RADIUS);
                     telegraph(aimZone);
@@ -481,9 +472,8 @@ public class TideTitan extends TitanBoss {
         // Ultimate: a wall of water rolls across the arena. Only a jump clears it (in the tide: swimming up).
         attacks.add(BossAttack.of("tsunami").ultimate().phase(2).range(0, 22).cooldown(360).weight(9)
                 .windup(16).active(TSUNAMI_STEPS + 1).recovery(14)
-                .onEnd((b, t, i) -> cutFx())
+                .onEnd((b, t, i) -> forgetRunFx())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("tsunami");
                     aimFrom = position();
                     aimDir = flatDirTo(t);
@@ -495,7 +485,7 @@ public class TideTitan extends TitanBoss {
                     // into its path then (onStart runs a tick before onTick(0), the impact impactTick ticks after that).
                     int ago = TSUNAMI_PREROLL - b.currentAttack().impactTick() - 1;
                     tsunamiFx = fxStartedAgo(tsunamiSpec(aimZone.origin(), aimDir), Math.max(0, ago));
-                    runFx.add(tsunamiFx);
+                    attackFx(tsunamiFx);
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimFrom.add(aimDir));
@@ -505,9 +495,8 @@ public class TideTitan extends TitanBoss {
         // Everything within its reach is dragged toward it for 2 s (less in water); then the water crashes down around it.
         attacks.add(BossAttack.of("undertow").phase(2).range(4, UNDERTOW_RADIUS).cooldown(220).weight(9)
                 .windup(16).active(UNDERTOW_PULL + 4).recovery(16)
-                .onEnd((b, t, i) -> cutFx())
+                .onEnd((b, t, i) -> forgetRunFx())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     settleTide();
                     hint("undertow");
                     aimFrom = position();
@@ -564,7 +553,7 @@ public class TideTitan extends TitanBoss {
      * Step k checks {@code k} ticks after the impact (step 0 now). A hit counts once it lands: each step tries what the
      * foot swept in the last {@link #RETRY_TICKS} ticks, so a hit the victim's damage cooldown swallowed as the crest
      * passed lands when the cooldown is over. The later steps come through later(), so a cut attack stops its hits (and
-     * {@code cutFx} its wave), and a zone over the stretch still to come fills with the wave's foot.
+     * its wave, an {@code attackFx}), and a zone over the stretch still to come fills with the wave's foot.
      */
     private void tidalWave() {
         Set<UUID> hit = new HashSet<>();
@@ -574,7 +563,7 @@ public class TideTitan extends TitanBoss {
                 stageColor(), WAVE_STEPS - 1);
         playSound(SoundEvents.GENERIC_SPLASH, 2f, 0.5f);
         Fx2.Spec spec = tidalWaveSpec(start, dir);
-        Fx2.Spec wave = drawn(runFx(spec), spec); // the spec as sent (its seed picked): the crest drawn is the crest that hits
+        Fx2.Spec wave = drawn(attackFx(spec), spec); // the spec as sent (its seed picked): the crest drawn is the crest that hits
         waveHitSpec = wave;
         for (int k = 0; k < WAVE_STEPS; k++) {
             int step = k;
@@ -606,22 +595,11 @@ public class TideTitan extends TitanBoss {
         return zone.contains(new Vec3(pos.x, zone.origin().y, pos.z));
     }
 
-    /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
-    private Fx2.Handle runFx(Fx2.Spec spec) {
-        Fx2.Handle h = fx(spec);
-        runFx.add(h);
-        return h;
-    }
-
     /**
-     * The running attack ended: cut short (before its last tick: a stagger, a scene, its target lost, another forced),
-     * its effects stop now (they fade out); ended normally, they run out on their own (a wave breaks, a whirlpool closes).
+     * The running attack ended: it forgets its jet and its tsunami (its effects, {@code attackFx}, stop with it when it is
+     * cut short and run out on their own when it finishes: a wave breaks, a whirlpool closes).
      */
-    private void cutFx() {
-        if (attackEndedEarly()) {
-            for (Fx2.Handle h : runFx) h.stop();
-        }
-        runFx.clear();
+    private void forgetRunFx() {
         jetFx = null;
         tsunamiFx = Fx2.Handle.NONE;
     }
@@ -747,7 +725,7 @@ public class TideTitan extends TitanBoss {
         // its tail following; thinner toward where it ends.
         if (lungeLength > 1) {
             Vec3 a = waterTop(from).add(0, 1.3, 0), b = waterTop(floor(from.add(dir.scale(lungeLength)))).add(0, 1.3, 0);
-            runFx(Fx2.tube(a, b, 0.22, 4 * LUNGE_TICKS).inner(0.45));
+            attackFx(Fx2.tube(a, b, 0.22, 4 * LUNGE_TICKS).inner(0.45));
         }
         for (int k = 0; k < LUNGE_TICKS; k++) {
             Runnable r = () -> lungeStep(dir, step, zone, from, hit);
@@ -791,7 +769,7 @@ public class TideTitan extends TitanBoss {
             // A trail of water behind the spear: its head flies with it (its tube's head takes a quarter of its life),
             // then it is let go and falls apart.
             if (a.distanceToSqr(b) > 1) {
-                Fx2.Handle trail = runFx(Fx2.tube(a, b, 0.16, 4 * VOLLEY_FLIGHT).inner(0.07));
+                Fx2.Handle trail = attackFx(Fx2.tube(a, b, 0.16, 4 * VOLLEY_FLIGHT).inner(0.07));
                 laterUnlessDead(VOLLEY_FLIGHT + 2, trail::stop);
             }
         }
@@ -825,7 +803,7 @@ public class TideTitan extends TitanBoss {
     private void jet(int k) {
         if (k % JET_SPLASH_EVERY == 0) { // a splash ring where it lands, now and then
             Vec3 end = waterTop(floor(aimZone.origin().add(aimDir.scale(aimZone.length()))));
-            runFx(Fx2.pool(end, 1.9, 10).inner(1.0).height(0.4)); // the attack's: a cut jet stops them too
+            attackFx(Fx2.pool(end, 1.9, 10).inner(1.0).height(0.4)); // the attack's: a cut jet stops them too
         }
         if (k % JET_EVERY == 0) {
             Fx2.Handle jet = jetFx;
@@ -921,7 +899,7 @@ public class TideTitan extends TitanBoss {
             wave = tsunamiFx.spec();
             k0 = tsunamiFx.age();
         } else {
-            wave = drawn(runFx(tsunamiSpec(origin, dir)), tsunamiSpec(origin, dir));
+            wave = drawn(attackFx(tsunamiSpec(origin, dir)), tsunamiSpec(origin, dir));
             k0 = TSUNAMI_PREROLL;
         }
         waveHitSpec = wave;
@@ -1045,7 +1023,7 @@ public class TideTitan extends TitanBoss {
             Vec3 out = new Vec3(Math.cos(a), 0, Math.sin(a));
             Vec3 from = centre.add(out.scale(UNDERTOW_RADIUS - 1)), to = centre.add(out.scale(UNDERTOW_CRASH + 1.2));
             Vec3 f = waterTop(ground(from.x, from.z, centre.y)), e = waterTop(ground(to.x, to.z, centre.y));
-            runFx(Fx2.wave(f, e, UNDERTOW_WAVE_HALF, UNDERTOW_WAVE_HEIGHT, UNDERTOW_PULL));
+            attackFx(Fx2.wave(f, e, UNDERTOW_WAVE_HALF, UNDERTOW_WAVE_HEIGHT, UNDERTOW_PULL));
         }
     }
 

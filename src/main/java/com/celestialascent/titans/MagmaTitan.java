@@ -302,8 +302,7 @@ public class MagmaTitan extends TitanBoss {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
                     breathTick(k);
-                })
-                .onEnd((b, t, i) -> endAttackFx()));
+                }));
 
         // Gap closer: it charges at its target, punches the ground before it, and a line of magma cracks runs on.
         attacks.add(BossAttack.of("magma_fist").gapCloser().range(3, 20).cooldown(120).weight(10)
@@ -342,12 +341,11 @@ public class MagmaTitan extends TitanBoss {
                     // reaches the flier on the impact
                     if (i == b.currentAttack().impactTick() - GEYSER_TELL) {
                         Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
-                        if (g != null) attackFx.add(fx(Fx2.pool(g, 1.3, GEYSER_TELL + 10).material(LAVA)));
+                        if (g != null) attackFx(Fx2.pool(g, 1.3, GEYSER_TELL + 10).material(LAVA));
                     }
                     if (i == b.currentAttack().impactTick() - FIRE_JET_LEAD) fireJet(t);
                 })
-                .onImpact((b, t, i) -> fireGeyser(t))
-                .onEnd((b, t, i) -> endAttackFx()));
+                .onImpact((b, t, i) -> fireGeyser(t)));
     }
 
     private void registerStageTwo() {
@@ -397,24 +395,23 @@ public class MagmaTitan extends TitanBoss {
                     int k = i - b.currentAttack().impactTick();
                     // the ground in each circle bubbles up, then the jets burst up out of it, at full height on the impact
                     if (k == -GEYSER_BUBBLE) {
-                        for (Telegraph z : aimZones) attackFx.add(fx(Fx2.pool(z.origin(), GEYSER_RADIUS * 0.75, GEYSER_BUBBLE + 4).material(LAVA)));
+                        for (Telegraph z : aimZones) attackFx(Fx2.pool(z.origin(), GEYSER_RADIUS * 0.75, GEYSER_BUBBLE + 4).material(LAVA));
                     }
                     if (k == -GEYSER_LEAD) {
                         List<Fx2.Spec> jets = new ArrayList<>();
                         for (Telegraph z : aimZones) {
                             Fx2.Spec jet = lavaJet(z.origin(), GEYSER_HEIGHT, 0.85, GEYSER_JET_TICKS);
                             Fx2.Handle drawn = fx(jet);
-                            attackFx.add(drawn);
+                            attackFx(drawn);
                             // a second, thinner churning jet a little off it: the geyser is not one smooth rod
                             Vec3 o = z.origin().add((random.nextDouble() - 0.5) * 0.5, 0, (random.nextDouble() - 0.5) * 0.5);
-                            attackFx.add(fx(lavaJet(o, GEYSER_HEIGHT * 0.8, 0.5, GEYSER_JET_TICKS)));
+                            attackFx(lavaJet(o, GEYSER_HEIGHT * 0.8, 0.5, GEYSER_JET_TICKS));
                             jets.add(sent(drawn, jet)); // the hit reads the spec as it was sent
                         }
                         geyserJets = jets;
                     }
                 })
-                .onImpact((b, t, i) -> lavaGeysers())
-                .onEnd((b, t, i) -> endAttackFx()));
+                .onImpact((b, t, i) -> lavaGeysers()));
     }
 
     private void registerStageThree() {
@@ -432,7 +429,6 @@ public class MagmaTitan extends TitanBoss {
                     playSound(SoundEvents.LAVA_AMBIENT, 3f, 0.4f);
                 })
                 .onImpact((b, t, i) -> erupt(aimZones))
-                .onEnd((b, t, i) -> endAttackFx())
                 .onTick((b, t, i) -> {
                     int k = i - b.currentAttack().impactTick();
                     // each set's walls of lava burst up so they stand at full height as it erupts
@@ -708,36 +704,14 @@ public class MagmaTitan extends TitanBoss {
      * flames leave it. Exported as the point "breath_mouth".
      */
     public static final Vec3 BREATH_MOUTH = new Vec3(0, 42, -26);
-    /** The running attack's drawn effects that end with it (the breath's flames): stopped in its onEnd. */
-    private final List<Fx2.Handle> attackFx = new ArrayList<>();
-
-    private void stopAttackFx() {
-        for (Fx2.Handle h : attackFx) h.stop();
-        attackFx.clear();
-    }
-
-    /**
-     * An attack's end (its onEnd): cut short ({@link #attackEndedEarly}), its drawn effects stop with it (what they showed
-     * will not come); finished, they run out on their own. Either way the next attack starts with none of them.
-     */
-    private void endAttackFx() {
-        if (attackEndedEarly()) stopAttackFx();
-        else attackFx.clear();
-    }
-
-    /** The running attack's drawn effects still running (a GameTest hook). */
-    public List<Fx2.Handle> attackFx() {
-        return attackFx.stream().filter(Fx2.Handle::running).toList();
-    }
-
     /** Ticks between two bursts of the breath's flames; how long each burst's tongues of flame live. */
     public static final int BREATH_FLICKER = 3, BREATH_TONGUE = 6;
 
     /** The heat over the breath's cone for its whole length: embers and haze rising (a camera in it sees the air shimmer). */
     private void breathHeat(int active) {
         double wide = Math.tan(Math.toRadians(BREATH_HALF_ANGLE)) * BREATH_REACH;
-        attackFx.add(fx(Fx2.embers(aimZone.origin().add(aimDir.scale(BREATH_REACH * 0.55)), wide * 0.75, 3.5, BREATH_LEAD + active + 4)
-                .density(3)));
+        attackFx(Fx2.embers(aimZone.origin().add(aimDir.scale(BREATH_REACH * 0.55)), wide * 0.75, 3.5, BREATH_LEAD + active + 4)
+                .density(3));
     }
 
     /**
@@ -755,8 +729,8 @@ public class MagmaTitan extends TitanBoss {
             double reach = BREATH_REACH * (0.65 + 0.33 * random.nextDouble());
             Vec3 e = apex.add(d.scale(reach)).add(0, 0.3 + random.nextDouble() * 1.1, 0);
             double flare = 0.4 + 0.6 * random.nextDouble();
-            attackFx.add(fx(Fx2.tube(mouth, e, 0.12 + 0.1 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(0.2 + 0.4 * random.nextDouble())
-                    .material(Fx2.Material.LIGHT).color(colors[k]).with(Fx2.TURBULENT)));
+            attackFx(Fx2.tube(mouth, e, 0.12 + 0.1 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(0.2 + 0.4 * random.nextDouble())
+                    .material(Fx2.Material.LIGHT).color(colors[k]).with(Fx2.TURBULENT));
         }
     }
 
@@ -1016,11 +990,11 @@ public class MagmaTitan extends TitanBoss {
         Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
         Vec3 foot = g != null ? g : t.position().subtract(0, 8, 0);
         Vec3 top = t.position().add(0, t.getBbHeight() + 0.8, 0);
-        attackFx.add(fx(Fx2.tube(foot, top, 0.8, GEYSER_TICKS).inner(0.45).material(LAVA).with(Fx2.TURBULENT)));
+        attackFx(Fx2.tube(foot, top, 0.8, GEYSER_TICKS).inner(0.45).material(LAVA).with(Fx2.TURBULENT));
         // embers thrown up round it as it climbs (no sheath of light: it read as a glass capsule by night; a rim-lit
         // one can come with the Stars lane's RIM mode at the merge)
-        attackFx.add(fx(Fx2.debris(foot.add(0, 0.4, 0), foot, 1.4, Fx2.Piece.LAVA_BOMB, GEYSER_TICKS + 6).count(6)
-                .height(Math.max(2, top.y - foot.y) * 0.6).inner(0.12)));
+        attackFx(Fx2.debris(foot.add(0, 0.4, 0), foot, 1.4, Fx2.Piece.LAVA_BOMB, GEYSER_TICKS + 6).count(6)
+                .height(Math.max(2, top.y - foot.y) * 0.6).inner(0.12));
     }
 
     /** Its lava pools standing (a GameTest hook). */
@@ -1267,7 +1241,7 @@ public class MagmaTitan extends TitanBoss {
     private void seams(List<Telegraph> fissures, int ticks) {
         for (Telegraph z : fissures) {
             Vec3[] l = fissureLine(z);
-            attackFx.add(fx(Fx2.wall(l[0], l[1], 0.3, ticks).width(0.4).material(LAVA))); // gone as its wall rises
+            attackFx(Fx2.wall(l[0], l[1], 0.3, ticks).width(0.4).material(LAVA)); // gone as its wall rises
         }
     }
 
@@ -1281,7 +1255,7 @@ public class MagmaTitan extends TitanBoss {
             Vec3[] l = fissureLine(z);
             Fx2.Spec w = Fx2.wall(l[0], l[1], FISSURE_WALL_HEIGHT, FISSURE_WALL_TICKS).width(1.2).material(LAVA);
             Fx2.Handle drawn = fx(w);
-            attackFx.add(drawn);
+            attackFx(drawn);
             out.add(sent(drawn, w)); // the hit reads the spec as it was sent
         }
         return out;

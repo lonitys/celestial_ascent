@@ -286,8 +286,6 @@ public class AstralSeraph extends FlyingBoss {
     private boolean choirWarned;
     private final List<Vec3> choirWells = new ArrayList<>();
     private final List<WarningZone> choirWarnings = new ArrayList<>();
-    /** The running attack's effects: stopped if it is cut short ({@link #endRunFx}), else left to run out. */
-    private final List<Fx2.Handle> runFx = new ArrayList<>();
     /** The nova's ring of light while its attack runs (it starts a tick before the impact), as it was sent, or null. */
     private Fx2.Spec novaRing;
 
@@ -318,8 +316,7 @@ public class AstralSeraph extends FlyingBoss {
                     if (k < 0 || k % LANCE_STEP != 0 || k / LANCE_STEP >= LANCE_WAVES) return;
                     for (LivingEntity e : lanceTargets(t)) lanceAt(e);
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 1.6f);
-                })
-                .onEnd((b, t, i) -> endRunFx()));
+                }));
 
         // A gust of its wings down a cone toward its target: it hurts and blows everyone in it away.
         attacks.add(BossAttack.of("wing_gust").range(0, GUST_REACH).cooldown(70).weight(11)
@@ -333,8 +330,7 @@ public class AstralSeraph extends FlyingBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(position().add(aimDir));
                 })
-                .onImpact((b, t, i) -> gust(aimZone, aimDir))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> gust(aimZone, aimDir)));
 
         // Gap closer: rears up, swoops down to its target's spot and skims through it along the strip.
         attacks.add(BossAttack.of("dive").gapCloser().range(4, 30).cooldown(90).weight(11)
@@ -354,8 +350,7 @@ public class AstralSeraph extends FlyingBoss {
                     if (i < DIVE_WINDUP) moveToward(diveStart, DIVE_WINDUP - i);           // the swoop: there on the impact
                     else if (i < DIVE_WINDUP + DIVE_SEGMENTS) moveToward(diveEnd, DIVE_WINDUP + DIVE_SEGMENTS - i); // the skim
                 })
-                .onImpact((b, t, i) -> diveSkim())
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> diveSkim()));
 
         // Its halo, thrown low along a line toward its target: it hangs at the end and comes back the same way.
         attacks.add(BossAttack.of("halo_disc").range(4, 20).cooldown(100).weight(11)
@@ -379,7 +374,6 @@ public class AstralSeraph extends FlyingBoss {
                 .onEnd((b, t, i) -> {
                     for (Display.BlockDisplay d : disc) d.discard();
                     disc = List.of();
-                    endRunFx();
                 }));
     }
 
@@ -398,16 +392,15 @@ public class AstralSeraph extends FlyingBoss {
                     int impact = b.currentAttack().impactTick();
                     // Light gathering on the ground under it as it curls into its wings; its ring starts a tick before the
                     // impact, so on the impact it covers what the first step strikes (nova).
-                    if (i == 0) runFx(Fx2.pool(novaCentre, 2.4, impact + 3).material(Fx2.Material.LIGHT).color(GOLD));
+                    if (i == 0) attackFx(Fx2.pool(novaCentre, 2.4, impact + 3).material(Fx2.Material.LIGHT).color(GOLD));
                     if (i == impact - 1) {
                         Fx2.Spec ring = novaSpec(novaCentre);
-                        novaRing = StarFx.drawn(runFx(ring), ring); // as sent (its seed filled in): what its steps strike with
+                        novaRing = StarFx.drawn(attackFx(ring), ring); // as sent (its seed filled in): what its steps strike with
                     }
                 })
                 .onImpact((b, t, i) -> nova())
                 .onEnd((b, t, i) -> {
                     novaRing = null;
-                    endRunFx();
                 }));
 
         // Blade feathers sweep down a cone toward its target, in three volleys.
@@ -423,8 +416,7 @@ public class AstralSeraph extends FlyingBoss {
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     featherVolleys(aimZone, aimDir);
-                })
-                .onEnd((b, t, i) -> endRunFx()));
+                }));
 
         // Two Crystal Wardens appear around it (at most four of its minions alive).
         attacks.add(BossAttack.of("crystal_wardens").phase(1).range(0, 40).cooldown(600).weight(6)
@@ -456,8 +448,7 @@ public class AstralSeraph extends FlyingBoss {
                     for (BlockPos p : choirSpots) telegraph(Telegraph.circle(Vec3.atBottomCenterOf(p), 1.2));
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.5f);
                 })
-                .onImpact((b, t, i) -> raiseChoir())
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> raiseChoir()));
 
         // A beam from the sky strikes where its target stood a moment ago, four times: keep moving.
         attacks.add(BossAttack.of("judgement_beam").phase(2).range(0, 32).cooldown(140).weight(10)
@@ -469,8 +460,7 @@ public class AstralSeraph extends FlyingBoss {
                     // target stands then (onStart runs a tick before onTick(0)).
                     int impact = b.currentAttack().impactTick();
                     for (int k = 0; k < BEAM_STRIKES; k++) later(1 + impact - BEAM_DELAY + k * BEAM_STEP, () -> beamMark(t));
-                })
-                .onEnd((b, t, i) -> endRunFx()));
+                }));
     }
 
     // ------------------------------------------------------------------ attack parts
@@ -565,8 +555,8 @@ public class AstralSeraph extends FlyingBoss {
         Telegraph zone = Telegraph.circle(at, LANCE_RADIUS);
         telegraph(zone, stageColor(), LANCE_FALL);
         Fx2.Spec pillar = lanceSpec(at);
-        runFx(guideSpec(at, LANCE_HEIGHT, LANCE_FALL));
-        later(LANCE_FALL - PILLAR_LEAD, () -> runFx(pillar));
+        attackFx(guideSpec(at, LANCE_HEIGHT, LANCE_FALL));
+        later(LANCE_FALL - PILLAR_LEAD, () -> attackFx(pillar));
         later(LANCE_FALL, () -> {
             shatter(at, LANCE_RADIUS, 10);
             for (LivingEntity hit : enemiesInColumn(zone, LANCE_HEIGHT)) strikeHazard(hit, LANCE_DAMAGE);
@@ -627,26 +617,9 @@ public class AstralSeraph extends FlyingBoss {
         sl().sendParticles(crystalBits(), at.x, at.y + 0.5, at.z, bits, 0.6, 0.6, 0.6, 0.2);
     }
 
-    /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
-    private Fx2.Handle runFx(Fx2.Spec spec) {
-        Fx2.Handle h = fx(spec);
-        runFx.add(h);
-        return h;
-    }
-
-    /**
-     * The running attack ends: cut short (a stagger, a scene, its target lost, another forced over it; its delayed hits
-     * are dropped), its effects stop now and fade out; finished, they run out on their own (a pillar thins, a trail
-     * fades).
-     */
-    private void endRunFx() {
-        if (attackEndedEarly()) runFx.forEach(Fx2.Handle::stop);
-        runFx.clear();
-    }
-
     /** The running attack's effects still running: a GameTest hook. */
     public List<Fx2.Handle> runFx() {
-        return runFx.stream().filter(Fx2.Handle::running).toList();
+        return attackFx();
     }
 
     /**
@@ -755,7 +728,7 @@ public class AstralSeraph extends FlyingBoss {
             Vec3 second = from.add(dir.scale(DIVE_SPACING));
             telegraph(Telegraph.line(second, from.add(dir.scale(length)), DIVE_HALF_WIDTH), stageColor(), segments - 1);
         }
-        runFx(diveTrail(from, dir, length, segments));
+        attackFx(diveTrail(from, dir, length, segments));
         playSound(SoundEvents.PHANTOM_BITE, 2f, 0.6f);
         for (int k = 0; k < segments; k++) {
             Vec3 a = from.add(dir.scale(k * DIVE_SPACING)), z = from.add(dir.scale((k + 1) * DIVE_SPACING));
@@ -810,14 +783,14 @@ public class AstralSeraph extends FlyingBoss {
         // Its light: a streak behind it on its way out (a tube's head comes in a quarter of its life: with the disc), a
         // ring of light where it hangs, and a streak back with it; each goes as the disc turns or is caught.
         Vec3 lift = new Vec3(0, DISC_HEIGHT, 0);
-        Fx2.Handle[] trail = {runFx(discTrail(from.add(lift), to.add(lift), DISC_OUT))};
+        Fx2.Handle[] trail = {attackFx(discTrail(from.add(lift), to.add(lift), DISC_OUT))};
         for (int k = 0; k <= total; k++) {
             int step = k;
             Runnable fly = () -> {
-                if (step == DISC_OUT) runFx(Fx2.pool(to.add(lift).add(0, -0.08, 0), 1.15, DISC_HANG + 7).inner(0.72)
+                if (step == DISC_OUT) attackFx(Fx2.pool(to.add(lift).add(0, -0.08, 0), 1.15, DISC_HANG + 7).inner(0.72)
                         .material(Fx2.Material.LIGHT).color(GOLD));
                 if (step == DISC_OUT + DISC_HANG - 1) trail[0].stop();
-                if (step == DISC_OUT + DISC_HANG) trail[0] = runFx(discTrail(to.add(lift), from.add(lift), DISC_BACK));
+                if (step == DISC_OUT + DISC_HANG) trail[0] = attackFx(discTrail(to.add(lift), from.add(lift), DISC_BACK));
                 if (step == total) trail[0].stop();
                 boolean outward = step < DISC_OUT + DISC_HANG;
                 double u = step <= DISC_OUT ? step / (double) DISC_OUT
@@ -926,8 +899,8 @@ public class AstralSeraph extends FlyingBoss {
         Telegraph zone = Telegraph.circle(at, BEAM_RADIUS);
         telegraph(zone, stageColor(), BEAM_DELAY);
         Fx2.Spec pillar = judgementSpec(at);
-        runFx(guideSpec(at, BEAM_HEIGHT, BEAM_DELAY));
-        later(BEAM_DELAY - PILLAR_LEAD, () -> runFx(pillar));
+        attackFx(guideSpec(at, BEAM_HEIGHT, BEAM_DELAY));
+        later(BEAM_DELAY - PILLAR_LEAD, () -> attackFx(pillar));
         later(BEAM_DELAY, () -> {
             shatter(at, BEAM_RADIUS, 7);
             for (LivingEntity e : enemiesInColumn(zone, BEAM_HEIGHT)) strikeHazard(e, BEAM_DAMAGE);
@@ -1583,7 +1556,6 @@ public class AstralSeraph extends FlyingBoss {
         choirBurstAt = -1;
         choirGlow.clear(); // its effects all ended with the death (CelestialBoss.die)
         wellGlow.clear();
-        runFx.clear();
     }
 
     @Override

@@ -311,8 +311,6 @@ public class EnderColossus extends CelestialBoss {
     private float beamYaw;
     /** Where rift_blink or portal_ambush steps out of its rift. */
     private Vec3 riftSpot;
-    /** The running attack's effects: a cut attack's go at once ({@link #dropBeams}), a finished one's run out. */
-    private final EmpireFx.Run run = new EmpireFx.Run(this);
     /**
      * The ender beam: along the ground from its pivot (what hits) and the drop from its core down to it (looks only),
      * re-aimed every tick; the ground beam as aimed the tick before ({@code Fx2Hits.beamSweepHits}). sky_inversion's
@@ -510,7 +508,7 @@ public class EnderColossus extends CelestialBoss {
                 .when((b, t) -> airborne(t))
                 .onStart((b, t, i) -> {
                     skyStruck = false;
-                    tether = run.start(voidBeam(core(), chest(t), TETHER_GLOW, TETHER_CORE, b.currentAttack().impactTick() + 1));
+                    tether = attackFx(voidBeam(core(), chest(t), TETHER_GLOW, TETHER_CORE, b.currentAttack().impactTick() + 1));
                     flare = Fx2.Handle.NONE;
                     skyFx = Fx2.Handle.NONE;
                     playSound(SoundEvents.ENDER_EYE_DEATH, 2.5f, 0.6f);
@@ -526,13 +524,13 @@ public class EnderColossus extends CelestialBoss {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) {
                         // The tether follows the flier; over its last 5 windup ticks a wider beam of void swells along it.
                         tether.aim(from, to);
-                        if (i == SKY_WINDUP - 5) flare = run.start(voidBeam(from, to, FLARE_GLOW, FLARE_CORE, 7));
+                        if (i == SKY_WINDUP - 5) flare = attackFx(voidBeam(from, to, FLARE_GLOW, FLARE_CORE, 7));
                         else flare.aim(from, to);
                         return;
                     }
                     if (i == b.currentAttack().impactTick()) {
                         tether.stop();
-                        skyFx = run.instant(voidBeam(from, to, SKY_GLOW, SKY_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE));
+                        skyFx = attackFx(EmpireFx.instant(this, voidBeam(from, to, SKY_GLOW, SKY_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE)));
                     } else {
                         skyFx.aim(from, to);
                     }
@@ -584,7 +582,7 @@ public class EnderColossus extends CelestialBoss {
                     telegraph(aimZone);
                     // Gravity turns over in its circle: star dust drifts up through it from the windup to the slam (bright
                     // enough to read by day, where dark void motes did not).
-                    run.start(Fx2.stardust(floor(position()), INVERSION_RADIUS, INVERSION_MOTES_HEIGHT, b.currentAttack().impactTick() + INVERSION_HOLD + 4)
+                    attackFx(Fx2.stardust(floor(position()), INVERSION_RADIUS, INVERSION_MOTES_HEIGHT, b.currentAttack().impactTick() + INVERSION_HOLD + 4)
                             .density(INVERSION_DUST).color(ENDER).wind(0, 1.8, 0));
                     playSound(SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.5f);
                 })
@@ -617,7 +615,7 @@ public class EnderColossus extends CelestialBoss {
                     // open), so one near its rim is pulled in full from the pull's first tick.
                     Fx2.Spec w = wellSpec(floor(position()), b.currentAttack().impactTick() + b.currentAttack().activeTicks());
                     int open = (int) Math.ceil(Fx2Hits.funnelGrow(w));
-                    well = run.add(fxStartedAgo(w.ticks(w.ticks() + open), open));
+                    well = attackFx(fxStartedAgo(w.ticks(w.ticks() + open), open));
                 })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.WINDUP) return;
@@ -778,11 +776,11 @@ public class EnderColossus extends CelestialBoss {
         Vec3 midFrom = new Vec3(pivot.x, ground + BLADE_HEIGHT / 2 + BEAM_HEIGHT / 2, pivot.z), topFrom = new Vec3(pivot.x, ground + BLADE_HEIGHT, pivot.z);
         Vec3 midTo = midFrom.add(dir.scale(out)), topTo = topFrom.add(dir.scale(out));
         if (!groundFx.running()) {
-            groundFx = run.instant(voidBeam(pivot, end, BEAM_GLOW, BEAM_CORE, life + 10).with(Fx2.PULSE));
-            dropFx = run.instant(voidBeam(from, knee, BEAM_GLOW * 0.85, BEAM_CORE * 0.85, life + 10));
+            groundFx = attackFx(EmpireFx.instant(this, voidBeam(pivot, end, BEAM_GLOW, BEAM_CORE, life + 10).with(Fx2.PULSE)));
+            dropFx = attackFx(EmpireFx.instant(this, voidBeam(from, knee, BEAM_GLOW * 0.85, BEAM_CORE * 0.85, life + 10)));
             // the blade: beams of void over it, half way up and at its top, swept with it
-            bladeMid = run.instant(voidBeam(midFrom, midTo, BLADE_GLOW, BLADE_CORE, life + 10).with(Fx2.PULSE));
-            bladeTop = run.instant(voidBeam(topFrom, topTo, BLADE_GLOW, BLADE_CORE, life + 10).with(Fx2.PULSE));
+            bladeMid = attackFx(EmpireFx.instant(this, voidBeam(midFrom, midTo, BLADE_GLOW, BLADE_CORE, life + 10).with(Fx2.PULSE)));
+            bladeTop = attackFx(EmpireFx.instant(this, voidBeam(topFrom, topTo, BLADE_GLOW, BLADE_CORE, life + 10).with(Fx2.PULSE)));
             groundBefore = groundFx.spec();
             return;
         }
@@ -830,11 +828,10 @@ public class EnderColossus extends CelestialBoss {
     }
 
     /**
-     * The running attack ends: cut short (a stagger, a scene, its target lost), its effects stop at once (fading on the
-     * clients); a finished attack's run out on their own.
+     * The running attack ends: it lets go of its beams' handles (its effects, {@code attackFx}, stop at once when it is
+     * cut short, fading on the clients, and run out on their own when it finishes).
      */
     private void dropBeams() {
-        run.drop(attackEndedEarly());
         groundFx = dropFx = bladeMid = bladeTop = tether = flare = skyFx = well = Fx2.Handle.NONE;
         groundBefore = null;
     }

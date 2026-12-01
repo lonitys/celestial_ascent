@@ -248,8 +248,6 @@ public class SentinelConstruct extends CelestialBoss {
     private Vec3 aimDir;
     private Telegraph aimZone;
     private float beamYaw, beamPitch;
-    /** The running attack's effects: a cut attack's go at once ({@link #dropBeams}), a finished one's run out. */
-    private final EmpireFx.Run run = new EmpireFx.Run(this);
     /** charge: the streak of its light behind it (re-aimed as it rams), and where the ram began. */
     private Fx2.Handle streak = Fx2.Handle.NONE;
     private Vec3 streakFrom;
@@ -329,7 +327,7 @@ public class SentinelConstruct extends CelestialBoss {
                     int k = i - impact;
                     if (k == 0) {
                         sight.stop();
-                        firing = run.instant(beamSpec(eye, end, LASER_GLOW, LASER_CORE, b.currentAttack().activeTicks() + 10).with(Fx2.PULSE));
+                        firing = attackFx(EmpireFx.instant(this, beamSpec(eye, end, LASER_GLOW, LASER_CORE, b.currentAttack().activeTicks() + 10).with(Fx2.PULSE)));
                     } else {
                         firing.aim(eye, end);
                     }
@@ -431,7 +429,7 @@ public class SentinelConstruct extends CelestialBoss {
                     }
                     if (i == impact) {
                         sight.stop();
-                        firing = run.instant(beamSpec(eye, end, TRACK_GLOW, TRACK_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE));
+                        firing = attackFx(EmpireFx.instant(this, beamSpec(eye, end, TRACK_GLOW, TRACK_CORE, b.currentAttack().activeTicks() + 6).with(Fx2.PULSE)));
                     } else {
                         firing.aim(eye, end);
                     }
@@ -555,7 +553,7 @@ public class SentinelConstruct extends CelestialBoss {
                     for (Vec3 plate : new Vec3[]{REPAIR_RIGHT, REPAIR_LEFT}) {
                         Fx2.Handle h = fx(Fx2.beam(modelPoint(plate), modelPoint(REPAIR_CORE), MEND_GLOW, life).inner(MEND_CORE)
                                 .color(MEND).with(Fx2.PULSE));
-                        run.add(h);
+                        attackFx(h);
                         mending.add(h);
                     }
                     playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.8f);
@@ -589,7 +587,7 @@ public class SentinelConstruct extends CelestialBoss {
      */
     private void startSight(double reach, int impact) {
         Vec3 eye = eye();
-        sight = run.start(beamSpec(eye, beamEnd(eye, reach), SIGHT_GLOW, SIGHT_CORE, impact + 1));
+        sight = attackFx(beamSpec(eye, beamEnd(eye, reach), SIGHT_GLOW, SIGHT_CORE, impact + 1));
         flare = Fx2.Handle.NONE;
         firing = Fx2.Handle.NONE;
     }
@@ -602,7 +600,7 @@ public class SentinelConstruct extends CelestialBoss {
     private void sightTick(int i, int impact, Vec3 eye, Vec3 end) {
         sight.aim(eye, end);
         if (impact - i == SIGHT_FLARE) {
-            flare = run.start(beamSpec(eye, end, FLARE_GLOW, FLARE_CORE, SIGHT_FLARE + 2));
+            flare = attackFx(beamSpec(eye, end, FLARE_GLOW, FLARE_CORE, SIGHT_FLARE + 2));
             playSound(SoundEvents.BEACON_POWER_SELECT, 1.5f, 2f);
         } else {
             flare.aim(eye, end);
@@ -618,7 +616,7 @@ public class SentinelConstruct extends CelestialBoss {
         Vec3 chest = position().add(0, STREAK_HEIGHT * stageSize(), 0);
         if (!streak.running()) {
             streakFrom = chest;
-            streak = run.instant(beamSpec(chest.subtract(aimDir.scale(0.2)), chest, STREAK_GLOW, STREAK_CORE, active + 4).with(Fx2.PULSE));
+            streak = attackFx(EmpireFx.instant(this, beamSpec(chest.subtract(aimDir.scale(0.2)), chest, STREAK_GLOW, STREAK_CORE, active + 4).with(Fx2.PULSE)));
         } else {
             double back = Math.max(0.2, Math.min(STREAK_LENGTH, Math.hypot(chest.x - streakFrom.x, chest.z - streakFrom.z)));
             streak.aim(chest.subtract(aimDir.scale(back)), chest);
@@ -626,7 +624,7 @@ public class SentinelConstruct extends CelestialBoss {
         if (k == active - 1) streak.stop();
         if (k % 2 == 0) {
             Vec3 feet = floor(position());
-            run.start(Fx2.debris(feet.add(0, 0.2, 0), feet.subtract(aimDir.scale(1.8 * stageSize())), 1.0 * stageSize(), Fx2.Piece.ROCK, 18)
+            attackFx(Fx2.debris(feet.add(0, 0.2, 0), feet.subtract(aimDir.scale(1.8 * stageSize())), 1.0 * stageSize(), Fx2.Piece.ROCK, 18)
                     .count(4).height(0.6).inner(0.2));
             sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, feet.x, feet.y + 0.2, feet.z, 4, 0.5, 0.05, 0.5, 0.1);
         }
@@ -730,11 +728,10 @@ public class SentinelConstruct extends CelestialBoss {
     }
 
     /**
-     * The running attack ends: cut short (a stagger, a scene, its target lost), its effects stop at once (fading on the
-     * clients); a finished attack's run out on their own.
+     * The running attack ends: it lets go of its beams' handles (its effects, {@code attackFx}, stop at once when it is
+     * cut short, fading on the clients, and run out on their own when it finishes).
      */
     private void dropBeams() {
-        run.drop(attackEndedEarly());
         mending.clear();
         sight = flare = firing = lowGround = lowDrop = streak = Fx2.Handle.NONE;
         lowBefore = null;
@@ -766,8 +763,8 @@ public class SentinelConstruct extends CelestialBoss {
         Vec3 knee = pivot.add(dir.scale(Math.max(0.1, Math.min(LOW_KNEE * stageSize(), end.distanceTo(pivot)))));
         Vec3 eye = position().add(0, 41 * s, 0).add(dir.scale(9.5 * s));
         if (!lowGround.running()) {
-            lowGround = run.instant(beamSpec(pivot, end, LOW_GLOW, LOW_CORE, life + 10).with(Fx2.PULSE));
-            lowDrop = run.instant(beamSpec(eye, knee, LOW_GLOW * 0.8, LOW_CORE * 0.8, life + 10));
+            lowGround = attackFx(EmpireFx.instant(this, beamSpec(pivot, end, LOW_GLOW, LOW_CORE, life + 10).with(Fx2.PULSE)));
+            lowDrop = attackFx(EmpireFx.instant(this, beamSpec(eye, knee, LOW_GLOW * 0.8, LOW_CORE * 0.8, life + 10)));
             lowBefore = lowGround.spec();
             return;
         }
@@ -946,7 +943,7 @@ public class SentinelConstruct extends CelestialBoss {
      * (a cut salvo's shells go with its effects) and landing on {@link #SHELL_FLIGHT}.
      */
     private EmpireFx.Shot shell(Vec3 from, Vec3 spot) {
-        return new EmpireFx.Shot(this, run, n -> shellPath(from, spot, n), SHELL_FLIGHT, SHELL_TAIL, SHELL_BODY,
+        return new EmpireFx.Shot(this, n -> shellPath(from, spot, n), SHELL_FLIGHT, SHELL_TAIL, SHELL_BODY,
                 EmpireFx.sphere(from, SHELL_BODY, SHELL_FLIGHT).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND),
                 Fx2.beam(from, spot, SHELL_TRAIL_GLOW, SHELL_FLIGHT).inner(SHELL_TRAIL_CORE).color(SHELL_TRAIL));
     }

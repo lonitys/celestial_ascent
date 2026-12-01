@@ -333,8 +333,6 @@ public class NebulaLeviathan extends FlyingBoss {
     private final List<Hazard> rifts = new ArrayList<>();
     /** The rifts' swirling nebula (one per rift), stopped as the rifts are started again or end. */
     private final List<Fx2.Handle> riftFx = new ArrayList<>();
-    /** The running attack's effects: stopped if it is cut short ({@link #endRunFx}), else left to run out. */
-    private final List<Fx2.Handle> runFx = new ArrayList<>();
     /** star_rain: the side its stars come in from (a unit vector, flat), one way for the whole shower. */
     private Vec3 starSlant = new Vec3(1, 0, 0);
 
@@ -367,8 +365,7 @@ public class NebulaLeviathan extends FlyingBoss {
                     if (i < BITE_LUNGE_FROM) moveToward(rearTo, BITE_LUNGE_FROM - i);
                     else moveToward(lungeTo, BITE_WINDUP - i);                          // there on the impact
                 })
-                .onImpact((b, t, i) -> bite(b.currentAttack().activeTicks()))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> bite(b.currentAttack().activeTicks())));
 
         // A cone of nebula toward its target: it hurts in pulses and darkens the eyes.
         attacks.add(BossAttack.of("nebula_breath").range(0, BREATH_REACH).cooldown(110).weight(11)
@@ -382,14 +379,13 @@ public class NebulaLeviathan extends FlyingBoss {
                 })
                 .onTick((b, t, i) -> {
                     holdFacing(position().add(aimDir.scale(4)));
-                    if (i == b.currentAttack().impactTick() - BREATH_JET_LEAD) runFx(breathJet(aimZone));
+                    if (i == b.currentAttack().impactTick() - BREATH_JET_LEAD) attackFx(breathJet(aimZone));
                 })
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
-                    runFx(breathCloud(aimZone, b.currentAttack().activeTicks() + 8));
+                    attackFx(breathCloud(aimZone, b.currentAttack().activeTicks() + 8));
                     breathPulses(aimZone);
-                })
-                .onEnd((b, t, i) -> endRunFx()));
+                }));
 
         // It swoops round its target and squeezes the ring it coils round: get out before it closes.
         attacks.add(BossAttack.of("coil").range(0, 18).cooldown(150).weight(9)
@@ -408,15 +404,14 @@ public class NebulaLeviathan extends FlyingBoss {
                     double a = coilAngle + Math.max(0, i - impact) * Math.PI * 2 / COIL_LAP;
                     Vec3 tangent = new Vec3(-Math.sin(a), 0, Math.cos(a));
                     holdFacing(position().add(tangent.scale(4)));
-                    if (i == COIL_WALL_FROM) runFx(coilWall(coilCentre, impact - COIL_WALL_FROM + b.currentAttack().activeTicks() + 10));
+                    if (i == COIL_WALL_FROM) attackFx(coilWall(coilCentre, impact - COIL_WALL_FROM + b.currentAttack().activeTicks() + 10));
                     if (i < COIL_SWOOP_FROM) return;
                     moveToward(coilPoint(a), i < impact ? impact - i : 1);
                 })
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     squeezes(aimZone);
-                })
-                .onEnd((b, t, i) -> endRunFx()));
+                }));
 
         // It turns its back on its target, backing toward it, and sweeps a wide cone with its tail: run past its head.
         attacks.add(BossAttack.of("tail_whip").range(0, 18).cooldown(90).weight(10)
@@ -436,8 +431,7 @@ public class NebulaLeviathan extends FlyingBoss {
                     holdFacing(position().subtract(aimDir.scale(4)));                   // its back to the target
                     if (i < TAIL_TURN) moveToward(whipTo, TAIL_TURN - i);
                 })
-                .onImpact((b, t, i) -> whip(b.currentAttack().activeTicks()))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> whip(b.currentAttack().activeTicks())));
     }
 
     private void registerStageTwo() {
@@ -450,7 +444,6 @@ public class NebulaLeviathan extends FlyingBoss {
                     starSlant = new Vec3(Math.cos(a), 0, Math.sin(a));
                     playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f);
                 })
-                .onEnd((b, t, i) -> endRunFx())
                 .onTick((b, t, i) -> {
                     // Wave k lands k * STAR_STEP ticks after the impact, so it starts falling STAR_FALL ticks before.
                     int k = i - (b.currentAttack().impactTick() - STAR_FALL);
@@ -480,7 +473,6 @@ public class NebulaLeviathan extends FlyingBoss {
                 .onImpact((b, t, i) -> burst(b.currentAttack().activeTicks()))
                 .onEnd((b, t, i) -> {
                     endBurrow();
-                    endRunFx();
                 }));
 
         // Two Starlings appear round it (at most four of its minions alive).
@@ -521,11 +513,10 @@ public class NebulaLeviathan extends FlyingBoss {
                     if (b.currentWindow() != BossAttack.Window.WINDUP) return;
                     holdFacing(position().add(aimDir.scale(4)));
                     if (i < DEVOUR_SINK) moveToward(devourAt, DEVOUR_SINK - i);
-                    if (i == DEVOUR_PULL_FROM) runFx(devourVortex(b.currentAttack().impactTick() - DEVOUR_PULL_FROM + 6));
+                    if (i == DEVOUR_PULL_FROM) attackFx(devourVortex(b.currentAttack().impactTick() - DEVOUR_PULL_FROM + 6));
                     if (i >= DEVOUR_PULL_FROM) inhale(i);
                 })
-                .onImpact((b, t, i) -> swallow(b.currentAttack().activeTicks()))
-                .onEnd((b, t, i) -> endRunFx()));
+                .onImpact((b, t, i) -> swallow(b.currentAttack().activeTicks())));
 
         // Six waves for 6 s, pull and push in turn: walk against them; its maw crushes who is pulled in.
         attacks.add(BossAttack.of("gravity_tide").phase(2).range(0, TIDE_REACH).cooldown(260).weight(8)
@@ -545,8 +536,7 @@ public class NebulaLeviathan extends FlyingBoss {
                 .onImpact((b, t, i) -> {
                     telegraphChannel(tideZone, b.currentAttack().activeTicks());
                     tideCrushes();
-                })
-                .onEnd((b, t, i) -> endRunFx()));
+                }));
     }
 
     // ------------------------------------------------------------------ aim and ground
@@ -776,7 +766,7 @@ public class NebulaLeviathan extends FlyingBoss {
         telegraph(zone, stageColor(), STAR_FALL);
         Fx2.Spec star = starStreak(at, starSlant, aimed);
         Fx2.Handle[] streak = {Fx2.Handle.NONE};
-        later(STAR_FALL - STAR_STREAK, () -> streak[0] = runFx(star));
+        later(STAR_FALL - STAR_STREAK, () -> streak[0] = attackFx(star));
         later(STAR_FALL + STAR_STREAK_HOLD, () -> streak[0].stop()); // its trail goes out after it (fading)
         later(STAR_FALL, () -> {
             starImpact(at, aimed);
@@ -807,25 +797,9 @@ public class NebulaLeviathan extends FlyingBoss {
         sl().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, starstone()), at.x, at.y + 0.4, at.z, 6, 0.6, 0.4, 0.6, 0.15);
     }
 
-    /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
-    private Fx2.Handle runFx(Fx2.Spec spec) {
-        Fx2.Handle h = fx(spec);
-        runFx.add(h);
-        return h;
-    }
-
-    /**
-     * The running attack ends: cut short (a stagger, a scene, another forced over it; its delayed hits are dropped), its
-     * effects stop now and fade out; finished, they run out on their own.
-     */
-    private void endRunFx() {
-        if (attackEndedEarly()) runFx.forEach(Fx2.Handle::stop);
-        runFx.clear();
-    }
-
     /** The running attack's effects still running: a GameTest hook. */
     public List<Fx2.Handle> runFx() {
-        return runFx.stream().filter(Fx2.Handle::running).toList();
+        return attackFx();
     }
 
     /**
@@ -1028,7 +1002,7 @@ public class NebulaLeviathan extends FlyingBoss {
             drag(e, pull ? d.reverse() : d, TIDE_PULL);
         }
         if (t % TIDE_WAVE == 0) {
-            runFx(tideWave(c, pull));
+            attackFx(tideWave(c, pull));
             playSound(pull ? SoundEvents.WARDEN_SONIC_CHARGE : SoundEvents.ENDER_DRAGON_FLAP, 2f, pull ? 0.6f : 0.5f);
         }
     }
@@ -1917,7 +1891,6 @@ public class NebulaLeviathan extends FlyingBoss {
         rifts.clear();
         riftSpots.clear();
         riftFx.clear(); // its effects all ended with the death (CelestialBoss.die)
-        runFx.clear();
     }
 
     @Override

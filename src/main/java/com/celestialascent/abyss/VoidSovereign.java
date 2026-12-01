@@ -252,8 +252,6 @@ public class VoidSovereign extends CelestialBoss {
     private Map<LivingEntity, Long> meteorHits = new HashMap<>();
     private final List<Telegraph> collapseZones = new ArrayList<>();
     private final List<Chain> chains = new ArrayList<>();
-    /** The running attack's effects: a cut attack's go at once ({@link #dropBeams}), a finished one's run out. */
-    private final EmpireFx.Run run = new EmpireFx.Run(this);
     /** void_snare's chain (its beam and its arc), its flare and its strike; black_hole's vortex (its drawn rim is the pull's reach). */
     private Fx2.Handle snare = Fx2.Handle.NONE, snareArc = Fx2.Handle.NONE, snareFlare = Fx2.Handle.NONE, snareStrike = Fx2.Handle.NONE,
             hole = Fx2.Handle.NONE;
@@ -382,13 +380,13 @@ public class VoidSovereign extends CelestialBoss {
                     // The vortex: a whirlpool of void over the pull's reach turning into an eye as wide as its core, open by
                     // the time it pulls (its drawn rim is the pull's reach, holeRadius), closing after; and the hole itself,
                     // a sphere of void hanging over the eye while it pulls.
-                    hole = run.start(holeSpec(holeGround, HOLE_WINDUP + HOLE_ACTIVE + 12));
+                    hole = attackFx(holeSpec(holeGround, HOLE_WINDUP + HOLE_ACTIVE + 12));
                     hint("black_hole");
                     playSound(SoundEvents.PORTAL_TRIGGER, 2f, 0.4f);
                 })
                 .onImpact((b, t, i) -> {
                     telegraphChannel(holeCore.steady(), HOLE_ACTIVE);
-                    run.start(Fx2.dome(holeGround.add(0, HOLE_HEIGHT - 0.8, 0), 0.8, HOLE_ACTIVE + 2).with(Fx2.SPHERE).height(0.8)
+                    attackFx(Fx2.dome(holeGround.add(0, HOLE_HEIGHT - 0.8, 0), 0.8, HOLE_ACTIVE + 2).with(Fx2.SPHERE).height(0.8)
                             .material(Fx2.Material.VOID));
                 })
                 .onTick((b, t, i) -> {
@@ -460,8 +458,8 @@ public class VoidSovereign extends CelestialBoss {
                 .when((b, t) -> airborne(t) && hasLineOfSight(t)) // never wasted through a wall
                 .onStart((b, t, i) -> {
                     snareStruck = false;
-                    snare = run.start(chainBeam(chest(), middle(t), b.currentAttack().impactTick() + 2));
-                    snareArc = run.start(chainArc(chest(), middle(t), b.currentAttack().impactTick() + 2));
+                    snare = attackFx(chainBeam(chest(), middle(t), b.currentAttack().impactTick() + 2));
+                    snareArc = attackFx(chainArc(chest(), middle(t), b.currentAttack().impactTick() + 2));
                     snareFlare = Fx2.Handle.NONE;
                     snareStrike = Fx2.Handle.NONE;
                     playSound(SoundEvents.CHAIN_PLACE, 2.5f, 0.5f);
@@ -477,13 +475,13 @@ public class VoidSovereign extends CelestialBoss {
                         // The chain follows the flier; over the last 5 windup ticks a thicker beam of void swells along it.
                         snare.aim(from, to);
                         snareArc.aim(from, to);
-                        if (i == SNARE_WINDUP - 5) snareFlare = run.start(EmpireFx.voidBeam(from, to, SNARE_FLARE_GLOW, SNARE_FLARE_CORE, 7));
+                        if (i == SNARE_WINDUP - 5) snareFlare = attackFx(EmpireFx.voidBeam(from, to, SNARE_FLARE_GLOW, SNARE_FLARE_CORE, 7));
                         else snareFlare.aim(from, to);
                         return;
                     }
                     if (i == b.currentAttack().impactTick()) {
-                        snareStrike = run.instant(EmpireFx.voidBeam(from, to, SNARE_GLOW, SNARE_CORE, b.currentAttack().activeTicks() + 6)
-                                .with(Fx2.PULSE));
+                        snareStrike = attackFx(EmpireFx.instant(this, EmpireFx.voidBeam(from, to, SNARE_GLOW, SNARE_CORE, b.currentAttack().activeTicks() + 6)
+                                .with(Fx2.PULSE)));
                     } else {
                         snare.aim(from, to);
                         snareArc.aim(from, to);
@@ -606,12 +604,12 @@ public class VoidSovereign extends CelestialBoss {
                     if (k > 0 && k % UNMAKING_EVERY == 0 && k / UNMAKING_EVERY < UNMAKING_BLINKS) unmakingBlink(t, k / UNMAKING_EVERY);
                     if (b.currentWindow() == BossAttack.Window.WINDUP && i == 1) {
                         // the dark gathers round it: star dust rushing up through a column about it (it reads by day too)
-                        run.start(Fx2.stardust(floor(position()), 3.5, 6, b.currentAttack().impactTick() + 2).density(2).color(VIOLET).wind(0, 4, 0));
+                        attackFx(Fx2.stardust(floor(position()), 3.5, 6, b.currentAttack().impactTick() + 2).density(2).color(VIOLET).wind(0, 4, 0));
                     }
                     if (b.currentWindow() == BossAttack.Window.WINDUP && i % 3 == 0) {
                         // and violet arcs crackling up out of the ground round it into its chest, closer as the blink comes
                         double a = random.nextDouble() * Math.PI * 2, r = 3.4 - 1.6 * i / (double) b.currentAttack().impactTick();
-                        run.start(Fx2.arc(floor(position()).add(Math.cos(a) * r, 0.1, Math.sin(a) * r), chest(), 4).color(VIOLET));
+                        attackFx(Fx2.arc(floor(position()).add(Math.cos(a) * r, 0.1, Math.sin(a) * r), chest(), 4).color(VIOLET));
                     }
                 })
                 .onEnd((b, t, i) -> dropBeams()));
@@ -628,7 +626,7 @@ public class VoidSovereign extends CelestialBoss {
                     if (b.currentWindow() == BossAttack.Window.WINDUP && i % 4 == 0) crackDust(floor(position()), 3, 6);
                     if (b.currentWindow() == BossAttack.Window.WINDUP && i == 1) {
                         // the void wakes under it: a ring of it spreading round its feet as it calls the throne
-                        run.start(voidRing(floor(position()), 3.2, b.currentAttack().impactTick()));
+                        attackFx(voidRing(floor(position()), 3.2, b.currentAttack().impactTick()));
                     }
                 })
                 .onImpact((b, t, i) -> startThrone())
@@ -919,7 +917,7 @@ public class VoidSovereign extends CelestialBoss {
      */
     private EmpireFx.Shot meteorShot(Vec3 at) {
         Vec3 from = meteorStart(at);
-        return new EmpireFx.Shot(this, run, n -> meteorPath(from, at, n), METEOR_FALL, METEOR_TAIL, METEOR_BODY,
+        return new EmpireFx.Shot(this, n -> meteorPath(from, at, n), METEOR_FALL, METEOR_TAIL, METEOR_BODY,
                 EmpireFx.sphere(from, METEOR_BODY, METEOR_FALL).material(Fx2.Material.VOID),
                 EmpireFx.voidBeam(from, at, METEOR_TRAIL_GLOW, METEOR_TRAIL_CORE, METEOR_FALL).with(Fx2.PULSE));
     }
@@ -1800,11 +1798,10 @@ public class VoidSovereign extends CelestialBoss {
     // ------------------------------------------------------------------ real effects (Fx 2.0)
 
     /**
-     * The running attack ends: cut short (a stagger, a scene, its target lost), its effects stop at once (fading on the
-     * clients); a finished attack's run out on their own.
+     * The running attack ends: it lets go of its beams' handles (its effects, {@code attackFx}, stop at once when it is
+     * cut short, fading on the clients, and run out on their own when it finishes).
      */
     private void dropBeams() {
-        run.drop(attackEndedEarly());
         snare = snareArc = snareFlare = snareStrike = hole = Fx2.Handle.NONE;
     }
 

@@ -456,7 +456,15 @@ drawn wave but the spray (`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCu
 `from` to the head to an entity's box (`segmentBoxDistanceSq`) against that radius, so a beam grazing a box's corner at
 any angle hits it (`beamHitsAreUnchanged`, `beamHitsAreExact`). Volumes and debris never hit: they are looks only (a blizzard's damage, if any, is its zone's). Which damage a hit deals is the phase-3 rule, not the effect's: a wave sent at the target or a beam aimed at a player is a blow (`strike`, as in the pattern above), a pool, a falling rain or anything from the sky a hazard (`strikeHazard`; §3.6 and `docs/bosses2/PHASE3.md`, "Hazards and blows"). `Fx2Shapes.waveSwell` is visual only
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
-An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
+An effect is not tied to its attack unless it is started as the attack's: **`attackFx(spec)`** (`CelestialBoss`) starts it
+and keeps it on the running attack's run, and when the attack ends early (a stagger, a scene, its target lost, another
+attack forced over it: its delayed hits are dropped, so what the effect showed will not come) it stops by itself after
+the attack's onEnd; a finished attack's effects run out on their own. `attackFx(handle)` counts one started another way
+(an instant beam started in the past) the same; `stopAttackFx()` in an onEnd stops them however the attack ends (a
+downpour, a closing wall that must not outlive it); `attackFx()` lists the running attack's effects still running (a
+GameTest hook; none between attacks). Started while no attack runs (between two, or by a delayed hit of one that
+finished) an effect is an ordinary one. Every lane's bosses use it (they had their own copies: `runFx`/`endRunFx`,
+`attackFx`/`endAttackFx`, `runFx`/`cutFx`, `EmpireFx.Run`).
 A jet's hit (Tide stage c): `tubeHits(spec, t, box, margin)`, the box within the drawn radius (`tubeRadius`, per piece)
 plus `margin` of the water standing between its tail and its head, its arc followed in 8 pieces (exact segment-to-box
 distances); `tubeExtendTicks(spec)` is how long its head takes to land, to time the jet by.
@@ -614,9 +622,9 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
   most to half). In the gallery: `fx_gallery_*_cloud`, `fx_gallery_cloud_*`.
 - The stage-change burst: override `CelestialBoss.stageBurst(ServerLevel)` (protected, as every lane does) for the boss's
   own effect in place of the generic ground ring. Keep it low and round the feet (the title card is under the body).
-- `CelestialBoss.attackEndedEarly()` (as the Stars lane's): inside an attack's onEnd, whether it was cut short; stop the
-  effects that showed a hit that will not come then, and let a finished attack's run out (`endAttackFx` in the Storm and
-  Magma Titans: their `attackFx` handles).
+- `CelestialBoss.attackEndedEarly()` (as the Stars lane's): inside an attack's onEnd, whether it was cut short. The
+  effects that showed a hit that will not come stop by themselves when started with `attackFx(spec)` (see the Fx 2.0
+  pattern above); read it for the rest of what a cut attack must undo.
 - `CelestialBoss.toggledBones()` / `boneShown(bone, partialTick)`: model parts the boss shows, hides and grows in by its
   own synced state, applied by `BossRenderer` after the stage parts (the Magma Titan's obsidian shell: bones `shell_*`,
   counted apart from the base cubes by `titans/validate.py`).

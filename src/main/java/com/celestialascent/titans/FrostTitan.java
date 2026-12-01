@@ -175,8 +175,6 @@ public class FrostTitan extends TitanBoss {
     private final List<WallPlan> wallPlans = new ArrayList<>();
     /** absolute_zero: each player's circle at the last check; still inside it at the next one, they freeze. */
     private final Map<UUID, Telegraph> stillZones = new HashMap<>();
-    /** The running attack's effects: stopped when it is cut short (a stagger, a scene, its target lost), else left to end. */
-    private final List<Fx2.Handle> runFx = new ArrayList<>();
     /**
      * The crystals of its frost standing (the stage-3 spikes and rings, the glacier walls' crystals, the frost lines), with
      * where each bursts from: shatter stops them and bursts each into ice shards.
@@ -200,21 +198,18 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("slam").phases(0, 1).range(0, 5.5).cooldown(70).weight(14)
                 .windup(18).active(4).recovery(16)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimZone = Telegraph.circle(floor(position()), 5);
                     telegraph(aimZone);
                 })
                 .onImpact((b, t, i) -> {
                     slamHit(aimZone, 14, 1.2);
                     spikeRing(floor(position()), 3.5, 10, 26, false);
-                })
-                .onEnd((b, t, i) -> cutFx()));
+                }));
 
         // A line of spikes races out toward the target. In stage 3 the spikes stay, for shatter.
         attacks.add(BossAttack.of("ice_spikes").range(3, 18).cooldown(80).weight(12)
                 .windup(14).active(SPIKE_STEP * SPIKE_SEGMENTS).recovery(14)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimFrom = position();
                     aimDir = flatDirTo(t);
                     aimZone = spikeLine(0, SPIKE_SEGMENTS);
@@ -223,15 +218,13 @@ public class FrostTitan extends TitanBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(aimFrom.add(aimDir));
                 })
-                .onImpact((b, t, i) -> spikeWave())
-                .onEnd((b, t, i) -> cutFx()));
+                .onImpact((b, t, i) -> spikeWave()));
 
         // A freezing cone, aimed as it starts: step out of it. While it breathes, the cone is a channel: it goes with the
         // breath however the breath ends (its target lost or dead, a stagger, a scene).
         attacks.add(BossAttack.of("frost_breath").range(0, 9).cooldown(120).weight(10)
                 .windup(12).active(36).recovery(16)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimDir = flatDirTo(t);
                     aimZone = Telegraph.cone(floor(position().add(aimDir.scale(0.8))), aimDir, 30, 9.5);
                     telegraph(aimZone);
@@ -240,7 +233,6 @@ public class FrostTitan extends TitanBoss {
                     // onStart runs a tick before onTick(0): the jet leaves the mouth BREATH_LEAD ticks before the impact
                     later(1 + a.impactTick() - BREATH_LEAD, () -> breathFx(a.activeTicks()));
                 })
-                .onEnd((b, t, i) -> cutFx())
                 .onTick((b, t, i) -> {
                     holdFacing(position().add(aimDir));
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
@@ -310,9 +302,7 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("icicle_volley").antiAir().range(0, VOLLEY_RANGE).cooldown(120).weight(10)
                 .windup(12).active(VOLLEY_FLIGHT + 1).recovery(14)
                 .when((b, t) -> airborne(t))
-                .onEnd((b, t, i) -> cutFx())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f);
                     // The warning goes to the one it is aimed at, not to everyone on the ground.
                     if (t instanceof Player p) {
@@ -333,17 +323,15 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("blizzard").phase(1).range(0, 22).cooldown(200).weight(9).persists()
                 .windup(16).active(60).recovery(20)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimZone = Telegraph.circle(floor(position()), BLIZZARD_RADIUS);
                     telegraph(aimZone);
                     BossAttack a = b.currentAttack();
-                    runFx(blizzardSpec(aimZone.origin(), a.impactTick() + a.activeTicks() + 10));
+                    attackFx(blizzardSpec(aimZone.origin(), a.impactTick() + a.activeTicks() + 10));
                 })
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
-                    runFx(Fx2.pool(aimZone.origin(), BLIZZARD_FROST, b.currentAttack().activeTicks() + 10).material(Fx2.Material.ICE));
+                    attackFx(Fx2.pool(aimZone.origin(), BLIZZARD_FROST, b.currentAttack().activeTicks() + 10).material(Fx2.Material.ICE));
                 })
-                .onEnd((b, t, i) -> cutFx())
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
@@ -370,7 +358,6 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("glacier_wall").phase(1).range(0, 24).cooldown(500).weight(7)
                 .windup(20).active(6).recovery(18)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("glacier_wall");
                     planWalls(t);
                     for (WallPlan w : wallPlans) telegraph(w.zone());
@@ -382,7 +369,6 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("avalanche").phase(1).range(4, 22).cooldown(110).weight(10)
                 .windup(20).active(4).recovery(18)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimDir = flatDirTo(t);
                     Vec3 from = floor(position().add(aimDir.scale(2)));
                     aimZone = Telegraph.line(from, from.add(aimDir.scale(AVALANCHE_LENGTH)), AVALANCHE_HALF_WIDTH);
@@ -404,8 +390,7 @@ public class FrostTitan extends TitanBoss {
                     avalancheLands(aimZone, aimDir);
                     playSound(SoundEvents.GLASS_BREAK, 2f, 0.6f);
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.4f);
-                })
-                .onEnd((b, t, i) -> cutFx()));
+                }));
     }
 
     private void registerStageThree() {
@@ -413,18 +398,15 @@ public class FrostTitan extends TitanBoss {
         attacks.add(BossAttack.of("slam_triple").variantOf("slam").phase(2).range(0, 6).cooldown(90).weight(14)
                 .windup(16).active(2 * TRIPLE_GAP + 4).recovery(18)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     aimZone = Telegraph.circle(floor(position()), 4.5);
                     telegraph(aimZone);
                 })
-                .onImpact((b, t, i) -> tripleSlam())
-                .onEnd((b, t, i) -> cutFx()));
+                .onImpact((b, t, i) -> tripleSlam()));
 
         // Ultimate: whoever stands still freezes solid. Each player's circle shows where not to stay.
         attacks.add(BossAttack.of("absolute_zero").ultimate().phase(2).range(0, ZERO_RADIUS).cooldown(400).weight(9).persists()
                 .windup(ZERO_STEP).active(ZERO_STEP * (ZERO_CHECKS - 1) + 10).recovery(10)
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("absolute_zero");
                     playSound(SoundEvents.GLASS_BREAK, 3f, 0.3f);
                     stillZones.clear();
@@ -439,10 +421,9 @@ public class FrostTitan extends TitanBoss {
                     BossAttack a = b.currentAttack();
                     int life = a.impactTick() + a.activeTicks() + 10;
                     Vec3 c = floor(position());
-                    runFx(Fx2.volume(c, ZERO_RADIUS, 9, life).material(Fx2.Material.ICE).wind(0.8, 0, 0.4).density(ZERO_DUST_DENSITY));
-                    runFx(Fx2.pool(c, ZERO_FROST, life).material(Fx2.Material.ICE));
+                    attackFx(Fx2.volume(c, ZERO_RADIUS, 9, life).material(Fx2.Material.ICE).wind(0.8, 0, 0.4).density(ZERO_DUST_DENSITY));
+                    attackFx(Fx2.pool(c, ZERO_FROST, life).material(Fx2.Material.ICE));
                 })
-                .onEnd((b, t, i) -> cutFx())
                 .onImpact((b, t, i) -> freezeCheck(ZERO_CHECKS - 1)));
 
         // Every bit of frost the titan left standing bursts. Zones for the frost there as it starts; the hit, for the
@@ -451,7 +432,6 @@ public class FrostTitan extends TitanBoss {
                 .windup(20).active(4).recovery(20)
                 .when((b, t) -> hasFrost())
                 .onStart((b, t, i) -> {
-                    runFx.clear();
                     hint("shatter");
                     for (Telegraph z : artifacts().zones(FROST, SHATTER_REACH)) telegraph(z);
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.5f);
@@ -484,8 +464,8 @@ public class FrostTitan extends TitanBoss {
      * (looks only; the slam's zone is its hit).
      */
     private void frostBurst(Vec3 c, double radius, int ticks) {
-        if (radius <= 5.5) runFx(Fx2.pool(c, radius, ticks).material(Fx2.Material.ICE).height(0.05)); // the wide ring wave: its crystals
-        runFx(Fx2.debris(c.add(0, 0.6, 0), c, radius * 0.8, Fx2.Piece.ICE_SHARD, ticks + 4).count((int) Math.round(6 + 2 * radius))
+        if (radius <= 5.5) attackFx(Fx2.pool(c, radius, ticks).material(Fx2.Material.ICE).height(0.05)); // the wide ring wave: its crystals
+        attackFx(Fx2.debris(c.add(0, 0.6, 0), c, radius * 0.8, Fx2.Piece.ICE_SHARD, ticks + 4).count((int) Math.round(6 + 2 * radius))
                 .height(1.0 + 0.2 * radius));
     }
 
@@ -505,7 +485,7 @@ public class FrostTitan extends TitanBoss {
             Vec3 along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(chord / 2);
             Fx2.Spec crystals = Fx2.wall(at.subtract(along), at.add(along), 1.6 + random.nextDouble(), ticks).material(Fx2.Material.ICE).width(0.9);
             if (frost) addFrost(new FrostFx(fx(crystals), at.subtract(along), at.add(along), false));
-            else runFx(crystals);
+            else attackFx(crystals);
         }
         if (frost) artifacts().spikes(FROST, new ArrayList<>(), Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
     }
@@ -544,7 +524,7 @@ public class FrostTitan extends TitanBoss {
                     Fx2.Spec wall = Fx2.wall(a, a.add(dir.scale(len)), 2.2 + random.nextDouble() * 1.0, frost ? SPIKE_LINGER : 34)
                             .material(Fx2.Material.ICE).width(0.9);
                     if (frost) addFrost(new FrostFx(fx(wall), a, a.add(dir.scale(len)), false));
-                    else runFx(wall);
+                    else attackFx(wall);
                 }
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, a.add(dir.scale(SPIKE_SPACING)), SPIKE_HALF_WIDTH))) {
                     if (!hit.add(e.getUUID())) continue;
@@ -592,7 +572,7 @@ public class FrostTitan extends TitanBoss {
         later(BLIZZARD_SPIKE, () -> {
             double a = random.nextDouble() * Math.PI;
             Vec3 d = new Vec3(Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7);
-            runFx(Fx2.wall(at.subtract(d), at.add(d), 3.2, 30).material(Fx2.Material.ICE).width(1.0));
+            attackFx(Fx2.wall(at.subtract(d), at.add(d), 3.2, 30).material(Fx2.Material.ICE).width(1.0));
             for (LivingEntity hit : enemiesIn(zone)) {
                 strikeHazard(hit, 10);
                 chill(hit, 100, 2);
@@ -623,12 +603,12 @@ public class FrostTitan extends TitanBoss {
         for (int k = 0; k < 3; k++) {
             double d = 3 + 6.5 * k;
             Vec3 at = ground(from.x + dir.x * d, from.z + dir.z * d, from.y);
-            runFx(Fx2.debris(at.add(0, 0.4, 0), at, 2.4, Fx2.Piece.ICE_SHARD, 28).count(10).height(1.2));
-            runFx(Fx2.pool(at, 2.4, 40).material(Fx2.Material.ICE).height(0.05));
+            attackFx(Fx2.debris(at.add(0, 0.4, 0), at, 2.4, Fx2.Piece.ICE_SHARD, 28).count(10).height(1.2));
+            attackFx(Fx2.pool(at, 2.4, 40).material(Fx2.Material.ICE).height(0.05));
         }
         for (double d : new double[]{6.5, 13.5}) { // two bursts of snow puffing up off it
             Vec3 at = ground(from.x + dir.x * d, from.z + dir.z * d, from.y);
-            runFx(Fx2.blizzard(at, 3.4, 3.5, 22).wind(dir.x * 3, 0, dir.z * 3).density(2));
+            attackFx(Fx2.blizzard(at, 3.4, 3.5, 22).wind(dir.x * 3, 0, dir.z * 3).density(2));
         }
     }
 
@@ -735,7 +715,7 @@ public class FrostTitan extends TitanBoss {
             Fx.fly(sl(), a, b, k % 2 == 0 ? BLUE_ICE : PACKED_ICE, 0.22f, 1.1f, VOLLEY_FLIGHT);
             // a frost trail behind each icicle: its head flies with it (a quarter of its life), then it is let go
             if (a.distanceToSqr(b) > 1) {
-                Fx2.Handle trail = runFx(Fx2.tube(a, b, 0.13, 4 * VOLLEY_FLIGHT).inner(0.05).material(Fx2.Material.ICE));
+                Fx2.Handle trail = attackFx(Fx2.tube(a, b, 0.13, 4 * VOLLEY_FLIGHT).inner(0.05).material(Fx2.Material.ICE));
                 laterUnlessDead(VOLLEY_FLIGHT + 2, trail::stop);
             }
         }
@@ -796,29 +776,11 @@ public class FrostTitan extends TitanBoss {
             double a = turn + Math.PI * 2 * k / STILL_CLUSTERS;
             Vec3 at = c.add(Math.cos(a) * ZERO_STILL, 0, Math.sin(a) * ZERO_STILL);
             Vec3 along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(0.7);
-            runFx(Fx2.wall(at.subtract(along), at.add(along), 1.3, ticks).material(Fx2.Material.ICE).width(0.8));
+            attackFx(Fx2.wall(at.subtract(along), at.add(along), 1.3, ticks).material(Fx2.Material.ICE).width(0.8));
         }
     }
 
     // ------------------------------------------------------------------ real effects (Fx 2.0)
-
-    /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
-    private Fx2.Handle runFx(Fx2.Spec spec) {
-        Fx2.Handle h = fx(spec);
-        runFx.add(h);
-        return h;
-    }
-
-    /**
-     * The running attack ended: cut short (before its last tick: a stagger, a scene, its target lost, another forced),
-     * its effects stop now (they fade out); ended normally, they run out on their own (a blizzard thins, crystals sink).
-     */
-    private void cutFx() {
-        if (attackEndedEarly()) {
-            for (Fx2.Handle h : runFx) h.stop();
-        }
-        runFx.clear();
-    }
 
     /** A piece of frost's crystals joins the frost shatter bursts, the ended ones pruned (a long fight adds many). */
     private void addFrost(FrostFx f) {
@@ -876,10 +838,10 @@ public class FrostTitan extends TitanBoss {
     private void breathFx(int active) {
         Vec3 mouth = position().add(aimDir.scale(1.2)).add(0, getBbHeight() * 0.82, 0);
         Vec3 apex = aimZone.origin(), end = floor(apex.add(aimDir.scale(8))).add(0, 0.6, 0);
-        runFx(Fx2.tube(mouth, end, BREATH_JET_RADIUS, 2 * BREATH_LEAD + active).inner(BREATH_JET_END).material(Fx2.Material.ICE));
+        attackFx(Fx2.tube(mouth, end, BREATH_JET_RADIUS, 2 * BREATH_LEAD + active).inner(BREATH_JET_END).material(Fx2.Material.ICE));
         Vec3 mid = floor(apex.add(aimDir.scale(5)));
-        runFx(Fx2.blizzard(mid, 4.6, 4, active + BREATH_LEAD + 6).wind(aimDir.x * 9, -1, aimDir.z * 9).density(1.6));
-        runFx(Fx2.pool(mid, 4.4, active + BREATH_LEAD + 14).material(Fx2.Material.ICE).height(0.05));
+        attackFx(Fx2.blizzard(mid, 4.6, 4, active + BREATH_LEAD + 6).wind(aimDir.x * 9, -1, aimDir.z * 9).density(1.6));
+        attackFx(Fx2.pool(mid, 4.4, active + BREATH_LEAD + 14).material(Fx2.Material.ICE).height(0.05));
     }
 
     // ------------------------------------------------------------------ frost and shatter

@@ -951,6 +951,61 @@ public final class Bosses2Tests {
         });
     }
 
+    /**
+     * {@code attackFx} (the effects of the running attack, kept on its run): while it runs they are listed; a finished
+     * attack's run out on their own, an attack cut short (another forced over it, its target lost) stops them after its
+     * onEnd, one started another way and counted with {@code attackFx(handle)} too; {@code stopAttackFx} in an onEnd stops
+     * them on a normal end as well; one started while no attack runs is an ordinary effect, which a later cut attack
+     * leaves alone. Nothing is listed between attacks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_ended_early")
+    public static void attackFxStopsOnlyWithAnEarlyEnd(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
+        Pig[] target = {endTarget(h, boss)};
+        h.onEachTick(() -> {
+            if (target[0].isAlive()) {
+                target[0].setHealth(target[0].getMaxHealth());
+                if (boss.isAlive()) boss.setTarget(target[0]);
+            }
+        });
+        Map<String, com.celestialascent.core.Fx2.Handle> fx = new HashMap<>();
+        List<String> problems = new ArrayList<>();
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 1.05, 8.5));
+        java.util.function.BiFunction<String, Integer, BossAttack> attack = (id, windup) -> BossAttack.of(id).windup(windup).active(2)
+                .noAnimation()
+                .onStart((b, t, i) -> {
+                    fx.put(id, b.attackFx(com.celestialascent.core.Fx2.pool(at, 2, 200)));
+                    fx.put(id + " (handle)", b.attackFx(b.fxStartedAgo(com.celestialascent.core.Fx2.pool(at, 1.5, 200), 3)));
+                    if (b.attackFx().size() != 2) problems.add(id + ": listed " + b.attackFx().size() + " while it runs");
+                })
+                .onEnd((b, t, i) -> {
+                    if (id.startsWith("stopped")) AttackEndProbe.stopAttackFx(b);
+                });
+        h.runAfterDelay(2, () -> boss.forceAttack(attack.apply("finished", 3), target[0]));
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(boss.attackFx().isEmpty(), "nothing listed between attacks");
+            fx.put("between", boss.attackFx(com.celestialascent.core.Fx2.pool(at, 1, 200)));
+            boss.forceAttack(attack.apply("forced_over", 20), target[0]);
+        });
+        h.runAfterDelay(15, () -> boss.forceAttack(attack.apply("stopped_at_its_end", 2), target[0]));
+        h.runAfterDelay(24, () -> boss.forceAttack(attack.apply("target_lost", 20), target[0]));
+        h.runAfterDelay(27, () -> target[0].discard());
+        h.runAfterDelay(32, () -> {
+            for (String id : List.of("finished", "finished (handle)", "between")) h.assertTrue(fx.get(id).running(), id + ": still running");
+            for (String id : List.of("forced_over", "forced_over (handle)", "stopped_at_its_end", "stopped_at_its_end (handle)",
+                    "target_lost", "target_lost (handle)")) {
+                h.assertTrue(!fx.get(id).running(), id + ": stopped");
+            }
+            CoreTests.eq(h, List.of(), problems, "listed while running");
+            h.assertTrue(boss.attackFx().isEmpty(), "nothing listed after");
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            h.succeed();
+        });
+    }
+
     /** A still pig in front of the boss, its only target. */
     private static Pig endTarget(GameTestHelper h, CelestialBoss boss) {
         Pig p = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
