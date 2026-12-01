@@ -1074,10 +1074,12 @@ public final class MagmaTitanTests {
         h.runAfterDelay(START, () -> {
             boss.setNoAi(false);
             boss.forceAttack(a, p);
-            placeOnFissure(boss, p, boss.fissureAngle(), 8);
+            // 6 blocks out, on the floor whatever the angle: 8 out (east or south) can be a chunk the test does not force,
+            // where a test player does not tick and its damage cooldown swallowed the second set ("[86:14.0]: expected 2").
+            placeOnFissure(boss, p, boss.fissureAngle(), 6);
         });
         h.runAfterDelay(START + a.impactTick() + 10, () ->
-                placeOnFissure(boss, p, boss.fissureAngle() + Math.PI / MagmaTitan.FISSURES, 8));
+                placeOnFissure(boss, p, boss.fissureAngle() + Math.PI / MagmaTitan.FISSURES, 6));
         h.runAfterDelay(START + a.impactTick() + MagmaTitan.FISSURE_SECOND + 3, () -> {
             CoreTests.eq(h, 2, hits.size(), "fissure hits: " + describe(hits));
             for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.FISSURE_DAMAGE)) < 0.01, "a fissure's full damage");
