@@ -296,6 +296,7 @@ public class MagmaTitan extends TitanBoss {
                     // the flames shoot out of its maw so they fill the cone as the breath's first hit lands
                     int f = i - (b.currentAttack().impactTick() - BREATH_LEAD);
                     if (f == 0) { // its torrent leaves the maw BREATH_LEAD before the impact: its head reaches the cone's end on it
+                        breathPuffs.clear();
                         breathHeat(b.currentAttack().activeTicks());
                         breathTorrent(b.currentAttack().activeTicks());
                     }
@@ -796,6 +797,14 @@ public class MagmaTitan extends TitanBoss {
         double y = apex.y + BREATH_PUFF_LIFT + 0.6 * r.nextDouble();
         sl().sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y, z, 0, aimDir.x * 0.3, 1, aimDir.z * 0.3,
                 0.025 + 0.012 * r.nextDouble());
+        breathPuffs.add(new Vec3(x, y, z));
+    }
+
+    /** Where the current (or last) breath's smoke puffs rose, since its fire left the maw: a GameTest hook. */
+    private final List<Vec3> breathPuffs = new ArrayList<>();
+
+    public List<Vec3> breathPuffs() {
+        return breathPuffs;
     }
 
     /** The breath's smoke puffs: every how many ticks, from how far along the cone (a share of its reach), how high. */

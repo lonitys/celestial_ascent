@@ -2060,6 +2060,46 @@ public final class MagmaTitanTests {
         });
     }
 
+    /**
+     * The breath's smoke (cleanup item 10): a few soft puffs over its far end, never at eye height. An uncut breath gives
+     * some and at most 10, each {@link MagmaTitan#BREATH_PUFF_LIFT} to that + 0.6 over the cone's apex floor, from
+     * {@link MagmaTitan#BREATH_PUFF_FROM} of its reach to its end along the breath, and inside its width.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_breath_smoke")
+    public static void breathSmokeIsAFewPuffsOverItsFarEnd(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = titan(h, TITAN_ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack breath = boss.attack("flame_breath");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(breath, p);
+        });
+        h.runAfterDelay(START + breath.impactTick() + breath.activeTicks() + 4, () -> {
+            Telegraph cone = boss.aimZone();
+            List<Vec3> puffs = List.copyOf(boss.breathPuffs());
+            h.assertTrue(!puffs.isEmpty() && puffs.size() <= 10, "smoke puffs over an uncut breath (1 to 10): " + puffs.size());
+            Vec3 o = cone.origin();
+            double a = Math.toRadians(cone.yaw()), tan = Math.tan(Math.toRadians(MagmaTitan.BREATH_HALF_ANGLE));
+            for (Vec3 q : puffs) {
+                double dx = q.x - o.x, dz = q.z - o.z, up = q.y - o.y;
+                double ahead = -dx * Math.sin(a) + dz * Math.cos(a), side = Math.abs(dx * Math.cos(a) + dz * Math.sin(a));
+                h.assertTrue(up >= MagmaTitan.BREATH_PUFF_LIFT - 1e-6 && up <= MagmaTitan.BREATH_PUFF_LIFT + 0.6 + 1e-6,
+                        String.format(java.util.Locale.ROOT, "a puff %.2f over the apex floor (%.1f to %.1f)", up,
+                                MagmaTitan.BREATH_PUFF_LIFT, MagmaTitan.BREATH_PUFF_LIFT + 0.6));
+                h.assertTrue(ahead >= MagmaTitan.BREATH_PUFF_FROM * MagmaTitan.BREATH_REACH - 1e-6 && ahead <= MagmaTitan.BREATH_REACH + 1e-6,
+                        String.format(java.util.Locale.ROOT, "a puff %.2f out along the breath (%.1f to %.1f)", ahead,
+                                MagmaTitan.BREATH_PUFF_FROM * MagmaTitan.BREATH_REACH, (double) MagmaTitan.BREATH_REACH));
+                h.assertTrue(side <= ahead * tan + 1e-6,
+                        String.format(java.util.Locale.ROOT, "a puff %.2f to the side at %.2f out: inside the cone", side, ahead));
+            }
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     /** Where the breath's fire reaches out of its cone (as {@link #breathFireStaysInItsCone} reads it), or null. */
     private static String breathFireOutside(List<com.celestialascent.core.Fx2.Spec> fire, Telegraph cone) {
         double[] out = new double[com.celestialascent.core.Fx2Shapes.OUT];
