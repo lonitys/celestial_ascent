@@ -688,8 +688,10 @@ def main():
     # Vanilla tries the set's structures in turn (by weight, ChunkGenerator.createStructures), so where the full shrine
     # finds no site the compact one gets its chance.
     D.ruin_structure(COMPACT, P + 'compact_core', size=10, max_distance=72, terrain='none', skirt=skirt, site=COMPACT_SITE, avoid=AVOID)
+    # 19 to 1 (second fix round): vanilla draws by weight and tries the other when the drawn one finds no site, so the
+    # compact is a fallback only; a cell where both fit gets the full shrine 19 times in 20.
     D.dump('worldgen/structure_set/' + SID, {
-        'structures': [{'structure': NS + ':' + SID, 'weight': 4}, {'structure': NS + ':' + COMPACT, 'weight': 1}],
+        'structures': [{'structure': NS + ':' + SID, 'weight': 19}, {'structure': NS + ':' + COMPACT, 'weight': 1}],
         'placement': {'type': 'minecraft:random_spread', 'spacing': 24, 'separation': 9, 'salt': 715261003}})
     D.dump('tags/worldgen/biome/has_structure/' + SID, {'values': BIOMES})
     D.dump('tags/worldgen/biome/has_structure/' + COMPACT, {'values': BIOMES})

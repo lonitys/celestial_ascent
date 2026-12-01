@@ -34,6 +34,12 @@ public final class StormSite implements RuinSite {
         return "storm_shrine";
     }
 
+    /** The compact fallback in the storm set (fix round): the same vault, inscriptions and arena. */
+    @Override
+    public List<String> fallbacks() {
+        return List.of("storm_shrine_compact");
+    }
+
     /** R-1's scaffolding, kept: copper, calcite and rods, mountain food, a tier under the titan (diamonds, scrap). */
     @Override
     public RuinLoot.Vault vault() {
