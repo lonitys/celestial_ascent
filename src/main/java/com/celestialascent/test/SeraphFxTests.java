@@ -365,7 +365,13 @@ public final class SeraphFxTests {
         int impact = START + 1 + a.impactTick();
         Fx2.Handle[] out = {null};
         force(h, boss, a, p);
+        Fx2.Handle[] disc = {null};
+        Vec3[] at = {null};
         h.runAfterDelay(impact + 1, () -> {
+            List<Fx2.Handle> discs = of(boss.runFx(), Kind.FUNNEL);
+            CoreTests.eq(h, 2, discs.size(), "the disc: two flat cones of light");
+            disc[0] = discs.getFirst();
+            at[0] = disc[0].spec().to();
             List<Fx2.Handle> tubes = of(boss.runFx(), Kind.TUBE);
             CoreTests.eq(h, 1, tubes.size(), "the streak out");
             out[0] = tubes.getFirst();
@@ -374,6 +380,13 @@ public final class SeraphFxTests {
             near(h, 1, Fx2Hits.tubeHead(s, AstralSeraph.DISC_OUT), "its head at the far end on the disc's last step out");
         });
         int turn = AstralSeraph.DISC_OUT + AstralSeraph.DISC_HANG;
+        h.runAfterDelay(impact + 4, () -> {
+            check(h, disc[0].running(), "the same disc flies on (re-aimed, not made again)");
+            Vec3 now = disc[0].spec().to();
+            double along = AstralSeraph.DISC_REACH / AstralSeraph.DISC_OUT * 3; // three steps out
+            check(h, Math.abs(Math.hypot(now.x - at[0].x, now.z - at[0].z) - along) < 0.05 && Math.abs(now.y - at[0].y) < 1e-6,
+                    "re-aimed onto the disc as it flies: moved " + Math.hypot(now.x - at[0].x, now.z - at[0].z) + " in three ticks, not " + along);
+        });
         h.runAfterDelay(impact + turn + 2, () -> {
             check(h, !out[0].running(), "the streak out went as the disc turned");
             check(h, of(boss.runFx(), Kind.POOL).stream().anyMatch(f -> f.spec().material() == Fx2.Material.LIGHT), "a ring of light where it hangs");

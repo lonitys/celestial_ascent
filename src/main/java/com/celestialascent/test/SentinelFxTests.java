@@ -70,6 +70,33 @@ public final class SentinelFxTests {
         return boss.runningFx().stream().filter(f -> f.spec().kind() == Kind.BEAM && Math.abs(f.spec().width() - glow) < 1e-4).toList();
     }
 
+    /**
+     * The stomp is a blast ({@code EmpireFx.blast}): a tall shell of its violet light over the circle (no rim, no flat
+     * lens) and a ring racing out at its foot (a spreading ring pool, {@code EmpireFx.FOOT_BAND} wide, out to the circle's
+     * edge in about half the shell's life), both started on the impact.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sentinel_fx_blast")
+    public static void stompIsABlastWithAFootRing(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 11.5));
+        SentinelConstruct boss = setUp(h, AT, 0, p);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        com.celestialascent.boss.BossAttack a = boss.attack("stomp");
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.runAfterDelay(START + 1 + a.impactTick() + 1, () -> {
+            List<Fx2.Handle> shells = running(boss, Kind.DOME, Material.LIGHT);
+            check(h, shells.stream().anyMatch(d -> Math.abs(d.spec().width() - 4.5) < 1e-4 && d.spec().height() >= SentinelConstruct.STOMP_SHELL - 1e-4
+                    && !d.spec().has(Fx2.RIM)), "a tall shell of light over the circle, no rim: " + shells);
+            List<Fx2.Handle> rings = running(boss, Kind.POOL, Material.LIGHT).stream().filter(r -> r.spec().has(Fx2.SPREAD)).toList();
+            check(h, rings.size() == 1, "one ring racing out at its foot: " + rings);
+            Fx2.Spec ring = rings.getFirst().spec();
+            check(h, Math.abs(ring.width() - 4.8) < 1e-4 && Math.abs(ring.width() - ring.inner() - com.celestialascent.empire.EmpireFx.FOOT_BAND) < 1e-4,
+                    "out to the circle's edge, its band " + com.celestialascent.empire.EmpireFx.FOOT_BAND + ": " + ring.width() + " / " + ring.inner());
+            check(h, ring.ticks() <= 11, "it reaches the edge within the shell's life: " + ring.ticks());
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     private static List<Fx2.Handle> running(CelestialBoss boss, Kind kind, Material material) {
         return boss.runningFx().stream().filter(f -> f.spec().kind() == kind && f.spec().material() == material).toList();
     }

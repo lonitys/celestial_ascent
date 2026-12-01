@@ -297,8 +297,8 @@ public final class FxPolishTests {
         check(h, night[0] > 0 && day[0] > 0, "it rains");
         check(h, day[1] < night[1] - 0.15, "darker by day: brightness " + day[1] + " against " + night[1] + " at night");
         check(h, day[2] > night[2] * 1.2, "fuller by day: alpha " + day[2] + " against " + night[2]);
-        float[] again = flakes(rain, cam, 0);
-        CoreTests.eq(h, night[1], again[1], "at night as before");
+        // at night as before the pass: rain's streaks (0.86, 0.89, 0.94), brightness 0.8967 whatever the camera's light
+        check(h, Math.abs(night[1] - (0.86f + 0.89f + 0.94f) / 3) < 0.006, "at night as before: brightness " + night[1]);
         h.succeed();
     }
 
