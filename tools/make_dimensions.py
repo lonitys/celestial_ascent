@@ -4,6 +4,7 @@ Noise routers are taken from vanilla (floating_islands / caves) read straight fr
 with our own blocks, fluids and surface rules.
 """
 import copy
+import glob
 import json
 import os
 import sys
@@ -15,11 +16,22 @@ from make_shrines import dump  # noqa: E402
 
 ROOT = os.path.join(HERE, '..', 'src', 'main', 'resources', 'data')
 NS = 'celestialascent'
-JAR = os.path.join(HERE, '..', 'build', 'moddev', 'artifacts', 'neoforge-21.1.262-client-extra-aka-minecraft-resources.jar')
+JAR_NAME = 'neoforge-*-client-extra-aka-minecraft-resources.jar'
+
+
+def vanilla_jar():
+    """The vanilla resources jar ModDevGradle unpacks for this checkout (build/moddev/artifacts), else the newest in the
+    Gradle cache: newest first (any NeoForge 21.1 build carries the same vanilla 1.21.1 data)."""
+    for pattern in (os.path.join(HERE, '..', 'build', 'moddev', 'artifacts', JAR_NAME),
+                    os.path.join(os.path.expanduser('~'), '.gradle', 'caches', '**', JAR_NAME)):
+        found = sorted(glob.glob(pattern, recursive=True), key=os.path.getmtime, reverse=True)
+        if found:
+            return found[0]
+    raise SystemExit('no %s: run ./gradlew build (or any run task) once, so ModDevGradle unpacks it' % JAR_NAME)
 
 
 def vanilla(path):
-    with zipfile.ZipFile(JAR) as z:
+    with zipfile.ZipFile(vanilla_jar()) as z:
         return json.loads(z.read('data/minecraft/' + path))
 
 
