@@ -244,11 +244,12 @@ final class WaveLipPainter {
                 int gt = SheetPainter.argb(at * 0.42f * heat, 1f, 0.6f, 0.2f), gb = SheetPainter.argb(ab * 0.3f * heat, 1f, 0.42f, 0.1f);
                 band(be, Layer.GLOW, molten, prevX, prevY, prevZ, prevF, x, y, z, f, sideX, sideZ, hw * 0.8, gt, gb,
                         gt & 0xFFFFFF, gb & 0xFFFFFF, cx, cy, cz, FxBackend.FULL_BRIGHT);
-                if (r == 1) { // the nose's crust breaking: dark torn plates over the top, fewer as the nose tears open
+                if (r == 1 && Fx2Shapes.hash(seed, 949, j) < 0.7) { // the crust breaking: torn plates over some strands, uneven
                     float torn = (float) (0.55 + 0.45 * Fx2Shapes.hash(seed, 948 + (long) Math.floor(t / 9), j));
                     int ct = SheetPainter.argb(a * 0.95f * torn, 0.9f, 0.86f, 0.84f), cb = SheetPainter.argb(0, 0.9f, 0.86f, 0.84f);
-                    double mx = prevX + (x - prevX) * 0.7, my = prevY + (y - prevY) * 0.7, mz = prevZ + (z - prevZ) * 0.7;
-                    band(be, Layer.SHEET, crust, prevX, prevY + 0.04, prevZ, prevF, mx, my, mz, f * 0.7, sideX, sideZ, hw * 0.95, ct, cb,
+                    double cut = 0.35 + 0.5 * Fx2Shapes.hash(seed, 950, j); // each plate its own length (no regular stripe)
+                    double mx = prevX + (x - prevX) * cut, my = prevY + (y - prevY) * cut, mz = prevZ + (z - prevZ) * cut;
+                    band(be, Layer.SHEET, crust, prevX, prevY + 0.04, prevZ, prevF, mx, my, mz, f * cut, sideX, sideZ, hw * 0.95, ct, cb,
                             ct, cb, cx, cy, cz, light);
                 }
                 prevX = x;
