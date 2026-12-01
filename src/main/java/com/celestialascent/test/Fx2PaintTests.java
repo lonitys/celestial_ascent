@@ -318,6 +318,10 @@ public final class Fx2PaintTests {
             check(h, blended(painters, r, spec, 0).isEmpty(), name + ": nothing blended at night");
             check(h, !blended(painters, r, spec, 1).isEmpty(), name + ": its daylight band by day");
         }
+        Spec blast = Fx2.dome(O, 2.6, 30).height(2.1).material(Material.LIGHT).color(0xB06BFF).seed(37); // the Sentinel's blast
+        Spec sunburst = Fx2.dome(O, 6, 12).height(3).material(Material.LIGHT).color(0xFFD36B).with(Fx2.SPREAD).seed(38); // the Herald's
+        check(h, !blended(painters, r, blast, 1).isEmpty(), "the Sentinel's blast dome: its daylight band by day");
+        check(h, blended(painters, r, sunburst, 1).isEmpty(), "the Herald's spreading sunburst: no daylight band (its own look)");
         float[] blue = firstColour(blended(painters, r, bolt, 1));
         check(h, Math.abs(blue[0] - 0.1f) < 0.03f && Math.abs(blue[1] - 0.13f) < 0.03f && Math.abs(blue[2] - 0.24f) < 0.03f,
                 "the Storm's rim stays its deep storm blue: " + Arrays.toString(blue));

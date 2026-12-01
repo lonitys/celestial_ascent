@@ -190,11 +190,14 @@ final class SheetPainter {
 
     /**
      * Whether the sheet lays a daylight band under its glow by day: a streak of light or a jet of fire (a light or fire
-     * tube), or a plain dome of light (the Sentinel's blasts: additive light alone read as pale glass against a bright sky).
+     * tube), or a plain dome of light that stands where it swelled (the Sentinel's blasts: additive light alone read as
+     * pale glass against a bright sky). Not a spreading one ({@link Fx2#SPREAD}: the Herald's sunburst and wind fronts
+     * keep their look), a rimmed one or a ball.
      */
     private static boolean dayBand(Spec s) {
         return (s.material() == Fx2.Material.LIGHT || s.material() == Fx2.Material.FIRE) && s.kind() == Kind.TUBE
-                || s.material() == Fx2.Material.LIGHT && s.kind() == Kind.DOME && !s.has(Fx2.RIM) && !s.has(Fx2.SPHERE);
+                || s.material() == Fx2.Material.LIGHT && s.kind() == Kind.DOME && !s.has(Fx2.RIM) && !s.has(Fx2.SPHERE)
+                && !s.has(Fx2.SPREAD);
     }
 
     /** The most extra quads one grid cell of an effect gets (where the shape puts them). */
