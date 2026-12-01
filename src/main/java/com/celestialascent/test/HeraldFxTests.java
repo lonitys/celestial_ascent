@@ -77,7 +77,8 @@ public final class HeraldFxTests {
     /**
      * The flare's beam starts at its staff's sun (the model point {@code FLARE_SUN} as the herald stands now) and ends on
      * its line's end; its burning strip lies along the line; the player standing in the line is burned. As its target
-     * walks off sideways the beam turns after it and is re-drawn at its new angle (new beams, the old ones stopped).
+     * walks off sideways the beam turns after it, re-aimed (the same beam and strip, their ends moved onto the new line:
+     * {@code Fx2.Handle.aim}, no new beam whose old one would fade behind it as a ghost).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_flare")
     public static void flareStartsAtTheStaffsSunAndTurns(GameTestHelper h) {
@@ -100,9 +101,15 @@ public final class HeraldFxTests {
             p.teleportTo(p.getX() + 6, p.getY(), p.getZ()); // it walks off sideways
         });
         h.runAfterDelay(impact + 3, () -> check(h, dealt[0] > 0, "the flare burned the player standing in its line"));
+        Vec3[] end0 = {null};
+        h.runAfterDelay(impact + 2, () -> end0[0] = boss.flareBeam().spec().to());
         h.runAfterDelay(impact + 9, () -> {
-            check(h, !first[0].running(), "the first beam was stopped as the flare turned");
-            check(h, boss.flareBeam().running() && boss.flareBeam().id() != first[0].id(), "a new beam at its new angle");
+            check(h, first[0].running() && boss.flareBeam().id() == first[0].id(), "the same beam burns on, re-aimed as the flare turns");
+            check(h, boss.flareBeam().spec().to().distanceTo(end0[0]) > 0.5, "its end moved round after the target: "
+                    + end0[0] + " to " + boss.flareBeam().spec().to());
+            Spec strip = boss.flareStrip().spec(), beam = boss.flareBeam().spec();
+            check(h, beam.to().distanceTo(strip.to().add(0, SunHerald.FLARE_LOW - SunHerald.FLARE_STRIP, 0)) < 1e-3,
+                    "the strip turned with it");
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {
             check(h, !boss.flareBeam().running() && !boss.flareStrip().running(), "the beam went out with the flare");
@@ -227,7 +234,11 @@ public final class HeraldFxTests {
         Spec pillar = SunHerald.eclipsePillar(at);
         near(h, 1, Fx2Hits.beamReach(pillar, SunHerald.PILLAR_LEAD), "down on its strike");
         near(h, 1, Fx2Hits.beamScale(pillar, SunHerald.PILLAR_LEAD), "and standing full");
-        check(h, Fx2Hits.beamHead(pillar, SunHerald.PILLAR_LEAD).distanceTo(at) < 1e-6, "on its circle's middle");
+        check(h, Fx2Hits.beamHead(pillar, SunHerald.PILLAR_LEAD).distanceTo(at.subtract(0, SunHerald.PILLAR_SINK, 0)) < 1e-6,
+                "on its circle's middle (its end sunk into the ground there, half its flare hidden)");
+        Spec rim = SunHerald.eclipseRim(at);
+        check(h, rim.has(Fx2.RING) && Math.abs(rim.width() - SunHerald.ECLIPSE_RADIUS) < 1e-4 && rim.material() == Fx2.Material.LIGHT,
+                "a bright rim of light round the circle's edge");
         check(h, pillar.width() <= 1.25 && pillar.inner() <= 0.6, "a modest beam: " + pillar.width() + " / " + pillar.inner());
         near(h, SunHerald.ECLIPSE_HEIGHT, pillar.from().y - pillar.to().y, "from the sky");
         Spec pool = SunHerald.eclipseImpact(at);
