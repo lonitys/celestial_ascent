@@ -73,6 +73,7 @@ final class FxShowcase {
         debris();
         flashes();
         cloudsAndChurn();
+        empireLooks();
         daylight();
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
@@ -598,6 +599,36 @@ final class FxShowcase {
             }
             a.fxStartedAgo(Fx2.arc(new Vec3(-6, 201.5, 10), new Vec3(6, 202.2, 12), 40).width(0.75).inner(0.13).color(0x9FC4FF).seed(954), 3);
         });
+    }
+
+    /**
+     * The Empire lane's primitives: a whirlpool lying low ({@link Fx2#SHALLOW}, right) beside the same one as deep as its
+     * size makes it (left), void on dry ground, seen from a player's eyes; and re-aiming a running effect
+     * ({@code Fx2.Handle.aim}): the Sentinel's violet low beam swept round its pivot 10 degrees a tick and a violet arc whose
+     * far end follows a moving point, both re-aimed every tick, 4 and 14 ticks in.
+     */
+    private static void empireLooks() {
+        shot("fx_gallery_whirlpool_shallow", eyes(0, 201.62, -2, 0, 200.5, 12), 0, (p, a) -> {
+            a.fxStartedAgo(Fx2.whirlpool(at(-7, 12), 6.5, 400).material(Material.VOID).seed(1201), 40);
+            a.fxStartedAgo(Fx2.whirlpool(at(7, 12), 6.5, 400).material(Material.VOID).with(Fx2.SHALLOW).seed(1201), 40);
+        });
+        int violet = com.celestialascent.empire.SentinelConstruct.VIOLET;
+        for (int k : new int[]{4, 14}) {
+            shot("fx_gallery_reaim_t" + k, eyes(0, 204, -4, 0, 202, 12), k, (p, a) -> {
+                Vec3 pivot = new Vec3(0, 201.2, 12), tail = new Vec3(-8, 203, 10);
+                Fx2.Handle beam = a.fxStartedAgo(com.celestialascent.empire.SentinelConstruct.beamSpec(pivot, pivot.add(10, 0, 0), 0.3, 0.1, 400)
+                        .with(Fx2.PULSE).seed(1202), 6);
+                Fx2.Handle arc = a.fxStartedAgo(Fx2.arc(tail, new Vec3(-4, 201.5, 14), 400).color(violet).seed(1203), 3);
+                for (int t = 1; t <= k; t++) {
+                    int tick = t;
+                    Scheduler.later(p.serverLevel(), tick, () -> {
+                        double ang = Math.toRadians(10 * tick);
+                        beam.aim(pivot, pivot.add(10 * Math.cos(ang), 0, 10 * Math.sin(ang)));
+                        arc.aim(tail, new Vec3(-4 + 0.4 * tick, 201.5, 14 - 0.3 * tick));
+                    });
+                }
+            });
+        }
     }
 
     /** The End anchor's tag ({@link #daylight}): a boss there draws the End's shot. */

@@ -533,8 +533,8 @@ class.
 
   | Boss | Measured by | Players | High (70k) | Medium (56k) | Low (40k) | Heaviest | Effects at once |
   |---|---|---|---|---|---|---|---|
-  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.8k | 50.9k | 14.5k | absolute zero | 32 |
-  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.3k | 47.0k | 31.9k | the undertow's five waves in the sea storm (low: the rising tide) | 9 |
+  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.8k | 50.9k | 14.6k | absolute zero | 32 |
+  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.5k | 47.0k | 31.9k | the undertow's five waves in the sea storm (low: the rising tide) | 9 |
   | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 4 | 61.5k | 38.9k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts, a sky strike on each player (the lightning call 60.3k) | 37 |
   | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 60.4k | 44.0k | 35.5k | the cataclysm, the meteors | 44 |
   | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.9k | 23.2k | 19.3k | the light lances, with the choir | 32 |
