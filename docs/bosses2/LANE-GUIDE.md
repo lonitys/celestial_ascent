@@ -504,9 +504,10 @@ class.
   the 70k budget, under the 77k where lowering starts; Frost 71k, the others less). The Storm and Magma Titans check their
   real mixes (`StormTitanTests.holdsAtHigh`: the effects they run, at every quality, the whole mix at most the budget,
   and no more effects at once than `FxStore.MAX_PER_ENTITY`, which a client keeps of one boss; the tests want 8 fewer),
-  their random draws seeded so the numbers repeat. Measured maxima: Storm 60k at high, 38k at medium, 25k at low (the
-  tempest: its storm, its downpour, two sets of ring arcs, bolts), 37 effects at once; Magma's four-player worst case
-  60k, 44k, 35k (the cataclysm at high, the meteors at low), 39 effects at once.
+  each attack's and stage change's random draws seeded as it starts (runs still spread a few thousand with tick timing).
+  Measured maxima over 8 runs: Storm 60.2k at high, 38.5k at medium, 25.1k at low (the tempest: its storm, its downpour,
+  two sets of ring arcs, bolts), 37 effects at once; Magma's four-player worst case 60.4k, 44.0k, 35.5k (the cataclysm,
+  the meteors), 44 effects at once.
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It

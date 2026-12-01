@@ -2722,19 +2722,19 @@ public final class StormTitanTests {
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
         holdInPlace(h, () -> boss);
-        boss.getRandom().setSeed(4242); // its random draws (strikes, seeds) the same every run: the numbers reproducible
         long[] worst = {0, 0, 0, 0};
         int[] samples = {0};
         BossAttack tempest = boss.attack("tempest"), eye = boss.attack("eye_of_storm");
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
         int t0 = START + CelestialBoss.TRANSITION_TICKS + 10;
         h.runAfterDelay(t0, () -> {
+            MagmaTitanTests.seeded(boss, 11); // each attack's random draws seeded as it starts: the same numbers every run
             for (int k = 0; k < 3; k++) boss.skyStrikeAt(p.position().add(k * 3 - 3, 0, 2)); // a few strikes from the sky on top
             boss.forceAttack(tempest, p);
         });
         for (int k : new int[]{20, 40, 60, 75}) h.runAfterDelay(t0 + tempest.impactTick() + k, () -> holdsAtHigh(h, boss, p.getEyePosition(), "the tempest", worst, samples));
         int t1 = t0 + tempest.duration() + 20;
-        h.runAfterDelay(t1, () -> boss.forceAttack(eye, p));
+        h.runAfterDelay(t1, () -> MagmaTitanTests.seeded(boss, 12).forceAttack(eye, p));
         for (int k : new int[]{1, 12, 30, 45}) h.runAfterDelay(t1 + eye.impactTick() + k, () -> holdsAtHigh(h, boss, p.getEyePosition(), "the eye", worst, samples));
         h.runAfterDelay(t1 + eye.duration() + 4, () -> {
             CoreTests.eq(h, 8, samples[0], "moments looked at");

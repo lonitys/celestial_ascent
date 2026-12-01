@@ -2148,27 +2148,28 @@ public final class MagmaTitanTests {
         holdInPlace(h, () -> boss);
         hitLog(h, boss, p, 0);
         for (ServerPlayer o : others) hitLog(h, boss, o, 0);
-        boss.getRandom().setSeed(20261130L); // its random draws (strays, offsets, seeds) the same every run
         long[] worst = {0, 0, 0, 0};
         int[] samples = {0};
         BossAttack pool = boss.attack("lava_pool"), rain = boss.attack("molten_rain"), cata = boss.attack("cataclysm"),
                 meteor = boss.attack("meteor");
-        h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 20, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        // the stage changes seeded too (its cracks and its streams are laid out from its random draws)
+        h.runAfterDelay(START, () -> seeded(boss, 7).setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 20, () -> seeded(boss, 8).setHealth(boss.getMaxHealth() * 0.3f));
         int t0 = START + 2 * CelestialBoss.TRANSITION_TICKS + 50;
-        h.runAfterDelay(t0, () -> boss.forceAttack(pool, p));
+        // each attack's random draws (strays, offsets, seeds) seeded as it starts: the same numbers every run
+        h.runAfterDelay(t0, () -> seeded(boss, 1).forceAttack(pool, p));
         int t1 = t0 + pool.duration() + 1;
-        h.runAfterDelay(t1, () -> boss.forceAttack(rain, p));
+        h.runAfterDelay(t1, () -> seeded(boss, 2).forceAttack(rain, p));
         for (int k : new int[]{2, 17, 31, 60}) h.runAfterDelay(t1 + rain.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the molten rain", worst, samples));
         int tp = t1 + rain.duration() + 2;
-        h.runAfterDelay(tp, () -> boss.forceAttack(pool, p)); // the four players' pools again under the cataclysm
+        h.runAfterDelay(tp, () -> seeded(boss, 3).forceAttack(pool, p)); // the four players' pools again under the cataclysm
         int t2 = tp + pool.duration() + 1;
-        h.runAfterDelay(t2, () -> boss.forceAttack(cata, p));
+        h.runAfterDelay(t2, () -> seeded(boss, 4).forceAttack(cata, p));
         for (int k : new int[]{-6, 1, 14, 31}) h.runAfterDelay(t2 + cata.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the cataclysm", worst, samples));
         int tq = t2 + cata.duration() + 2;
-        h.runAfterDelay(tq, () -> boss.forceAttack(pool, p)); // the pools again, then the meteors on all four players
+        h.runAfterDelay(tq, () -> seeded(boss, 5).forceAttack(pool, p)); // the pools again, then the meteors on all four players
         int t3 = tq + pool.duration() + 1;
-        h.runAfterDelay(t3, () -> boss.forceAttack(meteor, p));
+        h.runAfterDelay(t3, () -> seeded(boss, 6).forceAttack(meteor, p));
         // from the third volley's landing on (k 24) three volleys' splashes stand together
         for (int k : new int[]{24, 26, 28, 31}) h.runAfterDelay(t3 + meteor.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the meteors", worst, samples));
         h.runAfterDelay(t3 + meteor.impactTick() + 34, () -> {
@@ -2261,6 +2262,12 @@ public final class MagmaTitanTests {
             done(h, boss, p);
             h.succeed();
         });
+    }
+
+    /** The boss with its random source seeded for draw {@code k} (a mix test's numbers repeat run to run). */
+    static <B extends CelestialBoss> B seeded(B boss, int k) {
+        boss.getRandom().setSeed(20261130L + 7919L * k);
+        return boss;
     }
 
     /** The running effect of the boss whose spec is {@code spec} (the one sent), or null. */
