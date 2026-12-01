@@ -619,6 +619,9 @@ final class RuinTour {
 
     // ------------------------------------------------------------------ the boss on the real ruin
 
+    /** Ruins whose boss checks also take frames of the bosses' effects (one per dimension: the Ruins 2.0 merge with Fx 2.0). */
+    static final java.util.Set<String> FX_RUINS = java.util.Set.of("frost", "magma", "capital", "herald", "citadel");
+
     /** The boss of the ruin being shown, summoned by its boss check (server thread), and the altar of its arena. */
     private static com.celestialascent.boss.CelestialBoss boss;
     private static BlockPos bossAltar;
@@ -669,18 +672,30 @@ final class RuinTour {
             boss = b;
             bossView(p, check, new Vec3(-16, 14, -22), new Vec3(0, -2, 2));
         });
-        Showcase.step(140, s + "_stage", 0, 0, CameraType.FIRST_PERSON, p -> {
+        java.util.function.Consumer<ServerPlayer> stage = p -> {
             if (boss != null) boss.setHealth(boss.getMaxHealth() * check.stage2Health());
             bossView(p, check, new Vec3(-16, 18, -22), new Vec3(0, -2, 4));
-        });
-        Showcase.step(60, s + "_attack", 0, 0, CameraType.FIRST_PERSON, p -> {
+        };
+        java.util.function.Consumer<ServerPlayer> attack = p -> {
             var pig = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Pig.class, p.getBoundingBox().inflate(64)).stream().findFirst().orElse(null);
             if (boss != null && pig != null) {
                 boss.setTarget(pig);
                 boss.forceAttack(check.attack(), pig);
             }
             bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5));
-        });
+        };
+        if (FX_RUINS.contains(t.key())) {
+            // The bosses' effects (Fx 2.0, stage c) on their ruin: frames into the stage change and the attack, besides the
+            // usual ones (which keep their times: _stage 140 ticks after the change, _attack 60 after the attack)
+            Showcase.step(20, s + "_fx_stage_t20", 0, 0, CameraType.FIRST_PERSON, stage);
+            Showcase.step(120, s + "_stage", 0, 0, CameraType.FIRST_PERSON, p -> bossView(p, check, new Vec3(-16, 18, -22), new Vec3(0, -2, 4)));
+            Showcase.step(12, s + "_fx_attack_t12", 0, 0, CameraType.FIRST_PERSON, attack);
+            Showcase.step(16, s + "_fx_attack_t28", 0, 0, CameraType.FIRST_PERSON, p -> bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5)));
+            Showcase.step(32, s + "_attack", 0, 0, CameraType.FIRST_PERSON, p -> bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5)));
+        } else {
+            Showcase.step(140, s + "_stage", 0, 0, CameraType.FIRST_PERSON, stage);
+            Showcase.step(60, s + "_attack", 0, 0, CameraType.FIRST_PERSON, attack);
+        }
         Showcase.step(80, s + "_after", 0, 0, CameraType.FIRST_PERSON, p -> bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5)));
         Showcase.step(320, s + "_dying", 0, 0, CameraType.FIRST_PERSON, p -> {
             if (boss != null) boss.kill();
