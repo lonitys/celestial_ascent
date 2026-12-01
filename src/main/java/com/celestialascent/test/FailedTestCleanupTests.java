@@ -44,8 +44,12 @@ public final class FailedTestCleanupTests {
      * with their own ground and air around them (the grid has every test at the same height).
      */
     private static final int LIFT = 100;
-    /** The grid's step from one test to the next in a row: a 16-block floor and 5 blocks between. */
-    private static final int NEXT_IN_ROW = 21;
+    /**
+     * How far above the failing nested test the running one is built: inside the cleanup's margin, and in the same chunk
+     * column, whose chunks tick (a nested test waits for its chunks to tick entities before it starts: one grid step east
+     * of a test at the grid's east edge they did not, and the neighbour had not started by the time the outer test looked).
+     */
+    private static final int STACKED = 24;
 
     /** A Frost Titan without an intro or AI, standing in the floor at the relative position. */
     private static CelestialBoss boss(GameTestHelper h, Vec3 at) {
@@ -150,7 +154,7 @@ public final class FailedTestCleanupTests {
      * The real failure path: a nested test fails (an assertion thrown from its body, as any test fails) after making a
      * boss, its minion, a second boss thrown 12 blocks off its floor, a survival player and a mock player. By the time
      * the outer test looks, all five are gone and both players are out of the player list. A second nested test, still
-     * running one grid step away (inside the cleanup's margin), keeps its boss and its player.
+     * running right above it (inside the cleanup's margin), keeps its boss and its player.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
     public static void aFailedTestCleansUpAfterItself(GameTestHelper h) {
@@ -169,7 +173,7 @@ public final class FailedTestCleanupTests {
             made.add(mockPlayer(n, new Vec3(4.5, 2, 4.5)));
             n.fail("deliberate failure of a nested test (FailedTestCleanupTests): the outer test checks its cleanup");
         });
-        GameTestInfo bystander = nested(h, "cleanup_bystander", above.east(NEXT_IN_ROW), 100, n -> {
+        GameTestInfo bystander = nested(h, "cleanup_bystander", above.above(STACKED), 100, n -> {
             bystanders.add(boss(n, new Vec3(8.5, 1, 11.5)));
             bystanders.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
         });

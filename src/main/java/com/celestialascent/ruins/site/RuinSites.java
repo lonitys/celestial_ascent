@@ -22,8 +22,8 @@ public final class RuinSites {
             LeviathanSite.SITE,   // R-2c
             HeraldSite.SITE);     // R-2c
 
-    /** The site of a structure id ({@code frost_shrine}), if it is a boss ruin. */
+    /** The site of a structure id ({@code frost_shrine}, or a fallback of one: {@code storm_shrine_compact}), if it is a boss ruin. */
     public static Optional<RuinSite> byStructure(String structure) {
-        return ALL.stream().filter(s -> s.structure().equals(structure)).findFirst();
+        return ALL.stream().filter(s -> s.structure().equals(structure) || s.fallbacks().contains(structure)).findFirst();
     }
 }

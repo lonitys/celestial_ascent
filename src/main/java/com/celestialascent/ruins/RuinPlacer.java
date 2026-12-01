@@ -46,7 +46,7 @@ public final class RuinPlacer {
                 level.getChunkSource().randomState(), level.getStructureManager(), level.getChunkSource().getGeneratorState().getLevelSeed(),
                 chunk, level, b -> true);
         return JigsawPlacement.addPieces(ctx, pool, Optional.empty(), size, bottom.above(), false, Optional.empty(), maxDistance,
-                        PoolAliasLookup.EMPTY, DimensionPadding.ZERO, LiquidSettings.APPLY_WATERLOGGING)
+                        PoolAliasLookup.EMPTY, DimensionPadding.ZERO, owner.value() instanceof RuinStructure r ? r.liquids() : LiquidSettings.APPLY_WATERLOGGING)
                 .map(stub -> new StructureStart(owner.value(), chunk, 0, stub.getPiecesBuilder().build()))
                 .orElse(StructureStart.INVALID_START);
     }

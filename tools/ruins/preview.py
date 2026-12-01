@@ -19,6 +19,11 @@ COLORS = [('blue_ice', (90, 140, 240)), ('packed_ice', (140, 175, 245)), ('ice',
           ('cobble', (110, 110, 110)), ('andesite', (140, 140, 138)), ('stone', (125, 125, 125)), ('lantern', (255, 200, 90)),
           ('chest', (160, 110, 40)), ('lore_tablet', (90, 230, 240)), ('jigsaw', (200, 60, 200)), ('altar', (120, 220, 255)),
           ('tuff', (100, 100, 90)), ('wall', (150, 150, 150)), ('slab', (150, 150, 150)), ('stairs', (150, 150, 150)), ('cobweb', (230, 230, 230))]
+# R-2a (titan shrines): their materials, looked up first.
+COLORS = [('sea_lantern', (230, 245, 235)), ('dark_prismarine', (40, 90, 75)), ('prismarine', (95, 165, 150)), ('sandstone', (215, 200, 150)),
+          ('coral', (160, 150, 150)), ('copper', (80, 160, 130)), ('calcite', (225, 225, 220)), ('basalt', (75, 75, 80)),
+          ('magma', (200, 90, 30)), ('gilded', (190, 150, 60)), ('blackstone', (45, 40, 48)), ('netherrack', (110, 45, 45)),
+          ('lava', (255, 120, 20)), ('water', (40, 80, 200)), ('rod', (200, 120, 80))] + COLORS
 
 
 def color(name):

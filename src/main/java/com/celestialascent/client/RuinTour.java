@@ -49,6 +49,8 @@ final class RuinTour {
 
     /** The site being photographed (server thread). */
     private static StructureStart start;
+    /** Whether the ruin being shown stands in a dimension with a ceiling (the Nether, the Abyss): see {@link #surfaceY}. */
+    private static boolean ceiling;
     private static BlockPos altar;
     private static Map<BlockPos, BlockState> arenaBefore;
 
@@ -123,20 +125,26 @@ final class RuinTour {
         Showcase.cmd(p, "gamemode spectator");
         start = null;
         altar = null;
+        ceiling = false;
         ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
         if (level == null) return;
+        ceiling = level.dimensionType().hasCeiling();
         var holder = RuinPlacer.structure(level, tour.structure()).orElse(null);
         if (holder == null) return;
         long t0 = System.nanoTime();
-        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(holder), new BlockPos(ox, 100, oz), 100, false);
+        // The ruin's structure tag when it has one (R-2a: the storm shrine's tag holds its compact fallback too, as the maps do)
+        HolderSet<net.minecraft.world.level.levelgen.structure.Structure> targets = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.STRUCTURE, holder.key().location()))
+                .<HolderSet<net.minecraft.world.level.levelgen.structure.Structure>>map(t -> t).orElse(HolderSet.direct(holder));
+        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, targets, new BlockPos(ox, 100, oz), 100, false);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         if (found == null) {
             LOG.warn("[showcase] no {} near {} {} ({} ms)", tour.structure(), ox, oz, ms);
             return;
         }
         BlockPos at = found.getFirst();
-        start = level.getChunk(at.getX() >> 4, at.getZ() >> 4, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(holder.value());
+        start = level.getChunk(at.getX() >> 4, at.getZ() >> 4, ChunkStatus.STRUCTURE_STARTS).getStartForStructure(found.getSecond().value());
         if (start == null || start.getPieces().isEmpty()) return;
         BoundingBox core = start.getPieces().get(0).getBoundingBox();
         // Load the core's chunks now, so the altar can be found and the arena audited (the ruin generates with them).
@@ -148,7 +156,7 @@ final class RuinTour {
         var site = SiteSearch.find(SiteSearch.terrain(new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(),
                         level.getChunkSource().getGenerator(), level.getChunkSource().getGenerator().getBiomeSource(), level.getChunkSource().randomState(),
                         level.getStructureManager(), level.getSeed(), start.getChunkPos(), level, b -> true)),
-                ((com.celestialascent.ruins.RuinStructure) holder.value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
+                ((com.celestialascent.ruins.RuinStructure) found.getSecond().value()).site(), start.getChunkPos().getMiddleBlockX(), start.getChunkPos().getMiddleBlockZ(), null);
         LOG.info("[showcase] its site: {}", site.map(Object::toString).orElse("?"));
         view(p, new Vec3(0, overhead(95), 0.1), Vec3.ZERO);
     }
@@ -158,7 +166,22 @@ final class RuinTour {
 
     /** How high over the altar an overhead camera goes: {@code up}, but under the cloud layer (a high site's shot was fog). */
     private static double overhead(double up) {
+        if (ceiling) return Math.min(up, CEILING_UP); // under a roof (R-2a, the Nether): high up there is rock
         return altar == null ? up : Math.max(40, Math.min(up, CLOUDS - 6 - altar.getY()));
+    }
+
+    /** How high over the altar an overhead camera goes under a ceiling: in the open air over the Nether's lava sea. */
+    static final int CEILING_UP = 40;
+
+    /**
+     * The first free block over the ground (fluids count as ground) of a column: the heightmap under the sky; under a
+     * ceiling (whose heightmap is the roof) the first block with air over it, looked for downward from above the altar.
+     */
+    private static int surfaceY(ServerLevel level, int x, int z) {
+        if (!ceiling || altar == null) return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos(x, altar.getY() + 24, z);
+        while (q.getY() > altar.getY() - 32 && level.getBlockState(q).isAir()) q.move(0, -1, 0);
+        return q.getY() + 1;
     }
 
     /** Teleports to the altar plus {@code eye}, looking at the altar plus {@code look}. */
@@ -169,11 +192,50 @@ final class RuinTour {
     }
 
     private static void lookFrom(ServerPlayer p, Vec3 from, Vec3 to) {
+        from = clearEye(p, from, to);
         double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
         Showcase.cmd(p, String.format(java.util.Locale.ROOT, "execute in %s run tp @s %.2f %.2f %.2f %.1f %.1f",
                 tour.dimension(), from.x, from.y - 1.62, from.z, yaw, pitch));
+    }
+
+    /**
+     * Where the eye is shut in, the eye moved toward its target, a block at a time, to the first spot where it and the
+     * blocks round it are air and it is in the open; where none lies on the way, it stays. Under a ceiling every eye is
+     * checked, the open meaning 6 blocks of air over it (R-2a fix round: overhead shots in the Nether's rock); under the
+     * sky an eye moves when it is in a solid block or a tree or under the heightmap with leaves (second fix round: an
+     * approach shot from inside a tree, one from a cave in the hill), the open meaning over that heightmap; an edge camera
+     * standing in grass keeps its spot.
+     */
+    private static Vec3 clearEye(ServerPlayer p, Vec3 from, Vec3 to) {
+        ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
+        if (level == null) return from;
+        if (!ceiling) {
+            BlockPos f = BlockPos.containing(from);
+            BlockState at = level.getBlockState(f);
+            boolean shut = at.is(net.minecraft.tags.BlockTags.LEAVES) || at.is(net.minecraft.tags.BlockTags.LOGS) || !at.isAir() && !at.canBeReplaced()
+                    || f.getY() < level.getHeight(Heightmap.Types.MOTION_BLOCKING, f.getX(), f.getZ());
+            if (!shut) return from;
+        }
+        Vec3 d = to.subtract(from);
+        double len = d.length();
+        for (double t = 0; t < len - 4; t += 1) {
+            Vec3 e = from.add(d.scale(t / len));
+            boolean open = true;
+            for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(e).offset(-1, -2, -1), BlockPos.containing(e).offset(1, 1, 1))) {
+                if (!level.getBlockState(q).isAir()) {
+                    open = false;
+                    break;
+                }
+            }
+            BlockPos c = BlockPos.containing(e);
+            if (open && ceiling) for (int up = 2; up <= 8 && open; up++) open = level.getBlockState(c.above(up)).isAir();
+            if (open && !ceiling) open = c.getY() >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, c.getX(), c.getZ());
+            if (open) return e;
+        }
+        return from;
     }
 
     private static StructurePiece first(String pattern) {
@@ -247,7 +309,7 @@ final class RuinTour {
         double ang = Math.toRadians(degrees);
         int x = (int) Math.round(a.x + Math.cos(ang) * r), z = (int) Math.round(a.z + Math.sin(ang) * r);
         level.getChunk(x >> 4, z >> 4);
-        return new Vec3(x + 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 3, z + 0.5);
+        return new Vec3(x + 0.5, surfaceY(level, x, z) + 3, z + 0.5);
     }
 
     /**
@@ -257,6 +319,7 @@ final class RuinTour {
     private static boolean usable(ServerLevel level, Vec3 eye, Vec3 target) {
         if (!clearView(level, eye, target, 24)) return false;
         BlockPos e = BlockPos.containing(eye);
+        if (ceiling) for (int up = 1; up <= 8; up++) if (!level.getBlockState(e.above(up)).isAir()) return false; // not under an overhang
         for (int up = 0; up <= 16; up++) if (level.getBlockState(e.above(up)).is(net.minecraft.tags.BlockTags.ICE)) return false;
         for (BlockPos q : BlockPos.betweenClosed(e.offset(-2, -1, -2), e.offset(2, 2, 2))) {
             BlockState s = level.getBlockState(q);
@@ -310,7 +373,7 @@ final class RuinTour {
         Vec3 at = c.add(toCore.scale(back)).add(new Vec3(-toCore.z, 0, toCore.x).scale(right));
         int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
         level.getChunk(x >> 4, z >> 4);
-        lookFrom(p, new Vec3(at.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 1.62, at.z), c);
+        lookFrom(p, new Vec3(at.x, surfaceY(level, x, z) + 1.62, at.z), c);
     }
 
     /**

@@ -1,0 +1,42 @@
+{
+  "type": "celestialascent:ruin",
+  "biomes": "#celestialascent:has_structure/tide_shrine_compact",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none",
+  "start_pool": "celestialascent:ruins/tide/compact_core",
+  "size": 10,
+  "max_distance_from_center": 64,
+  "ground_level": 2,
+  "site": {
+    "search_radius": 40,
+    "search_step": 12,
+    "core_radius": 26,
+    "sample_step": 6,
+    "max_spread": 5,
+    "outer_radius": 50,
+    "max_outer_rise": 6,
+    "max_outer_drop": 5,
+    "water": "shore",
+    "level": "surface",
+    "biome_share": 0.3,
+    "min_y": 61,
+    "max_y": 68
+  },
+  "skirt": {
+    "margin": 24,
+    "building_margin": 20,
+    "max_cut": 16,
+    "max_fill": 16,
+    "no_shore": [
+      "ruins/tide/"
+    ]
+  },
+  "avoid": [
+    {
+      "set": "minecraft:villages",
+      "chunks": 8
+    }
+  ],
+  "liquid_settings": "ignore_waterlogging"
+}
