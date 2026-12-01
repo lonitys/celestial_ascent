@@ -343,6 +343,21 @@ The dark specks round the flier in the first round's `tracking_laser_t1` were th
 frozen in the air by the showcase's tick freeze: gone with the smoke. The charge shots let the frozen client draw its
 body where it is before the frame (`_moving` is the frame as frozen: a client lags a moving body by a few ticks there).
 
+### Effects polish pass (after the four lanes' merge)
+
+Its shells of light are blasts now, not lenses: `EmpireFx.blast` (the polish pass): a shell over the circle swelling to its size in its first ticks, drawn as a rim
+(`Fx2.RIM`) where it is tall enough to read as one from a player's eyes, and a `SPREAD` ring racing out at its foot to
+its edge in about half the shell's life (band `FOOT_BAND` 1.1, on its ring grid). A first try spread the shell itself at
+a steady speed: it lagged far behind the hit (a tiny shell on the tick the whole circle was struck). Looks only: every
+blast's hit is its zone, unchanged.
+- the stomp: a shell 2.6 high (`STOMP_SHELL`) drawn as a rim of violet light, its ring racing out (its old standing rim
+  pool is gone: the blast's foot ring takes its place);
+- each mortar shell's burst: 2.1 high (`SHELL_BLAST`), a rim, its ring;
+- the overload's burst and the stage burst: low (1.3, 1.1), round its feet, no rim (a low rim shell is edge-on all
+  over from eye height and turns white), each with its ring.
+By day its lasers and shell trails keep the violet band the daylight unification gave them (`laser_t3`,
+`mortar_salvo_t12`): no longer washed toward white.
+
 ## Ender Colossus
 
 Stage a (mechanics, minion, texts, tests) with its review fix round, and stage b (the full animation set, the strict
@@ -933,6 +948,23 @@ edge-on opens into an ellipse), `rift_blink_t-12_near` (right at the camera it i
 nothing; the star dust reads at eye level by day and night, not from 30 blocks up by day; the rifts no longer turn into
 spikes or giant pixels. The giant pixels in `rift_blink_t-4_eye_night` are the Colossus's own model stepping out of its
 rift right beside the camera, not an effect.
+
+### Effects polish pass (after the four lanes' merge)
+
+Its shells of void are blasts now: `EmpireFx.blast` (the polish pass): a shell over the circle swelling to its size in its first ticks, drawn as a rim
+(`Fx2.RIM`) where it is tall enough to read as one from a player's eyes, and a `SPREAD` ring racing out at its foot to
+its edge in about half the shell's life (band `FOOT_BAND` 1.1, on its ring grid). A first try spread the shell itself at
+a steady speed: it lagged far behind the hit (a tiny shell on the tick the whole circle was struck). Looks only: every
+blast's hit is its zone, unchanged.
+- void_slam: 3.0 high (`SLAM_SHELL`), a rim of void (clear face-on, dark edge-on, its silhouette glowing violet: RIM on
+  void, new in this pass), its ring; the crush: 3.2 (`CRUSH_SHELL`), the same; rift_blink's lower slam (1.2) and the
+  stage burst (1.2) plain, each with its ring (`RIM_FROM` 2.4: lower than that, a rim of void is edge-on all over from
+  eye height and turns to a dark band);
+- the death's folding shell: a rim of void with its glowing edge.
+- **The inversion from above**: a ring of its ender-violet light round the circle on the ground (on its ring grid,
+  `Fx2.RING`: its band's cost) for as long as the star dust drifts up, so the turned gravity reads from 30 up by day
+  (`inversion_t10_high`), where the dust's motes are specks.
+- `EnderColossusTests.newRings` leaves a blast's foot ring (spreading) out of the surge's rings.
 
 ## Warm-up before the Void Sovereign (Colossus and Sentinel polish from the reviews)
 
@@ -1564,6 +1596,25 @@ chains read by day and night), `void_cleave_t2_eye` (the blade at the far edge, 
 cleave's blade read clearly by day and by night; the throne now reads through its warning zone and the rim's glowing edge
 (its motes barely show from above); the unmaking's star dust is sparse round its big body, its arcs carry the windup.
 Inside a blast's shell of void (`unmaking_t15_eye`) the camera sees the shell's texture up close.
+
+### Effects polish pass (after the four lanes' merge)
+
+Its shells of void are blasts now: `EmpireFx.blast` (the polish pass): a shell over the circle swelling to its size in its first ticks, drawn as a rim
+(`Fx2.RIM`) where it is tall enough to read as one from a player's eyes, and a `SPREAD` ring racing out at its foot to
+its edge in about half the shell's life (band `FOOT_BAND` 1.1, on its ring grid). A first try spread the shell itself at
+a steady speed: it lagged far behind the hit (a tiny shell on the tick the whole circle was struck). Looks only: every
+blast's hit is its zone, unchanged.
+- a meteor's burst: 2.5 high (`METEOR_SHELL`), a rim of void, its ring; an Unmaking blast: 3.2 (`UNMAKING_SHELL`), the
+  same; the stage burst low (1.2), plain, with its ring.
+- **Inside a shell** (`unmaking_t15_eye`): the shared near fade (funnels, domes and jets thin to clear within 5 blocks
+  of the camera, gone by 1.5) and a dome's thinning to 30 % for a camera deep inside it: the camera sees out of the
+  blast, not its texture's pixels.
+- **The throne from above** stays as it was: violet star dust rising out of the trenches was tried and showed nothing,
+  since the throne's warning zone lies over the open trenches and volumes thin to a quarter over a zone and on the line
+  of sight to it (the readability rule), and a pool over the trenches' band (up to 12 blocks) costs its rows even on its
+  ring grid (about 20k at high over every move). From above the throne reads through its zone and the rim's glowing
+  edge (`throne`).
+- `VoidSovereignTests`' surge-ring check leaves a blast's foot ring (spreading) out.
 
 **At the merge** (not done here): `Fx2.KNOWN_FLAGS` takes the union with T2's (`CLOSING`, `TURBULENT`) and the Stars
 lane's (`SPREAD`, `RIM`); `SHALLOW` joins T2's `Fx2.FLAGS` list and the "13-14 Empire" row of the guide's 3.10 table.

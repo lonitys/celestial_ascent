@@ -388,6 +388,17 @@ The review rated the lane "ready after fixes". What changed for the seraph (test
 - Showcase: `-PshowcaseOnly="boss2_astral_seraph_fx.*"` adds `fallen_nova_t12` and `fallen_lances_eye` (the Fallen
   Stars itself, `Showcase.fxWorld`).
 
+### Effects polish pass (after the four lanes' merge)
+
+- **The thrown halo is a disc of light** (it was the known limit "no moving sheet kind"): two flat spinning cones of
+  golden light back to back (`discSheet`: a lens with a bright rim, `DISC_GOLD` 0xFFB52E, deeper than its own gold since
+  a light sheet pales edge-on), already open as it leaves the hand (started 10 ticks in its past; it fades in over 6, the
+  shared fade-in), re-aimed every tick onto where the disc will be two ticks on (`Fx2.Handle.aim`, as the Empire's
+  shots), stopped as it is caught or cut. Its hit is still the circle round it on the lane (unchanged). The block-display
+  plates are gone. In a frozen shot the disc shows two ticks ahead of its streak's head (the lead is for live play).
+- **By day** after the daylight unification: the lances, the judgement pillars and the feathers read as before
+  (`lances_day`, `judgement_day`, `feathers_day`, `nova_day`); nothing changed for them.
+
 ## Nebula Leviathan
 
 Done: stage a (mechanics, minion, texts, tests) and its review fix round ("Fix round (stage a)" below), and stage b
@@ -913,6 +924,15 @@ choir burst uses it too). Damage, zones and hazard/blow classes are unchanged.
   (`phase3_t22`, `_t28`) frame the island high, above the stage card that hid the rim.
 - Cap: a landed star's shards live 22 ticks, only aimed stars flash the ground.
 - Showcase: `fallen_stars_t0`, `fallen_stars_eye` (the Fallen Stars itself).
+
+### Effects polish pass (after the four lanes' merge)
+
+- **The devour's vortex** opens 3.2 wide, 7 out and 2 up (`DEVOUR_VORTEX_*`; 4.4 filled the view of a player standing in
+  the circle at eye level), on top of the nebula's own near fade (`devour_eye`). Its hit is the circle (unchanged).
+- **The rim's rock** is tossed up over the rim as it breaks away (`RIM_TOSS` 3: each piece's arc tops out 1.7 to 3.5
+  over the rim) and falls 90 over 66 ticks (`RIM_FALL`, `RIM_ROCK_TICKS`), so it is seen over the stage card and its
+  fall past the island's foot comes as the card goes (`phase3_t22`, `_t28`). The columns still break within the scene
+  (the design: before the leviathan acts again).
 
 ## Sun Herald
 
@@ -1530,6 +1550,20 @@ supernova mix of stage c cost 40 972 at high, not the 56 770 written here before
   itself), so five waves on four players stay within the clients' 64 effects.
 - Showcase: the flare aimed east (`"east"`: its line clear of the dais that hid it) from the south-west and from beside
   its line; `fallen_supernova_t2`, `fallen_eclipse_eye` (the Fallen Stars itself).
+
+### Effects polish pass (after the four lanes' merge)
+
+- **The flare re-aimed** (the known limit "a turning beam is re-drawn in steps ... a faint ghost trails"): its beam and
+  burning strip are drawn whole on the impact and re-aimed onto its line every tick (`Fx2.Handle.aim`; the clients ease
+  them round), so no old beam fades behind the new one. It burns what the ease swept since the last tick
+  (`flareSwept`: the strip through `Fx2Hits.beamSweepHits`, the beam along the same ease against its hit radius less its
+  start's offset from the line), each victim at most every `HIT_GAP` as before; `flareTouches` (the instant test) and
+  `flareTouchesNobodyOutsideItsLine` unchanged. `HeraldFxTests.flareStartsAtTheStaffsSunAndTurns`: the same beam and
+  strip turn after the target. (`FLARE_REDRAW`, `FLARE_REDRAW_TURN` are gone.)
+- **The eclipse's pool at night**: each pillar's end is sunk 0.7 into the ground (`PILLAR_SINK`: the ground hides half
+  its flare, which flattened the pool round its foot) and each strike's pool gets a bright rim of white-hot light round
+  its circle's edge (`eclipseRim`, a ring on its ring grid, `Fx2.RING`). Its hit is the circle's column (unchanged).
+  `eclipsePillarLightsWhatItStrikes` checks both.
 
 ### Fix round: the three bosses together
 
