@@ -355,7 +355,10 @@ public final class Showcase {
         step(300, "tide_shrine", 0, 35, "execute in minecraft:overworld run tp @s -160 95 10 0 35");
         step(300, "storm_shrine_view", 0, 40, "execute in minecraft:overworld run tp @s -256 190 505 0 40");
         step(300, "magma_shrine_view", 0, 15, "execute in minecraft:the_nether run tp @s -336 40 176 0 15");
-        step(300, "ruined_capital", 0, 35, "execute in minecraft:the_end run tp @s -1316 85 60 0 35");
+        // the ruined capital nearest the old one (Ruins 2.0 sites: /celestialascent ruins find ruined_capital -1316 60 gives
+        // core_b with its Pylon of the Throne at -1684, 59, 54), from the south, high over its quarter (a spectator: run
+        // alone, -PshowcaseOnly=ruined_capital, the steps before that make one are skipped, and the void is below)
+        step(300, "ruined_capital", 180, 30, "gamemode spectator", "execute in minecraft:the_end run tp @s -1684 105 140 180 30");
         step(300, "star_gate", 0, 35, "execute in minecraft:the_end run tp @s -1052 75 -725 0 35");
         cityTour();
         RuinTour.add();

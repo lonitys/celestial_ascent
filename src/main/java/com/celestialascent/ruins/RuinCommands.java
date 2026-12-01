@@ -30,7 +30,9 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
  *   <li>{@code sitebench <id> <x> <z> <cells> [biome_share]}: times the site search alone at the structure cells around (x, z),
  *       optionally with another biome share (the find rate a stricter rule would have); {@code ... <cells> rules <json>}
  *       uses these site rules instead (the {@code "site"} object), for any structure with a random spread set, also one
- *       not converted yet (what rules a new ruin should get). It also counts the cells another set's exclusion zone takes;</li>
+ *       not converted yet (what rules a new ruin should get). It also counts the cells another set's exclusion zone takes.
+ *       A ruin's solid zones are checked too, as its core would be turned; {@code "solid_zones": false} in the given rules
+ *       leaves them out;</li>
  *   <li>{@code profile <id> <x> <z> <piece>}: finds the ruin like {@code find}, then logs the land along the line from
  *       the core's middle through the piece whose name contains {@code piece} (a building): per block the height, the top
  *       block, the skirt's wanted height and the piece's floor (is it on its pad, or in a pit?);</li>
@@ -201,7 +203,10 @@ public final class RuinCommands {
         if (holder == null) return say(src, "no such structure");
         var structure = holder.value();
         SiteRules r;
+        boolean zones = true;
         if (rulesJson != null) {
+            var json = com.google.gson.JsonParser.parseString(rulesJson);
+            if (json.isJsonObject() && json.getAsJsonObject().has("solid_zones")) zones = json.getAsJsonObject().get("solid_zones").getAsBoolean();
             var parsed = SiteRules.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(rulesJson));
             if (parsed.error().isPresent()) return say(src, "bad rules: " + parsed.error().get().message());
             r = parsed.getOrThrow();
@@ -233,7 +238,13 @@ public final class RuinCommands {
                 if (!free) excluded++; // another set's exclusion zone takes this cell
                 var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
                         level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, structure.biomes()::contains);
-                if (SiteSearch.find(SiteSearch.terrain(ctx), r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats).isPresent() && free) foundFree++;
+                SiteSearch.Terrain terrain = SiteSearch.terrain(ctx);
+                SiteRules rules = r;
+                // a ruin's solid zones (the capital's throne hall) with the rules given or its own, turned as its core would be
+                // (given rules with "solid_zones": false leave them out: the find rate as it was before the zones)
+                java.util.function.Predicate<SiteSearch.Site> also = structure instanceof RuinStructure ruin && !ruin.solidZones().isEmpty() && zones
+                        ? s -> RuinStructure.zonesSolid(terrain, rules, ruin.solidZones(), s, RuinStructure.predictedRotation(seed, c)) : s -> true;
+                if (SiteSearch.find(terrain, r, c.getMiddleBlockX(), c.getMiddleBlockZ(), stats, also).isPresent() && free) foundFree++;
             }
         }
         double ms = (System.nanoTime() - t0) / 1e6;

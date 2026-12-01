@@ -39,9 +39,9 @@ import java.util.Set;
 public final class CitadelRuinTests {
     private CitadelRuinTests() {}
 
-    static final String BATCH = "ruins_citadel", ARENA_BATCH = "ruins_citadel_arena";
+    static final String BATCH = "ruins_citadel", ARENA_BATCH = "ruins_citadel_arena", DAIS_BATCH = "ruins_citadel_dais";
     /** Its spots, 500 blocks apart, far from the test grid (the citadel's band: X 54000 to 57500, Z 12000). */
-    static final int GEN_X = 54000, VAULT_X = 54500, DET_X = 55000, ARENA_X = 55500, FLOOR_X = 56000, Z = 12000;
+    static final int GEN_X = 54000, VAULT_X = 54500, DET_X = 55000, ARENA_X = 55500, FLOOR_X = 56000, DAIS_X = 57000, Z = 12000;
 
     static final RuinChecks.Case CITADEL = RuinChecks.Case.of(CitadelSite.SITE, "ruins/citadel/vault_hall", "abyss_citadel/sigil");
 
@@ -158,8 +158,12 @@ public final class CitadelRuinTests {
         h.succeed();
     }
 
-    /** A guardian wraith (no Sovereign) pushed off its post drifts back to it and stays; it is saved as a guardian. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    /**
+     * A guardian wraith (no Sovereign) pushed 20 blocks off its post comes back and then keeps within its leash: over the 80
+     * ticks after it is back it never strays more than a block and a half past it (a vex alone wanders up to 10 blocks round its bound origin, so this
+     * fails without the leash); it is saved as a guardian, with its post.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = BATCH)
     public static void citadelGuardianWraithKeepsToItsPost(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         level.getServer().setDifficulty(Difficulty.NORMAL, true);
@@ -179,17 +183,56 @@ public final class CitadelRuinTests {
         BlockPos post = w.post();
         h.assertTrue(w.isGuardian() && post != null && post.equals(BlockPos.containing(at)), "its post is where it was placed: " + post);
         h.assertTrue(w.sovereignId() == null, "it belongs to no Sovereign");
-        h.runAfterDelay(2, () -> w.teleportTo(at.x + 9, at.y, at.z)); // pushed 9 blocks away
-        h.runAfterDelay(150, () -> {
-            h.assertTrue(w.isAlive() && !w.isRemoved(), "the guardian is still there");
+        h.assertTrue(post != null && w.getBoundOrigin() != null && w.getBoundOrigin().equals(post), "its bound origin is its post");
+        h.runAfterDelay(2, () -> w.teleportTo(at.x + 20, at.y, at.z)); // pushed 20 blocks away
+        // its chunk may take a while to tick in a busy test server: the watch starts once it is back within its leash
+        double[] worst = {0};
+        int[] back = {-1};
+        h.onEachTick(() -> {
             double d = Math.sqrt(w.distanceToSqr(at));
-            h.assertTrue(d <= VoidWraith.GUARD_LEASH + 2.5, "it drifted back toward its post: " + String.format("%.1f", d));
-            CompoundTag saved = new CompoundTag();
-            w.saveWithoutId(saved);
-            h.assertTrue(saved.getBoolean("Guardian") && saved.contains("GuardPos"), "saved as a guardian, with its post");
-            w.discard();
-            h.succeed();
+            if (back[0] < 0 && h.getTick() > 2 && w.tickCount > 0 && d <= VoidWraith.GUARD_LEASH) back[0] = (int) h.getTick();
+            if (back[0] >= 0 && h.getTick() <= back[0] + 80) worst[0] = Math.max(worst[0], d);
+            if (back[0] >= 0 && h.getTick() == back[0] + 80) {
+                h.assertTrue(w.isAlive() && !w.isRemoved(), "the guardian is still there");
+                h.assertTrue(worst[0] <= VoidWraith.GUARD_LEASH + 1.5, "back at its post and within its leash: at most "
+                        + String.format("%.1f", worst[0]) + " blocks off over the 80 ticks after it came back");
+                CompoundTag saved = new CompoundTag();
+                w.saveWithoutId(saved);
+                h.assertTrue(saved.getBoolean("Guardian") && saved.contains("GuardPos"), "saved as a guardian, with its post");
+                w.discard();
+                h.succeed();
+            }
         });
+    }
+
+    /**
+     * The Void Sovereign standing on the dais right by the anchor stone (the dais lies flush in the floor): its abyssal
+     * throne still crumbles the floor's outermost ring round it (it measures from the floor it stands on), and once it is
+     * gone the floor is as before. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = DAIS_BATCH)
+    public static void citadelThroneCastOnTheDaisCrumbles(GameTestHelper h) {
+        int settle = 2 + 30 + VoidSovereign.THRONE_WARN + 20;
+        RuinChecks.arenaRoundTrip(h, CITADEL, CitadelSite.THRONE_FLOOR, DAIS_X, Z, (level, anchor) -> {
+            level.getServer().setDifficulty(Difficulty.NORMAL, true);
+            VoidSovereign boss = Abyss.VOID_SOVEREIGN.get().create(level);
+            CompoundTag tag = new CompoundTag();
+            tag.putInt("Phase", 2);
+            tag.putBoolean("IntroDone", true);
+            tag.putBoolean("PersistenceRequired", true);
+            boss.load(tag);
+            boss.moveTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 2.5, 180, 0); // on the dais, by the anchor
+            boss.setHome(anchor);
+            level.addFreshEntity(boss);
+            return boss;
+        }, (helper, boss, target) -> {
+            AiRuleTests.idle(boss);
+            AiRuleTests.pin(boss, target);
+            helper.onEachTick(() -> {
+                if (boss.isAlive()) boss.setTarget(target);
+            });
+            helper.runAfterDelay(2, () -> boss.forceAttack("abyssal_throne", target));
+        }, settle, 60);
     }
 
     /**

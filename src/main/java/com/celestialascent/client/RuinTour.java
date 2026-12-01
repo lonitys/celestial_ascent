@@ -99,6 +99,7 @@ final class RuinTour {
                 int arena = a;
                 Showcase.step(200, s + "_arena" + a, 0, 0, CameraType.FIRST_PERSON, p -> otherArena(p, arena, false));
                 Showcase.step(200, s + "_arena" + a + "_top", 0, 0, CameraType.FIRST_PERSON, p -> otherArena(p, arena, true));
+                if (a == 1) Showcase.step(200, s + "_arena1_back", 0, 0, CameraType.FIRST_PERSON, p -> behindArena(p, 1));
             }
             Showcase.step(200, s + "_edge", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 20));
             Showcase.step(200, s + "_edge2", 0, 0, CameraType.FIRST_PERSON, p -> edge(p, 200));
@@ -126,7 +127,6 @@ final class RuinTour {
 
     private static void find(ServerPlayer p, int ox, int oz) {
         Showcase.cmd(p, "effect clear @s");
-        underCeilingLight(p);
         Showcase.cmd(p, "time set 6000");
         Showcase.cmd(p, "gamemode spectator");
         start = null;
@@ -150,6 +150,7 @@ final class RuinTour {
         // Load the core's chunks now, so the altar can be found and the arena audited (the ruin generates with them).
         for (int cx = core.minX() >> 4; cx <= core.maxX() >> 4; cx++) for (int cz = core.minZ() >> 4; cz <= core.maxZ() >> 4; cz++) level.getChunk(cx, cz);
         altar = tour.arenas().get(0).findAltar(level, start);
+        underCeilingLight(p);
         LOG.info("[showcase] {} near {} {} found in {} ms at {}: core {} {} rotation {}, {} pieces: {}", tour.structure(), ox, oz, ms, at.toShortString(),
                 RuinAudit.name(start.getPieces().get(0)), core, ((net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece) start.getPieces().get(0)).getRotation(),
                 start.getPieces().size(), start.getPieces().stream().map(RuinAudit::name).map(n -> n.replace("celestialascent:ruins/" + tour.key() + "/", "")).toList());
@@ -161,11 +162,37 @@ final class RuinTour {
         view(p, new Vec3(0, overhead(95), 0.1), Vec3.ZERO);
     }
 
-    /** Under a ceiling (the Abyss's dark caves) every shot is taken with night vision, else it shows nothing but black. */
+    /**
+     * In a hall a ruin carves into the rock (the Abyss citadel: its dark caves) every shot is taken with night vision, else
+     * it shows nothing but black, and the dimension's thick fog is thinned ({@link #thinFog}) so the hall's far side shows.
+     */
     private static void underCeilingLight(ServerPlayer p) {
+        thinFog = false;
         ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
-        if (level != null && level.dimensionType().hasCeiling()) Showcase.cmd(p, "effect give @s night_vision 999 0 true");
+        if (level != null && carvedHall(level)) {
+            Showcase.cmd(p, "effect give @s night_vision 999 0 true");
+            thinFog = true;
+        }
+    }
+
+    /** While true (a carved hall's shots), the Abyss's sky effects report no thick fog (client.SkyRenderer). */
+    static volatile boolean thinFog;
+
+    /**
+     * Whether the ruin being shown is a hall it carves into the rock: in a dimension with a ceiling, at a fixed height, and
+     * with its own roof over its main altar (its core's template holds blocks over it: the citadel's dome). The Nether's
+     * lava-sea ruins are not (open over their altar), so their cameras stay as they are.
+     */
+    static boolean carvedHall(ServerLevel level) {
+        if (!level.dimensionType().hasCeiling() || start == null || altar == null
+                || !(start.getStructure() instanceof com.celestialascent.ruins.RuinStructure ruin) || ruin.site().fixedY().isEmpty()) return false;
+        var core = com.celestialascent.ruins.RuinStructure.core(start);
+        BoundingBox b = core.getBoundingBox();
+        for (int y = altar.getY() + 4; y <= b.maxY(); y++) {
+            if (!level.getBlockState(new BlockPos(altar.getX(), y, altar.getZ())).isAir() && b.isInside(altar.getX(), y, altar.getZ())) return true;
+        }
+        return false;
     }
 
     /** The overworld's cloud layer (y 192): a camera over it sees the ruin through the clouds. */
@@ -199,8 +226,9 @@ final class RuinTour {
      * far out from the target as that space reaches, a block and a half short of the rock. A camera in the open stays.
      */
     private static Vec3 clearEye(ServerLevel level, Vec3 eye, Vec3 target) {
-        // under a ceiling an eye in the open may still be in a cavern behind the rock: there the view must reach the target
-        if (level == null || open(level, BlockPos.containing(eye)) && !level.dimensionType().hasCeiling()) return eye;
+        // in a carved hall an eye in the open may still be in a cavern behind the rock: there the view must reach the target
+        boolean inside = level != null && open(level, BlockPos.containing(eye));
+        if (level == null || inside && !carvedHall(level)) return eye;
         Vec3 d = eye.subtract(target);
         double len = d.length();
         if (len < 2) return eye;
@@ -213,7 +241,11 @@ final class RuinTour {
             reach = t;
         }
         if (reach >= len - 0.5) return eye; // a clear view all the way
-        return reach < from + 3 ? eye : target.add(d.scale(reach - 1.5));
+        if (reach < from + 3) {
+            // little open space toward the eye: an eye inside a block (a pillar in a vault room) goes to what there is
+            return inside || reach < 0 ? eye : target.add(d.scale(Math.max(from, reach - 0.5)));
+        }
+        return target.add(d.scale(reach - 1.5));
     }
 
     private static boolean open(ServerLevel level, BlockPos p) {
@@ -259,12 +291,50 @@ final class RuinTour {
                 new Vec3(o.x, floor + 1.5, o.z));
     }
 
+    /** The way from the ruin's second arena to its main altar (no second arena: south), level. */
+    private static Vec3 awayFromOthers(ServerLevel level, Vec3 a) {
+        if (tour.arenas().size() < 2 || start == null) return new Vec3(0, 0, 1);
+        BlockPos o = tour.arenas().get(1).findAltar(level, start);
+        if (o == null) return new Vec3(0, 0, 1);
+        Vec3 d = new Vec3(a.x - o.getX() - 0.5, 0, a.z - o.getZ() - 0.5);
+        return d.lengthSqr() < 0.01 ? new Vec3(0, 0, 1) : d.normalize();
+    }
+
+    /**
+     * From outside behind another arena (number {@code k}): beyond its back wall on the far side from the main altar, a
+     * little to the side and 10 up (or 3 over the land there), looking at the foot of that wall: how the hall's back meets
+     * the island and its edge (the capital's throne hall). The edge cameras look at the main altar, so from behind the
+     * hall their view is blocked and they end beside it.
+     */
+    private static void behindArena(ServerPlayer p, int k) {
+        if (start == null || altar == null) return;
+        ServerLevel level = p.serverLevel();
+        RuinArena arena = tour.arenas().get(k);
+        BlockPos o = arena.findAltar(level, start);
+        if (o == null) return;
+        Vec3 a = Vec3.atBottomCenterOf(altar), h = Vec3.atBottomCenterOf(o);
+        Vec3 dir = new Vec3(h.x - a.x, 0, h.z - a.z);
+        if (dir.lengthSqr() < 1) return;
+        dir = dir.normalize();
+        Vec3 foot = h.add(dir.scale(arena.ringOuter() + 3)); // past the ring and the wall's inner course
+        foot = new Vec3(foot.x, arena.floor(o) - 1, foot.z);
+        double turn = Math.toRadians(30);
+        Vec3 side = new Vec3(dir.x * Math.cos(turn) - dir.z * Math.sin(turn), 0, dir.x * Math.sin(turn) + dir.z * Math.cos(turn));
+        Vec3 eye = foot.add(side.scale(20)).add(0, 11, 0);
+        int x = (int) Math.floor(eye.x), z = (int) Math.floor(eye.z);
+        level.getChunk(x >> 4, z >> 4);
+        double ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        if (eye.y < ground + 3) eye = new Vec3(eye.x, ground + 3, eye.z);
+        lookFrom(p, eye, foot);
+    }
+
     /** From the fight ring's edge on the approach avenue, at eye height, into the arena. */
     private static void arena(ServerPlayer p) {
         if (altar == null) return;
         StructurePiece gate = tour.pieces().approachPaths() == null ? null : first(tour.pieces().approachPaths());
         Vec3 a = Vec3.atBottomCenterOf(altar);
-        Vec3 dir = gate == null ? new Vec3(0, 0, 1) : new Vec3(gate.getBoundingBox().getCenter().getX() - a.x, 0, gate.getBoundingBox().getCenter().getZ() - a.z).normalize();
+        Vec3 dir = gate == null ? awayFromOthers(p.serverLevel(), a)
+                : new Vec3(gate.getBoundingBox().getCenter().getX() - a.x, 0, gate.getBoundingBox().getCenter().getZ() - a.z).normalize();
         Vec3 dirSnap = Math.abs(dir.x) > Math.abs(dir.z) ? new Vec3(Math.signum(dir.x), 0, 0) : new Vec3(0, 0, Math.signum(dir.z));
         lookFrom(p, a.add(dirSnap.scale(24)).add(0, -1, 0).add(0, 1.62, 0), a.add(0, -0.5, 0));
     }
@@ -279,7 +349,7 @@ final class RuinTour {
         if (altar == null) return;
         ServerLevel level = p.serverLevel();
         Vec3 a = Vec3.atBottomCenterOf(altar), look = a.add(0, -1, 0);
-        if (level.dimensionType().hasCeiling()) {
+        if (carvedHall(level)) {
             // Under a ceiling (the Abyss citadel's carved hall) the land's height is the roof: from the hall's own edge
             // instead, out along that bearing until the rock, a little up, looking back at the altar.
             double ang = Math.toRadians(degrees);
@@ -298,8 +368,9 @@ final class RuinTour {
         for (int r : radii) {
             for (int turn : turns) {
                 Vec3 eye = groundEye(level, a, degrees + turn, r);
-                // not down in the void or on a lower island (the End): from there the camera sees an island's underside
-                if (eye.y < a.y - 14) continue;
+                // not down in the void or on a lower island (the End, no sky light and no ceiling): from there the camera
+                // sees an island's underside (on a mountain's flank, storm's peaks, a spot far below is fine)
+                if (!level.dimensionType().hasSkyLight() && !level.dimensionType().hasCeiling() && eye.y < a.y - 14) continue;
                 if (usable(level, eye, look)) {
                     lookFrom(p, eye, look);
                     return;
@@ -366,7 +437,7 @@ final class RuinTour {
     private static void piece(ServerPlayer p, String name, double right, double up, double back) {
         StructurePiece piece = first(name);
         if (piece == null || altar == null) return;
-        if (p.serverLevel().dimensionType().hasCeiling()) {
+        if (carvedHall(p.serverLevel())) {
             inside(p, name); // carved into the rock: from inside it
             return;
         }
@@ -394,7 +465,7 @@ final class RuinTour {
         int x = (int) Math.floor(at.x), z = (int) Math.floor(at.z);
         level.getChunk(x >> 4, z >> 4);
         // under a ceiling the heightmap is the roof: at the piece's own floor instead (inside its carved space)
-        double ground = level.dimensionType().hasCeiling() ? b.minY() + 1 : level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        double ground = carvedHall(level) ? b.minY() + 1 : level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         lookFrom(p, new Vec3(at.x, ground + 1.62, at.z), c);
     }
 
@@ -535,6 +606,7 @@ final class RuinTour {
             }
             bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5));
         });
+        Showcase.step(80, s + "_after", 0, 0, CameraType.FIRST_PERSON, p -> bossView(p, check, new Vec3(-18, 16, -20), new Vec3(0, -2, 5)));
         Showcase.step(320, s + "_dying", 0, 0, CameraType.FIRST_PERSON, p -> {
             if (boss != null) boss.kill();
             Showcase.cmd(p, "kill @e[type=minecraft:pig]");
@@ -562,6 +634,11 @@ final class RuinTour {
      */
     private static void bossView(ServerPlayer p, RuinSite.BossCheck check, Vec3 eye, Vec3 look) {
         if (bossAltar == null) return;
+        if (check.arena() == 0 && carvedHall(p.serverLevel())) {
+            // inside a carved hall: from over the fight ring's edge under the dome, looking down at the boss
+            view(p, new Vec3(-11, 10, -13), new Vec3(0, -1, 3));
+            return;
+        }
         if (check.arena() == 0) {
             view(p, eye, look);
             return;

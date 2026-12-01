@@ -235,6 +235,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.compass_nothing", "Kein Sternentor antwortet dem Kompass");
         de("message.celestialascent.compass_searching", "Die Kompassnadel zittert, sie sucht noch ...");
         de("filled_map.celestialascent.uncharted", "Wird noch kartiert ...");
+        de("filled_map.celestialascent.ruined_capital", "Karte der verfallenen Hauptstadt");
         de("filled_map.celestialascent.nothing", "Kein Schrein in Reichweite");
         de("message.celestialascent.compass_points", "Ein Sternentor liegt im %s, %s Blöcke entfernt");
         de("direction.celestialascent.north", "Norden");
@@ -460,11 +461,11 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.exhaustion", "Erschöpfung: 6 %% Leben in 3 s oder Ultimate → taumelt 2,5 s, +25 %% Schaden");
         de("jei.celestialascent.where.shrine", "Benutze sein Elementarsiegel am Altar in der Mitte seines Schreins. Frost-, Gezeiten- und Sturmschreine liegen in der Oberwelt, der Magmaschrein im Nether.");
         de("jei.celestialascent.where.end", "Besiege ihn im End: Jeder Spieler im Umkreis von 200 Blöcken bekommt ein Drachenherz. Vier Endkristalle auf dem Ausgangsportal rufen ihn erneut.");
-        de("jei.celestialascent.where.capital", "Bewacht die Pylonen der verfallenen Hauptstadt auf den äußeren Endinseln. Es erscheint, wenn du einem Pylon nahe kommst, der noch nicht wiederhergestellt ist.");
+        de("jei.celestialascent.where.capital", "Bewacht die Pylonen der verfallenen Hauptstadt auf den äußeren Endinseln, nahe einem noch zerstörten Pylon. Titanenschmiede (Meister) verkaufen Karten dorthin.");
         de("jei.celestialascent.where.throne", "Benutze ein Drachenherz am leeren Thron in der Thronhalle der verfallenen Hauptstadt.");
         de("jei.celestialascent.where.fallen_stars", "Opfere 16 Sternenstaub an seinem Altar in einem Heiligtum der Gefallenen Sterne.");
         de("jei.celestialascent.where.herald", "Opfere 16 Sternenstaub an seinem Altar in den Gefallenen Sternen, sobald du den Astralseraph und den Nebelleviathan besiegt hast.");
-        de("jei.celestialascent.where.abyss", "Benutze das Abgrundleuchtfeuer unterhalb von Höhe 40 im Abgrund.");
+        de("jei.celestialascent.where.abyss", "Benutze das Abgrundleuchtfeuer unterhalb von Höhe 40 im Abgrund. Der Thronboden der Abgrundzitadelle, in einer Halle tief im Gestein auf etwa Höhe 16, ist für diesen Kampf gemacht.");
         de("jei.celestialascent.info.coins", "Aster-Münzen gibt es in sieben Stufen, jede ist zehn Münzen der Stufe darunter wert. Bankiers tauschen Smaragde gegen Münzen, und Bosse und Auftragstafeln zahlen in Münzen.\n\nLeg eine Münze ins Handwerksfeld, um sie in zehn der Stufe darunter zu teilen. Um kleine Münzen zusammenzulegen, zahl sie an einem Bankschalter ein und heb größere ab.");
         de("jei.celestialascent.info.dragon_heart", "Wenn der Enderdrache stirbt, bekommt jeder Spieler im Umkreis von 200 Blöcken ein Drachenherz. Mit vier Endkristallen beschwörst du den Drachen erneut und bekommst weitere.\n\nDu brauchst Herzen für den Sternenkompass, um den Ender-Koloss zu wecken und für die letzte Entwicklung der Aufgestiegenen Rüstung.");
         de("jei.celestialascent.info.dormant_star_core", "Die Himmlischen der Gefallenen Sterne lassen ihn fallen. Lade ihn in einem Himmelsaltar in der Oberwelt auf, nachts unter offenem Himmel, um einen Sternkern zu bekommen.");

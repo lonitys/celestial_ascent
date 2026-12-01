@@ -128,10 +128,14 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     public void tick() {
         super.tick();
         if (!level().isClientSide && sovereign != null && !isDeadOrDying() && !isRemoved() && tickCount % CHECK_TICKS == 0) checkSovereign();
-        // A guardian with no one to fight drifts back to its post (a vex wanders through walls otherwise).
-        if (!level().isClientSide && guardian && post != null && getTarget() == null
-                && distanceToSqr(post.getX() + 0.5, post.getY() + 0.5, post.getZ() + 0.5) > GUARD_LEASH * GUARD_LEASH) {
-            getMoveControl().setWantedPosition(post.getX() + 0.5, post.getY() + 0.5, post.getZ() + 0.5, 0.6);
+        // A guardian with no one to fight drifts back to its post (a vex wanders through walls otherwise): beyond its leash it
+        // flies straight back at a steady pace, so it never strays far past it.
+        if (!level().isClientSide && guardian && post != null && getTarget() == null) {
+            net.minecraft.world.phys.Vec3 home = net.minecraft.world.phys.Vec3.atCenterOf(post), to = home.subtract(position());
+            if (to.lengthSqr() > GUARD_LEASH * GUARD_LEASH) {
+                getMoveControl().setWantedPosition(home.x, home.y, home.z, 0.6);
+                setDeltaMovement(to.normalize().scale(0.3));
+            }
         }
     }
 

@@ -6,20 +6,24 @@ The citadel carves its own cave hall at fixed_y (the hall's floor at y 16): the 
 rock, a closed shell of abyssal stone (dome, walls, floor) keeps the Abyss's random caverns from breaking in, and structure
 void lies only outside the shell (the rock stays). No skirt, no terrain matching pieces (the ceiling).
 
-Layout (top view; the core is 71 x 71, centred on the throne; its floor layer is ground_level 10, the chasm and the shell's
+Layout (top view; the core is 75 x 75, centred on the throne; its floor layer is ground_level 8, the chasm and the shell's
 floor lie under it):
   * the throne floor (the arena): a flat disc of radius 19.5, full blocks with full blocks under it (the abyssal throne
-    crumbles rings from 18 down to 6, one block deep, only where a full block lies under the floor); a low dais in the
-    middle with the anchor stone (a lodestone, what the arena is measured from) and the Sovereign's seat; nothing over one
-    block high from 5.5 out to 20.5;
-  * eight void-crystal braziers on a ring at 22.5 (soul fire, amethyst, crying obsidian);
-  * a chasm round it (radius 24 to 28, 7 deep) crossed by two causeways (south: the gate; north: the vault wing) and two
+    crumbles rings from 18 down to 6, one block deep, only where a full block lies under the floor); a dais inlaid flush in
+    the middle (a throne cast there still crumbles: CRUMBLE_BELOW) with the anchor (a lodestone inlaid in it, a hidden
+    light over it that the arena is measured from: nothing to stand on) and the Sovereign's seat; nothing over one block
+    high from 5.5 out to 20.5;
+  * eight void-crystal braziers on a ring at 22.6 (a crying obsidian basin, an amethyst crystal, a hidden light; no fire);
+  * a chasm round it (radius 24 to 27.5, 6 deep) crossed by two causeways (south: the gate; north: the vault wing) and two
     broken bridges (east, west);
   * the outer terrace under the falling dome: a broken curtain wall, four towers, obsidian columns rising into the dome;
-  * the dome: an ellipsoid of radius 32, 26 high over the middle, its shell 2 to 3 thick, amethyst growing from it;
-  * outer pieces, rigid, carved and shelled like the hall: galleries through the rock from the four gates (a chasm with a
-    broken bridge, a descending stair), outposts at their ends (a guard hall, a brazier shrine) whose exits open wherever
-    the rock or a cavern lies; north the reliquary, from which a spiral stair goes down to the vault.
+  * the dome: an ellipsoid of radius 32.5, 26 high over the middle, its shell two to three blocks of abyssal stone with two
+    of blackstone over its upper part (a player on it from a cavern above cannot crack through), amethyst growing from it;
+  * outer pieces, rigid, carved and shelled like the hall: galleries through the rock from the four gates (straight, a
+    chasm with a broken bridge, half fallen in), outposts at their ends (a guard hall, a shrine) whose exits run out to the
+    template's edge, lit, and open into whatever lies there (the rock or a cavern); north the reliquary, from which a
+    spiral stair goes down to the vault.
+Abyssal stone (it cracks under a standing player) is only in the shells, never where anyone walks.
 
 Run: python tools/ruins/citadel.py
 """
@@ -50,7 +54,7 @@ WALL = S.mix(('polished_blackstone_bricks', 8), ('cracked_polished_blackstone_br
 FLOOR = S.mix(('polished_blackstone_bricks', 8), ('cracked_polished_blackstone_bricks', 3), ('polished_blackstone', 3), ('obsidian', 1))
 DARK = S.mix(('obsidian', 6), ('crying_obsidian', 1))
 TILE = S.mix(('deepslate_tiles', 6), ('cracked_deepslate_tiles', 3), ('polished_deepslate', 2))
-RUBBLE = S.mix(('blackstone', 4), ('polished_blackstone_bricks', 3), ('cracked_polished_blackstone_bricks', 3), ('obsidian', 1), (ABYSSAL, 2))
+RUBBLE = S.mix(('blackstone', 6), ('polished_blackstone_bricks', 3), ('cracked_polished_blackstone_bricks', 3), ('obsidian', 1))
 
 GATE, PATH, PATH_END, DOOR = 'ruin/gate', 'ruin/path', 'ruin/path_end', 'ruin/door'
 DOWN, TOP, OUT, IN = 'ruin/vault_down', 'ruin/vault_top', 'ruin/vault_out', 'ruin/vault_in'
@@ -64,12 +68,13 @@ def pool_id(name):
 W = 75
 C = 37
 G = 8                 # ground_level: the floor's layer (the chasm and the shell's floor under it)
-H = G + 30
+H = G + 33
 FIGHT, RING = 19.5, 20.5          # the throne floor and the ring with nothing over 1 high (from 5.5 out)
 BRAZIERS = 22.6
 CHASM_IN, CHASM_OUT, CHASM_DEPTH = 24.0, 27.5, 6
 DOME_R, DOME_H = 32.5, 26.0
 TUNNEL = 2            # tunnels: |lateral| <= 2 (5 wide), 5 high
+ANCHOR_LIGHT = 13     # the anchor's hidden light (the braziers' are 15): what CitadelSite.THRONE_FLOOR is measured from
 
 
 def dist(x, z):
@@ -155,24 +160,24 @@ def core(variant):
             else:
                 name = S.mat(FLOOR, x, G, z)
             t.set(x, G, z, name)
-    # -- the dais, the anchor stone (a lodestone: what the arena is measured from), the Sovereign's seat behind it
+    # -- the dais, inlaid flush in the floor (a throne the Sovereign casts standing on it still crumbles the rings: it
+    #    measures from the floor), the anchor stone on it (a lodestone: what the arena is measured from), the Sovereign's
+    #    seat a low back of obsidian behind it, amethyst at the dais's corners
     for x in range(C - 2, C + 3):
         for z in range(C - 2, C + 3):
             if abs(x - C) == 2 and abs(z - C) == 2:
                 continue
-            t.set(x, G + 1, z, 'obsidian' if abs(x - C) < 2 and abs(z - C) < 2 else 'polished_blackstone_bricks')
-    t.set(C, G + 2, C, 'lodestone')
-    t.stairs(C, G + 2, C - 1, 'polished_blackstone_stairs', 'north')
-    for x in (C - 1, C + 1):
-        t.set(x, G + 2, C - 1, 'obsidian')
-    for x in range(C - 1, C + 2):
-        t.set(x, G + 2, C - 2, 'obsidian')
-    t.set(C - 1, G + 3, C - 2, 'obsidian')
-    t.set(C + 1, G + 3, C - 2, 'obsidian')
-    t.set(C, G + 3, C - 2, 'obsidian')
+            t.set(x, G, z, 'obsidian' if abs(x - C) < 2 and abs(z - C) < 2 else 'polished_blackstone_bricks')
+    # The anchor: a lodestone inlaid in the dais, and over it a hidden light (level 13) that the arena is measured from:
+    # nothing there to stand on (the Sovereign steps 2 high: on a block it would cast its throne from too high to crumble).
+    t.set(C, G, C, 'lodestone')
+    t.set(C, G + 1, C, 'light', level=ANCHOR_LIGHT, waterlogged='false')
+    # the seat: an obsidian back behind the anchor, 3 high (no step up onto it), a crying obsidian crest
+    for y in (G + 1, G + 2, G + 3):
+        t.set(C, y, C - 2, 'obsidian')
     t.set(C, G + 4, C - 2, 'crying_obsidian' if variant != 1 else 'obsidian')
     for (x, z) in ((C - 2, C - 1), (C + 2, C - 1), (C - 2, C + 1), (C + 2, C + 1)):
-        t.set(x, G + 2, z, 'amethyst_cluster', facing='up', waterlogged='false')
+        t.set(x, G + 1, z, 'amethyst_cluster', facing='up', waterlogged='false')
     # -- the terrace round the floor (to the chasm), the braziers on it
     for (x, z), inner in inner_at.items():
         r = dist(x, z)
@@ -254,12 +259,32 @@ def core(variant):
                 break
     age(t, rnd)
     prune_to_air(t)  # a lintel left over a tower's doorway with no wall beside it
+    # the shell stands on the shell's floor: under every column built at the floor's layer the rock is closed down to the
+    # bottom layer (the dome's foot, the tunnels' sides), so nothing of the hall stands on whatever the Abyss holds below
+    for (x, z) in inner_cols(t):
+        for y in range(0, G):
+            if t.get(x, y, z) is None:
+                t.set(x, y, z, S.mat(SHELL, x, y, z))
+    # two blocks of blackstone over the upper dome's abyssal stone (a player standing on the dome from a cavern above
+    # cracks abyssal stone: through two of it and two of blackstone they never fall into the hall)
+    for (x, z) in list(inner_cols(t)):
+        top = max((y for y in range(H) if t.get(x, y, z) not in (None, 'minecraft:air')), default=-1)
+        if top < G + 8:
+            continue
+        for y in (top + 1, top + 2):
+            if y < H and t.get(x, y, z) is None:
+                t.set(x, y, z, 'blackstone')
     # the sockets: four tunnels, at the floor's level, at the template's edge
     t.jigsaw(C, G, W - 1, 'south_up', GATE, PATH, pool_id('wings'), 'minecraft:polished_blackstone_bricks')
     t.jigsaw(W - 1, G, C, 'east_up', GATE, PATH, pool_id('wings'), 'minecraft:polished_blackstone_bricks')
     t.jigsaw(0, G, C, 'west_up', GATE, PATH, pool_id('wings'), 'minecraft:polished_blackstone_bricks')
     t.jigsaw(C, G, 0, 'north_up', GATE, PATH, pool_id('vault_wing'), 'minecraft:polished_blackstone_bricks')
     return t
+
+
+def inner_cols(t):
+    """The columns of the hall's dome (its floor at layer G is the hall's)."""
+    return {(x, z) for (x, y, z), b in t.blocks.items() if y == G}
 
 
 def prune_to_air(t):
@@ -280,15 +305,16 @@ def prune_to_air(t):
 
 
 def brazier(t, x, z, g, rnd):
-    """A void-crystal brazier: a 3 x 3 plinth of polished blackstone, a basin of crying obsidian, soul fire in it (a soul
-    campfire), amethyst clusters on its rim."""
+    """A void-crystal brazier: a 3 x 3 plinth of polished blackstone, low walls round a basin of crying obsidian (its purple
+    drips), the void crystal on it (an amethyst cluster), lit by a hidden light over it; no fire, no smoke."""
     for dx in (-1, 0, 1):
         for dz in (-1, 0, 1):
             t.set(x + dx, g + 1, z + dz, 'polished_blackstone_bricks' if abs(dx) + abs(dz) == 2 else 'polished_blackstone')
             if abs(dx) + abs(dz) == 1:
                 t.set(x + dx, g + 2, z + dz, 'polished_blackstone_brick_wall')
     t.set(x, g + 2, z, 'crying_obsidian')
-    t.set(x, g + 3, z, 'soul_campfire', lit='true', facing='north', signal_fire='false', waterlogged='false')
+    t.set(x, g + 3, z, 'amethyst_cluster', facing='up', waterlogged='false')
+    t.set(x, g + 4, z, 'light', level=15, waterlogged='false')
     for (dx, dz, f) in ((-1, -1, 'up'), (1, 1, 'up')):
         t.set(x + dx, g + 2, z + dz, 'amethyst_cluster', facing=f, waterlogged='false')
 
@@ -516,8 +542,9 @@ def room_shell(t, x0, x1, z0, z1, y0, y1, open_sides=()):
 
 
 def exit_stub(t, x_mid, y0):
-    """The outpost's far exit: a doorway in its south wall and a short passage to the template's edge, open at its end
-    (into whatever lies there: the rock, or a cavern of the Abyss)."""
+    """The outpost's far exit: a doorway in its south wall and a short passage to the template's edge, open at its end into
+    whatever lies there: a cavern of the Abyss, or the rock, where it is a deliberate dead end (a soul lantern at its
+    end, a slope of rubble against the rock: dug out this far and no farther)."""
     for z in range(t.d - 3, t.d):
         for x in range(x_mid - 2, x_mid + 3):
             side = abs(x - x_mid) == 2
@@ -528,6 +555,9 @@ def exit_stub(t, x_mid, y0):
                     t.set(x, y, z, S.mat(WALL, x, y, z))
                 else:
                     t.set(x, y, z, 'air')
+    t.lantern(x_mid - 1, y0 + 1, t.d - 2)
+    t.slab(x_mid + 1, y0 + 1, t.d - 1, 'polished_blackstone_brick_slab')
+    t.set(x_mid, y0 + 1, t.d - 1, 'blackstone')
 
 
 def guard_hall(variant):
@@ -543,7 +573,7 @@ def guard_hall(variant):
             t.set(x, y, 0, 'air')
     t.tablet(11, 1, 6, 'west', 'abyss_citadel/wardens' if variant == 0 else 'abyss_citadel/chains')
     t.set(6, 1, 6, 'polished_blackstone')
-    t.set(6, 2, 6, 'soul_campfire', lit='true', facing='north', signal_fire='false', waterlogged='false')
+    t.lantern(6, 2, 6)
     for (x, z) in ((2, 10), (10, 10), (2, 2)):
         t.set(x, 1, z, 'polished_blackstone_brick_wall')
     t.guardian(4, 1, 7, NS + ':void_wraith')
@@ -603,14 +633,16 @@ def shrine(variant):
 
 
 def brazier_big(t, x, z):
-    """The shrine's great brazier: a plinth, a ring of slabs, soul fire on crying obsidian, amethyst round its foot."""
+    """The shrine's great brazier: a plinth, a ring of slabs, a void crystal (amethyst) on crying obsidian lit by a hidden
+    light, amethyst round its foot."""
     for dx in (-1, 0, 1):
         for dz in (-1, 0, 1):
             t.set(x + dx, 1, z + dz, 'polished_blackstone_bricks')
             if (dx, dz) != (0, 0):
                 t.slab(x + dx, 2, z + dz, 'polished_blackstone_brick_slab')
     t.set(x, 2, z, 'crying_obsidian')
-    t.set(x, 3, z, 'soul_campfire', lit='true', facing='north', signal_fire='false', waterlogged='false')
+    t.set(x, 3, z, 'amethyst_cluster', facing='up', waterlogged='false')
+    t.set(x, 4, z, 'light', level=15, waterlogged='false')
     for (dx, dz) in ((-2, 0), (2, 0), (0, -2), (0, 2)):
         t.set(x + dx, 1, z + dz, 'amethyst_cluster', facing='up', waterlogged='false')
 
@@ -657,7 +689,7 @@ def reliquary(variant):
 SHAFT_RING = [(x, 1) for x in range(1, 6)] + [(5, z) for z in range(2, 6)] + [(x, 5) for x in range(4, 0, -1)] + \
     [(1, z) for z in range(4, 1, -1)]
 VAULT_FLOOR = S.mix(('polished_deepslate', 5), ('deepslate_tiles', 4), ('cracked_deepslate_tiles', 2), ('obsidian', 1))
-VAULT_WALL = S.mix(('polished_blackstone_bricks', 7), ('cracked_polished_blackstone_bricks', 3), (ABYSSAL, 2), ('obsidian', 1))
+VAULT_WALL = S.mix(('polished_blackstone_bricks', 7), ('cracked_polished_blackstone_bricks', 3), ('blackstone', 2), ('obsidian', 1))
 
 
 def facing_to(a, b):

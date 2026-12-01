@@ -1,3 +1,9 @@
+## Celestial Ascent 2.0.0 (in progress)
+
+- Boss ruins became ruin complexes (Ruins 2.0). The Ruined Capital is a whole city quarter now, with the throne hall as the Ender Colossus's arena and a vault beneath the treasury; a master Titansmith sells a map to the nearest capital
+- New: the Abyss Citadel, a fortress in a hall carved into the Abyss's rock, its throne floor made for the Void Sovereign (the Abyssal Beacon still works anywhere below height 40)
+- Existing worlds: boss ruins generated before this update stay as they were. With retrogen on (the default), the Abyss Citadel is carved into Abyss land that was generated before, and may cut through caves you have explored there (never through your builds); set retrogen off in the config to keep that land as it is
+
 ## Celestial Ascent 1.1.0
 
 Weapons, tools and boss counters.

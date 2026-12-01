@@ -98,9 +98,18 @@ public final class RuinChecks {
         return level.getChunkSource().getGenerator().getFirstOccupiedHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, level.getChunkSource().randomState());
     }
 
-    /** The ruin's start with its core centred on (x, z), its floor at the ground there, its layout from {@code seed}. */
+    /**
+     * The height the tests put a ruin's floor at: the ground, raised by the core's layers under its floor (ground_level: a
+     * keel, a hall's shell, an island's underside), so its bottom layer stands on the superflat ground (three blocks over
+     * the world's bottom: no room under it there).
+     */
+    static int floorY(ServerLevel level, Case c, int x, int z) {
+        return ground(level, x, z) + c.ruin(level).groundLevel();
+    }
+
+    /** The ruin's start with its core centred on (x, z), its floor at {@link #floorY}, its layout from {@code seed}. */
     static StructureStart start(ServerLevel level, Case c, int x, int z, long seed) {
-        return c.ruin(level).startAt(level, c.holder(level), x, z, ground(level, x, z), seed);
+        return c.ruin(level).startAt(level, c.holder(level), x, z, floorY(level, c, x, z), seed);
     }
 
     static StructureStart start(ServerLevel level, Case c, int x, int z) {
@@ -196,10 +205,7 @@ public final class RuinChecks {
      */
     static void generates(GameTestHelper h, Case c, int x, int z, Consumer<List<String>> pieces) {
         ServerLevel level = h.getLevel();
-        // A core with layers under its floor (ground_level: a hall's shell, an island's underside) is raised by them, so its
-        // bottom layer stands on the superflat ground (three blocks over the world's bottom: no room under it there).
-        int lift = c.ruin(level).groundLevel();
-        StructureStart start = c.ruin(level).startAt(level, c.holder(level), x, z, ground(level, x, z) + lift, level.getSeed());
+        StructureStart start = start(level, c, x, z); // raised by the core's layers under its floor (floorY)
         h.assertTrue(start.isValid(), "the ruin assembles");
         BoundingBox area = area(start);
         restore(level, area);
@@ -212,7 +218,7 @@ public final class RuinChecks {
         BlockPos altar = altar(level, start, c);
         h.assertTrue(altar != null, "the main arena's altar stands in its piece");
         if (c.main().onCore()) {
-            CoreTests.eq(h, ground(level, x, z) + lift, c.main().floor(altar), "the core's fight floor lies at the site's ground height");
+            CoreTests.eq(h, floorY(level, c, x, z), c.main().floor(altar), "the core's fight floor lies at the site's ground height");
             CoreTests.eq(h, (core.minX() + core.maxX()) / 2, altar.getX(), "the altar in the core's middle (x)");
         }
         // Every arena the ruin declares: its ring clear, its floor whole with its headroom, its altar reachable on foot.
@@ -395,7 +401,7 @@ public final class RuinChecks {
      */
     static void altarWherePredicted(GameTestHelper h, Case c, int x, int z) {
         ServerLevel level = h.getLevel();
-        int ground = ground(level, x, z);
+        int ground = floorY(level, c, x, z);
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 77, 1448277976L}) {
             StructureStart start = start(level, c, x, z, seed);
             PoolElementStructurePiece core = RuinStructure.core(start);
@@ -540,12 +546,22 @@ public final class RuinChecks {
     /** {@link #arenaRoundTrip(GameTestHelper, Case, int, int, BiFunction, ArenaFight, int, int)} on one of the ruin's arenas (a throne hall). */
     static void arenaRoundTrip(GameTestHelper h, Case c, RuinArena arenaOf, int x, int z, BiFunction<ServerLevel, BlockPos, CelestialBoss> spawn,
                                ArenaFight fight, int settle, int minEdits) {
+        arenaRoundTrip(h, c, arenaOf, x, z, (level, start) -> {}, spawn, fight, settle, minEdits);
+    }
+
+    /**
+     * {@link #arenaRoundTrip(GameTestHelper, Case, RuinArena, int, int, BiFunction, ArenaFight, int, int)} with the placed
+     * ruin first brought into the state the fight finds it in ({@code prepare}: the capital's barrier cleared by its pylon).
+     */
+    static void arenaRoundTrip(GameTestHelper h, Case c, RuinArena arenaOf, int x, int z, java.util.function.BiConsumer<ServerLevel, StructureStart> prepare,
+                               BiFunction<ServerLevel, BlockPos, CelestialBoss> spawn, ArenaFight fight, int settle, int minEdits) {
         ServerLevel level = h.getLevel();
         StructureStart start = start(level, c, x, z);
         BoundingBox area = area(start);
         restore(level, area);
         RuinPlacer.place(level, start);
         keepLoaded(level, area);
+        prepare.accept(level, start);
         BlockPos altar = arenaOf.findAltar(level, start);
         h.assertTrue(altar != null, "the altar of the " + arenaOf.name() + " arena stands in its piece");
         int floor = arenaOf.floor(altar);

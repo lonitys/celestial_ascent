@@ -1,17 +1,21 @@
 """The ruined capital of the Lost Ender Empire as a ruin complex (Ruins 2.0, R-2b; spec
 docs/superpowers/specs/2026-11-29-ruins-2-design.md, RUIN-GUIDE "More than one arena" and "The End and the void").
 
-Layout (top view, north up; the core is 99 x 99, centred on the Throne pylon, its ground an irregular disc of radius 38..44
-that runs out to the template's edge along the three avenues):
-  * the Sentinel's plaza (the main arena): the Pylon of the Throne on a dais in the middle, a fight floor of radius 12.5
-    (an inlaid mosaic), a fight ring to 17.5 with nothing over one block high;
-  * the throne hall (the Ender Colossus's arena), north of the plaza and part of the core: a roofless rotunda-like hall,
-    interior 25 x 25, the Empty Throne on its dais in the middle facing the gate, the ring of portal frames where the
-    Colossus climbs out (7 blocks before the throne), its gate sealed by the Imperial Barrier until the Pylon of the
-    Throne is restored (that pylon's restore clears barriers within 48 blocks: the gate is 18 from it);
+Layout (top view, north up; the core is 103 x 103, centred on the Throne pylon, its ground an irregular disc of radius
+38..44 that runs out to the template's edge along the three avenues; its floor is layer 6, an end stone keel under it
+tapering from 6 deep to 2 at its rim, so an edge over the void is a broken-off lip, never a hanging sheet):
+  * the Sentinel's plaza (the main arena): the Pylon of the Throne on a dais in the middle, a fight floor of radius 11.5
+    (an inlaid mosaic), a fight ring to 15.5 with nothing over one block high (its pylons rise 9 out: 9 + 4 and room);
+  * the throne hall (the Ender Colossus's arena), north of the plaza and part of the core: a roofless hall, interior
+    31 x 31, walls 9 to 13 high with deep breaches, the Empty Throne on its dais in the middle facing the gate, the ring
+    of portal frames where the Colossus climbs out (7 blocks before the throne), its fight ring to 14.5 (its pillars rise
+    10 out: 10 + 4), its gate sealed by the Imperial Barrier until the Pylon of the Throne is restored (that pylon's
+    restore clears barriers within 48 blocks: the gate is 16 from it); the site search requires ground under all of it
+    (the structure's solid_zones);
   * the city quarter round both: three avenues (east, west, south) out to the template's edge; the Pylons of Craft and
-    Trade on raised plazas west and east, the forge ruin and the market stalls beside them; purpur towers (standing and
-    fallen), ruined houses, guard statues at the avenues' mouths, shulker-box rubble and chorus;
+    Trade on raised plazas west and east, each with a clear ring of 11.5 for its Sentinel's pylons (arenas too); the forge
+    ruin and the market stalls beyond those rings; purpur towers (standing and fallen), ruined houses, guard statues at the
+    avenues' mouths, shulker-box rubble and chorus;
   * outer pieces: broken bridges off the avenues' ends (the only pieces beyond the island's land: RUIN-GUIDE "The End and
     the void"; rigid, no foundation, over_void);
   * the vault: from the treasury (south-west) a ladder drops into the treasury gate (the sigil tablet), a spiral stair
@@ -43,8 +47,8 @@ BIOMES = ['minecraft:end_highlands', 'minecraft:end_midlands']
 # ---------------------------------------------------------------------- materials
 BRICK = S.mix(('end_stone_bricks', 10), ('purpur_block', 2))
 PURPUR = S.mix(('purpur_block', 10), ('purpur_pillar', 1))
-STREET = S.mix(('end_stone_bricks', 12), ('purpur_block', 2), ('end_stone_brick_slab', 0))
-PAVING = S.mix(('end_stone_bricks', 10), ('purpur_block', 3), ('purpur_pillar', 1))
+STREET = S.mix(('end_stone_bricks', 23), ('purpur_block', 2))
+PAVING = S.mix(('end_stone_bricks', 23), ('purpur_block', 1), ('purpur_pillar', 1))
 EDGE = S.mix(('end_stone_bricks', 6), ('end_stone', 6), ('purpur_block', 1))
 RUBBLE = S.mix(('purpur_block', 5), ('end_stone_bricks', 4), ('purpur_pillar', 2), ('obsidian', 1))
 VAULT_FLOOR = S.mix(('purpur_block', 6), ('end_stone_bricks', 4), ('obsidian', 1))
@@ -59,25 +63,26 @@ def pool_id(name):
 
 
 # ====================================================================== the core
-W = 99          # the core template is W x W, centred on the Pylon of the Throne
-C = 49
-H = 30
-FIGHT_S, RING_S = 12.5, 17.5    # the Sentinel's plaza: fight floor and fight ring (nothing over 1 high in the ring)
-TX, TZ = C, C - 32              # the Empty Throne, in the middle of the hall's interior
-HALL = 12                       # the hall's interior: |dx|, |dz| <= HALL round the throne
-FIGHT_T, RING_T = 10.5, 11.5    # the throne hall's fight floor and ring (its walls stand beyond)
-HX0, HX1, HZ0, HZ1 = TX - HALL, TX + HALL, TZ - HALL, TZ + HALL   # interior 37..61 x 5..29
+W = 103         # the core template is W x W, centred on the Pylon of the Throne
+C = 51
+G = 6           # ground_level: the floor's layer; the keel under it
+SH = 24         # the height of the part over the floor (built as a template of its own, then stamped on the keel)
+H = G + SH
+FIGHT_S, RING_S = 11.5, 15.5    # the Sentinel's plaza: fight floor and fight ring (nothing over 1 high in the ring)
+TX, TZ = C, C - 33              # the Empty Throne, in the middle of the hall's interior
+HALL = 15                       # the hall's interior: |dx|, |dz| <= HALL round the throne
+FIGHT_T, RING_T = 13.5, 14.5    # the throne hall's fight floor and ring (its walls stand beyond)
+HX0, HX1, HZ0, HZ1 = TX - HALL, TX + HALL, TZ - HALL, TZ + HALL   # interior 36..66 x 3..33
 GATE_X = (C - 3, C + 3)         # the hall's gate in its front wall (z = HZ1 + 1 .. HZ1 + 2)
 CRAFT, TRADE = (C - 28, C + 11), (C + 28, C + 11)
+PYLON_FIGHT, PYLON_RING = 4.5, 11.5   # the craft and trade plazas' fight floor and clear ring (their Sentinels' pylons)
 TREASURY = (C - 15, C + 31)     # the vault's entrance (south-west)
+# The hall (walls and buttresses), in the core's frame: the site search wants ground under all of it (solid_zones).
+HALL_ZONE = {'x0': HX0 - 4 - C, 'z0': HZ0 - 2 - C, 'x1': HX1 + 4 - C, 'z1': HZ1 + 2 - C}
 
 
 def dp(x, z):
     return math.hypot(x - C, z - C)
-
-
-def dt(x, z):
-    return math.hypot(x - TX, z - TZ)
 
 
 def on_avenue(x, z, half=2):
@@ -92,6 +97,11 @@ def in_hall(x, z, pad=0):
     return HX0 - 2 - pad <= x <= HX1 + 2 + pad and HZ0 - 2 - pad <= z <= HZ1 + 2 + pad
 
 
+def in_pylon_ring(x, z, pad=0):
+    """Within the clear ring of the Pylon of Craft or Trade (nothing over a block high: its Sentinel's pylons rise there)."""
+    return any(math.hypot(x - px, z - pz) <= PYLON_RING + pad for (px, pz) in (CRAFT, TRADE))
+
+
 class Lots:
     """Columns taken by what stands in the core, so buildings never overlap each other, the arenas or the avenues."""
 
@@ -103,7 +113,7 @@ class Lots:
             for z in range(z0 - pad, z1 + pad + 1):
                 if (x, z) in self.taken or not (2 <= x < W - 2 and 2 <= z < W - 2):
                     return False
-                if dp(x, z) <= RING_S + 1.5 or on_avenue(x, z, 3) or in_hall(x, z, 1):
+                if dp(x, z) <= RING_S + 1.5 or on_avenue(x, z, 3) or in_hall(x, z, 1) or in_pylon_ring(x, z, 1):
                     return False
         return True
 
@@ -368,8 +378,8 @@ def pylon_plaza(t, px, pz, kind, rnd, pedestal=False):
 
 # ---------------------------------------------------------------------- the two arenas
 def plaza(t, rnd):
-    """The Sentinel's plaza round the Pylon of the Throne: a dais 5 x 5, an inlaid mosaic floor to 12.5, the fight ring to
-    17.5 paved and strewn with low rubble (one block high at most), a purpur curb round it."""
+    """The Sentinel's plaza round the Pylon of the Throne: a dais 5 x 5, an inlaid mosaic floor to 11.5, the fight ring to
+    15.5 paved and strewn with low rubble (one block high at most), a purpur curb round it."""
     for x in range(W):
         for z in range(W):
             d = dp(x, z)
@@ -384,7 +394,7 @@ def plaza(t, rnd):
             elif d <= 5.5:
                 name = 'crying_obsidian' if int(a) % 30 < 4 else 'obsidian'
             elif d <= FIGHT_S - 1:
-                name = 'purpur_pillar' if spoke else ('purpur_block' if int(d) % 3 == 0 else 'end_stone_bricks')
+                name = 'purpur_pillar' if spoke else ('purpur_block' if int(d) == 8 else 'end_stone_bricks')
             elif d <= FIGHT_S:
                 name = 'purpur_block'
             elif d <= RING_S:
@@ -405,7 +415,7 @@ def plaza(t, rnd):
             t.set(x, y, z, 'purpur_pillar')
         end_rod(t, x, 4, z)
     # the ring's low details: rubble, shulker boxes, fallen end rods, stumps; never on the avenues
-    for i in range(26):
+    for i in range(20):
         a = rnd.uniform(0, 360)
         r = rnd.uniform(FIGHT_S + 1.2, RING_S - 0.6)
         x, z = round(C + math.cos(math.radians(a)) * r), round(C + math.sin(math.radians(a)) * r)
@@ -425,10 +435,11 @@ def plaza(t, rnd):
 
 
 def throne_hall(t, rnd, variant):
-    """The throne hall, north of the plaza: walls of purpur over end stone brick (an outer skin), 2 thick, at least 9 high
-    all round (the barrier must seal it) and broken higher up; corner piers and pilasters; no roof over the fight floor
-    (broken ribs high up only); the Empty Throne on its dais in the middle facing the gate; the ring of portal frames
-    where the Colossus climbs out; the gate sealed by the Imperial Barrier."""
+    """The throne hall, north of the plaza: walls of purpur over end stone brick (an outer skin), 2 thick, 9 to 13 high and
+    broken, with two or three deep breaches in the side and back walls (the front with its gate stays whole to 9); corner
+    piers and pilasters; no roof over the fight floor (broken ribs from the piers only, over its headroom); the Empty
+    Throne on its dais in the middle facing the gate; the ring of portal frames where the Colossus climbs out; the gate
+    sealed by the Imperial Barrier."""
     xa, xb, za, zb = HX0 - 2, HX1 + 2, HZ0 - 2, HZ1 + 2
     hn = S.Noise1D(rnd.randrange(1 << 30), scale=3.0)
     # floor: the old capital's checker of purpur and obsidian, a magenta carpet aisle to the throne
@@ -441,7 +452,9 @@ def throne_hall(t, rnd, variant):
                     t.set(x, y, z, 'air')
             else:
                 t.set(x, 0, z, 'obsidian')
-    # walls: inner course purpur, outer end stone bricks; the top broken above 9 (higher at the corners)
+    # walls: inner course purpur, outer end stone bricks; the top broken between 9 and 13 (14 at the corners); breaches
+    breaches = [((HX0 - 1, TZ - 5), 'x'), ((HX1 + 1, TZ + 4), 'x'), ((TX + 6, HZ0 - 1), 'z')][:2 + variant % 2] if variant != 1 else \
+        [((HX1 + 1, TZ - 7), 'x'), ((TX - 7, HZ0 - 1), 'z'), ((HX0 - 1, TZ + 6), 'x')]
     tops = {}
     for x in range(xa, xb + 1):
         for z in range(za, zb + 1):
@@ -450,9 +463,14 @@ def throne_hall(t, rnd, variant):
             outer = x in (xa, xb) or z in (za, zb)
             corner = (x <= HX0 - 1 or x >= HX1 + 1) and (z <= HZ0 - 1 or z >= HZ1 + 1)
             u = (x - xa) + (z - za) * 1.37
-            h = 20 if corner else int(10 + hn(u) * (9 if variant != 1 else 6))
-            if variant == 2 and x >= HX1 + 1 and HZ0 + 6 <= z <= HZ0 + 14:
-                h = min(h, 10 + abs(z - (HZ0 + 10)))  # a great breach high in the east wall
+            h = 14 if corner else int(9 + hn(u) * 4.9)
+            front = z >= HZ1 + 1
+            if not front and not corner:
+                for (bx, bz), axis in breaches:
+                    along = abs(z - bz) if axis == 'x' else abs(x - bx)
+                    near = abs(x - bx) <= 1 if axis == 'x' else abs(z - bz) <= 1
+                    if near and along <= 3:
+                        h = min(h, 4 + along)  # a breach: down to 4, its sides stepping up
             tops[(x, z)] = h
             for y in range(1, h + 1):
                 if y == 1:
@@ -462,48 +480,49 @@ def throne_hall(t, rnd, variant):
                 else:
                     name = 'purpur_block' if y % 6 else 'purpur_pillar'
                 t.set(x, y, z, name)
-    # high windows of magenta glass in the inner and outer course, every 4 along the side and back walls
-    for k in range(-8, 9, 4):
-        for y in (11, 12, 13):
+    # windows of magenta glass in the inner and outer course, every 4 along the side and back walls
+    for k in range(-12, 13, 4):
+        for y in (6, 7):
             for (x, z) in ((xa, TZ + k), (xa + 1, TZ + k), (xb, TZ + k), (xb - 1, TZ + k), (TX + k, za), (TX + k, za + 1)):
                 if tops.get((x, z), 0) > y + 1:
                     t.set(x, y, z, 'magenta_stained_glass_pane')
     # pilasters on the inner face (beyond the ring), purpur pillars to the wall's top, an end rod on each that stands high
-    for k in range(-8, 9, 4):
+    for k in range(-12, 13, 4):
         for (x, z) in ((HX0, TZ + k), (HX1, TZ + k), (TX + k, HZ0)):
             if abs(x - TX) <= 1 and z == HZ0:
                 continue
-            top = max(tops.get((x + (1 if x == HX1 else -1 if x == HX0 else 0), z + (-1 if z == HZ0 else 0)), 9), 9)
+            top = tops.get((x + (1 if x == HX1 else -1 if x == HX0 else 0), z + (-1 if z == HZ0 else 0)), 9)
+            if top < 9:
+                continue  # in a breach
             for y in range(1, top + 1):
                 t.set(x, y, z, 'purpur_pillar')
-            if top >= 14:
+            if top >= 11:
                 end_rod(t, x, top + 1, z)
-    # corner piers inside, 2 x 2, rising to 20 under end rods, with soul lanterns hung on chains from broken ribs
+    # corner piers inside, 2 x 2, rising to 16 under end rods, a broken rib from each (over the headroom of 14), soul
+    # lanterns on chains from the ribs' ends (all beyond the fight ring)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            cx, cz = TX + sx * 11, TZ + sz * 11
+            cx, cz = TX + sx * 14, TZ + sz * 14
             for x in (cx, cx + sx):
                 for z in (cz, cz + sz):
-                    for y in range(1, 21):
+                    for y in range(1, 17):
                         t.set(x, y, z, 'purpur_pillar' if (x, z) == (cx, cz) else 'purpur_block')
-            end_rod(t, cx, 21, cz)
-            # a broken rib from the pier toward the middle, high over the fight floor (above its headroom of 14)
+            end_rod(t, cx, 17, cz)
             # (a staircase of cells joined face to face, toward the middle in x and z by turns)
-            reach = rnd.randint(4, 8) if variant != 1 else rnd.randint(2, 4)
+            reach = rnd.randint(2, 4) if variant != 1 else rnd.randint(1, 3)
             x, z = cx - sx, cz
             for k in range(reach):
-                t.set(x, 19, z, 'purpur_block')
+                t.set(x, 15, z, 'purpur_block')
                 if k % 2 == 0:
-                    t.slab(x, 20, z, 'purpur_slab')
+                    t.slab(x, 16, z, 'purpur_slab')
                 if k < reach - 1:
                     if k % 2 == 0:
                         z -= sz
                     else:
                         x -= sx
             if variant == 0:
-                t.chain(x, 18, z)
-                t.chain(x, 17, z)
-                t.lantern(x, 16, z, hanging=True)
+                t.chain(x, 14, z)
+                t.lantern(x, 13, z, hanging=True)
     # the gate: 7 wide, 8 high, in the front wall; the Imperial Barrier fills it (inner course), an arch over it
     for x in range(GATE_X[0], GATE_X[1] + 1):
         for y in range(1, 9):
@@ -557,14 +576,16 @@ def throne_hall(t, rnd, variant):
     for z in range(TZ + 4, HZ1 + 1):
         if t.get(TX, 0, z) in ('minecraft:purpur_block', 'minecraft:obsidian'):
             t.set(TX, 1, z, 'magenta_carpet')
-    # buttresses outside the side and back walls, every 6
-    for k in range(-9, 10, 6):
-        for (x, z, ox, oz) in ((xa - 1, TZ + k, -1, 0), (xb + 1, TZ + k, 1, 0), (TX + k, za - 1, 0, -1)):
+    # buttresses outside the side walls, every 6 (where the wall stands whole)
+    for k in range(-12, 13, 6):
+        for (x, z, ox, oz) in ((xa - 1, TZ + k, -1, 0), (xb + 1, TZ + k, 1, 0)):
+            if tops.get((x - ox, z), 0) < 9:
+                continue
             for j in range(2):
                 bx, bz = x + ox * j, z + oz * j
-                for y in range(0, 9 - j * 4):
+                for y in range(0, 8 - j * 3):
                     t.set(bx, y, bz, 'end_stone_bricks' if y else 'obsidian')
-                t.stairs(bx, 9 - j * 4, bz, 'end_stone_brick_stairs', {(-1, 0): 'east', (1, 0): 'west', (0, -1): 'south'}[(ox, oz)])
+                t.stairs(bx, 8 - j * 3, bz, 'end_stone_brick_stairs', {(-1, 0): 'east', (1, 0): 'west'}[(ox, oz)])
     return tops
 
 
@@ -582,13 +603,13 @@ def avenues(t, rnd):
 def city(t, rnd, variant, lots):
     """The buildings round the plaza and the hall: pylon plazas, the forge, the market, the treasury, towers, houses,
     statues, rubble and chorus. Each variant places them a little differently."""
-    keep_out = lambda x, z: dp(x, z) > RING_S + 1.5 and not on_avenue(x, z, 2) and not in_hall(x, z)
+    keep_out = lambda x, z: dp(x, z) > RING_S + 1.5 and not on_avenue(x, z, 2) and not in_hall(x, z) and not in_pylon_ring(x, z, 1)
     # the pylons of craft and trade
     for (px, pz), kind in ((CRAFT, 'craft'), (TRADE, 'trade')):
         pylon_plaza(t, px, pz, kind, rnd, pedestal=(kind == 'trade'))
         lots.take(px - 4, pz - 4, px + 4, pz + 4)
-    # the forge beside the Pylon of Craft: a hall with a great chimney, anvils and a cold hearth
-    fx, fz = CRAFT[0] - 4, CRAFT[1] + 8
+    # the forge north-west of the Pylon of Craft (beyond its ring): a hall with a great chimney, anvils and a cold hearth
+    fx, fz = C - 36, C - 10
     house(t, fx - 4, fz - 3, 9, 7, rnd, door='north', height=5, roof=False)
     for y in range(1, 11 if variant != 2 else 7):
         for (x, z) in ((fx + 2, fz + 1), (fx + 3, fz + 1), (fx + 2, fz + 2), (fx + 3, fz + 2)):
@@ -596,10 +617,10 @@ def city(t, rnd, variant, lots):
     t.set(fx - 1, 1, fz + 1, 'damaged_anvil', facing='east')
     t.set(fx, 1, fz - 1, 'chipped_anvil', facing='north')
     t.set(fx + 1, 1, fz + 2, 'blast_furnace', facing='west', lit='false')
-    t.set(fx - 2, 1, fz - 1, 'soul_campfire', lit='true', facing='north', signal_fire='false', waterlogged='false')
+    t.set(fx - 2, 1, fz - 1, 'soul_campfire', lit='false', facing='north', signal_fire='false', waterlogged='false')
     lots.take(fx - 4, fz - 3, fx + 4, fz + 3)
-    # the market beside the Pylon of Trade: stalls of purpur slabs on pillars, shulker boxes as their wares
-    for (sx, sz) in ((TRADE[0] + 7, TRADE[1] - 5), (TRADE[0] + 7, TRADE[1] + 2), (TRADE[0] - 2, TRADE[1] + 7)):
+    # the market round the Pylon of Trade (beyond its ring): stalls of purpur slabs on pillars, shulker boxes as their wares
+    for (sx, sz) in ((C + 36, C - 9), (C + 41, C + 18), (C + 30, C + 27)):
         if not lots.free(sx - 1, sz - 1, sx + 2, sz + 2, pad=0):
             continue
         for x in (sx - 1, sx + 2):
@@ -623,7 +644,7 @@ def city(t, rnd, variant, lots):
     house(t, tx_ - 4, tz_ - 4, 9, 9, rnd, door='north', height=6, roof=True)
     t.clear(tx_, 1, tz_)  # no end rod over the ladder
     t.set(tx_, 1, tz_, 'air')
-    t.jigsaw(tx_, 0, tz_ - 3, 'down_north', DOWN, TOP, pool_id('vault_gate'), 'minecraft:ladder[facing=south,waterlogged=false]')
+    t.set(tx_, 0, tz_ - 3, 'ladder', facing='south', waterlogged='false')  # the shaft down through the keel (compose())
     t.set(tx_, 1, tz_ - 3, 'air')
     t.set(tx_, 2, tz_ - 3, 'air')
     t.set(tx_ - 1, 1, tz_ - 3, 'purpur_pillar')
@@ -633,13 +654,13 @@ def city(t, rnd, variant, lots):
     lots.take(tx_ - 4, tz_ - 4, tx_ + 4, tz_ + 4)
     # statues at the avenues' mouths, facing out along them
     styles = [('spear', 'orb'), ('orb', 'broken'), ('spear', 'spear')][variant]
-    for (x, z, f), st in zip(((C - 7, C + 21, 'south'), (C + 7, C + 21, 'south'), (C + 21, C - 7, 'east'), (C + 21, C + 7, 'east'),
-                              (C - 21, C - 7, 'west'), (C - 21, C + 7, 'west')), styles * 3):
+    for (x, z, f), st in zip(((C - 7, C + 19, 'south'), (C + 7, C + 19, 'south'), (C + 19, C - 7, 'east'), (C - 19, C - 7, 'west')),
+                             styles * 2):
         if lots.free(x - 2, z - 2, x + 2, z + 2, pad=0):
             statue(t, x, z, f, st, rnd)
             lots.take(x - 3, z - 3, x + 3, z + 3)
     # towers: two standing tall and one or two fallen, their places by variant
-    spots = [(C - 27, C - 18), (C + 27, C - 18), (C + 22, C + 32), (C - 33, C + 30), (C - 36, C - 10), (C + 36, C - 10)]
+    spots = [(C - 27, C - 20), (C + 27, C - 20), (C + 22, C + 34), (C - 33, C + 31), (C + 40, C + 3), (C - 40, C + 3)]
     rnd.shuffle(spots)
     tall = [24, 17][:]
     placed = 0
@@ -663,7 +684,7 @@ def city(t, rnd, variant, lots):
         tries += 1
         w, d = rnd.randint(6, 9), rnd.randint(6, 8)
         a = rnd.uniform(0, 2 * math.pi)
-        r = rnd.uniform(RING_S + 6, 38)
+        r = rnd.uniform(RING_S + 6, 39)
         x0, z0 = round(C + math.cos(a) * r - w / 2), round(C + math.sin(a) * r - d / 2)
         if math.hypot(x0 + w / 2 - C, z0 + d / 2 - C) > 39 or not lots.free(x0, z0, x0 + w - 1, z0 + d - 1, pad=2):
             continue
@@ -731,9 +752,10 @@ def footprint(t, rnd):
     return edge
 
 
-def core(variant):
+def surface(variant):
+    """Everything from the floor up, as a template whose layer 0 is the floor (stamped onto the keel by core())."""
     rnd = random.Random(1100 + variant)
-    t = Tpl(W, H, W)
+    t = Tpl(W, SH, W)
     lots = Lots()
     plaza(t, rnd)
     throne_hall(t, rnd, variant)
@@ -752,6 +774,19 @@ def core(variant):
             if d > r - EDGE_BAND and not column_used and rnd.random() > (r - d) / EDGE_BAND:
                 continue
             t.set(x, 0, z, S.mat(EDGE if d > r - EDGE_BAND - 2 else STREET, x, 0, z))
+    # no loose patches: the broken edge stays joined to the quarter (its keel hangs from the rest; a lone patch would float)
+    floor = {(x, z) for (x, y, z), b in t.blocks.items() if y == 0 and b[0] != 'minecraft:air'}
+    joined, stack = {(C, C)}, [(C, C)]
+    while stack:
+        x, z = stack.pop()
+        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            q = (x + dx, z + dz)
+            if q in floor and q not in joined:
+                joined.add(q)
+                stack.append(q)
+    for (x, z) in floor - joined:
+        if all(t.empty(x, y, z) for y in range(1, t.h)):
+            t.clear(x, 0, z)
     # chorus on end stone patches near the edge (never in the arenas, the avenues or against the hall)
     for _ in range(26):
         a = rnd.uniform(0, 2 * math.pi)
@@ -773,6 +808,50 @@ def core(variant):
     return t
 
 
+def keel_depth(e, x, z):
+    """How deep the keel reaches under a floor column (blocks, 2 to G) that lies e steps inside the footprint's edge."""
+    h = ((x * 73856093) ^ (z * 19349663) ^ 0x51ED27) & 0xffff
+    return max(2, min(G, int(2 + e * 1.3 + (h / 65535.0) * 1.6)))
+
+
+def core(variant):
+    """The core: the part over the floor (surface()) on its keel of end stone. Over the island the keel replaces the
+    island's own end stone; where an edge reaches over the void it is a lip that thickens inward (2 deep at the rim, the
+    full 6 within a few blocks), never a single hanging layer. The vault's ladder goes down through it to the core's
+    bottom, where the vault's socket is."""
+    s = surface(variant)
+    t = Tpl(W, H, W)
+    t.stamp(s, 0, G, 0, keep_jigsaws=True)
+    floor = {(x, z) for (x, y, z), b in t.blocks.items() if y == G and b[0] != 'minecraft:air'}
+    # steps from each floor column to the nearest column outside the floor (the template's edge counts as outside)
+    dist = {}
+    frontier = []
+    for (x, z) in floor:
+        if any((x + dx, z + dz) not in floor for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            dist[(x, z)] = 1
+            frontier.append((x, z))
+    while frontier:
+        nxt = []
+        for (x, z) in frontier:
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                q = (x + dx, z + dz)
+                if q in floor and q not in dist:
+                    dist[q] = dist[(x, z)] + 1
+                    nxt.append(q)
+        frontier = nxt
+    for (x, z) in floor:
+        for y in range(G - keel_depth(dist.get((x, z), 1), x, z), G):
+            if t.get(x, y, z) is None:
+                t.set(x, y, z, 'end_stone')
+    # the treasury's ladder down through the keel; the vault's socket at the core's bottom (the vault hangs below the box)
+    lx, lz = TREASURY[0], TREASURY[1] - 3
+    for y in range(1, G):
+        t.set(lx, y, lz, 'ladder', facing='south', waterlogged='false')
+        t.set(lx, y, lz - 1, 'end_stone') if t.get(lx, y, lz - 1) is None else None
+    t.jigsaw(lx, 0, lz, 'down_north', DOWN, TOP, pool_id('vault_gate'), 'minecraft:ladder[facing=south,waterlogged=false]')
+    return t
+
+
 # ====================================================================== broken bridges (rigid, over the void)
 BRIDGE_DECK = 4   # the deck's layer: piers hang this far below it
 
@@ -781,17 +860,17 @@ def bridge(variant):
     """A broken bridge off an avenue's end, 7 wide, its deck at the avenue's height, a pier under its root (the land takes it
     where there is land; over the void it hangs), parapets of end stone brick walls, its far end broken off."""
     rnd = random.Random(2100 + variant)
-    length = (7, 6, 7)[variant]
+    length = 5
     y0 = BRIDGE_DECK
     t = Tpl(7, y0 + 12, length)
     t.over_void = True
     ragged = {}
     for z in range(length):
         for x in range(1, 6):
-            gone = z >= length - 3 and rnd.random() < (z - (length - 4)) * 0.3
-            if variant == 1 and z >= length - 3:
+            gone = z >= length - 2 and rnd.random() < (z - (length - 3)) * 0.35
+            if variant == 1 and z >= length - 2:
                 # its end sags: the deck steps down a block (a stair on a block), then breaks
-                if z == length - 3:
+                if z == length - 2:
                     t.set(x, y0 - 1, z, 'end_stone_bricks')
                     t.stairs(x, y0, z, 'end_stone_brick_stairs', 'north')
                 elif not gone:
@@ -815,7 +894,7 @@ def bridge(variant):
     # parapets: low walls with purpur posts and end rods; broken toward the end
     for z in range(length):
         for x in (0, 6):
-            if z >= length - 2 - rnd.randint(0, 2):
+            if z >= length - 1 - rnd.randint(0, 1):
                 continue
             if z % 4 == 0:
                 t.set(x, y0, z, 'purpur_pillar')
@@ -1104,7 +1183,7 @@ def processors():
 
 SITE = {'search_radius': 24, 'search_step': 8, 'core_radius': 42, 'sample_step': 6, 'max_spread': 8, 'outer_radius': 56,
         'max_outer_rise': 8, 'max_outer_drop': 12, 'water': 'any', 'biome_share': 0.7, 'min_y': 30,
-        'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}}
+        'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 0.95}}
 
 
 def main():
@@ -1142,9 +1221,10 @@ def main():
     D.pool(P + 'vault_caps', [D.element(P + 'vault_cap', 1, vault_p)])
 
     # The skirt blends the island's end stone into the quarter (end stone is skirt ground); over the void it does nothing.
-    # 72 + 24 + 14 <= 128.
-    D.ruin_structure(SID, P + 'core', size=8, max_distance=72, terrain='none', skirt={
-        'margin': 14, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site=SITE)
+    # max_distance 56 keeps every piece within 56 blocks of the core's middle (the star gate's exclusion zone); 56 + 24 +
+    # 14 <= 128. The throne hall reaches beyond the sampled core radius: its zone must stand on ground (solid_zones).
+    D.ruin_structure(SID, P + 'core', size=8, max_distance=56, terrain='none', ground_level=G, skirt={
+        'margin': 14, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site=SITE, solid_zones=[HALL_ZONE])
     D.structure_set(SID, 28, 12, 715262001)  # the old grid; no exclusion zone (the star gate's names this set)
     D.tags(SID, BIOMES)
     print('ruined capital:', len(counts), 'templates,', sum(counts.values()), 'blocks')

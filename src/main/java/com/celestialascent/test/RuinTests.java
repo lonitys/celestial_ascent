@@ -714,7 +714,10 @@ public final class RuinTests {
     /** Items a vault may share with its boss's drops or another boss's summoning (none so far: add with a reason). */
     static final Set<net.minecraft.world.item.Item> VAULT_ALLOWED = Set.of(
             // the titans' everyday coin: a vault gives one to three, the titan four to nine (and its titan coins, never in a vault)
-            com.celestialascent.economy.Economy.COINS.get(com.celestialascent.economy.CoinTier.GOLD).get());
+            com.celestialascent.economy.Economy.COINS.get(com.celestialascent.economy.CoinTier.GOLD).get(),
+            // the Fallen Stars' common material (also the reagent the sanctum altars take): the Abyss citadel's vault gives a
+            // little, a tier below its Sovereign; a sanctum boss drops 8 to 16 and a stardust ore gives more
+            com.celestialascent.stars.Stars.STARDUST.get());
 
     /**
      * Every vault table (frost, and the R-2 scaffolding), rolled many times: never a summoning item but its own boss's,

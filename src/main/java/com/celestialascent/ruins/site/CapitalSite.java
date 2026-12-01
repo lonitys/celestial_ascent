@@ -63,7 +63,7 @@ public final class CapitalSite implements RuinSite {
                 "An unread inscription. It waits somewhere beneath the ruined capital of the Ender Empire.",
                 "Eine ungelesene Inschrift. Sie wartet irgendwo unter der verfallenen Hauptstadt des Enderimperiums.");
         LoreEntries.entry("ruined_capital", "sigil", "The Empty Throne", "Der leere Thron",
-                "The throne has stood empty since the last emperor fell, but it is not unguarded. Restore the Pylon of the Throne and the barrier before the hall will fade. Then lay a %s upon the throne. The heart remembers the sky it was torn from, and what sleeps beneath the throne will answer it.",
+                "The throne has stood empty since the last emperor fell, but it is not unguarded. Restore the Pylon of the Throne, and the barrier before the hall will fade. Then lay a %s upon the throne. The heart remembers the sky it was torn from, and what sleeps beneath the throne will answer it.",
                 "Der Thron steht leer, seit der letzte Kaiser fiel, doch unbewacht ist er nicht. Stell den Pylon des Throns wieder her, und die Barriere vor der Halle verblasst. Dann lege ein %s auf den Thron. Das Herz erinnert sich an den Himmel, aus dem es gerissen wurde, und was unter dem Thron schläft, wird ihm antworten.",
                 new ItemArg(Empire.DRAGON_HEART));
         LoreEntries.entry("ruined_capital", "pylons", "The Three Pylons", "Die drei Pylonen",
@@ -80,21 +80,35 @@ public final class CapitalSite implements RuinSite {
                 "Auf Befehl des Throns: Der Koloss schläft, bis man ihm das Herz des Drachen vorlegt. Er kennt keinen Herrn außer dem, der ihn weckt, und er kämpft für niemanden. Wer immer dies liest: Weck ihn nicht, um zu herrschen. Weck ihn nur, um ihm ein Ende zu machen.");
     }
 
-    /** The Sentinel's plaza round the Pylon of the Throne (the main arena; its dais 2 high, the pylon on it). */
-    public static final RuinArena PLAZA = new RuinArena("plaza", null,
-            s -> s.getBlock() instanceof PylonBlock && s.getValue(PylonBlock.KIND) == PylonBlock.Kind.THRONE, 12.5, 17.5, 2, 14);
+    /**
+     * The Sentinel's plaza round the Pylon of the Throne (the main arena; the pylon on its dais, 2 over the floor): its
+     * pylons rise 9 out round it, the ring reaches 15.5.
+     */
+    public static final RuinArena PLAZA = new RuinArena("plaza", null, pylon(PylonBlock.Kind.THRONE), 11.5, 15.5, 2, 14);
 
-    /** The Ender Colossus's throne hall round the Empty Throne: interior 25 x 25, open to the sky, the throne on its dais. */
-    public static final RuinArena THRONE_HALL = new RuinArena("throne hall", null, s -> s.getBlock() instanceof ThroneBlock, 10.5, 11.5, 2, 14);
+    /**
+     * The Ender Colossus's throne hall round the Empty Throne: interior 31 x 31, open to the sky, the throne on its dais;
+     * its crystal pillars rise 10 out round the Colossus, the ring reaches 14.5 (10 + 4).
+     */
+    public static final RuinArena THRONE_HALL = new RuinArena("throne hall", null, s -> s.getBlock() instanceof ThroneBlock, 13.5, 14.5, 2, 14);
+
+    /** The Pylons of Craft and Trade on their raised plazas: their Sentinels' pylons need the ring to 11.5 clear. */
+    public static final RuinArena CRAFT_PLAZA = new RuinArena("craft plaza", null, pylon(PylonBlock.Kind.CRAFT), 4.5, 11.5, 2, 14);
+    public static final RuinArena TRADE_PLAZA = new RuinArena("trade plaza", null, pylon(PylonBlock.Kind.TRADE), 4.5, 11.5, 2, 14);
+
+    private static java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> pylon(PylonBlock.Kind kind) {
+        return s -> s.getBlock() instanceof PylonBlock && s.getValue(PylonBlock.KIND) == kind;
+    }
 
     @Override
     public List<RuinArena> arenas() {
-        return List.of(PLAZA, THRONE_HALL);
+        return List.of(PLAZA, THRONE_HALL, CRAFT_PLAZA, TRADE_PLAZA);
     }
 
     /**
-     * Capitals found from these End origins in the dev world (seed 1448277976; /celestialascent ruins find): core_a at
-     * (4588, 63, -2916), core_b at (2736, 62, 2744), core_c at (-6666, 65, 2008). The pieces: a broken bridge, the vault's antechamber
+     * Capitals found from these End origins in the dev world (seed 1448277976; /celestialascent ruins find; the fix
+     * round's rules: the hall's solid zone, min_solid 0.95): core_a at (4636, 63, -3508), core_c at (2032, 62, 2808),
+     * core_c at (-6666, 65, 2008), the Pylon of the Throne's spot. The pieces: a broken bridge, the vault's antechamber
      * and rooms, its spiral stair; no surface hall (the treasury is part of the core) and no approach path (the avenues
      * are the core's). The boss checks: the Sentinel Construct on the plaza (its pylons), the Ender Colossus in the throne
      * hall (its crystal pillars).

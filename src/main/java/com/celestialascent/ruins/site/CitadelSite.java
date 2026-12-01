@@ -38,8 +38,8 @@ public final class CitadelSite implements RuinSite {
 
     /**
      * The vault: the citadel's dark stone and crystals, food and pearls for the depths, progression a tier below the
-     * Sovereign's (diamonds, netherite scrap, the Empire's plating, gears and coins; never Void Essence, its heart or its
-     * coins), and now and then the Abyssal Beacon that calls it.
+     * Sovereign's (diamonds, netherite scrap, a little stardust from the Fallen Stars, the Empire's plating, gears and coins;
+     * never Void Essence, its heart or its coins), and now and then the Abyssal Beacon that calls it.
      */
     @Override
     public RuinLoot.Vault vault() {
@@ -50,6 +50,7 @@ public final class CitadelSite implements RuinSite {
                 List.of(item(Items.GOLDEN_APPLE, 5, 1, 2), item(Items.GOLDEN_CARROT, 8, 2, 5), item(Items.EXPERIENCE_BOTTLE, 8, 2, 5),
                         item(Items.ENDER_PEARL, 6, 1, 3), registered(Abyss.ASCENSION_PEARL, 4, 1, 1), item(Items.COOKED_BEEF, 6, 2, 5)), 1, 3,
                 List.of(item(Items.DIAMOND, 10, 1, 3), item(Items.NETHERITE_SCRAP, 6, 1, 2), item(Items.ECHO_SHARD, 3, 1, 2),
+                        registered(com.celestialascent.stars.Stars.STARDUST, 5, 1, 3),
                         registered(Economy.COINS.get(CoinTier.ENDER), 8, 1, 2), registered(Empire.IMPERIAL_PLATING, 3, 1, 2),
                         registered(Empire.ENDER_GEAR, 4, 1, 3), registered(Economy.COINS.get(CoinTier.GOLD), 6, 1, 3)), 1, 2,
                 Abyss.ABYSSAL_BEACON, 0.03f, 0.3f);
@@ -79,10 +80,12 @@ public final class CitadelSite implements RuinSite {
     }
 
     /**
-     * The throne floor round the anchor stone (a lodestone on the dais, 2 over the floor): nothing over one block high from
-     * 5.5 out to 20.5 (the abyssal throne crumbles rings from 18 down to 6), the dome at least 18 over it.
+     * The throne floor round its anchor (a lodestone inlaid in the dais, which lies flush in the floor; the arena is measured
+     * from the hidden light of level 13 over it, 1 over the floor: nothing the Sovereign could stand on): nothing over one
+     * block high from 5.5 out to 20.5 (the abyssal throne crumbles rings from 18 down to 6), the dome at least 18 over it.
      */
-    public static final RuinArena THRONE_FLOOR = new RuinArena("throne floor", null, s -> s.is(Blocks.LODESTONE), 5.5, 20.5, 2, 18);
+    public static final RuinArena THRONE_FLOOR = new RuinArena("throne floor", null,
+            s -> s.is(Blocks.LIGHT) && s.getValue(net.minecraft.world.level.block.LightBlock.LEVEL) == 13, 5.5, 20.5, 1, 18);
 
     @Override
     public List<RuinArena> arenas() {
@@ -91,7 +94,8 @@ public final class CitadelSite implements RuinSite {
 
     /**
      * Citadels found from these Abyss origins in the dev world (seed 1448277976; /celestialascent ruins find): core_c at
-     * (760, 18, 520), core_a at (-4936, 18, -4904), core_b at (2152, 18, -3992); every Abyss cell has one. The pieces:
+     * (760, 17, 520), core_a at (-4936, 17, -4904), core_b at (2152, 17, -3992) (the anchor's light block, a block over
+     * the floor at fixed_y 16); every Abyss cell has one. The pieces:
      * an outpost, the reliquary (the vault's hall), the vault's antechamber and rooms, its spiral stair; the galleries as the
      * approach. The boss check: the Void Sovereign on the throne floor, brought to its third stage, its abyssal throne.
      */

@@ -213,7 +213,7 @@ public final class SkyRenderer {
 
         @Override
         public boolean isFoggyAt(int x, int z) {
-            return true;
+            return !RuinTour.thinFog; // the ruin tour thins it in the citadel's hall, so its far side shows in the shots
         }
     }
 }

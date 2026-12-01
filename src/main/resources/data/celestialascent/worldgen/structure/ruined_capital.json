@@ -6,8 +6,8 @@
   "terrain_adaptation": "none",
   "start_pool": "celestialascent:ruins/capital/core",
   "size": 8,
-  "max_distance_from_center": 72,
-  "ground_level": 0,
+  "max_distance_from_center": 56,
+  "ground_level": 6,
   "site": {
     "search_radius": 24,
     "search_step": 8,
@@ -23,7 +23,7 @@
     "void": {
       "mode": "ignore",
       "depth": 24,
-      "min_solid": 1.0
+      "min_solid": 0.95
     }
   },
   "skirt": {
@@ -31,5 +31,13 @@
     "building_margin": 10,
     "max_cut": 16,
     "max_fill": 16
-  }
+  },
+  "solid_zones": [
+    {
+      "x0": -19,
+      "z0": -50,
+      "x1": 19,
+      "z1": -16
+    }
+  ]
 }
