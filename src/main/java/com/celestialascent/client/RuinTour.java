@@ -201,20 +201,23 @@ final class RuinTour {
     }
 
     /**
-     * Where the eye is buried, the eye moved toward its target, a block at a time, to the first spot where it and the
-     * blocks round it are air (under a ceiling also with 6 blocks of air over it); where none lies on the way, it stays.
-     * Under a ceiling every eye is checked (R-2a fix round: overhead shots in the Nether's rock); under the sky only an eye
-     * in a solid block, leaves or a log moves (second fix round: an approach shot from inside a tree, one from inside a
-     * hill), so an edge camera standing in grass keeps its spot.
+     * Where the eye is shut in, the eye moved toward its target, a block at a time, to the first spot where it and the
+     * blocks round it are air and it is in the open; where none lies on the way, it stays. Under a ceiling every eye is
+     * checked, the open meaning 6 blocks of air over it (R-2a fix round: overhead shots in the Nether's rock); under the
+     * sky an eye moves when it is in a solid block or a tree or under the heightmap with leaves (second fix round: an
+     * approach shot from inside a tree, one from a cave in the hill), the open meaning over that heightmap; an edge camera
+     * standing in grass keeps its spot.
      */
     private static Vec3 clearEye(ServerPlayer p, Vec3 from, Vec3 to) {
         ServerLevel level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(tour.dimension())));
         if (level == null) return from;
         if (!ceiling) {
-            BlockState at = level.getBlockState(BlockPos.containing(from));
-            boolean buried = at.is(net.minecraft.tags.BlockTags.LEAVES) || at.is(net.minecraft.tags.BlockTags.LOGS) || !at.isAir() && !at.canBeReplaced();
-            if (!buried) return from;
+            BlockPos f = BlockPos.containing(from);
+            BlockState at = level.getBlockState(f);
+            boolean shut = at.is(net.minecraft.tags.BlockTags.LEAVES) || at.is(net.minecraft.tags.BlockTags.LOGS) || !at.isAir() && !at.canBeReplaced()
+                    || f.getY() < level.getHeight(Heightmap.Types.MOTION_BLOCKING, f.getX(), f.getZ());
+            if (!shut) return from;
         }
         Vec3 d = to.subtract(from);
         double len = d.length();
@@ -229,6 +232,7 @@ final class RuinTour {
             }
             BlockPos c = BlockPos.containing(e);
             if (open && ceiling) for (int up = 2; up <= 8 && open; up++) open = level.getBlockState(c.above(up)).isAir();
+            if (open && !ceiling) open = c.getY() >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, c.getX(), c.getZ());
             if (open) return e;
         }
         return from;
