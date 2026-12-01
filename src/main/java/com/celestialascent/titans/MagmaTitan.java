@@ -710,7 +710,10 @@ public class MagmaTitan extends TitanBoss {
         if (k % 10 == 0) playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.5f);
     }
 
-    /** Ticks before the breath's impact its heat rises over the cone (its flames follow 3 ticks before the impact). */
+    /**
+     * Ticks before the breath's impact its fire leaves the maw and its heat rises over the cone (the torrent's head takes
+     * them to reach the cone's end: it fills the cone as the first hit lands).
+     */
     public static final int BREATH_LEAD = 8;
     /**
      * Where its maw is as it breathes (model pixels, Bedrock axes: before its head, low, the jaw thrown wide): where the
@@ -1646,13 +1649,13 @@ public class MagmaTitan extends TitanBoss {
             double reach = 0;
             for (int k = 0; k + 1 < pts.size(); k += STREAM_LAVA_SPAN) {
                 int e = Math.min(pts.size() - 1, k + STREAM_LAVA_SPAN);
-                Vec3 a = pts.get(k).subtract(0, STREAM_SINK, 0), b = pts.get(e).subtract(0, STREAM_SINK, 0);
+                Vec3 a = sunk(pts, k), b = sunk(pts, e);
                 // its rounded ends reach into the tubes before and after it (not past the stream's own ends), so the
                 // joints where the stream bends show no pinch
                 // (shorter at a sharp bend, so a rounded end never pokes out of the magma channel)
                 Vec3 dir = b.subtract(a).normalize();
-                Vec3 a1 = k > 0 ? a.subtract(dir.scale(joint(pts.get(Math.max(0, k - STREAM_LAVA_SPAN)), a, dir))) : a;
-                Vec3 b1 = e < pts.size() - 1 ? b.add(dir.scale(joint(pts.get(Math.min(pts.size() - 1, e + STREAM_LAVA_SPAN)), b, dir.reverse()))) : b;
+                Vec3 a1 = k > 0 ? a.subtract(dir.scale(joint(sunk(pts, Math.max(0, k - STREAM_LAVA_SPAN)), a, dir))) : a;
+                Vec3 b1 = e < pts.size() - 1 ? b.add(dir.scale(joint(sunk(pts, Math.min(pts.size() - 1, e + STREAM_LAVA_SPAN)), b, dir.reverse()))) : b;
                 Fx2.Spec seg = Fx2.tube(a1, b1, STREAM_LAVA_RADIUS, ARENA_FX_TICKS).material(LAVA).with(Fx2.NO_BAND); // half sunk: no hot band
                 int wait = flowing ? (int) Math.round(reach) : 0;
                 reach += a.distanceTo(b);
@@ -1660,6 +1663,11 @@ public class MagmaTitan extends TitanBoss {
                 else laterUnlessDead(wait, () -> streamFx.add(fx(seg)));
             }
         }
+    }
+
+    /** A stream's point {@code i}, sunk as its drawn lava is ({@link #STREAM_SINK}). */
+    private static Vec3 sunk(List<Vec3> pts, int i) {
+        return pts.get(i).subtract(0, STREAM_SINK, 0);
     }
 
     /** The streams' drawn lava still running (a GameTest hook). */

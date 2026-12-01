@@ -119,11 +119,6 @@ public final class HeraldFxTests {
     }
 
     /**
-     * The flare as it burns touches nobody outside its line ({@code SunHerald.flareTouches}: its strip, and its beam from
-     * the staff's sun, which lies off the line's axis, its hit radius narrowed by that): along the whole line, a player
-     * whose feet stand 0.25 outside it on either side is never touched, one 0.1 inside it on either side is.
-     */
-    /**
      * The turning flare's hit ({@code SunHerald.flareSweptTouches}, what the boss strikes with): a player 0.25 outside its
      * line on the side of the staff's sun, anywhere along it, the flare turning away from them, is never touched (the
      * beam's radius narrowed by its start's offset from the line: without it the beam reaches them near the herald); a
@@ -165,6 +160,11 @@ public final class HeraldFxTests {
         h.succeed();
     }
 
+    /**
+     * The flare as it burns touches nobody outside its line ({@code SunHerald.flareTouches}: its strip, and its beam from
+     * the staff's sun, which lies off the line's axis, its hit radius narrowed by that): along the whole line, a player
+     * whose feet stand 0.25 outside it on either side is never touched, one 0.1 inside it on either side is.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_flare_line")
     public static void flareTouchesNobodyOutsideItsLine(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
