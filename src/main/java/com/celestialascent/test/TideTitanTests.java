@@ -35,10 +35,12 @@ import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.entity.Visibility;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -50,6 +52,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 
 /**
@@ -804,7 +807,8 @@ public final class TideTitanTests {
 
     /**
      * undertow: a player 8 blocks away is dragged toward the titan (its velocity points at it, growing), and at the end
-     * the water crashes round the titan: a player within its circle is hurt.
+     * the water crashes round the titan: a player within its circle is hurt. Both stand on the floor (test players never
+     * tick: {@code SafePush.sprintablePull} reads where they stand).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = MECHANICS)
     public static void undertowDragsAndCrashes(GameTestHelper h) {
@@ -817,7 +821,10 @@ public final class TideTitanTests {
         tracker(h, boss, far);
         BossAttack undertow = boss.attack("undertow");
         int impact = START + 1 + undertow.impactTick();
-        h.runAfterDelay(START, () -> boss.forceAttack(undertow, far));
+        h.runAfterDelay(START, () -> {
+            for (ServerPlayer q : List.of(far, near)) q.setOnGround(true);
+            boss.forceAttack(undertow, far);
+        });
         h.runAfterDelay(impact + 6, () -> {
             Vec3 v = far.getDeltaMovement();
             h.assertTrue(v.z > 0.3 && Math.abs(v.x) < 0.2, "dragged south toward the titan, velocity " + v);
@@ -899,6 +906,8 @@ public final class TideTitanTests {
      * tick (water's, land's 0.6 x 0.91).
      */
     private static final double WADE = 0.0196, WALK = 0.098, SPRINT = 0.127, WATER_FRICTION = 0.8, LAND_FRICTION = 0.546;
+    /** The friction a sprint-swimmer keeps per tick (vanilla's travel: 0.9 for the water's 0.8); its push is a wader's. */
+    private static final double SWIM_SPRINT_FRICTION = 0.9;
 
     /**
      * One tick of a player against a pull, as the game moves it (test players have no physics of their own). The server
@@ -921,6 +930,16 @@ public final class TideTitanTests {
      * the start and the two distances as the pull ends. In a batch of its own (the tide, or the wide pull).
      */
     private static void pullRun(GameTestHelper h, String id, boolean tide, double ownPush, double friction, double start, PullCheck check) {
+        pullRun(h, id, tide, false, ownPush, friction, friction, start, check);
+    }
+
+    /**
+     * {@link #pullRun(GameTestHelper, String, boolean, double, double, double, PullCheck)} with the mover sprinting
+     * ({@code sprint}: it sprints as the pull starts) at its own friction ({@code moverFriction}: a sprint-swimmer keeps
+     * 0.9), the one standing still at {@code standerFriction}.
+     */
+    private static void pullRun(GameTestHelper h, String id, boolean tide, boolean sprint, double ownPush, double moverFriction,
+                                double standerFriction, double start, PullCheck check) {
         Vec3 c = h.absoluteVec(Vec3.atBottomCenterOf(TITAN_AT));
         Vec3 rel = Vec3.atBottomCenterOf(TITAN_AT);
         ServerPlayer mover = Bosses2Tests.survivalPlayer(h, new Vec3(rel.x, 2, rel.z - start));
@@ -939,14 +958,21 @@ public final class TideTitanTests {
             boolean wet = h.getLevel().getFluidState(mover.blockPosition()).isSource() && h.getLevel().getFluidState(stander.blockPosition()).isSource();
             h.assertTrue(wet == tide, tide ? "both players stand in the tide" : "both players stand on dry ground");
             AiRuleTests.idle(boss[0]);
-            for (ServerPlayer q : List.of(mover, stander)) q.setDeltaMovement(Vec3.ZERO);
+            for (ServerPlayer q : List.of(mover, stander)) {
+                // Test players never tick: one tick makes them see the water they stand in (isInWater, as walkablePull
+                // reads it), and they stand on the floor.
+                if (tide) q.doTick();
+                q.setOnGround(true);
+                q.setDeltaMovement(Vec3.ZERO);
+            }
+            mover.setSprinting(sprint);
             boss[0].forceAttack(pull, mover);
         });
         for (int t = pullImpact; t <= pullEnd; t++) {
             int tick = t;
             h.runAfterDelay(t, () -> {
-                pulledTick(mover, c, ownPush, friction);
-                pulledTick(stander, c, 0, friction);
+                pulledTick(mover, c, ownPush, moverFriction);
+                pulledTick(stander, c, 0, standerFriction);
                 if (tick == pullEnd) {
                     end[0] = mover.position().subtract(c).horizontalDistance();
                     end[1] = stander.position().subtract(c).horizontalDistance();
@@ -966,25 +992,30 @@ public final class TideTitanTests {
     }
 
     /**
-     * The undertow in the tide: wading against it slows the drag (no escape: water carries the pull four times its size,
-     * and a wader's own push counts one tick), standing still is drawn in farther; from 7 blocks both stay out of its crash.
+     * The undertow in the tide: its pull goes through {@code SafePush.sprintablePull}, so in water it settles at 0.9 of a
+     * sprint-swimmer's own push (0.0196, as a wader's; the sprint keeps 0.9 of its speed for 0.8, which piled the pull
+     * up to 0.081 before): swimming out with the sprint gets away (about 0.2 blocks), standing still is drawn in (about
+     * 0.6); both stay out of its crash.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_undertow_tide")
-    public static void wadingSlowsTheUndertowInTheTide(GameTestHelper h) {
-        pullRun(h, "undertow", true, WADE, WATER_FRICTION, 7, (start, wader, stander) -> {
-            h.assertTrue(wader > stander, "the wader ends farther out than the one standing still: " + wader + " against " + stander);
-            h.assertTrue(stander < start - 1, "standing still is drawn in, from " + start + " to " + stander);
-            h.assertTrue(wader > TideTitan.UNDERTOW_CRASH && stander > TideTitan.UNDERTOW_CRASH,
-                    "from " + start + " blocks both stay out of the crash: " + wader + ", " + stander);
+    public static void sprintSwimmerEscapesTheUndertowInTheTide(GameTestHelper h) {
+        pullRun(h, "undertow", true, true, WADE, SWIM_SPRINT_FRICTION, WATER_FRICTION, 7, (start, swimmer, stander) -> {
+            h.assertTrue(swimmer > start + 0.1, "the sprint-swimmer got away, from " + start + " to " + swimmer);
+            h.assertTrue(stander < start - 0.3, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(swimmer > TideTitan.UNDERTOW_CRASH && stander > TideTitan.UNDERTOW_CRASH,
+                    "from " + start + " blocks both stay out of the crash: " + swimmer + ", " + stander);
         });
     }
 
-    /** The whirlpool in the tide: wading against it slows the drag, standing still is drawn in farther; both stay out of its eye. */
+    /**
+     * The whirlpool in the tide: its pull goes through {@code SafePush.walkablePull}, so in water it settles at 0.9 of a
+     * wader's own push: wading against it gets away (slowly), standing still is drawn in; both stay out of its eye.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_whirlpool_tide")
-    public static void wadingSlowsTheWhirlpoolInTheTide(GameTestHelper h) {
+    public static void wadingEscapesTheWhirlpoolInTheTide(GameTestHelper h) {
         pullRun(h, "whirlpool", true, WADE, WATER_FRICTION, 7, (start, wader, stander) -> {
-            h.assertTrue(wader > stander, "the wader ends farther out than the one standing still: " + wader + " against " + stander);
-            h.assertTrue(stander < start - 1, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(wader >= start, "the wader is not drawn in, from " + start + " to " + wader);
+            h.assertTrue(stander < start - 0.3, "standing still is drawn in, from " + start + " to " + stander);
             h.assertTrue(wader > 3.5 && stander > 3.5, "both stay out of the eye: " + wader + ", " + stander);
         });
     }
@@ -1015,7 +1046,131 @@ public final class TideTitanTests {
     public static void sprinterEscapesTheWhirlpoolOnLand(GameTestHelper h) {
         pullRun(h, "whirlpool", false, SPRINT, LAND_FRICTION, 8, (start, sprinter, stander) -> {
             h.assertTrue(sprinter > start + 0.5, "the sprinter got away, from " + start + " to " + sprinter);
-            h.assertTrue(stander < start - 3, "standing still is drawn in, from " + start + " to " + stander);
+            h.assertTrue(stander < start - 2, "standing still is drawn in, from " + start + " to " + stander);
+        });
+    }
+
+    /**
+     * The whirlpool on land is still strong: walking against it (0.098 a tick) only just gets away (its draw, under
+     * walkablePull's land cap, settles at 0.088), far less than a sprinter, and standing still is drawn in.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_whirlpool_walk")
+    public static void walkerBarelyEscapesTheWhirlpoolOnLand(GameTestHelper h) {
+        pullRun(h, "whirlpool", false, WALK, LAND_FRICTION, 8, (start, walker, stander) -> {
+            h.assertTrue(walker > start - 0.05 && walker < start + 1, "the walker only just gets away, from " + start + " to " + walker);
+            h.assertTrue(stander < start - 2, "standing still is drawn in, from " + start + " to " + stander);
+        });
+    }
+
+    /**
+     * Away from plain land the whirlpool's pull is {@code SafePush.walkablePull} of it, per victim (trap 10, modelled as
+     * {@link PullMedia} does): a player walking out on packed ice and one in the air (a sprint-jump's flight, held), 6
+     * blocks off its middle, are never drawn closer; on a pig in a pool of water the pull settles below a swimmer's
+     * push. Before, the 0.09 land pull settled at 0.73 on ice and 0.91 in the air against their own 0.023 and 0.020.
+     * In a batch of its own (the pull reaches 14 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_pull_whirlpool_media")
+    public static void whirlpoolCanBeWalkedOutOffLand(GameTestHelper h) {
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker onIce = media.iceWalker(new Vec3(2.5, 2, 11.5), 1, 4, 10, 12);   // 6 west of the titan, on ice
+        PullMedia.Walker inAir = media.airWalker(new Vec3(14.5, 3, 11.5));                 // 6 east of it, a jump up
+        net.minecraft.world.entity.animal.Pig swimmer = media.waterPig(8, 4);              // 7 north of it, in a pool
+        TideTitan boss = titan(h, TITAN_AT, 2);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        net.minecraft.world.entity.animal.Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 13.5));
+        pig.setNoAi(true);
+        pig.setInvulnerable(true);
+        BossAttack a = boss.attack("whirlpool");
+        double[] inward = {0};
+        boolean[] running = {false};
+        int[] ticks = {0};
+        Vec3[] centre = {null};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            ticks[0]++;
+            media.tick(centre[0]);
+            if (ticks[0] > a.impactTick() + 10) {
+                Vec3 v = swimmer.getDeltaMovement(), in = new Vec3(centre[0].x - swimmer.getX(), 0, centre[0].z - swimmer.getZ()).normalize();
+                inward[0] = Math.max(inward[0], v.x * in.x + v.z * in.z);
+            }
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
+            centre[0] = boss.position();
+            boss.setTarget(pig);
+            boss.forceAttack(a, pig);
+            running[0] = true;
+        });
+        h.runAfterDelay(START + a.duration() + 2, () -> {
+            for (PullMedia.Walker w : List.of(onIce, inAir)) {
+                h.assertTrue(w.closest > 5.95, w.where + ": the walker is never drawn closer than it began (6): " + w.closest);
+            }
+            // Read after the titan's push of the tick (the pig ticks first): its settled pull is that less the water's drag.
+            double settled = inward[0] * PullMedia.WATER;
+            h.assertTrue(settled > 0.001 && settled < PullMedia.WATER_PUSH, "in water: the pig's pull settles below a swimmer's push "
+                    + PullMedia.WATER_PUSH + ": " + settled);
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
+            h.succeed();
+        });
+    }
+
+    /**
+     * Away from plain land the undertow's pull is {@code SafePush.sprintablePull} of it, per victim (trap 10, modelled as
+     * {@link PullMedia} does): it settles at 0.9 of a sprinter's own push there, so a player sprinting out on packed ice
+     * and one in the air (a sprint-jump's flight, held), 6 blocks off its middle, are never drawn closer, while the pull
+     * they feel settles above a walker's push there (the undertow stays one to sprint out of). Before, the 0.09 land pull
+     * settled at 0.74 on ice and 0.91 in the air against their sprint of 0.029 and 0.0255. Timed by the titan's clock; in
+     * a batch of its own (the pull reaches 16 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "tide_pull_undertow_media")
+    public static void undertowCanBeSprintedOutOffLand(GameTestHelper h) {
+        PullMedia media = new PullMedia(h);
+        PullMedia.Walker onIce = media.iceSprinter(new Vec3(2.5, 2, 11.5), 1, 4, 10, 12);   // 6 west of the titan, on ice
+        PullMedia.Walker inAir = media.airSprinter(new Vec3(14.5, 3, 11.5));                 // 6 east of it, a jump up
+        TideTitan boss = titan(h, TITAN_AT, 2);
+        BossClock clock = BossClock.of(h, boss);
+        boss.setNoAi(true);
+        AiRuleTests.idle(boss);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 13.5));
+        pig.setNoAi(true);
+        pig.setInvulnerable(true);
+        BossAttack a = boss.attack("undertow");
+        Map<PullMedia.Walker, Double> settled = new HashMap<>();
+        boolean[] running = {false};
+        Vec3[] centre = {null};
+        h.onEachTick(() -> {
+            if (!running[0]) return;
+            media.tick(centre[0]);
+            for (PullMedia.Walker w : media.walkers) settled.merge(w, w.settled, Math::max);
+        });
+        clock.at(START, () -> {
+            boss.setNoAi(false);
+            for (PullMedia.Walker w : media.walkers) w.p.setDeltaMovement(Vec3.ZERO);
+            centre[0] = boss.position();
+            boss.setTarget(pig);
+            boss.forceAttack(a, pig);
+            running[0] = true;
+        });
+        clock.at(START + a.duration() + 2, () -> {
+            double[][] pushes = {{PullMedia.SPRINT_ICE, PullMedia.WALK_ICE}, {PullMedia.AIR_SPRINT, PullMedia.AIR_PUSH}};
+            List<PullMedia.Walker> sprinters = List.of(onIce, inAir);
+            for (int n = 0; n < 2; n++) {
+                PullMedia.Walker w = sprinters.get(n);
+                double u = settled.getOrDefault(w, 0.0), sprint = pushes[n][0], walk = pushes[n][1];
+                h.assertTrue(w.closest > 5.95, w.where + ": the sprinter is never drawn closer than it began (6): " + w.closest);
+                h.assertTrue(u < 0.9 * sprint + 1e-6, w.where + ": the pull settles at " + u + ", within 0.9 of the sprint's push " + sprint);
+                h.assertTrue(u > walk, w.where + ": and above a walker's push " + walk + ": " + u);
+            }
+            pig.discard();
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            media.cleanUp();
+            h.succeed();
         });
     }
 
@@ -1382,6 +1537,262 @@ public final class TideTitanTests {
     }
 
     /**
+     * The titan unloaded with its tide standing (its chunk unloads: the edits stay for its return) still has its tide
+     * watched: a player's slab put into the water, then the reef wall broken in a loaded chunk, drains the whole tide on
+     * the next tick, before any water flows, and the slab gives the titan's water back (the record's own rule, with no
+     * titan there to see it). Without it the water poured out of the gap, free to make new sources outside the record,
+     * and the slab poured for ever after the expiry. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_orphan")
+    public static void tideWithItsTitanUnloadedStillDrains(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        BlockPos slab = new BlockPos(5, 2, 5);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        BlockPos[] gap = {null};
+        h.runAfterDelay(impact + 6, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            h.assertTrue(h.getLevel().getFluidState(h.absolutePos(slab)).isSource(), "the slab's place is tide water");
+            h.getLevel().setBlock(h.absolutePos(slab), Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), Block.UPDATE_ALL);
+            gap[0] = boss[0].tideReef().get(0);
+            AiRuleTests.unpin(boss[0]);
+            boss[0].setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // remove() is not called: the edits stay
+        });
+        h.runAfterDelay(impact + 8, () -> {
+            h.assertTrue(TideTitan.tideOrphaned(boss[0].getUUID()), "the tide is watched without its titan");
+            CoreTests.eq(h, List.of(slab), soaked(h, List.of(slab)), "the slab is waterlogged");
+            h.assertFalse(water(h, false).isEmpty(), "the tide's water stands");
+            h.getLevel().destroyBlock(gap[0], false); // as a player breaks it: neighbours woken
+        });
+        h.runAfterDelay(impact + 10, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water right after the gap");
+            CoreTests.eq(h, List.of(), soaked(h, List.of(slab)), "the slab after the drain");
+            h.assertFalse(TideTitan.tideOrphaned(boss[0].getUUID()), "the drained tide is let go");
+        });
+        h.runAfterDelay(impact + 25, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+            for (ServerPlayer q : List.of(p)) h.getLevel().getServer().getPlayerList().remove(q);
+            quietly(h, Blocks.AIR.defaultBlockState(), List.of(slab));
+            CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(h.getLevel()).count(boss[0].getUUID()), "records left");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A level that unloads (a world closed, the server stopping) lets go of the tides orphaned in it: the titan unloaded
+     * with its tide standing, the level's unload event (as the server sends it) leaves no tide of that level watched,
+     * so no level is held past its unload. The record still ends the tide (here at once, as an early end does). In a
+     * batch of its own: the event lets go of every orphaned tide of the level.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_orphan_unload")
+    public static void levelUnloadLetsGoOfItsOrphanedTides(GameTestHelper h) {
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        h.runAfterDelay(impact + 6, () -> {
+            h.assertTrue(boss[0].hasTide(), "the tide stands");
+            AiRuleTests.unpin(boss[0]);
+            boss[0].setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // the edits stay
+        });
+        h.runAfterDelay(impact + 8, () -> {
+            h.assertTrue(TideTitan.tideOrphaned(boss[0].getUUID()), "the tide is watched without its titan");
+            TideTitan.TideWatch.onLevelUnload(new net.neoforged.neoforge.event.level.LevelEvent.Unload(h.getLevel()));
+            h.assertFalse(TideTitan.tideOrphaned(boss[0].getUUID()), "the level's unload let go of its tide");
+            com.celestialascent.boss.ArenaEditData data = com.celestialascent.boss.ArenaEditData.get(h.getLevel());
+            data.expire(h.getLevel(), boss[0].getUUID(), TideTitan.TIDE_HIGH);
+            data.expire(h.getLevel(), boss[0].getUUID(), TideTitan.TIDE);
+        });
+        h.runAfterDelay(impact + 25, () -> {
+            CoreTests.eq(h, List.of(), water(h, false), "water once the record ended the tide");
+            h.getLevel().getServer().getPlayerList().remove(p);
+            CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(h.getLevel()).count(boss[0].getUUID()), "records left");
+            CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The hand-off on a real chunk unload, not a simulated one. Vanilla ends a titan's tracking as its chunk goes out of
+     * reach ({@code onRemovedFromLevel} and the {@code EntityLeaveLevelEvent}, with no removal reason yet) and marks it
+     * {@code UNLOADED_TO_CHUNK} only as it stores it, when that removal no longer ends a tracking; a test's
+     * {@code setRemoved(UNLOADED_TO_CHUNK)} on a tracked titan (the two tests above) is not what the game does, and the
+     * hand-off never happened in the game while it waited for that reason. Here the titan raises its tide on the floor
+     * and is then carried into a far chunk this test holds (forced, then let go, as {@code heldGroundKeepsItsReloadedMob}
+     * does): that chunk unloads with it, the tide is watched without it, and with a slab put into its water, the reef
+     * wall broken drains it on the next tick and dries the slab. The far chunk loaded again brings the titan back from
+     * disk with no tide left to watch. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1500, batch = "tide_orphan_real")
+    public static void tideOrphanedByARealChunkUnload(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(h);
+        BlockPos slab = new BlockPos(5, 2, 5);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        AiRuleTests.pin(boss[0], p);
+        boss[0].setTarget(p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        UUID id = boss[0].getUUID();
+        BlockPos farAt = h.absolutePos(new BlockPos(8, 2, 8)).offset(300, 40, -700);
+        ChunkPos chunk = new ChunkPos(farAt);
+        Vec3 far = new Vec3(chunk.getMiddleBlockX() + 0.5, farAt.getY(), chunk.getMiddleBlockZ() + 0.5);
+        FailedTestCleanup.holdGround(h, new AABB(far, far).inflate(24, 400, 24));
+        int[] step = {0}, ticked = {0};
+        long[] wait = {0}, until = {0};
+        BlockPos[] gap = {null};
+        h.onEachTick(() -> {
+            long now = level.getGameTime();
+            switch (step[0]) {
+                case 0 -> { // the tide stands: a slab into its water, then the titan carried to the far chunk
+                    if (!boss[0].hasTide()) {
+                        if (h.getTick() > impact + 200) h.fail("the tide did not rise");
+                        return;
+                    }
+                    until[0] = now - 1 + TideTitan.TIDE_TICKS; // it rose on an earlier tick: its time is up before this
+                    h.assertTrue(level.getFluidState(h.absolutePos(slab)).isSource(), "the slab's place is tide water");
+                    level.setBlock(h.absolutePos(slab), Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), Block.UPDATE_ALL);
+                    gap[0] = boss[0].tideReef().get(0);
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    level.getChunk(chunk.x, chunk.z);
+                    AiRuleTests.unpin(boss[0]);
+                    boss[0].setTarget(null);
+                    boss[0].setNoAi(true);
+                    boss[0].setNoGravity(true);
+                    boss[0].setHome(BlockPos.containing(far));
+                    boss[0].teleportTo(far.x, far.y, far.z);
+                    ticked[0] = boss[0].tickCount;
+                    wait[0] = now + 300;
+                    step[0] = 1;
+                }
+                case 1 -> { // it ticks in the far chunk, still watching its own tide; then the chunk is let go
+                    if (!level.isPositionEntityTicking(boss[0].blockPosition()) || boss[0].tickCount <= ticked[0] + 1) {
+                        if (now > wait[0]) h.fail("the titan never ticked in the far chunk");
+                        return;
+                    }
+                    h.assertFalse(TideTitan.tideOrphaned(id), "a titan in a ticking chunk watches its tide itself");
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    wait[0] = now + 600;
+                    step[0] = 2;
+                }
+                case 2 -> { // the far chunk unloads, the titan with it: the tide is watched without it
+                    if (!boss[0].isRemoved()) {
+                        if (now > wait[0]) h.fail("the far chunk did not unload");
+                        return;
+                    }
+                    h.assertTrue(now < until[0], "the far chunk unloaded before the tide's time was up");
+                    CoreTests.eq(h, net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK, boss[0].getRemovalReason(), "how the titan went");
+                    h.assertTrue(level.getEntity(id) == null, "the titan is not in the level");
+                    h.assertTrue(TideTitan.tideOrphaned(id), "the tide is watched without its titan");
+                    h.assertFalse(water(h, false).isEmpty(), "the tide's water stands");
+                    CoreTests.eq(h, List.of(slab), soaked(h, List.of(slab)), "the slab is waterlogged");
+                    level.destroyBlock(gap[0], false); // as a player breaks it: neighbours woken
+                    step[0] = 3;
+                }
+                case 3 -> { // the next tick: drained through the record, before any water flowed
+                    CoreTests.eq(h, List.of(), water(h, false), "water right after the gap");
+                    CoreTests.eq(h, List.of(), soaked(h, List.of(slab)), "the slab after the drain");
+                    h.assertFalse(TideTitan.tideOrphaned(id), "the drained tide is let go");
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    wait[0] = now + 600;
+                    step[0] = 4;
+                }
+                case 4 -> { // the far chunk loaded again: the titan comes back from disk, with no tide to watch
+                    if (!(level.getEntity(id) instanceof TideTitan back) || back.tickCount < 2) {
+                        if (now > wait[0]) h.fail("the titan did not come back from disk");
+                        return;
+                    }
+                    h.assertFalse(back.hasTide(), "the titan back from disk has no tide");
+                    h.assertFalse(TideTitan.tideOrphaned(id), "and no tide is watched for it");
+                    back.discard();
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    level.getServer().getPlayerList().remove(p);
+                    quietly(h, Blocks.AIR.defaultBlockState(), List.of(slab));
+                    CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+                    CoreTests.eq(h, 0, com.celestialascent.boss.ArenaEditData.get(level).count(id), "records left");
+                    CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the tide drained");
+                    step[0] = 5;
+                    h.succeed();
+                }
+                default -> {}
+            }
+        });
+    }
+
+    /**
+     * A titan whose chunk goes out of reach and comes back into reach before it unloads (vanilla's chunk status change,
+     * both ways in one tick, through the level's entity manager): the tide goes to the watch as the titan's tracking
+     * ends, and the same titan takes it back on its next tick (vanilla calls no {@code onAddedToLevel} for a tracking
+     * that starts again), so no watch is left on its water: one left there would drain a later tide of the titan by its
+     * tags. The titan alone watches it again: the reef wall broken drains it on the next tick. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "tide_orphan_back")
+    public static void tideComesBackWithItsTitanBeforeTheUnload(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan[] boss = {titan(h, new BlockPos(8, 1, 8), 1)};
+        target(h, boss, p);
+        AiRuleTests.idle(boss[0]);
+        int impact = risingTide(h, boss, p);
+        UUID id = boss[0].getUUID();
+        int[] step = {0}, ticked = {0}, at = {0};
+        h.onEachTick(() -> {
+            switch (step[0]) {
+                case 0 -> { // the tide stands: the titan's chunk out of reach and back in one tick
+                    if (!boss[0].hasTide()) {
+                        if (h.getTick() > impact + 200) h.fail("the tide did not rise");
+                        return;
+                    }
+                    ChunkPos c = new ChunkPos(boss[0].blockPosition());
+                    Visibility was = level.isPositionEntityTicking(boss[0].blockPosition()) ? Visibility.TICKING : Visibility.TRACKED;
+                    level.entityManager.updateChunkStatus(c, Visibility.HIDDEN);
+                    h.assertTrue(level.getEntity(id) == null, "its tracking ended");
+                    h.assertFalse(boss[0].isRemoved(), "not removed: its chunk has not unloaded");
+                    h.assertTrue(TideTitan.tideOrphaned(id), "the tide is watched without its titan");
+                    level.entityManager.updateChunkStatus(c, was);
+                    h.assertTrue(level.getEntity(id) == boss[0], "the same titan is tracked again");
+                    ticked[0] = boss[0].tickCount;
+                    at[0] = (int) h.getTick();
+                    step[0] = 1;
+                }
+                case 1 -> { // its next tick takes the tide back
+                    if (boss[0].tickCount == ticked[0]) {
+                        if (h.getTick() > at[0] + 100) h.fail("the titan never ticked again");
+                        return;
+                    }
+                    h.assertFalse(TideTitan.tideOrphaned(id), "its next tick took the tide back from the watch");
+                    h.assertTrue(boss[0].hasTide(), "its tide stands");
+                    level.destroyBlock(boss[0].tideReef().get(0), false);
+                    step[0] = 2;
+                }
+                case 2 -> { // the next tick: the titan's own watch drained it
+                    h.assertFalse(boss[0].hasTide(), "the reef gap drained the tide");
+                    CoreTests.eq(h, List.of(), water(h, false), "water right after the gap");
+                    at[0] = (int) h.getTick();
+                    step[0] = 3;
+                }
+                case 3 -> {
+                    if (h.getTick() < at[0] + 15) return;
+                    CoreTests.eq(h, List.of(), water(h, false), "water once the fluids have ticked");
+                    done(h, boss[0], p);
+                    CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once the titan is gone");
+                    step[0] = 4;
+                    h.succeed();
+                }
+                default -> {}
+            }
+        });
+    }
+
+    /**
      * A creature where the reef wall would go keeps its place: no wall block goes into it (it would suffocate, or a crawler
      * die), the tide shrinks there instead. A player stands in the floor's north-west corner, in the cell where both
      * layers' wall would stand (the tide's round edge cuts the corner; the test's barrier walls close it elsewhere). In a
@@ -1493,16 +1904,17 @@ public final class TideTitanTests {
      * the tide rises two blocks. Once the titan has died and its death scene is over, every block is as before and its
      * crawlers are dead. In a batch of its own: the reef reaches past the floor.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "tide_stages")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "tide_stages")
     public static void stageChangesRaiseTheTide(GameTestHelper h) {
         Map<BlockPos, BlockState> before = snapshot(h);
         TideTitan boss = titan(h, new BlockPos(8, 1, 8), 0); // in the floor: it cannot walk; no target: it does not attack
+        BossClock clock = BossClock.of(h, boss);
         BlockPos low = h.absolutePos(new BlockPos(5, 2, 8)), high = low.above();
         int stage2 = 2, stage3 = 2 + CelestialBoss.TRANSITION_TICKS + 8;
         int rise = boss.tideSurgeTick(); // the clip's trident strikes the ground: the tide surges
         boolean[] dryCrawlers = {false};
-        h.runAfterDelay(stage2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(stage2 + 3, () -> {
+        clock.at(stage2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(stage2 + 3, () -> {
             CoreTests.eq(h, 2, boss.minionCount(), "crawlers at stage 2");
             h.assertTrue(boss.minions().stream().allMatch(m -> m instanceof BrineCrawler && !m.isInWater()), "on dry ground");
             h.assertFalse(boss.hasTide(), "no tide yet");
@@ -1510,25 +1922,25 @@ public final class TideTitanTests {
             dryCrawlers[0] = true;
         });
         // The tide waits for the clip's trident to strike the ground (tideSurgeTick: in step with "phase2").
-        h.runAfterDelay(stage2 + rise - 2, () -> h.assertFalse(boss.hasTide(), "no tide before the trident strikes"));
-        h.runAfterDelay(stage2 + rise + 4, () -> {
+        clock.at(stage2 + rise - 2, () -> h.assertFalse(boss.hasTide(), "no tide before the trident strikes"));
+        clock.at(stage2 + rise + 4, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "still in the stage change");
             h.assertTrue(boss.hasTide(), "the tide rose in the stage change");
             h.assertTrue(h.getLevel().getFluidState(low).isSource() && h.getLevel().getFluidState(high).isEmpty(), "one block high");
         });
-        h.runAfterDelay(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
-        h.runAfterDelay(stage3 + 1, () -> {
+        clock.at(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        clock.at(stage3 + 1, () -> {
             h.assertFalse(boss.hasTide(), "the old tide drained as the change began");
             h.assertTrue(h.getLevel().getFluidState(low).isEmpty(), "no water left");
             CoreTests.eq(h, CelestialBoss.MAX_MINIONS, boss.minionCount(), "crawlers at stage 3 (the cap)");
             for (BossMinion m : boss.minions()) m.setNoAi(true);
         });
-        h.runAfterDelay(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 4, () -> {
+        clock.at(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 4, () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             h.assertTrue(h.getLevel().getFluidState(low).isSource() && h.getLevel().getFluidState(high).isSource(), "two blocks high");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
-        h.runAfterDelay(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 8 + CelestialBoss.DEATH_TICKS, () -> {
+        clock.at(stage3 + rise + TideTitan.TIDE_LAYER_DELAY + 8 + CelestialBoss.DEATH_TICKS, () -> {
             h.assertTrue(dryCrawlers[0], "the crawlers were checked");
             h.assertTrue(boss.isRemoved(), "the death scene is over");
             CoreTests.eq(h, 0, h.getLevel().getEntitiesOfClass(BrineCrawler.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24),
@@ -1762,47 +2174,55 @@ public final class TideTitanTests {
 
     // ------------------------------------------------------------------ the scene effects, in step with the clips
 
-    /** Fx displays (tagged, still there) in {@code around}. */
-    private static int fx(GameTestHelper h, AABB around) {
-        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.BlockDisplay.class, around,
-                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG) && !d.isRemoved()).size();
+    /** The titan's running effects of one kind. */
+    private static List<com.celestialascent.core.Fx2.Handle> running(CelestialBoss boss, com.celestialascent.core.Fx2.Kind kind) {
+        return boss.runningFx().stream().filter(f -> f.spec().kind() == kind).toList();
     }
 
     /**
-     * The intro's whirl of water ({@link TideTitan#onIntro}): as the intro starts the titan stands in it, Fx displays
-     * round it (every piece, tagged); it surges on {@link TideTitan#whirlSurge()} (the clip's
-     * {@link TideTitan#INTRO_SURGE}, shown the clip's lag later) and no piece is left {@link TideTitan#WHIRL_FLIGHT}
-     * ticks after that.
+     * The intro's vortex of water ({@link TideTitan#onIntro}): as the intro starts the titan stands in it (a spinning
+     * funnel of water, Fx 2.0); it surges on {@link TideTitan#whirlSurge()} (the clip's {@link TideTitan#INTRO_SURGE},
+     * shown the clip's lag later): the vortex is gone and {@link TideTitan#WHIRL_ARCS} arcs of water fly off it, none
+     * left {@link TideTitan#WHIRL_FLIGHT} ticks after that.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "tide_intro_whirl")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "tide_intro_whirl")
     public static void introWhirlSurgesAndClears(GameTestHelper h) {
         TideTitan boss = h.spawn(Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 8));
-        AABB around = boss.getBoundingBox().inflate(5);
+        BossClock clock = BossClock.of(h, boss);
         CoreTests.eq(h, TideTitan.INTRO_SURGE + boss.clipLag(), boss.whirlSurge(), "the surge: the clip's, shown its lag later");
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs");
-            CoreTests.eq(h, TideTitan.WHIRL_PIECES, fx(h, around), "pieces of the whirl round the titan");
+            h.assertTrue(boss.introVortex().running(), "the vortex stands round the titan");
+            CoreTests.eq(h, com.celestialascent.core.Fx2.Kind.FUNNEL, boss.introVortex().spec().kind(), "a funnel of water");
+            CoreTests.eq(h, 0, running(boss, com.celestialascent.core.Fx2.Kind.TUBE).size(), "no arcs before the surge");
         });
-        h.runAfterDelay(boss.whirlSurge() + TideTitan.WHIRL_FLIGHT + 4, () -> {
-            CoreTests.eq(h, 0, fx(h, around), "pieces of the whirl left after the surge");
+        clock.at(boss.whirlSurge() + 2, () -> {
+            h.assertTrue(!boss.introVortex().running(), "the vortex is gone with the surge");
+            CoreTests.eq(h, TideTitan.WHIRL_ARCS, running(boss, com.celestialascent.core.Fx2.Kind.TUBE).size(), "arcs of water flung off it");
+        });
+        clock.at(boss.whirlSurge() + TideTitan.WHIRL_FLIGHT + 2, () -> {
+            CoreTests.eq(h, 0, running(boss, com.celestialascent.core.Fx2.Kind.TUBE).size(), "arcs left after their flight");
             boss.discard();
             h.succeed();
         });
     }
 
-    /** A titan removed mid-intro takes its whirl with it at once ({@link TideTitan#remove}): nothing stands on. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = "tide_intro_whirl")
+    /** A titan removed mid-intro takes its vortex with it at once (removal ends its effects): nothing stands on. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "tide_intro_whirl")
     public static void introWhirlGoesWithTheTitan(GameTestHelper h) {
         TideTitan boss = h.spawn(Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 8));
-        AABB around = boss.getBoundingBox().inflate(5);
+        BossClock clock = BossClock.of(h, boss);
         int surge = boss.whirlSurge();
-        h.runAfterDelay(3, () -> {
-            CoreTests.eq(h, TideTitan.WHIRL_PIECES, fx(h, around), "pieces of the whirl round the titan");
+        com.celestialascent.core.Fx2.Handle[] vortex = {null};
+        clock.at(3, () -> {
+            vortex[0] = boss.introVortex();
+            h.assertTrue(vortex[0].running(), "the vortex stands round the titan");
             boss.discard();
-            CoreTests.eq(h, 0, fx(h, around), "pieces of the whirl left once the titan is gone");
+            h.assertTrue(!vortex[0].running(), "the vortex ended once the titan is gone");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects left once the titan is gone");
         });
-        h.runAfterDelay(surge + 2, () -> {
-            CoreTests.eq(h, 0, fx(h, around), "pieces after the surge's time (nothing surges, nothing comes back)");
+        clock.at(surge + 2, () -> {
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects after the surge's time (nothing surges, nothing comes back)");
             h.succeed();
         });
     }
@@ -1820,8 +2240,9 @@ public final class TideTitanTests {
      * The death's effects in step with its clip in both scene modes ({@link TideTitan#deathFx}): with cinematic scenes
      * the titan dissolves on the clip's {@link TideTitan#DEATH_DISSOLVE}, shown its lag later; without them the 80-tick
      * death plays the 140-tick clip at 1.75 and it dissolves on the tick the faster clip shows that, well before the
-     * titan is removed: the ring of water (Fx displays) rises round it on exactly that tick. In a batch of its own (the
-     * config is global); the config goes back once the death has begun (it keeps the length it began with).
+     * titan is removed: the sheet of water its body collapses into ({@link TideTitan#DEATH_POOL}) spreads on exactly
+     * that tick. In a batch of its own (the config is global); the config goes back once the death has begun (it keeps
+     * the length it began with).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "tide_plain_death")
     public static void deathDissolvesInStepInBothModes(GameTestHelper h) {
@@ -1830,10 +2251,10 @@ public final class TideTitanTests {
         h.assertTrue(boss.deathDissolveTick() < CelestialBoss.DEATH_TICKS - 20, "cinematic: it dissolves before the end");
         scenesBefore = ModConfig.CINEMATIC_SCENES.get();
         ModConfig.CINEMATIC_SCENES.set(false);
-        AABB around = new AABB(boss.blockPosition()).inflate(6);
         int[] ringAt = {-1}, dissolve = {-1};
         h.onEachTick(() -> {
-            if (ringAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && fx(h, around) >= 12) ringAt[0] = boss.deathTime;
+            if (ringAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && running(boss, com.celestialascent.core.Fx2.Kind.POOL).stream()
+                    .anyMatch(f -> Math.abs(f.spec().width() - TideTitan.DEATH_POOL) < 1e-4 && f.spec().inner() == 0)) ringAt[0] = boss.deathTime;
         });
         h.runAfterDelay(2, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(4, () -> {
@@ -1846,7 +2267,8 @@ public final class TideTitanTests {
         });
         h.runAfterDelay(100, () -> {
             h.assertTrue(boss.isRemoved(), "removed after the plain death");
-            CoreTests.eq(h, dissolve[0], ringAt[0], "the ring of water rose on the dissolve's tick");
+            CoreTests.eq(h, dissolve[0], ringAt[0], "the sheet of water spread on the dissolve's tick");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects left after the death scene");
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
             h.succeed();
         });

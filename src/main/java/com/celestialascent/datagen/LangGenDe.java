@@ -392,6 +392,7 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.celestial_oil", "Himmelsöl");
         de("effect.celestialascent.steadfast", "Standhaftigkeit");
         de("effect.celestialascent.grounded", "Geerdet");
+        de("death.attack.celestialascent.boss_hazard", "%1$s wurde vom Toben von %2$s erfasst");
         de("item.minecraft.potion.effect.steadfast", "Trank der Standhaftigkeit");
         de("item.minecraft.splash_potion.effect.steadfast", "Wurftrank der Standhaftigkeit");
         de("item.minecraft.lingering_potion.effect.steadfast", "Verweiltrank der Standhaftigkeit");

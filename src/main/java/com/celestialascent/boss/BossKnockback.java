@@ -28,15 +28,22 @@ import org.jetbrains.annotations.Nullable;
  * living thing is taking ({@code damageContainers}: pushed when {@code hurt} starts, popped when it ends), and the hit's
  * own knockback comes from inside {@code hurt}, so the top of the victim's stack is the damage that knocks it back,
  * with its source. A knockback is a boss's ({@link #byBoss}) when that source's attacker ({@code getEntity()}) is a
- * boss or a boss minion ({@link #bossSide}). That covers every way a boss hurts with itself as the attacker:
+ * boss, a boss minion or a boss's {@link Ally} ({@link #bossSide}). That covers every way a boss hurts with itself as the
+ * attacker:
  * <ul>
- * <li>{@link CelestialBoss#strike} (and {@code hitTarget}, {@code hitArea}), so every telegraphed impact and every
- *     damage-over-time zone ({@link Hazard}, persisting zones) that hits through it;</li>
+ * <li>{@link CelestialBoss#strike} (and {@code hitTarget}, {@code hitArea}), so every telegraphed blow that hits through
+ *     it. A hazard ({@link CelestialBoss#strikeHazard}: {@link BossHazardDamage}, a burn, damage over time, what falls
+ *     from above or rises from below) has no knockback at all ({@code #minecraft:no_knockback}), so none comes here;</li>
  * <li>a minion's bite and its own area or projectile hits ({@link BossMinion#hitTarget});</li>
  * <li>projectiles a boss or minion owns (the Tide Titan's tridents, the Ender Colossus's shulker bullets, every
  *     projectile the ward reflects back as the boss's own): their damage names their owner as the attacker;</li>
- * <li>any other entity of a boss's that hurts with the boss as the attacker.</li>
+ * <li>any other entity of a boss's that hurts with the boss as the attacker;</li>
+ * <li>a helper that is no {@link BossMinion} but fights on a boss's side, an {@link Ally} (the Void Sovereign's Void
+ *     Wraiths, vexes underneath): while its {@link Ally#fightsForBoss} says so, its own hits knock back as a boss's do
+ *     (its damage names it as the attacker, and it is boss-side), and its knockback on top of a hit goes through
+ *     {@link #knockback}. A wild one (an Abyss wraith with no Sovereign) answers false: vanilla's knockback.</li>
  * </ul>
+ * A boss's {@link CelestialBoss#strikeHazard hazards} have no knockback at all ({@code #minecraft:no_knockback}).
  * NeoForge does not pop the damage when a {@code LivingIncomingDamageEvent} listener cancels it (this mod cancels none:
  * its immunities answer the invulnerability check; another mod's listener may), so a stale boss damage could lie on top
  * of the stack when no hurt is under way. The listener therefore also asks that the boss be the victim's last attacker

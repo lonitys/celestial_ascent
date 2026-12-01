@@ -198,25 +198,26 @@ public final class WeaponTests {
         h.succeed();
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360)
     public static void stageBreakerWindow(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         // With AI: the stage change happens in the boss's own tick.
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 8));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
         boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
         ItemStack one = enchanted(new ItemStack(Items.NETHERITE_SWORD), Enchants.STAGE_BREAKER, 1, h);
         ItemStack three = enchanted(new ItemStack(Items.NETHERITE_SWORD), Enchants.STAGE_BREAKER, 3, h);
         CoreTests.eq(h, 1f, Enchants.stageBreaker(boss, three), "no stage change yet");
-        h.runAfterDelay(1, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(1, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         // The window opens when the stage change's 70-tick transition scene ends (tick 72).
-        h.runAfterDelay(5, () -> CoreTests.eq(h, 1, boss.phase(), "the boss changed stage"));
-        h.runAfterDelay(75, () -> {
+        clock.at(5, () -> CoreTests.eq(h, 1, boss.phase(), "the boss changed stage"));
+        clock.at(75, () -> {
             near(h, 1.5, Enchants.stageBreaker(boss, three), "Stage Breaker III right after the change");
             near(h, 1.2, Enchants.stageBreaker(boss, one), "Stage Breaker I right after the change");
         });
-        h.runAfterDelay(210, () -> {
+        clock.at(210, () -> {
             CoreTests.eq(h, 1f, Enchants.stageBreaker(boss, one), "level I window (6 s) is over");
             near(h, 1.5, Enchants.stageBreaker(boss, three), "level III window (10 s) still open");
             p.setItemInHand(InteractionHand.MAIN_HAND, three);

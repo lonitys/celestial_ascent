@@ -8,12 +8,13 @@ import java.util.function.Consumer;
  * A lingering hazard a boss leaves behind: a steady warning zone that acts on every enemy standing in it every few ticks
  * (a frost line, a frost field, a burning patch), e.g.
  * <pre>{@code
- * Hazard.start(this, Telegraph.line(a, b, 0.75), 300, 20, e -> { hitTarget(e, 2); chill(e); });
+ * Hazard.start(this, Telegraph.line(a, b, 0.75), 300, 20, e -> { strikeHazard(e, 2); chill(e); });
  * }</pre>
  * Its pulses go through {@link CelestialBoss#laterUnlessDead}, so it lasts as shown even if the attack that made it is cut
  * short. It ends with its time, with {@link #discard()} (a burst), or with the boss's death (zone and pulses go with the
  * boss). Not saved: after a reload it is gone, by design. Register it with {@link BossArtifacts#hazard} when something
- * like a shatter should find it.
+ * like a shatter should find it. Its damage is a hazard's ({@link CelestialBoss#strikeHazard}: past shields, no
+ * knockback), never a blow.
  */
 public final class Hazard {
     private final CelestialBoss boss;

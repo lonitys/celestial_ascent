@@ -85,6 +85,38 @@ public final class SafePushTests {
         });
     }
 
+    /**
+     * Unsafe landing ground is a block tag, {@code celestialascent:unsafe_landing}, so the framework names no lane's
+     * block: lava, fire and soul fire, magma, the Sun Herald's sun fire and campfires are in it. A landing on any of them
+     * is unsafe, an unlit campfire excepted (it no longer burns: plain ground), as plain floor is safe.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH)
+    public static void unsafeLandingIsABlockTag(GameTestHelper h) {
+        for (Block b : List.of(Blocks.LAVA, Blocks.FIRE, Blocks.SOUL_FIRE, Blocks.MAGMA_BLOCK, Blocks.CAMPFIRE, Blocks.SOUL_CAMPFIRE,
+                com.celestialascent.stars.Stars.SUN_FIRE.get())) {
+            h.assertTrue(b.defaultBlockState().is(SafePush.UNSAFE_LANDING), b + " is in #celestialascent:unsafe_landing");
+        }
+        h.assertFalse(Blocks.STONE.defaultBlockState().is(SafePush.UNSAFE_LANDING), "stone is not");
+        Map<BlockPos, BlockState> before = new HashMap<>();
+        Map<String, BlockPos> cells = new java.util.LinkedHashMap<>();
+        cells.put("sun fire", new BlockPos(4, 2, 4));
+        cells.put("lit campfire", new BlockPos(8, 2, 4));
+        cells.put("unlit campfire", new BlockPos(12, 2, 4));
+        cells.put("plain", new BlockPos(8, 2, 10));
+        cells.values().forEach(c -> before.put(c, h.getBlockState(c)));
+        h.setBlock(cells.get("sun fire"), com.celestialascent.stars.Stars.SUN_FIRE.get());
+        h.setBlock(cells.get("lit campfire"), Blocks.CAMPFIRE.defaultBlockState());
+        h.setBlock(cells.get("unlit campfire"), Blocks.CAMPFIRE.defaultBlockState().setValue(net.minecraft.world.level.block.CampfireBlock.LIT, false));
+        cells.forEach((what, c) -> {
+            Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(c));
+            boolean safe = SafePush.safeGround(h.getLevel(), at.x, at.z, at.y);
+            boolean want = what.equals("unlit campfire") || what.equals("plain");
+            h.assertTrue(safe == want, what + ": " + (want ? "safe" : "unsafe") + " to land on");
+        });
+        before.forEach(h::setBlock);
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ the entity-aware landing (on a platform over the void)
 
     /** Height of the platform blocks the void tests build (players stand one higher), above the floor template. */

@@ -14,6 +14,9 @@ public final class CelestialAscent {
 
     public CelestialAscent(IEventBus modBus, ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, ModConfig.SPEC);
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.celestialascent.client.fx.FxClientConfig.SPEC);
+        }
         // Load content classes so their static registrations are queued before the registers fire.
         Progress.TYPE.getClass();
         ArmorTiers.init();

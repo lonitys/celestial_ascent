@@ -177,9 +177,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Warning zones spawned through {@link #telegraph}, while they live. */
     private final List<OwnedZone> telegraphs = new ArrayList<>();
 
-    /** One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped. */
+    /**
+     * One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped, and the
+     * effects started for it ({@link #attackFx}), stopped then.
+     */
     private static final class AttackRun {
         boolean endedEarly;
+        final List<com.celestialascent.core.Fx2.Handle> effects = new ArrayList<>();
     }
 
     /**
@@ -216,6 +220,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private boolean diesWithParent;
     /** Players who have the running scene's payload; newcomers within range get the rest of it. */
     private final java.util.Set<UUID> sceneViewers = new java.util.HashSet<>();
+    /** The boss's real effects (Fx 2.0): sent to the players tracking it, long ones again to newcomers ({@link #fx}). */
+    private final BossFx fx = new BossFx(this);
     /** A forced attack refused inside an ending attack's onEnd, reported when that end is done ({@link #refuseWhileEnding}). */
     private String refusedStart;
     /**
@@ -322,8 +328,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     protected void onIntro(int ticks) {}
 
-    /** Called every server tick outside scenes, also while staggered (auras, ambient hazards). Target may be null. */
+    /**
+     * Called every server tick outside scenes, also while staggered: what the boss has placed in the arena keeps working
+     * (pools, streams, fire patches, pits, pylons, rifts, the burn clock over them). Runs after {@link #auraTick}. Target
+     * may be null.
+     */
     protected void passiveTick(LivingEntity target) {}
+
+    /**
+     * Called every server tick outside scenes, but never while staggered: the boss's OWN auras and ambient attacks (a heat
+     * round it, strikes from the sky it calls down, a darkness it spreads, new patches it kindles). An exhausted boss
+     * reels, so they pause with it and come back as the stagger ends; what they already placed (a warned strike, a
+     * kindled patch) runs on through {@link #passiveTick} and its own timers. Runs before passiveTick in the same tick.
+     * Target may be null.
+     */
+    protected void auraTick(LivingEntity target) {}
 
     /**
      * What this boss adds to its timings file ({@link BossTimings}, tools/art/timings/&lt;boss&gt;.json): model points that
@@ -523,6 +542,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * The enemies in the column over a zone, up to {@code up} blocks above it (and the zone's usual reach below): what a
+     * hit that comes down from the sky through the zone (a falling lance or star, a beam or pillar from the sky) or rises
+     * up through it strikes, a player climbing a ladder or flying over the zone too, where {@link #enemiesIn(Telegraph)}
+     * reaches only {@link Telegraph#REACH_UP} over its ground.
+     */
+    protected List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
+        double[] b = zone.bounds();
+        Vec3 o = zone.origin();
+        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + up, b[3]));
+        out.removeIf(e -> e.getY() < o.y - Telegraph.HEIGHT_RANGE || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
+        return out;
+    }
+
+    /**
      * Whether a boss attack may act on this entity directly: the test {@link #enemiesIn} applies (alive, no ally, no
      * boss, no spectator or creative player). For moves aimed at one entity (a grab, a volley at its target).
      */
@@ -544,8 +577,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * The ground under a creature, for a zone the boss puts under it: from its feet down at its very point
+     * ({@link ZoneGround#groundUnder}, 16 deep), so a player in a low hut gets the zone on the hut's floor, not on the
+     * roof over it, and one in a door, on a ladder or in an open trapdoor on the floor it stands on. Where there is none
+     * (over the void, its feet in a wall) the old answer, {@link #ground} from its feet. Code that skips a zone without
+     * ground calls {@link #groundAtFeet} (null) or ZoneGround.groundUnder (NaN).
+     */
+    public Vec3 groundUnder(LivingEntity e) {
+        return groundUnder(e.getX(), e.getZ(), e.getY());
+    }
+
+    /** {@link #groundUnder(LivingEntity)} at a point by a creature (a spot a step or two off it), from its feet height. */
+    public Vec3 groundUnder(double x, double z, double feetY) {
+        double y = ZoneGround.groundUnder(level(), x, z, feetY, 16);
+        return Double.isNaN(y) ? ground(x, z, feetY) : new Vec3(x, y, z);
+    }
+
+    /** {@link ZoneGround#groundUnder} (16 deep) as a point, or null where there is none: no zone there. */
+    @org.jetbrains.annotations.Nullable
+    public Vec3 groundAtFeet(double x, double z, double feetY) {
+        double y = ZoneGround.groundUnder(level(), x, z, feetY, 16);
+        return Double.isNaN(y) ? null : new Vec3(x, y, z);
+    }
+
+    /**
      * The ground under a point, looked for from the boss's own height ({@link #ground}): where a warning zone, a spike or a
-     * wall stands. The usual origin for a telegraph.
+     * wall stands. The usual origin for a telegraph. Not for a zone under a creature: {@link #groundUnder}.
      */
     public Vec3 floor(Vec3 p) {
         return ground(p.x, p.z, getY());
@@ -868,8 +925,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * True while the boss is exhausted (staggered, {@link #STAGGER_TICKS}): after losing more than
      * {@link #POISE_SHARE} of its max health within {@link #POISE_WINDOW} ticks (at most once per
      * {@link #STAGGER_LOCKOUT} ticks), and after every ultimate that completes. It then starts nothing, stands still,
-     * does not turn and takes {@link #STAGGER_DAMAGE} times the damage; its cooldowns, auras and ambient hazards
-     * ({@link #passiveTick}) keep going. Synced: true on the client too.
+     * does not turn and takes {@link #STAGGER_DAMAGE} times the damage; its cooldowns and the hazards it placed
+     * ({@link #passiveTick}) keep going, its own auras and ambient attacks ({@link #auraTick}) pause. Synced: true on the
+     * client too.
      */
     public boolean isStaggered() { return entityData.get(STAGGERED); }
     /**
@@ -990,8 +1048,24 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * {@link ArenaEdits#HEARTBEAT} ticks, its first included, it tells its arena data it is loaded. Out here rather than
      * in the AI step, so all of it runs during scenes (and the DEATH scene) too.
      */
+    /**
+     * GameTest audit: {@code -Dcelestialascent.test.lateBoss=N} makes every boss start ticking N server ticks after it was
+     * added, as a boss in a freshly loaded chunk can (the late-ticking boss of docs/bosses2/PHASE3.md), so a suite run
+     * shows the tests that time a boss by the test's ticks. 0 (the default): off. Never in production: a stray
+     * system property must not hold real bosses back.
+     */
+    private static final int LATE_START = net.neoforged.fml.loading.FMLLoader.isProduction() ? 0
+            : Integer.getInteger("celestialascent.test.lateBoss", 0);
+    /** Ticks this boss still waits ({@link #LATE_START}). */
+    private int lateLeft = LATE_START;
+
     @Override
     public void tick() {
+        if (lateLeft > 0 && !level().isClientSide) {
+            lateLeft--;
+            tickCount--; // the level counted this tick: as if it had not ticked at all
+            return;
+        }
         if (!level().isClientSide) {
             if (home == null) home = blockPosition();
             if (sceneResumed) {
@@ -1000,6 +1074,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
             // The level counts tickCount up before it ticks the entity: 1 on the first tick.
             if (tickCount % ArenaEdits.HEARTBEAT == 1) arena().heartbeat();
+            if (tickCount % 20 == 0) fx.prune();
         }
         super.tick();
         if (level().isClientSide) {
@@ -1008,6 +1083,109 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 level().addParticle(p, getRandomX(1.2), getRandomY(), getRandomZ(1.2), 0, 0.02, 0);
             }
         }
+    }
+
+    /**
+     * Entity event: the boss blinks (a teleport) this tick. Sent to the clients tracking it right before the move, so the
+     * next position they hear of is put down at once ({@link #lerpTo}) instead of glided to.
+     */
+    public static final byte BLINK_EVENT = 102;
+    /** Client ticks a blink's flag waits for the position it announced, at most (the server sends a move every 3 ticks). */
+    public static final int BLINK_WAIT = 10;
+
+    /** Server: blinks announced so far (a GameTest hook). */
+    private int blinks;
+    /** Client: the tick a {@link #BLINK_EVENT} came, or -1: the next move it hears of snaps. */
+    private int blinkAt = -1;
+
+    /** How many blinks this boss has announced to its clients (server, a GameTest hook). */
+    public int blinkCount() {
+        return blinks;
+    }
+
+    /**
+     * Tells the clients tracking this boss that its next move, to {@code to}, is a blink, so they put it there at once.
+     * Every teleport of a boss calls it before moving ({@link #teleportTo} does): the hiding and home teleports, the
+     * anti-cheese blink, the Void Sovereign's shadow step and Unmaking, the Ender Colossus's rifts; one by
+     * {@code setPos} or {@code moveTo} calls it itself (the Leviathan's set-down at home). A move by walking, a dash or a
+     * fall never does: those glide as vanilla's, however fast. A teleport that goes nowhere announces nothing
+     * ({@link #blinkMoves}).
+     */
+    protected void announceBlink(Vec3 to) {
+        if (level().isClientSide || !blinkMoves(position(), to)) return;
+        blinks++;
+        level().broadcastEntityEvent(this, BLINK_EVENT);
+    }
+
+    /**
+     * Below this squared distance a teleport goes nowhere: vanilla's smallest move it sends to the clients
+     * ({@code ServerEntity}'s position tolerance, about 0.003 blocks).
+     */
+    public static final double BLINK_MIN_MOVE_SQR = 7.6293945E-6F;
+
+    /**
+     * Whether a teleport from {@code from} to {@code to} is a blink worth announcing: it goes somewhere the clients will
+     * hear of ({@link #BLINK_MIN_MOVE_SQR}). One to where the boss already is sends no move, so its flag would wait its
+     * {@link #BLINK_WAIT} ticks for none and snap the next real move instead (a dash or a lunge right after it).
+     */
+    public static boolean blinkMoves(Vec3 from, Vec3 to) {
+        return from.distanceToSqr(to) >= BLINK_MIN_MOVE_SQR;
+    }
+
+    /** A boss's every teleport is a blink ({@link #announceBlink}), unless it goes nowhere. */
+    @Override
+    public void teleportTo(double x, double y, double z) {
+        announceBlink(new Vec3(x, y, z));
+        super.teleportTo(x, y, z);
+    }
+
+    /**
+     * Whether the client puts a boss at {@code to} at once rather than glide there: only a move announced as a blink
+     * ({@code blinking}: a {@link #BLINK_EVENT} came and no move has used it), and only one that goes somewhere
+     * ({@code to} is not the {@code target} it glides to already: a packet with only a new turn keeps the flag). A move
+     * without the flag glides as vanilla's whatever its length: a dash or a fall seen in steps of three ticks (the
+     * boss's update interval) is still one smooth slide.
+     */
+    public static boolean snapsOnLerp(boolean blinking, Vec3 target, Vec3 to) {
+        return blinking && to.distanceToSqr(target) > 1e-8;
+    }
+
+    /** What a lerp does with the client's blink flag ({@link #blinkLerp}): whether it snaps, and the flag after it. */
+    public record BlinkLerp(boolean snaps, int blinkAt) {}
+
+    /**
+     * The client's blink flag at a lerp toward {@code to}, the boss gliding to {@code target} so far. The flag
+     * ({@code blinkAt}: the client tick a {@link #BLINK_EVENT} came, -1 for none) holds for {@link #BLINK_WAIT} ticks
+     * ({@code now - blinkAt <= BLINK_WAIT}). The move it announced uses it up: that move snaps ({@link #snapsOnLerp}) and
+     * the flag is -1. A packet with only a new turn keeps it for the move still to come. Once it is older than its wait,
+     * the next lerp drops it and glides.
+     */
+    public static BlinkLerp blinkLerp(int blinkAt, int now, Vec3 target, Vec3 to) {
+        boolean blinking = blinkAt >= 0 && now - blinkAt <= BLINK_WAIT;
+        if (snapsOnLerp(blinking, target, to)) return new BlinkLerp(true, -1);
+        return new BlinkLerp(false, blinking ? blinkAt : -1);
+    }
+
+    /**
+     * The client's move toward a position the server sent. Vanilla glides a mob there over {@code steps} ticks (3 for a
+     * teleport), so a boss that blinks 10 to 30 blocks streaks across the arena. A move announced as a blink
+     * ({@link #snapsOnLerp}) puts it there now instead, its old positions too, so no frame draws it on the way (and its
+     * walk animation sees no step); only its turn still eases in over one tick.
+     */
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+        if (level().isClientSide) {
+            BlinkLerp b = blinkLerp(blinkAt, tickCount, new Vec3(lerpTargetX(), lerpTargetY(), lerpTargetZ()), new Vec3(x, y, z));
+            blinkAt = b.blinkAt();
+            if (b.snaps()) {
+                setPos(x, y, z);
+                xo = xOld = x;
+                yo = yOld = y;
+                zo = zOld = z;
+                steps = 1;
+            }
+        }
+        super.lerpTo(x, y, z, yRot, xRot, steps);
     }
 
     @Override
@@ -1037,10 +1215,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         comboCooldowns.replaceAll((k, v) -> Math.max(0, v - 1));
         LivingEntity target = getTarget();
         if (target != null && !target.isAlive()) target = null;
+        // Its own auras and ambient attacks pause while it reels; the hazards it placed in the arena work on.
+        if (!isStaggered()) auraTick(target);
         passiveTick(target);
 
         // Exhaustion: a staggered boss reels. It starts nothing, stands still and does not turn (updateControlFlags);
-        // its cooldowns (the global one too), auras and ambient hazards keep going.
+        // its cooldowns (the global one too) and the hazards it placed keep going, its auras wait (auraTick).
         if (staggerTicks > 0) {
             if (globalCooldown > 0) globalCooldown--;
             getNavigation().stop();
@@ -1241,6 +1421,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * Inside an attack's onEnd: whether it ends early (aborted by a stagger or a scene, its target lost, another attack
+     * forced over it), so its delayed hits ({@link #later}) are dropped; an effect that showed them stops with it, while
+     * a finished attack's effects run out on their own. False outside an onEnd.
+     */
+    protected boolean attackEndedEarly() {
+        return endingAttack && run != null && run.endedEarly;
+    }
+
+    /**
      * Ends the running attack, early if it has not reached its last tick (target lost and the attack does not
      * {@link BossAttack#persists()}, another attack forced over it).
      */
@@ -1279,6 +1468,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             ended.onEnd.run(this, target, attackTick);
         } finally {
             endingAttack = false;
+            // its effects (attackFx): cut short, they stop now (what they showed will not come); finished, they run out
+            if (early) for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
+            run.effects.clear();
         }
         cooldowns.put(ended.baseId(), ended.cooldown);
         current = null;
@@ -1640,13 +1832,38 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         clearPoise();
         startScene(BossScene.TRANSITION, scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN);
         playSound(SoundEvents.WITHER_SPAWN, 2.0f, 0.6f + 0.1f * newPhase);
-        if (level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + getBbHeight() / 2, getZ(), 2, 0.5, 0.5, 0.5, 0);
-        }
+        if (level() instanceof ServerLevel sl) stageBurst(sl);
         shockwave(SHOCKWAVE_RADIUS + getBbWidth() / 2, SHOCKWAVE_KNOCKBACK);
         onPhaseChange(newPhase);
         if (minionsOnStageChange()) summonMinions(STAGE_MINIONS[Math.min(newPhase, STAGE_MINIONS.length - 1)]);
         announceStage(newPhase);
+    }
+
+    /**
+     * The stage change's burst, as its TRANSITION begins: low at its feet and in a ring just outside its body, so the body
+     * stays in view under the title card (rule 4.6; two explosion emitters at its middle covered it for about 12 ticks).
+     * Dust of the ground it stands on, kicked out along the ground, a ring of its stage colour, and the boom. A stand-in
+     * until Fx 2.0 gives it real geometry.
+     */
+    protected void stageBurst(ServerLevel sl) {
+        Vec3 c = position();
+        double r = getBbWidth() / 2 + 0.8;
+        net.minecraft.world.level.block.state.BlockState ground = sl.getBlockState(BlockPos.containing(c.x, c.y - 0.2, c.z));
+        ParticleOptions dust = ground.isAir() || ground.getRenderShape() == net.minecraft.world.level.block.RenderShape.INVISIBLE
+                ? null : new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, ground);
+        int rgb = stageColor();
+        ParticleOptions flash = new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(
+                ((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f), 2.0f);
+        int n = 28 + (int) (r * 6);
+        for (int k = 0; k < n; k++) {
+            double a = Math.PI * 2 * k / n, dx = Math.cos(a), dz = Math.sin(a);
+            sl.sendParticles(flash, c.x + dx * r, c.y + 0.2, c.z + dz * r, 1, 0.08, 0.04, 0.08, 0);
+            if (dust == null) continue;
+            sl.sendParticles(dust, c.x + dx * r, c.y + 0.1, c.z + dz * r, 2, 0.2, 0.05, 0.2, 0.1);
+            // Count 0: one particle moving out along the ground (its speed the last argument).
+            sl.sendParticles(dust, c.x + dx * r, c.y + 0.15, c.z + dz * r, 0, dx, 0.15, dz, 0.35);
+        }
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
     }
 
     // ---- scenes ------------------------------------------------------------------------------
@@ -1827,6 +2044,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             wardHitTick = tickCount;
             return;
         }
+        if (id == BLINK_EVENT) {
+            blinkAt = tickCount;
+            return;
+        }
         super.handleEntityEvent(id);
     }
 
@@ -1921,6 +2142,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * or flies). Changes ease in (client.HeadLookModel), so a stage may simply spin faster.
      */
     public float spinSpeed(boolean moving) {
+        return 1f;
+    }
+
+    /**
+     * Bones of its model the boss shows and hides by its own state (client.BossRenderer, after the stage parts): parts
+     * that come and go in a fight, such as the Magma Titan's obsidian shell. Default none.
+     */
+    public List<String> toggledBones() {
+        return List.of();
+    }
+
+    /**
+     * Client: how far one of {@link #toggledBones()} shows now, 0 hidden, up to 1 at its full size (it grows in about its
+     * pivot). Read once per render, from synced state.
+     */
+    public float boneShown(String bone, float partialTick) {
         return 1f;
     }
 
@@ -2237,13 +2474,41 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * @return whether the hit landed ({@code hurt} returned true) or a shield blocked it
      */
     public boolean strike(LivingEntity e, float damage) {
+        return strike(e, damage, false);
+    }
+
+    /**
+     * {@link #strike} for a hazard: the boss's {@link BossHazardDamage} instead of {@code mob_attack}, which no shield
+     * blocks and which knocks nobody back. For area and environmental hazards, never for a directed blow:
+     * <ul>
+     * <li>burns, streams, pools, fire patches and every damage over time (an aura, a field that pulses);</li>
+     * <li>what falls from above (rain, globs, meteors, strikes from the sky, a pillar coming down) or rises from below (a
+     *     geyser, a pillar, the ground caving in);</li>
+     * <li>an expanding nova or ring that is aimed at no one.</li>
+     * </ul>
+     * A blow stays a {@link #strike}: melee, charges, thrown or shot projectiles, beams aimed at a player, a shockwave from
+     * the boss (a slam round it). Those a raised shield facing the boss blocks, and they knock back away from it. A push a
+     * hazard gives on purpose (a geyser's lift, a meteor's throw out of its circle) is the move's own, as before. Same
+     * answer as strike: true when the hit landed (a hazard is never blocked), false when swallowed or refused.
+     */
+    public boolean strikeHazard(LivingEntity e, float damage) {
+        return strike(e, damage, true);
+    }
+
+    /**
+     * {@link #strike} ({@code hazard} false: {@code mob_attack}, a blow) or {@link #strikeHazard} ({@code hazard} true:
+     * {@link BossHazardDamage}). The one way a boss's hit is dealt: a boss that must see every hit (a counter, its own
+     * cooldown rule) overrides this one.
+     */
+    public boolean strike(LivingEntity e, float damage, boolean hazard) {
         if (isAlly(e)) return false;
         LivingEntity outerTarget = striking;
         boolean outerBlocked = strikeBlocked;
         striking = e;
         strikeBlocked = false;
         try {
-            boolean landed = e.hurt(damageSources().mobAttack(this), (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
+            DamageSource src = hazard ? BossHazardDamage.of(this) : damageSources().mobAttack(this);
+            boolean landed = e.hurt(src, (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
             return landed || strikeBlocked;
         } finally {
             // Restored, not cleared: something the hit sets off (a death, a damage event) may strike again in between.
@@ -2283,6 +2548,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
             discardTelegraphs(null);
+            fx.clear(); // its clients drop them with the entity anyway; nothing of them is saved
             if (reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
                 arena().restoreForGood();
                 for (BossMinion m : minions(true)) m.discard();
@@ -2367,6 +2633,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (level().isClientSide || wasDead || !dead) return; // an event may cancel the death
         bossEvent.setProgress(0); // the AI step that updates the bar does not run while dying
         discardTelegraphs(null);
+        fx.clear(); // the fight's effects end; the DEATH scene may start its own (deathFx)
         for (BossMinion m : minions()) m.dieWithBoss();
         lootRecipients = diesWithParent ? new ArrayList<>() : eligibleIds(); // dying with its parent: nobody's kill
         firstKills.clear();
@@ -2630,12 +2897,96 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         bossEvent.addPlayer(player);
         sendStage(player, false);
         sendScene(player); // arriving during a scene: the rest of it
+        fx.startSeenBy(player); // and the long effects running, each at the point it has reached
     }
 
     @Override
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
         bossEvent.removePlayer(player);
+        fx.stopSeenBy(player);
+    }
+
+    // ---- real effects (Fx 2.0) -------------------------------------------------------------------
+
+    /**
+     * Starts a real effect ({@link com.celestialascent.core.Fx2}): every player tracking the boss draws it, a player who
+     * starts tracking it later gets it at the point it has reached (effects longer than {@link BossFx#LONG} ticks), and
+     * it ends on its own after its life, with {@link com.celestialascent.core.Fx2.Handle#stop}, or when the boss dies or
+     * is removed. Server only (a client-side call does nothing). A spec that cannot be drawn throws in development and is
+     * fixed and logged in production. Effects only show what happens: hits stay zone based, and a hit front that follows
+     * an effect reads the same {@link com.celestialascent.core.Fx2Shapes} function the effect is drawn with.
+     *
+     * @return the running effect, or {@link com.celestialascent.core.Fx2.Handle#NONE} on the client
+     */
+    public com.celestialascent.core.Fx2.Handle fx(com.celestialascent.core.Fx2.Spec spec) {
+        return fx.start(spec, 0);
+    }
+
+    /**
+     * Test and showcase hook: an effect as if it had started {@code elapsed} ticks ago (a lifetime strip of the same
+     * effect at several ages in one frame). Bosses use {@link #fx}.
+     */
+    public com.celestialascent.core.Fx2.Handle fxStartedAgo(com.celestialascent.core.Fx2.Spec spec, int elapsed) {
+        return fx.start(spec, elapsed);
+    }
+
+    /**
+     * Starts an effect of the running attack ({@link #fx}), kept on the attack's run: if the attack ends early (a stagger,
+     * a scene, its target lost, another attack forced over it: its delayed hits are dropped, so what the effect showed
+     * will not come) it stops then, fading out on the clients, after the attack's onEnd; a finished attack's effects run
+     * out on their own. Started while no attack runs (between two, or by a delayed hit of one that finished) it is an
+     * ordinary effect, tied to none. Server only.
+     */
+    public com.celestialascent.core.Fx2.Handle attackFx(com.celestialascent.core.Fx2.Spec spec) {
+        return attackFx(fx(spec));
+    }
+
+    /**
+     * Counts an effect started some other way (an instant beam started in the past, {@link #fxStartedAgo}) as the running
+     * attack's, as {@link #attackFx(com.celestialascent.core.Fx2.Spec)} would have; returns it.
+     */
+    public com.celestialascent.core.Fx2.Handle attackFx(com.celestialascent.core.Fx2.Handle handle) {
+        if (run != null && handle != null && handle != com.celestialascent.core.Fx2.Handle.NONE) run.effects.add(handle);
+        return handle;
+    }
+
+    /**
+     * Stops the running attack's effects ({@link #attackFx}) now, however the attack ends: for an attack whose effects
+     * must never outlive it (a downpour, a closing wall), called in its onEnd.
+     */
+    protected void stopAttackFx() {
+        if (run == null) return;
+        for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
+        run.effects.clear();
+    }
+
+    /** The running attack's effects ({@link #attackFx}) still running, oldest first; none between attacks (a GameTest hook). */
+    public List<com.celestialascent.core.Fx2.Handle> attackFx() {
+        return run == null ? List.of() : run.effects.stream().filter(com.celestialascent.core.Fx2.Handle::running).toList();
+    }
+
+    /** Ends every running effect of the boss on every client (they fade out); for scenes and resets. */
+    public void clearFx() {
+        fx.clear();
+    }
+
+    /** The boss's effects still running, oldest first (server). */
+    public List<com.celestialascent.core.Fx2.Handle> runningFx() {
+        return fx.running();
+    }
+
+    /**
+     * Test hook (development runs): the last effect payloads the boss sent, oldest first, with whom they went to; its
+     * re-aims are in {@link #fxAimed}.
+     */
+    public List<BossFx.Sent> fxSent() {
+        return fx.sent();
+    }
+
+    /** Test hook (development runs): the last re-aims of its effects the boss sent ({@code BossFxPayload.AIM}), oldest first. */
+    public List<BossFx.Sent> fxAimed() {
+        return fx.aimed();
     }
 
     @Override

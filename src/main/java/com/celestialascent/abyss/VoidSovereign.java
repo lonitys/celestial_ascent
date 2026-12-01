@@ -2,6 +2,7 @@ package com.celestialascent.abyss;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
@@ -11,10 +12,11 @@ import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
-import com.celestialascent.core.Fx;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
+import com.celestialascent.empire.EmpireFx;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -28,7 +30,6 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -43,9 +44,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -53,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * Void Sovereign (3,000 HP), the final boss, deep in the Abyss, on the 2.0 framework.
@@ -77,9 +79,45 @@ import java.util.UUID;
  * target is answered with shadow_step, or a plain step out of the shadows next to it.
  */
 public class VoidSovereign extends CelestialBoss {
-    private static final DustParticleOptions VOID = new DustParticleOptions(new Vector3f(0.37f, 0.17f, 0.6f), 2.5f);
-    private static final BlockState CHAIN_CORE = Blocks.BLACK_CONCRETE.defaultBlockState();
-    private static final BlockState CHAIN_GLOW = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+
+    // ---- real effects (Fx 2.0, stage c) ----
+    /** Its violet: the void's glow round its chains and beams, its rims (the guide's Void colour). */
+    public static final int VIOLET = 0xB06BFF;
+    /** Crying obsidian, for its meteors' shards and its crown's (debris armour pieces tint). */
+    private static final int CRYING = 0x4A1C7A;
+    /**
+     * Its chains of void: a pulsing beam of void (a dark core in a violet glow: glow and core) with a violet arc crackling
+     * along it (its glow and core), so a chain reads by day and in the dark Abyss; the snare's flare (glow, core) and its
+     * strike (a beam of void: glow and core); the darkness round it in stage 3 (radius, height, density: the fog it wraps a
+     * player in stays capped).
+     */
+    public static final double CHAIN_GLOW = 0.34, CHAIN_CORE = 0.13, CHAIN_ARC = 0.3, CHAIN_ARC_CORE = 0.06;
+    public static final double SNARE_FLARE_GLOW = 0.5, SNARE_FLARE_CORE = 0.2, SNARE_GLOW = 0.4, SNARE_CORE = 0.14;
+    public static final double DARK_RADIUS = 11, DARK_HEIGHT = 8, DARK_DENSITY = 1.1;
+    /** Ticks an instant beam is started in the past (past its shoot-out and swell: {@link EmpireFx#INSTANT}). */
+    public static final int INSTANT = EmpireFx.INSTANT;
+    /**
+     * void_cleave's blade: a beam of void (glow, core) sweeping the cone over {@code BLADE_SWEEP} ticks from its impact,
+     * {@code BLADE_HEIGHT} over the ground, the crescent's sheets of void rising behind it as its trail.
+     */
+    public static final double BLADE_GLOW = 0.42, BLADE_CORE = 0.16, BLADE_HEIGHT = 1.1;
+    public static final int BLADE_SWEEP = 4;
+    /**
+     * void_meteors as drawn: a ball of void (radius) falling on a slant from {@code METEOR_SLANT} blocks off its spot
+     * ({@code METEOR_HEIGHT} up), a beam of void behind it ({@code METEOR_TAIL} ticks of its path, glow and core).
+     */
+    public static final double METEOR_BODY = 0.9, METEOR_HEIGHT = 24, METEOR_SLANT = 7, METEOR_TRAIL_GLOW = 0.6, METEOR_TRAIL_CORE = 0.22;
+    public static final int METEOR_TAIL = 4;
+    /**
+     * The throne's open trenches' rim: a ring of void along their inner edge, a little over the ground, drawn as
+     * {@code RIM_SEGMENTS} beams of void (glow, core) re-aimed onto the edge as the rings crumble and come back; a short
+     * violet arc crackling over the edge every {@code RIM_CRACKLE} ticks.
+     */
+    public static final int RIM_SEGMENTS = 12, RIM_CRACKLE = 9;
+    public static final double RIM_GLOW = 0.24, RIM_CORE = 0.08;
+    /** A rift it steps through (an upright swirling disc of void): radius and ticks; a wraith's is smaller. */
+    public static final double RIFT_SHEET = 1.8, WRAITH_RIFT = 0.8;
+    public static final int RIFT_SHEET_TICKS = 18;
 
     // ---- void_cleave ----
     /** void_cleave: the reach and half angle of its sweep before it, and its damage (1.x: 26, Wither II 5 s, a push). */
@@ -214,8 +252,19 @@ public class VoidSovereign extends CelestialBoss {
     private Map<LivingEntity, Long> meteorHits = new HashMap<>();
     private final List<Telegraph> collapseZones = new ArrayList<>();
     private final List<Chain> chains = new ArrayList<>();
-    private final List<Beam> beams = new ArrayList<>();
+    /** void_snare's chain (its beam and its arc), its flare and its strike; black_hole's vortex (its drawn rim is the pull's reach). */
+    private Fx2.Handle snare = Fx2.Handle.NONE, snareArc = Fx2.Handle.NONE, snareFlare = Fx2.Handle.NONE, snareStrike = Fx2.Handle.NONE,
+            hole = Fx2.Handle.NONE;
     private boolean snareStruck;
+    /**
+     * The throne's open trenches drawn as void (not saved: drawn again after a load): the void motes rising out of them
+     * (their dark fog wraps whoever stands in them) from the innermost open ring out, the ring of void along their inner
+     * edge, and the innermost ring they were made for; its stage-3 darkness (one volume, made again where it stands now once
+     * it has moved off or runs low).
+     */
+    private Fx2.Handle trenchMotes = Fx2.Handle.NONE, darkFx = Fx2.Handle.NONE;
+    private final List<Fx2.Handle> trenchRim = new ArrayList<>();
+    private int trenchFor = -1;
 
     // ---- abyssal_throne (saved: it outlives the attack, and a reload) ----
     private long throneStart = -1;
@@ -263,7 +312,8 @@ public class VoidSovereign extends CelestialBoss {
     @Override public java.util.List<String> flinchBones() { return java.util.List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 3000; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
-    @Override protected ParticleOptions ambientParticle() { return VOID; }
+    /** No vanilla ambient particles (dust squares): a puff of void motes round it now and then instead ({@link #tick}). */
+    @Override protected ParticleOptions ambientParticle() { return null; }
     @Override protected int animTransition() { return 0; } // spinning halo/crown parts
 
     private ServerLevel sl() { return (ServerLevel) level(); }
@@ -294,7 +344,7 @@ public class VoidSovereign extends CelestialBoss {
                         if (strike(e, CLEAVE_DAMAGE)) e.addEffect(new MobEffectInstance(MobEffects.WITHER, 100, 1), this);
                         safePush(e, new Vec3(aimDir.x * 1.2, 0.4, aimDir.z * 1.2));
                     }
-                    Fx.cone(sl(), VOID, front(1, 0.5), aimDir, CLEAVE_REACH, 4, 60);
+                    crescent(floor(position()), aimDir, CLEAVE_HALF_ANGLE, CLEAVE_REACH);
                     playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 2f, 0.5f);
                 }));
 
@@ -312,13 +362,14 @@ public class VoidSovereign extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     int k = i - b.currentAttack().impactTick();
                     if (k > 0 && k % METEOR_EVERY == 0 && k / METEOR_EVERY < METEOR_COUNT) meteor(t, k / METEOR_EVERY);
-                }));
+                })
+                .onEnd((b, t, i) -> dropBeams())); // cut short: the meteors still falling go with it
 
         // A vortex of void opens at its target: it drags everyone round it in, and its core hurts.
         attacks.add(BossAttack.of("black_hole").range(0, 24).cooldown(160).weight(10)
                 .windup(HOLE_WINDUP).active(HOLE_ACTIVE).recovery(12).persists()
                 .onStart((b, t, i) -> {
-                    double gy = ZoneGround.groundY(level(), t.getBlockX(), t.getBlockZ(), t.getY(), 6);
+                    double gy = ZoneGround.groundUnder(level(), t.getX(), t.getZ(), t.getY(), 6);
                     // On ground under its target; with none there (a drop), on its own ground: a pull centre always
                     // stands on ground (trap 12).
                     holeGround = Double.isNaN(gy) ? floor(position()) : new Vec3(t.getX(), gy, t.getZ());
@@ -326,24 +377,30 @@ public class VoidSovereign extends CelestialBoss {
                     telegraph(holeCore);
                     // The pull's reach as a line round it (the core alone hurts: a filled disc would read as all of it hurting).
                     telegraphChannel(Telegraph.ring(holeGround, HOLE_PULL_RADIUS - 0.35, HOLE_PULL_RADIUS), HOLE_WINDUP + HOLE_ACTIVE + 1);
+                    // The vortex: a whirlpool of void over the pull's reach turning into an eye as wide as its core, open by
+                    // the time it pulls (its drawn rim is the pull's reach, holeRadius), closing after; and the hole itself,
+                    // a sphere of void hanging over the eye while it pulls.
+                    hole = attackFx(holeSpec(holeGround, HOLE_WINDUP + HOLE_ACTIVE + 12));
                     hint("black_hole");
                     playSound(SoundEvents.PORTAL_TRIGGER, 2f, 0.4f);
                 })
-                .onImpact((b, t, i) -> telegraphChannel(holeCore.steady(), HOLE_ACTIVE))
+                .onImpact((b, t, i) -> {
+                    telegraphChannel(holeCore.steady(), HOLE_ACTIVE);
+                    attackFx(Fx2.dome(holeGround.add(0, HOLE_HEIGHT - 0.8, 0), 0.8, HOLE_ACTIVE + 2).with(Fx2.SPHERE).height(0.8)
+                            .material(Fx2.Material.VOID));
+                })
                 .onTick((b, t, i) -> {
                     Vec3 c = holeGround.add(0, HOLE_HEIGHT, 0);
-                    if (i % 2 == 0) {
-                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 12, 1.5, 1.5, 1.5, 0.3);
-                        sl().sendParticles(VOID, c.x, c.y, c.z, 4, 0.4, 0.4, 0.4, 0);
-                    }
+                    if (i % 4 == 0) sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 4, 1.2, 0.6, 1.2, 0.3);
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
                     pullTo(c);
                     if (k % HOLE_EVERY == 0) {
-                        for (LivingEntity e : enemiesIn(holeCore)) strike(e, HOLE_DAMAGE);
+                        for (LivingEntity e : enemiesIn(holeCore)) strikeHazard(e, HOLE_DAMAGE);
                     }
                     if (k % 20 == 0) playSound(SoundEvents.PORTAL_AMBIENT, 3f, 0.5f);
-                }));
+                })
+                .onEnd((b, t, i) -> dropBeams()));
 
         // A wedge of void tears through the ground before it.
         attacks.add(BossAttack.of("abyssal_rend").range(0, REND_REACH).cooldown(100).weight(11)
@@ -358,9 +415,7 @@ public class VoidSovereign extends CelestialBoss {
                     for (LivingEntity e : enemiesIn(aimZone)) {
                         if (strike(e, REND_DAMAGE)) e.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 160, 0), this);
                     }
-                    Vec3 o = front(1, 0.4);
-                    Fx.cone(sl(), VOID, o, aimDir, REND_REACH, 4, 120);
-                    Fx.cone(sl(), ParticleTypes.SCULK_SOUL, o, aimDir, 12, 3, 20);
+                    rend(floor(position()), aimDir);
                     playSound(SoundEvents.WARDEN_SONIC_BOOM, 3f, 0.6f);
                 }));
 
@@ -380,6 +435,8 @@ public class VoidSovereign extends CelestialBoss {
                     hint("shadow_step");
                     shadowPuff(position());
                     shadowWisp(stepSpot);
+                    riftAt(position(), t.position());
+                    riftAt(stepSpot, t.position());
                     playSound(SoundEvents.WARDEN_SONIC_CHARGE, 1.5f, 0.8f);
                 })
                 .onTick((b, t, i) -> {
@@ -391,7 +448,7 @@ public class VoidSovereign extends CelestialBoss {
                         if (strike(e, STEP_DAMAGE)) e.addEffect(new MobEffectInstance(MobEffects.WITHER, 60, 0), this);
                         safePush(e, new Vec3(aimDir.x * 0.6, 0.3, aimDir.z * 0.6));
                     }
-                    Fx.cone(sl(), VOID, front(0.5, 0.5), aimDir, STEP_REACH, 3, 40);
+                    crescent(floor(position()), aimDir, STEP_HALF_ANGLE, STEP_REACH);
                     playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 2f, 0.7f);
                 }));
 
@@ -401,7 +458,10 @@ public class VoidSovereign extends CelestialBoss {
                 .when((b, t) -> airborne(t) && hasLineOfSight(t)) // never wasted through a wall
                 .onStart((b, t, i) -> {
                     snareStruck = false;
-                    beams.add(Beam.of(sl(), chest(), middle(t), 0.05f, b.currentAttack().duration() + 2));
+                    snare = attackFx(chainBeam(chest(), middle(t), b.currentAttack().impactTick() + 2));
+                    snareArc = attackFx(chainArc(chest(), middle(t), b.currentAttack().impactTick() + 2));
+                    snareFlare = Fx2.Handle.NONE;
+                    snareStrike = Fx2.Handle.NONE;
                     playSound(SoundEvents.CHAIN_PLACE, 2.5f, 0.5f);
                     // The warning goes to the one it is aimed at, not to everyone on the ground.
                     if (t instanceof Player p) {
@@ -410,17 +470,34 @@ public class VoidSovereign extends CelestialBoss {
                 })
                 .onTick((b, t, i) -> {
                     holdFacing(t.position());
-                    boolean firing = b.currentWindow() == BossAttack.Window.ACTIVE;
-                    float w = firing ? 0.25f : 0.05f + 0.12f * Math.max(0, i - (SNARE_WINDUP - 5)) / 5f;
-                    if (!beams.isEmpty()) beams.get(0).aim(chest(), middle(t), w);
-                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight, once. The grounding
-                    // is the move's point: it holds even when the flier's damage immunity swallows the damage.
-                    if (!firing || snareStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > SNARE_RANGE || !hasLineOfSight(t)) return;
+                    Vec3 from = chest(), to = middle(t);
+                    if (b.currentWindow() != BossAttack.Window.ACTIVE) {
+                        // The chain follows the flier; over the last 5 windup ticks a thicker beam of void swells along it.
+                        snare.aim(from, to);
+                        snareArc.aim(from, to);
+                        if (i == SNARE_WINDUP - 5) snareFlare = attackFx(EmpireFx.voidBeam(from, to, SNARE_FLARE_GLOW, SNARE_FLARE_CORE, 7));
+                        else snareFlare.aim(from, to);
+                        return;
+                    }
+                    if (i == b.currentAttack().impactTick()) {
+                        snareStrike = attackFx(EmpireFx.instant(this, EmpireFx.voidBeam(from, to, SNARE_GLOW, SNARE_CORE, b.currentAttack().activeTicks() + 6)
+                                .with(Fx2.PULSE)));
+                    } else {
+                        snare.aim(from, to);
+                        snareArc.aim(from, to);
+                        snareFlare.aim(from, to);
+                        snareStrike.aim(from, to);
+                    }
+                    if (i == b.currentAttack().impactTick() + b.currentAttack().activeTicks() - 1) snareStrike.stop(); // its window is over
+                    // It strikes on the first ACTIVE tick that finds the flier in reach and in sight, once: the beam of
+                    // void as drawn on it. The grounding is the move's point: it holds even when the flier's damage immunity
+                    // swallows the damage.
+                    if (snareStruck || !t.isAlive() || !isEnemy(t) || distanceTo(t) > SNARE_RANGE || !hasLineOfSight(t) || !EmpireFx.touches(snareStrike, t)) return;
                     snareStruck = true;
                     strike(t, SNARE_DAMAGE);
                     BossAi.groundTarget(this, t);
                     Vec3 c = t.position();
-                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 30, 0.3, 1.2, 0.3, 0.3);
+                    sl().sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 1, c.z, 6, 0.3, 1.2, 0.3, 0.3);
                     playSound(SoundEvents.CHAIN_BREAK, 2f, 0.5f);
                 })
                 .onEnd((b, t, i) -> dropBeams()));
@@ -458,13 +535,14 @@ public class VoidSovereign extends CelestialBoss {
                 .onImpact((b, t, i) -> {
                     Set<LivingEntity> tried = new HashSet<>(); // one hit each, even where two circles overlap
                     for (Telegraph z : collapseZones) {
-                        for (LivingEntity e : enemiesIn(z)) if (tried.add(e)) strike(e, COLLAPSE_DAMAGE);
+                        for (LivingEntity e : enemiesIn(z)) if (tried.add(e)) strikeHazard(e, COLLAPSE_DAMAGE);
                     }
                     // Its pits would deepen the throne's trenches (a drop of two, no way out): none while it runs.
                     boolean caveIn = !throneRunning();
                     for (Telegraph z : collapseZones) {
                         if (caveIn) caveIn(z.origin());
-                        crackDust(z.origin(), COLLAPSE_RADIUS * 0.7, 24);
+                        crackDust(z.origin(), COLLAPSE_RADIUS * 0.7, 12);
+                        collapseFx(z.origin(), caveIn);
                     }
                     playSound(SoundEvents.DEEPSLATE_BRICKS_BREAK, 3f, 0.5f);
                 }));
@@ -474,10 +552,12 @@ public class VoidSovereign extends CelestialBoss {
                 .windup(CHAIN_WINDUP).active(CHAIN_TICKS).recovery(12).persists()
                 .when((b, t) -> isEnemy(t) && chainsLeaveAnAnswer() && !chainVictims(t).isEmpty())
                 .onStart((b, t, i) -> {
-                    dropBeams();
+                    for (Chain c : chains) c.drop();
                     chains.clear();
                     int life = b.currentAttack().duration() + 2;
-                    for (LivingEntity e : chainVictims(t)) chains.add(new Chain(e, Beam.of(sl(), chest(), middle(e), 0.05f, life)));
+                    for (LivingEntity e : chainVictims(t)) {
+                        chains.add(new Chain(e, fx(chainBeam(chest(), middle(e), life)), fx(chainArc(chest(), middle(e), life))));
+                    }
                     telegraphChannel(Telegraph.ring(floor(position()), CHAIN_LENGTH - 0.35, CHAIN_LENGTH), CHAIN_WINDUP + CHAIN_TICKS + 1);
                     hint("void_chains");
                     playSound(SoundEvents.CHAIN_PLACE, 3f, 0.4f);
@@ -493,14 +573,14 @@ public class VoidSovereign extends CelestialBoss {
                 })
                 .onTick((b, t, i) -> {
                     boolean locked = b.currentWindow() == BossAttack.Window.ACTIVE;
-                    float w = locked ? 0.14f : 0.05f + 0.07f * i / (float) CHAIN_WINDUP;
                     long now = level().getGameTime();
                     for (Chain c : chains) {
                         if (!chainHolds(c)) {
                             c.drop();
                             continue;
                         }
-                        c.beam.aim(chest(), middle(c.victim), w);
+                        c.beam.aim(chest(), middle(c.victim));
+                        c.arc.aim(chest(), middle(c.victim));
                         if (locked && horizontalDistance(c.victim) > CHAIN_LENGTH && now - c.lastYank >= CHAIN_GAP) yank(c, now);
                     }
                 })
@@ -522,10 +602,17 @@ public class VoidSovereign extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     int k = i - b.currentAttack().impactTick();
                     if (k > 0 && k % UNMAKING_EVERY == 0 && k / UNMAKING_EVERY < UNMAKING_BLINKS) unmakingBlink(t, k / UNMAKING_EVERY);
-                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 3 == 0) {
-                        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 2, getZ(), 20, 1, 2, 1, 0.3);
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i == 1) {
+                        // the dark gathers round it: star dust rushing up through a column about it (it reads by day too)
+                        attackFx(Fx2.stardust(floor(position()), 3.5, 6, b.currentAttack().impactTick() + 2).density(2).color(VIOLET).wind(0, 4, 0));
                     }
-                }));
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 3 == 0) {
+                        // and violet arcs crackling up out of the ground round it into its chest, closer as the blink comes
+                        double a = random.nextDouble() * Math.PI * 2, r = 3.4 - 1.6 * i / (double) b.currentAttack().impactTick();
+                        attackFx(Fx2.arc(floor(position()).add(Math.cos(a) * r, 0.1, Math.sin(a) * r), chest(), 4).color(VIOLET));
+                    }
+                })
+                .onEnd((b, t, i) -> dropBeams()));
 
         // The Abyssal Throne: the floor crumbles into the void in rings from the outside in, and comes back.
         attacks.add(BossAttack.of("abyssal_throne").phase(2).range(0, 24).cooldown(900).weight(8)
@@ -536,9 +623,14 @@ public class VoidSovereign extends CelestialBoss {
                     playSound(SoundEvents.WARDEN_EMERGE, 2.5f, 0.5f);
                 })
                 .onTick((b, t, i) -> {
-                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 4 == 0) crackDust(floor(position()), 3, 10);
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 4 == 0) crackDust(floor(position()), 3, 6);
+                    if (b.currentWindow() == BossAttack.Window.WINDUP && i == 1) {
+                        // the void wakes under it: a ring of it spreading round its feet as it calls the throne
+                        attackFx(voidRing(floor(position()), 3.2, b.currentAttack().impactTick()));
+                    }
                 })
-                .onImpact((b, t, i) -> startThrone()));
+                .onImpact((b, t, i) -> startThrone())
+                .onEnd((b, t, i) -> dropBeams()));
     }
 
     // ------------------------------------------------------------------ helpers: aim, pushes, fliers
@@ -579,14 +671,30 @@ public class VoidSovereign extends CelestialBoss {
      * the air (a sprint-jump) too (trap 10).
      */
     private void pullTo(Vec3 c) {
-        for (LivingEntity e : enemiesIn(c, HOLE_PULL_RADIUS)) {
+        double reach = holeRadius();
+        for (LivingEntity e : enemiesIn(c, reach)) {
             Vec3 to = new Vec3(c.x - e.getX(), 0, c.z - e.getZ());
             double d = to.length();
-            if (d < 0.3 || d > HOLE_PULL_RADIUS) continue;
+            if (d < 0.3 || d > reach) continue;
             double p = SafePush.walkablePull(e, holePull(d));
             e.push(to.x / d * p, 0, to.z / d * p);
             e.hurtMarked = true; // a player's client gets the server's velocity
         }
+    }
+
+    /**
+     * How far black_hole pulls now: its vortex's drawn rim ({@code Fx2Hits.funnelRadius} at its edge; open by the time it
+     * pulls, closing after); its full {@link #HOLE_PULL_RADIUS} with no vortex drawn.
+     */
+    public double holeRadius() {
+        if (!hole.running() || hole.spec() == null) return HOLE_PULL_RADIUS;
+        return Fx2Hits.funnelRadius(hole.spec(), hole.age(), 1);
+    }
+
+    /** black_hole's vortex: a whirlpool of void on the ground as wide as its pull, its eye as wide as its core. */
+    public static Fx2.Spec holeSpec(Vec3 ground, int ticks) {
+        return Fx2.whirlpool(ground, HOLE_PULL_RADIUS, ticks).inner(HOLE_CORE).material(Fx2.Material.VOID).with(Fx2.COUNTER_CLOCKWISE)
+                .with(Fx2.SHALLOW);
     }
 
     /** The black hole's pull a tick at {@code d} blocks from its middle (horizontally). */
@@ -594,19 +702,18 @@ public class VoidSovereign extends CelestialBoss {
         return HOLE_PULL_MIN + HOLE_PULL_GAIN * Math.max(0, HOLE_PULL_RADIUS - d);
     }
 
-    /** Where it sinks into the shadows: a column of smoke and void over its body as it goes. */
+    /** Where it sinks into the shadows: a column of void motes rushing up over its body as it goes. */
     private void shadowPuff(Vec3 at) {
-        sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 1.5, at.z, 30, 0.8, 1.2, 0.8, 0.02);
-        sl().sendParticles(VOID, at.x, at.y + 1.2, at.z, 24, 0.8, 1.0, 0.8, 0);
+        fx(Fx2.motes(at, 1.3, 3.4, 20).density(2).wind(0, 2.6, 0));
     }
 
     /**
-     * Where it comes out of the shadows (and, as a shadow_step starts, where it will): a low wisp of smoke and void round
-     * its feet, so its body shows through it at the impact that follows (the column it had hid the body then).
+     * Where it comes out of the shadows (and, as a shadow_step starts, where it will): a pool of shadow and a low wisp of
+     * void motes round its feet, so its body shows through them at the impact that follows.
      */
     private void shadowWisp(Vec3 at) {
-        sl().sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 0.2, at.z, 8, 0.9, 0.1, 0.9, 0.01);
-        sl().sendParticles(VOID, at.x, at.y + 0.3, at.z, 16, 0.9, 0.2, 0.9, 0);
+        fx(Fx2.motes(at, 1.8, 0.9, 16).density(1.6).wind(0, 0.5, 0));
+        fx(Fx2.pool(at, 2.2, 14).material(Fx2.Material.VOID)); // a pool of shadow round its feet
     }
 
     private void crackDust(Vec3 at, double spread, int n) {
@@ -669,9 +776,11 @@ public class VoidSovereign extends CelestialBoss {
         Vec3 to = new Vec3(spot.x, gy, spot.z);
         if (!level().noCollision(this, getDimensions(getPose()).makeBoundingBox(to))) return false;
         shadowPuff(position());
+        riftAt(position(), look);
         teleportTo(to.x, to.y, to.z);
         getNavigation().stop();
         setDeltaMovement(Vec3.ZERO);
+        riftAt(to, look);
         float yaw = Telegraph.yawOf(flatDir(to, look));
         if (!Float.isNaN(yaw)) {
             setYRot(yaw);
@@ -681,6 +790,76 @@ public class VoidSovereign extends CelestialBoss {
         shadowWisp(to);
         playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.4f);
         return true;
+    }
+
+    /**
+     * Sovereigns added to a level and not removed since (server thread only; weakly held). One that unloads (its chunk
+     * stored, {@code UNLOADED_TO_CHUNK}) or is removed for good drops out at the next look ({@link #arenaHolds}).
+     */
+    private static final Set<VoidSovereign> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * Ticks a Sovereign's arena still holds after it last had an enemy player as its target ({@link #arenaHolds}). A
+     * fight has short gaps without one: its target died or turned creative and the next one is not picked yet, the
+     * target selector between two players, a home teleport that drops the target. The floor must not crack under the
+     * players fighting there in such a gap.
+     */
+    public static final int ARENA_GRACE = 100;
+    /** Game time it last had a living enemy player as its target (server; -1 for never). */
+    private long lastPlayerFight = -1;
+
+    /**
+     * Whether {@code pos} lies in a live Void Sovereign's arena in that level: within {@link ArenaEdits#RADIUS} of the
+     * home (horizontally, and 16 blocks up or down) of a Sovereign that is loaded, alive and fighting a player (its AI on,
+     * its target a living enemy player now or within the last {@link #ARENA_GRACE} ticks). The Abyss's cracking stone
+     * holds there ({@link AbyssalStoneBlock#sparedByAnArena}). An idle Sovereign (no fight lately, or without AI) spares
+     * nothing: its throne room cracks as the Abyss does, and two GameTests' Sovereigns a grid step apart (well within
+     * each other's radius) do not spare each other's floor.
+     */
+    public static boolean arenaHolds(ServerLevel level, BlockPos pos) {
+        if (LIVE.isEmpty()) return false;
+        for (VoidSovereign s : List.copyOf(LIVE)) {
+            if (s.isRemoved()) {
+                LIVE.remove(s);
+                continue;
+            }
+            if (s.level() != level || !s.fightsAPlayer()) continue;
+            BlockPos h = s.home();
+            if (Math.abs(pos.getY() - h.getY()) <= 16 && ArenaEdits.withinReach(h, pos)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether it fights a player ({@link #arenaHolds}): alive, its AI on, and its target a living enemy player now or
+     * within the last {@link #ARENA_GRACE} ticks (a short gap mid-fight).
+     */
+    private boolean fightsAPlayer() {
+        if (!isAlive() || isNoAi()) return false;
+        if (getTarget() instanceof Player t && isEnemy(t)) return true;
+        return lastPlayerFight >= 0 && level().getGameTime() - lastPlayerFight <= ARENA_GRACE;
+    }
+
+    /** Notes each tick it has a living enemy player as its target ({@link #ARENA_GRACE}). */
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide) return;
+        if (getTarget() instanceof Player t && isEnemy(t)) lastPlayerFight = level().getGameTime();
+        // Its ambient: a puff of void motes drifting up round it (they stay where they rose; the next follows it).
+        if (tickCount % AMBIENT_EVERY == 0 && !isDeadOrDying() && !isRemoved()) {
+            fx(Fx2.motes(position(), getBbWidth() * 0.8 + 0.6, getBbHeight() * 0.9, AMBIENT_EVERY + 20).density(0.6).wind(0, 0.7, 0));
+        }
+    }
+
+    /** Ticks between two of its ambient puffs of void motes. */
+    private static final int AMBIENT_EVERY = 40;
+
+    /** A Sovereign joining a level counts as live there ({@link #arenaHolds}) until it is removed. */
+    @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        if (!level().isClientSide) LIVE.add(this);
     }
 
     /** Hiding: shadow_step when it can start (behind the hidden target), else a plain step out of the shadows by it. */
@@ -705,26 +884,66 @@ public class VoidSovereign extends CelestialBoss {
         if (aims.isEmpty()) return;
         LivingEntity v = aims.get(n % aims.size());
         double x = v.getX() + random.nextGaussian() * 1.5, z = v.getZ() + random.nextGaussian() * 1.5;
-        double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), v.getY(), 6);
+        double gy = ZoneGround.groundUnder(level(), x, z, v.getY(), 6);
         Vec3 at = new Vec3(x, Double.isNaN(gy) ? v.getY() : gy, z);
         Telegraph zone = Telegraph.circle(at, METEOR_RADIUS);
         telegraph(zone, stageColor(), METEOR_FALL);
-        Fx.fall(sl(), at, Blocks.CRYING_OBSIDIAN.defaultBlockState(), 1.8f, 24f, METEOR_FALL);
+        EmpireFx.Shot shot = meteorShot(at);
+        for (int k = 1; k < METEOR_FALL; k++) {
+            int f = k;
+            later(k, () -> shot.tick(f));
+        }
         Map<LivingEntity, Long> hits = meteorHits;
         later(METEOR_FALL, () -> {
+            shot.land();
             long now = level().getGameTime();
             for (LivingEntity e : enemiesIn(zone)) {
                 Long last = hits.get(e);
                 if (last != null && now - last < METEOR_GAP) continue;
-                if (strike(e, METEOR_DAMAGE)) {
+                if (strikeHazard(e, METEOR_DAMAGE)) {
                     hits.put(e, now);
                     e.addEffect(new MobEffectInstance(MobEffects.WITHER, 80, 1), this);
                 }
             }
-            sl().sendParticles(VOID, at.x, at.y + 0.5, at.z, 40, 1.4, 0.6, 1.4, 0);
-            sl().sendParticles(ParticleTypes.EXPLOSION, at.x, at.y + 0.5, at.z, 2, 0.5, 0.2, 0.5, 0);
+            meteorBurst(at);
             level().playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), getSoundSource(), 1.4f, 0.6f);
         });
+    }
+
+    /**
+     * A meteor falling onto {@code at}: a ball of void ({@link #METEOR_BODY}) falling ever faster on a slant
+     * ({@link #meteorPath}) with a beam of void streaking behind it, re-aimed every tick of its fall by the run's later()s
+     * (a cut run's meteors go with its effects), landing on {@link #METEOR_FALL}.
+     */
+    private EmpireFx.Shot meteorShot(Vec3 at) {
+        Vec3 from = meteorStart(at);
+        return new EmpireFx.Shot(this, n -> meteorPath(from, at, n), METEOR_FALL, METEOR_TAIL, METEOR_BODY,
+                EmpireFx.sphere(from, METEOR_BODY, METEOR_FALL).material(Fx2.Material.VOID),
+                EmpireFx.voidBeam(from, at, METEOR_TRAIL_GLOW, METEOR_TRAIL_CORE, METEOR_FALL).with(Fx2.PULSE));
+    }
+
+    /** Where a meteor falling onto {@code at} starts: {@link #METEOR_HEIGHT} up, {@link #METEOR_SLANT} off it away from the Sovereign. */
+    private Vec3 meteorStart(Vec3 at) {
+        Vec3 away = new Vec3(at.x - getX(), 0, at.z - getZ());
+        away = away.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
+        return at.add(away.scale(-METEOR_SLANT)).add(0, METEOR_HEIGHT, 0);
+    }
+
+    /** Where a meteor from {@code from} is on tick {@code n} of its fall onto {@code at}: ever faster, landing on {@link #METEOR_FALL}. */
+    public static Vec3 meteorPath(Vec3 from, Vec3 at, int n) {
+        double f = Mth.clamp(n / (double) METEOR_FALL, 0, 1);
+        return from.lerp(at, f * f).add(0, METEOR_BODY, 0);
+    }
+
+    /**
+     * A meteor lands: a shell of void swells over exactly its circle and pops (where it hurt), shards of crying obsidian
+     * and chunks of the ground burst out, a flash of violet light at its heart.
+     */
+    private void meteorBurst(Vec3 at) {
+        fx(Fx2.dome(at, METEOR_RADIUS, 10).height(1.8).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        fx(Fx2.debris(at.add(0, 0.4, 0), at, METEOR_RADIUS * 1.1, Fx2.Piece.ARMOR, 30).count(7).height(2.0).inner(0.32).color(CRYING));
+        fx(Fx2.debris(at.add(0, 0.3, 0), at, METEOR_RADIUS * 0.9, Fx2.Piece.ROCK, 28).count(8).height(1.5).inner(0.26));
+        fx(EmpireFx.sphere(at.add(0, 0.6, 0), 1.0, 6).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
     }
 
     /** Whom its meteors fall on: its target, other players, then mobs after it or tamed animals, within 40 blocks. */
@@ -762,7 +981,7 @@ public class VoidSovereign extends CelestialBoss {
      * caved in too: a drop of two). NaN where there is no ground under it.
      */
     private double collapseGround(LivingEntity e) {
-        double own = ZoneGround.groundY(level(), e.getBlockX(), e.getBlockZ(), e.getY(), 6);
+        double own = ZoneGround.groundUnder(level(), e.getX(), e.getZ(), e.getY(), 6);
         return Double.isNaN(own) ? own : surface(own, collapseColumns(e.getX(), e.getZ()));
     }
 
@@ -780,18 +999,41 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     /**
-     * The surface a crumbling is measured from: the highest ground over {@code columns} ({@link ZoneGround#groundY}) that
-     * lies at most 1.5 above {@code ground}, the ground under the one it is measured round (a step up counts; a wall two
-     * or more blocks up does not), and never below that ground. Measured from the floor round a hole, {@link #crumble}
+     * The surface a crumbling is measured from: the most common ground over {@code columns} ({@link ZoneGround#groundY}),
+     * ties to the higher, among the grounds within 1.5 of {@code ground}, the ground under the one it is measured round
+     * (a step up or down counts; a wall or a drop of two or more does not); {@code ground} itself where no column has
+     * one. The most common, not the highest: one raised block in the circle (a block a player put down, a chest, a step)
+     * would otherwise lift the whole circle a block, and {@link #crumble} refuses every floor block lower than that, so
+     * the cave-in was called off over the whole circle. Measured from the floor round a hole, {@link #crumble} still
      * leaves the hole's floor (more than {@link #CRUMBLE_BELOW} below), so no drop it makes is two deep.
      */
     private double surface(double ground, List<int[]> columns) {
-        double best = ground;
+        Map<Long, Integer> count = new HashMap<>();
         for (int[] c : columns) {
             double gy = ZoneGround.groundY(level(), c[0], c[1], ground, 6);
-            if (!Double.isNaN(gy) && gy <= ground + 1.5 + 1e-6 && gy > best) best = gy;
+            if (Double.isNaN(gy) || Math.abs(gy - ground) > 1.5 + 1e-6) continue;
+            count.merge(Math.round(gy * 16), 1, Integer::sum); // to the pixel: one height per kind of top
         }
-        return best;
+        long best = Long.MIN_VALUE;
+        int most = 0;
+        for (Map.Entry<Long, Integer> e : count.entrySet()) {
+            if (e.getValue() > most || e.getValue() == most && e.getKey() > best) {
+                best = e.getKey();
+                most = e.getValue();
+            }
+        }
+        return most == 0 ? ground : best / 16.0;
+    }
+
+    /**
+     * A collapse circle caves in: the pit it leaves drawn as a fall into the void (a pool of void on its floor, a block
+     * down, while it is open), chunks of the ground thrown up; where nothing caved in (a throne runs) a flash of void on
+     * the ground instead.
+     */
+    private void collapseFx(Vec3 c, boolean caved) {
+        if (caved) fx(Fx2.pool(c.subtract(0, 0.97, 0), COLLAPSE_RADIUS - 0.3, COLLAPSE_HOLD).height(0.06).material(Fx2.Material.VOID));
+        else fx(Fx2.pool(c, COLLAPSE_RADIUS, 14).material(Fx2.Material.VOID));
+        fx(Fx2.debris(c.add(0, 0.2, 0), c, COLLAPSE_RADIUS + 0.4, Fx2.Piece.ROCK, 26).count(10).height(1.2).inner(0.26));
     }
 
     /** The ground in a collapse circle caves in, a block deep, for {@link #COLLAPSE_HOLD} ticks (timed, tagged edits). */
@@ -835,20 +1077,25 @@ public class VoidSovereign extends CelestialBoss {
 
     // ------------------------------------------------------------------ void_chains
 
-    /** One chained creature: its chain (two beams) and the game time it was last yanked. */
+    /**
+     * One chained creature: its chain (a beam of void and the violet arc crackling along it, re-aimed every tick) and the
+     * game time it was last yanked.
+     */
     private static final class Chain {
         final LivingEntity victim;
-        Beam beam;
+        Fx2.Handle beam, arc;
         long lastYank = Long.MIN_VALUE / 2;
 
-        Chain(LivingEntity victim, Beam beam) {
+        Chain(LivingEntity victim, Fx2.Handle beam, Fx2.Handle arc) {
             this.victim = victim;
             this.beam = beam;
+            this.arc = arc;
         }
 
         void drop() {
-            if (beam != null) beam.discard();
-            beam = null;
+            if (beam != null) beam.stop();
+            if (arc != null) arc.stop();
+            beam = arc = null;
         }
     }
 
@@ -889,7 +1136,8 @@ public class VoidSovereign extends CelestialBoss {
             }
         }
         Vec3 m = middle(e);
-        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, m.x, m.y, m.z, 16, 0.3, 0.6, 0.3, 0.2);
+        fx(Fx2.dome(m.subtract(0, 0.5, 0), 0.5, 7).with(Fx2.SPHERE).height(0.5).material(Fx2.Material.VOID).with(Fx2.NO_BAND)); // the yank's snap
+        sl().sendParticles(ParticleTypes.REVERSE_PORTAL, m.x, m.y, m.z, 6, 0.3, 0.6, 0.3, 0.2);
         playSound(SoundEvents.CHAIN_BREAK, 2f, 0.6f);
     }
 
@@ -924,7 +1172,8 @@ public class VoidSovereign extends CelestialBoss {
                 away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
                 safePush(e, new Vec3(away.x * 1.6, 0.45, away.z * 1.6));
             }
-            sl().sendParticles(VOID, spot.x, spot.y + 0.5, spot.z, 80, 2.5, 0.3, 2.5, 0);
+            fx(Fx2.dome(spot, UNMAKING_RADIUS, 12).height(2.0).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+            fx(Fx2.debris(spot.add(0, 0.3, 0), spot, UNMAKING_RADIUS * 0.9, Fx2.Piece.ROCK, 30).count(14).height(1.8).inner(0.3));
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.4f);
         }));
     }
@@ -1054,6 +1303,7 @@ public class VoidSovereign extends CelestialBoss {
         if (now >= throneEnd()) {
             throneStart = -1;
             throneZone = null;
+            dropTrenches();
             dropThroneZone();
             return;
         }
@@ -1074,6 +1324,8 @@ public class VoidSovereign extends CelestialBoss {
             }
             if ((throneCrumbled & (1 << k)) != 0 && now < back) deepest = k;
         }
+        showTrenches(mid, deepest, now);
+        if (deepest >= 0 && now % RIM_CRACKLE == 0) rimCrackle(mid, ringRadii(deepest)[0]);
         if (deepest < 0) {
             throneZone = null;
             dropThroneZone();
@@ -1091,8 +1343,64 @@ public class VoidSovereign extends CelestialBoss {
         throneDeepest = deepest;
         long since = now - ringCrumbleAt(0);
         if (since > 0 && since % THRONE_PULSE == 0) {
-            for (LivingEntity e : enemiesIn(gone)) strike(e, THRONE_DAMAGE);
+            for (LivingEntity e : enemiesIn(gone)) strikeHazard(e, THRONE_DAMAGE);
         }
+    }
+
+    /**
+     * The open trenches drawn as a fall into the void: from the innermost open ring ({@code deepest}) out to the throne's
+     * edge (the rings crumble from the outside in and come back from the inside out, so that is just what is open), void
+     * motes rising out of them (their capped dark fog wraps whoever stands in them), made again (the old ones fading) when
+     * that ring changes; and a ring of void along their inner edge, the line between the floor that holds and the fall
+     * ({@link #RIM_SEGMENTS} beams, re-aimed onto the new edge), until the throne ends. No pool over them: one ring pool
+     * over the whole throne cost 34.5k of the frame's 70k and read as a flat ring.
+     */
+    private void showTrenches(Vec3 mid, int deepest, long now) {
+        if (deepest == trenchFor && trenchMotes.running()) return;
+        trenchMotes.stop();
+        trenchMotes = Fx2.Handle.NONE;
+        trenchFor = deepest;
+        if (deepest < 0) {
+            for (Fx2.Handle h : trenchRim) h.stop();
+            trenchRim.clear();
+            return;
+        }
+        int life = (int) Math.max(1, throneEnd() - now);
+        double inner = ringRadii(deepest)[0];
+        trenchMotes = fx(Fx2.motes(mid.subtract(0, 1, 0), THRONE_OUTER, 4.5, life).inner(inner).density(0.9).wind(0, 1.4, 0));
+        boolean aim = trenchRim.size() == RIM_SEGMENTS && trenchRim.stream().allMatch(Fx2.Handle::running);
+        if (!aim) {
+            for (Fx2.Handle h : trenchRim) h.stop();
+            trenchRim.clear();
+        }
+        for (int k = 0; k < RIM_SEGMENTS; k++) {
+            Vec3 a = rimPoint(mid, inner, k), b = rimPoint(mid, inner, k + 1);
+            if (aim) trenchRim.get(k).aim(a, b);
+            else trenchRim.add(EmpireFx.instant(this, EmpireFx.voidBeam(a, b, RIM_GLOW, RIM_CORE, life).with(Fx2.PULSE)));
+        }
+    }
+
+    /** Corner {@code k} of the trenches' rim ring of radius {@code r} round {@code mid}, a little over the ground. */
+    private static Vec3 rimPoint(Vec3 mid, double r, int k) {
+        double a = Math.PI * 2 * k / RIM_SEGMENTS;
+        return new Vec3(mid.x + Math.cos(a) * r, mid.y + 0.15, mid.z + Math.sin(a) * r);
+    }
+
+    /** A short violet arc crackling over the trenches' inner edge ({@code r} round {@code mid}), somewhere along it. */
+    private void rimCrackle(Vec3 mid, double r) {
+        double a = random.nextDouble() * Math.PI * 2, b = a + (0.25 + 0.2 * random.nextDouble()) * (random.nextBoolean() ? 1 : -1);
+        Vec3 from = new Vec3(mid.x + Math.cos(a) * r, mid.y + 0.1, mid.z + Math.sin(a) * r);
+        Vec3 to = new Vec3(mid.x + Math.cos(b) * (r + 1.6), mid.y - 0.6, mid.z + Math.sin(b) * (r + 1.6));
+        fx(Fx2.arc(from, to, 6).color(VIOLET));
+    }
+
+    /** The trenches' drawing goes (the throne ended or was put away). */
+    private void dropTrenches() {
+        trenchMotes.stop();
+        trenchMotes = Fx2.Handle.NONE;
+        for (Fx2.Handle h : trenchRim) h.stop();
+        trenchRim.clear();
+        trenchFor = -1;
     }
 
     /** Ring {@code k} crumbles: every column of its floor that can ({@link #crumble}), back at {@code back}. */
@@ -1156,7 +1464,8 @@ public class VoidSovereign extends CelestialBoss {
             w.setSovereign(this);
             if (aim != null) w.setTarget(aim);
             sl().addFreshEntity(w);
-            sl().sendParticles(ParticleTypes.SCULK_SOUL, at.x, at.y + 0.4, at.z, 12, 0.3, 0.3, 0.3, 0.05);
+            fx(EmpireFx.riftSheet(at.add(0, 0.4, 0), aim != null ? aim.position().subtract(at) : at.subtract(position()), WRAITH_RIFT, 14));
+            sl().sendParticles(ParticleTypes.SCULK_SOUL, at.x, at.y + 0.4, at.z, 4, 0.3, 0.3, 0.3, 0.05);
         }
     }
 
@@ -1180,11 +1489,35 @@ public class VoidSovereign extends CelestialBoss {
 
     // ------------------------------------------------------------------ passive, scenes, lifecycle
 
+    /** Its darkness (stage 3), its own aura: it pauses while it is staggered. */
     @Override
-    protected void passiveTick(LivingEntity target) {
+    protected void auraTick(LivingEntity target) {
         if (phase() >= 2 && tickCount % 40 == 0) {
             for (Player p : playersNear(32)) p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60, 0), this);
+            // The darkness itself round it: void motes and their dark fog (capped, the arena stays readable). One volume,
+            // made again where it stands now (the old one fading) once it has moved off its middle or the volume runs low.
+            Vec3 at = floor(position());
+            boolean off = !darkFx.running() || darkFx.spec() == null || darkFx.age() > DARK_TICKS - 50
+                    || Math.hypot(darkFx.spec().from().x - at.x, darkFx.spec().from().z - at.z) > DARK_MOVE;
+            if (off) {
+                darkFx.stop();
+                darkFx = fx(darknessSpec(at));
+            }
         }
+    }
+
+    /** Ticks a stage-3 darkness volume lasts, and how far it may move off its middle before one is made where it stands. */
+    public static final int DARK_TICKS = 240;
+    public static final double DARK_MOVE = 4;
+
+    /** Its stage-3 darkness at {@code ground}: a volume of void motes {@link #DARK_RADIUS} wide, wrapping a player in it in dark fog. */
+    public static Fx2.Spec darknessSpec(Vec3 ground) {
+        return Fx2.motes(ground, DARK_RADIUS, DARK_HEIGHT, DARK_TICKS).density(DARK_DENSITY).wind(0, 0.5, 0);
+    }
+
+    /** The throne's floor (placed in the arena): it crumbles and comes back on its own time, also while it is staggered. */
+    @Override
+    protected void passiveTick(LivingEntity target) {
         throneTick();
     }
 
@@ -1198,11 +1531,32 @@ public class VoidSovereign extends CelestialBoss {
         // The void surges through it as the clip shows (its arms flung wide, the star blazing): a ring of void round its
         // feet and a burst over it, outside the body and clear of the card, in either scene mode.
         laterUnlessDead(surgeTick(phase), () -> {
-            Fx.ring(s, VOID, position().add(0, 0.2, 0), 3.0, 30, 0);
-            s.sendParticles(ParticleTypes.REVERSE_PORTAL, getX(), getY() + 0.3, getZ(), 40, 2.0, 0.1, 2.0, 0.2);
+            fx(voidRing(floor(position()), SURGE_RING, 18));
+            fx(Fx2.motes(floor(position()), SURGE_RING + 1, 7, 40).density(1.6).wind(0, 3, 0));
             playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.4f);
             playSound(SoundEvents.WARDEN_ROAR, 1.5f, 0.7f);
         });
+    }
+
+    /** How far out the surge's ring of void runs (blocks); the roar's and the death's. */
+    public static final double SURGE_RING = 3.6, ROAR_RING = 3.4, DEATH_RING = 3.8;
+
+    /** A ring of void running out round {@code feet} to {@code radius}, under a block wide. */
+    public static Fx2.Spec voidRing(Vec3 feet, double radius, int ticks) {
+        return Fx2.pool(feet, radius, ticks).inner(radius - 0.9).material(Fx2.Material.VOID);
+    }
+
+    /**
+     * The stage change's burst (instead of the framework's ground ring), low round its feet so it stands clear above the
+     * title card: a shell of void swells over the ground and pops, void motes rise round it.
+     */
+    @Override
+    protected void stageBurst(ServerLevel sl) {
+        Vec3 feet = floor(position());
+        double r = getBbWidth() / 2 + 2.6;
+        fx(Fx2.dome(feet, r, 14).height(1.2).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
+        fx(Fx2.debris(feet.add(0, 0.2, 0), feet, r + 0.6, Fx2.Piece.ROCK, 30).count(12).height(0.9).inner(0.26));
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.5f);
     }
 
     /** The TRANSITION tick on which the void surges through it into {@code phase}: the clip's surge, as it shows. */
@@ -1275,19 +1629,28 @@ public class VoidSovereign extends CelestialBoss {
     @Override
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
-        s.sendParticles(VOID, getX(), getY() + 0.5, getZ(), 40, 1.3, 0.3, 1.3, 0);
+        // It forms out of the void: a rift of void turning on the ground under it, closing once it stands, the dark rising
+        // round it as it kneels.
+        Vec3 feet = floor(position());
+        int stand = Math.min(sceneTickOf(com.celestialascent.boss.BossScene.INTRO, INTRO_STAND), ticks);
+        fx(Fx2.whirlpool(feet, INTRO_RIFT, Math.max(8, stand)).inner(INTRO_RIFT * 0.25).material(Fx2.Material.VOID));
+        fx(Fx2.motes(feet, INTRO_RIFT + 0.6, 6, Math.max(8, stand)).density(1.8).wind(0, 2.5, 0));
         playSound(SoundEvents.PORTAL_TRIGGER, 1.5f, 0.5f);
         if (introIgniteTick() < ticks) laterUnlessDead(introIgniteTick(), () -> {
             Vec3 c = modelPoint(INTRO_STAR);
-            s.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 30, 0.15, 0.15, 0.15, 0.3);
-            s.sendParticles(VOID, c.x, c.y, c.z, 12, 0.2, 0.2, 0.2, 0);
+            fx(Fx2.dome(c.subtract(0, 0.45, 0), 0.45, 9).with(Fx2.SPHERE).height(0.45).material(Fx2.Material.LIGHT).color(VIOLET)
+                    .with(Fx2.NO_BAND)); // its star kindles
+            s.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 10, 0.15, 0.15, 0.15, 0.3);
             playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.5f);
         });
         if (introRoarTick() < ticks) laterUnlessDead(introRoarTick(), () -> {
-            Fx.ring(s, VOID, position().add(0, 0.2, 0), 2.8, 28, 0);
+            fx(voidRing(floor(position()), ROAR_RING, 18));
             playSound(SoundEvents.WARDEN_ROAR, 2.5f, 0.6f);
         });
     }
+
+    /** The intro's rift under it (blocks to its edge). */
+    public static final double INTRO_RIFT = 2.6;
 
     /** The INTRO tick on which its chest star kindles: the clip's {@link #INTRO_IGNITE}, as it shows. */
     public int introIgniteTick() {
@@ -1313,36 +1676,39 @@ public class VoidSovereign extends CelestialBoss {
         DeathBeats beats = deathBeats;
         if (deathTime == beats.blow()) {
             Vec3 c = chest();
-            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 16, 0.3, 0.3, 0.3, 0.15);
+            fx(Fx2.dome(c.subtract(0, 0.6, 0), 0.6, 8).with(Fx2.SPHERE).height(0.6).material(Fx2.Material.VOID).with(Fx2.NO_BAND));
             playSound(SoundEvents.WITHER_HURT, 2f, 0.4f);
         }
         if (deathTime == beats.halo()) {
+            // its halo breaks: shards of crying obsidian fall round it, glinting violet
             Vec3 h = position().add(0, getBbHeight() * 0.96, 0);
-            sl.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.CRYING_OBSIDIAN.defaultBlockState()), h.x, h.y, h.z,
-                    24, 0.6, 0.4, 0.6, 0.15);
-            sl.sendParticles(VOID, h.x, h.y, h.z, 10, 0.5, 0.3, 0.5, 0);
+            fx(Fx2.debris(h, floor(position()), 2.8, Fx2.Piece.ARMOR, 60).count(8).height(0.8).inner(0.3).color(CRYING).seed(0xA105L));
+            fx(Fx2.debris(h, floor(position()), 2.2, Fx2.Piece.STAR, 40).count(6).height(1.0).inner(0.16).seed(0xA106L));
             playSound(SoundEvents.GLASS_BREAK, 2f, 0.4f);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.5f);
         }
         if (deathTime == beats.kneel()) {
-            crackDust(position(), 1.4, 30);
+            crackDust(position(), 1.4, 12);
+            fx(Fx2.debris(floor(position()).add(0, 0.2, 0), floor(position()), 2.2, Fx2.Piece.ROCK, 26).count(8).height(0.6).inner(0.24));
             playSound(SoundEvents.DEEPSLATE_BRICKS_BREAK, 2f, 0.4f);
         }
         if (deathTime == beats.collapseIn()) {
+            // the void is drawn into its star: a sphere of void gathering on it
             Vec3 c = modelPoint(DEATH_STAR);
-            sl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 40, 1.4, 1.0, 1.4, -0.05);
+            fx(Fx2.dome(c.subtract(0, 0.9, 0), 0.9, 8).with(Fx2.SPHERE).height(0.9).material(Fx2.Material.VOID));
             playSound(SoundEvents.PORTAL_TRIGGER, 2f, 1.6f);
         }
         if (deathTime == beats.collapse()) {
+            // its star implodes: a flash of its violet light, a ring of void flung out round its feet
             Vec3 c = modelPoint(DEATH_STAR);
-            sl.sendParticles(VOID, c.x, c.y, c.z, 30, 0.2, 0.2, 0.2, 0);
-            Fx.ring(sl, VOID, position().add(0, 0.2, 0), 3.2, 32, 0);
+            fx(Fx2.dome(c.subtract(0, 1.1, 0), 1.1, 8).with(Fx2.SPHERE).height(1.1).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
+            fx(voidRing(floor(position()), DEATH_RING, 18));
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.5f);
             playSound(SoundEvents.WITHER_DEATH, 0.7f, 1.2f);
         }
         if (deathTime == beats.fade()) {
-            sl.sendParticles(VOID, getX(), getY() + 1.0, getZ(), 40, 1.0, 0.8, 1.0, 0);
-            sl.sendParticles(ParticleTypes.SCULK_SOUL, getX(), getY() + 1.2, getZ(), 12, 0.8, 0.6, 0.8, 0.02);
+            fx(Fx2.motes(floor(position()), 2.4, 6, 40).density(2).wind(0, 2.2, 0)); // the last of it drifts up into the dark
+            sl.sendParticles(ParticleTypes.SCULK_SOUL, getX(), getY() + 1.2, getZ(), 6, 0.8, 0.6, 0.8, 0.02);
         }
     }
 
@@ -1376,7 +1742,6 @@ public class VoidSovereign extends CelestialBoss {
         super.die(src);
         if (level().isClientSide || wasDead || !dead) return;
         for (VoidWraith w : wraiths()) w.dieWithSovereign();
-        dropBeams();
         for (Chain c : chains) c.drop();
         chains.clear();
     }
@@ -1385,8 +1750,7 @@ public class VoidSovereign extends CelestialBoss {
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide) {
-            dropBeams();
-            for (Chain c : chains) c.drop();
+            for (Chain c : chains) c.drop(); // (its effects end with it: the framework's)
             chains.clear();
             if (reason.shouldDestroy() && reason != RemovalReason.UNLOADED_TO_CHUNK) {
                 for (VoidWraith w : wraiths()) w.discard();
@@ -1424,34 +1788,95 @@ public class VoidSovereign extends CelestialBoss {
                 throneWarned = throneCrumbled;
                 for (int k = 0; k < THRONE_RINGS; k++) ringDue[k] = ringCrumbleAt(k);
                 throneLoaded = true; // the first throne tick gives the rings due meanwhile a fresh warning
+                trenchFor = -1;      // and draws the open trenches again
             });
         }
         wraithIds.clear();
         for (net.minecraft.nbt.Tag t : tag.getList("Wraiths", net.minecraft.nbt.Tag.TAG_INT_ARRAY)) wraithIds.add(NbtUtils.loadUUID(t));
     }
 
-    // ------------------------------------------------------------------ beams
+    // ------------------------------------------------------------------ real effects (Fx 2.0)
 
+    /**
+     * The running attack ends: it lets go of its beams' handles (its effects, {@code attackFx}, stop at once when it is
+     * cut short, fading on the clients, and run out on their own when it finishes).
+     */
     private void dropBeams() {
-        for (Beam b : beams) b.discard();
-        beams.clear();
+        snare = snareArc = snareFlare = snareStrike = hole = Fx2.Handle.NONE;
     }
 
-    /** A chain or tether of void: a dark core in a violet glow, re-aimed every tick. */
-    private record Beam(Display.BlockDisplay core, Display.BlockDisplay glow) {
-        static Beam of(ServerLevel sl, Vec3 from, Vec3 to, float width, int life) {
-            return new Beam(Fx.beam(sl, from, to, CHAIN_CORE, width * 0.4f, life), Fx.beam(sl, from, to, CHAIN_GLOW, width, life));
-        }
+    /**
+     * A chain of void from {@code from} to {@code to}: a pulsing beam of void (a dark core in a violet glow) lashing out over
+     * its first ticks and thinning out over its last; with its {@link #chainArc}, re-aimed every tick.
+     */
+    public static Fx2.Spec chainBeam(Vec3 from, Vec3 to, int ticks) {
+        return EmpireFx.voidBeam(from, to, CHAIN_GLOW, CHAIN_CORE, ticks).with(Fx2.PULSE);
+    }
 
-        void aim(Vec3 from, Vec3 to, float width) {
-            Fx.aimBeam(core, from, to, width * 0.4f, 1);
-            Fx.aimBeam(glow, from, to, width, 1);
-        }
+    /** The violet arc crackling along a chain of void, so it reads by day and in the dark Abyss. */
+    public static Fx2.Spec chainArc(Vec3 from, Vec3 to, int ticks) {
+        return Fx2.arc(from, to, ticks).color(VIOLET).width(CHAIN_ARC).inner(CHAIN_ARC_CORE);
+    }
 
-        void discard() {
-            core.discard();
-            glow.discard();
+    /** A rift for its whole body to step through, at its feet {@code feet}, facing {@code look}. */
+    private void riftAt(Vec3 feet, Vec3 look) {
+        double r = RIFT_SHEET * stageSize();
+        fx(EmpireFx.riftSheet(feet.add(0, r * 0.95, 0), flatDir(feet, look), r, RIFT_SHEET_TICKS));
+    }
+
+    /**
+     * Its blade of void sweeping through a cone ({@code halfAngle} each side of {@code dir}, out to {@code reach}): a beam of
+     * void {@link #BLADE_HEIGHT} up sweeps the cone from one side to the other over {@link #BLADE_SWEEP} ticks (re-aimed
+     * as the clients ease it, {@link EmpireFx.Shot#LEAD} ticks ahead), and behind it, as it passes, a crescent of void:
+     * short sheets of it standing along an arc three quarters out, rising and falling in a flash. Looks only: the cleave
+     * struck its cone on the impact.
+     */
+    private void crescent(Vec3 o, Vec3 dir, double halfAngle, double reach) {
+        int n = 6;
+        double r = reach * 0.72, base = Math.toDegrees(Math.atan2(dir.z, dir.x));
+        Vec3 up = o.add(0, BLADE_HEIGHT, 0);
+        java.util.function.IntFunction<Vec3> way = k -> {
+            double a = Math.toRadians(base - halfAngle * 0.9 + 1.8 * halfAngle * Mth.clamp(k / (double) BLADE_SWEEP, 0, 1));
+            return new Vec3(Math.cos(a), 0, Math.sin(a));
+        };
+        Fx2.Handle blade = EmpireFx.instant(this, EmpireFx.voidBeam(up.add(way.apply(0).scale(0.8)), up.add(way.apply(0).scale(reach)),
+                BLADE_GLOW, BLADE_CORE, BLADE_SWEEP + 3).with(Fx2.PULSE));
+        for (int k = 0; k <= BLADE_SWEEP; k++) {
+            int at = k;
+            Runnable turn = () -> {
+                Vec3 d = way.apply(at + EmpireFx.Shot.LEAD);
+                blade.aim(up.add(d.scale(0.8)), up.add(d.scale(reach)));
+                if (at == BLADE_SWEEP) blade.stop();
+            };
+            if (k == 0) turn.run();
+            else later(k, turn);
         }
+        Vec3 prev = null;
+        for (int k = 0; k <= n; k++) {
+            double a = Math.toRadians(base - halfAngle * 0.9 + 1.8 * halfAngle * k / n);
+            Vec3 p = o.add(Math.cos(a) * r, 0, Math.sin(a) * r);
+            if (prev != null) {
+                Fx2.Spec wall = Fx2.wall(prev, p, 1.7 - 0.5 * Math.abs(k - n / 2.0) / (n / 2.0), 9).width(0.35).material(Fx2.Material.VOID);
+                int when = (int) Math.round(k * BLADE_SWEEP / (double) n) - EmpireFx.Shot.LEAD + 1; // as the drawn blade passes
+                if (when <= 0) fx(wall);
+                else later(when, () -> fx(wall));
+            }
+            prev = p;
+        }
+    }
+
+    /**
+     * abyssal_rend: the ground tears open along its wedge, sheets of darkness standing up out of three tears from its feet
+     * out to the wedge's reach (its middle and either side), rising and falling.
+     */
+    private void rend(Vec3 o, Vec3 dir) {
+        for (int side = -1; side <= 1; side++) {
+            Vec3 d = dir.yRot((float) Math.toRadians(side * REND_HALF_ANGLE * 0.6));
+            Vec3 a = o.add(d.scale(1.6)), b = o.add(d.scale(REND_REACH * (side == 0 ? 1 : 0.85)));
+            fx(Fx2.wall(a, b, side == 0 ? 1.5 : 1.0, 16).width(0.5).material(Fx2.Material.VOID));
+        }
+        fx(Fx2.debris(o.add(dir.scale(3)).add(0, 0.2, 0), o.add(dir.scale(REND_REACH * 0.6)), 3.5, Fx2.Piece.ROCK, 30).count(12)
+                .height(1.4).inner(0.26));
     }
 
     // ------------------------------------------------------------------ GameTest hooks

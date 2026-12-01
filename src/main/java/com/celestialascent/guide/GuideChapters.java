@@ -480,8 +480,8 @@ public final class GuideChapters {
                             "Somewhere in the Abyss, in a hall carved into the deep rock at about height 16, stands the Abyss Citadel. Its throne floor is the best place to fight the Sovereign: wide, solid and far from any edge. The beacon works anywhere below height 40, so the citadel is a choice, not a must.",
                             "Irgendwo im Abgrund, in einer Halle tief im Gestein auf etwa Höhe 16, steht die Abgrundzitadelle. Ihr Thronboden ist der beste Ort für den Kampf gegen den Herrscher: weit, fest und fern jeder Kante. Das Leuchtfeuer wirkt überall unterhalb von Höhe 40, die Zitadelle ist also eine Wahl, kein Muss.")
                     .p("sovereign.text",
-                            "Craft an %s and use it below height 40 to call the %s. It has 3,000 health and four phases, calls wraiths and makes the ground collapse under you.",
-                            "Stell ein %s her und benutze es unterhalb von Höhe 40, um den %s zu rufen. Er hat 3.000 Lebenspunkte und vier Phasen, ruft Geister herbei und lässt den Boden unter dir einstürzen.",
+                            "Craft an %s and use it below height 40 to call the %s. It has 3,000 health and three stages, calls wraiths and makes the ground collapse under you.",
+                            "Stell ein %s her und benutze es unterhalb von Höhe 40, um den %s zu rufen. Er hat 3.000 Lebenspunkte und drei Stufen, ruft Geister herbei und lässt den Boden unter dir einstürzen.",
                             i(Abyss.ABYSSAL_BEACON), e(Abyss.VOID_SOVEREIGN))
                     .craft("abyssal_beacon")
                     .p("sovereign.loot",

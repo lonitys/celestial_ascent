@@ -147,6 +147,25 @@ public final class GuideTests {
     }
 
     /**
+     * Every boss has three stages (CelestialBoss.STAGES), the Void Sovereign too: its codex text says so in both
+     * languages (it said "four phases" from 1.x), and no codex text speaks of four phases.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void sovereignHasThreeStagesInTheCodex(GameTestHelper h) {
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        String key = GuideBook.PREFIX + "abyss.sovereign.text";
+        h.assertTrue(en.getOrDefault(key, "").contains("three stages"), "the Sovereign's text, English: " + en.get(key));
+        h.assertTrue(de.getOrDefault(key, "").contains("drei Stufen"), "the Sovereign's text, German: " + de.get(key));
+        for (var e : en.entrySet()) {
+            if (e.getKey().startsWith(GuideBook.PREFIX)) h.assertFalse(e.getValue().contains("four phases"), "four phases in " + e.getKey());
+        }
+        for (var e : de.entrySet()) {
+            if (e.getKey().startsWith(GuideBook.PREFIX)) h.assertFalse(e.getValue().contains("vier Phasen"), "vier Phasen in " + e.getKey());
+        }
+        h.succeed();
+    }
+
+    /**
      * The Boss Fights chapter: it exists, comes after Getting Started and before the first boss chapter, every one of its
      * strings is in both generated language files with real text (not missing, not the key, not left in English), and
      * its numbers are the ones the fight code uses, as are the JEI exhaustion line's.

@@ -42,6 +42,107 @@ a boss that "did nothing". Time such tests by the boss's own `tickCount` and lea
 (`rimBreaksWithinThePlainStageChange` does both now). `FailedTestCleanup` did its job in that run: the one failure left
 no echo in the batches after it.
 
+*Phase 3, step A (the audit).* `-Dcelestialascent.test.lateBoss=N` (`CelestialBoss.LATE_START`, e.g. through
+`JAVA_TOOL_OPTIONS`) makes every boss start ticking N ticks after it was added. With N = 5, 64 tests failed: intros,
+stage changes, staggers, combos, channels, the ward, minions on stage changes, the reload tests' first part. They now
+schedule through `test/BossClock` (`clock.at(n, r)`: test tick n plus the boss's measured lag, the same tick when there
+is none), with 60 ticks more timeout, and so do the Leviathan, Seraph and Storm `arenaChangesOffFallsBack` (seen
+flaking) and every Leviathan island test (`rimBreaksAwayAndIsRestored` failed with "stage 3 has begun: 0" in this
+step). With N = 5 five reload tests still fail, only because the simulation makes a reloaded boss late again, which a
+boss added to a loaded chunk never is. With N = 40, 82 of the first 139 still fail: tests that force attacks or check
+deaths and ultimates on fixed test ticks (`*Ultimate`, `death*`, `channelGoes*`, `persistingAttackEnds*`,
+`rangedCheese*`, `stageChanges*`, the reload tests). They are left: a lag that long has not been seen outside the island
+tests, and each is a mechanical change to `BossClock` when one flakes. `FailedTestCleanupTests.aFailedTestCleansUpAfterItself`
+failed twice in a row (its nested test had not started at tick 6: a GameTest starts only once its chunks tick entities)
+and now waits for its nested tests.
+
+## The Fx 2.0 merge
+
+`feature/bosses-2-fx` at d516982 (Fx 2.0 through FX-2b: the renderer, painters and backend in `client/fx`, `core/Fx2*`,
+`FxClock`, `FxStore`, `BossFx` and `BossFxPayload` (payload registrar "3"), `CelestialBoss.fx`, the client config
+`fx.*`, the `fx_*` textures and `tools/art/fx`, the `FxShowcase` gallery with its `fx_perf` gate, `Fx2Tests` and
+`Fx2PaintTests`, LANE-GUIDE §3.10) was merged into the base as 91071ca, on top of the step B review (ff807b0). The
+branch forked at 4167de6, before the phase-2 lanes; only five files had changed on both sides.
+
+| File | How it went |
+|---|---|
+| `boss/WarningZone.java` | conflict, the known one: the base's moving zones (388ce16: `DATA_MOVING`, the synced server tick `DATA_BORN`, `takesOverFrom`, `handedOver`) against fx's monotonic client age (21492f6: `age()` on the client reads `FxClock.CLIENT`). Both kept; fx's client field `born` is `clientBorn` now, so it no longer shadows the base's `born()`, the server game time that only a moving zone's handover compares. The clock decides a zone's age and fill on the client, the server ticks decide which step of a sweep is drawn: they never mix |
+| `client/Showcase.java` | conflict: every boss tour and `motionShots()` kept, then `FxShowcase.build()` |
+| `client/WarningZoneRenderer.java` | merged by itself: the base's handover return and fx's takeover split (base and fill in the entity pass, rim and front after the sheets, `renderOnTop`). Changed in the merge: `FxRenderer.takesOver` is asked only after the linger and handover returns, so a step of a sweep that was handed over never waits in the top pass |
+| `boss/CelestialBoss.java` | merged by itself: `fx(...)`, `fxStartedAgo`, `clearFx`, `runningFx`, `fxSent`, the prune every 20 ticks, the clear on death and removal, the late joiner's resend |
+| `docs/bosses2/LANE-GUIDE.md` | merged by itself, both sections kept. Where they now meet, §3.10 says: which damage an effect's hit deals is the phase-3 hazard/blow rule (a wave sent at the target or an aimed beam is a blow, `strike`; a pool, a rain or anything from the sky a hazard, `strikeHazard`); a moving zone's handover compares server ticks, not the fx clock; a moving zone takes part in the takeover while it is drawn and not once handed over |
+
+Not conflicting, though expected to: `core/Net.java` (the registrar "3" and `BossFxPayload`) and the client config in
+`CelestialAscent.java` changed on the fx side only; the access transformer only on the base (fx added no entry); fx
+added no lang or datagen, and `./gradlew runData` writes nothing after the merge.
+
+Checked after the merge:
+- GameTests: 912, all passing three times in a row (the base's 847 after the step B review plus fx's 65:
+  `Fx2Tests` 42, `Fx2PaintTests` 23).
+- `titans/validate.py`: 0 errors, 0 warnings; `bosses/validate.py`: 6 bosses, 5 minions, 44 files, 0 errors, 0 warnings;
+  `python -m unittest animkit.test_attacks animkit.test_euler animkit.test_rig` (from `tools/art`): 28 tests OK.
+- `tools/art/fx/gen_fx_textures.py` with the pinned numpy 2.5.4 and Pillow 13.0.0 (Python 3.14.7), written to a scratch
+  folder: all 25 `fx_*.png` byte-identical to the committed ones.
+- Showcase (`run/devworld` copied to `run/saves/devworld` before each run; every shot looked at):
+  - `-PshowcaseOnly="fx_gallery.*"`: 153 shots, every shape and material as on the fx branch; the zones under effects
+    still draw their lines on top (`fx_gallery_zone_on_lava`, `_zone_under_light`, `_depth_zone_behind_lava`), the line
+    zone's fill front still rides on the wave's foot (`fx_gallery_wave_zone_t8/t16/t24`), the flooded zone keeps all of
+    itself in the entity pass (`fx_gallery_zone_flooded`). The `fx_perf` gate: `[FxPerf] PASS at HIGH: fx renderer CPU
+    p99 1.437 ms (gate 2.0), GPU p99 0.241 ms (gate 2.0), whole frame p99 3.061 ms over the empty view's 1.150 (gate
+    +4.0); the Tide stage-3 mix stayed at high (CPU p99 2.287 ms)`. Low 1.171 / medium 1.202 / ultra 5.703 ms CPU p99.
+  - `-PshowcaseOnly="anim_check.*"`: `[AnimCheck] PASS: 6782 frames watched` (43 shots).
+  - `-PshowcaseOnly="boss2_frost_titan.*"` (the boss tour sanity): 177 shots; every zone (slam and triple slam circles,
+    the frost breath's cone, the ice spikes' and avalanche's lines with their fill fronts, the blizzard, the grasp, the
+    glacier walls' and shatter's zones) fills and pulses as before on the fx clock, the title cards and stage changes
+    unchanged. No boss uses `fx(...)` yet, so no takeover shows in a tour.
+
+The Effects TODO below stays open: the renderer is in the base now, the per-boss effects pass (each boss's particles and
+block displays to real effects, through `fx(...)`) comes next.
+
+## The stage-c effects merge
+
+The four reviewed stage-c effect lanes were merged into the base on top of the flake fixes (b221908), one `--no-ff`
+merge each, in this order: T2 Storm + Magma (`feature/bosses-2-fx` 0a1a300, ca4ac30), T1 Frost + Tide
+(`feature/bosses-2-titans` 33f506d, c545f6f), Stars Seraph + Leviathan + Herald (`feature/bosses-2-stars` ed9a68a,
+03c067d), Empire Sentinel + Colossus + Void (`feature/bosses-2-empire` fc1fdbb, 7489f3e). The suite ran after each
+merge (931, 955, 990, 1028 tests, all passing).
+
+| Where | How it went |
+|---|---|
+| `core/Fx2.java` flags | the union on the coordinator's allocation: `SPREAD` 7, `QUALITY_BITS` 8-10 (public), `CLOSING` 11, `TURBULENT` 12, `SHALLOW` 13, `RIM` 15; 14, 16 and 17-18 reserved. `Fx2.FLAGS` lists every flag, `KNOWN_FLAGS` is their OR and the quality; `Fx2Tests.flagBitsAreDistinct` checks the bits, finds every flag constant by reflection and pins each on its bit. Materials: only `CLOUD` (id 6) was appended |
+| Daylight | two mechanisms (T2's static `BoltPainter.daylight`, the Stars' `FxPainters.daylight`) made one: see LANE-GUIDE §3.10, Daylight. One curve, worked out once a frame (`FxPainters.skyDaylight`), 0 in a dimension without sky light (the End reads noon under its black sky), scaled by the camera's sky light and a dark fog's gloom; the bolt rim tinted from each bolt's colour |
+| `SheetPainter` | the `Mat` reset takes every lane's per-material flag (`rimMode`, `nearFade`, `cloud`, `cloudFunnel`); Empire's upright discs (`uprightDisc`) apply to any short flat funnel, the Nebula Leviathan's intro rift included |
+| `DebrisPainter` | the Stars' tinted feathers and T2's tinted rock, one `tint` |
+| `Fx2PaintTests`, `Fx2Tests` | T1's Tide/Frost and T2's Storm/Magma hand-written mixes, the Stars' and Empire's moved to their real-mix tests; T1's jet and the Stars' `SPREAD` goldens both kept |
+| `BoltPainter`, `FxRenderer` | Empire's re-aimed arcs and drawn ends beside the one daylight: the Sentinel's and the Void's violet arcs get a violet rim |
+| `Net` | registrar "4" (Empire's AIM op), higher than every earlier one |
+| `CelestialBoss` | one `attackEndedEarly()`, one protected `stageBurst` (every lane made the same change); `FailedTestCleanupTests` has one `farFromEveryTest` |
+| LANE-GUIDE §3.10 | every lane's additions kept; one "hit with `handle.spec()`" rule, one Daylight bullet, one budget table (every boss at four players), the flag table bit by bit |
+
+Shared follow-ups done after the merge:
+- `CelestialBoss.attackFx(spec)` / `attackFx(handle)` / `stopAttackFx()` / `attackFx()`: the running attack's effects,
+  kept on its run and stopped after onEnd when it ends early. Every lane's copy moved onto it (the Stars' `runFx`, T2's
+  `attackFx`, T1's `runFx`/`cutFx`, Empire's `EmpireFx.Run`); every lane's start/stop test passes unchanged, and
+  `Bosses2Tests.attackFxStopsOnlyWithAnEarlyEnd` pins the helper.
+- The Storm's real-mix test plays four players (the lightning call, the chain lightning, the tempest and the eye, a sky
+  strike on each player): 61.5k / 38.9k / 25.1k.
+- The `fx_perf` gate's Tide scene is the Tide Titan's own stage 3 (its sea storm of radius 32, the risen tide's surface,
+  its pre-rolled tsunami with the lip curtain).
+- New gallery shots: `fx_gallery_daylight_*` (day, night, a roof, the storm's rain inside and out, the End),
+  `fx_gallery_whirlpool_shallow`, `fx_gallery_reaim_t4/_t14`.
+
+Checked: the suite 1029 of 1029 three times after the follow-ups; `titans/validate.py` and `bosses/validate.py` 0 errors;
+one showcase run (`anim_check.*|boss2_.*_fx.*|fx_gallery.*`, about 1000 shots): every boss's fx tour matches the lanes'
+own shots (the Sentinel's violet laser by day now has its violet band, the violet arcs a violet rim), the gallery renders
+(CLOUD, TURBULENT, RIM, SHALLOW, the re-aims, the daylight set), `[AnimCheck] PASS: 24515 frames` at its checkpoint;
+the `fx_perf` gate at HIGH passed its CPU (p99 1.47 ms), GPU (0.25 ms) and frame (+1.83 ms) clauses and failed only on
+the new Tide scene (two tsunamis overlapping over a standing surface), fixed in 2fe5f48 and 5aadcd3 (the surface stopped
+as the tsunami begins, as `settleTide` does) with an AnimCheck false alarm after the End trip. The re-run
+(`anim_check.*|fx_gallery_(setup|daylight.*|anim_check_result|perf.*)`): `[AnimCheck] PASS: 28810 frames watched` (no
+FAIL), `[FxPerf] PASS at HIGH: fx renderer CPU p99 1.851 ms (gate 2.0), GPU p99 0.356 ms (gate 2.0), whole frame p99
+3.983 ms over the empty view's 1.245 (gate +4.0); the Tide stage-3 mix stayed at high (CPU p99 1.284 ms)`; CPU p99 low
+1.143, medium 1.318, ultra 6.435 ms. The Nebula Leviathan's intro rift looks as on the Stars lane.
+
 ## The unified minion contract (`tools/art/bosses/validate.py`)
 
 The Stars and the Empire lane had each ported the titans' minion check into the bosses family with its own schema
@@ -84,7 +185,8 @@ T Titans, S Stars, E Empire, G the lane guide.
 
 ### Framework
 
-- [ ] **Hazard damage vs shields** (T, S). Every hit is `mobAttack`/`strike`, so a raised shield blocks it:
+- [x] **Hazard damage vs shields** (T, S). Done in 3b69494 (`boss_hazard`, `strikeHazard`) and cb646c1 (every boss; the
+  table is "Hazards and blows" below). Every hit is `mobAttack`/`strike`, so a raised shield blocks it:
   - the Magma burn clock, streams and pools;
   - the Storm's strikes and the Tide's currents;
   - the Herald's supernova, from anywhere in the open;
@@ -92,43 +194,187 @@ T Titans, S Stars, E Empire, G the lane guide.
 
   Their knockback also comes from the boss's position. Decide on a damage type of their own (`bypasses_shield`, and
   `no_knockback` for falling ones, as the sun fire's type) or a framework option on `strike`.
-- [ ] **`passiveTick` during a stagger** (G, T): auras and ambient hazards keep running (Magma heat and burn clock, Storm
-  strikes). Decide whether a stagger pauses them.
-- [ ] **The stage-change explosion hides the boss** (S, E): `CelestialBoss` starts every TRANSITION with two
+- [x] **`passiveTick` during a stagger** (G, T): auras and ambient hazards keep running (Magma heat and burn clock, Storm
+  strikes). Decide whether a stagger pauses them. Done in cfe1db5: the boss's own auras and ambient attacks moved to
+  `auraTick`, never called while staggered (the Magma heat, the Storm's strikes from the sky, the Void darkness, the
+  Herald's kindling); what it placed stays in `passiveTick` and runs on (streams, pools, the burn clock, rods, the
+  throne, sun fire, pylons, rifts, choir crystals).
+- [x] **The stage-change explosion hides the boss** (S, E): `CelestialBoss` starts every TRANSITION with two
   `EXPLOSION_EMITTER`s at the boss's middle, which cover it for about 12 ticks under the title card (rule 4.6). Shrink or
-  replace it, here or in the Fx 2.0 pass.
-- [ ] **`SafePush.burns()` names `stars.SunFireBlock`** (S): move unsafe landing ground (lava, fire, magma, sun fire) to a
-  block tag so `boss/` names no lane's block.
-- [ ] **One "ground under a player" helper in `ZoneGround`** (S): `groundY(level, x, z, e.getY(), depth)` starts 2 blocks
+  replace it, here or in the Fx 2.0 pass. Done in 1ecb40a: `stageBurst`, ground dust out along the ground and a ring of
+  the stage colour just outside the body, plus the boom (Fx 2.0 replaces it). Re-shot: the Ender Colossus's
+  `phase2_t4` and `_t12` and the Frost Titan's `phase2_t10` show the whole body under the card (the Frost frame had
+  white arcs over it before).
+- [x] **`SafePush.burns()` names `stars.SunFireBlock`** (S): move unsafe landing ground (lava, fire, magma, sun fire) to a
+  block tag so `boss/` names no lane's block. Done in 3cfaeb8: `celestialascent:unsafe_landing` (fire and soul fire,
+  campfires while lit, lava, magma, sun fire), filled in `BlockTagGen`.
+- [x] **One "ground under a player" helper in `ZoneGround`** (S): `groundY(level, x, z, e.getY(), depth)` starts 2 blocks
   above the feet, so a zone lands on a low roof over the player. Move `SunHerald.groundUnder` (from the feet down, a
   door, ladder or open trapdoor is no wall) to `ZoneGround` and use it wherever a boss puts a zone under a player.
+  Done in 4cadbfd: `ZoneGround.groundUnder`, `CelestialBoss.groundUnder` / `groundAtFeet`, used by every zone under or
+  right by a creature (Frost, Magma, Storm, Tide, Sentinel mortars, Seraph and Leviathan `aimGround`, Void).
 - [ ] **Spinning bones, blends, stage postures** (T, E): move the Void Sovereign's halo and chest star onto the Titans
   lane's `spinningBones`, then blend "main" 5 ticks (its walk cuts stop jumping) and give its stages postures; the same
   for any other boss with blend 0.
-- [ ] **`groundingPulseWithoutOwnAntiAir` needs a test boss of its own** (G, T): every ground boss has its own anti-air
-  now, so the test falls back to forcing the pulse on a Frost Titan and no longer tests the AI rule choosing it.
-- [ ] **Tests timed by test ticks** (merge): check the boss-heavy tests for timing by the test's ticks where a late
-  first boss tick would break them (see "The late-ticking boss"); time them by the boss's `tickCount`.
-- [ ] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
-  `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change").
+- [x] **`groundingPulseWithoutOwnAntiAir` needs a test boss of its own** (G, T): every ground boss has its own anti-air
+  now, so the test falls back to forcing the pulse on a Frost Titan and no longer tests the AI rule choosing it. Done in
+  d7c05ad: `test/TestBoss`, a ground boss without anti-air registered nowhere (it borrows the Frost Titan's type).
+- [x] **Tests timed by test ticks** (merge): check the boss-heavy tests for timing by the test's ticks where a late
+  first boss tick would break them (see "The late-ticking boss"); time them by the boss's `tickCount`. Done in b0cd51a
+  and ce562d9, see "The late-ticking boss" for what is left.
+- [x] **Watch the flakes seen once**: Storm `arenaChangesOffFallsBack`, `stormDashRuns`; Seraph
+  `arenaChangesOffFallsBack` ("the well struck the player standing in it after the stage change"); Magma
+  `cataclysmEruptsTwoSets` ("fissure hits: expected 2 but was 1"). Watched in step B: none of the four failed in 15 full
+  runs (a first loop of 4 just before ac63bf9 and a second of 11 at cb11e03; 10 of the 11 passed all 839). What did fail
+  in those runs: `abyssalStoneAndThePits` and `orphanedGuardLeavesAfterAReload` (first loop; fixed in ac63bf9 and
+  cb11e03), `devourCircleStaysOnTheIsland` (second loop, run 4: the leviathan in a chunk forced for the test ticked late
+  past its timeout; it was on its clock already, the timeouts of it and `tidePullStopsAtTheEdge` got room, 14c7f6e). Two
+  more in the closing runs, both tests reaching into each other (5f5860b): `dashGoesPastItsTarget` (a static field of a
+  test beside it, whose circles go under every player within 24, gave its player a damage cooldown) and
+  `abyssalStoneHoldsInALiveArena` (its point beyond the arena's reach lay in another test's arena); the static field
+  tests and the stone test run in batches of their own now. And once, in the closing runs, the Leviathan's
+  `arenaChangesOffFallsBack` ("the rim became rifts": none four boss ticks after its health went below stage 3; on its
+  clock already, cause not found): its message now tells the phase, scene, health, ticks, lag, rim columns, home and
+  position (f3b2f7a). With `-Dcelestialascent.test.lateBoss=5` only the five known reload tests fail
+  (`guardsOutliveAnUnloadAndStayLinked`, `lateRodWarningAfterAReloadSkipsTheCycle`, `transitionSurvivesReload`,
+  `nextKindleSurvivesAReload`, `ringsDueAfterALoadComeOneAtATime`). After step B the suite (843) passed three times in a
+  row.
+- [x] **Blink teleports slide on the client** (coordinator): vanilla lerps a teleported mob over 3 client ticks. Done in
+  36a390c: `CelestialBoss.lerpTo` snaps a move of more than `SNAP_DISTANCE` (4) blocks, old positions too. The Void
+  tour's `shadow_step_m5` (a tick after the step) shows it at its spot behind the target, its puff left behind.
+  Step B (166b145): the distance rule snapped fast real moves too (a boss sends its position every 3 ticks, so the
+  Storm dash came in 9-block steps and drew as hops). Now only an announced blink snaps: every boss teleport calls
+  `announceBlink(to)` (`CelestialBoss.teleportTo` does), which broadcasts `BLINK_EVENT`; the client snaps the next move
+  that event flags (`snapsOnLerp`) and glides everything else as vanilla does. The showcase's `boss2_motion_*` steps
+  log the client's moves tick by tick (`[MotionCheck]`). Step B review (ae08477): a teleport to where the boss stands
+  announces nothing (`blinkMoves`; its flag waited for a move that never came and snapped the next real one), and the
+  client's flag logic is the static `blinkLerp`, tested step by step (`blinkFlagIsUsedUpKeptOrDropped`).
+- [x] **The Magma Titan's `strike` override** (coordinator) left a refused hit's victim with no damage cooldown. Done in
+  d0f002f: the cooldown and the burn's mark are put back (kept as the titan's own override).
+- [x] **The void-mode Collapse** (coordinator; Void Sovereign N1): one raised block called the cave-in off over the whole
+  circle. Done in e78273a: the collapse circles and `ThroneY` take the most common ground (ties to the higher).
+- [x] **A leftover Sentinel Construct** (coordinator) 2 blocks off an old floor after a passing test. Traced in f5f17c4:
+  no mob of ours stays loaded at the end of a run, but a boss carried out of its test's loaded ground (a teleport, a
+  blink, a throw) into a chunk that is not loaded is unloaded and saved with it at once, past its test's discard and
+  succeed()'s sweep (homeTeleportWaitsForTheAttack every run; lowHovererMeetsTheFireGeyser,
+  shadowStepComesOutBehindItsTarget, bulletsLandAtMostOneEveryGap in one run), and comes back when a later test or run
+  loads that chunk. `FailedTestCleanup.dropLeftovers` drops a mob of ours that loads from disk outside every running
+  test's ground; homeTeleportWaitsForTheAttack holds its home chunk loaded.
+- [x] **Frozen showcase frames show one tick on** (coordinator): documented in LANE-GUIDE §7 (b780508), not changed (the
+  `/tick step` counts are spread over every tour).
 - Dropped: `findReady(predicate, target)` (G). No lane wrote that loop.
+
+**Step B: the review fixes of step A** (all done):
+- [x] **The blink signal** (above, 166b145).
+- [x] **`FailedTestCleanup` and tests that hold ground** (79e5677): `holdGround(GameTestHelper, AABB)` holds an area far
+  from a test's floor as its ground while it runs (released as it is done): the island tests (`forceAround` of the
+  Leviathan and the Herald), the Colossus's forced chunks (`tickArea`), the home teleport's home chunk; the Ruins 2.0
+  tests far away use it next. A mob of this mod loaded from disk whose UUID did not join fresh this server session (an
+  earlier run's) is dropped wherever it loads, inside a new test's bounds too. The cheap checks come first.
+- [x] **Hazards and blows** (de56fc0): the Storm's `sky_bolt` is a hazard, the Tide's undertow crash a blow (the table
+  below), its throw through `SafePush.of`.
+- [x] **The Leviathan's burrow burst** (3a2dbc9) throws its victims out of its circle (`BURROW_THROW`, away from the
+  middle), no longer straight up onto the Leviathan.
+- [x] **The Herald's kindling** (5baf8ce) waits through a stagger as long as it lasted (no catch-up on the first tick).
+- [x] **`TestBoss` is never saved; `LATE_START` only in development** (6e4c779). Its doc corrected in the step B
+  review (5022d78): never saved also means never unloaded (vanilla stores and unloads only saved entities), so an
+  unload keeps it in memory in its section.
+
+**Step B review: the coordinator's review of step B** (all done; the suite, 847, passed after it):
+- [x] **The orphaned-tide watch never started on a real chunk unload** (cadd19b). Vanilla's chunk unload ends a
+  titan's tracking first (the chunk goes out of reach, `stopTracking`: `onRemovedFromLevel` with no removal reason yet)
+  and marks it `UNLOADED_TO_CHUNK` only as it stores it, when that removal ends no tracking; the hand-off waited for
+  that reason and only the tests, which set it on a tracked titan, ever saw it. It now hands off as the tracking ends
+  without a removal; a titan whose chunk comes back into reach before it unloads (no `onAddedToLevel` then) looks its
+  tide up again on its next tick, so no watch is left on its old water. Tested with the real paths: a far held chunk let
+  go (`tideOrphanedByARealChunkUnload`) and the entity manager out of reach and back in one tick
+  (`tideComesBackWithItsTitanBeforeTheUnload`); both failed without the fix. LANE-GUIDE §6 says why a test's
+  `setRemoved(UNLOADED_TO_CHUNK)` does not show what the hooks see.
+- [x] **`TestBoss`'s doc** (5022d78, above).
+- [x] **The blink flag** (ae08477, above). `isEnemy` has its javadoc back.
+- [x] **The Void stone's spare** (0b402e8) holds through short gaps without an enemy player target (`ARENA_GRACE`, 100
+  ticks); its set's doc no longer says "ticked lately".
+- [x] **`takeBackWater`'s rare case** documented (5022d78): a slab a player waterlogged with their own water where the
+  boss's water was is dried too.
+- [x] **`StormWeather` with the weather cycle turned off mid-fight** (338d245): the end puts the weather back whatever
+  the storm's age while it thunders (`weatherComesBackWithTheCycleTurnedOff`).
+
+### Hazards and blows
+
+The coordinator's rule (phase 3): area and environmental hazards pass shields and knock nobody back
+(`CelestialBoss.strikeHazard`, damage type `celestialascent:boss_hazard`: `#bypasses_shield`, `#no_knockback`, scaled
+like `mob_attack`, credited to the boss, death message "%1$s was caught in the onslaught of %2$s"); directed blows stay
+`strike` (`mob_attack`: a shield raised toward the boss blocks them, and they knock back away from the boss). What each
+boss's hits are now:
+
+- **hazard**: burns, streams, pools, fire patches, damage over time; what falls from above or rises from below; an
+  expanding nova or ring aimed at no one;
+- **blow**: melee, charges, thrown or shot projectiles, beams and bolts aimed at a player, a blast round the boss, a wave
+  it sends at its target along a line.
+
+A push a hazard gives on purpose (a geyser's lift, a meteor's throw out of its circle) stays the move's own. Minions'
+hits stay blows. Tests: `Bosses2Tests.hazardPassesAShieldWithoutKnockback` (the framework: a hazard passes the shield
+with no knockback, a blow is still blocked and knocks back), `HazardTests` (one hazard each of the Magma, Storm and
+Tide Titans, the Sun Herald, the Astral Seraph and the Void Sovereign, forced on a shielded player; the Storm's sky bolt
+on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash blocked as a blow, `tideUndertowCrashIsABlow`).
+
+| Boss | Hazards | Blows |
+|---|---|---|
+| Frost Titan | blizzard's stings and its spikes under creatures; avalanche (falls); absolute_zero's freeze; shatter (the frost bursts); the frost line (fallback) | frost_breath (a cone aimed); frozen_grasp; slam, slam_triple; ice_spikes (a wave run from it at the target); icicle_volley |
+| Tide Titan | whirlpool's eye (the current stings); bubble_prison's sting; the tide field (fallback) | trident_throw, trident_volley (projectiles); tidal_wave and tsunami (waves it sends at the target); riptide_lunge; water_jet (aimed); undertow's crash (a blast round it; phase 3 step B) |
+| Storm Titan | lightning_call (bolts from the sky on circles); static_field; tempest's ring; eye_of_storm's wall (closing in from outside); the sky's strikes; the rods and storm points; sky_bolt (lightning from the sky on the flier; phase 3 step B) | wind_gust; thunder_clap; thunder_spear (thrown, bursts where it lands); chain_lightning (a bolt aimed at a target, leaping on); storm_dash |
+| Magma Titan | the burn clock (streams, pools, crack hazards, the heat); meteor (falls); fire_geyser and lava_geysers (from below); cataclysm's fissures (erupt from below); molten_rain's globs | eruption (a blast round it); flame_breath (a cone aimed); magma_fist's punch and the crack line it runs on |
+| Sentinel Construct | mortar_salvo's shells (lobbed, fall on circles); the pylons' zaps | laser, sweep_laser, tracking_laser, overload (beams from it); stomp; charge |
+| Ender Colossus | inversion's slam down (gravity); gravity_well's crush | void_slam; ender_beam; rift_blink's blast where it steps out; portal_ambush; sky_inversion (a tether aimed); the shulker bullets (projectiles with their own damage) |
+| Void Sovereign | void_meteors (fall); black_hole's core (damage over time); collapse (the ground caves in); the throne's band | void_cleave; abyssal_rend (a wedge aimed); shadow_step; void_snare and void_chains' yank (chains from it); unmaking's blast (round it where it steps out) |
+| Astral Seraph | light_lances (fall); radiant_nova (a ring racing out); judgement_beam (from the sky); the choir's burst; the radiant wells (fallback) | wing_gust; dive; halo_disc (thrown); feather_storm (volleys down a cone) |
+| Nebula Leviathan | coil's squeezes (from all round, again and again); star_rain (falls); burrow_dive's burst (from below); the rim's rifts (fallback) | void_bite; nebula_breath (aimed); tail_whip; devour's swallow and gravity_tide's crush (its maw) |
+| Sun Herald | corona_ring (a ring racing out); eclipse's pillars (from above); supernova (burns everyone in the open); heliacal_rise's rain globs; its sun fire (its own `sun_fire` type, kept: also past shields, no knockback) | solar_flare (a beam aimed); sunburst (a blast round it); dawn_blade; skyward_spears, sunspear_volley (thrown); the heliacal landing |
 
 ### Per boss
 
-- [ ] **Tide** (T): `WHIRL_PULL` 0.09 to `SafePush.walkablePull` (the land cap is 0.0733); the drain's edge cases with
-  chunks unloaded; a waterlogged slab keeps its water.
-- [ ] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
-  the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed.
+- [x] **Tide** (T): `WHIRL_PULL` 0.09 to `SafePush.walkablePull` (the land cap is 0.0733); the drain's edge cases with
+  chunks unloaded; a waterlogged slab keeps its water. Done in c7f65ae: the whirl's pull and spin each go through
+  walkablePull; the land draw is 0.073, just under the cap (it settles at 0.088 against a walker's 0.098: still strong,
+  a walker only just gets out), off land 0.9 of the victim's own push. The undertow keeps its own pull (its design draws
+  a walker in); step B, the coordinator's decision (fa4194d): it is "sprint out", not "walk out", in every medium. On
+  land it stays as it was (0.09, settling at 0.108 between a walker's 0.098 and a sprinter's 0.127); on ice, in water
+  and in the air it was unscaled (in water a tenth of it, which still settled at 0.081 against a sprint-swimmer's
+  0.0196) and now goes through `SafePush.sprintablePull`: walkablePull's formula with the victim's own push sprinting
+  there (`ownPush(victim, true)`: 1.3 times the walk on the ground, a player's 0.026 in the air, the swim's 0.02 in
+  water with the sprint-swimmer's 0.9 friction) and the same 0.9 cap. A sprinter gets away everywhere; on ice and in the
+  air the pull settles above a walker's push; in water a swim pushes the same sprinting or not, so a wader gets away too
+  (`sprintablePullOnLand`, `sprintablePullStaysSprintableInEveryMedium`, `sprintSwimmerEscapesTheUndertowInTheTide`,
+  `undertowCanBeSprintedOutOffLand`; `PULL_IN_WATER` is gone). And 6268ec5: a level's unload lets go of its orphaned
+  tides (`levelUnloadLetsGoOfItsOrphanedTides`). And 9ef9110: a titan unloaded with its tide standing hands it to
+  `TideWatch` (`ORPHANS`), which drains it through the record when it opens; an early end makes the layers in unloaded
+  chunks due at once (`ArenaEditData.expire`); a player's block that took the boss's water in gives it back as the
+  record ends (`takeBackWater`), with or without the titan. Corrected in the step B review (cadd19b): the hand-off
+  happens as the titan's tracking ends (its chunk out of reach, no removal reason yet), not on `UNLOADED_TO_CHUNK`,
+  which a real unload never shows the hook; a titan whose chunk comes back before it unloads takes the tide back on its
+  next tick.
+- [x] **Storm** (T): the eye pull to `SafePush.walkablePull`; two Storm Titans in one level save each other's storm as
+  the weather; a sky strike and a rod strike within 10 ticks: the second is swallowed. Done in 81f9f29 (the eye's pull
+  through walkablePull, unchanged on land), 939c193 (`StormWeather`: the weather before the storm is the level's,
+  reference-counted by the titans that hold the storm; the last to let go restores it) and 831011f (a sky strike due
+  within `STRIKE_GAP` 11 ticks of the rods' strike warns longer and falls after it). Step B review (338d245): with
+  `doWeatherCycle` turned off mid-fight the last to let go restores a storm still thundering whatever its age.
 - [ ] **Magma** (T): the obsidian shell as model parts instead of block displays moved at 20 Hz (with Fx 2.0).
-- [ ] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
+- [x] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
   (`NebulaLeviathan.java:692`) lead by `getDeltaMovement()`, which never holds a player's walking on the server: use
-  `getKnownMovement()`, as the Herald's rain does.
-- [ ] **Herald** (S): the eclipse misses a player climbing a ladder higher than `Telegraph.REACH_UP` (its circle goes on
+  `getKnownMovement()`, as the Herald's rain does. Done in 438962d (`lanceLead`, `starLead`).
+- [x] **Herald** (S): the eclipse misses a player climbing a ladder higher than `Telegraph.REACH_UP` (its circle goes on
   the floor below): a column hit for the pillar, as the anti-air moves have. The supernova does not reach a player more
-  than ~40 blocks above its core (accepted unless it plays badly).
-- [ ] **Void Sovereign** (E): the Abyss's own cracking stone sinks under a standing player inside a live arena, outside
+  than ~40 blocks above its core (accepted unless it plays badly). Done in 501b315: the pillar strikes the column over
+  its circle up to `ECLIPSE_HEIGHT` (24); `enemiesInColumn` is one framework method now (it was the Seraph's and the
+  Leviathan's own). The supernova stays as accepted.
+- [x] **Void Sovereign** (E): the Abyss's own cracking stone sinks under a standing player inside a live arena, outside
   any record (refill by its raw 1200 ticks); only the pits and the holes beside them are spared
-  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone.
+  (`AbyssalStoneBlock.pitFloor`). Record or spare the arena's stone. Done in bd73f58 and ac63bf9: spared
+  (`AbyssalStoneBlock.sparedByAnArena`, `VoidSovereign.arenaHolds`: within `ArenaEdits.RADIUS` of the home of a
+  Sovereign fighting a player, its AI on; an idle one spares nothing, nor do two tests' Sovereigns a grid step apart
+  spare each other's floor); a record would race the raw refill. Step B review (0b402e8): "fighting" includes a gap of
+  up to `ARENA_GRACE` (100) ticks since its last enemy player target.
 - [ ] **Confirm in a real client** (E; test players have no physics): the black hole and the gravity well can be walked
   out of on land, packed ice, water and in the air (a sprint-jump).
 
@@ -168,17 +414,26 @@ T Titans, S Stars, E Empire, G the lane guide.
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 
-- [ ] **All nine bosses** (T, S, E): their effects are still particles and block displays. The lists are in the lane
-  notes: "Effects for stage c to replace (Fx 2.0)" (Storm), "Effects for the effects pass (Fx 2.0)" (Magma), "Effects
-  for the Fx 2.0 pass" (Herald), "Effects for Fx 2.0" (Void Sovereign). The other five bosses have no list of their own:
-  take their effects from their moveset tables (the Sentinel and the Colossus: lasers, cannon fire, rifts, bullets,
-  portals, the crystals' beams). The Herald's flare beam should start at the staff's sun (a model point).
+The renderer is in the base since the Fx 2.0 merge (91071ca, "The Fx 2.0 merge" above); the per-boss effects pass
+(stage c) is merged too, through `CelestialBoss.fx(...)` / `attackFx(...)` and LANE-GUIDE §3.10.
+
+- [x] **All ten bosses** (stage c, merged into the base: "The stage-c effects merge" above): the Storm and Magma Titans
+  (T2), the Frost and Tide Titans (T1), the Astral Seraph, the Nebula Leviathan and the Sun Herald (Stars), the Sentinel
+  Construct, the Ender Colossus and the Void Sovereign (Empire), each lane's notes "Effects (stage c)".
+- [x] **Frost Titan** (stage c, `feature/bosses-2-titans`): FROST-PILOT-NOTES "Effects (stage c)". Accepted deviations
+  from the Fx spec §2: the ice spikes (the line, the slam rings, the blizzard's) are crystal walls (ice walls' crystal
+  clusters), not solid displays shattering into debris; absolute zero's frost lies only round the titan (radius 5, a frost
+  pool costs its square), not over the whole arena (diamond dust fills the arena instead).
+- [x] **Tide Titan** (stage c, `feature/bosses-2-titans`): LANE-NOTES-titans "Effects (stage c)". Accepted deviations
+  from the Fx spec §2: the whirlpool has no spout (the titan stands in its eye); the waves' foot is on the tide's bed (the
+  ground), their lower part hidden by the real water they rise out of.
 
 ### Docs
 
-- [ ] **`BossKnockback.Ally`** (E): document it in LANE-GUIDE §3.6 (allies) and §8 ("Knockback is the framework's" still
+- [x] **`BossKnockback.Ally`** (E; done in 7f1dc7d): document it in LANE-GUIDE §3.6 (allies) and §8 ("Knockback is the framework's" still
   says the Void Sovereign's wraiths are not covered), and in `BossKnockback`'s class javadoc.
-- [ ] **The Codex** still says "four phases" for the Void Sovereign (E; the guide chapter).
+- [x] **The Codex** still says "four phases" for the Void Sovereign (E; the guide chapter). Done in e261750: "three
+  stages" / "drei Stufen", lang regenerated.
 
 ### Port pass (sub-project E)
 
@@ -186,4 +441,6 @@ T Titans, S Stars, E Empire, G the lane guide.
 - [ ] `VoidWraith.doHurtTarget` copies vanilla's (to send a Knockback weapon's push through `BossKnockback.knockback`);
   its signature changes in 1.21.2 and later (E).
 - [ ] The Storm Titan's lightning rod: newer versions add weathering copper parts (T).
-- [ ] The sun fire's data-driven damage type needs its JSON in each port's data pack (`SunFireDamage.of` looks it up).
+- [ ] The sun fire's data-driven damage type needs its JSON in each port's data pack (`SunFireDamage.of` looks it up), and
+  so does the boss hazard's (`BossHazardDamage.of`, `celestialascent:boss_hazard`, with its two damage type tags), and the
+  block tag `celestialascent:unsafe_landing`.

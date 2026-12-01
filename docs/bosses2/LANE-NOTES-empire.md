@@ -266,6 +266,83 @@ blend, no turn.
   with its own 96-tick clip it no longer shows one. Another unconverted boss (the Void Sovereign, now that the Colossus is
   converted too) would do until every boss is converted.
 
+### Effects (stage c)
+
+Fx 2.0 effects in `empire/SentinelConstruct.java` (and the tether in `empire/ShieldDrone.java`), with the lane's shared
+helpers in `empire/EmpireFx.java` (a run's effects, instant beams, `touches`, beams of void, rifts, projectiles drawn as
+a body and a trail); tests in `test/SentinelFxTests.java`, the real stage-3 mix in `test/EmpireFxMixTests.java`, shots in
+`Showcase.sentinelFxShots()` (`-PshowcaseOnly='boss2_sentinel_construct_fx_.*'`). Its colour: violet `0xB06BFF`
+(`VIOLET`); the mending beams a paler `0xC9B8FF` (`MEND`); the shells' trail and bursts darker (`SHELL_TRAIL` `0x6A30B8`,
+`SHELL_FLASH` `0x7A44C4`). Every block display and every vanilla puff is gone (sparks stay as accents); its lasers, low
+beams, tethers and mending beams are Fx 2.0 beams and arcs **re-aimed every tick** (`Fx2.Handle.aim`, added in this
+stage, see the guide's 3.10 "Added in stage c").
+
+| Move | What it draws |
+|---|---|
+| `laser` | a thin violet sight line (`SIGHT_GLOW` 0.07) shooting out from its eye along the aim and following it freely; over the last 4 windup ticks a wider flare beam (0.26) swells along it as the line fades; on the impact the firing laser (glow 0.34, core 0.06: a thin white core in a wide violet glow, pulsing) stands at its full reach at once (`INSTANT`: started 6 ticks in the past) and turns after its target at 2.5 degrees a tick; it dies down on the window's last tick (never left standing unaimed); a spark accent where it strikes |
+| `tracking_laser` | the same sight line and flare on the flier; the strike a wider beam (0.46) at once, dying down as its window ends |
+| `sweep_laser`, `overload` | the low beam: a pulsing violet beam along the ground from its pivot (its centre at `BEAM_HEIGHT`) to its reach or the first block, and a drop from its eye onto it 2.2 blocks out (looks only), both re-aimed to the turn every tick (the clients ease them round between ticks); it dies down on the last ACTIVE tick. The overload's windup: arcs crackling up from the ground round its feet into its core, more and from farther out as the burst comes; its burst a low shell of light at its feet |
+| `stomp` | a low shell of violet light swelling over the 4.5 circle and popping, a ring of light along its edge, chunks of ground thrown out, sparks |
+| `mortar_salvo` | each shell a ball of its violet light (`SHELL_BODY` 0.32) flying a mortar's arc out of its back onto its circle (`shellPath`: 6 blocks over the straight line at its top, a quarter block more a block across), a dark violet trail behind it (4 ticks of its path), both re-aimed every tick and sent two ticks ahead of the clients' ease (`EmpireFx.Shot`), so it is drawn reaching its spot on the tick it lands; there a darker violet shell over exactly its 2.5 circle, ground chunks and shards (armour pieces tinted crying obsidian), sparks |
+| `charge` | a streak of its violet light (glow 0.55) at chest height trailing it from where the ram began (at most 7 behind), re-aimed as it rams and dying down as the ram ends; its feet scrape the ground every other tick (chunks of it kicked out behind, sparks) |
+| `shield_drones` | a bubble of violet light round it as the shield comes up, and again (shorter) when a hit glances off; each linked drone's tether a crackling violet arc from the drone to its chest, the Construct's effect, re-aimed as the drone orbits (the arc keeps its crackle and follows: `BoltPainter`), stopped as the drone dies |
+| `self_repair` | two pale pulsing mending beams from the plates' rune circles into its core, re-aimed as it turns; broken off, a flash of its light bursting from its core, arcs flung out of it, sparks |
+| pylons | a crackle over a pylon's end rod while its warning circle fills; the zap a violet arc to each one struck; as a pylon stands (risen at stage 2, rebuilt at stage 3) an arc from its core to the rod |
+| hidden target | the burn: an instant beam from its eye to the cover, sparks there |
+| ambient | no vanilla portal squares (`ambientParticle` null): every 37 ticks a short violet arc jumps across its frame |
+| stage change | its own burst (`stageBurst`, the framework's ground ring replaced): a low shell of light round its feet, ground chunks thrown out low, arcs from its shoulders to its core and from its core to the ground; nothing over its body (it stands clear above the card) |
+| intro | each power surge an arc across its chest, shoulder to shoulder through the core; online: a ring of light running out round its feet and a low shell popping |
+| death | each short circuit an arc from the part breaking loose into its core (sparks as accents); the overload a bubble of violet light bursting from its core and its armour plates (debris tinted purpur, obsidian, crying obsidian) flying off and clattering down round it |
+
+**Hits from the drawn shapes.**
+- Every hit that reads an effect reads it as it was sent and last aimed: the handle's `spec()` (its seed filled in by
+  `BossFx.start`), never the local spec it was made from.
+- The low beams hit through `Fx2Hits.beamSweepHits` between the ground beam's spec the tick before and now, so the hit
+  is what the ease the clients draw crossed (a fast sweep never jumps a player between two ticks). The zone gate
+  (`zone.contains`) and the cover ray from the pivot stay; the hand-rolled yaw slice and the box-height band are gone.
+  The old check was a band of plus or minus 0.15 round `BEAM_HEIGHT` (feet above 0.85 cleared it, 0.15 to each side);
+  the drawn beam's radius is 0.2 (`Fx2Hits.beamRadius`: core 0.06 and half the glow), so feet above 0.9 clear it and it
+  reaches 0.2 to each side. The drop from the eye does not hit (it is over the heads it passes), so a player hugging the
+  Construct is still struck by the ground beam under the drop. `SentinelFxTests.sweepHitsWhatItIsDrawnCrossing`.
+- The laser's three hits and the tracking strike read `Fx2Hits.beamHits` on the beam as drawn that tick (radius 0.2,
+  the 1.x laser's; stopped at the first block).
+- The zaps, the stomp, the shells and the charge stay zone hits (the arcs, shells and streak show them). Damage numbers
+  and the hazard/blow classes are unchanged.
+
+**Budget** (`EmpireFxMixTests.sentinelStageThreeHolds`: its real running effects after its stage-3 change, pylons risen,
+four players, decided at each quality; budgets 70k high): the worst move was the salvo on all four, 19 effects at once
+(cap 64), 14.0k high / 8.7k medium / 5.7k low; the overload 7 effects, 5.1k / 3.3k / 2.3k; the self repair 4.7k, the
+charge 4.0k, the sweep 2.4k at high.
+
+**Tests** (`SentinelFxTests`): the laser's sight, flare and firing beam (full reach on its first tick, re-aimed after a
+player who steps aside, gone when cut); the lasers die down as their windows end; the sweep's hits on the tick the drawn
+beam crosses each player, its step a tick; the overload all the way round, a newcomer gets its low beam as aimed now; the
+sweep's hits read the handle's spec, seeded, as drawn (`lowHitSpec`); a staggered sweep stops both beams; the shells fly
+as balls of light with their trail, drawn reaching their spot by the tick they land; their shells over their circles
+with debris; the charge's streak trails it from where the ram began and dies down with it; the tethers follow the drones
+and go with a broken one; the stage change's own burst low at its feet; nothing left after the death.
+`SentinelConstructTests`' mending-beam, intro-ring and death checks read the Fx 2.0 effects.
+
+**Known limits.**
+- The low beam's ground part starts at its pivot inside its legs: from the side a short stretch shows between its feet
+  under the drop.
+- A beam re-aimed every tick costs one small packet a tick to each tracking player while it runs.
+- Its shells of light (the stomp, the shell bursts, the stage burst, the overload's burst) still read as translucent
+  lenses with a glowing rim more than as a blast: after the Stars merge they can take `Fx2.RIM` (bit 15, a rim of light,
+  clear face-on) and `Fx2.SPREAD` (bit 7, racing out at a steady speed); no new primitive here.
+- Its lasers wash out toward white by day: the Stars lane's daylight boost will help after the merge.
+- The coordinator unifies daylight at the merge (T2's daytime bolt rim, storm blue, will apply to its violet arcs).
+
+**Shots** (`run/screenshots/ca_boss2_sentinel_construct_fx_*.png`; the look checked on each): `mortar_salvo_t12` and
+`_t12_night` (the shells on their arcs with their trails), `mortar_salvo_t23_high`, `mortar_salvo_t30` (overlapping bursts:
+no white blocks left), `mortar_salvo_t25_eye_night`, `charge_t6` and `_t6_high` (the streak behind it, the scrape), `charge_t2`,
+`self_repair_break_t3` (the flash and arcs), `laser_t3`, `_t3_eye`, `_t3_night`, `tracking_laser_t1` and `_t1_night`. Look
+verdict: the shells read as balls of violet energy on a mortar's arc (by day their trails wash toward white), the charge
+as a dash with a streak and a scrape, the beams and arcs as crisp violet energy; the shells of light are still lenses.
+The dark specks round the flier in the first round's `tracking_laser_t1` were the earlier mortar shots' smoke trails,
+frozen in the air by the showcase's tick freeze: gone with the smoke. The charge shots let the frozen client draw its
+body where it is before the frame (`_moving` is the frame as frozen: a client lags a moving body by a few ticks there).
+
 ## Ender Colossus
 
 Stage a (mechanics, minion, texts, tests) with its review fix round, and stage b (the full animation set, the strict
@@ -790,6 +867,72 @@ tour's end, no `FAIL` line. The run before it (without the end summary) had no `
   it in profile once; the death shots turn it to the camera as they kill it.
 - **The framework's `anim_check_result` comes before this tour** (it is one of the Frost Titan's steps), so its PASS
   in a Colossus run covers only the frames before the Colossus: the tour logs its own summary at its end.
+
+### Effects (stage c)
+
+Fx 2.0 effects in `empire/EnderColossus.java` (and its Riftling's blink in `empire/Riftling.java`), with the lane's
+helpers in `empire/EmpireFx.java`; tests in `test/ColossusFxTests.java`, the real stage-3 mix in
+`test/EmpireFxMixTests.java`, shots in `Showcase.colossusFxShots()` (`-PshowcaseOnly='boss2_ender_colossus_fx_.*'`). Its
+look: void (near-black violet, veins of light, a violet rim) on its end stone; its beams' glow ender violet `0xA64DFF`
+(`ENDER`). Every block-display beam and rift and every explosion puff is gone (portal glints stay as accents).
+
+| Move | What it draws |
+|---|---|
+| `ender_beam` | a beam of void (dark core, violet glow 0.5, core 0.17, pulsing) along the ground from its pivot at hip height to its reach or the first block, a drop from its core onto it 3.5 blocks out (looks only), and its blade: two more pulsing beams of void (glow 0.4) along the same line over it, half way up and `BLADE_HEIGHT` (4.5) over its ground, all re-aimed to the sweep every tick (`Fx2.Handle.aim`); they die down on the last ACTIVE tick. (A sheet of void standing 4.5 high was tried first: it hid the Colossus and, at eye level, filled the view with its texture) |
+| `void_slam` | the spikes (obsidian and purpur displays, kept: solid things) and a low shell of void over the 6.5 circle, popping, end stone chunks thrown out |
+| `rift_blink`, `portal_ambush`, hiding, its guards, its Riftlings | a rift at both ends of every step: an upright swirling disc of void (`EmpireFx.riftSheet`: a shallow funnel whose axis lies flat), round its body as it sinks in and as it comes out; smaller for a guard stepping out and for a Riftling's blink (the Colossus's effect); rift_blink's slam a low shell of void over its circle with end stone. The clients turn a rift toward the camera when it would be seen edge-on (never under 25 degrees) and fade it out right at the camera |
+| `rift_storm` | its four rifts are swirling discs of void hanging where they fire (facing it), for as long as they fire; a flash of void on each shot. Not saved: a Colossus loaded again draws them again for the ticks they have left |
+| `shulker_barrage` | the bullets are vanilla's; each that reaches a creature bursts as a small ball of void (no explosion puff) |
+| `gravity_well` | a dark funnel: a shallow whirlpool of void (`Fx2.SHALLOW`, added in this stage: its bowl stays 0.4 high, so a player across it stands on it, not in it) over the whole pull (16), its arms spiralling into an eye half the crush's radius, turning; drawn open from its first tick (started as far in the past as it takes to open), closing after the lift. The crush: a shell of void slamming down over the circle (7), end stone bursting up |
+| `inversion` | ender-violet star dust (`Fx2.stardust`, density 2, the guide's cap; its colour from its spec: `VolumePainter` now tints star dust with `Spec.color`, a quarter of the motes white-hot) drifting up through its whole circle (16 wide, 7 high) from the windup to the slam: bright enough to read by day, where dark void motes did not; a ring of void under each one it lifts; end stone chunks where each is slammed down |
+| `sky_inversion` | a thin tether of void from its core following the flier, a wider beam of void swelling along it over the last 5 windup ticks, the strike a beam of void at its full reach at once, dying down as its window ends; void motes falling round the flier as gravity turns on it |
+| ambient | no vanilla portal squares: every 40 ticks a puff of void motes drifting up round it |
+| stage change | its own burst (`stageBurst`): a low shell of void round its feet, end stone breaking up, void motes rising; the surge's ring of void (`surgeSpec`, a ring pool out to 3.4) on its clip beat |
+| intro | it climbs out of a rift: a whirlpool of void under it (`portalSpec`, 2.7 to its edge) from the start until it has closed; the ring of End portal frames (displays, kept: props) still rises and sinks round it; a burst of end stone at each fist on the grip (dust kept as accent); the roar a ring of void (`roarSpec`) |
+| death | the blow a small sphere of void at its core; each crack end stone thrown off the part breaking loose; the void under it a whirlpool of void (`VOID_RADIUS` 3.1) from its beat to the close; the collapse a shell of void folding in over it, end stone, purpur and obsidian fragments flying apart and clattering round the void, void motes rushing up |
+
+**Hits from the drawn shapes.**
+- Every hit that reads an effect reads it as it was sent and last aimed: the handle's `spec()` (its seed filled in by
+  `BossFx.start`), never the local spec it was made from.
+- **The ender beam keeps its old reach (the coordinator's call).** It is its most-used attack and its answers are
+  "leave the wedge or take cover", so it strikes everyone in the slice it swept, whatever their height: up to its
+  blade's 4.5 over its ground (`enemiesInColumn`; the old zone reached 2.5 up), through `Fx2Hits.beamSweepHits` on the
+  ground beam's specs as sent, levelled at the pivot and out to its full reach (`flatReach`), against the creature's box
+  flattened to the beam's height: what the clients' ease crossed, seen from above. The cover ray from the pivot stays.
+  The blade's top beam at 4.5 shows that a pillar does not help. `ColossusFxTests.enderBeamHitsAPlayerOnAPillar` (two and
+  four blocks up, and the blade's top beam along the ground beam's line) replaced the pass-under test.
+- gravity_well's pull reaches as far as the funnel is drawn (`wellRadius()`: `Fx2Hits.funnelRadius` at its rim), and
+  the funnel is drawn open from its first tick, so one near its rim is pulled in full from the first pull tick; one just
+  outside the rim is never pulled (tested). The channel ring still shows 16.
+- sky_inversion strikes through `Fx2Hits.beamHits` on the strike beam as drawn (still needing sight and reach).
+- Damage numbers and the hazard/blow classes are unchanged.
+
+**Budget** (`EmpireFxMixTests.colossusStageThreeHolds`: its real running effects after its stage-3 change, four
+players, its guard sent away; budgets 70k high; the last run of three, the numbers move a little with the random spots):
+the gravity well with the storm's rifts still out 12 effects (cap 64), 29.8k high / 19.8k medium / 13.7k low; the rift
+storm 22.8k, the barrage 17.0k, the inversion 16.0k, the ender beam with its blade 10.6k at high.
+
+**Tests** (`ColossusFxTests`): the beam struck each player on the tick the drawn beam crossed them, its step a tick,
+material void, at hip height; players on pillars two and four up are struck, its blade's top beam runs along the ground beam 4.5 over its ground; rift_blink's
+rifts at both ends (and as it steps); rift_storm's discs at the rift spots for as long as they fire; the well's funnel as
+wide as the pull, drawn open from its first tick, its reach the drawn rim (in just inside, never just outside), a
+newcomer gets it at its age; inversion's star dust over the circle drifting up, gone when cut; sky_inversion's tether and
+strike; the stage change's own burst. `EnderColossusTests`' intro, surge and death read the Fx 2.0 effects.
+
+**Known limits.**
+- The intro's portal frames are still displays: a late joiner sees the rift (a long effect) but not the frames.
+- The stomp-like shells (void_slam, the crush) read as translucent lenses with a violet rim rather than a blast: the
+  Stars lane's `Fx2.RIM` (light only) and `SPREAD` after the merge may help the slam's ring; no new primitive here.
+- `portalEdgesToward` (a test hook) reports the round rift's lip (`PORTAL_RADIUS - PORTAL_RIM` to `PORTAL_RADIUS`).
+
+**Shots** (`run/screenshots/ca_boss2_ender_colossus_fx_*.png`): `ender_beam_t10`, `_t10_night`, `_t14_eye`, `_t14_high_night`
+(the three beams of void sweeping together), `ender_beam_t4_high`, `gravity_well_t-36_high` (the funnel open from the
+windup's start), `inversion_t20_eye` and `_t20_eye_night` (violet star dust rising), `rift_blink_t-12_edge` (a rift seen
+edge-on opens into an ellipse), `rift_blink_t-12_near` (right at the camera it is faded out), `rift_blink_t-14`,
+`rift_storm_t30` and `_t30_eye_night`. Look verdict: the beam's blade reads at once as "it reaches up there too" and hides
+nothing; the star dust reads at eye level by day and night, not from 30 blocks up by day; the rifts no longer turn into
+spikes or giant pixels. The giant pixels in `rift_blink_t-4_eye_night` are the Colossus's own model stepping out of its
+rift right beside the camera, not an effect.
 
 ## Warm-up before the Void Sovereign (Colossus and Sentinel polish from the reviews)
 
@@ -1350,6 +1493,80 @@ it does the Colossus: framework-owned, for the effects pass.
     impacts; what is left round them is each attack's own cone of void (Fx 2.0's to replace).
   - `boss2_void_sovereign_anim_check_result`: `[AnimCheck] PASS: 30019 frames watched` (the re-shoot's: `PASS: 21466`),
     no `FAIL` line.
+
+### Effects (stage c)
+
+Fx 2.0 from the start (it never had a particle pass), in `abyss/VoidSovereign.java` with the lane's helpers in
+`empire/EmpireFx.java`; tests in `test/VoidFxTests.java`, the real stage-3 mix in `test/EmpireFxMixTests.java`, shots in
+`Showcase.sovereignFxShots()` (at night on its abyssal stone, a few by day: `-PshowcaseOnly='boss2_void_sovereign_fx_.*'`).
+Its look: void, deep violet-black with a bright violet rim (`VIOLET` `0xB06BFF` where a colour is set). Every particle
+cloud, cone, block-display chain and falling display, every smoke and explosion puff is gone; particles stay as accents
+(a few portal sparks, crack dust, souls).
+
+| Move | What it draws |
+|---|---|
+| `void_cleave`, `shadow_step`'s cleave | its blade: a beam of void (glow 0.42) 1.1 up sweeping the cone from one side to the other over 4 ticks from the impact (re-aimed two ticks ahead of the clients' ease), and behind it, as it passes, the crescent: short sheets of void standing along an arc three quarters out, rising and falling in a flash |
+| `abyssal_rend` | the ground tearing open along its wedge: three low sheets of darkness (void walls, 1.5 and 1.0 high) out to its reach (its middle and either side), stone chunks thrown along it |
+| `shadow_step`, hiding, the Unmaking's blinks | a rift at both ends of every step (an upright swirling disc of void round its body, `EmpireFx.riftSheet`; turned toward the camera when seen edge-on, faded right at it); where it sinks, a column of void motes rushing up over its body; where it comes out, a pool of shadow and a low wisp of void motes round its feet |
+| `void_meteors` | each meteor a ball of void (`METEOR_BODY` 0.9) falling ever faster on a slant (from 24 up, 7 off its spot away from the Sovereign: `meteorPath`) with a pulsing beam of void streaking behind it (4 ticks of its path), both re-aimed every tick and drawn reaching the ground on the tick it lands (`EmpireFx.Shot`); there a shell of void over exactly its 3 circle, crying-obsidian shards and stone chunks bursting out, a flash of violet light at its heart |
+| `black_hole` | a shallow whirlpool of void (`Fx2.SHALLOW`) over the whole pull (14), its eye the core (2.2), open by the time it pulls and closing after; a sphere of void hanging over the eye while it pulls; a few portal sparks |
+| `void_snare` | a chain of void from its chest following the flier: a pulsing beam of void with a violet arc crackling along it; a thicker beam of void swelling along it over the last 5 windup ticks, the strike a beam of void at its full reach at once, dying down as its window ends |
+| `void_chains` | a chain of void from its chest to each chained creature (a pulsing beam of void, glow 0.34, lashing out over the windup, with a violet arc crackling along it: it reads by day and in the dark), following its victim (both re-aimed every tick) for the whole channel; a snap of void where a yank lands |
+| `wraith_call` | each wraith comes out of a small rift |
+| `collapse` | crack dust through the windup (kept); each circle caves in as a pit drawn as a fall into the void (a pool of void on its floor a block down while it is open), stone chunks thrown up; where nothing caves in (a throne runs) a flash of void |
+| `unmaking` | its windup: violet star dust rushing up through a column round it and violet arcs crackling up out of the ground into its chest every 3 ticks, closer as the blink comes (the dust alone was sparse round its big body); each blink's rifts; each blast a shell of void over its 5 circle with stone chunks |
+| `abyssal_throne` | its windup: a ring of void spreading round its feet; the open trenches, from the innermost open ring out to the edge: void motes rising out of them (their capped dark fog wraps whoever stands in them), a ring of void along their inner edge (12 pulsing beams of void, re-aimed onto the new edge as the rings crumble and come back) and short violet arcs crackling over the edge every 9 ticks; drawn again after a load. No pool over them (see the budget) |
+| stage-3 aura | its darkness as a volume of void motes round it (11 wide, 8 high, density 1.1), wrapping whoever stands in it in the renderer's capped void-dark fog; one volume, made again where it stands once it has moved 4 blocks off or runs low (the Darkness effect stays) |
+| ambient | no vanilla dust squares: every 40 ticks a puff of void motes drifting up round it |
+| stage change | its own burst (`stageBurst`): a low shell of void round its feet, stone chunks; the surge's ring of void (`SURGE_RING` 3.6) and motes rushing up on its clip beat |
+| intro | it forms out of the void: a whirlpool of void under it and void motes rising round it until it stands; its star kindles as a small sphere of violet light; the roar a ring of void (`ROAR_RING`) |
+| death | the blow a small sphere of void at its chest; the halo's shatter crying-obsidian shards and glowing star fragments falling round it; stone chunks as its knees land; the void drawn into its star (a sphere of void on it), then its implosion a flash of violet light and a ring of void flung out round its feet (`DEATH_RING`); the last of it void motes drifting up |
+
+**Hits from the drawn shapes.**
+- Every hit that reads an effect reads it as it was sent and last aimed: the handle's `spec()` (its seed filled in by
+  `BossFx.start`), never the local spec it was made from.
+- black_hole's pull reaches as far as its vortex is drawn (`holeRadius()`: `Fx2Hits.funnelRadius` at its rim). The
+  vortex opens over its first 12 ticks (by the impact, 14) and closes over the 12 after the pull, so the pull's reach is
+  its full 14 throughout, as before; one just outside the drawn rim is never pulled (tested).
+- void_snare strikes through `Fx2Hits.beamHits` on the strike beam as drawn (still needing sight and reach).
+- The cleaves, the rend, the meteors, the collapse, the Unmaking's blasts and the throne stay zone hits (the cleave's
+  blade sweeps after its hit landed: looks only). Damage numbers and the hazard/blow classes are unchanged.
+
+**Budget** (`EmpireFxMixTests.sovereignStageThreeHolds`: its real running effects after its stage-3 change, four
+players, its darkness round it, the throne's trenches open under every move after it; budgets 70k high): the worst was
+the meteors on all four with the trenches open, 33 effects at once (cap 64), 45.8k high / 30.9k medium / 20.7k low; the
+black hole 45.0k, the unmaking 34.8k (29 effects), the chains on all four 33.1k, the collapse 29.8k at high. The throne's trenches no
+longer draw a pool: one ring pool 18 wide cost 34.5k of the 70k (a pool's estimate grows with its whole disc, not its
+band) and read as a flat notched ring. A ring pool whose cost follows its band is a missing shared primitive (noted,
+not built).
+
+**Tests** (`VoidFxTests`): the chains are beams of void with an arc along them that follow their victim and go when cut;
+the black hole's vortex is as wide as the pull, open by the impact, its reach the drawn rim (in just inside, never just
+outside), a newcomer gets it at its age; the cleave's blade sweeps the cone with the crescent behind it and goes;
+shadow_step's rifts at both ends; a meteor falls as a ball of void with its beam, drawn reaching the ground by the tick it
+lands, and its shell over its circle with shards; the throne's trenches are motes and a rim of beams (no pool), the same
+beams re-aimed onto the next edge; the stage-3 darkness volume where it stands; the stage change's own burst.
+`VoidSovereignTests`' intro, surge and death read the rings of void as Fx 2.0 effects (and nothing is left after the
+death).
+
+**Known limits.**
+- Its chains are a beam of void and an arc, not linked chain geometry; they run straight.
+- Its stage-3 darkness barely shows from outside (sparse dark motes); inside, its fog is capped, by design.
+- No real-cloud or "starry" sky material: the trenches' "starry void" is the void material, motes and the rim.
+- Its shells of void (the meteors', the Unmaking's) read as translucent lenses with a violet rim rather than a blast.
+
+**Shots** (`run/screenshots/ca_boss2_void_sovereign_fx_*.png`, at night unless `_day`): `void_meteors_t22`, `_t22_day`,
+`_t12_high` (balls of void streaking down on a slant), `void_chains_t20_eye`, `_t20_eye_day`, `_t20`, `_t20_day`, `_t-6` (the
+chains read by day and night), `void_cleave_t2_eye` (the blade at the far edge, the crescent rising behind it),
+`void_cleave_t0`, `_t1`, `_t1_day`, `_t2_high`, `throne` and `throne_ground` (the rim of void along the trenches' edge),
+`shadow_step_t-12_edge` (its rift edge-on, an ellipse), `shadow_step_t-12`, `_t-5`, `_t1_eye`, `void_snare_t-3`, `_t1`,
+`unmaking_t-8` and `_t-8_day` (the windup's arcs), `darkness`, `darkness_inside`. Look verdict: meteors, chains and the
+cleave's blade read clearly by day and by night; the throne now reads through its warning zone and the rim's glowing edge
+(its motes barely show from above); the unmaking's star dust is sparse round its big body, its arcs carry the windup.
+Inside a blast's shell of void (`unmaking_t15_eye`) the camera sees the shell's texture up close.
+
+**At the merge** (not done here): `Fx2.KNOWN_FLAGS` takes the union with T2's (`CLOSING`, `TURBULENT`) and the Stars
+lane's (`SPREAD`, `RIM`); `SHALLOW` joins T2's `Fx2.FLAGS` list and the "13-14 Empire" row of the guide's 3.10 table.
 
 ## Open for phase 3
 

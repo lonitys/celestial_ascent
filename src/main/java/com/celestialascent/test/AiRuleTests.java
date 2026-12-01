@@ -227,14 +227,15 @@ public final class AiRuleTests {
      * The projectile ward reflects: an arrow shot at a warded boss flies back the way it came and belongs to the boss,
      * which takes no damage. The ward lasts 60 ticks, then cannot rise again during its cooldown.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = BATCH)
     public static void wardReflectsArrows(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5)); // out of the arrow's way back
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 13), p);
+        BossClock clock = BossClock.of(h, boss);
         Arrow[] arrow = {null};
         Vec3[] shot = {null};
         float[] health = {0};
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             h.assertTrue(boss.ai().raiseWard(), "the ward rises");
             h.assertTrue(boss.isWarded(), "warded");
             h.assertFalse(boss.ai().raiseWard(), "a second ward while it is up");
@@ -247,7 +248,7 @@ public final class AiRuleTests {
             h.getLevel().addFreshEntity(a);
             arrow[0] = a;
         });
-        h.runAfterDelay(9, () -> {
+        clock.at(9, () -> {
             Arrow a = arrow[0];
             h.assertTrue(a.getOwner() == boss, "the reflected arrow belongs to the boss, owner " + a.getOwner());
             h.assertTrue(a.getDeltaMovement().x < 0, "it flies back, velocity " + a.getDeltaMovement() + " (shot " + shot[0] + ")");
@@ -255,7 +256,7 @@ public final class AiRuleTests {
             CoreTests.eq(h, health[0], boss.getHealth(), "the boss's health");
             a.discard();
         });
-        h.runAfterDelay(2 + BossAi.WARD_TICKS + 4, () -> {
+        clock.at(2 + BossAi.WARD_TICKS + 4, () -> {
             h.assertFalse(boss.isWarded(), "the ward drops after " + BossAi.WARD_TICKS + " ticks");
             h.assertTrue(boss.ai().wardCooldownLeft() > 0, "its cooldown runs");
             h.assertFalse(boss.ai().raiseWard(), "no new ward during the cooldown");
@@ -290,36 +291,37 @@ public final class AiRuleTests {
     }
 
     /**
-     * A ground boss without an anti-air move of its own in its phase answers a flier with the framework's grounding pulse.
-     * The boss is found at run time among the mod's bosses (the lanes give each one its own move, one after another); once
-     * none is left, the pulse is forced on a Frost Titan instead, so it is still checked that it grounds.
+     * A ground boss without an anti-air move of its own answers a flier with the framework's grounding pulse: the AI's
+     * flying rule chooses it, nothing forces it. Every boss of the mod has its own anti-air move now, so the boss is a
+     * {@link TestBoss} (a ground boss with one short melee attack and no anti-air, registered nowhere).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = BATCH, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH, skyAccess = true)
     public static void groundingPulseWithoutOwnAntiAir(GameTestHelper h) {
         ServerPlayer p = flyer(h, new Vec3(8.5, 10, 3.5));
-        EntityType<? extends CelestialBoss> type = null;
-        for (EntityType<?> t : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
-            if (!net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(t).getNamespace().equals(CelestialAscent.MODID)) continue;
-            if (!(t.create(h.getLevel()) instanceof CelestialBoss b) || b instanceof com.celestialascent.boss.FlyingBoss) continue;
-            if (b.moveset().stream().anyMatch(a -> a.isAntiAir() && a.allowedIn(0))) continue;
-            @SuppressWarnings("unchecked")
-            EntityType<? extends CelestialBoss> found = (EntityType<? extends CelestialBoss>) t;
-            type = found;
-            break;
-        }
-        boolean forced = type == null;
-        CelestialBoss boss = boss(h, forced ? Titans.FROST_TITAN.get() : type, new BlockPos(8, 1, 13), p);
-        if (forced) idle(boss);
-        boolean[] pulsed = {false};
+        TestBoss boss = new TestBoss(h.getLevel());
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(new BlockPos(8, 1, 13)));
+        boss.moveTo(at.x, at.y, at.z, 180, 0);
+        boss.skipIntro();
+        h.getLevel().addFreshEntity(boss);
+        h.assertTrue(boss.moveset().stream().noneMatch(BossAttack::isAntiAir), "the test boss has no anti-air move");
+        pin(boss, p);
+        boss.setTarget(p);
         h.onEachTick(() -> {
+            p.setHealth(p.getMaxHealth());
+            if (boss.isAlive()) boss.setTarget(p);
+        });
+        boolean[] pulsed = {false};
+        int[] firstTick = {-1};
+        h.onEachTick(() -> {
+            if (firstTick[0] < 0 && boss.tickCount > 0) firstTick[0] = (int) h.getTick();
             if (boss.currentAttack() == BossAi.GROUNDING_PULSE) pulsed[0] = true;
         });
-        if (forced) h.runAfterDelay(2, () -> boss.forceAttack(BossAi.GROUNDING_PULSE, p));
         h.succeedWhen(() -> {
             h.assertTrue(grounded(p), "grounded");
             h.assertTrue(pulsed[0], "by the grounding pulse");
             h.assertFalse(p.getAbilities().flying, "no longer flying");
-            h.assertTrue(h.getTick() <= 120, "within 120 ticks, at " + h.getTick());
+            // Within 120 of the boss's own ticks: it may start ticking late (a fresh chunk's entities load in wall time).
+            h.assertTrue(h.getTick() - firstTick[0] <= 120, "within 120 boss ticks, at " + (h.getTick() - firstTick[0]));
             done(h, boss, p);
         });
     }
@@ -525,13 +527,14 @@ public final class AiRuleTests {
      * staggered (which also drops its ward), each with a survival player flying 8 blocks up. Neither rule's timer runs,
      * nothing is asked for and no one is grounded until the pause is over; afterwards both players are grounded.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = BATCH, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH, skyAccess = true)
     public static void aiPausedInScenesAndStagger(GameTestHelper h) {
         ServerPlayer pa = flyer(h, new Vec3(3.5, 10, 2.5)), pb = flyer(h, new Vec3(12.5, 10, 2.5));
         CelestialBoss scene = boss(h, Titans.FROST_TITAN.get(), new BlockPos(3, 1, 13), pa);
         CelestialBoss staggered = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 13), pb);
         staggered.getAttribute(Attributes.ARMOR).setBaseValue(0);
         staggered.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+        BossClock clock = new BossClock(h, () -> scene.tickCount <= staggered.tickCount ? scene : staggered);
         List<String> problems = new ArrayList<>();
         int[] paused = {0, 0};
         h.onEachTick(() -> {
@@ -549,18 +552,18 @@ public final class AiRuleTests {
                 if (b.isWarded()) problems.add("warded " + who + " at " + h.getTick());
             }
         });
-        h.runAfterDelay(1, () -> {
+        clock.at(1, () -> {
             scene.setHealth(scene.getMaxHealth() * 0.6f); // its next AI tick begins the stage change
             h.assertTrue(staggered.ai().raiseWard(), "the second boss raises its ward");
             staggered.invulnerableTime = 0;
             staggered.hurt(staggered.damageSources().playerAttack(pb), (float) (0.09 * staggered.effectiveMaxHealth()));
         });
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             h.assertTrue(scene.inScene(), "the first boss is changing stage");
             h.assertTrue(staggered.isStaggered(), "the second boss is staggered");
             h.assertFalse(staggered.isWarded(), "the stagger dropped the ward");
         });
-        h.runAfterDelay(210, () -> {
+        clock.at(210, () -> {
             h.assertTrue(paused[0] >= CelestialBoss.TRANSITION_TICKS - 2, "watched the scene, " + paused[0] + " ticks");
             h.assertTrue(paused[1] >= CelestialBoss.STAGGER_TICKS - 2, "watched the stagger, " + paused[1] + " ticks");
             CoreTests.eq(h, List.of(), problems, "the rules during the pauses");
@@ -740,22 +743,23 @@ public final class AiRuleTests {
      * The boss's own projectile (one the ward sent back, coming home) is an ally's: the ward lets it through, and its
      * damage adds neither poise nor ranged evidence.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
     public static void ownProjectileAddsNoPoise(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
+        BossClock clock = BossClock.of(h, boss);
         idle(boss);
         boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
         float[] health = {0};
         Arrow[] arrow = {null};
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             h.assertTrue(boss.isAlly(boss) && !boss.isAlly(p), "the boss is its own ally, the player is not");
             h.assertTrue(boss.ai().raiseWard(), "the ward rises");
             health[0] = boss.getHealth();
             arrow[0] = arrow(h, boss, new Vec3(6.5, 3.5, 8.5), new Vec3(1, 0, 0), null);
             h.assertTrue(boss.isAlly(arrow[0]), "its own arrow is an ally");
         });
-        h.runAfterDelay(10, () -> {
+        clock.at(10, () -> {
             h.assertTrue(boss.getHealth() < health[0], "its own arrow went through the ward and hit it");
             CoreTests.eq(h, 0f, boss.poise(), "poise from its own arrow");
             CoreTests.eq(h, 0, boss.ai().projectileHits(), "ranged evidence from its own arrow");
@@ -766,14 +770,15 @@ public final class AiRuleTests {
     }
 
     /** Piercing arrows and a multishot volley bounce off the ward like any arrow: all reversed, all the boss's, no damage. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = BATCH)
     public static void wardReflectsPiercingAndMultishot(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
         CelestialBoss boss = boss(h, Titans.FROST_TITAN.get(), new BlockPos(12, 1, 8), p);
+        BossClock clock = BossClock.of(h, boss);
         idle(boss);
         List<Arrow> arrows = new ArrayList<>();
         float[] health = {0};
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             h.assertTrue(boss.ai().raiseWard(), "the ward rises");
             health[0] = boss.getHealth();
             ItemStack crossbow = new ItemStack(Items.CROSSBOW);
@@ -783,7 +788,7 @@ public final class AiRuleTests {
             arrows.add(piercing);
             for (double dz : new double[]{-0.08, 0, 0.08}) arrows.add(arrow(h, p, new Vec3(6.5, 3, 8.5), new Vec3(1, 0, dz), null));
         });
-        h.runAfterDelay(9, () -> {
+        clock.at(9, () -> {
             for (Arrow a : arrows) {
                 h.assertTrue(a.getOwner() == boss, "a reflected arrow is the boss's, owner " + a.getOwner());
                 h.assertTrue(a.getDeltaMovement().x < 0, "it flies back, " + a.getDeltaMovement());

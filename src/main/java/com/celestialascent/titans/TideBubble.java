@@ -1,8 +1,7 @@
 package com.celestialascent.titans;
 
 import com.celestialascent.CelestialAscent;
-import com.celestialascent.core.Fx;
-import com.mojang.math.Transformation;
+import com.celestialascent.core.Fx2;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -11,7 +10,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Interaction;
@@ -19,7 +17,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -28,8 +25,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /**
  * The Tide Titan's water bubble (bubble_prison): it holds one creature still, a little off the ground, for its time
@@ -42,8 +37,9 @@ import org.joml.Vector3f;
  * dies, is removed or changes stage. Its creature keeps its hands free (using an item on the bubble passes through:
  * eating, drinking, blocking) and is taken out of any vehicle.
  *
- * <p>An interaction entity: it has the hitbox that takes the blows and draws nothing itself; its look is an Fx display
- * of blue glass round the creature. Never saved (its type is {@code noSave}), so after a reload no bubble is left.
+ * <p>An interaction entity: it has the hitbox that takes the blows and draws nothing itself; its look is a bubble of
+ * water (its titan's Fx 2.0 sphere) round the creature, stopped as it pops. Never saved (its type is {@code noSave}), so
+ * after a reload no bubble is left.
  */
 public class TideBubble extends Interaction {
     /** How far the bubble lifts its creature off the ground, and how far it reaches round it (blocks). */
@@ -55,8 +51,11 @@ public class TideBubble extends Interaction {
     private LivingEntity victim;
     private Vec3 hold;
     private int life, age, startAir;
-    private Display.BlockDisplay shell;
+    /** The bubble's look (the titan's effect): stopped when it pops before its time. */
+    private Fx2.Handle dome = Fx2.Handle.NONE;
     private boolean popped;
+    /** How far the drawn bubble stands out round its box (blocks): a box's corner stays inside it. */
+    public static final float SKIN = 0.28f;
 
     public TideBubble(EntityType<? extends TideBubble> type, Level level) {
         super(type, level);
@@ -87,9 +86,9 @@ public class TideBubble extends Interaction {
         b.life = life;
         b.startAir = victim.getAirSupply();
         sl.addFreshEntity(b);
-        Transformation shape = new Transformation(new Vector3f(-w / 2f, 0, -w / 2f), new Quaternionf(), new Vector3f(w, h, w), new Quaternionf());
-        b.shell = Fx.block(sl, b.position(), Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState(), shape, life + 2);
-        sl.sendParticles(ParticleTypes.SPLASH, at.x, at.y + h / 2, at.z, 24, w * 0.4, h * 0.3, w * 0.4, 0.2);
+        // Its look: a bubble of water (a whole sphere, Fx 2.0) round the box that holds the creature, popping at its end.
+        b.dome = owner.fx(Fx2.dome(b.position(), w / 2 + SKIN, life + 2).height(h / 2 + SKIN * 0.5).with(Fx2.SPHERE));
+        sl.sendParticles(ParticleTypes.SPLASH, at.x, at.y + h / 2, at.z, 14, w * 0.4, h * 0.3, w * 0.4, 0.2);
         sl.playSound(null, at.x, at.y, at.z, SoundEvents.BUBBLE_COLUMN_UPWARDS_INSIDE, SoundSource.HOSTILE, 1.5f, 0.8f);
         b.pin();
         return b;
@@ -119,7 +118,7 @@ public class TideBubble extends Interaction {
         // No breathing: its breath runs out over the bubble's time, whatever it does meanwhile.
         int air = Math.max(0, startAir - startAir * age / life);
         if (victim.getAirSupply() > air) victim.setAirSupply(air);
-        if (age % TideTitan.BUBBLE_PULSE == 0) owner.hitTarget(victim, TideTitan.BUBBLE_DAMAGE);
+        if (age % TideTitan.BUBBLE_PULSE == 0) owner.strikeHazard(victim, TideTitan.BUBBLE_DAMAGE);
         if (age % 4 == 0 && level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.BUBBLE, hold.x, hold.y + 0.3, hold.z, 3, getBbWidth() * 0.25, 0.2, getBbWidth() * 0.25, 0.05);
         }
@@ -137,7 +136,7 @@ public class TideBubble extends Interaction {
         victim.hurtMarked = true;
     }
 
-    /** The bubble bursts: its creature is free, its glass and hitbox go. */
+    /** The bubble bursts: its creature is free, its water and hitbox go. */
     public void pop() {
         if (popped) return;
         popped = true;
@@ -147,7 +146,7 @@ public class TideBubble extends Interaction {
             sl.sendParticles(ParticleTypes.BUBBLE_POP, c.x, c.y, c.z, 16, getBbWidth() * 0.3, getBbHeight() * 0.3, getBbWidth() * 0.3, 0.1);
             sl.playSound(null, c.x, c.y, c.z, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.HOSTILE, 2f, 0.6f);
         }
-        if (shell != null) shell.discard();
+        dome.stop();
         discard();
     }
 
@@ -221,7 +220,7 @@ public class TideBubble extends Interaction {
 
     @Override
     public void remove(RemovalReason reason) {
-        if (!level().isClientSide && shell != null) shell.discard();
+        if (!level().isClientSide) dome.stop();
         super.remove(reason);
     }
 }

@@ -13,15 +13,11 @@ import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.empire.ShieldDrone;
 import com.celestialascent.progress.Progress;
-import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleType;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -173,10 +169,16 @@ public final class SentinelConstructTests {
         return out;
     }
 
-    /** The effect displays (Fx: beams, flying pieces) within {@code r} blocks of the boss. */
-    private static List<net.minecraft.world.entity.Display.BlockDisplay> fxDisplays(GameTestHelper h, CelestialBoss boss, double r) {
-        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.BlockDisplay.class, boss.getBoundingBox().inflate(r),
-                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG));
+    /** Its mending beams running now (Fx 2.0 beams in the mending colour). */
+    static long mendingBeams(CelestialBoss boss) {
+        return boss.runningFx().stream().filter(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.BEAM
+                && f.spec().color() == SentinelConstruct.MEND).count();
+    }
+
+    /** Its effects running now of a kind (and, for debris, a piece; null: any). */
+    static long running(CelestialBoss boss, com.celestialascent.core.Fx2.Kind kind, com.celestialascent.core.Fx2.Piece piece) {
+        return boss.runningFx().stream().filter(f -> f.spec().kind() == kind
+                && (piece == null || com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == piece)).count();
     }
 
     /** Warning zones of that shape within 20 blocks of the boss ({@code steady}: only steady ones, else only filling ones). */
@@ -300,11 +302,10 @@ public final class SentinelConstructTests {
         h.onEachTick(() -> {
             SentinelConstruct b = held[0];
             if (b == null || b.currentAttack() == null || !b.currentAttack().id.equals("self_repair")) return;
-            int beams = fxDisplays(h, b, 4).size();
+            int beams = (int) mendingBeams(b);
             if (b.currentWindow() == BossAttack.Window.ACTIVE) lastActive[0] = beams;
-            // This look comes after the Construct's tick has moved its attack on to the next tick, and before a display
-            // due in this server tick goes (the scheduler, at its end): beams that go with the channel's last tick show
-            // on 2 recovery looks, beams that outlive it on more.
+            // This look comes after the Construct's tick has moved its attack on to the next tick: beams that live through
+            // the channel's ACTIVE ticks are gone on the first recovery look, beams that outlive it show on more.
             else if (b.inRecovery() && beams > 0) inRecovery[0]++;
         });
         attackRuns(h, "self_repair", 2, MID, false, false, b -> {
@@ -315,8 +316,8 @@ public final class SentinelConstructTests {
             float healed = b.getHealth() / b.getMaxHealth() - before[0];
             h.assertTrue(Math.abs(healed - SentinelConstruct.REPAIR_SHARE) < 0.01f, "it healed " + healed + " of its health");
             h.assertFalse(b.isStaggered(), "an undisturbed repair does not stagger it");
-            CoreTests.eq(h, 4, lastActive[0], "its two mending beams (core and glow each) on the channel's last tick");
-            h.assertTrue(inRecovery[0] <= 2, "the beams go with the channel: seen on " + inRecovery[0] + " recovery looks");
+            CoreTests.eq(h, 2, lastActive[0], "its two mending beams on the channel's last tick");
+            h.assertTrue(inRecovery[0] <= 1, "the beams go with the channel: seen on " + inRecovery[0] + " recovery looks");
         });
     }
 
@@ -698,13 +699,13 @@ public final class SentinelConstructTests {
         });
         h.runAfterDelay(active + 2, () -> {
             CoreTests.eq(h, repair, boss.currentAttack(), "14 % of damage: the repair goes on");
-            CoreTests.eq(h, 4, fxDisplays(h, boss, 4).size(), "its two mending beams (core and glow each) while it mends");
+            CoreTests.eq(h, 2L, mendingBeams(boss), "its two mending beams while it mends");
             hit(h, boss, 0.02);
         });
         h.runAfterDelay(active + 4, () -> {
             h.assertTrue(boss.currentAttack() != repair, "15 %: the repair is broken off");
             h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
-            CoreTests.eq(h, 0, fxDisplays(h, boss, 4).size(), "mending beams left once it is broken off");
+            CoreTests.eq(h, 0L, mendingBeams(boss), "mending beams left once it is broken off");
             done(h, boss, p);
             h.succeed();
         });
@@ -714,16 +715,16 @@ public final class SentinelConstructTests {
 
     /**
      * The intro comes online on the clip's beat ({@link SentinelConstruct#INTRO_ONLINE}, shown {@code clipLag} ticks behind
-     * the scene, INTRO always at speed 1): the ring of light round its feet reaches a watching player on exactly that
-     * INTRO tick and on no other, in the full intro and in the veterans' short one. Each in a batch of its own: no other
+     * the scene, INTRO always at speed 1): the ring of light round its feet (an Fx 2.0 ring of light) starts on exactly
+     * that INTRO tick and on no other, in the full intro and in the veterans' short one. Each in a batch of its own: no other
      * test's effects near the player, and for the veterans every player around must have defeated the Construct.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sentinel_intro")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sentinel_intro")
     public static void introComesOnlineInTheFullIntro(GameTestHelper h) {
         introComesOnline(h, false);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "sentinel_intro_veteran")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sentinel_intro_veteran")
     public static void introComesOnlineInTheVeteransIntro(GameTestHelper h) {
         introComesOnline(h, true);
     }
@@ -745,39 +746,37 @@ public final class SentinelConstructTests {
             }
         }
         SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), AT); // no IntroDone: its first AI tick starts the intro
+        BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
-        Map<Integer, Integer> rings = new HashMap<>(); // INTRO tick -> REVERSE_PORTAL particles the player was sent
+        Map<Integer, Integer> rings = new HashMap<>(); // INTRO tick -> rings of light started
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        double[] ring = {0, 0};
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == BossScene.INTRO) start[0] = boss.sceneStart();
-            int n = particlesSent(p, ParticleTypes.REVERSE_PORTAL);
-            // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
-            if (n > 0 && start[0] >= 0) rings.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+            for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+                if (f.spec().kind() != com.celestialascent.core.Fx2.Kind.POOL || f.spec().material() != com.celestialascent.core.Fx2.Material.LIGHT
+                        || !seen.add(f.id())) continue;
+                ring[0] = f.spec().width();
+                ring[1] = f.spec().inner();
+                // A scheduled effect runs at the end of the server tick, after the tests' look: it shows in the next one.
+                if (start[0] >= 0) rings.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), 1, Integer::sum);
+            }
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             before.forEach((pl, old) -> {
                 if (pl != p) pl.setData(Progress.TYPE, old);
             });
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
             CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
         });
-        h.runAfterDelay(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
+        clock.at(CelestialBoss.INTRO_TICKS_SEEN + 4, () -> {
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + SentinelConstruct.INTRO_ONLINE, boss.introOnlineTick(), "the online tick");
             h.assertTrue(boss.introOnlineTick() < CelestialBoss.INTRO_TICKS_SEEN - 10, "online well before the veterans' intro ends");
             CoreTests.eq(h, List.of(boss.introOnlineTick()), new ArrayList<>(rings.keySet()), "INTRO ticks with the ring of light");
-            h.assertTrue(rings.get(boss.introOnlineTick()) >= 20, "a whole ring: " + rings.get(boss.introOnlineTick()) + " particles");
+            h.assertTrue(ring[1] > 0 && ring[0] > ring[1] && ring[0] > boss.getBbWidth() / 2, "a ring round its feet: " + ring[0] + " / " + ring[1]);
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
-    }
-
-    /** The particles of that type sent to a test player since the last call (its connection keeps every packet; taken out). */
-    private static int particlesSent(ServerPlayer p, ParticleType<?> type) {
-        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return 0;
-        int n = 0;
-        for (Object o = channel.readOutbound(); o != null; o = channel.readOutbound()) {
-            if (o instanceof ClientboundLevelParticlesPacket pk && pk.getParticle().getType() == type) n += Math.max(1, pk.getCount());
-        }
-        return n;
     }
 
     /**
@@ -816,7 +815,10 @@ public final class SentinelConstructTests {
         AiRuleTests.idle(boss);
         int[] flewAt = {-1};
         h.onEachTick(() -> {
-            if (flewAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && fxDisplays(h, boss, 6).size() >= 10) flewAt[0] = boss.deathTime;
+            if (flewAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved()
+                    && running(boss, com.celestialascent.core.Fx2.Kind.DEBRIS, com.celestialascent.core.Fx2.Piece.ARMOR) >= 3) {
+                flewAt[0] = boss.deathTime;
+            }
         });
         h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(7, () -> {
@@ -859,8 +861,8 @@ public final class SentinelConstructTests {
 
     /**
      * The pylons: as stage 2 begins four pylons rise around the Construct (three purpur pillars under an end rod, arena
-     * edits), all standing by the end of the scene; after it, a player at a pylon's foot is zapped, one far from all of
-     * them is not. Once it has died and its death scene is over, every block is as before. In a batch of its own.
+     * edits), all standing by the end of the scene; after it, a player at a pylon's foot is zapped (an arc to it), one far
+     * from all of them is not. Once it has died and its death scene is over, every block is as before. In a batch of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "sentinel_pylons")
     public static void pylonsRiseZapAndGo(GameTestHelper h) {
@@ -872,6 +874,13 @@ public final class SentinelConstructTests {
         AiRuleTests.idle(boss);
         noDrones(h, boss);
         float[] zappedNear = tracker(h, boss, near), zappedFar = tracker(h, boss, far);
+        boolean[] arcToNear = {false};
+        h.onEachTick(() -> { // the zap is drawn as a violet arc to the one it strikes (Fx 2.0)
+            Vec3 chest = near.position().add(0, near.getBbHeight() * 0.6, 0);
+            for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+                if (f.spec().kind() == com.celestialascent.core.Fx2.Kind.ARC && f.spec().to().distanceTo(chest) < 0.6) arcToNear[0] = true;
+            }
+        });
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(START + SentinelConstruct.PYLON_HEIGHT * SentinelConstruct.PYLON_ROW_DELAY + 4, () -> {
             CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "still in its stage change");
@@ -885,6 +894,7 @@ public final class SentinelConstructTests {
         int sceneEnd = START + CelestialBoss.TRANSITION_TICKS + 1;
         h.runAfterDelay(sceneEnd + SentinelConstruct.ZAP_EVERY + 12, () -> {
             h.assertTrue(zappedNear[0] > 0, "the player at a pylon's foot was zapped");
+            h.assertTrue(arcToNear[0], "by a violet arc from the pylon's end rod");
             CoreTests.eq(h, 0f, zappedFar[0], "damage to the player far from the pylons");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });

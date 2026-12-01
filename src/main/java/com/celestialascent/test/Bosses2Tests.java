@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.boss.AttackEndProbe;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossAttack.Window;
 import com.celestialascent.boss.BossCombo;
@@ -42,6 +43,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -259,10 +261,11 @@ public final class Bosses2Tests {
      * one. A chained link keeps its WINDUP unless it has chainSkipsWindup; then it starts at its impact tick and hits on
      * its first tick, too late for a telegraph. As first link, such an attack still plays its windup.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "boss_combos")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "boss_combos")
     public static void comboChainTiming(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
+        BossClock clock = BossClock.of(h, boss);
         Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
         List<String> log = new ArrayList<>();
         List<String> telegraphs = new ArrayList<>();
@@ -283,12 +286,12 @@ public final class Bosses2Tests {
                 .onTick((b, t, i) -> log.add("keep tick " + i + " @" + b.level().getGameTime()))
                 .onImpact((b, t, i) -> log.add("keep impact " + i + " @" + b.level().getGameTime()));
         long[] t0 = {0};
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.setTarget(p[0]);
             t0[0] = h.getLevel().getGameTime();
             boss.forceCombo(BossCombo.ofAttacks("test_timing", skip, keep, skip), p[0]);
         });
-        h.runAfterDelay(30, () -> {
+        clock.at(30, () -> {
             long s = t0[0];
             List<String> want = new ArrayList<>();
             // First link: starts at s with its full windup; ticks 0..8 run on s+1..s+9, the impact on tick 6, then
@@ -386,17 +389,18 @@ public final class Bosses2Tests {
      * on its own right then (in range, off cooldown); later links may be out of range. Its cooldown starts when it
      * ends, and each link's when that link ends. Every link must be allowed in the current phase.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "boss_combos")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "boss_combos")
     public static void comboStartsLikeAnAttack(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
+        BossClock clock = BossClock.of(h, boss);
         // ice_spikes reaches 3 to 18 blocks, slam 0 to 5.5; the target stands about 7 blocks away.
         BossCombo spikesFirst = BossCombo.of("test_spikes_first", "ice_spikes", "slam");
         int spikes = boss.attack("ice_spikes").duration(), slam = boss.attack("slam").duration();
         int end = 2 + spikes + slam; // forced on tick 2: the first link ends on tick 2 + spikes, the second on end
         BossAttack free = BossAttack.of("test_free").active(2).noAnimation();
         BossAttack early = BossAttack.of("test_early_only").phases(0, 0).active(2).noAnimation();
-        h.runAfterDelay(1, () -> {
+        clock.at(1, () -> {
             boss.setTarget(p[0]);
             double d = boss.distanceTo(p[0]);
             h.assertTrue(d > 5.5 && d < 18, "the target stands where only ice_spikes reaches, was " + d);
@@ -407,20 +411,20 @@ public final class Bosses2Tests {
             h.assertFalse(boss.canStart(BossCombo.of("test_far", "ice_spikes", "slam").range(d + 1, 64), p[0]), "inside the combo's minimum range");
             h.assertTrue(boss.canStart(BossCombo.ofAttacks("test_phase0", free, early), p[0]), "every link allowed in phase 0");
         });
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.setTarget(p[0]);
             boss.forceCombo(spikesFirst, p[0]);
         });
-        h.runAfterDelay(4, () -> {
+        clock.at(4, () -> {
             CoreTests.eq(h, 0, boss.cooldownLeft(spikesFirst), "the combo's cooldown waits for its end");
             CoreTests.eq(h, 0, boss.cooldownLeft(boss.attack("ice_spikes")), "a link's cooldown starts when the link ends");
         });
-        h.runAfterDelay(2 + spikes + 5, () -> {
+        clock.at(2 + spikes + 5, () -> {
             h.assertTrue(boss.currentAttack() == boss.attack("slam"), "the second link runs");
             h.assertTrue(boss.cooldownLeft(boss.attack("ice_spikes")) > 0, "the first link set its own cooldown");
             h.assertFalse(boss.canStart(BossCombo.of("test_spikes_again", "ice_spikes", "frost_breath"), p[0]), "first link on cooldown");
         });
-        h.runAfterDelay(end + 4, () -> {
+        clock.at(end + 4, () -> {
             h.assertTrue(boss.currentCombo() == null, "the combo is over");
             h.assertTrue(boss.cooldownLeft(boss.attack("slam")) > 0, "the second link set its own cooldown");
             int left = boss.cooldownLeft(spikesFirst);
@@ -430,7 +434,7 @@ public final class Bosses2Tests {
             h.assertFalse(boss.canStart(spikesFirst, p[0]), "a combo on cooldown");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(end + 6, () -> {
+        clock.at(end + 6, () -> {
             CoreTests.eq(h, 1, boss.phase(), "stage changed");
             h.assertFalse(boss.canStart(BossCombo.ofAttacks("test_phase1", free, early), p[0]), "a link no longer allowed in phase 1");
             h.assertTrue(boss.canStart(BossCombo.ofAttacks("test_phase1_ok", free, free), p[0]), "links allowed in phase 1");
@@ -656,27 +660,28 @@ public final class Bosses2Tests {
     }
 
     /** No stun-lock: a second 7% burst within 20 s of a stagger does not stagger the boss again; one after 20 s does. */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 500, batch = "boss_stagger")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 560, batch = "boss_stagger")
     public static void staggerLockout(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = staggerBoss(h, p);
+        BossClock clock = BossClock.of(h, boss);
         // GameTestInfo keys scheduled tasks by the Runnable: every call below needs its own lambda.
         Runnable burst = () -> {
             hitShare(boss, p[0], 0.025f);
             hitShare(boss, p[0], 0.025f);
             hitShare(boss, p[0], 0.02f);
         };
-        h.runAfterDelay(2, () -> burst.run());
-        h.runAfterDelay(3, () -> h.assertTrue(boss.isStaggered(), "the first burst staggers"));
-        h.runAfterDelay(70, () -> {
+        clock.at(2, () -> burst.run());
+        clock.at(3, () -> h.assertTrue(boss.isStaggered(), "the first burst staggers"));
+        clock.at(70, () -> {
             h.assertFalse(boss.isStaggered(), "the first stagger is over");
             burst.run();
         });
-        h.runAfterDelay(72, () -> h.assertFalse(boss.isStaggered(), "a second burst within 20 s does not stagger"));
-        h.runAfterDelay(380, () -> burst.run());
-        h.runAfterDelay(382, () -> h.assertFalse(boss.isStaggered(), "nor one 19 s after the stagger"));
-        h.runAfterDelay(450, () -> burst.run());
-        h.runAfterDelay(452, () -> {
+        clock.at(72, () -> h.assertFalse(boss.isStaggered(), "a second burst within 20 s does not stagger"));
+        clock.at(380, () -> burst.run());
+        clock.at(382, () -> h.assertFalse(boss.isStaggered(), "nor one 19 s after the stagger"));
+        clock.at(450, () -> burst.run());
+        clock.at(452, () -> {
             h.assertTrue(boss.isStaggered(), "a burst 22 s after the stagger staggers again");
             CoreTests.cleanUp(h, boss, p[0]);
             h.succeed();
@@ -687,18 +692,19 @@ public final class Bosses2Tests {
      * Every ultimate that completes exhausts the boss: it staggers as the ultimate ends, also within 20 s of an earlier
      * stagger, and a combo never chains past it. An ultimate cut short does not stagger it.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_stagger")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "boss_stagger")
     public static void staggerAfterUltimate(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = staggerBoss(h, p);
+        BossClock clock = BossClock.of(h, boss);
         BossAttack ultimate = boss.attack("absolute_zero");
         h.assertTrue(ultimate != null && ultimate.isUltimate(), "the Frost Titan has its ultimate");
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.setTarget(p[0]);
             boss.forceAttack(ultimate, p[0]);
         });
-        h.runAfterDelay(50, () -> h.assertTrue(boss.currentAttack() == ultimate && !boss.isStaggered(), "the ultimate runs"));
-        h.runAfterDelay(2 + ultimate.duration() + 2, () -> {
+        clock.at(50, () -> h.assertTrue(boss.currentAttack() == ultimate && !boss.isStaggered(), "the ultimate runs"));
+        clock.at(2 + ultimate.duration() + 2, () -> {
             h.assertTrue(boss.currentAttack() == null, "the ultimate ended");
             h.assertTrue(boss.isStaggered(), "the boss is exhausted after its ultimate");
         });
@@ -707,16 +713,16 @@ public final class Bosses2Tests {
                 .onStart((b, t, i) -> started.add("test_ult"));
         BossAttack after = recorder("test_after_ult", 3, started);
         // Cut short in its windup: no stagger.
-        h.runAfterDelay(170, () -> {
+        clock.at(170, () -> {
             h.assertFalse(boss.isStaggered(), "the first stagger is over");
             boss.forceAttack(shortUlt, p[0]);
         });
-        h.runAfterDelay(175, boss::abortAttack);
-        h.runAfterDelay(177, () -> h.assertFalse(boss.isStaggered(), "an ultimate cut short does not exhaust the boss"));
+        clock.at(175, boss::abortAttack);
+        clock.at(177, () -> h.assertFalse(boss.isStaggered(), "an ultimate cut short does not exhaust the boss"));
         // As a combo's first link (forceCombo takes combos that validate refuses): no link follows the ultimate.
         BossCombo chain = BossCombo.ofAttacks("test_ult_chain", shortUlt, after);
-        h.runAfterDelay(180, () -> boss.forceCombo(chain, p[0]));
-        h.runAfterDelay(180 + shortUlt.duration() + 3, () -> {
+        clock.at(180, () -> boss.forceCombo(chain, p[0]));
+        clock.at(180 + shortUlt.duration() + 3, () -> {
             h.assertTrue(boss.isStaggered(), "staggered after the ultimate link, within 20 s of the last stagger");
             h.assertTrue(boss.currentCombo() == null && boss.currentAttack() == null, "the combo ended with the ultimate");
             h.assertTrue(boss.cooldownLeft(chain) > 0, "the combo's cooldown started");
@@ -729,21 +735,22 @@ public final class Bosses2Tests {
     /**
      * A stage change takes over from a stagger: the TRANSITION ends it at once, and poise starts afresh (K5).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "boss_stagger")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_stagger")
     public static void stageChangeEndsStagger(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = staggerBoss(h, p);
-        h.runAfterDelay(2, () -> {
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(2, () -> {
             hitShare(boss, p[0], 0.025f);
             hitShare(boss, p[0], 0.025f);
             hitShare(boss, p[0], 0.02f);
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             h.assertTrue(boss.isStaggered(), "7% within 3 s staggers");
             h.assertTrue(boss.poise() > CelestialBoss.POISE_SHARE, "the poise is broken");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(5, () -> {
+        clock.at(5, () -> {
             CoreTests.eq(h, 1, boss.phase(), "stage changed");
             h.assertTrue(boss.inTransition(), "the stage change plays its transition");
             h.assertFalse(boss.isStaggered(), "the stage change ended the stagger");
@@ -888,6 +895,126 @@ public final class Bosses2Tests {
         });
     }
 
+    /**
+     * {@code attackEndedEarly()} (what a boss's onEnd reads to stop the effects of hits still to come; here through
+     * {@link AttackEndProbe}) is false outside an onEnd (in onStart, in onTick, between attacks) and on a normal end, a
+     * combo's link chaining into the next one too; true on every early end: another attack forced over it, its target
+     * lost, a stagger, a scene (a stage change).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_ended_early")
+    public static void attackEndedEarlyOnlyOnAnEarlyEnd(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
+        boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+        Pig[] target = {endTarget(h, boss)};
+        List<String> ends = new ArrayList<>(), problems = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (target[0].isAlive()) {
+                target[0].setHealth(target[0].getMaxHealth());
+                if (boss.isAlive()) boss.setTarget(target[0]);
+            }
+            if (AttackEndProbe.endedEarly(boss)) problems.add("true between attacks' callbacks at " + h.getTick());
+        });
+        java.util.function.BiFunction<String, Integer, BossAttack> probe = (id, windup) -> BossAttack.of(id).windup(windup).active(2)
+                .noAnimation()
+                .onStart((b, t, i) -> {
+                    if (AttackEndProbe.endedEarly(b)) problems.add(id + ": true in onStart");
+                })
+                .onTick((b, t, i) -> {
+                    if (AttackEndProbe.endedEarly(b)) problems.add(id + ": true in onTick " + i);
+                })
+                .onEnd((b, t, i) -> ends.add(id + " " + AttackEndProbe.endedEarly(b)));
+        h.runAfterDelay(2, () -> boss.forceAttack(probe.apply("normal", 3), target[0]));
+        h.runAfterDelay(10, () -> boss.forceCombo(BossCombo.ofAttacks("test_ended_early_combo", probe.apply("link_a", 3),
+                probe.apply("link_b", 3)), target[0]));
+        h.runAfterDelay(25, () -> boss.forceAttack(probe.apply("forced_over", 20), target[0]));
+        h.runAfterDelay(28, () -> boss.forceAttack(probe.apply("after", 2), target[0]));
+        h.runAfterDelay(36, () -> boss.forceAttack(probe.apply("target_lost", 20), target[0]));
+        h.runAfterDelay(39, () -> target[0].discard());
+        h.runAfterDelay(42, () -> target[0] = endTarget(h, boss));
+        h.runAfterDelay(46, () -> boss.forceAttack(probe.apply("stagger", 20), target[0]));
+        h.runAfterDelay(48, () -> hitShare(boss, boss.damageSources().mobAttack(target[0]), 0.08f));
+        h.runAfterDelay(50, () -> h.assertTrue(boss.isStaggered(), "8% within 3 s staggered it"));
+        h.runAfterDelay(52, () -> boss.forceAttack(probe.apply("scene", 30), target[0]));
+        h.runAfterDelay(54, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        h.runAfterDelay(60, () -> {
+            CoreTests.eq(h, BossScene.TRANSITION, boss.scene(), "the stage change");
+            CoreTests.eq(h, List.of("normal false", "link_a false", "link_b false", "forced_over true", "after false", "target_lost true",
+                    "stagger true", "scene true"), ends, "attackEndedEarly() in each onEnd");
+            CoreTests.eq(h, List.of(), problems, "attackEndedEarly() outside an onEnd");
+            AiRuleTests.unpin(boss);
+            target[0].discard();
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /**
+     * {@code attackFx} (the effects of the running attack, kept on its run): while it runs they are listed; a finished
+     * attack's run out on their own, an attack cut short (another forced over it, its target lost) stops them after its
+     * onEnd, one started another way and counted with {@code attackFx(handle)} too; {@code stopAttackFx} in an onEnd stops
+     * them on a normal end as well; one started while no attack runs is an ordinary effect, which a later cut attack
+     * leaves alone. Nothing is listed between attacks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_ended_early")
+    public static void attackFxStopsOnlyWithAnEarlyEnd(GameTestHelper h) {
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.skipIntro();
+        for (BossAttack a : boss.moveset()) boss.setCooldown(a, 100_000);
+        Pig[] target = {endTarget(h, boss)};
+        h.onEachTick(() -> {
+            if (target[0].isAlive()) {
+                target[0].setHealth(target[0].getMaxHealth());
+                if (boss.isAlive()) boss.setTarget(target[0]);
+            }
+        });
+        Map<String, com.celestialascent.core.Fx2.Handle> fx = new HashMap<>();
+        List<String> problems = new ArrayList<>();
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 1.05, 8.5));
+        java.util.function.BiFunction<String, Integer, BossAttack> attack = (id, windup) -> BossAttack.of(id).windup(windup).active(2)
+                .noAnimation()
+                .onStart((b, t, i) -> {
+                    fx.put(id, b.attackFx(com.celestialascent.core.Fx2.pool(at, 2, 200)));
+                    fx.put(id + " (handle)", b.attackFx(b.fxStartedAgo(com.celestialascent.core.Fx2.pool(at, 1.5, 200), 3)));
+                    if (b.attackFx().size() != 2) problems.add(id + ": listed " + b.attackFx().size() + " while it runs");
+                })
+                .onEnd((b, t, i) -> {
+                    if (id.startsWith("stopped")) AttackEndProbe.stopAttackFx(b);
+                });
+        h.runAfterDelay(2, () -> boss.forceAttack(attack.apply("finished", 3), target[0]));
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(boss.attackFx().isEmpty(), "nothing listed between attacks");
+            fx.put("between", boss.attackFx(com.celestialascent.core.Fx2.pool(at, 1, 200)));
+            boss.forceAttack(attack.apply("forced_over", 20), target[0]);
+        });
+        h.runAfterDelay(15, () -> boss.forceAttack(attack.apply("stopped_at_its_end", 2), target[0]));
+        h.runAfterDelay(24, () -> boss.forceAttack(attack.apply("target_lost", 20), target[0]));
+        h.runAfterDelay(27, () -> target[0].discard());
+        h.runAfterDelay(32, () -> {
+            for (String id : List.of("finished", "finished (handle)", "between")) h.assertTrue(fx.get(id).running(), id + ": still running");
+            for (String id : List.of("forced_over", "forced_over (handle)", "stopped_at_its_end", "stopped_at_its_end (handle)",
+                    "target_lost", "target_lost (handle)")) {
+                h.assertTrue(!fx.get(id).running(), id + ": stopped");
+            }
+            CoreTests.eq(h, List.of(), problems, "listed while running");
+            h.assertTrue(boss.attackFx().isEmpty(), "nothing listed after");
+            AiRuleTests.unpin(boss);
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    /** A still pig in front of the boss, its only target. */
+    private static Pig endTarget(GameTestHelper h, CelestialBoss boss) {
+        Pig p = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 5.5));
+        p.setNoAi(true);
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        return p;
+    }
+
     // ------------------------------------------------------------------ scenes
 
     /** The INTRO's length: none without scenes, short when every player around has defeated the boss before. */
@@ -916,13 +1043,14 @@ public final class Bosses2Tests {
      * A fresh boss plays its INTRO from its first tick: no damage (tick 10), no attack, no forced attack, its cooldowns
      * wait; afterwards (tick 130) it can be hurt.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_scenes")
     public static void introBlocksDamage(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p, false);
+        BossClock clock = BossClock.of(h, boss);
         BossAttack slam = boss.attack("slam");
-        h.runAfterDelay(2, () -> boss.setCooldown(slam, 50));
-        h.runAfterDelay(10, () -> {
+        clock.at(2, () -> boss.setCooldown(slam, 50));
+        clock.at(10, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "a fresh boss plays its intro");
             int left = boss.sceneTicksLeft();
             h.assertTrue(left > CelestialBoss.INTRO_TICKS - 12 && left <= CelestialBoss.INTRO_TICKS - 9, "intro ticks left at tick 10: " + left);
@@ -933,7 +1061,7 @@ public final class Bosses2Tests {
             h.assertFalse(boss.startAttackInternal(slam, p[0]), "the boss's own rules start nothing during the intro");
             h.assertTrue(boss.currentAttack() == null, "no attack after the refused internal start");
         });
-        h.runAfterDelay(130, () -> {
+        clock.at(130, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the intro is over");
             h.assertTrue(hitShare(boss, p[0], 0.02f) > 0.01f, "the boss can be hurt after its intro");
             h.assertTrue(boss.startAttackInternal(slam, p[0]) && boss.currentAttack() == slam, "an internal start runs after the intro");
@@ -946,7 +1074,7 @@ public final class Bosses2Tests {
      * A boss loaded from disk plays no intro once it has had one, and neither does one saved before 2.0 ("Phase", no
      * "IntroDone"); a summoned one (only the tags given) and one saved before its first tick do.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "boss_scenes")
     public static void loadedBossPlaysNoIntro(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
@@ -964,7 +1092,9 @@ public final class Bosses2Tests {
         CelestialBoss summoned = placed(h, new CompoundTag(), 6.5);
         CelestialBoss beforeTwo = placed(h, old, 10.5);
         CelestialBoss unticked = placed(h, fresh, 14.5);
-        h.runAfterDelay(3, () -> {
+        // On the clock of the one that starts ticking last (they decide on their first tick).
+        BossClock clock = new BossClock(h, () -> java.util.stream.Stream.of(loaded, summoned, beforeTwo, unticked).min(java.util.Comparator.comparingInt(b -> b.tickCount)).orElseThrow());
+        clock.at(3, () -> {
             CoreTests.eq(h, BossScene.NONE, loaded.scene(), "scene of a boss loaded from disk");
             CoreTests.eq(h, BossScene.INTRO, summoned.scene(), "scene of a summoned boss");
             CoreTests.eq(h, BossScene.NONE, beforeTwo.scene(), "scene of a boss saved before 2.0");
@@ -995,10 +1125,11 @@ public final class Bosses2Tests {
      * strength (set, not added: the frost titan's own stage-change burst no longer pushes). Afterwards the boss can be
      * hurt again.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_scenes")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "boss_scenes")
     public static void transitionBlocksDamage(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = staggerBoss(h, p);
+        BossClock clock = BossClock.of(h, boss);
         BossAttack slam = boss.attack("slam");
         int[] inTransition = {0};
         Vec3[] push = {null};
@@ -1006,11 +1137,11 @@ public final class Bosses2Tests {
             if (!boss.inTransition()) return;
             if (inTransition[0]++ == 0) push[0] = p[0].getDeltaMovement();
         });
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.setCooldown(slam, 50);
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(6, () -> {
+        clock.at(6, () -> {
             h.assertTrue(boss.inTransition(), "the stage change plays its transition");
             h.assertTrue(push[0] != null && Math.abs(push[0].horizontalDistance() - CelestialBoss.SHOCKWAVE_KNOCKBACK) < 0.05,
                     "the shockwave pushed the target once at full strength, " + push[0]);
@@ -1019,13 +1150,13 @@ public final class Bosses2Tests {
             for (int k = 0; k < 4; k++) CoreTests.eq(h, 0f, hitShare(boss, p[0], 0.03f), "damage during the transition");
             CoreTests.eq(h, before, boss.getHealth(), "health during the transition");
         });
-        h.runAfterDelay(8, () -> h.assertFalse(boss.isStaggered(), "no stagger during the transition"));
-        h.runAfterDelay(60, () -> {
+        clock.at(8, () -> h.assertFalse(boss.isStaggered(), "no stagger during the transition"));
+        clock.at(60, () -> {
             h.assertTrue(boss.inTransition(), "still in the transition");
             h.assertTrue(boss.currentAttack() == null && !boss.isAttacking(), "no attack during the transition");
             CoreTests.eq(h, 50, boss.cooldownLeft(slam), "cooldown during the transition");
         });
-        h.runAfterDelay(80, () -> {
+        clock.at(80, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the transition is over");
             CoreTests.eq(h, CelestialBoss.TRANSITION_TICKS, inTransition[0], "ticks in the transition");
             h.assertTrue(hitShare(boss, p[0], 0.02f) > 0.01f, "the boss can be hurt after the transition");
@@ -1145,24 +1276,25 @@ public final class Bosses2Tests {
      * Saved and loaded in the middle of its DEATH scene, a boss finishes it: the loot drops once, owned by the player
      * fixed at its death, the XP drops, and the first-kill message is sent.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "boss_scenes")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "boss_scenes")
     public static void deathSurvivesReload(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
+        BossClock clock = BossClock.of(h, boss);
         CelestialBoss[] copy = {null};
         AABB around = new AABB(boss.blockPosition()).inflate(14);
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.creditDamage(p[0], boss.getMaxHealth()); // eligible for loot
             hitShare(boss, p[0], 0.01f); // hurt by the player: XP
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
-        h.runAfterDelay(30, () -> {
+        clock.at(30, () -> {
             CoreTests.eq(h, BossScene.DEATH, boss.scene(), "dying");
             CompoundTag tag = boss.saveWithoutId(new CompoundTag());
             boss.discard();
             copy[0] = placed(h, tag, 8.5);
         });
-        h.runAfterDelay(32, () -> {
+        clock.at(32, () -> {
             CoreTests.eq(h, BossScene.DEATH, copy[0].scene(), "the reloaded boss goes on dying");
             h.assertTrue(copy[0].deathTime >= 28 && copy[0].deathTime < 40, "its death time went on, " + copy[0].deathTime);
             CoreTests.eq(h, List.of(), h.getLevel().getEntitiesOfClass(ItemEntity.class, around), "items right after the reload");
@@ -1455,12 +1587,13 @@ public final class Bosses2Tests {
      * block, whom even a short push would carry off, only hops. The mock players have no physics, so the test follows the
      * velocity the shockwave set the way vanilla moves a living thing in the air.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = SHOCKWAVE_BATCH, skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = SHOCKWAVE_BATCH, skyAccess = true)
     public static void shockwaveNeverPushesIntoTheVoid(GameTestHelper h) {
         for (int x = 0; x <= 12; x++) {
             for (int z = 3; z <= 13; z++) h.setBlock(new BlockPos(x, PLATFORM_Y, z), PLATFORM);
         }
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new Vec3(4.5, PLATFORM_Y + 1, 8.5));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         ServerPlayer nearEdge = standing(h, new Vec3(8.5, PLATFORM_Y + 1, 8.5)); // the edge at x 13
         ServerPlayer onEdge = standing(h, new Vec3(4.5, PLATFORM_Y + 1, 3.5)); // on the last block of the z 3 row
@@ -1472,11 +1605,11 @@ public final class Bosses2Tests {
             push[0] = nearEdge.getDeltaMovement();
             push[1] = onEdge.getDeltaMovement();
         });
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(6, () -> {
+        clock.at(6, () -> {
             h.assertTrue(centre[0] != null, "the boss changed stage");
             for (ServerPlayer p : List.of(nearEdge, onEdge)) {
                 Vec3 full = fullShockwave(centre[0], p.position());
@@ -1508,12 +1641,13 @@ public final class Bosses2Tests {
      * it is stopped by the wall and ends in the open, not in the wall: vanilla movement collides, so the push never puts
      * anyone into a block.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = SHOCKWAVE_BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = SHOCKWAVE_BATCH)
     public static void shockwaveOnWideGroundPushesInFull(GameTestHelper h) {
         for (int x = 0; x <= 3; x++) {
             for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, 8), PLATFORM); // the wall behind the pig
         }
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new Vec3(1.5, 2, 1.5));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         double d = 4 / Math.sqrt(2);
         ServerPlayer p = standing(h, new Vec3(1.5 + d, 2, 1.5 + d)); // pushed along the diagonal, over the floor
@@ -1525,14 +1659,14 @@ public final class Bosses2Tests {
             if (centre[0] != null || !boss.inTransition()) return;
             centre[0] = boss.position();
             push[0] = p.getDeltaMovement();
-            at[0] = h.getTick();
+            at[0] = clock.tick();
             boss.minions().forEach(Entity::discard); // its shardlings would bump the pig
         });
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(6, () -> {
+        clock.at(6, () -> {
             h.assertTrue(centre[0] != null, "the boss changed stage");
             Vec3 full = fullShockwave(centre[0], p.position());
             h.assertTrue(push[0].distanceTo(full) < 0.01, "the full push, " + push[0] + " vs " + full);
@@ -1541,8 +1675,8 @@ public final class Bosses2Tests {
             Vec3 rel = h.relativeVec(lands);
             h.assertFalse(h.getBlockState(new BlockPos(Mth.floor(rel.x), 1, Mth.floor(rel.z))).isAir(), "it lands on the floor, at " + rel);
         });
-        h.runAfterDelay(30, () -> {
-            h.assertTrue(h.getTick() >= at[0] + 20, "20 ticks after the push");
+        clock.at(30, () -> {
+            h.assertTrue(clock.tick() >= at[0] + 20, "20 ticks after the push");
             Vec3 rel = h.relativeVec(pig.position());
             h.assertTrue(rel.z > 6.5, "the pig was pushed to the wall, at " + rel);
             h.assertTrue(rel.z < 8 - pig.getBbWidth() / 2 + 1e-3, "it stopped at the wall, at " + rel);
@@ -1627,25 +1761,26 @@ public final class Bosses2Tests {
      * Saved and loaded in the middle of its TRANSITION, a boss finishes it: it stays invulnerable for the rest, and the
      * Stage Breaker window opens when it ends.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_scenes")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "boss_scenes")
     public static void transitionSurvivesReload(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
+        BossClock clock = BossClock.of(h, boss);
         CelestialBoss[] copy = {null};
-        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(20, () -> {
+        clock.at(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(20, () -> {
             h.assertTrue(boss.inTransition(), "in the transition");
             CompoundTag tag = boss.saveWithoutId(new CompoundTag());
             boss.discard();
             copy[0] = placed(h, tag, 8.5);
         });
-        h.runAfterDelay(22, () -> {
+        clock.at(22, () -> {
             h.assertTrue(copy[0].inTransition(), "the reloaded boss goes on with its transition");
             int left = copy[0].sceneTicksLeft();
             h.assertTrue(left > 45 && left <= 52, "transition ticks left after the reload: " + left);
             CoreTests.eq(h, 0f, hitShare(copy[0], p[0], 0.02f), "damage during the reloaded transition");
         });
-        h.runAfterDelay(76, () -> {
+        clock.at(76, () -> {
             CoreTests.eq(h, BossScene.NONE, copy[0].scene(), "the transition is over");
             h.assertTrue(copy[0].ticksSinceStageChange() <= 5, "Stage Breaker counts from its end, " + copy[0].ticksSinceStageChange());
             CoreTests.cleanUp(h, copy[0], p[0]);
@@ -1690,7 +1825,7 @@ public final class Bosses2Tests {
      * player within 64 blocks counts, also mock players earlier tests left here; they are made veterans until the boss
      * has decided, then put back.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "boss_intro_veteran")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "boss_intro_veteran")
     public static void shortIntroForVeterans(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
@@ -1705,7 +1840,8 @@ public final class Bosses2Tests {
             other.setData(Progress.TYPE, new Progress(kills));
         }
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
-        h.runAfterDelay(3, () -> {
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(3, () -> {
             before.forEach((pl, old) -> {
                 if (pl != p) pl.setData(Progress.TYPE, old);
             });
@@ -1713,7 +1849,7 @@ public final class Bosses2Tests {
             h.assertTrue(boss.sceneTicksLeft() <= CelestialBoss.INTRO_TICKS_SEEN, "a short intro: " + boss.sceneTicksLeft() + " ticks left");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, boss.sceneLength(), "synced length of the veterans' intro");
         });
-        h.runAfterDelay(45, () -> {
+        clock.at(45, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the short intro is over");
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
@@ -1725,31 +1861,148 @@ public final class Bosses2Tests {
      * reaches no one during the stage change, and does right after it. (A survival player: the mock player counts as
      * creative, and auras skip creative players.)
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_scenes")
     public static void passiveTickPausedInScenes(GameTestHelper h) {
         ServerPlayer p = survivalPlayer(h, new Vec3(8, 1, 4));
         CelestialBoss boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), new BlockPos(8, 1, 11));
+        BossClock clock = BossClock.of(h, boss);
         boss.skipIntro();
         List<Long> darkDuring = new ArrayList<>();
         boolean[] darkAfter = {false};
-        h.runAfterDelay(1, () -> {
+        clock.at(1, () -> {
             for (BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
         });
         h.onEachTick(() -> {
             p.setHealth(p.getMaxHealth());
             boolean dark = p.hasEffect(MobEffects.DARKNESS);
-            if (boss.inTransition() && dark) darkDuring.add(h.getTick());
+            if (boss.inTransition() && dark) darkDuring.add(clock.tick());
             if (!boss.inScene() && boss.phase() == 2 && dark) darkAfter[0] = true;
             p.removeEffect(MobEffects.DARKNESS); // only a fresh one counts
         });
-        h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.2f));
-        h.runAfterDelay(4, () -> h.assertTrue(boss.phase() == 2 && boss.inTransition(), "the third stage begins with its transition"));
-        h.runAfterDelay(130, () -> {
+        clock.at(2, () -> boss.setHealth(boss.getMaxHealth() * 0.2f));
+        clock.at(4, () -> h.assertTrue(boss.phase() == 2 && boss.inTransition(), "the third stage begins with its transition"));
+        clock.at(130, () -> {
             CoreTests.eq(h, List.of(), darkDuring, "ticks the aura reached the player during the transition");
             h.assertTrue(darkAfter[0], "the aura works after the transition");
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
+    }
+
+    /**
+     * A boss's blink snaps on the client, nothing else does: vanilla spreads a move over 3 client ticks, a streak across 10
+     * to 30 blocks for a teleport, but a boss sends its position only every 3 ticks, so a fast move it really makes (the
+     * Storm Titan's dash, 3 blocks a tick; the Tide's lunge; a long fall) arrives as jumps of 4 to 9 blocks that must
+     * still glide. {@code CelestialBoss.snapsOnLerp} decides by the {@code BLINK_EVENT} flag alone: with it, any real move
+     * snaps (a packet that only turns it keeps the flag); without it, none does, however long. A teleport announces
+     * itself ({@code blinkCount}): {@code teleportNear} (the hiding and anti-cheese blink) and {@code teleportTo} itself.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_snap")
+    public static void onlyBlinksSnapOnTheClient(GameTestHelper h) {
+        Vec3 at = new Vec3(100, 64, -40);
+        h.assertFalse(CelestialBoss.snapsOnLerp(false, at, at.add(9, 0, 0)), "a dash's 9-block packet glides");
+        h.assertFalse(CelestialBoss.snapsOnLerp(false, at, at.add(0, -12, 0)), "a long fall glides");
+        h.assertFalse(CelestialBoss.snapsOnLerp(false, at, at.add(30, 0, 0)), "without the flag nothing snaps, however far");
+        h.assertTrue(CelestialBoss.snapsOnLerp(true, at, at.add(12, 0, 0)), "a blink snaps");
+        h.assertTrue(CelestialBoss.snapsOnLerp(true, at, at.add(0.3, 0, 0.2)), "a short blink snaps too");
+        h.assertFalse(CelestialBoss.snapsOnLerp(true, at, at), "a packet with only a turn waits for the move");
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 12));
+        boss.setNoAi(true);
+        boss.skipIntro();
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(8.5, 2, 4.5));
+        pig.setNoAi(true);
+        CoreTests.eq(h, 0, boss.blinkCount(), "blinks of a boss just spawned");
+        h.assertTrue(boss.teleportNear(pig), "it teleports next to the pig");
+        CoreTests.eq(h, 1, boss.blinkCount(), "blinks after the teleport next to the pig");
+        Vec3 back = h.absoluteVec(new Vec3(8.5, 2, 12.5));
+        boss.teleportTo(back.x, back.y, back.z);
+        CoreTests.eq(h, 2, boss.blinkCount(), "blinks after a plain teleport");
+        boss.teleportTo(boss.getX(), boss.getY(), boss.getZ());
+        CoreTests.eq(h, 2, boss.blinkCount(), "blinks after a teleport to where it stands (none: no move would come)");
+        boss.discard();
+        pig.discard();
+        h.succeed();
+    }
+
+    /**
+     * The client's blink flag, step by step ({@code CelestialBoss.blinkLerp}, what {@code lerpTo} does with it): the move
+     * it announced uses it up (snaps, flag gone), a packet with only a new turn keeps it for the move to come, and it
+     * holds for {@code BLINK_WAIT} ticks: a lerp after that drops it and glides. Without a flag nothing snaps. And the
+     * server announces only a teleport that goes somewhere ({@code blinkMoves}): one to where the boss stands would send
+     * no move, and its flag would snap the next real move instead.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_snap")
+    public static void blinkFlagIsUsedUpKeptOrDropped(GameTestHelper h) {
+        Vec3 at = new Vec3(100, 64, -40), there = at.add(12, 0, 0);
+        int came = 500, wait = CelestialBoss.BLINK_WAIT;
+        CelestialBoss.BlinkLerp none = CelestialBoss.blinkLerp(-1, came, at, there);
+        h.assertTrue(!none.snaps() && none.blinkAt() == -1, "no flag: the move glides, " + none);
+        CelestialBoss.BlinkLerp move = CelestialBoss.blinkLerp(came, came + 2, at, there);
+        h.assertTrue(move.snaps() && move.blinkAt() == -1, "the announced move snaps and uses the flag up, " + move);
+        CelestialBoss.BlinkLerp turn = CelestialBoss.blinkLerp(came, came + 1, at, at);
+        h.assertTrue(!turn.snaps() && turn.blinkAt() == came, "a packet with only a turn keeps the flag, " + turn);
+        CelestialBoss.BlinkLerp after = CelestialBoss.blinkLerp(turn.blinkAt(), came + 3, at, there);
+        h.assertTrue(after.snaps() && after.blinkAt() == -1, "the move after the turn snaps, " + after);
+        CelestialBoss.BlinkLerp last = CelestialBoss.blinkLerp(came, came + wait, at, there);
+        h.assertTrue(last.snaps(), "the flag still holds " + wait + " ticks on, " + last);
+        CelestialBoss.BlinkLerp late = CelestialBoss.blinkLerp(came, came + wait + 1, at, there);
+        h.assertTrue(!late.snaps() && late.blinkAt() == -1, "past its wait the flag is dropped and the move glides, " + late);
+        CelestialBoss.BlinkLerp lateTurn = CelestialBoss.blinkLerp(came, came + wait + 1, at, at);
+        h.assertTrue(!lateTurn.snaps() && lateTurn.blinkAt() == -1, "a turn past its wait drops it too, " + lateTurn);
+        h.assertFalse(CelestialBoss.blinkMoves(at, at), "a teleport to where it stands is no blink");
+        h.assertFalse(CelestialBoss.blinkMoves(at, at.add(0.002, 0, 0)), "nor one by less than vanilla's smallest sent move");
+        h.assertTrue(CelestialBoss.blinkMoves(at, at.add(0.01, 0, 0)), "a short real move is one");
+        h.assertTrue(CelestialBoss.blinkMoves(at, there), "a long one is");
+        h.succeed();
+    }
+
+    /**
+     * A staggered boss's own auras and ambient attacks pause ({@code auraTick} is not called), while what it placed in
+     * the arena works on ({@code passiveTick} runs every tick of the stagger); the auras come back as it ends. A
+     * {@link TestBoss}, staggered once both hooks have run a few times: timed by its own ticks, not the test's (a boss
+     * can start ticking late).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_scenes")
+    public static void aurasPauseWhileStaggered(GameTestHelper h) {
+        TestBoss boss = new TestBoss(h.getLevel());
+        Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(new BlockPos(8, 1, 11)));
+        boss.moveTo(at.x, at.y, at.z, 0, 0);
+        boss.skipIntro();
+        h.getLevel().addFreshEntity(boss);
+        int[] state = {0}; // 0 before the stagger, 1 in it, 2 after it
+        int[] passiveIn = {0}, auraIn = {0}, auraAfter = {0}, last = {0, 0};
+        h.onEachTick(() -> {
+            int dp = boss.passiveTicks - last[0], da = boss.auraTicks - last[1];
+            last[0] = boss.passiveTicks;
+            last[1] = boss.auraTicks;
+            if (boss.isStaggered()) {
+                state[0] = 1;
+                passiveIn[0] += dp;
+                auraIn[0] += da;
+            } else if (state[0] >= 1) {
+                state[0] = 2;
+                auraAfter[0] += da;
+            } else if (boss.passiveTicks > 5 && boss.auraTicks > 5) {
+                boss.staggerForTest();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(state[0] == 2 && auraAfter[0] >= 3, "the stagger came and went, and the auras came back");
+            CoreTests.eq(h, 0, auraIn[0], "aura ticks while staggered");
+            h.assertTrue(passiveIn[0] >= CelestialBoss.STAGGER_TICKS - 1, "passive ticks while staggered: " + passiveIn[0]);
+            boss.discard();
+        });
+    }
+
+    /**
+     * {@link TestBoss} borrows the Frost Titan's entity type, so saved with a chunk it would load again as a real Frost
+     * Titan: it is never saved (a chunk that unloads with it, a test that fails before its discard, leave nothing).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = "boss_scenes")
+    public static void testBossIsNeverSaved(GameTestHelper h) {
+        TestBoss boss = new TestBoss(h.getLevel());
+        h.assertFalse(boss.shouldBeSaved(), "a test boss is saved");
+        h.succeed();
     }
 
     /**
@@ -1870,11 +2123,66 @@ public final class Bosses2Tests {
     }
 
     /**
+     * A hazard ({@code strikeHazard}, {@link com.celestialascent.boss.BossHazardDamage}) passes a raised shield facing the
+     * boss and knocks nobody back; a blow ({@code strike}) is still blocked by that shield and knocks back away from the
+     * boss. The hazard is the boss's: its source's entity, the type's death message, scaled like the blow. In a batch of
+     * its own: survival players near other tests' bosses would change what they count.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "boss_strike_hazard")
+    public static void hazardPassesAShieldWithoutKnockback(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+        ServerPlayer shielded = survivalPlayer(h, new Vec3(4, 1, 4)), open = survivalPlayer(h, new Vec3(12, 1, 4));
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 11));
+        boss.setNoAi(true);
+        boss.skipIntro();
+        float scaled = (float) (3 * ModConfig.BOSS_DAMAGE_MULT.get());
+        // New players cannot be hurt for their first 60 ticks.
+        h.runAfterDelay(65, () -> {
+            raiseShield(h, shielded, boss);
+            for (ServerPlayer p : List.of(shielded, open)) {
+                p.setHealth(p.getMaxHealth());
+                p.invulnerableTime = 0;
+                p.setDeltaMovement(Vec3.ZERO);
+            }
+            h.assertTrue(boss.strikeHazard(shielded, 3), "the hazard landed on the shielded player");
+            near(h, shielded.getMaxHealth() - scaled, shielded.getHealth(), "health after the hazard (the shield blocked nothing)");
+            CoreTests.eq(h, 0, shielded.getOffhandItem().getDamageValue(), "shield damage from the hazard");
+            CoreTests.eq(h, Vec3.ZERO, shielded.getDeltaMovement(), "the hazard's knockback on the shielded player");
+            DamageSource src = shielded.getLastDamageSource();
+            h.assertTrue(src != null && src.is(com.celestialascent.boss.BossHazardDamage.TYPE) && src.getEntity() == boss
+                    && src.getDirectEntity() == boss, "the boss's hazard: " + src);
+            CoreTests.eq(h, "death.attack.celestialascent.boss_hazard",
+                    ((TranslatableContents) src.getLocalizedDeathMessage(shielded).getContents()).getKey(), "its death message");
+            h.assertTrue(boss.strikeHazard(open, 3), "the hazard landed on the open player");
+            CoreTests.eq(h, Vec3.ZERO, open.getDeltaMovement(), "the hazard's knockback on the open player");
+        });
+        // A blow, once the hazard's damage immunity is over: blocked by the shield, knocking back away from the boss.
+        h.runAfterDelay(65 + 12, () -> {
+            for (ServerPlayer p : List.of(shielded, open)) {
+                p.setHealth(p.getMaxHealth());
+                p.setDeltaMovement(Vec3.ZERO);
+            }
+            h.assertTrue(shielded.isBlocking(), "the shield is still raised");
+            h.assertTrue(boss.strike(shielded, 3), "the blow counts as landed (blocked)");
+            CoreTests.eq(h, shielded.getMaxHealth(), shielded.getHealth(), "health after the blocked blow");
+            h.assertTrue(shielded.getOffhandItem().getDamageValue() > 0, "the shield took the blow");
+            h.assertTrue(boss.strike(open, 3), "the blow landed on the open player");
+            near(h, open.getMaxHealth() - scaled, open.getHealth(), "health after the blow (scaled as the hazard)");
+            Vec3 away = open.position().subtract(boss.position());
+            Vec3 v = open.getDeltaMovement();
+            h.assertTrue(v.x * away.x + v.z * away.z > 0.05, "the blow knocked the open player away from the boss: " + v);
+            CoreTests.cleanUp(h, boss, shielded);
+            CoreTests.cleanUp(h, boss, open);
+            h.succeed();
+        });
+    }
+
+    /**
      * Raises a shield in the test player's off hand, facing that entity, until it blocks: a raised shield blocks after 5
      * ticks of use. A real player's connection ticks that use every tick ({@code doTick}); the test player's connection
      * is never ticked, so this ticks it.
      */
-    private static void raiseShield(GameTestHelper h, ServerPlayer p, Entity facing) {
+    static void raiseShield(GameTestHelper h, ServerPlayer p, Entity facing) {
         p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
         p.startUsingItem(InteractionHand.OFF_HAND);
         for (int i = 0; i < 5; i++) p.doTick();
@@ -2401,10 +2709,11 @@ public final class Bosses2Tests {
      * The timing contract: a zone from boss.telegraph is full and removed on the attack's onImpact tick, whether it was
      * spawned in onStart or in onTick(k).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = "warning_zones")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "warning_zones")
     public static void telegraphFullOnImpactTick(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
         CelestialBoss boss = bossWithTarget(h, p);
+        BossClock clock = BossClock.of(h, boss);
         Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 4.5));
         WarningZone[] zones = new WarningZone[2];
         long[] removedAt = {-1, -1};
@@ -2415,7 +2724,7 @@ public final class Bosses2Tests {
                     if (i == 3) zones[1] = b.telegraph(Telegraph.ring(at, 1, 3));
                 })
                 .onImpact((b, t, i) -> impactAt[0] = b.level().getGameTime());
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             boss.setTarget(p[0]);
             boss.forceAttack(attack, p[0]);
         });
@@ -2424,7 +2733,7 @@ public final class Bosses2Tests {
                 if (zones[k] != null && removedAt[k] < 0 && zones[k].isRemoved()) removedAt[k] = h.getLevel().getGameTime();
             }
         });
-        h.runAfterDelay(30, () -> {
+        clock.at(30, () -> {
             h.assertTrue(impactAt[0] > 0, "the attack hit");
             h.assertTrue(zones[0] != null && zones[1] != null, "both zones spawned");
             CoreTests.eq(h, 11, zones[0].life(), "onStart zone life (windup + 1)");

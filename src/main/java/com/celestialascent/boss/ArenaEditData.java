@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.material.FluidState;
@@ -375,7 +376,10 @@ public final class ArenaEditData extends SavedData {
      *     {@link #FLAGS} (no drops, no neighbour updates). A restored gravity block (sand) keeps no scheduled tick, so
      *     sand that floated before floats again;</li>
      * <li>where a player built something else, the player's block stays, and the original drops as an item there (its
-     *     drops with no tool; nothing for air): nothing is lost, also when a player rebuilt cover the boss broke.</li>
+     *     drops with no tool; nothing for air): nothing is lost, also when a player rebuilt cover the boss broke. Where
+     *     the boss had put water and the player's block took it in (a slab or fence put into the boss's water is
+     *     waterlogged by it), that water goes with the record ({@link #takeBackWater}): the block would pour it out for
+     *     ever.</li>
      * </ul>
      * Either way the record goes. Where a fluid is involved (the block replaced, the original or what the boss placed),
      * the fluids next to the position are woken, so flow the boss's water spread dries up; otherwise they are left alone,
@@ -441,12 +445,68 @@ public final class ArenaEditData extends SavedData {
                 if (to.getBlock() instanceof Fallable) level.getBlockTicks().clearArea(new BoundingBox(pos));
                 if (anyFluid(now, to, top.placed())) wakeFluids(level, pos);
                 if (!to.getCollisionShape(level, pos).isEmpty()) solid.add(p);
-            } else if (!original.isAir() && original.getFluidState().isEmpty()) {
-                for (ItemStack drop : Block.getDrops(original, level, pos, null)) Block.popResource(level, pos, drop);
+            } else {
+                if (!original.isAir() && original.getFluidState().isEmpty()) {
+                    for (ItemStack drop : Block.getDrops(original, level, pos, null)) {
+                        Block.popResource(level, pos, drop);
+                    }
+                }
+                takeBackWater(level, pos, now, top.placed());
             }
         }
         unstick(level, boss, solid);
         return order.length;
+    }
+
+    /**
+     * A player's block standing where the boss had put water, waterlogged by that water (a slab, stairs or a fence put
+     * into it takes the water in): it keeps its block and loses the water, which was the boss's (left in, it would pour
+     * out for ever once the boss's water around it is gone). Its neighbours' fluids are woken, so what it fed dries up.
+     * Works from the record alone: also when the boss is unloaded or gone as its water ends.
+     * <p>
+     * The record cannot tell whose water a waterlogged block holds. In one rare case it is the player's own: a player
+     * scoops the boss's water up with a bucket (the place is free, still the boss's), puts a slab there and waterlogs it
+     * with other water (a bucket of their own). The expiry or restore dries that slab too; the player keeps the slab and
+     * loses one bucket of water. Accepted: water is renewable, and a waterlogged block left where the boss's water was
+     * could otherwise keep the boss's water for ever.
+     */
+    static void takeBackWater(ServerLevel level, BlockPos pos, BlockState now, BlockState placed) {
+        if (!placed.is(Blocks.WATER) || !now.hasProperty(BlockStateProperties.WATERLOGGED)
+                || !now.getValue(BlockStateProperties.WATERLOGGED)) return;
+        level.setBlock(pos, now.setValue(BlockStateProperties.WATERLOGGED, false), FLAGS);
+        wakeFluids(level, pos);
+    }
+
+    /**
+     * Ends the boss's edits with that tag now, as their expiry would: in loaded chunks at once ({@link #take}); in
+     * unloaded chunks they are made due now, so they end as their chunk loads ({@link #onChunkLoad}) and not at their own
+     * later time: a tide drained early must not stand on in a chunk that was away, its reef wall gone beside it.
+     *
+     * @return the number of positions that changed now
+     */
+    public int expire(ServerLevel level, UUID boss, String tag) {
+        int changed = take(level, boss, p -> true, l -> tag.equals(l.tag()));
+        Entry e = entries.get(boss);
+        if (e == null) return changed;
+        long now = level.getGameTime();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (Long2ObjectMap.Entry<Edit> en : e.edits.long2ObjectEntrySet()) {
+            if (level.isLoaded(at.set(en.getLongKey()))) continue;
+            Edit edit = en.getValue();
+            boolean due = false;
+            for (int i = 0; i < edit.layers.size(); i++) {
+                Layer l = edit.layers.get(i);
+                if (!tag.equals(l.tag()) || l.expiresAt() <= now) continue;
+                edit.layers.set(i, new Layer(l.placed(), l.tag(), now));
+                due = true;
+            }
+            if (due) {
+                indexTimed(e, en.getLongKey(), edit);
+                expiryDirty = true;
+                setDirty();
+            }
+        }
+        return changed;
     }
 
     // ---- expiry ----------------------------------------------------------------------------------

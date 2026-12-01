@@ -12,6 +12,7 @@ import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.gametest.framework.RetryOptions;
 import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
@@ -20,6 +21,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -44,12 +47,8 @@ public final class FailedTestCleanupTests {
      * with their own ground and air around them (the grid has every test at the same height).
      */
     private static final int LIFT = 100;
-    /**
-     * How far above the failing nested test the running one is built: inside the cleanup's margin, and in the same chunk
-     * column, whose chunks tick (a nested test waits for its chunks to tick entities before it starts: one grid step east
-     * of a test at the grid's east edge they did not, and the neighbour had not started by the time the outer test looked).
-     */
-    private static final int STACKED = 24;
+    /** The grid's step from one test to the next in a row: a 16-block floor and 5 blocks between. */
+    private static final int NEXT_IN_ROW = 21;
 
     /** A Frost Titan without an intro or AI, standing in the floor at the relative position. */
     private static CelestialBoss boss(GameTestHelper h, Vec3 at) {
@@ -151,18 +150,166 @@ public final class FailedTestCleanupTests {
     }
 
     /**
+     * A mob of this mod that loads from disk in the GameTest server is a leftover of an earlier test or run (a boss carried
+     * into a chunk outside its test's loaded ground by a teleport, a blink or a throw is unloaded and saved with that
+     * chunk, past its test's own discard and succeed()'s sweep, and came back later beside another test): it is dropped
+     * as it loads ({@link FailedTestCleanup#dropsOnLoad}). Not a freshly spawned one, not a vanilla mob, and not one of
+     * this session's own (it joined fresh this session) loading inside the ground of a test still running (a test's own
+     * reload). One of an earlier run is dropped wherever it loads, inside a new test's bounds too.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH)
+    public static void leftoverMobsDropAsTheyLoad(GameTestHelper h) {
+        CelestialBoss boss = boss(h, new Vec3(8.5, 1, 11.5));
+        Entity pig = h.spawn(EntityType.PIG, new Vec3(4.5, 2, 4.5));
+        net.minecraft.world.phys.AABB running = h.getBounds();
+        net.minecraft.world.phys.AABB elsewhere = running.move(200, 0, 0);
+        h.assertTrue(FailedTestCleanup.dropsOnLoad(boss, true, true, List.of(elsewhere)), "one of this session's from disk, no running test there: dropped");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(boss, true, true, List.of(running)), "one of this session's from disk inside a running test: kept");
+        h.assertTrue(FailedTestCleanup.dropsOnLoad(boss, true, false, List.of(running)), "an earlier run's from disk inside a running test: dropped");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(boss, false, false, List.of(elsewhere)), "a fresh boss: kept");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(pig, true, false, List.of(elsewhere)), "a vanilla mob from disk: kept");
+        boss.discard();
+        pig.discard();
+        h.succeed();
+    }
+
+    /**
+     * {@code from}, or farther along +x (300 blocks a step) where a test running now holds ground there: batches run side
+     * by side, laid out in an order that changes with the suite, so a fixed far point can land on another test's ground.
+     */
+    private static Vec3 farFromEveryTest(ServerLevel level, Vec3 from) {
+        Vec3 far = from;
+        for (int k = 0; k < 20; k++) {
+            Vec3 at = far;
+            if (FailedTestCleanup.runningGround(level).stream().noneMatch(g -> g.inflate(32).contains(at))) return at;
+            far = far.add(300, 0, 0);
+        }
+        return far;
+    }
+
+    /**
+     * The join itself, as a chunk load posts it: a boss of an earlier run (a UUID that never joined fresh this session)
+     * loading from disk inside this very test's bounds is dropped, its join cancelled; this test's own boss (it joined
+     * fresh) loading again there is kept, and so is it far away in an area this test holds
+     * ({@link FailedTestCleanup#holdGround}), outside the test's bounds.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH)
+    public static void staleMobsDropEvenInsideATest(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        CelestialBoss own = boss(h, new Vec3(8.5, 1, 11.5)); // joined fresh
+        CompoundTag saved = own.saveWithoutId(new CompoundTag());
+        CelestialBoss stale = Titans.FROST_TITAN.get().create(level); // never joined: an earlier run's
+        Vec3 inside = h.absoluteVec(new Vec3(4.5, 2, 4.5));
+        stale.moveTo(inside.x, inside.y, inside.z, 0, 0);
+        h.assertTrue(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(stale, level, true)).isCanceled(),
+                "an earlier run's boss loading inside this test's bounds is dropped");
+        CelestialBoss again = Titans.FROST_TITAN.get().create(level);
+        again.load(saved); // the same UUID
+        h.assertFalse(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(again, level, true)).isCanceled(),
+                "this session's boss loading again inside its test is kept");
+        Vec3 far = farFromEveryTest(level, h.absoluteVec(new Vec3(8.5, 2, 8.5)).add(600, 0, 0));
+        again.moveTo(far.x, far.y, far.z, 0, 0);
+        h.assertTrue(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(again, level, true)).isCanceled(),
+                "far from every test's ground: dropped");
+        FailedTestCleanup.holdGround(h, new AABB(far, far).inflate(24));
+        h.assertFalse(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(again, level, true)).isCanceled(),
+                "in an area the test holds: kept");
+        own.discard();
+        h.succeed();
+    }
+
+    /**
+     * A held area far from the grid keeps the mob a chunk unload saved there (the island tests, forced chunks, the ruins
+     * far away): a boss stood 600 blocks off in a held chunk, the chunk let go so it unloads (the boss saved with it),
+     * then loaded again; the same boss comes back from disk. A held area is let go as its test is done: a nested test
+     * holds one, which counts as running ground while it runs and no more once it passed.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1500, batch = BATCH)
+    public static void heldGroundKeepsItsReloadedMob(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos at = h.absolutePos(new BlockPos(8, 2, 8)).offset(600, 0, 0);
+        net.minecraft.world.level.ChunkPos chunk = new net.minecraft.world.level.ChunkPos(at);
+        BlockPos mid = new BlockPos(chunk.getMiddleBlockX(), at.getY(), chunk.getMiddleBlockZ());
+        AABB held = new AABB(mid).inflate(24, 400, 24);
+        FailedTestCleanup.holdGround(h, held);
+        AABB nestedHeld = held.move(0, 0, 300);
+        GameTestInfo[] holder = {null};
+        java.util.UUID[] id = {null};
+        int[] step = {0};
+        long[] wait = {0};
+        h.onEachTick(() -> {
+            long now = level.getGameTime();
+            switch (step[0]) {
+                case 0 -> { // the far chunk loaded, a boss on it
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    level.getChunk(chunk.x, chunk.z);
+                    CelestialBoss far = Titans.FROST_TITAN.get().create(level);
+                    far.moveTo(mid.getX() + 0.5, at.getY() + 40, mid.getZ() + 0.5, 0, 0);
+                    far.setNoAi(true);
+                    far.setNoGravity(true);
+                    far.skipIntro();
+                    far.setPersistenceRequired();
+                    level.addFreshEntity(far);
+                    id[0] = far.getUUID();
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    wait[0] = now + 600;
+                    AABB b = h.getBounds();
+                    holder[0] = nested(h, "cleanup_holder", BlockPos.containing(b.minX, b.minY + LIFT, b.minZ), 400,
+                            n -> FailedTestCleanup.holdGround(n, nestedHeld));
+                    step[0] = 1;
+                }
+                case 1 -> { // the chunk unloads, the boss with it; the nested test holds its area meanwhile
+                    if (holder[0].hasStarted() && !holder[0].isDone()) {
+                        h.assertTrue(FailedTestCleanup.runningGround(level).contains(nestedHeld), "a running test's held area is running ground");
+                        holder[0].succeed();
+                    }
+                    if (level.getEntity(id[0]) != null) {
+                        if (now > wait[0]) h.fail("the far chunk did not unload");
+                        return;
+                    }
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    wait[0] = now + 600;
+                    step[0] = 2;
+                }
+                case 2 -> { // loaded again: the boss comes back from disk
+                    if (level.getEntity(id[0]) == null) {
+                        if (now > wait[0]) h.fail("the boss saved in the held area did not come back from disk");
+                        return;
+                    }
+                    h.assertTrue(holder[0].isDone(), "the nested test is done");
+                    h.assertFalse(FailedTestCleanup.runningGround(level).contains(nestedHeld), "a done test's held area is let go");
+                    level.getEntity(id[0]).discard();
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    step[0] = 3;
+                    h.succeed();
+                }
+                default -> {}
+            }
+        });
+    }
+
+    /**
      * The real failure path: a nested test fails (an assertion thrown from its body, as any test fails) after making a
      * boss, its minion, a second boss thrown 12 blocks off its floor, a survival player and a mock player. By the time
-     * the outer test looks, all five are gone and both players are out of the player list. A second nested test, still
-     * running right above it (inside the cleanup's margin), keeps its boss and its player.
+     * the outer test looks, all five are gone and both players are out of the player list. A second nested test, running
+     * one grid step away (inside the cleanup's margin) since before the failure, keeps its boss and its player.
+     * <p>
+     * Timed by the nested tests themselves, not by this test's ticks: a test starts only once its chunks tick entities,
+     * which for fresh chunks can take many ticks (the late-ticking boss of PHASE3.md). The failing test fails only once
+     * the second one has started, and the outer test looks once the failure is in.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void aFailedTestCleansUpAfterItself(GameTestHelper h) {
         AABB bounds = h.getBounds();
         BlockPos above = BlockPos.containing(bounds.minX, bounds.minY + LIFT, bounds.minZ);
         List<Entity> made = new ArrayList<>();
         List<Entity> bystanders = new ArrayList<>();
-        GameTestInfo failing = nested(h, "cleanup_failing", above, 20, n -> {
+        GameTestInfo bystander = nested(h, "cleanup_bystander", above.east(NEXT_IN_ROW), 400, n -> {
+            bystanders.add(boss(n, new Vec3(8.5, 1, 11.5)));
+            bystanders.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
+        });
+        boolean[] failNow = {false};
+        GameTestInfo failing = nested(h, "cleanup_failing", above, 300, n -> {
             CelestialBoss boss = boss(n, new Vec3(8.5, 1, 11.5));
             made.add(boss);
             made.add(minion(n, boss, new Vec3(4.5, 2, 11.5)));
@@ -171,13 +318,17 @@ public final class FailedTestCleanupTests {
             made.add(thrown);
             made.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
             made.add(mockPlayer(n, new Vec3(4.5, 2, 4.5)));
-            n.fail("deliberate failure of a nested test (FailedTestCleanupTests): the outer test checks its cleanup");
+            n.onEachTick(() -> {
+                if (bystander.hasStarted() && !failNow[0]) {
+                    failNow[0] = true;
+                    n.fail("deliberate failure of a nested test (FailedTestCleanupTests): the outer test checks its cleanup");
+                }
+            });
         });
-        GameTestInfo bystander = nested(h, "cleanup_bystander", above.above(STACKED), 100, n -> {
-            bystanders.add(boss(n, new Vec3(8.5, 1, 11.5)));
-            bystanders.add(Bosses2Tests.survivalPlayer(n, new Vec3(8.5, 2, 4.5)));
-        });
-        h.runAfterDelay(6, () -> {
+        boolean[] checked = {false};
+        h.onEachTick(() -> {
+            if (checked[0] || !failing.isDone()) return;
+            checked[0] = true;
             try {
                 h.assertTrue(failing.hasFailed(), "the nested test failed");
                 CoreTests.eq(h, 5, made.size(), "things the failing test made");

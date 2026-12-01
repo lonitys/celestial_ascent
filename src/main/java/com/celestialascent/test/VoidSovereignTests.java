@@ -622,9 +622,12 @@ public final class VoidSovereignTests {
             boss.forceAttack(a, p);
             spot[0] = boss.stepSpot();
         });
+        int[] blinks = {0};
+        h.runAfterDelay(START - 1, () -> blinks[0] = boss.blinkCount());
         h.runAfterDelay(START + 1 + VoidSovereign.STEP_AT + 1, () -> {
             h.assertTrue(spot[0] != null, "a spot was planned");
             h.assertTrue(boss.position().distanceTo(spot[0]) < 0.6, "it stepped out on its spot: " + boss.position() + " for " + spot[0]);
+            CoreTests.eq(h, blinks[0] + 1, boss.blinkCount(), "the step was announced as a blink (its clients snap it)");
             h.assertTrue(boss.getZ() > p.getZ() + 1.5, "behind the player (south of it): " + h.relativeVec(boss.position()));
         });
         h.runAfterDelay(START + a.duration() + 2, () -> {
@@ -874,6 +877,42 @@ public final class VoidSovereignTests {
     }
 
     /**
+     * One raised block in a collapse circle (a block a player put down, a chest, a step) no longer calls the whole cave-in
+     * off: the circle is measured from the most common ground over its columns, not the highest, so the floor round the
+     * block caves in under the player as on open ground. In a batch of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sovereign_collapse_block")
+    public static void collapseIgnoresOneRaisedBlock(GameTestHelper h) {
+        Runnable undo = thickFloor(h);
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        BlockPos raised = h.absolutePos(new BlockPos(9, 2, 4)); // beside the player, in its circle
+        h.getLevel().setBlock(raised, Blocks.COBBLESTONE.defaultBlockState(), quiet);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        VoidSovereign boss = sovereign(h, AT, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossClock clock = BossClock.of(h, boss);
+        BossAttack a = boss.attack("collapse");
+        int impact = START + 1 + a.impactTick();
+        clock.at(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(a, p);
+        });
+        clock.at(impact + 1, () -> {
+            h.assertTrue(floorAt(h, 8, 4).isAir(), "the floor under the player caved in");
+            h.assertTrue(floorAt(h, 7, 4).isAir() && floorAt(h, 8, 5).isAir() && floorAt(h, 8, 3).isAir(), "the floor round it caved in");
+            h.assertTrue(boss.arena().positions(VoidSovereign.COLLAPSE_TAG).size() >= 9, "most of the circle caved in: "
+                    + boss.arena().positions(VoidSovereign.COLLAPSE_TAG).size() + " columns");
+            CoreTests.eq(h, List.of(), deepCells(h, new BlockPos(-1, 0, -1)), "columns two deep");
+            done(h, boss, p);
+            h.getLevel().setBlock(raised, Blocks.AIR.defaultBlockState(), quiet);
+            undo.run();
+            h.succeed();
+        });
+    }
+
+    /**
      * collapse on a player standing in a natural hole a block deep (the Abyss's stone cracks away under anyone who stands
      * still) is measured from the floor round the hole, not from the hole's floor: the floor round it caves in, the hole's
      * floor stands, so the hole stays one deep (it used to cave in too: a drop of two). In a batch of its own.
@@ -995,35 +1034,36 @@ public final class VoidSovereignTests {
      * ({@link VoidSovereign#THRONE_WARN}) later. Ring 5 would come {@link VoidSovereign#THRONE_STEP} after it, past its
      * own restore: it does not crumble at all (it used to crumble 27 ticks after ring 4, both inside one warning).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_throne_reload")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_throne_reload")
     public static void throneSurvivesAReload(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
         long ago = VoidSovereign.THRONE_WARN + 4L * VoidSovereign.THRONE_STEP + 5;
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, 0b1111));
+        BossClock clock = BossClock.of(h, boss);
         target(h, boss, p);
         AiRuleTests.idle(boss);
         Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             h.assertTrue(boss.throneRunning(), "the throne runs after the load");
             h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4, due while it was away, waits for a fresh warning");
             h.assertTrue(ringWarned(h, mid, 4), "ring 4's warning shows after the load");
             CoreTests.eq(h, -1L, boss.ringDueAt(5), "ring 5's time (skipped)");
         });
         int crumbles = 1 + VoidSovereign.THRONE_WARN;
-        h.runAfterDelay(crumbles - 3, () -> h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4 stands through its warning"));
-        h.runAfterDelay(crumbles + 3, () -> {
+        clock.at(crumbles - 3, () -> h.assertTrue(floorAt(h, 14, 14).is(Blocks.STONE), "ring 4 stands through its warning"));
+        clock.at(crumbles + 3, () -> {
             h.assertTrue(floorAt(h, 14, 14).isAir(), "ring 4 crumbled after its warning");
             h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 not with it");
         });
         // Ring 5's old time was 67 ticks after the load, until 107; THRONE_STEP after ring 4 would be 113.
         for (int at : new int[]{60, 75, 90, 105}) {
-            h.runAfterDelay(at, () -> {
-                h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 never crumbles (" + h.getTick() + ")");
-                h.assertFalse(ringWarned(h, mid, 5), "ring 5 is never warned (" + h.getTick() + ")");
+            clock.at(at, () -> {
+                h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE), "ring 5 never crumbles (" + clock.tick() + ")");
+                h.assertFalse(ringWarned(h, mid, 5), "ring 5 is never warned (" + clock.tick() + ")");
             });
         }
-        h.runAfterDelay(110, () -> {
+        clock.at(110, () -> {
             done(h, boss, p);
             h.assertTrue(floorAt(h, 8, 1).is(Blocks.STONE) && floorAt(h, 14, 14).is(Blocks.STONE), "all back once it is gone");
             undo.run();
@@ -1039,17 +1079,18 @@ public final class VoidSovereignTests {
      * 3 would come at 256 and be back at 291, so it, and the inner two after it, are skipped. Only ring 0's warning shows
      * at first (they all used to warn and crumble on one tick: a band 6 blocks wide). In a batch of its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "sovereign_throne_reload_rings")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "sovereign_throne_reload_rings")
     public static void ringsDueAfterALoadComeOneAtATime(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
         long ago = VoidSovereign.THRONE_WARN + 2L * VoidSovereign.THRONE_STEP + 5;
         long loaded = h.getLevel().getGameTime();
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, 0));
+        BossClock clock = BossClock.of(h, boss);
         target(h, boss, p);
         AiRuleTests.idle(boss);
         Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             h.assertTrue(boss.throneRunning(), "the throne runs after the load");
             long d0 = boss.ringDueAt(0);
             h.assertTrue(d0 - loaded >= VoidSovereign.THRONE_WARN && d0 - loaded <= VoidSovereign.THRONE_WARN + 2,
@@ -1064,11 +1105,11 @@ public final class VoidSovereignTests {
             h.assertTrue(ringWarned(h, mid, 0), "ring 0's warning shows");
             h.assertFalse(ringWarned(h, mid, 1) || ringWarned(h, mid, 2), "rings 1 and 2 not warned yet");
         });
-        h.runAfterDelay(3 + VoidSovereign.THRONE_STEP, () -> {
+        clock.at(3 + VoidSovereign.THRONE_STEP, () -> {
             h.assertTrue(ringWarned(h, mid, 1), "ring 1's warning shows a step later");
             h.assertFalse(ringWarned(h, mid, 2), "ring 2 not warned yet");
         });
-        h.runAfterDelay(3 + VoidSovereign.THRONE_STEP + 2, () -> {
+        clock.at(3 + VoidSovereign.THRONE_STEP + 2, () -> {
             done(h, boss, p);
             undo.run();
             h.succeed();
@@ -1534,23 +1575,27 @@ public final class VoidSovereignTests {
         return n;
     }
 
-    /** The single dust particles in those packets {@code r} blocks (horizontally) from {@code c}, at its height: a ring's points. */
-    private static int ringPoints(List<Object> sent, Vec3 c, double r) {
-        int n = 0;
-        for (Object o : sent) {
-            if (o instanceof net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket pk
-                    && pk.getParticle().getType() == net.minecraft.core.particles.ParticleTypes.DUST && pk.getCount() == 1
-                    && Math.abs(Math.hypot(pk.getX() - c.x, pk.getZ() - c.z) - r) < 0.15 && Math.abs(pk.getY() - (c.y + 0.2)) < 0.1) n++;
+    /**
+     * The rings of void (Fx 2.0 ring pools of void round its feet) the boss started that the look has not seen yet: their
+     * radii (as floats), each once.
+     */
+    private static List<Double> newRings(CelestialBoss boss, java.util.Set<Integer> seen) {
+        List<Double> out = new ArrayList<>();
+        for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+            com.celestialascent.core.Fx2.Spec sp = f.spec();
+            if (sp.kind() != com.celestialascent.core.Fx2.Kind.POOL || sp.material() != com.celestialascent.core.Fx2.Material.VOID
+                    || sp.inner() <= 0 || Math.hypot(sp.from().x - boss.getX(), sp.from().z - boss.getZ()) > 0.5 || !seen.add(f.id())) continue;
+            out.add((double) sp.width());
         }
-        return n;
+        return out;
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_intro")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_intro")
     public static void introFollowsTheClipInTheFullIntro(GameTestHelper h) {
         introFollowsTheClip(h, false);
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_intro_veteran")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_intro_veteran")
     public static void introFollowsTheClipInTheVeteransIntro(GameTestHelper h) {
         introFollowsTheClip(h, true);
     }
@@ -1579,8 +1624,11 @@ public final class VoidSovereignTests {
             }
         }
         VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), ON); // no IntroDone: its first AI tick starts the intro
+        BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
-        Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>(), ring = new HashMap<>();
+        Map<Integer, Integer> ignite = new HashMap<>(), roar = new HashMap<>();
+        Map<Integer, Double> ring = new HashMap<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == com.celestialascent.boss.BossScene.INTRO) start[0] = boss.sceneStart();
             List<Object> sent = packetsSent(p);
@@ -1588,12 +1636,11 @@ public final class VoidSovereignTests {
             // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
             int tick = (int) (h.getLevel().getGameTime() - 1 - start[0]);
             int i = sounds(sent, net.minecraft.sounds.SoundEvents.BEACON_ACTIVATE, boss), r = sounds(sent, net.minecraft.sounds.SoundEvents.WARDEN_ROAR, boss);
-            int g = ringPoints(sent, boss.position(), 2.8);
             if (i > 0) ignite.merge(tick, i, Integer::sum);
             if (r > 0) roar.merge(tick, r, Integer::sum);
-            if (g > 0) ring.merge(tick, g, Integer::sum);
+            for (double g : newRings(boss, seen)) ring.put(tick, g);
         });
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             before.forEach((pl, old) -> {
                 if (pl != p) pl.setData(com.celestialascent.progress.Progress.TYPE, old);
             });
@@ -1601,17 +1648,17 @@ public final class VoidSovereignTests {
             CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
             AiRuleTests.idle(boss); // nothing of its own after the veterans' short intro
         });
-        h.runAfterDelay(1 + VoidSovereign.INTRO_ROAR + 12, () -> {
+        clock.at(1 + VoidSovereign.INTRO_ROAR + 12, () -> {
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_IGNITE, boss.introIgniteTick(), "the ignite's tick");
             CoreTests.eq(h, Map.of(boss.introIgniteTick(), 1), ignite, "the star's kindling (INTRO tick -> sounds)");
             if (veteran) {
                 h.assertTrue(boss.introRoarTick() >= CelestialBoss.INTRO_TICKS_SEEN, "the roar comes after the veterans' intro");
                 CoreTests.eq(h, Map.of(), roar, "roars during or after the veterans' intro (INTRO tick -> roars)");
-                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> radius)");
             } else {
                 CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_ROAR, boss.introRoarTick(), "the roar's tick");
                 CoreTests.eq(h, Map.of(boss.introRoarTick(), 1), roar, "the roar (INTRO tick -> roars)");
-                CoreTests.eq(h, Map.of(boss.introRoarTick(), 28), ring, "the roar's ring of void (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(boss.introRoarTick(), (double) (float) VoidSovereign.ROAR_RING), ring, "the roar's ring of void (INTRO tick -> radius)");
             }
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
@@ -1658,24 +1705,24 @@ public final class VoidSovereignTests {
         CoreTests.eq(h, surgeAt, boss.surgeTick(1), "phase2's surge");
         long[] start = {-1};
         int[] length = {-1};
-        Map<Integer, Integer> ring = new HashMap<>(); // TRANSITION tick -> ring points round its feet the player was sent
+        Map<Integer, Double> ring = new HashMap<>(); // TRANSITION tick -> the ring of void round its feet it started
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == com.celestialascent.boss.BossScene.TRANSITION) {
                 start[0] = boss.sceneStart();
                 length[0] = boss.sceneLength();
                 restoreScenes(h.getLevel()); // the stage change keeps the length it began with
             }
-            List<Object> sent = packetsSent(p);
             if (start[0] < 0) return;
-            int n = ringPoints(sent, boss.position(), 3.0);
-            if (n > 0) ring.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+            // A scheduled effect runs at the end of the server tick, after the tests' look: it shows in the next one.
+            for (double g : newRings(boss, seen)) ring.put((int) (h.getLevel().getGameTime() - 1 - start[0]), g);
         });
         h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(5 + CelestialBoss.TRANSITION_TICKS + 5, () -> {
             h.assertTrue(start[0] >= 0, "its stage change ran");
             CoreTests.eq(h, plain ? CelestialBoss.TRANSITION_TICKS_PLAIN : CelestialBoss.TRANSITION_TICKS, length[0], "the stage change's length");
             CoreTests.eq(h, 1, boss.phase(), "in stage 2");
-            CoreTests.eq(h, Map.of(surgeAt, 30), ring, "the surge's ring (TRANSITION tick -> points)");
+            CoreTests.eq(h, Map.of(surgeAt, (double) (float) VoidSovereign.SURGE_RING), ring, "the surge's ring (TRANSITION tick -> radius)");
             done(h, boss, p);
             clearAround(h, 32);
             h.succeed();
@@ -1717,17 +1764,19 @@ public final class VoidSovereignTests {
         VoidSovereign boss = sovereign(h, AT, 0);
         target(h, boss, p);
         AiRuleTests.idle(boss);
-        Map<Integer, Integer> halo = new HashMap<>(), collapse = new HashMap<>(), ring = new HashMap<>();
+        Map<Integer, Integer> halo = new HashMap<>(), collapse = new HashMap<>();
+        Map<Integer, Double> ring = new HashMap<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             List<Object> sent = packetsSent(p);
-            if (!boss.isDeadOrDying()) return;
-            // A deathFx effect runs in the boss's own tick; its packets reach the test player's connection a tick later.
+            if (!boss.isDeadOrDying() || boss.isRemoved()) return;
+            // A deathFx effect runs in the boss's own tick; its packets reach the test player's connection a tick later,
+            // its effects are there in this look already.
             int t = boss.deathTime - 1;
             int g = sounds(sent, net.minecraft.sounds.SoundEvents.GLASS_BREAK, boss), w = sounds(sent, net.minecraft.sounds.SoundEvents.WITHER_DEATH, boss);
-            int r = ringPoints(sent, boss.position(), 3.2);
             if (g > 0) halo.merge(t, g, Integer::sum);
             if (w > 0) collapse.merge(t, w, Integer::sum);
-            if (r > 0) ring.merge(t, r, Integer::sum);
+            for (double r : newRings(boss, seen)) ring.put(boss.deathTime, r);
         });
         h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(7, () -> {
@@ -1746,7 +1795,8 @@ public final class VoidSovereignTests {
             int haloAt = (int) Math.round(1 + (boss.mainBlendTicks() + VoidSovereign.DEATH_HALO) / speed);
             CoreTests.eq(h, Map.of(haloAt, 1), halo, "the halo's shatter (DEATH tick -> sounds)");
             CoreTests.eq(h, Map.of(boss.deathCollapseTick(), 1), collapse, "the implosion (DEATH tick -> sounds)");
-            CoreTests.eq(h, Map.of(boss.deathCollapseTick(), 32), ring, "the implosion's ring of void (DEATH tick -> points)");
+            CoreTests.eq(h, Map.of(boss.deathCollapseTick(), (double) (float) VoidSovereign.DEATH_RING), ring, "the implosion's ring of void (DEATH tick -> radius)");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects left once it is gone");
             clearAround(h, 16);
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);
@@ -1869,6 +1919,84 @@ public final class VoidSovereignTests {
             clearAround(h, 48);
             undo.run();
             h.succeed();
+        });
+    }
+
+    /**
+     * The Abyss's own cracking stone holds under a standing player inside a live Void Sovereign's arena (one fighting a
+     * player): its floor is spared ({@code AbyssalStoneBlock.stepOn} schedules no crack), so the arena never changes
+     * outside its record. Outside the arena's reach it is not; an idle Sovereign (one that never had a player as its
+     * target, or without AI) spares nothing (two tests' Sovereigns a grid step apart must not spare each other's floor).
+     * A short gap mid-fight without an enemy player as its target (here its player turns creative) keeps the spare for
+     * {@link VoidSovereign#ARENA_GRACE} ticks, and only that long. Once the Sovereign is gone the stone cracks under a
+     * player as ever. Test players have no physics: the step is called as an entity's move calls it. Timed by the
+     * Sovereign's own ticks (it can start ticking late). In a batch of its own: a point beyond its arena's reach lies
+     * within another test's, whose Sovereign may be fighting (it failed once so in phase 3 step B).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "sovereign_stone_arena")
+    public static void abyssalStoneHoldsInALiveArena(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        VoidSovereign boss = sovereign(h, AT, 0);
+        boss.setNoAi(true);
+        BlockPos rel = new BlockPos(4, 1, 4);
+        h.setBlock(rel, com.celestialascent.abyss.Abyss.ABYSSAL_STONE.get());
+        BlockPos at = h.absolutePos(rel);
+        net.minecraft.world.level.block.state.BlockState stone = h.getLevel().getBlockState(at);
+        BlockPos far = at.offset(com.celestialascent.boss.ArenaEdits.RADIUS + 8, 0, 0);
+        int[] step = {0}, mark = {0};
+        long[] gapFrom = {0};
+        h.onEachTick(() -> {
+            ServerLevel level = h.getLevel();
+            switch (step[0]) {
+                case 0 -> { // it fights p (its AI on, p its target), but has not ticked so yet
+                    if (h.getTick() < 2) return;
+                    AiRuleTests.idle(boss); // it fights, but starts nothing in these ticks
+                    boss.setNoAi(false);
+                    boss.setTarget(p);
+                    stone.getBlock().stepOn(level, at, stone, p);
+                    h.assertFalse(level.getBlockTicks().hasScheduledTick(at, stone.getBlock()), "the arena's stone holds under the player");
+                    h.assertTrue(AbyssalStoneBlock.sparedByAnArena(level, at), "spared inside the live arena");
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, far), "not beyond its reach");
+                    boss.setTarget(null);
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, at), "an idle Sovereign (never a player as its target) spares nothing");
+                    boss.setTarget(p);
+                    boss.setNoAi(true);
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, at), "nor one without AI");
+                    boss.setNoAi(false);
+                    mark[0] = boss.tickCount;
+                    step[0] = 1;
+                }
+                case 1 -> { // a few of its ticks fighting p; then p turns creative: no enemy player as its target
+                    if (boss.tickCount < mark[0] + 3) {
+                        if (h.getTick() > 200) h.fail("the Sovereign never ticked");
+                        return;
+                    }
+                    p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                    gapFrom[0] = level.getGameTime();
+                    h.assertTrue(AbyssalStoneBlock.sparedByAnArena(level, at), "a gap without an enemy player mid-fight keeps the spare");
+                    step[0] = 2;
+                }
+                case 2 -> { // well inside the grace, still spared
+                    if (level.getGameTime() - gapFrom[0] < VoidSovereign.ARENA_GRACE - 10) return;
+                    h.assertFalse(boss.getTarget() instanceof net.minecraft.world.entity.player.Player t && boss.isEnemy(t), "no enemy player as its target");
+                    h.assertTrue(AbyssalStoneBlock.sparedByAnArena(level, at), (VoidSovereign.ARENA_GRACE - 10) + " ticks into the gap: still spared");
+                    step[0] = 3;
+                }
+                case 3 -> { // the grace is over: no fight any more, nothing spared
+                    if (level.getGameTime() - gapFrom[0] < VoidSovereign.ARENA_GRACE + 2) return;
+                    h.assertFalse(AbyssalStoneBlock.sparedByAnArena(level, at), "past the grace the arena spares nothing");
+                    done(h, boss);
+                    p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                    stone.getBlock().stepOn(level, at, stone, p);
+                    h.assertTrue(level.getBlockTicks().hasScheduledTick(at, stone.getBlock()), "without the Sovereign it cracks as ever");
+                    level.getServer().getPlayerList().remove(p);
+                    h.setBlock(rel, Blocks.STONE);
+                    level.getBlockTicks().clearArea(new net.minecraft.world.level.levelgen.structure.BoundingBox(at));
+                    step[0] = 4;
+                    h.succeed();
+                }
+                default -> {}
+            }
         });
     }
 }

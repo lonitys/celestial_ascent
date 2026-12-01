@@ -86,6 +86,106 @@ public final class ArenaTimedTests {
         });
     }
 
+    /**
+     * The boss's water taken in by a player's block (a slab put into it is waterlogged by it) goes with the record: the
+     * timed water ends with its boss unloaded (as a chunk unload leaves it), the slab stays (the player's block) and is
+     * dry; a plain stone block put into the water beside it stays as it was. Without that the slab would pour the boss's
+     * water out for ever.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = BATCH)
+    public static void bossWaterInAPlayersBlockGoesWithIt(GameTestHelper h) {
+        CelestialBoss boss = boss(h, 8);
+        BlockPos slab = h.absolutePos(new BlockPos(2, 2, 2)), stone = h.absolutePos(new BlockPos(3, 2, 2));
+        // a pool for the water: walls round both cells, so nothing flows while it stands
+        List<BlockPos> walls = new ArrayList<>();
+        for (BlockPos c : List.of(slab, stone)) {
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos n = c.relative(d);
+                if (!n.equals(slab) && !n.equals(stone) && !walls.contains(n)) walls.add(n);
+            }
+        }
+        h.runAfterDelay(2, () -> {
+            for (BlockPos w : walls) h.getLevel().setBlockAndUpdate(w, Blocks.STONE_BRICKS.defaultBlockState());
+            long now = h.getLevel().getGameTime();
+            for (BlockPos c : List.of(slab, stone)) h.assertTrue(boss.arena().set(c, Blocks.WATER.defaultBlockState(), "test_water", now + 15), "the boss's water at " + c);
+            h.getLevel().setBlockAndUpdate(slab, Blocks.STONE_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+            h.getLevel().setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
+            boss.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        });
+        h.runAfterDelay(24, () -> {
+            BlockState s = h.getLevel().getBlockState(slab);
+            h.assertTrue(s.is(Blocks.STONE_SLAB), "the player's slab stays: " + s);
+            h.assertTrue(s.getFluidState().isEmpty(), "the slab gave the boss's water back: " + s);
+            h.assertTrue(h.getLevel().getBlockState(stone).is(Blocks.STONE), "the plain block put there stays");
+            CoreTests.eq(h, 0, ArenaEditData.get(h.getLevel()).count(boss.getUUID()), "records left");
+            int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+            for (BlockPos c : List.of(slab, stone)) h.getLevel().setBlock(c, Blocks.AIR.defaultBlockState(), quiet);
+            for (BlockPos w : walls) h.getLevel().setBlock(w, Blocks.AIR.defaultBlockState(), quiet);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Ending a group early ({@code expire}) with part of it in an unloaded chunk: the loaded part ends at once, the part
+     * that was away ends as its chunk loads again, long before its own expiry (a tide drained early must not stand on
+     * there with its wall gone beside it). The chunk lies far from every test; the boss's home is moved next to it.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = BATCH + "_unloaded")
+    public static void earlyEndInAnUnloadedChunkEndsAsItLoads(GameTestHelper h) {
+        CelestialBoss boss = boss(h, 8);
+        boss.setNoAi(true);
+        ServerLevel level = h.getLevel();
+        BlockPos near = h.absolutePos(new BlockPos(8, 6, 8)).offset(-4096, 0, 4096);
+        net.minecraft.world.level.ChunkPos chunk = new net.minecraft.world.level.ChunkPos(near);
+        BlockPos far = new BlockPos(chunk.getMiddleBlockX(), near.getY(), chunk.getMiddleBlockZ());
+        BlockPos here = h.absolutePos(new BlockPos(2, 1, 2));
+        int[] step = {0};
+        long[] waitUntil = {0};
+        h.onEachTick(() -> {
+            long now = level.getGameTime();
+            switch (step[0]) {
+                case 0 -> { // the far chunk loaded, a long-lived block there and one here, both in one group
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    level.getChunk(chunk.x, chunk.z);
+                    boss.setHome(far);
+                    h.assertTrue(level.getBlockState(far).isAir(), "air at the far spot, " + level.getBlockState(far));
+                    h.assertTrue(boss.arena().set(far, ICE, "test_early", now + 100_000), "the edit in the far chunk");
+                    boss.setHome(here);
+                    h.assertTrue(boss.arena().set(here, ICE, "test_early", now + 100_000), "the edit here");
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    waitUntil[0] = now + 250;
+                    step[0] = 1;
+                }
+                case 1 -> { // wait for it to unload
+                    if (level.isLoaded(far)) {
+                        if (now >= waitUntil[0]) h.fail("the far chunk did not unload");
+                        return;
+                    }
+                    boss.arena().expire("test_early");
+                    h.assertTrue(level.getBlockState(here).is(Blocks.STONE), "the loaded part ended at once: " + level.getBlockState(here));
+                    CoreTests.eq(h, 1, boss.arena().count(), "the part away is still recorded");
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    step[0] = 2;
+                }
+                case 2 -> { // loading again: the part away ends a tick after the load
+                    if (!level.isLoaded(far)) return;
+                    waitUntil[0] = now + 3;
+                    step[0] = 3;
+                }
+                case 3 -> {
+                    if (now < waitUntil[0]) return;
+                    h.assertTrue(level.getBlockState(far).isAir(), "the part away ended as its chunk loaded, " + level.getBlockState(far));
+                    CoreTests.eq(h, 0, boss.arena().count(), "records left");
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                    boss.discard();
+                    step[0] = 4;
+                    h.succeed();
+                }
+                default -> {}
+            }
+        });
+    }
+
     /** The level's own tick ends a timed layer: it ends on time with its boss unloaded (as a chunk unload leaves it). */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH)
     public static void expiryWithTheBossUnloaded(GameTestHelper h) {

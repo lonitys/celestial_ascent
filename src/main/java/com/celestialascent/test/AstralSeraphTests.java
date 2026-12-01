@@ -89,7 +89,7 @@ public final class AstralSeraphTests {
     }
 
     /** Pins the boss on the player and keeps it so each tick. */
-    private static void target(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+    static void target(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
         AiRuleTests.pin(boss, p);
         boss.setTarget(p);
         h.onEachTick(() -> {
@@ -101,7 +101,7 @@ public final class AstralSeraphTests {
      * Damage the boss deals to a player, summed: the player is healed back to full every tick. Its immunity frames are
      * left as they are (a hit no stronger than the last within 10 ticks is ignored), so a test sees what a player takes.
      */
-    private static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+    static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
         return tracker(h, () -> boss, p);
     }
 
@@ -143,13 +143,13 @@ public final class AstralSeraphTests {
         return back;
     }
 
-    private static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
+    static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
         AiRuleTests.unpin(boss);
         boss.discard();
         for (ServerPlayer p : players) h.getLevel().getServer().getPlayerList().remove(p);
     }
 
-    private static void clearDrops(GameTestHelper h, AABB around) {
+    static void clearDrops(GameTestHelper h, AABB around) {
         for (ItemEntity d : h.getLevel().getEntitiesOfClass(ItemEntity.class, around)) d.discard();
         for (ExperienceOrb o : h.getLevel().getEntitiesOfClass(ExperienceOrb.class, around)) o.discard();
     }
@@ -820,7 +820,7 @@ public final class AstralSeraphTests {
      * The choir crystal nearest the floor's middle (they rise 9 blocks round the seraph, some past the floor); the player
      * stands on the ground 2.5 blocks from its pedestal toward the middle: on the floor, within its burst.
      */
-    private static BlockPos standByCrystal(GameTestHelper h, ServerPlayer p, List<BlockPos> crystals) {
+    static BlockPos standByCrystal(GameTestHelper h, ServerPlayer p, List<BlockPos> crystals) {
         Vec3 mid = h.absoluteVec(new Vec3(8.5, 2, 8.5));
         BlockPos kept = crystals.stream().min(java.util.Comparator.comparingDouble(c -> Vec3.atBottomCenterOf(c).distanceToSqr(mid.x, c.getY(), mid.z)))
                 .orElseThrow();
@@ -835,7 +835,7 @@ public final class AstralSeraphTests {
      * Holds the seraph where it first stood, every tick: circling its target, or blinking to it (the hiding rule), it
      * could leave the floor for a chunk that does not tick and freeze there. Registered at the start.
      */
-    private static void holdInPlace(GameTestHelper h, java.util.function.Supplier<AstralSeraph> boss) {
+    static void holdInPlace(GameTestHelper h, java.util.function.Supplier<AstralSeraph> boss) {
         Vec3[] at = {null};
         h.onEachTick(() -> {
             AstralSeraph b = boss.get();
@@ -906,15 +906,16 @@ public final class AstralSeraphTests {
      * comes after the armour). Their crystals broken, the pillars crumble (their edits end) and the damage is whole again;
      * after the death scene every block is as before. In a batch of its own: the pillars may stand past the floor.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "seraph_pillars")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 480, batch = "seraph_pillars")
     public static void pillarsShieldUntilBroken(GameTestHelper h) {
         Map<BlockPos, BlockState> before = snapshot(h);
         AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0); // no player: no target, the seraph stays put
+        BossClock clock = BossClock.of(h, boss);
         float[] whole = {0}, warded = {0};
-        h.runAfterDelay(3, () -> whole[0] = armouredHit(boss));
-        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(3, () -> whole[0] = armouredHit(boss));
+        clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         int after = 5 + CelestialBoss.TRANSITION_TICKS + 4;
-        h.runAfterDelay(after, () -> {
+        clock.at(after, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             List<Integer> standing = new ArrayList<>();
             for (int k = 0; k < AstralSeraph.PILLARS; k++) if (boss.pillarStands(k)) standing.add(k);
@@ -926,14 +927,14 @@ public final class AstralSeraphTests {
                     "a hit while shielded took " + warded[0] + ", the same hit before " + whole[0]);
             for (int k = 0; k < AstralSeraph.PILLARS; k++) h.getLevel().destroyBlock(boss.pillarCrystal(k), false);
         });
-        h.runAfterDelay(after + 25, () -> {
+        clock.at(after + 25, () -> {
             h.assertFalse(boss.shielded(), "no pillar shields it once their crystals are broken");
             CoreTests.eq(h, 0, boss.arena().count(), "the pillars crumbled: their edits ended");
             float now = armouredHit(boss);
             h.assertTrue(Math.abs(now / whole[0] - 1) < 0.01f, "a hit unshielded again took " + now + ", before " + whole[0]);
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
-        h.runAfterDelay(after + 30 + CelestialBoss.DEATH_TICKS, () -> {
+        clock.at(after + 30 + CelestialBoss.DEATH_TICKS, () -> {
             h.assertTrue(boss.isRemoved(), "the death scene is over");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ after the fight");
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
@@ -956,21 +957,22 @@ public final class AstralSeraphTests {
      * of its health loss to the shield, as an armoured hit without one does. In a batch of its own: the pillars may stand
      * past the floor.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "seraph_pillars_pierce")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "seraph_pillars_pierce")
     public static void pillarWardHoldsAgainstArmourPierce(GameTestHelper h) {
         AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
+        BossClock clock = BossClock.of(h, boss);
         ServerPlayer p = h.makeMockServerPlayerInLevel(); // creative: the seraph takes no target and stays put
         ItemStack pierce = new ItemStack(Weapons.get(SetId.VOID, WeaponKind.BATTLEAXE).get());
         pierce.set(ArmorStages.STAGE.get(), 3);
         h.assertTrue(WeaponAbilities.has(pierce, WeaponAbilities.Ability.VOID), "a Void weapon (it pierces armour)");
         float[] plain = {0}, pierced = {0};
-        h.runAfterDelay(3, () -> {
+        clock.at(3, () -> {
             plain[0] = armouredHit(boss);
             pierced[0] = meleeHit(boss, p, pierce);
         });
-        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         int after = 5 + CelestialBoss.TRANSITION_TICKS + 4;
-        h.runAfterDelay(after, () -> {
+        clock.at(after, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             h.assertTrue(boss.shielded(), "the pillars shield the seraph");
             float plainWarded = armouredHit(boss), piercedWarded = meleeHit(boss, p, pierce);
@@ -1000,25 +1002,26 @@ public final class AstralSeraphTests {
      * strike during the stage change but strike a player standing in one after it; nothing shields the seraph. The choir's
      * crystals become wells too, and nothing heals it. In a batch of its own, since the config is global.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = "seraph_arena_off")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "seraph_arena_off")
     public static void arenaChangesOffFallsBack(GameTestHelper h) {
         arenaBefore = ModConfig.ARENA_CHANGES.get();
         ModConfig.ARENA_CHANGES.set(false);
         Map<BlockPos, BlockState> before = snapshot(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
         AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
+        BossClock clock = BossClock.of(h, boss);
         boss.setNoAi(true);
         target(h, boss, p);
         AiRuleTests.idle(boss);
         float[] dealt = tracker(h, boss, p);
         Vec3[] well = {null};
-        h.runAfterDelay(START - 5, () -> boss.setNoAi(false));
+        clock.at(START - 5, () -> boss.setNoAi(false));
         Vec3 middle = h.absoluteVec(new Vec3(8.5, 2, 8.5));
-        h.runAfterDelay(START, () -> {
+        clock.at(START, () -> {
             boss.moveTo(middle.x, middle.y, middle.z);
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
-        h.runAfterDelay(START + 3, () -> {
+        clock.at(START + 3, () -> {
             List<WarningZone> wells = steadyZones(h, boss, Telegraph.Shape.CIRCLE).stream()
                     .filter(z -> Math.abs(z.size() - AstralSeraph.WELL_RADIUS) < 0.01).toList();
             CoreTests.eq(h, AstralSeraph.PILLARS, wells.size(), "a radiant well for each pillar");
@@ -1027,11 +1030,11 @@ public final class AstralSeraphTests {
             p.teleportTo(well[0].x, well[0].y, well[0].z);
             dealt[0] = 0;
         });
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS, () -> {
+        clock.at(START + CelestialBoss.TRANSITION_TICKS, () -> {
             CoreTests.eq(h, 0f, dealt[0], "no strike during the stage change");
             p.teleportTo(well[0].x, well[0].y, well[0].z);
         });
-        h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + AstralSeraph.WELL_EVERY + 4, () -> {
+        clock.at(START + CelestialBoss.TRANSITION_TICKS + AstralSeraph.WELL_EVERY + 4, () -> {
             h.assertTrue(dealt[0] > 0, "the well struck the player standing in it after the stage change");
             Vec3 away = h.absoluteVec(new Vec3(8.5, 2, 1.5));
             p.teleportTo(away.x, away.y, away.z);
@@ -1039,20 +1042,20 @@ public final class AstralSeraphTests {
         });
         int choirAt = START + 2 * CelestialBoss.TRANSITION_TICKS + AstralSeraph.WELL_EVERY + 10;
         BossAttack choir = boss.attack("crystal_choir");
-        h.runAfterDelay(choirAt, () -> {
+        clock.at(choirAt, () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             boss.moveTo(middle.x, middle.y, middle.z); // its crystals on the floor, round the middle
             boss.setDeltaMovement(Vec3.ZERO);
             boss.forceAttack(choir, p);
         });
-        h.runAfterDelay(choirAt + 1 + choir.impactTick() + 2, () -> {
+        clock.at(choirAt + 1 + choir.impactTick() + 2, () -> {
             long wells = steadyZones(h, boss, Telegraph.Shape.CIRCLE).stream().filter(z -> Math.abs(z.size() - 1.2f) < 0.01).count();
             h.assertTrue(wells >= 1, "the choir's crystals became wells: " + wells);
             CoreTests.eq(h, List.of(), boss.choirCrystals(), "no crystal");
             boss.setHealth(boss.getMaxHealth() * 0.3f);
         });
-        h.runAfterDelay(choirAt + 1 + choir.impactTick() + 45, () -> {
+        clock.at(choirAt + 1 + choir.impactTick() + 45, () -> {
             h.assertTrue(boss.getHealth() <= boss.getMaxHealth() * 0.3f + 0.01f, "nothing healed it: " + boss.getHealth() / boss.getMaxHealth());
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
             CoreTests.eq(h, 0, boss.arena().count(), "no edit");
@@ -1355,61 +1358,56 @@ public final class AstralSeraphTests {
     }
     // ------------------------------------------------------------------ the animation set: intro and death effects
 
-    /** Fx displays (a scene's feathers) in {@code around}, not removed, other than those in {@code before}. */
-    private static int feathers(GameTestHelper h, AABB around, java.util.Set<java.util.UUID> before) {
-        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around,
-                d -> d.getTags().contains(com.celestialascent.core.Fx.TAG) && !d.isRemoved() && !before.contains(d.getUUID())).size();
+    /**
+     * The seraph's sprays of feathers (Fx 2.0 feather debris of more than one feather: its ambient single feathers are left
+     * out) running now that started at most {@code maxAge} ticks ago (0: this tick).
+     */
+    static int featherSprays(AstralSeraph boss, int maxAge) {
+        return (int) boss.runningFx().stream().filter(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.FEATHER
+                && com.celestialascent.core.Fx2Shapes.debrisCount(f.spec()) > 1 && f.age() <= maxAge).count();
     }
 
     /**
      * Records, as a seraph dies, its height over {@code floor} on the fall's DEATH tick (into {@code atFall}) and the DEATH
-     * tick its dissolve's ring of feathers appears (into {@code dissolvedAt}): every display there before the dissolve's
-     * tick (the wing pairs' falling feathers) is left out.
+     * tick its dissolve's ring of feathers starts (into {@code dissolvedAt}): the tick {@link AstralSeraph#DISSOLVE_SPRAYS}
+     * sprays start at once (a wing pair's failing throws two). The death's effects run in the entity's tick: seen on their
+     * tick.
      */
     private static void watchDeath(GameTestHelper h, AstralSeraph boss, double floor, double[] atFall, int[] dissolvedAt) {
-        AABB around = new AABB(boss.blockPosition()).inflate(10);
-        java.util.Set<java.util.UUID> before = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (!boss.isDeadOrDying() || boss.isRemoved()) return;
             if (boss.deathTime == boss.sceneTickOf(BossScene.DEATH, AstralSeraph.DEATH_FALL)) atFall[0] = boss.getY() - floor;
-            if (dissolvedAt[0] >= 0) return;
-            if (boss.deathTime < boss.deathDissolveTick()) {
-                for (net.minecraft.world.entity.Display d : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Display.class, around)) {
-                    before.add(d.getUUID());
-                }
-            } else if (feathers(h, around, before) >= AstralSeraph.DISSOLVE_FEATHERS) {
-                dissolvedAt[0] = boss.deathTime;
-            }
+            if (dissolvedAt[0] < 0 && featherSprays(boss, 0) >= AstralSeraph.DISSOLVE_SPRAYS) dissolvedAt[0] = boss.deathTime;
         });
     }
 
     /**
      * The intro: the cocoon of wings opens on the clip's {@link AstralSeraph#INTRO_UNFURL}, shown {@link CelestialBoss#clipLag}
-     * ticks behind the scene ({@link AstralSeraph#introUnfurl}): its ring of feathers appears on exactly that scene tick,
-     * none before, and is gone again once they have flown.
+     * ticks behind the scene ({@link AstralSeraph#introUnfurl}): its sprays of feathers start on exactly that scene tick,
+     * none before, and are gone again once they have drifted.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 60, batch = "seraph_intro", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = "seraph_intro", skyAccess = true)
     public static void introOpensItsWingsOnTheClip(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         AstralSeraph boss = h.spawn(Stars.SERAPH.get(), new BlockPos(8, 2, 8));
-        AABB around = boss.getBoundingBox().inflate(8);
-        java.util.Set<java.util.UUID> none = java.util.Set.of();
+        BossClock clock = BossClock.of(h, boss);
         CoreTests.eq(h, AstralSeraph.INTRO_UNFURL + boss.clipLag(), boss.introUnfurl(), "the unfurl: the clip's, shown its lag later");
         long[] seenAt = {-1};
         h.onEachTick(() -> {
-            if (seenAt[0] < 0 && boss.scene() == BossScene.INTRO && feathers(h, around, none) > 0) {
+            if (seenAt[0] < 0 && boss.scene() == BossScene.INTRO && featherSprays(boss, 1000) > 0) {
                 seenAt[0] = h.getLevel().getGameTime() - boss.sceneStart();
             }
         });
-        h.runAfterDelay(4, () -> CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs"));
-        h.runAfterDelay(boss.introUnfurl() + 3, () -> {
+        clock.at(4, () -> CoreTests.eq(h, BossScene.INTRO, boss.scene(), "the intro runs"));
+        clock.at(boss.introUnfurl() + 3, () -> {
             // The feathers come from a scheduled task (ServerTickEvent.Post), which runs after this test's tick callbacks
             // in the same server tick: the test sees them one tick after the scene tick they appear on.
             CoreTests.eq(h, (long) boss.introUnfurl() + 1, seenAt[0], "the feathers fly on the unfurl's scene tick");
-            CoreTests.eq(h, AstralSeraph.UNFURL_FEATHERS, feathers(h, around, none), "its ring of feathers");
+            CoreTests.eq(h, AstralSeraph.UNFURL_SPRAYS, featherSprays(boss, 1000), "its sprays of feathers");
         });
-        h.runAfterDelay(boss.introUnfurl() + AstralSeraph.FEATHER_FLIGHT + 6, () -> {
-            CoreTests.eq(h, 0, feathers(h, around, none), "feathers left once they have flown");
+        clock.at(boss.introUnfurl() + AstralSeraph.FEATHER_LIFE + 4, () -> {
+            CoreTests.eq(h, 0, featherSprays(boss, 1000), "feathers left once they have drifted");
             boss.discard();
             h.succeed();
         });
@@ -1475,7 +1473,7 @@ public final class AstralSeraphTests {
         watchDeath(h, boss, floor, atFall, dissolvedAt);
         h.runAfterDelay(4, () -> {
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "no intro without cinematic scenes");
-            CoreTests.eq(h, 0, feathers(h, boss.getBoundingBox().inflate(8), java.util.Set.of()), "no cocoon feathers either");
+            CoreTests.eq(h, 0, featherSprays(boss, 1000), "no cocoon feathers either");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
         h.runAfterDelay(6, () -> {
@@ -1494,5 +1492,32 @@ public final class AstralSeraphTests {
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
             h.succeed();
         });
+    }
+
+    /**
+     * The seraph's light lances lead a player by its own walking, as the Sun Herald's rain does: a player's walking never shows in its
+     * delta movement on the server (a test player keeps its last knockback there for ever), so a player is led by
+     * {@code getKnownMovement} (zero for a player that sent no move), 10 of its moves ahead, level; a mob by its delta
+     * movement.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = MECHANICS)
+    public static void lancesLeadAPlayerByItsOwnMove(GameTestHelper h) {
+        AstralSeraph boss = seraph(h, SERAPH_ON, 0);
+        boss.setNoAi(true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 6.5));
+        p.setDeltaMovement(0.8, 0.1, 0); // a knockback the test player keeps
+        Vec3 lead = boss.lanceLead(p);
+        h.assertTrue(lead.distanceTo(p.position()) < 1e-9, "no move sent: led to where it stands, not by its delta movement: " + lead.subtract(p.position()));
+        p.setKnownMovement(new Vec3(0.12, 0.3, -0.05));
+        lead = boss.lanceLead(p);
+        h.assertTrue(lead.distanceTo(p.position().add(1.2, 0, -0.5)) < 1e-9, "led 10 of its moves ahead, level: " + lead.subtract(p.position()));
+        net.minecraft.world.entity.animal.Pig pig = h.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(12, 2, 6));
+        pig.setNoAi(true);
+        pig.setDeltaMovement(0.05, 0, 0.02);
+        lead = boss.lanceLead(pig);
+        h.assertTrue(lead.distanceTo(pig.position().add(0.5, 0, 0.2)) < 1e-9, "a mob: by its delta movement: " + lead.subtract(pig.position()));
+        pig.discard();
+        done(h, boss, p);
+        h.succeed();
     }
 }

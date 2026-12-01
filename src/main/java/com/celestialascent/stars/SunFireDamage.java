@@ -13,7 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 
 /**
  * The damage type of the Sun Herald's sun fire, {@code celestialascent:sun_fire} (data-driven: datagen writes it with the
- * mod's enchantments, {@code DataGen}, and its tags, {@code datagen/SunFireDamageTagGen}). The burn of standing in sun
+ * mod's enchantments, {@code DataGen}, and its tags, {@code datagen/DamageTypeTagGen}). The burn of standing in sun
  * fire is no blow from the Herald: it knocks nobody back ({@code #minecraft:no_knockback}) and no shield blocks it
  * ({@code #minecraft:bypasses_shield}). It is not in {@code #minecraft:is_fire}, so a potion of Fire Resistance does not
  * erase it (sun fire is the Herald's sunlight, not a flame). It is attributed to the Herald (its source's entity), scales

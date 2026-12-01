@@ -2,6 +2,7 @@ package com.celestialascent.titans;
 
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAi;
+import com.celestialascent.boss.BossArtifacts;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossMinion;
@@ -13,10 +14,9 @@ import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.SpreadingRings;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx;
-import com.mojang.math.Transformation;
+import com.celestialascent.core.Fx2;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -26,7 +26,6 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -37,8 +36,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,7 +69,6 @@ import java.util.UUID;
  * each as long as its attack, its hardest pose on the impact tick (tools/art/titans/frost_titan_anims.py).
  */
 public class FrostTitan extends TitanBoss {
-    private static final BlockParticleOption ICE_BITS = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLUE_ICE.defaultBlockState());
     private static final BlockState PACKED_ICE = Blocks.PACKED_ICE.defaultBlockState();
     private static final BlockState BLUE_ICE = Blocks.BLUE_ICE.defaultBlockState();
     private static final BlockState SNOW = Blocks.SNOW.defaultBlockState();
@@ -133,13 +129,33 @@ public class FrostTitan extends TitanBoss {
     private static final int VOLLEY_FLIGHT = 5;
     private static final double VOLLEY_RANGE = 40;
 
+    // ---- real effects (Fx 2.0, stage c) ----
+    /** The blizzard's snow: as tall as it stands, and how thick it falls (its material's own density times this). */
+    public static final double BLIZZARD_HEIGHT = 18, BLIZZARD_DENSITY = 2.0;
+    /** How far the blizzard's frost sheet creeps out round the titan under it (blocks). */
+    public static final double BLIZZARD_FROST = 9;
+    /** The frost breath's jet of ice crystals: its radius at the mouth and where it ends; it leaves this long before the impact. */
+    public static final double BREATH_JET_RADIUS = 0.3, BREATH_JET_END = 0.95;
+    public static final int BREATH_LEAD = 8;
+    /** absolute_zero's diamond dust: a slow, thin snow over its whole reach; and the frost sheet round the titan. */
+    public static final double ZERO_DUST_DENSITY = 0.7, ZERO_FROST = 5;
+    /** Crystal clusters closing in round each still zone (short crystal walls across its edge). */
+    public static final int STILL_CLUSTERS = 3;
+    /** Its ambient accent (a few ice shards breaking off its crown) every this many ticks, outside scenes. */
+    public static final int ACCENT_EVERY = 24;
+    /** Where its crown stands on the model (model pixels): the accent's shards break off there. */
+    private static final Vec3 CROWN = new Vec3(0, 66, -11);
+    /** The glacier walls' crystals stand on the wall's top and lean out over it (looks only: the blocks are the wall). */
+    public static final double WALL_CRYSTAL_HEIGHT = 1.8;
+
     public FrostTitan(EntityType<? extends Monster> type, Level level) {
         super(type, level);
     }
 
     @Override public Element element() { return Element.FROST; }
     @Override public double baseMaxHealth() { return 400; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.SNOWFLAKE; }
+    /** No ambient particles: vanilla's snowflakes were the dull kind; its accent is real ice ({@link #crownAccent}). */
+    @Override protected ParticleOptions ambientParticle() { return null; }
     @Override protected EntityType<? extends BossMinion> minionType() { return Titans.FROST_SHARDLING.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
@@ -159,6 +175,14 @@ public class FrostTitan extends TitanBoss {
     private final List<WallPlan> wallPlans = new ArrayList<>();
     /** absolute_zero: each player's circle at the last check; still inside it at the next one, they freeze. */
     private final Map<UUID, Telegraph> stillZones = new HashMap<>();
+    /**
+     * The crystals of its frost standing (the stage-3 spikes and rings, the glacier walls' crystals, the frost lines), with
+     * where each bursts from: shatter stops them and bursts each into ice shards.
+     */
+    private final List<FrostFx> frostFx = new ArrayList<>();
+
+    /** One piece of frost's crystals: its effect, the line it stands along (a point: from = to), whether a glacier wall's. */
+    private record FrostFx(Fx2.Handle handle, Vec3 from, Vec3 to, boolean wall) {}
 
     @Override
     protected void registerAttacks() {
@@ -205,12 +229,13 @@ public class FrostTitan extends TitanBoss {
                     aimZone = Telegraph.cone(floor(position().add(aimDir.scale(0.8))), aimDir, 30, 9.5);
                     telegraph(aimZone);
                     playSound(SoundEvents.POWDER_SNOW_STEP, 2f, 0.4f);
+                    BossAttack a = b.currentAttack();
+                    // onStart runs a tick before onTick(0): the jet leaves the mouth BREATH_LEAD ticks before the impact
+                    later(1 + a.impactTick() - BREATH_LEAD, () -> breathFx(a.activeTicks()));
                 })
                 .onTick((b, t, i) -> {
                     holdFacing(position().add(aimDir));
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
-                    Vec3 mouth = front(1.2, 0.82);
-                    Fx.cone(sl(), ParticleTypes.SNOWFLAKE, mouth, aimDir.add(0, -0.18, 0).normalize(), 9, 2.0, 6);
                     if (i % 4 == 0) {
                         for (LivingEntity e : enemiesIn(aimZone)) {
                             hitTarget(e, 2.5f);
@@ -263,6 +288,8 @@ public class FrostTitan extends TitanBoss {
                     LivingEntity victim = held;
                     victim.stopRiding(); // out of a boat or off a horse: the titan holds the rider alone
                     hitTarget(victim, 8);
+                    Vec3 grip = modelPoint(GRASP_GRIP);
+                    fx(Fx2.debris(grip, floor(grip), 1.6, Fx2.Piece.ICE_SHARD, 22).count(8).height(0.8));
                     victim.setTicksFrozen(Math.max(victim.getTicksFrozen(), victim.getTicksRequiredToFreeze() + 2 * GRASP_HOLD));
                     playSound(SoundEvents.GLASS_BREAK, 1.5f, 0.4f);
                     Vec3 back = aimDir.scale(-1); // where it faces once it has turned half round: into the arena it came from
@@ -291,25 +318,27 @@ public class FrostTitan extends TitanBoss {
     private void registerStageTwo() {
         // A storm around it, its reach a channel while it lasts: snow that chills and stings within it, and ice spikes
         // under every creature in it.
+        // The storm itself: a blizzard of driven snow over its reach (whiteout inside, a wall of haze from outside), building
+        // through the windup, and a frost sheet creeping out over the ground under it.
         attacks.add(BossAttack.of("blizzard").phase(1).range(0, 22).cooldown(200).weight(9).persists()
                 .windup(16).active(60).recovery(20)
                 .onStart((b, t, i) -> {
                     aimZone = Telegraph.circle(floor(position()), BLIZZARD_RADIUS);
                     telegraph(aimZone);
+                    BossAttack a = b.currentAttack();
+                    attackFx(blizzardSpec(aimZone.origin(), a.impactTick() + a.activeTicks() + 10));
                 })
-                .onImpact((b, t, i) -> telegraphChannel(aimZone, b.currentAttack().activeTicks()))
+                .onImpact((b, t, i) -> {
+                    telegraphChannel(aimZone, b.currentAttack().activeTicks());
+                    attackFx(Fx2.pool(aimZone.origin(), BLIZZARD_FROST, b.currentAttack().activeTicks() + 10).material(Fx2.Material.ICE));
+                })
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() != BossAttack.Window.ACTIVE) return;
                     int k = i - b.currentAttack().impactTick();
-                    Vec3 c = position();
-                    for (int n = 0; n < 4; n++) {
-                        double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * BLIZZARD_RADIUS;
-                        sl().sendParticles(ParticleTypes.SNOWFLAKE, c.x + Math.cos(a) * r, c.y + 4 + random.nextDouble() * 4, c.z + Math.sin(a) * r, 2, 0.5, 0.5, 0.5, 0.05);
-                    }
                     // The storm stings within the radius it shows.
                     if (k % 5 == 0) {
                         for (LivingEntity e : enemiesIn(aimZone)) {
-                            hitTarget(e, 2);
+                            strikeHazard(e, 2);
                             chill(e, 12, 1);
                         }
                     }
@@ -355,9 +384,10 @@ public class FrostTitan extends TitanBoss {
                 })
                 .onImpact((b, t, i) -> {
                     for (LivingEntity e : enemiesIn(aimZone)) {
-                        hitTarget(e, 10);
+                        strikeHazard(e, 10);
                         chill(e, 80, 1);
                     }
+                    avalancheLands(aimZone, aimDir);
                     playSound(SoundEvents.GLASS_BREAK, 2f, 0.6f);
                     playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.4f);
                 }));
@@ -382,16 +412,17 @@ public class FrostTitan extends TitanBoss {
                     stillZones.clear();
                     for (LivingEntity e : enemiesIn(position(), ZERO_RADIUS)) {
                         if (!(e instanceof Player)) continue;
-                        Telegraph z = Telegraph.circle(floor(e.position()), ZERO_STILL);
+                        Telegraph z = Telegraph.circle(groundUnder(e), ZERO_STILL);
                         stillZones.put(e.getUUID(), z);
                         telegraph(z);
+                        stillFrost(z, ZERO_STEP);
                     }
-                })
-                .onTick((b, t, i) -> {
-                    if (i % 2 == 0) {
-                        Vec3 c = position();
-                        sl().sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 3, c.z, 6, 10, 2, 10, 0.02);
-                    }
+                    // the air itself freezes: diamond dust glittering down over its whole reach, a frost sheet round it
+                    BossAttack a = b.currentAttack();
+                    int life = a.impactTick() + a.activeTicks() + 10;
+                    Vec3 c = floor(position());
+                    attackFx(Fx2.volume(c, ZERO_RADIUS, 9, life).material(Fx2.Material.ICE).wind(0.8, 0, 0.4).density(ZERO_DUST_DENSITY));
+                    attackFx(Fx2.pool(c, ZERO_FROST, life).material(Fx2.Material.ICE));
                 })
                 .onImpact((b, t, i) -> freezeCheck(ZERO_CHECKS - 1)));
 
@@ -423,23 +454,40 @@ public class FrostTitan extends TitanBoss {
             e.hasImpulse = true;
             e.hurtMarked = true;
         }
-        sl().sendParticles(ICE_BITS, c.x, c.y + 0.2, c.z, 24, 2.5, 0.2, 2.5, 0.3);
+        frostBurst(floor(c), zone.reach(), 24);
         playSound(SoundEvents.GLASS_BREAK, 2f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.7f);
     }
 
     /**
-     * A ring of {@code count} small ice spikes around a point, standing {@code life} ticks. As {@code frost} they stay
-     * {@link #SPIKE_LINGER} ticks instead, as frost that shatter can burst (everything within its reach of them).
+     * A slam's frost: a frost sheet spreading over its circle and ice shards flung out from its middle, landing over it
+     * (looks only; the slam's zone is its hit).
+     */
+    private void frostBurst(Vec3 c, double radius, int ticks) {
+        if (radius <= 5.5) attackFx(Fx2.pool(c, radius, ticks).material(Fx2.Material.ICE).height(0.05)); // the wide ring wave: its crystals
+        attackFx(Fx2.debris(c.add(0, 0.6, 0), c, radius * 0.8, Fx2.Piece.ICE_SHARD, ticks + 4).count((int) Math.round(6 + 2 * radius))
+                .height(1.0 + 0.2 * radius));
+    }
+
+    /**
+     * A ring of ice spikes around a point: clusters of ice crystals bursting up round it at {@code radius} (half as many
+     * clusters as {@code count} spikes, at least 5, each a short crystal wall across the ring), standing {@code life}
+     * ticks. As {@code frost} they stay {@link #SPIKE_LINGER} ticks instead, as frost that shatter can burst (everything
+     * within its reach of them).
      */
     private void spikeRing(Vec3 c, double radius, int count, int life, boolean frost) {
-        List<Display.BlockDisplay> spikes = new ArrayList<>();
-        for (int k = 0; k < count; k++) {
-            double a = Math.PI * 2 * k / count + random.nextDouble() * 0.2;
+        int ticks = frost ? SPIKE_LINGER : life;
+        int n = Math.max(5, (count + 1) / 2);
+        double turn = random.nextDouble() * Math.PI * 2, chord = 2 * Math.PI * radius / n * 0.62;
+        for (int k = 0; k < n; k++) {
+            double a = turn + Math.PI * 2 * k / n;
             Vec3 at = ground(c.x + Math.cos(a) * radius, c.z + Math.sin(a) * radius, c.y);
-            spikes.add(Fx.spike(sl(), at, BLUE_ICE, 0.6f, 1.6f + random.nextFloat(), 25, 3, frost ? SPIKE_LINGER : life, false));
+            Vec3 along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(chord / 2);
+            Fx2.Spec crystals = Fx2.wall(at.subtract(along), at.add(along), 1.6 + random.nextDouble(), ticks).material(Fx2.Material.ICE).width(0.9);
+            if (frost) addFrost(new FrostFx(fx(crystals), at.subtract(along), at.add(along), false));
+            else attackFx(crystals);
         }
-        if (frost) artifacts().spikes(FROST, spikes, Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
+        if (frost) artifacts().spikes(FROST, new ArrayList<>(), Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
     }
 
     /** The spike line from segment {@code first} to segment {@code last} (exclusive) of the running ice_spikes. */
@@ -450,20 +498,20 @@ public class FrostTitan extends TitanBoss {
     }
 
     /**
-     * The ice_spikes hit: segment k bursts {@code k * SPIKE_STEP} ticks after the impact, segment 0 now. The later ones
-     * come through later(), so a cancelled attack stops its wave, and a zone over the segments still to come fills with
-     * the wave's front. Each enemy is hit once. In stage 3 the spikes stay as frost (the list grows as they rise).
+     * The ice_spikes hit: segment k bursts {@code k * SPIKE_STEP} ticks after the impact, segment 0 now, a cluster of ice
+     * crystals racing out along the line (a crystal wall over each pair of segments, rising as its first segment bursts).
+     * The later ones come through later(), so a cancelled attack stops its wave, and a zone over the segments still to
+     * come fills with the wave's front. Each enemy is hit once. In stage 3 the crystals stay as frost.
      */
     private void spikeWave() {
         Set<UUID> hit = new HashSet<>();
         Vec3 dir = aimDir;
         Vec3 origin = aimFrom;
         boolean frost = phase() >= 2;
-        List<Display.BlockDisplay> spikes = new ArrayList<>();
         if (frost) {
             Telegraph row = Telegraph.line(spikeLine(0, SPIKE_SEGMENTS).origin(), spikeLine(0, SPIKE_SEGMENTS).origin()
                     .add(dir.scale(SPIKE_SPACING * SPIKE_SEGMENTS)), 0.45);
-            artifacts().spikes(FROST, spikes, row.grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
+            artifacts().spikes(FROST, new ArrayList<>(), row.grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
         }
         telegraph(spikeLine(1, SPIKE_SEGMENTS), stageColor(), SPIKE_STEP * (SPIKE_SEGMENTS - 1));
         playSound(SoundEvents.GLASS_BREAK, 2f, 0.7f);
@@ -471,9 +519,13 @@ public class FrostTitan extends TitanBoss {
             int seg = k;
             Runnable burst = () -> {
                 Vec3 a = ground(origin.x + dir.x * (SPIKE_SPACING * seg + 0.7), origin.z + dir.z * (SPIKE_SPACING * seg + 0.7), origin.y);
-                Vec3 p = a.add(dir.scale(SPIKE_SPACING / 2));
-                spikes.add(Fx.spike(sl(), p, (seg % 2 == 0 ? Blocks.PACKED_ICE : Blocks.BLUE_ICE).defaultBlockState(),
-                        0.9f, 2.2f + random.nextFloat() * 1.3f, 18, 3, frost ? SPIKE_LINGER : 34, false));
+                if (seg % 2 == 0) {
+                    double len = SPIKE_SPACING * Math.min(2, SPIKE_SEGMENTS - seg);
+                    Fx2.Spec wall = Fx2.wall(a, a.add(dir.scale(len)), 2.2 + random.nextDouble() * 1.0, frost ? SPIKE_LINGER : 34)
+                            .material(Fx2.Material.ICE).width(0.9);
+                    if (frost) addFrost(new FrostFx(fx(wall), a, a.add(dir.scale(len)), false));
+                    else attackFx(wall);
+                }
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, a.add(dir.scale(SPIKE_SPACING)), SPIKE_HALF_WIDTH))) {
                     if (!hit.add(e.getUUID())) continue;
                     hitTarget(e, 11);
@@ -512,15 +564,17 @@ public class FrostTitan extends TitanBoss {
         });
     }
 
-    /** One blizzard spike under a creature: its zone fills for BLIZZARD_SPIKE ticks, then the spike. */
+    /** One blizzard spike under a creature: its zone fills for BLIZZARD_SPIKE ticks, then a cluster of ice crystals bursts up. */
     private void blizzardSpike(LivingEntity e) {
-        Vec3 at = ground(e.getX() + random.nextGaussian() * 1.2, e.getZ() + random.nextGaussian() * 1.2, e.getY());
+        Vec3 at = groundUnder(e.getX() + random.nextGaussian() * 1.2, e.getZ() + random.nextGaussian() * 1.2, e.getY());
         Telegraph zone = Telegraph.circle(at, 1.6);
         telegraph(zone, stageColor(), BLIZZARD_SPIKE);
         later(BLIZZARD_SPIKE, () -> {
-            Fx.spike(sl(), at, BLUE_ICE, 1.0f, 3.2f, 10, 3, 30, false);
+            double a = random.nextDouble() * Math.PI;
+            Vec3 d = new Vec3(Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7);
+            attackFx(Fx2.wall(at.subtract(d), at.add(d), 3.2, 30).material(Fx2.Material.ICE).width(1.0));
             for (LivingEntity hit : enemiesIn(zone)) {
-                hitTarget(hit, 10);
+                strikeHazard(hit, 10);
                 chill(hit, 100, 2);
             }
             playSound(SoundEvents.GLASS_BREAK, 1.5f, 0.6f);
@@ -537,6 +591,24 @@ public class FrostTitan extends TitanBoss {
                 Vec3 at = ground(p.x, p.z, from.y);
                 Fx.fall(sl(), at, random.nextBoolean() ? BLUE_ICE : PACKED_ICE, 0.45f, 9f + random.nextFloat() * 2, AVALANCHE_FALL);
             }
+        }
+    }
+
+    /**
+     * Where the avalanche lands (its impact): along its line the ice smashes into shards flung out over it, bursts of snow
+     * puff up off it, and a frost sheet is left under each burst. Looks only: the line's zone is its hit.
+     */
+    private void avalancheLands(Telegraph zone, Vec3 dir) {
+        Vec3 from = zone.origin();
+        for (int k = 0; k < 3; k++) {
+            double d = 3 + 6.5 * k;
+            Vec3 at = ground(from.x + dir.x * d, from.z + dir.z * d, from.y);
+            attackFx(Fx2.debris(at.add(0, 0.4, 0), at, 2.4, Fx2.Piece.ICE_SHARD, 28).count(10).height(1.2));
+            attackFx(Fx2.pool(at, 2.4, 40).material(Fx2.Material.ICE).height(0.05));
+        }
+        for (double d : new double[]{6.5, 13.5}) { // two bursts of snow puffing up off it
+            Vec3 at = ground(from.x + dir.x * d, from.z + dir.z * d, from.y);
+            attackFx(Fx2.blizzard(at, 3.4, 3.5, 22).wind(dir.x * 3, 0, dir.z * 3).density(2));
         }
     }
 
@@ -639,7 +711,13 @@ public class FrostTitan extends TitanBoss {
         Vec3 to = t.position().add(0, t.getBbHeight() * 0.5, 0);
         for (int k = 0; k < 5; k++) {
             Vec3 jitter = new Vec3(random.nextGaussian() * 0.5, random.nextGaussian() * 0.3, random.nextGaussian() * 0.5);
-            Fx.fly(sl(), from.add(jitter.scale(0.4)), to.add(jitter), k % 2 == 0 ? BLUE_ICE : PACKED_ICE, 0.22f, 1.1f, VOLLEY_FLIGHT);
+            Vec3 a = from.add(jitter.scale(0.4)), b = to.add(jitter);
+            Fx.fly(sl(), a, b, k % 2 == 0 ? BLUE_ICE : PACKED_ICE, 0.22f, 1.1f, VOLLEY_FLIGHT);
+            // a frost trail behind each icicle: its head flies with it (a quarter of its life), then it is let go
+            if (a.distanceToSqr(b) > 1) {
+                Fx2.Handle trail = attackFx(Fx2.tube(a, b, 0.13, 4 * VOLLEY_FLIGHT).inner(0.05).material(Fx2.Material.ICE));
+                laterUnlessDead(VOLLEY_FLIGHT + 2, trail::stop);
+            }
         }
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 0.6f);
         later(VOLLEY_FLIGHT, () -> {
@@ -664,8 +742,10 @@ public class FrostTitan extends TitanBoss {
                 if (z.contains(e.position())) {
                     e.setTicksFrozen(Math.min(e.getTicksRequiredToFreeze() + 160, e.getTicksFrozen() + 120));
                     e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 3), this);
-                    hitTarget(e, 7);
-                    Fx.spike(sl(), e.position(), PACKED_ICE, 1.4f, 2.4f, 8, 4, 30, false);
+                    strikeHazard(e, 7);
+                    // frozen solid: encased in crystal ice where it stood
+                    fx(Fx2.dome(groundUnder(e), Math.max(0.9, e.getBbWidth() * 0.5 + 0.55), 30).height(e.getBbHeight() * 0.62 + 0.35)
+                            .material(Fx2.Material.ICE));
                     playSound(SoundEvents.GLASS_BREAK, 1.5f, 0.5f);
                 } else {
                     chill(e, 20, 0);
@@ -676,11 +756,92 @@ public class FrostTitan extends TitanBoss {
         if (left <= 0) return;
         for (LivingEntity e : enemiesIn(position(), ZERO_RADIUS)) {
             if (!(e instanceof Player)) continue;
-            Telegraph z = Telegraph.circle(floor(e.position()), ZERO_STILL);
+            Telegraph z = Telegraph.circle(groundUnder(e), ZERO_STILL);
             stillZones.put(e.getUUID(), z);
             telegraph(z, stageColor(), ZERO_STEP);
+            stillFrost(z, ZERO_STEP);
         }
         later(ZERO_STEP, () -> freezeCheck(left - 1));
+    }
+
+    /**
+     * Crystals growing round a still zone's edge until its check: {@link #STILL_CLUSTERS} clusters of crystal ice (short
+     * crystal walls across its edge) closing in on whoever stays, living exactly until the check (the next zone's come
+     * as they go: never two sets at once).
+     */
+    private void stillFrost(Telegraph zone, int ticks) {
+        Vec3 c = zone.origin();
+        double turn = random.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < STILL_CLUSTERS; k++) {
+            double a = turn + Math.PI * 2 * k / STILL_CLUSTERS;
+            Vec3 at = c.add(Math.cos(a) * ZERO_STILL, 0, Math.sin(a) * ZERO_STILL);
+            Vec3 along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(0.7);
+            attackFx(Fx2.wall(at.subtract(along), at.add(along), 1.3, ticks).material(Fx2.Material.ICE).width(0.8));
+        }
+    }
+
+    // ------------------------------------------------------------------ real effects (Fx 2.0)
+
+    /** A piece of frost's crystals joins the frost shatter bursts, the ended ones pruned (a long fight adds many). */
+    private void addFrost(FrostFx f) {
+        frostFx.removeIf(e -> !e.handle().running());
+        frostFx.add(f);
+    }
+
+    /** The frost's crystals standing now (a GameTest hook: the pruned list). */
+    public int frostPieces() {
+        frostFx.removeIf(e -> !e.handle().running());
+        return frostFx.size();
+    }
+
+    /**
+     * Its ambient accent, every {@link #ACCENT_EVERY} ticks outside scenes (and not for a titan without AI: the showcase's
+     * and the tests' stand-ins): a few small ice shards breaking off its crown
+     * and falling round its feet (instead of vanilla's snowflakes).
+     */
+    private void crownAccent() {
+        Vec3 crown = modelPoint(CROWN.add(random.nextGaussian() * 3, 0, random.nextGaussian() * 2));
+        fx(Fx2.debris(crown, floor(crown), 1.6, Fx2.Piece.ICE_SHARD, 18).count(ACCENT_SHARDS).height(0.4).inner(0.2));
+    }
+
+    /** Shards in its crown accent (what tells an accent from an attack's shards, with their size). */
+    private static final int ACCENT_SHARDS = 3;
+
+    /** Whether a spec is its ambient accent (shards off its crown), not an attack's effect: a GameTest hook. */
+    public static boolean accent(Fx2.Spec s) {
+        return s.kind() == Fx2.Kind.DEBRIS && com.celestialascent.core.Fx2Shapes.debrisCount(s) == ACCENT_SHARDS && s.inner() == 0.2f;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!level().isClientSide && isAlive() && !isNoAi() && scene() == BossScene.NONE && tickCount % ACCENT_EVERY == 0) crownAccent();
+    }
+
+    /**
+     * The blizzard's snow over its reach ({@link #BLIZZARD_RADIUS}, {@link #BLIZZARD_HEIGHT} high): driven snow in
+     * gusts on a wind from a side of its own each time, a whiteout fog for whoever is in it and a wall of haze seen
+     * from outside; it fills in over its first ticks (the windup) and thins out over its last.
+     */
+    Fx2.Spec blizzardSpec(Vec3 centre, int ticks) {
+        double a = random.nextDouble() * Math.PI * 2;
+        return Fx2.blizzard(centre, BLIZZARD_RADIUS, BLIZZARD_HEIGHT, ticks).wind(Math.cos(a) * 11, 0, Math.sin(a) * 11)
+                .density(BLIZZARD_DENSITY);
+    }
+
+    /**
+     * The frost breath: a jet of ice crystals from its mouth along the cone's axis down to where it reaches the ground,
+     * widening as it goes ({@link #BREATH_JET_RADIUS} to {@link #BREATH_JET_END}), in a mist of driven snow filling the
+     * cone, and a frost sheet spreading over the ground under it. Its head lands as the hits begin; it holds through the
+     * breath and its tail follows as it ends.
+     */
+    private void breathFx(int active) {
+        Vec3 mouth = position().add(aimDir.scale(1.2)).add(0, getBbHeight() * 0.82, 0);
+        Vec3 apex = aimZone.origin(), end = floor(apex.add(aimDir.scale(8))).add(0, 0.6, 0);
+        attackFx(Fx2.tube(mouth, end, BREATH_JET_RADIUS, 2 * BREATH_LEAD + active).inner(BREATH_JET_END).material(Fx2.Material.ICE));
+        Vec3 mid = floor(apex.add(aimDir.scale(5)));
+        attackFx(Fx2.blizzard(mid, 4.6, 4, active + BREATH_LEAD + 6).wind(aimDir.x * 9, -1, aimDir.z * 9).density(1.6));
+        attackFx(Fx2.pool(mid, 4.4, active + BREATH_LEAD + 14).material(Fx2.Material.ICE).height(0.05));
     }
 
     // ------------------------------------------------------------------ frost and shatter
@@ -702,13 +863,46 @@ public class FrostTitan extends TitanBoss {
         for (Telegraph zone : artifacts().zones(FROST, SHATTER_REACH)) {
             for (LivingEntity e : enemiesIn(zone)) {
                 if (!hit.add(e.getUUID())) continue;
-                hitTarget(e, 12);
+                strikeHazard(e, 12);
                 chill(e, 60, 1);
             }
         }
+        shatterShards();
         artifacts().burst(FROST);
         playSound(SoundEvents.GLASS_BREAK, 3f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.5f, 1.2f);
+    }
+
+    /**
+     * Every piece of frost bursts into ice shards: the crystals still standing (spikes, rings, the glacier walls' crystals,
+     * frost lines) stop and fling shards out from along them, and the glacier walls' blocks (they end as the artifacts
+     * burst) throw shards from along their lines too. Looks only.
+     */
+    private void shatterShards() {
+        List<Vec3[]> lines = new ArrayList<>();
+        boolean wallCrystals = false;
+        for (FrostFx f : frostFx) {
+            if (!f.handle().running()) continue;
+            f.handle().stop();
+            lines.add(new Vec3[]{f.from(), f.to()});
+            wallCrystals |= f.wall();
+        }
+        frostFx.clear();
+        if (!wallCrystals) { // walls standing without their crystals (after a reload): shards from their blocks
+            for (Telegraph z : BossArtifacts.zonesAround(arena().positions(FROST), 0.6, 0)) {
+                Vec3 a = z.origin(), b = a.add(Vec3.directionFromRotation(0, z.yaw()).scale(z.length()));
+                lines.add(new Vec3[]{a, b});
+            }
+        }
+        int budget = 12; // at most this many bursts: a wide frost field bursts from its biggest pieces
+        lines.sort((x, y) -> Double.compare(y[0].distanceTo(y[1]), x[0].distanceTo(x[1])));
+        for (Vec3[] l : lines) {
+            if (budget-- <= 0) break;
+            Vec3 mid = l[0].lerp(l[1], 0.5);
+            double len = l[0].distanceTo(l[1]);
+            fx(Fx2.debris(mid.add(0, 1.2, 0), mid, 1.5 + len * 0.5, Fx2.Piece.ICE_SHARD, 30).count((int) Math.min(40, 10 + len * 2.5))
+                    .height(1.6));
+        }
     }
 
     // ------------------------------------------------------------------ glacier walls
@@ -741,7 +935,17 @@ public class FrostTitan extends TitanBoss {
         ArenaEdits.Group frost = arena().group(FROST, level().getGameTime() + WALL_TICKS);
         for (WallPlan w : wallPlans) {
             LineWall wall = LineWall.raise(this, w.columns(), WALL_HEIGHT, r -> r == WALL_HEIGHT - 1 ? BLUE_ICE : PACKED_ICE, WALL_ROW_DELAY, frost);
-            if (wall.refused()) frostLine(w);
+            if (wall.refused()) {
+                frostLine(w);
+                continue;
+            }
+            // the glacier's crystal: crystals standing up out of its top and leaning out over it, rising with its rows and
+            // sinking as it melts (its blocks are the wall; the crystals are looks only, standing on its top in the open air,
+            // where they are lit: drawn from inside the blocks they took the blocks' darkness)
+            Vec3 up = new Vec3(0, WALL_HEIGHT + 0.05, 0);
+            Fx2.Handle crystals = fx(Fx2.wall(w.from().add(up), w.to().add(up), WALL_CRYSTAL_HEIGHT, WALL_TICKS)
+                    .material(Fx2.Material.ICE).width(1.4));
+            addFrost(new FrostFx(crystals, w.from(), w.to(), true));
         }
         playSound(SoundEvents.GLASS_PLACE, 2.5f, 0.5f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 0.6f);
@@ -750,10 +954,12 @@ public class FrostTitan extends TitanBoss {
     /** The stand-in for a refused glacier wall: a frost line for {@link #WALL_FALLBACK_TICKS} that hurts (2) and slows. */
     private void frostLine(WallPlan w) {
         Hazard line = Hazard.start(this, Telegraph.line(w.from(), w.to(), 0.75), WALL_FALLBACK_TICKS, 20, e -> {
-            hitTarget(e, 2);
+            strikeHazard(e, 2);
             chill(e, 30, 1);
         });
         artifacts().hazard(FROST, line, SHATTER_REACH);
+        // a low ridge of ice crystals along its line (looks only)
+        addFrost(new FrostFx(fx(Fx2.wall(w.from(), w.to(), 0.9, WALL_FALLBACK_TICKS).material(Fx2.Material.ICE).width(1.2)), w.from(), w.to(), false));
     }
 
     // ------------------------------------------------------------------ the frozen ground (stage changes)
@@ -775,10 +981,27 @@ public class FrostTitan extends TitanBoss {
             SpreadingRings.spread(this, BlockPos.containing(getX(), getY(), getZ()), radius, step, FREEZE_MIN_SHARE, this::freezeColumn,
                     // No arena edits: a frost field that slows (no damage: the frozen ground it stands for does not hurt).
                     () -> Hazard.start(this, Telegraph.circle(centre, radius), FREEZE_FALLBACK_TICKS, 20, e -> chill(e, 30, 0)),
-                    () -> spikeRing(centre, radius + 1.5, 12 + radius, 50, false));
+                    () -> spikeRing(centre, radius + 1.5, 12 + radius, Math.max(50, sceneTicksLeft() + 40), false));
         }
-        Vec3 c = position();
-        s.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2, c.z, 40, 3, 2, 3, 0.15);
+    }
+
+    /**
+     * Its own stage-change burst (instead of the framework's dust ring): a gust of snow whirled up round it, driven out on
+     * the wind, and a ring of frost crystals bursting up just outside its body, low, so the body stays in view under the
+     * title card; a ring of frost stays round it 40 ticks past the scene, so players see it once the card is gone (the
+     * frozen ground's ring of crystals at its edge lasts as long).
+     */
+    @Override
+    protected void stageBurst(ServerLevel sl) {
+        Vec3 g = floor(position());
+        double r = getBbWidth() / 2 * stageSize() + 2.4;
+        double a = random.nextDouble() * Math.PI * 2;
+        fx(Fx2.blizzard(g, r + 4, 6, 34).inner(r - 0.6).wind(Math.cos(a) * 7, 0, Math.sin(a) * 7).density(1.8));
+        fx(Fx2.pool(g, r + 1.2, 30).inner(r - 0.6).material(Fx2.Material.ICE).height(0.05));
+        // and a ring of frost left round it past the scene (the title card covers the burst): seen as the fight resumes
+        fx(Fx2.pool(g, r + 2.2, sceneTicksLeft() + 40).inner(r).material(Fx2.Material.ICE).height(0.05));
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f);
+        playSound(SoundEvents.POWDER_SNOW_BREAK, 2f, 0.6f);
     }
 
     /**
@@ -825,131 +1048,73 @@ public class FrostTitan extends TitanBoss {
     public int shellBurst() {
         return sceneTickOf(BossScene.INTRO, INTRO_BURST);
     }
-    /** Ticks the shell's pieces take to fly apart and melt away after the burst. */
+    /** Ticks the shell's shards take to fly apart and melt away after the burst. */
     public static final int SHELL_FLIGHT = 14;
-    /** Pieces of the shell: slabs standing round it, plates over its top. */
-    public static final int SHELL_SLABS = 9, SHELL_CAPS = 3;
-    /** Radius of the shell (blocks), and how far its centre sits in front of the titan's (it crouches forward in it). */
-    private static final double SHELL_RADIUS = 1.55, SHELL_FORWARD = 0.4;
+    /** The shell: its radius and height round the crouched titan (blocks), and how far its centre sits in front of the titan's. */
+    public static final double SHELL_RADIUS = 2.3, SHELL_HEIGHT = 3.5;
+    private static final double SHELL_FORWARD = 0.4;
+    /** Shards the shell bursts into. */
+    public static final int SHELL_SHARDS = 34;
 
-    /** The intro shell's pieces while they stand or fly (server): discarded with the titan. */
-    private List<ShellPiece> shell = List.of();
+    /** The intro's shell while it stands (server), or {@link Fx2.Handle#NONE}: a GameTest hook. */
+    private Fx2.Handle shell = Fx2.Handle.NONE, shellFrost = Fx2.Handle.NONE;
 
-    /** One piece of the shell: its display, the way it flies, its shape. */
-    private record ShellPiece(Display.BlockDisplay display, Vec3 out, Vector3f offset, Quaternionf rot, Vector3f size, boolean cap) {}
+    /** The intro's shell of ice while it stands round the titan, or {@link Fx2.Handle#NONE} (a GameTest hook). */
+    public Fx2.Handle introShell() {
+        return shell;
+    }
 
     /**
-     * The intro: the titan wakes curled up inside a shell of ice (Fx displays round it), which cracks as it strains and
-     * bursts on {@link #shellBurst()}, in step with the animation ({@link #sceneTickOf}): the pieces fly outward, turned away from the side it
-     * faces (the players, and the title card under it), tumble, fall and melt away within {@link #SHELL_FLIGHT} ticks.
-     * The veterans' short intro gets the same shell, which bursts well before it ends. A titan removed mid-intro takes
-     * its pieces with it ({@link #remove}); every piece also has its own lifetime, and Fx displays never survive a reload.
+     * The intro: the titan wakes curled up inside a shell of crystal ice (an ice dome round it, bristling with shards, on
+     * a ring of frost that hides its foot), which cracks as it strains (shards spring off it) and bursts on
+     * {@link #shellBurst()}, in step with the animation ({@link #sceneTickOf}): the dome is gone and its ice flies apart
+     * as shards, flung out away from the side it faces (the players, and the title card under it), tumbling, landing and
+     * melting away within {@link #SHELL_FLIGHT} ticks, with a puff of snow. The veterans' short intro gets the same
+     * shell, which bursts well before it ends. A titan removed mid-intro takes its effects with it (removal ends them);
+     * they never survive a reload either.
      */
     @Override
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
-        List<ShellPiece> pieces = buildShell(s);
-        shell = pieces;
+        int burst = shellBurst();
+        Vec3 c = floor(position().add(Vec3.directionFromRotation(0, getYRot()).scale(SHELL_FORWARD)));
+        shell = fx(Fx2.dome(c, SHELL_RADIUS, burst + 4).height(SHELL_HEIGHT).material(Fx2.Material.ICE));
+        // its foot frosted over: a ring of frost round the base, so the dome grows out of rime, not out of the grass
+        shellFrost = fx(Fx2.pool(c, SHELL_RADIUS + 0.9, burst + SHELL_FLIGHT + 6).inner(SHELL_RADIUS - 0.5).material(Fx2.Material.ICE)
+                .height(0.05));
         playSound(SoundEvents.GLASS_PLACE, 2f, 0.5f);
         // laterUnlessRemoved, not laterUnlessDead: a titan killed mid-intro still bursts out of its shell. Gone
-        // (discarded), it took the pieces with it (remove).
-        int burst = shellBurst();
-        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_STRAIN_1), () -> crackShell(pieces, 1));
-        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_STRAIN_2), () -> crackShell(pieces, -1));
-        laterUnlessRemoved(burst, () -> burstShell(s, pieces));
-        laterUnlessRemoved(burst + SHELL_FLIGHT + 2, () -> {
-            if (shell == pieces) shell = List.of();
-        });
+        // (discarded), its effects went with it.
+        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_STRAIN_1), () -> crackShell(c, 1));
+        laterUnlessRemoved(sceneTickOf(BossScene.INTRO, INTRO_STRAIN_2), () -> crackShell(c, -1));
+        laterUnlessRemoved(burst, () -> burstShell(s, c));
     }
 
-    private List<ShellPiece> buildShell(ServerLevel s) {
-        List<ShellPiece> out = new ArrayList<>();
-        Vec3 front = Vec3.directionFromRotation(0, getYRot());
-        Vec3 c = position().add(front.scale(SHELL_FORWARD));
-        int life = shellBurst() + SHELL_FLIGHT + 2;
-        for (int k = 0; k < SHELL_SLABS + SHELL_CAPS; k++) {
-            boolean cap = k >= SHELL_SLABS;
-            double a = cap ? Math.PI * 2 * (k - SHELL_SLABS) / SHELL_CAPS + 0.5 : Math.PI * 2 * k / SHELL_SLABS + random.nextDouble() * 0.3;
-            Vec3 dir = new Vec3(Math.cos(a), 0, Math.sin(a));
-            float yaw = (float) Math.atan2(dir.x, dir.z);
-            Quaternionf rot;
-            Vector3f size, offset;
-            if (cap) { // plates leaning out over its top: a dome
-                size = new Vector3f(1.5f + random.nextFloat() * 0.3f, 0.45f, 1.4f);
-                rot = new Quaternionf().rotateY(yaw).rotateX(0.35f + random.nextFloat() * 0.15f);
-                offset = new Vector3f((float) dir.x * 0.55f, 2.55f + random.nextFloat() * 0.25f, (float) dir.z * 0.55f);
-            } else { // slabs standing round it, their tops leaning in
-                float r = (float) (SHELL_RADIUS + random.nextDouble() * 0.15);
-                size = new Vector3f(1.25f + random.nextFloat() * 0.35f, 2.4f + random.nextFloat() * 0.7f, 0.42f);
-                rot = new Quaternionf().rotateY(yaw).rotateX(-(0.2f + random.nextFloat() * 0.12f));
-                offset = new Vector3f((float) dir.x * r, 0, (float) dir.z * r);
-            }
-            BlockState state = k % 3 == 0 ? BLUE_ICE : k % 3 == 1 ? PACKED_ICE : Blocks.ICE.defaultBlockState();
-            Display.BlockDisplay d = Fx.block(s, c, state, shellShape(offset, rot, size), life);
-            out.add(new ShellPiece(d, dir, offset, rot, size, cap));
-        }
-        return out;
-    }
-
-    /** A shell piece's shape: the block scaled to {@code size}, centred on its base, turned, moved to {@code offset}. */
-    private static Transformation shellShape(Vector3f offset, Quaternionf rot, Vector3f size) {
-        Vector3f t = new Vector3f(-size.x / 2f, 0, -size.z / 2f).rotate(rot).add(offset);
-        return new Transformation(t, rot, size, new Quaternionf());
-    }
-
-    /** A crack as the titan strains inside: every piece jolts a little ({@code sign}: which way). */
-    private void crackShell(List<ShellPiece> shell, int sign) {
-        for (ShellPiece p : shell) {
-            Quaternionf r = new Quaternionf(p.rot()).rotateZ(sign * 0.05f * (random.nextFloat() + 0.5f));
-            Vector3f o = new Vector3f(p.offset()).add((float) p.out().x * 0.06f, 0, (float) p.out().z * 0.06f);
-            Fx.reshape(p.display(), shellShape(o, r, p.size()), 2);
-        }
+    /** A crack as the titan strains inside: a few shards spring off the shell ({@code sign}: which side). */
+    private void crackShell(Vec3 c, int sign) {
+        Vec3 side = Vec3.directionFromRotation(0, getYRot() + 90 * sign);
+        Vec3 at = c.add(side.scale(SHELL_RADIUS * 0.8)).add(0, SHELL_HEIGHT * 0.6, 0);
+        fx(Fx2.debris(at, c.add(side.scale(SHELL_RADIUS + 1.5)), 1.0, Fx2.Piece.ICE_SHARD, 16).count(5).height(0.6));
         playSound(SoundEvents.GLASS_HIT, 2f, 0.5f);
-        Vec3 c = position();
-        sl().sendParticles(ICE_BITS, c.x, c.y + 1.5, c.z, 6, 1.0, 1.0, 1.0, 0.05);
     }
 
     /**
-     * The burst: each piece flies out and up, tumbling, then falls and shrinks away. Pieces on the side the titan faces
-     * fly out sideways and a little back instead, so nothing flies at the players watching or across the title card
-     * under the titan.
+     * The burst: the dome is gone and its ice flies apart, {@link #SHELL_SHARDS} shards thrown up and out, landing round
+     * it; those that would fly at the side it faces go out to the sides and a little back instead, so nothing flies at
+     * the players watching or across the title card under the titan. A puff of snow goes up with them.
      */
-    private void burstShell(ServerLevel s, List<ShellPiece> shell) {
+    private void burstShell(ServerLevel s, Vec3 c) {
+        shell.stop();
+        shell = Fx2.Handle.NONE;
         Vec3 front = Vec3.directionFromRotation(0, getYRot());
-        Vec3 side = new Vec3(-front.z, 0, front.x);
-        for (ShellPiece p : shell) {
-            Vec3 dir = p.out();
-            if (dir.dot(front) > 0) { // out to the nearer side and a little back instead: clear of the card below it
-                double toSide = dir.dot(side) >= 0 ? 1 : -1;
-                dir = side.scale(toSide).add(front.scale(-0.35)).normalize();
-            }
-            float fly = p.cap() ? 1.6f + random.nextFloat() * 0.8f : 2.2f + random.nextFloat() * 1.0f;
-            float up = p.cap() ? 1.8f + random.nextFloat() * 0.6f : 1.1f + random.nextFloat() * 0.6f;
-            Vector3f mid = new Vector3f(p.offset()).add((float) dir.x * fly, up, (float) dir.z * fly);
-            Quaternionf spin = new Quaternionf(p.rot()).rotateX(0.9f + random.nextFloat() * 0.6f).rotateZ((random.nextFloat() - 0.5f) * 0.8f);
-            Fx.reshape(p.display(), shellShape(mid, spin, new Vector3f(p.size()).mul(0.85f)), 6);
-            Display.BlockDisplay d = p.display();
-            Vector3f end = new Vector3f(mid).add((float) dir.x * 0.9f, 0, (float) dir.z * 0.9f);
-            end.y = 0;
-            Quaternionf land = new Quaternionf(spin).rotateX(0.7f);
-            Vector3f gone = new Vector3f(p.size()).mul(0.05f);
-            laterUnlessDead(6, () -> Fx.reshape(d, shellShape(end, land, gone), SHELL_FLIGHT - 7));
+        for (int side : new int[]{-1, 1}) { // two bursts, out to either side and back: clear of the card below it
+            Vec3 out = new Vec3(-front.z, 0, front.x).scale(side).add(front.scale(-0.45)).normalize();
+            fx(Fx2.debris(c.add(0, SHELL_HEIGHT * 0.55, 0), c.add(out.scale(3.4)), 2.4, Fx2.Piece.ICE_SHARD, SHELL_FLIGHT + 8)
+                    .count(SHELL_SHARDS / 2).height(1.4));
         }
-        Vec3 c = position();
-        s.sendParticles(ICE_BITS, c.x, c.y + 1.5, c.z, 30, 1.4, 1.2, 1.4, 0.25);
-        s.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 1.5, c.z, 16, 1.5, 1.2, 1.5, 0.12);
+        fx(Fx2.blizzard(c, 3.6, 4.5, 24).inner(1.2).wind(-front.x * 3, 1.5, -front.z * 3).density(2));
         playSound(SoundEvents.GLASS_BREAK, 3f, 0.45f);
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 1.3f);
-    }
-
-    /** The intro shell goes with the titan (discarded or killed mid-intro); an unloaded one's pieces unload with it. */
-    @Override
-    public void remove(RemovalReason reason) {
-        if (!level().isClientSide) {
-            for (ShellPiece p : shell) p.display().discard();
-            shell = List.of();
-        }
-        super.remove(reason);
     }
 
     /**
@@ -958,10 +1123,11 @@ public class FrostTitan extends TitanBoss {
      */
     public static final List<Integer> DEATH_CRACKS = List.of(34, 44, 52, 58, 64);
     public static final int DEATH_SHATTER = 96;
+    /** Shards it shatters into. */
+    public static final int DEATH_SHARDS = 44;
     /** Where each piece comes off on the kneeling titan (model pixels): right shoulder, left shoulder, head, chest, arm. */
     private static final List<Vec3> DEATH_CRACK_AT = List.of(new Vec3(-22, 34, -6), new Vec3(22, 34, -6), new Vec3(0, 40, -16),
             new Vec3(0, 28, -14), new Vec3(-20, 22, -12));
-    private static final BlockParticleOption PACKED_BITS = new BlockParticleOption(ParticleTypes.BLOCK, PACKED_ICE);
 
     /**
      * The death, in step with its clip (instead of the default smoke, which hid the body): a puff of snow as the blow
@@ -976,26 +1142,27 @@ public class FrostTitan extends TitanBoss {
         if (deathTime == 1 || deathBeats == null) deathBeats = DeathBeats.of(this);
         DeathBeats beats = deathBeats;
         Vec3 c = position();
-        if (deathTime == beats.blow()) sl.sendParticles(ParticleTypes.SNOWFLAKE, c.x, c.y + 2.6, c.z, 10, 0.9, 0.6, 0.9, 0.04);
+        if (deathTime == beats.blow()) { // the blow: shards spring off its chest
+            Vec3 chest = modelPoint(new Vec3(0, 30, -10));
+            fx(Fx2.debris(chest, floor(chest.add(Vec3.directionFromRotation(0, getYRot()).scale(1.5))), 1.2, Fx2.Piece.ICE_SHARD, 18)
+                    .count(6).height(0.6));
+        }
         for (int k = 0; k < beats.cracks().length; k++) {
             if (deathTime != beats.cracks()[k]) continue;
             Vec3 p = modelPoint(DEATH_CRACK_AT.get(k));
-            sl.sendParticles(PACKED_BITS, p.x, p.y, p.z, 14, 0.25, 0.25, 0.25, 0.15);
-            sl.sendParticles(ICE_BITS, p.x, p.y, p.z, 6, 0.2, 0.2, 0.2, 0.2);
-            sl.sendParticles(ParticleTypes.SNOWFLAKE, p.x, p.y, p.z, 4, 0.2, 0.2, 0.2, 0.05);
+            // a piece of its armour cracks off: shards springing off it, falling round it
+            Vec3 out = new Vec3(p.x - c.x, 0, p.z - c.z);
+            out = out.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, getYRot()) : out.normalize();
+            fx(Fx2.debris(p, floor(p.add(out.scale(1.4))), 0.9, Fx2.Piece.ICE_SHARD, 18).count(6).height(0.5));
+            sl.sendParticles(ParticleTypes.SNOWFLAKE, p.x, p.y, p.z, 3, 0.2, 0.2, 0.2, 0.04);
             playSound(SoundEvents.GLASS_BREAK, 1.2f, 0.7f + 0.1f * k);
         }
         if (deathTime == beats.shatter()) {
-            Vec3 mid = c.add(0, 1.0, 0);
-            for (int k = 0; k < 10; k++) {
-                double a = Math.PI * 2 * k / 10 + random.nextDouble() * 0.4;
-                Vec3 out = new Vec3(Math.cos(a), 0.35 + random.nextDouble() * 0.5, Math.sin(a)).normalize();
-                Fx.fly(sl, mid, mid.add(out.scale(3.5 + random.nextDouble() * 1.5)).subtract(0, 1.2, 0), k % 2 == 0 ? BLUE_ICE : PACKED_ICE,
-                        0.3f, 0.7f, 8);
-            }
-            sl.sendParticles(PACKED_BITS, mid.x, mid.y, mid.z, 50, 1.0, 0.6, 1.0, 0.25);
-            sl.sendParticles(ICE_BITS, mid.x, mid.y, mid.z, 30, 1.0, 0.6, 1.0, 0.3);
-            sl.sendParticles(ParticleTypes.SNOWFLAKE, mid.x, mid.y + 0.5, mid.z, 24, 1.4, 0.8, 1.4, 0.1);
+            // it shatters: ice shards burst out from where it lay, a puff of snow, its frost left on the ground
+            Vec3 g = floor(c);
+            fx(Fx2.debris(g.add(0, 1.4, 0), g, 4.2, Fx2.Piece.ICE_SHARD, 34).count(DEATH_SHARDS).height(1.8).inner(0.42));
+            fx(Fx2.blizzard(g, 4, 4, 30).inner(0.8).wind(1.5, 1.2, 0.5).density(2));
+            fx(Fx2.pool(g, 3.6, 40).material(Fx2.Material.ICE).height(0.05));
             playSound(SoundEvents.GLASS_BREAK, 3f, 0.4f);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 1.5f);
         }
