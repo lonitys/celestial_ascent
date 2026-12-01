@@ -513,7 +513,7 @@ public class NebulaLeviathan extends FlyingBoss {
                     if (b.currentWindow() != BossAttack.Window.WINDUP) return;
                     holdFacing(position().add(aimDir.scale(4)));
                     if (i < DEVOUR_SINK) moveToward(devourAt, DEVOUR_SINK - i);
-                    if (i == DEVOUR_PULL_FROM) attackFx(devourVortex(b.currentAttack().impactTick() - DEVOUR_PULL_FROM + 6));
+                    if (i == DEVOUR_PULL_FROM) devourWhirl(b.currentAttack().impactTick() - DEVOUR_PULL_FROM + 6);
                     if (i >= DEVOUR_PULL_FROM) inhale(i);
                 })
                 .onImpact((b, t, i) -> swallow(b.currentAttack().activeTicks())));
@@ -947,6 +947,28 @@ public class NebulaLeviathan extends FlyingBoss {
         Vec3 out = mouth.add(aimDir.scale(DEVOUR_VORTEX_REACH)).add(0, DEVOUR_VORTEX_LIFT, 0);
         return Fx2.funnelAlong(mouth, out, DEVOUR_VORTEX_RADIUS, ticks).inner(0.7).material(Fx2.Material.NEBULA);
     }
+
+    /**
+     * The devour as a whirlpool of the nebula (the polish pass: one sheet read as a flag): the vortex ({@link #devourVortex})
+     * and inside it a second spiral band of nebula, narrower and shorter, turning the other way (and faster: a funnel turns
+     * faster the narrower it is), a glowing throat of violet light at its maw, and star dust streaming in along it toward the
+     * maw. Looks only: the pull and the swallow are the circle's (unchanged).
+     */
+    private void devourWhirl(int ticks) {
+        attackFx(devourVortex(ticks));
+        Vec3 mouth = maw(aimDir), axis = aimDir.scale(DEVOUR_VORTEX_REACH).add(0, DEVOUR_VORTEX_LIFT, 0);
+        attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.72)), DEVOUR_VORTEX_RADIUS * 0.58, ticks).inner(0.35)
+                .material(Fx2.Material.NEBULA).with(Fx2.COUNTER_CLOCKWISE));
+        attackFx(Fx2.funnelAlong(mouth, mouth.add(axis.scale(0.16)), 1.1, ticks).inner(0.12).material(Fx2.Material.LIGHT)
+                .color(DEVOUR_THROAT));
+        Vec3 pull = axis.normalize().scale(-DEVOUR_STREAM); // toward the maw, blocks a second
+        attackFx(Fx2.stardust(mouth.add(axis.scale(0.55)).subtract(0, DEVOUR_VORTEX_RADIUS * 0.7, 0), DEVOUR_VORTEX_RADIUS * 0.8,
+                DEVOUR_VORTEX_RADIUS * 1.4, ticks).density(1.6).color(VIOLET).wind(pull.x, pull.y, pull.z));
+    }
+
+    /** The devour's glowing throat (light at its maw) and how fast its star dust streams in (blocks a second). */
+    public static final int DEVOUR_THROAT = 0xE2C4FF;
+    public static final double DEVOUR_STREAM = 7;
 
     /**
      * The devour's vortex: how far out its wide end reaches, how much higher than its maw it lies, how wide it opens (a
