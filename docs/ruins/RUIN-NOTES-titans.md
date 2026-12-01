@@ -362,12 +362,13 @@ ground goes although a log holds it, the log and persistent leaves stay; a live 
 compact has the storm compact's tests, the arena with the pool checks (220 water, none flowing, lossless restore).
 
 **Cameras.** `RuinTour.clearEye`: under a ceiling every eye walks toward its target to open air with 6 blocks of air
-over it (as before); under the sky only a buried eye (in a solid block, leaves or a log) walks; the edge cameras are not
-taken under an overhang. The re-tour: `storm_0_approach` (from inside a tree before) and `storm_3_approach` (black: the
-compact has no approach, its fallback camera stood in the hill) now look at the shrine, `magma_2_approach` (through the
-gate down the causeway) and `magma_2_edge2` (on the lava sea) are in open air. A first version walked every overworld
-eye and took `storm_0_edge2` into the ruin (a statue close up): now only buried eyes move (a short check of those
-cameras: below).
+over it (as before); under the sky an eye walks when it is buried (a solid block, leaves, a log) or under the heightmap
+with leaves (a crown, a cave in the hill), to open air over that heightmap; the edge cameras are not taken under an
+overhang. Two short camera checks after the re-tour (the first rule walked every overworld eye and took `storm_0_edge2`
+into the ruin; the second moved only buried eyes and left `storm_0_approach` in a gap of a crown and `storm_3_approach`
+in a cave): now `storm_0_approach` looks up the hill at the shrine, `storm_3_approach` over the compact, `magma_2_approach`
+through the gate down the causeway, `magma_2_edge2` from the lava sea, and the edge and ground cameras keep their spots
+(`storm_0_edge2`, `tide_1_edge2`, `tide_1_hall_ground`). Shots: scratchpad `ra/shots_f2cam2` (and `ra/shots_f2cam1`).
 
 **Re-tour (all three, the tide and storm compacts).** All 11 audits 0 floating and 0 blocks in the fight rings; the three
 boss checks restored block for block. The tide ring reads calm: prismarine bricks, the dark terrace, a ring of sea
