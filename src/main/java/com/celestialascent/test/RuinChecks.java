@@ -157,6 +157,15 @@ public final class RuinChecks {
         for (ChunkPos cp : RuinPlacer.chunks(box)) level.getChunkSource().addRegionTicket(TICKET, cp, 2, cp);
     }
 
+    /**
+     * Holds a ruin's ground for the helper's test while it runs ({@link FailedTestCleanup#holdGround}): the ruin tests place
+     * their ruins, guardians and bosses thousands of blocks from their grid spot, where the base's cleanup would otherwise
+     * drop a mob of this mod that loads from disk ({@code dropLeftovers}) and a failed neighbour's sweep would not know them.
+     */
+    static void hold(GameTestHelper h, BoundingBox area) {
+        FailedTestCleanup.holdGround(h, AABB.of(area).inflate(16));
+    }
+
     /** The main arena's altar in the placed ruin (the core's), or null. */
     static BlockPos altar(ServerLevel level, StructureStart start, Case c) {
         return c.main().findAltar(level, start);
@@ -218,6 +227,7 @@ public final class RuinChecks {
         StructureStart start = start(level, c, x, z); // raised by the core's layers under its floor (floorY)
         h.assertTrue(start.isValid(), "the ruin assembles");
         BoundingBox area = area(start);
+        hold(h, area);
         restore(level, area);
         List<String> names = start.getPieces().stream().map(RuinAudit::name).toList();
         h.assertTrue(RuinStructure.core(start) != null && names.get(0).contains("core"), "the core comes first: " + names.get(0));
@@ -253,6 +263,7 @@ public final class RuinChecks {
         StructureStart start = RuinPlacer.assemble(level, c.holder(level), pool, new BlockPos(x, 40, z), 8, 80);
         h.assertTrue(start.isValid(), "the vault assembles");
         BoundingBox whole = start.getBoundingBox(), area = whole.inflatedBy(4);
+        hold(h, area);
         restore(level, area);
         keepLoaded(level, whole); // far from the test grid: the guardians must tick
         List<StructurePiece> below = start.getPieces().stream().filter(p -> !RuinStructure.surfacePiece(p, false) && p != start.getPieces().get(0)).toList();
@@ -359,6 +370,7 @@ public final class RuinChecks {
         ServerLevel level = h.getLevel();
         StructureStart start = start(level, c, x, z);
         BoundingBox area = area(start);
+        hold(h, area);
         BoundingBox land = start.getBoundingBox();
         int ground = ground(level, x, z);
         List<ChunkPos> order = RuinPlacer.chunks(start.getBoundingBox());
@@ -579,6 +591,7 @@ public final class RuinChecks {
         ServerLevel level = h.getLevel();
         StructureStart start = start(level, c, x, z);
         BoundingBox area = area(start);
+        hold(h, area);
         restore(level, area);
         RuinPlacer.place(level, start);
         keepLoaded(level, area);

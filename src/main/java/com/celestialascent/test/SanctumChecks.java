@@ -62,6 +62,7 @@ final class SanctumChecks {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, c, x, z, level.getSeed());
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         RuinPlacer.place(level, start);
         BlockPos altar = c.main().findAltar(level, start);
@@ -115,6 +116,7 @@ final class SanctumChecks {
     static void placedStart(GameTestHelper h, RuinChecks.Case c, StructureStart start, BiConsumer<StructureStart, BlockPos> check) {
         ServerLevel level = h.getLevel();
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         RuinPlacer.place(level, start);
         BlockPos altar = c.main().findAltar(level, start);
@@ -162,6 +164,7 @@ final class SanctumChecks {
         h.assertTrue(stair != null && landing != null, "the arrival landing and its stair (seed " + seed + "): " + full.getPieces().stream().map(RuinAudit::name).toList());
         StructureStart part = new StructureStart(full.getStructure(), full.getChunkPos(), 0, new PiecesContainer(List.of(landing, stair)));
         var area = part.getBoundingBox().inflatedBy(3);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         RuinPlacer.place(level, part);
         try {

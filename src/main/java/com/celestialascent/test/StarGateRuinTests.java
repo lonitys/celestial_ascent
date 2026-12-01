@@ -80,6 +80,7 @@ public final class StarGateRuinTests {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, MEDIUM, DET_X, MEDIUM_Z);
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         var order = RuinPlacer.chunks(start.getBoundingBox());
         try {
             RuinChecks.restore(level, area);
@@ -128,6 +129,7 @@ public final class StarGateRuinTests {
             StructureStart start = MEDIUM.ruin(level).startAt(level, MEDIUM.holder(level), GEN_X + 600, MEDIUM_Z, ground, seed);
             h.assertTrue(start.isValid(), "the medium gate assembles (seed " + seed + ")");
             var area = RuinChecks.area(start);
+            RuinChecks.hold(h, area);
             RuinChecks.restore(level, area);
             try {
                 RuinPlacer.place(level, start);
@@ -167,6 +169,7 @@ public final class StarGateRuinTests {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, COMPACT, DET_X, COMPACT_Z);
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         var order = RuinPlacer.chunks(start.getBoundingBox());
         try {
             RuinChecks.restore(level, area);
@@ -288,6 +291,7 @@ public final class StarGateRuinTests {
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 5, 8}) {
             StructureStart start = RuinChecks.start(level, gate, GEN_X + 500, Z, seed);
             var area = RuinChecks.area(start);
+            RuinChecks.hold(h, area);
             RuinChecks.restore(level, area);
             RuinPlacer.place(level, start);
             BlockPos pedestal = gate.main().findAltar(level, start);

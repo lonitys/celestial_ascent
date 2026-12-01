@@ -215,6 +215,7 @@ public final class TideRuinTests {
         h.assertTrue(start.isValid(), "the vault assembles");
         var whole = start.getBoundingBox();
         var area = whole.inflatedBy(4);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         RuinChecks.keepLoaded(level, whole);
         // the sea where every waterloggable block of the vault's pieces goes
@@ -276,6 +277,7 @@ public final class TideRuinTests {
         h.assertTrue(start.isValid(), "the approach assembles");
         var path = start.getPieces().get(0).getBoundingBox();
         var area = new net.minecraft.world.level.levelgen.structure.BoundingBox(path.minX() - 8, bed - 4, path.minZ() - 8, path.maxX() + 8, top + 12, path.maxZ() + 8);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int x = area.minX(); x <= area.maxX(); x++)
@@ -337,6 +339,7 @@ public final class TideRuinTests {
         var start = RuinChecks.start(level, c, x, z);
         h.assertTrue(start.isValid(), "the ruin assembles");
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         var box = start.getBoundingBox();
         int ground = RuinChecks.ground(level, x, z);
         RuinChecks.restore(level, area);

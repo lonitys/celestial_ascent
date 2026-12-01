@@ -110,6 +110,7 @@ public final class CapitalRuinTests {
                 new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(List.of(corePiece)));
         BoundingBox core = corePiece.getBoundingBox();
         BoundingBox area = new BoundingBox(core.minX() - 2, core.minY() - 20, core.minZ() - 2, core.maxX() + 2, core.maxY() + 8, core.maxZ() + 2);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         RuinPlacer.place(level, start);
         List<BlockPos> barriers = new ArrayList<>();

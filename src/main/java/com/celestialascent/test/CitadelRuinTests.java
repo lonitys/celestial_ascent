@@ -134,6 +134,7 @@ public final class CitadelRuinTests {
                 new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(List.of(core)));
         BoundingBox box = core.getBoundingBox();
         BoundingBox area = new BoundingBox(box.minX() - 2, box.minY() - 4, box.minZ() - 2, box.maxX() + 2, box.maxY() + 4, box.maxZ() + 2);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         RuinPlacer.place(level, start);
         BlockPos anchor = CitadelSite.THRONE_FLOOR.findAltar(level, start);
@@ -170,6 +171,7 @@ public final class CitadelRuinTests {
         // far from the test grid (no test's player to chase), in the air over the superflat ground
         var at = new net.minecraft.world.phys.Vec3(FLOOR_X + 300.5, 100, Z + 300.5);
         BoundingBox around = new BoundingBox(FLOOR_X + 280, 90, Z + 280, FLOOR_X + 320, 110, Z + 320);
+        RuinChecks.hold(h, around);
         RuinChecks.keepLoaded(level, around);
         level.getChunk((FLOOR_X + 300) >> 4, (Z + 300) >> 4);
         VoidWraith w = Abyss.VOID_WRAITH.get().create(level);

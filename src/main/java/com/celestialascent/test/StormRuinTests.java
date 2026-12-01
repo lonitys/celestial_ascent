@@ -84,6 +84,7 @@ public final class StormRuinTests {
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 5, 8}) {
             StructureStart start = RuinChecks.start(level, STORM, RODS_X, Z, seed);
             var area = RuinChecks.area(start);
+            RuinChecks.hold(h, area);
             RuinChecks.restore(level, area);
             RuinPlacer.place(level, start);
             BlockPos altar = RuinChecks.altar(level, start, STORM);

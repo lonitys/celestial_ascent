@@ -97,6 +97,7 @@ public final class MagmaRuinTests {
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 5, 8}) {
             StructureStart start = RuinChecks.start(level, MAGMA, FLOOR_X, Z, seed);
             var area = RuinChecks.area(start);
+            RuinChecks.hold(h, area);
             RuinChecks.restore(level, area);
             RuinPlacer.place(level, start);
             BlockPos altar = RuinChecks.altar(level, start, MAGMA);
@@ -134,6 +135,7 @@ public final class MagmaRuinTests {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, MAGMA, SPRING_X, SPRING_Z);
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         int floor = RuinChecks.ground(level, SPRING_X, SPRING_Z);
         BlockPos spring = new BlockPos(SPRING_X + 5, floor + 40, SPRING_Z + 3), enclosed = spring.east(3).above();
@@ -167,6 +169,7 @@ public final class MagmaRuinTests {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, MAGMA, CUT_X, SPRING_Z);
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         var core = (net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece) start.getPieces().get(0);
         var t = level.getStructureManager().get(net.minecraft.resources.ResourceLocation.parse(com.celestialascent.ruins.RuinAudit.name(core))).orElseThrow();
@@ -209,6 +212,7 @@ public final class MagmaRuinTests {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, MAGMA, GAP_X, GAP_Z);
         var area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         RuinChecks.restore(level, area);
         var core = start.getPieces().get(0);
         int m = com.celestialascent.ruins.SealSpringsProcessor.margin(core);

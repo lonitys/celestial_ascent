@@ -395,6 +395,7 @@ public final class RuinTests {
         StructureStart start = new StructureStart(frost(h), new net.minecraft.world.level.ChunkPos(x0 >> 4, z0 >> 4), 0,
                 new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(List.of(
                         piece.apply(coreId, new BlockPos(x0, y0, z0)), piece.apply(hallId, new BlockPos(x0 + 40, y0 + 3, z0)))));
+        RuinChecks.hold(h, start.getBoundingBox());
         RuinPlacer.place(level, start);
         List<com.celestialascent.ruins.RuinArena> arenas = List.of(
                 new com.celestialascent.ruins.RuinArena("core", null, com.celestialascent.ruins.RuinArena.BOSS_ALTAR, 6.5, 10.5, 1, 8),
@@ -513,6 +514,7 @@ public final class RuinTests {
         ServerLevel level = h.getLevel();
         StructureStart start = RuinChecks.start(level, FROST, SKIRT_X, Z);
         BoundingBox area = RuinChecks.area(start);
+        RuinChecks.hold(h, area);
         int ground = RuinChecks.ground(level, SKIRT_X, Z);
         RuinChecks.restore(level, area);
         RuinChecks.sculpt(level, start.getBoundingBox(), ground);
