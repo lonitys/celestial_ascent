@@ -84,6 +84,12 @@ public final class FrostFxTests {
         if (!ok) h.fail(what);
     }
 
+    /** Whether a point lies on the ground: a block under it, open air over it. */
+    private static boolean onTheGround(GameTestHelper h, Vec3 at) {
+        return !h.getLevel().getBlockState(BlockPos.containing(at.x, at.y - 0.3, at.z)).isAir()
+                && h.getLevel().getBlockState(BlockPos.containing(at.x, at.y + 0.3, at.z)).isAir();
+    }
+
     /** A titan in {@code phase} with a survival player at {@code at}, idle until the test forces something. */
     private static FrostTitan setUp(GameTestHelper h, int phase, Vec3 at, ServerPlayer[] player) {
         player[0] = Bosses2Tests.survivalPlayer(h, at);
@@ -301,6 +307,43 @@ public final class FrostFxTests {
             check(h, running(boss, Kind.POOL, Material.ICE).stream().anyMatch(f -> f.spec().inner() > 0), "a ring of frost bursting out");
             done(h, boss, p[0]);
             for (var m : h.getLevel().getEntitiesOfClass(com.celestialascent.titans.FrostShardling.class, boss.getBoundingBox().inflate(24))) m.discard();
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ its accent
+
+    /**
+     * Its ambient accent: outside its scenes, every {@link FrostTitan#ACCENT_EVERY} ticks a few small ice shards break
+     * off its crown and fall round its feet; once it has no AI (the showcase's and the tests' stand-ins) none breaks off.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "frost_fx_accent")
+    public static void shardsFallOffItsCrown(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        FrostTitan boss = titan(h, 0);
+        Vec3 on = h.absoluteVec(new Vec3(8.5, 2, 11.5)); // on the floor's top, where a player stands
+        boss.moveTo(on.x, on.y, on.z, 0, 0);
+        AiRuleTests.idle(boss);
+        java.util.Map<Integer, Integer> seen = new java.util.HashMap<>(); // accent id -> test tick first seen
+        int[] tick = {0};
+        h.onEachTick(() -> {
+            tick[0]++;
+            if (!boss.isAlive()) return;
+            for (Fx2.Handle f : boss.runningFx()) {
+                Spec s = f.spec();
+                if (!FrostTitan.accent(s) || seen.putIfAbsent(f.id(), tick[0]) != null) continue;
+                check(h, s.material() == Material.ICE, "ice shards: " + s.material());
+                check(h, s.from().y - boss.getY() > boss.getBbHeight() * 0.8 && s.from().y > s.to().y + 2 && onTheGround(h, s.to()),
+                        "off its crown down to its feet: " + s.from() + " to " + s.to() + " (feet at " + boss.getY() + ")");
+            }
+        });
+        h.runAfterDelay(60, () -> {
+            check(h, seen.size() >= 2, "shards broke off every " + FrostTitan.ACCENT_EVERY + " ticks: " + seen.size());
+            boss.setNoAi(true);
+        });
+        h.runAfterDelay(130, () -> {
+            check(h, seen.values().stream().noneMatch(t -> t > 62), "without AI none breaks off: " + seen);
+            done(h, boss, p);
             h.succeed();
         });
     }

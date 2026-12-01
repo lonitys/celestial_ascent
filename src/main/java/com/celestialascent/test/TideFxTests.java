@@ -106,6 +106,12 @@ public final class TideFxTests {
         return new Vec3(x + 0.5, 2 + height, z + 0.5);
     }
 
+    /** Whether a point lies on the ground: a block under it, open air over it. */
+    private static boolean onTheGround(GameTestHelper h, Vec3 at) {
+        return !h.getLevel().getBlockState(BlockPos.containing(at.x, at.y - 0.3, at.z)).isAir()
+                && h.getLevel().getBlockState(BlockPos.containing(at.x, at.y + 0.3, at.z)).isAir();
+    }
+
     private static void clear(GameTestHelper h, List<BlockPos> placed) {
         for (BlockPos b : placed) h.setBlock(b, Blocks.AIR);
     }
@@ -508,5 +514,92 @@ public final class TideFxTests {
         }
         check(h, Fx2Shapes.waveCrestTop(s, 30, 0.5) > 3.5, "a wall over a player's head mid-way: " + Fx2Shapes.waveCrestTop(s, 30, 0.5));
         h.succeed();
+    }
+
+    // ------------------------------------------------------------------ the storm's place and the accent
+
+    /**
+     * The stage-3 sea storm stays over the fight: it is centred where the titan stands, stays put while the titan is
+     * less than {@link TideTitan#STORM_MOVE} from its middle, and once the titan is farther it moves to it (a new storm,
+     * started already full, the old one stopped). The titan here has no AI, so it stands where it is put, and it drips
+     * no accents (checked too).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_fx_storm")
+    public static void seaStormFollowsTheFight(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        TideTitan boss = titan(h, 2);
+        boss.setNoAi(true);
+        boolean[] dripped = {false};
+        h.onEachTick(() -> {
+            if (boss.runningFx().stream().anyMatch(f -> TideTitan.accent(f.spec()))) dripped[0] = true;
+        });
+        Fx2.Handle[] first = {Fx2.Handle.NONE};
+        h.runAfterDelay(30, () -> {
+            first[0] = boss.seaStormFx();
+            check(h, first[0].running(), "stage 3 has its sea storm");
+            Spec s = first[0].spec();
+            check(h, Math.abs(s.width() - TideTitan.STORM_RADIUS) < 1e-3, "as wide as the fight: " + s.width());
+            check(h, Math.hypot(s.from().x - boss.getX(), s.from().z - boss.getZ()) < 0.5, "centred where the titan stands: " + s.from());
+            Vec3 near = h.absoluteVec(new Vec3(12.5, 2, 14.5)); // 5 blocks from its middle
+            boss.moveTo(near.x, near.y, near.z, 0, 0);
+        });
+        h.runAfterDelay(55, () -> {
+            check(h, boss.seaStormFx() == first[0] && first[0].running(), "5 blocks away it stays put");
+            Vec3 far = h.absoluteVec(new Vec3(1.5, 2, 2.5)); // 11.4 blocks from its middle, past STORM_MOVE
+            boss.moveTo(far.x, far.y, far.z, 0, 0);
+        });
+        h.runAfterDelay(80, () -> {
+            Fx2.Handle now = boss.seaStormFx();
+            check(h, now != first[0] && now.running() && !first[0].running(), "past STORM_MOVE it moves: a new storm, the old one stopped");
+            check(h, Math.hypot(now.spec().from().x - boss.getX(), now.spec().from().z - boss.getZ()) < 0.5,
+                    "round the titan again: " + now.spec().from());
+            check(h, now.age() >= 12, "started already full (TideTitan.STORM_FULL), not thin: age " + now.age());
+            CoreTests.eq(h, 1, running(boss, Kind.VOLUME).size(), "one storm at a time");
+            check(h, !dripped[0], "a titan without AI drips no accents");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Its ambient accent: outside its scenes it drips water every {@link TideTitan#ACCENT_EVERY} ticks, a thin stream
+     * from its body down to the ground and a small splash ring where it lands; once it has no AI (the showcase's and the
+     * tests' stand-ins) no new drip starts.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_fx_accent")
+    public static void dripsBetweenItsMoves(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        TideTitan boss = titan(h, 0);
+        Vec3 on = h.absoluteVec(new Vec3(8.5, 2, 11.5)); // on the floor's top, where a player stands
+        boss.moveTo(on.x, on.y, on.z, 0, 0);
+        AiRuleTests.idle(boss);
+        java.util.Map<Integer, Integer> seen = new java.util.HashMap<>(); // accent id -> test tick first seen
+        int[] tick = {0}, streams = {0}, splashes = {0};
+        h.onEachTick(() -> {
+            tick[0]++;
+            if (!boss.isAlive()) return;
+            for (Fx2.Handle f : boss.runningFx()) {
+                Spec s = f.spec();
+                if (!TideTitan.accent(s) || seen.putIfAbsent(f.id(), tick[0]) != null) continue;
+                if (s.kind() == Kind.TUBE) {
+                    streams[0]++;
+                    check(h, s.from().y - boss.getY() > boss.getBbHeight() * 0.4 && s.from().y > s.to().y + 0.6 && onTheGround(h, s.to()),
+                            "a stream from its body down to the ground: " + s.from() + " to " + s.to() + " (feet at " + boss.getY() + ")");
+                } else {
+                    splashes[0]++;
+                    check(h, onTheGround(h, s.from()), "the splash on the ground: " + s.from());
+                }
+            }
+        });
+        h.runAfterDelay(60, () -> {
+            check(h, streams[0] >= 2 && splashes[0] >= 2, "it dripped every " + TideTitan.ACCENT_EVERY + " ticks: "
+                    + streams[0] + " streams, " + splashes[0] + " splashes");
+            boss.setNoAi(true);
+        });
+        h.runAfterDelay(130, () -> {
+            check(h, seen.values().stream().noneMatch(t -> t > 62), "without AI no new drip: " + seen);
+            done(h, boss, p);
+            h.succeed();
+        });
     }
 }

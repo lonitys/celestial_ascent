@@ -680,7 +680,10 @@ spikes are crystal clusters (about 1k each), not ring pools (21k for the second 
   and the crystals at the frozen ground's edge standing 40 ticks past the scene, so players see them once the card goes.
 - **Ambient accents**: vanilla's snowflakes are gone; every 24 ticks outside scenes (not for a titan without AI) a few
   ice shards break off its crown and fall round its feet (`crownAccent`); its death blow's snowflake puff is shards
-  springing off its chest.
+  springing off its chest. The crown is the head's top (`CROWN` 0, 66, -11 in model pixels: the head bone runs 48 to 70
+  of a 76-pixel model); it was 46, its chest, which `shardsFallOffItsCrown` caught (shards start over 0.8 of its height
+  and land on the ground; none once it has no AI). The showcase's `boss2_frost_titan_fx_accent(_2)` freeze 8 ticks into
+  its next accent.
 - **`attackEndedEarly()`**: copied verbatim from the Stars lane and used by `cutFx`.
 
 **Known limits.**

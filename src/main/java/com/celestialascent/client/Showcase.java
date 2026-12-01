@@ -1174,7 +1174,12 @@ public final class Showcase {
                     + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:0}");
             look(p, -2.5, 201, FT_Z - 5, 0, 203, FT_Z);
         });
-        step(30, "boss2_frost_titan_fx_accent", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        // its accent starts every ACCENT_EVERY ticks of its life: freeze 8 ticks into the next one, twice (another place)
+        step(45, "boss2_frost_titan_fx_accent", 0, 0, CameraType.FIRST_PERSON,
+                p -> freezeOnAccent(p, com.celestialascent.titans.FrostTitan.class, com.celestialascent.titans.FrostTitan.ACCENT_EVERY, 8));
+        step(20, "boss2_frost_titan_fx_accent_2_setup", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick unfreeze"));
+        step(45, "boss2_frost_titan_fx_accent_2", 0, 0, CameraType.FIRST_PERSON,
+                p -> freezeOnAccent(p, com.celestialascent.titans.FrostTitan.class, com.celestialascent.titans.FrostTitan.ACCENT_EVERY, 8));
         // shatter: walls and a stage-3 spike line first, then the burst
         for (int f : new int[]{-2, 1, 6}) {
             String shot = "boss2_frost_titan_fx_shatter_" + (f < 0 ? "m" + (-f) : "t" + f);
@@ -1226,6 +1231,18 @@ public final class Showcase {
     }
 
     /** Forces one of the Frost Titan's attacks on its target (the stand, pig or flier around it); the titan, or null. */
+    /**
+     * Freezes the world {@code age} ticks into the titan's next ambient accent (a titan with AI starts one every
+     * {@code every} ticks of its life, outside scenes: FrostTitan#crownAccent, TideTitan#dripAccent), so the shot
+     * catches it.
+     */
+    private static void freezeOnAccent(ServerPlayer p, Class<? extends CelestialBoss> type, int every, int age) {
+        CelestialBoss titan = p.serverLevel().getEntitiesOfClass(type, p.getBoundingBox().inflate(48)).stream().findFirst().orElse(null);
+        if (titan == null) return;
+        cmd(p, "tick freeze");
+        cmd(p, "tick step " + ((every - titan.tickCount % every) % every + age));
+    }
+
     private static CelestialBoss frostForce(ServerPlayer p, String id) {
         var level = p.serverLevel();
         CelestialBoss titan = level.getEntitiesOfClass(com.celestialascent.titans.FrostTitan.class, p.getBoundingBox().inflate(48))
@@ -1711,7 +1728,12 @@ public final class Showcase {
             cmd(p, "summon celestialascent:tide_titan 0 200 " + tz + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:0}");
             look(p, -2.5, 200, tz - 5, 0, 202, tz);
         });
-        step(30, "boss2_tide_titan_fx_accent", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        // its accent starts every ACCENT_EVERY ticks of its life: freeze 6 ticks into the next one, twice (another place)
+        step(45, "boss2_tide_titan_fx_accent", 0, 0, CameraType.FIRST_PERSON,
+                p -> freezeOnAccent(p, com.celestialascent.titans.TideTitan.class, com.celestialascent.titans.TideTitan.ACCENT_EVERY, 6));
+        step(20, "boss2_tide_titan_fx_accent_2_setup", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick unfreeze"));
+        step(45, "boss2_tide_titan_fx_accent_2", 0, 0, CameraType.FIRST_PERSON,
+                p -> freezeOnAccent(p, com.celestialascent.titans.TideTitan.class, com.celestialascent.titans.TideTitan.ACCENT_EVERY, 6));
     }
 
     /**

@@ -548,9 +548,13 @@ band over the hollow, white water pouring down its face in columns (`boss2_tide_
   `tsunami_eye_t24`). It now stands round the titan (radius 32, the guide's most), is re-centred (already full,
   `fxStartedAgo`) once the titan is 10 from its middle, and is renewed 40 ticks before its end with the old one fading out
   over the new (it never thins every 1200 ticks); density 0.5 so the titan reads at night. The per-slice sorting itself
-  is the renderer's (not this lane's).
+  is the renderer's (not this lane's). `seaStormFollowsTheFight`: centred on the titan, kept 5 blocks off, moved (a new
+  storm, already full, the old one stopped) at 11.4.
 - **Ambient accents**: every 24 ticks outside scenes (not for a titan without AI: the showcase's and the tests' stand-ins)
-  water drips off its body (a thin stream to the ground and a splash ring), `dripAccent`.
+  water drips off its body (a thin stream to the ground and a splash ring), `dripAccent`. `dripsBetweenItsMoves`: a
+  stream and a splash every 24 ticks, from its body down onto the ground, none once it has no AI. The showcase's
+  `boss2_tide_titan_fx_accent(_2)` freeze 6 ticks into its next drip (it starts on its life's ticks, so a plain wait
+  missed it).
 - **Looks**: the whirlpool in a standing tide is drawn only as wide as the water inside the reef wall (its zone shows the
   pull's reach past it; the review's ground ring from 10 to 14 was left out: a ring pool costs its disc, 14 blocks
   about 37k); the jet arcs 0.8 over its line (a stream thrown, not a pipe) with a splash ring where it lands every 6

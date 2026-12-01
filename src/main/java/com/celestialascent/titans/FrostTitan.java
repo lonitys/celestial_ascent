@@ -144,7 +144,7 @@ public class FrostTitan extends TitanBoss {
     /** Its ambient accent (a few ice shards breaking off its crown) every this many ticks, outside scenes. */
     public static final int ACCENT_EVERY = 24;
     /** Where its crown stands on the model (model pixels): the accent's shards break off there. */
-    private static final Vec3 CROWN = new Vec3(0, 46, -1);
+    private static final Vec3 CROWN = new Vec3(0, 66, -11);
     /** The glacier walls' crystals stand on the wall's top and lean out over it (looks only: the blocks are the wall). */
     public static final double WALL_CRYSTAL_HEIGHT = 1.8;
 
