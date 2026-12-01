@@ -424,14 +424,15 @@ for (int k = 1; k <= STEPS; k++) {
 }
 ```
 
-**Hit with `handle.spec()`, the spec as it was sent.** `BossFx.start` gives a spec whose seed is 0 a random seed, and
-shapes vary with the seed (a wave's crest height and where it breaks, a funnel's wobble, a turbulent tube), so a hit
-that reads a shape reads the spec the handle returns, never the local one it was built from: in the recipe above,
-`Fx2.Spec spec = wave.spec() != null ? wave.spec() : local` (the local spec only where the handle has none), or seed the
-spec before sending it (`.seed(random.nextLong() | 1L)`). The same for a jet's `tubeHead`, a wall's `wallHeight`, a
-funnel's `funnelRadius`. A golden test of a shape builds it with a fixed seed. Pinned by
-`MagmaTitanTests.hitsReadTheSpecsAsSent` and `StormTitanTests.eyeWallHitsReadTheSpecAsSent` (the hit's spec is the
-spec of an effect the boss runs, seeded).
+**Hit with `handle.spec()`, the spec as it was sent.** `fx(spec)` sends a copy with its seed filled in (`BossFx.start`:
+a seed of 0 gets a random one), and shapes vary with the seed (a wave's crest height along it, about a quarter of its
+height either way, and where it breaks; a funnel's wobble; a turbulent tube), so a hit that reads a shape reads the spec
+the handle returns, never the local one it was built from: in the recipe above, `Fx2.Spec spec = wave.spec() != null ?
+wave.spec() : local` (the local spec only where the handle has none), or seed the spec before sending it
+(`.seed(random.nextLong() | 1L)`). The same for a jet's `tubeHead`, a wall's `wallHeight`, a funnel's `funnelRadius`. An
+effect started late (`fxStartedAgo(spec, k)`, the Tide's pre-rolled tsunami) is hit at its own time: `waveHits(spec, t0
++ k, t1 + k, pos)`. A golden test of a shape builds it with a fixed seed. Pinned by `MagmaTitanTests.hitsReadTheSpecsAsSent`
+and `StormTitanTests.eyeWallHitsReadTheSpecAsSent` (the hit's spec is the spec of an effect the boss runs, seeded).
 
 `Fx2Hits.waveFront(spec, t)` moves at constant speed, as a line zone with the same path and life fills (the zone's
 fill front is the wave's foot: `fx_gallery_wave_zone_t*`). `waveSweep` reaches every point of the path once at any speed
@@ -451,6 +452,9 @@ drawn wave but the spray (`waveEnvelopeBoundsTheDrawnWave`). The others: `waveCu
 any angle hits it (`beamHitsAreUnchanged`, `beamHitsAreExact`). Volumes and debris never hit: they are looks only (a blizzard's damage, if any, is its zone's). Which damage a hit deals is the phase-3 rule, not the effect's: a wave sent at the target or a beam aimed at a player is a blow (`strike`, as in the pattern above), a pool, a falling rain or anything from the sky a hazard (`strikeHazard`; §3.6 and `docs/bosses2/PHASE3.md`, "Hazards and blows"). `Fx2Shapes.waveSwell` is visual only
 (the drawn swell under `waveHeight`); `Fx2Shapes.bounds(spec)` is the box an effect never leaves.
 An attack that is cut short stops its handles in `onEnd` (an effect is not tied to its attack).
+A jet's hit (Tide stage c): `tubeHits(spec, t, box, margin)`, the box within the drawn radius (`tubeRadius`, per piece)
+plus `margin` of the water standing between its tail and its head, its arc followed in 8 pieces (exact segment-to-box
+distances); `tubeExtendTicks(spec)` is how long its head takes to land, to time the jet by.
 
 **Client.** `client/fx/FxRenderer` draws after the translucent blocks, with frustum culling. Its clock is
 `core/FxClock.CLIENT`, a tick count that only goes up (the level's game time jumps back with the server's time packet),
@@ -468,6 +472,11 @@ class.
   logged once. The estimates are true upper bounds (`Fx2PaintTests`).
 - **Details**: spray and crystals only in the full form (medium and up, within 64 blocks); a lower quality's details are
   exactly some of a higher one's, so nothing jumps when the quality changes.
+- **The head-on wave** (Tide stage c): `client/fx/WaveLipPainter` adds to every water wave, in the full form only, the
+  lip's curtain (falling water and foam hanging from the lip's tip in front of the hollow, facing a head-on camera) and
+  spray thrown forward off the pitching lip, from the wave's own drawn cross-section (no hit or golden moves). The curl
+  comes as a wave has come along its path: to have one curl when it reaches players, pre-roll it (start it part way
+  along a longer path, `fxStartedAgo`, and hit at its own time).
 - **Layers**, in order: debris (opaque, writing depth); the sheets with their foam, frost and crust, spray and crystals,
   and the volumes' flakes and veils (sorted back to front, no depth); the warning zones' lines on top of them; the
   sheets' depth (water only where it is at least 42 % opaque, so a beam or glow behind a thin lip or a bubble's clear face
@@ -508,6 +517,9 @@ class.
   Measured maxima over 8 runs: Storm 60.2k at high, 38.5k at medium, 25.1k at low (the tempest: its storm, its downpour,
   two sets of ring arcs, bolts), 37 effects at once; Magma's four-player worst case 60.4k, 44.0k, 35.5k (the cataclysm,
   the meteors), 44 effects at once.
+- **Stage c, the real mixes** (Frost and Tide: `TitansFxMixTests`, the titan's own running effects as its heaviest moves
+  play out after its stage-3 change, four players, decided at high, medium and low, each within that quality's budget):
+  Frost worst 68.2k at high (absolute zero; 49.8k medium, 14.4k low, at most 32 effects of the 64 a boss); Tide worst 67.3k at high (the undertow's five waves in the storm; 46.8k medium, 30.7k low, at most 9 effects).
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It

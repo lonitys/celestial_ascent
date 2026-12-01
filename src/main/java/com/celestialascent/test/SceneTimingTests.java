@@ -158,7 +158,7 @@ public final class SceneTimingTests {
     /**
      * {@code fights.cinematicScenes=false}: the synced lengths are the plain 30 and 80 ticks, the clips speed up to fit
      * (the stage change as fast as allowed, the death at 1.75), and the Frost Titan's death effects reach the shatter
-     * before the titan is removed: its ten ice shards fly on the tick the faster clip shatters
+     * before the titan is removed: its burst of ice shards flies on the tick the faster clip shatters
      * ({@link FrostTitan#deathShatterTick()}), not 103 ticks in, after the plain death is long over. In a batch of its
      * own, since the config is global; it is put back as soon as the death has begun (the death keeps the length it
      * began with; left off, it broke a later batch's trident test), and after the batch whatever happened.
@@ -177,10 +177,10 @@ public final class SceneTimingTests {
         java.util.Set<java.util.UUID> before = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (boss.isAlive()) boss.setTarget(p);
-            if (shardsAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved()
-                    && h.getLevel().getEntitiesOfClass(Display.BlockDisplay.class, around,
-                    d -> d.getTags().contains(Fx.TAG) && !before.contains(d.getUUID())).size() >= 10) {
-                shardsAt[0] = boss.deathTime;
+            if (shardsAt[0] < 0 && boss.isDeadOrDying() && !boss.isRemoved() && boss.runningFx().stream()
+                    .anyMatch(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                            && com.celestialascent.core.Fx2Shapes.debrisCount(f.spec()) == FrostTitan.DEATH_SHARDS)) {
+                shardsAt[0] = boss.deathTime; // its burst of ice shards (Fx 2.0 debris)
             }
         });
         clock.at(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));

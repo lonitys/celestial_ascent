@@ -454,6 +454,135 @@ minions, the six bosses) rebuilds byte-identical, and so do the Tide Titan's geo
 - **The veterans' intro is cut at 40**: an intro effect scheduled past it would fire in the fight (the slam at scene tick
   94); `onIntro(ticks)` gets the intro's length, schedule only what fits.
 
+### Effects (stage c)
+
+Every move draws real geometry (Fx 2.0, LANE-GUIDE §3.10) instead of particle clouds and glass displays; particles are
+left as accents (a few droplets at a wave's foot, bubbles in the whirlpool's eye). Its ambient drips (vanilla's `DRIPPING_WATER`, hanging round its body as loose pixels) are gone: `ambientParticle()` is null, and its accent is real water (fix round). An
+attack's effects go in `runFx`: `cutFx` in every `onEnd` stops them when the attack is cut short
+(`attackEndedEarly()`, as the Stars lane's: a stagger, a scene, its target lost, another forced) and leaves them to run out after a normal end (a wave breaks in the
+recovery, the whirlpool closes). Sheets on the tide lie on its water (`waterTop`: a ground point lifted to the top of the
+water standing on it), never under it, where the real water would hide them.
+
+| Move | What it draws |
+|---|---|
+| `tidal_wave` | a real wave (`tidalWaveSpec`): from the line's second step to its end, as wide as the zone (half width 3), `WAVE_HEIGHT` 3.2 over the water it starts on, travelling the moving zone's path in the zone's life (11 ticks: its foot is the zone's fill front), breaking at the line's end in the recovery |
+| `whirlpool` | `Fx2.whirlpool` radius 14 (its reach; in a standing tide only as wide as the water inside the reef wall), its eye `inner(3.5)`, the eye that stings; drawn from the windup (it opens as the zone fills), closing 8 ticks into the recovery; no spout (the titan stands in the eye) |
+| `riptide_lunge` | a stream of water along the lunge at hip height, its head going with the titan (`tube`, 4 x `LUNGE_TICKS` ticks: the head takes the 6 ticks of the lunge), 0.22 widening to 0.45 behind it |
+| `trident_volley` | a thin water trail behind each prismarine spear (its head flies with the spear, stopped 2 ticks after the arrival) |
+| `water_jet` | a stream of water arcing (`JET_ARC` 0.8) from the trident's point (ahead at shoulder height, as the clip holds it) to a block over the line's end, 0.42 widening to 0.8; it leaves as long before the impact as its head takes to land (`jetLead`, 8) so it lands as the hits begin, holds through them, its tail follows in the recovery; a splash pool where it lands and a splash ring there every 6 ticks |
+| `bubble_prison` | the bubble is a whole sphere of water (`dome` with `SPHERE`) round the box that holds its creature, stopped the moment it pops (`TideBubble.dome`); the old glass display is gone |
+| `rising_tide` | the risen tide's surface: an animated pool on its water, as wide as the water reaches inside the reef wall (the nearest wall block of its layer bounds the disc, so it never laps over the wall), its foam lapping at the wall, for `TIDE_SURFACE_TICKS` (60) as the water comes in (the second layer's takes over the first's); a burst of water straight up where the trident's butt strikes and a ring of churned water racing out (`surgeRing`, `surgeSheet`; the second layer its own); the drain stops the surface, and so does the start of the tsunami, the undertow or the whirlpool |
+| `tsunami` | the wall of water (`tsunamiSpec`): as wide as its zone (half width 10.5), `TSUNAMI_HEIGHT` 6.5 over the water it starts on, pre-rolled (`TSUNAMI_PREROLL` 36: started in the windup, its path 19.8 blocks longer behind the titan) so its foot reaches the titan on the impact with its face standing, then travels the zone's 26.4 blocks in its 48 ticks, breaking at the zone's end |
+| `undertow` | `UNDERTOW_WAVES` (5) low waves (half width 4, 1.9 high) rolling in from the rim of its reach over the pull's 40 ticks, curling as they close in and breaking together round the titan on the crash; the crash a churned ring of water over its circle |
+| stage change | its own `stageBurst` (the framework's dust ring is not used): a ring of churned water racing out from just outside its body; the stage-3 change starts the **sea storm** (`seaStorm`: rain round the fight, radius 32, 16 high, `STORM_DENSITY` 0.5 so the titan reads through it at night, moving with the titan and renewed before it ends, see the fix round) |
+| intro | a vortex of water round the crouched titan (a spinning funnel, counter-clockwise); on the surge it is gone and `WHIRL_ARCS` (8) arcs of water fly off it (tubes arcing to the ground, away from the side it faces) with a ring of water; the slam's burst and ring as at the stage changes |
+| death | water splashing out round each knee, the trident running off as a stream pouring to the ground, a splash where its hands land, and on the dissolve its body slumping into a mound of water that bursts (a dome), spreading as a sheet of water (`DEATH_POOL` 4.6, 46 ticks) that drains away, its edge racing out ahead |
+| hiding | the spout is a jet of water shooting up under the target |
+
+**Hits from the shapes.** The waves' hit fronts are the guide's recipe now (the hand-rolled crest steps and the
+tsunami's band are gone): `Fx2Hits.waveSweepBox` + `waveHits` on the very spec drawn, inside the zone's outline
+(`insideFlat`: the zone's own `contains` stops a few blocks up). A tall wave reaches a player on a pillar under its crest
+(the old band stopped 2.5 blocks up); a player over the drawn crest is not hit; nothing past the zone's end. The damage,
+the push, the retries (the tidal wave tries what its foot swept in the last `RETRY_TICKS`; the tsunami retries only an
+enemy its front reached whose hit was swallowed), "only a jump clears the tsunami" (`clearsTheWave`, on top of
+`waveHits`) and the hazard/blow classes are unchanged. Every wave hit reads the spec as sent (`handle.spec()`, see the
+fix round). The jet hits whoever its water reaches now: in its zone and within its drawn radius plus `JET_SPRAY` (1.4)
+of the tube between its tail and head (`Fx2Hits.tubeHits`, new and additive: the exact segment-to-box distance along
+the tube's path, in 8 pieces with their own radii, its arc followed); that covers the zone at head height near the
+trident, so nobody in the zone is spared while the jet stands; a stopped jet hits nobody.
+
+**Tests** (`TideFxTests`, 12): the tidal wave rolls and stops when cut, and breaks after a finished attack; its hit
+follows the crest of the wave as sent (1-block pillar hit, 6-block pillar not, a block past the line's end not, the hit's
+spec the handle's); the tsunami reaches a player on a 3-block pillar and spares the flier, its pre-rolled wave as wide as
+its zone, its foot on the titan on the impact, hit as sent; the jet is an arcing tube that has landed at the first hit
+and hits, stops with a cut, and hits nobody once stopped (`stoppedJetHitsNobody`); the whirlpool opens with its windup and stops when cut; the bubble is a sphere that stops as it pops; the tide's
+surface lies on its water and goes with the drain, the sea storm stands, both reach a late joiner part run; the death
+leaves no effect; the stage change has its own burst and the storm; the tsunami's drawn crest builds into a wall over a
+player's head. `TideTitanTests`: the intro vortex surges and clears, goes with the titan; the death's sheet of water
+spreads on the dissolve's tick in both scene modes and nothing is left after.
+
+**Budget** (first pass; the four-player real mixes are in the fix round below; `Fx2PaintTests.bossStageThreeMixesHoldAtHigh`, estimates at high): the tsunami 8.4 high
+(6.5 over the stage-3 tide's 1.9 of water) 38.4k, the rain 12.7k, a bubble 6.7k: "Tide" 58k of 70k; "Tide whirlpool"
+(the whirlpool 23.8k as the risen tide's surface, at most 27.1k, settles, in the rain) 64k; "Tide undertow" (five waves
+8.8k each, the crash ring 7.4k, the rain) 64k. All hold at high (lowering starts over 77k). The risen tide's surface
+lasts 60 ticks for that reason: kept for the tide's 600 ticks it put the tsunami's mix at 84k.
+
+**The head-on wave** (the known gap: seen exactly head on the curl showed only as a shading band). A new painter,
+`client/fx/WaveLipPainter` (water waves, the full form, details nested like the spray's), draws what shows the overhang
+from in front: the **lip's curtain**, strands of falling water (the flowing-water sprite, streaming down as the atlas
+animates it, white foam pouring over their top) hanging from the lip's tip in front of the hollow under it, spanning
+along the crest so they face a head-on camera, opaque along their middles and fading to their sides so that,
+overlapping, they blend into one veil, bending forward as they fall, growing from a spill on the steep crest (phase 1)
+to the pitched lip's falling veil (2.5) and gone as the lip lands; and **spray thrown forward**, big soft puffs flung out
+ahead off the pitching lip toward whoever it rolls at. Its strands and puffs are pure functions of the wave's own drawn
+cross-section, so no hit or golden value moved (the crest's `waveCrestTop` goldens in `Fx2Tests` are unchanged); it adds
+520 vertices to the tsunami's estimate (19 strands of 6 quads, 16 puffs). The first try (the rain veil's streaks, half
+its width per strand) was nearly invisible (that sprite is mostly clear) and its strands' cut sides showed as panels.
+Head on, the tsunami reads as a wall building up out of the arena (to about t 30), then as a curling wall: the lip's
+band over the hollow, white water pouring down its face in columns (`boss2_tide_titan_fx_tsunami_eye_t32`, `_t38`).
+
+**Fix round (the stage-c review).**
+- **Hit with the spec as sent.** The waves were hit with the local spec (seed 0) while `BossFx.start` sent a copy with a
+  random seed; the crest varies along it by the seed (about a quarter of its height either way), so the hit's crest and
+  the drawn one could differ by up to ~45 % (3 blocks on the tsunami). Both waves now hit with `handle.spec()`
+  (`drawn(handle, spec)`); the jet already read its handle. Tests: `tidalWaveHitsFollowItsCrest` (pillars of 1 and 6
+  blocks, true for any seed; the hit's spec equals the handle's), `tsunamiReachesAPlayerOnAPillar` (the same, and its foot
+  on the titan on the impact).
+- **The pre-rolled tsunami.** A wave curls by how far along its path it has come, so head on the tsunami was a mound
+  until about t 32 while a player mid-zone was hit at t 24. Its path now begins `TSUNAMI_PREROLL` (36) ticks of travel
+  (19.8 blocks) behind the titan and it is started in the windup with `fxStartedAgo` (36 less the windup and a tick), so
+  its foot reaches the titan on the impact; its hits read `waveHits(drawn, k0 + t0, k0 + t1)` with `k0` its age at the
+  impact. Its foot crosses the zone at the same speed on the same ticks (the zone's fill front), the face stands steep at
+  the impact (88 % of its height) and curls from about t 18 (phi 1 at 0.65 of its path); no golden moved. It appears 9.4
+  blocks behind the titan as a 2.6-block swell as the windup begins (behind the titan, as its arms heave). The tidal
+  wave (11 ticks) curls at t 7 and was left as it was.
+- **The real mixes at four players** (`TitansFxMixTests`: the titan's own running effects, the stage-3 change and then
+  rising tide, tsunami, bubble, undertow, rising tide, whirlpool, jet, tidal wave; at high, medium and low, each within
+  that quality's budget; at most the effects shown of the clients' 64): worst 67.3k high (the undertow: five waves, its crash, the storm; 46.8k medium, 30.7k low), the rising tide 60.6k, the stage-3 change 59.0k, the tsunami 54.4k, the whirlpool 42.0k; at most 9 effects. What brought them down: the
+  risen tide's surface settles (`settleTide`) as the tsunami, the undertow or the whirlpool starts; one surge ring a
+  surge (the stage-3 rise threw two, 16.6k for the wider one); the stage change keeps no ring of its own past the card
+  (the risen tide and its surface outlast the scene: that is what is seen as the card goes). The hand-written entries in
+  `bossStageThreeMixesHoldAtHigh` are updated too (the pre-rolled tsunami, the storm of 32).
+- **The storm round the fight.** It was centred on `home()` while the titan roams up to the leash (48), so a camera at
+  the fight stood near its edge, where its haze slices sort against a wave quad by quad (blocky patches,
+  `tsunami_eye_t24`). It now stands round the titan (radius 32, the guide's most), is re-centred (already full,
+  `fxStartedAgo`) once the titan is 10 from its middle, and is renewed 40 ticks before its end with the old one fading out
+  over the new (it never thins every 1200 ticks); density 0.5 so the titan reads at night. The per-slice sorting itself
+  is the renderer's (not this lane's). `seaStormFollowsTheFight`: centred on the titan, kept 5 blocks off, moved (a new
+  storm, already full, the old one stopped) at 11.4.
+- **Ambient accents**: every 24 ticks outside scenes (not for a titan without AI: the showcase's and the tests' stand-ins)
+  water drips off its body (a thin stream to the ground and a splash ring), `dripAccent`. `dripsBetweenItsMoves`: a
+  stream and a splash every 24 ticks, from its body down onto the ground, none once it has no AI. The showcase's
+  `boss2_tide_titan_fx_accent(_2)` freeze 6 ticks into its next drip (it starts on its life's ticks, so a plain wait
+  missed it).
+- **Looks**: the whirlpool in a standing tide is drawn only as wide as the water inside the reef wall (its zone shows the
+  pull's reach past it; the review's ground ring from 10 to 14 was left out: a ring pool costs its disc, 14 blocks
+  about 37k); the jet arcs 0.8 over its line (a stream thrown, not a pipe) with a splash ring where it lands every 6
+  ticks. After the merge the jet and the riptide take T2's TURBULENT tube flag (bit 12).
+- **The jet's hit and timing.** `tubeHits(spec, t, box, margin)` now reads the drawn radius per piece plus a margin: the
+  jet's `JET_SPRAY` 1.4 (with the drawn 0.42 at the trident it reaches 1.8 there, where the axis stands 2.9 over the
+  zone's start: a player at the zone's side has the head 1.73 from it, so the zone is hit up to head height while the
+  jet stands, as it shows). A stopped jet draws no water and hits nobody (`stoppedJetHitsNobody`). Its lead is worked out
+  from its spec (`jetLead`: `Fx2Hits.tubeExtendTicks`), checked to land at the first hit with the tail still at the
+  trident on the last. `tubeHits`' goldens are in `Fx2Tests.hitFrontsAreUnchanged`.
+- **`attackEndedEarly()`**: copied verbatim from the Stars lane (`CelestialBoss`, same place) and used by `cutFx`.
+
+**Known limits.**
+- The tsunami's wall is drawn 6.5 high but a timed jump still clears it (the move's design, kept); the drawn wave says
+  "jump the foot", the hit is the foot.
+- A wave rolling out of the tide onto dry ground keeps its foot at the ground of its start (a straight path): where the
+  arena floor drops away it floats over it; a sheet's part under real water is hidden by it (the start of a wave in the
+  tide rises out of the water, by design).
+- The risen tide's surface is a disc over the tide's radius; where the tide's water is shaped round obstacles the disc
+  does not follow it.
+- The whirlpool has no spout (the titan stands in its eye).
+- Seen from outside the sea storm (past 32 blocks from the fight), its haze slices and a sheet behind them sort quad by
+  quad (both are big translucent quads in one sorted layer), which shows as rectangular patches on a wave's face; inside
+  the rain there are no slices.
+- The tsunami pops in as a low swell behind the titan as its windup begins (a pre-rolled effect has no fade-in).
+- After a reload the tide's water stands without its surface and the storm comes back on its next 20-tick check
+  (effects are never saved).
+
 ## Storm Titan
 
 Stage a (mechanics, minion, texts, tests): commits `6dbafcb` (mechanics, Storm Wisp, texts, tests), `4916524` (the

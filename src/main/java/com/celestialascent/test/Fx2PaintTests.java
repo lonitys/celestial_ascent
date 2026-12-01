@@ -811,9 +811,14 @@ public final class Fx2PaintTests {
 
     /**
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
-     * lowered, nothing a silhouette, the camera standing in the volume. Tide: a tsunami, a whirlpool of radius 14 and rain of
-     * 24; Frost: a blizzard of 14, a frost pool of 14, its breath, a wall and shards; Storm: the closing eye wall (cloud), its storm's
-     * rain of 28, 4 bolts and 6 arcs; Magma: 3 pools, 4 stream segments, embers of 16 and of its heat, 3 fissure walls, bombs and rock; the Sentinel, the Seraph and the Nebula's.
+     * lowered, nothing a silhouette, the camera standing in the volume. These are hand-written for the budget alone; the
+     * real mixes (each boss's own running effects as its heaviest moves play out, four players, at high, medium and low)
+     * are {@code TitansFxMixTests} (Tide, Frost) and {@code StormTitanTests} / {@code MagmaTitanTests}
+     * {@code .stageThreeMixHoldsAtHigh}. Tide and Frost: their stage-c effects as the attacks make them (the pre-rolled
+     * tsunami, the sea storm and a bubble; the whirlpool in the storm; the undertow's waves and crash; the blizzard,
+     * absolute zero and the triple slam with the glacier walls' crystals); Storm: the closing eye wall (cloud), its storm's
+     * rain of 28, 4 bolts and 6 arcs; Magma: 3 pools, 4 stream segments, embers of 16 and of its heat, 3 fissure walls,
+     * bombs and rock; the Sentinel, the Seraph and the Nebula's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
@@ -826,11 +831,61 @@ public final class Fx2PaintTests {
         Spec lance = Fx2.beam(o.add(0, 30, 0), o, 0.8, 30).seed(34);
         Spec lavaPool = Fx2.pool(o, 4.5, 400).material(Material.LAVA).seed(19);
         Map<String, List<Spec>> mixes = new java.util.LinkedHashMap<>();
-        mixes.put("Tide", List.of(Fx2.wave(o, o.add(0, 0, 26), 10.5, 6, 47).seed(1), Fx2.whirlpool(o, 14, 60).spout(5).seed(3),
-                Fx2.rain(o, 24, 16, 1200).seed(4)));
-        mixes.put("Frost", List.of(Fx2.blizzard(o, 14, 12, 400).seed(6), Fx2.pool(o, 14, 400).material(Material.ICE).seed(7),
-                Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.ICE_SHARD, 60).seed(8), Fx2.blizzard(o, 6, 4, 40).density(2).seed(9),
-                Fx2.wall(o.add(-8, 0, 6), o.add(8, 0, 6), 4, 200).material(Material.ICE).seed(10)));
+        // The Tide Titan's stage-3 effects (stage c): the pre-rolled tsunami (6.5 over the stage-3 tide's 2 blocks of water,
+        // its path 19.8 longer behind the titan), a bubble still holding someone and the sea storm (the risen tide's surface
+        // settles as a big move starts); the whirlpool in the storm; the undertow's five waves and its crash in the storm
+        Spec seaStorm = Fx2.rain(o, 32, 16, 1200).wind(3, 0, 1.2).density(0.5).seed(4);
+        mixes.put("Tide", List.of(Fx2.wave(o.add(0, 0, -19.8), o.add(0, 0, 26.4), 10.5, 8.4, 84).seed(1), seaStorm,
+                Fx2.dome(o.add(3, 2, 6), 0.88, 62).height(1.34).with(Fx2.SPHERE).seed(3)));
+        mixes.put("Tide whirlpool", List.of(Fx2.whirlpool(o.add(0, 1.9, 0), 14, 58).inner(3.5).seed(6), seaStorm));
+        List<Spec> undertow = new ArrayList<>(List.of(seaStorm, Fx2.pool(o.add(0, 1.9, 0), 5.2, 22).inner(1.3).height(0.5).seed(5)));
+        for (int n = 0; n < 5; n++) {
+            double a = Math.PI * 2 * n / 5;
+            undertow.add(Fx2.wave(o.add(Math.cos(a) * 15, 1.9, Math.sin(a) * 15), o.add(Math.cos(a) * 5.2, 1.9, Math.sin(a) * 5.2), 4.0, 1.9, 40)
+                    .seed(50 + n));
+        }
+        mixes.put("Tide undertow", undertow);
+        // The Frost Titan's real stage-3 mixes (stage c), with its three glacier walls' crystals standing (600 ticks) and
+        // the stage-3 frost left by the spike line: the blizzard (snow, its frost sheet, spikes under two players); the
+        // absolute zero (diamond dust, its frost, two players' still zones, both encased); the triple slam's second wave
+        // (the first wave's frost and crystals still standing, the ring of crystals bursting out, the shards of both)
+        List<Spec> glaciers = new ArrayList<>(), lingering = new ArrayList<>();
+        for (int n = 0; n < 3; n++) {
+            double a = Math.PI * 2 * n / 3;
+            glaciers.add(Fx2.wall(o.add(Math.cos(a) * 3, 3.05, Math.sin(a) * 3), o.add(Math.cos(a) * 14, 3.05, Math.sin(a) * 14), 1.8, 600)
+                    .material(Material.ICE).width(1.4).seed(60 + n));
+        }
+        for (int n = 0; n < 6; n++) lingering.add(Fx2.wall(o.add(2.8 * n, 0, 4), o.add(2.8 * n + 2.8, 0, 4), 2.7, 120).material(Material.ICE).width(0.9).seed(70 + n));
+        List<Spec> frost = new ArrayList<>(List.of(Fx2.blizzard(o, 14, 18, 86).wind(8, 0, 7).density(2).seed(6),
+                Fx2.pool(o, 9, 70).material(Material.ICE).seed(7),
+                Fx2.wall(o.add(4, 0, 3), o.add(5.4, 0, 3), 3.2, 30).material(Material.ICE).width(1).seed(8),
+                Fx2.wall(o.add(-4, 0, 3), o.add(-2.6, 0, 3), 3.2, 30).material(Material.ICE).width(1).seed(9)));
+        frost.addAll(glaciers);
+        frost.addAll(lingering);
+        mixes.put("Frost", frost);
+        List<Spec> zero = new ArrayList<>(List.of(Fx2.volume(o, 24, 9, 90).material(Material.ICE).wind(0.8, 0, 0.4).density(0.7).seed(11),
+                Fx2.pool(o, 5, 90).material(Material.ICE).seed(12)));
+        for (int n = 0; n < 4; n++) { // four players still: three crystal clusters at each zone's edge, each encased
+            Vec3 z = o.add(6 * Math.cos(n * 1.6), 0, 6 * Math.sin(n * 1.6));
+            for (int k = 0; k < 3; k++) {
+                double a = k * 2.1;
+                Vec3 at = z.add(2 * Math.cos(a), 0, 2 * Math.sin(a)), along = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(0.7);
+                zero.add(Fx2.wall(at.subtract(along), at.add(along), 1.3, 20).material(Material.ICE).width(0.8).seed(90 + 3 * n + k));
+            }
+            zero.add(Fx2.dome(z, 0.9, 30).height(1.5).material(Material.ICE).seed(15 + n));
+        }
+        zero.addAll(glaciers); // (the spike line's clusters and the shards: TitansFxMixTests, whose distances are real)
+        mixes.put("Frost absolute zero", zero);
+        List<Spec> slam = new ArrayList<>(List.of(Fx2.pool(o, 4.5, 24).material(Material.ICE).seed(17),
+                Fx2.debris(o.add(0, 0.6, 0), o, 3.6, Fx2.Piece.ICE_SHARD, 28).count(15).seed(18),
+                Fx2.debris(o.add(0, 0.6, 0), o, 6.8, Fx2.Piece.ICE_SHARD, 28).count(23).seed(19)));
+        for (int n = 0; n < 12; n++) { // the first wave's 5 clusters at 3, the second's 7 at 6.5
+            double r = n < 5 ? 3 : 6.5, a = Math.PI * 2 * n / (n < 5 ? 5 : 7);
+            slam.add(Fx2.wall(o.add(Math.cos(a) * r - 0.9, 0, Math.sin(a) * r), o.add(Math.cos(a) * r + 0.9, 0, Math.sin(a) * r), 2.4, 22)
+                    .material(Material.ICE).width(0.9).seed(80 + n));
+        }
+        slam.addAll(glaciers);
+        mixes.put("Frost triple slam", slam);
         // Storm (stage c, its own effects): its storm over the arena (rain of 28 at 1.4), the eye's closing wall and its
         // arcs, bolts from the sky (StormTitanTests.stageThreeMixHoldsAtHigh checks its whole real mix)
         mixes.put("Storm", List.of(com.celestialascent.titans.StormTitan.eyeWallSpec(o).seed(11), Fx2.rain(o, 28, 24, 6000).density(1.4).seed(4),

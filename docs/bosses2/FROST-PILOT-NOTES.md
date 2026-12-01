@@ -615,3 +615,79 @@ What the pilot taught, made correct by construction for every boss before the la
 
 **Checked here:** every animation file rebuilt and compared as JSON: the ten non-Frost files are identical to before
 12a; only the Frost Titan's changed (the lead, the stage poses, the grip).
+
+## Effects (stage c)
+
+The Frost Titan's moves draw real geometry (Fx 2.0, LANE-GUIDE §3.10) instead of snowflake clouds and block displays;
+particles stay as accents (a few flakes off the breath and at a crack; the blue-ice and packed-ice block crumbs it threw at a slam, a crack, the shell's burst and the death were dull squares and are gone, the Fx 2.0 ice shards stand for them; its ambient snowflakes stay). The solid icicles of the volley
+and the avalanche stay displays (they are thrown things, timed to their hits). An attack's effects go in `runFx`:
+`cutFx` in every `onEnd` stops them when the attack is cut short and lets them run out after a normal end. The frost
+shatter can burst (the stage-3 spikes and rings, the glacier walls' crystals, the frost lines) goes in `frostFx`, each
+with the line it stands along: `shatterShards` stops them and throws ice shards from along them (the 12 biggest
+pieces); walls standing without crystals (after a reload) throw shards from their blocks' runs.
+
+| Move | What it draws |
+|---|---|
+| `blizzard` | a volume of driven snow over its whole reach (`blizzardSpec`: radius 14, `BLIZZARD_HEIGHT` 18, density 2 (the guide's most), on a wind of 11 blocks a second from a side of its own each cast, gusting), drawn from the windup (it fills in as the zone fills) to 10 ticks past the storm: a whiteout fog inside, a wall of haze seen from outside; a frost sheet (`BLIZZARD_FROST` 9) creeping out under it from the impact; the spikes under creatures are clusters of crystal ice (a short ice wall, 3.2 high) |
+| `frost_breath` | a jet of ice crystals (an ice tube, 0.3 at the mouth widening to 0.95 where it reaches the ground 8 blocks out; at 1.5 its rounded end read as a snowball from in front) leaving `BREATH_LEAD` (8) ticks before the impact so its head lands as the hits begin, in a mist of snow driven along the cone (a small blizzard, wind 9 along the aim) and a frost sheet under it |
+| `ice_spikes` | clusters of crystal ice racing out along the line: an ice wall (2.2 to 3.2 high) over each pair of segments, rising as its first segment bursts; 34 ticks before stage 3, `SPIKE_LINGER` (120) as frost in stage 3 |
+| `slam` | a frost sheet over its circle and ice shards flung out from its middle; the ring of spikes is clusters of crystals round it (`spikeRing`: half as many clusters as there were spikes, at least 5, each a short crystal wall across the ring) |
+| `slam_triple` | each wave its frost (the wide ring wave: its shards and crystals, no sheet) and its ring of crystal clusters; the last ring lingers as frost in stage 3 |
+| `frozen_grasp` | ice shards springing off the hand as it grabs |
+| `icicle_volley` | a frost trail (a thin ice tube with its shards) behind each icicle, let go 2 ticks after the arrival |
+| `glacier_wall` | crystal ice on each wall (an ice wall `WALL_CRYSTAL_HEIGHT` 1.8 standing on the wall's top along its line for `WALL_TICKS`): crystals jutting up out of the top and leaning out over it, rising as the top row comes and sinking as it melts; a refused wall's frost line a low ridge of crystals. Drawn from the wall's foot, inside the blocks, the crystals took the blocks' light (none) and showed black: an effect is lit by the light at its base and its middle (`FxRenderer.light`), so its base must be in the open |
+| `avalanche` | the falling icicles as before (displays timed to land on the impact); where they land, ice shards smash out along the line (3 bursts), two bursts of snow puff up off it and a frost sheet is left under each burst |
+| `absolute_zero` | diamond dust over its whole reach (a slow, thin snow volume, radius 24, density 0.7) and a frost sheet round the titan (`ZERO_FROST` 7) through the ultimate; crystals closing in round each still zone until its check (a frost ring at its edge); a player who stayed is encased in crystal ice (an ice dome round them) |
+| `shatter` | every piece of frost bursts into ice shards (`shatterShards`) as its crystals stop and its walls end |
+| stage change | its own `stageBurst`: a gust of snow whirled up round it on the wind (a blizzard hollow over its body, so the body stays in view under the title card) and a ring of frost bursting out just outside it; the frozen ground's ring of spikes at its edge is a ring of crystal clusters |
+| intro | the shell is a dome of crystal ice (`SHELL_RADIUS` 2.3, `SHELL_HEIGHT` 3.5, bristling with shards; at 1.75 the crouched titan's shoulders stuck out) on a ring of frost that hides its foot (the known gap: the ice dome's base read as a glass band on the grass); shards spring off it at each strain; on the burst it is gone, `SHELL_SHARDS` (34) ice shards fly out to the sides and back (clear of the players and the card) and a puff of snow goes up |
+| death | at each crack shards spring off the armour piece; at the shatter `DEATH_SHARDS` (44) shards burst out from where it lay, a puff of snow, its frost left on the ground |
+
+**Hits.** No hit changed: the Frost Titan's hits are its zones (circles, a cone, lines, still zones) and none is a
+moving front or a shape that is the hit. The breath's jet is drawn along the cone's axis and its mist fills the cone,
+so what is drawn covers the cone that hits.
+
+**Tests** (`FrostFxTests`, 7): the blizzard is a volume over its reach on its wind, from the windup, its frost sheet
+from the impact, both stopped when cut; the breath is a jet of ice that leaves before the impact and has landed as the
+hits begin, widening, in its mist and frost, all stopped when cut; the glacier walls' crystals reach a late joiner part
+run and shatter stops them and bursts the frost into shards, no frost left; the ice spikes are six clusters of crystals
+that sink soon before stage 3 and linger as frost in stage 3; absolute zero's dust over its reach, its frost, the
+crystals at the still zone and the frozen encased; the death leaves no effect and its shards burst on the shatter's tick;
+the stage change's gust is hollow over its body with a frost ring. `FrostTitanTests`: the intro shell is an ice dome that
+bursts into shards and goes with the titan. `SceneTimingTests.plainScenesFitTheirClips` now finds the death's shards as
+its Fx 2.0 debris (`DEATH_SHARDS`).
+
+**Budget** (`Fx2PaintTests.bossStageThreeMixesHoldAtHigh`, estimates at high; every mix with the three glacier walls'
+crystals, 5.0k each, standing): "Frost" (the blizzard 12.4k, its frost sheet 25k, two spikes under players 0.7k each,
+the stage-3 spike line's six clusters 1.5k each) about 63k; "Frost absolute zero" (the dust 14.6k, its frost 20.9k, two
+players' still rings 3.7k each and both encased 1.4k each, the walls and the spike line) about 70k; "Frost triple slam"
+(the first wave's frost 9.5k, twelve crystal clusters, the shards) about 38k. All hold at high (lowering starts over
+77k); absolute zero with four players still and all the frost standing comes near it. A frost pool costs as much as its square (radius 14: 37k, 10: 27k; a ring as much as its
+disc), so the blizzard's sheet stops at 9, absolute zero's at 7, the wide ring wave draws no sheet, and the rings of
+spikes are crystal clusters (about 1k each), not ring pools (21k for the second wave's).
+
+**Fix round (the stage-c review).**
+- **The real mixes at four players** (`TitansFxMixTests`: the stage-3 change, then glacier walls, the stage-3 spike line,
+  absolute zero on all four, blizzard, triple slam, breath, avalanche, shatter; high, medium and low, each within that
+  quality's budget): worst 68.4k high (absolute zero with the walls and the spike line standing; 49.2k medium, 14.4k low),
+  the blizzard 62.2k, the glacier walls 61.2k, the stage change 46.3k; at most 32 effects of the clients' 64. What brought
+  absolute zero down (it was about 80k, 95k at the checks' overlap): the still zones' rings are three crystal clusters
+  each (short crystal walls, about 0.7k) living exactly until their check (no overlap with the next), and its frost
+  round the titan is 5 (was 7). `frostFx` is pruned of ended pieces as one is added (a long fight's frost list stays
+  short; `frostPieces()`).
+- **Looks**: the blizzard is 18 high (it towers over the titan from outside: from 36 out at 12 it was a compact puff);
+  the breath's snowflakes (they landed in the target's face) are gone; the stage changes leave a ring of frost round it
+  and the crystals at the frozen ground's edge standing 40 ticks past the scene, so players see them once the card goes.
+- **Ambient accents**: vanilla's snowflakes are gone; every 24 ticks outside scenes (not for a titan without AI) a few
+  ice shards break off its crown and fall round its feet (`crownAccent`); its death blow's snowflake puff is shards
+  springing off its chest. The crown is the head's top (`CROWN` 0, 66, -11 in model pixels: the head bone runs 48 to 70
+  of a 76-pixel model); it was 46, its chest, which `shardsFallOffItsCrown` caught (shards start over 0.8 of its height
+  and land on the ground; none once it has no AI). The showcase's `boss2_frost_titan_fx_accent(_2)` freeze 8 ticks into
+  its next accent.
+- **`attackEndedEarly()`**: copied verbatim from the Stars lane and used by `cutFx`.
+
+**Known limits.**
+- Volumes thin out over warning zones (the framework's readability rule): inside the blizzard's own zone its snow
+  is thinner within 3 blocks of the ground than above.
+- The grasp's victim is not encased (a dome would not follow the hand).
+- The volley's and the avalanche's icicles stay block displays (thrown things timed to their hits).
