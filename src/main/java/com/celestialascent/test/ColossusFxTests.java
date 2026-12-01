@@ -143,8 +143,8 @@ public final class ColossusFxTests {
 
     /**
      * A pillar is no escape from the ender beam (the coordinator's call: leave the wedge or take cover): players standing
-     * two and four blocks up in its wedge are struck as the one on the ground is, and its blade shows why: a sheet of void
-     * {@link EnderColossus#BLADE_HEIGHT} high standing along the beam's line, swept with it.
+     * two and four blocks up in its wedge are struck as the one on the ground is, and its blade shows why: beams of void
+     * over the ground beam along its line, the top one {@link EnderColossus#BLADE_HEIGHT} over its ground, swept with it.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_fx_beam_pillar")
     public static void enderBeamHitsAPlayerOnAPillar(GameTestHelper h) {
@@ -165,11 +165,11 @@ public final class ColossusFxTests {
                 q[n].setHealth(q[n].getMaxHealth());
             }
             List<Fx2.Handle> g = beams(boss, EnderColossus.BEAM_GLOW);
-            for (Fx2.Handle w : running(boss, Kind.WALL, Material.VOID)) {
-                if (g.isEmpty() || Math.abs(w.spec().height() - EnderColossus.BLADE_HEIGHT) > 1e-4) continue;
+            for (Fx2.Handle w : beams(boss, EnderColossus.BLADE_GLOW)) {
+                if (g.isEmpty() || w.spec().material() != Material.VOID) continue;
                 Spec b = g.getFirst().spec();
                 double along = Math.abs(yaw(w.spec()) - yaw(b)) % 360;
-                if (Math.min(along, 360 - along) < 1 && Math.abs(w.spec().from().y - boss.getY()) < 0.01) blade[0] = true;
+                if (Math.min(along, 360 - along) < 1 && Math.abs(w.spec().from().y - boss.getY() - EnderColossus.BLADE_HEIGHT) < 0.01) blade[0] = true;
             }
         });
         BossAttack a = boss.attack("ender_beam");
@@ -181,7 +181,7 @@ public final class ColossusFxTests {
             check(h, dealt[0] > 0, "the player two blocks up is struck");
             check(h, dealt[1] > 0, "the player four blocks up is struck");
             check(h, dealt[2] > 0, "the one on the ground is struck");
-            check(h, blade[0], "a blade of void stands along the beam's line on its ground, " + EnderColossus.BLADE_HEIGHT + " high");
+            check(h, blade[0], "a beam of void along the ground beam's line, " + EnderColossus.BLADE_HEIGHT + " over its ground");
             for (int y = 2; y <= 5; y++) {
                 h.setBlock(new BlockPos(8, y, 5), net.minecraft.world.level.block.Blocks.AIR);
                 h.setBlock(new BlockPos(6, y, 5), net.minecraft.world.level.block.Blocks.AIR);

@@ -264,11 +264,12 @@ public class EnderColossus extends CelestialBoss {
     /** Ticks an instant beam is started in the past: past its shoot-out and swell ({@link EmpireFx#INSTANT}). */
     public static final int INSTANT = EmpireFx.INSTANT;
     /**
-     * The ender beam's blade: a sheet of void standing along the beam's line from its feet, this high over the ground it
-     * stands on, swept with it. It strikes whoever stands in its slice up to this high, a pillar or a jump no escape
-     * (leave the wedge, or be behind cover); its width.
+     * The ender beam's blade: over its ground beam two more beams of void along the same line, half way up and this high
+     * over the ground it stands on (glow, core), swept with it. It strikes whoever stands in its slice up to this high, a
+     * pillar or a jump no escape (leave the wedge, or be behind cover). (A sheet of void standing that high hid the boss
+     * and filled a player's view with its texture.)
      */
-    public static final double BLADE_HEIGHT = 4.5, BLADE_WIDTH = 0.45;
+    public static final double BLADE_HEIGHT = 4.5, BLADE_GLOW = 0.4, BLADE_CORE = 0.13;
     /** How far out its ender beam's drop from the core meets the ground beam (blocks, grown with its stage). */
     private static final double BEAM_KNEE = 3.5;
     /** A rift it steps through (an upright swirling disc of void): radius, ticks; a guard's is smaller. */
@@ -278,8 +279,8 @@ public class EnderColossus extends CelestialBoss {
     public static final double STORM_RIFT = 1.1;
     /** A bullet's burst (a small ball of void), radius. */
     public static final double BULLET_BURST = 0.55;
-    /** inversion's star dust (its density: bright enough to read by day). */
-    public static final double INVERSION_DUST = 1.6;
+    /** inversion's star dust (its density, the guide's cap: bright enough to read by day; ender violet). */
+    public static final double INVERSION_DUST = 2;
 
     public EnderColossus(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -317,8 +318,8 @@ public class EnderColossus extends CelestialBoss {
      * re-aimed every tick; the ground beam as aimed the tick before ({@code Fx2Hits.beamSweepHits}). sky_inversion's
      * tether, its flare and its strike.
      */
-    private Fx2.Handle groundFx = Fx2.Handle.NONE, dropFx = Fx2.Handle.NONE, bladeFx = Fx2.Handle.NONE, tether = Fx2.Handle.NONE,
-            flare = Fx2.Handle.NONE, skyFx = Fx2.Handle.NONE;
+    private Fx2.Handle groundFx = Fx2.Handle.NONE, dropFx = Fx2.Handle.NONE, bladeMid = Fx2.Handle.NONE, bladeTop = Fx2.Handle.NONE,
+            tether = Fx2.Handle.NONE, flare = Fx2.Handle.NONE, skyFx = Fx2.Handle.NONE;
     private Fx2.Spec groundBefore;
     /** gravity_well's dark funnel while it pulls: its drawn radius is the pull's. */
     private Fx2.Handle well = Fx2.Handle.NONE;
@@ -410,7 +411,8 @@ public class EnderColossus extends CelestialBoss {
                     if (k == b.currentAttack().activeTicks() - 1) { // its sweep is over: it dies down
                         groundFx.stop();
                         dropFx.stop();
-                        bladeFx.stop();
+                        bladeMid.stop();
+                        bladeTop.stop();
                     }
                     if (k % 10 == 0) playSound(SoundEvents.ENDER_DRAGON_GROWL, 1.2f, 1.8f);
                 })
@@ -583,7 +585,7 @@ public class EnderColossus extends CelestialBoss {
                     // Gravity turns over in its circle: star dust drifts up through it from the windup to the slam (bright
                     // enough to read by day, where dark void motes did not).
                     run.start(Fx2.stardust(floor(position()), INVERSION_RADIUS, INVERSION_MOTES_HEIGHT, b.currentAttack().impactTick() + INVERSION_HOLD + 4)
-                            .density(INVERSION_DUST).wind(0, 1.8, 0));
+                            .density(INVERSION_DUST).color(ENDER).wind(0, 1.8, 0));
                     playSound(SoundEvents.ENDER_DRAGON_AMBIENT, 2f, 0.5f);
                 })
                 .onImpact((b, t, i) -> {
@@ -772,27 +774,23 @@ public class EnderColossus extends CelestialBoss {
         if (end.distanceToSqr(pivot) < 0.01) end = pivot.add(dir.scale(0.1)); // a block right at it: a stub, never no beam
         Vec3 knee = pivot.add(dir.scale(Math.max(0.1, Math.min(BEAM_KNEE * stageSize(), end.distanceTo(pivot)))));
         Vec3 from = core();
-        Vec3 foot = floor(position()), bladeFrom = foot.add(dir.scale(0.6)), bladeTo = new Vec3(end.x, foot.y, end.z);
-        if (bladeTo.distanceToSqr(bladeFrom) < 0.04) bladeTo = bladeFrom.add(dir.scale(0.2));
+        double ground = floor(position()).y, out = end.distanceTo(pivot);
+        Vec3 midFrom = new Vec3(pivot.x, ground + BLADE_HEIGHT / 2 + BEAM_HEIGHT / 2, pivot.z), topFrom = new Vec3(pivot.x, ground + BLADE_HEIGHT, pivot.z);
+        Vec3 midTo = midFrom.add(dir.scale(out)), topTo = topFrom.add(dir.scale(out));
         if (!groundFx.running()) {
             groundFx = run.instant(voidBeam(pivot, end, BEAM_GLOW, BEAM_CORE, life + 10).with(Fx2.PULSE));
             dropFx = run.instant(voidBeam(from, knee, BEAM_GLOW * 0.85, BEAM_CORE * 0.85, life + 10));
-            // the blade: a sheet of void standing along the beam's line, risen from its first tick, swept with it
-            Fx2.Spec blade = bladeSpec(bladeFrom, bladeTo, life + 10);
-            int rise = (int) Math.ceil(Fx2Hits.wallRise(blade));
-            bladeFx = run.add(fxStartedAgo(blade.ticks(blade.ticks() + rise), rise));
+            // the blade: beams of void over it, half way up and at its top, swept with it
+            bladeMid = run.instant(voidBeam(midFrom, midTo, BLADE_GLOW, BLADE_CORE, life + 10).with(Fx2.PULSE));
+            bladeTop = run.instant(voidBeam(topFrom, topTo, BLADE_GLOW, BLADE_CORE, life + 10).with(Fx2.PULSE));
             groundBefore = groundFx.spec();
             return;
         }
         groundBefore = groundFx.spec();
         groundFx.aim(pivot, end);
         dropFx.aim(from, knee);
-        bladeFx.aim(bladeFrom, bladeTo);
-    }
-
-    /** The ender beam's blade from {@code from} to {@code to} on the ground: a sheet of void {@link #BLADE_HEIGHT} high. */
-    public static Fx2.Spec bladeSpec(Vec3 from, Vec3 to, int ticks) {
-        return Fx2.wall(from, to, BLADE_HEIGHT, ticks).width(BLADE_WIDTH).material(Fx2.Material.VOID);
+        bladeMid.aim(midFrom, midTo);
+        bladeTop.aim(topFrom, topTo);
     }
 
     /**
@@ -837,7 +835,7 @@ public class EnderColossus extends CelestialBoss {
      */
     private void dropBeams() {
         run.drop(attackEndedEarly());
-        groundFx = dropFx = bladeFx = tether = flare = skyFx = well = Fx2.Handle.NONE;
+        groundFx = dropFx = bladeMid = bladeTop = tether = flare = skyFx = well = Fx2.Handle.NONE;
         groundBefore = null;
     }
 
