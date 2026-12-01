@@ -596,7 +596,7 @@ Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_galler
 **Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most).
 `Fx2.FLAGS` names every flag constant and `KNOWN_FLAGS` is their OR with `QUALITY_BITS` (`Spec.sanitized` drops any other
 bit); `Fx2Tests.flagBitsAreDistinct` checks each is one bit, distinct, outside the quality, on its own bit below, that
-`FLAGS` misses no flag constant of `Fx2`, and that the reserved bits (16, 18) are still free. A new flag: take your lane's next
+`FLAGS` misses no flag constant of `Fx2`, and that the reserved bit (18) is still free. A new flag: take your lane's next
 reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 
 | Bits | Owner | Flag |
@@ -609,7 +609,7 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 | 13 | Empire | `SHALLOW` |
 | 14 | the polish pass (Empire's reserve) | `RING` |
 | 15 | Stars | `RIM` |
-| 16 | Stars | (reserved) |
+| 16 | Stars (the polish pass) | `SPIRAL` |
 | 17 | the polish pass (T1's reserve) | `FADE_IN` |
 | 18 | Titans T1 | (reserved) |
 
@@ -779,8 +779,9 @@ pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
 - **FIRE** (`Fx2.Material.FIRE`, id 7, appended; sprite `fx_fire` from `gen_fx_textures.py`, every other sprite
   byte-identical): flame tongues of noise streaming along the jet (scrolling fast), additive, coloured by a ramp along the
   jet's whole path (`SheetPainter.FIRE_RAMP`: white-yellow at its source, yellow-orange, orange, red, a dark red), soft at
-  its silhouette, flickering in patches, and dark smoke (its band, the cloud sprite, blended) curling off its last third;
-  by day a band of its ramp's colour under it. Its detail is the material's, not more tubes: the Magma Titan's breath is
+  its silhouette, flickering in patches; by day a band of its ramp's colour under it. It has no band: its smoke is a soft
+  cloud of its own (a smooth band round the jet read as a glass hull from inside it), the Magma Titan's breath a `CLOUD`
+  funnel in a dark warm grey curling up off the torrent's far end above head height (`BREATH_SMOKE`, `_LIFT`, `_RISE`). Its detail is the material's, not more tubes: the Magma Titan's breath is
   two wide layers of it (`breathTorrent`) where 20 light tongues stood (48k with four pools standing, 81-88k before). A
   volume of it is embers.
 - **A churning jet of water** (`SprayPainter.jetDetails`: a `TURBULENT` water tube): white-water streaks along it with the
@@ -794,6 +795,10 @@ pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
 - **The lava curtain** (`WaveLipPainter`) drapes over the nose's own face from the lip down, `LAVA_DRAPE` (0.08) in front
   of it, along the whole width (hung straight down from the tip it was inside the bulging nose and showed only at the
   ends).
+- **`Fx2.SPIRAL`** (bit 16, the Stars lane's reserve; looks only): a funnel that winds visibly into its narrow end: its
+  texture twists 4.5 times harder along it (`Fx2Shapes.SPIRAL_TWIST`) and scrolls fast into the throat, and its wide rim
+  breaks into 3 ragged spiral arms (`SPIRAL_ARMS`) instead of a clean lip. Its radii are any funnel's. The Nebula
+  Leviathan's devour.
 - **Plain light domes by day** (`SheetPainter.dayBand`): a dome of light without `RIM` or `SPHERE` lays a band of its
   colour under its glow by day, as a light tube does: the Sentinel's blasts read violet, not as pale glass.
 
