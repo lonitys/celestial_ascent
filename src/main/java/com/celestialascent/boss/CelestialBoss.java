@@ -2934,9 +2934,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return fx.running();
     }
 
-    /** Test hook (development runs): the last effect payloads the boss sent, oldest first, with whom they went to. */
+    /**
+     * Test hook (development runs): the last effect payloads the boss sent, oldest first, with whom they went to; its
+     * re-aims are in {@link #fxAimed}.
+     */
     public List<BossFx.Sent> fxSent() {
         return fx.sent();
+    }
+
+    /** Test hook (development runs): the last re-aims of its effects the boss sent ({@code BossFxPayload.AIM}), oldest first. */
+    public List<BossFx.Sent> fxAimed() {
+        return fx.aimed();
     }
 
     @Override

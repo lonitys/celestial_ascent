@@ -3,6 +3,7 @@ package com.celestialascent.core;
 import com.celestialascent.boss.BossFxPayload;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 import java.util.Collections;
@@ -16,7 +17,8 @@ import java.util.function.IntPredicate;
 /**
  * The effects a client is drawing, apart from the drawing itself so the rules can be checked on the server: an effect
  * starts {@code elapsed} ticks in the past (a late joiner sees it at the right point), ends on its own life even if no
- * stop ever comes (a chunk unload never sends one), fades out over {@link #FADE_TICKS} when stopped, and goes when its
+ * stop ever comes (a chunk unload never sends one), fades out over {@link #FADE_TICKS} when stopped, eases to new ends
+ * when re-aimed ({@link Entry#drawn}), and goes when its
  * boss's entity is gone on this client for {@link #GONE_GRACE} client ticks (out of range, unloaded, dead and removed).
  * Times are ticks of an {@link FxClock} (the client's is {@link FxClock#CLIENT}, shared with the warning zones), never the
  * level's game time, which the server's time packet sets back now and then. The client keeps one (client.fx.FxRenderer);
@@ -41,11 +43,20 @@ public final class FxStore {
     /** One running effect on this client. */
     public static final class Entry {
         public final int entity, id;
-        public final Fx2.Spec spec;
+        /** What it draws, with its ends as last aimed (AIM: {@link #drawn} eases toward them). */
+        public Fx2.Spec spec;
         /** Clock tick it started on. */
         public final long start;
         public final int life;
-        public final AABB bounds;
+        /** The box it never leaves (with the ends it is easing from, while it is re-aimed). */
+        public AABB bounds;
+        /**
+         * The last re-aim's ease: from these ends at clock time {@code aimedAt} to {@link #spec}'s one tick later; and the
+         * one before it (from {@code fromEarlier} at {@code earlierAt} to {@code fromBefore}), still drawn until
+         * {@code aimedAt} when two re-aims come within a tick of each other.
+         */
+        Vec3 fromBefore, toBefore, fromEarlier, toEarlier;
+        double aimedAt = Double.NaN, earlierAt = Double.NaN;
         /** Clock tick it was stopped on, or {@link Long#MIN_VALUE}. */
         long stoppedAt = Long.MIN_VALUE;
         int missing;
@@ -59,6 +70,20 @@ public final class FxStore {
             this.start = start;
             this.life = Fx2Hits.life(spec);
             this.bounds = Fx2Shapes.bounds(spec);
+        }
+
+        /**
+         * The spec as drawn at clock time {@code now} (fractional): a re-aimed effect ({@link BossFxPayload#AIM}) eases its
+         * ends from where they were drawn to the new ones over the tick after the one it was re-aimed in (the next tick
+         * boundary, whether or not a tick ran in the same frame), so a beam re-aimed every tick turns smoothly. The server's
+         * hits check the same ease ({@code Fx2Hits.beamSweepHits}).
+         */
+        public Fx2.Spec drawn(double now) {
+            if (Double.isNaN(aimedAt) || now >= aimedAt + 1) return spec;
+            if (now >= aimedAt) return spec.ends(fromBefore.lerp(spec.from(), now - aimedAt), toBefore.lerp(spec.to(), now - aimedAt));
+            if (fromEarlier == null) return spec.ends(fromBefore, toBefore); // not started yet: the ends as they were
+            double f = Fx2Shapes.clamp(now - earlierAt, 0, 1); // the ease before it, still running until this one starts
+            return spec.ends(fromEarlier.lerp(fromBefore, f), toEarlier.lerp(toBefore, f));
         }
 
         /** Ticks since it started at clock time {@code now} (fractional with the partial tick). */
@@ -138,6 +163,32 @@ public final class FxStore {
             }
             case BossFxPayload.CLEAR -> {
                 for (Entry e : entries.values()) if (e.entity == msg.entity() && !e.stopped()) e.stoppedAt = now;
+            }
+            case BossFxPayload.AIM -> {
+                Entry e = entries.get(key(msg.entity(), msg.id()));
+                if (e == null || msg.spec() == null || !e.spec.kind().toIsPosition()) return;
+                Fx2.Spec next = e.spec.ends(msg.spec().from(), msg.spec().to());
+                if (next.problem() != null) next = next.sanitized();
+                if (next == null) return;
+                // The ease starts at the next tick boundary, from the ends drawn then; until then the ease before goes on.
+                double at = now + 1;
+                Fx2.Spec before = e.drawn(at);
+                AABB box = Fx2Shapes.bounds(next).minmax(Fx2Shapes.bounds(before));
+                if (!Double.isNaN(e.aimedAt) && e.aimedAt + 1 > now) { // the last ease is still drawn before the new one starts
+                    e.fromEarlier = e.fromBefore;
+                    e.toEarlier = e.toBefore;
+                    e.earlierAt = e.aimedAt;
+                    box = box.minmax(Fx2Shapes.bounds(e.spec.ends(e.fromEarlier, e.toEarlier)));
+                } else {
+                    e.fromEarlier = e.toEarlier = null;
+                    e.earlierAt = Double.NaN;
+                    box = box.minmax(Fx2Shapes.bounds(e.drawn(now)));
+                }
+                e.fromBefore = before.from();
+                e.toBefore = before.to();
+                e.aimedAt = at;
+                e.spec = next;
+                e.bounds = box;
             }
             default -> { }
         }

@@ -162,7 +162,8 @@ public final class FxRenderer {
     /** Per effect: what is sampled once (water colour), the bolt's lines, and its quality and form as decided. */
     private static final class Cache {
         int waterColor = -1;
-        final FxBudget.Item item;
+        /** Its budget item, carried over onto the new ends when the effect is re-aimed (its estimate follows its ends). */
+        FxBudget.Item item;
         final FxPainters.Memo memo = new FxPainters.Memo();
 
         Cache(Spec spec) {
@@ -347,7 +348,7 @@ public final class FxRenderer {
                 OPAQUE.add(false);
                 continue;
             }
-            AABB now1 = boundsNow(entry.spec, age);
+            AABB now1 = boundsNow(entry.drawn(now), age);
             if (now1 == null) continue;
             FOOTPRINTS.add(now1);
             OPAQUE.add(entry.spec.material() != Fx2.Material.LIGHT); // light is additive: it hides nothing
@@ -505,7 +506,7 @@ public final class FxRenderer {
                     it.distance = distance(entry.bounds, cam);
                     it.first(FxClientConfig.effective());
                 }
-                Spec s = entry.spec;
+                Spec s = entry.drawn(now); // a re-aimed effect eases to its new ends (FxStore.Entry#drawn)
                 FxQuality q = it.quality();
                 FxForm form = it.form();
                 if (q.ordinal() < it.wanted().ordinal()) profileLowered++;
@@ -559,7 +560,9 @@ public final class FxRenderer {
 
     private static Cache cache(FxStore.Entry entry) {
         if (!(entry.cache instanceof Cache)) entry.cache = new Cache(entry.spec);
-        return (Cache) entry.cache;
+        Cache c = (Cache) entry.cache;
+        if (c.item.spec != entry.spec) c.item = c.item.reaimed(entry.spec); // re-aimed: its decided quality kept, its cost anew
+        return c;
     }
 
     private static double distance(AABB b, Vec3 p) {

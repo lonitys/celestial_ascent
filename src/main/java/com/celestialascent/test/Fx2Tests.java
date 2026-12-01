@@ -1526,8 +1526,8 @@ public final class Fx2Tests {
      * The flag bits are the coordinator's allocation (LANE-GUIDE §3.10): every flag constant one bit, all distinct, none
      * in the forced quality's bits, {@code KNOWN_FLAGS} exactly their OR and the quality, every one kept by
      * {@code sanitized}; {@code Fx2.FLAGS} names every flag constant of {@code Fx2} (a new flag left out of it fails
-     * here); each lane's flag on its own bit, and the bits still reserved for the lanes free (13 is Empire's
-     * {@code SHALLOW}, which comes with its lane). Flags travel as a VarInt (the high bits are safe).
+     * here); each lane's flag on its own bit, and the bits still reserved for the lanes free (14 Empire, 16 Stars, 17-18
+     * T1). Flags travel as a VarInt (the high bits are safe).
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void flagBitsAreDistinct(GameTestHelper h) {
@@ -1558,14 +1558,17 @@ public final class Fx2Tests {
         CoreTests.eq(h, 7 << 8, Fx2.QUALITY_BITS, "the forced quality on bits 8-10");
         CoreTests.eq(h, 1 << 11, Fx2.CLOSING, "CLOSING on the Titans' (T2) bit 11");
         CoreTests.eq(h, 1 << 12, Fx2.TURBULENT, "TURBULENT on the Titans' (T2) bit 12");
+        CoreTests.eq(h, 1 << 13, Fx2.SHALLOW, "SHALLOW on the Empire's bit 13");
         CoreTests.eq(h, 1 << 15, Fx2.RIM, "RIM on the Stars' bit 15");
-        int reserved = 1 << 13 | 1 << 14 | 1 << 16 | 1 << 17 | 1 << 18; // Empire 13 (SHALLOW) and 14, Stars 16, T1 17-18
+        int reserved = 1 << 14 | 1 << 16 | 1 << 17 | 1 << 18; // Empire 14, Stars 16, T1 17-18
         CoreTests.eq(h, 0, seen & reserved, "the lanes' reserved bits are free: " + Integer.toBinaryString(seen & reserved));
         Spec s = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 40).closing(0.3).with(Fx2.TURBULENT).quality(3);
         CoreTests.eq(h, s.flags(), s.sanitized().flags(), "every flag kept");
         CoreTests.eq(h, 3, s.sanitized().quality(), "the quality beside them");
         Spec shell = Fx2.dome(new Vec3(0, 64, 0), 6, 40).material(Fx2.Material.LIGHT).with(Fx2.SPREAD).with(Fx2.RIM).quality(2);
         CoreTests.eq(h, shell.flags(), shell.sanitized().flags(), "the Stars' flags kept");
+        Spec well = Fx2.whirlpool(new Vec3(0, 64, 0), 8, 60).with(Fx2.SHALLOW);
+        CoreTests.eq(h, well.flags(), well.sanitized().flags(), "the Empire's flag kept");
         CoreTests.eq(h, 2, shell.sanitized().quality(), "the quality beside them");
         CoreTests.eq(h, 0, Fx2.pool(new Vec3(0, 64, 0), 3, 40).with(1 << 18).sanitized().flags() & (1 << 18),
                 "a bit no flag holds yet is dropped");

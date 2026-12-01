@@ -1920,13 +1920,17 @@ public final class EnderColossusTests {
         return n;
     }
 
-    /** The single REVERSE_PORTAL particles in those packets: the points of a ring of void ({@link Fx#ring}, one a packet). */
-    private static List<ClientboundLevelParticlesPacket> ringPoints(List<Object> sent) {
-        List<ClientboundLevelParticlesPacket> out = new ArrayList<>();
-        for (Object o : sent) {
-            if (o instanceof ClientboundLevelParticlesPacket pk && pk.getParticle().getType() == ParticleTypes.REVERSE_PORTAL && pk.getCount() == 1) out.add(pk);
+    /**
+     * Every new ring of void (an Fx 2.0 ring pool of void) the boss started, by the scene tick it showed up on (a scheduled
+     * effect runs at the end of the server tick, after the tests' look: it shows in the next one), with its radius.
+     */
+    private static void newRings(GameTestHelper h, CelestialBoss boss, long sceneStart, java.util.Set<Integer> seen, Map<Integer, Double> out) {
+        for (com.celestialascent.core.Fx2.Handle f : boss.runningFx()) {
+            com.celestialascent.core.Fx2.Spec sp = f.spec();
+            if (sp.kind() != com.celestialascent.core.Fx2.Kind.POOL || sp.material() != com.celestialascent.core.Fx2.Material.VOID
+                    || sp.inner() <= 0 || !seen.add(f.id())) continue;
+            out.put((int) (h.getLevel().getGameTime() - 1 - sceneStart), (double) sp.width());
         }
-        return out;
     }
 
     /** The sounds of that event in those packets. */
@@ -1979,18 +1983,22 @@ public final class EnderColossusTests {
         BossClock clock = BossClock.of(h, boss);
         long[] start = {-1};
         int[] pieces = {-1};
-        // INTRO tick -> end stone particles, points of a ring of void and growls the player was sent
-        Map<Integer, Integer> dust = new HashMap<>(), ring = new HashMap<>(), growl = new HashMap<>();
+        // INTRO tick -> end stone particles and growls the player was sent, rings of void the Colossus started
+        Map<Integer, Integer> dust = new HashMap<>(), growl = new HashMap<>();
+        Map<Integer, Double> ring = new HashMap<>();
+        java.util.Set<Integer> seenRings = new java.util.HashSet<>();
+        boolean[] rift = {false};
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == BossScene.INTRO) start[0] = boss.sceneStart();
             List<Object> sent = packetsSent(p);
             if (start[0] < 0) return;
+            if (!boss.portalEffects().isEmpty()) rift[0] = true;
             // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
             int tick = (int) (h.getLevel().getGameTime() - 1 - start[0]);
-            int n = particles(sent, ParticleTypes.BLOCK), r = ringPoints(sent).size(), g = sounds(sent, SoundEvents.ENDER_DRAGON_GROWL);
+            int n = particles(sent, ParticleTypes.BLOCK), g = sounds(sent, SoundEvents.ENDER_DRAGON_GROWL);
             if (n > 0) dust.merge(tick, n, Integer::sum);
-            if (r > 0) ring.merge(tick, r, Integer::sum);
             if (g > 0) growl.merge(tick, g, Integer::sum);
+            newRings(h, boss, start[0], seenRings, ring);
         });
         clock.at(3, () -> {
             before.forEach((pl, old) -> {
@@ -1999,7 +2007,8 @@ public final class EnderColossusTests {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
             CoreTests.eq(h, veteran ? CelestialBoss.INTRO_TICKS_SEEN : CelestialBoss.INTRO_TICKS, boss.sceneLength(), "the intro's length");
             pieces[0] = boss.portalDisplays().size();
-            // Its fists come down on the glowing rim: past the black pool, inside the rim, clear of the frames round it.
+            CoreTests.eq(h, 1, boss.portalEffects().size(), "the rift turning under it (a whirlpool of void)");
+            // Its fists come down on the rift's lip: past its bowl, inside its edge, clear of the frames round it.
             for (Vec3 grip : List.of(EnderColossus.INTRO_GRIP_RIGHT, EnderColossus.INTRO_GRIP_LEFT)) {
                 Vec3 fist = boss.modelPoint(grip);
                 double d = Math.hypot(fist.x - boss.getX(), fist.z - boss.getZ());
@@ -2012,20 +2021,23 @@ public final class EnderColossusTests {
         int close = 1 + 5 + EnderColossus.INTRO_CLOSE;
         clock.at(close + EnderColossus.PORTAL_SHUT + 8, () -> {
             CoreTests.eq(h, 0, boss.portalDisplays().size(), "portal pieces left once it has closed");
+            CoreTests.eq(h, 0, boss.portalEffects().size(), "the rift closed");
             CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left round it");
         });
         clock.at(1 + 5 + EnderColossus.INTRO_ROAR + 8, () -> {
-            CoreTests.eq(h, 4 + 12, pieces[0], "the portal's pieces as the intro begins (pool, rim, frames)");
+            CoreTests.eq(h, 12, pieces[0], "the portal's frames as the intro begins");
+            h.assertTrue(rift[0], "a rift of void under it");
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + EnderColossus.INTRO_GRIP, boss.introGripTick(), "the grip's tick");
             CoreTests.eq(h, List.of(boss.introGripTick()), new ArrayList<>(dust.keySet()), "INTRO ticks with end stone dust");
             h.assertTrue(dust.get(boss.introGripTick()) >= 20, "a puff at each fist: " + dust.get(boss.introGripTick()) + " particles");
             if (veteran) {
                 h.assertTrue(boss.introRoarTick() >= CelestialBoss.INTRO_TICKS_SEEN, "the roar comes after the veterans' intro");
-                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> points)");
+                CoreTests.eq(h, Map.of(), ring, "rings of void during or after the veterans' intro (INTRO tick -> radius)");
                 CoreTests.eq(h, Map.of(), growl, "growls during or after the veterans' intro (INTRO tick -> growls)");
             } else {
                 CoreTests.eq(h, 1 + boss.mainBlendTicks() + EnderColossus.INTRO_ROAR, boss.introRoarTick(), "the roar's tick");
-                CoreTests.eq(h, Map.of(boss.introRoarTick(), 26), ring, "the ring of void of the roar (INTRO tick -> points)");
+                CoreTests.eq(h, java.util.Set.of(boss.introRoarTick()), ring.keySet(), "the ring of void of the roar (INTRO tick -> radius): " + ring);
+                h.assertTrue(ring.get(boss.introRoarTick()) > boss.getBbWidth() / 2, "round its feet, outside its body");
                 CoreTests.eq(h, Map.of(boss.introRoarTick(), 1), growl, "the roar's growl (INTRO tick -> growls)");
             }
             CoreTests.cleanUp(h, boss, p);
@@ -2082,11 +2094,13 @@ public final class EnderColossusTests {
         EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), ON);
         h.runAfterDelay(8, () -> {
             CoreTests.eq(h, BossScene.INTRO, boss.scene(), "its intro");
-            h.assertTrue(fxNear(h, at, 6).size() >= 16, "its portal stands");
+            h.assertTrue(fxNear(h, at, 6).size() >= 12, "its portal's frames stand");
+            CoreTests.eq(h, 1, boss.portalEffects().size(), "its rift turns");
             boss.discard();
         });
         h.runAfterDelay(10, () -> {
             CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left round it");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects left");
             h.getLevel().getServer().getPlayerList().remove(p);
             h.succeed();
         });
@@ -2110,24 +2124,18 @@ public final class EnderColossusTests {
         double speed = scenes ? 1.0 : 2.0;
         CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + EnderColossus.PHASE2_SURGE) / speed), boss.surgeTick(1), "phase2's surge");
         long[] start = {-1};
-        Map<Integer, Integer> ring = new HashMap<>(); // TRANSITION tick -> ring points round its feet the player was sent
+        Map<Integer, Double> ring = new HashMap<>(); // TRANSITION tick -> the radius of each ring of void it started
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         h.onEachTick(() -> {
             if (start[0] < 0 && boss.scene() == BossScene.TRANSITION) start[0] = boss.sceneStart();
-            List<Object> sent = packetsSent(p);
             if (start[0] < 0) return;
-            int n = 0;
-            for (ClientboundLevelParticlesPacket pk : ringPoints(sent)) {
-                double out = Math.hypot(pk.getX() - boss.getX(), pk.getZ() - boss.getZ());
-                if (Math.abs(out - 2.6) < 0.15 && Math.abs(pk.getY() - (boss.getY() + 0.2)) < 0.1) n++;
-            }
-            // A scheduled effect runs at the end of the server tick, after the tests' look: its packets show in the next one.
-            if (n > 0) ring.merge((int) (h.getLevel().getGameTime() - 1 - start[0]), n, Integer::sum);
+            newRings(h, boss, start[0], seen, ring);
         });
         h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(5 + CelestialBoss.TRANSITION_TICKS + 5, () -> {
             h.assertTrue(start[0] >= 0, "its stage change ran");
             CoreTests.eq(h, 1, boss.phase(), "in stage 2");
-            CoreTests.eq(h, Map.of(boss.surgeTick(1), 28), ring, "the surge's ring (TRANSITION tick -> points)");
+            CoreTests.eq(h, Map.of(boss.surgeTick(1), (double) (float) EnderColossus.SURGE_RING), ring, "the surge's ring (TRANSITION tick -> radius)");
             for (SentinelConstruct g : guards(h, boss)) g.discard();
             done(h, boss, p);
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(32));
@@ -2174,8 +2182,10 @@ public final class EnderColossusTests {
         int[] flewAt = {-1}, voidAt = {-1};
         h.onEachTick(() -> {
             if (!boss.isDeadOrDying() || boss.isRemoved()) return;
-            if (voidAt[0] < 0 && !boss.portalDisplays().isEmpty()) voidAt[0] = boss.deathTime;
-            if (flewAt[0] < 0 && fxNear(h, at, 6).size() - boss.portalDisplays().size() >= 12) flewAt[0] = boss.deathTime;
+            if (voidAt[0] < 0 && !boss.portalEffects().isEmpty()) voidAt[0] = boss.deathTime;
+            if (flewAt[0] < 0 && boss.runningFx().stream().anyMatch(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                    && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.END_STONE
+                    && com.celestialascent.core.Fx2Shapes.debrisCount(f.spec()) >= 12)) flewAt[0] = boss.deathTime;
         });
         h.runAfterDelay(5, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         h.runAfterDelay(7, () -> {
@@ -2194,6 +2204,7 @@ public final class EnderColossusTests {
             CoreTests.eq(h, (int) Math.round(1 + (boss.mainBlendTicks() + EnderColossus.DEATH_VOID) / speed), voidAt[0], "the void opened on its tick");
             CoreTests.eq(h, boss.deathCollapseTick(), flewAt[0], "the fragments flew on the collapse's tick");
             CoreTests.eq(h, 0, fxNear(h, at, 6).size(), "Fx displays left once it is gone");
+            CoreTests.eq(h, List.of(), boss.runningFx(), "effects left once it is gone");
             clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(16));
             AiRuleTests.unpin(boss);
             h.getLevel().getServer().getPlayerList().remove(p);

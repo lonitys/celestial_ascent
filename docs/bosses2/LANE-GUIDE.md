@@ -578,7 +578,7 @@ Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_galler
 **Flag bits** (the coordinator's allocation; flags travel as a VarInt, so the high bits cost a byte at most).
 `Fx2.FLAGS` names every flag constant and `KNOWN_FLAGS` is their OR with `QUALITY_BITS` (`Spec.sanitized` drops any other
 bit); `Fx2Tests.flagBitsAreDistinct` checks each is one bit, distinct, outside the quality, on its own bit below, that
-`FLAGS` misses no flag constant of `Fx2`, and that the reserved bits are still free. A new flag: take your lane's next
+`FLAGS` misses no flag constant of `Fx2`, and that the reserved bits (14, 16, 17-18) are still free. A new flag: take your lane's next
 reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 
 | Bits | Owner | Flag |
@@ -588,7 +588,7 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
 | 8-10 | (quality) | `QUALITY_BITS` (public): the forced quality, `Spec.quality` |
 | 11 | Titans T2 | `CLOSING` |
 | 12 | Titans T2 | `TURBULENT` |
-| 13 | Empire | `SHALLOW` (comes with the Empire lane's merge) |
+| 13 | Empire | `SHALLOW` |
 | 14 | Empire | (reserved) |
 | 15 | Stars | `RIM` |
 | 16 | Stars | (reserved) |
@@ -631,6 +631,67 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
   at high, medium and low, the whole mix at most each budget), with as many players as a fight may have.
 - Volumes do not know roofs: rain or embers fall through a ceiling over the arena (no heightmap check in Fx 2.0; noted
   for a later shared volume mode).
+
+#### Added in stage c (Empire lane): re-aiming a running effect
+
+A beam that follows its target, a tether to a flying minion, a low beam sweeping round its boss: what moves every tick is
+**re-aimed**, not started again (a new beam would shoot out and swell from nothing each tick and flicker).
+
+```java
+Fx2.Handle laser = fxStartedAgo(Fx2.beam(eye, end, 0.3, life + 6).inner(0.1), 6); // instant: full reach and width at once
+Fx2.Spec before = laser.spec();
+laser.aim(eye(), beamEnd());                                                      // every tick after
+for (LivingEntity e : enemiesIn(box))
+    if (Fx2Hits.beamSweepHits(before, laser.spec(), laser.age(), e.getBoundingBox())) strike(e, DAMAGE);
+```
+
+- **`Fx2.Handle.aim(from, to)`** moves a running effect's ends; its age, life and sizes stay. The server keeps the new
+  ends (`handle.spec()` returns them; a player who starts tracking the boss later gets the effect as aimed now) and sends
+  them to the players tracking it (`BossFxPayload.AIM`, registrar version `"4"`). Ends that did not move send nothing; an
+  ended effect and a volume (whose `to` is its wind) ignore it. For beams, arcs and jets; a sheet's ends are its
+  path, so re-aiming a wave is legal but makes no sense.
+- **The client eases** the drawn ends from where they were to the new ones over the tick after the next tick boundary
+  (`FxStore.Entry#drawn`, read by the renderer for the paint and the sheets' footprints): a beam re-aimed every tick
+  turns smoothly at any frame rate. The ease moves each end on a straight line, so it is a chord of a sweep's circle:
+  re-aim a turning beam every tick (10 degrees a tick at 13 blocks bows in by 0.05). A re-aimed effect keeps the
+  quality and form the budget gave it (`FxBudget.Item#reaimed`; only its cost is worked out again), and a re-aimed arc
+  keeps its crackle, its lines turned and stretched onto its ends until its next stroke (`BoltPainter`).
+- **Each re-aim reaches the screen about two ticks after it was sent** (the ease starts at the next boundary and takes
+  a tick). A projectile drawn by re-aims (a body and a trail riding its path) aims each tick where its path will be two
+  ticks on (`EmpireFx.Shot.LEAD`), so it is drawn reaching its spot on the tick it lands.
+- In development the re-aims log apart from the other payloads (`CelestialBoss#fxAimed`; `fxSent` holds starts, stops
+  and clears, the last 256): a beam re-aimed every tick never pushes what a test reads out of the log.
+- **`Fx2Hits.beamSweepHits(before, after, t, box)`**: whether the beam touched the box along that same ease between its
+  spec the tick before and now (steps of at most `BEAM_SWEEP_STEP`, a quarter block, at each end), ending at age `t`.
+  A sweeping beam hits whatever it was drawn crossing, at any speed (a single `beamHits` per tick would let a fast sweep
+  jump a player standing between two ticks' angles). With no move it is `beamHits`.
+- **An instant beam** (a laser has no flight): `fxStartedAgo(spec.ticks(life + 6), 6)` stands at its full reach and
+  width from its first tick (`beamReach` takes at most 6 ticks, `beamScale` swells over 2), so its first tick's hit
+  (`beamHits`) is the beam as drawn. Give a beam that hits through a window a life of 10 more than the window, so its
+  last-quarter thinning comes after the last hit, and stop it when the window ends.
+- Tests: `Fx2AimTests` (the payload, the store's ease and its box, trackers and newcomers, `beamSweepHits`).
+- **`Fx2.SHALLOW`** (flag bit 13): a whirlpool that lies low. A whirlpool's bowl deepens with its size (its rim
+  `Fx2Shapes.vortexRim` reaches 1.8 blocks at 13 wide), which suits the Tide's whirlpool in its own water but walls a
+  player standing across a vortex on dry ground in: from 14 out they saw nothing but the bowl's inside. With `SHALLOW`
+  the rim stays at most `Fx2Shapes.SHALLOW_RIM` (0.4): the Colossus's gravity well and the Sovereign's black hole.
+  `Fx2ShallowTests`.
+- **Upright rifts** need no new kind: a funnel whose axis lies flat and is short (`EmpireFx.riftSheet`: from and to 0.4
+  apart along the facing, `inner` a fifth of the radius) draws a swirling disc standing up, a portal to step through.
+  The clients turn such a disc (`SheetPainter.uprightDisc`: a funnel, no whirlpool, its axis flat and shorter than half
+  its radius) toward the camera just enough that it never faces it at less than 25 degrees (edge-on it read as a
+  spike) and fade it out within 2.6 blocks of the camera (right at it, its texture's pixels filled the view). Looks
+  only.
+- **Star dust takes its spec's colour** (`Fx2.stardust(...).color(c)`, `VolumePainter`): its motes in that colour, a
+  quarter of them white-hot (no colour: the nebula colours, as before). Bright motes that read by day, where void motes
+  are dark specks: the Colossus's inversion, the Sovereign's unmaking windup.
+- `Fx2Hits.funnelGrow` and `Fx2Hits.wallRise` are public: a funnel or wall started that many ticks in the past
+  (`fxStartedAgo`) is open, or risen, from its first tick (the gravity well's pull reads the drawn rim from the pull's
+  first tick).
+- The Empire lane's stage-3 mixes are the bosses' real running effects with four players (`EmpireFxMixTests`, the
+  pattern of `StarsFxMixTests`): every move under the 64-effect cap and within high, medium and low with nothing
+  lowered. A pool's estimate grows with its whole disc (a ring pool 18 wide costs 34.5k at high, whatever its band),
+  so no pool over a wide ring: the throne's trenches are motes, fog and a rim of beams. A ring pool whose cost follows
+  its band is a missing shared primitive.
 
 ---
 

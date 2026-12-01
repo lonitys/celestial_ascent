@@ -4393,6 +4393,7 @@ public final class Showcase {
         sentinelLoopShots();
         sentinelArenaShots();
         sentinelMinionShots();
+        sentinelFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -4804,6 +4805,138 @@ public final class Showcase {
         step(80, "boss2_sentinel_construct_stage2_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
         step(30, "boss2_sentinel_construct_stage3", 0, 0,
                 "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {Health:80f}");
+    }
+
+    /**
+     * Its real effects (Fx 2.0, stage c) at their key moments, beyond the tour's attack frames: each attack frozen
+     * {@code frame} ticks after its impact (negative: in the windup) from the side, from above or at a player's eye height
+     * in front of it, by day and by night ({@code boss2_sentinel_construct_fx_<attack>_t<k>[_eye|_high][_night]}); the
+     * stage change's own burst early in its scene; a pylon's charge and zap on a stand beside it.
+     */
+    private static void sentinelFxShots() {
+        // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), night}
+        Object[][] shots = {
+                {"laser", 0, "stand", -2, 0, false}, {"laser", 0, "stand", 3, 0, false}, {"laser", 0, "stand", 3, 0, true},
+                {"laser", 0, "stand", 3, 2, false},
+                {"stomp", 0, "stand_near", 2, 0, false}, {"stomp", 0, "stand_near", 5, 2, false},
+                {"sweep_laser", 0, "stand", 4, 1, false}, {"sweep_laser", 0, "stand", 9, 2, false}, {"sweep_laser", 0, "stand", 9, 1, true},
+                {"sweep_laser", 0, "stand", 15, 0, false},
+                {"mortar_salvo", 0, "stand_far", 9, 1, false}, {"mortar_salvo", 0, "stand_far", 23, 1, false},
+                {"mortar_salvo", 0, "stand_far", 25, 2, true}, {"mortar_salvo", 0, "stand_far", 30, 0, false},
+                {"mortar_salvo", 0, "stand_far", 12, 0, false}, {"mortar_salvo", 0, "stand_far", 12, 0, true},
+                {"tracking_laser", 0, "flier", 1, 0, false}, {"tracking_laser", 0, "flier", 1, 0, true},
+                {"charge", 1, "stand_far", 2, 0, false}, {"charge", 1, "stand_far", 6, 0, false}, {"charge", 1, "stand_far", 6, 1, false},
+                {"shield_drones", 1, "stand", 2, 0, false}, {"shield_drones", 1, "stand", 30, 2, true}, {"shield_drones", 1, "stand", 30, 0, false},
+                {"overload", 2, "stand", -6, 2, false}, {"overload", 2, "stand", -2, 0, true}, {"overload", 2, "stand", 1, 1, false},
+                {"overload", 2, "stand", 20, 1, false}, {"overload", 2, "stand", 25, 1, true}, {"overload", 2, "stand", 25, 2, false},
+                {"self_repair", 2, "stand", 25, 2, true}, {"self_repair", 2, "stand", 25, 0, false},
+        };
+        for (Object[] a : shots) sentinelFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // self_repair broken off: enough damage in its channel, the burst of dark motes out of its core (3 ticks after).
+        String broken = "boss2_sentinel_construct_fx_self_repair_break";
+        step(40, broken + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:shield_drone]");
+            cmd(p, "summon celestialascent:sentinel_construct " + SC_X + " " + SC_Y + " " + SC_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2,Health:180f}");
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            look(p, -9, 203, 3, 0, 202, 10);
+        });
+        step(Math.max(25, SC_LATEST_IMPACT + 1 + 6 + 10), broken + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sentinelForce(p, "self_repair");
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack("self_repair").impactTick() + 1 + 6));
+        });
+        step(14, broken + "_t3", 0, 0, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss boss : p.serverLevel().getEntitiesOfClass(com.celestialascent.empire.SentinelConstruct.class,
+                    p.getBoundingBox().inflate(48))) {
+                boss.hurt(p.serverLevel().damageSources().fellOutOfWorld(), boss.getMaxHealth() * 0.2f);
+            }
+            cmd(p, "tick step 3");
+        });
+        // The stage change's own burst: early in the scene, from the card's camera (it must stand clear above the card).
+        for (int t : new int[]{2, 5, 9}) {
+            String shot = "boss2_sentinel_construct_fx_stage2_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                aiStage(p, "grass_block", 6000);
+                cmd(p, "kill @e[type=celestialascent:warning_zone]");
+                cmd(p, sentinelSummon(0, true));
+                sentinelCard(p);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {Health:180f}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        // A pylon's charge (a crackle over its end rod while its warning fills) and its zap (an arc to the stand beside it):
+        // the stage-2 scene, then the pylons' first cycle, frozen every 3 ticks through its warning and zap.
+        step(40, "boss2_sentinel_construct_fx_zap_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", 18000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, sentinelSummon(0, true));
+            cmd(p, husk(5, 15, 225, false)); // it stands by a pylon (invulnerable: the zaps show, it stays)
+            look(p, -1, 201, 8, 6.5, 201.5, 16.5);
+        });
+        step(150, "boss2_sentinel_construct_fx_zap_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                for (com.celestialascent.boss.BossAttack a : b.moveset()) b.setCooldown(a, 10_000); // it stands, the pylons work
+            }
+            cmd(p, "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {Health:180f}");
+            cmd(p, "tick freeze");
+            cmd(p, "tick step 128");
+        });
+        for (int k = 1; k <= 10; k++) step(12, "boss2_sentinel_construct_fx_zap_t" + 3 * k, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=celestialascent:shield_drone]"); // its stage-change drones would draw the husk off
+            cmd(p, "tp @e[type=minecraft:husk] 5 200 15"); // back by its pylon (the stage change's shockwave pushed it off)
+            cmd(p, "tick step 3");
+        });
+        step(5, null, 0, 0, "tick unfreeze");
+        step(5, null, 0, 0, "kill @e[type=minecraft:husk]");
+    }
+
+    /** One effect frame ({@link #sentinelFxShots}). */
+    private static void sentinelFxShot(String id, int phase, String target, int frame, int camera, boolean night) {
+        String shot = "boss2_sentinel_construct_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : "")
+                + (night ? "_night" : "");
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            aiStage(p, "grass_block", night ? 18000 : 6000);
+            cmd(p, "kill @e[type=celestialascent:warning_zone]");
+            cmd(p, "kill @e[type=celestialascent:shield_drone]");
+            cmd(p, "summon celestialascent:sentinel_construct " + SC_X + " " + SC_Y + " " + SC_Z
+                    + " {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:" + phase + "}");
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -3 207 3 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 7 {Rotation:[0f,0f]}");
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (camera == 1) look(p, -15, 216, -7, 0, 200, 7);
+            else if (camera == 2) look(p, 2.2, 200, 1.0, 0, 201.2, 10); // where a player fighting it stands, eye height
+            else if (id.equals("tracking_laser")) look(p, -12, 205, 0, -1, 203, 6);
+            else look(p, -11, 204, 1, 0, 201, 7);
+        });
+        boolean moving = id.equals("charge"); // frozen, a client draws a moving body ticks behind: stop it, let it catch up
+        step(Math.max(25, SC_LATEST_IMPACT + 1 + frame + 10), moving ? shot + "_moving" : shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sentinelForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
+        if (moving) step(12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {NoAI:1b}");
+            cmd(p, "tick step 3");
+        });
     }
 
     /** A Sentinel Construct without AI (no intro, it stands) for drones to belong to. */
@@ -5321,6 +5454,7 @@ public final class Showcase {
         colossusLoopShots();
         colossusArenaShots();
         colossusMinionShots();
+        colossusFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -5333,6 +5467,116 @@ public final class Showcase {
         // The animation check's summary once the tour is over ("anim_check_result" comes with the Frost Titan's steps,
         // before this tour): "[AnimCheck] PASS ..." covers every frame of the run up to here.
         STEPS.add(new Step(5, p -> client(AnimCheck::end), "boss2_ender_colossus_anim_check_result", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Its real effects (Fx 2.0, stage c) at their key moments, beyond the tour's frames: each attack frozen {@code frame}
+     * ticks after its impact (negative: in the windup) from the side, from above or at a player's eye height, by day and by
+     * night ({@code boss2_ender_colossus_fx_<attack>_t<k>[_high|_eye][_night]}); the intro's rift, the stage change's
+     * burst and the death's void at their beats.
+     */
+    private static void colossusFxShots() {
+        // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), night}
+        Object[][] shots = {
+                {"void_slam", 0, "stand_near", 2, 0, false}, {"void_slam", 0, "stand_near", 4, 2, true},
+                {"ender_beam", 0, "stand", 4, 1, false}, {"ender_beam", 0, "stand", 14, 2, false}, {"ender_beam", 0, "stand", 14, 1, true},
+                {"ender_beam", 0, "stand", 10, 0, false}, {"ender_beam", 0, "stand", 10, 0, true},
+                {"rift_blink", 0, "stand_far", -14, 0, false}, {"rift_blink", 0, "stand_far", -4, 0, false}, {"rift_blink", 0, "stand_far", -4, 2, true},
+                {"rift_blink", 0, "stand_far", -12, 3, false}, {"rift_blink", 0, "stand_far", -12, 4, false},
+                {"rift_blink", 0, "stand_far", 2, 0, false},
+                {"portal_ambush", 0, "husk_far", -20, 1, false}, {"portal_ambush", 0, "husk_far", -12, 0, false},
+                {"sky_inversion", 0, "flier", -3, 0, false}, {"sky_inversion", 0, "flier", 1, 0, true},
+                {"inversion", 1, "husks", 10, 1, false}, {"inversion", 1, "husks", 20, 2, true}, {"inversion", 1, "husks", 41, 0, false},
+                {"inversion", 1, "husks", 20, 2, false},
+                {"gravity_well", 2, "husks", -36, 1, false}, {"gravity_well", 2, "husks", -12, 1, false}, {"gravity_well", 2, "husks", -12, 2, true},
+                {"gravity_well", 2, "husks", 1, 1, false}, {"gravity_well", 2, "husks", 2, 2, false},
+                {"rift_storm", 2, "stand_far", 6, 1, false}, {"rift_storm", 2, "stand_far", 30, 2, true}, {"rift_storm", 2, "stand_far", 30, 0, false},
+        };
+        for (Object[] a : shots) colossusFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // the intro's rift (it climbs out of it), the stage change's own burst, the death's void and collapse
+        for (int t : new int[]{3, 14, 28}) {
+            String shot = "boss2_ender_colossus_fx_intro_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                // from above, looking down past it: the rift at its feet stands over the title card
+                look(p, 0, 207, 1, 0, 197, 8);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:ender_colossus " + EC_X + " " + EC_Y + " " + EC_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{2, 6}) {
+            String shot = "boss2_ender_colossus_fx_stage2_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                cmd(p, colossusSummon(0, true));
+                look(p, -5, 200, -3, 0, 201, 10);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:ender_colossus,limit=1] {Health:590f}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int[] d : new int[][]{{80, 0}, {100, 0}, {104, 1}}) {
+            int t = d[0];
+            boolean night = d[1] == 1;
+            String shot = "boss2_ender_colossus_fx_death_t" + t + (night ? "_night" : "");
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                colossusStage(p);
+                if (night) cmd(p, "time set 18000");
+                cmd(p, colossusSummon(0, true));
+                look(p, -6, 201, -4, 0, 201, 10);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = colossus(p);
+                cmd(p, "kill @e[type=celestialascent:ender_colossus]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, "tick unfreeze");
+    }
+
+    /** One effect frame ({@link #colossusFxShots}). */
+    private static void colossusFxShot(String id, int phase, String target, int frame, int camera, boolean night) {
+        String shot = "boss2_ender_colossus_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : camera == 3 ? "_edge"
+                : camera == 4 ? "_near" : "") + (night ? "_night" : "");
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            colossusStage(p);
+            if (night) cmd(p, "time set 18000");
+            cmd(p, colossusSummon(phase, true));
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 0 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+                case "husk_far" -> cmd(p, husk(0.5, 1.5, 0, false));
+                case "husks" -> {
+                    cmd(p, husk(-3.5, 6.5, 20, true));
+                    cmd(p, husk(3.5, 7.5, -20, true));
+                }
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (camera == 1) look(p, -20, 220, -10, 0, 200, 10);
+            else if (camera == 2) look(p, 2.5, 200, -1.5, 0, 202, 12); // where a player fighting it stands, eye height
+            else if (camera == 3) look(p, -7, 200.2, -3.2, 0, 201.8, -3.0); // edge-on to the rift behind its target
+            else if (camera == 4) look(p, 0.4, 200.2, -1.7, 0, 201.8, -3.0); // right at the rift behind its target
+            else if (id.equals("sky_inversion")) look(p, -16, 206, -2, -1, 204, 8);
+            else look(p, -14, 205, -2, 0, 202, 9);
+        });
+        step(Math.max(25, EC_WAIT + frame), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = colossusForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** A clean End stage for the Colossus: {@link #aiStage} on end stone, without its leftovers (bullets, husks, Riftlings). */
@@ -6030,6 +6274,7 @@ public final class Showcase {
         sovereignLoopShots();
         sovereignArenaShots();
         sovereignMinionShots();
+        sovereignFxShots();
         STEPS.add(new Step(5, p -> {
             cmd(p, "tick unfreeze");
             discardBosses(p);
@@ -6043,6 +6288,145 @@ public final class Showcase {
         }, null, 0, 0, CameraType.FIRST_PERSON));
         // The animation check's summary once the tour is over: "[AnimCheck] PASS ..." covers every frame of the run.
         STEPS.add(new Step(5, p -> client(AnimCheck::end), "boss2_void_sovereign_anim_check_result", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Its real effects (Fx 2.0, stage c) in the dark (night on its abyssal stone; a few by day), at their key moments: each
+     * attack frozen {@code frame} ticks after its impact (negative: in the windup) from the side, from above or at a
+     * player's eye height ({@code boss2_void_sovereign_fx_<attack>_t<k>[_high|_eye][_day]}); its stage-3 darkness; the
+     * throne's trenches as void; the intro's rift, the stage change's burst and the death's implosion.
+     */
+    private static void sovereignFxShots() {
+        // {attack, phase, target, frame, camera (0 side, 1 high, 2 eye), day}
+        Object[][] shots = {
+                {"void_cleave", 0, "stand_near", 1, 0, false}, {"void_cleave", 0, "stand_near", 2, 2, false},
+                {"void_cleave", 0, "stand_near", 0, 0, false}, {"void_cleave", 0, "stand_near", 2, 1, false}, {"void_cleave", 0, "stand_near", 1, 0, true},
+                {"void_meteors", 0, "stand", 12, 1, false}, {"void_meteors", 0, "stand", 22, 0, false}, {"void_meteors", 0, "stand", 22, 0, true},
+                {"void_meteors", 0, "stand", 8, 0, false}, {"void_meteors", 0, "stand", 8, 0, true},
+                {"black_hole", 0, "husks", -4, 1, false}, {"black_hole", 0, "husks", 20, 1, false}, {"black_hole", 0, "husks", 20, 2, false},
+                {"black_hole", 0, "husks", 20, 1, true},
+                {"abyssal_rend", 0, "stand", 2, 0, false}, {"abyssal_rend", 0, "stand", 4, 2, false}, {"abyssal_rend", 0, "stand", 2, 1, true},
+                {"shadow_step", 0, "stand_far", -12, 0, false}, {"shadow_step", 0, "stand_far", -5, 0, false}, {"shadow_step", 0, "stand_far", 1, 2, false},
+                {"shadow_step", 0, "stand_far", -12, 3, false},
+                {"void_snare", 0, "flier", -3, 0, false}, {"void_snare", 0, "flier", 1, 0, false},
+                {"wraith_call", 1, "stand", 2, 0, false},
+                {"collapse", 1, "stand", 3, 1, false}, {"collapse", 1, "stand", 30, 2, false},
+                {"void_chains", 1, "stand_far", -6, 0, false}, {"void_chains", 1, "stand_far", 20, 0, false}, {"void_chains", 1, "stand_far", 20, 2, false},
+                {"void_chains", 1, "stand_far", 20, 0, true}, {"void_chains", 1, "stand_far", 20, 2, true},
+                {"unmaking", 2, "stand", -8, 0, false}, {"unmaking", 2, "stand", 15, 1, false}, {"unmaking", 2, "stand", 15, 2, false},
+                {"unmaking", 2, "stand", -8, 0, true},
+        };
+        for (Object[] a : shots) sovereignFxShot((String) a[0], (Integer) a[1], (String) a[2], (Integer) a[3], (Integer) a[4], (Boolean) a[5]);
+        // the stage-3 darkness round it, from outside and from inside it
+        for (int inside = 0; inside < 2; inside++) {
+            boolean in = inside == 1;
+            String shot = "boss2_void_sovereign_fx_darkness" + (in ? "_inside" : "");
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                cmd(p, sovereignSummon(2, VS_Z, true));
+                cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+                if (in) look(p, 3, 200, 4, 0, 201.5, 10);
+                else look(p, -16, 205, -10, 0, 202, 9);
+            });
+            step(60, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                CelestialBoss boss = sovereign(p);
+                if (boss == null) return;
+                for (com.celestialascent.boss.BossAttack a : boss.moveset()) boss.setCooldown(a, 10_000);
+            });
+        }
+        // the throne's trenches as void: two rings gone, from above and from the ground
+        step(40, "boss2_void_sovereign_fx_throne_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            cmd(p, "time set 18000");
+            cmd(p, sovereignSummon(2, VS_Z, true));
+            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            look(p, -24, 222, -14, 0, 199, 10);
+        });
+        step(31 + 40 + 72 + 10, "boss2_void_sovereign_fx_throne", 0, 0, CameraType.FIRST_PERSON, p -> sovereignForce(p, "abyssal_throne"));
+        step(12, "boss2_void_sovereign_fx_throne_ground", 0, 0, CameraType.FIRST_PERSON, p -> look(p, 2, 200, 3, 9, 199, 18));
+        // the intro's rift and its star kindling, the stage change's burst, the death's implosion
+        for (int t : new int[]{4, 18, 29}) {
+            String shot = "boss2_void_sovereign_fx_intro_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                // from above, looking down past it: the rift at its feet stands over the title card
+                look(p, 0, 207, 1, 0, 197, 8);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:void_sovereign " + VS_X + " " + VS_Y + " " + VS_Z + " {Rotation:[180f,0f],PersistenceRequired:1b}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+        for (int t : new int[]{2, 24}) {
+            String shot = "boss2_void_sovereign_fx_stage2_s" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                look(p, -4, 200, 2, 0, 201.5, 12);
+                cmd(p, "gamemode spectator");
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "data merge entity @e[type=celestialascent:void_sovereign,limit=1] {Health:1900f}");
+                cmd(p, "tick freeze");
+                cmd(p, "tick step " + (1 + t));
+            });
+        }
+        step(5, null, 0, 0, "gamemode creative");
+        for (int t : new int[]{32, 97, 113}) {
+            String shot = "boss2_void_sovereign_fx_death_t" + t;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, "time set 18000");
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                look(p, -4, 200, 3, 0, 201.5, 12);
+            });
+            step(t + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = sovereign(p);
+                cmd(p, "kill @e[type=celestialascent:void_sovereign]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
+            });
+        }
+        step(5, null, 0, 0, "tick unfreeze");
+    }
+
+    /** One effect frame ({@link #sovereignFxShots}): at night unless {@code day}. */
+    private static void sovereignFxShot(String id, int phase, String target, int frame, int camera, boolean day) {
+        String shot = "boss2_void_sovereign_fx_" + id + "_t" + frame + (camera == 1 ? "_high" : camera == 2 ? "_eye" : camera == 3 ? "_edge" : "")
+                + (day ? "_day" : "");
+        step(40, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            if (!day) cmd(p, "time set 18000");
+            cmd(p, sovereignSummon(phase, VS_Z, true));
+            switch (target) {
+                case "flier" -> cmd(p, "summon armor_stand -4 208 4 {NoGravity:1b,ShowArms:1b,Rotation:[150f,0f],"
+                        + "ArmorItems:[{id:\"minecraft:iron_boots\",count:1},{id:\"minecraft:iron_leggings\",count:1},"
+                        + "{id:\"minecraft:elytra\",count:1},{id:\"minecraft:iron_helmet\",count:1}]}");
+                case "stand_far" -> cmd(p, "summon armor_stand 0 200 1 {Rotation:[0f,0f]}");
+                case "stand_near" -> cmd(p, "summon armor_stand 0 200 8 {Rotation:[0f,0f]}");
+                case "husks" -> {
+                    cmd(p, husk(-4.5, 4.5, 20, true));
+                    cmd(p, husk(4.5, 3.5, -20, true));
+                }
+                default -> cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
+            }
+            if (camera == 1) look(p, -18, 218, -8, 0, 200, 7);
+            else if (camera == 2) look(p, 2.5, 200, 0, 0, 201.8, 12); // where a player fighting it stands, eye height
+            else if (camera == 3) look(p, -7, 200.2, -1.7, 0, 201.7, -1.5); // edge-on to the rift behind its target
+            else if (id.equals("void_snare")) look(p, -16, 206, -2, -1, 204, 8);
+            else look(p, -13, 205, -1, 0, 201.5, 8);
+        });
+        step(Math.max(25, VS_WAIT + frame), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            CelestialBoss boss = sovereignForce(p, id);
+            if (boss == null) return;
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
     }
 
     /** A clean stage for the Sovereign: abyssal stone on deepslate, without its leftovers (wraiths, husks, zones). */

@@ -84,6 +84,8 @@ final class VolumePainter {
     static final double SNOW_HAZE_ALPHA = 0.648, RAIN_HAZE_ALPHA = 0.606;
     /** Star dust's colours (by a flake's own number). */
     private static final float[][] DUST = {{0.72f, 0.52f, 1f}, {1f, 0.6f, 0.84f}, {0.55f, 0.92f, 1f}, {1f, 0.97f, 0.92f}};
+    /** Star dust's colour this volume ({@code Spec.color}, 0: the nebula colours): its motes in it, a quarter white-hot. */
+    private int dustTint;
 
     /** What one volume keeps between frames: its field (radius of full density, flakes seen) and its veils, once. */
     static final class State {
@@ -299,6 +301,7 @@ final class VolumePainter {
         boolean curtains = st.gust() >= 0.5;
         double edgeW = Math.max(0.5, Math.min(2.5, 0.2 * Math.min(hx, hz))), topW = Math.max(0.5, Math.min(2.5, 0.25 * height));
         Fx2.Material mat = s.material();
+        dustTint = mat == Fx2.Material.NEBULA ? s.color() : 0;
         Sprite flake = be.sprite(FxSprites.FLAKE), glow = be.sprite(FxSprites.GLOW);
         clumpSprite = mat == Fx2.Material.ICE ? be.sprite(FxSprites.SNOW_CLUMP) : rain(mat) ? be.sprite(FxSprites.RAIN_CLUMP) : null;
         int drawn = 0;
@@ -562,13 +565,20 @@ final class VolumePainter {
                     sprite = glow;
                 }
             }
-            case NEBULA -> { // star dust: soft motes in nebula colours, twinkling
+            case NEBULA -> { // star dust: soft motes in nebula colours (or its spec's, a quarter of them white-hot), twinkling
                 int k = (int) (u01 * 4) & 3;
                 double tw = Math.pow(Math.max(0, Math.sin(t * 0.22 * (1 + h) + ph)), 3);
                 a = (float) (0.5 + 0.5 * tw);
-                r = DUST[k][0];
-                g = DUST[k][1];
-                b = DUST[k][2];
+                if (dustTint != 0 && k != 3) {
+                    float mix = 0.15f * k; // a little paler, mote by mote
+                    r = ((dustTint >> 16) & 255) / 255f * (1 - mix) + mix;
+                    g = ((dustTint >> 8) & 255) / 255f * (1 - mix) + mix;
+                    b = (dustTint & 255) / 255f * (1 - mix) + mix;
+                } else {
+                    r = DUST[k][0];
+                    g = DUST[k][1];
+                    b = DUST[k][2];
+                }
                 lit = FxBackend.FULL_BRIGHT;
                 sprite = glow;
             }

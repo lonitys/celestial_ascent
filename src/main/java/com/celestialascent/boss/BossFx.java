@@ -7,6 +7,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.border.WorldBorder;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
@@ -29,8 +30,12 @@ public final class BossFx {
     private static final Logger LOGGER = LogUtils.getLogger();
     /** Effects longer than this (ticks) are sent again to players who start tracking the boss while they run. */
     public static final int LONG = 40;
-    /** Development runs remember the last payloads per boss for the GameTests ({@link #sent()}). */
-    private static final int LOG_SIZE = 64;
+    /**
+     * Development runs remember the last payloads per boss for the GameTests ({@link #sent()}); the re-aims
+     * ({@link BossFxPayload#AIM}, one a tick per re-aimed effect and player) in a log of their own ({@link #aimed()}), so a
+     * beam re-aimed every tick never pushes the starts and stops a test reads out of {@link #sent()}.
+     */
+    private static final int LOG_SIZE = 256, AIM_LOG_SIZE = 64;
 
     /** One payload a boss sent (or would have sent: mock players have no channel), for tests. */
     public record Sent(UUID player, BossFxPayload payload) {}
@@ -41,6 +46,7 @@ public final class BossFx {
     /** The players tracking the boss (startSeenByPlayer / stopSeenByPlayer). */
     private final Set<ServerPlayer> watchers = new LinkedHashSet<>();
     private final ArrayDeque<Sent> log = FMLEnvironment.production ? null : new ArrayDeque<>();
+    private final ArrayDeque<Sent> aimLog = FMLEnvironment.production ? null : new ArrayDeque<>();
     private int nextId = 1;
 
     BossFx(CelestialBoss boss) {
@@ -50,7 +56,8 @@ public final class BossFx {
     /** A running effect and its handle. */
     private final class Running implements Fx2.Handle {
         final int id;
-        final Fx2.Spec spec;
+        /** As sent, with its ends as last aimed ({@link #aim}). */
+        Fx2.Spec spec;
         final long start;
         boolean ended;
 
@@ -79,6 +86,22 @@ public final class BossFx {
             ended = true;
             running.remove(this);
             for (ServerPlayer p : watchers) send(p, BossFxPayload.stop(boss.getId(), id));
+        }
+
+        /**
+         * New ends ({@link Fx2.Handle#aim}): checked as a new spec would be ({@link #prepare}: throws in development,
+         * dropped in production for ends outside the world border), kept for players who start tracking later, and sent
+         * to those tracking now.
+         */
+        @Override
+        public void aim(Vec3 from, Vec3 to) {
+            if (!running() || !spec.kind().toIsPosition() || from == null || to == null) return;
+            if (from.equals(spec.from()) && to.equals(spec.to())) return;
+            Fx2.Spec next = prepare(spec.ends(from, to), boss.level().getWorldBorder(), FMLEnvironment.production);
+            if (next == null) return;
+            spec = next;
+            watchers.removeIf(ServerPlayer::isRemoved);
+            for (ServerPlayer p : watchers) send(p, BossFxPayload.aim(boss.getId(), id, next.from(), next.to()));
         }
 
         boolean isLong() {
@@ -176,9 +199,14 @@ public final class BossFx {
         return List.copyOf(running);
     }
 
-    /** Development runs: the last payloads this boss sent, oldest first; empty in production. */
+    /** Development runs: the last payloads this boss sent but its re-aims, oldest first; empty in production. */
     List<Sent> sent() {
         return log == null ? List.of() : List.copyOf(log);
+    }
+
+    /** Development runs: the last re-aims ({@link BossFxPayload#AIM}) this boss sent, oldest first; empty in production. */
+    List<Sent> aimed() {
+        return aimLog == null ? List.of() : List.copyOf(aimLog);
     }
 
     private long now() {
@@ -186,9 +214,10 @@ public final class BossFx {
     }
 
     private void send(ServerPlayer p, BossFxPayload msg) {
-        if (log != null) {
-            if (log.size() >= LOG_SIZE) log.removeFirst();
-            log.addLast(new Sent(p.getUUID(), msg));
+        ArrayDeque<Sent> into = msg.op() == BossFxPayload.AIM ? aimLog : log;
+        if (into != null) {
+            if (into.size() >= (into == aimLog ? AIM_LOG_SIZE : LOG_SIZE)) into.removeFirst();
+            into.addLast(new Sent(p.getUUID(), msg));
         }
         if (p.connection != null && p.connection.hasChannel(BossFxPayload.TYPE)) PacketDistributor.sendToPlayer(p, msg);
     }

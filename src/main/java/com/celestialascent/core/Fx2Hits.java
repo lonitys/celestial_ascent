@@ -263,14 +263,19 @@ public final class Fx2Hits {
 
     /** The wall's height now: it rises over its first ticks, stands, and falls back over its last. */
     public static double wallHeight(Spec s, double t) {
-        double rise = Fx2Shapes.clamp(s.ticks() * 0.2, 2, 8), fall = Fx2Shapes.clamp(s.ticks() * 0.25, 3, 10);
+        double rise = wallRise(s), fall = Fx2Shapes.clamp(s.ticks() * 0.25, 3, 10);
         return s.height() * Fx2Shapes.smooth(0, rise, t) * (1 - Fx2Shapes.smooth(s.ticks() - fall, s.ticks(), t));
+    }
+
+    /** Ticks a wall takes to rise (a fifth of its life, 2 to 8): a wall started that long ago stands its full height. */
+    public static double wallRise(Spec s) {
+        return Fx2Shapes.clamp(s.ticks() * 0.2, 2, 8);
     }
 
     // ================================================================== funnel
 
-    /** Ticks a funnel takes to open (and to close). */
-    static double funnelGrow(Spec s) {
+    /** Ticks a funnel takes to open (and to close): a funnel started that long ago is open. */
+    public static double funnelGrow(Spec s) {
         return Fx2Shapes.clamp(s.ticks() * 0.2, 3, 12);
     }
 
@@ -492,6 +497,31 @@ public final class Fx2Hits {
         double r = beamRadius(s, t);
         if (r <= 0) return false;
         return segmentBoxDistanceSq(s.from(), beamHead(s, t), box) <= r * r;
+    }
+
+    /** Most an end of a re-aimed beam moves between two of {@link #beamSweepHits}'s steps (blocks). */
+    public static final double BEAM_SWEEP_STEP = 0.25;
+
+    /**
+     * Whether a beam re-aimed in the tick just gone ({@code Fx2.Handle.aim}) touched a box on its way: every client eases
+     * a re-aimed beam's ends from where they were ({@code before}) to the new ones ({@code after}) over a tick
+     * ({@code FxStore.Entry#drawn}), so this asks {@link #beamHits} along that same ease, in steps short enough that no box
+     * slips between two (each end moves at most {@link #BEAM_SWEEP_STEP} a step), ending at {@code after} at age
+     * {@code t}. A sweeping beam hits whatever it was drawn crossing, at any speed; {@code before} equal to {@code after}
+     * is {@link #beamHits} itself.
+     *
+     * @throws IllegalArgumentException for a kind other than a beam
+     */
+    public static boolean beamSweepHits(Spec before, Spec after, double t, AABB box) {
+        if (after.kind() != Kind.BEAM) throw new IllegalArgumentException("Fx2Hits.beamSweepHits: not a beam but " + after.kind());
+        double move = Math.max(before.from().distanceTo(after.from()), before.to().distanceTo(after.to()));
+        int n = Math.max(1, (int) Math.ceil(move / BEAM_SWEEP_STEP));
+        for (int i = n; i >= 1; i--) { // from where it is now back along the ease
+            double f = (double) i / n;
+            Spec s = i == n ? after : after.ends(before.from().lerp(after.from(), f), before.to().lerp(after.to(), f));
+            if (beamHits(s, Math.max(0, t - 1 + f), box)) return true;
+        }
+        return false;
     }
 
     /**

@@ -55,6 +55,24 @@ public final class FxBudget {
             Arrays.fill(costs, -1);
         }
 
+        /**
+         * The same effect with new ends ({@code spec}: re-aimed, {@code Fx2.Handle#aim}): what was decided for it so far
+         * (its quality, form, distance, whether it was seen) carries over, so a beam re-aimed every tick keeps the quality
+         * the budget gave it; only its cost is worked out again (it follows its ends).
+         */
+        public Item reaimed(Spec spec) {
+            Item it = new Item(spec);
+            it.distance = distance;
+            it.visible = visible;
+            it.live = live;
+            it.far = far;
+            it.silhouette = silhouette;
+            it.dropped = dropped;
+            it.quality = quality;
+            it.wanted = wanted;
+            return it;
+        }
+
         /** Drawn at (null before its first decision). */
         public FxQuality quality() {
             return quality;
