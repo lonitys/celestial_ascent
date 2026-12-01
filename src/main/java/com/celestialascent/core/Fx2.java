@@ -174,8 +174,12 @@ public final class Fx2 {
     /**
      * A whirlpool lies low ({@link #whirlpool}): its bowl's outer water stands at most {@code Fx2Shapes.SHALLOW_RIM} over its
      * eye whatever its size (a deep bowl's rim reaches 1.8 blocks at 13 wide), so creatures standing across it stay above
-     * its surface: a vortex on dry ground (a gravity well, a black hole), not the Tide's whirlpool in its own water. Bit 13
-     * (the Empire lane's, stage c).
+     * its surface: a vortex on dry ground (a gravity well, a black hole), not the Tide's whirlpool in its own water. A
+     * tube ({@link #tube}) lies flat: its cross-section is level from side to side and {@code Fx2Shapes.TUBE_FLAT} as tall
+     * as it is wide, and its rounded ends are blunter ({@code Fx2Shapes.TUBE_FLAT_CAP} of its radius), so a wide jet stays
+     * low over the ground it pours along (the Magma Titan's breath: its drawn fire stays inside the cone it hits). Looks
+     * only: {@code Fx2Hits.tubeRadius} (and any hit reading it) still reads it round, a bound over it. Bit 13 (the Empire
+     * lane's, stage c; tubes since the polish pass).
      */
     public static final int SHALLOW = 1 << 13;
     /**

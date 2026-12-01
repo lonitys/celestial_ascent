@@ -551,6 +551,24 @@ public final class Fx2Shapes {
 
     /** A {@link Fx2#TURBULENT} tube's swelling and pinching along it, and its lumps (shares of its radius, looks only). */
     static final double TURBULENT_SWELL = 0.36, TURBULENT_LUMPS = 0.22;
+    /** Every tube's slow wobble (a share of its radius), on top of a turbulent one's swelling and lumps. */
+    static final double TUBE_WOBBLE = 0.12;
+
+    /**
+     * The most a tube's drawn radius reaches over {@code Fx2Hits.tubeRadius} (a share: its wobble, and a turbulent one's
+     * swelling and lumps, all at their peak): the drawn tube never reaches past {@code tubeRadius} times this from its path.
+     */
+    public static double tubeSwellMost(Spec s) {
+        return 1 + TUBE_WOBBLE + (s.has(Fx2.TURBULENT) ? TURBULENT_SWELL + TURBULENT_LUMPS : 0);
+    }
+
+    /**
+     * A {@link Fx2#SHALLOW} tube: how tall its cross-section is (a share of its width; level from side to side), and how
+     * long its rounded ends are (a share of its radius; a round tube's are {@link #TUBE_CAP}).
+     */
+    public static final double TUBE_FLAT = 0.42, TUBE_FLAT_CAP = 0.5;
+    /** A round tube's rounded ends: their length, a share of its radius. */
+    static final double TUBE_CAP = 1.2;
 
     /** A whirlpool's spout height (its axis length; 0 below half a block: no spout). */
     static double vortexSpout(Spec s) {
@@ -662,17 +680,29 @@ public final class Fx2Shapes {
         double[] e = frame(tx, ty, tz, k.e);
         double len = Math.max(1e-3, s.from().distanceTo(s.to()));
         double rad = tubeRadius(s, f);
-        double cap = Math.min(rad * 1.2, (head - tail) * len * 0.5);
+        boolean flat = s.has(Fx2.SHALLOW);
+        double cap = Math.min(rad * (flat ? TUBE_FLAT_CAP : TUBE_CAP), (head - tail) * len * 0.5);
         double capK = cap > 1e-6 ? Math.sqrt(clamp((head - f) * len / cap, 0, 1)) : 0;
         if (tail > 0 && cap > 1e-6) capK *= Math.sqrt(clamp((f - tail) * len / cap, 0, 1));
         double a = 2 * Math.PI * u;
-        double wob = 0.12 * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed());
+        double wob = TUBE_WOBBLE * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed());
         if (s.has(Fx2.TURBULENT)) { // churning: swelling and pinching along it and over time, its surface torn into lumps
             wob += TURBULENT_SWELL * noise(f * len * 0.9 - t * 0.55, 3.1, 0.5, s.seed() + 31)
                     + TURBULENT_LUMPS * noise(f * len * 2.2 - t * 0.9, Math.cos(a) * 2.4, Math.sin(a) * 2.4, s.seed() + 37);
         }
         double r = rad * capK * (1 + wob);
         double c1 = Math.cos(a) * r, c2 = Math.sin(a) * r;
+        double side = Math.hypot(tx, tz);
+        if (flat && side > 1e-6) { // lying flat: across it level (its axis crossed with up), up it squashed
+            double tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+            e[0] = -tz / side;
+            e[1] = 0;
+            e[2] = tx / side;
+            e[3] = (e[1] * tz - e[2] * ty) / tl; // across x axis: the axis's own up
+            e[4] = (e[2] * tx - e[0] * tz) / tl;
+            e[5] = (e[0] * ty - e[1] * tx) / tl;
+            c2 *= TUBE_FLAT;
+        }
         out[X] = c[0] + e[0] * c1 + e[3] * c2;
         out[Y] = c[1] + e[1] * c1 + e[4] * c2;
         out[Z] = c[2] + e[2] * c1 + e[5] * c2;
@@ -1258,7 +1288,7 @@ public final class Fx2Shapes {
             }
             case TUBE -> {
                 double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2
-                        : s.has(Fx2.TURBULENT) ? 1.13 + TURBULENT_SWELL + TURBULENT_LUMPS : 1.12) + 0.01;
+                        : s.has(Fx2.TURBULENT) ? tubeSwellMost(s) + 0.01 : 1.12) + 0.01;
                 AABB b = new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
                 // a churning jet of water throws spray off its sides and round its head, droplets fall from it
                 if (s.has(Fx2.TURBULENT) && s.material() == Fx2.Material.WATER) b = b.inflate(JET_SPRAY_REACH).expandTowards(0, -JET_DROP_FALL, 0);
