@@ -473,16 +473,29 @@ public class MagmaTitan extends TitanBoss {
      * read off it and the bomb is thrown that much later: it lands on the tick its hit does (within half a tick).
      */
     private void lavaBomb(Vec3 landing, double size, int in, double side) {
-        double fall = Math.max(2, in - 4);                               // ticks it falls (its start waits up to 4 more)
+        lavaBomb(landing, size, in, side, 0);
+    }
+
+    /**
+     * As {@link #lavaBomb(Vec3, double, int, double)}, its fall {@code preroll} ticks longer (from higher up, already
+     * falling fast as it first shows, started that far in its past): a meteor's ember trail is long from the first frame
+     * (from rest it crept out of the sky and its trail bunched up short). It still lands on the tick its hit does.
+     */
+    private void lavaBomb(Vec3 landing, double size, int in, double side, int preroll) {
+        double fall = Math.max(2, in - 4) + preroll;                     // ticks it falls (its start waits up to 4 more)
         double up = 0.5 * 0.06 * fall * fall + 0.3 * size;              // a lava bomb's gravity is 0.06 a tick squared
         double a = random.nextDouble() * Math.PI * 2;
-        Vec3 from = landing.add(Math.cos(a) * side, up, Math.sin(a) * side);
-        Fx2.Spec s = Fx2.debris(from, landing, 0.01, Fx2.Piece.LAVA_BOMB, in + BOMB_LIES).count(1).height(0).inner(size)
+        Vec3 from = landing.add(Math.cos(a) * side * (1 + preroll / 10.0), up, Math.sin(a) * side * (1 + preroll / 10.0));
+        Fx2.Spec s = Fx2.debris(from, landing, 0.01, Fx2.Piece.LAVA_BOMB, in + BOMB_LIES + preroll).count(1).height(0).inner(size)
                 .seed(random.nextLong() | 1L);
         int wait = (int) Math.round(in - landTick(s));
-        if (wait <= 0) fx(s);
+        if (wait < 0) fxStartedAgo(s, -wait);
+        else if (wait == 0) fx(s);
         else later(wait, () -> fx(s));
     }
+
+    /** Ticks of its fall a meteor is started into (it shows high up, already falling fast: a long trail). */
+    public static final int METEOR_PREROLL = 10;
 
     /** The tick a debris spec's first piece first touches its floor (closed form; its life if never). */
     static double landTick(Fx2.Spec s) {
@@ -615,7 +628,7 @@ public class MagmaTitan extends TitanBoss {
             Telegraph z = Telegraph.circle(g, METEOR_RADIUS);
             zones.add(z);
             telegraph(z, stageColor(), METEOR_FALL);
-            lavaBomb(g, METEOR_SIZE, METEOR_FALL, 5);
+            lavaBomb(g, METEOR_SIZE, METEOR_FALL, 5, METEOR_PREROLL);
         }
         meteorZones.add(zones);
     }
@@ -704,32 +717,34 @@ public class MagmaTitan extends TitanBoss {
      * flames leave it. Exported as the point "breath_mouth".
      */
     public static final Vec3 BREATH_MOUTH = new Vec3(0, 42, -26);
-    /** Ticks between two bursts of the breath's flames; how long each burst's tongues of flame live. */
-    public static final int BREATH_FLICKER = 3, BREATH_TONGUE = 6;
+    /** Ticks between two bursts of the breath's flames; how long each burst's tongues of flame live; tongues a burst. */
+    public static final int BREATH_FLICKER = 2, BREATH_TONGUE = 4, BREATH_TONGUES = 5;
 
     /** The heat over the breath's cone for its whole length: embers and haze rising (a camera in it sees the air shimmer). */
     private void breathHeat(int active) {
         double wide = Math.tan(Math.toRadians(BREATH_HALF_ANGLE)) * BREATH_REACH;
         attackFx(Fx2.embers(aimZone.origin().add(aimDir.scale(BREATH_REACH * 0.55)), wide * 0.75, 3.5, BREATH_LEAD + active + 4)
-                .density(3));
+                .density(4));
     }
 
     /**
      * One burst of the breath's fire (every {@link #BREATH_FLICKER} ticks from 3 ticks before its impact):
-     * four short tongues of flame (tubes of dim orange light, thin at its maw, flaring out) shooting out of its maw to
-     * random points over the cone it showed, each gone in {@link #BREATH_TONGUE} ticks, so the fire flickers and licks
-     * instead of standing as smooth horns; the first ones reach the cone's end just before its first hit lands.
+     * {@link #BREATH_TONGUES} short, thin tongues of flame (churning tubes of deep red to orange light, thin at its maw,
+     * flaring a little) licking out of its maw to random points over the cone it showed, short and long, each gone in
+     * {@link #BREATH_TONGUE} ticks, so the fire flickers and licks instead of standing as smooth horns (a camera in the
+     * cone sees them thin out round it: the sheets' near fade); the long ones reach the cone's end just before its first
+     * hit lands.
      */
     private void breathFlames() {
         Vec3 mouth = modelPoint(BREATH_MOUTH), apex = aimZone.origin();
-        int[] colors = {0xB8400E, 0xC0581A, 0xA0300A, 0xC08A40};
-        for (int k = 0; k < 4; k++) {
+        int[] colors = {0xB0300A, 0xC24810, 0xD8661A, 0x9A2206, 0xE08A30};
+        for (int k = 0; k < BREATH_TONGUES; k++) {
             double a = Math.toRadians((random.nextDouble() * 2 - 1) * (BREATH_HALF_ANGLE - 6));
             Vec3 d = new Vec3(aimDir.x * Math.cos(a) - aimDir.z * Math.sin(a), 0, aimDir.z * Math.cos(a) + aimDir.x * Math.sin(a));
-            double reach = BREATH_REACH * (0.65 + 0.33 * random.nextDouble());
-            Vec3 e = apex.add(d.scale(reach)).add(0, 0.3 + random.nextDouble() * 1.1, 0);
-            double flare = 0.4 + 0.6 * random.nextDouble();
-            attackFx(Fx2.tube(mouth, e, 0.12 + 0.1 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(0.2 + 0.4 * random.nextDouble())
+            double reach = BREATH_REACH * (k < 2 ? 0.7 + 0.28 * random.nextDouble() : 0.35 + 0.4 * random.nextDouble());
+            Vec3 e = apex.add(d.scale(reach)).add(0, 0.2 + random.nextDouble() * 1.0, 0);
+            double flare = 0.22 + 0.33 * random.nextDouble();
+            attackFx(Fx2.tube(mouth, e, 0.07 + 0.08 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(0.15 + 0.45 * random.nextDouble())
                     .material(Fx2.Material.LIGHT).color(colors[k]).with(Fx2.TURBULENT));
         }
     }
@@ -1575,6 +1590,8 @@ public class MagmaTitan extends TitanBoss {
      * magma's line, under its width): half the effects a stream would cost segment by segment.
      */
     public static final int STREAM_LAVA_SPAN = 2;
+    /** How far a stream tube reaches past each joint into its neighbour (blocks: past its rounded end's taper). */
+    public static final double STREAM_JOINT = 1.1;
 
     /**
      * The streams' lava, drawn over the magma under them: along each segment a molten channel (a thick tube of lava half
@@ -1590,7 +1607,11 @@ public class MagmaTitan extends TitanBoss {
             for (int k = 0; k + 1 < pts.size(); k += STREAM_LAVA_SPAN) {
                 int e = Math.min(pts.size() - 1, k + STREAM_LAVA_SPAN);
                 Vec3 a = pts.get(k).subtract(0, STREAM_SINK, 0), b = pts.get(e).subtract(0, STREAM_SINK, 0);
-                Fx2.Spec seg = Fx2.tube(a, b, STREAM_LAVA_RADIUS, ARENA_FX_TICKS).material(LAVA).with(Fx2.NO_BAND); // half sunk: no hot band
+                // its rounded ends reach into the tubes before and after it (not past the stream's own ends), so the
+                // joints where the stream bends show no pinch
+                Vec3 along = b.subtract(a).normalize().scale(STREAM_JOINT);
+                Vec3 a1 = k > 0 ? a.subtract(along) : a, b1 = e < pts.size() - 1 ? b.add(along) : b;
+                Fx2.Spec seg = Fx2.tube(a1, b1, STREAM_LAVA_RADIUS, ARENA_FX_TICKS).material(LAVA).with(Fx2.NO_BAND); // half sunk: no hot band
                 int wait = flowing ? (int) Math.round(reach) : 0;
                 reach += a.distanceTo(b);
                 if (wait <= 0) streamFx.add(fx(seg));

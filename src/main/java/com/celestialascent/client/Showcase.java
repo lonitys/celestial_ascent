@@ -8370,6 +8370,9 @@ public final class Showcase {
         });
         step(3, "boss2_magma_titan_fx_stage2_burst_t2", 0, 0, "data merge entity @e[type=celestialascent:magma_titan,limit=1] {Health:380f}");
         step(23, "boss2_magma_titan_fx_cracks_surge", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        // the same surges framed clear of the stage card (the titan and its cracks in the screen's upper left, over the card)
+        step(2, "boss2_magma_titan_fx_cracks_surge_framed", 0, 0, CameraType.FIRST_PERSON, p -> look(p, -20, 222, z - 26, 9, 201, z + 14));
+        step(1, null, 0, 0, CameraType.FIRST_PERSON, p -> look(p, -16, 214, z - 18, 0, 199, z));
         step(70, "boss2_magma_titan_fx_cracks_heat", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "kill @e[type=celestialascent:magma_brood]");
             var titan = magmaTitan(p);
