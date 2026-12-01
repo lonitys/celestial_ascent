@@ -2711,16 +2711,32 @@ public final class StormTitanTests {
 
     /**
      * Its real stage-3 mix holds the effect budget (client.fx.FxBudget, the estimates FxPainters makes, which are true
-     * upper bounds; {@link #holdsAtHigh}): with its storm over the arena and three strikes from the sky, through the
-     * tempest (4 moments, its downpour, its ring of arcs, its bolts) and the eye's closing wall (4 moments, its arcs and
-     * bolts), seen from its target's eyes (4 to 5 blocks from it), the mix costs no more than the budget at high, medium
-     * and low, and nothing is lowered. The most it cost at each is logged.
+     * upper bounds; {@link #holdsAtHigh}) with four players in the arena, its storm over it: the lightning call (a circle
+     * under each of the four and seven round its target, their ground crackling, then the bolts) with a strike from the
+     * sky falling on each player at its impact; the chain lightning leaping across all four; the tempest (its downpour,
+     * its rings of arcs, its bolts) and the eye's closing wall (its arcs and bolts), each begun with a strike from the sky
+     * warned over every player (the sky's own strikes, one per player, stop while those two run). 16 moments, seen from
+     * its target's eyes; at each the mix costs no more than the budget at high, medium and low, and nothing is lowered.
+     * The most it cost at each and the most effects at once (at most {@link #MIX_MAX_EFFECTS}) are logged. Its random
+     * draws are seeded: the same numbers every run.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = "storm_fx_budget", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 900, batch = "storm_fx_budget", skyAccess = true)
     public static void stageThreeMixHoldsAtHigh(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        ServerPlayer[] all = {p, Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 6.5)), Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 6.5)),
+                Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 14.5))};
+        Vec3[] spots = new Vec3[all.length];
+        for (int k = 0; k < all.length; k++) spots[k] = all[k].position();
+        h.onEachTick(() -> { // the four stand still and stay healthy (strikes would push and kill them)
+            for (int k = 0; k < all.length; k++) {
+                all[k].teleportTo(spots[k].x, spots[k].y, spots[k].z);
+                all[k].setDeltaMovement(Vec3.ZERO);
+                all[k].setHealth(all[k].getMaxHealth());
+                all[k].clearFire();
+            }
+        });
         StormTitan boss = titan(h, CENTRE_AT, 1);
-        boss.setSkyCalm(true);
+        boss.setSkyCalm(true); // the sky's strikes come where the test calls them, one per player
         AiRuleTests.pin(boss, p);
         boss.setTarget(p);
         AiRuleTests.idle(boss);
@@ -2728,25 +2744,43 @@ public final class StormTitanTests {
         holdInPlace(h, () -> boss);
         long[] worst = {0, 0, 0, 0};
         int[] samples = {0};
-        BossAttack tempest = boss.attack("tempest"), eye = boss.attack("eye_of_storm");
+        Runnable skyOnAll = () -> {
+            for (ServerPlayer q : all) boss.skyStrikeAt(q.position());
+        };
+        BossAttack call = boss.attack("lightning_call"), chain = boss.attack("chain_lightning"), tempest = boss.attack("tempest"),
+                eye = boss.attack("eye_of_storm");
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
-        int t0 = START + CelestialBoss.TRANSITION_TICKS + 10;
+        int tc = START + CelestialBoss.TRANSITION_TICKS + 10;
+        h.runAfterDelay(tc, () -> MagmaTitanTests.seeded(boss, 13).forceAttack(call, p));
+        h.runAfterDelay(tc + call.impactTick() - StormTitan.SKY_STRIKE_WARN, skyOnAll); // they fall with the call's bolts
+        for (int k : new int[]{-StormTitan.CALL_CRACKLE + 2, 0, 2, 5}) {
+            h.runAfterDelay(tc + call.impactTick() + k, () -> holdsAtHigh(h, boss, p.getEyePosition(), "the lightning call", worst, samples));
+        }
+        int tl = tc + call.duration() + 20;
+        h.runAfterDelay(tl, () -> MagmaTitanTests.seeded(boss, 14).forceAttack(chain, p));
+        for (int k : new int[]{1, 1 + StormTitan.CHAIN_HOP, 1 + 2 * StormTitan.CHAIN_HOP, 1 + 3 * StormTitan.CHAIN_HOP}) {
+            h.runAfterDelay(tl + chain.impactTick() + k, () -> holdsAtHigh(h, boss, p.getEyePosition(), "the chain lightning", worst, samples));
+        }
+        int t0 = tl + chain.duration() + 20;
         h.runAfterDelay(t0, () -> {
             MagmaTitanTests.seeded(boss, 11); // each attack's random draws seeded as it starts: the same numbers every run
-            for (int k = 0; k < 3; k++) boss.skyStrikeAt(p.position().add(k * 3 - 3, 0, 2)); // a few strikes from the sky on top
+            skyOnAll.run(); // the sky's strikes warned over everyone as it begins
             boss.forceAttack(tempest, p);
         });
         for (int k : new int[]{20, 40, 60, 75}) h.runAfterDelay(t0 + tempest.impactTick() + k, () -> holdsAtHigh(h, boss, p.getEyePosition(), "the tempest", worst, samples));
         int t1 = t0 + tempest.duration() + 20;
-        h.runAfterDelay(t1, () -> MagmaTitanTests.seeded(boss, 12).forceAttack(eye, p));
+        h.runAfterDelay(t1, () -> {
+            skyOnAll.run();
+            MagmaTitanTests.seeded(boss, 12).forceAttack(eye, p);
+        });
         for (int k : new int[]{1, 12, 30, 45}) h.runAfterDelay(t1 + eye.impactTick() + k, () -> holdsAtHigh(h, boss, p.getEyePosition(), "the eye", worst, samples));
         h.runAfterDelay(t1 + eye.duration() + 4, () -> {
-            CoreTests.eq(h, 8, samples[0], "moments looked at");
+            CoreTests.eq(h, 16, samples[0], "moments looked at");
             h.assertTrue(worst[0] > 0, "it cost something");
             h.assertTrue(worst[3] <= MIX_MAX_EFFECTS, "at most " + MIX_MAX_EFFECTS + " effects at once: " + worst[3]);
-            com.mojang.logging.LogUtils.getLogger().info("[StormFx] the Storm Titan's stage-3 mix cost at most {} at high, {} at medium, {} at low;"
+            com.mojang.logging.LogUtils.getLogger().info("[StormFx] the Storm Titan's 4-player stage-3 mix cost at most {} at high, {} at medium, {} at low;"
                     + " at most {} effects at once", worst[0], worst[1], worst[2], worst[3]);
-            done(h, boss, p);
+            done(h, boss, all);
             h.succeed();
         });
     }
