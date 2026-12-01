@@ -2008,6 +2008,106 @@ public final class MagmaTitanTests {
     }
 
     /**
+     * The breath's drawn fire stays inside what it hits (its cone: inside the wedge, at most {@link Telegraph#REACH_UP}
+     * over the floor), at its stage-1 size: past the titan's front ({@link #BREATH_FRONT} out from the cone's apex) its
+     * top is at most REACH_UP + 0.5 over the floor (by the titan, at most that or its maw + 0.25), nowhere does it reach more
+     * than half a block past the cone's sides, and nothing it draws reaches past the cone's reach (+ 0.5). Checked by the
+     * bound (each layer's path, its radius at the most its wobble and lumps reach, {@code Fx2Shapes.tubeSwellMost}, lying
+     * flat {@code Fx2Shapes.TUBE_FLAT} of it tall) and by every point it draws through its life, as aimed and for other
+     * seeds. So a player standing on a rock the cone misses is never drawn in its fire.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_breath_extent")
+    public static void breathFireStaysInItsCone(GameTestHelper h) {
+        breathFireExtent(h, 0);
+    }
+
+    /** {@link #breathFireStaysInItsCone} at its stage-3 size (its maw higher and further out). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_breath_extent_3")
+    public static void breathFireStaysInItsConeAtStageThree(GameTestHelper h) {
+        breathFireExtent(h, 2);
+    }
+
+    /** How far out from the breath's apex its titan's front stands, about (blocks): past it its fire stays under REACH_UP + 0.5. */
+    private static final double BREATH_FRONT = 2.5;
+
+    private static void breathFireExtent(GameTestHelper h, int phase) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = titan(h, TITAN_ON, phase);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        BossAttack breath = boss.attack("flame_breath");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(breath, p);
+        });
+        h.runAfterDelay(START + breath.impactTick() + 1, () -> {
+            Telegraph cone = boss.aimZone();
+            List<com.celestialascent.core.Fx2.Spec> fire = boss.attackFx().stream().map(com.celestialascent.core.Fx2.Handle::spec)
+                    .filter(s -> s.material() == com.celestialascent.core.Fx2.Material.FIRE).toList();
+            CoreTests.eq(h, 2, fire.size(), "the breath's two layers of fire");
+            String bad = breathFireOutside(fire, cone);
+            h.assertTrue(bad == null, "stage " + (phase + 1) + ", as aimed: " + bad);
+            double a = Math.toRadians(cone.yaw());
+            Vec3 dir = new Vec3(-Math.sin(a), 0, Math.cos(a)), mouth = fire.get(1).from();
+            for (long seed : new long[]{7, -123456789L, 0x5DEECE66DL}) {
+                bad = breathFireOutside(MagmaTitan.breathFire(mouth, cone.origin(), dir, fire.get(0).ticks(), seed), cone);
+                h.assertTrue(bad == null, "stage " + (phase + 1) + ", seed " + seed + ": " + bad);
+            }
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** Where the breath's fire reaches out of its cone (as {@link #breathFireStaysInItsCone} reads it), or null. */
+    private static String breathFireOutside(List<com.celestialascent.core.Fx2.Spec> fire, Telegraph cone) {
+        double maw = fire.stream().mapToDouble(s -> s.from().y).max().orElseThrow();
+        double[] out = new double[com.celestialascent.core.Fx2Shapes.OUT];
+        for (com.celestialascent.core.Fx2.Spec s : fire) {
+            String layer = s.has(com.celestialascent.core.Fx2.TURBULENT) ? "the torrent" : "the core";
+            double most = com.celestialascent.core.Fx2Shapes.tubeSwellMost(s);
+            double flat = s.has(com.celestialascent.core.Fx2.SHALLOW) ? com.celestialascent.core.Fx2Shapes.TUBE_FLAT : 1;
+            for (int i = 0; i <= 200; i++) { // the bound: its path, its radius at its lumps' peak, flat
+                Vec3 c = com.celestialascent.core.Fx2Hits.tubePoint(s, i / 200.0);
+                double r = com.celestialascent.core.Fx2Hits.tubeRadius(s, i / 200.0) * most;
+                String bad = fireOutside(cone, maw, c.x, c.y + r * flat, c.z, r, false);
+                if (bad != null) return layer + "'s bound " + bad;
+            }
+            for (double t = 0; t <= s.ticks(); t++) { // every point it draws
+                for (int i = 0; i < 32; i++) {
+                    for (int j = 0; j <= 48; j++) {
+                        com.celestialascent.core.Fx2Shapes.surface(s, 0, t, i / 32.0, j / 48.0, out);
+                        String bad = fireOutside(cone, maw, out[0], out[1], out[2], 0, true);
+                        if (bad != null) return layer + " drawn at t=" + t + " " + bad;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a point of the breath's fire ({@code r} wide either side of it, level) lies out of its cone as
+     * {@link #breathFireStaysInItsCone} reads it ({@code reach}: past the cone's reach too): what is wrong, or null.
+     */
+    private static String fireOutside(Telegraph cone, double maw, double x, double y, double z, double r, boolean reach) {
+        Vec3 o = cone.origin();
+        double a = Math.toRadians(cone.yaw()), cos = Math.cos(a), sin = Math.sin(a);
+        double dx = x - o.x, dz = z - o.z;
+        double side = Math.abs(dx * cos + dz * sin) + r, ahead = -dx * sin + dz * cos;
+        double past = side - Math.max(0, ahead) * Math.tan(Math.toRadians(cone.size()));
+        if (ahead >= BREATH_FRONT && y - o.y > Telegraph.REACH_UP + 0.5 + 1e-6) {
+            return String.format("reaches %.2f over the floor %.2f out (at most %.2f)", y - o.y, ahead, Telegraph.REACH_UP + 0.5);
+        }
+        if (y > Math.max(maw + 0.25, o.y + Telegraph.REACH_UP + 0.5) + 1e-6) {
+            return String.format("reaches %.2f over its maw %.2f out", y - maw, ahead);
+        }
+        if (past > 0.5 + 1e-6) return String.format("reaches %.2f past the cone's side %.2f out", past, ahead);
+        if (reach && Math.hypot(dx, dz) > cone.length() + 0.5 + 1e-6) return String.format("reaches %.2f out, past the cone's reach", Math.hypot(dx, dz));
+        return null;
+    }
+
+    /**
      * The drawn effects start and stop with their attack and their hazards: the breath's flames shoot out before its
      * impact and stop when a stagger cuts it; a lava pool's lava is drawn while the pool stands and goes with it at the
      * stage change; and once the titan is dead and gone none of its effects is left.

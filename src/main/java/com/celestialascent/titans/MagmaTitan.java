@@ -718,10 +718,17 @@ public class MagmaTitan extends TitanBoss {
      */
     public static final Vec3 BREATH_MOUTH = new Vec3(0, 42, -26);
     /**
-     * The breath's torrent: how wide its fire is at the cone's end (a share of the cone's half width there) and at its
-     * maw (blocks), and how far along the cone its hot core reaches (a share of the reach).
+     * The breath's torrent: how wide its fire is at the cone's end (a share of the cone's half width there: its lumps at
+     * their peak reach a little past the cone's edge, never more than half a block) and at its maw (blocks), and how far
+     * along the cone its hot core reaches (a share of the reach) and how wide it gets there (a share of the half width).
      */
-    public static final double BREATH_SPREAD = 0.8, BREATH_MAW = 0.3, BREATH_CORE_REACH = 0.62;
+    public static final double BREATH_SPREAD = 0.62, BREATH_MAW = 0.3, BREATH_CORE_REACH = 0.62, BREATH_CORE_SPREAD = 0.32;
+    /**
+     * How far under its maw the outer torrent leaves it (blocks: off its lower jaw, so it falls under head height by the
+     * titan's front), and how high over the floor the torrent's end and the core's end lie (the middle of each: the
+     * flat fire's lower half sinks into the ground).
+     */
+    public static final double BREATH_JAW = 0.5, BREATH_END_LIFT = 0.55, BREATH_CORE_LIFT = 0.8;
 
     /** The heat over the breath's cone for its whole length: embers and haze rising (a camera in it sees the air shimmer). */
     private void breathHeat(int active) {
@@ -731,34 +738,41 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * The breath's fire: a torrent pouring out of its maw ({@link #BREATH_MOUTH}) over the cone it showed, two wide layers
-     * of the fire material (its detail is the material's: flame noise rushing along the jet, a colour ramp from white-yellow
-     * at the maw through orange to red, dark smoke curling off its far end): a churning outer torrent widening to
-     * {@link #BREATH_SPREAD} of the cone's width at its end, and a hot core along {@link #BREATH_CORE_REACH} of it. They
-     * leave {@link #BREATH_LEAD} ticks before the impact (a tube's head comes in its first 8), stand through the breath and
-     * pull back after it; a cut breath stops them. A camera standing in the cone is still in the fire (the fire's near
-     * floor). Two effects where 20 tongues stood; looks only (the cone is the hit).
+     * The breath's fire: a torrent pouring out of its maw ({@link #BREATH_MOUTH}) over the cone it showed ({@link #breathFire}).
+     * It leaves {@link #BREATH_LEAD} ticks before the impact (a tube's head comes in its first 8), stands through the breath
+     * and pulls back after it; a cut breath stops it. Looks only (the cone is the hit).
      */
     private void breathTorrent(int active) {
-        Vec3 mouth = modelPoint(BREATH_MOUTH), apex = aimZone.origin();
-        double wide = Math.tan(Math.toRadians(BREATH_HALF_ANGLE)) * BREATH_REACH;
         int life = BREATH_LEAD + active + 6;
-        Vec3 end = apex.add(aimDir.scale(BREATH_REACH * 0.95)).add(0, 1.1, 0);
-        attackFx(Fx2.tube(mouth, end, BREATH_MAW, life).inner(wide * BREATH_SPREAD).height(0.35)
-                .material(Fx2.Material.FIRE).with(Fx2.TURBULENT).seed(random.nextLong() | 1L));
-        Vec3 core = apex.add(aimDir.scale(BREATH_REACH * BREATH_CORE_REACH)).add(0, 0.7, 0);
-        attackFx(Fx2.tube(mouth, core, BREATH_MAW * 0.5, life).inner(wide * 0.32).height(0.2)
-                .material(Fx2.Material.FIRE).color(0xFFF6E0).seed(random.nextLong() | 1L));
-        // its smoke: a soft, eroded cloud curling up off the far end, over it (the cloud material: frayed, dissolving at its
-        // edges, no facets), above head height, so a camera in the cone sees fire round it and smoke over it, never a shell
-        Vec3 base = apex.add(aimDir.scale(BREATH_REACH * 0.82)).add(0, BREATH_SMOKE_LIFT, 0);
-        attackFx(Fx2.funnelAlong(base, base.add(aimDir.scale(1.6)).add(0, BREATH_SMOKE_RISE, 0), wide * 0.55, life)
-                .inner(wide * 0.3).material(Fx2.Material.CLOUD).color(BREATH_SMOKE).seed(random.nextLong() | 1L));
+        for (Fx2.Spec s : breathFire(modelPoint(BREATH_MOUTH), aimZone.origin(), aimDir, life, random.nextLong())) attackFx(s);
     }
 
-    /** The breath's smoke: its colour (a dark warm grey), how high over the ground it starts and how far it rises. */
-    public static final int BREATH_SMOKE = 0x4A423C;
-    public static final double BREATH_SMOKE_LIFT = 2.6, BREATH_SMOKE_RISE = 3.2;
+    /**
+     * The breath's fire, out of its maw {@code mouth} over the cone at {@code apex} along {@code dir} (flat): two wide layers
+     * of the fire material (its detail is the material's: flame noise rushing along the jet, a colour ramp from white-yellow
+     * at the maw through orange and red to a dark ember fading out at its end). A churning outer torrent leaves under the
+     * maw ({@link #BREATH_JAW}) and runs out to the cone's reach, widening to {@link #BREATH_SPREAD} of the cone's width at
+     * its end; a hot core runs along {@link #BREATH_CORE_REACH} of it. Both lie flat ({@link Fx2#SHALLOW}): the drawn fire
+     * stays inside what the breath hits, its lumps included, so nobody it misses is drawn in it (its top at most
+     * {@link Telegraph#REACH_UP} + 0.5 over the floor past the titan's front, its sides at most half a block past the cone's:
+     * {@code MagmaTitanTests.breathFireStaysInItsCone}). A camera standing in the cone is still in the fire (the fire's
+     * near floor). {@code life} ticks; {@code seed} picks their noise.
+     */
+    public static List<Fx2.Spec> breathFire(Vec3 mouth, Vec3 apex, Vec3 dir, int life, long seed) {
+        double wide = Math.tan(Math.toRadians(BREATH_HALF_ANGLE)) * BREATH_REACH;
+        Vec3 end = apex.add(dir.scale(BREATH_REACH)).add(0, BREATH_END_LIFT, 0);
+        Vec3 core = apex.add(dir.scale(BREATH_REACH * BREATH_CORE_REACH)).add(0, BREATH_CORE_LIFT, 0);
+        return List.of(
+                Fx2.tube(mouth.subtract(0, BREATH_JAW, 0), end, BREATH_MAW, life).inner(wide * BREATH_SPREAD)
+                        .material(Fx2.Material.FIRE).with(Fx2.TURBULENT).with(Fx2.SHALLOW).seed(seed | 1L),
+                Fx2.tube(mouth, core, BREATH_MAW * 0.5, life).inner(wide * BREATH_CORE_SPREAD)
+                        .material(Fx2.Material.FIRE).color(0xFFF6E0).with(Fx2.SHALLOW).seed(seed * 0x9E3779B97F4A7C15L | 1L));
+    }
+
+    /** The cone the breath (and the other aimed attacks) last showed: a GameTest hook. */
+    public Telegraph aimZone() {
+        return aimZone;
+    }
 
     /** How dense the breath's embers and heat are (a volume's density). */
     public static final double BREATH_EMBERS = 2.5;
