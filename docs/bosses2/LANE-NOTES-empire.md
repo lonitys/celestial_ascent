@@ -908,9 +908,9 @@ look: void (near-black violet, veins of light, a violet rim) on its end stone; i
 - Damage numbers and the hazard/blow classes are unchanged.
 
 **Budget** (`EmpireFxMixTests.colossusStageThreeHolds`: its real running effects after its stage-3 change, four
-players, its guard sent away; budgets 70k high): the gravity well with the storm's rifts still out 12 effects (cap 64),
-27.8k high / 18.8k medium / 13.2k low; the rift storm 22.8k, the barrage 17.0k, the inversion 16.0k, the ender beam with
-its blade 7.2k at high.
+players, its guard sent away; budgets 70k high; the last run of three, the numbers move a little with the random spots):
+the gravity well with the storm's rifts still out 12 effects (cap 64), 29.8k high / 19.8k medium / 13.7k low; the rift
+storm 22.8k, the barrage 17.0k, the inversion 16.0k, the ender beam with its blade 10.6k at high.
 
 **Tests** (`ColossusFxTests`): the beam struck each player on the tick the drawn beam crossed them, its step a tick,
 material void, at hip height; players on pillars two and four up are struck, its blade's top beam runs along the ground beam 4.5 over its ground; rift_blink's
@@ -1534,8 +1534,8 @@ cloud, cone, block-display chain and falling display, every smoke and explosion 
 
 **Budget** (`EmpireFxMixTests.sovereignStageThreeHolds`: its real running effects after its stage-3 change, four
 players, its darkness round it, the throne's trenches open under every move after it; budgets 70k high): the worst was
-the meteors on all four with the trenches open, 33 effects at once (cap 64), 45.7k high / 30.8k medium / 20.7k low; the
-black hole 45.0k, the unmaking 35.4k, the chains on all four 33.1k, the collapse 29.8k at high. The throne's trenches no
+the meteors on all four with the trenches open, 33 effects at once (cap 64), 45.8k high / 30.9k medium / 20.7k low; the
+black hole 45.0k, the unmaking 34.8k (29 effects), the chains on all four 33.1k, the collapse 29.8k at high. The throne's trenches no
 longer draw a pool: one ring pool 18 wide cost 34.5k of the 70k (a pool's estimate grows with its whole disc, not its
 band) and read as a flat notched ring. A ring pool whose cost follows its band is a missing shared primitive (noted,
 not built).
