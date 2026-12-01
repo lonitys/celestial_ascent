@@ -4217,11 +4217,16 @@ public final class Showcase {
             else if (id.equals("tracking_laser")) look(p, -12, 205, 0, -1, 203, 6);
             else look(p, -11, 204, 1, 0, 201, 7);
         });
-        step(Math.max(25, SC_LATEST_IMPACT + 1 + frame + 10), shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+        boolean moving = id.equals("charge"); // frozen, a client draws a moving body ticks behind: stop it, let it catch up
+        step(Math.max(25, SC_LATEST_IMPACT + 1 + frame + 10), moving ? shot + "_moving" : shot, 0, 0, CameraType.FIRST_PERSON, p -> {
             CelestialBoss boss = sentinelForce(p, id);
             if (boss == null) return;
             cmd(p, "tick freeze");
             cmd(p, "tick step " + (boss.attack(id).impactTick() + 1 + frame));
+        });
+        if (moving) step(12, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "data merge entity @e[type=celestialascent:sentinel_construct,limit=1] {NoAI:1b}");
+            cmd(p, "tick step 3");
         });
     }
 

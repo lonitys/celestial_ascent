@@ -1062,9 +1062,13 @@ public class SentinelConstruct extends CelestialBoss {
     /** Enough damage broke the repair off: it ends, and the Construct staggers (also within the poise lockout). */
     private void breakRepair() {
         playSound(SoundEvents.ANVIL_LAND, 1.5f, 0.6f);
-        Vec3 c = position().add(0, 2.0 * stageSize(), 0);
-        // the mending breaks off: a burst of dark motes out of its core, sparks
-        fx(Fx2.motes(c.subtract(0, 1.2 * stageSize(), 0), 1.4 * stageSize(), 2.8 * stageSize(), 22).density(1.8).wind(0, 1.6, 0));
+        // the mending breaks off: a flash of its light bursting from its core, arcs flung out of it, sparks
+        Vec3 c = modelPoint(REPAIR_CORE);
+        fx(EmpireFx.sphere(c, 1.1 * stageSize(), 7).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
+        for (int k = 0; k < 4; k++) {
+            double a = Math.PI * 2 * k / 4 + random.nextDouble();
+            fx(Fx2.arc(c, c.add(Math.cos(a) * 2.6 * stageSize(), (random.nextDouble() - 0.6) * 2, Math.sin(a) * 2.6 * stageSize()), 6).color(VIOLET));
+        }
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y, c.z, 10, 0.4, 0.4, 0.4, 0.12);
         abortAttack();
         staggerNow();
