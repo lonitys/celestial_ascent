@@ -1599,6 +1599,18 @@ public class MagmaTitan extends TitanBoss {
     public static final double STREAM_JOINT = 1.1;
 
     /**
+     * How far a stream tube reaches past its joint at {@code at} toward its neighbour's far point {@code other}, the tube
+     * running along {@code dir} (pointing away from the neighbour): {@link #STREAM_JOINT} where the stream runs on nearly
+     * straight, down to a third of it at a bend of 45 degrees or more.
+     */
+    private static double joint(Vec3 other, Vec3 at, Vec3 dir) {
+        Vec3 n = at.subtract(other);
+        if (n.lengthSqr() < 1e-6) return STREAM_JOINT;
+        double cos = n.normalize().dot(dir);
+        return STREAM_JOINT * Mth.clamp((cos - 0.7) / 0.25, 0.33, 1);
+    }
+
+    /**
      * The streams' lava, drawn over the magma under them: along each segment a molten channel (a thick tube of lava half
      * sunk in the ground, so a strip about as wide as the stream shows, its crust drifting), flowing out from the inner
      * end ({@code flowing}: each segment once the one before it has filled, at a block a tick, as the magma rows run;
@@ -1614,8 +1626,10 @@ public class MagmaTitan extends TitanBoss {
                 Vec3 a = pts.get(k).subtract(0, STREAM_SINK, 0), b = pts.get(e).subtract(0, STREAM_SINK, 0);
                 // its rounded ends reach into the tubes before and after it (not past the stream's own ends), so the
                 // joints where the stream bends show no pinch
-                Vec3 along = b.subtract(a).normalize().scale(STREAM_JOINT);
-                Vec3 a1 = k > 0 ? a.subtract(along) : a, b1 = e < pts.size() - 1 ? b.add(along) : b;
+                // (shorter at a sharp bend, so a rounded end never pokes out of the magma channel)
+                Vec3 dir = b.subtract(a).normalize();
+                Vec3 a1 = k > 0 ? a.subtract(dir.scale(joint(pts.get(Math.max(0, k - STREAM_LAVA_SPAN)), a, dir))) : a;
+                Vec3 b1 = e < pts.size() - 1 ? b.add(dir.scale(joint(pts.get(Math.min(pts.size() - 1, e + STREAM_LAVA_SPAN)), b, dir.reverse()))) : b;
                 Fx2.Spec seg = Fx2.tube(a1, b1, STREAM_LAVA_RADIUS, ARENA_FX_TICKS).material(LAVA).with(Fx2.NO_BAND); // half sunk: no hot band
                 int wait = flowing ? (int) Math.round(reach) : 0;
                 reach += a.distanceTo(b);
