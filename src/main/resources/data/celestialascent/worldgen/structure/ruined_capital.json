@@ -35,7 +35,8 @@
   "avoid": [
     {
       "set": "minecraft:end_cities",
-      "chunks": 4
+      "chunks": 12,
+      "box_margin": 16
     }
   ],
   "solid_zones": [

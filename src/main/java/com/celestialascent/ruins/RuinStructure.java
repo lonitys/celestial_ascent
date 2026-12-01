@@ -100,12 +100,25 @@ public final class RuinStructure extends Structure {
      * where one of that set's random spread starts would lie within {@code chunks} chunks (Chebyshev, as vanilla's
      * exclusion zone) and the biome at that start's middle lets one of its structures stand there (a village cell in
      * the sea or on a peak does not count, unlike vanilla's zone, which takes every cell of the other grid).
+     *
+     * <p>With {@code "box_margin"} (blocks; the merge, for the ruined capital against end cities) the distance is
+     * measured between the boxes instead: every start of that set whose potential chunk lies within {@code chunks}
+     * chunks (only how far to look) is generated as vanilla would (its own biome and terrain checks), and the ruin keeps
+     * off if that start's box comes within {@code box_margin} blocks of the ruin's assembled box (skirt included). The
+     * start-chunk rule cannot do that: the capital and an end city are both large, and at 6 chunks an end city's box
+     * still overlapped a capital's. Meant for vanilla sets: another ruin of that set is not generated (its own avoid
+     * would assemble this one in turn).
      */
-    public record Avoid(net.minecraft.resources.ResourceLocation set, int chunks) {
+    public record Avoid(net.minecraft.resources.ResourceLocation set, int chunks, Optional<Integer> boxMargin) {
         public static final Codec<Avoid> CODEC = RecordCodecBuilder.create(i -> i.group(
                 net.minecraft.resources.ResourceLocation.CODEC.fieldOf("set").forGetter(Avoid::set),
-                Codec.intRange(1, 16).fieldOf("chunks").forGetter(Avoid::chunks)
+                Codec.intRange(1, 16).fieldOf("chunks").forGetter(Avoid::chunks),
+                Codec.intRange(0, 64).optionalFieldOf("box_margin").forGetter(Avoid::boxMargin)
         ).apply(i, Avoid::new));
+
+        public Avoid(net.minecraft.resources.ResourceLocation set, int chunks) {
+            this(set, chunks, Optional.empty());
+        }
     }
 
     /**
@@ -375,6 +388,7 @@ public final class RuinStructure extends Structure {
         var sets = ctx.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
         ChunkPos at = ctx.chunkPos();
         for (Avoid a : avoid) {
+            if (a.boxMargin().isPresent()) continue; // measured between the boxes, once the ruin is assembled (avoidsBox)
             var set = sets.get(a.set());
             if (set == null || !(set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement p)) continue;
             int sp = p.spacing();
@@ -394,9 +408,75 @@ public final class RuinStructure extends Structure {
         return false;
     }
 
+    /** Whether one of the {@link #avoid} sets keeps its distance by box ({@code box_margin}). */
+    public boolean avoidsByBox() {
+        return avoid.stream().anyMatch(a -> a.boxMargin().isPresent());
+    }
+
+    /**
+     * Whether a start of one of the {@code box_margin} avoid sets comes within its margin of {@code box} (the ruin's
+     * assembled pieces): each of the set's starts whose potential chunk lies within {@code chunks} chunks of the context's
+     * chunk, generated as vanilla generates it.
+     */
+    public boolean avoidsBox(GenerationContext ctx, BoundingBox box) {
+        return avoidsBox(ctx, avoid, box);
+    }
+
+    /** {@link #avoidsBox(GenerationContext, BoundingBox)} for a given avoid list (tests). */
+    public static boolean avoidsBox(GenerationContext ctx, List<Avoid> avoid, BoundingBox box) {
+        var sets = ctx.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        ChunkPos at = ctx.chunkPos();
+        for (Avoid a : avoid) {
+            if (a.boxMargin().isEmpty()) continue;
+            var set = sets.get(a.set());
+            if (set == null || !(set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement p)) continue;
+            BoundingBox near = box.inflatedBy(a.boxMargin().get());
+            int sp = p.spacing();
+            for (int gx = Math.floorDiv(at.x - a.chunks(), sp); gx <= Math.floorDiv(at.x + a.chunks(), sp); gx++) {
+                for (int gz = Math.floorDiv(at.z - a.chunks(), sp); gz <= Math.floorDiv(at.z + a.chunks(), sp); gz++) {
+                    ChunkPos c = p.getPotentialStructureChunk(ctx.seed(), gx * sp, gz * sp);
+                    if (Math.max(Math.abs(c.x - at.x), Math.abs(c.z - at.z)) > a.chunks()) continue;
+                    for (var e : set.structures()) {
+                        Structure other = e.structure().value();
+                        if (other instanceof RuinStructure) continue;
+                        StructureStart s = other.generate(ctx.registryAccess(), ctx.chunkGenerator(), ctx.biomeSource(), ctx.randomState(),
+                                ctx.structureTemplateManager(), ctx.seed(), c, 0, ctx.heightAccessor(), other.biomes()::contains);
+                        if (s.isValid() && s.getBoundingBox().intersects(near)) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the ruin keeps off its {@link #avoid} sets at this site (the start-chunk rule, then, for a {@code box_margin}
+     * set, the boxes: the ruin is assembled for that). For sitebench and the tests; world generation does the same in
+     * {@link #findGenerationPoint}.
+     */
+    public boolean avoidsAt(GenerationContext ctx, SiteSearch.Site s) {
+        if (avoids(ctx)) return true;
+        if (!avoidsByBox()) return false;
+        var stub = assemble(ctx, s.x(), s.z(), s.y());
+        return stub.isPresent() && avoidsBox(ctx, box(pieces(ctx, stub.get())));
+    }
+
+    /** The box round every piece (the skirt's included). */
+    static BoundingBox box(List<StructurePiece> pieces) {
+        return BoundingBox.encapsulatingBoxes(pieces.stream().map(StructurePiece::getBoundingBox).toList()).orElseThrow();
+    }
+
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext ctx) {
         if (!avoid.isEmpty() && site(ctx).isPresent() && avoids(ctx)) return Optional.empty();
+        if (avoidsByBox()) {
+            // the pieces are built now (once), so their box can be measured against the avoided set's starts
+            return site(ctx).flatMap(s -> assemble(ctx, s.x(), s.z(), s.y())).flatMap(stub -> {
+                List<StructurePiece> pieces = pieces(ctx, stub);
+                if (pieces.isEmpty() || avoidsBox(ctx, box(pieces))) return Optional.empty();
+                return Optional.of(new GenerationStub(stub.position(), b -> pieces.forEach(b::addPiece)));
+            });
+        }
         return site(ctx).flatMap(s -> assemble(ctx, s.x(), s.z(), s.y()).map(stub -> new GenerationStub(stub.position(), b -> {
             for (StructurePiece piece : pieces(ctx, stub)) b.addPiece(piece);
         })));

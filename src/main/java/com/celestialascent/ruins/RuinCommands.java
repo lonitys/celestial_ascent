@@ -272,7 +272,7 @@ public final class RuinCommands {
                 boolean site = found.isPresent() && centreBiome(level, gen, structure, found.get());
                 if (found.isPresent() && !site) offBiome++;
                 // a ruin's own "avoid" sets (R-2a) take a site as another set's exclusion zone takes a cell
-                if (site && free && structure instanceof RuinStructure rs && rs.avoids(ctx)) {
+                if (site && free && structure instanceof RuinStructure rs && rs.avoidsAt(ctx, found.get())) {
                     avoided++;
                     free = false;
                 }
@@ -283,7 +283,7 @@ public final class RuinCommands {
                             level.getChunkSource().randomState(), level.getStructureManager(), seed, c, level, o.biomes()::contains);
                     SiteSearch.Terrain oterrain = SiteSearch.terrain(octx);
                     var of = SiteSearch.find(oterrain, o.site(), c.getMiddleBlockX(), c.getMiddleBlockZ(), null, o.zoneTest(oterrain, seed, c));
-                    if (of.isPresent() && centreBiome(level, gen, o, of.get()) && !o.avoids(octx)) any = true;
+                    if (of.isPresent() && centreBiome(level, gen, o, of.get()) && !o.avoidsAt(octx, of.get())) any = true;
                 }
                 if (any) setFree++;
             }

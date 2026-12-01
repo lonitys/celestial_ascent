@@ -142,8 +142,8 @@ def ruin_structure(sid, start_pool, size, max_distance, site, biomes_tag=None, t
            'ground_level': ground_level, 'site': site}
     if skirt is not None:
         obj['skirt'] = skirt
-    if avoid:  # R-2a: other structure sets to keep away from, [(set id, chunks)] (ruins.RuinStructure.Avoid)
-        obj['avoid'] = [{'set': k, 'chunks': n} for k, n in avoid]
+    if avoid:  # R-2a: other structure sets to keep away from, [(set id, chunks)] or [(set id, chunks, box margin)]
+        obj['avoid'] = [dict({'set': a[0], 'chunks': a[1]}, **({'box_margin': a[2]} if len(a) > 2 else {})) for a in avoid]
     if liquid_settings:  # R-2a: 'ignore_waterlogging' for a ruin whose dry rooms can lie in the sea
         obj['liquid_settings'] = liquid_settings
     if solid_zones:

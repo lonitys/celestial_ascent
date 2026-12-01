@@ -348,6 +348,41 @@ public final class CapitalRuinTests {
         h.succeed();
     }
 
+    /**
+     * The capital keeps its box off end cities (the merge: {@code avoid} by {@code box_margin}): in the test server's End, the
+     * first end city start found from (1000, 1000) on, generated as vanilla does; a box 8 blocks off its east side is kept off
+     * by the capital's own avoid (margin 16), and free for a margin of 4 (so the boxes, not the start chunks, decide).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void capitalKeepsItsBoxOffEndCities(GameTestHelper h) {
+        ServerLevel end = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.END);
+        RuinStructure ruin = CAPITAL.ruin(h.getLevel());
+        h.assertTrue(ruin.avoidsByBox(), "the capital keeps off end cities by box");
+        var sets = end.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        var cities = sets.get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("end_cities"));
+        var spread = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) cities.placement();
+        var gen = end.getChunkSource().getGenerator();
+        StructureStart city = null;
+        for (int k = 0; k < 400 && city == null; k++) {
+            var c = spread.getPotentialStructureChunk(end.getSeed(), (3 + k % 20) * spread.spacing(), (3 + k / 20) * spread.spacing());
+            for (var e : cities.structures()) {
+                var st = e.structure().value().generate(end.registryAccess(), gen, gen.getBiomeSource(), end.getChunkSource().randomState(),
+                        end.getStructureManager(), end.getSeed(), c, 0, end, e.structure().value().biomes()::contains);
+                if (st.isValid()) city = st;
+            }
+        }
+        h.assertTrue(city != null, "an end city in the test server's End");
+        BoundingBox b = city.getBoundingBox();
+        BoundingBox beside = new BoundingBox(b.maxX() + 9, b.minY(), b.minZ(), b.maxX() + 48, b.maxY(), b.minZ() + 39);
+        var chunk = new net.minecraft.world.level.ChunkPos(beside.getCenter());
+        var ctx = new net.minecraft.world.level.levelgen.structure.Structure.GenerationContext(end.registryAccess(), gen, gen.getBiomeSource(),
+                end.getChunkSource().randomState(), end.getStructureManager(), end.getSeed(), chunk, end, x -> true);
+        h.assertTrue(ruin.avoidsBox(ctx, beside), "8 blocks off an end city's box (" + b + "): kept off");
+        var loose = List.of(new RuinStructure.Avoid(net.minecraft.resources.ResourceLocation.withDefaultNamespace("end_cities"), 12, java.util.Optional.of(4)));
+        h.assertFalse(RuinStructure.avoidsBox(ctx, loose, beside), "the same box with a margin of 4: free");
+        h.succeed();
+    }
+
     /** How many of the throne hall's floor columns, as the core is placed at {@code site} with {@code seed}, lie over the void. */
     private static int hallOverVoid(ServerLevel level, RuinStructure ruin, RuinChecks.FixedHeight fixed, com.celestialascent.ruins.SiteSearch.Terrain island,
                                     long seed, net.minecraft.world.level.ChunkPos chunk, com.celestialascent.ruins.SiteSearch.Site site) {

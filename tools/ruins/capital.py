@@ -1225,7 +1225,10 @@ def main():
     # 14 <= 128. The throne hall reaches beyond the sampled core radius: its zone must stand on ground (solid_zones).
     D.ruin_structure(SID, P + 'core', size=8, max_distance=56, terrain='none', ground_level=G, skirt={
         'margin': 14, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site=SITE, solid_zones=[HALL_ZONE],
-        avoid=[('minecraft:end_cities', 4)])  # 4 chunks off a vanilla end city (R-2a's avoid; its set has no zone of its own)
+        # Off vanilla end cities (R-2a's avoid; its set has no zone of its own), measured between the boxes: no end city's box
+        # within 16 blocks of the capital's (every end city start within 12 chunks generated). The start-chunk rule left an
+        # end city's box overlapping 2 of 45 capitals' boxes at 4 chunks and 1 of 38 at 6 (both are large).
+        avoid=[('minecraft:end_cities', 12, 16)])
     D.structure_set(SID, 28, 12, 715262001)  # the old grid; no exclusion zone (the star gate's names this set)
     D.tags(SID, BIOMES)
     print('ruined capital:', len(counts), 'templates,', sum(counts.values()), 'blocks')
