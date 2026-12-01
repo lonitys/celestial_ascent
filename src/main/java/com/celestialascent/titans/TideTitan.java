@@ -943,8 +943,16 @@ public class TideTitan extends TitanBoss {
      * {@link #TSUNAMI_PREROLL} ticks of travel behind the titan (the pre-roll: the wave is started that far into it).
      */
     Fx2.Spec tsunamiSpec(Vec3 origin, Vec3 dir) {
+        return tsunamiSpec(origin, dir, waterDepth(origin));
+    }
+
+    /**
+     * {@link #tsunamiSpec(Vec3, Vec3)} over {@code waterDepth} blocks of water (the stage-3 tide's 2): also what the
+     * {@code fx_perf} gate's Tide scene draws ({@code client.FxShowcase}).
+     */
+    public static Fx2.Spec tsunamiSpec(Vec3 origin, Vec3 dir, double waterDepth) {
         return Fx2.wave(origin.subtract(dir.scale(TSUNAMI_SPEED * TSUNAMI_PREROLL)), origin.add(dir.scale(TSUNAMI_SPEED * TSUNAMI_STEPS)),
-                TSUNAMI_HALF_WIDTH, TSUNAMI_HEIGHT + waterDepth(origin), TSUNAMI_PREROLL + TSUNAMI_STEPS);
+                TSUNAMI_HALF_WIDTH, TSUNAMI_HEIGHT + waterDepth, TSUNAMI_PREROLL + TSUNAMI_STEPS);
     }
 
     /** A zone's outline as a box from {@code HEIGHT_RANGE} under it to far over it: where to look for what it may hit. */
@@ -1256,7 +1264,12 @@ public class TideTitan extends TitanBoss {
             r = Math.min(r, Math.hypot(w.getX() + 0.5 - cx, w.getZ() + 0.5 - cz) - 0.55);
         }
         if (r < 2) return;
-        tideFx = fx(Fx2.pool(new Vec3(cx, y + 0.9, cz), r, left).height(0.22));
+        tideFx = fx(tideSurfaceSpec(new Vec3(cx, y + 0.9, cz), r, left));
+    }
+
+    /** The risen tide's surface over its water (its top layer under {@code at}): also what the {@code fx_perf} gate's Tide scene draws. */
+    public static Fx2.Spec tideSurfaceSpec(Vec3 at, double radius, int ticks) {
+        return Fx2.pool(at, radius, ticks).height(0.22);
     }
 
     /**
@@ -1626,8 +1639,13 @@ public class TideTitan extends TitanBoss {
                 && stormFx.age() < STORM_TICKS - STORM_RENEW) return;
         stormFx.stop();
         stormAt = here;
-        Fx2.Spec rain = Fx2.rain(here, STORM_RADIUS, STORM_HEIGHT, STORM_TICKS).wind(3, 0, 1.2).density(STORM_DENSITY);
+        Fx2.Spec rain = seaStormSpec(here);
         stormFx = running ? fxStartedAgo(rain, STORM_FULL) : fx(rain);
+    }
+
+    /** The sea storm's rain round {@code here} (its floor): also what the {@code fx_perf} gate's Tide scene draws. */
+    public static Fx2.Spec seaStormSpec(Vec3 here) {
+        return Fx2.rain(here, STORM_RADIUS, STORM_HEIGHT, STORM_TICKS).wind(3, 0, 1.2).density(STORM_DENSITY);
     }
 
     /** The sea storm now (a GameTest hook), or {@link Fx2.Handle#NONE}. */

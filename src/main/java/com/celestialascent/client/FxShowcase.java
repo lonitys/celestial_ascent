@@ -73,6 +73,7 @@ final class FxShowcase {
         debris();
         flashes();
         cloudsAndChurn();
+        daylight();
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 199 25 24 199 30 minecraft:air", "time set 6000");
@@ -599,6 +600,78 @@ final class FxShowcase {
         });
     }
 
+    /** The End anchor's tag ({@link #daylight}): a boss there draws the End's shot. */
+    private static final String END_ANCHOR = "fx_anchor_end";
+    /** Where the End's daylight shot is taken: high over the outer void, away from the dragon's island. */
+    private static final int END_X = 3000, END_Y = 120, END_Z = 3000;
+
+    /**
+     * The one daylight (FxPainters.daylight) on every lane's bolts, arcs and beams, the same mix each time: a Storm bolt,
+     * the Sentinel's violet arcs and its violet laser, the Seraph's gold pillar of light and a streak of light (a light
+     * tube). By day under the open sky (the day look: the bolts' dark rims tinted from their own colours, the beams' and
+     * the streak's colour bands), at night, by day under a wide roof (the camera sees no sky: the night look), by day inside
+     * the Storm's slate rain (its gloom: next to the night look) and outside it (the day look), and in the End (its clock
+     * reads noon under a black sky: never the day look).
+     */
+    private static void daylight() {
+        String cam = "0 204 -6 0 -8";
+        BiConsumer<ServerPlayer, CelestialBoss> mix = (p, a) -> daylightMix(a, Vec3.ZERO);
+        shot("fx_gallery_daylight_day", cam, 0, mix);
+        shot("fx_gallery_daylight_night", cam, 0, (p, a) -> {
+            night(p);
+            mix.accept(p, a);
+        });
+        shot("fx_gallery_daylight_roof", cam, 0, (p, a) -> {
+            Showcase.cmd(p, "fill -24 207 -24 24 207 8 minecraft:smooth_stone"); // the camera 15 blocks in from any open edge
+            mix.accept(p, a);
+        });
+        Spec storm = Fx2.rain(at(0, 10), 24, 18, 400).density(1.4).material(Material.CLOUD).seed(1110);
+        shot("fx_gallery_daylight_storm_inside", cam, 0, (p, a) -> {
+            Showcase.cmd(p, "fill -24 207 -24 24 207 8 minecraft:air");
+            a.fxStartedAgo(storm, 60);
+            mix.accept(p, a);
+        });
+        shot("fx_gallery_daylight_storm_outside", "0 206 -40 0 -4", 0, (p, a) -> {
+            a.fxStartedAgo(storm, 60);
+            mix.accept(p, a);
+        });
+        // in the End: the player as a spectator over the outer void, a boss of its own there to draw the same mix
+        Showcase.STEPS.add(new Showcase.Step(SETTLE + 70 + 22, p -> {
+            Showcase.cmd(p, "tick unfreeze");
+            Showcase.cmd(p, "gamemode spectator");
+            Showcase.cmd(p, "execute in minecraft:the_end run tp @s " + END_X + " " + END_Y + " " + (END_Z - 6) + " 0 -8");
+            Scheduler.later(p.serverLevel(), 40, () -> Showcase.cmd(p, "execute in minecraft:the_end run summon celestialascent:frost_titan "
+                    + END_X + " " + (END_Y - 12) + " " + (END_Z + 8) + " {NoAI:1b,Silent:1b,Invulnerable:1b,NoGravity:1b,IntroDone:1b,"
+                    + "PersistenceRequired:1b,Tags:[\"" + END_ANCHOR + "\"]}"));
+            Scheduler.later(p.serverLevel(), 60 + SETTLE, () -> {
+                List<CelestialBoss> found = p.serverLevel().getEntitiesOfClass(CelestialBoss.class,
+                        new AABB(END_X - 40, END_Y - 60, END_Z - 40, END_X + 40, END_Y + 60, END_Z + 40), b -> b.getTags().contains(END_ANCHOR));
+                if (!found.isEmpty()) daylightMix(found.getFirst(), new Vec3(END_X, END_Y - 204, END_Z));
+                Showcase.cmd(p, "tick freeze");
+            });
+        }, "fx_gallery_daylight_end", 0, 0, CameraType.FIRST_PERSON));
+        Showcase.step(20, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            Showcase.cmd(p, "tick unfreeze");
+            Showcase.cmd(p, "execute in minecraft:the_end run kill @e[tag=" + END_ANCHOR + "]");
+            Showcase.cmd(p, "execute in minecraft:overworld run tp @s " + STRIP_CAM);
+            Showcase.cmd(p, "gamemode creative");
+        });
+    }
+
+    /** {@link #daylight}'s mix, its positions moved by {@code off} (the End's spot; zero over the gallery's floor). */
+    private static void daylightMix(CelestialBoss a, Vec3 off) {
+        a.fxStartedAgo(Fx2.bolt(new Vec3(-9, 226, 18).add(off), at(-12, 16).add(off), 8).color(0x9FC4FF).seed(1101), 0);
+        int violet = com.celestialascent.empire.SentinelConstruct.VIOLET;
+        Vec3[] pts = {new Vec3(-4, 201.5, 11), new Vec3(-1, 202.4, 13), new Vec3(2, 201.6, 11), new Vec3(5, 202.3, 13)};
+        for (int i = 0; i + 1 < pts.length; i++) a.fxStartedAgo(Fx2.arc(pts[i].add(off), pts[i + 1].add(off), 40).color(violet).seed(1102 + i), 3);
+        a.fxStartedAgo(com.celestialascent.empire.SentinelConstruct.beamSpec(new Vec3(-6, 203.5, 22).add(off), new Vec3(6, 200.6, 8).add(off),
+                0.3, 0.1, 400).with(Fx2.PULSE).seed(1105), 30);
+        a.fxStartedAgo(Fx2.beam(new Vec3(10, 226, 18).add(off), at(10, 18).add(off), 1.0, 400).inner(0.5)
+                .color(com.celestialascent.stars.AstralSeraph.GOLD).seed(1106), 30);
+        a.fxStartedAgo(Fx2.tube(new Vec3(-12, 201.5, 8).add(off), new Vec3(-4, 206, 20).add(off), 0.35, 400).height(2)
+                .material(Material.LIGHT).color(com.celestialascent.stars.AstralSeraph.GOLD).seed(1107), 30);
+    }
+
     // ------------------------------------------------------------------ cost
 
     private static boolean measuring, collecting;
@@ -632,8 +705,9 @@ final class FxShowcase {
      * of them rising and breaking every 60 ticks, the Magma Titan's lava pools, embers and lava bombs, the Sentinel's
      * lasers and zaps, a light pillar), the camera inside the blizzard and the rain (their fog on), measured through the
      * client's own {@code fx.quality} at HIGH (the gate), then LOW, MEDIUM and ULTRA; the same view without effects; and
-     * a Tide Titan's stage 3 alone at HIGH (a tsunami every 70 ticks, a whirlpool of radius 14, rain of 24: every effect
-     * must stay at high). Each logs the fx renderer's CPU time a frame (mean, median, p99, peak), the GPU's time on its
+     * the Tide Titan's real stage 3 alone at HIGH (its own specs: the sea storm of radius 32 round the camera, the risen
+     * tide's surface, its pre-rolled tsunami every 70 ticks curling at the camera with its lip curtain: every effect must
+     * stay at high). Each logs the fx renderer's CPU time a frame (mean, median, p99, peak), the GPU's time on its
      * stages and the whole frame's (median, p99), after {@link #WARMUP_TICKS} ticks of warm-up. The gate fails (a crash
      * report ends the run, after the shots) when at HIGH the CPU p99 passes {@link #GATE_MS}, the GPU p99
      * {@link #GATE_GPU_MS}, the whole frame's p99 the empty view's by {@link #GATE_FRAME_MS}, when the Tide mix lowers
@@ -678,13 +752,20 @@ final class FxShowcase {
             });
             CelestialBoss a = anchor(p);
             if (a == null) return;
-            a.fx(Fx2.whirlpool(at(6, 21), 14, 2000).spout(5).seed(821));
-            a.fx(Fx2.rain(at(0, 12), 24, 16, 2000).wind(5, 0, 2).seed(822));
+            // the Tide Titan's real stage 3 (stage c), its own specs: the sea storm round it (radius 32: the camera in its
+            // rain), the risen tide's surface over its water, and its pre-rolled tsunami every 70 ticks, coming at the
+            // camera so its lip curls over it and its curtain hangs in front of the hollow (WaveLipPainter)
+            Vec3 titan = at(-4, 30), toward = new Vec3(0, 0, -1);
+            a.fx(com.celestialascent.titans.TideTitan.seaStormSpec(titan).ticks(2000).seed(822));
+            a.fx(com.celestialascent.titans.TideTitan.tideSurfaceSpec(titan.add(0, 0.9, 0), com.celestialascent.titans.TideTitan.TIDE_RADIUS + 0.4,
+                    2000).seed(821));
             for (int k = 0; k < 200 + WARMUP_TICKS; k += 70) {
                 int tick = k;
                 Scheduler.later(p.serverLevel(), tick, () -> {
                     CelestialBoss b = anchor(p);
-                    if (b != null) b.fx(Fx2.wave(at(-6, 30), at(-6, 4), 10.5, 6, 47).seed(823 + tick));
+                    // started as the titan starts it: TSUNAMI_PREROLL less its windup (16) and a tick into its path
+                    if (b != null) b.fxStartedAgo(com.celestialascent.titans.TideTitan.tsunamiSpec(titan, toward, 2).seed(823 + tick),
+                            com.celestialascent.titans.TideTitan.TSUNAMI_PREROLL - 17);
                 });
             }
         }, "fx_gallery_perf_tide", 0, 0, CameraType.FIRST_PERSON));
