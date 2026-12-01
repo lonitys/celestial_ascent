@@ -42,7 +42,8 @@ public final class FxPainters {
      * frame with {@link #skyDaylight}). Additive light barely shows against a bright sky, so by day each painter adds its
      * own response: a bolt or arc a wider glow and a dark rim round its core, a deep shade of its own colour
      * ({@code BoltPainter}); a light beam a blended band of its colour under its glow and a fuller core
-     * ({@code BeamPainter}); a light tube a band under its own ({@code SheetPainter}). At 0 (night, and the tests'
+     * ({@code BeamPainter}); a light tube a band under its own ({@code SheetPainter}); rain darker grey streaks and a
+     * denser grey curtain ({@code VolumePainter}: pale rain vanished into a bright sky). At 0 (night, and the tests'
      * default) nothing changes.
      */
     public void daylight(float day) {
@@ -50,6 +51,7 @@ public final class FxPainters {
         beams.daylight = d;
         sheets.daylight = d;
         bolts.daylight = d;
+        volumes.daylight = d;
     }
 
     /** The fog strength at which a dark fog takes the whole day look away ({@link #skyDaylight}). */

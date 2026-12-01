@@ -82,6 +82,14 @@ final class VolumePainter {
     static final double SNOW_SIGMA = 0.07, RAIN_SIGMA = 0.07;
     /** The haze textures' mean alpha (fx_snow_haze, fx_rain_haze). */
     static final double SNOW_HAZE_ALPHA = 0.648, RAIN_HAZE_ALPHA = 0.606;
+    /**
+     * How bright the sky is this frame (0 night, 1 full day; {@code FxPainters#daylight}): by day rain's streaks are a
+     * darker grey and fuller, and its curtain seen from outside denser, so a storm reads against a bright sky.
+     */
+    float daylight;
+    /** By full day: how much fuller rain's streaks are, and how much denser its curtain (haze slices). */
+    static final float RAIN_DAY_ALPHA = 0.35f, RAIN_DAY_HAZE = 0.7f;
+
     /** Star dust's colours (by a flake's own number). */
     private static final float[][] DUST = {{0.72f, 0.52f, 1f}, {1f, 0.6f, 0.84f}, {0.55f, 0.92f, 1f}, {1f, 0.97f, 0.92f}};
     /** Star dust's colour this volume ({@code Spec.color}, 0: the nebula colours): its motes in it, a quarter white-hot. */
@@ -540,11 +548,11 @@ final class VolumePainter {
                 g = 0.975f;
                 b = 1f;
             }
-            case WATER, CLOUD -> { // rain: pale grey-blue lines
-                a = (float) (0.42 + 0.25 * u01);
-                r = 0.86f;
-                g = 0.89f;
-                b = 0.94f;
+            case WATER, CLOUD -> { // rain: pale grey-blue lines (by day darker and fuller: pale lines vanish into a bright sky)
+                a = (float) (0.42 + 0.25 * u01) * (1 + RAIN_DAY_ALPHA * daylight);
+                r = 0.86f - 0.3f * daylight;
+                g = 0.89f - 0.28f * daylight;
+                b = 0.94f - 0.25f * daylight;
             }
             case LAVA -> {
                 if (u01 < 0.28) { // ash: grey flecks, lit by the world
@@ -830,7 +838,7 @@ final class VolumePainter {
         double ds = 2 * reach / SLICES;
         double sigma = (rain ? RAIN_SIGMA : SNOW_SIGMA) * Fx2Shapes.volumeDensity(s);
         double texture = rain ? RAIN_HAZE_ALPHA : SNOW_HAZE_ALPHA;
-        float each = (float) (Math.min(1, (1 - Math.exp(-sigma * ds)) / texture) * life * outside);
+        float each = (float) (Math.min(1, (1 - Math.exp(-sigma * ds)) / texture * (rain ? 1 + RAIN_DAY_HAZE * daylight : 1)) * life * outside);
         if (each < 0.004f) return;
         Sprite sprite = be.sprite(rain ? FxSprites.RAIN_HAZE : FxSprites.SNOW_HAZE);
         // soft sides and top: the haze thins over nearly half the radius toward the volume's side, a third of its height up
@@ -841,7 +849,7 @@ final class VolumePainter {
         double scrollU = -(wx * lx + wz * lz) * moved, scrollV = -(wy * moved + st.fall() * t / 20) * (rain ? 0.35 : 1);
         double wnx = wl > 1e-6 ? wx / wl : 1, wnz = wl > 1e-6 ? wz / wl : 0, air = wl / 20 * gust[0];
         // snow white; rain a grey curtain, darker than the sky behind it (as light as the sky, it vanished into it)
-        float cr = rain ? 0.5f : 0.96f, cg = rain ? 0.53f : 0.975f, cb = rain ? 0.58f : 1f;
+        float cr = rain ? 0.5f - 0.06f * daylight : 0.96f, cg = rain ? 0.53f - 0.06f * daylight : 0.975f, cb = rain ? 0.58f - 0.05f * daylight : 1f;
         long seed = s.seed();
         for (int k = 0; k < SLICES; k++) {
             double off = -reach + (k + 0.5) * ds; // along the view, from the volume's axis
