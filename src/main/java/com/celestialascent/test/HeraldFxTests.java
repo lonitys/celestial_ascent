@@ -123,6 +123,48 @@ public final class HeraldFxTests {
      * the staff's sun, which lies off the line's axis, its hit radius narrowed by that): along the whole line, a player
      * whose feet stand 0.25 outside it on either side is never touched, one 0.1 inside it on either side is.
      */
+    /**
+     * The turning flare's hit ({@code SunHerald.flareSweptTouches}, what the boss strikes with): a player 0.25 outside its
+     * line on the side of the staff's sun, anywhere along it, the flare turning away from them, is never touched (the
+     * beam's radius narrowed by its start's offset from the line: without it the beam reaches them near the herald); a
+     * player standing between where the line was the tick before and where it is now, raised over the strip's reach, is
+     * touched (the sweep along the ease: neither end's beam reaches them).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "herald_fx_core")
+    public static void turningFlareBurnsWhatItSweeps(GameTestHelper h) {
+        Vec3 o = new Vec3(100.5, 64, 100.5);
+        double a0 = Math.toRadians(20);
+        Vec3 dir0 = new Vec3(Math.sin(a0), 0, Math.cos(a0)), side = new Vec3(dir0.z, 0, -dir0.x); // the sun's side
+        Vec3 sun = o.add(dir0.scale(4)).add(side.scale(0.34)).add(0, 1.8, 0);
+        double off = 0.34, age = 10;
+        for (double turn : new double[]{1.5, 8}) {
+            double a1 = a0 - Math.toRadians(turn);
+            Vec3 dir1 = new Vec3(Math.sin(a1), 0, Math.cos(a1));
+            if (dir1.dot(side) > dir0.dot(side)) { // turn away from the sun's side
+                a1 = a0 + Math.toRadians(turn);
+                dir1 = new Vec3(Math.sin(a1), 0, Math.cos(a1));
+            }
+            Telegraph l0 = Telegraph.line(o, o.add(dir0.scale(20)), SunHerald.FLARE_HALF), l1 = Telegraph.line(o, o.add(dir1.scale(20)), SunHerald.FLARE_HALF);
+            // the staff's sun turns with the herald (its model point, the same offset from each line)
+            Vec3 sun1 = o.add(dir1.scale(4)).add(new Vec3(dir1.z, 0, -dir1.x).scale(0.34)).add(0, 1.8, 0);
+            Spec b0 = SunHerald.flareSpec(sun, l0), b1 = SunHerald.flareSpec(sun1, l1), s0 = SunHerald.flareStripSpec(l0), s1 = SunHerald.flareStripSpec(l1);
+            for (double f : new double[]{0.02, 0.1, 0.25, 0.5, 0.75, 0.95, 1.0}) {
+                Vec3 feet = o.add(dir0.scale(20 * f)).add(side.scale(SunHerald.FLARE_HALF + 0.25));
+                AABB box = new AABB(feet.x - 0.3, feet.y, feet.z - 0.3, feet.x + 0.3, feet.y + 1.8, feet.z + 0.3);
+                check(h, !SunHerald.flareSweptTouches(b0, b1, age, s0, s1, age, off, box),
+                        "turning " + turn + " degrees away: a player 0.25 outside the line on the sun's side, " + f + " along it, is touched");
+            }
+            if (turn < 5) continue;
+            Vec3 mid = new Vec3(Math.sin((a0 + a1) / 2), 0, Math.cos((a0 + a1) / 2));
+            Vec3 feet = o.add(mid.scale(12)).add(0, 0.85, 0); // between the two lines, over the strip's reach
+            AABB box = new AABB(feet.x - 0.3, feet.y, feet.z - 0.3, feet.x + 0.3, feet.y + 1.8, feet.z + 0.3);
+            check(h, !SunHerald.flareSweptTouches(b0, b0, age, s0, s0, age, off, box) && !SunHerald.flareSweptTouches(b1, b1, age, s1, s1, age, off, box),
+                    "the player between the lines is touched by neither end's beam alone");
+            check(h, SunHerald.flareSweptTouches(b0, b1, age, s0, s1, age, off, box), "the sweep burns the player the flare was drawn crossing");
+        }
+        h.succeed();
+    }
+
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "herald_fx_flare_line")
     public static void flareTouchesNobodyOutsideItsLine(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));

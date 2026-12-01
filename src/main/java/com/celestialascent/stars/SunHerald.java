@@ -271,9 +271,8 @@ public class SunHerald extends CelestialBoss {
     private Vec3 riseTop, landSpot;
     private Telegraph landZone;
 
-    /** solar_flare: its two beams now (stopped as the flare ends), and the yaw they were drawn at. */
+    /** solar_flare: its two beams now (stopped as the flare ends). */
     private Fx2.Handle flareBeam = Fx2.Handle.NONE, flareStrip = Fx2.Handle.NONE;
-    private float flareDrawnYaw;
     /** corona_ring: its ring of light while the attack runs (it starts a tick before the impact), as it was sent, or null. */
     private Fx2.Spec coronaRing;
 
@@ -630,7 +629,6 @@ public class SunHerald extends CelestialBoss {
             flareBeam.aim(beamNow.from(), beamNow.to());
             flareStrip.aim(stripNow.from(), stripNow.to());
         }
-        flareDrawnYaw = flareYaw;
         Vec3 dir = Vec3.directionFromRotation(0, line.yaw());
         flareOffset = Math.abs(-dir.z * (sun.x - line.origin().x) + dir.x * (sun.z - line.origin().z));
     }
@@ -643,16 +641,25 @@ public class SunHerald extends CelestialBoss {
      * and never past its line.
      */
     private boolean flareSwept(LivingEntity e, Spec beam0, Spec strip0) {
-        Spec beam = flareBeam.spec(), strip = flareStrip.spec();
-        AABB box = e.getBoundingBox();
-        if (Fx2Hits.beamSweepHits(strip0, strip, flareStrip.age(), box)) return true;
+        return flareSweptTouches(beam0, flareBeam.spec(), flareBeam.age(), strip0, flareStrip.spec(), flareStrip.age(), flareOffset,
+                e.getBoundingBox());
+    }
+
+    /**
+     * {@link #flareSwept} as a pure function (a GameTest hook): whether the flare drawn from {@code beam0} and
+     * {@code strip0} the tick before to {@code beam} and {@code strip} now (at ages {@code beamAge}, {@code stripAge})
+     * touched {@code box} along the ease: the strip through {@code Fx2Hits.beamSweepHits}, the beam along the same ease
+     * against its radius less {@code offset} (how far its start lies off the line).
+     */
+    public static boolean flareSweptTouches(Spec beam0, Spec beam, double beamAge, Spec strip0, Spec strip, double stripAge, double offset,
+                                            AABB box) {
+        if (Fx2Hits.beamSweepHits(strip0, strip, stripAge, box)) return true;
         double move = Math.max(beam0.from().distanceTo(beam.from()), beam0.to().distanceTo(beam.to()));
         int n = Math.max(1, (int) Math.ceil(move / Fx2Hits.BEAM_SWEEP_STEP));
-        double t = flareBeam.age();
         for (int i = n; i >= 1; i--) {
             double f = (double) i / n;
             Spec s = i == n ? beam : beam.ends(beam0.from().lerp(beam.from(), f), beam0.to().lerp(beam.to(), f));
-            double at = Math.max(0, t - 1 + f), r = Fx2Hits.beamRadius(s, at) - flareOffset;
+            double at = Math.max(0, beamAge - 1 + f), r = Fx2Hits.beamRadius(s, at) - offset;
             if (r > 0 && Fx2Hits.segmentBoxDistanceSq(s.from(), Fx2Hits.beamHead(s, at), box) <= r * r) return true;
         }
         return false;
