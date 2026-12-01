@@ -1217,8 +1217,9 @@ public final class NebulaLeviathanTests {
     /**
      * As stage 3 begins, the island's rim breaks away: the columns at its edge are air within the stage change, the
      * island inside stays, a bridge one block thick stays (too thin to be the island), and so does the rim under and
-     * around a player standing on it. Once the leviathan has died, the island is exactly as before. In a batch of its
-     * own: the island reaches past the floor.
+     * around a player standing on it; its rock tumbles down within the clients' cap of effects a boss (at most three a
+     * batch). Once the leviathan has died, the island is exactly as before. In a batch of its own: the island reaches past
+     * the floor.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "leviathan_rim", skyAccess = true)
     public static void rimBreaksAwayAndIsRestored(GameTestHelper h) {
@@ -1251,6 +1252,26 @@ public final class NebulaLeviathanTests {
             CoreTests.eq(h, 2, boss.phase(), "stage 3 has begun");
             h.assertFalse(h.getLevel().getBlockState(rimTop).isAir(), "the rim still stands while the shockwave's throw lasts");
         });
+        boolean[] ringSeen = {false};
+        h.onEachTick(() -> { // the stage change begins in its AI step, a tick or two after the hit
+            double ring = CelestialBoss.SHOCKWAVE_RADIUS + boss.getBbWidth() / 2;
+            if (boss.runningFx().stream().anyMatch(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.POOL
+                    && f.spec().has(com.celestialascent.core.Fx2.SPREAD) && Math.abs(f.spec().width() - ring) < 1e-4
+                    && f.spec().material() == com.celestialascent.core.Fx2.Material.NEBULA)) ringSeen[0] = true;
+        });
+        int[] most = {0, 0}; // the most effects it ran at once as its rim broke, and of them the rim's falling rock
+        h.onEachTick(() -> {
+            most[0] = Math.max(most[0], boss.runningFx().size());
+            most[1] = Math.max(most[1], (int) boss.runningFx().stream().filter(f -> f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                    && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.ROCK).count());
+        });
+        clock.at(START + NebulaLeviathan.RIM_START, () -> h.assertTrue(ringSeen[0],
+                "its own ring of nebula raced out as the stage change began (no framework ground ring)"));
+        clock.at(START + NebulaLeviathan.RIM_START + 3, () -> h.assertTrue(boss.runningFx().stream().anyMatch(f ->
+                        f.spec().kind() == com.celestialascent.core.Fx2.Kind.DEBRIS
+                        && com.celestialascent.core.Fx2Shapes.debrisPiece(f.spec()) == com.celestialascent.core.Fx2.Piece.ROCK
+                        && Math.abs(f.spec().from().y - f.spec().to().y - 0.5 - NebulaLeviathan.RIM_FALL) < 1e-6),
+                "rock breaks off the rim and tumbles down into the void"));
         clock.at(START + 2 + rimDone(), () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             for (int y = 0; y < 3; y++) h.assertTrue(h.getLevel().getBlockState(rimTop.below(y)).isAir(), "the rim column broke away, block " + y);
@@ -1259,6 +1280,8 @@ public final class NebulaLeviathanTests {
             h.assertFalse(h.getLevel().getBlockState(spared).isAir(), "the rim under the player on it stays");
             h.assertTrue(boss.arena().count() > 0, "the rim's edits are recorded");
             h.assertTrue(boss.riftSpots().isEmpty(), "no rifts: the arena took every column");
+            h.assertTrue(most[1] <= NebulaLeviathan.RIM_ROCK_GROUPS * NebulaLeviathan.RIM_BATCHES && most[0] < com.celestialascent.core.FxStore.MAX_PER_ENTITY,
+                    "its rim's rock within the clients' cap of effects a boss: " + most[1] + " rock of " + most[0] + " effects at once");
         });
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 10, () -> boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE));
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 14 + CelestialBoss.DEATH_TICKS, () -> {
@@ -1820,6 +1843,16 @@ public final class NebulaLeviathanTests {
                     + boss[0].rimColumns().size() + ", home " + h.relativePos(boss[0].home()) + ", at "
                     + h.relativeVec(boss[0].position()) + ")");
             CoreTests.eq(h, boss[0].riftSpots().size(), zones.size(), "a steady zone on each rift");
+            List<com.celestialascent.core.Fx2.Handle> swirls = boss[0].runningFx().stream().filter(f -> f.spec().has(com.celestialascent.core.Fx2.VORTEX)
+                    && f.spec().ticks() == NebulaLeviathan.RIFT_TICKS).toList();
+            CoreTests.eq(h, zones.size(), swirls.size(), "a swirl of nebula on each rift, for its whole time");
+            ServerPlayer late = h.makeMockServerPlayerInLevel();
+            int mark = boss[0].fxSent().size();
+            boss[0].startSeenByPlayer(late);
+            long got = boss[0].fxSent().subList(mark, boss[0].fxSent().size()).stream().filter(s -> s.player().equals(late.getUUID())
+                    && s.payload().op() == com.celestialascent.boss.BossFxPayload.START && swirls.stream().anyMatch(f -> f.id() == s.payload().id())).count();
+            CoreTests.eq(h, (long) swirls.size(), got, "a player who comes along later gets the rifts' swirls");
+            h.getLevel().getServer().getPlayerList().remove(late);
             rifts[0] = zones.size();
             rift[0] = zones.get(0).position();
             p.teleportTo(rift[0].x, rift[0].y, rift[0].z);
@@ -2193,10 +2226,10 @@ public final class NebulaLeviathanTests {
     }
 
     /**
-     * The intro: the rift opens behind it as the intro begins (six plates, upright, behind it), it uncoils on the clip's
-     * {@link NebulaLeviathan#INTRO_UNCOIL} shown {@link CelestialBoss#clipLag} ticks behind the scene, and the rift closes
-     * from {@link NebulaLeviathan#introClose} and is gone (its displays removed) before the veterans' 40-tick intro would
-     * end, so it fits both intros.
+     * The intro: the rift opens behind it as the intro begins (a vortex of nebula, upright, behind it, facing the way it
+     * faces), it uncoils on the clip's {@link NebulaLeviathan#INTRO_UNCOIL} shown {@link CelestialBoss#clipLag} ticks
+     * behind the scene, and the rift closes from {@link NebulaLeviathan#introClose} and is gone (its effect over) before
+     * the veterans' 40-tick intro would end, so it fits both intros.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "leviathan_intro", skyAccess = true)
     public static void introRiftOpensAndClosesOnTheClip(GameTestHelper h) {
@@ -2207,40 +2240,38 @@ public final class NebulaLeviathanTests {
         CoreTests.eq(h, NebulaLeviathan.INTRO_CLOSE + boss.clipLag(), boss.introClose(), "the rift closing: the clip's, shown its lag later");
         h.assertTrue(boss.introClose() + NebulaLeviathan.RIFT_SHUT < CelestialBoss.INTRO_TICKS_SEEN,
                 "the rift is gone before the veterans' intro ends: " + (boss.introClose() + NebulaLeviathan.RIFT_SHUT));
-        List<net.minecraft.world.entity.Display.BlockDisplay> plates = new ArrayList<>();
+        com.celestialascent.core.Fx2.Handle[] rift = {null};
         clock.at(3, () -> {
             CoreTests.eq(h, com.celestialascent.boss.BossScene.INTRO, boss.scene(), "the intro runs");
-            plates.addAll(boss.rift());
-            CoreTests.eq(h, 6, plates.size(), "the rift's plates");
-            Vec3 back = Vec3.directionFromRotation(0, boss.yBodyRot).reverse();
-            for (var d : plates) {
-                Vec3 off = d.position().subtract(boss.position());
-                h.assertTrue(off.dot(back) > NebulaLeviathan.RIFT_BACK - 0.5, "a plate behind it: " + off);
-                h.assertTrue(d.getTags().contains(com.celestialascent.core.Fx.TAG), "a plate is an Fx display (dropped on load)");
-            }
+            rift[0] = boss.rift();
+            h.assertTrue(rift[0].running(), "the rift opened");
+            com.celestialascent.core.Fx2.Spec s = rift[0].spec();
+            CoreTests.eq(h, com.celestialascent.core.Fx2.Kind.FUNNEL, s.kind(), "a vortex");
+            CoreTests.eq(h, com.celestialascent.core.Fx2.Material.NEBULA, s.material(), "of nebula");
+            Vec3 face = Vec3.directionFromRotation(0, boss.yBodyRot), mid = s.from().lerp(s.to(), 0.5);
+            h.assertTrue(mid.subtract(boss.position()).dot(face.reverse()) > NebulaLeviathan.RIFT_BACK - 0.5, "behind it: " + mid);
+            h.assertTrue(s.to().subtract(s.from()).normalize().dot(face) > 0.99, "upright, facing the way it faces");
         });
-        clock.at(boss.introClose() - 1, () -> {
-            h.assertTrue(plates.stream().noneMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift stands until it closes");
-        });
+        clock.at(boss.introClose() - 1, () -> h.assertTrue(rift[0].running(), "the rift stands until it closes"));
         clock.at(boss.introClose() + NebulaLeviathan.RIFT_SHUT + 3, () -> {
-            h.assertTrue(plates.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift's displays are gone once it closed");
-            CoreTests.eq(h, List.of(), boss.rift(), "no rift left");
+            h.assertTrue(!rift[0].running(), "the rift is gone once it closed");
+            h.assertTrue(!boss.rift().running(), "no rift left");
             boss.discard();
             h.succeed();
         });
     }
 
-    /** A leviathan discarded mid-intro takes its rift with it (its displays also have lifetimes of their own). */
+    /** A leviathan discarded mid-intro takes its rift with it (its effects end with it). */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "leviathan_intro_cut", skyAccess = true)
     public static void riftGoesWithTheLeviathan(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         NebulaLeviathan boss = h.spawn(Stars.LEVIATHAN.get(), new BlockPos(8, 2, 8));
         BossClock clock = BossClock.of(h, boss);
         clock.at(4, () -> {
-            List<net.minecraft.world.entity.Display.BlockDisplay> plates = new ArrayList<>(boss.rift());
-            CoreTests.eq(h, 6, plates.size(), "the rift's plates");
+            com.celestialascent.core.Fx2.Handle rift = boss.rift();
+            h.assertTrue(rift.running(), "the rift is open");
             boss.discard();
-            h.assertTrue(plates.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved), "the rift went with it");
+            h.assertTrue(!rift.running(), "the rift went with it");
             h.succeed();
         });
     }
@@ -2360,7 +2391,7 @@ public final class NebulaLeviathanTests {
         h.onEachTick(() -> {
             if (!hurt[0] && boss.tickCount >= 4) {
                 CoreTests.eq(h, com.celestialascent.boss.BossScene.NONE, boss.scene(), "no intro without cinematic scenes");
-                CoreTests.eq(h, List.of(), boss.rift(), "no rift either");
+                h.assertTrue(!boss.rift().running(), "no rift either");
                 hurt[0] = true;
                 boss.setHealth(boss.getMaxHealth() * 0.6f);
             }

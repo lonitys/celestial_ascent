@@ -303,6 +303,91 @@ Stage b:
 - **The key-frame sheet's frame** is centred on a standing model (`animkit.sheet.sheet(..., center=)`): the death's
   sheet is centred lower so its fall stays in view.
 
+### Effects (stage c)
+
+Fx 2.0 (LANE-GUIDE §3.10) in place of the seraph's particle clouds and block displays; particles stay as small accents
+(a few glints, the gust's clouds, crystal chips). Everything is gold (`GOLD` 0xFFD36B; the thin aims `PALE_GOLD`).
+Code: `stars/AstralSeraph.java`; tests `test/SeraphFxTests.java` (13, one of them the three bosses' ambient accents) and the scene tests in `AstralSeraphTests` (now on
+the Fx feathers); showcase `seraphFxShots()` (`-PshowcaseOnly="boss2_astral_seraph_fx.*"`, 37 shots, mostly at night on
+the starstone island over the void).
+
+| Move / moment | What it draws |
+|---|---|
+| `light_lances` | while each circle fills, a thin pale aim from the sky (`guideSpec`); `PILLAR_LEAD` (2) ticks before the hit the lance, a pillar of gold light 18 high, shoots down onto the circle (`lanceSpec`); where it lands star shards burst over the circle (STAR debris), the ground flashes (a light pool), a few glints |
+| `wing_gust` | at the impact a fan of 7 rays of gold light from its chest down over the whole cone, three sprays of golden feathers of light blown down it, a few clouds |
+| `dive` | a streak of light along the skim at its chest's height, its head with the seraph (a tube's head comes in a quarter of its life: `4 x segments` ticks), fading back to front after |
+| `halo_disc` | the halo itself stays the gold sun disc (the thrown object, block displays, as before); a streak of light behind it out along the lane (head with the disc), a ring of light where it hangs, a streak back with it; each goes as the disc turns or is caught |
+| `radiant_nova` | light gathering in a pool under it through the windup; a ring of light racing out over the arena (`novaSpec`: a ring pool with the new `Fx2.SPREAD`, 0.9 a tick, band 1.8), started a tick before the impact |
+| `feather_storm` | each volley a fan of 5 rays down the cone and three sprays of golden feathers fanning over it |
+| `crystal_wardens` | star shards flung out low to its sides where the wardens appear |
+| `judgement_beam` | each strike: a thin aim while its circle fills, then a pulsing pillar of warm gold light 22 high (`judgementSpec`), a flash and shards where it lands |
+| `crystal_choir` | a column of light shoots up from each crystal as it lights; a glow round each pedestal for the choir's 300 ticks (`choirGlowSpec`, gone with its crystal); each heal a pulse of light from each crystal into the seraph; the burst a shell of light over each burst circle (its overshoot ends at the circle's edge) and shards |
+| pillars (stage 2) | a column of light up from each crystal as it lights; each ward's thread a thin pale beam from the crystal to the seraph every second |
+| radiant wells (no arena edits) | a pool of light over each well for its whole time (`wellSpec`); a short beam of light strikes up through whom it burns |
+| stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of light racing out under it as far as the shockwave pushes; on the clip's burst (phase2 16, phase3 20: `PHASE2_BURST`, `PHASE3_BEAT`) a shell of light swelling off it (a spreading bubble) and four sprays of feathers out to its sides and behind it; the harmless lances fall as pillars of light |
+| intro | the opening cocoon throws four sprays of feathers of light to its sides and behind it |
+| death | a glint of light on the blow; feathers falling from each wing pair as it fails; on the dissolve a burst of light (a bubble) from where its chest has fallen, five sprays of feathers round it, starlight falling |
+| ambient | in place of vanilla's wax sparkles round it (`ambientParticle()` gone): every 24 ticks a single feather of light drifts off one of its wings, in turn (36 ticks: never stored for late joiners). Its other dull accents (wax sparkles, the gust's clouds) are gone too; crystal chips and a few glow sparkles stay |
+
+**Hits.** A lance and a judgement strike hit the column over their circle (`enemiesInColumn`, the framework's: from 3
+below to 18 or 22 above), as the circle shows it; what lands there is a modest pillar of light and a pool of light
+exactly the circle's size (the fix round below: a pillar as wide as its circle read as a beige slab). The nova's ring is its hit:
+each step strikes the band of the ring drawn (`novaBand`: `Fx2Hits.poolInner` to `poolRadius`, k + 1 ticks into it),
+exactly where the old steps' band was (0.9 either side of 0.9 k). Damage numbers and the hazard/blow classes are
+unchanged. The gust, the dive, the disc, the feathers and the choir keep their zones: their effects draw what the zone
+hits (the rays fill the cone, the streak follows the skim, the burst's shell ends at its circle).
+
+**Framework and shared files** (small, additive):
+- `core/Fx2.java`: the flag `SPREAD` (1 << 7): a pool or a dome spreads at constant speed over its whole life (a ring
+  pool keeps its band), fading over its last few ticks instead of shrinking or popping; FEATHER's javadoc (`.color`).
+  The coordinator's flag allocation for the merge: bit 7 stays `SPREAD` (the Storm/Magma lane's `CLOSING` moves to bit
+  11); quality 8-10, Storm/Magma 11-12, Empire 13-14, Stars 15-16 (any new flag of this lane), Frost/Tide 17-18.
+- `core/Fx2Hits.java`: `poolRadius`, `poolInner`, `poolEnd`, `domeScale`, `domePop` follow `SPREAD` (`spreadShare`,
+  `spreadFade`); nothing changes without the flag (the golden tests hold).
+- `client/fx/DebrisPainter.java`: a feather with a colour is tinted and drawn full bright (feathers of light).
+- `boss/CelestialBoss.java`: `stageBurst` protected (the Titans lane makes the same one-word change), so a boss draws
+  its own stage-change burst; `attackEndedEarly()` for onEnd (whether the attack is cut short: its delayed hits dropped,
+  so its effects stop). The other lanes copy it verbatim: keep its name and place.
+- `client/Showcase.java`: `seraphFxShots()` and two helpers, one call from `seraphShots()`.
+- `test/Fx2PaintTests.java`: the Seraph's real stage-3 mixes in `bossStageThreeMixesHoldAtHigh` (and a log line of each
+  mix's cost).
+
+**Budget**: see the fix round below (the real running effects at four players, `StarsFxMixTests`).
+
+**Known limits.**
+- No moving sheet kind exists, so the thrown halo stays its block-display disc; its light is the streaks and the ring.
+- Light is additive: by day the thin streaks (the dive's, the disc's) and the glows barely show against a bright sky;
+  at night everything glows (the fights are on sky islands at night).
+- The nova's zone (its fill front rides with the ring) dominates the ring by day from above; at eye height the ring's
+  glowing rim reads.
+- Feathers drift at the feather's own pace (they reach their landing in 6 to 10 ticks), so the gust's and the storm's
+  feathers arrive after their (instant) hits; the rays show the hit's moment.
+- The beams' glow ends show the renderer's soft polygon flare (as in the gallery).
+
+### Effects fix round (stage c review)
+
+The review rated the lane "ready after fixes". What changed for the seraph (tests in brackets):
+- **Pillars** (the beige slab): a lance is a modest beam (`PILLAR_WIDTH` 1.0, core 0.45; a judgement strike 1.2 and
+  0.55, pulsing) onto its circle's middle, and where it lands a pool of light exactly the circle's size (`impactSpec`),
+  star shards and a flash; the hit is the circle's column again (`lancePillarLightsWhatItStrikes`,
+  `judgementPillarLightsWhatItStrikes`, `judgementStrikesItsCircleOnly`: 0.1 inside struck, 0.25 outside not). The
+  renderer caps a beam's flares now (LANE-GUIDE §3.10), so no pillar grows a cap over its top.
+- **Hotter light**: the nova, its wall and the shells are `NOVA_GOLD` 0xFFF0C4 (the old gold read brown in the ring);
+  the nova's ring starts a tick before the zone fills (it leads). (A low wall of light riding on the ring, a rim
+  dome 1.4 high, was tried and dropped: seen from eye height its whole top is edge-on and read as a white disc.)
+- **Rim shells** (`StarFx.bubble`: a sphere of light drawn as a rim, clear face-on): the death's dissolve
+  (`_death_t98`), the stage-3 burst (`_phase3_t23`), the choir's burst and the stage burst's feathers' shell.
+- **Feathers fly over the cone**: the gust and the feather storm throw their feathers up and out over the cone
+  (`coneFeathers`) instead of along the ground.
+- **By day**: beams lay a ribbon under their glow and streaks (light tubes) a band (the renderer's daylight boost).
+- **Ambient accents** never run during the intro (`StarFx.ambientDue`).
+- **The stage burst keeps the explosion boom** (`GENERIC_EXPLODE`, volume 1.6, pitch 0.7) with the amethyst resonance
+  over it; the ground ring is its own (`StarFx.stageRing`).
+- Code: one `StarFx` (shared `PLAYER_HALF`, `SHELL_SWELL`, `AMBIENT_EVERY`, `stageRing`, `bubble`) for the three
+  bosses; `beamTargets` is gone (the pillars hit columns).
+- Showcase: `-PshowcaseOnly="boss2_astral_seraph_fx.*"` adds `fallen_nova_t12` and `fallen_lances_eye` (the Fallen
+  Stars itself, `Showcase.fxWorld`).
+
 ## Nebula Leviathan
 
 Done: stage a (mechanics, minion, texts, tests) and its review fix round ("Fix round (stage a)" below), and stage b
@@ -752,6 +837,82 @@ Stage b:
   owner.txt (`titans (titans worktree) ...`), whose words in brackets GNU `date -d` takes as a comment (so "today
   00:00"), judged it stale and removed it while that lane's client ran; it was put back within two minutes. The script
   now trusts only a `YYYY-MM-DD HH:MM:SS` time in the file and releases the lock only while owner.txt is its own.
+
+### Effects (stage c)
+
+Fx 2.0 (LANE-GUIDE §3.10) in place of its particle clouds, its falling starstone and its rift of block displays;
+particles stay as small accents (a few motes, chips of the ground). Its colours: the nebula material's own (violet, rose
+and teal gas with stars), its streaks and rays violet (`VIOLET` 0xB98CFF, aimed stars) and teal (`TEAL` 0x6FE8DA,
+strays). Code: `stars/NebulaLeviathan.java`; tests `test/LeviathanFxTests.java` (7), and checks added to
+`NebulaLeviathanTests` (the intro's rift, the rim's falling rock and the stage ring in `rimBreaksAwayAndIsRestored`, the
+rifts' swirls and a late joiner in `arenaChangesOffFallsBack`); showcase `leviathanFxShots()`
+(`-PshowcaseOnly="boss2_nebula_leviathan_fx.*"`, 35 shots, at night on its island over the void, three by day).
+
+| Move / moment | What it draws |
+|---|---|
+| `void_bite` | its jaws snapping shut over the circle: a shell of nebula closing on it (drawn so its swell ends at the circle's edge), a flash of nebula over the ground |
+| `nebula_breath` | a jet of nebula from its maw down the cone (a tube, thin at the maw, as wide as the cone toward its end), its head out by the first pulse (`BREATH_JET_LEAD` 8 ticks before the impact), whole through the third; a coloured cloud of star dust filling the cone's far half (a stardust volume) from the first pulse, drifting on past the last |
+| `coil` | a low, spinning wall of nebula standing on the ring's edge (a short funnel nearly as wide at its foot as its top), open by the impact, closing after the last squeeze; each squeeze a flash of nebula pressed over the ring |
+| `tail_whip` | the sweep, the instant it lands: a fan of 9 violet and teal rays over the whole 140-degree cone, star shards flung down it |
+| `star_rain` | each star a falling star: a thin streak of starlight from 24 up and 7 to one side (the whole shower comes in one way), its head (the star: the beam's flare) falling over its last 6 ticks onto its circle's middle (`starStreak`: a beam's head comes in a sixth of its 36-tick life) and landing with the hit, put out 3 ticks after (`STAR_STREAK_HOLD`, it fades); where it lands star fragments burst over the circle (22 ticks), an aimed star's ground flashes nebula |
+| `burrow_dive` | as it dives in, rock thrown up and a flash of nebula over the hole; as it breaks the surface, a tall shell of nebula bursting up through the circle (as high as the burst reaches, its swell ending at the circle's edge), rock flung up out of the circle and raining round it, a flash over the circle, a cloud of star dust where it rises |
+| `starspawn` | star shards flung out to its sides where the starlings come |
+| `devour` | a vortex of nebula lying on its side, its narrow end at its maw, its wide end out over the circle and beyond, from the inhale on, spinning into its maw and closing into it as it swallows; now and then a thread of its pull (a thin violet or teal beam) from each pulled player to its maw; the swallow a shell of nebula snapping shut on the circle and a flash |
+| `gravity_tide` | each pull wave a whirlpool of nebula over its whole reach, spinning down into its core; each push wave a ring of nebula racing out to the reach's edge (`tideWave`: a spreading ring pool, `Fx2.SPREAD`); each crush a shell of nebula slamming shut over the core (no wider than it) |
+| the rim (stage 3) | every third broken column's rock breaks away and tumbles down into the void (ROCK debris falling 40 blocks, fading as it falls) |
+| rifts (no arena edits) | a small whirlpool of nebula on each rift for its whole time (`riftSpec`, 600 ticks: late joiners get them), stopped as the rifts are started again |
+| stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of nebula racing out under it as far as the shockwave pushes; on its flare (the clip's 16) star shards shed along its whole body, head to tail |
+| intro | its rift is a vortex of nebula standing upright behind it, facing the way it faces (a funnel lying on its side, barely deep: a spinning disc with a dark eye), opening as the intro begins and closing into its eye after the clip's close (it was six block displays); as it uncoils, star shards shaken off its head |
+| death | a puff of nebula on the blow; as each part unravels, a puff of nebula, star fragments falling from it onto the ground under it, and with its head a cloud of star dust drifting down |
+| ambient | in place of vanilla's dust squares round it (`ambientParticle()` gone): every 24 ticks two small star shards fall from a point along its body (not while it is in the ground). Its other dull accents (portal and dust squares) are gone; only chips of broken ground stay |
+
+**Hits.** None of its hits is a moving front or a beam, so its hits stay its zones; what it draws lies on them (tested):
+a star's streak ends on its circle's middle exactly on the hit's tick (the column over the circle still hits), the
+breath's jet stays inside its cone all along, the coil's wall stands on its ring's edge, the shells (bite, swallow,
+crush) end at their circle's edge (`SHELL_SWELL` 1.12: a dome swells that far past its radius as it pops; the Seraph's
+choir burst uses it too). Damage, zones and hazard/blow classes are unchanged.
+
+**Budget**: see the fix round below (the real running effects at four players, `StarsFxMixTests`).
+
+**Shared files**: `client/Showcase.java` (`leviathanFxShots()` and two helpers, one call from `leviathanShots()`),
+`test/Fx2PaintTests.java` (its mixes replace the placeholder "Nebula" mix), `test/FailedTestCleanupTests.java` (see
+"Gotchas" below).
+
+**Known limits.**
+- A streak is a straight beam: the star comes in on a slant, but nothing tumbles; its fragments come at the landing.
+- The rim's rock is every third column's, four pieces each (packets: one per column); the other columns still crumble
+  in block particles.
+- The devour's threads are short beams, re-sent every 4 ticks: they stand where the player was for their 5 ticks.
+- A whirlpool for a pull reads as "drawn in" but turns at the whirlpool's own speed, not the drag's.
+
+**Gotchas.**
+- **A test that leaves its survival player on the server** changes later tests (a boss scales its health to the players
+  near it): `guardsDieWithTheColossusAndDropNothing` failed while the death tests left theirs. Every fx test removes
+  its players (`done`).
+- **`FailedTestCleanupTests.staleMobsDropEvenInsideATest` hard-coded its "far from every test" point** 600 blocks off;
+  batches run side by side in an order that changes with the suite, so with this stage's new tests another test held
+  ground there and it failed every run. It now looks farther along until no running test's ground covers the point
+  (`farFromEveryTest`, a small change to a shared test).
+- **A stage change starts in the boss's AI step**, a tick or two after the hit that crosses the threshold: check for
+  the stage ring over a few ticks, not on one.
+
+### Effects fix round (stage c review)
+
+- **Falling stars**: the streaks are thin beams (0.3 wide, core 0.1) whose head, the beam's flare as it shoots out,
+  falls onto the circle's middle with the hit and is put out 3 ticks after (`starStreakLandsWithItsHit`,
+  `starsStreakDownAndStopWhenCut`). A tube per star (a first try) cost 6 580 vertices: sixteen falling on four players
+  were over the budget; a beam costs about 1 500. The hit stays the circle's column.
+- **Devour**: the vortex lifted off the ground and tilted up out of its buried maw, smaller (`Fx2.funnelAlong` from the
+  maw 8 out and 2.4 up, radius 4.4); the intro's rift uses `funnelAlong` too.
+- **Push ring** brighter: a ring of pale violet light (`PUSH_GLOW` 0xD2B4FF) racing out (a nebula ring read faint over
+  the void).
+- **Breath at eye level**: nebula sheets fade out right in front of the camera (1.5 to 5 blocks: the renderer's near
+  fade), the cloud lower and thinner (at 0.72 of the reach, density 0.9): no wall of colour filling the screen.
+- **The rim's rock**: at most 3 debris a batch (`RIM_ROCK_GROUPS`, 21 for the whole rim), falling 60 below (out of sight
+  in the void) over 44 ticks; `rimBreaksAwayAndIsRestored` checks the rock within the clients' cap. Its shots
+  (`phase3_t22`, `_t28`) frame the island high, above the stage card that hid the rim.
+- Cap: a landed star's shards live 22 ticks, only aimed stars flash the ground.
+- Showcase: `fallen_stars_t0`, `fallen_stars_eye` (the Fallen Stars itself).
 
 ## Sun Herald
 
@@ -1271,7 +1432,7 @@ What the shots changed (retaken in a second pass, `[AnimCheck] PASS` again):
 
 ### Effects for the Fx 2.0 pass
 
-Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the herald's effects stay at stage a's level
+(Done in stage c: see "Effects (stage c)" below; this was the list it worked from.) Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the herald's effects stay at stage a's level
 (particles and block displays), and stage b's scene effects are particles too. What Fx 2.0 should replace:
 - the flare: a real beam from the staff along its line (now flame particles), and burning ground under it;
 - the corona ring: a ring-shaped fire wave (now a flame-particle ring);
@@ -1291,6 +1452,139 @@ Fx 2.0 (real geometry) is a separate pass for every boss, after stage b; the her
   going out), each part's embers (glowing flakes drifting up as it burns away);
 - the flare's beam starts at `front(0.9, 0.78)`, a point in front of its head; the clip points the staff's sun down the
   beam lower and to its right: Fx 2.0's beam should start at the staff's sun (a model point, as the death's embers).
+
+### Effects (stage c)
+
+Fx 2.0 (LANE-GUIDE §3.10) in place of its flame clouds, its gold-block spears, its falling shroomlight and its shroomlight
+spike; particles stay as small accents (a few flames and sparks, ash and smoke in its death). White-gold sun fire:
+`SUN` 0xFFE9A8, whiter `SUN_HOT` for the cores and flashes, deeper `SUN_DEEP` for embers and the sun fire's glow. Code:
+`stars/SunHerald.java`; tests `test/HeraldFxTests.java` (8); showcase `heraldFxShots()`
+(`-PshowcaseOnly="boss2_sun_herald_fx.*"`, 35 shots, at night on its island over the void, a few by day).
+
+| Move / moment | What it draws |
+|---|---|
+| `solar_flare` | a pulsing beam of white-gold sunlight from its staff's sun (`FLARE_SUN`, a model point: the clip thrusts the staff forward, its sun 4 blocks out, 1.8 up) to the line's end, slanting down through anyone on the line, and a burning strip lying along the ground from the line's start to its end; both drawn whole at the impact and re-drawn at the beam's new angle as it turns after its target (every 2 ticks at most, once it has turned 0.75 degrees; each new pair already whole, the old one stopped); gone with the flare |
+| `sunburst` | a shell of sunlight bursting out over its circle in 6 ticks (a spreading dome), the ground flashing white-gold, heat and embers rising |
+| `corona_ring` | a ring of sunlight racing out over the arena (`coronaSpec`: a spreading ring pool, 0.6 a tick, band 1.8, started a tick before the impact); a few flames on it |
+| `dawn_blade` | each sweep, the instant it lands: a fan of 9 rays of sunlight over its whole wedge |
+| `skyward_spears` | three spears of sunlight flung up at the flier: beams whose heads (the spears) reach it as they strike, light trailing; a flash of light on it |
+| `eclipse` | its sun eclipsed high over it for the whole eclipse (22 up: a near-black moon of void inside a sphere of white light whose glowing rim is the corona) and the arena darkening (void motes, whose capped dark fog closes round whoever stands in them; vanilla's Darkness stays); each strike a thin aim from the sky while its circle fills, then a pulsing pillar of sunlight 24 high, a flash and molten drops where it lands |
+| `sunspear_volley` | each spear a beam of sunlight from its hand whose head reaches the line's end as it lands (4 ticks), a flash and sparks there |
+| `solar_wind` | a low front of wind and sunlight rolling out over its circle (a spreading dome 2.6 high, a ring under it), a few clouds |
+| `supernova` | the charge: a sphere of white-gold light round its core for the whole 60 ticks, popping as it bursts, embers rising round it; the burst: a low dome of golden light racing out over its whole reach in 8 ticks (a spreading dome 40 blocks out and 12 high, its foot glowing), a flash under it, heat and embers after; a ray of its light reaches the eyes of each it burns and stops on the cover of each it spares: the cover rule in one look |
+| `heliacal_rise` | as it lifts off, the ground flashes and a column of embers rises under it and stays while it hovers; each glob a streak of fire from where it hovers onto its circle, landing with the hit (its head the glob), splashing molten drops, a flash; the landing a ring of sunlight bursting out over its circle, the ground flashing, rock and embers thrown up |
+| sun fire | each patch a sheet of the sun fire's glow over its cells for its whole time (`patchSpec`, also a fallback patch's and a rain patch's); from stage 2, with each kindling, the heat over its arena: a volume of embers over home's ground out past its patches until the next kindling (`heatSpec`; its haze is the volume's own fog). Late joiners get both. The block's own animated texture and sparks stay |
+| stage change | in place of the framework's ground ring (`stageBurst`, overridden): a ring of sunlight racing out under it as far as the shockwave pushes; on its burst (the clip's 16) twelve thin rays of sunlight round its halo (clear of its face: a first try's flare over its head hid it under the card) |
+| intro | dawn: eight rays from its halo; the staff's strike: a ring of sunlight running out over the ground from its foot, embers; the proclamation: twelve long rays round its halo |
+| death | a flash on the blow; the kneel's ring of ash and embers round its knees (a low, hollow embers volume); its halo's light going out in a last flare; each part burning out in a flash and glowing embers drifting up from it (a small embers volume), its body's the largest |
+| hidden target | it steps out of a dome of light beside the target |
+| ambient | in place of vanilla's flames round it (`ambientParticle()` gone): every 24 ticks its halo throws off two small sparks of sun fire (glowing debris with ember trails) that fall round its feet. Its ash, smoke and cloud accents are gone (the kneel's ash ring is a low ring of embers and ash); a few vanilla flames stay as accents (sun fire's own flames) |
+
+**Hits.** The flare burns what its two beams draw (`Fx2Hits.beamHits`: the beam from the staff's sun, or the burning
+strip, whose hit radius is the line's half width less a player's half width), each victim at most every 12 ticks as
+before; the line zone stays its warning. A player standing on the line is burned as before; one standing high over it
+far out is no longer (the beam runs low there; the old zone reached 2.5 blocks up). The corona's ring is its hit and
+its moving zone: step k is the band of the ring drawn k + 1 ticks in (`coronaBand`), 0.6 a tick and 1.8 wide like the
+old band, half a tick later (it trails the old one by 0.3 blocks: a spreading ring starts from nothing). The eclipse's
+strikes hit the column over their circle (`enemiesInColumn`, as before stage c; the fix round below). The supernova keeps
+its cover rule (the rays and the tell only show it). Damage numbers and the hazard/blow classes are unchanged.
+
+**Budget**: see the fix round below (the real running effects at four players, `StarsFxMixTests`). (The hand-built
+supernova mix of stage c cost 40 972 at high, not the 56 770 written here before.)
+
+**Shared files**: `client/Showcase.java` (`heraldFxShots()` and two helpers, one call from `heraldShots()`),
+`test/Fx2PaintTests.java` (its three mixes).
+
+**Known limits.**
+- A turning beam is re-drawn in steps (2 ticks, at least 0.75 degrees): as the old pair fades over a few ticks, a faint
+  ghost trails the new one. It uses `CelestialBoss.fxStartedAgo` (the late-start hook) so each new pair starts whole.
+- The supernova's dome is light (drawn through blocks: light hides nothing); the cover reads by its rays, not by a
+  shadow. A first try as a 40-block bubble read as a grey moon, and as grey fog from inside it.
+- The heat is one volume over the arena, renewed with each kindling (not per patch); a patch put out early (smothered,
+  blasted) keeps its sheet until its time ends.
+- The eclipsed sun stands where the herald was as the eclipse began (22 up), not over the arena's middle; the void
+  material shows faint violet veins even tinted dark.
+
+### Effects fix round (stage c review)
+
+- **Eclipse**: each strike a modest pillar (`PILLAR_WIDTH` 1.1, core 0.5) onto its circle's middle and a pool of light
+  exactly the circle's size where it lands (`eclipseImpact`); the hit the circle's column (`eclipsePillarLightsWhatItStrikes`;
+  `SunHeraldTests` strike doors, ladders and still players). The corona a rim of light (`StarFx.bubble`, 5.4) round its
+  4.0 moon (`ECLIPSE_CORONA`, `ECLIPSE_MOON_R`: the mix of stage c had 3.9 and 3.2); the darkening covers the whole arena
+  (void motes 30 round, 20 high, from 2 under its ground: `ECLIPSE_DARK_R`, `_H`), so its dark fog closes round every
+  player in it, by day too (by day it read as soot over the middle only).
+- **Supernova**: the shell lower (`NOVA_SHELL_HEIGHT` 7) and white-hot (`SUN_HOT`), drawn as a rim of light (`Fx2.RIM`:
+  clear over the arena, bright edge-on); a bright ring at its foot racing out with it (`novaFront`: a `SPREAD` ring pool,
+  band 2.5), its leading edge; the charge's sphere a rim of light. **Cover tell**: over the charge's last 20 ticks
+  (`NOVA_TELL`, re-aimed every 4) a thin aim of its light from its core to each player it would burn now (and its
+  target), none to one in cover (`supernovaRaysShowTheCover`: the exposed player gets an aim, the covered one none). One
+  helper (`coverBetween`) for the rule, the rays and the tell; the dead `exposed()` is gone.
+- **Flare**: the beam starts at the staff's sun, which stands off the line's axis (about 0.34): its hit radius is narrowed
+  by that offset (`flareOffset`), so the flare reaches nobody 0.25 outside its line on either side, all along it
+  (`flareTouchesNobodyOutsideItsLine`, through the whole hit, `flareTouches`); 0.1 inside is burned. Whole beams through
+  `Fx2Hits.beamExtend` (`wholeBeam`).
+- **Rim shells**: the flash on the flier (`_sky_t7`), the hidden target's dome and the death's flashes. The low ground
+  domes (the sunburst's, the solar wind's front) stay plain light: a rim dome a few blocks high is edge-on from eye
+  height and turns white all over.
+- **Cap**: a rain glob is its streak and its splash only (no flash, no sheet over its little patch: its sun fire glows by
+  itself), so five waves on four players stay within the clients' 64 effects.
+- Showcase: the flare aimed east (`"east"`: its line clear of the dais that hid it) from the south-west and from beside
+  its line; `fallen_supernova_t2`, `fallen_eclipse_eye` (the Fallen Stars itself).
+
+### Fix round: the three bosses together
+
+**Budget** (`StarsFxMixTests`: each boss's heaviest stage-3 moves one after the other with four players in the arena,
+their real running effects, ambient accents, a Seraph's standing choir and a Herald's burning arena included; every
+tick under the clients' cap of 64 effects a boss, every 3 ticks the mix decided at high, medium and low from the target
+player's eyes: nothing lowered, within each budget; the most at once and the worst vertices):
+
+| Boss | Move (four players) | Effects at most | High (70k) | Medium (56k) | Low (40k) |
+|---|---|---|---|---|---|
+| Seraph | light lances (with the choir) | 32 | 27 844 | 23 076 | 19 188 |
+| Seraph | radiant nova | 10 | 13 867 | 11 059 | 9 051 |
+| Seraph | feather storm / judgement | 22 / 14 | 15 504 / 13 500 | 12 836 / 11 372 | 10 808 / 9 724 |
+| Leviathan | star rain (+ 12 rifts of a refused rim) | 34 + 12 | 31 568 | 26 512 | 22 824 |
+| Leviathan | devour / gravity tide | 11 / 9 (+ 12) | 14 712 / 14 085 | 10 568 / 9 082 | 7 996 / 5 910 |
+| Herald | supernova (arena burning) | 21 | 49 344 | 38 321 | 28 106 |
+| Herald | eclipse (four strikes) | 32 | 49 227 | 38 659 | 29 882 |
+| Herald | heliacal rise (rain on four) | 27 | 38 103 | 28 847 | 21 534 |
+
+The rim's rock is checked in `rimBreaksAwayAndIsRestored` (at most 21 debris). A big `SPREAD` ring (the nova's, the
+supernova's foot, the corona) cost 55 000 to 130 000 vertices on the pool's square grid; it runs on a ring grid now
+(`Fx2Shapes.ringGrid`), a few thousand.
+
+**`attackEndedEarly()`** is pinned by `Bosses2Tests.attackEndedEarlyOnlyOnAnEarlyEnd`: false outside an onEnd (onStart,
+onTick, between attacks) and on a normal end (a combo link chaining on too); true when another attack is forced over
+it, its target is lost, a stagger or a stage change cuts it. The test reads it through `boss/AttackEndProbe` (a new file
+in the boss package: the method stays protected, its name and place unchanged).
+
+**Shared files in the fix round** (small, additive): `core/Fx2.java` (`RIM` 1 << 15, `funnelAlong`), `core/Fx2Hits.java`
+(`beamExtend` public), `core/Fx2Shapes.java` (`ringGrid`: only `SPREAD` rings), `client/fx/SheetPainter.java` (rim mode,
+nebula near fade, light tubes' daylight band, the ring grid), `client/fx/BeamPainter.java` (flare caps, 16 wedges for big
+flares, the daylight ribbon), `client/fx/FxPainters.java` and `FxRenderer.java` (the daylight from the sky: one line),
+`client/Showcase.java` (`fxWorld`, the Fallen Stars shots, the re-framed flare and rim shots), `client/FxShowcase.java`
+(`starsLooks`: `fx_gallery_beam_flare_caps`, `fx_gallery_rim_night`, `_day`), `test/Fx2Tests.java` (SPREAD's golden
+values in `hitFrontsAreUnchanged`), `test/Fx2PaintTests.java` (the Stars' hand-built mixes out), `test/Bosses2Tests.java`
+(one test), `boss/AttackEndProbe.java` (new).
+
+**Hits with the spec as it was sent** (the Tide review's cross-lane find: `BossFx.start` gives a seed-0 spec a random
+seed on the copy it sends, and shapes may vary with it). Checked every hit of the three that reads a drawn effect: the
+beams (`beamHits`, `beamRadius`, `beamReach`, `beamHead`), the spreading rings and domes (`poolRadius`, `poolInner`,
+`domeScale`, `domePop` with `SPREAD`) read no seed; the flare already hits with its handles' specs; the pillars, the
+stars and the eclipse strike columns, the supernova clips rays. Even so the nova and the corona keep the ring as sent
+(`StarFx.drawn(handle, local)`: the handle's spec, the local one if it was not sent) and their steps read that
+(`SeraphFxTests.novaRingRacesOutAndStrikesOnce`, `HeraldFxTests.coronaStrikesWithTheRingAsSent`: the running ring is
+the spec the steps read, its seed not 0, and its band the same as a seed-0 copy's). The SPREAD golden values run with
+two fixed seeds (`Fx2Tests.hitFrontsAreUnchanged`).
+
+**For the merge** (notes only, nothing done here):
+- `SPREAD` (bit 7) and `RIM` (bit 15) join T2's `Fx2.FLAGS` and its `flagBitsAreDistinct` test.
+- `client/fx/DebrisPainter.java`: take both sides (the coloured feather here, the others' changes there).
+- LANE-GUIDE §3.10's budget sentence: combine the lanes' numbers into one.
+- The thrown halo as a moving sheet and a turning beam without the fading ghost (the flare): through the Empire lane's
+  `Handle.aim` and `beamSweepHits` once merged.
+- A shared `CelestialBoss.attackFx` (the handles an attack stops when cut) is planned: the Stars bosses' `runFx` lists
+  move onto it then.
 
 ### Gotchas
 

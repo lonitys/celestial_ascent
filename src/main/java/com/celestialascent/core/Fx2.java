@@ -135,10 +135,19 @@ public final class Fx2 {
     public static final int PULSE = 1 << 5;
     /** A volume fills a box ({@code width} its half-size along x, {@code inner} along z) instead of a cylinder. */
     public static final int BOX = 1 << 6;
+    /**
+     * A pool or a dome spreads at constant speed over its whole life ({@link Fx2Hits#spreadShare}): from nothing at its
+     * start to its full radius at its end, then gone; a ring pool keeps its band ({@code width - inner}) as it spreads.
+     * It fades out over its last few ticks instead of shrinking or popping. For what races out at a steady speed: a
+     * nova's ring, a shockwave, an expanding shell of light (the hit reads {@code Fx2Hits.poolRadius},
+     * {@code poolInner} or {@code domeScale}, as the painters do).
+     */
+    public static final int SPREAD = 1 << 7;
     /*
-     * Flag bits (the coordinator's allocation for the lanes' additions, docs/bosses2/LANE-GUIDE.md §3.10): 0-6 the base's,
-     * 7 Stars (SPREAD), 8-10 the forced quality, 11-12 the Titans' effects lane (CLOSING, TURBULENT), 13-14 Empire, 15-16
-     * Stars, 17-18 the Titans' lane T1. Flags travel as a VarInt: the high bits cost a byte at most.
+     * Flag bits (the coordinator's allocation, docs/bosses2/LANE-GUIDE.md §3.10): 0-6 the base's, 7 Stars (SPREAD), 8-10
+     * the forced quality, 11-12 the Titans' effects lane T2 (CLOSING, TURBULENT), 13 Empire (SHALLOW, which comes with its
+     * lane), 14 Empire (reserved), 15 Stars (RIM), 16 Stars (reserved), 17-18 the Titans' lane T1 (reserved). Flags travel
+     * as a VarInt: the high bits cost a byte at most.
      */
     private static final int QUALITY_SHIFT = 8;
     /** The forced quality's bits ({@link Spec#quality(int)}): no flag may use them. */
@@ -155,11 +164,17 @@ public final class Fx2 {
      * only ({@code Fx2Shapes}): {@code Fx2Hits.tubeRadius} and the jet's head and tail are unchanged.
      */
     public static final int TURBULENT = 1 << 12;
+    /**
+     * A light sheet drawn as a rim of light ({@link Material#LIGHT} only; looks only): clear where it is seen face-on and
+     * white-bright where it is seen edge-on (a fresnel alpha), untextured, so a big shell of light (a dome, a bubble, a
+     * nova's wall) reads as light against any sky instead of a tinted glassy skin. Bit 16 is reserved for the Stars lane.
+     */
+    public static final int RIM = 1 << 15;
     /** Every flag constant, for the allocation check ({@code Fx2Tests.flagBitsAreDistinct}). */
-    public static final int[] FLAGS = {NO_BAND, COUNTER_CLOCKWISE, SPHERE, FLASH, VORTEX, PULSE, BOX, CLOSING, TURBULENT};
+    public static final int[] FLAGS = {NO_BAND, COUNTER_CLOCKWISE, SPHERE, FLASH, VORTEX, PULSE, BOX, SPREAD, CLOSING, TURBULENT, RIM};
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}): {@link #FLAGS} and the quality. */
-    public static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | CLOSING | TURBULENT
-            | QUALITY_BITS;
+    public static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | CLOSING
+            | TURBULENT | RIM | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -188,7 +203,10 @@ public final class Fx2 {
         ROCK,
         /** A molten lava bomb: glowing, crusting over, trailing embers. */
         LAVA_BOMB,
-        /** A white feather: light, swinging down slowly on the air. */
+        /**
+         * A white feather: light, swinging down slowly on the air. {@code .color} tints it and makes it glow (feathers of
+         * light, as the Astral Seraph's).
+         */
         FEATHER,
         /** A plate of armour (iron, tinted by the spec's colour), flat and spinning. */
         ARMOR,
@@ -229,8 +247,9 @@ public final class Fx2 {
      * @param mask   gaps of a wave or wall: bit i set means lane i (of {@link #LANES}) is filled; a volume's density in per
      *               cent ({@link #NO_GAPS}: 100); debris's {@link Piece} id (low 8 bits) and count (the 16 bits above)
      * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
-     *               {@link #PULSE}, {@link #BOX}, {@link #CLOSING} (bit 11), {@link #TURBULENT} (bit 12); bits 8-10 hold
-     *               the forced quality
+     *               {@link #PULSE}, {@link #BOX} (bits 0-6), {@link #SPREAD} (bit 7), {@link #CLOSING} (bit 11),
+     *               {@link #TURBULENT} (bit 12), {@link #RIM} (bit 15); bits 8-10 hold the forced quality; 13-14, 16 and
+     *               17-18 are the lanes' (LANE-GUIDE §3.10)
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {
@@ -474,6 +493,15 @@ public final class Fx2 {
      */
     public static Spec funnel(Vec3 base, double radius, double height, int ticks) {
         return spec(Kind.FUNNEL, base, base.add(0, Math.max(height, 0.01), 0), radius, height, radius * 0.2, ticks);
+    }
+
+    /**
+     * A spinning funnel along any axis: its narrow end ({@code radius / 5}, {@link Spec#inner} changes it) at {@code base},
+     * its wide end ({@code radius}) at {@code tip}, lying on its side or upright as the axis goes (a vortex into a maw, a
+     * rift standing upright). {@code height} is the axis's length.
+     */
+    public static Spec funnelAlong(Vec3 base, Vec3 tip, double radius, int ticks) {
+        return spec(Kind.FUNNEL, base, tip, radius, base.distanceTo(tip), radius * 0.2, ticks);
     }
 
     /**

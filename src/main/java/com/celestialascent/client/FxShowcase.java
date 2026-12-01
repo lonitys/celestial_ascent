@@ -69,6 +69,7 @@ final class FxShowcase {
         depthOrder();
         volumes();
         beams();
+        starsLooks();
         debris();
         flashes();
         cloudsAndChurn();
@@ -485,6 +486,38 @@ final class FxShowcase {
             a.fxStartedAgo(Fx2.beam(new Vec3(-8, 202.5, 13), new Vec3(8, 202.5, 13), 0.5, 400).color(0xFF3A3A).seed(919), 30);
             a.fxStartedAgo(Fx2.beam(new Vec3(1.2, 214, 14), at(1.2, 14), 0.9, 400).seed(920), 30);
         });
+    }
+
+    /**
+     * The Stars lane's looks (Bosses 2.0 stage c): beams' flares capped (pillars 0.4, 0.8, 1.5 and 2.6 wide from the sky:
+     * the wide ones no longer grow a cap the size of a house over their top or a plate over their foot), and rim shells
+     * ({@code Fx2.RIM}: a shell of light clear face-on, bright edge-on) beside the same shells without it, by night and by
+     * day: a low spreading dome and a bubble.
+     */
+    private static void starsLooks() {
+        String cam = eyes(0, 203.5, -3, 0, 206, 14);
+        shot("fx_gallery_beam_flare_caps", cam, 0, (p, a) -> {
+            night(p);
+            double[] widths = {0.4, 0.8, 1.5, 2.6};
+            for (int k = 0; k < 4; k++) {
+                a.fxStartedAgo(Fx2.beam(new Vec3(ROW[k] * 0.8, 226, 16), at(ROW[k] * 0.8, 16), widths[k], 400).inner(widths[k] * 0.4)
+                        .seed(930 + k), 30);
+            }
+        });
+        BiConsumer<ServerPlayer, CelestialBoss> shells = (p, a) -> {
+            a.fxStartedAgo(Fx2.dome(at(-7, 15), 5, 400).height(3).material(Material.LIGHT).color(0xFFF6DC).with(Fx2.RIM).seed(940), 60);
+            a.fxStartedAgo(Fx2.dome(at(7, 15), 5, 400).height(3).material(Material.LIGHT).color(0xFFF6DC).seed(941), 60);
+            a.fxStartedAgo(Fx2.dome(new Vec3(-3, 203, 9), 1.8, 400).height(1.8).with(Fx2.SPHERE).material(Material.LIGHT).color(0xFFF0C4)
+                    .with(Fx2.RIM).seed(942), 60);
+            a.fxStartedAgo(Fx2.dome(new Vec3(3, 203, 9), 1.8, 400).height(1.8).with(Fx2.SPHERE).material(Material.LIGHT).color(0xFFF0C4)
+                    .seed(943), 60);
+        };
+        String shellCam = eyes(0, 204, -1, 0, 202.5, 12);
+        shot("fx_gallery_rim_night", shellCam, 0, (p, a) -> {
+            night(p);
+            shells.accept(p, a);
+        });
+        shot("fx_gallery_rim_day", shellCam, 0, shells);
     }
 
     /**

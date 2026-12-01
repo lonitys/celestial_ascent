@@ -16,10 +16,11 @@ import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -206,6 +207,31 @@ public class AstralSeraph extends FlyingBoss {
     private static final int CHOIR_WARN_SPARE = 8;
 
     // ---- the chase ----
+    // ---- real effects (Fx 2.0, stage c) ----
+    /**
+     * The seraph's gold: its light, beams and feathers; a paler gold for the thin light that aims; and a hot white-gold for
+     * the nova's ring (a deep gold over the void reads brown).
+     */
+    public static final int GOLD = 0xFFD36B, PALE_GOLD = 0xFFEBB8, NOVA_GOLD = 0xFFF0C4;
+    /**
+     * Life of a pillar of light from the sky (a lance, a judgement strike), and how many ticks before its hit it starts:
+     * it shoots down over {@code Fx2Hits.beamReach} (a sixth of its life: 2 ticks) and stands whole and full on its hit.
+     * Its hit is the column over its circle (as the circle shows it); the circle-sized impact is the pool of light it
+     * lands in ({@link #shatter}).
+     */
+    public static final int PILLAR_TICKS = 12, PILLAR_LEAD = 2;
+    /**
+     * A pillar's glow and core radius (a lance's; a judgement strike's a little bigger): a modest beam, the renderer's own
+     * size for it, never a slab as wide as the circle.
+     */
+    public static final double PILLAR_WIDTH = 1.0, PILLAR_CORE = 0.45, JUDGEMENT_WIDTH = 1.2, JUDGEMENT_CORE = 0.55;
+    /** Life of the nova's ring of light: it starts a tick before the impact and races out a tick past the last step. */
+    public static final int NOVA_FX_TICKS = NOVA_TICKS + 2;
+    /** Clip ticks of the stage changes' bursts (phase2 bursts open on 16, phase3's great beat on 20). */
+    public static final int PHASE2_BURST = 16, PHASE3_BEAT = 20;
+    /** Sprays of feathers the intro's opening cocoon, a stage change's burst and the death's dissolve throw off. */
+    public static final int UNFURL_SPRAYS = 4, DISSOLVE_SPRAYS = 5;
+
     /** Flying, hover height and orbit while chasing a flying target. */
     public static final double CHASE_SPEED = 0.9, CHASE_HOVER = 1.5, CHASE_ORBIT = 4;
     /**
@@ -229,7 +255,6 @@ public class AstralSeraph extends FlyingBoss {
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "astral_seraph"); }
     @Override public double baseMaxHealth() { return 1200; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.WHITE; }
-    @Override protected ParticleOptions ambientParticle() { return ParticleTypes.WAX_ON; }
     @Override protected String moveAnimation() { return "fly"; }
     @Override protected int animTransition() { return 0; } // spinning halo/crown parts
     @Override protected EntityType<? extends BossMinion> minionType() { return Stars.CRYSTAL_WARDEN.get(); }
@@ -261,6 +286,18 @@ public class AstralSeraph extends FlyingBoss {
     private boolean choirWarned;
     private final List<Vec3> choirWells = new ArrayList<>();
     private final List<WarningZone> choirWarnings = new ArrayList<>();
+    /** The running attack's effects: stopped if it is cut short ({@link #endRunFx}), else left to run out. */
+    private final List<Fx2.Handle> runFx = new ArrayList<>();
+    /** The nova's ring of light while its attack runs (it starts a tick before the impact), as it was sent, or null. */
+    private Fx2.Spec novaRing;
+
+    /** The nova's ring as it was sent (what its steps strike with), or null outside the nova: a GameTest hook. */
+    public Fx2.Spec novaRing() {
+        return novaRing;
+    }
+    /** The choir's glow round each of its crystals, stopped as the crystal breaks or bursts; its wells' glows (no crystal). */
+    private final java.util.Map<BlockPos, Fx2.Handle> choirGlow = new java.util.HashMap<>();
+    private final List<Fx2.Handle> wellGlow = new ArrayList<>();
 
     @Override
     protected void registerAttacks() {
@@ -281,7 +318,8 @@ public class AstralSeraph extends FlyingBoss {
                     if (k < 0 || k % LANCE_STEP != 0 || k / LANCE_STEP >= LANCE_WAVES) return;
                     for (LivingEntity e : lanceTargets(t)) lanceAt(e);
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 1.6f);
-                }));
+                })
+                .onEnd((b, t, i) -> endRunFx()));
 
         // A gust of its wings down a cone toward its target: it hurts and blows everyone in it away.
         attacks.add(BossAttack.of("wing_gust").range(0, GUST_REACH).cooldown(70).weight(11)
@@ -295,7 +333,8 @@ public class AstralSeraph extends FlyingBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(position().add(aimDir));
                 })
-                .onImpact((b, t, i) -> gust(aimZone, aimDir)));
+                .onImpact((b, t, i) -> gust(aimZone, aimDir))
+                .onEnd((b, t, i) -> endRunFx()));
 
         // Gap closer: rears up, swoops down to its target's spot and skims through it along the strip.
         attacks.add(BossAttack.of("dive").gapCloser().range(4, 30).cooldown(90).weight(11)
@@ -315,7 +354,8 @@ public class AstralSeraph extends FlyingBoss {
                     if (i < DIVE_WINDUP) moveToward(diveStart, DIVE_WINDUP - i);           // the swoop: there on the impact
                     else if (i < DIVE_WINDUP + DIVE_SEGMENTS) moveToward(diveEnd, DIVE_WINDUP + DIVE_SEGMENTS - i); // the skim
                 })
-                .onImpact((b, t, i) -> diveSkim()));
+                .onImpact((b, t, i) -> diveSkim())
+                .onEnd((b, t, i) -> endRunFx()));
 
         // Its halo, thrown low along a line toward its target: it hangs at the end and comes back the same way.
         attacks.add(BossAttack.of("halo_disc").range(4, 20).cooldown(100).weight(11)
@@ -339,6 +379,7 @@ public class AstralSeraph extends FlyingBoss {
                 .onEnd((b, t, i) -> {
                     for (Display.BlockDisplay d : disc) d.discard();
                     disc = List.of();
+                    endRunFx();
                 }));
     }
 
@@ -354,11 +395,20 @@ public class AstralSeraph extends FlyingBoss {
                     playSound(SoundEvents.BEACON_ACTIVATE, 2f, 1.4f);
                 })
                 .onTick((b, t, i) -> {
-                    if (b.currentWindow() == BossAttack.Window.WINDUP && i % 4 == 0) {
-                        sl().sendParticles(ParticleTypes.WAX_ON, getX(), getY() + getBbHeight() / 2, getZ(), 6, 1.2, 1.2, 1.2, 0.02);
+                    int impact = b.currentAttack().impactTick();
+                    // Light gathering on the ground under it as it curls into its wings; its ring starts a tick before the
+                    // impact, so on the impact it covers what the first step strikes (nova).
+                    if (i == 0) runFx(Fx2.pool(novaCentre, 2.4, impact + 3).material(Fx2.Material.LIGHT).color(GOLD));
+                    if (i == impact - 1) {
+                        Fx2.Spec ring = novaSpec(novaCentre);
+                        novaRing = StarFx.drawn(runFx(ring), ring); // as sent (its seed filled in): what its steps strike with
                     }
                 })
-                .onImpact((b, t, i) -> nova()));
+                .onImpact((b, t, i) -> nova())
+                .onEnd((b, t, i) -> {
+                    novaRing = null;
+                    endRunFx();
+                }));
 
         // Blade feathers sweep down a cone toward its target, in three volleys.
         attacks.add(BossAttack.of("feather_storm").phase(1).range(0, FEATHER_REACH + 2).cooldown(110).weight(10)
@@ -373,7 +423,8 @@ public class AstralSeraph extends FlyingBoss {
                 .onImpact((b, t, i) -> {
                     telegraphChannel(aimZone, b.currentAttack().activeTicks());
                     featherVolleys(aimZone, aimDir);
-                }));
+                })
+                .onEnd((b, t, i) -> endRunFx()));
 
         // Two Crystal Wardens appear around it (at most four of its minions alive).
         attacks.add(BossAttack.of("crystal_wardens").phase(1).range(0, 40).cooldown(600).weight(6)
@@ -382,7 +433,14 @@ public class AstralSeraph extends FlyingBoss {
                 .onStart((b, t, i) -> playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f))
                 .onImpact((b, t, i) -> {
                     summonMinions(WARDENS_SUMMONED);
-                    sl().sendParticles(ParticleTypes.GLOW, getX(), getY() + getBbHeight() / 2, getZ(), 16, 1.5, 1.5, 1.5, 0.05);
+                    // Star shards flung out low to its sides from its hands, where the wardens appear; a few glints.
+                    Vec3 c = chest();
+                    float face = yBodyRot * Mth.DEG_TO_RAD;
+                    for (int side = -1; side <= 1; side += 2) {
+                        Vec3 out = new Vec3(Math.cos(face + side * Math.PI / 2), 0, Math.sin(face + side * Math.PI / 2));
+                        fx(Fx2.debris(c, lowGround(c.add(out.scale(3.5)), getY()), 1.6, Fx2.Piece.STAR, 24).count(6).height(0.8));
+                    }
+                    sl().sendParticles(ParticleTypes.GLOW, getX(), getY() + getBbHeight() / 2, getZ(), 6, 1.2, 1.2, 1.2, 0.05);
                     playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.5f);
                 }));
     }
@@ -398,7 +456,8 @@ public class AstralSeraph extends FlyingBoss {
                     for (BlockPos p : choirSpots) telegraph(Telegraph.circle(Vec3.atBottomCenterOf(p), 1.2));
                     playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 3f, 0.5f);
                 })
-                .onImpact((b, t, i) -> raiseChoir()));
+                .onImpact((b, t, i) -> raiseChoir())
+                .onEnd((b, t, i) -> endRunFx()));
 
         // A beam from the sky strikes where its target stood a moment ago, four times: keep moving.
         attacks.add(BossAttack.of("judgement_beam").phase(2).range(0, 32).cooldown(140).weight(10)
@@ -410,10 +469,27 @@ public class AstralSeraph extends FlyingBoss {
                     // target stands then (onStart runs a tick before onTick(0)).
                     int impact = b.currentAttack().impactTick();
                     for (int k = 0; k < BEAM_STRIKES; k++) later(1 + impact - BEAM_DELAY + k * BEAM_STEP, () -> beamMark(t));
-                }));
+                })
+                .onEnd((b, t, i) -> endRunFx()));
     }
 
     // ------------------------------------------------------------------ attack parts
+
+    /**
+     * Its ambient accent in place of vanilla's particles round it: every {@link StarFx#AMBIENT_EVERY} ticks (never in its
+     * intro: its cocoon throws its own feathers as it opens) a single feather of light drifts off one of its wings (in
+     * turn), down and away (one-piece feather debris, too short to be stored for late joiners).
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        if (!StarFx.ambientDue(this)) return;
+        double side = (tickCount / StarFx.AMBIENT_EVERY) % 2 == 0 ? 1 : -1;
+        Vec3 wing = modelPoint(new Vec3(17 * side, 40, 10));
+        Vec3 away = wing.subtract(position()).multiply(1, 0, 1).normalize();
+        fx(Fx2.debris(wing, wing.add(away.scale(1.6)).add(0, -3, 0), 0.6, Fx2.Piece.FEATHER, 36).count(1).height(0.3)
+                .inner(FEATHER_SIZE * 0.75).color(GOLD));
+    }
 
     /** The direction to a target, flat (along the ground); the way the seraph faces when it stands on top of it. */
     private Vec3 flatDirTo(LivingEntity target) {
@@ -477,8 +553,10 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * One lance at where {@code e} will be (on the ground, or where a flier flies): its circle fills while the crystal
-     * falls, then it shatters there, hitting everyone in the column it fell through.
+     * One lance at where {@code e} will be (on the ground, or where a flier flies): its circle fills while a thin, pale
+     * light aims at it from the sky; then the lance, a pillar of golden light, shoots down onto the circle
+     * ({@link #lanceSpec}) and, as it lands, strikes the column over the circle (what the circle shows) and lights the
+     * whole circle (a pool of light as big as it, {@link #shatter}), shattering into star shards there.
      */
     private void lanceAt(LivingEntity e) {
         Vec3 lead = lanceLead(e);
@@ -486,30 +564,131 @@ public class AstralSeraph extends FlyingBoss {
         Vec3 at = aimGround(new Vec3(lead.x + jx, 0, lead.z + jz), e);
         Telegraph zone = Telegraph.circle(at, LANCE_RADIUS);
         telegraph(zone, stageColor(), LANCE_FALL);
-        Fx.fall(sl(), at, crystal(), 1.6f, (float) LANCE_HEIGHT, LANCE_FALL);
+        Fx2.Spec pillar = lanceSpec(at);
+        runFx(guideSpec(at, LANCE_HEIGHT, LANCE_FALL));
+        later(LANCE_FALL - PILLAR_LEAD, () -> runFx(pillar));
         later(LANCE_FALL, () -> {
-            shatterBurst(at, 24);
+            shatter(at, LANCE_RADIUS, 10);
             for (LivingEntity hit : enemiesInColumn(zone, LANCE_HEIGHT)) strikeHazard(hit, LANCE_DAMAGE);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 2f, 0.8f);
         });
     }
 
     /**
-     * A star crystal falling harmlessly (the stage change's, during its scene: no zone and no hit, spec 1.6). Its shatter
-     * runs unless the seraph is dead (laterUnlessDead: an effect of the stage change, not of an attack).
+     * A lance falling harmlessly (the stage change's, during its scene: no zone and no hit, spec 1.6): its aim, its
+     * pillar of light and its shatter, unless the seraph is dead (laterUnlessDead: an effect of the stage change, not of
+     * an attack).
      */
     private void harmlessLance(Vec3 at) {
-        Fx.fall(sl(), at, crystal(), 1.6f, 18f, LANCE_FALL);
+        fx(guideSpec(at, LANCE_HEIGHT, LANCE_FALL));
+        laterUnlessDead(LANCE_FALL - PILLAR_LEAD, () -> fx(lanceSpec(at)));
         laterUnlessDead(LANCE_FALL, () -> {
-            shatterBurst(at, 16);
+            shatter(at, LANCE_RADIUS, 6);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.5f, 0.8f);
         });
     }
 
-    /** Crystal shards and a little glitter where a crystal shatters. */
+    /** A lance's pillar of light: from {@link #LANCE_HEIGHT} up straight down onto {@code at} ({@link #pillarSpec}). */
+    public static Fx2.Spec lanceSpec(Vec3 at) {
+        return pillarSpec(at, LANCE_HEIGHT, PILLAR_WIDTH, PILLAR_CORE);
+    }
+
+    /** A judgement strike's pillar of light: from {@link #BEAM_HEIGHT} up onto {@code at}, pulsing ({@link #pillarSpec}). */
+    public static Fx2.Spec judgementSpec(Vec3 at) {
+        return pillarSpec(at, BEAM_HEIGHT, JUDGEMENT_WIDTH, JUDGEMENT_CORE).with(Fx2.PULSE);
+    }
+
+    /** A pillar of golden light from {@code height} blocks up onto {@code at}, {@link #PILLAR_TICKS} long. */
+    static Fx2.Spec pillarSpec(Vec3 at, double height, double width, double core) {
+        return Fx2.beam(at.add(0, height, 0), at, width, PILLAR_TICKS).inner(core).color(GOLD);
+    }
+
+    /** The thin, pale, flickering light that aims a strike from the sky at its circle while it fills (looks only). */
+    public static Fx2.Spec guideSpec(Vec3 at, double height, int ticks) {
+        return Fx2.beam(at.add(0, height, 0), at, 0.16, ticks).inner(0.05).color(PALE_GOLD).with(Fx2.PULSE);
+    }
+
+    /**
+     * Where a pillar of light lands: the whole circle lights up (a pool of light exactly the circle's size: what it strikes
+     * is what lights), star shards burst over it.
+     */
+    private void shatter(Vec3 at, double radius, int shards) {
+        fx(Fx2.debris(at.add(0, 0.4, 0), at, radius + 0.4, Fx2.Piece.STAR, 26).count(shards).height(1.4).inner(0.27));
+        fx(impactSpec(at, radius));
+    }
+
+    /** The pool of light a pillar of light lands in: as big as its circle, a moment long. A GameTest hook too. */
+    public static Fx2.Spec impactSpec(Vec3 at, double radius) {
+        return Fx2.pool(at, radius, 14).height(0.2).material(Fx2.Material.LIGHT).color(NOVA_GOLD);
+    }
+
+    /** Crystal chips where a crystal appears or shatters (an accent). */
     private void shatterBurst(Vec3 at, int bits) {
         sl().sendParticles(crystalBits(), at.x, at.y + 0.5, at.z, bits, 0.6, 0.6, 0.6, 0.2);
-        sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.5, at.z, bits / 3, 0.8, 0.6, 0.8, 0.5);
+    }
+
+    /** Starts an effect of the running attack ({@link #runFx}: stopped if the attack is cut short). */
+    private Fx2.Handle runFx(Fx2.Spec spec) {
+        Fx2.Handle h = fx(spec);
+        runFx.add(h);
+        return h;
+    }
+
+    /**
+     * The running attack ends: cut short (a stagger, a scene, its target lost, another forced over it; its delayed hits
+     * are dropped), its effects stop now and fade out; finished, they run out on their own (a pillar thins, a trail
+     * fades).
+     */
+    private void endRunFx() {
+        if (attackEndedEarly()) runFx.forEach(Fx2.Handle::stop);
+        runFx.clear();
+    }
+
+    /** The running attack's effects still running: a GameTest hook. */
+    public List<Fx2.Handle> runFx() {
+        return runFx.stream().filter(Fx2.Handle::running).toList();
+    }
+
+    /**
+     * A fan of rays of light from {@code o} down over a cone zone, for a moment: the cone a blow sweeps, drawn the instant
+     * it lands.
+     */
+    private void rays(Vec3 o, Telegraph zone, Vec3 dir, double halfAngle, double reach, int n) {
+        for (int k = 0; k < n; k++) {
+            double a = Math.toRadians(-halfAngle * 0.9 + 1.8 * halfAngle * k / (n - 1));
+            Vec3 end = zone.origin().add(dir.yRot((float) a).scale(reach * 0.95)).add(0, 0.15, 0);
+            fx(Fx2.beam(o, end, 0.2, 7).inner(0.06).color(GOLD));
+        }
+    }
+
+    /**
+     * A spray of golden feathers of light ({@code Fx2.Piece.FEATHER}, tinted: they glow) from {@code from}, swinging down
+     * on the air toward {@code to} (within {@code spread} of it), fading after {@code ticks}.
+     */
+    private void feathers(Vec3 from, Vec3 to, double spread, int count, int ticks) {
+        fx(Fx2.debris(from, to, spread, Fx2.Piece.FEATHER, ticks).count(count).height(0.6).inner(FEATHER_SIZE).color(GOLD));
+    }
+
+    /** How big its feathers of light are (blocks): a blade feather, twice a plain feather's size, to read in a fight. */
+    public static final double FEATHER_SIZE = 0.55;
+    /**
+     * Where a cone's feathers are thrown from (blocks over the cone's apex, along it), and how long they fly: low over
+     * the cone, so they sweep out over it (a feather falls slowly: thrown from the chest they would drift at its height).
+     */
+    public static final double CONE_FEATHERS_UP = 2.2, CONE_FEATHERS_OUT = 1.5;
+    public static final int CONE_FEATHERS_TICKS = 30;
+
+    /**
+     * Three sprays of golden feathers of light sweeping out over a cone zone (low over it, to its far half), {@code count}
+     * a spray: the blow's feathers flying over what it strikes.
+     */
+    private void coneFeathers(Telegraph zone, Vec3 dir, double halfAngle, double reach, int count) {
+        Vec3 from = zone.origin().add(dir.scale(CONE_FEATHERS_OUT)).add(0, CONE_FEATHERS_UP, 0);
+        for (int n = -1; n <= 1; n++) {
+            Vec3 d = dir.yRot((float) Math.toRadians(n * halfAngle * 0.55));
+            fx(Fx2.debris(from, zone.origin().add(d.scale(reach * 0.7)), 2.4, Fx2.Piece.FEATHER, CONE_FEATHERS_TICKS).count(count)
+                    .height(0.25).inner(FEATHER_SIZE).color(GOLD));
+        }
     }
 
     /**
@@ -520,7 +699,10 @@ public class AstralSeraph extends FlyingBoss {
     private void gust(Telegraph zone, Vec3 dir) {
         Vec3 o = chest();
         Vec3 down = zone.origin().add(dir.scale(GUST_REACH * 0.6)).subtract(o).normalize();
-        Fx.cone(sl(), ParticleTypes.CLOUD, o, down, GUST_REACH, 4, 28);
+        // Its wings beat light down the whole cone (a fan of rays, for a moment), golden feathers torn off and blown down
+        // it, a few clouds of the air it moved.
+        rays(o, zone, dir, GUST_HALF_ANGLE, GUST_REACH, 7);
+        coneFeathers(zone, dir, GUST_HALF_ANGLE, GUST_REACH, 7);
         for (LivingEntity e : enemiesIn(zone)) {
             hitTarget(e, GUST_DAMAGE);
             e.push(dir.x * GUST_PUSH, GUST_LIFT, dir.z * GUST_PUSH);
@@ -573,11 +755,11 @@ public class AstralSeraph extends FlyingBoss {
             Vec3 second = from.add(dir.scale(DIVE_SPACING));
             telegraph(Telegraph.line(second, from.add(dir.scale(length)), DIVE_HALF_WIDTH), stageColor(), segments - 1);
         }
+        runFx(diveTrail(from, dir, length, segments));
         playSound(SoundEvents.PHANTOM_BITE, 2f, 0.6f);
         for (int k = 0; k < segments; k++) {
             Vec3 a = from.add(dir.scale(k * DIVE_SPACING)), z = from.add(dir.scale((k + 1) * DIVE_SPACING));
             Runnable pass = () -> {
-                sl().sendParticles(ParticleTypes.WAX_ON, a.x, a.y + 0.6, a.z, 4, 0.5, 0.3, 0.5, 0.05);
                 for (LivingEntity e : enemiesIn(Telegraph.line(a, z, DIVE_HALF_WIDTH))) {
                     if (hit.contains(e.getUUID()) || !strike(e, DIVE_DAMAGE)) continue; // swallowed: tried again further on
                     hit.add(e.getUUID());
@@ -588,6 +770,16 @@ public class AstralSeraph extends FlyingBoss {
             if (k == 0) pass.run();
             else later(k, pass);
         }
+    }
+
+    /**
+     * The dive's streak of light: at its chest's height along the strip, its head with the seraph (one segment a tick:
+     * a tube's head comes in a quarter of its life), thin where it began, broad where it ends, fading back to front after.
+     */
+    private Fx2.Spec diveTrail(Vec3 from, Vec3 dir, double length, int segments) {
+        double h = 0.2 + getBbHeight() * 0.55;
+        return Fx2.tube(from.add(0, h, 0), from.add(dir.scale(length)).add(0, h, 0), 0.16, 4 * segments).inner(0.5)
+                .material(Fx2.Material.LIGHT).color(GOLD);
     }
 
     /**
@@ -615,9 +807,18 @@ public class AstralSeraph extends FlyingBoss {
         disc = plates;
         playSound(SoundEvents.TRIDENT_THROW.value(), 2f, 1.4f);
         int total = DISC_OUT + DISC_HANG + DISC_BACK;
+        // Its light: a streak behind it on its way out (a tube's head comes in a quarter of its life: with the disc), a
+        // ring of light where it hangs, and a streak back with it; each goes as the disc turns or is caught.
+        Vec3 lift = new Vec3(0, DISC_HEIGHT, 0);
+        Fx2.Handle[] trail = {runFx(discTrail(from.add(lift), to.add(lift), DISC_OUT))};
         for (int k = 0; k <= total; k++) {
             int step = k;
             Runnable fly = () -> {
+                if (step == DISC_OUT) runFx(Fx2.pool(to.add(lift).add(0, -0.08, 0), 1.15, DISC_HANG + 7).inner(0.72)
+                        .material(Fx2.Material.LIGHT).color(GOLD));
+                if (step == DISC_OUT + DISC_HANG - 1) trail[0].stop();
+                if (step == DISC_OUT + DISC_HANG) trail[0] = runFx(discTrail(to.add(lift), from.add(lift), DISC_BACK));
+                if (step == total) trail[0].stop();
                 boolean outward = step < DISC_OUT + DISC_HANG;
                 double u = step <= DISC_OUT ? step / (double) DISC_OUT
                         : outward ? 1 : 1 - (step - DISC_OUT - DISC_HANG) / (double) DISC_BACK;
@@ -638,6 +839,11 @@ public class AstralSeraph extends FlyingBoss {
         }
     }
 
+    /** The disc's streak of light from {@code a} to {@code b}, its head with the disc ({@code ticks} on the way). */
+    private static Fx2.Spec discTrail(Vec3 a, Vec3 b, int ticks) {
+        return Fx2.tube(a, b, 0.2, 4 * ticks).material(Fx2.Material.LIGHT).color(GOLD);
+    }
+
     /** One plate of the disc: a flat golden square spun {@code spin} radians, {@code offset} from where it appeared. */
     private static Transformation discShape(Vec3 offset, float spin) {
         Quaternionf rot = new Quaternionf().rotateY(spin);
@@ -647,21 +853,23 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
-     * The nova's ring: it starts at the impact under the seraph and grows {@link #NOVA_SPEED} blocks a tick to
-     * {@link #NOVA_RADIUS}; each tick it hits whoever its band crosses (on the ground: jumping clears it), once. A zone the
-     * size of the nova fills with the ring's front. The steps come through later(), so a cut nova stops.
+     * The nova's ring of light ({@link #novaSpec}): it started a tick before the impact under the seraph and races out
+     * {@link #NOVA_SPEED} blocks a tick past {@link #NOVA_RADIUS}; each tick it hits whoever its band crosses now, read
+     * from the ring drawn ({@code Fx2Hits.poolRadius} and {@code poolInner}: step k is the ring k + 1 ticks into it, its
+     * middle at k times the speed, {@link #NOVA_BAND} each side of it), on the ground (jumping clears it), once. A zone
+     * the size of the nova fills with the ring's front. The steps come through later(), so a cut nova stops (and its
+     * ring with it).
      */
     private void nova() {
         Vec3 c = novaCentre;
+        Fx2.Spec ringFx = novaRing != null ? novaRing : novaSpec(c);
         Set<UUID> hit = new HashSet<>();
         telegraph(Telegraph.circle(c, NOVA_RADIUS), stageColor(), NOVA_TICKS);
         playSound(SoundEvents.BEACON_DEACTIVATE, 3f, 1.6f);
         for (int k = 0; k <= NOVA_TICKS; k++) {
             int step = k;
             Runnable ring = () -> {
-                double r = step * NOVA_SPEED;
-                if (step % 2 == 0) Fx.ring(sl(), ParticleTypes.WAX_ON, c, r, 12 + (int) (r * 2), 0.4);
-                Telegraph band = Telegraph.ring(c, Math.max(0, r - NOVA_BAND), r + NOVA_BAND);
+                Telegraph band = novaBand(ringFx, step);
                 for (LivingEntity e : enemiesIn(band)) {
                     if (e.getY() - c.y > NOVA_JUMP || hit.contains(e.getUUID())) continue;
                     if (strikeHazard(e, NOVA_DAMAGE)) hit.add(e.getUUID()); // swallowed: tried again while the band crosses it
@@ -673,19 +881,31 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     /**
+     * The nova's ring of light: a ring pool on the ground at {@code c} spreading at constant speed ({@code Fx2.SPREAD}),
+     * {@link #NOVA_SPEED} blocks a tick over {@link #NOVA_FX_TICKS}, its band {@code 2 NOVA_BAND} wide.
+     */
+    public static Fx2.Spec novaSpec(Vec3 c) {
+        double r = NOVA_SPEED * NOVA_FX_TICKS;
+        return Fx2.pool(c, r, NOVA_FX_TICKS).inner(r - 2 * NOVA_BAND).height(0.3).material(Fx2.Material.LIGHT).color(NOVA_GOLD)
+                .with(Fx2.SPREAD);
+    }
+
+    /** What the nova's step {@code k} strikes: the band of its ring drawn now, k + 1 ticks into it. A GameTest hook too. */
+    public static Telegraph novaBand(Fx2.Spec ring, int k) {
+        return Telegraph.ring(ring.from(), Fx2Hits.poolInner(ring, k + 1), Fx2Hits.poolRadius(ring, k + 1));
+    }
+
+    /**
      * The feather storm's volleys: now, then every {@link #FEATHER_GAP} ticks (each lands on a player still in the cone);
-     * each hits everyone in the zone it showed once (on the ground, or at a flier's height).
+     * each hits everyone in the zone it showed once (on the ground, or at a flier's height). Each volley throws three
+     * sprays of golden feathers of light down the cone, fanning out over it.
      */
     private void featherVolleys(Telegraph zone, Vec3 dir) {
         for (int k = 0; k < FEATHER_VOLLEYS; k++) {
             Runnable volley = () -> {
                 Vec3 from = position().add(0, getBbHeight() * 0.6, 0);
-                for (int n = 0; n < 8; n++) {
-                    double a = Math.toRadians((random.nextDouble() * 2 - 1) * FEATHER_HALF_ANGLE * 0.9);
-                    double r = FEATHER_REACH * (0.45 + random.nextDouble() * 0.5);
-                    Vec3 to = zone.origin().add(dir.yRot((float) a).scale(r)).add(0, 0.3, 0);
-                    blade(from, to, 6);
-                }
+                rays(from, zone, dir, FEATHER_HALF_ANGLE, FEATHER_REACH, 5); // the volley lands: light down the cone
+                coneFeathers(zone, dir, FEATHER_HALF_ANGLE, FEATHER_REACH, 10);
                 for (LivingEntity e : enemiesIn(zone)) hitTarget(e, FEATHER_DAMAGE);
                 playSound(SoundEvents.ENDER_DRAGON_FLAP, 1.2f, 1.8f);
             };
@@ -694,60 +914,25 @@ public class AstralSeraph extends FlyingBoss {
         }
     }
 
-    /** A blade feather: a thin golden blade that flies from {@code from} to {@code to} in {@code ticks}, then goes. */
-    private void blade(Vec3 from, Vec3 to, int ticks) {
-        Vec3 d = to.subtract(from);
-        if (d.lengthSqr() < 1e-4) return;
-        Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f((float) d.x, (float) d.y, (float) d.z).normalize())
-                .rotateZ(random.nextFloat() * 3f);
-        Display.BlockDisplay b = Fx.block(sl(), from, Blocks.GOLD_BLOCK.defaultBlockState(), bladeShape(rot, new Vector3f()), ticks + 2);
-        b.setBrightnessOverride(new Brightness(15, 15));
-        Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
-        // The client needs its first state before the flight eases in (Fx.reshape): it starts 2 ticks after it appears.
-        later(2, () -> Fx.reshape(b, bladeShape(rot, way), Math.max(1, ticks - 2)));
-    }
-
-    private static Transformation bladeShape(Quaternionf rot, Vector3f at) {
-        return bladeShape(rot, at, 1f);
-    }
-
-    /** A blade feather {@code size} times its full size, centred on {@code at}, its length along rot's +z. */
-    private static Transformation bladeShape(Quaternionf rot, Vector3f at, float size) {
-        float w = 0.45f * size, h = 0.05f, l = 1.3f * size;
-        Vector3f t = new Vector3f(-w / 2f, -h / 2f, -l / 2f).rotate(rot).add(at);
-        return new Transformation(t, rot, new Vector3f(w, h, l), new Quaternionf());
-    }
-
     /**
      * One judgement strike's warning: a circle where its target is now (on the ground, or at a flier's height), full in
-     * {@link #BEAM_DELAY} ticks, when the beam comes down there and hits the whole column under the sky. Nothing for a
-     * target gone or no longer an enemy.
+     * {@link #BEAM_DELAY} ticks, a thin light aiming at it from the sky meanwhile; then the beam, a pulsing pillar of warm
+     * golden light, shoots down there ({@link #judgementSpec}), lights the whole circle and strikes its column (the whole
+     * column under the sky). Nothing for a target gone or no longer an enemy.
      */
     private void beamMark(LivingEntity t) {
         if (t == null || !t.isAlive() || t.level() != level() || !isEnemy(t)) return;
         Vec3 at = aimGround(t.position(), t);
         Telegraph zone = Telegraph.circle(at, BEAM_RADIUS);
         telegraph(zone, stageColor(), BEAM_DELAY);
+        Fx2.Spec pillar = judgementSpec(at);
+        runFx(guideSpec(at, BEAM_HEIGHT, BEAM_DELAY));
+        later(BEAM_DELAY - PILLAR_LEAD, () -> runFx(pillar));
         later(BEAM_DELAY, () -> {
-            beam(at);
+            shatter(at, BEAM_RADIUS, 7);
             for (LivingEntity e : enemiesInColumn(zone, BEAM_HEIGHT)) strikeHazard(e, BEAM_DAMAGE);
             playSound(SoundEvents.BEACON_DEACTIVATE, 2f, 0.8f);
         });
-    }
-
-    /** The beam: a column of warm light down from the sky onto {@code at}, narrowing away in a few ticks. */
-    private void beam(Vec3 at) {
-        float height = (float) BEAM_HEIGHT;
-        Display.BlockDisplay d = Fx.block(sl(), at, Blocks.YELLOW_STAINED_GLASS.defaultBlockState(), column(1.4f, height), 9);
-        d.setBrightnessOverride(new Brightness(15, 15));
-        d.setGlowingTag(true);
-        d.setGlowColorOverride(stageColor());
-        laterUnlessDead(3, () -> Fx.reshape(d, column(0.1f, height), 5));
-        sl().sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 0.3, at.z, 10, 0.8, 0.2, 0.8, 0.3);
-    }
-
-    private static Transformation column(float width, float height) {
-        return new Transformation(new Vector3f(-width / 2f, 0, -width / 2f), new Quaternionf(), new Vector3f(width, height, width), new Quaternionf());
     }
 
     // ------------------------------------------------------------------ the choir
@@ -790,11 +975,17 @@ public class AstralSeraph extends FlyingBoss {
             // A crystal on a pedestal of starlit starstone (so it stands out in the fight); refused either way, a well.
             boolean base = choir.set(p, Stars.STARLIT_STARSTONE.get().defaultBlockState());
             if (base && choir.set(p.above(), crystal())) {
-                shatterBurst(Vec3.atBottomCenterOf(p.above()), 10);
+                shatterBurst(Vec3.atBottomCenterOf(p.above()), 6);
+                // A column of light shoots up from it as it lights, and it glows on the ground round its pedestal while
+                // it stands (choirGlow: gone as it breaks).
+                Vec3 top = Vec3.atCenterOf(p.above());
+                fx(Fx2.beam(top, top.add(0, 9, 0), 0.7, 20).inner(0.22).color(GOLD));
+                choirGlow.put(p.above(), fx(choirGlowSpec(Vec3.atBottomCenterOf(p))));
             } else {
                 if (base) arena().restore(List.of(p));
                 Vec3 at = Vec3.atBottomCenterOf(p);
                 wells.add(at);
+                wellGlow.add(fx(choirGlowSpec(at))); // no crystal to break: kept until the burst
                 Hazard.start(this, Telegraph.circle(at, 1.2), CHOIR_TICKS, 20,
                         e -> e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 30, 0), this));
             }
@@ -805,6 +996,19 @@ public class AstralSeraph extends FlyingBoss {
         choirWarned = false;
         choirWells.clear();
         choirWells.addAll(wells);
+    }
+
+    /** Ends the choir's glows (its burst, or nothing left to burst). */
+    private void endChoirGlow() {
+        choirGlow.values().forEach(Fx2.Handle::stop);
+        choirGlow.clear();
+        wellGlow.forEach(Fx2.Handle::stop);
+        wellGlow.clear();
+    }
+
+    /** The glow of light on the ground round a choir crystal's pedestal (or on its well) for the choir's whole time. */
+    public static Fx2.Spec choirGlowSpec(Vec3 at) {
+        return Fx2.pool(at, 1.6, CHOIR_TICKS).inner(0.4).material(Fx2.Material.LIGHT).color(GOLD);
     }
 
     /** The choir's burst time (game time), or -1: a GameTest hook. */
@@ -844,11 +1048,20 @@ public class AstralSeraph extends FlyingBoss {
     private void choirBurst(List<Vec3> wells) {
         List<Vec3> at = new ArrayList<>(wells);
         for (BlockPos p : choirCrystals()) at.add(Vec3.atBottomCenterOf(p.below())); // on the ground, at its pedestal
-        if (at.isEmpty()) return;
+        if (at.isEmpty()) {
+            endChoirGlow();
+            return;
+        }
         Set<UUID> hit = new HashSet<>();
+        endChoirGlow();
         asUltimate(() -> {
             for (Vec3 c : at) {
-                shatterBurst(c.add(0, 1, 0), 30);
+                // A shell of light bursting out over the circle the burst strikes (its overshoot ends at the circle's
+                // edge), star shards flung over it, glints.
+                fx(Fx2.dome(c, CHOIR_BURST_REACH / StarFx.SHELL_SWELL, 14).height(2.8).material(Fx2.Material.LIGHT).color(NOVA_GOLD)
+                        .with(Fx2.RIM));
+                fx(Fx2.debris(c.add(0, 1, 0), c, CHOIR_BURST_REACH - 0.4, Fx2.Piece.STAR, 30).count(10).height(1.6).inner(0.18));
+                shatterBurst(c.add(0, 1, 0), 10);
                 for (LivingEntity e : enemiesIn(Telegraph.circle(c, CHOIR_BURST_REACH))) {
                     // Once, from the first crystal whose burst lands on it (a swallowed one leaves it to the next).
                     if (!hit.contains(e.getUUID()) && strikeHazard(e, CHOIR_BURST_DAMAGE)) hit.add(e.getUUID());
@@ -938,7 +1151,11 @@ public class AstralSeraph extends FlyingBoss {
                         radiantWell(bottom);
                         return;
                     }
-                    if (r == PILLAR_HEIGHT - 1) shatterBurst(Vec3.atBottomCenterOf(at), 8);
+                    if (r == PILLAR_HEIGHT - 1) {
+                        shatterBurst(Vec3.atBottomCenterOf(at), 6);
+                        Vec3 top = Vec3.atCenterOf(at);
+                        fx(Fx2.beam(top, top.add(0, 8, 0), 0.6, 18).inner(0.2).color(GOLD));
+                    }
                     playSound(SoundEvents.AMETHYST_BLOCK_PLACE, 1.5f, 0.6f + 0.15f * r);
                 };
                 if (r == 0) place.run();
@@ -962,11 +1179,17 @@ public class AstralSeraph extends FlyingBoss {
      */
     private void radiantWell(BlockPos bottom) {
         Vec3 at = Vec3.atBottomCenterOf(bottom);
+        fx(wellSpec(at)); // a pool of light over the well's circle for its whole time (a late joiner gets it too)
         Hazard.start(this, Telegraph.circle(at, WELL_RADIUS), WELL_TICKS, WELL_EVERY, e -> {
             if (inScene()) return;
             strikeHazard(e, WELL_DAMAGE);
-            sl().sendParticles(ParticleTypes.WAX_ON, e.getX(), e.getY() + 0.5, e.getZ(), 6, 0.3, 0.4, 0.3, 0.2);
+            fx(Fx2.beam(e.position().add(0, 6, 0), e.position(), 0.5, 8).inner(0.16).color(GOLD)); // a shaft of its light comes down on whom it burns
         });
+    }
+
+    /** A radiant well's pool of light: over its circle, for its whole time. */
+    public static Fx2.Spec wellSpec(Vec3 at) {
+        return Fx2.pool(at, WELL_RADIUS, WELL_TICKS).material(Fx2.Material.LIGHT).color(GOLD);
     }
 
     /**
@@ -1018,9 +1241,18 @@ public class AstralSeraph extends FlyingBoss {
             List<BlockPos> choir = choirCrystals();
             for (BlockPos p : choir) {
                 heal(getMaxHealth() * CHOIR_HEAL);
-                Fx.line(s, ParticleTypes.GLOW, Vec3.atCenterOf(p), chest, 1.2);
+                // each heal a pulse of light from the crystal into it (short: it flies on)
+                fx(Fx2.beam(Vec3.atCenterOf(p), chest, 0.32, 8).inner(0.11).color(GOLD).with(Fx2.PULSE));
             }
             if (!choir.isEmpty()) playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 1.4f);
+        }
+        if (tickCount % 10 == 0 && !choirGlow.isEmpty()) { // a crystal broken: its glow goes with it
+            List<BlockPos> standing = choirCrystals();
+            choirGlow.entrySet().removeIf(en -> {
+                if (standing.contains(en.getKey())) return false;
+                en.getValue().stop();
+                return true;
+            });
         }
         if (tickCount % 10 == 0 && level().getGameTime() >= pillarsRising) {
             for (int k = 0; k < PILLARS; k++) {
@@ -1030,7 +1262,7 @@ public class AstralSeraph extends FlyingBoss {
                 if (crystal == null) {
                     crumble(PILLAR + k, blocks);
                 } else if (tickCount % 20 == 0) {
-                    Fx.line(s, ParticleTypes.WAX_ON, Vec3.atCenterOf(crystal), chest, 1.6);
+                    fx(Fx2.beam(Vec3.atCenterOf(crystal), chest, 0.14, 8).inner(0.05).color(PALE_GOLD)); // its ward's thread
                 }
             }
         }
@@ -1049,15 +1281,51 @@ public class AstralSeraph extends FlyingBoss {
     // ------------------------------------------------------------------ stage changes
 
     /**
-     * A stage change, in its TRANSITION scene: no damage and no push. Star crystals fall harmlessly round each player
-     * (no zone, no hit), and as stage 2 begins the crystal pillars rise ({@link #raisePillars}).
+     * A stage change, in its TRANSITION scene: no damage and no push. As its clip bursts open (stage 2) or beats down
+     * (stage 3), a shell of light swells off it and golden feathers fly off to its sides and behind it
+     * ({@link #stageFeathers}); lances of light fall harmlessly round each player (no zone, no hit), and as stage 2
+     * begins the crystal pillars rise ({@link #raisePillars}).
      */
     @Override
     protected void onPhaseChange(int phase) {
-        if (!(level() instanceof ServerLevel s)) return;
-        s.sendParticles(ParticleTypes.WAX_ON, getX(), getY() + 1.5, getZ(), 40, 2.5, 2.5, 2.5, 0.15);
+        if (!(level() instanceof ServerLevel)) return;
+        laterUnlessDead(sceneTickOf(BossScene.TRANSITION, phase == 1 ? PHASE2_BURST : PHASE3_BEAT), this::stageFeathers);
         for (Player p : playersNear(40)) harmlessLance(lowGround(p.position(), p.getY()));
         if (phase == 1) raisePillars();
+    }
+
+    /**
+     * The seraph's own burst as a stage change begins, in place of the framework's ground ring: a ring of golden light
+     * racing out over the ground under it ({@code Fx2.SPREAD}) as far as the shockwave pushes, low under it so it never
+     * hides the seraph above the title card.
+     */
+    @Override
+    protected void stageBurst(ServerLevel sl) {
+        fx(StarFx.stageRing(lowGround(position(), getY()), SHOCKWAVE_RADIUS + getBbWidth() / 2, 1.6, Fx2.Material.LIGHT, GOLD));
+        playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.6f, 0.7f); // the framework's boom, kept
+        playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.5f);
+    }
+
+    /** The stage change's burst on its clip's beat: a shell of light swelling off it, feathers flying off its wings. */
+    private void stageFeathers() {
+        Vec3 c = modelPoint(new Vec3(0, 34, 4)); // the wing roots
+        double r = 4.5;
+        fx(StarFx.bubble(c, r, 12, NOVA_GOLD).with(Fx2.SPREAD));
+        wingSprays(c, UNFURL_SPRAYS, 4.5, 5, 28);
+        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.7f);
+    }
+
+    /**
+     * Sprays of golden feathers from {@code c} out to the seraph's sides and behind it (70 to 290 degrees from where it
+     * faces): never at the players watching it, nor across a title card under it.
+     */
+    private void wingSprays(Vec3 c, int sprays, double reach, int count, int ticks) {
+        float face = yBodyRot * Mth.DEG_TO_RAD;
+        for (int k = 0; k < sprays; k++) {
+            double a = face + Math.PI / 2 + Math.toRadians(70 + 220.0 * k / (sprays - 1)) + (random.nextDouble() - 0.5) * 0.2;
+            Vec3 out = new Vec3(Math.cos(a), 0, Math.sin(a));
+            feathers(c.add(out.scale(1.3)), c.add(out.scale(reach)).add(0, -1.5, 0), 1.2, count, ticks);
+        }
     }
 
     // ------------------------------------------------------------------ animations, the intro and the death
@@ -1082,8 +1350,6 @@ public class AstralSeraph extends FlyingBoss {
      * wings bursts open.
      */
     public static final int INTRO_UNFURL = 15;
-    /** Feathers that fly off as the cocoon opens (and as it dissolves in its death), and how many ticks they fly. */
-    public static final int UNFURL_FEATHERS = 10, DISSOLVE_FEATHERS = 12, FEATHER_FLIGHT = 10;
 
     /** Intro tick on which the cocoon opens: the clip's {@link #INTRO_UNFURL}, shown {@link #clipLag()} ticks behind the scene. */
     public int introUnfurl() {
@@ -1103,36 +1369,19 @@ public class AstralSeraph extends FlyingBoss {
         laterUnlessRemoved(introUnfurl(), this::unfurl);
     }
 
-    /** The feathers of the opening cocoon, and its chime. */
+    /**
+     * The opening cocoon: sprays of golden feathers of light fly off it to its sides and behind it
+     * ({@link #UNFURL_SPRAYS}), a few glints, its chime.
+     */
     private void unfurl() {
         Vec3 c = modelPoint(new Vec3(0, 34, 4)); // the wing roots, behind its chest
-        float face = yBodyRot * Mth.DEG_TO_RAD;
-        for (int k = 0; k < UNFURL_FEATHERS; k++) {
-            // From its right side round its back to its left side: 70 to 290 degrees away from where it faces.
-            double a = face + Math.PI / 2 + Math.toRadians(70 + 220.0 * k / (UNFURL_FEATHERS - 1)) + (random.nextDouble() - 0.5) * 0.2;
-            Vec3 out = new Vec3(Math.cos(a), 0.2 + random.nextDouble() * 0.3, Math.sin(a)).normalize();
-            drift(c.add(out.scale(1.4)), c.add(out.scale(4.2 + random.nextDouble())), FEATHER_FLIGHT, 0.8f);
-        }
-        sl().sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 12, 1.4, 0.8, 1.4, 0.3);
+        wingSprays(c, UNFURL_SPRAYS, 4.2, 4, FEATHER_LIFE);
         playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 3f, 0.8f);
         playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 1.2f);
     }
 
-    /**
-     * A golden feather of a scene (the intro's, the death's): a thin blade {@code size} times a blade feather's size, from
-     * {@code from} to {@code to} in {@code ticks}, shrinking as it goes, then gone. Its flight starts 2 ticks after it
-     * appears (the client's first state) and is a scene clip's own effect (laterUnlessRemoved: also while the seraph dies).
-     */
-    private void drift(Vec3 from, Vec3 to, int ticks, float size) {
-        Vec3 d = to.subtract(from);
-        if (d.lengthSqr() < 1e-4) return;
-        Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f((float) d.x, (float) d.y, (float) d.z).normalize())
-                .rotateZ(random.nextFloat() * 3f);
-        Display.BlockDisplay b = Fx.block(sl(), from, Blocks.GOLD_BLOCK.defaultBlockState(), bladeShape(rot, new Vector3f(), size), ticks + 2);
-        b.setBrightnessOverride(new Brightness(15, 15));
-        Vector3f way = new Vector3f((float) d.x, (float) d.y, (float) d.z);
-        laterUnlessRemoved(2, () -> Fx.reshape(b, bladeShape(rot, way, 0.3f * size), Math.max(1, ticks - 2)));
-    }
+    /** Ticks a scene's feathers drift (the intro's, the stage changes', the death's) before they are gone. */
+    public static final int FEATHER_LIFE = 26;
 
     /**
      * Ticks of the "death" clip (astral_seraph_anims.py reads them from the timings export): the blow, each wing pair
@@ -1173,7 +1422,7 @@ public class AstralSeraph extends FlyingBoss {
         setDeltaMovement(0, rise ? DEATH_RISE : 0, 0);
         if (deathTime == beats.blow()) {
             Vec3 c = modelPoint(new Vec3(0, 31, -5));
-            sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 8, 0.4, 0.4, 0.4, 0.2);
+            fx(StarFx.bubble(c, 0.9, 8, NOVA_GOLD)); // a glint
             playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 2f, 0.6f);
         }
         for (int k = 0; k < beats.wings().length; k++) {
@@ -1181,24 +1430,23 @@ public class AstralSeraph extends FlyingBoss {
             Vec3 right = DEATH_WING_AT.get(k);
             for (Vec3 px : List.of(right, new Vec3(-right.x, right.y, right.z))) {
                 Vec3 p = modelPoint(px.add(0, 0, 4)); // behind the wing's plane, clear of the body
-                for (int n = 0; n < 2; n++) {
-                    Vec3 to = p.add((random.nextDouble() - 0.5) * 1.2, -2.2 - random.nextDouble(), (random.nextDouble() - 0.5) * 1.2);
-                    drift(p, to, 12, 0.45f);
-                }
-                sl.sendParticles(ParticleTypes.WAX_ON, p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.1);
+                feathers(p, p.add(0, -2.6, 0), 0.8, 3, FEATHER_LIFE);
             }
             playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 1.6f, 1.2f - 0.15f * k);
         }
         if (deathTime == beats.fall()) playSound(SoundEvents.PHANTOM_FLAP, 2f, 0.5f);
         if (deathTime == beats.dissolve()) {
+            // It dissolves into light: a burst of light from where its chest has fallen to, a ring of feathers, starlight
+            // falling.
             Vec3 c = modelPoint(DEATH_CORE);
-            for (int k = 0; k < DISSOLVE_FEATHERS; k++) {
-                double a = Math.PI * 2 * k / DISSOLVE_FEATHERS + random.nextDouble() * 0.4;
-                Vec3 out = new Vec3(Math.cos(a), 0.1 + random.nextDouble() * 0.6, Math.sin(a)).normalize();
-                drift(c.add(out.scale(0.9)), c.add(out.scale(3.5 + random.nextDouble() * 1.5)), FEATHER_FLIGHT, 0.55f);
+            fx(StarFx.bubble(c, 2.2, 16, NOVA_GOLD));
+            for (int k = 0; k < DISSOLVE_SPRAYS; k++) {
+                double a = Math.PI * 2 * k / DISSOLVE_SPRAYS + random.nextDouble() * 0.4;
+                Vec3 out = new Vec3(Math.cos(a), 0, Math.sin(a));
+                feathers(c.add(out.scale(0.9)), c.add(out.scale(4.2)).add(0, -1.5, 0), 1.0, 3, FEATHER_LIFE);
             }
-            sl.sendParticles(ParticleTypes.GLOW, c.x, c.y, c.z, 24, 0.8, 0.8, 0.8, 0.15);
-            sl.sendParticles(ParticleTypes.WAX_ON, c.x, c.y, c.z, 20, 1.0, 1.0, 1.0, 0.3);
+            fx(Fx2.debris(c, lowGround(c, c.y), 3.5, Fx2.Piece.STAR, 40).count(12).height(1.2).inner(0.15));
+            sl.sendParticles(ParticleTypes.GLOW, c.x, c.y, c.z, 8, 0.8, 0.8, 0.8, 0.15);
             playSound(SoundEvents.AMETHYST_CLUSTER_BREAK, 3f, 0.6f);
             playSound(SoundEvents.BEACON_DEACTIVATE, 2.5f, 1.2f);
         }
@@ -1333,6 +1581,9 @@ public class AstralSeraph extends FlyingBoss {
         choirWarnings.clear();
         choirWells.clear();
         choirBurstAt = -1;
+        choirGlow.clear(); // its effects all ended with the death (CelestialBoss.die)
+        wellGlow.clear();
+        runFx.clear();
     }
 
     @Override

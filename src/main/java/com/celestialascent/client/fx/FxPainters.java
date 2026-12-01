@@ -38,6 +38,16 @@ public final class FxPainters {
     }
 
     /**
+     * How bright the sky is this frame (0 night, 1 full day; {@code FxRenderer} from the level's sky darkening): light
+     * beams and streaks get a daylight boost ({@code BeamPainter}, {@code SheetPainter}) so they still read against a
+     * bright sky. 0 by default.
+     */
+    public void daylight(float day) {
+        beams.daylight = Math.max(0, Math.min(1, day));
+        sheets.daylight = beams.daylight;
+    }
+
+    /**
      * What one effect keeps between frames: its bolt's lines for the stroke last drawn, a volume's radius of full density
      * and its veils.
      */

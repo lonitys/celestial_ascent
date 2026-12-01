@@ -813,12 +813,13 @@ public final class Fx2PaintTests {
      * The bosses' stage-3 mixes (the reviewer's table, with the real estimates) hold at high through the budget: nothing
      * lowered, nothing a silhouette, the camera standing in the volume. These are hand-written for the budget alone; the
      * real mixes (each boss's own running effects as its heaviest moves play out, four players, at high, medium and low)
-     * are {@code TitansFxMixTests} (Tide, Frost) and {@code StormTitanTests} / {@code MagmaTitanTests}
-     * {@code .stageThreeMixHoldsAtHigh}. Tide and Frost: their stage-c effects as the attacks make them (the pre-rolled
+     * are {@code TitansFxMixTests} (Tide, Frost), {@code StormTitanTests} / {@code MagmaTitanTests}
+     * {@code .stageThreeMixHoldsAtHigh} (Storm, Magma) and {@code StarsFxMixTests} (the Seraph, the Leviathan, the Herald,
+     * which have no hand-written mix here). Tide and Frost: their stage-c effects as the attacks make them (the pre-rolled
      * tsunami, the sea storm and a bubble; the whirlpool in the storm; the undertow's waves and crash; the blizzard,
      * absolute zero and the triple slam with the glacier walls' crystals); Storm: the closing eye wall (cloud), its storm's
      * rain of 28, 4 bolts and 6 arcs; Magma: 3 pools, 4 stream segments, embers of 16 and of its heat, 3 fissure walls,
-     * bombs and rock; the Sentinel, the Seraph and the Nebula's.
+     * bombs and rock; the Sentinel's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bossStageThreeMixesHoldAtHigh(GameTestHelper h) {
@@ -828,7 +829,6 @@ public final class Fx2PaintTests {
         Spec arc = Fx2.arc(o.add(0, 2, 0), o.add(5, 3, 1), 20).seed(13);
         Spec bolt = Fx2.bolt(o.add(3, 28, 0), o, 8).with(Fx2.FLASH).seed(12);
         Spec laser = Fx2.beam(o.add(0, 3, 0), o.add(0, 0, 20), 0.42, 60).color(0xFF3A3A).with(Fx2.PULSE).seed(26);
-        Spec lance = Fx2.beam(o.add(0, 30, 0), o, 0.8, 30).seed(34);
         Spec lavaPool = Fx2.pool(o, 4.5, 400).material(Material.LAVA).seed(19);
         Map<String, List<Spec>> mixes = new java.util.LinkedHashMap<>();
         // The Tide Titan's stage-3 effects (stage c): the pre-rolled tsunami (6.5 over the stage-3 tide's 2 blocks of water,
@@ -900,11 +900,7 @@ public final class Fx2PaintTests {
                 Fx2.debris(o.add(0, 2, 0), o, 6, Fx2.Piece.ROCK, 44).count(14).seed(48)));
         mixes.put("Sentinel", List.of(laser, laser.seed(27), laser.seed(28), laser.seed(29), arc, arc.seed(30), arc.seed(31),
                 Fx2.debris(o.add(0, 4, 0), o.add(0, 0, 8), 4, Fx2.Piece.ROCK, 60).seed(32), Fx2.debris(o.add(0, 4, 0), o.add(4, 0, 8), 4, Fx2.Piece.ARMOR, 60).seed(33)));
-        mixes.put("Seraph", List.of(lance, lance.seed(38), lance.seed(39), lance.seed(40), lance.seed(41), lance.seed(42),
-                Fx2.beam(o.add(0, 40, 0), o, 2.5, 80).seed(35), Fx2.pool(o.add(0, 6, 0), 6, 200).material(Material.LIGHT).seed(36),
-                Fx2.debris(o.add(0, 8, 0), o, 10, Fx2.Piece.FEATHER, 120).count(60).seed(37)));
-        mixes.put("Nebula", List.of(Fx2.stardust(o, 10, 6, 100).density(2).seed(43), Fx2.debris(o.add(0, 20, 0), o, 12, Fx2.Piece.STAR, 60).seed(44),
-                Fx2.wave(o, o.add(0, 0, 20), 6, 4, 30).material(Material.NEBULA).seed(45), Fx2.funnel(o, 8, 10, 60).material(Material.NEBULA).seed(46)));
+        // the Stars bosses' stage-3 mixes are their real running effects at four players: StarsFxMixTests
         for (var mix : mixes.entrySet()) {
             FxBudget budget = new FxBudget();
             List<FxBudget.Item> l = new ArrayList<>();
