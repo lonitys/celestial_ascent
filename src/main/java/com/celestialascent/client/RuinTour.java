@@ -199,7 +199,8 @@ final class RuinTour {
      * far out from the target as that space reaches, a block and a half short of the rock. A camera in the open stays.
      */
     private static Vec3 clearEye(ServerLevel level, Vec3 eye, Vec3 target) {
-        if (level == null || open(level, BlockPos.containing(eye))) return eye;
+        // under a ceiling an eye in the open may still be in a cavern behind the rock: there the view must reach the target
+        if (level == null || open(level, BlockPos.containing(eye)) && !level.dimensionType().hasCeiling()) return eye;
         Vec3 d = eye.subtract(target);
         double len = d.length();
         if (len < 2) return eye;
@@ -211,6 +212,7 @@ final class RuinTour {
             if (!open(level, BlockPos.containing(target.add(d.scale(t))))) break;
             reach = t;
         }
+        if (reach >= len - 0.5) return eye; // a clear view all the way
         return reach < from + 3 ? eye : target.add(d.scale(reach - 1.5));
     }
 

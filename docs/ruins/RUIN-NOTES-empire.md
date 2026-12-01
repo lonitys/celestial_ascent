@@ -265,6 +265,9 @@ pylons on the plaza), `_boss1_stage` and `_boss1_restored` (the Colossus's pilla
 `ca_ruin_citadel_0_top` (the throne floor from under the dome), `_1_arena`, `_0_edge`, `_0_outer` (a guard hall with its
 guardian wraith), `_0_vault`, `_0_codex`, `_boss_attack` (the abyssal throne's rings).
 
-Tour notes: the Abyss is dark (ambient light 0.04), so every shot under a ceiling is taken with night vision; the
-generic outside shots (aerial, approach) land in the Abyss's own caverns round the citadel and show its rock and dome
-from outside, not the hall.
+Tour notes: the Abyss is dark (ambient light 0.04), so every shot under a ceiling is taken with night vision; under a
+ceiling a camera whose view of its target is blocked (it stands in the rock, or in one of the Abyss's caverns behind the
+dome) comes in along its line of sight to the hall's open space (`clearEye`). Citadel re-shoot: `ruinsB/shots_tour8`
+(`ca_ruin_citadel_0_aerial`, `_0_approach`, `_boss_setup`, `_boss_attack` with the abyssal throne's ring). The
+`_boss_stage` and `_boss_restored` frames still stand in the rock (their ray meets a column or the seat close to the
+anchor, so the camera keeps its spot); the restore itself is logged (0 blocks differ).
