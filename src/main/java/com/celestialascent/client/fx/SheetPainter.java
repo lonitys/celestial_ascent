@@ -828,7 +828,9 @@ final class SheetPainter {
                         corners(a, b, c, d, sprite, u0, u1, v0, v1, 1);
                     }
                     if (m.depth) {
-                        if (m.water || m.cloud) waterDepth(); // water, cloud: depth only where it is fairly opaque
+                        // water, cloud, a rim of void: depth only where it is fairly opaque (a void rim is clear face-on:
+                        // writing depth there cut out the glow behind it)
+                        if (m.water || m.cloud || m.voidRim) waterDepth();
                         be.quad(Layer.DEPTH, q, col, bodyLight);
                     }
                     if (deepOn && max4(deep, a, b, c, d) > 0.02f) {
@@ -1300,7 +1302,8 @@ final class SheetPainter {
 
     /**
      * Whether a sheet thins to clear within a few blocks of the camera ({@link #NEAR_GONE} to {@link #NEAR_FULL}): a funnel
-     * (not a whirlpool: one stands in its bowl) or a dome at least {@link #NEAR_SIZE} wide, or a jet, so a camera in a
+     * (not a whirlpool: one stands in its bowl) or a dome at least {@link #NEAR_SIZE} wide, or a jet off the ground (its
+     * source higher than its end: a breath, a water jet; a sunk stream or a geyser rising under a flier stays whole), so a camera in a
      * breath, beside a vortex or inside a shell sees out of it instead of a wall of texture (a small thing, a thrown disc
      * or a bubble round one creature, stays whole: it never fills the view). Waves, walls and pools stay whole (one stands
      * on a pool; a wave's face is the thing to read). Nebula has its own (the same distances). Looks only.
@@ -1309,7 +1312,7 @@ final class SheetPainter {
         return switch (s.kind()) {
             case FUNNEL -> !s.has(Fx2.VORTEX) && Math.max(s.width(), s.inner()) >= NEAR_SIZE;
             case DOME -> s.width() >= NEAR_SIZE;
-            case TUBE -> true;
+            case TUBE -> s.from().y - s.to().y > 0.5; // a jet off the ground, aimed down and out (a breath, a jet)
             default -> false;
         };
     }

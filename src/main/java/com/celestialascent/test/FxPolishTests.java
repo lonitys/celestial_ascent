@@ -101,7 +101,7 @@ public final class FxPolishTests {
         List<Spec> thin = List.of(
                 Fx2.funnelAlong(c.add(-4, 0, 0), c.add(3, 1, 0), 4, 60).inner(0.7).material(Material.LIGHT).seed(5),
                 Fx2.dome(c.add(0, -1.6, 0), 5, 30).height(3.2).material(Material.VOID).seed(6),
-                Fx2.tube(c.add(-6, 0, 0), c.add(6, 0, 0), 0.6, 40).material(Material.LIGHT).with(Fx2.TURBULENT).seed(7));
+                Fx2.tube(c.add(-6, 3, 0), c.add(6, -1.6, 0), 0.6, 40).material(Material.LIGHT).with(Fx2.TURBULENT).seed(7));
         for (Spec s : thin) {
             double t = s.kind() == Fx2.Kind.TUBE ? 12 : 15;
             Vec3 cam = onSurface(s, t, 0.3, 0.6, 0.2); // a camera right at its skin
@@ -110,7 +110,8 @@ public final class FxPolishTests {
         List<Spec> whole = List.of(
                 Fx2.pool(c.add(0, -1.6, 0), 6, 40).material(Material.WATER).seed(8),
                 Fx2.whirlpool(c.add(0, -1.6, 0), 8, 80).seed(9),
-                Fx2.dome(c.add(0.8, -0.4, 0), 0.8, 30).with(Fx2.SPHERE).height(0.8).material(Material.LIGHT).seed(10));
+                Fx2.dome(c.add(0.8, -0.4, 0), 0.8, 30).with(Fx2.SPHERE).height(0.8).material(Material.LIGHT).seed(10),
+                Fx2.tube(c.add(-6, -2, 0), c.add(6, -2, 0), 0.95, 400).material(Material.LAVA).with(Fx2.NO_BAND).seed(12)); // a sunk stream
         for (Spec s : whole) {
             Vec3 cam = onSurface(s, 15, 0.3, 0.6, 0.4);
             check(h, nearest(s, 15, cam) < 1.5, s.kind() + " " + s.width() + " stays whole at the camera: nearest quad " + nearest(s, 15, cam));
