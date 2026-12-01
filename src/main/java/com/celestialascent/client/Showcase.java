@@ -56,6 +56,11 @@ public final class Showcase {
         STEPS.add(new Step(wait, action, shot, yaw, pitch, cam));
     }
 
+    /** Whether a step with this shot runs under the filter ({@code -PshowcaseOnly}): a filtered-out step runs nothing. */
+    static boolean shoots(String shot) {
+        return ONLY.isEmpty() || shot.matches(ONLY);
+    }
+
     private static String stand(int x, String set, String element) {
         String comp = element == null ? "" : ",components:{\"celestialascent:element\":\"" + element + "\"}";
         String[] pieces = {"boots", "leggings", "chestplate", "helmet"};
