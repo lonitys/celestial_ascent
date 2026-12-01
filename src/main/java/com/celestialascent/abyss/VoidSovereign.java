@@ -264,7 +264,7 @@ public class VoidSovereign extends CelestialBoss {
      * edge, and the innermost ring they were made for; its stage-3 darkness (one volume, made again where it stands now once
      * it has moved off or runs low).
      */
-    private Fx2.Handle trenchMotes = Fx2.Handle.NONE, trenchStars = Fx2.Handle.NONE, darkFx = Fx2.Handle.NONE;
+    private Fx2.Handle trenchMotes = Fx2.Handle.NONE, darkFx = Fx2.Handle.NONE;
     private final List<Fx2.Handle> trenchRim = new ArrayList<>();
     private int trenchFor = -1;
 
@@ -1363,8 +1363,6 @@ public class VoidSovereign extends CelestialBoss {
         if (deepest == trenchFor && trenchMotes.running()) return;
         trenchMotes.stop();
         trenchMotes = Fx2.Handle.NONE;
-        trenchStars.stop();
-        trenchStars = Fx2.Handle.NONE;
         trenchFor = deepest;
         if (deepest < 0) {
             for (Fx2.Handle h : trenchRim) h.stop();
@@ -1374,9 +1372,6 @@ public class VoidSovereign extends CelestialBoss {
         int life = (int) Math.max(1, throneEnd() - now);
         double inner = ringRadii(deepest)[0];
         trenchMotes = fx(Fx2.motes(mid.subtract(0, 1, 0), THRONE_OUTER, 4.5, life).inner(inner).density(0.9).wind(0, 1.4, 0));
-        // and violet star dust rising out of them: bright motes that read from above (the dark motes were specks there)
-        trenchStars = fx(Fx2.stardust(mid.subtract(0, 1.5, 0), THRONE_OUTER, 3.5, life).inner(inner).density(TRENCH_STARS)
-                .color(VIOLET).wind(0, 1.1, 0));
         boolean aim = trenchRim.size() == RIM_SEGMENTS && trenchRim.stream().allMatch(Fx2.Handle::running);
         if (!aim) {
             for (Fx2.Handle h : trenchRim) h.stop();
@@ -1388,9 +1383,6 @@ public class VoidSovereign extends CelestialBoss {
             else trenchRim.add(EmpireFx.instant(this, EmpireFx.voidBeam(a, b, RIM_GLOW, RIM_CORE, life).with(Fx2.PULSE)));
         }
     }
-
-    /** How dense the violet star dust rising out of the open trenches is (sparse: the dark motes are their gloom). */
-    public static final double TRENCH_STARS = 0.6;
 
     /** Corner {@code k} of the trenches' rim ring of radius {@code r} round {@code mid}, a little over the ground. */
     private static Vec3 rimPoint(Vec3 mid, double r, int k) {
@@ -1410,8 +1402,6 @@ public class VoidSovereign extends CelestialBoss {
     private void dropTrenches() {
         trenchMotes.stop();
         trenchMotes = Fx2.Handle.NONE;
-        trenchStars.stop();
-        trenchStars = Fx2.Handle.NONE;
         for (Fx2.Handle h : trenchRim) h.stop();
         trenchRim.clear();
         trenchFor = -1;

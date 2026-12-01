@@ -288,9 +288,6 @@ public final class VoidFxTests {
                     "no pool over the trenches");
             check(h, running(boss, Kind.VOLUME, Material.VOID).stream().anyMatch(f -> Math.abs(f.spec().width() - VoidSovereign.THRONE_OUTER) < 1e-4
                     && Math.abs(f.spec().inner() - inner) < 1e-4), "void motes rising out of the trenches from ring " + ring + " out");
-            check(h, running(boss, Kind.VOLUME, Material.NEBULA).stream().anyMatch(f -> Math.abs(f.spec().width() - VoidSovereign.THRONE_OUTER) < 1e-4
-                    && Math.abs(f.spec().inner() - inner) < 1e-4 && f.spec().color() == VoidSovereign.VIOLET),
-                    "violet star dust rising out of them too (it reads from above) from ring " + ring + " out");
             List<Fx2.Handle> r = running(boss, Kind.BEAM, Material.VOID).stream()
                     .filter(f -> Math.abs(f.spec().width() - VoidSovereign.RIM_GLOW) < 1e-4).toList();
             CoreTests.eq(h, VoidSovereign.RIM_SEGMENTS, r.size(), "a ring of void along their inner edge");
