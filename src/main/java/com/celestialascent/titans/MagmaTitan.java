@@ -719,6 +719,8 @@ public class MagmaTitan extends TitanBoss {
     public static final Vec3 BREATH_MOUTH = new Vec3(0, 42, -26);
     /** Ticks between two bursts of the breath's flames; how long each burst's tongues of flame live; tongues a burst. */
     public static final int BREATH_FLICKER = 2, BREATH_TONGUE = 4, BREATH_TONGUES = 5;
+    /** The colour of a breath tongue's hot core. */
+    public static final int BREATH_CORE = 0xFFC860;
 
     /** The heat over the breath's cone for its whole length: embers and haze rising (a camera in it sees the air shimmer). */
     private void breathHeat(int active) {
@@ -744,8 +746,14 @@ public class MagmaTitan extends TitanBoss {
             double reach = BREATH_REACH * (k < 2 ? 0.7 + 0.28 * random.nextDouble() : 0.35 + 0.4 * random.nextDouble());
             Vec3 e = apex.add(d.scale(reach)).add(0, 0.2 + random.nextDouble() * 1.0, 0);
             double flare = 0.22 + 0.33 * random.nextDouble();
-            attackFx(Fx2.tube(mouth, e, 0.07 + 0.08 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(0.15 + 0.45 * random.nextDouble())
+            double arc = 0.15 + 0.45 * random.nextDouble();
+            attackFx(Fx2.tube(mouth, e, 0.07 + 0.08 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(arc)
                     .material(Fx2.Material.LIGHT).color(colors[k]).with(Fx2.TURBULENT));
+            // its hot core: a thin yellow-white tongue inside it along most of its way (a light sheet glows at its edges, so
+            // a tube alone read hollow, a horn of light; fire is brightest in its middle)
+            Vec3 core = mouth.add(e.subtract(mouth).scale(0.75));
+            attackFx(Fx2.tube(mouth, core, 0.03, BREATH_TONGUE).inner(flare * 0.3).height(arc * 0.75)
+                    .material(Fx2.Material.LIGHT).color(BREATH_CORE));
         }
     }
 
