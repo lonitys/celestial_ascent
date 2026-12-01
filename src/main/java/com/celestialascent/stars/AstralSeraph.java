@@ -818,6 +818,8 @@ public class AstralSeraph extends FlyingBoss {
 
     /** The disc's radius, and how far each of its two cones of light stands off its middle (a lens, thicker at its hub). */
     public static final double DISC_RADIUS = 0.85, DISC_LENS = 0.16;
+    /** The disc's gold: deeper than the seraph's own (a light sheet pales toward white where it is seen edge-on). */
+    public static final int DISC_GOLD = 0xFFB52E;
     /** Ticks into its own life a disc sheet starts (it is open as it leaves the hand); ticks its re-aims lead the disc. */
     private static final int DISC_OPEN = 10, DISC_LEAD = 2;
 
@@ -828,8 +830,8 @@ public class AstralSeraph extends FlyingBoss {
      * the disc's hit is the circle round it.
      */
     static Fx2.Spec discSheet(Vec3 centre, int side, int total) {
-        return Fx2.funnelAlong(centre.add(0, side * DISC_LENS, 0), centre, DISC_RADIUS, DISC_OPEN + total + 4).inner(0.1)
-                .material(Fx2.Material.LIGHT).color(GOLD);
+        return Fx2.funnelAlong(centre.add(0, side * DISC_LENS, 0), centre, DISC_RADIUS, DISC_OPEN + total + 4).inner(0.02)
+                .material(Fx2.Material.LIGHT).color(DISC_GOLD);
     }
 
     /**
