@@ -801,15 +801,19 @@ public class FrostTitan extends TitanBoss {
      */
     private void crownAccent() {
         Vec3 crown = modelPoint(CROWN.add(random.nextGaussian() * 3, 0, random.nextGaussian() * 2));
-        fx(Fx2.debris(crown, floor(crown), 1.6, Fx2.Piece.ICE_SHARD, 18).count(ACCENT_SHARDS).height(0.4).inner(0.2));
+        fx(Fx2.debris(crown, floor(crown), 2.0, Fx2.Piece.ICE_SHARD, 24).count(ACCENT_SHARDS).height(0.5).inner(ACCENT_SIZE));
     }
 
-    /** Shards in its crown accent (what tells an accent from an attack's shards, with their size). */
-    private static final int ACCENT_SHARDS = 3;
+    /**
+     * Shards in its crown accent and their size (what tells an accent from an attack's shards): five big ones (three of 0.2
+     * were easy to miss).
+     */
+    private static final int ACCENT_SHARDS = 5;
+    private static final float ACCENT_SIZE = 0.3f;
 
     /** Whether a spec is its ambient accent (shards off its crown), not an attack's effect: a GameTest hook. */
     public static boolean accent(Fx2.Spec s) {
-        return s.kind() == Fx2.Kind.DEBRIS && com.celestialascent.core.Fx2Shapes.debrisCount(s) == ACCENT_SHARDS && s.inner() == 0.2f;
+        return s.kind() == Fx2.Kind.DEBRIS && com.celestialascent.core.Fx2Shapes.debrisCount(s) == ACCENT_SHARDS && s.inner() == ACCENT_SIZE;
     }
 
     @Override
