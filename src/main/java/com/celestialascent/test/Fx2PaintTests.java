@@ -997,4 +997,48 @@ public final class Fx2PaintTests {
     private static void check(GameTestHelper h, boolean ok, String what) {
         if (!ok) h.fail(what);
     }
+
+    /**
+     * A cloud funnel frays at its top (Fx2Shapes.funnel: no hard rim, a storm's cloud, not a tub): its body is at most
+     * 0.15 on its top row and at least 0.9 at mid height, whole at its foot (a closing wall's hit ring), all round it and
+     * through its life; its band is its erosion, in [0, 1]. Any other funnel's body is unchanged, bit for bit (its fade
+     * in and out only), and so is the cloud funnel's drawn radius (Fx2Hits.funnelRadius, which its hits read).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "fx2_paint_cloud")
+    public static void cloudFunnelFraysAtItsTop(GameTestHelper h) {
+        Vec3 o = new Vec3(0.5, 70, 0.5);
+        Spec wall = Fx2.funnel(o, 8.5, 7, 80).inner(7.5).material(Material.CLOUD).with(Fx2.COUNTER_CLOCKWISE).closing(0.5).seed(951);
+        Spec knot = Fx2.funnel(o, 3.0, 5.5, 60).inner(2.3).material(Material.CLOUD).seed(77);
+        double[] out = new double[Fx2Shapes.OUT];
+        for (Spec s : List.of(wall, knot)) {
+            for (double t = 4; t < s.ticks() - 4; t += 7) {
+                for (int i = 0; i < 64; i++) {
+                    double u = i / 64.0;
+                    Fx2Shapes.surface(s, 0, t, u, 1, out);
+                    check(h, out[Fx2Shapes.BODY] <= 0.15, "top row thinned out: " + out[Fx2Shapes.BODY] + " at u " + u + ", t " + t);
+                    Fx2Shapes.surface(s, 0, t, u, 0.5, out);
+                    check(h, out[Fx2Shapes.BODY] >= 0.9, "mid height whole: " + out[Fx2Shapes.BODY] + " at u " + u + ", t " + t);
+                    check(h, out[Fx2Shapes.BAND] >= 0 && out[Fx2Shapes.BAND] <= 1, "erosion in [0, 1]: " + out[Fx2Shapes.BAND]);
+                    Fx2Shapes.surface(s, 0, t, u, 0, out);
+                    check(h, out[Fx2Shapes.BODY] >= 0.999, "foot whole: " + out[Fx2Shapes.BODY] + " at u " + u + ", t " + t);
+                }
+            }
+        }
+        for (Material m : Material.values()) {
+            if (m == Material.CLOUD) continue;
+            Spec s = Fx2.funnel(o, 6, 8, 60).inner(3).material(m).seed(12);
+            for (double t : new double[]{0.5, 2, 10, 33.3, 58, 59.5}) {
+                double want = Fx2Shapes.smooth(0, 3, t) * (1 - Fx2Shapes.smooth(s.ticks() - 3, s.ticks(), t));
+                for (double v : new double[]{0, 0.4, 0.7, 0.9, 1}) {
+                    Fx2Shapes.surface(s, 0, t, 0.37, v, out);
+                    check(h, out[Fx2Shapes.BODY] == want, m + " funnel body unchanged at t " + t + ", v " + v + ": " + out[Fx2Shapes.BODY] + " not " + want);
+                }
+            }
+        }
+        for (double t = 0; t < wall.ticks(); t += 5) {
+            Spec plain = Fx2.funnel(o, 8.5, 7, 80).inner(7.5).material(Material.WATER).with(Fx2.COUNTER_CLOCKWISE).closing(0.5).seed(951);
+            check(h, Fx2Hits.funnelRadius(wall, t, 0) == Fx2Hits.funnelRadius(plain, t, 0), "the cloud's hit ring is any funnel's");
+        }
+        h.succeed();
+    }
 }

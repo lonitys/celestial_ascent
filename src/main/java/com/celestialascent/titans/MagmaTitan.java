@@ -481,7 +481,7 @@ public class MagmaTitan extends TitanBoss {
         double up = 0.5 * 0.06 * fall * fall + 0.3 * size;              // a lava bomb's gravity is 0.06 a tick squared
         double a = random.nextDouble() * Math.PI * 2;
         Vec3 from = landing.add(Math.cos(a) * side, up, Math.sin(a) * side);
-        Fx2.Spec s = Fx2.debris(from, landing, 0.01, Fx2.Piece.LAVA_BOMB, in + 16).count(1).height(0).inner(size)
+        Fx2.Spec s = Fx2.debris(from, landing, 0.01, Fx2.Piece.LAVA_BOMB, in + BOMB_LIES).count(1).height(0).inner(size)
                 .seed(random.nextLong() | 1L);
         int wait = (int) Math.round(in - landTick(s));
         if (wait <= 0) fx(s);
@@ -502,9 +502,24 @@ public class MagmaTitan extends TitanBoss {
      * over the circle, spreading and cooling ({@code ticks}), and molten gobs flung out over it.
      */
     private void lavaSplash(Vec3 c, double radius, int ticks, int gobs) {
-        fx(Fx2.pool(c, radius, ticks).material(LAVA));
-        if (gobs > 0) fx(Fx2.debris(c.add(0, 0.3, 0), c, radius, Fx2.Piece.LAVA_BOMB, 36).count(gobs).height(1.4 + 0.25 * radius).inner(0.2));
+        lavaSplash(c, radius, ticks, gobs, SPLASH_GOB_TICKS);
     }
+
+    /** As {@link #lavaSplash(Vec3, double, int, int)}, its gobs living {@code gobTicks}. */
+    private void lavaSplash(Vec3 c, double radius, int ticks, int gobs, int gobTicks) {
+        fx(Fx2.pool(c, radius, ticks).material(LAVA));
+        if (gobs > 0) {
+            fx(Fx2.debris(c.add(0, 0.3, 0), c, radius, Fx2.Piece.LAVA_BOMB, gobTicks).count(gobs).height(1.4 + 0.25 * radius).inner(0.2));
+        }
+    }
+
+    /**
+     * A splash's gobs' life (ticks), and the molten rain's globs' (gone before the volley after next lands: with four
+     * players at most two volleys' splashes stand at once, the boss's effects under FxStore.MAX_PER_ENTITY with room).
+     */
+    public static final int SPLASH_GOB_TICKS = 36, GLOB_GOB_TICKS = 24;
+    /** How long a lava bomb lies after it landed (its splash takes over), ticks. */
+    public static final int BOMB_LIES = 6;
 
     /**
      * A jet of lava up from the ground at {@code c} to {@code height} (a churning tube, {@link Fx2#TURBULENT}: thick at
@@ -620,7 +635,9 @@ public class MagmaTitan extends TitanBoss {
         Set<UUID> hit = new HashSet<>();
         for (Telegraph z : zones) {
             Vec3 c = z.origin();
-            lavaSplash(c, METEOR_RADIUS * 0.9, 32, 10); // it bursts over its circle: a splash of lava, gobs flung out
+            // it bursts over its circle: a splash of lava, gobs flung out (gone before the volley after next lands: with four
+            // players three volleys' splashes would stand together, over the budget at low)
+            lavaSplash(c, METEOR_RADIUS * 0.9, 20, 6);
             sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.5, c.z, 6, 1, 0.5, 1, 0.05);
             for (LivingEntity e : enemiesIn(z)) {
                 if (hit.contains(e.getUUID()) || !strikeHazard(e, METEOR_DAMAGE)) continue;
@@ -737,7 +754,7 @@ public class MagmaTitan extends TitanBoss {
             Vec3 d = new Vec3(aimDir.x * Math.cos(a) - aimDir.z * Math.sin(a), 0, aimDir.z * Math.cos(a) + aimDir.x * Math.sin(a));
             double reach = BREATH_REACH * (0.65 + 0.33 * random.nextDouble());
             Vec3 e = apex.add(d.scale(reach)).add(0, 0.3 + random.nextDouble() * 1.1, 0);
-            double flare = 0.5 + 0.9 * random.nextDouble();
+            double flare = 0.4 + 0.6 * random.nextDouble();
             attackFx.add(fx(Fx2.tube(mouth, e, 0.12 + 0.1 * random.nextDouble(), BREATH_TONGUE).inner(flare).height(0.2 + 0.4 * random.nextDouble())
                     .material(Fx2.Material.LIGHT).color(colors[k]).with(Fx2.TURBULENT)));
         }
@@ -846,6 +863,10 @@ public class MagmaTitan extends TitanBoss {
             fx(Fx2.debris(c.add(0, 0.5, 0), c, PUNCH_RADIUS + 0.5, Fx2.Piece.ROCK, 34).count(10).height(1.8).inner(0.3));
             surge[0] = sent(fx(surge[0]), surge[0]);
             surgeHit = surge[0];
+            // molten spray flung ahead off its nose, along the line (seen head on it is not a smooth wedge)
+            Vec3 nose = line.origin().add(0, 0.5, 0);
+            fx(Fx2.debris(nose, line.origin().add(dir.scale(CRACK_LENGTH * 0.45)), CRACK_HALF_WIDTH + 0.4, Fx2.Piece.LAVA_BOMB, 22)
+                    .count(7).height(1.6).inner(0.14));
             sl().sendParticles(ParticleTypes.LARGE_SMOKE, c.x, c.y + 0.4, c.z, 6, 1.0, 0.3, 1.0, 0.03);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 0.5f);
             // The rest of the line keeps its warning while the cracks run along it.
@@ -989,15 +1010,17 @@ public class MagmaTitan extends TitanBoss {
 
     /**
      * The fire geyser's jet, {@link #FIRE_JET_LEAD} ticks before its impact: a churning jet of lava from the ground under
-     * the flier to past it (its head there on the impact), a sheath of fire round it; stopped if the attack is cut.
+     * the flier to past it (its head there on the impact), gobs thrown up round it; stopped if the attack is cut.
      */
     private void fireJet(LivingEntity t) {
         Vec3 g = groundAtFeet(t.getX(), t.getZ(), t.getY());
         Vec3 foot = g != null ? g : t.position().subtract(0, 8, 0);
         Vec3 top = t.position().add(0, t.getBbHeight() + 0.8, 0);
         attackFx.add(fx(Fx2.tube(foot, top, 0.8, GEYSER_TICKS).inner(0.45).material(LAVA).with(Fx2.TURBULENT)));
-        attackFx.add(fx(Fx2.tube(foot, top.add(0, 0.6, 0), 1.25, GEYSER_TICKS).inner(0.8).material(Fx2.Material.LIGHT).color(0xC04A12)
-                .with(Fx2.TURBULENT)));
+        // embers thrown up round it as it climbs (no sheath of light: it read as a glass capsule by night; a rim-lit
+        // one can come with the Stars lane's RIM mode at the merge)
+        attackFx.add(fx(Fx2.debris(foot.add(0, 0.4, 0), foot, 1.4, Fx2.Piece.LAVA_BOMB, GEYSER_TICKS + 6).count(6)
+                .height(Math.max(2, top.y - foot.y) * 0.6).inner(0.12)));
     }
 
     /** Its lava pools standing (a GameTest hook). */
@@ -1320,7 +1343,7 @@ public class MagmaTitan extends TitanBoss {
             Set<UUID> hit = new HashSet<>();
             for (Telegraph z : zones) {
                 Vec3 o = z.origin();
-                lavaSplash(o, GLOB_RADIUS * 0.9, 14, 4); // gone before the next volley's: the budget with four players
+                lavaSplash(o, GLOB_RADIUS * 0.9, 14, 3, GLOB_GOB_TICKS); // gone before the next volley's: the budget with four players
                 for (LivingEntity e : enemiesIn(z)) {
                     if (!hit.contains(e.getUUID()) && strikeHazard(e, GLOB_DAMAGE)) hit.add(e.getUUID());
                 }
@@ -1573,6 +1596,11 @@ public class MagmaTitan extends TitanBoss {
     /** Ticks the streams' and the cracks' drawn lava lives before it is made again; how deep a stream's lava is sunk. */
     public static final int ARENA_FX_TICKS = 6000;
     public static final double STREAM_SINK = 0.55, STREAM_LAVA_RADIUS = 0.95;
+    /**
+     * Segments of a stream one tube of its lava spans (its bends, about 10 degrees, put it at most a quarter block off the
+     * magma's line, under its width): half the effects a stream would cost segment by segment.
+     */
+    public static final int STREAM_LAVA_SPAN = 2;
 
     /**
      * The streams' lava, drawn over the magma under them: along each segment a molten channel (a thick tube of lava half
@@ -1585,8 +1613,9 @@ public class MagmaTitan extends TitanBoss {
         streamFx.clear();
         for (List<Vec3> pts : streams) {
             double reach = 0;
-            for (int k = 0; k + 1 < pts.size(); k++) {
-                Vec3 a = pts.get(k).subtract(0, STREAM_SINK, 0), b = pts.get(k + 1).subtract(0, STREAM_SINK, 0);
+            for (int k = 0; k + 1 < pts.size(); k += STREAM_LAVA_SPAN) {
+                int e = Math.min(pts.size() - 1, k + STREAM_LAVA_SPAN);
+                Vec3 a = pts.get(k).subtract(0, STREAM_SINK, 0), b = pts.get(e).subtract(0, STREAM_SINK, 0);
                 Fx2.Spec seg = Fx2.tube(a, b, STREAM_LAVA_RADIUS, ARENA_FX_TICKS).material(LAVA).with(Fx2.NO_BAND); // half sunk: no hot band
                 int wait = flowing ? (int) Math.round(reach) : 0;
                 reach += a.distanceTo(b);

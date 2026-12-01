@@ -2131,9 +2131,12 @@ public final class MagmaTitanTests {
      * effects it runs, each at its distance from its target's eyes, about 7.5 blocks off; at high, medium and low the mix
      * costs no more than that quality's budget, nothing lowered): four players, so four lava pools and four aimed globs a
      * volley; its streams' lava and its heat; the pools standing while the molten rain falls (bombs, splashes), then the
-     * cataclysm's seams, walls and rock (a second pool cast first). 8 moments; the most at each quality is logged.
+     * cataclysm's seams, walls and rock (a second pool cast first); the pools again, then the meteors (three volleys of
+     * four landing 12 ticks apart, their splashes standing together). 12 moments; the most at each quality and the most
+     * effects at once (at most StormTitanTests.MIX_MAX_EFFECTS) are logged. Its random draws are seeded: the same numbers
+     * every run.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 900, batch = "magma_fx_budget", skyAccess = true)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1200, batch = "magma_fx_budget", skyAccess = true)
     public static void stageThreeMixHoldsAtHigh(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 0.5));
         ServerPlayer[] others = {Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 5.5)), Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 5.5)),
@@ -2145,9 +2148,11 @@ public final class MagmaTitanTests {
         holdInPlace(h, () -> boss);
         hitLog(h, boss, p, 0);
         for (ServerPlayer o : others) hitLog(h, boss, o, 0);
-        long[] worst = {0, 0, 0};
+        boss.getRandom().setSeed(20261130L); // its random draws (strays, offsets, seeds) the same every run
+        long[] worst = {0, 0, 0, 0};
         int[] samples = {0};
-        BossAttack pool = boss.attack("lava_pool"), rain = boss.attack("molten_rain"), cata = boss.attack("cataclysm");
+        BossAttack pool = boss.attack("lava_pool"), rain = boss.attack("molten_rain"), cata = boss.attack("cataclysm"),
+                meteor = boss.attack("meteor");
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 20, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
         int t0 = START + 2 * CelestialBoss.TRANSITION_TICKS + 50;
@@ -2160,11 +2165,18 @@ public final class MagmaTitanTests {
         int t2 = tp + pool.duration() + 1;
         h.runAfterDelay(t2, () -> boss.forceAttack(cata, p));
         for (int k : new int[]{-6, 1, 14, 31}) h.runAfterDelay(t2 + cata.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the cataclysm", worst, samples));
-        h.runAfterDelay(t2 + cata.duration() + 4, () -> {
-            CoreTests.eq(h, 8, samples[0], "moments looked at");
+        int tq = t2 + cata.duration() + 2;
+        h.runAfterDelay(tq, () -> boss.forceAttack(pool, p)); // the pools again, then the meteors on all four players
+        int t3 = tq + pool.duration() + 1;
+        h.runAfterDelay(t3, () -> boss.forceAttack(meteor, p));
+        // from the third volley's landing on (k 24) three volleys' splashes stand together
+        for (int k : new int[]{24, 26, 28, 31}) h.runAfterDelay(t3 + meteor.impactTick() + k, () -> StormTitanTests.holdsAtHigh(h, boss, p.getEyePosition(), "the meteors", worst, samples));
+        h.runAfterDelay(t3 + meteor.impactTick() + 34, () -> {
+            CoreTests.eq(h, 12, samples[0], "moments looked at");
             h.assertTrue(!boss.streamFx().isEmpty(), "the streams' lava was drawn");
-            com.mojang.logging.LogUtils.getLogger().info("[MagmaFx] the Magma Titan's 4-player stage-3 worst case cost at most {} at high, {} at medium, {} at low",
-                    worst[0], worst[1], worst[2]);
+            h.assertTrue(worst[3] <= StormTitanTests.MIX_MAX_EFFECTS, "at most " + StormTitanTests.MIX_MAX_EFFECTS + " effects at once: " + worst[3]);
+            com.mojang.logging.LogUtils.getLogger().info("[MagmaFx] the Magma Titan's 4-player stage-3 worst case cost at most {} at high, {} at medium, {} at low;"
+                    + " at most {} effects at once", worst[0], worst[1], worst[2], worst[3]);
             done(h, boss, p, others[0], others[1], others[2]);
             h.succeed();
         });
@@ -2203,13 +2215,49 @@ public final class MagmaTitanTests {
         });
         int t1 = START + geysers.impactTick() + 10;
         h.runAfterDelay(t1, () -> boss.forceAttack(cata, p));
-        h.runAfterDelay(t1 + 3, () -> h.assertTrue(drawing(boss, com.celestialascent.core.Fx2.Kind.WALL, LAVA), "the seams glow"));
-        h.runAfterDelay(t1 + cata.impactTick() - MagmaTitan.FISSURE_RISE + 2, () -> {
+        h.runAfterDelay(t1 + 3, () -> {
+            h.assertTrue(drawing(boss, com.celestialascent.core.Fx2.Kind.WALL, LAVA), "the seams glow");
+            boss.abortAttack(); // long before the walls would rise: only the seams' own stop takes them away
+            h.assertFalse(drawing(boss, com.celestialascent.core.Fx2.Kind.WALL, LAVA), "the cut stopped the seams");
+            CoreTests.eq(h, List.of(), boss.attackFx(), "nothing of it left");
+        });
+        int t2 = t1 + 8;
+        h.runAfterDelay(t2, () -> boss.forceAttack(cata, p));
+        h.runAfterDelay(t2 + cata.impactTick() - MagmaTitan.FISSURE_RISE + 2, () -> {
             h.assertTrue(drawing(boss, com.celestialascent.core.Fx2.Kind.WALL, LAVA), "the walls rise");
             boss.abortAttack();
             h.assertFalse(drawing(boss, com.celestialascent.core.Fx2.Kind.WALL, LAVA), "the cut stopped the seams and the walls");
         });
-        h.runAfterDelay(t1 + cata.impactTick() + 4, () -> {
+        h.runAfterDelay(t2 + cata.impactTick() + 4, () -> {
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** The fire geyser cut short stops its jet and the gobs thrown up round it (its attackFx, CelestialBoss.attackEndedEarly). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fx_cuts_geyser", skyAccess = true)
+    public static void cutFireGeyserStopsItsJet(GameTestHelper h) {
+        ServerPlayer p = flyer(h, new Vec3(8.5, 10, 4.5));
+        MagmaTitan boss = titan(h, TITAN_ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        BossAttack geyser = boss.attack("fire_geyser");
+        var LAVA = com.celestialascent.core.Fx2.Material.LAVA;
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(geyser, p);
+        });
+        h.runAfterDelay(START + geyser.impactTick() - MagmaTitan.FIRE_JET_LEAD + 1, () -> {
+            h.assertTrue(drawing(boss, com.celestialascent.core.Fx2.Kind.TUBE, LAVA), "the jet climbs");
+            h.assertTrue(!boss.attackFx().isEmpty(), "its effects are the attack's");
+            boss.abortAttack();
+            h.assertFalse(drawing(boss, com.celestialascent.core.Fx2.Kind.TUBE, LAVA), "the cut stopped the jet");
+            CoreTests.eq(h, List.of(), boss.attackFx(), "nothing of it left");
+        });
+        h.runAfterDelay(START + geyser.impactTick() + 4, () -> {
             done(h, boss, p);
             h.succeed();
         });

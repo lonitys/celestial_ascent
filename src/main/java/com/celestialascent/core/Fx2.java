@@ -156,9 +156,9 @@ public final class Fx2 {
      */
     public static final int TURBULENT = 1 << 12;
     /** Every flag constant, for the allocation check ({@code Fx2Tests.flagBitsAreDistinct}). */
-    public static final int[] FLAGS = {1, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 11, 1 << 12};
-    /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}). */
-    private static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | CLOSING | TURBULENT
+    public static final int[] FLAGS = {NO_BAND, COUNTER_CLOCKWISE, SPHERE, FLASH, VORTEX, PULSE, BOX, CLOSING, TURBULENT};
+    /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}): {@link #FLAGS} and the quality. */
+    public static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | CLOSING | TURBULENT
             | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */

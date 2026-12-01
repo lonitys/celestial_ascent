@@ -978,6 +978,11 @@ public class StormTitan extends TitanBoss {
         return dashLength;
     }
 
+    /** The running (or last) tempest's centre, its ring's (a GameTest hook). */
+    public Vec3 tempestCentre() {
+        return aimFrom;
+    }
+
     /** The tempest's gaps' angle now (a GameTest hook: where a player is safe). */
     public double tempestAngle() {
         return tempestAngle;
@@ -994,7 +999,7 @@ public class StormTitan extends TitanBoss {
         double r = TEMPEST_START + k * TEMPEST_SPEED;
         tempestAngle += TEMPEST_DRIFT;
         // The ring, drawn: arcs of lightning round it at its radius now, none across a gap (they re-form as it spreads).
-        if (k % TEMPEST_RING_EVERY == 0) tempestRing(r, TEMPEST_RING_EVERY + 1, true);
+        if (k % TEMPEST_RING_EVERY == 0) tempestRing(r, TEMPEST_ARC_TICKS, true);
         if (k % 6 == 0) {
             for (int s = 0; s < 3; s++) {
                 double a = random.nextDouble() * Math.PI * 2;
@@ -1014,8 +1019,11 @@ public class StormTitan extends TitanBoss {
         }
     }
 
-    /** Ticks between two draws of the tempest's ring of arcs (each lives one tick longer: no gap between them). */
-    public static final int TEMPEST_RING_EVERY = 2;
+    /**
+     * Ticks between two draws of the tempest's ring of arcs, and how long each set lives (two ticks longer: more of the
+     * ring bright at once; drawn at the gaps' angle in the middle of its life, off by at most 1.5 ticks' drift, 3 degrees).
+     */
+    public static final int TEMPEST_RING_EVERY = 2, TEMPEST_ARC_TICKS = TEMPEST_RING_EVERY + 2;
     /** The tempest's downpour's radius: over the whole ring at its widest. */
     public static final double TEMPEST_RAIN_RADIUS = 22;
     /** The running attack's drawn effects that end with it (the tempest's rain, the eye's walls): stopped in its onEnd. */
@@ -1623,8 +1631,12 @@ public class StormTitan extends TitanBoss {
      */
     public static final Vec3 INTRO_STRIKE_AT = new Vec3(0, 40, 0), INTRO_WAKE_AT = new Vec3(0, 34, 0), DEATH_BLOW_AT = new Vec3(0, 46, -11),
             DEATH_ARCS_AT = new Vec3(0, 44, 0), DEATH_LAST_AT = new Vec3(0, 58, 0), DEATH_BURST_AT = new Vec3(0, 22, 0);
-    /** The intro's knot of storm round it: the whirl's radius at its foot and its height (blocks). */
-    public static final double KNOT_RADIUS = 2.4, KNOT_HEIGHT = 5.5;
+    /**
+     * The intro's knot of storm round it: three whirls of its cloud, a little off each other, turning against each other:
+     * their radii at the top, their heights and their centres' offsets from it (x, z, blocks).
+     */
+    public static final double[] KNOT_RADII = {3.0, 2.6, 2.1}, KNOT_HEIGHTS = {5.5, 4.3, 3.2};
+    private static final double[][] KNOT_OFFSETS = {{0.4, 0.1}, {-0.35, 0.4}, {-0.1, -0.5}};
     /** Arcs its storm throws out as it bursts (the intro's wake, the death's burst), and the ticks of the burst. */
     public static final int BURST_ARCS = 8, BURST_TICKS = 12;
 
@@ -1650,7 +1662,7 @@ public class StormTitan extends TitanBoss {
 
     /**
      * The intro: it wakes in a knot of its storm (the clip: hunched, arms wrapped round itself, the vortex drawn in).
-     * The knot is drawn as a low whirl of its cloud wrapped round it from the first tick. Lightning strikes it
+     * The knot is drawn as three low whirls of its cloud wrapped round it from the first tick. Lightning strikes it
      * ({@link #introStrikeTick()}), it bursts up and the knot flies apart round it ({@link #introWakeTick()}: the whirl
      * bursts out wide and fades, arcs thrown out to its sides and behind it, clear of the players and the title card).
      * In the full intro it claps its hands over its head ({@link #introClapTick()}): bolts strike round it, at its sides
@@ -1661,15 +1673,19 @@ public class StormTitan extends TitanBoss {
     protected void onIntro(int ticks) {
         if (!(level() instanceof ServerLevel s)) return;
         playSound(SoundEvents.ELYTRA_FLYING, 1.5f, 0.4f);
-        // The knot of storm it sleeps in: a low whirl of cloud wrapped round it, turning, until it bursts out.
-        Fx2.Handle knot = fx(Fx2.funnel(floor(position()), KNOT_RADIUS * 1.25, KNOT_HEIGHT, introWakeTick() + 16).inner(KNOT_RADIUS)
-                .material(CLOUD).with(Fx2.COUNTER_CLOCKWISE));
+        // The knot of storm it sleeps in: three low whirls of cloud wrapped round it, a little off each other and turning
+        // against each other (each its own seed), until it bursts out: they dissolve as it wakes (their last ticks).
+        Vec3 feet = floor(position());
+        for (int k = 0; k < KNOT_RADII.length; k++) {
+            Fx2.Spec whirl = Fx2.funnel(feet.add(KNOT_OFFSETS[k][0], 0, KNOT_OFFSETS[k][1]), KNOT_RADII[k], KNOT_HEIGHTS[k],
+                    introWakeTick() + 3).inner(KNOT_RADII[k] * 0.78).material(CLOUD);
+            fx(k % 2 == 0 ? whirl.with(Fx2.COUNTER_CLOCKWISE) : whirl);
+        }
         laterUnlessRemoved(introStrikeTick(), () -> {
             lightningAt(modelPoint(INTRO_STRIKE_AT));
             playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 2.5f, 0.7f);
         });
         laterUnlessRemoved(introWakeTick(), () -> {
-            knot.stop();
             stormBurst(modelPoint(INTRO_WAKE_AT), 3.8, false);
             playSound(SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), 2f, 0.5f);
         });

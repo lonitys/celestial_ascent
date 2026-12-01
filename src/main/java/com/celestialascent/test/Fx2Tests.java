@@ -1489,6 +1489,7 @@ public final class Fx2Tests {
             CoreTests.eq(h, 0, f & Fx2.QUALITY_BITS, "outside the quality bits: " + Integer.toBinaryString(f));
             seen |= f;
         }
+        CoreTests.eq(h, seen | Fx2.QUALITY_BITS, Fx2.KNOWN_FLAGS, "every flag known, and only those and the quality");
         CoreTests.eq(h, 1 << 11, Fx2.CLOSING, "CLOSING on the Titans' bit 11");
         CoreTests.eq(h, 1 << 12, Fx2.TURBULENT, "TURBULENT on the Titans' bit 12");
         Spec s = Fx2.funnel(new Vec3(0, 64, 0), 6, 8, 40).closing(0.3).with(Fx2.TURBULENT).quality(3);

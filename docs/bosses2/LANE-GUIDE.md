@@ -502,8 +502,11 @@ class.
   whirlpool's grid grows with its radius, not its area, and over the budget the backdrop volumes go low and to a
   silhouette before any hero sheet. Every boss's stage-3 mix holds at high (`bossStageThreeMixesHoldAtHigh`: Tide 76k of
   the 70k budget, under the 77k where lowering starts; Frost 71k, the others less). The Storm and Magma Titans check their
-  real mixes (`StormTitanTests.holdsAtHigh`: the effects they run, at every quality, the whole mix at most the budget):
-  Storm 48k at high, 32k at medium, 21k at low; Magma's four-player worst case 64k, 44k, 35k.
+  real mixes (`StormTitanTests.holdsAtHigh`: the effects they run, at every quality, the whole mix at most the budget,
+  and no more effects at once than `FxStore.MAX_PER_ENTITY`, which a client keeps of one boss; the tests want 8 fewer),
+  their random draws seeded so the numbers repeat. Measured maxima: Storm 60k at high, 38k at medium, 25k at low (the
+  tempest: its storm, its downpour, two sets of ring arcs, bolts), 37 effects at once; Magma's four-player worst case
+  60k, 44k, 35k (the cataclysm at high, the meteors at low), 39 effects at once.
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
   blizzard, whirlpool, waves (one rising and breaking every 60 ticks), lava pools, embers, beams, arcs, bolts and debris
   bursts) measured through `fx.quality` after 20 ticks of warm-up, then the empty view, then a Tide stage 3 alone. It
@@ -548,13 +551,17 @@ Look at `-PshowcaseOnly='fx_gallery.*'` for every shape and material (`fx_galler
   (`Fx2Hits.funnelRadius(spec, t, 0)`, `StormTitan.eyeWallSpec`). Its wobble stays within half a block (under the wall's
   band). Not for a whirlpool.
 - `Fx2.TURBULENT` (bit 12): a tube churns: its radius swells and pinches along it and over time and its surface tears into
-  lumps (up to about a third more radius: `Fx2Shapes.bounds` allows for it). Looks only: `tubeRadius`, `tubeHead` and
-  `tubeTail` are unchanged. For geysers, fountains and flickering flames.
+  lumps (up to about 0.7 more radius: `Fx2Shapes.TURBULENT_SWELL`, `TURBULENT_LUMPS`, and `Fx2Shapes.bounds` allows for
+  it), on a finer grid (round as a funnel, rows at 0.6 of a cell). Looks only: `tubeRadius`, `tubeHead` and `tubeTail`
+  are unchanged. For geysers, fountains and flickering flames.
 - `Fx2.Material.CLOUD` (id 6, appended; sprite `fx_cloud`, made by `tools/art/fx/gen_fx_textures.py`): storm cloud, soft
   nearly opaque slate billows lit from above, lit by the world, darker where a sheet is deep (a funnel's foot), no band,
   no glint: never glass or water. A volume of it is storm rain (rain under a dark slate gloom: its fog colour
-  `0x3A414B`, strength 0.5; the rain's veils and haze slices as water's). In the gallery: `fx_gallery_*_cloud`,
-  `fx_gallery_cloud_*`.
+  `0x3A414B`, strength 0.5; the rain's veils and haze slices as water's). A funnel of it frays at its top (the top
+  quarter to third thins out raggedly, its foot whole: `Fx2Shapes.funnel`, pinned by
+  `Fx2PaintTests.cloudFunnelFraysAtItsTop`) and dissolves by its erosion (the band) instead of fading evenly, thinner
+  seen edge-on, writing depth only where fairly opaque, with square 5-block billows that shrink with a closing wall (at
+  most to half). In the gallery: `fx_gallery_*_cloud`, `fx_gallery_cloud_*`.
 - Bolts by day: `BoltPainter.daylight` (the renderer sets it each frame from the level's sky light) widens a bolt's glow
   and draws a dark rim round its core (blended, so the white core reads on a bright sky); at night it is as before.
 - The stage-change burst: override `CelestialBoss.stageBurst(ServerLevel)` (protected, as every lane does) for the boss's

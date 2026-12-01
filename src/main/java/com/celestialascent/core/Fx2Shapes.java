@@ -283,7 +283,9 @@ public final class Fx2Shapes {
         // lava: its nose bulges out in heavy lobes along it (a lumpy front, never a straight slab seen from ahead)
         // (scaled with its width: a small surge 2 wide shows three or four lobes too, as a big wave does over 14)
         double lf = Math.max(0.42, 2.6 / Math.max(0.5, w));
-        double lobe = lava ? 0.3 * noise(across * lf, tt * 0.015, 7.5, seed) + 0.12 * noise(across * lf * 2.6, tt * 0.02, 8.5, seed) : 0;
+        // (a big one, 6 or more wide, exactly as before the scaling: 0.42 and 1.1)
+        double lobe = lava ? 0.3 * noise(across * lf, tt * 0.015, 7.5, seed)
+                + 0.12 * noise(across * Math.max(1.1, lf * 2.6), tt * 0.02, 8.5, seed) : 0;
         for (int i = 0; i < CHAIN; i++) {
             double sk = ka[2 * i] + (kb[2 * i] - ka[2 * i]) * f, yk = ka[2 * i + 1] + (kb[2 * i + 1] - ka[2 * i + 1]) * f;
             if (i < 5) sk *= bk + (1 - bk) * i / 5.0;
@@ -380,8 +382,10 @@ public final class Fx2Shapes {
                 double onNose = smooth(TIP - 1.5, TIP + 0.5, x) * (1 - smooth(0.5, 1, b));
                 if (onNose > 0) {
                     double tf = Math.max(0.55, 3.4 / Math.max(0.5, w)); // plates sized to the wave
+                    // the finer tearing only on a small one (none from about 6 wide: a big wave's plates as before)
+                    double fine = 0.5 * clamp((tf - 0.55) / 0.55, 0, 1);
                     double torn = noise(across * tf, x * 0.5 - tt * 0.08, 17.5, seed)
-                            + 0.5 * noise(across * tf * 2.4, x * 1.1 - tt * 0.12, 19.5, seed);
+                            + (fine > 0 ? fine * noise(across * tf * 2.4, x * 1.1 - tt * 0.12, 19.5, seed) : 0);
                     crust = Math.max(crust, 0.5 * smooth(-0.05, 0.22, torn) * onNose);
                 }
                 band = clamp((ink - 0.55) * 2.2, 0, 1) * fade;
@@ -498,7 +502,17 @@ public final class Fx2Shapes {
         out[DEEP] = 0.15 + 0.7 * (1 - v);
         out[CRUST] = s.material() == Fx2.Material.LAVA
                 ? smooth(-0.1, 0.35, noise(Math.cos(a - spin) * 1.4, Math.sin(a - spin) * 1.4, v * 2 - t * 0.02, seed + 13)) : 0;
+        if (s.material() == Fx2.Material.CLOUD) {
+            // cloud: its top quarter to third thins out raggedly (no hard rim: a storm's cloud, not a tub); the foot (a
+            // closing wall's hit ring) stays whole. The band is its erosion, which the painter dissolves it by.
+            double fray = noise(Math.cos(a - spin) * 2.2, Math.sin(a - spin) * 2.2, v * 3 - t * 0.05, seed + 29);
+            out[BODY] = body * (1 - smooth(0.62 + 0.16 * fray, 0.97, v));
+            out[BAND] = clamp(0.5 + 0.5 * fray, 0, 1);
+        }
     }
+
+    /** A {@link Fx2#TURBULENT} tube's swelling and pinching along it, and its lumps (shares of its radius, looks only). */
+    static final double TURBULENT_SWELL = 0.36, TURBULENT_LUMPS = 0.22;
 
     /** A whirlpool's spout height (its axis length; 0 below half a block: no spout). */
     static double vortexSpout(Spec s) {
@@ -612,8 +626,8 @@ public final class Fx2Shapes {
         double a = 2 * Math.PI * u;
         double wob = 0.12 * noise(f * len * 0.5 - t * 0.4, Math.cos(a) * 1.3, Math.sin(a) * 1.3, s.seed());
         if (s.has(Fx2.TURBULENT)) { // churning: swelling and pinching along it and over time, its surface torn into lumps
-            wob += 0.2 * noise(f * len * 0.9 - t * 0.55, 3.1, 0.5, s.seed() + 31)
-                    + 0.13 * noise(f * len * 2.2 - t * 0.9, Math.cos(a) * 2.4, Math.sin(a) * 2.4, s.seed() + 37);
+            wob += TURBULENT_SWELL * noise(f * len * 0.9 - t * 0.55, 3.1, 0.5, s.seed() + 31)
+                    + TURBULENT_LUMPS * noise(f * len * 2.2 - t * 0.9, Math.cos(a) * 2.4, Math.sin(a) * 2.4, s.seed() + 37);
         }
         double r = rad * capK * (1 + wob);
         double c1 = Math.cos(a) * r, c2 = Math.sin(a) * r;
@@ -1182,7 +1196,8 @@ public final class Fx2Shapes {
                 return new AABB(from, to).inflate(Math.max(w, s.inner()) * 1.07 + 0.17 * w + 0.01 + ice);
             }
             case TUBE -> {
-                double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2 : s.has(Fx2.TURBULENT) ? 1.46 : 1.12) + 0.01;
+                double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2
+                        : s.has(Fx2.TURBULENT) ? 1.13 + TURBULENT_SWELL + TURBULENT_LUMPS : 1.12) + 0.01;
                 return new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
             }
             case POOL -> { // an ice pool grows crystals: up to 1.8 high, leaning out past its edge, their feet sunk

@@ -1651,6 +1651,25 @@ lobes' scale, STORM_RAIN, CLOUD's volume style), `client/fx/SheetPainter.java`, 
 `test/Fx2Tests.java`, `test/Fx2PaintTests.java`, `tools/art/fx/gen_fx_textures.py` (`fx_cloud`; every other sprite
 byte-identical), `tools/art/titans/validate.py`, `docs/bosses2/LANE-GUIDE.md`.
 
+### Second fix round (re-review)
+
+The re-review rated the lane ready after small fixes, all inside it. What changed, with its test:
+
+| Item | Change | Test |
+|---|---|---|
+| Effect cap | `holdsAtHigh` fails a mix with more effects running than `FxStore.MAX_PER_ENTITY` (64) and keeps the most; the Titans' tests want at most 56. The rain's glob splashes keep 3 gobs for 24 ticks, a lava bomb lies 6 ticks after it lands (its splash takes over), a stream's lava is one tube over every two segments (6, not 12): the molten rain's worst moment from 65 effects to 39 | both `stageThreeMixHoldsAtHigh` |
+| Worst case | the pools then the meteors on four players (k 24 to 31, three volleys' splashes) added; the meteors' splashes 20 ticks with 6 gobs (they cost 41k at low before); both tests seed the boss's random draws | Magma `stageThreeMixHoldsAtHigh` (12 moments) |
+| Cloud | a cloud funnel's top frays (`Fx2Shapes.funnel`), it dissolves by its erosion and thins edge-on (`SheetPainter.bodyColor`), lighter tops, depth only where opaque, square 5-block billows shrinking with a closing wall (at most to half); the intro's knot is three offset whirls turning against each other, dissolving as it wakes | `Fx2PaintTests.cloudFunnelFraysAtItsTop` (top row at most 0.15, mid height at least 0.9, foot whole; every other funnel's body bit for bit; the hit ring unchanged) |
+| TURBULENT | swell 0.36, lumps 0.22 (was 0.2, 0.13), bounds 1.71; turbulent tubes on a finer grid (the breath's tongues smooth) | `shapesStayInsideTheirBounds` |
+| Fire geyser | no sheath of light (a glass capsule by night): gobs thrown up round the jet instead; a rim-lit sheath can come with the Stars lane's RIM mode at the merge | `cutFireGeyserStopsItsJet` |
+| Breath | thinner tongues on the finer grid; a fade near the camera is left for the merge (the Stars lane's near-fade) | (shots) |
+| Surge head on | molten spray flung ahead off its nose; vertical crest jitter left out (it would move the crest its hits read); the T1 lane's `WaveLipPainter` could take lava at the merge | (shots) |
+| Tempest | arcs live `TEMPEST_RING_EVERY + 2` ticks (at most 3 degrees off the hit's gaps) | `tempestRingIsDrawnAtItsGaps` (every arc sent on a ring tick ends on the edges `tempestArcs` gives for `tempestAngle`) |
+| Minors | `Fx2.FLAGS` lists the constants, `KNOWN_FLAGS` public and checked to be their union with the quality; a big lava wave's lobes and torn crust exactly as before (frequencies 0.42 and 1.1, the finer tearing only under about 6 wide); the seams' cut tested before the walls rise | `flagBitsAreDistinct`, `cutAttacksStopTheirEffects` |
+
+Measured (seeded): Storm 59.6k at high, 38.2k at medium, 25.1k at low, 37 effects at once (the tempest's two sets of
+arcs cost the 10k more than before); Magma 59.7k, 43.6k, 35.0k, 39 effects at once.
+
 ## Open for phase 3 (the Titans lane)
 
 The reviewer's list at the lane's end (after the Magma Titan's stage-b review), with what this lane left open itself:

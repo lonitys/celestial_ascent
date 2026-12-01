@@ -2722,7 +2722,8 @@ public final class StormTitanTests {
         AiRuleTests.idle(boss);
         discardMinionsAsTheyCome(h, boss);
         holdInPlace(h, () -> boss);
-        long[] worst = {0, 0, 0};
+        boss.getRandom().setSeed(4242); // its random draws (strikes, seeds) the same every run: the numbers reproducible
+        long[] worst = {0, 0, 0, 0};
         int[] samples = {0};
         BossAttack tempest = boss.attack("tempest"), eye = boss.attack("eye_of_storm");
         h.runAfterDelay(START, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
@@ -2738,12 +2739,16 @@ public final class StormTitanTests {
         h.runAfterDelay(t1 + eye.duration() + 4, () -> {
             CoreTests.eq(h, 8, samples[0], "moments looked at");
             h.assertTrue(worst[0] > 0, "it cost something");
-            com.mojang.logging.LogUtils.getLogger().info("[StormFx] the Storm Titan's stage-3 mix cost at most {} at high, {} at medium, {} at low",
-                    worst[0], worst[1], worst[2]);
+            h.assertTrue(worst[3] <= MIX_MAX_EFFECTS, "at most " + MIX_MAX_EFFECTS + " effects at once: " + worst[3]);
+            com.mojang.logging.LogUtils.getLogger().info("[StormFx] the Storm Titan's stage-3 mix cost at most {} at high, {} at medium, {} at low;"
+                    + " at most {} effects at once", worst[0], worst[1], worst[2], worst[3]);
             done(h, boss, p);
             h.succeed();
         });
     }
+
+    /** The most effects a boss's real mix may run at once: FxStore.MAX_PER_ENTITY less a margin of 8. */
+    static final int MIX_MAX_EFFECTS = com.celestialascent.core.FxStore.MAX_PER_ENTITY - 8;
 
     /** The qualities a boss's real mix is checked at ({@link #holdsAtHigh}), in the order of {@code worst}'s slots. */
     static final com.celestialascent.client.fx.FxQuality[] MIX_QUALITIES = {com.celestialascent.client.fx.FxQuality.HIGH,
@@ -2753,11 +2758,17 @@ public final class StormTitanTests {
      * The boss's effects running now, each at its distance from {@code cam} (to its box), decided as the client's budget
      * would (three ticks) at high, at medium and at low: at each, every effect must stay at that quality and whole, and the
      * whole mix must cost no more than that quality's budget (70k, 56k, 40k: not merely under the 10 % the budget lets
-     * pass before it lowers). Keeps the most the mix cost at each in {@code worst} (high, medium, low).
+     * pass before it lowers), and the boss may run no more effects than a client keeps of it (FxStore.MAX_PER_ENTITY: past
+     * that one is evicted). Keeps the most the mix cost at each in {@code worst} (high, medium, low) and, where it has a
+     * fourth slot, the most effects it ran at once.
      */
     static void holdsAtHigh(GameTestHelper h, CelestialBoss boss, Vec3 cam, String what, long[] worst, int[] samples) {
         com.celestialascent.client.fx.FxPainters painters = new com.celestialascent.client.fx.FxPainters();
         samples[0]++;
+        int running = boss.runningFx().size();
+        if (worst.length > MIX_QUALITIES.length) worst[MIX_QUALITIES.length] = Math.max(worst[MIX_QUALITIES.length], running);
+        h.assertTrue(running <= com.celestialascent.core.FxStore.MAX_PER_ENTITY, what + ": " + running + " effects running, over the "
+                + com.celestialascent.core.FxStore.MAX_PER_ENTITY + " a client keeps of one boss");
         for (int qi = 0; qi < MIX_QUALITIES.length; qi++) {
             com.celestialascent.client.fx.FxQuality q = MIX_QUALITIES[qi];
             com.celestialascent.client.fx.FxBudget budget = new com.celestialascent.client.fx.FxBudget();
@@ -2842,6 +2853,64 @@ public final class StormTitanTests {
             com.celestialascent.core.Fx2.Spec s = boss.eyeWallHit();
             h.assertTrue(s != null && s.seed() != 0, "the wall's hit spec is seeded: " + s);
             h.assertTrue(boss.runningFx().stream().anyMatch(f -> f.spec().equals(s)), "the wall's hit spec is the one sent");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The tempest's ring is drawn where its hit's gaps are (the wiring: tempestRing reads tempestAngle): on every tick it
+     * draws its ring, each arc it sends ends exactly on the edges {@link StormTitan#tempestArcs} gives for the gaps'
+     * angle in the middle of the arcs' life ({@link StormTitan#tempestAngle} now plus 1.5 ticks' drift, so at most 3
+     * degrees off the hit's gaps over that life), at the ring's radius; each set lives two ticks past the next draw.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "storm_fx_tempest_wiring", skyAccess = true)
+    public static void tempestRingIsDrawnAtItsGaps(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        StormTitan boss = titan(h, CENTRE_ON, 2);
+        boss.setNoAi(true);
+        boss.setSkyCalm(true);
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        AiRuleTests.idle(boss);
+        BossAttack tempest = boss.attack("tempest");
+        double mid = StormTitan.TEMPEST_DRIFT * (StormTitan.TEMPEST_ARC_TICKS - 1) / 2.0;
+        h.assertTrue(Math.toDegrees(mid) < 3.01, "the drawn gaps at most 3 degrees off the hit's: " + Math.toDegrees(mid));
+        CoreTests.eq(h, StormTitan.TEMPEST_RING_EVERY + 2, StormTitan.TEMPEST_ARC_TICKS, "each set lives two ticks past the next");
+        int[] rings = {0}, arcs = {0};
+        List<String> off = new ArrayList<>();
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(tempest, p);
+        });
+        for (int d = 1; d <= 16; d++) {
+            h.runAfterDelay(START + tempest.impactTick() + d, () -> {
+                List<com.celestialascent.core.Fx2.Spec> sent = boss.runningFx().stream()
+                        .filter(f -> f.age() == 0 && f.spec().kind() == com.celestialascent.core.Fx2.Kind.ARC).map(com.celestialascent.core.Fx2.Handle::spec).toList();
+                if (sent.isEmpty()) return;
+                rings[0]++;
+                Vec3 c = boss.tempestCentre();
+                double gap = boss.tempestAngle() + mid;
+                for (com.celestialascent.core.Fx2.Spec s : sent) {
+                    arcs[0]++;
+                    CoreTests.eq(h, StormTitan.TEMPEST_ARC_TICKS, s.ticks(), "an arc's life");
+                    double r = Math.hypot(s.from().x - c.x, s.from().z - c.z);
+                    List<double[]> want = StormTitan.tempestArcs(gap, r);
+                    for (Vec3 end : new Vec3[]{s.from(), s.to()}) {
+                        double a = Math.atan2(end.z - c.z, end.x - c.x);
+                        boolean on = false;
+                        for (double[] w : want) {
+                            for (double e : w) on |= Math.abs(Math.IEEEremainder(a - e, Math.PI * 2)) < 2e-3;
+                        }
+                        if (!on) off.add(String.format("arc end at %.4f rad, r %.2f, gaps at %.4f", a, r, gap));
+                    }
+                }
+            });
+        }
+        h.runAfterDelay(START + tempest.impactTick() + 18, () -> {
+            h.assertTrue(rings[0] >= 6, "rings drawn: " + rings[0]);
+            h.assertTrue(arcs[0] >= rings[0] * 4, "arcs drawn: " + arcs[0]);
+            CoreTests.eq(h, List.of(), off, "every arc ends on a gap's edge as tempestArcs gives it for tempestAngle");
             done(h, boss, p);
             h.succeed();
         });
