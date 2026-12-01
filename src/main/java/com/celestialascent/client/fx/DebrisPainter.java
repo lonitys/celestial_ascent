@@ -48,9 +48,9 @@ final class DebrisPainter {
         boolean sil = form == FxForm.SILHOUETTE;
         return switch (piece) {
             case FEATHER -> 4;
-            case LAVA_BOMB -> boulder(s) ? 24 * 4 + (sil ? 4 : 4 * (1 + TRAIL_LONG)) : 24 + (sil ? 4 : 4 * (1 + TRAIL));
+            case LAVA_BOMB -> boulder(s) ? 24 * 4 + (sil ? 4 : 4 * (1 + TRAIL_LONG) + 4 * 2 * TRAIL_LONG) : 24 + (sil ? 4 : 4 * (1 + TRAIL));
             case STAR -> 24 + (sil ? 4 : 4 * (1 + TRAIL));
-            case ICE_SHARD -> 24 + (sil ? 0 : 4);
+            case ICE_SHARD -> 24 + (sil ? 0 : s.color() != 0 ? 8 : 4);
             default -> 24;
         };
     }
@@ -153,6 +153,7 @@ final class DebrisPainter {
         if (a > 0.01f) flare(be, be.sprite(FxSprites.GLOW), px, py, pz, (float) (scale * 1.4), SheetPainter.argb(a, r, g, b));
         if (sil || p[Fx2Shapes.P_LANDED] > 0) return;
         boolean big = Fx2Shapes.debrisPiece(s) == Fx2.Piece.LAVA_BOMB && boulder(s);
+        if (big) streak(be, s, i, t, scale, heat, cx, cy, cz, fade);
         int trail = big ? TRAIL_LONG : TRAIL;
         double gap = big ? 1.2 : 0.9;
         for (int k = 1; k <= trail; k++) {
@@ -163,6 +164,69 @@ final class DebrisPainter {
             flare(be, sprite, (float) (e[Fx2Shapes.PX] - cx), (float) (e[Fx2Shapes.PY] - cy), (float) (e[Fx2Shapes.PZ] - cz),
                     (float) (scale * (0.25 + 0.4 * fk)), SheetPainter.argb(ta, r, g * (0.75f + 0.25f * fk), b));
         }
+    }
+
+    /** A boulder's streak: its trail's earlier points, and how wide the streak is at each (a share of the piece's size). */
+    private final double[] sx = new double[TRAIL_LONG + 1], sy = new double[TRAIL_LONG + 1], sz = new double[TRAIL_LONG + 1];
+
+    /**
+     * A meteor's continuous trail (a boulder in flight): a tapered streak through its arc's earlier points, facing the
+     * camera, white-hot and wide at the rock, cooling through orange and red as it narrows (additive), and a dark smoke
+     * streak over its back half (blended), the embers dotted along it as before.
+     */
+    private void streak(FxBackend be, Spec s, int i, double t, double scale, float heat, double cx, double cy, double cz, float fade) {
+        int n = 0;
+        sx[0] = p[Fx2Shapes.PX];
+        sy[0] = p[Fx2Shapes.PY];
+        sz[0] = p[Fx2Shapes.PZ];
+        for (int k = 1; k <= TRAIL_LONG; k++) {
+            if (!Fx2Shapes.debris(s, i, t - k * 1.2, e) || e[Fx2Shapes.P_LANDED] > 0) break;
+            sx[k] = e[Fx2Shapes.PX];
+            sy[k] = e[Fx2Shapes.PY];
+            sz[k] = e[Fx2Shapes.PZ];
+            n = k;
+        }
+        Sprite white = be.sprite(FxSprites.GLOW), smoke = be.sprite(FxSprites.CLOUD);
+        for (int k = 0; k < n; k++) {
+            float f0 = k / (float) TRAIL_LONG, f1 = (k + 1) / (float) TRAIL_LONG;
+            float w0 = (float) (scale * (0.62 * (1 - f0) + 0.08)), w1 = (float) (scale * (0.62 * (1 - f1) + 0.08));
+            float a0 = heat * fade * (1 - f0), a1 = heat * fade * (1 - f1);
+            int c0 = SheetPainter.argb(0.85f * a0, 1f, 0.82f - 0.5f * f0, 0.4f - 0.35f * f0), c1 = SheetPainter.argb(0.85f * a1, 1f, 0.82f - 0.5f * f1, 0.4f - 0.35f * f1);
+            ribbon(be, Layer.GLOW, white, k, w0, w1, c0, c1, cx, cy, cz, FxBackend.FULL_BRIGHT);
+            float s0 = fade * 0.55f * (float) Fx2Shapes.smooth(0.15, 0.5, f0) * (1 - f0), s1 = fade * 0.55f * (float) Fx2Shapes.smooth(0.15, 0.5, f1) * (1 - f1);
+            ribbon(be, Layer.SHEET, smoke, k, w0 * 1.5f, w1 * 1.9f, SheetPainter.argb((float) s0, 0.22f, 0.2f, 0.19f),
+                    SheetPainter.argb(s1, 0.22f, 0.2f, 0.19f), cx, cy, cz, 0xF000F0);
+        }
+    }
+
+    /** One quad of a streak between its points k and k+1, facing the camera, {@code w0} and {@code w1} wide. */
+    private void ribbon(FxBackend be, Layer layer, Sprite sp, int k, float w0, float w1, int c0, int c1, double cx, double cy, double cz,
+                        int light) {
+        double ax = sx[k] - cx, ay = sy[k] - cy, az = sz[k] - cz, bx = sx[k + 1] - cx, by = sy[k + 1] - cy, bz = sz[k + 1] - cz;
+        double dx = bx - ax, dy = by - ay, dz = bz - az;
+        double mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, mz = (az + bz) * 0.5;
+        double qx = dy * mz - dz * my, qy = dz * mx - dx * mz, qz = dx * my - dy * mx, ql = Math.sqrt(qx * qx + qy * qy + qz * qz);
+        if (ql < 1e-6) return;
+        qx /= ql;
+        qy /= ql;
+        qz /= ql;
+        float u0 = sp.u(0), u1 = sp.u(1), v0 = sp.v((float) (k % 2) * 0.5f), v1 = sp.v((float) (k % 2) * 0.5f + 0.5f);
+        putV(0, (float) (ax - qx * w0), (float) (ay - qy * w0), (float) (az - qz * w0), u0, v0);
+        putV(1, (float) (ax + qx * w0), (float) (ay + qy * w0), (float) (az + qz * w0), u1, v0);
+        putV(2, (float) (bx + qx * w1), (float) (by + qy * w1), (float) (bz + qz * w1), u1, v1);
+        putV(3, (float) (bx - qx * w1), (float) (by - qy * w1), (float) (bz - qz * w1), u0, v1);
+        c[0] = c[1] = c0;
+        c[2] = c[3] = c1;
+        be.quad(layer, q, c, light);
+    }
+
+    private void putV(int corner, float x, float y, float z, float u, float v) {
+        int o = corner * 5;
+        q[o] = x;
+        q[o + 1] = y;
+        q[o + 2] = z;
+        q[o + 3] = u;
+        q[o + 4] = v;
     }
 
     /**
