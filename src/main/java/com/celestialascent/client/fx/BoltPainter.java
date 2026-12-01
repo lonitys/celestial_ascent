@@ -18,14 +18,18 @@ final class BoltPainter {
     /** A bolt's glow when its spec gives no colour: Storm white-blue. */
     static final int DEFAULT_GLOW = 0x9FC4FF;
     /**
-     * How bright the sky is this frame (0 night .. 1 full day; {@link FxRenderer} sets it once a frame from the level's sky
-     * light): additive glow vanishes against a bright sky, so by day a bolt gets a wider glow and a dark rim round its
-     * core (drawn blended, not added), and a white core reads on it. 0 (the night look, and the server-side tests) draws
-     * no rim.
+     * How bright the sky is this frame (0 night .. 1 full day; set through {@link FxPainters#daylight}, the one daylight
+     * every painter shares): additive glow vanishes against a bright sky, so by day a bolt gets a wider glow and a dark
+     * rim round its core (drawn blended, not added; a deep shade of the bolt's own colour), and a white core reads on it.
+     * 0 (the night look, and the server-side tests' default) draws no rim.
      */
-    static float daylight;
-    /** The dark rim's colour (a deep storm blue) and how much wider than the core it is. */
-    private static final float RIM_R = 0.1f, RIM_G = 0.13f, RIM_B = 0.24f, RIM_WIDTH = 2.6f;
+    float daylight;
+    /**
+     * The day's dark rim: how much wider than the core it is, and how deep its shade of the bolt's colour is (each channel
+     * {@code RIM_SHADE} times its square, the brightest channel taken as 1: the Storm's white-blue gives a deep storm blue,
+     * about 0.09, 0.14, 0.24; the Sentinel's violet a deep violet; the Seraph's gold a dark amber).
+     */
+    private static final float RIM_WIDTH = 2.6f, RIM_SHADE = 0.24f;
 
     private float[] pts = new float[3 * 300];
     private float[] widths = new float[300];
@@ -62,6 +66,8 @@ final class BoltPainter {
         float gr = ((glowRgb >> 16) & 255) / 255f, gg = ((glowRgb >> 8) & 255) / 255f, gb = (glowRgb & 255) / 255f;
         float b = (float) bright;
         float day = sil ? 0 : Math.max(0, Math.min(1, daylight));
+        float top = Math.max(1e-3f, Math.max(gr, Math.max(gg, gb)));
+        float rr = RIM_SHADE * (gr / top) * (gr / top), rg = RIM_SHADE * (gg / top) * (gg / top), rb = RIM_SHADE * (gb / top) * (gb / top);
         double ox = s.from().x - cx, oy = s.from().y - cy, oz = s.from().z - cz; // the lines are relative to from
         for (int l = 0; l < cache.lines.length; l++) {
             float[] line = cache.lines[l];
@@ -82,10 +88,10 @@ final class BoltPainter {
             for (int i = 0; i < n; i++) widths[i] = s.width() * 0.5f * (1 + 0.7f * day) * scale * taper(branch, i, n);
             be.beam(Layer.GLOW, pts, n, widths, SheetPainter.argb((0.55f + 0.3f * day) * b, gr, gg, gb), SheetPainter.argb(0, gr, gg, gb),
                     white, FxBackend.FULL_BRIGHT);
-            if (day > 0.02f) { // by day: a dark rim round the core, blended (the white core is added on it)
+            if (day > 0.02f) { // by day: a dark rim of its own colour round the core, blended (the white core is added on it)
                 for (int i = 0; i < n; i++) widths[i] = s.inner() * 0.5f * RIM_WIDTH * scale * taper(branch, i, n);
-                be.beam(Layer.SHEET, pts, n, widths, SheetPainter.argb(0.75f * day * b, RIM_R, RIM_G, RIM_B),
-                        SheetPainter.argb(0.75f * day * b, RIM_R, RIM_G, RIM_B), white, FxBackend.FULL_BRIGHT);
+                be.beam(Layer.SHEET, pts, n, widths, SheetPainter.argb(0.75f * day * b, rr, rg, rb),
+                        SheetPainter.argb(0.75f * day * b, rr, rg, rb), white, FxBackend.FULL_BRIGHT);
             }
             // a tighter inner glow, then the white-hot core
             if (!sil) {

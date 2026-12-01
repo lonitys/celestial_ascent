@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -477,10 +478,10 @@ public final class FxRenderer {
             VIEW.plane(i, PLANE.x, PLANE.y, PLANE.z, PLANE.w);
         }
         PAINTERS.view(VIEW);
-        // how bright the sky is (bolts by day: a wider glow and a dark rim, BoltPainter.daylight); 0.2 at night, 1 by day
-        BoltPainter.daylight = (float) Fx2Shapes.clamp((level.getSkyDarken(pt) - 0.35) / 0.55, 0, 1);
-        // the sky's brightness (vanilla's darkening: 0.2 at night, 1 at noon) for the light beams' daylight boost
-        PAINTERS.daylight((level.getSkyDarken(pt) - 0.2f) / 0.8f);
+        // one daylight for every painter (FxPainters.skyDaylight): the sky's brightness, none in a dimension without sky
+        // light (the End's fixed noon under a black sky), as much as the camera sees of the sky, less in a dark fog
+        PAINTERS.daylight(FxPainters.skyDaylight(level.dimensionType().hasSkyLight(), level.getSkyDarken(pt),
+                level.getBrightness(LightLayer.SKY, BlockPos.containing(cam)) / 15f, fogBefore + (fogNow - fogBefore) * pt, fogRgb));
         double now = FxClock.CLIENT.now(pt);
         int effects = 0;
         be.begin();

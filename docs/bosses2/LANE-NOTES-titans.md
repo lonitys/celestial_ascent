@@ -1756,7 +1756,7 @@ The review rated the lane ready after fixes. What changed, item by item, with it
 | Magma budget | the heat's last volume stops at the next pulse; the seams stop as their walls rise; glob splashes 14 ticks, meteor splashes 32; stream tubes without the hot band; the cracks' heat at density 0.6 | `stageThreeMixHoldsAtHigh` with four players (4 pools, 4 aimed globs a volley, a second set of pools under the cataclysm): at most 63.8k at high, 44.4k at medium, 34.7k at low, each under its budget |
 | Lava particles | every vanilla `LAVA` particle gone from the Magma Titan (the checkered squares): `ambientParticle()` is `DRIPPING_LAVA`, the accents are its Fx lava | (shots) |
 | Cloud | `Fx2.Material.CLOUD` with its own sprite `fx_cloud` (billows lit from above, slate): the eye wall, the intro knot; a cloud volume is storm rain under a dark slate gloom (the storm, the tempest) | `kindAndMaterialIdsAreSafe` (id 6) |
-| Daylight bolts | `BoltPainter.daylight`: by day a wider glow and a dark rim round the core; the night look unchanged | (shots) |
+| Daylight bolts | `BoltPainter.daylight`: by day a wider glow and a dark rim round the core; the night look unchanged (after the merge one daylight for every painter, `FxPainters.daylight`, and the rim tinted from the bolt's colour: LANE-GUIDE §3.10, Daylight) | (shots) |
 | Chain | glow 0.75, core 0.13, 18 ticks, a bolt where it lands | (shots) |
 | Storm stage burst | 5 bolts from the sky on the shockwave ring | `stageThreeBoltsFitThePlainScene` counts only the call's bolts |
 | Turbulent jets | `TURBULENT` in the tube's shape (looks only); the geysers two jets each with spray, the fire geyser | `shapesStayInsideTheirBounds` |

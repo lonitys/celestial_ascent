@@ -528,9 +528,19 @@ class.
 - **The Stars bosses' real mixes** (`StarsFxMixTests`: four players, every tick under the 64 effects a boss, the mix
   at high, medium and low within each budget): Seraph 28k (the lances), Leviathan 32k (the star rain), Herald 49k (the
   supernova, the eclipse).
-- **Daylight**: by day (`FxPainters.daylight`, from the sky's brightness) a beam lays a blended ribbon of its colour under
-  its glow and a light tube a band under its own, so additive light still reads against a bright sky; at night nothing
-  changes.
+- **Daylight**: additive light barely shows against a bright sky, so the painters have a day look, all driven by one
+  number. `FxRenderer` works it out once a frame, `FxPainters.skyDaylight`: `(skyDarken - 0.2) / 0.8` of the level's
+  `getSkyDarken` (0.2 at night, 1 at a clear noon, less in rain and thunder), **0 where the dimension has no sky light**
+  (the End's fixed time reads noon under its black sky: without the gate its bosses would get the day look in the dark),
+  times the camera's sky light over 15 (under a roof the night look stays) and times one minus the local fog's gloom (a
+  dark fog, the storm's slate rain or void motes, takes the day look away as it thickens to strength 0.5; a white one, a
+  blizzard's whiteout, keeps it). It reaches every painter through the single entry point `FxPainters.daylight(float)`;
+  each keeps its own response, blended, by day only: a bolt or arc a wider glow and a dark rim round its core in a deep
+  shade of its own colour (each channel 0.24 times its square, the brightest as 1: the Storm's a deep storm blue, the
+  Sentinel's violet arcs a deep violet, the Seraph's gold a dark amber); a light beam a band of its colour under its
+  glow and a fuller core; a light tube a band under its own. At night nothing changes. Pinned by
+  `Fx2PaintTests.daylightIsOneCurveForEveryPainter` (the curve, each response, the rims' colours) and
+  `daylightEstimatesHoldAndStayInBounds` (the estimates hold by day).
 - **Near fade**: a nebula sheet fades out within 5 blocks of the camera (gone by 1.5), so a breath's cloud at eye level
   never fills the screen.
 - **Cost**: `-PshowcaseOnly='fx_gallery_(setup|perf).*'` runs the `fx_perf` gate: a stage-3 full load (eye wall, rain,
@@ -594,8 +604,6 @@ reserved bit, add it to `FLAGS` and `KNOWN_FLAGS`, this table and the test.
   `Fx2PaintTests.cloudFunnelFraysAtItsTop`) and dissolves by its erosion (the band) instead of fading evenly, thinner
   seen edge-on, writing depth only where fairly opaque, with square 5-block billows that shrink with a closing wall (at
   most to half). In the gallery: `fx_gallery_*_cloud`, `fx_gallery_cloud_*`.
-- Bolts by day: `BoltPainter.daylight` (the renderer sets it each frame from the level's sky light) widens a bolt's glow
-  and draws a dark rim round its core (blended, so the white core reads on a bright sky); at night it is as before.
 - The stage-change burst: override `CelestialBoss.stageBurst(ServerLevel)` (protected, as every lane does) for the boss's
   own effect in place of the generic ground ring. Keep it low and round the feet (the title card is under the body).
 - `CelestialBoss.attackEndedEarly()` (as the Stars lane's): inside an attack's onEnd, whether it was cut short; stop the

@@ -152,7 +152,13 @@ public final class Fx2PaintTests {
      * server tick (a few hundred paints), so no tick runs long enough to worry the watchdog on a slow machine.
      */
     private static void check(GameTestHelper h, List<Spec> specs) {
+        check(h, specs, 0);
+    }
+
+    /** {@link #check(GameTestHelper, List)} with the painters drawing by {@code daylight} (0 night, 1 full day). */
+    private static void check(GameTestHelper h, List<Spec> specs, float daylight) {
         FxPainters painters = new FxPainters();
+        painters.daylight(daylight);
         Recorder r = new Recorder();
         FxQuality[] qualities = FxQuality.values();
         int[] next = {0};
@@ -227,6 +233,95 @@ public final class Fx2PaintTests {
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
     public static void beamAndDebrisEstimatesHoldAndStayInBounds(GameTestHelper h) {
         check(h, beamsAndDebris());
+    }
+
+    /**
+     * By day (the painters' one daylight at 1) every painter's daylight response stays within its estimate and its
+     * bounds, the same checks as at night: the bolts' and arcs' dark rim (the Sentinel's violet too), the light sheets'
+     * (a tube's band; a rim-of-light dome) and the beams' bands.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
+    public static void daylightEstimatesHoldAndStayInBounds(GameTestHelper h) {
+        List<Spec> l = new ArrayList<>(bolts());
+        l.add(Fx2.arc(O, O.add(5, 2, 1), 30).color(0xB06BFF).seed(35));
+        l.addAll(specs(Material.LIGHT));
+        l.add(Fx2.dome(O, 6, 40).height(4).material(Material.LIGHT).with(Fx2.RIM).with(Fx2.SPREAD).seed(27));
+        for (Spec spec : beamsAndDebris()) if (spec.kind() == Fx2.Kind.BEAM) l.add(spec);
+        check(h, l, 1);
+    }
+
+    /**
+     * Daylight is one curve for every painter ({@code FxPainters.skyDaylight}, handed to all of them through
+     * {@code FxPainters.daylight}, once a frame by the renderer): full at a clear noon, none at night, none in a
+     * dimension without sky light whatever its clock says (the End reads a fixed noon under its black sky), none under a
+     * roof, next to none deep in the storm's dark gloom while a blizzard's white whiteout keeps it. Each painter keeps
+     * its own response, blended (the sheet layer), by day only: a bolt's dark rim, a deep shade of the bolt's own colour
+     * (the Storm's still its deep blue, the Sentinel's violet arcs a deep violet one), a light beam's band, a light
+     * tube's band.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void daylightIsOneCurveForEveryPainter(GameTestHelper h) {
+        float[][] curve = { // has sky light (1/0), sky brightness, sky seen, fog, fog colour, the daylight wanted
+                {1, 1, 1, 0, 0, 1}, {1, 0.2f, 1, 0, 0, 0}, {1, 0.6f, 1, 0, 0, 0.5f}, {0, 1, 1, 0, 0, 0}, {1, 1, 0, 0, 0, 0},
+                {1, 1, 0.4f, 0, 0, 0.4f}, {1, 1, 1, 1, 0xB9C3CD, 1}, {1, 1, 1, 0.65f, 0x0B0611, 0}};
+        String[] what = {"a clear noon", "night", "half way (dusk)", "the End: its fixed noon has no sky", "under a roof",
+                "under an overhang, some sky", "a blizzard's white whiteout keeps the day", "void motes: none"};
+        for (int i = 0; i < curve.length; i++) {
+            float[] c = curve[i];
+            float day = FxPainters.skyDaylight(c[0] > 0, c[1], c[2], c[3], (int) c[4]);
+            check(h, Math.abs(day - c[5]) < 1e-4, what[i] + ": daylight " + day + ", wanted " + c[5]);
+        }
+        float storm = FxPainters.skyDaylight(true, 1, 1, 0.5f, 0x3A414B);
+        check(h, storm < 0.15f, "deep in the storm's slate gloom at noon: the night look, not " + storm);
+        // every painter's own response, by day only
+        Spec bolt = Fx2.bolt(O.add(2, 20, 1), O, 8).seed(31);
+        Spec violetArc = Fx2.arc(O, O.add(5, 2, 1), 30).color(0xB06BFF).seed(35);
+        Spec lance = Fx2.beam(O.add(0, 20, 0), O, 0.8, 30).seed(34);
+        Spec streak = Fx2.tube(O, O.add(10, 2, 0), 0.6, 40).material(Material.LIGHT).seed(36);
+        FxPainters painters = new FxPainters();
+        Recorder r = new Recorder();
+        for (Spec spec : List.of(bolt, violetArc, lance, streak)) {
+            String name = spec.kind() + " " + spec.material();
+            check(h, blended(painters, r, spec, 0).isEmpty(), name + ": nothing blended at night");
+            check(h, !blended(painters, r, spec, 1).isEmpty(), name + ": its daylight band by day");
+        }
+        float[] blue = firstColour(blended(painters, r, bolt, 1));
+        check(h, Math.abs(blue[0] - 0.1f) < 0.03f && Math.abs(blue[1] - 0.13f) < 0.03f && Math.abs(blue[2] - 0.24f) < 0.03f,
+                "the Storm's rim stays its deep storm blue: " + Arrays.toString(blue));
+        float[] violet = firstColour(blended(painters, r, violetArc, 1));
+        check(h, violet[2] > violet[0] && violet[0] > violet[1] * 1.8f && violet[2] < 0.3f,
+                "the Sentinel's violet arc gets a deep violet rim: " + Arrays.toString(violet));
+        h.succeed();
+    }
+
+    /** The blended (sheet layer) quads an effect draws over its life by {@code daylight}, from a camera off its side. */
+    private static List<String> blended(FxPainters painters, Recorder r, Spec s, float daylight) {
+        painters.daylight(daylight);
+        FxPainters.Memo memo = new FxPainters.Memo();
+        r.box = Fx2Shapes.bounds(s).inflate(1e-3);
+        Vec3 cam = r.box.getCenter().add(3, 1.5, -7);
+        r.cx = cam.x;
+        r.cy = cam.y;
+        r.cz = cam.z;
+        r.quads = new ArrayList<>();
+        r.only = FxBackend.Layer.SHEET;
+        int life = Fx2Hits.life(s);
+        for (double t = 0.5; t < life; t += Math.max(0.5, life / 12.0)) {
+            r.begin();
+            painters.paint(r, s, t, 1, FxQuality.HIGH, FxForm.FULL, FxPainters.DEFAULT_WATER, memo, cam.x, cam.y, cam.z, FxBackend.FULL_BRIGHT);
+        }
+        List<String> out = r.quads;
+        r.quads = null;
+        r.only = null;
+        painters.daylight(0);
+        return out;
+    }
+
+    /** The first quad's first corner colour (r, g, b, 0 to 1) from {@link #blended}'s quads. */
+    private static float[] firstColour(List<String> quads) {
+        String[] f = quads.getFirst().split(",");
+        int c = Integer.parseInt(f[21]);
+        return new float[]{((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f};
     }
 
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 400)
