@@ -1839,10 +1839,17 @@ at medium, 25.1k at low, 37 effects at once (the tempest's two sets of arcs cost
   core along `BREATH_CORE_REACH` of it), leaving the maw `BREATH_LEAD` before the impact so the head reaches the cone's end
   on it, standing through the breath; its detail is the material's (flame noise rushing along it, white-yellow at the maw
   through orange to red); embers at density 2.5 (`BREATH_EMBERS`); a camera standing in the cone is still in the fire
-  (35 %). Its smoke (third round) is a soft, eroded cloud curling up off the far end above head height (a `CLOUD` funnel
-  in a dark warm grey, `BREATH_SMOKE`): the fire's own smoke band was a glassy hull round a camera in the cone and a
-  glassy blob from the side by day. `stageThreeMixHoldsAtHigh` casts it over four standing pools: 48.2k / 32.7k /
-  22.6k, 15 effects (red on the tongues).
+  (35 %). Its smoke: the fire's own smoke band was a glassy hull round a camera in the cone and a glassy blob from the
+  side by day; the third round's soft `CLOUD` funnel over the far end read as a flat black fin from the side by day and
+  a dark slab with a hard lower edge from inside. Since the fourth round it is one vanilla campfire puff every
+  3 ticks over the far end and the upper edge of the fire (`breathSmoke`, `BREATH_PUFF_*`: from 0.6 of the reach on, 2.4
+  or more over the floor, drifting up and fading; the level's random, not the boss's), and the fire's ramp ends in a dark
+  ember going out (no hard end). Fourth round, review I1: the breath's drawn fire lies flat inside its cone
+  (`breathFire`, `Fx2.SHALLOW` tubes: the outer torrent leaves `BREATH_JAW` under the maw and runs to the cone's reach,
+  `BREATH_SPREAD` 0.62 of its width there; the core `BREATH_CORE_SPREAD`): past the titan's front its top stays at most
+  3.0 over the floor and its lumps at most half a block past the cone's sides (`breathFireStaysInItsCone`, stage 1 and 3);
+  the hit is unchanged. `stageThreeMixHoldsAtHigh` casts it over four standing pools: see LANE-GUIDE §3.10's table (red
+  on the tongues).
 - **Meteors with long trails**: each starts 10 ticks into a longer fall from higher up (`METEOR_PREROLL`, started in its
   past), already falling fast as it shows; its trail is a continuous tapered fire streak fading to smoke with its embers
   in it (second round, `DebrisPainter.streak`: it was a row of dots); it still lands on its hit's tick.
