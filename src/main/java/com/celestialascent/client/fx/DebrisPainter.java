@@ -48,7 +48,7 @@ final class DebrisPainter {
         boolean sil = form == FxForm.SILHOUETTE;
         return switch (piece) {
             case FEATHER -> 4;
-            case LAVA_BOMB -> boulder(s) ? 24 * 4 + (sil ? 4 : 4 * (1 + TRAIL_LONG) + 4 * 2 * TRAIL_LONG) : 24 + (sil ? 4 : 4 * (1 + TRAIL));
+            case LAVA_BOMB -> boulder(s) ? 24 * 4 + (sil ? 4 : 4 * (1 + TRAIL_LONG) + 4 * 3 * TRAIL_LONG) : 24 + (sil ? 4 : 4 * (1 + TRAIL));
             case STAR -> 24 + (sil ? 4 : 4 * (1 + TRAIL));
             case ICE_SHARD -> 24 + (sil ? 0 : s.color() != 0 ? 8 : 4);
             default -> 24;
@@ -200,6 +200,9 @@ final class DebrisPainter {
             float a0 = heat * fade * (1 - f0), a1 = heat * fade * (1 - f1);
             int c0 = SheetPainter.argb(0.85f * a0, 1f, 0.82f - 0.5f * f0, 0.4f - 0.35f * f0), c1 = SheetPainter.argb(0.85f * a1, 1f, 0.82f - 0.5f * f1, 0.4f - 0.35f * f1);
             ribbon(be, Layer.GLOW, white, k, w0, w1, c0, c1, cx, cy, cz, FxBackend.FULL_BRIGHT);
+            // and blended under it, so it keeps its fire's colour against a bright sky (additive alone went white there)
+            ribbon(be, Layer.SHEET, white, k, w0 * 0.8f, w1 * 0.8f, SheetPainter.argb(0.55f * a0, 1f, 0.55f - 0.3f * f0, 0.15f),
+                    SheetPainter.argb(0.55f * a1, 1f, 0.55f - 0.3f * f1, 0.15f), cx, cy, cz, FxBackend.FULL_BRIGHT);
             float s0 = fade * 0.55f * (float) Fx2Shapes.smooth(0.15, 0.5, f0) * (1 - f0), s1 = fade * 0.55f * (float) Fx2Shapes.smooth(0.15, 0.5, f1) * (1 - f1);
             ribbon(be, Layer.SHEET, smoke, k, w0 * 1.5f, w1 * 1.9f, SheetPainter.argb((float) s0, 0.22f, 0.2f, 0.19f),
                     SheetPainter.argb(s1, 0.22f, 0.2f, 0.19f), cx, cy, cz, 0xF000F0);
