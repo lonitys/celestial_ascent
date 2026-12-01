@@ -52,6 +52,34 @@ public final class StarGateSite implements RuinSite {
         }
     };
 
+    /**
+     * The medium gate (R-2c second fix round; tools/ruins/star_gate.py medium_core): the main core cut to its ring wall, the
+     * archive and its vault right at the north gap, the arrival arch at the south one; in the star gate's set (main 90,
+     * medium 9, compact 1). The main gate's vault loot, inscriptions and plaza.
+     */
+    public static final RuinSite MEDIUM = new RuinSite() {
+        @Override
+        public String key() {
+            return "star_gate_medium";
+        }
+
+        @Override
+        public String structure() {
+            return "star_gate_medium";
+        }
+
+        @Override
+        public List<RuinArena> arenas() {
+            return SITE.arenas();
+        }
+
+        @Override
+        public Tour tour() {
+            return new Tour("minecraft:the_end", new int[][]{{3000, 3000}, {-6000, 2000}},
+                    new TourPieces(null, "medium_hall", "vault_ante", "vault_treasury|vault_archive", "approach_gate", "approach_gate", "vault_stairs"), null);
+        }
+    };
+
     private StarGateSite() {}
 
     @Override

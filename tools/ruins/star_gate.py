@@ -47,14 +47,17 @@ BIOMES = ['minecraft:end_highlands', 'minecraft:end_midlands']
 # against the walls and out of the paths in the first tour. End stone only under the floor.
 BRICK = S.mix(('end_stone_bricks', 10), ('purpur_block', 2))
 PURPUR = S.mix(('purpur_block', 8), ('purpur_pillar', 1), ('end_stone_bricks', 2))
-PAVING = S.mix(('end_stone_bricks', 9), ('purpur_block', 2), ('purpur_pillar', 1), ('obsidian', 1))
-RING = S.mix(('end_stone_bricks', 8), ('purpur_block', 2), (L.STAR_BRICKS, 2), ('obsidian', 1), (L.STARSTONE, 1))
-EDGE = S.mix(('end_stone_bricks', 6), (L.STARSTONE, 2), ('obsidian', 2), ('purpur_block', 1), ('blackstone', 1))
-RUBBLE = S.mix(('end_stone_bricks', 6), ('purpur_block', 3), ('obsidian', 1))
-BORDER = S.mix(('end_stone_bricks', 7), ('purpur_block', 1), ('obsidian', 1))  # the worn band round paths and buildings
+# Floors (R-2c second fix round: obsidian, blackstone and starstone in them read as black holes in End light): end stone
+# bricks with a few purpur accents, worn at 4 to 8 % into end stone brick slabs and purpur pillars. Obsidian stays only in
+# deliberate courses (the ring wall's foot, plinths, the chart house's pattern is purpur now).
+PAVING = S.mix(('end_stone_bricks', 92), ('purpur_block', 4), ('end_stone_brick_slab', 2), ('purpur_pillar', 2))
+RING = S.mix(('end_stone_bricks', 90), ('purpur_block', 5), ('end_stone_brick_slab', 3), ('purpur_pillar', 2))
+EDGE = S.mix(('end_stone_bricks', 88), ('purpur_block', 4), ('end_stone_brick_slab', 6), ('purpur_pillar', 2))
+RUBBLE = S.mix(('end_stone_bricks', 6), ('purpur_block', 3), ('purpur_pillar', 1))
+BORDER = S.mix(('end_stone_bricks', 93), ('end_stone_brick_slab', 4), ('purpur_block', 3))  # the worn band round paths and buildings
 METAL = S.mix(('waxed_oxidized_cut_copper', 8), ('waxed_weathered_cut_copper', 3), ('waxed_oxidized_copper', 2))
 SCORCH = S.mix(('blackstone', 4), ('obsidian', 3), ('basalt', 2), (L.STARSTONE, 2))
-VAULT_FLOOR = S.mix(('purpur_block', 5), ('end_stone_bricks', 4), ('obsidian', 1))
+VAULT_FLOOR = S.mix(('purpur_block', 5), ('end_stone_bricks', 4), ('purpur_pillar', 1))
 VAULT_WALL = S.mix(('end_stone_bricks', 8), ('purpur_block', 3), ('obsidian', 1), (L.STAR_BRICKS, 1))
 
 GATE, PATH, PATH_END, DOOR = L.GATE, L.PATH, L.PATH_END, L.DOOR
@@ -66,6 +69,16 @@ DOWN, TOP, OUT, IN = L.DOWN, L.TOP, L.OUT, L.IN
 COMPACT_SITE = {'search_radius': 24, 'search_step': 8, 'core_radius': 20, 'sample_step': 4, 'max_spread': 7, 'outer_radius': 28,
                 'max_outer_rise': 9, 'max_outer_drop': 8, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
                 'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}}
+
+
+# The medium gate's site (R-2c second fix round): its slim archive's far corners reach 38 from the pedestal; the island
+# solid out to 38 (min_solid 1.0), searched 16 round the cell's middle; the compact gate's spread, rise and drop.
+MEDIUM_SITE = {'search_radius': 16, 'search_step': 8, 'core_radius': 38, 'sample_step': 5, 'max_spread': 7, 'outer_radius': 46,
+               'max_outer_rise': 9, 'max_outer_drop': 8, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
+               'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}}
+MEDIUM_SID = 'star_gate_medium'
+MW = 47            # the medium core: the main core cut to 47 x 47 round the pedestal (its ring wall ends at 23)
+MC = MW // 2
 
 
 def pool_id(name):
@@ -267,13 +280,51 @@ def core(variant):
     return t
 
 
+# ====================================================================== the medium gate (the second fix round)
+def medium_core(variant):
+    """The medium star gate (R-2c second fix round): the main core (the old gate, the arcs, the ring wall, its craters and
+    its telescope or orrery) cut round the pedestal to the ring wall's outer face, its east and west gaps closed by fallen
+    wall, a slim archive (the vault under it) right at the north gap, the arrival arch at the south gap; no paths, no
+    outlying buildings. Its pieces reach about 38 from the pedestal (the main gate 48)."""
+    rnd = random.Random(61700 + variant)
+    t = core(variant)
+    for (x, y, z), orient, tag in t.jigsaws():  # the main core's four sockets go: paving there
+        t.set(x, y, z, S.mat(PAVING, x, y, z))
+    hn = S.Noise1D(rnd.randrange(1 << 30), scale=1.0, period=24)
+    S.ring_wall(t, C, C, WALL_IN, WALL_OUT, GL, lambda a: 1 + int(hn(a / 15.0) * 3), lambda x, y, z, r=None: 'obsidian' if y == GL else
+                ('purpur_pillar' if (x + z) % 7 == 0 else S.mat(BRICK, x, y, z)), gaps=[(90, 90 - GATE_HALF - 0.5), (270, 90 - GATE_HALF - 0.5)],
+                cap='end_stone_brick_wall')
+    for x in range(W):  # rubble of the fallen wall inside the closed gaps (1 high)
+        for z in range(W):
+            d = dist(x, z)
+            a = math.degrees(math.atan2(z - C, x - C)) % 360
+            near = min(abs((a - g + 180) % 360 - 180) for g in (0, 180))
+            if WALL_IN - 2.5 < d < WALL_IN - 0.5 and near <= GATE_HALF and t.empty(x, GL + 1, z) and t.solid(x, GL, z) and L.hash01(x, 1, z, 6171) < 0.35:
+                t.set(x, GL + 1, z, S.mat(RUBBLE, x, GL + 1, z))
+    out = Tpl(MW, t.h, MW)
+    off = C - MC
+    for (x, y, z), b in t.blocks.items():
+        if dist(x, z) <= 23.4 and abs(x - C) <= MC - 1 and (abs(z - C) < MC or abs(x - C) <= 3):
+            out.put(x - off, y, z - off, b)
+    for y in (GL + 1, GL + 2, GL + 3):  # the doorways: air over the avenue's end at the north and south sides
+        for dx in (-1, 0, 1):
+            for z in (0, MW - 1):
+                if out.get(MC + dx, GL, z) is not None:
+                    out.set(MC + dx, y, z, 'air')
+    out.jigsaw(MC, GL + 1, 0, 'north_up', PATH_END, DOOR, pool_id('medium_hall'), 'minecraft:air')
+    out.jigsaw(MC, GL + 1, MW - 1, 'south_up', PATH_END, DOOR, pool_id('approach_end'), 'minecraft:air')
+    S.prune(out, 0, 0, MW - 1, MW - 1)
+    return out
+
+
 # ====================================================================== the compact gate (the fix round's fallback)
 COMPACT_SID = 'star_gate_compact'
 CW = 41            # its core: 41 x 41, centred on the pedestal like the main one's (the gate's disc reaches 17.4 north of it)
 CC = CW // 2
-CRIM = 13.6        # its forecourt round the gate's centre, just past the old disc
+CRIM = 15.8        # its forecourt round the gate's centre, under its broken ring wall (14.4 to 15.4) too, cut at 19.2
 HUT = (C - 4, C + 8)  # the vault's hut (9 x 9, its door north to the plaza) in the main frame: its north-west corner
 KG = 19            # the compact core's floor layer: its vault and the rock round it lie in the 19 layers under it
+REACH = 19.2       # every block of the compact gate's surface within this of the pedestal (its site samples out to 20)
 
 
 def vault_hut(variant):
@@ -330,24 +381,45 @@ def compact_core(variant):
     stub = lambda x, z: abs(z - C) <= 1 and 0 < abs(x - C) <= CC - 1  # noqa: E731 (broken walks east and west to the edge)
     rim = S.Noise1D(rnd.randrange(1 << 30), scale=1.0, period=24)
     edge = lambda x, z: CRIM - 0.4 + 0.8 * rim((math.degrees(math.atan2(z - GZ, x - GX)) % 360) / 15.0)  # noqa: E731
+    within = lambda x, z: dist(x, z) <= REACH  # noqa: E731
     old_gate(t)
     for x in range(W):  # the forecourt round the disc (any cell the old disc leaves empty too), the hut's rim
         for z in range(W):
-            if not t.empty(x, GL, z) or not (dgate(x, z) <= edge(x, z) or hut(x, z) or stub(x, z)):
+            if not t.empty(x, GL, z) or not within(x, z) or not (dgate(x, z) <= edge(x, z) or hut(x, z) or stub(x, z)):
                 continue
             t.set(x, GL, z, S.mat(PAVING, x, GL, z))
             for y in range(GL + 1, GL + 4):
                 if t.get(x, y, z) is None:
                     t.set(x, y, z, 'air')
-    for k in range(10):  # broken pillar stumps round the forecourt (none in front of the hut's door)
-        a = k * 36 + (18 if variant == 1 else 0) + rnd.uniform(-6, 6)
-        if 60 < a % 360 < 120:
+    # a broken ring wall round the forecourt (the main gate's, smaller, standing on the paving), open at the walks and
+    # toward the pedestal and the hut, cut at 19.2 round the pedestal
+    wn = S.Noise1D(rnd.randrange(1 << 30), scale=1.0, period=24)
+    S.ring_wall(t, GX, GZ, 14.4, 15.4, GL + 1, lambda a: 0 if wn(a / 12.0) < 0.3 else int(1 + wn(a / 12.0) * 3),
+                lambda x, y, z, r=None: 'purpur_pillar' if (x + z) % 7 == 0 else S.mat(BRICK, x, y, z),
+                gaps=[(0, 9.0), (180, 9.0), (90, 40.0)], cap='end_stone_brick_wall')
+    for (x, y, z) in [p for p in t.blocks if not within(p[0], p[2])]:
+        t.clear(x, y, z)
+    for k in range(8):  # broken pillar stumps inside the wall (none in front of the hut's door)
+        a = k * 45 + (22 if variant == 1 else 0) + rnd.uniform(-6, 6)
+        if 50 < a % 360 < 130:
             continue
-        x, z = round(GX + math.cos(math.radians(a)) * (CRIM - 0.6)), round(GZ + math.sin(math.radians(a)) * (CRIM - 0.6))
-        if t.empty(x, GL + 1, z) and not t.empty(x, GL, z):
+        x, z = round(GX + math.cos(math.radians(a)) * 13.3), round(GZ + math.sin(math.radians(a)) * 13.3)
+        if within(x, z) and t.empty(x, GL + 1, z) and not t.empty(x, GL, z):
             for y in range(GL + 1, GL + 1 + rnd.randint(1, 3)):
                 t.set(x, y, z, 'purpur_pillar')
     arc(t, 'x', 12, 16, rnd, broken=None if variant != 1 else 7)
+    # west of the pedestal a telescope on its mount (variant b: an orrery's stump instead)
+    if variant == 1:
+        for (dx, dz) in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            t.set(C - 11 + dx, GL + 1, C + 3 + dz, 'obsidian')
+        t.set(C - 11, GL + 2, C + 3, 'purpur_pillar')
+        t.set(C - 11, GL + 3, C + 3, L.STARLIT)
+        for a in range(0, 360, 30):  # the fallen ring of copper round the stump, on the paving only
+            x, z = round(C - 10.5 + 2.6 * math.cos(math.radians(a))), round(C + 3.5 + 2.6 * math.sin(math.radians(a)))
+            if t.solid(x, GL, z) and t.empty(x, GL + 1, z) and L.hash01(x, 2, z, 6173) < 0.7:
+                t.slab(x, GL + 1, z, 'waxed_oxidized_cut_copper_slab')
+    else:
+        telescope_mount(t, C - 11, C + 3, rnd)
     t.stamp(vault_hut(variant), hx, GL, hz, keep_jigsaws=True)
     L.age(t, rnd, {'minecraft:purpur_block': ('minecraft:purpur_pillar', 0.03)})
     out = Tpl(CW, H - GL, CW)
@@ -355,14 +427,17 @@ def compact_core(variant):
     for (x, y, z), b in t.blocks.items():
         if y >= GL:
             out.put(x - off, y - GL, z - off, b)
-    for s_ in (-1, 1):  # fragments on the forecourt (placed in the cut template: its floor is layer 0)
-        L.fragment(out, GX + 12 * s_ - off, GZ + 5 - off, 1, rnd, size=1)
     for (x, z) in ((0, 0), (CW - 1, 0), (0, CW - 1), (CW - 1, CW - 1)):
         assert out.get(x, 0, z) is None
-    assert all(math.hypot(x - CC, z - CC) <= 19.25 for (x, y, z) in out.blocks), 'the compact gate reaches past 19.2'
+    assert all(math.hypot(x - CC, z - CC) <= REACH + 0.05 for (x, y, z) in out.blocks), 'the compact gate reaches past 19.2'
     full = Tpl(CW, KG + out.h, CW)
     full.stamp(out, 0, KG, 0)  # (the hut's stair socket becomes the open well)
     compact_vault(full, rnd)
+    # east of the pedestal a small crater with its fallen fragment, dug into the layers under the floor
+    cx, cz = CC + 11, CC + 3
+    L.crater(full, cx, cz, KG, 2.5, rnd, RUBBLE, SCORCH, depth=2, size=1,
+             keep=lambda x, z: full.get(x, KG, z) is not None and math.hypot(x - CC, z - CC) <= REACH - 1 and dgate(x + off, z + off) > PLAZA + 0.5)
+    assert all(math.hypot(x - CC, z - CC) <= REACH + 0.05 for (x, y, z) in full.blocks if y >= KG), 'the compact gate reaches past 19.2'
     return full
 
 
@@ -496,8 +571,8 @@ def path(seed, length, exit_pool, bend=0.0, markers=True, width=5):
         for x in range(c - width // 2, c + width // 2 + 1):
             end = z < 2 or z > length - 3
             edge = abs(x - c) == width // 2
-            if not end and rnd.random() < 0.1:
-                t.set(x, 0, z, 'blackstone' if rnd.random() < 0.5 else 'obsidian')  # a broken slab (no bare end stone: chorus)
+            if not end and rnd.random() < 0.04:
+                t.set(x, 0, z, 'end_stone_brick_slab')  # a worn slab (no bare end stone: chorus; no black hole)
             else:
                 t.set(x, 0, z, 'purpur_block' if edge and rnd.random() < 0.5 else S.mat(PAVING, x, 0, z))
             t.set(x, 1, z, 'air')
@@ -593,7 +668,7 @@ def chart_house(variant):
         t.set(x, h + 1, 1, 'end_rod', facing='up')
     for x in range(x0, x1 + 1):
         for z in range(z0, z1 + 1):
-            t.set(x, 0, z, 'obsidian' if (x + z) % 4 == 0 else S.mat(PAVING, x, 0, z))
+            t.set(x, 0, z, 'purpur_block' if (x + z) % 4 == 0 else S.mat(PAVING, x, 0, z))
             for y in range(1, 8):
                 t.set(x, y, z, 'air')
     wall_top = 5 if variant == 0 else 3
@@ -695,6 +770,16 @@ def archive(variant):
     out = Tpl(19, 10, 18)
     out.stamp(archive_hall(variant), 3, 0, 2, keep_jigsaws=True)
     apron(out, 0, 0, 18, 17)
+    entry(out)
+    return out
+
+
+def medium_archive(variant):
+    """The medium gate's archive: the archive's hall with a worn band 1 wide at its sides and back (none in front: the
+    core's paving meets its door), 15 x 14: the medium gate's reach stays at 38."""
+    out = Tpl(15, 10, 14)
+    out.stamp(archive_hall(variant), 1, 0, 0, keep_jigsaws=True)
+    apron(out, 0, 0, 14, 13, BORDER)
     entry(out)
     return out
 
@@ -826,7 +911,7 @@ def processors():
     D.processor_list(P + 'path', [
         D.steps({'end_stone_bricks': 'end_stone_brick_stairs', 'purpur_block': 'purpur_stairs', 'end_stone': 'end_stone_brick_stairs',
                  'obsidian': 'end_stone_brick_stairs'}),
-        D.rules(D.rule('end_stone_bricks', 'purpur_block', 0.06))])
+        D.rules(D.rule('end_stone_bricks', 'purpur_block', 0.02))])
     D.processor_list(P + 'vault', [
         D.rules(D.rule('end_stone_bricks', 'end_stone', 0.08), D.rule('purpur_block', 'purpur_pillar', 0.04))])
 
@@ -840,6 +925,7 @@ def main():
     for v in range(3):
         save(core(v), 'core_%s' % 'abc'[v])
         save(compact_core(v), 'compact_core_%s' % 'abc'[v])
+        save(medium_core(v), 'medium_core_%s' % 'abc'[v])
     # Short paths: with the buildings' worn bands every piece stays within 48 of the pedestal (the capital's zone: 144 - 24
     # - 16 = 104 = 56 + 48)
     save(path(71, 4, pool_id('buildings')), 'wing_path_a')
@@ -852,23 +938,28 @@ def main():
         save(tower(v), 'tower_%s' % 'ab'[v])
         save(chart_house(v), 'chart_house_%s' % 'ab'[v])
         save(archive(v), 'vault_hall_%s' % 'ab'[v])
+        save(medium_archive(v), 'medium_hall_%s' % 'ab'[v])
         save(arrival(v), 'approach_gate_%s' % 'ab'[v])
-        save(ante(v), 'vault_ante_%s' % 'ab'[v])
-        save(corridor(v), 'vault_corridor_%s' % 'ab'[v])
-    save(L.vault_stairs(pool_id('vault_entry'), VAULT_WALL, 'obsidian', 'purpur_block', 'purpur_stairs'), 'vault_stairs')
-    save(treasury(), 'vault_treasury')
-    save(star_archive(), 'vault_archive')
+        save(L.shell(ante(v)), 'vault_ante_%s' % 'ab'[v])
+        save(L.shell(corridor(v)), 'vault_corridor_%s' % 'ab'[v])
+    # (R-2c second fix round: every vault piece in a shell of end stone, 2 thick at its sides and under it: under a thin
+    # island or beside a cliff the island's own stone shows, never a room's wall; measured: 4 vaults in 30 hung out)
+    save(L.shell(L.vault_stairs(pool_id('vault_entry'), VAULT_WALL, 'obsidian', 'purpur_block', 'purpur_stairs'), top=0), 'vault_stairs')
+    save(L.shell(treasury()), 'vault_treasury')
+    save(L.shell(star_archive()), 'vault_archive')
     save(vault_cap(), 'vault_cap')
 
     processors()
     core_p, ruin_p, path_p, vault_p = P + 'core', P + 'ruin', P + 'path', P + 'vault'
     D.pool(P + 'core', [D.element(P + 'core_' + v, 1, core_p) for v in 'abc'])
     D.pool(P + 'compact_core', [D.element(P + 'compact_core_' + v, 1, core_p) for v in 'abc'])
+    D.pool(P + 'medium_core', [D.element(P + 'medium_core_' + v, 1, core_p) for v in 'abc'])
     D.pool(P + 'wings', [D.element(P + 'wing_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'wing_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'vault_wing', [D.element(P + 'vault_path_a', 1, path_p, 'terrain_matching'), D.element(P + 'vault_path_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'approach', [D.element(P + 'approach_a', 1, path_p, 'terrain_matching'), D.element(P + 'approach_b', 1, path_p, 'terrain_matching')])
     D.pool(P + 'buildings', [D.element(P + n, 1, ruin_p) for n in ('tower_a', 'tower_b', 'chart_house_a', 'chart_house_b')])
     D.pool(P + 'vault_hall', [D.element(P + 'vault_hall_a', 1, ruin_p), D.element(P + 'vault_hall_b', 1, ruin_p)])
+    D.pool(P + 'medium_hall', [D.element(P + 'medium_hall_a', 1, ruin_p), D.element(P + 'medium_hall_b', 1, ruin_p)])
     D.pool(P + 'approach_end', [D.element(P + 'approach_gate_a', 1, ruin_p), D.element(P + 'approach_gate_b', 1, ruin_p)])
     D.pool(P + 'vault_stairs', [D.element(P + 'vault_stairs', 1, vault_p)])
     D.pool(P + 'vault_entry', [D.element(P + 'vault_ante_a', 1, vault_p), D.element(P + 'vault_ante_b', 1, vault_p)], fallback=P + 'vault_caps')
@@ -892,15 +983,21 @@ def main():
     D.ruin_structure(COMPACT_SID, P + 'compact_core', size=1, max_distance=56, terrain='none', ground_level=KG,
                      biomes_tag='#%s:has_structure/%s' % (NS, SID), skirt={'margin': 16, 'building_margin': 8, 'max_cut': 16, 'max_fill': 16},
                      site=COMPACT_SITE)
-    # One set, both gates (vanilla draws one by weight and tries the other when it finds no site: ChunkGenerator
-    # .createStructures): the main gate nine times in ten first.
-    set_obj = {'structures': [{'structure': NS + ':' + SID, 'weight': 9}, {'structure': NS + ':' + COMPACT_SID, 'weight': 1}],
+    # The medium gate (R-2c second fix round): the main core cut to its ring wall, the archive and the vault north, the
+    # arrival arch south; reach about 38 (capital zone: 144 - 24 - 16 = 104 >= 56 + 38).
+    D.ruin_structure(MEDIUM_SID, P + 'medium_core', size=7, max_distance=56, terrain='none', ground_level=GL,
+                     biomes_tag='#%s:has_structure/%s' % (NS, SID), skirt={'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16},
+                     site=MEDIUM_SITE)
+    # One set, three gates (vanilla draws one by weight and tries the others when it finds no site: ChunkGenerator
+    # .createStructures): the main gate first nine times in ten, the medium one most other times.
+    set_obj = {'structures': [{'structure': NS + ':' + SID, 'weight': 90}, {'structure': NS + ':' + MEDIUM_SID, 'weight': 9},
+                              {'structure': NS + ':' + COMPACT_SID, 'weight': 1}],
                'placement': {'type': 'minecraft:random_spread', 'spacing': 26, 'separation': 10, 'salt': 715263001,
                              'exclusion_zone': {'other_set': make_star_structures.STAR_GATE_EXCLUSION[0],
                                                 'chunk_count': make_star_structures.STAR_GATE_EXCLUSION[1]}}}
     D.dump('worldgen/structure_set/' + SID, set_obj)
     D.tags(SID, BIOMES)
-    D.dump('tags/worldgen/structure/' + SID, {'values': [NS + ':' + SID, NS + ':' + COMPACT_SID]})  # the star compass finds both
+    D.dump('tags/worldgen/structure/' + SID, {'values': [NS + ':' + SID, NS + ':' + MEDIUM_SID, NS + ':' + COMPACT_SID]})  # the compass
     print('star gate ruin:', len(counts), 'templates,', sum(counts.values()), 'blocks')
     for k, v in counts.items():
         print('  %-22s %6d' % (k, v))

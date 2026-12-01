@@ -19,6 +19,7 @@ public final class RuinSites {
             CitadelSite.SITE,     // R-2b: the Abyss citadel
             StarGateSite.SITE,    // R-2c
             StarGateSite.COMPACT, // R-2c fix round: the compact gate, in the star gate's set
+            StarGateSite.MEDIUM,  // R-2c second fix round: the medium gate, in the star gate's set
             SeraphSite.SITE,      // R-2c
             LeviathanSite.SITE,   // R-2c
             HeraldSite.SITE);     // R-2c

@@ -264,3 +264,35 @@ def cap(mats):
             t.set(x, y, 0, mats[(x + y) % len(mats)])
     t.jigsaw(1, 1, 0, 'north_up', IN, OUT, 'minecraft:empty', mats[0])
     return t
+
+
+_STEP = {'north': (0, -1), 'south': (0, 1), 'east': (1, 0), 'west': (-1, 0)}
+
+
+def shell(t, k=2, top=1, mat='end_stone'):
+    """A vault piece wrapped in rock (R-2c second fix round: a vault under a thin island or beside a ravine showed its walls):
+    a new template ``k`` wider on every side and under it and ``top`` over it, the piece in its middle, ``mat`` in every
+    cell round it the piece leaves empty. Each horizontal socket moves out through the rock to the new outer face, a doorway
+    3 wide and 3 high carved to it; vertical sockets keep their layer (use ``top`` 0 for a piece with a socket on its top)."""
+    from tpl import Tpl
+    out = Tpl(t.w + 2 * k, t.h + k + top, t.d + 2 * k)
+    out.over_void = t.over_void
+    out.stamp(t, k, k, k, keep_jigsaws=True)
+    for x in range(out.w):
+        for y in range(out.h):
+            for z in range(out.d):
+                if out.get(x, y, z) is None:
+                    out.set(x, y, z, mat)
+    for (x, y, z), orient, tag in out.jigsaws():
+        front = orient.split('_', 1)[0]
+        if front not in _STEP:
+            continue
+        dx, dz = _STEP[front]
+        rx, rz = -dz, dx
+        block = out.getp(x, y, z)
+        for n in range(0, k + 1):
+            for s in (-1, 0, 1):
+                for h in range(3):
+                    out.set(x + dx * n + rx * s, y + h, z + dz * n + rz * s, 'air')
+        out.put(x + dx * k, y, z + dz * k, block)
+    return out

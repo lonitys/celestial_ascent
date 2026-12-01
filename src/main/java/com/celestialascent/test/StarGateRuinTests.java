@@ -53,6 +53,110 @@ public final class StarGateRuinTests {
     static final RuinChecks.Case COMPACT = new RuinChecks.Case(StarGateSite.COMPACT.structure(), "ruins/star_gate/vault_hall", "star_gate/sigil",
             StarGateSite.SITE.vault().table(), StarGateSite.SITE.arenas());
     static final int COMPACT_Z = 12500;
+    /** The medium gate (R-2c second fix round): the main gate's vault, inscriptions and plaza. */
+    static final RuinChecks.Case MEDIUM = new RuinChecks.Case(StarGateSite.MEDIUM.structure(), "ruins/star_gate/vault_hall", "star_gate/sigil",
+            StarGateSite.SITE.vault().table(), StarGateSite.SITE.arenas());
+    static final int MEDIUM_Z = 13000;
+
+    /** The medium gate generates in full: its core, its skirt, the archive at the north gap, the arrival arch at the south, no paths. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void mediumGateGeneratesWithOpenPlazaAndReachablePedestal(GameTestHelper h) {
+        RuinChecks.generates(h, MEDIUM, GEN_X, MEDIUM_Z, names -> {
+            h.assertTrue(names.get(0).contains("medium_core_"), "its core first: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("medium_hall_")), "the slim archive at the north gap: " + names);
+            h.assertTrue(names.stream().anyMatch(n -> n.contains("approach_gate")), "the arrival arch at the south gap: " + names);
+            h.assertTrue(names.stream().noneMatch(n -> n.contains("_path_") || n.contains("tower_") || n.contains("chart_house_")), "no paths, no outlying buildings: " + names);
+        });
+        h.succeed();
+    }
+
+    /**
+     * The medium gate comes out the same in either chunk order (each from a fresh start), and another seed gives another
+     * layout. (The shared check's trees stand by the start's box, which a medium gate's vault widens or not: its skirt is
+     * the main gate's, tested there.)
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = BATCH)
+    public static void mediumGateIsTheSameInAnyChunkOrder(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StructureStart start = RuinChecks.start(level, MEDIUM, DET_X, MEDIUM_Z);
+        var area = RuinChecks.area(start);
+        var order = RuinPlacer.chunks(start.getBoundingBox());
+        try {
+            RuinChecks.restore(level, area);
+            RuinPlacer.place(level, start, order);
+            List<BlockState> first = read(level, area);
+            RuinChecks.restore(level, area);
+            var reversed = new java.util.ArrayList<>(order);
+            java.util.Collections.reverse(reversed);
+            RuinPlacer.place(level, RuinChecks.start(level, MEDIUM, DET_X, MEDIUM_Z), reversed);
+            h.assertTrue(first.equals(read(level, area)), "the same blocks in either chunk order");
+        } finally {
+            RuinChecks.restore(level, area);
+        }
+        var names = new java.util.HashSet<String>();
+        for (long seed = 0; seed < 8; seed++) {
+            var core = RuinStructure.core(RuinChecks.start(level, MEDIUM, DET_X, MEDIUM_Z, seed));
+            names.add(com.celestialascent.ruins.RuinAudit.name(core) + " " + core.getRotation());
+        }
+        h.assertTrue(names.size() > 1, "other seeds, other layouts: " + names);
+        h.succeed();
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void mediumGatePedestalLandsWherePredicted(GameTestHelper h) {
+        RuinChecks.altarWherePredicted(h, MEDIUM, GEN_X + 160, MEDIUM_Z + 160);
+        h.succeed();
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
+    public static void mediumGateStartsAlwaysHaveTheirVault(GameTestHelper h) {
+        RuinChecks.manyStarts(h, MEDIUM, GEN_X + 200, MEDIUM_Z + 200, 64);
+        h.succeed();
+    }
+
+    /**
+     * The medium gate on a block of land 30 high (as on an island): nothing of it floats, and its vault's pieces (the
+     * spiral, the antechamber, corridors, rooms) are closed: every block just outside a vault piece's box is solid or another
+     * vault piece, in four starts.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = BATCH)
+    public static void mediumGateVaultIsInTheRockAndNothingFloats(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        for (long seed : new long[]{level.getSeed(), 2, 5, 11}) {
+            int base = RuinChecks.ground(level, GEN_X + 600, MEDIUM_Z), ground = base + 30;
+            StructureStart start = MEDIUM.ruin(level).startAt(level, MEDIUM.holder(level), GEN_X + 600, MEDIUM_Z, ground, seed);
+            h.assertTrue(start.isValid(), "the medium gate assembles (seed " + seed + ")");
+            var area = RuinChecks.area(start);
+            RuinChecks.restore(level, area);
+            try {
+                for (BlockPos q : BlockPos.betweenClosed(area.minX(), base + 1, area.minZ(), area.maxX(), ground, area.maxZ())) {
+                    level.setBlock(q, Blocks.END_STONE.defaultBlockState(), 2 | 16);
+                }
+                RuinPlacer.place(level, start);
+                var audit = com.celestialascent.ruins.RuinAudit.audit(level, start, MEDIUM.arenas());
+                h.assertTrue(audit.checked() > 1000 && audit.floating() == 0, "nothing of it floats (seed " + seed + "): " + audit);
+                var vault = start.getPieces().stream().filter(p -> com.celestialascent.ruins.RuinAudit.name(p).contains("/vault_")
+                        && !com.celestialascent.ruins.RuinAudit.name(p).contains("vault_hall")).toList();
+                h.assertTrue(vault.size() >= 3, "the vault's pieces (seed " + seed + "): " + vault.size());
+                List<String> open = new java.util.ArrayList<>();
+                for (var p : vault) {
+                    BoundingBox b = p.getBoundingBox();
+                    for (BlockPos q : BlockPos.betweenClosed(b.minX() - 1, b.minY() - 1, b.minZ() - 1, b.maxX() + 1, b.maxY() + 1, b.maxZ() + 1)) {
+                        if (b.isInside(q)) continue;
+                        int out = (q.getX() < b.minX() || q.getX() > b.maxX() ? 1 : 0) + (q.getY() < b.minY() || q.getY() > b.maxY() ? 1 : 0)
+                                + (q.getZ() < b.minZ() || q.getZ() > b.maxZ() ? 1 : 0);
+                        if (out != 1 || !level.getBlockState(q).isAir()) continue;
+                        BlockPos qq = q.immutable();
+                        if (start.getPieces().stream().noneMatch(o -> o != p && o.getBoundingBox().isInside(qq))) open.add(qq.toShortString());
+                    }
+                }
+                h.assertTrue(open.isEmpty(), "the vault is closed (seed " + seed + "); open: " + open.subList(0, Math.min(6, open.size())));
+            } finally {
+                RuinChecks.restore(level, area);
+            }
+        }
+        h.succeed();
+    }
 
     /**
      * The compact gate generates in full on a block of land (R-2c fix round; stone 24 high over the superflat ground: its
@@ -161,8 +265,8 @@ public final class StarGateRuinTests {
     }
 
     /**
-     * Both gates share the star gate's set (main weight 9, compact 1: vanilla tries the other when the drawn one finds no
-     * site) and its structure tag (the star compass finds both).
+     * The three gates share the star gate's set (main 90, medium 9, compact 1: vanilla tries the others when the drawn one
+     * finds no site) and its structure tag (the star compass finds all three).
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void bothGatesShareTheSetAndTheCompassTag(GameTestHelper h) {
@@ -171,9 +275,9 @@ public final class StarGateRuinTests {
                 .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "star_gate"));
         h.assertTrue(set != null, "the star gate's set");
         var ids = set.structures().stream().map(e -> e.structure().unwrapKey().orElseThrow().location().getPath() + ":" + e.weight()).toList();
-        CoreTests.eq(h, List.of("star_gate:9", "star_gate_compact:1"), ids, "the set's structures and weights");
+        CoreTests.eq(h, List.of("star_gate:90", "star_gate_medium:9", "star_gate_compact:1"), ids, "the set's structures and weights");
         var tag = access.registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getTag(StarCompassItem.STAR_GATE).orElseThrow();
-        CoreTests.eq(h, 2, tag.size(), "the compass's tag holds both gates");
+        CoreTests.eq(h, 3, tag.size(), "the compass's tag holds the three gates");
         h.succeed();
     }
 
@@ -225,7 +329,7 @@ public final class StarGateRuinTests {
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BATCH)
     public static void starGateOpensOnTheRuin(GameTestHelper h) {
         ServerLevel level = h.getLevel();
-        for (RuinChecks.Case gate : List.of(GATE, COMPACT)) // the main gate, then the compact one: the same gate, opened the same way
+        for (RuinChecks.Case gate : List.of(GATE, MEDIUM, COMPACT)) // the main, medium and compact gates: the same gate, opened the same way
         for (long seed : new long[]{level.getSeed(), 1, 2, 3, 5, 8}) {
             StructureStart start = RuinChecks.start(level, gate, GEN_X + 500, Z, seed);
             var area = RuinChecks.area(start);
@@ -353,6 +457,92 @@ public final class StarGateRuinTests {
             h.assertTrue(p.isAlive() && p.getHealth() == hp, "alive and unhurt: " + p.getHealth() + ", before " + hp);
         } finally {
             server.getPlayerList().remove(p);
+        }
+        h.succeed();
+    }
+
+    /** A column on an outer End island (the test server's End stands in for the Fallen Stars) whose own spot qualifies. */
+    private static BlockPos islandColumn(ServerLevel end, int x, int z, java.util.function.Predicate<BlockState> natural) {
+        var gen = end.getChunkSource().getGenerator();
+        for (int i = 0; i < 600; i++, x += 24) {
+            int ground = gen.getBaseHeight(x, z, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, end, end.getChunkSource().randomState());
+            if (ground < 40) continue;
+            Arrival a = StarPortalBlock.arrival(end, x, z, natural);
+            if (a != null && a.stand().getX() == x && a.stand().getZ() == z) return a.stand();
+        }
+        return null;
+    }
+
+    private static int portals(ServerLevel level, BlockPos around) {
+        int n = 0, r = StarPortalBlock.ARRIVAL_SEARCH + 4;
+        for (BlockPos q : BlockPos.betweenClosed(around.offset(-r, -8, -r), around.offset(r, 8, r))) {
+            if (level.getBlockState(q).is(Stars.STAR_PORTAL.get())) n++;
+        }
+        return n;
+    }
+
+    /**
+     * Repeated trips from the same gate reuse their return portal (R-2c second fix round: the second trip refused its own
+     * portal's column, which is no longer natural starstone, and turned another block further on into a portal): two
+     * arrivals from one column stand on the same spot, and exactly one portal block is there.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = BATCH)
+    public static void repeatedArrivalsReuseTheirReturnPortal(GameTestHelper h) {
+        ServerLevel end = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.END);
+        java.util.function.Predicate<BlockState> natural = st -> st.is(Blocks.END_STONE);
+        BlockPos column = islandColumn(end, 63500, 41000, natural);
+        h.assertTrue(column != null, "an island column for the test");
+        Arrival first = StarPortalBlock.arrival(end, column.getX(), column.getZ(), natural);
+        BlockPos portal = first.portal();
+        try {
+            BlockPos stand1 = StarPortalBlock.arrive(end, column.getX(), column.getZ(), first);
+            CoreTests.eq(h, 1, portals(end, column), "portal blocks after the first trip");
+            Arrival second = StarPortalBlock.arrival(end, column.getX(), column.getZ(), natural);
+            h.assertTrue(second != null, "the second trip finds its spot");
+            BlockPos stand2 = StarPortalBlock.arrive(end, column.getX(), column.getZ(), second);
+            CoreTests.eq(h, stand1, stand2, "both trips stand on the same spot");
+            CoreTests.eq(h, portal, second.portal(), "the second trip reuses the first trip's portal");
+            CoreTests.eq(h, 1, portals(end, column), "portal blocks after the second trip");
+        } finally {
+            end.setBlock(portal, Blocks.END_STONE.defaultBlockState(), 2 | 16);
+        }
+        h.succeed();
+    }
+
+    /**
+     * An arrival keeps off a column a structure piece reaches into (within 3 over the ground), even where the structure has
+     * put no block there yet: a start registered over the arrival's own column (its piece's box over the ground, no blocks
+     * placed) moves the arrival off that box. (Deleting the check fails this test: the column itself is natural ground.)
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = BATCH)
+    public static void arrivalsKeepOffAStructureOverTheirColumn(GameTestHelper h) {
+        ServerLevel end = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.END);
+        java.util.function.Predicate<BlockState> natural = st -> st.is(Blocks.END_STONE);
+        BlockPos column = islandColumn(end, 64500, 42000, natural);
+        h.assertTrue(column != null, "an island column for the test");
+        var structure = RuinPlacer.structure(end, "seraph_sanctum").orElseThrow().value();
+        ChunkPos at = new ChunkPos(column);
+        var chunk = end.getChunk(at.x, at.z);
+        var starts = new java.util.HashMap<>(chunk.getAllStarts());
+        BoundingBox box = new BoundingBox(column.getX() - 2, column.getY() + 1, column.getZ() - 2, column.getX() + 2, column.getY() + 4, column.getZ() + 2);
+        // as world generation does: the start in its chunk, a reference to it in every chunk its box covers
+        var covered = RuinPlacer.chunks(box);
+        var refs = new java.util.HashMap<ChunkPos, java.util.Map<net.minecraft.world.level.levelgen.structure.Structure, it.unimi.dsi.fastutil.longs.LongSet>>();
+        for (ChunkPos cp : covered) refs.put(cp, new java.util.HashMap<>(end.getChunk(cp.x, cp.z).getAllReferences()));
+        try {
+            var element = net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement.single("celestialascent:ruins/seraph/vault_cap")
+                    .apply(net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.RIGID);
+            var piece = new PoolElementStructurePiece(end.getStructureManager(), element, new BlockPos(box.minX(), box.minY(), box.minZ()), 0,
+                    net.minecraft.world.level.block.Rotation.NONE, box, net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.APPLY_WATERLOGGING);
+            chunk.setStartForStructure(structure, new StructureStart(structure, at, 0, new PiecesContainer(List.of(piece))));
+            for (ChunkPos cp : covered) end.getChunk(cp.x, cp.z).addReferenceForStructure(structure, at.toLong());
+            Arrival a = StarPortalBlock.arrival(end, column.getX(), column.getZ(), natural);
+            h.assertTrue(a != null, "an arrival spot near the column");
+            h.assertFalse(box.isInside(a.stand().getX(), box.minY(), a.stand().getZ()), "the arrival stands off the structure's box: " + a);
+            h.assertFalse(box.isInside(a.portal().getX(), box.minY(), a.portal().getZ()), "and its portal too: " + a);
+        } finally {
+            chunk.setAllStarts(starts);
+            for (ChunkPos cp : covered) end.getChunk(cp.x, cp.z).setAllReferences(refs.get(cp));
         }
         h.succeed();
     }

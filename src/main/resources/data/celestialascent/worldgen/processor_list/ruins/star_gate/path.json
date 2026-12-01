@@ -17,7 +17,7 @@
           "input_predicate": {
             "predicate_type": "minecraft:random_block_match",
             "block": "minecraft:end_stone_bricks",
-            "probability": 0.06
+            "probability": 0.02
           },
           "location_predicate": {
             "predicate_type": "minecraft:always_true"
