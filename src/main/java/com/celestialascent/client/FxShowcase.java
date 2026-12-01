@@ -667,11 +667,10 @@ final class FxShowcase {
         shot("fx_gallery_polish_cloud_side", eyes(-14, 203, 2, 0, 204, 16), 0, (p, a) -> a.fxStartedAgo(wall, 20));
         shot("fx_gallery_polish_near_dome", eyes(0, 201.62, 12, 0, 202, 20), 0, // inside a shell of void
                 (p, a) -> a.fxStartedAgo(Fx2.dome(at(0, 12.5), 5, 200).height(3.2).material(Material.VOID).with(Fx2.NO_BAND).seed(1302), 6));
-        shot("fx_gallery_polish_near_jet", eyes(0, 201.62, 6, 0, 201.6, 14), 0, (p, a) -> { // standing in a breath's tongues
-            for (int i = 0; i < 5; i++) {
-                double side = -2 + i;
-                a.fxStartedAgo(Fx2.tube(new Vec3(0, 203.5, 16), new Vec3(side, 201 + 0.3 * i, 4), 0.1, 200).inner(0.4).height(0.3)
-                        .material(Material.LIGHT).color(0xC24810).with(Fx2.TURBULENT).seed(1303 + i), 30);
+        shot("fx_gallery_polish_near_jet", eyes(0, 201.62, 6, 0, 201.6, 14), 0, (p, a) -> { // standing in a breath's fire
+            // the Magma Titan's torrent (its two flat layers of fire) poured over a cone from z 14.5 toward the camera
+            for (Spec s : com.celestialascent.titans.MagmaTitan.breathFire(new Vec3(0, 202.9, 13.4), at(0, 14.5), new Vec3(0, 0, -1), 200, 1303)) {
+                a.fxStartedAgo(s, 30);
             }
         });
         shot("fx_gallery_polish_ring", eyes(0, 222, -8, 0, 200, 14), 0, (p, a) -> {
