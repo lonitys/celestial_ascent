@@ -49,8 +49,11 @@ final class WaveLipPainter {
     /** Quads a strand draws at most: two halves per band of water, and the foam over its top band's two halves. */
     static final int STRAND_QUADS = 2 * (CURTAIN_ROWS - 1) + 2;
 
-    /** How far in front of the nose's face the molten curtain hangs (blocks): over it, never inside it. */
-    static final double LAVA_DRAPE = 0.08;
+    /**
+     * How far in front of the nose's face the molten curtain hangs (blocks): over it, never inside it, and far enough that
+     * the sheets' back-to-front sort draws it over the face (at 0.08 the face's cells sorted over it).
+     */
+    static final double LAVA_DRAPE = 0.25;
 
     /** A lava strand: two halves per band, each molten and glowing, and the crust over its top band's two halves. */
     static final int LAVA_STRAND_QUADS = 4 * (CURTAIN_ROWS - 1) + 2;
