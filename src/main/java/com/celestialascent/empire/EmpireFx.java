@@ -55,6 +55,33 @@ public final class EmpireFx {
                 (float) (radius * 0.2), ticks, 0, 0L, Fx2.NO_GAPS, 0);
     }
 
+    /** The band of the ring racing out at a blast's foot ({@link #blast}), blocks. */
+    public static final double FOOT_BAND = 1.1;
+
+    /**
+     * A blast over a circle (the polish pass: these shells read as translucent lenses): a shell racing out over it at a
+     * steady speed ({@link Fx2#SPREAD}) to {@code radius}, {@code height} high, and a ring racing out at its foot with it
+     * (a {@code SPREAD} ring pool on its ring grid, {@link #FOOT_BAND} wide: the blast's leading edge on the ground, as the
+     * Herald's supernova has). With {@code rim} the shell is drawn as a rim ({@link Fx2#RIM}: light white-bright edge-on
+     * and clear face-on, void dark edge-on with a violet glow along its silhouette) — only for a shell tall enough to be
+     * seen as one from a player's eyes (a low one is edge-on all over and would turn to a solid band). {@code colour} 0:
+     * the material's own. Looks only: the move's hit is its zone. Returns the shell.
+     */
+    public static Fx2.Handle blast(CelestialBoss boss, Vec3 c, double radius, double height, int ticks, Fx2.Material m, int colour,
+                                   boolean rim) {
+        Fx2.Spec shell = Fx2.dome(c, radius, ticks).height(height).material(m).with(Fx2.SPREAD);
+        if (!rim || m != Fx2.Material.VOID) shell = shell.with(Fx2.NO_BAND); // a void rim lays its band along its silhouette
+        if (rim) shell = shell.with(Fx2.RIM);
+        if (colour != 0) shell = shell.color(colour);
+        Fx2.Handle h = boss.fx(shell);
+        double r = radius + 0.3;
+        Fx2.Spec foot = Fx2.pool(c.add(0, 0.03, 0), r, ticks + 2).inner(Math.max(0.2, r - FOOT_BAND)).height(0.12)
+                .material(m == Fx2.Material.VOID ? Fx2.Material.VOID : Fx2.Material.LIGHT).with(Fx2.SPREAD);
+        if (colour != 0) foot = foot.color(colour);
+        boss.fx(foot);
+        return h;
+    }
+
     /** A ball round {@code centre} ({@code radius}): a dome drawn whole ({@link Fx2#SPHERE}). */
     public static Fx2.Spec sphere(Vec3 centre, double radius, int ticks) {
         return Fx2.dome(centre.subtract(0, radius, 0), radius, ticks).with(Fx2.SPHERE).height(radius);
