@@ -103,7 +103,7 @@ public class Riftling extends BossMinion {
     private void rift(Vec3 feet, LivingEntity t) {
         if (!(boss() instanceof EnderColossus c)) return;
         Vec3 look = new Vec3(t.getX() - feet.x, 0, t.getZ() - feet.z);
-        c.fx(EnderColossus.riftSheet(feet.add(0, 0.6, 0), look, 0.65, 14));
+        c.fx(EmpireFx.riftSheet(feet.add(0, 0.6, 0), look, 0.65, 14));
     }
 
     /** How often it has blinked (a GameTest hook). */

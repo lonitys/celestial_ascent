@@ -141,22 +141,35 @@ public final class ColossusFxTests {
         });
     }
 
-    /** A player standing two blocks up (on a pillar) in the wedge is passed under: the beam runs at hip height. */
+    /**
+     * A pillar is no escape from the ender beam (the coordinator's call: leave the wedge or take cover): players standing
+     * two and four blocks up in its wedge are struck as the one on the ground is, and its blade shows why: a sheet of void
+     * {@link EnderColossus#BLADE_HEIGHT} high standing along the beam's line, swept with it.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_fx_beam_pillar")
-    public static void enderBeamPassesUnderAPillar(GameTestHelper h) {
-        h.setBlock(new BlockPos(8, 2, 5), net.minecraft.world.level.block.Blocks.STONE);
-        h.setBlock(new BlockPos(8, 3, 5), net.minecraft.world.level.block.Blocks.STONE);
+    public static void enderBeamHitsAPlayerOnAPillar(GameTestHelper h) {
+        for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(8, y, 5), net.minecraft.world.level.block.Blocks.STONE);
+        for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(6, y, 5), net.minecraft.world.level.block.Blocks.STONE);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 4, 5.5));
+        ServerPlayer high = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 6, 5.5));
         ServerPlayer low = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 5.5));
         EnderColossus boss = setUp(h, ON, 0, p);
         boss.setNoAi(true);
-        float[] dealt = {0, 0};
+        float[] dealt = {0, 0, 0};
+        boolean[] blade = {false};
+        ServerPlayer[] q = {p, high, low};
         h.onEachTick(() -> {
-            ServerPlayer[] q = {p, low};
-            for (int n = 0; n < 2; n++) {
+            for (int n = 0; n < 3; n++) {
                 DamageSource src = q[n].getLastDamageSource();
                 if (q[n].getHealth() < q[n].getMaxHealth() && src != null && src.getEntity() == boss) dealt[n] += q[n].getMaxHealth() - q[n].getHealth();
                 q[n].setHealth(q[n].getMaxHealth());
+            }
+            List<Fx2.Handle> g = beams(boss, EnderColossus.BEAM_GLOW);
+            for (Fx2.Handle w : running(boss, Kind.WALL, Material.VOID)) {
+                if (g.isEmpty() || Math.abs(w.spec().height() - EnderColossus.BLADE_HEIGHT) > 1e-4) continue;
+                Spec b = g.getFirst().spec();
+                double along = Math.abs(yaw(w.spec()) - yaw(b)) % 360;
+                if (Math.min(along, 360 - along) < 1 && Math.abs(w.spec().from().y - boss.getY()) < 0.01) blade[0] = true;
             }
         });
         BossAttack a = boss.attack("ender_beam");
@@ -165,11 +178,15 @@ public final class ColossusFxTests {
             boss.forceAttack(a, p);
         });
         h.runAfterDelay(START + a.duration() + 3, () -> {
-            CoreTests.eq(h, 0f, dealt[0], "damage to the player on the pillar");
-            check(h, dealt[1] > 0, "the one on the ground beside it is struck");
-            h.setBlock(new BlockPos(8, 2, 5), net.minecraft.world.level.block.Blocks.AIR);
-            h.setBlock(new BlockPos(8, 3, 5), net.minecraft.world.level.block.Blocks.AIR);
-            done(h, boss, p, low);
+            check(h, dealt[0] > 0, "the player two blocks up is struck");
+            check(h, dealt[1] > 0, "the player four blocks up is struck");
+            check(h, dealt[2] > 0, "the one on the ground is struck");
+            check(h, blade[0], "a blade of void stands along the beam's line on its ground, " + EnderColossus.BLADE_HEIGHT + " high");
+            for (int y = 2; y <= 5; y++) {
+                h.setBlock(new BlockPos(8, y, 5), net.minecraft.world.level.block.Blocks.AIR);
+                h.setBlock(new BlockPos(6, y, 5), net.minecraft.world.level.block.Blocks.AIR);
+            }
+            done(h, boss, p, high, low);
             h.succeed();
         });
     }
@@ -226,25 +243,34 @@ public final class ColossusFxTests {
     // ------------------------------------------------------------------ gravity well and inversion
 
     /**
-     * gravity_well's dark funnel is a whirlpool of void as wide as its pull, and the pull reaches as far as its rim is drawn:
-     * small as it opens, the whole pull once open. A newcomer gets it at its age.
+     * gravity_well's dark funnel is a whirlpool of void as wide as its pull, drawn open from its first tick, and the pull
+     * reaches as far as its rim is drawn: one just inside the rim is pulled from the first pull tick, one just outside it
+     * never. A newcomer gets it at its age.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_fx_well")
     public static void wellPullsAsFarAsItsFunnelIsDrawn(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         EnderColossus boss = setUp(h, AT, 2, p);
+        Vec3 c = h.absoluteVec(Vec3.atBottomCenterOf(AT));
+        ServerPlayer inside = rimPlayer(h, c, EnderColossus.WELL_PULL - 0.5), outside = rimPlayer(h, c, EnderColossus.WELL_PULL + 0.6);
+        double[] pulled = rimWatch(h, inside, outside);
         h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
         BossAttack a = boss.attack("gravity_well");
-        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        h.runAfterDelay(START, () -> {
+            pulled[0] = pulled[1] = 0;
+            boss.forceAttack(a, p);
+        });
         h.runAfterDelay(START + 3, () -> {
             List<Fx2.Handle> w = running(boss, Kind.FUNNEL, Material.VOID).stream().filter(f -> f.spec().has(Fx2.VORTEX)).toList();
             CoreTests.eq(h, 1, w.size(), "a dark funnel from the windup on");
             CoreTests.eq(h, (float) EnderColossus.WELL_PULL, w.getFirst().spec().width(), "as wide as the pull");
-            check(h, boss.wellRadius() < EnderColossus.WELL_PULL * 0.6, "small as it opens: " + boss.wellRadius());
+            check(h, Math.abs(boss.wellRadius() - EnderColossus.WELL_PULL) < 1e-6, "drawn open from its first tick: " + boss.wellRadius());
             CoreTests.eq(h, Fx2Hits.funnelRadius(w.getFirst().spec(), w.getFirst().age(), 1), boss.wellRadius(), "the pull's reach is the drawn rim");
+            check(h, pulled[0] > 1e-4, "one just inside the drawn rim is pulled from the first pull ticks: " + pulled[0]);
         });
         h.runAfterDelay(START + 20, () -> {
-            check(h, Math.abs(boss.wellRadius() - EnderColossus.WELL_PULL) < 1e-6, "the whole pull once open: " + boss.wellRadius());
+            check(h, Math.abs(boss.wellRadius() - EnderColossus.WELL_PULL) < 1e-6, "the whole pull: " + boss.wellRadius());
+            CoreTests.eq(h, 0.0, pulled[1], "the pull on one just outside the drawn rim");
             Fx2.Handle w = running(boss, Kind.FUNNEL, Material.VOID).stream().filter(f -> f.spec().has(Fx2.VORTEX)).findFirst().orElseThrow();
             ServerPlayer late = h.makeMockServerPlayerInLevel();
             int mark = boss.fxSent().size();
@@ -256,23 +282,50 @@ public final class ColossusFxTests {
             }
             check(h, got, "a newcomer gets the funnel at its age");
             h.getLevel().getServer().getPlayerList().remove(late);
-            done(h, boss, p);
+            done(h, boss, p, inside, outside);
             h.succeed();
         });
     }
 
-    /** inversion fills its circle with void motes drifting up from the windup on; cut short, they go. */
+    /**
+     * A survival player held {@code r} blocks east of {@code c} (absolute), in the air past the floor if need be (no
+     * gravity): what a pull does to it shows in its velocity, which {@link #rimWatch} reads and clears each tick.
+     */
+    static ServerPlayer rimPlayer(GameTestHelper h, Vec3 c, double r) {
+        Vec3 at = new Vec3(c.x + r, c.y, c.z);
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, h.relativeVec(at));
+        q.setNoGravity(true);
+        h.onEachTick(() -> {
+            q.teleportTo(at.x, at.y, at.z);
+            q.setHealth(q.getMaxHealth());
+        });
+        return q;
+    }
+
+    /** The most horizontal velocity each of {@code players} got in a tick (a pull), cleared each tick: its array. */
+    static double[] rimWatch(GameTestHelper h, ServerPlayer... players) {
+        double[] most = new double[players.length];
+        h.onEachTick(() -> {
+            for (int n = 0; n < players.length; n++) {
+                most[n] = Math.max(most[n], players[n].getDeltaMovement().horizontalDistance());
+                players[n].setDeltaMovement(Vec3.ZERO);
+            }
+        });
+        return most;
+    }
+
+    /** inversion fills its circle with star dust drifting up from the windup on (it reads by day); cut short, it goes. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "colossus_fx_inversion")
-    public static void inversionIsVoidMotes(GameTestHelper h) {
+    public static void inversionIsRisingStarDust(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         EnderColossus boss = setUp(h, AT, 1, p);
         h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
         BossAttack a = boss.attack("inversion");
         h.runAfterDelay(START, () -> boss.forceAttack(a, p));
         h.runAfterDelay(START + 3, () -> {
-            List<Fx2.Handle> v = running(boss, Kind.VOLUME, Material.VOID).stream()
+            List<Fx2.Handle> v = running(boss, Kind.VOLUME, Material.NEBULA).stream()
                     .filter(f -> Math.abs(f.spec().width() - EnderColossus.INVERSION_RADIUS) < 1e-4).toList();
-            CoreTests.eq(h, 1, v.size(), "void motes over its circle");
+            CoreTests.eq(h, 1, v.size(), "star dust over its circle");
             check(h, Fx2Shapes.volumeWind(v.getFirst().spec()).y > 0, "drifting up");
             check(h, Fx2Hits.life(v.getFirst().spec()) >= a.impactTick() + EnderColossus.INVERSION_HOLD, "until the slam");
             boss.abortAttack();
