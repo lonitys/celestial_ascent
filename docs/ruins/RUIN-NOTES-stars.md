@@ -24,6 +24,20 @@ Leviathan and Herald sanctums over the Fallen Stars. Updated after the review's 
 | look | speckled floors, leviathan patchwork, seraph's orange "gold", the keel seam, the herald's keel near the hills, chorus by the paths, tour cameras, stale showcase steps | see the sections below | the vault-in-rock and island tests, the tour |
 | Abyss | reachable? | yes: the real level has holes to the void (measured, below); no void rifts | `aWorthyFallThroughTheFallenStarsLandsAliveInTheAbyss` |
 
+## The second fix round in short
+| Item | What changed | Test |
+|---|---|---|
+| A. Return portals | the portal's column accepts the portal an earlier trip made (`arrivalAt`), `arrive` reuses it: repeated trips stand on one spot with one portal | `repeatedArrivalsReuseTheirReturnPortal` |
+| B. Speckled gate floors | no obsidian, blackstone or starstone in the floors, bands, rubble or worn slabs; weathered at 4 to 8 % into end stone brick slabs and purpur pillars; obsidian only in courses and plinths; the vault floors purpur | the tour's shots |
+| C. Medium gate | `star_gate_medium` in the set (main 90, medium 9, compact 1) and the compass tag; the compact gate richer | `mediumGate*`, `starGateOpensOnTheRuin` (all three), `bothGatesShareTheSetAndTheCompassTag` |
+| The gate's vaults in rock | every vault piece of the main and medium gates in a shell of end stone (`starlib.shell`) | `mediumGateVaultIsInTheRockAndNothingFloats` |
+| Structure check over the arrival | a registered start over the column moves the arrival off it | `arrivalsKeepOffAStructureOverTheirColumn` |
+| Retrogen through its hook | `Retrogen.process` decides the cell "none" for the old sanctum | `retrogenSkipsNewSanctumCellsNearOldOnes` |
+| Leviathan bridges | the rim check on the whole sanctum in 3 cores x 4 turns | `leviathanBridgesHangOnNoRimColumn` |
+| Arrival fallback | the platform at y 196, over the plain | `FALLBACK_Y` |
+| Cameras | the arena camera stands on the land past a small ruin's edge; every sanctum vault has its themed chamber (with the treasury's loot), glass columns in their middles, the choir's crystals off the camera's axis | the tour's shots |
+| Compact site 0's fragment | the first compact gate's jigsaw vault showing in the cliff; gone since its vault moved into its core (a836acc) | the tour's shots |
+
 ## The star gate
 ### What it is
 - **Core** (55 x 55, `ground_level` 2), centred on the pedestal: the old 25 x 25 disc, gate, frame pillars, pedestal and
@@ -37,7 +51,15 @@ Leviathan and Herald sanctums over the Fallen Stars. Updated after the review's 
   (`rimmed`), 3 round the archive's sides and back, 3 behind the arrival arch (the review's shot: chorus hung into the path
   behind it). Chorus still grows on the island beyond those bands.
 - **Vault**: under the archive a 16-deep spiral, an antechamber (chest, the tablet naming the Imperial Seal, an enderman),
-  then the treasury (2 chests, a shulker) or the star archive.
+  then the treasury (2 chests, a shulker) or the star archive. Every vault piece sits in a **shell of end stone** (2 thick at
+  its sides and under it, 1 over it; the spiral none over it), its doorways carried out through it (`starlib.shell`): an
+  audit of real starts found the main and medium gates' vaults hanging out of a thin island or a cliff at about 1 site in 4
+  (vault faces in the terrain's air: up to 1275 cells); with the shell the island's own stone shows there, never a room's
+  wall.
+- **Floors**: end stone bricks with a few purpur accents (4 to 5 %), worn at 4 to 8 % into end stone brick slabs and purpur
+  pillars; no obsidian, blackstone or starstone in the paving, the worn bands, the rubble or the paths' worn slabs (they
+  read as black holes in End light). Obsidian only in deliberate courses: the ring wall's foot, the arcs' plinths, the
+  telescope's mount, the path markers' feet.
 - **Reach 48** from the pedestal (core 27 + path + building with its band; the paths were shortened for the bands). The
   capital's zone (8 chunks) leaves 144 - 24 - 16 = 104 = 56 + 48 between the capital's core and the gate's: **zero margin**,
   as before (for the merge: the capital must keep within 56 with its search of 24).
@@ -51,15 +73,29 @@ Leviathan and Herald sanctums over the Fallen Stars. Updated after the review's 
   gaps).
 - Skirt: margin 12, buildings 10, cut and fill 16. Range 64 + 16 + 12 = 92 <= 128.
 
+## The medium gate (`star_gate_medium`, the second fix round)
+- **What it is** (47 x 47, `ground_level` 2): the main core (the old gate, the arcs, the ring wall, its craters, its
+  telescope or orrery) cut to the ring wall's outer face, its east and west gaps closed by fallen wall (rubble inside), a
+  slim archive (the archive's hall with a worn band 1 wide, 15 x 14, `medium_archive`) right at the north gap with the
+  shelled vault under it, the arrival arch right at the south gap; no paths, no outlying buildings. Reach 37.8 (the
+  archive's far corners); against the capital: 144 - 24 - 16 = 104 >= 56 + 38, a margin of 10.
+- **Site**: search 16, core 38 (step 5), spread 7, outer 46 (rise 9, drop 8), `min_solid` 1.0. Skirt as the main gate's.
+  Range 56 + 16 + 12 = 84.
+- The archive and the arch hang off the rigid core (no path between): they are no surface pieces (no skirt pad of their
+  own: the core's skirt reaches 12 past the core, over most of the archive), their foundation processor fills under them.
+- `StarGateSite.MEDIUM` in `RuinSites.ALL` (one line, for the tour and `find`); the main gate's vault table, inscriptions
+  and plaza.
+
 ## The compact gate (`star_gate_compact`, the fix round's fallback)
-- **One set, both gates**: `worldgen/structure_set/star_gate.json` lists the main gate (weight 9) and the compact one
-  (weight 1). Vanilla draws one by weight and, where it generates nothing, tries the other (`ChunkGenerator.createStructures`
-  removes the failed entry and draws again: checked in the 1.21.1 source). So the main gate stands where its island holds
-  it, the compact one in most other cells with an island, and the compact one first in 1 cell of 10 that would hold both.
-  The retrogen tries them in the set's order (main first). `#celestialascent:star_gate` holds both: the star compass finds
-  both.
+- **One set, three gates**: `worldgen/structure_set/star_gate.json` lists the main gate (weight 90), the medium one (9) and
+  the compact one (1). Vanilla draws one by weight and, where it generates nothing, drops it and draws again among the
+  rest (`ChunkGenerator.createStructures`, checked in the 1.21.1 source). So the main gate stands where its island holds it,
+  the medium one where only its island does, the compact one in most other cells with an island. The retrogen tries them
+  in the set's order. `#celestialascent:star_gate` holds all three: the star compass finds them.
 - **What it is** (41 x 41, `ground_level` 19): the old gate block for block (the same portal), a paved forecourt round the
-  disc with purpur stumps and walks east and west, the great arc over the gate (broken in variant b), two small fragments,
+  disc with purpur stumps and walks east and west, a broken ring wall standing on the forecourt (open at the walks and
+  toward the hut), the great arc over the gate (broken in variant b), a mounted telescope west of the pedestal (variant b:
+  an orrery's stump with its fallen copper ring), a small crater with its fallen fragment east of it,
   and south of the plaza a hut (9 x 9, `vault_hut`) over its vault, **built into the core** (`compact_vault`): frost's
   spiral under the hut, the antechamber (chest, the seal tablet, an enderman) and the treasury (two chests, the keepers'
   tablet, an enderman, a shulker), all in a block of end stone down to the template's bottom (up to the floor under the
@@ -73,7 +109,28 @@ Leviathan and Herald sanctums over the Fallen Stars. Updated after the review's 
 - `StarGateSite.COMPACT` is listed in `RuinSites.ALL` (one line after the star gate's: the tour and `find` need it); it has
   no vault or lore of its own (they are the main gate's).
 
-### Find rates (the dev world's End, seed 1448277976; `cagates`, a temporary probe that rates every cell of the star gate's
+### Find rates after the second fix round (three gates; `cagates3`, a temporary probe: for every cell of the set the gate
+that stands there by vanilla's weighted draw with the cell's seed, failed draws dropped; for each start its surface
+pieces', archive's and arch's bottom columns over the void, its vault pieces' faces in the terrain's air, its vault flooded
+from its chests in the generated world (a fresh world), end cities touching it; 5 areas of 81 cells)
+
+| Area | Cells clear of the capital | Main | Medium | Compact | Gates (of all cells) | Main + medium (of the gates) |
+|---|---|---|---|---|---|---|
+| (3000, 3000) | 54 | 5 | 1 | 13 | 19 (23.5 %) | 31.6 % |
+| (-6000, 2000) | 53 | 2 | 6 | 14 | 22 (27.2 %) | 36.4 % |
+| (2000, -7000) | 51 | 1 | 5 | 14 | 20 (24.7 %) | 30.0 % |
+| (9000, -2000) | 59 | 2 | 2 | 14 | 18 (22.2 %) | 22.2 % |
+| (-4000, -9000) | 56 | 4 | 7 | 20 | 31 (38.3 %) | 35.5 % |
+| **all** | **273** | **14** | **21** | **75** | **110 (27.2 %)** | **31.8 %** |
+
+  First medium rules (its full archive, core 43, spread 6): 11 medium gates (main + medium 25 %); the slim archive and
+  core 40: 16 (27 %); core 38 with the compact gate's spread, rise and drop: 21 (31.8 %, chosen). Surface columns over the
+  void: 2 of about 73 000 (one main core's edge). Vaults: none leaks in the generated world (0 of 35); their shells show in
+  the terrain's air at about 1 site in 3 (a lump of end stone under a thin island, where the rooms' walls showed before).
+  End cities touching a gate: 2 of 110 (a medium and a compact one). The per-area share of main and medium gates stays
+  under 30 % in 1 area of 5 (22 % at (9000, -2000), few large islands there).
+
+### Find rates of the first fix round (the dev world's End, seed 1448277976; `cagates`, a temporary probe that rates every cell of the star gate's
 set with both gates' rules, and `cagateaudit`, which builds the real starts and checks their surface pieces' bottom columns
 against the terrain and end cities against the gate; 5 areas of 81 cells, about 65 % of them outside the capital's zone)
 
@@ -98,7 +155,9 @@ against the terrain and end cities against the gate; 5 areas of 81 cells, about 
 `StarPortalBlock.arrival`: the height comes from the generator (`getBaseHeight`, the terrain alone: a sanctum floating over
 the column does not count); the column must be natural starstone (or starlit starstone) with 2 blocks of room and no
 structure piece within 3 over the ground; the return portal goes 3 east on natural starstone (at most 2 higher or lower).
-Else the nearest such column in rings out to 48; over the void with no ground near, the old platform at y 110. The test
+A later trip from the same gate reuses the portal the first one made (the portal's column accepts it: before, the second
+trip refused it as no longer natural and turned another block further on into a portal). Else the nearest such column in
+rings out to 48; over the void with no ground near, a platform at y 196, over the plain (was 110, in the sponge). The test
 server bakes only its preset's dimensions (no Fallen Stars, no Abyss): the GameTest runs the same code in its End (end stone
 the natural ground) with a sanctum's core over generated terrain. Checked in the real Fallen Stars on the dev server
 (`caarrive`, a temporary probe: a whole seraph sanctum placed over the column, the world's surface there at 235): arrivals
@@ -128,7 +187,8 @@ neighbouring sanctums of one kind differ (the tests cover all 3 x 4).
 - **Bridges** (rigid, `over_void`): a deck 3 wide on a spine, railings with gaps, posts with lights; variants with a sway
   or a gap of one or two (a jump).
 - **The vault**: the hall (11 x 11) on an island's floor, frost's 16-deep spiral, the antechamber (chest, the stardust
-  tablet, a guardian), then the treasury or the theme's own chamber, all inside the island's rock: `vault_cells` works out
+  tablet, the keepers' tablet, a guardian), then the theme's own chamber (since the second fix round in every vault, with
+  the treasury's loot: two chests, two guardians; the treasury is gone), all inside the island's rock: `vault_cells` works out
   every cell the vault takes under its hall (for the hall's turn and the antechamber's exit side), `keel_map` builds rock 22
   deep under them and 2 round them, thinning off smoothly, and every generator checks that the vault and the 2 round it lie
   at least 4 inside the outline and 20 deep (`check_vault_fits`); the leviathan's observatory searches its hall's place
@@ -150,7 +210,7 @@ neighbouring sanctums of one kind differ (the tests cover all 3 x 4).
   lanterns; craters with fragments between the wings. No copper.
 - **Arena** ("the sanctum pillars"): the six quartz pillars at 10 with their crystals; the ring 6.5 to 9.5 where its own
   pillars rise stays open (tested in all 12 core turns).
-- **Vault**: runs west from the east wing under the arena: antechamber, then the treasury or the **crystal choir** (a round
+- **Vault**: runs west from the east wing under the arena: antechamber, then the **crystal choir** (a round
   domed room 13 across and 11 high, tiers of quartz seats round its wall, six crystals on starlit pedestals round a pillar of
   light). Crystal Wardens.
 
@@ -171,7 +231,7 @@ neighbouring sanctums of one kind differ (the tests cover all 3 x 4).
   stair.
 - **Materials**: purpur (floors, walls, pillars), oxidized copper (ribs, telescope) and accents of amethyst, purple glass
   and crying obsidian. No deepslate, no star bricks.
-- **Vault** (in the observatory's rock): antechamber, then the treasury or the **orrery** (a tall round room 13 across and
+- **Vault** (in the observatory's rock): antechamber, then the **orrery** (a tall round room 13 across and
   12 high, a starlit orb on a purpur column, copper rings round it at three heights hung on chains, nebula glass in the
   floor). Starlings.
 
@@ -185,7 +245,7 @@ neighbouring sanctums of one kind differ (the tests cover all 3 x 4).
   copper rays in the floor along the rays; cracks of gilded blackstone across the fight ring from the dais.
 - **Arena** ("the pillars as cover, and its island"): the six gold pillars; its sun fire's ring 5 to 11 open; the island
   whole round the arena out to 21 (tested in all 12 core turns).
-- **Vault**: runs south from the terrace under the arena: antechamber, then the treasury or the **sun chamber** (a long
+- **Vault**: runs south from the terrace under the arena: antechamber, then the **sun chamber** (a long
   vaulted hall 9 wide and 19 long, sandstone columns along its sides, a sun of gold and shroomlight on its far wall, copper
   rays in its floor). Ember Acolytes.
 
@@ -234,9 +294,9 @@ stardust at 5 %. Stardust is in `RuinTests.VAULT_ALLOWED`.
 | `ruins/RuinAudit.java` | the core's bottom layer skipped for a sky island | a sky island's underside hangs by design |
 | `test/RuinChecks.java` | `floorY`, the floating audit, the hills and trees, the arena box 20 deep: only for a sky island | every other ruin as on the base |
 | `test/RuinTests.java` | stardust in `VAULT_ALLOWED` | a star boss's summoning input |
-| `client/RuinTour.java` | `groundOrFloor` (over the void the arena's floor; beside a sky island 6 under its floor), the restore check 20 deep for a sky island, `piece` rises past a block in front | End and Fallen Stars cameras; lane A's `surfaceY` overlaps `groundOrFloor` (merge) |
+| `client/RuinTour.java` | `groundOrFloor` (over the void the arena's floor; beside a sky island 6 under its floor), the restore check 20 deep for a sky island, `piece` rises past a block in front, the arena camera onto the land past a small ruin's edge | End and Fallen Stars cameras; lane A's `surfaceY` overlaps `groundOrFloor` (merge) |
 | `client/Showcase.java` | the Fallen Stars' cameras at y 253, the sanctum step finds the nearest sanctum | the old sanctum's spot at y 140 is gone |
-| `ruins/site/RuinSites.java` | `StarGateSite.COMPACT` after `StarGateSite.SITE` | the compact gate's tour and `find` arenas |
+| `ruins/site/RuinSites.java` | `StarGateSite.COMPACT` and `StarGateSite.MEDIUM` after `StarGateSite.SITE` | the small gates' tours and `find` arenas |
 | `retrogen/Retrogen.java` | the `OldSanctums` check before the site search | item 5 |
 | `abyss/Abyss.java` | `fallInto` split out of `fallIntoAbyss` (behaviour unchanged) | the Abyss test |
 | `stars/StarPortalBlock.java` | the arrival (item 1) | |
@@ -249,13 +309,16 @@ stardust at 5 %. Stardust is in `RuinTests.VAULT_ALLOWED`.
 | generated lang and loot | 4 vault tables, inscriptions, the codex | run `runData` again after the merge |
 
 ## What the merge must know
-- `RuinStructure`: lane A adds `avoid` and `liquid_settings` at the end of the codec, this lane `sky_island` after
-  `ground_level`; both add constructor overloads: merge by hand (10 fields in all, within the codec builder's 16).
-- `RuinChecks.generates`: lane B lifts every core by its `ground_level`; this lane's `floorY` is for sky islands only.
-  Keep both: a sky island at its fixed_y, every other ruin as lane B wants it.
-- `RuinTour.groundOrFloor` and lane A's `surfaceY` overlap.
+- `RuinStructure`: one full constructor in codec order (lane C's `sky_island` after `ground_level`, lane A's `avoid` and
+  `liquid_settings` at the end), plus the 7-argument delegate.
+- `RuinTour`: fold this lane's sky-island and over-the-void logic (`groundOrFloor`) into lane A's `surfaceY`; keep lane
+  B's ceiling cameras.
+- `RuinChecks`: `floorY` for a sky island, otherwise lane B's ground + lift; the skirt-trees assert becomes
+  `!skyIsland && skirt().isPresent()`.
+- `preview.py` `COLORS`: concatenate both lanes' lists.
+- End cities: lane A's `avoid` against `minecraft:end_cities`, 4 chunks, on all three gates after the merge.
 - The star gate's set keeps its exclusion zone against `celestialascent:ruined_capital` (lane B's set must keep that id);
-  the zone's margin for the main gate is zero (104 = 56 + 48), for the compact gate 20.
+  the zone's margin for the main gate is zero (104 = 56 + 48), for the medium gate 10, for the compact gate 20.
 - The sanctums' three old sets are gone; `fallen_sanctums` places all three.
 - Run `./gradlew runData` after merging (lang files, loot tables).
 
@@ -275,7 +338,22 @@ stardust at 5 %. Stardust is in `RuinTests.VAULT_ALLOWED`.
   same machine meanwhile).
 
 ## Tours
-One tour of all four ruins and the compact gate (`-PshowcaseOnly=ruin_(star_gate|seraph|leviathan|herald).*`, a fresh dev
+**Second fix round** (`fix3`: all four ruins, the medium and the compact gate, a fresh dev world, 229 shots, all looked at;
+then `fix4`, the gates' vault shots again after the vault camera was fixed):
+- Star gate: 3 sites, 13 to 15 pieces, 0 of 2869 to 2899 bottom columns over open space. The floors read clean: end stone
+  bricks with purpur accents, no black holes (`ca_ruin_star_gate_0_approach`, `_0_arena`, `_0_hall_ground`, `_0_outer`).
+- Medium gate: 2 sites, 7 to 9 pieces, 0 of 1703 bottom columns over open space; the arrival arch at the south gap, the
+  archive at the north one (`ca_ruin_star_gate_medium_0_approach`, `_0_day`, `_1_aerial`, `_0_hall`).
+- Compact gate: 2 sites, 0 of 572; its arena camera stands on the land now (`ca_ruin_star_gate_compact_0_arena`: the
+  broken ring wall, the telescope, the arc), its site 0 cliff shows no fragment or vault (`_0_edge2`).
+- Sanctums: the vault-room shots show the themed chambers (`ca_ruin_seraph_0_vault_room`: the choir, no crystal in the
+  lens; `ca_ruin_leviathan_1_vault_room`: the orrery round its glass column; `ca_ruin_herald_1_vault_room`: the sun
+  chamber); the three boss checks: 0 blocks differ after the fights.
+- The gates' first `_vault` shots looked into the void under the room: the camera's eye stood in the floor (the rock shell
+  lowered the room box's bottom); fixed (`inside` finds the floor) and re-shot (`fix4`, 12 shots): the antechambers, the treasury
+  with its star floor and the star archive seen from their floors (`ca_ruin_star_gate_0_vault_room`, `ca_ruin_star_gate_medium_1_vault`).
+
+**First fix round:** one tour of all four ruins and the compact gate (`-PshowcaseOnly=ruin_(star_gate|seraph|leviathan|herald).*`, a fresh dev
 world, 211 shots, all looked at), then the compact gate again after its vault moved into its core.
 - **Star gate**: 3 sites, 13 to 15 pieces, 0 of 2954 to 2976 bottom columns over open space. The worn bands keep chorus off
   the paths and away from the walls (`ca_ruin_star_gate_2_approach`: the path behind the arrival arch clear; chorus only
