@@ -938,10 +938,25 @@ public final class Showcase {
         private static final java.util.Map<Integer, Integer> clipWithoutAttack = new java.util.HashMap<>();
         /** Since when (animation time) no bone of the boss has been keyed; NaN once reported, until one is again. */
         private static final java.util.Map<Integer, Double> unkeyedSince = new java.util.HashMap<>();
+        /**
+         * The client entity last seen under each id (its identity hash): a boss tracked again (out of range and back, or
+         * the player back from another dimension) is a new client entity whose GeckoLib clock starts over, not one whose
+         * time went back.
+         */
+        private static final java.util.Map<Integer, Integer> instance = new java.util.HashMap<>();
 
         static void end() {
             if (failures == 0) com.mojang.logging.LogUtils.getLogger().info("[AnimCheck] PASS: {} frames watched", frames);
             else com.mojang.logging.LogUtils.getLogger().error("[AnimCheck] {} failures in {} frames", failures, frames);
+        }
+
+        /** Drops what was watched of the boss under this id (a new client entity took it over). */
+        private static void forget(int id) {
+            time.remove(id);
+            stopped.remove(id);
+            clip.remove(id);
+            clipWithoutAttack.remove(id);
+            unkeyedSince.remove(id);
         }
 
         private static void fail(CelestialBoss b, String what) {
@@ -956,6 +971,8 @@ public final class Showcase {
             frames++;
             for (var e : mc.level.entitiesForRendering()) {
                 if (!(e instanceof CelestialBoss b) || !b.isAlive() || b.distanceTo(mc.player) > 64) continue;
+                Integer was = instance.put(b.getId(), System.identityHashCode(b));
+                if (was != null && was != System.identityHashCode(b)) forget(b.getId());
                 var manager = b.getAnimatableInstanceCache().getManagerForId(b.getId());
                 if (manager.isFirstTick()) continue; // not animated yet
                 double t = manager.getLastUpdateTime();
@@ -995,6 +1012,11 @@ public final class Showcase {
                 }
             }
         }
+    }
+
+    /** The animation check's summary over every frame watched so far ("[AnimCheck] PASS ..." or the failures). */
+    static void animCheckEnd() {
+        AnimCheck.end();
     }
 
     /** Kills {@link #forgetKill} took from the player, until {@link #restoreKills} gives them back. */

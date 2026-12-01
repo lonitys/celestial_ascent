@@ -75,6 +75,9 @@ final class FxShowcase {
         cloudsAndChurn();
         empireLooks();
         daylight();
+        // the animation check's summary over every frame so far (the gallery's End trip included), before the perf gate
+        Showcase.STEPS.add(new Showcase.Step(5, p -> Showcase.client(Showcase::animCheckEnd), "fx_gallery_anim_check_result", 0, 0,
+                CameraType.FIRST_PERSON));
         perf();
         Showcase.step(5, null, 0, 0, "tick unfreeze", "kill @e[tag=" + ANCHOR + "]", "fill -24 200 -12 24 216 30 minecraft:air",
                 "fill -24 199 -12 24 199 24 minecraft:smooth_quartz", "fill -24 199 25 24 199 30 minecraft:air", "time set 6000");
@@ -736,9 +739,9 @@ final class FxShowcase {
      * of them rising and breaking every 60 ticks, the Magma Titan's lava pools, embers and lava bombs, the Sentinel's
      * lasers and zaps, a light pillar), the camera inside the blizzard and the rain (their fog on), measured through the
      * client's own {@code fx.quality} at HIGH (the gate), then LOW, MEDIUM and ULTRA; the same view without effects; and
-     * the Tide Titan's real stage 3 alone at HIGH (its own specs: the sea storm of radius 32 round the camera, the risen
-     * tide's surface, its pre-rolled tsunami every 70 ticks curling at the camera with its lip curtain: every effect must
-     * stay at high). Each logs the fx renderer's CPU time a frame (mean, median, p99, peak), the GPU's time on its
+     * the Tide Titan's real stage 3 alone at HIGH (its own specs, in its own order: the sea storm of radius 32 round the
+     * camera, the risen tide's surface, then its pre-rolled tsunami curling at the camera with its lip curtain, one at a
+     * time, 90 ticks apart: every effect must stay at high). Each logs the fx renderer's CPU time a frame (mean, median, p99, peak), the GPU's time on its
      * stages and the whole frame's (median, p99), after {@link #WARMUP_TICKS} ticks of warm-up. The gate fails (a crash
      * report ends the run, after the shots) when at HIGH the CPU p99 passes {@link #GATE_MS}, the GPU p99
      * {@link #GATE_GPU_MS}, the whole frame's p99 the empty view's by {@link #GATE_FRAME_MS}, when the Tide mix lowers
@@ -783,14 +786,16 @@ final class FxShowcase {
             });
             CelestialBoss a = anchor(p);
             if (a == null) return;
-            // the Tide Titan's real stage 3 (stage c), its own specs: the sea storm round it (radius 32: the camera in its
-            // rain), the risen tide's surface over its water, and its pre-rolled tsunami every 70 ticks, coming at the
-            // camera so its lip curls over it and its curtain hangs in front of the hollow (WaveLipPainter)
+            // the Tide Titan's real stage 3 (stage c), its own specs and its own order: the sea storm round it (radius 32:
+            // the camera in its rain), the risen tide's surface over its water for its TIDE_SURFACE_TICKS, then its
+            // pre-rolled tsunami (a big move settles the surface first), coming at the camera so its lip curls over it and
+            // its curtain hangs in front of the hollow (WaveLipPainter), and another once the first has drained: one at a time,
+            // as the titan casts them
             Vec3 titan = at(-4, 30), toward = new Vec3(0, 0, -1);
             a.fx(com.celestialascent.titans.TideTitan.seaStormSpec(titan).ticks(2000).seed(822));
             a.fx(com.celestialascent.titans.TideTitan.tideSurfaceSpec(titan.add(0, 0.9, 0), com.celestialascent.titans.TideTitan.TIDE_RADIUS + 0.4,
-                    2000).seed(821));
-            for (int k = 0; k < 200 + WARMUP_TICKS; k += 70) {
+                    com.celestialascent.titans.TideTitan.TIDE_SURFACE_TICKS).seed(821));
+            for (int k = com.celestialascent.titans.TideTitan.TIDE_SURFACE_TICKS; k < 200 + WARMUP_TICKS; k += 90) {
                 int tick = k;
                 Scheduler.later(p.serverLevel(), tick, () -> {
                     CelestialBoss b = anchor(p);
