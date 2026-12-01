@@ -18,7 +18,7 @@ public final class Net {
         // misreading each other. 2: BossFxPayload drops unknown effect kinds and materials (Fx 2.0). 3: FX-2's kinds
         // (volume, beam, debris), materials (nebula, void) and what a volume's or debris's mask carries. 4: BossFxPayload's
         // AIM (a running effect re-aimed, stage c).
-        PayloadRegistrar r = e.registrar("4");
+        PayloadRegistrar r = e.registrar("5");
         r.playToClient(ProgressSync.TYPE, ProgressSync.STREAM_CODEC, ProgressSync::handle);
         r.playToServer(AbilityKey.TYPE, AbilityKey.STREAM_CODEC, AbilityKey::handle);
         r.playToClient(com.celestialascent.boss.BossStagePayload.TYPE, com.celestialascent.boss.BossStagePayload.STREAM_CODEC,

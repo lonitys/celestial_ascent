@@ -192,12 +192,20 @@ public final class Fx2 {
      * Any other material ignores it. Bit 16 is reserved for the Stars lane.
      */
     public static final int RIM = 1 << 15;
+    /**
+     * A pre-rolled sheet or volume fades in on its clients over its first ticks there ({@code FxStore.FADE_IN_TICKS})
+     * instead of standing whole from its first frame: for an effect started part run only for its timing that would pop
+     * in (the Tide's pre-rolled tsunami, a storm re-centred over the fight). A late joiner's re-send fades in without it;
+     * a deliberate pre-roll that must stand whole at once (an instant beam, a gravity well open as it pulls, a thrown
+     * disc) leaves it out. Bit 17 (the polish pass, from the Titans' lane T1's reserve).
+     */
+    public static final int FADE_IN = 1 << 17;
     /** Every flag constant, for the allocation check ({@code Fx2Tests.flagBitsAreDistinct}). */
     public static final int[] FLAGS = {NO_BAND, COUNTER_CLOCKWISE, SPHERE, FLASH, VORTEX, PULSE, BOX, SPREAD, CLOSING, TURBULENT, SHALLOW,
-            RING, RIM};
+            RING, RIM, FADE_IN};
     /** Every flag bit a spec may carry (others are dropped by {@link Spec#sanitized}): {@link #FLAGS} and the quality. */
     public static final int KNOWN_FLAGS = NO_BAND | COUNTER_CLOCKWISE | SPHERE | FLASH | VORTEX | PULSE | BOX | SPREAD | CLOSING
-            | TURBULENT | SHALLOW | RING | RIM | QUALITY_BITS;
+            | TURBULENT | SHALLOW | RING | RIM | FADE_IN | QUALITY_BITS;
 
     /** Gap mask with every lane filled (no gaps): the default of waves and walls. */
     public static final int NO_GAPS = -1;
@@ -271,8 +279,9 @@ public final class Fx2 {
      *               cent ({@link #NO_GAPS}: 100); debris's {@link Piece} id (low 8 bits) and count (the 16 bits above)
      * @param flags  {@link #NO_BAND}, {@link #COUNTER_CLOCKWISE}, {@link #SPHERE}, {@link #FLASH}, {@link #VORTEX},
      *               {@link #PULSE}, {@link #BOX} (bits 0-6), {@link #SPREAD} (bit 7), {@link #CLOSING} (bit 11),
-     *               {@link #TURBULENT} (bit 12), {@link #SHALLOW} (bit 13), {@link #RIM} (bit 15); bits 8-10 hold the
-     *               forced quality; 14, 16 and 17-18 are reserved for the lanes (LANE-GUIDE §3.10)
+     *               {@link #TURBULENT} (bit 12), {@link #SHALLOW} (bit 13), {@link #RING} (bit 14), {@link #RIM} (bit 15),
+     *               {@link #FADE_IN} (bit 17); bits 8-10 hold the forced quality; 16 and 18 are reserved for the lanes
+     *               (LANE-GUIDE §3.10)
      */
     public record Spec(Kind kind, Material material, Vec3 from, Vec3 to, float width, float height, float inner,
                        int ticks, int color, long seed, int mask, int flags) {

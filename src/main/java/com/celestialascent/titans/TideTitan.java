@@ -484,7 +484,8 @@ public class TideTitan extends TitanBoss {
                     // The wave starts now, pre-rolled so that its foot reaches the titan on the impact: TSUNAMI_PREROLL ticks
                     // into its path then (onStart runs a tick before onTick(0), the impact impactTick ticks after that).
                     int ago = TSUNAMI_PREROLL - b.currentAttack().impactTick() - 1;
-                    tsunamiFx = fxStartedAgo(tsunamiSpec(aimZone.origin(), aimDir), Math.max(0, ago));
+                    // pre-rolled for its timing only: it fades in (FADE_IN) instead of popping in behind the titan as a swell
+                    tsunamiFx = fxStartedAgo(tsunamiSpec(aimZone.origin(), aimDir).with(Fx2.FADE_IN), Math.max(0, ago));
                     attackFx(tsunamiFx);
                 })
                 .onTick((b, t, i) -> {
@@ -1653,7 +1654,7 @@ public class TideTitan extends TitanBoss {
         stormFx.stop();
         stormAt = here;
         Fx2.Spec rain = seaStormSpec(here);
-        stormFx = running ? fxStartedAgo(rain, STORM_FULL) : fx(rain);
+        stormFx = running ? fxStartedAgo(rain.with(Fx2.FADE_IN), STORM_FULL) : fx(rain); // re-centred: it fades in over the old
     }
 
     /** The sea storm's rain round {@code here} (its floor): also what the {@code fx_perf} gate's Tide scene draws. */

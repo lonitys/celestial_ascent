@@ -32,10 +32,11 @@ public final class FxStore {
     /** Ticks a stopped effect takes to fade out. */
     public static final int FADE_TICKS = 6;
     /**
-     * Ticks a sheet or volume that arrives already part run ({@code fxStartedAgo}, a late joiner's re-send) takes to fade
-     * in on this client, whatever its age: without it a pre-rolled effect pops in at full size (the Tide's tsunami
-     * appearing behind the titan as a swell). One that starts at age 0 grows in by its own shape and does not fade in;
-     * beams, bolts, arcs and debris never do (an instant laser stands at full strength on its first tick, as its hit).
+     * Ticks a sheet or volume re-sent to a late joiner ({@code BossFxPayload#late}), or started with
+     * {@link Fx2#FADE_IN} (the Tide's pre-rolled tsunami, a re-centred storm), takes to fade in on this client, whatever
+     * its age: without it such an effect pops in at full size. A deliberate pre-roll that must stand whole at once (a
+     * gravity well open as it pulls, a projectile's body, a thrown disc) does not fade in, nor does anything started at
+     * age 0; beams, bolts, arcs and debris never do (an instant laser stands at full strength on its first tick).
      */
     public static final int FADE_IN_TICKS = 6;
     /** Client ticks an effect waits for its boss's entity before it is dropped (payload and entity in either order). */
@@ -185,7 +186,8 @@ public final class FxStore {
                 // a pre-rolled sheet or volume fades in from where it first came (a re-send does not fade it in again)
                 e.arrived = old != null ? old.arrived : now;
                 e.shown = old != null ? old.shown : 0;
-                e.fadesIn = old != null ? old.fadesIn : msg.elapsed() > 0 && (spec.kind().isSheet() || spec.kind() == Fx2.Kind.VOLUME);
+                e.fadesIn = old != null ? old.fadesIn : msg.elapsed() > 0 && (msg.late() || spec.has(Fx2.FADE_IN))
+                        && (spec.kind().isSheet() || spec.kind() == Fx2.Kind.VOLUME);
                 entries.put(key, e);
                 int n = perEntity.merge(e.entity, 1, Integer::sum);
                 if (n > MAX_PER_ENTITY) remove(endingSoonest(e.entity));

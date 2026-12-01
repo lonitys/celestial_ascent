@@ -42,14 +42,22 @@ public final class FxPolishTests {
     // ------------------------------------------------------------------ fade-in
 
     /**
-     * A sheet or volume that arrives part run (a pre-rolled effect, a late joiner's re-send) fades in from 0 over
-     * {@code FxStore.FADE_IN_TICKS} on its client, whatever its age; one that starts at age 0, and any beam, bolt, arc or
-     * debris, shows at once; sent again it does not fade in again; stopped while it fades in it fades out from there.
+     * A sheet or volume re-sent to a late joiner ({@code BossFxPayload.startLate}), or started part run with
+     * {@code Fx2.FADE_IN} (the Tide's pre-rolled tsunami, a re-centred storm), fades in from 0 over
+     * {@code FxStore.FADE_IN_TICKS} on its client, whatever its age; a deliberate pre-roll without the flag (a gravity well
+     * open as it pulls, a projectile's body, the thrown disc) stands whole at once, as does one started at age 0 and any
+     * beam, bolt, arc or debris; sent again it does not fade in again; stopped while it fades in it fades out from there.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH)
     public static void preRolledEffectsFadeIn(GameTestHelper h) {
         FxStore store = new FxStore();
-        Spec wave = Fx2.wave(O, O.add(20, 0, 0), 6, 4, 60).seed(3);
+        Spec plainWave = Fx2.wave(O, O.add(20, 0, 0), 6, 4, 60).seed(3), wave = plainWave.with(Fx2.FADE_IN);
+        store.accept(BossFxPayload.start(7, 6, Fx2.whirlpool(O, 16, 80).with(Fx2.SHALLOW).seed(4), 12), 100);
+        check(h, !entry(store, 6).fadesIn() && entry(store, 6).fade(100) == 1, "a deliberate pre-roll (a well open as it pulls) stands whole at once");
+        store.accept(BossFxPayload.start(7, 7, plainWave, 36), 100);
+        CoreTests.eq(h, 1.0, entry(store, 7).fade(100), "a pre-rolled wave without FADE_IN stands whole at once");
+        store.accept(BossFxPayload.startLate(7, 8, plainWave, 36), 100);
+        check(h, entry(store, 8).fadesIn() && entry(store, 8).fade(101) < 0.5, "a late joiner's re-send fades in");
         store.accept(BossFxPayload.start(7, 1, wave, 36), 100);
         FxStore.Entry e = entry(store, 1);
         check(h, e.fadesIn(), "a pre-rolled wave fades in");
@@ -58,7 +66,7 @@ public final class FxPolishTests {
         CoreTests.eq(h, 1.0, e.fade(100 + FxStore.FADE_IN_TICKS), "whole after the ramp");
         CoreTests.eq(h, 36.0, e.age(100), "its age is its own (the ramp is the client's, its shape is the spec's)");
         FxStore frozen = new FxStore(); // a frozen game: the clock stands still, client ticks run on
-        frozen.accept(BossFxPayload.start(7, 9, wave, 36), 100);
+        frozen.accept(BossFxPayload.startLate(7, 9, plainWave, 36), 100);
         for (int i = 0; i < FxStore.FADE_IN_TICKS; i++) frozen.tick(100, id -> true);
         CoreTests.eq(h, 1.0, entry(frozen, 9).fade(100), "frozen, it fades in over the client ticks it is shown");
         store.accept(BossFxPayload.start(7, 1, wave, 38), 102); // sent again (a re-track)
@@ -67,9 +75,9 @@ public final class FxPolishTests {
         CoreTests.eq(h, 1.0, entry(store, 2).fade(100), "started now: no ramp (it grows in by its own shape)");
         store.accept(BossFxPayload.start(7, 3, Fx2.beam(O, O.add(0, 0, 12), 0.4, 30), 6), 100);
         CoreTests.eq(h, 1.0, entry(store, 3).fade(100), "an instant beam stands at once");
-        store.accept(BossFxPayload.start(7, 4, Fx2.rain(O, 20, 12, 600), 40), 100);
+        store.accept(BossFxPayload.start(7, 4, Fx2.rain(O, 20, 12, 600).with(Fx2.FADE_IN), 40), 100);
         check(h, entry(store, 4).fadesIn() && entry(store, 4).fade(101) < 0.5, "a re-centred storm (a volume) fades in over the old");
-        store.accept(BossFxPayload.start(7, 5, Fx2.funnel(O, 6, 3, 80), 20), 100);
+        store.accept(BossFxPayload.start(7, 5, Fx2.funnel(O, 6, 3, 80).with(Fx2.FADE_IN), 20), 100);
         store.accept(BossFxPayload.stop(7, 5), 102);
         check(h, entry(store, 5).fade(104) <= entry(store, 5).fade(102) + 1e-9, "stopped while it fades in: it fades out from there");
         h.succeed();

@@ -167,7 +167,7 @@ public final class BossFx {
         watchers.add(p);
         prune();
         for (Running r : running) {
-            if (r.isLong()) send(p, BossFxPayload.start(boss.getId(), r.id, r.spec, r.age()));
+            if (r.isLong()) send(p, BossFxPayload.startLate(boss.getId(), r.id, r.spec, r.age()));
         }
     }
 
