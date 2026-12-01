@@ -2120,10 +2120,14 @@ public final class StormTitanTests {
         long[] rodsAt = {0};
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5, () -> {
             h.assertTrue(!boss.inScene() && !boss.rodTips().isEmpty(), "rods stand, the scene is over");
-            BlockPos tip = boss.rodTips().iterator().next();
+            // The westernmost rod: the spot east of it is on the floor. A test player has no chunk ticket of its own, so in a
+            // chunk the test does not force (by a rod past the floor's edge) it does not tick, its damage cooldown never runs
+            // down, and the second strike was swallowed ("expected 18.0 but was 9.0").
+            BlockPos tip = boss.rodTips().stream().min(java.util.Comparator.comparingInt(BlockPos::getX)).orElseThrow();
             Vec3 by = Vec3.atBottomCenterOf(tip.below()).add(1.2, 0, 0);
             p.teleportTo(by.x, by.y, by.z);
             p.setDeltaMovement(Vec3.ZERO);
+            h.assertTrue(h.getLevel().isPositionEntityTicking(p.blockPosition()), "the player by the rod ticks: " + h.relativeVec(by));
             boss.strikeRodsIn(StormTitan.SKY_STRIKE_WARN + 10);
             rodsAt[0] = boss.rodNextStrike();
             boss.skyStrikeAt(p.position()); // would fall 10 ticks before the rods
