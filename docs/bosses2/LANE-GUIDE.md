@@ -531,21 +531,21 @@ class.
   client would at high, medium and low: nothing lowered, nothing a silhouette, the mix within each quality's budget, and
   no more effects at once than `FxStore.MAX_PER_ENTITY` (64, what a client keeps of one boss; the Storm and Magma tests
   want 8 fewer). Each attack's and stage change's random draws are seeded as it starts (runs still spread a few
-  thousand with tick timing). The measured worst cases, in vertices, the most over the lanes' own runs and the merged
-  suite's (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`, `[EmpireFxMix]`):
+  thousand with tick timing). The measured worst cases, in vertices, the most over the polish pass's final suite runs
+  (each move's own is logged: `[TitansFxMix]`, `[StormFx]`, `[MagmaFx]`, `[StarsFxMix]`, `[EmpireFxMix]`):
 
   | Boss | Measured by | Players | High (70k) | Medium (56k) | Low (40k) | Heaviest | Effects at once |
   |---|---|---|---|---|---|---|---|
-  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.8k | 50.9k | 14.6k | absolute zero | 32 |
-  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.5k | 47.0k | 31.9k | the undertow's five waves in the sea storm (low: the rising tide) | 9 |
+  | Frost | `TitansFxMixTests.frostStageThreeHolds` | 4 | 68.5k | 49.3k | 14.5k | absolute zero | 32 |
+  | Tide | `TitansFxMixTests.tideStageThreeHolds` | 4 | 67.7k | 47.7k | 36.4k | the rising tide right after the stage change, its swell still racing out (the undertow 67.3k) | 9 |
   | Storm | `StormTitanTests.stageThreeMixHoldsAtHigh` | 4 | 61.5k | 38.9k | 25.1k | the tempest: its storm, its downpour, two sets of ring arcs, bolts, a sky strike on each player (the lightning call 60.3k) | 37 |
-  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 60.4k | 44.0k | 35.5k | the cataclysm, the meteors | 44 |
-  | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.9k | 23.2k | 19.3k | the light lances, with the choir | 32 |
+  | Magma | `MagmaTitanTests.stageThreeMixHoldsAtHigh` | 4 | 63.4k | 46.0k | 36.9k | the cataclysm, the meteors | 40 |
+  | Seraph | `StarsFxMixTests.seraphStageThreeHolds` | 4 | 27.8k | 23.1k | 19.2k | the light lances, with the choir | 32 |
   | Leviathan | `StarsFxMixTests.leviathanStageThreeHolds` | 4 | 31.6k | 26.5k | 22.8k | the star rain | 34 + 12 rifts |
-  | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 49.4k | 38.7k | 29.9k | the supernova (medium, low: the eclipse) | 32 |
-  | Sentinel | `EmpireFxMixTests.sentinelStageThreeHolds` | 4 | 15.9k | 9.9k | 6.5k | the mortar salvo on all four | 19 |
-  | Colossus | `EmpireFxMixTests.colossusStageThreeHolds` | 4 | 29.8k | 19.8k | 13.7k | the gravity well with the rift storm's rifts still out | 13 |
-  | Void Sovereign | `EmpireFxMixTests.sovereignStageThreeHolds` | 4 | 46.1k | 31.6k | 21.9k | the meteors on all four, the trenches open (medium, low: the black hole) | 33 |
+  | Herald | `StarsFxMixTests.heraldStageThreeHolds` | 4 | 53.3k | 42.7k | 33.9k | the eclipse's four strikes with their rims (the supernova 49.4k) | 36 |
+  | Sentinel | `EmpireFxMixTests.sentinelStageThreeHolds` | 4 | 17.0k | 11.1k | 7.7k | the mortar salvo on all four | 20 |
+  | Colossus | `EmpireFxMixTests.colossusStageThreeHolds` | 4 | 31.5k | 21.8k | 15.9k | the gravity well with the rift storm's rifts still out | 13 |
+  | Void Sovereign | `EmpireFxMixTests.sovereignStageThreeHolds` | 4 | 48.5k | 33.2k | 22.8k | the meteors on all four, the trenches open | 34 |
 
   The Storm's test plays the lightning call (a circle under each player), the chain lightning and the tempest and the eye,
   each with a sky strike on every player, since those add a strike per player. A ring pool's estimate follows its whole

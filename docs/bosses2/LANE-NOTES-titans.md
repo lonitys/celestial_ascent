@@ -590,7 +590,7 @@ LANE-GUIDE §3.10, "Added in the polish pass", for the shared primitives. For th
   the jet keeps its 0.8 arc and splash ring; the riptide bows 0.35 over its line (`LUNGE_ARC`) and splashes down where
   the lunge ends (a ring of churned water, 16 ticks). Shots: `water_jet_side_t4`, `water_jet_eye_t10`,
   `riptide_lunge_t3`, `riptide_lunge_t8` (new).
-- **The stage burst lasts**: as the burst's ring and the surge's have gone, a swell races out from the titan 20 blocks
+- **The stage burst lasts**: as the burst's ring and the surge's have gone, a swell races out from the titan 17 blocks
   over 64 ticks (`BURST_SWELL`, `BURST_SWELL_AFTER` 44: from late in the scene to 40 ticks past its 70, a `SPREAD` ring:
   its band's cost). Started earlier (16) it put the stage change over the low budget with four players
   (`tideStageThreeHolds`). The small rings stay on the square grid (on the ring grid they cost more at low quality).
