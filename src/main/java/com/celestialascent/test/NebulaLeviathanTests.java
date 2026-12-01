@@ -250,6 +250,9 @@ public final class NebulaLeviathanTests {
                 }
             }
         }
+        // Forced is not ticking yet: the leviathan circling off the floor froze in such a chunk, with no stage change
+        // ("stage 3 has begun: 0", "the rim became rifts": stopped at its tick 29, 43 or 54). They tick before the test does.
+        CoreTests.untilTheyTick(level, cx, cz, 2);
     }
 
     /** Lets go of the chunks {@link #forceAround} forced. */

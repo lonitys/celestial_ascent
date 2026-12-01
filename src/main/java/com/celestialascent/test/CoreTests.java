@@ -51,6 +51,25 @@ public final class CoreTests {
         level.setThunderLevel(0);
     }
 
+    /**
+     * Runs the chunk system on the server thread (as a blocking chunk load does) until every chunk within {@code radius}
+     * of chunk ({@code cx}, {@code cz}) ticks entities, 10 s at most. For a test that forces chunks round its floor: a
+     * forced chunk ticks entities only once the chunks 2 round it have loaded too, in wall-clock time, while the GameTest
+     * server runs ahead, so a mob that walks, flies or stands there froze until then (the Leviathan's island tests, the
+     * Colossus's crystals). Called right after forcing them, it makes the test's first tick come after.
+     */
+    static void untilTheyTick(net.minecraft.server.level.ServerLevel level, int cx, int cz, int radius) {
+        long until = net.minecraft.Util.getMillis() + 10_000;
+        while (net.minecraft.Util.getMillis() < until) {
+            boolean all = true;
+            for (int x = cx - radius; x <= cx + radius && all; x++) {
+                for (int z = cz - radius; z <= cz + radius && all; z++) all = level.isPositionEntityTicking(new BlockPos(x << 4, 0, z << 4));
+            }
+            if (all) return;
+            if (!level.getChunkSource().pollTask()) java.util.concurrent.locks.LockSupport.parkNanos(100_000L);
+        }
+    }
+
     static void eq(GameTestHelper h, Object expected, Object actual, String what) {
         if (!java.util.Objects.equals(expected, actual)) h.fail(what + ": expected " + expected + " but was " + actual);
     }
