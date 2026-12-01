@@ -310,3 +310,73 @@ the structure tag up, `clearEye` under a ceiling (small hunks, next to `surfaceY
 `RuinSkirtPiece` (shared): `clearTree` (new, next to `removeTree`) replaces `worldgen || !removeTree(...)` at the two tree
 checks in `postProcess`, and two doc paragraphs say so; every lane's skirt gets it (frost and the other lanes' tests pass:
 896 of 896).
+
+## Second fix round (after the re-review)
+
+**Tide ring.** The ring was 74 % off its base (salt and pepper). Now prismarine bricks with about 10 % variants (`RING`
+46:2:1:1 plus 2 % aging), the terrace dark prismarine 24:1 (3 % off), the paving 12:1:1; no coral or plain sandstone in
+the paving (coral stays in the rubble beyond `FULL_R`), aging 0.02; sea lanterns every 20 degrees on the circle at 21
+(`ring_floor`, 16 of them: the two on the east and west avenues give way to their paving). Every block a full block.
+
+**Findability.** `SiteSearch.rate` refuses a candidate whose middle is off the biomes and the search moves on to the next
+one. It recovered two tide cells over the six areas; storm had none to recover (0 off-centre with biome share
+0.5), its compact (biome share 0.2) some. The tide stayed under 4 %, so it has a compact fallback too:
+`tide_shrine_compact` (the core without wings and approach, the cistern hall straight at the north gate: no path, so the
+vault fits within 64 of the altar), search radius 40, max_distance 64, the same site rules otherwise (the main refusal is
+no coast within reach), weight 1 against 19, in the `tide_shrine` tag. Storm's compact weight is 19:1 too.
+
+| Rates (`sitebench`, centre check) | before | now | mean distance (now) |
+|---|---|---|---|
+| Storm, mountain (3 areas): full shrine | 7 of 243 (2.9 %) | 7 of 243 (2.9 %) | 1130 |
+| Storm, mountain: the set | 13 of 243 (5.3 %) | 15 of 243 (6.2 %) | 770 |
+| Storm, mixed (6 areas): full shrine | 7 of 486 (1.4 %) | 7 of 486 (1.4 %) | 1600 |
+| Storm, mixed: the set | 18 of 486 (3.7 %) | 20 of 486 (4.1 %) | 950 |
+| Tide (6 areas): full shrine | 14 of 486 (2.9 %) | 16 of 486 (3.3 %) | 1060 |
+| Tide: the set (with the compact) | - | 20 of 486 (4.1 %) | 950 |
+| Magma (3 areas, Nether blocks) | 18 of 243 (7.4 %) | 12 of 243 (4.9 %) | 860 |
+
+The set counts a cell once when either shrine has a site there; the compact alone has 8 of the 15 storm mountain cells,
+13 of the 20 mixed ones and 4 of the 20 tide cells (where both fit, the full shrine gets 19 in 20).
+
+**Magma.** The zone round the nether complexes is 8 chunks (it takes 94 of 243 cells; 57 at 6): over 841 magma cells of
+the real Nether, with 6 two fortress bridges crossed a core's box at 7 chunks. At 8 one fortress bridge still crosses a
+core's box at 9 chunks, but in its empty corner 17 blocks over the floor, where the ruin places nothing:
+`magmaCoreTouchesNoNetherComplexPiece` checks every block the ruin places (air included, every piece) against the
+complex's pieces as vanilla draws the complex. Magma blocks in the fight ring about 2 % (8 % before; they burn), 8 % beyond.
+
+**A flaky storm arena test.** `storm(Compact)ArenaRestoresOnTheRuin` wanted 5 of the 6 rods; one run in about fifteen grew 4
+(the ring starts at a random angle round the titan, 7.5 in front of the altar; the dais and an old pillar can each take
+an angle, a storm point strikes there instead). It wants 4 now.
+
+**Spring seals.** A piece that seals with a margin gets its box widened by it (`SealSpringsProcessor.widen`, called in
+`RuinStructure.pieces`; AT on `SinglePoolElement.processors`), so it is placed in every chunk the margin reaches.
+`magmaSealsItsMarginInChunksNoPieceReaches` builds a spring in the chunk off the core's corner that only the margin
+reaches: sealed (it stayed before).
+
+**Tests.** `stormStandsOnHighGround` on a mesa: with the rule on top, without it and with max_below alone (weight 0) on the
+low land (designed with a port of the search, `ra/sitesim.py` in the session's scratchpad); `stormSetHoldsItsCompactFallback`
+compares biome ids and the avoid lists as the codec writes them, and checks a chunk near a village start refused by
+both; `RuinSites.byStructure` finds the compacts' sites (`RuinSite.fallbacks`). `skirtClearsLeavesLyingOnTheGround`
+runs `clearTree`'s world generation branch on a live level (`RuinSkirtPiece.clearTreeAt`): the natural leaf on the
+ground goes although a log holds it, the log and persistent leaves stay; a live world takes the tree whole. The tide
+compact has the storm compact's tests, the arena with the pool checks (220 water, none flowing, lossless restore).
+
+**Cameras.** `RuinTour.clearEye`: under a ceiling every eye walks toward its target to open air with 6 blocks of air
+over it (as before); under the sky only a buried eye (in a solid block, leaves or a log) walks; the edge cameras are not
+taken under an overhang. The re-tour: `storm_0_approach` (from inside a tree before) and `storm_3_approach` (black: the
+compact has no approach, its fallback camera stood in the hill) now look at the shrine, `magma_2_approach` (through the
+gate down the causeway) and `magma_2_edge2` (on the lava sea) are in open air. A first version walked every overworld
+eye and took `storm_0_edge2` into the ruin (a statue close up): now only buried eyes move (a short check of those
+cameras: below).
+
+**Re-tour (all three, the tide and storm compacts).** All 11 audits 0 floating and 0 blocks in the fight rings; the three
+boss checks restored block for block. The tide ring reads calm: prismarine bricks, the dark terrace, a ring of sea
+lanterns (`tide_0_arena`, `tide_boss_stage` on the compact). The tide tour's second and third origins now find a compact
+in a nearer cell (the set's 19:1 still lets the compact win where the full shrine finds no coast): its cistern hall
+stands at the north gate on the shore (`tide_1_aerial`, `tide_1_hall`). Magma site 0 moved (the zone of 8 took the old
+cell). Shots: scratchpad `ra/shots_f2`.
+
+**For the merge (new).** `RuinStructure.pieces` calls `SealSpringsProcessor.widen` (one line); the AT line;
+`RuinSite.fallbacks` (a default method) and `RuinSites.byStructure` (one line); `RuinSkirtPiece.clearTreeAt` and the
+clearTree docs; `SiteSearch.rate` (two lines). B's `clearEye(ServerLevel, eye, target)` replaces this lane's at
+integration (as decided); its open-air rule for the overworld and under a ceiling is what this lane's tour needs.
